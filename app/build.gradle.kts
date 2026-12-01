@@ -206,7 +206,7 @@ dependencies {
 
     // Jetpack Compose.
     val compose = platform(
-        "androidx.compose:compose-bom:2026.09.00"
+        "androidx.compose:compose-bom:2026.11.01"
     )
 
     implementation(compose)
@@ -218,7 +218,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
 
     implementation("androidx.activity:activity-compose:1.10.1")
-    implementation("androidx.fragment:fragment:1.8.9")
+    implementation("androidx.fragment:fragment:1.9.1")
     implementation("androidx.navigation:navigation-compose:2.10.2")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.2")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.2")
@@ -241,7 +241,7 @@ dependencies {
     )
 
     // MapLibre.
-    implementation("org.maplibre.gl:android-sdk:13.7.1")
+    implementation("org.maplibre.gl:android-sdk:13.8.0")
 
     // QR generovani a skenovani.
     implementation("com.google.zxing:core:3.5.4")
@@ -253,7 +253,7 @@ dependencies {
     // Testy.
     testImplementation(kotlin("test-junit"))
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.xerial:sqlite-jdbc:3.41.2.2")
+    testImplementation("org.xerial:sqlite-jdbc:3.54.1.0")
 
     // Instrumentovane emulator testy.
     androidTestImplementation(compose)

@@ -11,10 +11,14 @@ class WithingsPasswordVault(private val store: WithingsAuthStateStore) {
 
     fun hasStoredPassword(): Boolean = !store.getString(KEY_PASSWORD).isNullOrEmpty()
 
-    /** Uložená volba „Pamatovat heslo“; výchozí zapnuto (heslo slouží k obnově relace na pozadí). */
+    /**
+     * Uložená volba „Pamatovat heslo“; výchozí opt-in (`false`) pro nové přihlášení (Audit M-9).
+     * Stávající uživatelé s již uloženým heslem a nenastavenou volbou zůstávají zachováni.
+     */
     fun rememberPreference(): Boolean = when (store.getString(KEY_REMEMBER)) {
+        VALUE_ON -> true
         VALUE_OFF -> false
-        else -> true
+        else -> hasStoredPassword()
     }
 
     /**

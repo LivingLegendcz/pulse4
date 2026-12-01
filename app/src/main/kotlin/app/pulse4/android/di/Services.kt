@@ -330,6 +330,9 @@ class ServiceLocator internal constructor(
                     }
                 }
             },
+            onItemCancelled = { eventId ->
+                runCatching { bridge.purgeDepositCache(eventId) }
+            },
         )
     }
     val sentLedger by lazy { RoomSentLedger(db) }
@@ -340,7 +343,9 @@ class ServiceLocator internal constructor(
             }
         }
     }
-    val planService by lazy { PlanService(RoomPlanStore(db)) }
+    val planService by lazy {
+        PlanService(RoomPlanStore(db) { shareService.effectiveGrants(System.currentTimeMillis()) })
+    }
     val planHandlers by lazy { PlanSyncHandlers(planService) }
     val transport by lazy {
         ReticulumTransport(
@@ -361,14 +366,34 @@ class ServiceLocator internal constructor(
                     }.getOrNull() ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
                     val handover = g.pendingAdminHandover
                         ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
+                    // Audit H-2: striktní validace obálky a předání správy kruhu.
+                    if (g.id.isBlank() || g.id != env.objectId || g.version <= 0L || g.version >= Long.MAX_VALUE ||
+                        g.dissolved || g.effectiveAdmins.isEmpty() ||
+                        handover.initiatedBy != env.author ||
+                        handover.targetMemberId !in g.members ||
+                        handover.expiresAtMs <= handover.initiatedAtMs
+                    ) {
+                        return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
+                    }
                     val existing = store.group(g.id)
                     if (existing != null) {
                         if (env.author !in existing.effectiveAdmins) {
                             return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
                         }
                         if (g.version <= existing.version) return@KindHandler HandlerResult.Stale
-                    } else if (env.author !in g.effectiveAdmins) {
-                        return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+                    } else {
+                        if (env.author !in g.effectiveAdmins || env.recipient !in g.members) {
+                            return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+                        }
+                    }
+                    // Audit H-2: stejná ne-ADULT brána jako u MEMBERSHIP_UPDATE.
+                    val c = shareService.consent
+                    if (c.age.state != app.pulse4.sharing.AgeState.ADULT &&
+                        env.recipient in g.members &&
+                        !c.isMembershipAllowed(env.recipient, g.id, nowMs)
+                    ) {
+                        c.parkCircleInvite(env.recipient, env.author, g, payload, nowMs)
+                        return@KindHandler HandlerResult.Applied
                     }
                     store.putGroup(g)
                     if (handover.targetMemberId == env.recipient) {
@@ -390,6 +415,9 @@ class ServiceLocator internal constructor(
                     val g = runCatching {
                         Wire.json.decodeFromString(Group.serializer(), payload)
                     }.getOrNull() ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
+                    if (g.id.isBlank() || g.id != env.objectId || g.version <= 0L || g.version >= Long.MAX_VALUE) {
+                        return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
+                    }
                     if (!g.dissolved && g.effectiveAdmins.isEmpty()) {
                         return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
                     }
@@ -414,8 +442,17 @@ class ServiceLocator internal constructor(
                                 return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
                             }
                         }
-                    } else if (env.author !in g.effectiveAdmins) {
+                    } else if (env.author !in g.effectiveAdmins || env.recipient !in g.members) {
                         return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+                    }
+                    // Audit H-2: stejná ne-ADULT brána jako u MEMBERSHIP_UPDATE.
+                    val c = shareService.consent
+                    if (c.age.state != app.pulse4.sharing.AgeState.ADULT &&
+                        env.recipient in g.members &&
+                        !c.isMembershipAllowed(env.recipient, g.id, nowMs)
+                    ) {
+                        c.parkCircleInvite(env.recipient, env.author, g, payload, nowMs)
+                        return@KindHandler HandlerResult.Applied
                     }
                     store.putGroup(g)
                     db.pendingRequests().get("handover-${g.id}")?.let { req ->
@@ -2264,6 +2301,7 @@ class ShareService internal constructor(
     private val drainPlanNotifications: () -> List<app.pulse4.training.PlanNotification> = { emptyList() },
     /** Detached Ed25519 signature with the own identity key (guardian decisions / revocations / releases). */
     private val signDetached: (ByteArray) -> ByteArray = { error("No signing key available") },
+    private val onCancelDepositCache: (eventId: String, recipient: String) -> Unit = { _, _ -> },
 ) {
     constructor(sl: ServiceLocator) : this(
         data = RoomPulseDataAccess(sl.db),
@@ -2289,6 +2327,7 @@ class ShareService internal constructor(
         },
         drainPlanNotifications = { sl.planHandlers.drainNotifications() },
         signDetached = { sl.bridge.signDetached(it) },
+        onCancelDepositCache = { evId, r -> runCatching { sl.bridge.purgeDepositCache(evId, r) } },
     )
 
     fun scheduleShare() = onScheduleShare()
@@ -2587,6 +2626,10 @@ class ShareService internal constructor(
     fun revokeConsent(permissionId: String, nowMs: Long = System.currentTimeMillis()): Result<GuardianRevocation> =
         consent.revokeConsent(permissionId, nowMs).also { if (it.isSuccess) scheduleShare() }
 
+    /** Guardian: signed revocation scoped to a specific child to avoid permissionId collisions across siblings (Audit H-4). */
+    fun revokeConsent(childId: String, permissionId: String, nowMs: Long = System.currentTimeMillis()): Result<GuardianRevocation> =
+        consent.revokeConsent(permissionId, nowMs, childId = childId).also { if (it.isSuccess) scheduleShare() }
+
     /** Guardian: signed one-time release of the child's age lock (MINOR -> ADULT). */
     fun releaseAge(childId: String, nowMs: Long = System.currentTimeMillis()): Result<GuardianAgeRelease> =
         consent.releaseAge(childId, nowMs).also { if (it.isSuccess) scheduleShare() }
@@ -2621,6 +2664,9 @@ class ShareService internal constructor(
     ): Result<Group> {
         val group = groups()[groupId] ?: return Result.failure(IllegalArgumentException("Kruh nenalezen."))
         val self = selfIdProvider()
+        if (!consent.mayBroadcastGroup(self, group, nowMs)) {
+            return Result.failure(IllegalStateException("Předání správy vyžaduje platné schválení členství v kruhu."))
+        }
         val updated = CircleAdminPolicy.initiateHandover(group, self, targetMemberId, nowMs)
             ?: return Result.failure(IllegalStateException("Nelze zahájit předání správy kruhu."))
         saveGroup(updated)
@@ -2646,6 +2692,9 @@ class ShareService internal constructor(
     ): Result<Group> {
         val group = groups()[groupId] ?: return Result.failure(IllegalArgumentException("Kruh nenalezen."))
         val self = selfIdProvider()
+        if (!consent.mayBroadcastGroup(self, group, nowMs)) {
+            return Result.failure(IllegalStateException("Přijetí správy vyžaduje platné schválení členství v kruhu."))
+        }
         val initiator = group.pendingAdminHandover?.initiatedBy
         val updated = CircleAdminPolicy.acceptHandover(group, self, nowMs, removeInitiator = true)
             ?: return Result.failure(IllegalStateException("Žádost o předání správy není platná nebo vypršela."))
@@ -2714,17 +2763,25 @@ class ShareService internal constructor(
         )
         val groupGrants = grants().filter { it.groupId == group.id }
         val groupGrantIds = groupGrants.mapTo(HashSet()) { it.id }
+        val cancellableStates = setOf(
+            app.pulse4.sync.DeliveryState.QUEUED.name,
+            app.pulse4.sync.DeliveryState.HANDED_TO_TRANSPORT.name,
+            app.pulse4.sync.DeliveryState.STORED_IN_PROPAGATION.name,
+        )
+        val cancelledEventIds = mutableListOf<String>()
         synchronized(outbox) {
             data.outbox().all()
                 .filter {
                     it.recipient == memberId &&
-                        it.state == app.pulse4.sync.DeliveryState.QUEUED.name &&
+                        it.state in cancellableStates &&
                         parseGrantRefs(it.grantId).any { gid -> gid in groupGrantIds }
                 }
                 .forEach { row ->
                     data.outbox().update(row.copy(state = app.pulse4.sync.DeliveryState.CANCELLED.name))
+                    cancelledEventIds += row.eventId
                 }
         }
+        cancelledEventIds.forEach { id -> onCancelDepositCache(id, memberId) }
         for (g in groupGrants) {
             if (g.ownerId == self && memberId in g.recipients) {
                 // Zúžení příjemců (odebrání člena) nesmí selhat na politice spolupodpisu nezletilého (RE-7).
@@ -2791,6 +2848,7 @@ class ShareService internal constructor(
         selfOverride: String? = null,
     ) {
         val self = selfOverride ?: selfIdProvider()
+        if (!consent.mayBroadcastGroup(self, group, nowMs)) return
         val payload = json.encodeToString(Group.serializer(), group)
         val msg = MessageBuilder(self).build(
             recipient = targetMemberId,
@@ -2971,10 +3029,11 @@ class ShareService internal constructor(
                 json.encodeToString(app.pulse4.training.ProposalDecision.serializer(), note.decision), nowMs))
             note.revision?.let { rev ->
                 val allGroups = groups()
+                // Audit H-3: neposílat PlanRevision bezpodmínečně note.toIdentity – jen příjemcům s efektivním právem k plánu.
                 val viewers = effectiveGrants(nowMs)
                     .filter { it.active && it.planRight(rev.planId) != null }
                     .flatMap { app.pulse4.sharing.MembershipPolicy.effectiveRecipients(it, it.groupId?.let(allGroups::get)) }
-                    .toSet() + note.toIdentity
+                    .toSet()
                 for (v in viewers) put(b.build(v, Kinds.PLAN_REVISION, "plan", rev.planId, rev.revision,
                     json.encodeToString(app.pulse4.training.PlanRevision.serializer(), rev), nowMs))
             }
@@ -3086,11 +3145,21 @@ class ShareService internal constructor(
         val raw = settings.getRaw(PENDING_REVOKES_KEY) ?: return@synchronized 0
         val pending = runCatching { json.decodeFromString(pendingRevokeSerializer, raw) }.getOrNull().orEmpty()
         if (pending.isEmpty()) return@synchronized 0
-        settings.put(PENDING_REVOKES_KEY, "{}")
+        // Audit H-1: odebíráme každý grantId z PENDING_REVOKES_KEY až po úspěšném dokončení revokeLocked().
+        val remaining = pending.toMutableMap()
+        var completed = 0
         for ((id, reason) in pending) {
-            runCatching { revokeLocked(id, nowMs, RevocationReason.valueOf(reason)) }
+            val ok = runCatching {
+                val parsedReason = runCatching { RevocationReason.valueOf(reason) }.getOrNull()
+                revokeLocked(id, nowMs, parsedReason)
+            }.isSuccess
+            if (ok) {
+                remaining.remove(id)
+                completed++
+            }
         }
-        pending.size
+        settings.put(PENDING_REVOKES_KEY, json.encodeToString(pendingRevokeSerializer, remaining))
+        completed
     }
 
     // R4-7: běží výhradně pod `planLock` – souběžný `planAndEnqueue` nesmí přepsat ledger `(R, "")` zpět na hash.

@@ -77,32 +77,35 @@ class Receiver(
         if (Wire.hashOf(msg.payload) != env.contentHash) return reject(RejectReason.HASH_MISMATCH, authenticatedSource, env, nowMs)
         env.expiresAtMs?.let { if (it < nowMs) return reject(RejectReason.EXPIRED, authenticatedSource, env, nowMs) }
 
-        if (env.kind == Kinds.ACK) return handleAck(env, msg.payload)
+        if (env.kind == Kinds.ACK) return handleAck(env, msg.payload, nowMs)
         val handler = handlers[env.kind] ?: return reject(RejectReason.UNKNOWN_SCHEMA, authenticatedSource, env, nowMs)
 
         // Atomicky: kontrola opakování + změna + záznam přijetí.
-        val result: Result = store.inTransaction {
-            val seen = store.receiptHash(env.eventId)
-            when {
-                seen != null && seen == env.contentHash -> Result.Dup
-                seen != null -> Result.Conflict
-                else -> {
-                    val handled = try {
-                        handler.handle(env, msg.payload, store, nowMs)
-                    } catch (_: Exception) {
-                        HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
-                    }
-                    when (handled) {
-                        HandlerResult.Applied, HandlerResult.Stale -> {
-                            store.recordReceipt(env.eventId, env.contentHash, env.author, nowMs)
-                            if (handled == HandlerResult.Applied) Result.Ok else Result.StaleOk
+        // Výjimku uvnitř handleru necháme propadnout mimo transakci, aby DB provedla rollback částečných zápisů (Audit M-11).
+        val result: Result = try {
+            store.inTransaction {
+                val seen = store.receiptHash(env.eventId)
+                when {
+                    seen != null && seen == env.contentHash -> Result.Dup
+                    seen != null -> Result.Conflict
+                    else -> {
+                        val handled = handler.handle(env, msg.payload, store, nowMs)
+                        when (handled) {
+                            HandlerResult.Applied, HandlerResult.Stale -> {
+                                store.recordReceipt(env.eventId, env.contentHash, env.author, nowMs)
+                                if (handled == HandlerResult.Applied) Result.Ok else Result.StaleOk
+                            }
+                            // Bez záznamu přijetí: pozdější doručení chybějící revize může událost ještě aplikovat.
+                            HandlerResult.NeedSnapshot -> Result.Gap
+                            is HandlerResult.Rejected -> throw HandlerRejectedException(handled.reason)
                         }
-                        // Bez záznamu přijetí: pozdější doručení chybějící revize může událost ještě aplikovat.
-                        HandlerResult.NeedSnapshot -> Result.Gap
-                        is HandlerResult.Rejected -> Result.Reject(handled.reason)
                     }
                 }
             }
+        } catch (e: HandlerRejectedException) {
+            Result.Reject(e.reason)
+        } catch (_: Exception) {
+            Result.Reject(RejectReason.INVALID_PAYLOAD)
         }
         return when (result) {
             Result.Ok -> Outcome.Applied(ack(env, Ack.Status.ACCEPTED, null, nowMs))
@@ -123,11 +126,31 @@ class Receiver(
         data class Reject(val reason: RejectReason) : Result
     }
 
-    private fun handleAck(env: Envelope, payload: String): Outcome {
+    private class HandlerRejectedException(val reason: RejectReason) : RuntimeException()
+
+    private fun handleAck(env: Envelope, payload: String, nowMs: Long): Outcome {
         val ack = runCatching { Wire.json.decodeFromString<Ack>(payload) }.getOrNull()
             ?: return Outcome.Rejected(RejectReason.INVALID_PAYLOAD, null)
-        ackSink.onAck(env.author, ack)
-        return Outcome.AckProcessed
+        // Deduplikace příchozích ACK proti replay útokům (Audit M-11).
+        val dedup = store.inTransaction {
+            val seen = store.receiptHash(env.eventId)
+            when {
+                seen != null && seen == env.contentHash -> Result.Dup
+                seen != null -> Result.Conflict
+                else -> {
+                    store.recordReceipt(env.eventId, env.contentHash, env.author, nowMs)
+                    Result.Ok
+                }
+            }
+        }
+        return when (dedup) {
+            Result.Ok -> {
+                ackSink.onAck(env.author, ack)
+                Outcome.AckProcessed
+            }
+            Result.Dup -> Outcome.Duplicate(null)
+            else -> Outcome.Rejected(RejectReason.ID_CONFLICT, null)
+        }
     }
 
     private fun reject(reason: RejectReason, to: String, env: Envelope?, nowMs: Long): Outcome.Rejected {
@@ -177,6 +200,9 @@ object BuiltInHandlers {
     val membershipUpdate = KindHandler { env, payload, store, nowMs ->
         val g = runCatching { json.decodeFromString<Group>(payload) }.getOrNull()
             ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
+        if (g.id.isBlank() || g.id != env.objectId || g.version <= 0L || g.version >= Long.MAX_VALUE) {
+            return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
+        }
         if (!g.dissolved && g.effectiveAdmins.isEmpty()) {
             return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         }
@@ -203,6 +229,7 @@ object BuiltInHandlers {
             }
         } else {
             if (env.author !in g.effectiveAdmins) return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+            if (env.recipient !in g.members) return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
         }
         store.putGroup(g)
         HandlerResult.Applied

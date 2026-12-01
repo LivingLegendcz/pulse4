@@ -88,8 +88,16 @@ class OutboxManager(
     private val baseBackoffMs: Long = 30_000,
     private val maxBackoffMs: Long = 6L * 3600 * 1000,
     private val onPermissionDenied: ((recipient: String, objectKey: String) -> Unit)? = null,
+    private val onItemCancelled: ((eventId: String) -> Unit)? = null,
 ) {
     private val open = setOf(DeliveryState.QUEUED, DeliveryState.HANDED_TO_TRANSPORT, DeliveryState.STORED_IN_PROPAGATION)
+    private val terminal = setOf(
+        DeliveryState.ACKED,
+        DeliveryState.FAILED_PERMANENT,
+        DeliveryState.CANCELLED,
+        DeliveryState.SUPERSEDED,
+        DeliveryState.EXPIRED_NEEDS_SNAPSHOT,
+    )
     private val pendingSnapshotResets = LinkedHashSet<Pair<String, String>>()
     private val inFlightLocalFastTrackUntil = HashMap<String, Long>()
 
@@ -198,8 +206,9 @@ class OutboxManager(
     fun onTransportResult(eventId: String, result: TransportResult, nowMs: Long) = synchronized(this) {
         inFlightLocalFastTrackUntil.remove(eventId)
         val it = store.find(eventId) ?: return@synchronized
-        // Konečné stavy: pozdní HANDED / FAILED (souběh vláken transportu) je už nepřepíše.
-        if (it.state == DeliveryState.ACKED || it.state == DeliveryState.FAILED_PERMANENT) return@synchronized
+        // Konečné stavy (včetně CANCELLED / SUPERSEDED / EXPIRED_NEEDS_SNAPSHOT):
+        // pozdní callback z transportu nesmí zrušenou/nahrazenou položku znovu oživit (Audit H-1).
+        if (it.state in terminal) return@synchronized
         when (result) {
             TransportResult.Handed -> {
                 val attempts = it.attempts + 1
@@ -278,13 +287,27 @@ class OutboxManager(
 
     fun cancelForGrant(grantId: String): CancelResult = synchronized(this) {
         var c = 0; var left = 0
+        val cancelledIds = mutableListOf<String>()
         store.all().filter { grantId in it.effectiveGrantRefs }.forEach {
             when (it.state) {
-                DeliveryState.QUEUED -> { store.update(it.copy(state = DeliveryState.CANCELLED)); c++ }
-                DeliveryState.HANDED_TO_TRANSPORT, DeliveryState.STORED_IN_PROPAGATION -> left++
+                DeliveryState.QUEUED -> {
+                    store.update(it.copy(state = DeliveryState.CANCELLED))
+                    inFlightLocalFastTrackUntil.remove(it.eventId)
+                    cancelledIds += it.eventId
+                    c++
+                }
+                DeliveryState.HANDED_TO_TRANSPORT, DeliveryState.STORED_IN_PROPAGATION -> {
+                    // Položka už sice jednou opustila telefon (hlásíme v alreadyLeft pro UI),
+                    // ale převedeme ji do CANCELLED, aby ji due() nikdy znovu neodeslalo (Audit H-1).
+                    store.update(it.copy(state = DeliveryState.CANCELLED))
+                    inFlightLocalFastTrackUntil.remove(it.eventId)
+                    cancelledIds += it.eventId
+                    left++
+                }
                 else -> Unit
             }
         }
+        cancelledIds.forEach { id -> runCatching { onItemCancelled?.invoke(id) } }
         CancelResult(c, left)
     }
 

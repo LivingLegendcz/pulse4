@@ -217,7 +217,9 @@ class ReticulumTransport(
                                 onApplied()
                             }
                         }
-                        outcome is Outcome.Applied || outcome is Outcome.Duplicate || outcome is Outcome.Stale || outcome is Outcome.AckProcessed
+                        // Audit H-7: trvale odmítnuté zprávy (Outcome.Rejected) i zpracované zprávy purgeovat ze schránky,
+                        // aby neplatné položky nemohly natrvalo zablokovat /get frontu (inbox starvation).
+                        outcome != null
                     }
                 }
             }

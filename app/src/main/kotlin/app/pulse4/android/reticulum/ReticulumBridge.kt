@@ -222,6 +222,33 @@ class ReticulumBridge internal constructor(
     }
     private val resourceDispatcher = Dispatchers.Default.limitedParallelism(1)
     private val onResourceThread = ThreadLocal<Boolean>()
+    // Audit H-8: omezený kanál místo neomezeného spouštění korutin na příchozích RNS Resource rámcích.
+    private val resourceWorkLock = Any()
+    private val resourceWorkChannel = Channel<() -> Unit>(capacity = 256)
+    private var resourceWorkerJob: Job? = null
+    // Audit H-14: per-peer pin minimální verze E2EE (po příjmu v3 zamítnout downgrade na v2).
+    private val peerMinE2eeVersion = ConcurrentHashMap<String, Int>()
+    // Audit M-7: monotónní timestamp posledního ověřeného PN announce proti replayi starého announce.
+    @Volatile
+    private var lastPnAnnounceTimestampSec: Pair<String, Long>? = null
+
+    private fun ensureResourceWorker() {
+        synchronized(resourceWorkLock) {
+            if (resourceWorkerJob?.isActive == true) return
+            resourceWorkerJob = scope.launch(resourceDispatcher) {
+                for (task in resourceWorkChannel) {
+                    onResourceThread.set(true)
+                    try {
+                        task()
+                    } catch (t: Throwable) {
+                        PLog.e("PulseSync", t) { "Chyba ve frontě RNS Resource workeru" }
+                    } finally {
+                        onResourceThread.remove()
+                    }
+                }
+            }
+        }
+    }
 
     private inline fun <T> runOnResourceDispatcher(crossinline block: () -> T): T {
         if (onResourceThread.get() == true) {
@@ -238,13 +265,9 @@ class ReticulumBridge internal constructor(
     }
 
     private fun launchOnResourceDispatcher(block: () -> Unit) {
-        scope.launch(resourceDispatcher) {
-            onResourceThread.set(true)
-            try {
-                block()
-            } finally {
-                onResourceThread.remove()
-            }
+        ensureResourceWorker()
+        if (!resourceWorkChannel.trySend(block).isSuccess) {
+            PLog.w("PulseSync") { "Fronta RNS Resource workeru je plná, zahazuji přebytečný rámec" }
         }
     }
 
@@ -643,28 +666,46 @@ class ReticulumBridge internal constructor(
 
     private fun handleLocalSocket(socket: Socket, selfHash: String) {
         try {
-            socket.soTimeout = 10_000
+            // Audit M-4: celkový monotonní deadline na celé spojení (ochrana proti Slowloris).
+            val deadlineNs = System.nanoTime() + 10_000_000_000L
+            fun refreshSoTimeout(): Boolean {
+                val remMs = ((deadlineNs - System.nanoTime()) / 1_000_000L).toInt()
+                if (remMs <= 0) return false
+                socket.soTimeout = remMs
+                return true
+            }
+            if (!refreshSoTimeout()) return
             val input = socket.getInputStream()
+            val out: OutputStream = socket.getOutputStream()
             var totalHeaderBytes = 0
             var headerLines = 0
-            var line = readHttpLine(input, MAX_LOCAL_HEADER_BYTES) ?: return
-            totalHeaderBytes += line.length + 2
+            val requestLine = readHttpLine(input, MAX_LOCAL_HEADER_BYTES) ?: return
+            totalHeaderBytes += requestLine.length + 2
+            val parts = requestLine.split(' ')
+            if (parts.size < 3 || parts[0] != "POST" || parts[1] != "/pulse4/sync" || !parts[2].startsWith("HTTP/1.")) {
+                val resp = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                out.write(resp.toByteArray(Charsets.UTF_8))
+                out.flush()
+                return
+            }
             var contentLength = 0
-            while (line.isNotEmpty()) {
+            var line = if (refreshSoTimeout()) readHttpLine(input, MAX_LOCAL_HEADER_BYTES - totalHeaderBytes) else null
+            while (line != null && line.isNotEmpty()) {
                 headerLines++
+                totalHeaderBytes += line.length + 2
                 if (headerLines > MAX_LOCAL_HEADER_LINES || totalHeaderBytes > MAX_LOCAL_HEADER_BYTES) {
                     val resp = "HTTP/1.1 431 Request Header Fields Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-                    socket.getOutputStream().apply { write(resp.toByteArray(Charsets.UTF_8)); flush() }
+                    out.write(resp.toByteArray(Charsets.UTF_8))
+                    out.flush()
                     return
                 }
                 val lower = line.lowercase()
                 if (lower.startsWith("content-length:")) {
                     contentLength = lower.substringAfter(":").trim().toIntOrNull() ?: 0
                 }
-                line = readHttpLine(input, MAX_LOCAL_HEADER_BYTES - totalHeaderBytes) ?: break
-                totalHeaderBytes += line.length + 2
+                if (!refreshSoTimeout()) return
+                line = readHttpLine(input, MAX_LOCAL_HEADER_BYTES - totalHeaderBytes)
             }
-            val out: OutputStream = socket.getOutputStream()
             if (contentLength <= 0) {
                 val resp = "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                 out.write(resp.toByteArray(Charsets.UTF_8))
@@ -680,6 +721,7 @@ class ReticulumBridge internal constructor(
             val buf = ByteArray(contentLength)
             var read = 0
             while (read < contentLength) {
+                if (!refreshSoTimeout()) return
                 val r = input.read(buf, read, contentLength - read)
                 if (r == -1) break
                 read += r
@@ -744,7 +786,9 @@ class ReticulumBridge internal constructor(
             override fun onServiceFound(info: NsdServiceInfo) {
                 if (info.serviceType.contains("_pulse4") && !info.serviceName.endsWith(selfHash)) {
                     synchronized(nsdResolveLock) {
-                        nsdResolveQueue.addLast(info)
+                        if (nsdResolveQueue.size < 64) {
+                            nsdResolveQueue.addLast(info)
+                        }
                     }
                     drainNsdResolveQueue(nsd, selfHash)
                 }
@@ -791,10 +835,19 @@ class ReticulumBridge internal constructor(
                         val addrBytes = serviceInfo.attributes["addr"]
                         val peerHash = addrBytes?.let { String(it, Charsets.UTF_8).trim() }
                             ?: serviceInfo.serviceName.removePrefix("Pulse4-").trim()
-                        val host = serviceInfo.host?.hostAddress
+                        val inetAddr = serviceInfo.host
+                        val host = inetAddr?.hostAddress
                         val peerPort = serviceInfo.port
-                        if (peerHash.isNotBlank() && peerHash != selfHash && !host.isNullOrBlank() && peerPort > 0) {
-                            val endpoint = "http://$host:$peerPort"
+                        // Audit M-3: přijímat jen ověřené kontakty na privátní LAN IP (RFC1918/ULA; zákaz loopback/link-local).
+                        val isAllowedLanHost = inetAddr != null && isPrivateLanAddress(inetAddr)
+                        val isKnownContact = registeredContacts.containsKey(peerHash)
+                        if (peerHash.isNotBlank() && peerHash != selfHash &&
+                            isKnownContact && isAllowedLanHost &&
+                            !host.isNullOrBlank() && peerPort in 1..65535 &&
+                            (localPeerMap.containsKey(peerHash) || localPeerMap.size < 128)
+                        ) {
+                            val hostPart = if (':' in host) "[$host]" else host
+                            val endpoint = "http://$hostPart:$peerPort"
                             val prev = localPeerMap.put(peerHash, endpoint)
                             if (prev != endpoint) {
                                 onLocalPeerDiscovered?.invoke(peerHash)
@@ -809,6 +862,22 @@ class ReticulumBridge internal constructor(
             synchronized(nsdResolveLock) { nsdResolving = false }
             drainNsdResolveQueue(nsd, selfHash)
         }
+    }
+
+    private fun isPrivateLanAddress(addr: java.net.InetAddress): Boolean {
+        if (addr.isLoopbackAddress || addr.isAnyLocalAddress || addr.isLinkLocalAddress || addr.isMulticastAddress) {
+            return false
+        }
+        val bytes = addr.address
+        if (bytes.size == 4) {
+            return addr.isSiteLocalAddress
+        }
+        // IPv6 ULA (fc00::/7)
+        if (bytes.size == 16) {
+            val first = bytes[0].toInt() and 0xFE
+            return first == 0xFC
+        }
+        return false
     }
 
     /** Manuální registrace peer endpointu (užitečné při spojení emulátor-telefon bez mDNS) */
@@ -908,13 +977,17 @@ class ReticulumBridge internal constructor(
                     val frameBuffer = ByteArrayOutputStream()
                     val buf = ByteArray(4096)
                     val maxFrameBytes = 1024 * 1024
+                    var discardUntilFlag = false
                     while (isActive && !s.isClosed) {
                         val read = inputStream.read(buf)
                         if (read == -1) break
                         for (i in 0 until read) {
                             val b = buf[i]
                             if (b == HDLC_FLAG) {
-                                if (frameBuffer.size() > 0) {
+                                if (discardUntilFlag) {
+                                    discardUntilFlag = false
+                                    frameBuffer.reset()
+                                } else if (frameBuffer.size() > 0) {
                                     val frame = frameBuffer.toByteArray()
                                     frameBuffer.reset()
                                     val unescaped = hdlcUnescape(frame)
@@ -924,11 +997,14 @@ class ReticulumBridge internal constructor(
                                         PLog.e("PulseSync", t) { "Chyba zpracování příchozího RNS paketu" }
                                     }
                                 }
+                            } else if (discardUntilFlag) {
+                                // Zahodit zbytek příliš velkého rámce až do dalšího HDLC_FLAG.
                             } else if (frameBuffer.size() < maxFrameBytes) {
                                 frameBuffer.write(b.toInt())
                             } else {
                                 // Ochrana proti přetečení paměti při poškozeném streamu (RNS 1.5 bounded deframer)
                                 frameBuffer.reset()
+                                discardUntilFlag = true
                             }
                         }
                     }
@@ -1020,53 +1096,59 @@ class ReticulumBridge internal constructor(
         val flags = packet[0].toInt() and 0xFF
         val headerType = (flags and 0x40) shr 6
 
-        // Dynamicky zachytíme transport ID internetové brány z jakéhokoliv transport paketu
-        if (headerType == 1 && packet.size >= 18) {
-            val tId = packet.copyOfRange(2, 18)
-            if (routingState.updateGatewayTransportId(tId)) {
-                PLog.i("PulseSync") { "Zjištěno Transport ID internetové brány: ${bytesToHex(tId)}" }
-            }
-        } else if (headerType == 0 && packet.size >= 51) {
-            val destBytes = packet.copyOfRange(2, 18)
-            val destHex = bytesToHex(destBytes)
-            // Standardní rnstransport.path.request cíl (6b9f66014d9853faab220fba47d02761)
-            // Payload začíná na indexu 19, transport ID brány je na offsetu 16..32 v payloadu (bajty 35..51 paketu)
-            if (destHex.equals("6b9f66014d9853faab220fba47d02761", ignoreCase = true)) {
-                val tId = packet.copyOfRange(35, 51)
-                if (routingState.updateGatewayTransportId(tId)) {
-                    PLog.i("PulseSync") { "Zjištěno Transport ID internetové brány z path request: ${bytesToHex(tId)}" }
-                }
-            }
-        }
-
         val packetType = flags and 0x03
         if (packetType == RnsPacketType.ANNOUNCE) {
             val parsed = RnsAnnounceParser.parse(packet)
             if (parsed != null && parsed.verified) {
                 val destLower = parsed.destinationHash.lowercase()
+                val propLower = currentPropagationNode().trim().lowercase()
+                // Audit H-9: gatewayTransportId nastavíme jen z kryptograficky ověřeného HEADER_2 ANNOUNCE
+                // našeho propagation uzlu nebo registrovaného kontaktu, a po dobu TCP spojení ho zamkneme.
+                if (headerType == RnsHeaderType.HEADER_2 && packet.size >= 18 &&
+                    routingState.gatewayTransportId == null &&
+                    (destLower == propLower || registeredContacts.containsKey(destLower))
+                ) {
+                    val tId = packet.copyOfRange(2, 18)
+                    if (routingState.updateGatewayTransportId(tId)) {
+                        PLog.i("PulseSync") { "Zjištěno ověřené Transport ID internetové brány: ${bytesToHex(tId)}" }
+                    }
+                }
                 routingState.recordDiscoveredDestination(destLower, parsed.publicKey64)
-                if (destLower == currentPropagationNode().trim().lowercase()) {
-                    LxmfCodec.parsePropagationAnnounceAppData(parsed.appData)?.let { info ->
-                        propagationNodeInfoEntry = destLower to info
-                        val rawList = runCatching { MsgPack.decode(parsed.appData).first as? List<*> }.getOrNull()
-                        val fracList = rawList?.getOrNull(7) as? List<*>
-                        val fracCost = (fracList?.getOrNull(0) as? Number)?.toDouble()
-                        propagationFractionalStampCost = fracCost?.let { kotlin.math.ceil(it).toInt() }
-                        val effectiveCost = effectiveRequiredStampCost(info)
-                        if (effectiveCost > LxmfStamper.MAX_ACCEPTABLE_STAMP_COST) {
-                            _propagationStatus.value = PropagationNodeStatus(
-                                state = PropagationAccessState.UNUSABLE_STAMP_COST,
-                                detail = "Požadovaná cena stampu ($effectiveCost) překračuje limit ${LxmfStamper.MAX_ACCEPTABLE_STAMP_COST}",
-                                stampCost = effectiveCost,
-                            )
-                        } else if (_propagationStatus.value.state == PropagationAccessState.UNUSABLE_STAMP_COST) {
-                            _propagationStatus.value = PropagationNodeStatus(
-                                state = PropagationAccessState.UNKNOWN,
-                                stampCost = effectiveCost,
-                            )
-                        }
-                        PLog.i("PulseSync") {
-                            "Aktualizováno info LXMF propagation uzlu: accepting=${info.acceptingMessages}, stampCost=${info.stampCost}, transferLimit=${info.perTransferLimitKb}KB, syncLimit=${info.perSyncLimitKb}KB"
+                if (destLower == propLower) {
+                    // Audit M-7: odmítnout starší / přehrátý PN announce (monotónní 5B timestamp z randomHash).
+                    val prevTs = lastPnAnnounceTimestampSec
+                    val isStaleAnnounce = prevTs != null && prevTs.first == destLower &&
+                        parsed.announceTimestampSec > 0L && parsed.announceTimestampSec < prevTs.second
+                    if (!isStaleAnnounce) {
+                        LxmfCodec.parsePropagationAnnounceAppData(parsed.appData)?.let { info ->
+                            val prevInfo = propagationNodeInfoEntry?.takeIf { it.first == destLower }?.second
+                            if (prevInfo != null && info.timebaseSec > 0L && prevInfo.timebaseSec > 0L && info.timebaseSec < prevInfo.timebaseSec) {
+                                return
+                            }
+                            if (parsed.announceTimestampSec > 0L) {
+                                lastPnAnnounceTimestampSec = destLower to parsed.announceTimestampSec
+                            }
+                            propagationNodeInfoEntry = destLower to info
+                            val rawList = runCatching { MsgPack.decode(parsed.appData).first as? List<*> }.getOrNull()
+                            val fracList = rawList?.getOrNull(7) as? List<*>
+                            val fracCost = (fracList?.getOrNull(0) as? Number)?.toDouble()
+                            propagationFractionalStampCost = fracCost?.let { kotlin.math.ceil(it).toInt() }
+                            val effectiveCost = effectiveRequiredStampCost(info)
+                            if (effectiveCost > LxmfStamper.MAX_ACCEPTABLE_STAMP_COST) {
+                                _propagationStatus.value = PropagationNodeStatus(
+                                    state = PropagationAccessState.UNUSABLE_STAMP_COST,
+                                    detail = "Požadovaná cena stampu ($effectiveCost) překračuje limit ${LxmfStamper.MAX_ACCEPTABLE_STAMP_COST}",
+                                    stampCost = effectiveCost,
+                                )
+                            } else if (_propagationStatus.value.state == PropagationAccessState.UNUSABLE_STAMP_COST) {
+                                _propagationStatus.value = PropagationNodeStatus(
+                                    state = PropagationAccessState.UNKNOWN,
+                                    stampCost = effectiveCost,
+                                )
+                            }
+                            PLog.i("PulseSync") {
+                                "Aktualizováno info LXMF propagation uzlu: accepting=${info.acceptingMessages}, stampCost=${info.stampCost}, transferLimit=${info.perTransferLimitKb}KB, syncLimit=${info.perSyncLimitKb}KB"
+                            }
                         }
                     }
                 }
@@ -1094,11 +1176,10 @@ class ReticulumBridge internal constructor(
         if (packetType == RnsPacketType.PROOF) { // PROOF (0x03: LRPROOF nebo packet proof)
             val link = propagationLink
             if (link != null && destHex.equals(link.linkIdHex, ignoreCase = true)) {
-                link.touchInbound()
-                lastPropagationInboundMs = link.lastInboundMs
                 if (contextByte == RnsContext.LRPROOF) {
                     val rttPkt = link.handleLinkProof(payload)
                     if (rttPkt != null) {
+                        lastPropagationInboundMs = link.lastInboundMs
                         sendRawRnsPacket(rttPkt)
                         startPropagationKeepalive(link)
                         PLog.i("PulseSync") { "RNS Link k LXMF uzlu aktivní (id=${link.linkIdHex}, mtu=${link.negotiatedMtu})" }
@@ -1107,6 +1188,7 @@ class ReticulumBridge internal constructor(
                     val pktHashHex = bytesToHex(payload.copyOfRange(0, 32))
                     val pending = pendingLinkProofs.remove(pktHashHex)
                     if (pending != null && pending.linkIdHex == link.linkIdHex && link.verifyPacketProof(payload, pending.packetHash32)) {
+                        lastPropagationInboundMs = link.lastInboundMs
                         removeActivePacketDeposit(link.linkIdHex, pending.eventId)
                         removeCachedDepositByKey(pending.cacheKey, pending.eventId)
                         emitEvent(BridgeEvent.Delivery(pending.eventId, "STORED", null))
@@ -1133,11 +1215,13 @@ class ReticulumBridge internal constructor(
 
         val activeLink = propagationLink
         if (activeLink != null && destHex.equals(activeLink.linkIdHex, ignoreCase = true)) {
-            activeLink.touchInbound()
-            lastPropagationInboundMs = activeLink.lastInboundMs
             if (contextByte == RnsContext.KEEPALIVE) { // KEEPALIVE (0xFA) - nešifrovaný
-                if (payload.size == 1 && payload[0] == 0xFF.toByte()) {
-                    activeLink.buildKeepaliveResponsePacket()?.let { sendRawRnsPacket(it) }
+                if (payload.size == 1 && (payload[0] == 0xFF.toByte() || payload[0] == 0xFE.toByte())) {
+                    activeLink.touchInbound()
+                    lastPropagationInboundMs = activeLink.lastInboundMs
+                    if (payload[0] == 0xFF.toByte()) {
+                        activeLink.buildKeepaliveResponsePacket()?.let { sendRawRnsPacket(it) }
+                    }
                 }
                 return
             }
@@ -1145,6 +1229,7 @@ class ReticulumBridge internal constructor(
                 val handleClose = {
                     try {
                         if (activeLink.verifyAndHandleLinkClose(payload)) {
+                            lastPropagationInboundMs = activeLink.lastInboundMs
                             tearDownPropagationLink(activeLink, remoteClosed = true)
                         }
                     } catch (t: Throwable) {
@@ -1162,15 +1247,18 @@ class ReticulumBridge internal constructor(
                 val pktHash = runCatching { RnsCrypto.packetHash(packet) }.getOrNull()
                 val handleRes = {
                     try {
+                        // Audit H-6: na propagationLink přijímat jen odpovědi na /get (adv.isResponse == true).
                         val (consumedResource, completedResource) = resourceCoordinator.handleLinkData(
                             link = activeLink,
                             contextByte = contextByte,
                             rawPayload = payload,
                             packetHash = pktHash,
+                            allowUnsolicitedDirectInbound = false,
                             onFailure = ::handleResourceFailure,
                             sendPacket = ::sendRawRnsPacket,
                         )
                         if (consumedResource) {
+                            lastPropagationInboundMs = activeLink.lastInboundMs
                             completedResource?.let { handleCompletedInboundResource(it) }
                         }
                     } catch (t: Throwable) {
@@ -1184,7 +1272,8 @@ class ReticulumBridge internal constructor(
                 }
                 return
             }
-            val decrypted = activeLink.decryptLinkPayload(payload) ?: return
+            val decrypted = activeLink.decryptLinkPayload(payload, enforceReplayProtection = true) ?: return
+            lastPropagationInboundMs = activeLink.lastInboundMs
             handlePropagationLinkPayload(activeLink, contextByte, decrypted)
             return
         }
@@ -1699,14 +1788,26 @@ class ReticulumBridge internal constructor(
     fun signDetached(bytes: ByteArray): ByteArray {
         ensureStarted()
         val priv = synchronized(this) { ed25519PrivKey } ?: error("Own identity key is not available")
-        return app.pulse4.sync.E2eeCrypto.signDetached(priv.encoded, bytes)
+        val privBytes = priv.encoded
+        return try {
+            app.pulse4.sync.E2eeCrypto.signDetached(privBytes, bytes)
+        } finally {
+            privBytes.fill(0)
+        }
     }
 
     private fun signAnnounceData(data: ByteArray): ByteArray {
         val priv = ed25519PrivKey ?: run {
-            val privB64 = readIdentitySecret() ?: ""
-            val privBytes = runCatching { Base64.getDecoder().decode(privB64) }.getOrDefault(ByteArray(32))
-            Ed25519PrivateKeyParameters(privBytes, 0).also { ed25519PrivKey = it }
+            val privB64 = readIdentitySecret()?.takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("Missing Ed25519 identity key for announce signing")
+            val privBytes = runCatching { Base64.getDecoder().decode(privB64) }.getOrNull()
+                ?.takeIf { it.size == 32 }
+                ?: throw IllegalStateException("Invalid Ed25519 identity key length for announce signing")
+            try {
+                Ed25519PrivateKeyParameters(privBytes, 0).also { ed25519PrivKey = it }
+            } finally {
+                privBytes.fill(0)
+            }
         }
         val signer = Ed25519Signer()
         signer.init(true, priv)
@@ -1829,7 +1930,7 @@ class ReticulumBridge internal constructor(
             val directDelivered = sendLocalRawHttp(localEndpoint, jsonPayload)
             if (directDelivered) {
                 PLog.i("PulseSync") { "Zpráva pro $destHash úspěšně doručena přímo přes lokální Wi-Fi: $localEndpoint" }
-                purgeDepositCache(eventId, destHash)
+                // Audit M-3: nemazat propagation deposit cache jen na HTTP 200 od LAN peera (maže se až po aplikačním ACK).
                 emitEvent(BridgeEvent.Delivery(eventId, "HANDED", null))
                 return
             } else {
@@ -2275,33 +2376,55 @@ class ReticulumBridge internal constructor(
                 haves.forEach { pendingPurgeIds.remove(bytesToHex(it)) }
             }
         }
+        fun markForPurge(tidHex: String) {
+            synchronized(downloadedTransientIds) {
+                downloadedTransientIds.add(tidHex)
+                if (downloadedTransientIds.size > 1024) {
+                    downloadedTransientIds.iterator().let { it.next(); it.remove() }
+                }
+            }
+            synchronized(pendingPurgeIds) {
+                pendingPurgeIds.add(tidHex)
+                if (pendingPurgeIds.size > 1024) {
+                    pendingPurgeIds.iterator().let { it.next(); it.remove() }
+                }
+            }
+        }
         for (item in phase2.items) {
             val storedBytes = item as? ByteArray ?: continue
             val tidHex = bytesToHex(LxmfStamper.transientId(storedBytes))
-            val lxmfWire = LxmfCodec.unpackPropagationMessage(storedBytes, xPriv, selfIdBytes) ?: continue
-            val msg = LxmfCodec.unpack(lxmfWire) ?: continue
+            // Audit H-7: trvale nezpracovatelné zprávy (chyba dešifrování/podpisu, neznámý kontakt)
+            // zařadit do downloadedTransientIds + pendingPurgeIds, aby nemohly natrvalo zablokovat schránku.
+            val lxmfWire = LxmfCodec.unpackPropagationMessage(storedBytes, xPriv, selfIdBytes)
+            if (lxmfWire == null) {
+                markForPurge(tidHex)
+                continue
+            }
+            val msg = LxmfCodec.unpack(lxmfWire)
+            if (msg == null) {
+                markForPurge(tidHex)
+                continue
+            }
             val senderPub = registeredContacts[msg.sourceHash]?.let { decodeContactPubKey64(it) }
             val verified = senderPub?.let { LxmfCodec.unpack(lxmfWire, it.second.encoded)?.signatureValid } ?: false
-            if (senderPub != null && verified) {
-                val body = String(msg.content, Charsets.UTF_8)
-                val decoded = decodeIncomingEncryptedEnvelope(body, selfInfo.deliveryHash) ?: continue
-                val accepted = if (onEnvelope != null) {
-                    onEnvelope(decoded)
-                } else {
-                    emitEvent(decoded)
-                    true
-                }
-                if (accepted) {
-                    synchronized(downloadedTransientIds) {
-                        downloadedTransientIds.add(tidHex)
-                        if (downloadedTransientIds.size > 1024) {
-                            downloadedTransientIds.iterator().let { it.next(); it.remove() }
-                        }
-                    }
-                    synchronized(pendingPurgeIds) {
-                        pendingPurgeIds.add(tidHex)
-                    }
-                }
+            if (senderPub == null || !verified) {
+                markForPurge(tidHex)
+                continue
+            }
+            val body = String(msg.content, Charsets.UTF_8)
+            val decoded = decodeIncomingEncryptedEnvelope(body, selfInfo.deliveryHash)
+            if (decoded == null) {
+                markForPurge(tidHex)
+                continue
+            }
+            val accepted = if (onEnvelope != null) {
+                onEnvelope(decoded)
+            } else {
+                emitEvent(decoded)
+                true
+            }
+            if (accepted) {
+                markForPurge(tidHex)
             }
         }
     }
@@ -2318,9 +2441,16 @@ class ReticulumBridge internal constructor(
             expectedRecipients = expectedRecipients,
             lookupContactPubKeyB64 = { sender -> registeredContacts[sender] },
             normalizeSource = { sender -> legacyToPrimaryContact[sender] ?: sender },
+            minVersionForSender = { sender ->
+                val primary = legacyToPrimaryContact[sender] ?: sender
+                peerMinE2eeVersion[primary] ?: app.pulse4.sync.E2eeCrypto.VERSION_V2
+            },
         )
         return if (result != null) {
             val (dec, msg) = result
+            if (dec.version >= app.pulse4.sync.E2eeCrypto.VERSION_V3) {
+                peerMinE2eeVersion[msg.source] = app.pulse4.sync.E2eeCrypto.VERSION_V3
+            }
             PLog.i("PulseSync") { "Úspěšně dešifrována zpráva od ${msg.source} (v=${dec.version}, len=${msg.content.length})" }
             msg
         } else {
@@ -2337,7 +2467,7 @@ class ReticulumBridge internal constructor(
 
     private fun decodeContactPubKey64(pubKeyB64: String): Pair<X25519PublicKeyParameters, Ed25519PublicKeyParameters>? = runCatching {
         val raw = Base64.getDecoder().decode(pubKeyB64)
-        if (raw.size < 64) return null
+        if (raw.size != 64) return null
         X25519PublicKeyParameters(raw, 0) to Ed25519PublicKeyParameters(raw, 32)
     }.getOrNull()
 
@@ -2358,11 +2488,10 @@ class ReticulumBridge internal constructor(
 
     internal fun decryptPayload(env: EncryptedEnvelope): String? = runCatching {
         val xPriv = x25519PrivKey ?: return null
-        val expectedRecipients = info?.deliveryHash?.let { selfHash ->
-            buildSet {
-                add(selfHash)
-                legacyDeliveryHash?.let(::add)
-            }
+        val selfHash = info?.deliveryHash ?: return null
+        val expectedRecipients = buildSet {
+            add(selfHash)
+            legacyDeliveryHash?.let(::add)
         }
         BridgeEnvelopeCrypto.decrypt(
             envelope = env,

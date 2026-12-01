@@ -4427,7 +4427,7 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch(Dispatchers.IO) {
             msg = try {
-                val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("nelze číst")
+                val bytes = ctx.contentResolver.openInputStream(uri)?.use { readStreamBounded(it, 64 * 1024 * 1024) } ?: error("nelze číst")
                 val n = sl.backupService.restore(sl.backupService.open(bytes, pass.toCharArray()))
                 "Obnoveno $n záznamů ze zálohy."
             } catch (e: BackupException) {

@@ -151,6 +151,7 @@ class KeyVault internal constructor(
 
     private val androidSealer: SecretSealer by lazy {
         object : SecretSealer {
+            @Synchronized
             private fun masterKey(): SecretKey {
                 val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
                 (ks.getKey(alias, null) as? SecretKey)?.let { return it }
@@ -236,13 +237,13 @@ class KeyVault internal constructor(
         var sawFailure = false
         val dbKeyFile = File(noBackupDir, DB_KEY_NAME)
         if (dbKeyFile.exists()) {
-            runCatching { databasePassphrase() }.onFailure { sawFailure = true }
+            runCatching { databasePassphrase().fill(0) }.onFailure { sawFailure = true }
         }
         if (secrets.has(SecretStore.RETICULUM_IDENTITY)) {
-            runCatching { secrets.get(SecretStore.RETICULUM_IDENTITY) }.onFailure { sawFailure = true }
+            runCatching { secrets.get(SecretStore.RETICULUM_IDENTITY)?.fill(0) }.onFailure { sawFailure = true }
         }
         if (secrets.has(SecretStore.RETICULUM_IDENTITY_ED25519)) {
-            runCatching { secrets.get(SecretStore.RETICULUM_IDENTITY_ED25519) }.onFailure { sawFailure = true }
+            runCatching { secrets.get(SecretStore.RETICULUM_IDENTITY_ED25519)?.fill(0) }.onFailure { sawFailure = true }
         }
         if (!sawFailure && recoveryState.issue.value?.recoverable == true) {
             recoveryState.clear()
@@ -324,26 +325,33 @@ class SecretStore internal constructor(
     )
 
     private val dir = File(noBackupDir, "secrets").apply { mkdirs() }
+    private val writeLock = Any()
 
     private fun file(name: String): File {
-        require(name.matches(Regex("[a-z0-9._-]{1,64}"))) { "Neplatný název tajemství" }
+        require(name != "." && name != ".." && name.matches(Regex("[a-z0-9._-]{1,64}"))) { "Neplatný název tajemství" }
         return File(dir, name)
     }
 
-    fun put(name: String, value: ByteArray) {
+    fun put(name: String, value: ByteArray) = synchronized(writeLock) {
         if (name in OPERATIONAL_STATE_KEYS) {
             operationalStore.putString(name, value.toString(Charsets.UTF_8))
             file(name).delete()
-            return
+            return@synchronized
         }
+        val target = file(name)
         val tmp = File(dir, "$name.tmp")
-        tmp.writeBytes(vault.seal(value))
+        val sealed = vault.seal(value)
+        FileOutputStream(tmp).use {
+            it.write(sealed)
+            it.flush()
+            it.fd.sync()
+        }
         invalidateCache(name)
         try {
             // Atomicky: pád uprostřed zápisu nesmí zničit předchozí hodnotu (např. rotující refresh token).
-            if (!tmp.renameTo(file(name))) {
-                file(name).delete()
-                check(tmp.renameTo(file(name))) { "Zápis tajemství selhal" }
+            if (!tmp.renameTo(target)) {
+                target.delete()
+                check(tmp.renameTo(target)) { "Zápis tajemství selhal" }
             }
         } finally {
             invalidateCache(name)

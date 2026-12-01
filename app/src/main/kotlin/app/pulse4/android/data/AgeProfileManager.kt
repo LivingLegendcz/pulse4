@@ -41,7 +41,12 @@ class AgeProfileManager(
     /** User declaration (first-run choice, ADULT -> MINOR, or the undo of a self-declared MINOR). `null` = not allowed. */
     fun declare(target: AgeState, nowMs: Long): AgeProfileRecord? = synchronized(lock) {
         val cur = read()
-        val next = AgeProfilePolicy.declare(cur, target, nowMs, guardianLinkEverVerified = guardianLinkEverVerified())
+        val everVerified = guardianLinkEverVerified()
+        // Fail-closed: po dřívějším ověřeném rodičovském propojení nesmí UNKNOWN přejít na ADULT bez release (Audit M-10).
+        if (cur.state == AgeState.UNKNOWN && target == AgeState.ADULT && everVerified) {
+            return@synchronized null
+        }
+        val next = AgeProfilePolicy.declare(cur, target, nowMs, guardianLinkEverVerified = everVerified)
             ?: return@synchronized null
         if (next != cur) write(next)
         next

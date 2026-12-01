@@ -29,8 +29,8 @@ object BackupCodec {
     private val MAGIC = byteArrayOf('P'.code.toByte(), '4'.code.toByte(), 'B'.code.toByte(), 'K'.code.toByte())
     private const val SALT = 16
     private const val IV = 12
-    const val DEFAULT_ITERATIONS = 310_000
-    private const val MAX_ITERATIONS = 5_000_000
+    const val DEFAULT_ITERATIONS = 600_000
+    private const val MAX_ITERATIONS = 1_200_000
     const val MAX_ENTRIES = 100_000
     const val MAX_TOTAL_BYTES = 512L * 1024 * 1024
 

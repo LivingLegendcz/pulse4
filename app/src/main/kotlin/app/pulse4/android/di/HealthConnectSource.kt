@@ -87,16 +87,19 @@ class HealthConnectSource(private val context: Context, private val sl: ServiceL
             val range = TimeRangeFilter.between(Instant.ofEpochMilli(nowMs - historyDays * 86_400_000L), Instant.ofEpochMilli(nowMs))
             val out = ArrayList<HcRecord>()
             var pageToken: String? = null
+            var pages = 0
             do {
                 val r = client.readRecords(ReadRecordsRequest(WeightRecord::class, range, pageToken = pageToken))
                 r.records.forEach { out += HcRecord(it.metadata.id, MetricType.WEIGHT, it.time.toEpochMilli(), it.zoneOffset?.totalSeconds, it.weight.inKilograms, it.metadata.dataOrigin.packageName, it.metadata.lastModifiedTime.toEpochMilli()) }
                 pageToken = r.pageToken
-            } while (pageToken != null)
+            } while (pageToken != null && ++pages < 500 && out.size < 100_000)
+            pageToken = null
+            pages = 0
             do {
                 val r = client.readRecords(ReadRecordsRequest(BodyFatRecord::class, range, pageToken = pageToken))
                 r.records.forEach { out += HcRecord(it.metadata.id, MetricType.BODY_FAT, it.time.toEpochMilli(), it.zoneOffset?.totalSeconds, it.percentage.value, it.metadata.dataOrigin.packageName, it.metadata.lastModifiedTime.toEpochMilli()) }
                 pageToken = r.pageToken
-            } while (pageToken != null)
+            } while (pageToken != null && ++pages < 500 && out.size < 100_000)
             return out
         }
 
@@ -108,7 +111,7 @@ class HealthConnectSource(private val context: Context, private val sl: ServiceL
             var tokenToSave: String? = null
             if (token != null) {
                 val changes = ArrayList<HcChange>()
-                var t: String = token; var expired = false
+                var t: String = token; var expired = false; var changePages = 0
                 do {
                     val r = client.getChanges(t)
                     if (r.changesTokenExpired) { expired = true; break }
@@ -123,7 +126,7 @@ class HealthConnectSource(private val context: Context, private val sl: ServiceL
                         }
                     }
                     t = r.nextChangesToken
-                    if (!r.hasMore) break
+                    if (!r.hasMore || ++changePages >= 500 || changes.size >= 100_000) break
                 } while (true)
                 if (expired) {
                     // Token vypršel (30 dní): okno se načte znovu, deduplikuje a co chybí, dostane tombstone.

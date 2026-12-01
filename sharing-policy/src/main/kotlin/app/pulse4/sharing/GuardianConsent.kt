@@ -510,7 +510,9 @@ object GuardianConsentPolicy {
      */
     fun isGrantNarrowing(existingGrants: List<ShareGrant>, candidate: ShareGrant): Boolean {
         if (existingGrants.isEmpty() || !candidate.active) return false
-        val activeExisting = existingGrants.filter { it.active && it.ownerId == candidate.ownerId }
+        val activeExisting = existingGrants.filter {
+            it.active && it.ownerId == candidate.ownerId && it.groupId == candidate.groupId
+        }
         if (activeExisting.isEmpty()) return false
         if (candidate.recipients.isEmpty()) return true
         return candidate.recipients.all { recipient ->
@@ -524,7 +526,10 @@ object GuardianConsentPolicy {
                 }
             }
             val planRightsCovered = candidate.planRights.all { (planId, right) ->
-                grantsForRecipient.any { g -> (g.planRights[planId]?.ordinal ?: -1) >= right.ordinal }
+                grantsForRecipient.any { g ->
+                    (g.planRights[planId]?.ordinal ?: -1) >= right.ordinal &&
+                        scopeCovers(g.scope, candidate.scope)
+                }
             }
             fieldsCovered && planRightsCovered
         }
@@ -550,7 +555,8 @@ object GuardianConsentPolicy {
         if (!hasLink) return ConsentCheck.LINK_INVALID
         if (request.nonce.length != NONCE_HEX_LEN || !HEX.matches(request.nonce)) return ConsentCheck.BAD_NONCE
         if (request.permissionVersion < 1L || request.issuedAtMs > request.expiresAtMs ||
-            request.expiresAtMs - request.issuedAtMs > MAX_REQUEST_TTL_MS
+            request.expiresAtMs - request.issuedAtMs > MAX_REQUEST_TTL_MS ||
+            request.issuedAtMs > now + 10L * 60 * 1000
         ) {
             return ConsentCheck.INVALID_VALIDITY
         }
@@ -636,7 +642,11 @@ object GuardianConsentPolicy {
         }
         if (revocation.guardianId !in verifiedGuardians(selfId, links, records)) return ConsentCheck.NOT_A_GUARDIAN
         if (req.subject == ConsentSubject.GUARDIAN_ADD) return ConsentCheck.REVOCATION_NOT_ALLOWED
-        if (stored.status != ConsentStatus.APPROVED) return ConsentCheck.NOT_APPROVED
+        // Povolíme přechod PENDING -> REVOKED (Audit H-4): pokud dorazí revokace rodiče A dříve než
+        // opožděné APPROVED rodiče B, revokace vyhraje a pozdější APPROVED selže na NOT_PENDING.
+        if (stored.status != ConsentStatus.APPROVED && stored.status != ConsentStatus.PENDING) {
+            return ConsentCheck.NOT_APPROVED
+        }
         val verifier = verifierFor(revocation.guardianId) ?: return ConsentCheck.NO_GUARDIAN_KEY
         if (!verifier(ConsentCanonical.revocation(revocation), revocation.signatureHex)) return ConsentCheck.BAD_SIGNATURE
         return ConsentCheck.OK

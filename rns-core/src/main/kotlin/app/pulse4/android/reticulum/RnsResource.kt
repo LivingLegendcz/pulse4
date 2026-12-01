@@ -792,11 +792,17 @@ class RnsResourceReceiver private constructor(
         return if (req != null) listOf(req) else emptyList()
     }
 
+    private var receivedBytes: Long = 0L
+
     fun handlePart(
         partData: ByteArray,
         nowMs: Long = System.currentTimeMillis(),
     ): List<ByteArray> {
         if (status == RnsResourceStatus.FAILED || status == RnsResourceStatus.CORRUPT || status == RnsResourceStatus.COMPLETE) {
+            return emptyList()
+        }
+        // Audit H-8: vynutit limit velikosti každé části proti link.sdu (ochrana proti OOM DoS).
+        if (partData.isEmpty() || partData.size > link.sdu) {
             return emptyList()
         }
         val partHash = rnsResourceMapHash(partData, randomHash)
@@ -807,7 +813,13 @@ class RnsResourceReceiver private constructor(
         for (i in searchStart until searchEnd) {
             val expected = hashmap[i]
             if (expected != null && expected.contentEquals(partHash) && parts[i] == null) {
+                // Audit H-8: součet přijatých bajtů nesmí překročit inzerované transferSize.
+                if (receivedBytes + partData.size.toLong() > transferSize) {
+                    status = RnsResourceStatus.CORRUPT
+                    return listOfNotNull(buildCancelPacket())
+                }
                 parts[i] = partData
+                receivedBytes += partData.size.toLong()
                 receivedCount++
                 outstandingParts = maxOf(0, outstandingParts - 1)
                 matched = true
@@ -855,14 +867,15 @@ class RnsResourceReceiver private constructor(
             streamOut.write(p)
         }
         val stream = streamOut.toByteArray()
+        // Audit H-8 & M-6: ověřit přesnou délku přenosu a vynutit šifrovaný Resource.
+        if (stream.size.toLong() != transferSize || !adv.encrypted) {
+            status = RnsResourceStatus.CORRUPT
+            return buildCancelPacket()
+        }
 
-        val decrypted = if (adv.encrypted) {
-            link.decryptLinkPayload(stream) ?: run {
-                status = RnsResourceStatus.CORRUPT
-                return buildCancelPacket()
-            }
-        } else {
-            stream
+        val decrypted = link.decryptLinkPayload(stream) ?: run {
+            status = RnsResourceStatus.CORRUPT
+            return buildCancelPacket()
         }
 
         if (decrypted.size < RnsResourceConstants.RANDOM_HASH_SIZE) {
@@ -994,6 +1007,7 @@ class RnsResourceReceiver private constructor(
             nowMs: Long = System.currentTimeMillis(),
         ): Pair<RnsResourceReceiver, ByteArray>? {
             val adv = RnsResourceAdvertisement.unpack(advPlaintext) ?: return null
+            if (!adv.encrypted) return null
             if (adv.transferSize <= 0L || adv.transferSize > RnsResourceConstants.MAX_EFFICIENT_SIZE * 3L) return null
             if (adv.dataSize < 0L || adv.dataSize > maxDecompressedSize.toLong()) return null
             val expectedParts = ceil(adv.transferSize.toDouble() / link.sdu.toDouble()).toInt()

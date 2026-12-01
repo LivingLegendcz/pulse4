@@ -10,7 +10,13 @@ import kotlinx.serialization.Serializable
 /** Zóna soukromí (typicky domov): žádná souřadnice uvnitř poloměru neopustí telefon. */
 @Serializable
 data class PrivacyZone(val lat: Double, val lon: Double, val radiusM: Double) {
-    fun contains(lat: Double, lon: Double) = Geo.haversineM(this.lat, this.lon, lat, lon) <= radiusM
+    fun contains(lat: Double, lon: Double): Boolean {
+        // Neplatné (NaN/Infinity) souřadnice bodu raději odfiltrujeme (fail-closed; Audit M-13).
+        if (!lat.isFinite() || !lon.isFinite()) return true
+        if (!this.lat.isFinite() || !this.lon.isFinite() || !radiusM.isFinite() || radiusM <= 0.0) return false
+        val dist = Geo.haversineM(this.lat, this.lon, lat, lon)
+        return !dist.isFinite() || dist <= radiusM
+    }
 }
 
 data class LapIn(val startTMs: Long, val endTMs: Long, val distanceM: Double?, val startLat: Double?, val startLon: Double?)
@@ -76,18 +82,27 @@ object ActivityProjector {
         if (wantsFull) {
             // Původní FIT nelze sanitizovat; při zónách soukromí se nepřikládá vůbec.
             if (zones.isNotEmpty()) omitted += "Původní FIT soubor se nepřikládá, protože je nastavena zóna soukromí."
-            else if (originalFit != null) attachments = listOf(originalFit)
+            else if (originalFit != null) {
+                val safeName = originalFit.name
+                    .substringAfterLast('/')
+                    .substringAfterLast('\\')
+                    .replace("..", "_")
+                    .take(128)
+                    .ifBlank { "attachment.fit" }
+                attachments = listOf(originalFit.copy(name = safeName))
+            }
         }
 
+        val exactTime = grant.allows(Field.ACT_EXACT_TIME)
         val route = if (wantsRoute) sanitizedRoute(track, zones) else null
-        val outLaps = if (wantsRoute) laps.map { sanitizeLap(it, zones) } else null
+        val outLaps = if (wantsRoute) laps.map { sanitizeLap(it, zones, exactTime, activity.startUtcMs) } else null
         val charts = if (wantsCharts) charts(track, chartBuckets) else null
 
         return ActivityProjection(
             activityId = activity.id,
             sport = activity.sport.name,
             localDate = date.toString(),
-            startUtcMs = if (grant.allows(Field.ACT_EXACT_TIME)) activity.startUtcMs else null,
+            startUtcMs = if (exactTime) activity.startUtcMs else null,
             totalTimeS = activity.totalTimeS.takeIf { wantsSummary },
             movingTimeS = (activity.movingTimeS?.takeIf { it > 0.0 } ?: activity.totalTimeS).takeIf { wantsSummary },
             distanceM = activity.distanceM.takeIf { wantsSummary },
@@ -116,9 +131,12 @@ object ActivityProjector {
         return (0 until maxPoints).map { i -> filtered[(i * step).toInt()] } + filtered.last()
     }
 
-    private fun sanitizeLap(l: LapIn, zones: List<PrivacyZone>): LapOut {
+    private fun sanitizeLap(l: LapIn, zones: List<PrivacyZone>, exactTime: Boolean, activityStartMs: Long): LapOut {
         val inZone = l.startLat != null && l.startLon != null && zones.any { it.contains(l.startLat, l.startLon) }
-        return LapOut(l.startTMs, l.endTMs, l.distanceM, if (inZone) null else l.startLat, if (inZone) null else l.startLon)
+        // Bez práva ACT_EXACT_TIME musí být časy kol relativní k začátku aktivity (Audit H-15).
+        val startT = if (exactTime) l.startTMs else (l.startTMs - activityStartMs).coerceAtLeast(0L)
+        val endT = if (exactTime) l.endTMs else (l.endTMs - activityStartMs).coerceAtLeast(startT)
+        return LapOut(startT, endT, l.distanceM, if (inZone) null else l.startLat, if (inZone) null else l.startLon)
     }
 
     /** Grafy nenesou souřadnice; čas je relativní k začátku, takže neprozrazuje přesný okamžik. */

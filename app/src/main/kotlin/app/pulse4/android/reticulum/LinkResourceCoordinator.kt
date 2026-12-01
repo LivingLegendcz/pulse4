@@ -63,9 +63,24 @@ internal class LinkResourceCoordinator {
     private val outbound = ConcurrentHashMap<String, ActiveOutbound>()
     private val inbound = ConcurrentHashMap<String, RnsResourceReceiver>()
     private val partialMultiSegmentInbound = ConcurrentHashMap<String, PendingMultiSegmentInbound>()
+    // Audit H-6: LRU evidence nedávných odchozích Resource hashů (ochrana proti reflection útoku).
+    private val recentOutboundHashes = object : LinkedHashMap<String, Boolean>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean = size > 256
+    }
     private val expectedResponseLock = Any()
     private var expectedResponse: PendingResponseExpectation? = null
     internal var accessGuard: (() -> Unit)? = null
+
+    private fun recordOutboundHashes(sender: RnsResourceSender) {
+        recentOutboundHashes[sender.hashHex] = true
+        recentOutboundHashes[sender.originalHashHex] = true
+    }
+
+    private fun isReflectedOutbound(advHashHex: String, origHex: String): Boolean {
+        if (outbound.containsKey(advHashHex)) return true
+        if (outbound.values.any { it.sender.originalHashHex == origHex || it.sender.hashHex == advHashHex }) return true
+        return recentOutboundHashes.containsKey(advHashHex) || recentOutboundHashes.containsKey(origHex)
+    }
 
     fun activeOutboundCount(): Int {
         accessGuard?.invoke()
@@ -184,6 +199,7 @@ internal class LinkResourceCoordinator {
         val sender = RnsResourceSender(link = link, data = data, autoCompress = true)
         val advPkt = sender.buildAdvertisementPacket() ?: return null
         outbound[sender.hashHex] = ActiveOutbound(eventId = eventId, sender = sender)
+        recordOutboundHashes(sender)
         if (!sendPacket(advPkt)) {
             outbound.remove(sender.hashHex)
             sender.handleCancel()
@@ -227,6 +243,7 @@ internal class LinkResourceCoordinator {
             val advPkt = nextSender.buildAdvertisementPacket()
             if (advPkt != null) {
                 outbound[nextSender.hashHex] = ActiveOutbound(eventId = entry.eventId, sender = nextSender)
+                recordOutboundHashes(nextSender)
                 if (!sendPacket(advPkt)) {
                     outbound.remove(nextSender.hashHex)
                     nextSender.handleCancel()
@@ -271,6 +288,7 @@ internal class LinkResourceCoordinator {
         rawPayload: ByteArray,
         packetHash: ByteArray? = null,
         nowMs: Long = System.currentTimeMillis(),
+        allowUnsolicitedDirectInbound: Boolean = true,
         onFailure: (ResourceFailedResult) -> Unit = {},
         sendPacket: (ByteArray) -> Boolean,
     ): Pair<Boolean, ResourceInboundResult?> {
@@ -285,11 +303,16 @@ internal class LinkResourceCoordinator {
                     return true to null
                 }
                 val advHashHex = RnsCrypto.bytesToHex(adv.hash)
+                val origHex = RnsCrypto.bytesToHex(adv.originalHash)
+                // Audit H-6: zabránit reflection útoku — nikdy nepřijímat odražený vlastní odchozí Resource.
+                if (isReflectedOutbound(advHashHex, origHex)) {
+                    return true to null
+                }
                 if (inbound.containsKey(advHashHex)) {
                     // N-13: ignore duplicate advertisement for an already active Resource
                     return true to null
                 }
-                if (adv.isRequest) {
+                if (adv.isRequest || (!adv.isResponse && !allowUnsolicitedDirectInbound)) {
                     RnsResourceReceiver.buildRejectPacket(link, dec)?.let(sendPacket)
                     return true to null
                 }
@@ -328,7 +351,6 @@ internal class LinkResourceCoordinator {
                     maxDecompressedSize = RnsResourceConstants.DEFAULT_MAX_DECOMPRESSED_SIZE
                 }
 
-                val origHex = RnsCrypto.bytesToHex(adv.originalHash)
                 val priorData: ByteArray?
                 val priorMeta: Any?
                 if (adv.segmentIndex == 1) {

@@ -87,7 +87,10 @@ internal class GuardianConsentService(
         DeliveryState.QUEUED.name, DeliveryState.HANDED_TO_TRANSPORT.name,
         DeliveryState.STORED_IN_PROPAGATION.name, DeliveryState.ACKED.name,
     )
-    private val approvalCache = ConcurrentHashMap<String, Boolean>()
+    private val approvalCacheLock = Any()
+    private val approvalCache = object : LinkedHashMap<String, Boolean>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean = size > 512
+    }
 
     val verifierFor: SignatureVerifierResolver = contactVerifierResolver { data.contacts().get(it) }
 
@@ -137,9 +140,19 @@ internal class GuardianConsentService(
             if (rec.status != ConsentStatus.APPROVED) return@mapNotNull rec
             val signer = rec.decision?.guardianId
             val keyFp = signer?.let { data.contacts().get(it)?.publicKeyB64 }.orEmpty()
-            val cacheKey = "${item.requestId}|${item.decision.hashCode()}|${item.request.hashCode()}|${keyFp.hashCode()}|$self"
-            val ok = approvalCache.getOrPut(cacheKey) {
-                GuardianConsentPolicy.verifyStoredApproval(self, rec, verifierFor).ok
+            // SHA-256 klíč + omezená LRU cache místo 32-bit hashCode() (Audit M-10).
+            val cacheKey = ConsentCanonical.sha256Hex(
+                buildString {
+                    append(item.requestId); append('|')
+                    append(json.encodeToString(GuardianConsentRequest.serializer(), item.request)); append('|')
+                    append(item.decision?.let { json.encodeToString(GuardianDecision.serializer(), it) }.orEmpty()); append('|')
+                    append(keyFp); append('|')
+                    append(self)
+                }.toByteArray(Charsets.UTF_8),
+            )
+            val cached = synchronized(approvalCacheLock) { approvalCache[cacheKey] }
+            val ok = cached ?: GuardianConsentPolicy.verifyStoredApproval(self, rec, verifierFor).ok.also { result ->
+                synchronized(approvalCacheLock) { approvalCache[cacheKey] = result }
             }
             if (ok) rec else null
         }
@@ -409,6 +422,18 @@ internal class GuardianConsentService(
             val req = GuardianConsentPolicy.newMembershipRequest(
                 newId(), newNonce(), guardians, self, circle.id, circle.name, admin, action, nextVersion(same), nowMs,
             )
+            // Uložíme neměnný snapshot Group navázaný na requestId (ochrana proti TOCTOU změně pozvánky; Audit H-5).
+            data.pendingRequests().upsert(
+                PendingRequestRow(
+                    id = circleSnapshotId(req.requestId),
+                    kind = "CIRCLE_INVITE_SNAPSHOT",
+                    fromId = admin,
+                    toId = self,
+                    status = "PENDING",
+                    createdAtMs = nowMs,
+                    json = json.encodeToString(Group.serializer(), circle),
+                ),
+            )
             issue(self, req, null, nowMs)
             Result.success(req)
         }
@@ -549,28 +574,35 @@ internal class GuardianConsentService(
     }
 
     /** Guardian revokes an approval (any request row it holds, also one another guardian approved). */
-    fun revokeConsent(permissionId: String, nowMs: Long): Result<GuardianRevocation> {
+    fun revokeConsent(permissionId: String, nowMs: Long, childId: String? = null): Result<GuardianRevocation> {
         val self = selfIdProvider()
-        val item = items(ConsentRole.GUARDIAN_IN).filter { it.permissionId == permissionId }
-            .firstOrNull { it.status in setOf(ConsentStatus.APPROVED, ConsentStatus.PENDING, ConsentStatus.REJECTED) }
-            ?: return Result.failure(IllegalArgumentException("Souhlas nenalezen."))
+        val candidates = items(ConsentRole.GUARDIAN_IN).filter {
+            it.permissionId == permissionId &&
+                (childId == null || it.request.childId == childId) &&
+                it.status in setOf(ConsentStatus.APPROVED, ConsentStatus.PENDING, ConsentStatus.REJECTED)
+        }
+        if (candidates.isEmpty()) return Result.failure(IllegalArgumentException("Souhlas nenalezen."))
+        if (childId == null && candidates.map { it.request.childId }.distinct().size > 1) {
+            return Result.failure(IllegalStateException("Souhlas sdílí více dětí – zadejte konkrétní dítě."))
+        }
+        val item = candidates.first()
         if (item.subject == ConsentSubject.GUARDIAN_ADD) {
             // Guardians are equal: nobody removes another guardian; a guardian leaves only by removing their own link.
             return Result.failure(IllegalStateException("Přidání zástupce nelze odvolat. Zástupce odchází odebráním vlastní vazby."))
         }
-        val childId = item.request.childId
-        if (links().none { it.parentId == self && GuardianConsentPolicy.isGuardianLink(it, childId) }) {
+        val targetChildId = item.request.childId
+        if (links().none { it.parentId == self && GuardianConsentPolicy.isGuardianLink(it, targetChildId) }) {
             return Result.failure(IllegalStateException("Nejste ověřený zástupce tohoto dítěte."))
         }
         val unsigned = GuardianRevocation(
-            requestId = item.requestId, guardianId = self, childId = childId, permissionId = permissionId,
+            requestId = item.requestId, guardianId = self, childId = targetChildId, permissionId = permissionId,
             revokedAtMs = nowMs, signatureHex = "",
         )
         val rev = unsigned.copy(signatureHex = bytesToHex(sign(ConsentCanonical.revocation(unsigned))))
         data.inTransaction {
             setStatus(item.requestId, ConsentStatus.REVOKED)
             emit(
-                self, childId, Kinds.GUARDIAN_CONSENT_REVOKED, "consent_revocation", item.requestId, nowMs,
+                self, targetChildId, Kinds.GUARDIAN_CONSENT_REVOKED, "consent_revocation", item.requestId, nowMs,
                 json.encodeToString(GuardianRevocation.serializer(), rev), nowMs,
             )
         }
@@ -646,16 +678,28 @@ internal class GuardianConsentService(
         return applied
     }
 
+    private fun circleSnapshotId(requestId: String) = "circle-invite-snap-$requestId"
+
     private fun applyApprovedMembership(self: String, item: ConsentItem, nowMs: Long) {
         val circleId = item.subjectId
         val inviteRow = data.pendingRequests().get(inviteId(circleId))
+        val snapRow = data.pendingRequests().get(circleSnapshotId(item.requestId))
         if (inviteRow != null && inviteRow.status == "PENDING") {
-            val g = runCatching { json.decodeFromString(Group.serializer(), inviteRow.json) }.getOrNull()
+            // Preferujeme neměnný snapshot uložený při podání žádosti a striktně ověříme název i správce (Audit H-5).
+            val rawGroupJson = snapRow?.json ?: inviteRow.json
+            val g = runCatching { json.decodeFromString(Group.serializer(), rawGroupJson) }.getOrNull()
+            val expectedName = item.request.subjectName
+            val expectedAdmin = item.request.circleAdminId
+            val matchesApprovedTerms = g != null &&
+                g.id == circleId &&
+                (expectedName == null || g.name == expectedName) &&
+                (expectedAdmin == null || expectedAdmin in g.effectiveAdmins)
             val local = data.grants().group(circleId)?.let { runCatching { json.decodeFromString(Group.serializer(), it.json) }.getOrNull() }
-            if (g != null && self in g.members && (local == null || g.version > local.version)) {
+            if (matchesApprovedTerms && g != null && self in g.members && (local == null || g.version > local.version)) {
                 data.grants().upsertGroup(GroupRow(g.id, g.version, json.encodeToString(Group.serializer(), g)))
             }
             data.pendingRequests().upsert(inviteRow.copy(status = "ACCEPTED"))
+            snapRow?.let { data.pendingRequests().upsert(it.copy(status = "ACCEPTED")) }
         } else {
             // CREATE (or an already stored circle): now that it is approved, tell the members.
             data.grants().group(circleId)?.let { row ->
@@ -663,6 +707,7 @@ internal class GuardianConsentService(
                     if (self in g.members) broadcastMembership(g, nowMs, emptySet(), self)
                 }
             }
+            snapRow?.let { data.pendingRequests().upsert(it.copy(status = "ACCEPTED")) }
         }
     }
 
@@ -677,6 +722,10 @@ internal class GuardianConsentService(
     fun parkCircleInvite(self: String, author: String, group: Group, payload: String, nowMs: Long) {
         val id = inviteId(group.id)
         val prev = data.pendingRequests().get(id)
+        // Během čekání na rozhodnutí rodiče nepřepisujeme zaparkovanou pozvánku novější verzí (Audit H-5).
+        val hasPendingConsent = childSubjectItems(ConsentSubject.CIRCLE_MEMBERSHIP, group.id)
+            .any { it.status == ConsentStatus.PENDING && nowMs <= it.expiresAtMs }
+        if (prev != null && prev.status == "PENDING" && hasPendingConsent) return
         val prevVersion = prev?.let { runCatching { json.decodeFromString(Group.serializer(), it.json).version }.getOrNull() } ?: -1L
         if (group.version <= prevVersion) return
         data.pendingRequests().upsert(
@@ -865,12 +914,14 @@ internal class GuardianConsentService(
         val existingRow = data.familyLinks().get(link.id)
         if (existingRow != null) {
             val ex = runCatching { json.decodeFromString(FamilyLink.serializer(), existingRow.json) }.getOrNull()
-            // SEC-2: nobody takes over an existing link by UUID; a VERIFIED link is never downgraded to PENDING.
+            // SEC-2 / Audit M-10: nobody takes over an existing link by UUID; VERIFIED, REJECTED and REVOKED links are terminal.
             if (ex == null || ex.parentId != normalized.parentId || ex.childId != normalized.childId || ex.initiator != author) {
                 return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
             }
+            if (ex.status in setOf(FamilyLinkStatus.VERIFIED, FamilyLinkStatus.REJECTED, FamilyLinkStatus.REVOKED)) {
+                return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
+            }
             if (normalized.version <= existingRow.version) return stale
-            if (ex.status == FamilyLinkStatus.VERIFIED) return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
         }
         val json0 = json.encodeToString(FamilyLink.serializer(), normalized)
         putLink(normalized)

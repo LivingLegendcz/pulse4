@@ -144,8 +144,8 @@ internal fun rememberOnboardingState(sl: ServiceLocator): State<app.pulse4.andro
     produceState<app.pulse4.android.di.OnboardingState?>(initialValue = null) {
         sl.shareService.onboardingState
             .map<app.pulse4.android.di.OnboardingState, app.pulse4.android.di.OnboardingState?> { it }
-            // UI-only gate: when the state cannot be read the app stays usable; sending is enforced separately.
-            .catch { emit(app.pulse4.android.di.OnboardingState.ADULT) }
+            // Fail-closed: při chybě čtení stavu neudělovat ADULT (Audit Low).
+            .catch { emit(app.pulse4.android.di.OnboardingState.UNKNOWN) }
             .collect { value = it }
     }
 
@@ -867,7 +867,9 @@ internal fun MyChildrenSection(sl: ServiceLocator, onNotice: (String) -> Unit = 
             onConfirm = {
                 revokeTarget = null
                 scope.launch {
-                    val res = withContext(Dispatchers.IO) { sl.shareService.revokeConsent(item.permissionId) }
+                    val res = withContext(Dispatchers.IO) {
+                        sl.shareService.revokeConsent(item.request.childId, item.permissionId)
+                    }
                     onNotice(res.fold({ "Souhlas byl odvolán." }, { it.message ?: "Odvolání se nepodařilo." }))
                 }
             },

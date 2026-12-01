@@ -47,7 +47,8 @@ object ResponseMapper {
      */
     fun map(spec: EndpointSpec, body: String, accountId: String, defaultZone: String): MapResult {
         if (body.isBlank()) return MapResult(emptyList(), 0)
-        val root = json.parseToJsonElement(body)
+        val root = runCatching { json.parseToJsonElement(body) }.getOrNull()
+            ?: return MapResult(emptyList(), 1)
         val itemsNode = if (spec.itemsPath == "$") null else JsonPath.get(root, spec.itemsPath)
         val items: List<JsonElement> = when {
             spec.itemsPath == "$" && root is JsonArray -> root.toList()

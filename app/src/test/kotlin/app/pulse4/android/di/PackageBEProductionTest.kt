@@ -873,22 +873,34 @@ class PackageBEProductionTest {
         )
         assertEquals(FamilyLinkStatus.REVOKED.name, data.familyLinks().get("link-2")!!.status)
 
-        // 5. After fresh parent request (version = 4), response transitions PENDING -> VERIFIED
-        val freshReq = revoked2.copy(status = FamilyLinkStatus.PENDING, version = 4L)
+        // 5. Re-opening an already REVOKED link UUID is rejected (Audit M-10: REVOKED/REJECTED are terminal)
+        val reopenRevoked = revoked2.copy(status = FamilyLinkStatus.PENDING, version = 4L)
+        val mReopenRevoked = MessageBuilder("parent-1").build(
+            "child-1", Kinds.FAMILY_LINK_REQUEST, "family_link", reopenRevoked.id, reopenRevoked.version,
+            Wire.json.encodeToString(FamilyLink.serializer(), reopenRevoked), 4_000L,
+        )
+        assertEquals(
+            HandlerResult.Rejected(RejectReason.NOT_PERMITTED),
+            reqHandler.handle(mReopenRevoked.envelope, mReopenRevoked.payload, dummyReceiverStore, 4_000L),
+        )
+        assertEquals(FamilyLinkStatus.REVOKED.name, data.familyLinks().get("link-2")!!.status)
+
+        // 6. A fresh parent request with a new UUID transitions PENDING -> VERIFIED
+        val freshReq = revoked2.copy(id = "link-3", status = FamilyLinkStatus.PENDING, version = 1L)
         val mFreshReq = MessageBuilder("parent-1").build(
             "child-1", Kinds.FAMILY_LINK_REQUEST, "family_link", freshReq.id, freshReq.version,
-            Wire.json.encodeToString(FamilyLink.serializer(), freshReq), 4_000L,
+            Wire.json.encodeToString(FamilyLink.serializer(), freshReq), 4_100L,
         )
-        assertEquals(HandlerResult.Applied, reqHandler.handle(mFreshReq.envelope, mFreshReq.payload, dummyReceiverStore, 4_000L))
-        assertEquals(FamilyLinkStatus.PENDING.name, data.familyLinks().get("link-2")!!.status)
+        assertEquals(HandlerResult.Applied, reqHandler.handle(mFreshReq.envelope, mFreshReq.payload, dummyReceiverStore, 4_100L))
+        assertEquals(FamilyLinkStatus.PENDING.name, data.familyLinks().get("link-3")!!.status)
 
-        val goodResp = freshReq.copy(status = FamilyLinkStatus.VERIFIED, version = 5L, verifiedAtMs = 4_500L)
+        val goodResp = freshReq.copy(status = FamilyLinkStatus.VERIFIED, version = 2L, verifiedAtMs = 4_500L)
         val mGoodResp = MessageBuilder("child-1").build(
             "parent-1", Kinds.FAMILY_LINK_RESPONSE, "family_link", goodResp.id, goodResp.version,
             Wire.json.encodeToString(FamilyLink.serializer(), goodResp), 4_500L,
         )
         assertEquals(HandlerResult.Applied, respHandler.handle(mGoodResp.envelope, mGoodResp.payload, dummyReceiverStore, 4_500L))
-        assertEquals(FamilyLinkStatus.VERIFIED.name, data.familyLinks().get("link-2")!!.status)
+        assertEquals(FamilyLinkStatus.VERIFIED.name, data.familyLinks().get("link-3")!!.status)
     }
 
     @Test

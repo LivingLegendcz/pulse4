@@ -104,10 +104,12 @@ class WithingsApi(
             val body = call(form)
             out += parse(body)
             val more = (body["more"]?.jsonPrimitive?.intOrNull ?: 0) != 0
-            offset = body["offset"]?.jsonPrimitive?.longOrNull ?: 0
+            val nextOffset = body["offset"]?.jsonPrimitive?.longOrNull ?: 0
+            if (!more || nextOffset <= offset) break
+            offset = nextOffset
             // Pojistka proti nekonečnému stránkování při chybné odpovědi.
             if (++guard > 200) throw ProviderError.Server(0)
-        } while (more && offset > 0)
+        } while (true)
         return out
     }
 
@@ -128,9 +130,11 @@ class WithingsApi(
             out += WithingsWatchParser.parseDailyActivities(body)
             val more = (body["more"]?.jsonPrimitive?.intOrNull ?: 0) != 0 ||
                 body["more"]?.jsonPrimitive?.contentOrNull.equals("true", ignoreCase = true)
-            offset = body["offset"]?.jsonPrimitive?.longOrNull ?: 0L
+            val nextOffset = body["offset"]?.jsonPrimitive?.longOrNull ?: 0L
+            if (!more || nextOffset <= offset) break
+            offset = nextOffset
             if (++guard > 100) break
-        } while (more && offset > 0L)
+        } while (true)
         out
     }
 
@@ -151,9 +155,11 @@ class WithingsApi(
             out += WithingsWatchParser.parseSleepSummaries(body)
             val more = (body["more"]?.jsonPrimitive?.intOrNull ?: 0) != 0 ||
                 body["more"]?.jsonPrimitive?.contentOrNull.equals("true", ignoreCase = true)
-            offset = body["offset"]?.jsonPrimitive?.longOrNull ?: 0L
+            val nextOffset = body["offset"]?.jsonPrimitive?.longOrNull ?: 0L
+            if (!more || nextOffset <= offset) break
+            offset = nextOffset
             if (++guard > 100) break
-        } while (more && offset > 0L)
+        } while (true)
         out
     }
 
@@ -174,9 +180,11 @@ class WithingsApi(
             out += WithingsWatchParser.parseWorkouts(body)
             val more = (body["more"]?.jsonPrimitive?.intOrNull ?: 0) != 0 ||
                 body["more"]?.jsonPrimitive?.contentOrNull.equals("true", ignoreCase = true)
-            offset = body["offset"]?.jsonPrimitive?.longOrNull ?: 0L
+            val nextOffset = body["offset"]?.jsonPrimitive?.longOrNull ?: 0L
+            if (!more || nextOffset <= offset) break
+            offset = nextOffset
             if (++guard > 100) break
-        } while (more && offset > 0L)
+        } while (true)
         out
     }
 

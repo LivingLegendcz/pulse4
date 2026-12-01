@@ -85,7 +85,14 @@ sealed interface FitResult {
 object FitImporter {
     const val MAX_BYTES = 50 * 1024 * 1024
     const val MAX_RECORDS = 500_000
+    const val MAX_LAPS = 5_000
+    const val MAX_SETS = 5_000
+    const val MAX_SESSIONS = 64
     private const val SEMICIRCLE_TO_DEG = 180.0 / 2147483648.0
+
+    private class FitLimitExceededException(message: String) : RuntimeException(message)
+
+    private fun Double?.finiteOrNull(): Double? = this?.takeIf { it.isFinite() }
 
     fun parse(bytes: ByteArray): FitResult {
         if (bytes.isEmpty() || bytes.size > MAX_BYTES) return FitResult.Invalid("Velikost souboru mimo limit")
@@ -98,33 +105,32 @@ object FitImporter {
             val rawLaps = ArrayList<Pair<LapMesg, ParsedLap>>()
             val strengthSets = ArrayList<StrengthSet>()
             val rawSessions = ArrayList<SessionMesg>()
-            var overflow = false
 
             val decode = Decode()
             val broadcaster = MesgBroadcaster(decode)
             broadcaster.addListener(com.garmin.fit.RecordMesgListener { m: RecordMesg ->
-                if (rawPoints.size >= MAX_RECORDS) { overflow = true; return@RecordMesgListener }
+                if (rawPoints.size >= MAX_RECORDS) throw FitLimitExceededException("Příliš mnoho záznamů")
                 val ts = m.timestamp ?: return@RecordMesgListener
                 // RecordMesg.StepLengthFieldNum (85) je délka kroku v mm (nikoli Performance Condition).
-                val stepLen = m.stepLength?.toDouble()?.div(1000.0)
+                val stepLen = m.stepLength?.toDouble()?.div(1000.0).finiteOrNull()
                 // RecordMesg.VerticalOscillationFieldNum je vždy v mm -> převod na cm (/ 10).
-                val vertOsc = m.verticalOscillation?.toDouble()?.div(10.0)
-                val vertRatio = m.verticalRatio?.toDouble()
-                val stanceTime = m.stanceTime?.toDouble()
-                val stanceBal = m.stanceTimeBalance?.toDouble()
-                val rawCad = m.cadence?.let { it.toDouble() + (m.fractionalCadence?.toDouble() ?: 0.0) }
+                val vertOsc = m.verticalOscillation?.toDouble()?.div(10.0).finiteOrNull()
+                val vertRatio = m.verticalRatio?.toDouble().finiteOrNull()
+                val stanceTime = m.stanceTime?.toDouble().finiteOrNull()
+                val stanceBal = m.stanceTimeBalance?.toDouble().finiteOrNull()
+                val rawCad = m.cadence?.let { it.toDouble() + (m.fractionalCadence?.toDouble().finiteOrNull() ?: 0.0) }.finiteOrNull()
                 // Nedokumentovaná pole 140/141 (stamina) a 85 (chybně mapované jako perfCond) záměrně nemapujeme.
 
                 rawPoints += TrackPoint(
                     tMs = ts.date.time,
-                    lat = m.positionLat?.let { it * SEMICIRCLE_TO_DEG },
-                    lon = m.positionLong?.let { it * SEMICIRCLE_TO_DEG },
-                    elevationM = (m.enhancedAltitude ?: m.altitude)?.toDouble(),
+                    lat = m.positionLat?.let { it * SEMICIRCLE_TO_DEG }.finiteOrNull(),
+                    lon = m.positionLong?.let { it * SEMICIRCLE_TO_DEG }.finiteOrNull(),
+                    elevationM = (m.enhancedAltitude ?: m.altitude)?.toDouble().finiteOrNull(),
                     heartRate = m.heartRate?.toInt(),
-                    speedMps = (m.enhancedSpeed ?: m.speed)?.toDouble(),
+                    speedMps = (m.enhancedSpeed ?: m.speed)?.toDouble().finiteOrNull(),
                     cadence = m.cadence?.toInt(),
                     powerW = m.power,
-                    distanceM = m.distance?.toDouble(),
+                    distanceM = m.distance?.toDouble().finiteOrNull(),
                     strideLengthM = stepLen,
                     verticalOscillationCm = vertOsc,
                     verticalRatioPct = vertRatio,
@@ -136,27 +142,29 @@ object FitImporter {
                 ) to rawCad
             })
             broadcaster.addListener(com.garmin.fit.LapMesgListener { m: LapMesg ->
+                if (rawLaps.size >= MAX_LAPS) throw FitLimitExceededException("Příliš mnoho kol")
                 val start = m.startTime?.date?.time ?: return@LapMesgListener
                 val end = m.timestamp?.date?.time
-                    ?: (start + ((m.totalElapsedTime ?: m.totalTimerTime)?.let { (it * 1000).toLong() } ?: 0L))
+                    ?: (start + ((m.totalElapsedTime ?: m.totalTimerTime)?.toDouble().finiteOrNull()?.let { (it * 1000).toLong() } ?: 0L))
                 rawLaps += m to ParsedLap(
                     startMs = start,
                     endMs = end.coerceAtLeast(start),
-                    distanceM = m.totalDistance?.toDouble(),
-                    startLat = m.startPositionLat?.let { it * SEMICIRCLE_TO_DEG },
-                    startLon = m.startPositionLong?.let { it * SEMICIRCLE_TO_DEG },
+                    distanceM = m.totalDistance?.toDouble().finiteOrNull(),
+                    startLat = m.startPositionLat?.let { it * SEMICIRCLE_TO_DEG }.finiteOrNull(),
+                    startLon = m.startPositionLong?.let { it * SEMICIRCLE_TO_DEG }.finiteOrNull(),
                     avgHeartRate = m.avgHeartRate?.toInt(),
                     maxHeartRate = m.maxHeartRate?.toInt(),
-                    avgSpeedMps = (m.enhancedAvgSpeed ?: m.avgSpeed)?.toDouble(),
-                    maxSpeedMps = (m.enhancedMaxSpeed ?: m.maxSpeed)?.toDouble(),
-                    ascentM = m.totalAscent?.toDouble(),
-                    descentM = m.totalDescent?.toDouble(),
-                    avgCadence = m.avgCadence?.toDouble(),
+                    avgSpeedMps = (m.enhancedAvgSpeed ?: m.avgSpeed)?.toDouble().finiteOrNull(),
+                    maxSpeedMps = (m.enhancedMaxSpeed ?: m.maxSpeed)?.toDouble().finiteOrNull(),
+                    ascentM = m.totalAscent?.toDouble().finiteOrNull(),
+                    descentM = m.totalDescent?.toDouble().finiteOrNull(),
+                    avgCadence = m.avgCadence?.toDouble().finiteOrNull(),
                     avgPowerW = m.avgPower,
-                    caloriesKcal = m.totalCalories?.toDouble(),
+                    caloriesKcal = m.totalCalories?.toDouble().finiteOrNull(),
                 )
             })
             broadcaster.addListener(com.garmin.fit.SetMesgListener { m: SetMesg ->
+                if (strengthSets.size >= MAX_SETS) throw FitLimitExceededException("Příliš mnoho sérií")
                 val setTypeStr = when (m.setType) {
                     com.garmin.fit.SetType.ACTIVE -> "ACTIVE"
                     com.garmin.fit.SetType.REST -> "REST"
@@ -170,17 +178,19 @@ object FitImporter {
                     index = strengthSets.size + 1,
                     setType = setTypeStr,
                     reps = m.repetitions?.takeIf { it > 0 },
-                    weightKg = m.weight?.toDouble()?.takeIf { it > 0.0 },
-                    durationS = m.duration?.toDouble()?.takeIf { it > 0.0 },
+                    weightKg = m.weight?.toDouble().finiteOrNull()?.takeIf { it > 0.0 },
+                    durationS = m.duration?.toDouble().finiteOrNull()?.takeIf { it > 0.0 },
                     exerciseCategory = catStr,
                     exerciseName = catStr,
                     startUtcMs = m.startTime?.date?.time ?: m.timestamp?.date?.time,
                     wktStepIndex = m.wktStepIndex,
                 )
             })
-            broadcaster.addListener(com.garmin.fit.SessionMesgListener { rawSessions += it })
+            broadcaster.addListener(com.garmin.fit.SessionMesgListener {
+                if (rawSessions.size >= MAX_SESSIONS) throw FitLimitExceededException("Příliš mnoho relací")
+                rawSessions += it
+            })
             broadcaster.run(ByteArrayInputStream(bytes))
-            if (overflow) return FitResult.Invalid("Příliš mnoho záznamů")
             if (rawPoints.isEmpty() && rawSessions.isEmpty() && strengthSets.isEmpty()) return FitResult.Invalid("Soubor neobsahuje aktivitu")
 
             rawPoints.sortBy { it.first.tMs }
@@ -243,33 +253,62 @@ object FitImporter {
                     avgVerticalOscillationCm = s?.avgVerticalOscillation?.let { it.toDouble() / 10.0 },
                     avgGroundContactTimeMs = s?.avgStanceTime?.toDouble(),
                     avgVerticalRatioPct = s?.avgVerticalRatio?.toDouble(),
-                    steps = if (isFootSport(mappedSport)) s?.totalStrides?.let { it.toInt() * 2 } else null,
+                    steps = if (isFootSport(mappedSport)) {
+                        s?.totalStrides?.let { (it * 2L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt() }
+                    } else null,
                     strengthSets = sessStrength,
-                    totalReps = s?.totalReps?.toInt() ?: sessStrength.filter { it.isActive }.sumOf { it.reps ?: 0 }.takeIf { it > 0 },
+                    totalReps = s?.totalReps?.toInt()
+                        ?: sessStrength.filter { it.isActive }
+                            .fold(0L) { acc, st -> acc + (st.reps ?: 0).coerceAtLeast(0).toLong() }
+                            .coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+                            .takeIf { it > 0 },
                     totalStrokes = s?.totalStrokes?.toInt(),
                     avgSwolf = s?.avgSwolf,
-                    poolLengthM = s?.poolLength?.toDouble(),
+                    poolLengthM = s?.poolLength?.toDouble().finiteOrNull(),
                 )
             }
 
             val parsedSessions = if (rawSessions.size <= 1) {
                 listOfNotNull(buildParsedFit(rawSessions.firstOrNull(), rawPoints, rawLaps, strengthSets))
             } else {
+                // Audit H-12: lineární přiřazení bodů/kol/sérií do nepřekrývajících se oken (eliminace O(S×P) amplifikace).
                 val sorted = rawSessions.sortedBy { it.startTime?.date?.time ?: 0L }
+                rawLaps.sortBy { it.second.startMs }
+                var ptCursor = 0
+                var lapCursor = 0
+                val usedSets = BooleanArray(strengthSets.size)
                 sorted.mapIndexedNotNull { idx, s ->
                     val sStart = s.startTime?.date?.time ?: return@mapIndexedNotNull null
                     val nextStart = sorted.getOrNull(idx + 1)?.startTime?.date?.time
                     val sEnd = s.timestamp?.date?.time
-                        ?: (sStart + ((s.totalElapsedTime ?: s.totalTimerTime)?.let { (it * 1000).toLong() } ?: 0L))
+                        ?: (sStart + ((s.totalElapsedTime ?: s.totalTimerTime)?.toDouble().finiteOrNull()?.let { (it * 1000).toLong() } ?: 0L))
                     val upperBound = if (nextStart != null && nextStart > sStart) minOf(sEnd, nextStart - 1) else sEnd
-                    val pts = rawPoints.filter { it.first.tMs in sStart..upperBound }
-                    val lps = rawLaps.filter { it.second.startMs in (sStart - 1000)..upperBound }
-                    val strs = strengthSets.filter { st -> val t = st.startUtcMs; t != null && t in sStart..upperBound }
+                    while (ptCursor < rawPoints.size && rawPoints[ptCursor].first.tMs < sStart) ptCursor++
+                    val pts = ArrayList<Pair<TrackPoint, Double?>>()
+                    while (ptCursor < rawPoints.size && rawPoints[ptCursor].first.tMs <= upperBound) {
+                        pts += rawPoints[ptCursor++]
+                    }
+                    while (lapCursor < rawLaps.size && rawLaps[lapCursor].second.startMs < sStart - 1000) lapCursor++
+                    val lps = ArrayList<Pair<LapMesg, ParsedLap>>()
+                    while (lapCursor < rawLaps.size && rawLaps[lapCursor].second.startMs <= upperBound) {
+                        lps += rawLaps[lapCursor++]
+                    }
+                    val strs = ArrayList<StrengthSet>()
+                    for (si in strengthSets.indices) {
+                        if (usedSets[si]) continue
+                        val t = strengthSets[si].startUtcMs
+                        if (t != null && t in sStart..upperBound) {
+                            usedSets[si] = true
+                            strs += strengthSets[si]
+                        }
+                    }
                     buildParsedFit(s, pts, lps, strs)
                 }
             }
             val primary = parsedSessions.firstOrNull() ?: return FitResult.Invalid("Chybí čas začátku")
             FitResult.Ok(parsed = primary, sessions = parsedSessions)
+        } catch (e: FitLimitExceededException) {
+            FitResult.Invalid(e.message ?: "Příliš mnoho záznamů")
         } catch (e: FitRuntimeException) {
             FitResult.Invalid("Chyba dekódování FIT: ${e.message}")
         } catch (e: RuntimeException) {
@@ -285,10 +324,12 @@ object FitImporter {
         return try {
             val probe = Decode()
             if (!probe.isFileFit(ByteArrayInputStream(bytes))) return emptyList()
+            if (!Decode().checkFileIntegrity(ByteArrayInputStream(bytes))) return emptyList()
             val sessions = ArrayList<FitSessionIndex>(2)
             val decode = Decode()
             val broadcaster = MesgBroadcaster(decode)
             broadcaster.addListener(com.garmin.fit.SessionMesgListener { m: SessionMesg ->
+                if (sessions.size >= MAX_SESSIONS) throw FitLimitExceededException("Příliš mnoho relací")
                 val startMs = m.startTime?.date?.time ?: return@SessionMesgListener
                 val sport = m.sport?.let(::mapSport) ?: Sport.OTHER
                 sessions += FitSessionIndex(sport = sport, startMs = startMs)
@@ -296,6 +337,8 @@ object FitImporter {
             broadcaster.run(ByteArrayInputStream(bytes))
             sessions.sortBy { it.startMs }
             sessions
+        } catch (_: FitLimitExceededException) {
+            emptyList()
         } catch (_: FitRuntimeException) {
             emptyList()
         } catch (_: RuntimeException) {

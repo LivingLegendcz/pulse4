@@ -108,6 +108,7 @@ object E2eeCrypto {
     private const val ED25519_SIG_BYTES = 64
     private const val GCM_IV_BYTES = 12
     private const val GCM_TAG_BITS = 128
+    private const val MAX_CIPHERTEXT_B64_CHARS = 4 * 1024 * 1024
     private const val V3_HKDF_INFO = "pulse4-e2ee-v3"
     private const val V3_AAD_PREFIX = "pulse4-e2ee-v3:"
 
@@ -353,12 +354,17 @@ object E2eeCrypto {
         recipientX25519Priv32: ByteArray,
         lookupPeerKeys: (senderId: String) -> PeerKeys?,
         expectedRecipients: Set<String>? = null,
+        minVersionForSender: (senderId: String) -> Int = { VERSION_V2 },
     ): DecryptedEnvelope? = runCatching {
-        when (envelope.v) {
+        if (expectedRecipients != null && expectedRecipients.isEmpty()) return@runCatching null
+        if (envelope.ciphertext.length > MAX_CIPHERTEXT_B64_CHARS) return@runCatching null
+        val decrypted = when (envelope.v) {
             VERSION_V3 -> decryptV3(envelope, recipientX25519Priv32, lookupPeerKeys, expectedRecipients)
             VERSION_V2 -> decryptV2(envelope, recipientX25519Priv32, lookupPeerKeys, expectedRecipients)
             else -> null
-        }
+        } ?: return@runCatching null
+        if (decrypted.version < minVersionForSender(decrypted.sender)) return@runCatching null
+        decrypted
     }.getOrNull()
 
     /** Convenience wrapper that decodes JSON and decrypts [E2eeEnvelope] (v2 or v3). */
@@ -367,9 +373,11 @@ object E2eeCrypto {
         recipientX25519Priv32: ByteArray,
         lookupPeerKeys: (senderId: String) -> PeerKeys?,
         expectedRecipients: Set<String>? = null,
+        minVersionForSender: (senderId: String) -> Int = { VERSION_V2 },
     ): DecryptedEnvelope? {
+        if (rawJson.length > MAX_CIPHERTEXT_B64_CHARS + 4096) return null
         val env = decodeEnvelope(rawJson) ?: return null
-        return decrypt(env, recipientX25519Priv32, lookupPeerKeys, expectedRecipients)
+        return decrypt(env, recipientX25519Priv32, lookupPeerKeys, expectedRecipients, minVersionForSender)
     }
 
     fun encodeEnvelope(envelope: E2eeEnvelope): String = Wire.json.encodeToString(envelope)
@@ -466,6 +474,7 @@ object E2eeCrypto {
         return try {
             val decoder = Base64.getDecoder()
             val iv = decoder.decode(envelope.iv)
+            if (iv.size != GCM_IV_BYTES) return null
             val cipherBytes = decoder.decode(envelope.ciphertext)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(aesKey, "AES"), GCMParameterSpec(GCM_TAG_BITS, iv))
@@ -514,6 +523,9 @@ object E2eeCrypto {
             ((padded[2].toInt() and 0xFF) shl 8) or
             (padded[3].toInt() and 0xFF)
         if (len < 0 || 4 + len > padded.size) return null
+        for (i in (4 + len) until padded.size) {
+            if (padded[i].toInt() != 0) return null
+        }
         return padded.copyOfRange(4, 4 + len)
     }
 

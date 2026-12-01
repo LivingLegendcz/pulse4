@@ -132,8 +132,11 @@ class GarminPersonalFetcher(
         is ProviderError.Forbidden, is ProviderError.NotConfigured, is ProviderError.Server -> false
     }
 
+    private fun isSafeHeaderValue(s: String): Boolean =
+        s.isNotEmpty() && s.none { it == '\r' || it == '\n' || it.code < 0x20 || it.code == 0x7F }
+
     override fun refreshSession() {
-        val key = keys.apiKey() ?: throw ProviderError.Unauthorized()
+        val key = keys.apiKey()?.takeIf(::isSafeHeaderValue) ?: throw ProviderError.Unauthorized()
         val t = config.token
         if (!t.verified) throw ProviderError.NotConfigured("výměna osobního klíče za token není ověřena")
         val form = t.form.mapValues { it.value.replace("{apiKey}", key) }
@@ -141,7 +144,7 @@ class GarminPersonalFetcher(
         val res = send { http.postForm(t.url, form, headers) }
         check(res)
         val body = res.body.trim()
-        accessToken = if (body.startsWith("ey") || t.accessTokenPath == "$" || t.accessTokenPath.isEmpty()) {
+        val parsedToken = if (body.startsWith("ey") || t.accessTokenPath == "$" || t.accessTokenPath.isEmpty()) {
             body
         } else {
             runCatching {
@@ -149,6 +152,7 @@ class GarminPersonalFetcher(
                 JsonPath.string(root, t.accessTokenPath)
             }.getOrNull() ?: body
         }
+        accessToken = parsedToken.takeIf(::isSafeHeaderValue)
         if (accessToken.isNullOrBlank()) throw ProviderError.Unauthorized()
         // expires_in jen informativní: access token platí nejvýše 24 h a obnova ze stejného klíče je automatická.
         runCatching {

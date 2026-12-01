@@ -244,7 +244,8 @@ class GuardianConsentPolicyTest {
         fun v(r: GuardianRevocation = good, author: String = r.guardianId, recs: List<ConsentRecord> = records, links: List<FamilyLink> = listOf(link)) =
             GuardianConsentPolicy.verifyRevocation(Fx.CHILD, author, r, recs, links, Fx.keys.resolver)
         assertEquals(ConsentCheck.OK, v())
-        assertEquals(ConsentCheck.NOT_APPROVED, v(recs = listOf(Fx.pending(req))))
+        // Audit H-4: platná revokace nad PENDING uspěje, aby předešla závodu s opožděným APPROVED druhého rodiče.
+        assertEquals(ConsentCheck.OK, v(recs = listOf(Fx.pending(req))))
         assertEquals(ConsentCheck.NOT_APPROVED, v(recs = listOf(Fx.approved(req).copy(status = ConsentStatus.REVOKED))))
         assertEquals(ConsentCheck.ID_MISMATCH, v(good.copy(permissionId = "g1#9")))
         assertEquals(ConsentCheck.AUTHOR_MISMATCH, v(author = Fx.STRANGER))

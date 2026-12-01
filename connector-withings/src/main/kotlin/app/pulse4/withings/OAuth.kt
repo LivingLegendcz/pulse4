@@ -61,7 +61,11 @@ class WithingsOAuth(
         val p = pending.get() ?: return AuthResult.Failed(AuthFailure.NO_PENDING)
         val uri = runCatching { URI(callbackUrl) }.getOrNull() ?: return AuthResult.Failed(AuthFailure.WRONG_REDIRECT)
         val expected = URI(config.redirectUri)
-        if (uri.scheme != expected.scheme || uri.host != expected.host || uri.path != expected.path) return AuthResult.Failed(AuthFailure.WRONG_REDIRECT)
+        if (uri.scheme != expected.scheme || uri.host != expected.host || uri.port != expected.port ||
+            uri.userInfo != null || uri.path != expected.path
+        ) {
+            return AuthResult.Failed(AuthFailure.WRONG_REDIRECT)
+        }
 
         val q = query(uri.rawQuery)
         // Cizí/podvržený callback se špatným state nesmí zrušit legitimní rozpracované přihlášení.
@@ -97,7 +101,7 @@ class WithingsOAuth(
                 if (i < 0) URLDecoder.decode(it, "UTF-8") to "" else URLDecoder.decode(it.substring(0, i), "UTF-8") to URLDecoder.decode(it.substring(i + 1), "UTF-8")
             }
 
-        /** Podoba URL bezpečná pro logy a diagnostiku: kód a state se nikdy nevypisují. */
-        fun redact(url: String): String = url.replace(Regex("(?i)([?&](code|state|access_token|refresh_token|client_secret)=)[^&#]*"), "$1***")
+        /** Podoba URL bezpečná pro logy a diagnostiku: kód a state se nikdy nevypisují (vč. # fragmentu, Audit M-14). */
+        fun redact(url: String): String = url.replace(Regex("(?i)([?&#](code|state|access_token|refresh_token|client_secret)=)[^&#]*"), "$1***")
     }
 }

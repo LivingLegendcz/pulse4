@@ -460,7 +460,7 @@ class WithingsService internal constructor(
      */
     fun loginPrefs(): LoginPrefs = LoginPrefs(
         hasStoredPassword = runCatching { passwordVault.hasStoredPassword() }.getOrDefault(false),
-        rememberPassword = runCatching { passwordVault.rememberPreference() }.getOrDefault(true),
+        rememberPassword = runCatching { passwordVault.rememberPreference() }.getOrDefault(false),
         savedEmail = runCatching {
             sl.secrets.getString(KEY_EMAIL)?.takeIf { it.isNotBlank() }
                 ?: loadWebSession()?.email?.takeIf { it.isNotBlank() }

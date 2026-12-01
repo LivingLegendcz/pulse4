@@ -125,23 +125,29 @@ object WithingsCsv {
         return try { OffsetDateTime.parse(t).toInstant().toEpochMilli() } catch (_: DateTimeParseException) { null }
     }
 
+    private const val MAX_COLS = 64
+    private const val MAX_CELL_CHARS = 4096
+
     /** RFC 4180: uvozovky, zdvojené uvozovky, čárka nebo středník jako oddělovač podle hlavičky. */
     internal fun readRows(text: String): List<List<String>> {
         val firstLine = text.lineSequence().firstOrNull().orEmpty()
         val delim = if (firstLine.count { it == ';' } > firstLine.count { it == ',' }) ';' else ','
         val rows = ArrayList<List<String>>()
         var row = ArrayList<String>(); val cell = StringBuilder(); var q = false; var i = 0
-        fun endCell() { row.add(cell.toString()); cell.setLength(0) }
+        fun endCell() {
+            if (row.size < MAX_COLS) row.add(cell.toString())
+            cell.setLength(0)
+        }
         fun endRow() { endCell(); rows.add(row); row = ArrayList() }
         while (i < text.length) {
             val c = text[i]
             when {
-                q && c == '"' && text.getOrNull(i + 1) == '"' -> { cell.append('"'); i++ }
+                q && c == '"' && text.getOrNull(i + 1) == '"' -> { if (cell.length < MAX_CELL_CHARS) cell.append('"'); i++ }
                 c == '"' -> q = !q
                 !q && c == delim -> endCell()
                 !q && c == '\n' -> endRow()
                 !q && c == '\r' -> Unit
-                else -> cell.append(c)
+                else -> if (cell.length < MAX_CELL_CHARS) cell.append(c)
             }
             i++
             if (rows.size > MAX_ROWS + 1) break

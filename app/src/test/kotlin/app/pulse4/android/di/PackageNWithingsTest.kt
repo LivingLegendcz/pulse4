@@ -292,7 +292,8 @@ class PackageNWithingsTest {
         val store = InMemoryAuthStore()
         val vault = WithingsPasswordVault(store)
         assertFalse(vault.hasStoredPassword())
-        assertTrue("default remember = on", vault.rememberPreference())
+        // Audit M-9: výchozí volba „Pamatovat heslo“ je opt-in (false) pro nová přihlášení.
+        assertFalse("default remember = off (opt-in)", vault.rememberPreference())
 
         vault.onLoginSucceeded("first-pass", remember = true)
         assertTrue(vault.hasStoredPassword())

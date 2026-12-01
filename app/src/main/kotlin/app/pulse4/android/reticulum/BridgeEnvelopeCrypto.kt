@@ -19,7 +19,7 @@ internal object BridgeEnvelopeCrypto {
 
     fun decodePeerKeys64(pubKeyB64: String): PeerKeys? = runCatching {
         val raw = Base64.getDecoder().decode(pubKeyB64)
-        if (raw.size < 64) return null
+        if (raw.size != 64) return null
         PeerKeys(
             x25519Pub32 = raw.copyOfRange(0, 32),
             ed25519Pub32 = raw.copyOfRange(32, 64),
@@ -36,16 +36,21 @@ internal object BridgeEnvelopeCrypto {
     ): E2eeEnvelope {
         val recipientKeys = decodePeerKeys64(recipientPubKeyB64)
             ?: throw IllegalStateException("Unknown or invalid recipient public key for E2EE v3")
-        return E2eeCrypto.encrypt(
-            senderId = sender,
-            recipientId = recipient,
-            content = content,
-            eventId = eventId,
-            senderEd25519Priv32 = edPriv.encoded,
-            recipientX25519Pub32 = recipientKeys.x25519Pub32,
-            includeOuterRecipient = false,
-            paddingBlockBytes = E2eeCrypto.DEFAULT_PADDING_BLOCK_BYTES,
-        )
+        val edBytes = edPriv.encoded
+        return try {
+            E2eeCrypto.encrypt(
+                senderId = sender,
+                recipientId = recipient,
+                content = content,
+                eventId = eventId,
+                senderEd25519Priv32 = edBytes,
+                recipientX25519Pub32 = recipientKeys.x25519Pub32,
+                includeOuterRecipient = false,
+                paddingBlockBytes = E2eeCrypto.DEFAULT_PADDING_BLOCK_BYTES,
+            )
+        } finally {
+            edBytes.fill(0)
+        }
     }
 
     fun encode(envelope: E2eeEnvelope): String = E2eeCrypto.encodeEnvelope(envelope)
@@ -53,14 +58,24 @@ internal object BridgeEnvelopeCrypto {
     fun decrypt(
         envelope: E2eeEnvelope,
         xPriv: X25519PrivateKeyParameters,
-        expectedRecipients: Set<String>?,
+        expectedRecipients: Set<String>,
         lookupContactPubKeyB64: (String) -> String?,
-    ): DecryptedEnvelope? = E2eeCrypto.decrypt(
-        envelope = envelope,
-        recipientX25519Priv32 = xPriv.encoded,
-        lookupPeerKeys = { senderId -> lookupContactPubKeyB64(senderId)?.let(::decodePeerKeys64) },
-        expectedRecipients = expectedRecipients,
-    )
+        minVersionForSender: (String) -> Int = { E2eeCrypto.VERSION_V2 },
+    ): DecryptedEnvelope? {
+        if (expectedRecipients.isEmpty()) return null
+        val xBytes = xPriv.encoded
+        return try {
+            E2eeCrypto.decrypt(
+                envelope = envelope,
+                recipientX25519Priv32 = xBytes,
+                lookupPeerKeys = { senderId -> lookupContactPubKeyB64(senderId)?.let(::decodePeerKeys64) },
+                expectedRecipients = expectedRecipients,
+                minVersionForSender = minVersionForSender,
+            )
+        } finally {
+            xBytes.fill(0)
+        }
+    }
 
     fun decryptToBridgeMessage(
         rawJson: String,
@@ -68,13 +83,21 @@ internal object BridgeEnvelopeCrypto {
         expectedRecipients: Set<String>,
         lookupContactPubKeyB64: (String) -> String?,
         normalizeSource: (String) -> String = { it },
+        minVersionForSender: (String) -> Int = { E2eeCrypto.VERSION_V2 },
     ): Pair<DecryptedEnvelope, BridgeEvent.Message>? {
-        val dec = E2eeCrypto.decryptJson(
-            rawJson = rawJson,
-            recipientX25519Priv32 = xPriv.encoded,
-            lookupPeerKeys = { senderId -> lookupContactPubKeyB64(senderId)?.let(::decodePeerKeys64) },
-            expectedRecipients = expectedRecipients,
-        ) ?: return null
+        if (expectedRecipients.isEmpty()) return null
+        val xBytes = xPriv.encoded
+        val dec = try {
+            E2eeCrypto.decryptJson(
+                rawJson = rawJson,
+                recipientX25519Priv32 = xBytes,
+                lookupPeerKeys = { senderId -> lookupContactPubKeyB64(senderId)?.let(::decodePeerKeys64) },
+                expectedRecipients = expectedRecipients,
+                minVersionForSender = minVersionForSender,
+            )
+        } finally {
+            xBytes.fill(0)
+        } ?: return null
         val normalizedSource = normalizeSource(dec.sender)
         return dec to BridgeEvent.Message(
             source = normalizedSource,

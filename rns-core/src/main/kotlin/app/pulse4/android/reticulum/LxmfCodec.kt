@@ -113,7 +113,9 @@ object LxmfCodec {
         val sig64 = wire.copyOfRange(32, 96)
         val payloadBytes = wire.copyOfRange(96, wire.size)
 
-        val decoded = MsgPack.decode(payloadBytes).first as? List<*> ?: return null
+        val (decodedRaw, consumedBytes) = MsgPack.decode(payloadBytes)
+        if (consumedBytes != payloadBytes.size) return null
+        val decoded = decodedRaw as? List<*> ?: return null
         if (decoded.size < 4) return null
 
         val ts = (decoded[0] as? Number)?.toDouble() ?: return null
@@ -304,7 +306,13 @@ object LxmfStamper {
     }
 
     fun stampValue(workblock: ByteArray, stamp: ByteArray): Int {
-        val hash = MessageDigest.getInstance("SHA-256").digest(workblock + stamp)
+        val md = MessageDigest.getInstance("SHA-256")
+        md.update(workblock)
+        md.update(stamp)
+        return leadingZeroBits(md.digest())
+    }
+
+    private fun leadingZeroBits(hash: ByteArray): Int {
         var bits = 0
         for (b in hash) {
             val v = b.toInt() and 0xFF
@@ -344,19 +352,36 @@ object LxmfStamper {
         expandRounds: Int = DEFAULT_WORKBLOCK_ROUNDS,
         maxAttempts: Long = defaultMaxAttemptsForCost(targetCost),
         isCancelled: () -> Boolean = { false },
+        maxDurationMs: Long = 30_000L,
     ): ByteArray? {
         if (isCancelled()) return null
         if (targetCost > MAX_ACCEPTABLE_STAMP_COST) return null
         if (targetCost <= 0) return ByteArray(STAMP_SIZE).also { SecureRandom().nextBytes(it) }
         val wb = workblock(material, expandRounds, isCancelled)
         if (wb.isEmpty() || isCancelled()) return null
+        // Audit M-7: před-hashujeme workblock jednou a klonujeme MessageDigest (bez alokace 256 KB na každý pokus) + časový strop.
+        val baseDigest = MessageDigest.getInstance("SHA-256").apply { update(wb) }
+        val canClone = runCatching { baseDigest.clone() is MessageDigest }.getOrDefault(false)
+        val deadlineNs = if (maxDurationMs > 0L) System.nanoTime() + maxDurationMs * 1_000_000L else Long.MAX_VALUE
         val rng = SecureRandom()
         val candidate = ByteArray(STAMP_SIZE)
         var attempt = 0L
         while (attempt < maxAttempts) {
-            if ((attempt and 0xFFL) == 0L && isCancelled()) return null
+            if ((attempt and 0xFFL) == 0L) {
+                if (isCancelled() || System.nanoTime() >= deadlineNs) return null
+            }
             rng.nextBytes(candidate)
-            if (stampValue(wb, candidate) >= targetCost) {
+            val hash = if (canClone) {
+                val md = baseDigest.clone() as MessageDigest
+                md.update(candidate)
+                md.digest()
+            } else {
+                val md = MessageDigest.getInstance("SHA-256")
+                md.update(wb)
+                md.update(candidate)
+                md.digest()
+            }
+            if (leadingZeroBits(hash) >= targetCost) {
                 return candidate.copyOf()
             }
             attempt++

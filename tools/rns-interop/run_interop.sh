@@ -2,14 +2,26 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-WORK_DIR="${1:-/tmp/pulse4-rns-interop}"
+AUTO_CLEAN_WORKDIR=0
+if [[ -n "${1:-}" ]]; then
+  WORK_DIR="$1"
+  case "$WORK_DIR" in
+    /|"$HOME"|"$ROOT_DIR")
+      echo "Refusing unsafe WORK_DIR: $WORK_DIR" >&2
+      exit 1
+      ;;
+  esac
+  rm -rf "$WORK_DIR"
+  mkdir -p "$WORK_DIR/out"
+else
+  WORK_DIR="$(mktemp -d -t pulse4-rns-interop.XXXXXX)"
+  AUTO_CLEAN_WORKDIR=1
+  mkdir -p "$WORK_DIR/out"
+fi
 PORT="${INTEROP_PORT:-42429}"
 KEEPALIVE_SECS="${KEEPALIVE_TEST_SECS:-50}"
 VENV="${RNS_VENV:-/tmp/rnsvenv}"
 SEED_HEX="0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
-
-rm -rf "$WORK_DIR"
-mkdir -p "$WORK_DIR/out"
 
 if [[ ! -x "$VENV/bin/python" ]]; then
   echo "Missing Python venv at $VENV (expected rns==1.6.0, lxmf==1.3.0)" >&2
@@ -22,7 +34,7 @@ flock /tmp/pulse4-gradle.lock "$ROOT_DIR/gradlew" --offline :rns-core:jar >/dev/
 
 RNS_CORE_JAR="$ROOT_DIR/rns-core/build/libs/rns-core.jar"
 BCPROV_JAR="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.bouncycastle/bcprov-jdk18on" -name "bcprov-jdk18on-*.jar" | head -n1)"
-COMMONS_COMPRESS_JAR="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.apache.commons/commons-compress/1.21" -name "commons-compress-1.21.jar" | head -n1)"
+COMMONS_COMPRESS_JAR="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.apache.commons/commons-compress/1.27.1" -name "commons-compress-1.27.1.jar" | head -n1)"
 KOTLIN_STDLIB="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib/2.4.21" -name "kotlin-stdlib-2.4.21.jar" | head -n1)"
 if [[ -z "$KOTLIN_STDLIB" ]]; then
   KOTLIN_STDLIB="$(find "$HOME/.gradle" -name "kotlin-stdlib-2.*.jar" | head -n1)"

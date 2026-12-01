@@ -403,9 +403,11 @@ class WithingsWebClient(
             out += WithingsApi.parse(body)
             val more = (body["more"]?.jsonPrimitive?.intOrNull ?: 0) != 0 ||
                 (body["more"]?.jsonPrimitive?.booleanOrNull == true)
-            offset = body["offset"]?.jsonPrimitive?.longOrNull ?: 0L
+            val nextOffset = body["offset"]?.jsonPrimitive?.longOrNull ?: 0L
+            if (!more || nextOffset <= offset) break
+            offset = nextOffset
             if (++guard > 200) throw ProviderError.Server(0)
-        } while (more && offset > 0L)
+        } while (true)
         return out
     }
 
@@ -525,9 +527,11 @@ class WithingsWebClient(
             out += WithingsWatchParser.parseDailyActivities(body)
             val more = (body["more"]?.jsonPrimitive?.intOrNull ?: 0) != 0 ||
                 (body["more"]?.jsonPrimitive?.booleanOrNull == true)
-            offset = body["offset"]?.jsonPrimitive?.longOrNull ?: 0L
+            val nextOffset = body["offset"]?.jsonPrimitive?.longOrNull ?: 0L
+            if (!more || nextOffset <= offset) break
+            offset = nextOffset
             if (++guard > 100) break
-        } while (more && offset > 0L)
+        } while (true)
         out
     }
 
@@ -559,9 +563,11 @@ class WithingsWebClient(
             out += WithingsWatchParser.parseSleepSummaries(body)
             val more = (body["more"]?.jsonPrimitive?.intOrNull ?: 0) != 0 ||
                 (body["more"]?.jsonPrimitive?.booleanOrNull == true)
-            offset = body["offset"]?.jsonPrimitive?.longOrNull ?: 0L
+            val nextOffset = body["offset"]?.jsonPrimitive?.longOrNull ?: 0L
+            if (!more || nextOffset <= offset) break
+            offset = nextOffset
             if (++guard > 100) break
-        } while (more && offset > 0L)
+        } while (true)
         out
     }
 
@@ -593,9 +599,11 @@ class WithingsWebClient(
             out += WithingsWatchParser.parseWorkouts(body)
             val more = (body["more"]?.jsonPrimitive?.intOrNull ?: 0) != 0 ||
                 (body["more"]?.jsonPrimitive?.booleanOrNull == true)
-            offset = body["offset"]?.jsonPrimitive?.longOrNull ?: 0L
+            val nextOffset = body["offset"]?.jsonPrimitive?.longOrNull ?: 0L
+            if (!more || nextOffset <= offset) break
+            offset = nextOffset
             if (++guard > 100) break
-        } while (more && offset > 0L)
+        } while (true)
         out
     }
 
@@ -659,10 +667,13 @@ class WithingsWebClient(
                     val k = part.substring(0, idx).trim()
                     val v = part.substring(idx + 1).trim()
                     val lower = k.lowercase()
-                    if (lower !in setOf("path", "domain", "expires", "max-age", "samesite", "secure", "httponly", "priority") &&
-                        v.isNotEmpty() && v != "deleted"
-                    ) {
-                        map[k] = v
+                    if (lower !in setOf("path", "domain", "expires", "max-age", "samesite", "secure", "httponly", "priority")) {
+                        // Audit M-1: explicitní smazání cookie při hodnotě "deleted" nebo prázdné hodnotě.
+                        if (v.isEmpty() || v == "deleted") {
+                            map.remove(k)
+                        } else {
+                            map[k] = v
+                        }
                     }
                 }
             }

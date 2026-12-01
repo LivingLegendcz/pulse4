@@ -1,5 +1,6 @@
 package app.pulse4.android.di
 
+import app.pulse4.android.net.readStringBounded
 import app.pulse4.domain.PLog
 import app.pulse4.sync.Wire
 import app.pulse4.withings.WITHINGS_WEB_APPLIVER
@@ -14,6 +15,7 @@ import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.FormBody
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -166,16 +168,21 @@ private class PersistentCookieJar(
     }
 
     @Synchronized
-    fun getCookieString(): String {
+    fun getCookieString(targetUrl: HttpUrl = SCALEWS_URL): String {
         ensureLoaded()
-        // Deduplicate by cookie name (latest wins) so stale cookies from another domain/path never shadow fresh ones.
+        val now = System.currentTimeMillis()
+        // Audit M-1: posílat na scalews.withings.com jen cookies shodující se s cílovou doménou (ne host-only SSO cookies z account.withings.com).
         val byName = LinkedHashMap<String, String>()
         for (c in store) {
-            if (c.value.isNotBlank() && c.value != "deleted") {
+            if (c.expiresAt > now && c.value.isNotBlank() && c.value != "deleted" && c.matches(targetUrl)) {
                 byName[c.name] = c.value
             }
         }
         return byName.entries.joinToString("; ") { "${it.key}=${it.value}" }
+    }
+
+    companion object {
+        private val SCALEWS_URL = "https://scalews.withings.com/cgi-bin/measure".toHttpUrl()
     }
 
     @Synchronized
@@ -268,13 +275,21 @@ class WithingsDirectAuth(
 ) {
     private val cookieJar = PersistentCookieJar(loadPersistedCookies, savePersistedCookies)
     private val client: OkHttpClient = OkHttpClient.Builder()
+        // Audit H-10: na každém síťovém hopu přesměrování vynutit HTTPS a allowlist domén Withings.
+        .addNetworkInterceptor { chain ->
+            val u = chain.request().url
+            if (!isAllowedWithingsUrl(u)) {
+                throw IOException("Blocked redirect to untrusted host")
+            }
+            chain.proceed(chain.request())
+        }
         .also(clientCustomizer)
         .cookieJar(cookieJar)
         .callTimeout(30, TimeUnit.SECONDS)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true)
-        .followSslRedirects(true)
+        .followSslRedirects(false)
         .build()
 
     @Volatile var pendingEmail: String? = null
@@ -311,8 +326,16 @@ class WithingsDirectAuth(
         diagnostics?.mark(flow, "exception:${e::class.java.simpleName}")
     }
 
+    private fun isAllowedWithingsUrl(url: HttpUrl): Boolean =
+        url.isHttps && url.host.lowercase() in ALLOWED_WITHINGS_HOSTS
+
+    private fun isTrustedMfaUrl(url: HttpUrl): Boolean =
+        url.isHttps &&
+            url.host.equals("account.withings.com", ignoreCase = true) &&
+            (url.encodedPath.contains("check", ignoreCase = true) || url.encodedPath.contains("totp", ignoreCase = true))
+
     private fun isLoggedInUrl(url: HttpUrl): Boolean {
-        return cookieJar.hasSession() || url.host.equals("app.withings.com", ignoreCase = true)
+        return cookieJar.hasSession() || (url.isHttps && url.host.equals("app.withings.com", ignoreCase = true))
     }
 
     private fun parseHiddenInputs(html: String): Map<String, String> {
@@ -382,8 +405,8 @@ class WithingsDirectAuth(
                     lastStatus = res.code
                     trace(flow, "GET sso", res)
                     val finalHttpUrl = res.request.url
-                    if (finalHttpUrl.host.equals("app.withings.com", ignoreCase = true) || cookieJar.hasSession()) {
-                        PLog.i("WithingsDirectAuth") { "trySilentSsoRefresh: SSO redirect succeeded via ${finalHttpUrl.encodedPath}" }
+                    if (isLoggedInUrl(finalHttpUrl)) {
+                        PLog.i("WithingsDirectAuth") { "trySilentSsoRefresh: SSO redirect succeeded" }
                         val fin = finishLogin(flow)
                         if (fin is WithingsLoginResult.Ok) return fin
                     }
@@ -403,12 +426,12 @@ class WithingsDirectAuth(
             }
         } catch (e: IOException) {
             traceException(flow, e)
-            PLog.w("WithingsDirectAuth", e) { "trySilentSsoRefresh network exception: ${e.message}" }
-            WithingsLoginResult.Error(e.message ?: "Chyba sítě při tichém obnovení relace.", WithingsAuthFailureKind.NETWORK)
+            PLog.w("WithingsDirectAuth", e) { "trySilentSsoRefresh network exception" }
+            WithingsLoginResult.Error("Chyba sítě při tichém obnovení relace.", WithingsAuthFailureKind.NETWORK)
         } catch (e: Exception) {
             traceException(flow, e)
-            PLog.w("WithingsDirectAuth", e) { "trySilentSsoRefresh exception: ${e.message}" }
-            WithingsLoginResult.Error(e.message ?: "Chyba při tichém obnovení relace.", WithingsAuthFailureKind.OTHER)
+            PLog.w("WithingsDirectAuth", e) { "trySilentSsoRefresh exception" }
+            WithingsLoginResult.Error("Chyba při tichém obnovení relace.", WithingsAuthFailureKind.OTHER)
         }
     }
 
@@ -435,7 +458,7 @@ class WithingsDirectAuth(
                 .header("User-Agent", ua)
                 .get()
                 .build()
-            val html1 = client.newCall(req1).execute().use { trace(flow, "GET login", it); it.body?.string().orEmpty() }
+            val html1 = client.newCall(req1).execute().use { trace(flow, "GET login", it); it.body.readStringBounded(MAX_AUTH_BODY_BYTES) }
             val hidden1 = parseHiddenInputs(html1)
 
             val bodyEmailBuilder = FormBody.Builder()
@@ -452,7 +475,7 @@ class WithingsDirectAuth(
 
             val (status2, html2, finalHttpUrl2) = client.newCall(req2).execute().use { res2 ->
                 trace(flow, "POST login", res2)
-                Triple(res2.code, res2.body?.string().orEmpty(), res2.request.url)
+                Triple(res2.code, res2.body.readStringBounded(MAX_AUTH_BODY_BYTES), res2.request.url)
             }
             val finalUrl2 = finalHttpUrl2.toString()
 
@@ -471,17 +494,18 @@ class WithingsDirectAuth(
                     WithingsAuthFailureKind.NETWORK
                 )
             }
-            if (hasVisibleAlertError(html2) && !finalUrl2.contains("check") && !finalUrl2.contains("totp")) {
+            if (hasVisibleAlertError(html2) && !isTrustedMfaUrl(finalHttpUrl2)) {
                 return WithingsLoginResult.Error(
                     "Withings odmítl odeslání přihlašovacího kódu. Zkontrolujte e-mail nebo zkuste později.",
                     WithingsAuthFailureKind.OTHER
                 )
             }
 
-            lastMfaUrl = if (finalUrl2.contains("check") || finalUrl2.contains("totp")) {
+            // Audit H-10: uložit lastMfaUrl pouze pro ověřenou HTTPS URL na account.withings.com.
+            lastMfaUrl = if (isTrustedMfaUrl(finalHttpUrl2)) {
                 finalUrl2
             } else {
-                "https://account.withings.com/new_workflow/email_check?r=https%3A%2F%2Fapp.withings.com%2F"
+                DEFAULT_MFA_URL
             }
             lastHiddenFields = parseHiddenInputs(html2)
 
@@ -529,7 +553,7 @@ class WithingsDirectAuth(
                 .post(form)
                 .build()
             val (code, body) = client.newCall(req).execute().use { res ->
-                res.code to res.body?.string().orEmpty()
+                res.code to res.body.readStringBounded(MAX_AUTH_BODY_BYTES)
             }
             if (code == 429) {
                 return WithingsLoginResult.Error("Withings dočasně omezil odesílání kódů. Počkejte prosím několik minut.", WithingsAuthFailureKind.RATE_LIMITED)
@@ -614,7 +638,7 @@ class WithingsDirectAuth(
                 .build()
             val (passGetCode, passGetHtml, passGetUrl) = client.newCall(passGetReq).execute().use { res ->
                 trace(flow, "GET password_check", res)
-                Triple(res.code, res.body?.string().orEmpty(), res.request.url)
+                Triple(res.code, res.body.readStringBounded(MAX_AUTH_BODY_BYTES), res.request.url)
             }
             if (isLoggedInUrl(passGetUrl)) {
                 return finishLogin(flow)
@@ -648,11 +672,11 @@ class WithingsDirectAuth(
 
             val (statusCode, bodyText, finalHttpUrl) = client.newCall(req3).execute().use { res3 ->
                 trace(flow, "POST password_check", res3)
-                Triple(res3.code, res3.body?.string().orEmpty(), res3.request.url)
+                Triple(res3.code, res3.body.readStringBounded(MAX_AUTH_BODY_BYTES), res3.request.url)
             }
             val finalUrl = finalHttpUrl.toString()
 
-            PLog.i("WithingsDirectAuth") { "loginPassword POST response: status=$statusCode, finalPath=${finalHttpUrl.encodedPath}, hasSession=${cookieJar.hasSession()}" }
+            PLog.i("WithingsDirectAuth") { "loginPassword POST response: status=$statusCode, hasSession=${cookieJar.hasSession()}" }
 
             if (isLoggedInUrl(finalHttpUrl)) {
                 // Heslo už bylo přijato: dokončit i při abort požadavku, jinak by se pokus zbytečně opakoval.
@@ -666,10 +690,10 @@ class WithingsDirectAuth(
                 email = em
             )
             if (classified is WithingsLoginResult.NeedsMfa) {
-                lastMfaUrl = if (finalUrl.contains("check") || finalUrl.contains("totp")) {
+                lastMfaUrl = if (isTrustedMfaUrl(finalHttpUrl)) {
                     finalUrl
                 } else {
-                    "https://account.withings.com/new_workflow/email_check?r=https%3A%2F%2Fapp.withings.com%2F"
+                    DEFAULT_MFA_URL
                 }
                 lastHiddenFields = parseHiddenInputs(bodyText)
                 isAwaitingCode = true
@@ -691,6 +715,9 @@ class WithingsDirectAuth(
 
     companion object {
         const val ABORTED_MESSAGE = "Tiché obnovení přerušeno kvůli ručnímu přihlášení."
+        private const val MAX_AUTH_BODY_BYTES = 2 * 1024 * 1024
+        private const val DEFAULT_MFA_URL = "https://account.withings.com/new_workflow/email_check?r=https%3A%2F%2Fapp.withings.com%2F"
+        private val ALLOWED_WITHINGS_HOSTS = setOf("account.withings.com", "app.withings.com", "scalews.withings.com")
 
         /** Text výzvy k zadání kódu podle jeho druhu (TOTP = ověřovací aplikace, ne SMS / e-mail). */
         fun codePromptMessage(kind: WithingsCodeKind): String = when (kind) {
@@ -799,16 +826,25 @@ class WithingsDirectAuth(
         }
 
         return try {
+            // Audit H-10: před každým voláním ověřit, že lastMfaUrl je důvěryhodné HTTPS URL na account.withings.com.
+            val targetMfaUrl = runCatching { lastMfaUrl.toHttpUrl() }.getOrNull()
+                ?.takeIf { isTrustedMfaUrl(it) }?.toString()
+                ?: DEFAULT_MFA_URL
+            lastMfaUrl = targetMfaUrl
+
             // Pokud uživatel zadává kód, který mu už přišel dříve (např. po restartu aplikace),
             // inicializujeme workflow cookies bez vygenerování nového kódu.
             if (!cookieJar.hasWorkflowCookie()) {
                 cookieJar.setEmailCookie(em)
                 val checkInitReq = Request.Builder()
-                    .url(lastMfaUrl)
+                    .url(targetMfaUrl)
                     .header("User-Agent", ua)
                     .get()
                     .build()
-                val initHtml = client.newCall(checkInitReq).execute().use { trace(flow, "GET code_check", it); it.body?.string().orEmpty() }
+                val initHtml = client.newCall(checkInitReq).execute().use {
+                    trace(flow, "GET code_check", it)
+                    it.body.readStringBounded(MAX_AUTH_BODY_BYTES)
+                }
                 lastHiddenFields = parseHiddenInputs(initHtml)
             }
 
@@ -821,16 +857,16 @@ class WithingsDirectAuth(
             bodyMfaBuilder.add("code", cleanedCode)
 
             val req = Request.Builder()
-                .url(lastMfaUrl)
+                .url(targetMfaUrl)
                 .header("User-Agent", ua)
                 .header("Origin", "https://account.withings.com")
-                .header("Referer", lastMfaUrl)
+                .header("Referer", targetMfaUrl)
                 .post(bodyMfaBuilder.build())
                 .build()
 
             val (mfaStatus, bodyText, finalHttpUrl) = client.newCall(req).execute().use { res ->
                 trace(flow, "POST code_check", res)
-                Triple(res.code, res.body?.string().orEmpty(), res.request.url)
+                Triple(res.code, res.body.readStringBounded(MAX_AUTH_BODY_BYTES), res.request.url)
             }
             val finalUrl = finalHttpUrl.toString()
 
@@ -857,7 +893,7 @@ class WithingsDirectAuth(
             }
 
             // Pokud po email_check následuje ještě druhý faktor (např. SMS/TOTP)
-            if ((finalUrl.contains("phone_check") || finalUrl.contains("totp")) && finalUrl != lastMfaUrl) {
+            if (isTrustedMfaUrl(finalHttpUrl) && (finalUrl.contains("phone_check") || finalUrl.contains("totp")) && finalUrl != lastMfaUrl) {
                 lastMfaUrl = finalUrl
                 lastHiddenFields = parseHiddenInputs(bodyText)
                 isAwaitingCode = true

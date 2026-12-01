@@ -56,7 +56,15 @@ class SyncExtensionsTest {
         val bobMsg = MessageBuilder("bob") { "b-${System.nanoTime()}" }
         val evaMsg = MessageBuilder("eva") { "e-${System.nanoTime()}" }
 
-        val g1 = Group("grp", "Circle", "josef", "josef", setOf("josef", "bob", "eva"), version = 1L)
+        // Neznámý kruh, kde příjemce není členem, se odmítne (Audit M-11).
+        val foreignGroup = Group("grp-foreign", "Foreign", "josef", "josef", setOf("josef", "bob"), version = 1L)
+        val mForeign = josefMsg.build("alice", Kinds.MEMBERSHIP_UPDATE, "group", "grp-foreign", 1L, Wire.json.encodeToString(Group.serializer(), foreignGroup), 1L)
+        assertEquals(
+            RejectReason.NOT_PERMITTED,
+            assertIs<Outcome.Rejected>(receiver.receive("josef", Wire.encode(mForeign), 1L)).reason,
+        )
+
+        val g1 = Group("grp", "Circle", "josef", "josef", setOf("josef", "bob", "eva", "alice"), version = 1L)
         val m1 = josefMsg.build("alice", Kinds.MEMBERSHIP_UPDATE, "group", "grp", 1L, Wire.json.encodeToString(Group.serializer(), g1), 1L)
         assertIs<Outcome.Applied>(receiver.receive("josef", Wire.encode(m1), 1L))
 

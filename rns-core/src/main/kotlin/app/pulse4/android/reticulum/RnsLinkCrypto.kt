@@ -209,17 +209,35 @@ object RnsCrypto {
         }.getOrNull()
     }
 
+    internal fun isAllZeroConstantTime(bytes: ByteArray): Boolean {
+        var acc = 0
+        for (b in bytes) acc = acc or (b.toInt() and 0xFF)
+        return acc == 0
+    }
+
     /** Zašifruje data pro veřejný X25519 klíč cílové identity (Reticulum Identity.encrypt). */
     fun encryptForIdentity(plaintext: ByteArray, recipientX25519Pub: ByteArray, recipientIdentityHash: ByteArray): ByteArray {
         val ephSeed = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val ephPriv = X25519PrivateKeyParameters(ephSeed, 0)
+        ephSeed.fill(0)
         val ephPub = ephPriv.generatePublicKey().encoded
         val recPub = X25519PublicKeyParameters(recipientX25519Pub, 0)
         val agreement = X25519Agreement().apply { init(ephPriv) }
         val shared = ByteArray(agreement.agreementSize)
-        agreement.calculateAgreement(recPub, shared, 0)
-        val derived = hkdfSha256(shared, salt = recipientIdentityHash, length = 64)
-        return ephPub + RnsFernet(derived).encrypt(plaintext)
+        return try {
+            agreement.calculateAgreement(recPub, shared, 0)
+            if (isAllZeroConstantTime(shared)) {
+                throw IllegalArgumentException("X25519 ECDH produced an all-zero shared secret")
+            }
+            val derived = hkdfSha256(shared, salt = recipientIdentityHash, length = 64)
+            try {
+                ephPub + RnsFernet(derived).encrypt(plaintext)
+            } finally {
+                derived.fill(0)
+            }
+        } finally {
+            shared.fill(0)
+        }
     }
 
     /** Dešifruje data šifrovaná pro naši identitu (Reticulum Identity.decrypt). */
@@ -228,9 +246,18 @@ object RnsCrypto {
         val ephPub = X25519PublicKeyParameters(ciphertext, 0)
         val agreement = X25519Agreement().apply { init(selfX25519Priv) }
         val shared = ByteArray(agreement.agreementSize)
-        agreement.calculateAgreement(ephPub, shared, 0)
-        val derived = hkdfSha256(shared, salt = selfIdentityHash, length = 64)
-        RnsFernet(derived).decrypt(ciphertext.copyOfRange(32, ciphertext.size))
+        try {
+            agreement.calculateAgreement(ephPub, shared, 0)
+            if (isAllZeroConstantTime(shared)) return null
+            val derived = hkdfSha256(shared, salt = selfIdentityHash, length = 64)
+            try {
+                RnsFernet(derived).decrypt(ciphertext.copyOfRange(32, ciphertext.size))
+            } finally {
+                derived.fill(0)
+            }
+        } finally {
+            shared.fill(0)
+        }
     }.getOrNull()
 
     /** RNS 0.9.3+ Link signalling bytes (3B): (mtu & 0x1FFFFF) | (((mode << 5) & 0xE0) << 16). */
@@ -269,6 +296,8 @@ data class ParsedRnsAnnounce(
     val ratchetPub32: ByteArray?,
     val appData: ByteArray,
     val verified: Boolean,
+    /** 5B big-endian UNIX timestamp z randomHash[5..9] dle Reticulum Destination.announce (Audit M-7). */
+    val announceTimestampSec: Long = 0L,
 )
 
 object RnsAnnounceParser {
@@ -313,6 +342,11 @@ object RnsAnnounceParser {
         verifier.update(signedData, 0, signedData.size)
         val verified = verifier.verifySignature(sig64)
 
+        var announceTs = 0L
+        for (i in 5 until 10) {
+            announceTs = (announceTs shl 8) or (randomHash10[i].toLong() and 0xFFL)
+        }
+
         ParsedRnsAnnounce(
             destinationHash = RnsCrypto.bytesToHex(dest16),
             identityHash = RnsCrypto.bytesToHex(identHash),
@@ -321,6 +355,7 @@ object RnsAnnounceParser {
             ratchetPub32 = ratchetPub32,
             appData = appData,
             verified = verified,
+            announceTimestampSec = announceTs,
         )
     }.getOrNull()
 }
@@ -344,16 +379,20 @@ class RnsLinkSession(
         const val KEEPALIVE_MIN_SEC = 5.0
     }
 
+    @Volatile
     var state: State = State.PENDING
         private set
+    @Volatile
     var negotiatedMtu: Int = 500
         private set
     val sdu: Int
         get() = (negotiatedMtu - 36).coerceAtLeast(464)
     val mdu: Int
         get() = (((negotiatedMtu - 1 - 19 - 48) / 16) * 16 - 1).coerceAtLeast(431)
+    @Volatile
     var identified: Boolean = false
         private set
+    @Volatile
     var rttSec: Double = 0.05
         private set
     val linkRttMs: Long
@@ -362,21 +401,41 @@ class RnsLinkSession(
     fun setRttSecForTest(rtt: Double) {
         rttSec = rtt
     }
+    @Volatile
     var keepaliveIntervalMs: Long = 30_000L
         private set
+    @Volatile
     var lastActivityMs: Long = System.currentTimeMillis()
         private set
+    @Volatile
     var lastInboundMs: Long = System.currentTimeMillis()
         private set
 
-    private val ephSeed = ByteArray(32).also { SecureRandom().nextBytes(it) }
-    private val ephXPriv = X25519PrivateKeyParameters(ephSeed, 0)
+    private val ephXPriv: X25519PrivateKeyParameters = ByteArray(32).also { SecureRandom().nextBytes(it) }.let { seed ->
+        try {
+            X25519PrivateKeyParameters(seed, 0)
+        } finally {
+            seed.fill(0)
+        }
+    }
     private val ephXPub32 = ephXPriv.generatePublicKey().encoded
-    private val ephEdPriv = Ed25519PrivateKeyParameters(ByteArray(32).also { SecureRandom().nextBytes(it) }, 0)
+    private val ephEdPriv: Ed25519PrivateKeyParameters = ByteArray(32).also { SecureRandom().nextBytes(it) }.let { seed ->
+        try {
+            Ed25519PrivateKeyParameters(seed, 0)
+        } finally {
+            seed.fill(0)
+        }
+    }
     private val ephEdPub32 = ephEdPriv.generatePublicKey().encoded
     private val signalling3 = RnsCrypto.encodeSignalling(offeredMtu, mode = RnsLinkMode.AES256_CBC)
     private val createdAtMs = System.currentTimeMillis()
+    @Volatile
     private var fernet: RnsCrypto.RnsFernet? = null
+    // Audit M-6: per-link LRU replay cache přes HMAC tagy příchozích Fernet tokenů.
+    private val replayCacheLock = Any()
+    private val seenMacTags = object : LinkedHashMap<String, Boolean>(128, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean = size > 1024
+    }
 
     val linkIdBytes: ByteArray
     val linkIdHex: String
@@ -422,7 +481,14 @@ class RnsLinkSession(
         val sig64 = proofPayload.copyOfRange(0, 64)
         val peerXPub32 = proofPayload.copyOfRange(64, 96)
         val peerSigBytes = if (proofPayload.size >= 99) proofPayload.copyOfRange(96, 99) else null
-        negotiatedMtu = peerSigBytes?.let { RnsCrypto.decodeSignalling(it).first.coerceAtLeast(500) } ?: 500
+        // Audit M-5: ověřit Ed25519 podpis a cipher mode PŘED jakoukoli mutací stavu linku.
+        val candidateMtu = if (peerSigBytes != null) {
+            val (rawMtu, mode) = RnsCrypto.decodeSignalling(peerSigBytes)
+            if (mode != RnsLinkMode.AES256_CBC) return null
+            rawMtu.coerceIn(500, offeredMtu.coerceAtLeast(500))
+        } else {
+            500
+        }
 
         // Ověříme Ed25519 podpis nad linkId + peerXPub + peerEdPub + signalling
         val peerEdPub32 = pub64.copyOfRange(32, 64)
@@ -434,9 +500,19 @@ class RnsLinkSession(
 
         val agreement = X25519Agreement().apply { init(ephXPriv) }
         val shared = ByteArray(agreement.agreementSize)
-        agreement.calculateAgreement(X25519PublicKeyParameters(peerXPub32, 0), shared, 0)
-        val derived = RnsCrypto.hkdfSha256(shared, salt = linkIdBytes, length = 64)
-        fernet = RnsCrypto.RnsFernet(derived)
+        try {
+            agreement.calculateAgreement(X25519PublicKeyParameters(peerXPub32, 0), shared, 0)
+            if (RnsCrypto.isAllZeroConstantTime(shared)) return null
+            val derived = RnsCrypto.hkdfSha256(shared, salt = linkIdBytes, length = 64)
+            try {
+                fernet = RnsCrypto.RnsFernet(derived)
+            } finally {
+                derived.fill(0)
+            }
+        } finally {
+            shared.fill(0)
+        }
+        negotiatedMtu = candidateMtu
         state = State.ACTIVE
         val now = System.currentTimeMillis()
         lastActivityMs = now
@@ -498,7 +574,7 @@ class RnsLinkSession(
     }
 
     fun verifyAndHandleLinkClose(ciphertext: ByteArray): Boolean {
-        val decrypted = decryptLinkPayload(ciphertext) ?: return false
+        val decrypted = decryptLinkPayload(ciphertext, enforceReplayProtection = true) ?: return false
         if (!decrypted.contentEquals(linkIdBytes)) return false
         close()
         return true
@@ -540,8 +616,25 @@ class RnsLinkSession(
         return pkt
     }
 
-    fun decryptLinkPayload(ciphertext: ByteArray): ByteArray? = fernet?.decrypt(ciphertext)?.also {
+    fun decryptLinkPayload(ciphertext: ByteArray, enforceReplayProtection: Boolean = false): ByteArray? {
+        val f = fernet ?: return null
+        if (ciphertext.size < 48) return null
+        val macTagHex = if (enforceReplayProtection) {
+            RnsCrypto.bytesToHex(ciphertext.copyOfRange(ciphertext.size - 32, ciphertext.size))
+        } else null
+        if (macTagHex != null) {
+            synchronized(replayCacheLock) {
+                if (seenMacTags.containsKey(macTagHex)) return null
+            }
+        }
+        val plain = f.decrypt(ciphertext) ?: return null
+        if (macTagHex != null) {
+            synchronized(replayCacheLock) {
+                if (seenMacTags.put(macTagHex, true) != null) return null
+            }
+        }
         touchInbound()
+        return plain
     }
 
     fun touchInbound() {

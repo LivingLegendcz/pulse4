@@ -11,6 +11,8 @@ sealed interface AttachmentDecision {
 }
 
 object AttachmentGate {
+    private val sha256HexRegex = Regex("^[0-9a-f]{64}$")
+
     /**
      * Příjem Reticulum Link: identita iniciátora i oprávnění ke konkrétní příloze se ověřují explicitně.
      * Znalost hashe souboru není oprávnění; neznámý kontakt nemůže zahájit velký přenos.
@@ -28,6 +30,10 @@ object AttachmentGate {
         !index.isOffered(initiator, sha256) -> AttachmentDecision.Deny("příloha nebyla tomuto příjemci nabídnuta")
         else -> AttachmentDecision.Allow
     }
+
+    /** Bezpečný název souboru pro uložení přílohy (bez path traversal; Audit M-13). */
+    fun safeStorageName(sha256: String): String? =
+        sha256.lowercase().takeIf { sha256HexRegex.matches(it) }
 
     /** Po přenosu: délka a hash musí sedět, jinak se soubor zahodí (obnovený přenos nesmí zaměnit verzi). */
     fun verifyReceived(bytes: ByteArray, expectedSha256: String, expectedLength: Long): Boolean =

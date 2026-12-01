@@ -524,7 +524,7 @@ fun buildStyleBuilder(provider: MapProvider, customStyleUrl: String?): Style.Bui
         )
         MapProvider.CUSTOM_URL -> {
             val url = customStyleUrl?.trim().orEmpty()
-            if (url.isNotBlank()) Style.Builder().fromUri(url)
+            if (url.startsWith("https://", ignoreCase = true)) Style.Builder().fromUri(url)
             else Style.Builder().fromJson(
                 buildRasterStyleJson(
                     listOf("https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png")

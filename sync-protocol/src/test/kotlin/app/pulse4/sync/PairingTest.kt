@@ -18,11 +18,10 @@ class PairingTest {
         assertTrue(Regex("([0-9a-f]{4} ){5}[0-9a-f]{4}").matches(r.fingerprint), r.fingerprint)
         assertTrue(Pairing.fingerprint(Base64.getEncoder().encodeToString(ByteArray(64) { 1 })) != r.fingerprint)
 
-        // 32-bajtový klíč
+        // 32-bajtový klíč je odmítnut (Audit M-13: vyžaduje se plný 64B Reticulum klíč X25519 + Ed25519).
         val pub32 = Base64.getEncoder().encodeToString(ByteArray(32) { it.toByte() })
         val ok32 = ok.copy(pub = pub32)
-        val r32 = assertIs<PairingResult.Ok>(Pairing.parse(Pairing.encode(ok32)))
-        assertEquals(ok32, r32.payload)
+        assertIs<PairingResult.Invalid>(Pairing.parse(Pairing.encode(ok32)))
     }
 
     @Test fun `malformed, oversized, wrong version, short key and bad address are refused`() {

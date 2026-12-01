@@ -4,6 +4,7 @@ import app.pulse4.provider.AreaState
 import app.pulse4.provider.AreaStateStore
 import app.pulse4.provider.SyncArea
 import app.pulse4.sharing.Group
+import app.pulse4.sharing.MembershipPolicy
 import app.pulse4.sharing.PlanRight
 import app.pulse4.sharing.ShareGrant
 import app.pulse4.sync.DeliveryState
@@ -82,8 +83,11 @@ class RoomSentLedger(private val db: AppDatabase) : SentLedger {
         db.inbox().putSent(SentRow(recipient, objectKey, version, hash))
 }
 
-/** Stav plánů u vlastníka (autority). Oprávnění se odvozují z aktuálních, neodvolaných grantů. */
-class RoomPlanStore(private val db: AppDatabase) : PlanStore {
+/** Stav plánů u vlastníka (autority). Oprávnění se odvozují z aktuálních účinných grantů a členství v kruzích (Audit H-3). */
+class RoomPlanStore(
+    private val db: AppDatabase,
+    private val effectiveGrantsProvider: (() -> List<ShareGrant>)? = null,
+) : PlanStore {
     private val json = Wire.json
 
     override fun head(planId: String) = db.plans().head(planId)?.let { json.decodeFromString(PlanRevision.serializer(), it.json) }
@@ -98,10 +102,20 @@ class RoomPlanStore(private val db: AppDatabase) : PlanStore {
     override fun proposal(id: String): Pair<ChangeProposal, ProposalStatus>? =
         db.plans().proposal(id)?.let { json.decodeFromString(ChangeProposal.serializer(), it.json) to ProposalStatus.valueOf(it.status) }
 
-    override fun rightOf(planId: String, authorId: String): PlanRight? =
-        db.grants().activeNow()
-            .map { json.decodeFromString(ShareGrant.serializer(), it.json) }
-            .filter { authorId in it.recipients }
+    override fun rightOf(planId: String, authorId: String): PlanRight? {
+        val ownerId = head(planId)?.ownerId
+        val grants = effectiveGrantsProvider?.invoke()
+            ?: db.grants().activeNow().mapNotNull { runCatching { json.decodeFromString(ShareGrant.serializer(), it.json) }.getOrNull() }
+        val allGroups = db.grants().groupsNow().mapNotNull { row ->
+            runCatching { json.decodeFromString(Group.serializer(), row.json) }.getOrNull()
+        }.associateBy { it.id }
+        return grants
+            .filter { g ->
+                g.active &&
+                    (ownerId == null || g.ownerId == ownerId) &&
+                    authorId in MembershipPolicy.effectiveRecipients(g, g.groupId?.let(allGroups::get))
+            }
             .mapNotNull { it.planRight(planId) }
             .maxByOrNull { it.ordinal }
+    }
 }

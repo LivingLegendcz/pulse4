@@ -94,7 +94,7 @@ fun SecretRecoveryOverlay(
         scope.launch {
             val resultMsg = withContext(Dispatchers.IO) {
                 try {
-                    val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    val bytes = ctx.contentResolver.openInputStream(uri)?.use { readStreamBounded(it, 64 * 1024 * 1024) }
                         ?: error("Nelze přečíst soubor zálohy")
                     // Nejprve ověříme a dešifrujeme zálohu, než smažeme poškozený klíč / databázi.
                     val entries = BackupCodec.open(bytes, pass.toCharArray())
@@ -298,4 +298,19 @@ fun SecretRecoveryOverlay(
             },
         )
     }
+}
+
+/** Omezené čtení proudu zálohy (ochrana proti OOM při výběru příliš velkého souboru; Audit Low). */
+internal fun readStreamBounded(input: java.io.InputStream, maxBytes: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(8192)
+    var total = 0
+    while (true) {
+        val r = input.read(buf)
+        if (r == -1) break
+        total += r
+        if (total > maxBytes) throw BackupException("Soubor zálohy překračuje maximální povolenou velikost")
+        out.write(buf, 0, r)
+    }
+    return out.toByteArray()
 }

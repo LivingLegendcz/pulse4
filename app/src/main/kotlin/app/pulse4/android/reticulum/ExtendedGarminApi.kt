@@ -1,6 +1,8 @@
 package app.pulse4.android.reticulum
 
 import android.content.Context
+import app.pulse4.android.net.readBytesBounded
+import app.pulse4.android.net.readStringBounded
 import app.pulse4.android.security.SecretStore
 import app.pulse4.domain.PLog
 import app.pulse4.provider.ProviderError
@@ -21,11 +23,13 @@ import javax.crypto.spec.SecretKeySpec
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.FormBody
@@ -151,6 +155,9 @@ class ExtendedGarminApi internal constructor(
 
     companion object {
         private const val TAG = "ExtendedGarminApi"
+        private const val MAX_SSO_BODY_BYTES = 2 * 1024 * 1024
+        private const val MAX_API_BODY_BYTES = 10 * 1024 * 1024
+        private const val MAX_FIT_BODY_BYTES = 50 * 1024 * 1024
         private const val SSO_BASE_URL = "https://sso.garmin.com/sso"
         private const val SSO_EMBED_URL = "https://sso.garmin.com/sso/embed"
         private const val SSO_SIGNIN_URL = "https://sso.garmin.com/sso/signin"
@@ -235,8 +242,23 @@ class ExtendedGarminApi internal constructor(
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true)
-        .followSslRedirects(true)
+        .followSslRedirects(false)
         .build()
+
+    private val safeIdRegex = Regex("^[A-Za-z0-9_-]{1,64}$")
+    private val safeDateRegex = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+
+    private fun requireSafeId(value: String, label: String): String {
+        val trimmed = value.trim()
+        require(safeIdRegex.matches(trimmed)) { "Invalid Garmin $label" }
+        return trimmed
+    }
+
+    private fun requireSafeDate(value: String): String {
+        val trimmed = value.trim()
+        require(safeDateRegex.matches(trimmed)) { "Invalid Garmin date" }
+        return trimmed
+    }
 
     private var pendingMfaCsrf: String? = null
     private var pendingMfaEmail: String? = null
@@ -325,7 +347,7 @@ class ExtendedGarminApi internal constructor(
             .header("Accept-Language", "cs-CZ,cs;q=0.9,en-US;q=0.8,en;q=0.7")
             .build()
         val signinGetHtml = http.newCall(signinGetReq).execute().use { signinGetRes ->
-            val html = signinGetRes.body?.string().orEmpty()
+            val html = signinGetRes.body.readStringBounded(MAX_SSO_BODY_BYTES)
             PLog.d(TAG) { "SSO signin GET response code: ${signinGetRes.code}, body length: ${html.length}" }
             if (signinGetRes.code == 429 || signinGetRes.code == 403) {
                 throw ProviderError.RateLimited(null)
@@ -366,7 +388,7 @@ class ExtendedGarminApi internal constructor(
             .build()
 
         val (loginCode, loginBody, finalUrl) = http.newCall(loginReq).execute().use { loginRes ->
-            Triple(loginRes.code, loginRes.body?.string().orEmpty(), loginRes.request.url.toString())
+            Triple(loginRes.code, loginRes.body.readStringBounded(MAX_SSO_BODY_BYTES), loginRes.request.url.toString())
         }
         PLog.d(TAG) { "SSO signin POST response code: $loginCode" }
 
@@ -412,8 +434,11 @@ class ExtendedGarminApi internal constructor(
         if (methodMatch.equals("email", ignoreCase = true) || methodMatch.equals("sms", ignoreCase = true)) {
             val guid = Regex("""var\s+customerGuid\s*=\s*"([^"]*)"""").find(html)?.groupValues?.get(1).orEmpty()
             val locale = Regex("""var\s+locale\s*=\s*"([^"]*)"""").find(html)?.groupValues?.get(1) ?: "en-US"
-            val payload = """{"customerGuid":"$guid","mfaMethod":"$methodMatch","locale":"$locale"}"""
-                .toRequestBody("application/json".toMediaType())
+            val payload = buildJsonObject {
+                put("customerGuid", guid)
+                put("mfaMethod", methodMatch)
+                put("locale", locale)
+            }.toString().toRequestBody("application/json".toMediaType())
             val req = Request.Builder()
                 .url("${ssoBaseUrl.trimEnd('/')}/verifyMFA/mfaCode?clientId=gauth-widget")
                 .header("Referer", buildSigninUrl().toString())
@@ -458,7 +483,7 @@ class ExtendedGarminApi internal constructor(
             .build()
 
         val (mfaCode, mfaBody, finalUrl) = http.newCall(mfaReq).execute().use { mfaRes ->
-            Triple(mfaRes.code, mfaRes.body?.string().orEmpty(), mfaRes.request.url.toString())
+            Triple(mfaRes.code, mfaRes.body.readStringBounded(MAX_SSO_BODY_BYTES), mfaRes.request.url.toString())
         }
         PLog.d(TAG) { "SSO verifyMFA response code: $mfaCode" }
         if (mfaCode == 429 || mfaCode == 403) {
@@ -514,7 +539,7 @@ class ExtendedGarminApi internal constructor(
 
             http.newCall(preAuthReq).execute().use { preAuthRes ->
                 if (preAuthRes.isSuccessful) {
-                    val preAuthBody = preAuthRes.body?.string().orEmpty()
+                    val preAuthBody = preAuthRes.body.readStringBounded(MAX_SSO_BODY_BYTES)
                     val oauth1Token = Regex("""oauth_token=([^&]+)""").find(preAuthBody)?.groupValues?.get(1)
                     val oauth1Secret = Regex("""oauth_token_secret=([^&]+)""").find(preAuthBody)?.groupValues?.get(1)
                     if (!oauth1Token.isNullOrBlank() && !oauth1Secret.isNullOrBlank()) {
@@ -558,7 +583,7 @@ class ExtendedGarminApi internal constructor(
                 PLog.w(TAG) { "DI-OAuth2 exchange HTTP ${res.code}" }
                 throw ProviderError.Unauthorized()
             }
-            res.body?.string().orEmpty()
+            res.body.readStringBounded(MAX_API_BODY_BYTES)
         }
         val elem = json.parseToJsonElement(jsonText).jsonObject
         val accessToken = elem["access_token"]?.jsonPrimitive?.contentOrNull ?: throw ProviderError.Unauthorized()
@@ -605,7 +630,7 @@ class ExtendedGarminApi internal constructor(
                     return RefreshResult.Transient(MIN_REFRESH_BACKOFF_MS)
                 }
                 if (!res.isSuccessful) {
-                    val errBody = res.body?.string().orEmpty()
+                    val errBody = res.body.readStringBounded(MAX_SSO_BODY_BYTES)
                     PLog.w(TAG) { "DI token refresh HTTP ${res.code}" }
                     return if (res.code == 400 || res.code == 401 || errBody.contains("invalid_grant", ignoreCase = true)) {
                         RefreshResult.Revoked
@@ -613,7 +638,7 @@ class ExtendedGarminApi internal constructor(
                         RefreshResult.Transient(MIN_REFRESH_BACKOFF_MS)
                     }
                 }
-                res.body?.string().orEmpty()
+                res.body.readStringBounded(MAX_API_BODY_BYTES)
             }
         } catch (e: IOException) {
             return RefreshResult.Transient(MIN_REFRESH_BACKOFF_MS)
@@ -659,7 +684,7 @@ class ExtendedGarminApi internal constructor(
 
         val jsonText = http.newCall(exchangeReq).execute().use { exchangeRes ->
             if (!exchangeRes.isSuccessful) throw ProviderError.Unauthorized()
-            exchangeRes.body?.string().orEmpty()
+            exchangeRes.body.readStringBounded(MAX_API_BODY_BYTES)
         }
 
         val elem = json.parseToJsonElement(jsonText).jsonObject
@@ -833,11 +858,22 @@ class ExtendedGarminApi internal constructor(
     /** Zavolá Garmin Connect API endpoint přes přihlášenou relaci. */
     fun connectApiJson(path: String): String = call(mutating = false) {
         val token = getValidAccessToken()
-        val cleanPath = if (path.startsWith("/")) path else "/$path"
-        val fullUrl = if (path.startsWith("http")) path else "${connectApiBaseUrl.trimEnd('/')}$cleanPath"
+        // Audit M-2: omezit URL pouze na relativní cesty bez '..' nebo na přesný host connectApiBaseUrl.
+        val baseHttp = connectApiBaseUrl.toHttpUrl()
+        val resolvedUrl = if (path.startsWith("http://", ignoreCase = true) || path.startsWith("https://", ignoreCase = true)) {
+            val candidate = path.toHttpUrl()
+            require(candidate.scheme == baseHttp.scheme && candidate.host.equals(baseHttp.host, ignoreCase = true) && candidate.port == baseHttp.port) {
+                "Untrusted Garmin API host"
+            }
+            candidate.toString()
+        } else {
+            require("://" !in path && ".." !in path) { "Invalid Garmin API path" }
+            val cleanPath = if (path.startsWith("/")) path else "/$path"
+            "${connectApiBaseUrl.trimEnd('/')}$cleanPath"
+        }
 
         val req = Request.Builder()
-            .url(fullUrl)
+            .url(resolvedUrl)
             .header("Authorization", "Bearer $token")
             .header("User-Agent", CONNECT_MOBILE_USER_AGENT)
             .build()
@@ -850,7 +886,7 @@ class ExtendedGarminApi internal constructor(
                     val newToken = getValidAccessToken()
                     val retryReq = req.newBuilder().header("Authorization", "Bearer $newToken").build()
                     http.newCall(retryReq).execute().use { retryRes ->
-                        if (retryRes.isSuccessful) return@call retryRes.body?.string().orEmpty()
+                        if (retryRes.isSuccessful) return@call retryRes.body.readStringBounded(MAX_API_BODY_BYTES)
                         if (retryRes.code == 429) throw ProviderError.RateLimited(null)
                         if (retryRes.code != 401) throw ProviderError.Server(retryRes.code)
                     }
@@ -859,14 +895,15 @@ class ExtendedGarminApi internal constructor(
             }
             if (res.code == 429) throw ProviderError.RateLimited(null)
             if (!res.isSuccessful) throw ProviderError.Server(res.code)
-            res.body?.string().orEmpty()
+            res.body.readStringBounded(MAX_API_BODY_BYTES)
         }
     }
 
     /** Stáhne původní FIT soubor aktivity přes přihlášenou relaci Garmin Connect. */
     fun downloadActivityFit(activityId: String): ByteArray? = call(mutating = false) {
+        val safeId = requireSafeId(activityId, "activityId")
         val token = getValidAccessToken()
-        val url = "https://connectapi.garmin.com/download-service/files/activity/$activityId"
+        val url = "${connectApiBaseUrl.trimEnd('/')}/download-service/files/activity/$safeId"
         val req = Request.Builder()
             .url(url)
             .header("Authorization", "Bearer $token")
@@ -880,20 +917,21 @@ class ExtendedGarminApi internal constructor(
                     val newToken = getValidAccessToken()
                     val retryReq = req.newBuilder().header("Authorization", "Bearer $newToken").build()
                     http.newCall(retryReq).execute().use { retryRes ->
-                        if (retryRes.isSuccessful) return@call retryRes.body?.bytes()
+                        if (retryRes.isSuccessful) return@call retryRes.body.readBytesBounded(MAX_FIT_BODY_BYTES)
                     }
                 }
                 return@call null
             }
             if (res.code == 429) throw ProviderError.RateLimited(res.header("Retry-After")?.toLongOrNull())
             if (!res.isSuccessful) return@call null
-            res.body?.bytes()
+            res.body.readBytesBounded(MAX_FIT_BODY_BYTES)
         }
     }
 
     /** Získá kompletní telemetrii a GPS trasu aktivity z Garmin Connect API. */
     fun getActivityDetailsJson(activityId: String): String = call(mutating = false) {
-        connectApiJson("/activity-service/activity/$activityId/details")
+        val safeId = requireSafeId(activityId, "activityId")
+        connectApiJson("/activity-service/activity/$safeId/details")
     }
 
     fun logout() {
@@ -913,18 +951,20 @@ class ExtendedGarminApi internal constructor(
     }
 
     override fun getWorkout(id: String): RemoteWorkout? = call(false) {
-        val res = runCatching { connectApiJson("/workout-service/workout/$id") }.getOrNull() ?: return@call null
+        val safeId = requireSafeId(id, "workoutId")
+        val res = runCatching { connectApiJson("/workout-service/workout/$safeId") }.getOrNull() ?: return@call null
         val o = json.parseToJsonElement(res).jsonObject
         val name = o["workoutName"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        RemoteWorkout(id, name, "")
+        RemoteWorkout(safeId, name, "")
     }
 
     override fun upsertWorkout(w: Workout, marker: String, existingId: String?): String = call(true) {
         val token = getValidAccessToken()
-        val url = if (existingId.isNullOrBlank()) {
-            "https://connectapi.garmin.com/workout-service/workout"
+        val safeExistingId = existingId?.takeIf { it.isNotBlank() }?.let { requireSafeId(it, "workoutId") }
+        val url = if (safeExistingId == null) {
+            "${connectApiBaseUrl.trimEnd('/')}/workout-service/workout"
         } else {
-            "https://connectapi.garmin.com/workout-service/workout/$existingId"
+            "${connectApiBaseUrl.trimEnd('/')}/workout-service/workout/$safeExistingId"
         }
 
         val jsonBody = Wire.json.encodeToString(Workout.serializer(), w)
@@ -947,34 +987,38 @@ class ExtendedGarminApi internal constructor(
                         if (retryRes.code == 401) throw ProviderError.Unauthorized()
                         if (retryRes.code == 429) throw ProviderError.RateLimited(null)
                         if (!retryRes.isSuccessful) throw ProviderError.Server(retryRes.code)
-                        retryRes.body?.string().orEmpty()
+                        retryRes.body.readStringBounded(MAX_API_BODY_BYTES)
                     }
                 }
                 throw ProviderError.Unauthorized()
             }
             if (res.code == 429) throw ProviderError.RateLimited(null)
             if (!res.isSuccessful) throw ProviderError.Server(res.code)
-            res.body?.string().orEmpty()
+            res.body.readStringBounded(MAX_API_BODY_BYTES)
         }
         val respJson = json.parseToJsonElement(respText).jsonObject
-        respJson["workoutId"]?.jsonPrimitive?.contentOrNull ?: existingId ?: "ext_wkt_${System.currentTimeMillis()}"
+        respJson["workoutId"]?.jsonPrimitive?.contentOrNull ?: safeExistingId ?: "ext_wkt_${System.currentTimeMillis()}"
     }
 
     override fun listCalendar(date: String): List<RemoteScheduled> = call(false) {
-        val res = connectApiJson("/workout-service/schedule?date=$date")
+        val safeDate = requireSafeDate(date)
+        val res = connectApiJson("/workout-service/schedule?date=$safeDate")
         val arr = runCatching { json.parseToJsonElement(res).jsonArray }.getOrDefault(emptyList())
         arr.mapNotNull {
             val o = it.jsonObject
             val cId = o["calendarId"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
             val wId = o["workoutId"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-            RemoteScheduled(cId, wId, date)
+            RemoteScheduled(cId, wId, safeDate)
         }
     }
 
     override fun schedule(workoutId: String, date: String): String = call(true) {
+        val safeId = requireSafeId(workoutId, "workoutId")
+        val safeDate = requireSafeDate(date)
         val token = getValidAccessToken()
-        val url = "https://connectapi.garmin.com/workout-service/schedule/$workoutId"
-        val payload = """{"date":"$date"}""".toRequestBody("application/json".toMediaType())
+        val url = "${connectApiBaseUrl.trimEnd('/')}/workout-service/schedule/$safeId"
+        val payload = buildJsonObject { put("date", safeDate) }.toString()
+            .toRequestBody("application/json".toMediaType())
         val req = Request.Builder()
             .url(url)
             .post(payload)
@@ -992,14 +1036,14 @@ class ExtendedGarminApi internal constructor(
                         if (retryRes.code == 401) throw ProviderError.Unauthorized()
                         if (retryRes.code == 429) throw ProviderError.RateLimited(null)
                         if (!retryRes.isSuccessful) throw ProviderError.Server(retryRes.code)
-                        return@use retryRes.body?.string().orEmpty()
+                        return@use retryRes.body.readStringBounded(MAX_API_BODY_BYTES)
                     }
                 }
                 throw ProviderError.Unauthorized()
             }
             if (res.code == 429) throw ProviderError.RateLimited(null)
             if (!res.isSuccessful) throw ProviderError.Server(res.code)
-            res.body?.string().orEmpty()
+            res.body.readStringBounded(MAX_API_BODY_BYTES)
         }
         val respJson = json.parseToJsonElement(respText).jsonObject
         respJson["workoutScheduleId"]?.jsonPrimitive?.contentOrNull

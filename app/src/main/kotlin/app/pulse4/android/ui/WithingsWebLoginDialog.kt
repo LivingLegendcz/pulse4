@@ -346,8 +346,8 @@ fun WithingsNativeLoginForm(
     val focusManager = LocalFocusManager.current
     var email by rememberSaveable { mutableStateOf("") }
     var pwState by remember { mutableStateOf(WithingsPasswordFieldState()) }
-    var rememberPassword by rememberSaveable { mutableStateOf(true) }
-    var code by rememberSaveable { mutableStateOf("") }
+    var rememberPassword by rememberSaveable { mutableStateOf(false) }
+    var code by remember { mutableStateOf("") }
     var awaitingCode by rememberSaveable { mutableStateOf(false) }
     var codeKind by remember { mutableStateOf(WithingsCodeKind.EMAIL) }
     var pausedMsg by remember { mutableStateOf<String?>(null) }
@@ -675,8 +675,8 @@ fun WithingsReconnectForm(
     val focusManager = LocalFocusManager.current
     var email by rememberSaveable { mutableStateOf("") }
     var pwState by remember { mutableStateOf(WithingsPasswordFieldState()) }
-    var rememberPassword by rememberSaveable { mutableStateOf(true) }
-    var code by rememberSaveable { mutableStateOf("") }
+    var rememberPassword by rememberSaveable { mutableStateOf(false) }
+    var code by remember { mutableStateOf("") }
     var codeSent by rememberSaveable { mutableStateOf(false) }
     var codeKind by remember { mutableStateOf(WithingsCodeKind.EMAIL) }
     var pausedMsg by remember { mutableStateOf<String?>(null) }

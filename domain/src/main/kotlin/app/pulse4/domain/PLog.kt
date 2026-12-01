@@ -27,14 +27,14 @@ object PLog {
 
     private const val MAX_LEN = 200
     private val EMAIL_REGEX = Regex("""[A-Za-z0-9_.+-]+@[A-Za-z0-9-]+\.[A-Za-z0-9.-]+""")
-    private val AUTH_HEADER_REGEX = Regex("""(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+""")
+    private val AUTH_HEADER_REGEX = Regex("""(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+""")
     private val COOKIE_HEADER_REGEX = Regex("""(?i)\b(Set-Cookie|Cookie)\s*:\s*[^\r\n]+""")
     private val JSON_SECRET_REGEX = Regex(
-        """(?i)"(bearer|token|access_token|refresh_token|accessToken|refreshToken|sessionToken|authTicket|session_id|sessionId|csrf|csrf_token|csrfToken|password|passwd|secret|api_key|apiKey|ticket)"\s*:\s*"[^"]*""""
+        """(?i)"(bearer|token|access_token|refresh_token|accessToken|refreshToken|sessionToken|authTicket|session_id|sessionId|session_key|sessionKey|csrf|csrf_token|csrfToken|password|passwd|secret|api_key|apiKey|ticket|service_ticket|oauth_token|oauth_token_secret|oauth_signature)"\s*:\s*"[^"]*""""
     )
-    private val TICKET_REGEX = Regex("""(?i)\bticket\s*=\s*ST-[A-Za-z0-9_-]+""")
+    private val TICKET_REGEX = Regex("""(?i)\b(ticket|service_ticket)\s*=\s*ST-[A-Za-z0-9_-]+""")
     private val SECRET_KV_REGEX = Regex(
-        """(?i)\b(bearer|token|access_token|refresh_token|accessToken|refreshToken|sessionToken|authTicket|session_id|sessionid|csrf|csrf_token|csrfToken|password|passwd|secret|api_key|apikey|ticket)\s*[:=]\s*[^\s,;&"']+"""
+        """(?i)\b(bearer|token|access_token|refresh_token|accessToken|refreshToken|sessionToken|authTicket|session_id|sessionid|session_key|sessionKey|csrf|csrf_token|csrfToken|password|passwd|secret|api_key|apikey|ticket|service_ticket|oauth_token|oauth_token_secret|oauth_signature)\s*[:=]\s*[^\s,;&"']+"""
     )
     private val HOST_PORT_REGEX = Regex(
         """\[[0-9A-Fa-f:]+\]:\d{1,5}\b|\b(?:\d{1,3}\.){3}\d{1,3}:\d{1,5}\b|\b(?:localhost|(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,63}):\d{1,5}\b"""
@@ -43,10 +43,10 @@ object PLog {
     fun redact(s: String, maxLen: Int = MAX_LEN): String {
         val scrubbed = s
             .replace(EMAIL_REGEX, "<email>")
-            .replace(AUTH_HEADER_REGEX, "Bearer <redacted>")
+            .replace(AUTH_HEADER_REGEX) { m -> "${m.groupValues[1]} <redacted>" }
             .replace(COOKIE_HEADER_REGEX) { m -> "${m.groupValues[1]}: <redacted>" }
             .replace(JSON_SECRET_REGEX) { m -> "\"${m.groupValues[1]}\":\"<redacted>\"" }
-            .replace(TICKET_REGEX, "ticket=<redacted>")
+            .replace(TICKET_REGEX) { m -> "${m.groupValues[1]}=<redacted>" }
             .replace(SECRET_KV_REGEX) { m -> "${m.groupValues[1]}=<redacted>" }
             .replace(HOST_PORT_REGEX, "<host>:<port>")
         return if (scrubbed.length > maxLen) scrubbed.take(maxLen) + "..." else scrubbed

@@ -22,6 +22,7 @@ import app.pulse4.sharing.Group
 import app.pulse4.sharing.GuardianAgeRelease
 import app.pulse4.sharing.GuardianConsentPolicy
 import app.pulse4.sharing.GuardianConsentRequest
+import app.pulse4.sharing.GuardianConsentSync
 import app.pulse4.sharing.GuardianDecision
 import app.pulse4.sharing.GuardianRevocation
 import app.pulse4.sharing.MembershipAction
@@ -353,6 +354,92 @@ internal class GuardianConsentService(
         }
     }
 
+    private fun sanitizeDisplayName(raw: String): String =
+        raw.replace(Regex("[\\p{Cntrl}\\s]+"), " ").trim().take(48)
+
+    private fun resolveDisplayNames(ids: Collection<String>): Map<String, String> {
+        if (ids.isEmpty()) return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        for (id in ids.distinct().take(64)) {
+            val name = data.contacts().get(id)?.displayName?.let(::sanitizeDisplayName).orEmpty()
+            if (name.isNotEmpty()) out[id] = name
+        }
+        return out
+    }
+
+    private fun mergeDisplayNames(vararg maps: Map<String, String>): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        for (m in maps) {
+            for ((id, raw) in m) {
+                if (out.size >= 64) break
+                val clean = sanitizeDisplayName(raw)
+                if (id.isNotBlank() && clean.isNotEmpty() && id !in out) {
+                    out[id] = clean
+                }
+            }
+        }
+        return out
+    }
+
+    /** Sends [records] to each verified guardian in [targetGuardians] via `guardian.consent.sync`. */
+    private fun emitConsentSync(
+        self: String,
+        targetGuardians: Set<String>,
+        records: List<ConsentRecord>,
+        nowMs: Long,
+    ) {
+        if (targetGuardians.isEmpty() || records.isEmpty()) return
+        val idsToName = buildSet {
+            for (r in records) {
+                r.request.terms?.recipients?.let(::addAll)
+                r.request.circleAdminId?.let(::add)
+                r.decision?.guardianId?.let(::add)
+            }
+        }
+        val names = resolveDisplayNames(idsToName)
+        val sync = GuardianConsentSync(
+            childId = self,
+            records = records,
+            displayNames = names,
+            sentAtMs = nowMs,
+        )
+        val payload = json.encodeToString(GuardianConsentSync.serializer(), sync)
+        val objId = if (records.size == 1) records.single().request.requestId else "snapshot-$self-$nowMs"
+        for (guardian in targetGuardians) {
+            emit(self, guardian, Kinds.GUARDIAN_CONSENT_SYNC, "consent_sync", objId, nowMs, payload, nowMs)
+        }
+    }
+
+    /**
+     * Audit H-4: Sends the child's currently active (verified, non-superseded) APPROVED consents to a newly
+     * verified guardian so that they can see and revoke previously approved sharing and circles.
+     */
+    private fun syncApprovedConsentsToGuardian(self: String, guardianId: String, nowMs: Long) {
+        val verified = verifiedChildRecords(self)
+        val activeApproved = verified
+            .filter { it.status == ConsentStatus.APPROVED }
+            .groupBy { it.request.subject to it.request.subjectId }
+            .values
+            .mapNotNull { rows ->
+                // Include only if the latest decisive record for this subject is APPROVED (not REVOKED).
+                val latestForSubject = verified
+                    .filter {
+                        it.request.subject == rows.first().request.subject &&
+                            it.request.subjectId == rows.first().request.subjectId &&
+                            (it.status == ConsentStatus.APPROVED || it.status == ConsentStatus.REVOKED)
+                    }
+                    .maxWithOrNull(
+                        compareBy<ConsentRecord> { it.request.permissionVersion }
+                            .thenBy { if (it.status == ConsentStatus.REVOKED) 1 else 0 },
+                    )
+                latestForSubject?.takeIf { it.status == ConsentStatus.APPROVED }
+            }
+            .sortedBy { it.request.issuedAtMs }
+            .take(100)
+        if (activeApproved.isEmpty()) return
+        emitConsentSync(self, setOf(guardianId), activeApproved, nowMs)
+    }
+
     // ------------------------------------------------------------------ child: issuing requests
 
     /** Stores and sends a request; the caller made sure the guardian set is valid. */
@@ -391,7 +478,10 @@ internal class GuardianConsentService(
             supersedePending(pending)
             val baseline = same.filter { it.status == ConsentStatus.APPROVED && it.record() in records }
                 .maxByOrNull { it.permissionVersion }?.request?.terms
-            val req = GuardianConsentPolicy.newRequest(newId(), newNonce(), guardians, grant, nextVersion(same), baseline, nowMs)
+            val req = GuardianConsentPolicy.newRequest(
+                newId(), newNonce(), guardians, grant, nextVersion(same), baseline, nowMs,
+                displayNames = resolveDisplayNames(grant.recipients),
+            )
             issue(self, req, grant, nowMs)
             Result.success(req)
         }
@@ -421,6 +511,7 @@ internal class GuardianConsentService(
             supersedePending(pending)
             val req = GuardianConsentPolicy.newMembershipRequest(
                 newId(), newNonce(), guardians, self, circle.id, circle.name, admin, action, nextVersion(same), nowMs,
+                displayNames = resolveDisplayNames(listOf(admin)),
             )
             // Uložíme neměnný snapshot Group navázaný na requestId (ochrana proti TOCTOU změně pozvánky; Audit H-5).
             data.pendingRequests().upsert(
@@ -538,8 +629,77 @@ internal class GuardianConsentService(
         items(ConsentRole.GUARDIAN_IN)
             .filter { it.status == ConsentStatus.PENDING && it.subject == req.subject && it.subjectId == req.subjectId }
             .forEach { setStatus(it.requestId, ConsentStatus.SUPERSEDED) }
-        putRow(req, ConsentRole.GUARDIAN_IN, ConsentStatus.PENDING, nowMs, peerId = author, linkId = link.id)
+        val sanitizedReq = if (req.displayNames.isEmpty()) req else req.copy(displayNames = mergeDisplayNames(req.displayNames))
+        putRow(sanitizedReq, ConsentRole.GUARDIAN_IN, ConsentStatus.PENDING, nowMs, peerId = author, linkId = link.id)
         return applied
+    }
+
+    /**
+     * Guardian side: handles `guardian.consent.sync` from an authenticated verified child.
+     * - Populates prior active APPROVED consents for a newly added 2nd guardian (Audit H-4).
+     * - Updates local PENDING/APPROVED rows when another verified guardian already decided or revoked them.
+     */
+    fun onConsentSync(self: String, author: String, payload: String, nowMs: Long): app.pulse4.sync.HandlerResult {
+        val sync = runCatching { json.decodeFromString(GuardianConsentSync.serializer(), payload) }.getOrNull()
+            ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.INVALID_PAYLOAD)
+        if (sync.schema != GuardianConsentPolicy.SCHEMA || sync.records.isEmpty() || sync.records.size > 100) {
+            return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.INVALID_PAYLOAD)
+        }
+        if (sync.childId != author) {
+            return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
+        }
+        val allLinks = links()
+        val link = allLinks.firstOrNull { it.parentId == self && GuardianConsentPolicy.isGuardianLink(it, author) }
+            ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
+        var appliedAny = false
+        for (rec in sync.records) {
+            val check = GuardianConsentPolicy.verifyConsentSyncRecord(self, author, rec, allLinks, verifierFor)
+            if (!check.ok) return failure(check)
+            val mergedNames = mergeDisplayNames(rec.request.displayNames, sync.displayNames)
+            val req = if (mergedNames == rec.request.displayNames) rec.request else rec.request.copy(displayNames = mergedNames)
+            val existing = item(req.requestId)?.takeIf { it.role == ConsentRole.GUARDIAN_IN }
+            if (existing != null) {
+                // Never resurrect an already REVOKED consent back to APPROVED/REJECTED.
+                if (existing.status == ConsentStatus.REVOKED && rec.status != ConsentStatus.REVOKED) continue
+                // Skip exact duplicates.
+                if (existing.status == rec.status && existing.decision == rec.decision) continue
+                putRow(
+                    req = req.copy(displayNames = mergeDisplayNames(existing.request.displayNames, mergedNames)),
+                    role = ConsentRole.GUARDIAN_IN,
+                    status = rec.status,
+                    nowMs = existing.createdAtMs,
+                    peerId = author,
+                    linkId = existing.linkId ?: link.id,
+                    decision = rec.decision ?: existing.decision,
+                    decidedAtMs = rec.decision?.decidedAtMs ?: existing.decidedAtMs ?: nowMs,
+                )
+            } else {
+                putRow(
+                    req = req,
+                    role = ConsentRole.GUARDIAN_IN,
+                    status = rec.status,
+                    nowMs = rec.request.issuedAtMs,
+                    peerId = author,
+                    linkId = link.id,
+                    decision = rec.decision,
+                    decidedAtMs = rec.decision?.decidedAtMs ?: nowMs,
+                )
+            }
+            if (rec.status == ConsentStatus.APPROVED) {
+                items(ConsentRole.GUARDIAN_IN)
+                    .filter {
+                        it.requestId != req.requestId &&
+                            it.request.childId == author &&
+                            it.subject == req.subject &&
+                            it.subjectId == req.subjectId &&
+                            it.permissionVersion < req.permissionVersion &&
+                            (it.status == ConsentStatus.PENDING || it.status == ConsentStatus.APPROVED)
+                    }
+                    .forEach { setStatus(it.requestId, ConsentStatus.SUPERSEDED) }
+            }
+            appliedAny = true
+        }
+        return if (appliedAny) applied else stale
     }
 
     fun decideConsent(requestId: String, approve: Boolean, nowMs: Long): Result<GuardianDecision> {
@@ -653,6 +813,8 @@ internal class GuardianConsentService(
         val item = checkNotNull(rowItem)
         if (dec.verdict == ConsentVerdict.REJECTED) {
             setStatus(item.requestId, ConsentStatus.REJECTED, dec, nowMs)
+            val otherGuardians = verifiedGuardianIds(self) - author
+            emitConsentSync(self, otherGuardians, listOf(ConsentRecord(item.request, ConsentStatus.REJECTED, dec)), nowMs)
             return applied
         }
         // APPROVED: state transition, older versions superseded, subject effects: one transaction (caller's receive tx).
@@ -661,6 +823,7 @@ internal class GuardianConsentService(
             .filter { it.requestId != item.requestId && it.permissionVersion < item.permissionVersion &&
                 (it.status == ConsentStatus.PENDING || it.status == ConsentStatus.APPROVED) }
             .forEach { setStatus(it.requestId, ConsentStatus.SUPERSEDED) }
+        var newlyVerifiedGuardians = emptySet<String>()
         when (item.subject) {
             ConsentSubject.SHARE_GRANT -> {
                 val proposed = checkNotNull(item.proposedGrant)
@@ -673,8 +836,10 @@ internal class GuardianConsentService(
                 data.grants().upsert(app.pulse4.android.data.GrantRow(proposed.id, !proposed.active, json.encodeToString(ShareGrant.serializer(), proposed)))
             }
             ConsentSubject.CIRCLE_MEMBERSHIP -> applyApprovedMembership(self, item, nowMs)
-            ConsentSubject.GUARDIAN_ADD -> finalizeAwaitingLinks(self, nowMs)
+            ConsentSubject.GUARDIAN_ADD -> newlyVerifiedGuardians = finalizeAwaitingLinksReturningGuardians(self, nowMs)
         }
+        val otherGuardians = verifiedGuardianIds(self) - author - newlyVerifiedGuardians
+        emitConsentSync(self, otherGuardians, listOf(ConsentRecord(item.request, ConsentStatus.APPROVED, dec)), nowMs)
         return applied
     }
 
@@ -751,6 +916,8 @@ internal class GuardianConsentService(
             // Unreachable: verifyRevocation rejects GUARDIAN_ADD (a guardian is never removed by another guardian).
             ConsentSubject.GUARDIAN_ADD -> Unit
         }
+        val otherGuardians = verifiedGuardianIds(self) - author
+        emitConsentSync(self, otherGuardians, listOf(ConsentRecord(item.request, ConsentStatus.REVOKED, item.decision)), nowMs)
         return applied
     }
 
@@ -821,8 +988,11 @@ internal class GuardianConsentService(
      * Re-checks links waiting for a GUARDIAN_ADD approval and verifies those that can now be. Child-initiated links
      * need nothing more; for parent-initiated ones the (so far withheld) acceptance is sent to the parent.
      */
-    fun finalizeAwaitingLinks(self: String, nowMs: Long): Int {
-        var n = 0
+    fun finalizeAwaitingLinks(self: String, nowMs: Long): Int =
+        finalizeAwaitingLinksReturningGuardians(self, nowMs).size
+
+    private fun finalizeAwaitingLinksReturningGuardians(self: String, nowMs: Long): Set<String> {
+        val verifiedGuardians = LinkedHashSet<String>()
         for (marker in data.pendingRequests().allNow().filter { it.kind == "GUARDIAN_LINK_AWAITING_ADD" && it.status == "AWAITING" }) {
             val accepted = runCatching { json.decodeFromString(FamilyLink.serializer(), marker.json) }.getOrNull()
             val current = accepted?.let { data.familyLinks().get(it.id) }?.let { runCatching { json.decodeFromString(FamilyLink.serializer(), it.json) }.getOrNull() }
@@ -841,9 +1011,10 @@ internal class GuardianConsentService(
                     json.encodeToString(FamilyLink.serializer(), verified), nowMs,
                 )
             }
-            n++
+            syncApprovedConsentsToGuardian(self, verified.parentId, nowMs)
+            verifiedGuardians += verified.parentId
         }
-        return n
+        return verifiedGuardians
     }
 
     fun sendChildFamilyLinkRequest(parent: ContactRow, nowMs: Long): Result<FamilyLink> {
@@ -901,6 +1072,9 @@ internal class GuardianConsentService(
                 self, link.initiator, Kinds.FAMILY_LINK_RESPONSE, "family_link", updated.id, updated.version,
                 json.encodeToString(FamilyLink.serializer(), updated), nowMs,
             )
+            if (accept && self == link.childId && link.childAgeProfile == AgeProfile.MINOR) {
+                syncApprovedConsentsToGuardian(self, updated.parentId, nowMs)
+            }
             updated
         }
     }
@@ -948,6 +1122,20 @@ internal class GuardianConsentService(
         if (ex.parentId != link.parentId || ex.childId != link.childId || ex.initiator != self ||
             !FamilyLinkPolicy.isValidRemoteResponse(ex, author)
         ) {
+            // Concurrent cancel/accept race: child cancelled PENDING link while parent simultaneously accepted it.
+            // Re-emit our revocation so the parent converges to REVOKED even if the earlier cancel was lost.
+            if (ex.status == FamilyLinkStatus.REVOKED &&
+                ex.initiator == self &&
+                self == ex.childId &&
+                author == ex.parentId &&
+                link.status == FamilyLinkStatus.VERIFIED &&
+                link.version == ex.version
+            ) {
+                val alreadyQueued = data.outbox().all().any {
+                    it.kind == Kinds.FAMILY_LINK_REVOKE && it.objectId == ex.id && it.recipient == ex.parentId && it.state in activeOutbox
+                }
+                if (!alreadyQueued) emitLinkRevoke(self, ex.parentId, ex, nowMs)
+            }
             return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
         }
         if (link.version <= ex.version) return stale
@@ -970,6 +1158,9 @@ internal class GuardianConsentService(
             markChildLinkVerified(self, verified, nowMs)
         }
         putLink(verified)
+        if (self == ex.childId && verified.childAgeProfile == AgeProfile.MINOR) {
+            syncApprovedConsentsToGuardian(self, verified.parentId, nowMs)
+        }
         return applied
     }
 
@@ -998,13 +1189,49 @@ internal class GuardianConsentService(
         val all = links()
         val ex = all.firstOrNull { it.id == msg.id }
             ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
-        if (!FamilyLinkPolicy.isValidRemoteRevoke(ex, author, self) || !FamilyLinkPolicy.isValidLinkRemoval(ex, author, all, emptyList())) {
-            return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
-        }
         if (ex.status == FamilyLinkStatus.REVOKED) return stale
         if (ex.status == FamilyLinkStatus.REJECTED) return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
+        val isCancelAcceptRace = isConcurrentCancelAcceptRace(self, author, ex, msg)
+        if (!isCancelAcceptRace &&
+            (!FamilyLinkPolicy.isValidRemoteRevoke(ex, author, self) || !FamilyLinkPolicy.isValidLinkRemoval(ex, author, all, emptyList()))
+        ) {
+            return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
+        }
+        if (isCancelAcceptRace) {
+            synchronized(outbox) {
+                data.outbox().all()
+                    .filter {
+                        it.kind == Kinds.FAMILY_LINK_RESPONSE && it.objectId == ex.id && it.recipient == ex.childId &&
+                            it.state != DeliveryState.ACKED.name && it.state != DeliveryState.CANCELLED.name
+                    }
+                    .forEach { data.outbox().update(it.copy(state = DeliveryState.CANCELLED.name)) }
+            }
+        }
         removeLinkLocally(self, ex, nowMs, notifyCounterparty = false)
         return applied
+    }
+
+    /**
+     * Detects the exact concurrent race where the child cancelled its own PENDING link request (`v -> v+1`)
+     * while the parent simultaneously accepted it (`v -> v+1`) before the child ever received/ACKed the parent's
+     * acceptance. Never fires after the child has ACKed `FAMILY_LINK_RESPONSE` or sent any consent traffic under
+     * this link, preserving the invariant that a child can never drop a verified guardian.
+     */
+    private fun isConcurrentCancelAcceptRace(
+        self: String,
+        author: String,
+        ex: FamilyLink,
+        msg: FamilyLink,
+    ): Boolean {
+        if (ex.status != FamilyLinkStatus.VERIFIED) return false
+        if (self != ex.parentId || author != ex.childId || ex.initiator != ex.childId) return false
+        if (msg.version != ex.version) return false
+        val responses = data.outbox().all().filter {
+            it.kind == Kinds.FAMILY_LINK_RESPONSE && it.objectId == ex.id && it.recipient == ex.childId
+        }
+        if (responses.isEmpty() || responses.any { it.state == DeliveryState.ACKED.name }) return false
+        if (items(ConsentRole.GUARDIAN_IN).any { it.linkId == ex.id }) return false
+        return true
     }
 
     private fun removeLinkLocally(self: String, link: FamilyLink, nowMs: Long, notifyCounterparty: Boolean): FamilyLink {

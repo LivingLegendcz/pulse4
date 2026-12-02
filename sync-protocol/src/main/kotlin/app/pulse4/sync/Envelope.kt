@@ -35,6 +35,7 @@ object Kinds {
     const val GUARDIAN_CONSENT_APPROVED = "guardian.consent.approved"
     const val GUARDIAN_CONSENT_REJECTED = "guardian.consent.rejected"
     const val GUARDIAN_CONSENT_REVOKED = "guardian.consent.revoked"
+    const val GUARDIAN_CONSENT_SYNC = "guardian.consent.sync"
     const val GUARDIAN_AGE_RELEASE = "guardian.age.release"
 
     /** Novější souhrn může nahradit starší nedoručený; revize plánů a odvolání se nikdy neslučují. */

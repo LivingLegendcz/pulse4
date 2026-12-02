@@ -30,6 +30,9 @@ internal fun buildGuardianConsentHandlers(shareService: ShareService): Map<Strin
         Kinds.GUARDIAN_CONSENT_REVOKED to KindHandler { env, payload, _, nowMs ->
             c.onRevocation(env.recipient, env.author, payload, nowMs)
         },
+        Kinds.GUARDIAN_CONSENT_SYNC to KindHandler { env, payload, _, nowMs ->
+            c.onConsentSync(env.recipient, env.author, payload, nowMs)
+        },
         Kinds.GUARDIAN_AGE_RELEASE to KindHandler { env, payload, _, nowMs ->
             c.onAgeRelease(env.recipient, env.author, payload, nowMs)
         },

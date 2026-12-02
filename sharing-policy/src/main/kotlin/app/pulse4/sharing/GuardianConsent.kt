@@ -82,13 +82,15 @@ data class GuardianConsentRequest(
     val subjectKeyDigest: String? = null,
     val issuedAtMs: Long,
     val expiresAtMs: Long,
+    /** Nepovinné čitelné názvy identit z pohledu dítěte (příjemci, správce kruhu, druhý rodič); mimo kanonický podpis. */
+    val displayNames: Map<String, String> = emptyMap(),
 ) {
     /** Permission id = `subjectId#permissionVersion`. */
     val permissionId: String get() = "$subjectId#$permissionVersion"
 
     /** Each subject type carries exactly its own fields. */
     val wellFormed: Boolean
-        get() = guardianIds.isNotEmpty() && childId !in guardianIds && when (subject) {
+        get() = guardianIds.isNotEmpty() && childId !in guardianIds && displayNames.size <= 64 && when (subject) {
             ConsentSubject.SHARE_GRANT ->
                 terms != null && subjectName == null && circleAdminId == null && action == null && subjectKeyDigest == null
             ConsentSubject.CIRCLE_MEMBERSHIP ->
@@ -149,6 +151,21 @@ data class ConsentRecord(
     val request: GuardianConsentRequest,
     val status: ConsentStatus,
     val decision: GuardianDecision? = null,
+)
+
+/**
+ * Child -> verified guardian(s): synchronizes already-decided consent records so that:
+ * 1) a newly added 2nd guardian receives the child's prior approved consents and can manage/revoke them (Audit H-4),
+ * 2) co-guardians are notified when another guardian already approved, rejected or revoked a request.
+ */
+@Serializable
+data class GuardianConsentSync(
+    val schema: Int = 1,
+    val childId: String,
+    val records: List<ConsentRecord>,
+    /** Čitelné názvy identit z pohledu dítěte (příjemci, správce kruhu, rozhodující rodič). */
+    val displayNames: Map<String, String> = emptyMap(),
+    val sentAtMs: Long,
 )
 
 /** Result of a verification; `OK` is the only success value. */
@@ -385,6 +402,7 @@ object GuardianConsentPolicy {
         baseline: GrantTerms?,
         nowMs: Long,
         ttlMs: Long = DEFAULT_REQUEST_TTL_MS,
+        displayNames: Map<String, String> = emptyMap(),
     ): GuardianConsentRequest {
         checkAddressees(guardianIds, grant.ownerId, ttlMs)
         return GuardianConsentRequest(
@@ -400,6 +418,7 @@ object GuardianConsentPolicy {
             baseline = baseline,
             issuedAtMs = nowMs,
             expiresAtMs = nowMs + ttlMs,
+            displayNames = displayNames,
         )
     }
 
@@ -416,6 +435,7 @@ object GuardianConsentPolicy {
         permissionVersion: Long,
         nowMs: Long,
         ttlMs: Long = DEFAULT_REQUEST_TTL_MS,
+        displayNames: Map<String, String> = emptyMap(),
     ): GuardianConsentRequest {
         checkAddressees(guardianIds, childId, ttlMs)
         return GuardianConsentRequest(
@@ -431,6 +451,7 @@ object GuardianConsentPolicy {
             action = action,
             issuedAtMs = nowMs,
             expiresAtMs = nowMs + ttlMs,
+            displayNames = displayNames,
         )
     }
 
@@ -765,4 +786,44 @@ object GuardianConsentPolicy {
     /** Approved records signed by [guardianId] (e.g. to offer "revoke everything this guardian approved"). */
     fun approvalsSignedBy(guardianId: String, records: List<ConsentRecord>): List<ConsentRecord> =
         records.filter { it.status == ConsentStatus.APPROVED && it.decision?.guardianId == guardianId }
+
+    /**
+     * Guardian side: verifies one record inside an inbound [GuardianConsentSync] sent by the authenticated [childId].
+     * The receiving [guardianId] must hold a VERIFIED MINOR link for [childId]. When the receiving guardian also
+     * knows the signing co-guardian's key locally, the Ed25519 signature over the decision is cryptographically
+     * verified too (co-guardians are not required to be directly paired with each other).
+     */
+    fun verifyConsentSyncRecord(
+        guardianId: String,
+        childId: String,
+        record: ConsentRecord,
+        links: List<FamilyLink>,
+        verifierFor: SignatureVerifierResolver,
+    ): ConsentCheck {
+        if (links.none { it.parentId == guardianId && isGuardianLink(it, childId) }) {
+            return ConsentCheck.NOT_A_GUARDIAN
+        }
+        val req = record.request
+        if (req.schema != SCHEMA) return ConsentCheck.UNSUPPORTED_SCHEMA
+        if (!req.wellFormed) return ConsentCheck.MALFORMED
+        if (req.childId != childId) return ConsentCheck.ID_MISMATCH
+        return when (record.status) {
+            ConsentStatus.APPROVED, ConsentStatus.REJECTED -> {
+                val dec = record.decision ?: return ConsentCheck.MALFORMED
+                if (dec.schema != SCHEMA) return ConsentCheck.UNSUPPORTED_SCHEMA
+                val expectedVerdict = if (record.status == ConsentStatus.APPROVED) ConsentVerdict.APPROVED else ConsentVerdict.REJECTED
+                if (dec.verdict != expectedVerdict) return ConsentCheck.MALFORMED
+                if (dec.childId != childId || dec.requestId != req.requestId) return ConsentCheck.ID_MISMATCH
+                if (dec.guardianId !in req.guardianIds) return ConsentCheck.NOT_A_GUARDIAN
+                if (dec.requestDigest != ConsentCanonical.requestDigestHex(req)) return ConsentCheck.DIGEST_MISMATCH
+                val verifier = verifierFor(dec.guardianId)
+                if (verifier != null && !verifier(ConsentCanonical.decision(dec), dec.signatureHex)) {
+                    return ConsentCheck.BAD_SIGNATURE
+                }
+                ConsentCheck.OK
+            }
+            ConsentStatus.REVOKED -> ConsentCheck.OK
+            else -> ConsentCheck.MALFORMED
+        }
+    }
 }

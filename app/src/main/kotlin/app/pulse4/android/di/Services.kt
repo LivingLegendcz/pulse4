@@ -317,6 +317,37 @@ class ServiceLocator internal constructor(
     companion object {
         /** R4-10: maximum neúspěšných pokusů o odloženou migraci za proces; další pokus až po restartu. */
         internal const val MAX_MIGRATION_FAILURES = 3
+
+        /** Typy zpráv rodičovského souhlasu a rodinných vazeb, které se doručují okamžitým pumpem. */
+        internal val URGENT_GUARDIAN_KINDS = setOf(
+            Kinds.GUARDIAN_CONSENT_REQUEST,
+            Kinds.GUARDIAN_CONSENT_APPROVED,
+            Kinds.GUARDIAN_CONSENT_REJECTED,
+            Kinds.GUARDIAN_CONSENT_REVOKED,
+            Kinds.GUARDIAN_CONSENT_SYNC,
+            Kinds.GUARDIAN_AGE_RELEASE,
+            Kinds.FAMILY_LINK_REQUEST,
+            Kinds.FAMILY_LINK_RESPONSE,
+            Kinds.FAMILY_LINK_REVOKE,
+            Kinds.PROJECTION_REMOVE,
+        )
+    }
+
+    private val urgentPumpScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Okamžité neblokující odeslání urgentních zpráv (rodičovský souhlas, rodinné vazby, revokace) přes aktivní
+     * transport bez čekání na ~10min okno WorkManageru; souběžné volání se sloučí do jednoho průchodu.
+     */
+    internal fun triggerImmediatePump() {
+        if (!urgentPumpScheduled.compareAndSet(false, true)) return
+        gatewayHealthScope.launch {
+            try {
+                runCatching { transport.pump(System.currentTimeMillis(), 3_000L) }
+            } finally {
+                urgentPumpScheduled.set(false)
+            }
+        }
     }
 
     val outbox by lazy {
@@ -351,7 +382,15 @@ class ServiceLocator internal constructor(
         ReticulumTransport(
             bridge, settings, db, outbox,
             beforePump = { shareService.expireStaleConsents() },
-            afterReceive = { shareService.drainPendingRevokes() },
+            afterReceive = {
+                shareService.drainPendingRevokes()
+                val hasUrgent = runCatching {
+                    db.outbox().all().any {
+                        it.state == app.pulse4.sync.DeliveryState.QUEUED.name && it.kind in URGENT_GUARDIAN_KINDS
+                    }
+                }.getOrDefault(false)
+                if (hasUrgent) shareService.scheduleUrgentShare()
+            },
         ) {
             planHandlers.handlers() + buildGuardianConsentHandlers(shareService) + buildFamilyAndWeightHandlers(
                 data = RoomPulseDataAccess(db),
@@ -2317,6 +2356,7 @@ class ShareService internal constructor(
     private val selfIdProvider: () -> String,
     private val runMigrations: () -> Unit = {},
     private val onScheduleShare: () -> Unit = {},
+    private val onUrgentShare: () -> Unit = onScheduleShare,
     private val drainPlanNotifications: () -> List<app.pulse4.training.PlanNotification> = { emptyList() },
     /** Detached Ed25519 signature with the own identity key (guardian decisions / revocations / releases). */
     private val signDetached: (ByteArray) -> ByteArray = { error("No signing key available") },
@@ -2345,6 +2385,12 @@ class ShareService internal constructor(
                 app.pulse4.android.work.Scheduler.shareNow(sl.context)
             }
         },
+        onUrgentShare = {
+            if (sl.settings.networkMode != app.pulse4.android.data.NetworkMode.MANUAL) {
+                app.pulse4.android.work.Scheduler.shareNow(sl.context)
+                sl.triggerImmediatePump()
+            }
+        },
         drainPlanNotifications = { sl.planHandlers.drainNotifications() },
         signDetached = { sl.bridge.signDetached(it) },
         onCancelDepositCache = { evId, r -> runCatching { sl.bridge.purgeDepositCache(evId, r) } },
@@ -2355,6 +2401,9 @@ class ShareService internal constructor(
     )
 
     fun scheduleShare() = onScheduleShare()
+
+    /** Okamžité doručení zpráv rodičovského souhlasu a rodinných vazeb (pump + fallback přes WorkManager). */
+    fun scheduleUrgentShare() = onUrgentShare()
 
     private val json = Wire.json
     private val planLock = Any()
@@ -2529,7 +2578,7 @@ class ShareService internal constructor(
         parentContact: ContactRow,
         nowMs: Long = System.currentTimeMillis(),
     ): Result<FamilyLink> = consent.sendChildFamilyLinkRequest(parentContact, nowMs).also {
-        if (it.isSuccess) scheduleShare()
+        if (it.isSuccess) scheduleUrgentShare()
     }
 
     /** Accept / reject a pending incoming link request (either direction). Returns the stored link or `null`. */
@@ -2537,11 +2586,11 @@ class ShareService internal constructor(
         linkId: String,
         accept: Boolean,
         nowMs: Long = System.currentTimeMillis(),
-    ): FamilyLink? = consent.respondFamilyLink(linkId, accept, nowMs).also { if (it != null) scheduleShare() }
+    ): FamilyLink? = consent.respondFamilyLink(linkId, accept, nowMs).also { if (it != null) scheduleUrgentShare() }
 
     /** Either party removes a link (also cancels a pending request). Consent fallout is applied locally. */
     fun revokeFamilyLink(linkId: String, nowMs: Long = System.currentTimeMillis()): Result<FamilyLink> =
-        synchronized(planLock) { consent.revokeFamilyLink(linkId, nowMs) }.also { if (it.isSuccess) scheduleShare() }
+        synchronized(planLock) { consent.revokeFamilyLink(linkId, nowMs) }.also { if (it.isSuccess) scheduleUrgentShare() }
 
     // ---- guardian consent API (UI) ----
 
@@ -2580,7 +2629,7 @@ class ShareService internal constructor(
         val link = familyLinks().firstOrNull { it.id == linkId } ?: return false
         if (link.status != FamilyLinkStatus.PENDING || link.initiator != self) return false
         consent.emitFamilyLinkRequest(self, link, nowMs)
-        scheduleShare()
+        scheduleUrgentShare()
         return true
     }
 
@@ -2625,7 +2674,7 @@ class ShareService internal constructor(
 
     /** Child: asks all verified guardians to approve [grant] (creates or keeps a PENDING request). */
     fun requestGuardianConsent(grant: ShareGrant, nowMs: Long = System.currentTimeMillis()): Result<GuardianConsentRequest> =
-        consent.requestGuardianConsent(grant, nowMs).also { if (it.isSuccess) scheduleShare() }
+        consent.requestGuardianConsent(grant, nowMs).also { if (it.isSuccess) scheduleUrgentShare() }
 
     /** Child: asks for approval to join / create [circle]. No membership message leaves before it is approved. */
     fun requestCircleMembership(
@@ -2633,30 +2682,30 @@ class ShareService internal constructor(
         action: MembershipAction,
         nowMs: Long = System.currentTimeMillis(),
     ): Result<GuardianConsentRequest> =
-        consent.requestCircleMembership(circle, action, nowMs).also { if (it.isSuccess) scheduleShare() }
+        consent.requestCircleMembership(circle, action, nowMs).also { if (it.isSuccess) scheduleUrgentShare() }
 
     /** Child: asks an existing guardian to approve [newParentContact] as another guardian. */
     fun requestGuardianAdd(newParentContact: ContactRow, nowMs: Long = System.currentTimeMillis()): Result<GuardianConsentRequest> =
-        consent.requestGuardianAdd(newParentContact, nowMs).also { if (it.isSuccess) scheduleShare() }
+        consent.requestGuardianAdd(newParentContact, nowMs).also { if (it.isSuccess) scheduleUrgentShare() }
 
     /** Child: withdraws a pending outgoing request. */
     fun withdrawConsentRequest(requestId: String): Boolean = consent.withdrawRequest(requestId)
 
     /** Guardian: signed decision on an incoming request; the first valid decision at the child wins. */
     fun decideConsent(requestId: String, approve: Boolean, nowMs: Long = System.currentTimeMillis()): Result<GuardianDecision> =
-        consent.decideConsent(requestId, approve, nowMs).also { if (it.isSuccess) scheduleShare() }
+        consent.decideConsent(requestId, approve, nowMs).also { if (it.isSuccess) scheduleUrgentShare() }
 
     /** Guardian: signed revocation of one approval (`grantId#version`, circle or guardian-add), also another guardian's. */
     fun revokeConsent(permissionId: String, nowMs: Long = System.currentTimeMillis()): Result<GuardianRevocation> =
-        consent.revokeConsent(permissionId, nowMs).also { if (it.isSuccess) scheduleShare() }
+        consent.revokeConsent(permissionId, nowMs).also { if (it.isSuccess) scheduleUrgentShare() }
 
     /** Guardian: signed revocation scoped to a specific child to avoid permissionId collisions across siblings (Audit H-4). */
     fun revokeConsent(childId: String, permissionId: String, nowMs: Long = System.currentTimeMillis()): Result<GuardianRevocation> =
-        consent.revokeConsent(permissionId, nowMs, childId = childId).also { if (it.isSuccess) scheduleShare() }
+        consent.revokeConsent(permissionId, nowMs, childId = childId).also { if (it.isSuccess) scheduleUrgentShare() }
 
     /** Guardian: signed one-time release of the child's age lock (MINOR -> ADULT). */
     fun releaseAge(childId: String, nowMs: Long = System.currentTimeMillis()): Result<GuardianAgeRelease> =
-        consent.releaseAge(childId, nowMs).also { if (it.isSuccess) scheduleShare() }
+        consent.releaseAge(childId, nowMs).also { if (it.isSuccess) scheduleUrgentShare() }
 
     /** PENDING requests past their expiry become EXPIRED. Returns the number of rows expired. */
     fun expireStaleConsents(nowMs: Long = System.currentTimeMillis()): Int = consent.expireStale(nowMs)

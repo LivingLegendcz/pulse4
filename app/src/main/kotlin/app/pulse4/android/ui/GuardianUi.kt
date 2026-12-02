@@ -96,9 +96,57 @@ private val Amber = Color(0xFFF59E0B)
 private val Green = Color(0xFF10B981)
 private val Rose = Color(0xFFF43F5E)
 
-private fun nameResolver(contacts: List<ContactRow>): (String) -> String {
+internal fun resolveGuardianDisplayName(
+    id: String,
+    contactsById: Map<String, ContactRow>,
+    fallbackNames: Map<String, String> = emptyMap(),
+): String {
+    contactsById[id]?.displayName?.takeIf { it.isNotBlank() }?.let { return it }
+    val hint = fallbackNames[id]?.trim()?.takeIf { it.isNotBlank() }
+    return if (hint != null) "$hint (kontakt dítěte · …${id.takeLast(4)})"
+    else "Neznámý kontakt …${id.takeLast(4)}"
+}
+
+private fun nameResolver(
+    contacts: List<ContactRow>,
+    fallbackNames: Map<String, String> = emptyMap(),
+): (String) -> String {
     val byId = contacts.associateBy { it.identity }
-    return { id -> byId[id]?.displayName ?: "Neznámý kontakt …${id.takeLast(4)}" }
+    return { id -> resolveGuardianDisplayName(id, byId, fallbackNames) }
+}
+
+private const val CO_GUARDIAN_NOTICE_WINDOW_MS = 7L * 24 * 3600 * 1000
+
+/**
+ * Nedávná rozhodnutí druhého rodiče (schváleno / zamítnuto v posledních 7 dnech), u žádostí adresovaných i tomuto
+ * rodiči – aby druhý rodič viděl jasné „už rozhodl(a) …“ místo zmizelé nebo zaseknuté žádosti.
+ */
+internal fun recentCoGuardianDecisions(
+    items: List<ConsentItem>,
+    selfId: String,
+    nowMs: Long,
+): List<ConsentItem> = items
+    .filter { item ->
+        val dec = item.decision
+        item.role == ConsentRole.GUARDIAN_IN &&
+            (item.status == ConsentStatus.APPROVED || item.status == ConsentStatus.REJECTED) &&
+            dec != null &&
+            dec.guardianId != selfId &&
+            selfId in item.request.guardianIds &&
+            (nowMs - (item.decidedAtMs ?: dec.decidedAtMs)) in 0..CO_GUARDIAN_NOTICE_WINDOW_MS
+    }
+    .sortedByDescending { it.decidedAtMs ?: it.decision?.decidedAtMs ?: it.createdAtMs }
+    .take(5)
+
+internal fun coGuardianDeciderLabel(
+    item: ConsentItem,
+    contacts: List<ContactRow>,
+): String {
+    val guardianId = item.decision?.guardianId ?: return "druhý rodič"
+    val local = contacts.firstOrNull { it.identity == guardianId }?.displayName?.takeIf { it.isNotBlank() }
+    if (local != null) return local
+    val hint = item.request.displayNames[guardianId]?.trim()?.takeIf { it.isNotBlank() }
+    return hint ?: "druhý rodič"
 }
 
 private fun formatDateTime(ms: Long): String =
@@ -602,7 +650,10 @@ internal fun ChildRequestsSection(sl: ServiceLocator, groupId: String? = null, o
             Text("Moje žádosti rodičům", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
         }
         (waiting + failed).forEach { item ->
-            val d = remember(item.requestId, contacts) { ConsentDiff.describe(item.request, nameOf) }
+            val itemNameOf = remember(item.requestId, item.request.displayNames, contacts) {
+                nameResolver(contacts, item.request.displayNames)
+            }
+            val d = remember(item.requestId, item.request.displayNames, contacts) { ConsentDiff.describe(item.request, itemNameOf) }
             val state = when {
                 item.status == ConsentStatus.PENDING && item.expiresAtMs >= now -> ConsentUiState.WAITING
                 item.status == ConsentStatus.REJECTED -> ConsentUiState.REJECTED
@@ -731,14 +782,22 @@ internal fun CircleConsentSection(sl: ServiceLocator, onNotice: (String) -> Unit
 @Composable
 internal fun GuardianInboxSection(sl: ServiceLocator, onNotice: (String) -> Unit = {}) {
     val scope = rememberCoroutineScope()
+    val selfId = rememberSelfId(sl)
     val contacts = rememberContacts(sl)
     val inbox = rememberInbox(sl)
+    val allItems = rememberConsentItems(sl)
     val nameOf = remember(contacts) { nameResolver(contacts) }
-    if (inbox.isEmpty()) return
+    val recentByOther = remember(allItems, selfId) {
+        selfId?.let { recentCoGuardianDecisions(allItems, it, System.currentTimeMillis()) }.orEmpty()
+    }
+    if (inbox.isEmpty() && recentByOther.isEmpty()) return
 
     inbox.forEach { item ->
-        val d = remember(item.requestId, contacts) {
-            ConsentDiff.describe(item.request, nameOf, planNameOf = { "tréninkový plán" })
+        val itemNameOf = remember(item.requestId, item.request.displayNames, contacts) {
+            nameResolver(contacts, item.request.displayNames)
+        }
+        val d = remember(item.requestId, item.request.displayNames, contacts) {
+            ConsentDiff.describe(item.request, itemNameOf, planNameOf = { "tréninkový plán" })
         }
         var details by remember(item.requestId) { mutableStateOf(false) }
         PanelCard(Teal.copy(alpha = 0.5f)) {
@@ -804,6 +863,53 @@ internal fun GuardianInboxSection(sl: ServiceLocator, onNotice: (String) -> Unit
             }
         }
     }
+
+    if (recentByOther.isNotEmpty()) {
+        PanelCard(Sky.copy(alpha = 0.35f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.FamilyRestroom, contentDescription = null, tint = Sky, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "Vyřízeno druhým rodičem",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White,
+                )
+            }
+            recentByOther.forEach { item ->
+                val itemNameOf = remember(item.requestId, item.request.displayNames, contacts) {
+                    nameResolver(contacts, item.request.displayNames)
+                }
+                val d = remember(item.requestId, item.request.displayNames, contacts) {
+                    ConsentDiff.describe(item.request, itemNameOf, planNameOf = { "tréninkový plán" })
+                }
+                val decider = remember(item.requestId, item.decision, contacts) {
+                    coGuardianDeciderLabel(item, contacts)
+                }
+                val approved = item.status == ConsentStatus.APPROVED
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "${nameOf(item.request.childId)}: ${d.title}",
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                        )
+                        val whenText = (item.decidedAtMs ?: item.decision?.decidedAtMs)?.let { " · ${formatDateTime(it)}" }.orEmpty()
+                        Text(
+                            "Už rozhodl(a) $decider$whenText",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Soft,
+                        )
+                    }
+                    StatusChip(
+                        text = if (approved) "Schváleno" else "Zamítnuto",
+                        color = if (approved) Green else Rose,
+                    )
+                }
+            }
+        }
+    }
 }
 
 /** Number of requests waiting for this guardian (drives the banner and the tab counter). */
@@ -858,7 +964,8 @@ internal fun MyChildrenSection(sl: ServiceLocator, onNotice: (String) -> Unit = 
     if (children.isEmpty()) return
 
     revokeTarget?.let { item ->
-        val d = ConsentDiff.describe(item.request.copy(baseline = null), nameOf)
+        val itemNameOf = nameResolver(contacts, item.request.displayNames)
+        val d = ConsentDiff.describe(item.request.copy(baseline = null), itemNameOf)
         ConfirmDialog(
             title = "Odvolat souhlas?",
             text = "${d.title}: dítě přestane sdílet podle tohoto souhlasu a bude muset požádat znovu. ${Labels.DELIVERED_DATA_NOTE}",
@@ -927,11 +1034,22 @@ internal fun MyChildrenSection(sl: ServiceLocator, onNotice: (String) -> Unit = 
                 Text("Zatím nemáte schválené žádné sdílení tohoto dítěte.", style = MaterialTheme.typography.bodySmall, color = Muted)
             }
             approved.forEach { item ->
-                val d = ConsentDiff.describe(item.request.copy(baseline = null), nameOf, planNameOf = { "tréninkový plán" })
+                val itemNameOf = remember(item.requestId, item.request.displayNames, contacts) {
+                    nameResolver(contacts, item.request.displayNames)
+                }
+                val d = ConsentDiff.describe(item.request.copy(baseline = null), itemNameOf, planNameOf = { "tréninkový plán" })
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.Top) {
                     Column(Modifier.weight(1f)) {
                         Text(d.title, fontWeight = FontWeight.Bold, color = Color.White)
+                        if (item.decision != null && item.decision.guardianId != me) {
+                            val decider = coGuardianDeciderLabel(item, contacts)
+                            Text(
+                                "Schválil(a): $decider",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Sky,
+                            )
+                        }
                         d.lines.filter { it.kind != ConsentDiff.Kind.INFO }.forEach {
                             Text("${it.label}: ${it.text}", style = MaterialTheme.typography.labelSmall, color = Soft)
                         }

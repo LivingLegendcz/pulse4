@@ -1014,4 +1014,188 @@ class GuardianConsentHandlersTest {
         assertNull(p.settings.getRaw(AgeProfileManager.KEY_LEGACY_OWN_AGE))
         assertNotNull(p.settings.getRaw(AgeProfileManager.KEY_AGE_V2))
     }
+
+    @Test
+    fun `H-4 newly added second guardian receives prior active approvals via consent sync and can revoke them`() {
+        val child = Party("child", 1)
+        val g1 = Party("mama", 2)
+        val g2 = Party("tata", 3)
+        val coach = Party("Trener Pavel", 4)
+        child.knows(coach)
+
+        // 1. Child links first guardian (g1) and gets a share grant approved BEFORE g2 exists.
+        link(child, g1, now)
+        val g = grant(child, "share-before-g2", recipient = coach.id)
+        val req = pendingReq(child.share.saveGrantWithPolicy(g))
+        approveAll(child, g1, now + 6)
+        assertEquals(listOf("share-before-g2"), child.share.effectiveGrants(now + 10).map { it.id })
+
+        // 2. Now child adds g2 as 2nd guardian (g2 accepts link, g1 approves GUARDIAN_ADD).
+        // Deliberately do NOT pair g2 with g1 or coach to prove sync works without direct pairing!
+        child.knows(g2); g2.knows(child)
+        val l2 = child.share.sendChildFamilyLinkRequest(g2.contact(), now + 20).getOrThrow()
+        deliver(child, g2, now + 20)
+        assertNotNull(g2.share.respondFamilyLink(l2.id, true, now + 21))
+        deliver(g2, child, now + 22)
+        // g1 approves GUARDIAN_ADD -> child verifies g2 AND automatically emits GUARDIAN_CONSENT_SYNC to g2!
+        approveAll(child, g1, now + 23)
+        assertEquals(setOf(g1.id, g2.id), child.share.verifiedGuardianIds())
+
+        // 3. Deliver queued GUARDIAN_CONSENT_SYNC from child to g2.
+        val syncQueued = child.outbox.due(now + 30).filter { it.kind == Kinds.GUARDIAN_CONSENT_SYNC && it.recipient == g2.id }
+        assertTrue(syncQueued.isNotEmpty(), "Child must sync prior active approvals to the newly verified 2nd guardian")
+        assertTrue(deliver(child, g2, now + 30).all { it is Outcome.Applied })
+
+        // 4. g2 now holds the synced APPROVED record with coach & mama display name hints and can revoke it!
+        val synced = g2.share.consent.items(ConsentRole.GUARDIAN_IN).firstOrNull { it.requestId == req.requestId }
+        assertNotNull(synced)
+        assertEquals(ConsentStatus.APPROVED, synced.status)
+        assertEquals(g1.id, synced.decision?.guardianId)
+        assertEquals("Trener Pavel", synced.request.displayNames[coach.id])
+        assertEquals("mama", synced.request.displayNames[g1.id])
+
+        // 5. g2 revokes the consent originally approved by g1 -> child revokes grant AND notifies g1!
+        val revRes = g2.share.revokeConsent(child.id, synced.permissionId, now + 40)
+        assertTrue(revRes.isSuccess, "${revRes.exceptionOrNull()}")
+        assertTrue(deliver(g2, child, now + 41).all { it is Outcome.Applied })
+        assertTrue(child.share.effectiveGrants(now + 42).isEmpty())
+        // Child notifies g1 about g2's revocation:
+        assertTrue(deliver(child, g1, now + 43).all { it is Outcome.Applied })
+        assertEquals(ConsentStatus.REVOKED, g1.share.consent.item(req.requestId)?.status)
+    }
+
+    @Test
+    fun `second guardian sees when first guardian already approved or rejected a request`() {
+        val (child, g1, g2) = twoGuardians()
+        // Deliver any initial sync from adding g2 first
+        deliver(child, g2, now + 40)
+
+        val g = grant(child, "shared-1")
+        val req = pendingReq(child.share.saveGrantWithPolicy(g))
+        deliver(child, g1, now + 51)
+        deliver(child, g2, now + 51)
+        assertEquals(1, g1.share.pendingGuardianInboxNow().size)
+        assertEquals(1, g2.share.pendingGuardianInboxNow().size)
+
+        // g1 approves -> child applies and notifies g2 via GUARDIAN_CONSENT_SYNC
+        assertTrue(g1.share.decideConsent(req.requestId, approve = true, now + 52).isSuccess)
+        assertTrue(deliver(g1, child, now + 53).all { it is Outcome.Applied })
+        assertTrue(deliver(child, g2, now + 54).all { it is Outcome.Applied })
+
+        // g2's pending inbox is now empty, and g2 sees the decision by g1 ("Už rozhodl(a) ...")
+        assertEquals(0, g2.share.pendingGuardianInboxNow().size)
+        val g2Item = g2.share.consent.item(req.requestId)
+        assertNotNull(g2Item)
+        assertEquals(ConsentStatus.APPROVED, g2Item.status)
+        assertEquals(g1.id, g2Item.decision?.guardianId)
+        val recent = app.pulse4.android.ui.recentCoGuardianDecisions(
+            g2.share.consent.items(ConsentRole.GUARDIAN_IN),
+            g2.id,
+            now + 55,
+        )
+        assertEquals(listOf(req.requestId), recent.map { it.requestId })
+        assertEquals("g1", app.pulse4.android.ui.coGuardianDeciderLabel(g2Item, g2.db.contacts().allNow()))
+
+        // Same for REJECTED: g2 rejects a 2nd request -> g1 gets notified and leaves pending inbox
+        val req2 = pendingReq(child.share.saveGrantWithPolicy(grant(child, "shared-2")))
+        deliver(child, g1, now + 61)
+        deliver(child, g2, now + 61)
+        assertTrue(g2.share.decideConsent(req2.requestId, approve = false, now + 62).isSuccess)
+        assertTrue(deliver(g2, child, now + 63).all { it is Outcome.Applied })
+        assertTrue(deliver(child, g1, now + 64).all { it is Outcome.Applied })
+        assertEquals(0, g1.share.pendingGuardianInboxNow().size)
+        assertEquals(ConsentStatus.REJECTED, g1.share.consent.item(req2.requestId)?.status)
+        assertEquals(g2.id, g1.share.consent.item(req2.requestId)?.decision?.guardianId)
+    }
+
+    @Test
+    fun `request carries child displayNames for unknown recipients while local guardian contacts take precedence`() {
+        val child = Party("child", 1)
+        val guardian = Party("guardian", 2)
+        val coach = Party("Trener Pavel", 3)
+        val aunt = Party("Teta Jana", 4)
+        link(child, guardian, now)
+        child.knows(coach, aunt)
+        // Guardian knows aunt under guardian's own label, but does NOT know coach
+        guardian.db.contacts().upsert(aunt.contact().copy(displayName = "Sestra Jana"))
+
+        val g = ShareGrant(
+            id = "g-names", ownerId = child.id, recipients = setOf(coach.id, aunt.id),
+            fields = setOf(Field.SLEEP_DURATION), scope = TimeScope.continuousFrom(today.minusDays(5)), createdAtMs = now + 10,
+        )
+        val req = pendingReq(child.share.saveGrantWithPolicy(g))
+        assertTrue(deliver(child, guardian, now + 11).all { it is Outcome.Applied })
+        val received = guardian.share.pendingGuardianInboxNow().single()
+        val byId = guardian.db.contacts().allNow().associateBy { it.identity }
+        // Local contact wins over child's hint:
+        assertEquals("Sestra Jana", app.pulse4.android.ui.resolveGuardianDisplayName(aunt.id, byId, received.request.displayNames))
+        // Unknown contact uses clearly marked child hint:
+        assertEquals(
+            "Trener Pavel (kontakt dítěte · …${coach.id.takeLast(4)})",
+            app.pulse4.android.ui.resolveGuardianDisplayName(coach.id, byId, received.request.displayNames),
+        )
+        // Unknown contact with no hint falls back to legacy format:
+        assertEquals("Neznámý kontakt …9999", app.pulse4.android.ui.resolveGuardianDisplayName("abcd9999", byId, received.request.displayNames))
+        // Decision still verifies cleanly with displayNames present:
+        assertTrue(guardian.share.decideConsent(req.requestId, approve = true, now + 12).isSuccess)
+        assertTrue(deliver(guardian, child, now + 13).all { it is Outcome.Applied })
+        assertEquals(listOf("g-names"), child.share.effectiveGrants(now + 14).map { it.id })
+    }
+
+    @Test
+    fun `concurrent cancel by child vs accept by parent converges to REVOKED while post-ack revoke stays forbidden`() {
+        val child = Party("child", 1)
+        val guardian = Party("guardian", 2)
+        child.knows(guardian); guardian.knows(child)
+        assertTrue(child.share.declareAge(AgeState.MINOR, now))
+
+        // 1. Child sends PENDING link request; guardian receives it.
+        val l = child.share.sendChildFamilyLinkRequest(guardian.contact(), now).getOrThrow()
+        assertTrue(deliver(child, guardian, now).all { it is Outcome.Applied })
+
+        // 2. CONCURRENT RACE: child cancels PENDING link while guardian simultaneously accepts it!
+        assertTrue(child.share.revokeFamilyLink(l.id, now + 1).isSuccess)
+        assertNotNull(guardian.share.respondFamilyLink(l.id, accept = true, now + 1))
+        assertEquals(FamilyLinkStatus.REVOKED, child.share.familyLinks().single { it.id == l.id }.status)
+        assertEquals(FamilyLinkStatus.VERIFIED, guardian.share.familyLinks().single { it.id == l.id }.status)
+
+        // 3. Messages cross in flight: guardian's accept arrives at child (rejected), child's cancel arrives at guardian (applied).
+        val respOutcomes = deliver(guardian, child, now + 2)
+        assertTrue(respOutcomes.all { it is Outcome.Rejected && it.reason == RejectReason.NOT_PERMITTED })
+        val revOutcomes = deliver(child, guardian, now + 2)
+        assertTrue(revOutcomes.all { it is Outcome.Applied }, "Guardian must converge to REVOKED on concurrent cancel/accept race: $revOutcomes")
+        assertEquals(FamilyLinkStatus.REVOKED, child.share.familyLinks().single { it.id == l.id }.status)
+        assertEquals(FamilyLinkStatus.REVOKED, guardian.share.familyLinks().single { it.id == l.id }.status)
+    }
+
+    @Test
+    fun `forged consent sync is rejected and never resurrects a revoked consent`() {
+        val (child, g1, g2) = twoGuardians()
+        deliver(child, g2, now + 40)
+        val mallory = Party("mallory", 9)
+        g2.knows(mallory)
+
+        val g = grant(child, "g-sec")
+        val req = pendingReq(child.share.saveGrantWithPolicy(g))
+        approveAll(child, g1, now + 51)
+        deliver(child, g2, now + 55)
+        // g2 revokes the consent:
+        assertTrue(g2.share.revokeConsent(child.id, req.permissionId, now + 60).isSuccess)
+        assertEquals(ConsentStatus.REVOKED, g2.share.consent.item(req.requestId)?.status)
+
+        // Attempt by child to resurrect REVOKED consent back to APPROVED via sync is ignored (Stale):
+        val dec = g1.share.consent.item(req.requestId)!!.decision!!
+        val resurrect = app.pulse4.sharing.GuardianConsentSync(
+            childId = child.id,
+            records = listOf(app.pulse4.sharing.ConsentRecord(req, ConsentStatus.APPROVED, dec)),
+            sentAtMs = now + 70,
+        )
+        val resOut = sendRaw(child, g2, Kinds.GUARDIAN_CONSENT_SYNC, Wire.json.encodeToString(app.pulse4.sharing.GuardianConsentSync.serializer(), resurrect), "consent_sync", "resurrect", now + 70)
+        assertTrue(resOut is Outcome.Stale, "$resOut")
+        assertEquals(ConsentStatus.REVOKED, g2.share.consent.item(req.requestId)?.status)
+
+        // Spoofed sync from mallory claiming to be child is rejected:
+        val spoof = sendRaw(mallory, g2, Kinds.GUARDIAN_CONSENT_SYNC, Wire.json.encodeToString(app.pulse4.sharing.GuardianConsentSync.serializer(), resurrect), "consent_sync", "spoof", now + 71)
+        assertTrue(spoof is Outcome.Rejected && spoof.reason == RejectReason.NOT_PERMITTED, "$spoof")
+    }
 }

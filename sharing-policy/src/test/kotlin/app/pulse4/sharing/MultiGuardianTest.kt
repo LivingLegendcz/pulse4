@@ -342,6 +342,56 @@ class MultiGuardianTest {
         }
     }
 
+    @Test
+    fun `displayNames does not change canonical request digest and is capped at 64 entries`() {
+        val plain = Fx.request(grant, guardians = both)
+        val withNames = plain.copy(displayNames = mapOf("coach" to "Trenér Pavel"))
+        assertEquals(ConsentCanonical.requestDigestHex(plain), ConsentCanonical.requestDigestHex(withNames))
+        assertTrue(withNames.wellFormed)
+        val tooMany = plain.copy(displayNames = (1..65).associate { "id-$it" to "Name $it" })
+        assertFalse(tooMany.wellFormed)
+    }
+
+    @Test
+    fun `verifyConsentSyncRecord validates guardian link, digest and known co-guardian signature`() {
+        val req = Fx.request(grant, guardians = setOf(g1))
+        val approvedByG1 = Fx.approved(req, Fx.decide(req, signer = g1))
+        // Valid sync to g2 even when g2 does not know g1's key directly:
+        val unknownG1Resolver: SignatureVerifierResolver = { null }
+        assertEquals(
+            ConsentCheck.OK,
+            GuardianConsentPolicy.verifyConsentSyncRecord(g2, Fx.CHILD, approvedByG1, bothLinks, unknownG1Resolver),
+        )
+        // Valid sync to g2 when g2 DOES know g1's key:
+        assertEquals(
+            ConsentCheck.OK,
+            GuardianConsentPolicy.verifyConsentSyncRecord(g2, Fx.CHILD, approvedByG1, bothLinks, Fx.keys.resolver),
+        )
+        val dec = requireNotNull(approvedByG1.decision)
+        // Bad signature caught when signer key is known:
+        val badSig = approvedByG1.copy(decision = dec.copy(signatureHex = "00".repeat(64)))
+        assertEquals(
+            ConsentCheck.BAD_SIGNATURE,
+            GuardianConsentPolicy.verifyConsentSyncRecord(g2, Fx.CHILD, badSig, bothLinks, Fx.keys.resolver),
+        )
+        // Wrong digest rejected even when signer key is unknown:
+        val badDigest = approvedByG1.copy(decision = dec.copy(requestDigest = "ff".repeat(32)))
+        assertEquals(
+            ConsentCheck.DIGEST_MISMATCH,
+            GuardianConsentPolicy.verifyConsentSyncRecord(g2, Fx.CHILD, badDigest, bothLinks, unknownG1Resolver),
+        )
+        // Non-guardian rejected:
+        assertEquals(
+            ConsentCheck.NOT_A_GUARDIAN,
+            GuardianConsentPolicy.verifyConsentSyncRecord(Fx.STRANGER, Fx.CHILD, approvedByG1, bothLinks, Fx.keys.resolver),
+        )
+        // PENDING is not a valid sync status:
+        assertEquals(
+            ConsentCheck.MALFORMED,
+            GuardianConsentPolicy.verifyConsentSyncRecord(g2, Fx.CHILD, Fx.pending(req), bothLinks, Fx.keys.resolver),
+        )
+    }
+
     private fun release(guardian: String, linkId: String, signer: String = guardian): GuardianAgeRelease {
         val u = GuardianAgeRelease(
             guardianId = guardian, childId = Fx.CHILD, linkId = linkId, nonce = Fx.NONCE,

@@ -14,7 +14,7 @@ import kotlin.test.assertTrue
 class WithingsWatchTest {
 
     @Test
-    fun getmeasMapsSpo2Type54InWebAndOAuthMappers() {
+    fun getmeasMapsSpo2Type54InWebMapper() {
         val group = MeasureGroup(
             grpId = 42001L,
             date = 1763700000L,
@@ -32,15 +32,6 @@ class WithingsWatchTest {
         val webByType = webRes.items.associateBy { it.type }
         assertEquals(98.0, webByType.getValue(MetricType.SPO2).value, 0.001)
         assertEquals(61.0, webByType.getValue(MetricType.HEART_RATE).value, 0.001)
-
-        val oauthRes = WithingsMapper.map(
-            listOf(group),
-            "1001",
-            "Europe/Prague",
-            WithingsConfig(redirectUri = "https://pulse4.example.invalid/withings/callback"),
-        )
-        val oauthByType = oauthRes.items.associateBy { it.type }
-        assertEquals(98.0, oauthByType.getValue(MetricType.SPO2).value, 0.001)
     }
 
     @Test
@@ -317,79 +308,5 @@ class WithingsWatchTest {
         assertEquals(1, batch.items.size)
         assertEquals(81.2, batch.items.first().value, 0.001)
         assertTrue(batch.tombstones.isEmpty(), "Watch observation IDs must never be tombstoned when watch endpoints fail")
-    }
-
-    @Test
-    fun officialOAuthApiFetchesWatchActivitySleepAndWorkoutsWhenScopeIncludesUserActivity() {
-        val nowMs = 1763740000_000L
-        val cfg = WithingsConfig(redirectUri = "https://pulse4.example.invalid/withings/callback")
-        var stored: WithingsTokens? = WithingsTokens(
-            userId = "u42",
-            accessToken = "tok-ok",
-            refreshToken = "ref-ok",
-            scope = "user.metrics,user.activity",
-            expiresAtMs = nowMs + 3_600_000L,
-            issuedAtMs = nowMs,
-        )
-        val vault = object : TokenVault {
-            override fun load(): WithingsTokens? = stored
-            override fun save(t: WithingsTokens) { stored = t }
-            override fun clear() { stored = null }
-        }
-        val fakeHttp = object : HttpGateway {
-            override fun get(url: String, headers: Map<String, String>): HttpResponse = error("unused")
-            override fun postForm(url: String, form: Map<String, String>, headers: Map<String, String>): HttpResponse {
-                assertEquals("Bearer tok-ok", headers["Authorization"])
-                return when (form["action"]) {
-                    "getmeas" -> HttpResponse(200, emptyMap(), """{"status":0,"body":{"measuregrps":[]}}""")
-                    "getactivity" -> {
-                        assertEquals(cfg.measureV2Url, url)
-                        HttpResponse(
-                            200,
-                            emptyMap(),
-                            """{"status":0,"body":{"activities":[{"date":"2026-11-21","steps":6543,"hr_average":66}]}}""",
-                        )
-                    }
-                    "getsummary" -> {
-                        assertEquals(cfg.sleepV2Url, url)
-                        HttpResponse(
-                            200,
-                            emptyMap(),
-                            """{"status":0,"body":{"series":[{"id":701,"startdate":1763676000,"enddate":1763704800,"date":"2026-11-21","data":{"total_sleep_time":25200,"sleep_score":81}}]}}""",
-                        )
-                    }
-                    "getworkouts" -> {
-                        assertEquals(cfg.measureV2Url, url)
-                        HttpResponse(
-                            200,
-                            emptyMap(),
-                            """{"status":0,"body":{"series":[{"id":801,"category":6,"startdate":1763710000,"enddate":1763713600,"data":{"distance":24500.0,"calories":710.0,"hr_average":144}}]}}""",
-                        )
-                    }
-                    else -> error("Unexpected action ${form["action"]}")
-                }
-            }
-        }
-        val session = WithingsSession(cfg, { WithingsCredentials("id", "sec") }, fakeHttp, vault, now = { nowMs })
-        val api = WithingsApi(cfg, session, fakeHttp)
-        val workouts = mutableListOf<Activity>()
-        val fetcher = WithingsFetcher(
-            config = cfg,
-            api = api,
-            session = session,
-            userId = { "u42" },
-            zoneId = "Europe/Prague",
-            existingIds = { _, _ -> emptySet() },
-            nowMs = { nowMs },
-            onWorkouts = { workouts += it },
-        )
-        val batch = fetcher.fetch(SyncArea.WEIGHT, sinceMs = nowMs - 3L * 86_400_000L)
-        assertEquals(6543.0, batch.items.first { it.type == MetricType.STEPS }.value, 0.001)
-        assertEquals(25200.0, batch.items.first { it.type == MetricType.SLEEP_DURATION }.value, 0.001)
-        assertEquals(81.0, batch.items.first { it.type == MetricType.SLEEP_SCORE }.value, 0.001)
-        assertEquals(1, workouts.size)
-        assertEquals("withings-801", workouts.single().id)
-        assertEquals(Sport.CYCLING, workouts.single().sport)
-        assertEquals("Cyklistika", workouts.single().title)
     }
 }

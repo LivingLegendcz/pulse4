@@ -181,24 +181,11 @@ class MainActivity : ComponentActivity() {
         handleCallback(intent)
     }
 
-    /** Návrat z Withings OAuth přes ověřený HTTPS App Link a povolená navigace. */
+    /** Povolená navigace z notifikací a intentů. */
     private fun handleCallback(intent: android.content.Intent?) {
         intent?.getStringExtra("navigate_to")?.let { route ->
             if (isAllowedNavigationRoute(route)) {
                 navRequestFlow.value = route
-            }
-        }
-
-        val data = intent?.data ?: return
-        if (data.path != "/withings/callback") return
-        val receivedAt = System.currentTimeMillis()
-        val url = data.toString()
-        intent.data = null
-        CoroutineScope(Dispatchers.IO).launch {
-            runCatching {
-                (application as Pulse4App).services.withings.handleCallback(url, receivedAt)
-            }.onFailure { e ->
-                PLog.e("MainActivity", e) { "Withings callback handling failed" }
             }
         }
     }

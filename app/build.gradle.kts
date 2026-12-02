@@ -29,20 +29,6 @@ android {
         versionCode = 18
         versionName = "0.2.13"
 
-        // HTTPS App Link pro navrat z Withings OAuth.
-        // Vlastni domena se statickym assetlinks.json.
-        val host = (
-            project.findProperty("pulse4.withingsHost") as String?
-        ) ?: "pulse4.example.invalid"
-
-        manifestPlaceholders["withingsHost"] = host
-
-        buildConfigField(
-            "String",
-            "WITHINGS_REDIRECT",
-            "\"https://$host/withings/callback\""
-        )
-
         // Podporovane architektury.
         ndk {
             abiFilters += listOf(

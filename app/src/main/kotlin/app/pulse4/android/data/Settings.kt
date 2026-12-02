@@ -318,8 +318,6 @@ class Settings(private val dbProvider: () -> AppDatabase) {
 
     // --- Withings ---
     var withingsDirectEnabled: Boolean get() = get("withingsDirect", "true").toBoolean(); set(v) = put("withingsDirect", v.toString())
-    var withingsOAuthEnabled: Boolean get() = get("withingsOAuth", "false").toBoolean(); set(v) = put("withingsOAuth", v.toString())
-    var withingsClientId: String get() = get("withingsClientId", ""); set(v) = put("withingsClientId", v.trim())
     /** Pojmenování aktivního profilu ve Withings (např. "Hlavní profil (Já)" nebo "Dětský profil – Honzík"). */
     var withingsProfileLabel: String get() = get("withingsProfileLabel", "Hlavní profil (Já)"); set(v) = put("withingsProfileLabel", v.trim())
     /** Ruční přepis siluety 3D postavy: `null` = automaticky z profilu Withings, `0` = muž, `1` = žena. */

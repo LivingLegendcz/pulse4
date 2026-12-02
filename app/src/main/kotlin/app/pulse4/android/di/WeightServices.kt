@@ -1,14 +1,12 @@
 package app.pulse4.android.di
 
 import android.content.Context
-import app.pulse4.android.BuildConfig
 import app.pulse4.android.data.AreaStateRow
 import app.pulse4.android.data.ExcludedRow
 import app.pulse4.android.data.RoomAreaStateStore
 import app.pulse4.android.data.toDomain
 import app.pulse4.android.data.toRow
 import app.pulse4.android.net.OkHttpGateway
-import app.pulse4.android.security.SecretStore
 import app.pulse4.domain.MeasurementExclusions
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.PLog
@@ -19,22 +17,11 @@ import app.pulse4.provider.ProviderError
 import app.pulse4.provider.SyncArea
 import app.pulse4.provider.SyncEngine
 import app.pulse4.sync.Wire
-import app.pulse4.withings.AuthResult
 import app.pulse4.withings.CsvImportResult
 import app.pulse4.withings.HcChange
 import app.pulse4.withings.HcRecord
 import app.pulse4.withings.HealthConnectMapper
-import app.pulse4.withings.PendingAuth
-import app.pulse4.withings.PendingAuthStore
-import app.pulse4.withings.TokenVault
-import app.pulse4.withings.WithingsApi
-import app.pulse4.withings.WithingsConfig
-import app.pulse4.withings.WithingsCredentials
 import app.pulse4.withings.WithingsCsv
-import app.pulse4.withings.WithingsFetcher
-import app.pulse4.withings.WithingsOAuth
-import app.pulse4.withings.WithingsSession
-import app.pulse4.withings.WithingsTokens
 import app.pulse4.withings.WithingsWebClient
 import app.pulse4.withings.WithingsWebConfig
 import app.pulse4.withings.WithingsWebFetcher
@@ -51,26 +38,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** Tokeny Withings: zapečetěné Keystorem, zápis atomicky (viz [SecretStore.put]); do zálohy a diagnostiky se nikdy nedostanou. */
-class SecretTokenVault(private val secrets: SecretStore, private val keyName: String = "withings.tokens") : TokenVault {
-    override fun load(): WithingsTokens? = secrets.getString(keyName)?.let { runCatching { Wire.json.decodeFromString(WithingsTokens.serializer(), it) }.getOrNull() }
-    override fun save(t: WithingsTokens) = secrets.putString(keyName, Wire.json.encodeToString(WithingsTokens.serializer(), t))
-    override fun clear() = secrets.delete(keyName)
-}
-
-class SecretPendingStore(private val secrets: SecretStore, private val keyName: String = "withings.pending") : PendingAuthStore {
-    override fun put(p: PendingAuth) = secrets.putString(keyName, "${p.state}|${p.createdAtMs}|${p.redirectUri}")
-    override fun get(): PendingAuth? = secrets.getString(keyName)?.split('|', limit = 3)?.takeIf { it.size == 3 }?.let { PendingAuth(it[0], it[1].toLongOrNull() ?: 0, it[2]) }
-    override fun clear() = secrets.delete(keyName)
-}
-
 sealed interface WithingsUiState {
     data object Idle : WithingsUiState
-    data object WaitingForBrowser : WithingsUiState
     data class Connected(
         val userId: String,
         val userName: String? = null,
-        val isWeb: Boolean = false,
+        val isWeb: Boolean = true,
         val childName: String? = null,
         val lastSyncMs: Long? = null,
     ) : WithingsUiState
@@ -79,11 +52,10 @@ sealed interface WithingsUiState {
 
 /**
  * Konektor Withings:
- * 1. Webový konektor (doporučený, bez nutnosti developer účtu, API klíčů či serveru):
+ * 1. Přímý webový konektor (bez nutnosti developer účtu, API klíčů či serveru):
  *    Uživatel se přihlásí v nativním dialogu, konektor převezme session cookies a komunikuje přímo
- *    se scalews.withings.com API.
- * 2. OAuth API (záložní cesta pro vývojářské účty s Client ID a Secretem).
- * 3. CSV import a manuální zápis váhy.
+ *    se `scalews.withings.com` API.
+ * 2. CSV import, Health Connect a manuální zápis váhy.
  * Podporuje jak hlavní profil rodiče, tak volbu dětského profilu a automatické přeposílání
  * dětských měření přes šifrovaný P2P kanál Reticulum přímo do telefonu dítěte.
  */
@@ -100,8 +72,6 @@ class WithingsService internal constructor(
         selfIdProvider = { sl.bridge.ensureStarted().deliveryHash },
     )
 
-    private val vault = SecretTokenVault(sl.secrets, "withings.tokens")
-    private val childVault = SecretTokenVault(sl.secrets, "withings.child.tokens")
     private val webClient by lazy {
         WithingsWebClient(http).apply {
             onExtendTrace = { msg -> authDiagnostics.mark(WithingsAuthDiagnostics.Flow.EXTEND, msg) }
@@ -139,12 +109,7 @@ class WithingsService internal constructor(
             sl.secrets.delete("withings.web.cookiejar")
             sessionCoordinator.clearAuthPauseAndBackoff()
             directAuth.clearPersistedCookies()
-            val oauth = vault.load()
-            if (oauth != null) {
-                _state.value = WithingsUiState.Connected(oauth.userId)
-            } else {
-                _state.value = WithingsUiState.Idle
-            }
+            _state.value = WithingsUiState.Idle
         }
         if (r is WithingsAuthGate.GateResult.TimedOut) {
             PLog.w("Withings") { "clearWebSession: auth gate busy, timed out" }
@@ -173,30 +138,15 @@ class WithingsService internal constructor(
                     lastSyncMs = it.lastSyncMs
                 )
             }
-            ?: vault.load()?.let { WithingsUiState.Connected(it.userId) }
             ?: WithingsUiState.Idle
     )
     val state: StateFlow<WithingsUiState> = _state
-    @Volatile private var pendingForChild: Boolean = false
 
-    private fun config() = WithingsConfig(redirectUri = BuildConfig.WITHINGS_REDIRECT)
-    private fun creds(): WithingsCredentials? {
-        val id = sl.settings.withingsClientId; val secret = sl.secrets.getString(CLIENT_SECRET)
-        return if (id.isNotBlank() && !secret.isNullOrBlank()) WithingsCredentials(id, secret) else null
-    }
-    private val session by lazy { WithingsSession(config(), ::creds, http, vault) }
-    private val oauth by lazy { WithingsOAuth(config(), ::creds, http, vault, SecretPendingStore(sl.secrets, "withings.pending")) }
-
-    private val childSession by lazy { WithingsSession(config(), ::creds, http, childVault) }
-    private val childOAuth by lazy { WithingsOAuth(config(), ::creds, http, childVault, SecretPendingStore(sl.secrets, "withings.child.pending")) }
-
-    fun saveCredentials(clientId: String, secret: String) { sl.settings.withingsClientId = clientId; sl.secrets.putString(CLIENT_SECRET, secret.trim()) }
-    fun hasCredentials() = creds() != null
-    fun isConnected(): Boolean = loadWebSession()?.isConnected() == true || session.isConnected()
+    fun isConnected(): Boolean = loadWebSession()?.isConnected() == true
 
     /** A web session was ever stored on this phone (so a keepalive makes sense); false = Withings never connected. */
     fun hasStoredWebSession(): Boolean = loadWebSession() != null
-    fun childUserId(): String? = WithingsProfiles.sessionChild(loadWebSession())?.id?.toString() ?: childVault.load()?.userId
+    fun childUserId(): String? = WithingsProfiles.sessionChild(loadWebSession())?.id?.toString()
 
     /**
      * Single source of truth for the child shown in the Withings card. Follows the R4-6 fixed binding of the
@@ -513,9 +463,6 @@ class WithingsService internal constructor(
         if (sl.settings.withingsDirectEnabled) {
             return@background sessionCoordinator.renewSession(forceExtend, manualTriggered = manualTriggered)
         }
-        if (session.isConnected()) {
-            return@background runCatching { session.accessToken(); true }.getOrDefault(false)
-        }
         false
     }
 
@@ -598,37 +545,9 @@ class WithingsService internal constructor(
         return true
     }
 
-    /** URL pro systémový prohlížeč – záložní OAuth přihlášení. */
-    fun beginLogin(nowMs: Long): String {
-        pendingForChild = false
-        val u = oauth.begin(nowMs)
-        _state.value = WithingsUiState.WaitingForBrowser
-        return u
-    }
-
-    /** URL pro připojení dětského profilu z rodinného účtu Withings přes OAuth. */
-    fun beginChildLogin(nowMs: Long): String {
-        pendingForChild = true
-        return childOAuth.begin(nowMs)
-    }
-
-    /** Voláno z `MainActivity` při návratu přes App Link. */
-    fun handleCallback(url: String, receivedAtMs: Long) {
-        if (pendingForChild) {
-            pendingForChild = false
-            childOAuth.complete(url, receivedAtMs, System.currentTimeMillis(), childSession)
-            return
-        }
-        _state.value = when (val r = oauth.complete(url, receivedAtMs, System.currentTimeMillis(), session)) {
-            is AuthResult.Connected -> WithingsUiState.Connected(r.userId)
-            is AuthResult.Failed -> WithingsUiState.Failed(r.reason.name)
-        }
-    }
-
     /** Odpojí Withings (R4-5: volat z IO, nikdy z UI vlákna). `false` = obnova na pozadí nepustila zámek včas. */
     fun disconnect(): Boolean {
         if (!clearWebSession()) return false
-        vault.clear()
         runCatching { RoomAreaStateStore(sl.db, "withings.").put(SyncArea.WEIGHT, app.pulse4.provider.AreaState()) }
         _state.value = WithingsUiState.Idle
         return true
@@ -639,7 +558,6 @@ class WithingsService internal constructor(
         if (s != null) {
             saveWebSession(s.copy(childUserId = null, childUserName = null))
         }
-        childVault.clear()
     }
 
     /** Import dat přes webový konektor (váha, tuk, svaly, kosti, voda, beztuková hmota, viscerální tuk, cévní věk, PWV, BMR, tep, ECG). */
@@ -860,7 +778,7 @@ class WithingsService internal constructor(
         result
     }
 
-    /** Hlavní import váhy a složení těla: upřednostňuje přímé webové přihlášení, jako zálohu používá OAuth. */
+    /** Hlavní import váhy a složení těla přes přímé webové přihlášení Withings. */
     fun runImport(nowMs: Long): AreaResult? =
         importGate.tryRun(onBusy = {
             authDiagnostics.mark(WithingsAuthDiagnostics.Flow.SYNC, "skip(busy)")
@@ -872,29 +790,7 @@ class WithingsService internal constructor(
         if (loadWebSession()?.isConnected() == true) {
             return@synchronized runWebImport(nowMs)
         }
-        if (!session.isConnected()) return@synchronized null
-        authDiagnostics.mark(WithingsAuthDiagnostics.Flow.SYNC, "oauth_start")
-        val db = sl.db
-        val fetcher = WithingsFetcher(
-            config(), WithingsApi(config(), session, http), session, { vault.load()!!.userId }, sl.settings.zoneId,
-            existingIds = { f, t -> db.observations().idsIn(Provider.WITHINGS_API.name, f, t).toSet() },
-            exclusions = MeasurementExclusions { db.exclusions().count(it) > 0 }, nowMs = { nowMs },
-            onWorkouts = { workouts -> saveWithingsWorkouts(db, workouts) },
-        )
-        val engine = SyncEngine(fetcher, { _, b ->
-            db.runInTransaction {
-                db.observations().upsert(b.items.map { it.toRow() })
-                if (b.tombstones.isNotEmpty()) db.observations().markDeleted(b.tombstones)
-            }
-        }, RoomAreaStateStore(db, "withings."))
-        val res = runCatching { engine.runArea(SyncArea.WEIGHT, nowMs) }.getOrElse { AreaResult.Failed(it as? ProviderError ?: ProviderError.Server(0)) }
-        when (res) {
-            is AreaResult.Success -> authDiagnostics.mark(WithingsAuthDiagnostics.Flow.SYNC, "oauth_ok(saved=${res.saved})")
-            is AreaResult.Failed -> authDiagnostics.mark(WithingsAuthDiagnostics.Flow.SYNC, "oauth_fail(${res.error::class.java.simpleName})")
-            is AreaResult.NeedsUser -> authDiagnostics.mark(WithingsAuthDiagnostics.Flow.SYNC, "oauth_needs_user")
-            else -> Unit
-        }
-        return res
+        return null
     }
 
     /** Uloží sportovní aktivity z hodinek Withings (`v2/measure?action=getworkouts`) se zachováním ručních poznámek. */
@@ -1062,7 +958,7 @@ class WithingsService internal constructor(
     }
 
     /**
-     * Stáhne vážení z připojeného dětského profilu ve Withings (`childVault`) a také zkontroluje dětská vážení
+     * Stáhne vážení z připojeného dětského profilu ve Withings a také zkontroluje dětská vážení
      * zachycená v dětském váhovém pásmu (`childWeightMinKg..childWeightMaxKg`) a odešle je přes P2P do telefonu dítěte.
      */
     fun syncAndForwardChildWeights(nowMs: Long): Int {
@@ -1096,25 +992,7 @@ class WithingsService internal constructor(
             }
         }
 
-        // 2. Pokud má rodič připojený OAuth token přímo pro dětský profil ve Withingsu (`childVault`):
-        val cUid = childVault.load()?.userId
-        if (cUid != null && childSession.isConnected() && cUid.toString() == boundUid) {
-            runCatching {
-                val api = WithingsApi(config(), childSession, http)
-                val from = nowMs - 30L * 86_400_000L
-                val mapped = app.pulse4.withings.WithingsMapper.map(
-                    api.getMeasures(WithingsApi.Filter.DATE_WINDOW, from, nowMs),
-                    cUid,
-                    sl.settings.zoneId,
-                    config()
-                )
-                toForward += mapped.items.filter {
-                    it.type in CHILD_ACCEPTED_TYPES && isValidChildBodyComposition(it.type, it.value)
-                }
-            }
-        }
-
-        // 3. Pokud je zapnuté automatické přeposílání dětského váhového pásma z Withings (např. 12–45 kg):
+        // 2. Pokud je zapnuté automatické přeposílání dětského váhového pásma z Withings (např. 12–45 kg):
         val childWebUid = boundUid
         if (sl.settings.childWeightAutoForward) {
             val cMin = sl.settings.childWeightMinKg
@@ -1231,9 +1109,9 @@ class WithingsService internal constructor(
     // ───────────── R4-6: pevná vazba dítě (RNS identita) ↔ dětský Withings profil (uid) ─────────────
     // Vazba se nastaví jednou při přidání dítěte a automaticky se NIKDY nemění. Změna = odebrat dítě a přidat znovu.
 
-    /** Aktuálně vybraný dětský profil Withings (web konektor nebo OAuth) – jen pro jednorázovou migraci. */
+    /** Aktuálně vybraný dětský profil Withings – jen pro jednorázovou migraci. */
     private fun currentChildWebUid(): String? =
-        loadWebSession()?.childUserId?.toString() ?: childVault.load()?.userId?.toString()
+        loadWebSession()?.childUserId?.toString()
 
     /**
      * Jednorázová migrace stávajících instalací: přesně jedno nastavené dítě + vybraný dětský profil → vazba.
@@ -1262,10 +1140,7 @@ class WithingsService internal constructor(
     /** Dětské Withings profily, ze kterých rodič vybírá při přidání dítěte. */
     fun childProfileCandidates(): List<WithingsUserProfile> {
         val ws = loadWebSession()
-        val fromWeb = ws?.let { WithingsProfiles.children(it.allProfiles, it.primaryUserId) }.orEmpty()
-        if (fromWeb.isNotEmpty()) return fromWeb
-        val oauthUid = childVault.load()?.userId ?: return emptyList()
-        return listOf(WithingsUserProfile(id = oauthUid.toLongOrNull() ?: return emptyList(), firstName = "", lastName = ""))
+        return ws?.let { WithingsProfiles.children(it.allProfiles, it.primaryUserId) }.orEmpty()
     }
 
     /**
@@ -1324,9 +1199,8 @@ class WithingsService internal constructor(
         // Only a provable child may be forwarded; a bound adult profile (e.g. a stale migrated binding) counts as missing.
         val profile = ws?.let { WithingsProfiles.children(it.allProfiles, it.primaryUserId) }
             ?.firstOrNull { it.id.toString() == uid }
-        val oauthUid = childVault.load()?.userId
-        // Profil ověřujeme proti seznamu profilů účtu; bez známého seznamu (a bez OAuth) nelze posoudit → OK.
-        val missing = profile == null && oauthUid != uid && profiles.isNotEmpty()
+        // Profil ověřujeme proti seznamu profilů účtu; bez známého seznamu nelze posoudit → OK.
+        val missing = profile == null && profiles.isNotEmpty()
         return ChildWithingsBinding(
             childRecipient = childRecipient,
             withingsUid = uid,
@@ -1375,7 +1249,6 @@ class WithingsService internal constructor(
         const val MANUAL_WAIT_TIMEOUT_MESSAGE =
             "Synchronizace Withings na pozadí se stále nedokončila. Zkuste to prosím za chvíli znovu."
 
-        private const val CLIENT_SECRET = "withings.clientsecret"
         const val WEB_SESSION_KEY = "withings.web.session"
         const val FAMILY_WEIGHT_PUSH_KIND = "family.weight.push"
         private const val CHILD_WEB_UID_KEY_PREFIX = "family.child_withings_uid."

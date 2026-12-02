@@ -1475,8 +1475,6 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
     var password by remember { mutableStateOf("") }
     var mfa by rememberSaveable { mutableStateOf("") }
     var needMfa by rememberSaveable { mutableStateOf(false) }
-    var withingsClientId by remember { mutableStateOf("") }
-    var withingsSecret by remember { mutableStateOf("") }
     var minKgInput by remember { mutableStateOf("") }
     var maxKgInput by remember { mutableStateOf("") }
     var childWeightSendKg by remember { mutableStateOf("") }
@@ -1507,8 +1505,6 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
     val contacts by sl.db.contacts().all().collectAsState(emptyList())
     val wCfg by io(tick) {
         WithingsSettingsSnapshot(
-            clientId = sl.settings.withingsClientId,
-            hasCreds = sl.withings.hasCredentials(),
             profileLabel = sl.settings.withingsProfileLabel,
             filterEnabled = sl.settings.weightFilterEnabled,
             minKg = sl.settings.weightFilterMinKg,
@@ -2047,7 +2043,6 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
             else -> {
                 val conn = wState as? app.pulse4.android.di.WithingsUiState.Connected
                 val failed = wState as? app.pulse4.android.di.WithingsUiState.Failed
-                val isWeb = conn?.isWeb == true || webSession != null
                 val profName = conn?.userName ?: webSession?.primaryUserName ?: wCfg?.profileLabel?.ifBlank { null }
                 val wSyncState = states.firstOrNull { it.area == "withings.WEIGHT" }
                 val lastWithingsSyncMs = wSyncState?.lastSuccessMs ?: conn?.lastSyncMs ?: webSession?.lastSyncMs
@@ -2114,7 +2109,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                 }
 
                 if (wConnected) {
-                    AccountCard("Withings účet", if (isWeb) "Web propojen" else "API propojeno") {
+                    AccountCard("Withings účet", "Propojeno") {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(
                                 Modifier.fillMaxWidth(),
@@ -2129,11 +2124,11 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                         color = Color.White
                                     )
                                     Text(
-                                        if (isWeb) "Přímý webový konektor (ID ${conn?.userId ?: webSession?.primaryUserId?.toString() ?: ""})" else "Vývojářské API OAuth 2.0",
+                                        "Přímý webový konektor (ID ${conn?.userId ?: webSession?.primaryUserId?.toString() ?: ""})",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Color(0xFF38BDF8)
                                     )
-                                    val shownChildName = shownChild?.displayName ?: if (!isWeb) conn?.childName else null
+                                    val shownChildName = shownChild?.displayName
                                     if (shownChildName != null) {
                                         Text(
                                             "Dětský profil: $shownChildName",
@@ -2805,82 +2800,6 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                         onClick = { csvLauncher.launch(arrayOf("text/*", "application/*")) },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Import CSV z aplikace Withings", maxLines = 1, softWrap = false) }
-                }
-
-                Spacer(Modifier.height(12.dp))
-
-                var showOAuthCard by remember { mutableStateOf(false) }
-                AccountCard("Vývojářské API (OAuth 2.0)", if (wCfg?.hasCreds == true) "Nastaveno" else "Alternativa", onHelp = { showOAuthCard = !showOAuthCard }) {
-                    Text(
-                        "Alternativní připojení přes vývojářský portál Withings (pro ty, kdo mají vlastní Client ID a Secret).",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF94A3B8)
-                    )
-                    if (showOAuthCard || wCfg?.hasCreds == true) {
-                        Spacer(Modifier.height(8.dp))
-                        HelpBox(
-                            listOf(
-                                "Přihlaste se na developer.withings.com (stejný účet jako v aplikaci Withings).",
-                                "Klikněte na Create an application → Public API integration a jako Callback URL vložte adresu níže.",
-                                "Zkopírujte sem Client ID a Client Secret a klikněte na Připojit."
-                            )
-                        ) {
-                            OutlinedButton(
-                                onClick = { openUrl("https://developer.withings.com/dashboard/") },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("Otevřít developer.withings.com", maxLines = 1, softWrap = false) }
-                            Text(
-                                app.pulse4.android.BuildConfig.WITHINGS_REDIRECT,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF38BDF8)
-                            )
-                            OutlinedButton(
-                                onClick = {
-                                    clipboard.setText(AnnotatedString(app.pulse4.android.BuildConfig.WITHINGS_REDIRECT))
-                                    notice = "Callback URL zkopírována."
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("Kopírovat Callback URL", maxLines = 1, softWrap = false) }
-                        }
-                        OutlinedTextField(
-                            value = withingsClientId.ifEmpty { wCfg?.clientId.orEmpty() },
-                            onValueChange = { withingsClientId = it },
-                            label = { Text("Client ID") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = withingsSecret,
-                            onValueChange = { withingsSecret = it },
-                            label = { Text(if (wCfg?.hasCreds == true) "Client Secret (uložen)" else "Client Secret") },
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Button(
-                            onClick = {
-                                scope.launch(Dispatchers.IO) {
-                                    val cid = withingsClientId.ifBlank { wCfg?.clientId.orEmpty() }.trim()
-                                    if (cid.isNotBlank() && withingsSecret.isNotBlank()) {
-                                        sl.withings.saveCredentials(cid, withingsSecret.trim())
-                                        withingsSecret = ""
-                                    } else if (cid.isNotBlank()) {
-                                        sl.settings.withingsClientId = cid
-                                    }
-                                    sl.settings.withingsDirectEnabled = true
-                                    tick++
-                                    try {
-                                        val authUrl = sl.withings.beginLogin(System.currentTimeMillis())
-                                        withContext(Dispatchers.Main) { openUrl(authUrl) }
-                                    } catch (e: Exception) {
-                                        notice = "Vyplňte Client ID i Client Secret."
-                                    }
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (wConnected && !isWeb) "Přepojit OAuth" else "Připojit přes OAuth", maxLines = 1, softWrap = false) }
-                    }
                 }
             }
         }
@@ -4777,8 +4696,6 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
 }
 
 private data class WithingsSettingsSnapshot(
-    val clientId: String,
-    val hasCreds: Boolean,
     val profileLabel: String,
     val filterEnabled: Boolean,
     val minKg: Double,

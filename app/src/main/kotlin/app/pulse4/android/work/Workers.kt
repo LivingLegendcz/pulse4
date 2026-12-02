@@ -71,6 +71,7 @@ class ShareWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
             sl.shareService.planAndEnqueue(now)
             if (isManual) {
                 sl.outbox.resetBackoffForManualSync(now)
+                sl.outbox.requeuePermanentFailures(now)
             }
             sl.transport.pump(now, windowMs = 45_000)
             sl.shareService.flushPlanNotifications(System.currentTimeMillis())

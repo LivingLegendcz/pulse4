@@ -15,7 +15,10 @@ SERC=$(find "$G" -name "kotlinx-serialization-core-jvm-1.11.0.jar" | head -1); S
 SERP=$(find "$G" -name "kotlin-serialization-compiler-plugin-embeddable-$K.jar" | head -1); GARMIN=$(find "$G/com.garmin" -name "fit-*.jar" | grep -v sources | head -1)
 MODS=$(ls "$ROOT"/*/build/libs/*.jar | tr '\n' ':'); APP="$ROOT/app/src/main/kotlin/app/pulse4/android"; HERE="$ROOT/tools/kotlin-typecheck"
 OUT="$(mktemp -d)"
+trap 'rm -rf "$OUT"' EXIT
 FILES="$(find "$APP" -name '*.kt' ! -name MapRoute.kt ! -name HealthConnectSource.kt) $(ls "$HERE"/android-stubs/*.kt "$HERE"/compose-stubs/*.kt)"
 java -cp "$CE:$STD:$SCR:$REF:$DAE:$TR:$AN:$COR" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -jvm-target 17 -d "$OUT" -Xplugin="$SERP" \
   -cp "$STD:$COR:$SERC:$SERJ:$GARMIN:$MODS" $FILES 2>&1 | grep -v "Picked up" | tee "$OUT/report.txt" | grep "error:" | head -50 || true
-echo "chyb: $(grep -c 'error:' "$OUT/report.txt" || true)"
+ERRS=$(grep -c 'error:' "$OUT/report.txt" || true)
+echo "chyb: $ERRS"
+[ "$ERRS" -eq 0 ]

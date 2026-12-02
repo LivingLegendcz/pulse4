@@ -148,6 +148,28 @@ class OutboxManager(
         count
     }
 
+    /**
+     * A5-7: Znovu zařadí položky ve stavu [DeliveryState.FAILED_PERMANENT] zpět do fronty [DeliveryState.QUEUED],
+     * když se změní podmínky doručení (jiný propagation uzel, vyšší limit uzlu, přímá Wi-Fi cesta, nebo ruční sync).
+     */
+    fun requeuePermanentFailures(
+        @Suppress("UNUSED_PARAMETER") nowMs: Long,
+        recipient: String? = null,
+        reasonPrefix: String? = null,
+    ): Int = synchronized(this) {
+        var count = 0
+        store.all().filter {
+            it.state == DeliveryState.FAILED_PERMANENT &&
+                (recipient == null || it.recipient == recipient) &&
+                (reasonPrefix == null || it.lastError?.startsWith(reasonPrefix) == true)
+        }.forEach {
+            inFlightLocalFastTrackUntil.remove(it.eventId)
+            store.update(it.copy(state = DeliveryState.QUEUED, nextAttemptAtMs = 0L, lastError = null))
+            count++
+        }
+        count
+    }
+
     fun enqueue(item: OutboxItem): EnqueueResult = synchronized(this) {
         if (item.sizeBytes > limits.maxEventBytes) return@synchronized EnqueueResult.OverQuota
         if (queuedBytes() + item.sizeBytes > limits.maxQueueBytes) return@synchronized EnqueueResult.OverQuota
@@ -299,6 +321,31 @@ class OutboxManager(
                 DeliveryState.HANDED_TO_TRANSPORT, DeliveryState.STORED_IN_PROPAGATION -> {
                     // Položka už sice jednou opustila telefon (hlásíme v alreadyLeft pro UI),
                     // ale převedeme ji do CANCELLED, aby ji due() nikdy znovu neodeslalo (Audit H-1).
+                    store.update(it.copy(state = DeliveryState.CANCELLED))
+                    inFlightLocalFastTrackUntil.remove(it.eventId)
+                    cancelledIds += it.eventId
+                    left++
+                }
+                else -> Unit
+            }
+        }
+        cancelledIds.forEach { id -> runCatching { onItemCancelled?.invoke(id) } }
+        CancelResult(c, left)
+    }
+
+    /** A5-9: Zruší všechny otevřené položky fronty pro odebraný kontakt. */
+    fun cancelForRecipient(recipient: String): CancelResult = synchronized(this) {
+        var c = 0; var left = 0
+        val cancelledIds = mutableListOf<String>()
+        store.all().filter { it.recipient == recipient }.forEach {
+            when (it.state) {
+                DeliveryState.QUEUED -> {
+                    store.update(it.copy(state = DeliveryState.CANCELLED))
+                    inFlightLocalFastTrackUntil.remove(it.eventId)
+                    cancelledIds += it.eventId
+                    c++
+                }
+                DeliveryState.HANDED_TO_TRANSPORT, DeliveryState.STORED_IN_PROPAGATION -> {
                     store.update(it.copy(state = DeliveryState.CANCELLED))
                     inFlightLocalFastTrackUntil.remove(it.eventId)
                     cancelledIds += it.eventId

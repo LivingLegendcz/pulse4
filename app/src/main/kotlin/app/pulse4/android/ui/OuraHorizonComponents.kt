@@ -497,8 +497,8 @@ object OuraScoreCalculator {
         // 4. TĚLO & CÉVY
         val wKg = latestWeightObs?.value
         val weightUsual = seriesByType[MetricType.WEIGHT]?.usual
-        val bodyFatVal = seriesByType[MetricType.BODY_FAT]?.values?.lastOrNull()
-        val pwvVal = seriesByType[MetricType.PULSE_WAVE_VELOCITY]?.values?.lastOrNull()
+        val bodyFatVal = seriesByType[MetricType.BODY_FAT]?.values?.lastOrNull { it != null }
+        val pwvVal = seriesByType[MetricType.PULSE_WAVE_VELOCITY]?.values?.lastOrNull { it != null }
         val hasBodyData = wKg != null || bodyFatVal != null || pwvVal != null
         val bodyScore: Int? = null
         val afibDetected = latestEcgObs?.let { obs ->
@@ -508,18 +508,19 @@ object OuraScoreCalculator {
         val bodyRating: OuraRating? = when {
             !hasBodyData && latestEcgObs == null -> OuraRating.NO_DATA
             afibDetected -> OuraRating.ATTENTION
-            pwvVal != null -> when {
-                pwvVal > 10.5 -> OuraRating.ATTENTION
-                pwvVal > 9.0 -> OuraRating.FAIR
-                pwvVal <= 7.5 -> OuraRating.OPTIMAL
-                else -> OuraRating.GOOD
-            }
+            pwvVal != null && pwvVal > 10.0 -> OuraRating.ATTENTION
             wKg != null && weightUsual != null -> {
                 if (wKg in (weightUsual.low - 1.0)..(weightUsual.high + 1.0)) OuraRating.GOOD else OuraRating.FAIR
             }
             else -> null
         }
+        val bodyRatingLabel: String? = when {
+            afibDetected -> "Upozornění (AFib)"
+            pwvVal != null && pwvVal > 10.0 -> "Zvýšená PWV"
+            else -> null
+        }
         val bodyDeltaLabel = buildList {
+            if (afibDetected) add("EKG: podezření na AFib")
             if (wKg != null) add(fmt.weightUnit())
             if (bodyFatVal != null) add("tuk ${fmt.number(bodyFatVal, 1)} %")
             if (pwvVal != null) add("PWV ${fmt.number(pwvVal, 1)} m/s")
@@ -527,7 +528,7 @@ object OuraScoreCalculator {
         // No invented score: the Body ring shows the latest real weight (number only, unit follows the unit setting).
         val bodyDisplayValue: String? = wKg?.takeIf { it.isFinite() && it > 0 }
             ?.let { fmt.weight(it, 1).substringBefore(' ') }
-        val bodyNarrative = when {
+        val baseBodyNarrative = when {
             wKg != null -> {
                 val datePart = latestWeightObs.let { "Poslední vážení ${fmt.time(it.startUtcMs)}" }
                 val diffPart = weightUsual?.let { usual ->
@@ -539,6 +540,11 @@ object OuraScoreCalculator {
             }
             hasBodyData -> "Naměřená data složení těla z váhy Withings."
             else -> "Zatím nejsou naměřená data hmotnosti, tuku ani cév."
+        }
+        val bodyNarrative = if (afibDetected) {
+            "Poslední záznam EKG upozorňuje na možnou fibrilaci síní (AFib) – nejde o lékařskou diagnózu, zvažte konzultaci s lékařem. $baseBodyNarrative"
+        } else {
+            baseBodyNarrative
         }
         val bodyCalcHint = "Zobrazuje přímo poslední naměřenou hmotnost bez dopočítaného skóre."
 
@@ -579,6 +585,7 @@ object OuraScoreCalculator {
                 deltaLabel = bodyDeltaLabel,
                 narrative = bodyNarrative,
                 contributors = emptyList(),
+                ratingLabel = bodyRatingLabel,
                 displayValue = bodyDisplayValue,
                 calculationHint = bodyCalcHint,
             )

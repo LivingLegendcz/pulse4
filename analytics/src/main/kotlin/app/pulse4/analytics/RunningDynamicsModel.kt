@@ -34,7 +34,9 @@ object RunningDynamicsModel {
     ): List<TrackPoint> = track
 
     /**
-     * Odhad tréninkového úsilí z času v tepových zónách Z1–Z5 (HLT-5).
+     * Orientační heuristický odhad tréninkového úsilí z času v tepových zónách Z1–Z5 (HLT-5).
+     * Používá interní zónové váhy Pulse4 (0.5 / 1.0 / 2.2 / 4.8 / 8.5 za minutu v zóně),
+     * nejde o oficiální algoritmus Strava Relative Effort ani klinické skóre.
      * Bez dat o tepových zónách vrací `null` (žádný vymyšlený odhad z času).
      */
     fun computeStravaRelativeEffort(hrZonesTimesS: List<Double>, @Suppress("UNUSED_PARAMETER") totalTimeS: Double): Int? {

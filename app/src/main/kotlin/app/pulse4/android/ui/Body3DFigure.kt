@@ -203,6 +203,7 @@ fun InteractiveBody3DFigure(
     visceralByDate: Map<String, Double> = emptyMap(),
     fallbackWeightKg: Double? = null,
     fallbackVisceralFat: Double? = null,
+    periodLabel: String? = null,
 ) {
     if (snapshots.isEmpty()) return
 
@@ -274,7 +275,11 @@ fun InteractiveBody3DFigure(
         }
     }
 
-    LaunchedEffect(playingTimeline, snapshots.size) {
+    LaunchedEffect(snapshots) {
+        playingTimeline = false
+    }
+
+    LaunchedEffect(playingTimeline, snapshots) {
         if (!playingTimeline || snapshots.size < 2) return@LaunchedEffect
         var idx = if (safeIdx >= snapshots.lastIndex) 0 else safeIdx
         while (playingTimeline) {
@@ -874,7 +879,7 @@ fun InteractiveBody3DFigure(
                             }
                             Column {
                                 Text(
-                                    "Proměna postavy · ${snap.dateLabel}",
+                                    "Proměna postavy${periodLabel?.let { " ($it)" }.orEmpty()} · ${snap.dateLabel}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MineralOnSurfaceDark,
@@ -1254,6 +1259,7 @@ fun InteractiveWholeBody3DFigure(
     unitMode: BodyUnitMode,
     gender: Int = 0,
     onGenderChange: ((Int) -> Unit)? = null,
+    periodLabel: String? = null,
 ) {
     if (snapshots.isEmpty()) return
 
@@ -1315,7 +1321,11 @@ fun InteractiveWholeBody3DFigure(
         }
     }
 
-    LaunchedEffect(playingTimeline, snapshots.size) {
+    LaunchedEffect(snapshots) {
+        playingTimeline = false
+    }
+
+    LaunchedEffect(playingTimeline, snapshots) {
         if (!playingTimeline || snapshots.size < 2) return@LaunchedEffect
         var idx = if (safeIdx >= snapshots.lastIndex) 0 else safeIdx
         while (playingTimeline) {
@@ -1766,7 +1776,7 @@ fun InteractiveWholeBody3DFigure(
                             }
                             Column {
                                 Text(
-                                    "Proměna postavy · ${snap.dateLabel}",
+                                    "Proměna postavy${periodLabel?.let { " ($it)" }.orEmpty()} · ${snap.dateLabel}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MineralOnSurfaceDark,

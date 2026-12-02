@@ -359,113 +359,24 @@ class ServiceLocator internal constructor(
                 onSnapshotRequest = { childId, nowMs ->
                     withings.onFamilyWeightSnapshotRequest(childId, nowMs)
                 },
-            ) + mapOf(
-                Kinds.ADMIN_HANDOVER_REQUEST to KindHandler { env, payload, store, nowMs ->
-                    val g = runCatching {
-                        Wire.json.decodeFromString(Group.serializer(), payload)
-                    }.getOrNull() ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
-                    val handover = g.pendingAdminHandover
-                        ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
-                    // Audit H-2: striktní validace obálky a předání správy kruhu.
-                    if (g.id.isBlank() || g.id != env.objectId || g.version <= 0L || g.version >= Long.MAX_VALUE ||
-                        g.dissolved || g.effectiveAdmins.isEmpty() ||
-                        handover.initiatedBy != env.author ||
-                        handover.targetMemberId !in g.members ||
-                        handover.expiresAtMs <= handover.initiatedAtMs
-                    ) {
-                        return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
-                    }
-                    val existing = store.group(g.id)
-                    if (existing != null) {
-                        if (env.author !in existing.effectiveAdmins) {
-                            return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
-                        }
-                        if (g.version <= existing.version) return@KindHandler HandlerResult.Stale
-                    } else {
-                        if (env.author !in g.effectiveAdmins || env.recipient !in g.members) {
-                            return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
-                        }
-                    }
-                    // Audit H-2: stejná ne-ADULT brána jako u MEMBERSHIP_UPDATE.
-                    val c = shareService.consent
-                    if (c.age.state != app.pulse4.sharing.AgeState.ADULT &&
-                        env.recipient in g.members &&
-                        !c.isMembershipAllowed(env.recipient, g.id, nowMs)
-                    ) {
-                        c.parkCircleInvite(env.recipient, env.author, g, payload, nowMs)
-                        return@KindHandler HandlerResult.Applied
-                    }
-                    store.putGroup(g)
-                    if (handover.targetMemberId == env.recipient) {
-                        db.pendingRequests().upsert(
-                            PendingRequestRow(
-                                id = "handover-${g.id}",
-                                kind = "ADMIN_HANDOVER_REQUEST",
-                                fromId = handover.initiatedBy,
-                                toId = handover.targetMemberId,
-                                status = "PENDING",
-                                createdAtMs = nowMs,
-                                json = payload,
-                            )
-                        )
-                    }
-                    HandlerResult.Applied
-                },
-                Kinds.ADMIN_HANDOVER_ACCEPT to KindHandler { env, payload, store, nowMs ->
-                    val g = runCatching {
-                        Wire.json.decodeFromString(Group.serializer(), payload)
-                    }.getOrNull() ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
-                    if (g.id.isBlank() || g.id != env.objectId || g.version <= 0L || g.version >= Long.MAX_VALUE) {
-                        return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
-                    }
-                    if (!g.dissolved && g.effectiveAdmins.isEmpty()) {
-                        return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
-                    }
-                    val existing = store.group(g.id)
-                    if (existing != null) {
-                        if (env.author in existing.effectiveAdmins) {
-                            if (g.version <= existing.version) return@KindHandler HandlerResult.Stale
-                        } else {
-                            val handover = existing.pendingAdminHandover
-                            val validHandover = handover != null &&
-                                handover.targetMemberId == env.author &&
-                                nowMs <= handover.expiresAtMs &&
-                                handover.initiatedBy in existing.effectiveAdmins &&
-                                env.author in existing.members
-                            if (!validHandover) return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
-                            if (g.version <= existing.version) return@KindHandler HandlerResult.Stale
-                            val expectedKeep = CircleAdminPolicy.acceptHandover(existing, env.author, nowMs, removeInitiator = false)
-                            val expectedRemove = CircleAdminPolicy.acceptHandover(existing, env.author, nowMs, removeInitiator = true)
-                            val matchesKeep = expectedKeep != null && g == expectedKeep.copy(version = g.version)
-                            val matchesRemove = expectedRemove != null && g == expectedRemove.copy(version = g.version)
-                            if (!matchesKeep && !matchesRemove) {
-                                return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
-                            }
-                        }
-                    } else if (env.author !in g.effectiveAdmins || env.recipient !in g.members) {
-                        return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
-                    }
-                    // Audit H-2: stejná ne-ADULT brána jako u MEMBERSHIP_UPDATE.
-                    val c = shareService.consent
-                    if (c.age.state != app.pulse4.sharing.AgeState.ADULT &&
-                        env.recipient in g.members &&
-                        !c.isMembershipAllowed(env.recipient, g.id, nowMs)
-                    ) {
-                        c.parkCircleInvite(env.recipient, env.author, g, payload, nowMs)
-                        return@KindHandler HandlerResult.Applied
-                    }
-                    store.putGroup(g)
-                    db.pendingRequests().get("handover-${g.id}")?.let { req ->
-                        db.pendingRequests().upsert(req.copy(status = "ACCEPTED", json = payload))
-                    }
-                    HandlerResult.Applied
-                },
+            ) + buildAdminHandoverHandlers(
+                data = RoomPulseDataAccess(db),
+                shareService = shareService,
             )
         }.also { t ->
             t.ensureContactsRegistered()
             bridge.onEventReceived = { ev -> t.processEvent(ev) }
             bridge.onLocalPeerDiscovered = { peerHash ->
-                if (settings.networkMode != app.pulse4.android.data.NetworkMode.MANUAL && outbox.hasPendingFor(peerHash)) {
+                val requeued = outbox.requeuePermanentFailures(System.currentTimeMillis(), recipient = peerHash)
+                if (settings.networkMode != app.pulse4.android.data.NetworkMode.MANUAL &&
+                    (requeued > 0 || outbox.hasPendingFor(peerHash))
+                ) {
+                    app.pulse4.android.work.Scheduler.shareNow(context)
+                }
+            }
+            bridge.onPropagationChanged = {
+                val requeued = outbox.requeuePermanentFailures(System.currentTimeMillis())
+                if (requeued > 0 && settings.networkMode != app.pulse4.android.data.NetworkMode.MANUAL) {
                     app.pulse4.android.work.Scheduler.shareNow(context)
                 }
             }
@@ -496,7 +407,7 @@ class ServiceLocator internal constructor(
         bridge.ensureStarted()
         val resetLedger = if (forceResendAll) shareService.markActiveGrantsForResend(nowMs) else 0
         val enqueued = shareService.planAndEnqueue(nowMs)
-        val retried = outbox.resetBackoffForManualSync(nowMs)
+        val retried = outbox.resetBackoffForManualSync(nowMs) + outbox.requeuePermanentFailures(nowMs)
         val stats = transport.pump(nowMs, windowMs = windowMs)
         shareService.flushPlanNotifications(System.currentTimeMillis())
         val allRows = db.outbox().all()
@@ -767,8 +678,10 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             val hrZonesFromJson = (1..5).mapNotNull { z -> dbl("hrTimeInZone_$z") }
             val hrZones = if (hrZonesFromJson.size == 5 && hrZonesFromJson.any { it > 0.0 }) {
                 hrZonesFromJson
-            } else if (maxHr != null && pts.size >= 2 && pts.any { it.heartRate != null }) {
-                val maxRef = maxHr.coerceAtLeast(150).toDouble()
+            } else if (maxHr != null && maxHr >= 170 && pts.size >= 2 && pts.any { it.heartRate != null }) {
+                // Only estimate fallback zones when the session reached a credible high-intensity peak (>= 170 bpm);
+                // never fabricate Z5 from a low-intensity walk or easy recovery session.
+                val maxRef = maxHr.toDouble()
                 val bounds = listOf(maxRef * 0.60, maxRef * 0.70, maxRef * 0.80, maxRef * 0.90)
                 app.pulse4.analytics.Zones.timeInZones(
                     pts.map { it.tMs to it.heartRate?.toDouble() },
@@ -2228,6 +2141,112 @@ internal class RealShareSettingsAccess(private val s: Settings) : ShareSettingsA
     override fun put(key: String, value: String) = s.put(key, value)
 }
 
+internal fun buildAdminHandoverHandlers(
+    data: PulseDataAccess,
+    shareService: ShareService,
+): Map<String, KindHandler> = mapOf(
+    Kinds.ADMIN_HANDOVER_REQUEST to KindHandler { env, payload, store, nowMs ->
+        val g = runCatching {
+            Wire.json.decodeFromString(Group.serializer(), payload)
+        }.getOrNull() ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
+        val handover = g.pendingAdminHandover
+            ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
+        // Audit H-2: striktní validace obálky a předání správy kruhu.
+        if (g.id.isBlank() || g.id != env.objectId || g.version <= 0L || g.version >= Long.MAX_VALUE ||
+            g.dissolved || g.effectiveAdmins.isEmpty() ||
+            handover.initiatedBy != env.author ||
+            handover.targetMemberId !in g.members ||
+            handover.expiresAtMs <= handover.initiatedAtMs
+        ) {
+            return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
+        }
+        val existing = store.group(g.id)
+        if (existing != null) {
+            if (env.author !in existing.effectiveAdmins) {
+                return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+            }
+            if (g.version <= existing.version) return@KindHandler HandlerResult.Stale
+        } else {
+            if (env.author !in g.effectiveAdmins || env.recipient !in g.members) {
+                return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+            }
+        }
+        // Audit H-2: stejná ne-ADULT brána jako u MEMBERSHIP_UPDATE.
+        val c = shareService.consent
+        if (c.age.state != app.pulse4.sharing.AgeState.ADULT &&
+            env.recipient in g.members &&
+            !c.isMembershipAllowed(env.recipient, g.id, nowMs)
+        ) {
+            c.parkCircleInvite(env.recipient, env.author, g, payload, nowMs)
+            return@KindHandler HandlerResult.Applied
+        }
+        store.putGroup(g)
+        if (handover.targetMemberId == env.recipient) {
+            data.pendingRequests().upsert(
+                PendingRequestRow(
+                    id = "handover-${g.id}",
+                    kind = "ADMIN_HANDOVER_REQUEST",
+                    fromId = handover.initiatedBy,
+                    toId = handover.targetMemberId,
+                    status = "PENDING",
+                    createdAtMs = nowMs,
+                    json = payload,
+                )
+            )
+        }
+        HandlerResult.Applied
+    },
+    Kinds.ADMIN_HANDOVER_ACCEPT to KindHandler { env, payload, store, nowMs ->
+        val g = runCatching {
+            Wire.json.decodeFromString(Group.serializer(), payload)
+        }.getOrNull() ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
+        if (g.id.isBlank() || g.id != env.objectId || g.version <= 0L || g.version >= Long.MAX_VALUE) {
+            return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
+        }
+        if (!g.dissolved && g.effectiveAdmins.isEmpty()) {
+            return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
+        }
+        val existing = store.group(g.id)
+        if (existing != null) {
+            if (env.author in existing.effectiveAdmins) {
+                if (g.version <= existing.version) return@KindHandler HandlerResult.Stale
+            } else {
+                val handover = existing.pendingAdminHandover
+                val validHandover = handover != null &&
+                    handover.targetMemberId == env.author &&
+                    nowMs <= handover.expiresAtMs &&
+                    handover.initiatedBy in existing.effectiveAdmins &&
+                    env.author in existing.members
+                if (!validHandover) return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+                if (g.version <= existing.version) return@KindHandler HandlerResult.Stale
+                val expectedKeep = CircleAdminPolicy.acceptHandover(existing, env.author, nowMs, removeInitiator = false)
+                val expectedRemove = CircleAdminPolicy.acceptHandover(existing, env.author, nowMs, removeInitiator = true)
+                val matchesKeep = expectedKeep != null && g == expectedKeep.copy(version = g.version)
+                val matchesRemove = expectedRemove != null && g == expectedRemove.copy(version = g.version)
+                if (!matchesKeep && !matchesRemove) {
+                    return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+                }
+            }
+        } else if (env.author !in g.effectiveAdmins || env.recipient !in g.members) {
+            return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+        }
+        // Audit H-2: stejná ne-ADULT brána jako u MEMBERSHIP_UPDATE.
+        val c = shareService.consent
+        if (c.age.state != app.pulse4.sharing.AgeState.ADULT &&
+            env.recipient in g.members &&
+            !c.isMembershipAllowed(env.recipient, g.id, nowMs)
+        ) {
+            c.parkCircleInvite(env.recipient, env.author, g, payload, nowMs)
+            return@KindHandler HandlerResult.Applied
+        }
+        store.putGroup(g)
+        data.pendingRequests().get("handover-${g.id}")?.let { req ->
+            data.pendingRequests().upsert(req.copy(status = "ACCEPTED", json = payload))
+        }
+        HandlerResult.Applied
+    },
+)
+
 internal fun buildFamilyAndWeightHandlers(
     data: PulseDataAccess,
     settings: ShareSettingsAccess,
@@ -2302,6 +2321,7 @@ class ShareService internal constructor(
     /** Detached Ed25519 signature with the own identity key (guardian decisions / revocations / releases). */
     private val signDetached: (ByteArray) -> ByteArray = { error("No signing key available") },
     private val onCancelDepositCache: (eventId: String, recipient: String) -> Unit = { _, _ -> },
+    private val onRemoveContact: (identity: String) -> Unit = {},
 ) {
     constructor(sl: ServiceLocator) : this(
         data = RoomPulseDataAccess(sl.db),
@@ -2328,6 +2348,10 @@ class ShareService internal constructor(
         drainPlanNotifications = { sl.planHandlers.drainNotifications() },
         signDetached = { sl.bridge.signDetached(it) },
         onCancelDepositCache = { evId, r -> runCatching { sl.bridge.purgeDepositCache(evId, r) } },
+        onRemoveContact = { id ->
+            runCatching { sl.withings.removeChild(id) }
+            runCatching { sl.bridge.removeContact(id) }
+        },
     )
 
     fun scheduleShare() = onScheduleShare()
@@ -3122,6 +3146,84 @@ class ShareService internal constructor(
      */
     fun revoke(grantId: String, nowMs: Long, reason: RevocationReason? = null): RevocationPlan? =
         synchronized(planLock) { revokeLocked(grantId, nowMs, reason) }
+
+    data class ContactDeleteSummary(
+        val revokedGrants: Int,
+        val narrowedGrants: Int,
+        val updatedGroups: Int,
+        val revokedLinks: Int,
+        val cancelledOutbox: Int,
+    )
+
+    /**
+     * A5-9 (DAT-8): Odebrání spárovaného P2P kontaktu včetně úklidu grantů, kruhů (kde jsem admin),
+     * čekajících rodinných vazeb, fronty outboxu, přijatých dat a kryptografického klíče v Reticulu.
+     * Dítě nesmí odebrat ověřeného zákonného zástupce (rodičovský souhlas zůstává vynucen).
+     */
+    fun deleteContact(identity: String, nowMs: Long = System.currentTimeMillis()): Result<ContactDeleteSummary> =
+        synchronized(planLock) {
+            if (identity.isBlank()) return@synchronized Result.failure(IllegalArgumentException("Prázdná identita kontaktu."))
+            val self = selfIdProvider()
+            if (identity == self) return@synchronized Result.failure(IllegalArgumentException("Nelze odebrat vlastní identitu."))
+            val hasVerifiedGuardianLink = familyLinks().any {
+                it.status == FamilyLinkStatus.VERIFIED && it.parentId == identity && it.childId == self
+            }
+            if (hasVerifiedGuardianLink) {
+                return@synchronized Result.failure(
+                    IllegalStateException("Nelze odebrat ověřeného zákonného zástupce. Rodinnou vazbu může zrušit pouze rodič.")
+                )
+            }
+
+            var revokedGrants = 0
+            var narrowedGrants = 0
+            for (g in grants().filter { it.active }) {
+                if (identity !in g.recipients) continue
+                if (g.recipients.size <= 1) {
+                    revokeLocked(g.id, nowMs)
+                    revokedGrants++
+                } else {
+                    saveGrantDirect(g.copy(recipients = g.recipients - identity))
+                    narrowedGrants++
+                }
+            }
+
+            var updatedGroups = 0
+            for (g in groups().values) {
+                if (identity in g.members && g.adminId == self) {
+                    val updated = g.copy(members = g.members - identity, version = g.version + 1)
+                    saveGroup(updated)
+                    broadcastMembershipUpdate(updated, nowMs, selfOverride = self)
+                    updatedGroups++
+                }
+            }
+
+            var revokedLinks = 0
+            for (link in familyLinks().filter {
+                it.status != FamilyLinkStatus.REVOKED && (it.parentId == identity || it.childId == identity)
+            }) {
+                if (consent.revokeFamilyLink(link.id, nowMs).isSuccess) {
+                    revokedLinks++
+                }
+            }
+
+            val cancelRes = outbox.cancelForRecipient(identity)
+            for (row in data.outbox().all().filter { it.recipient == identity }) {
+                runCatching { onCancelDepositCache(row.eventId, identity) }
+            }
+            data.inbox().removeAllFrom(identity)
+            data.contacts().delete(identity)
+            onRemoveContact(identity)
+
+            Result.success(
+                ContactDeleteSummary(
+                    revokedGrants = revokedGrants,
+                    narrowedGrants = narrowedGrants,
+                    updatedGroups = updatedGroups,
+                    revokedLinks = revokedLinks,
+                    cancelledOutbox = cancelRes.cancelled + cancelRes.alreadyLeft,
+                )
+            )
+        }
 
     private val pendingRevokeSerializer = kotlinx.serialization.builtins.MapSerializer(String.serializer(), String.serializer())
 

@@ -29,7 +29,7 @@ object Labels {
         DeliveryState.CANCELLED -> "Zrušeno"
         DeliveryState.SUPERSEDED -> "Nahrazeno novější verzí"
         DeliveryState.EXPIRED_NEEDS_SNAPSHOT -> "Vypršelo / odmítnuto – pošle se nový snapshot"
-        DeliveryState.FAILED_PERMANENT -> "Neodesláno – odmítnuto propagation uzlem (neopakuje se)"
+        DeliveryState.FAILED_PERMANENT -> "Neodesláno – odmítnuto uzlem (zkusí se znovu po změně uzlu, na Wi-Fi nebo ručním syncu)"
     }
 
     /** Čitelný důvod chyby doručení (kódy z transportní vrstvy přeloží, ostatní nechá). */
@@ -38,7 +38,7 @@ object Labels {
             "zpráva je větší, než propagation uzel přijímá" +
                 (reason.substringAfter(':', "").trim().takeIf { it.isNotEmpty() }?.let { " ($it)" } ?: "")
         reason.startsWith(app.pulse4.sync.TransportResult.REJECTED_BY_NODE) ->
-            "propagation uzel zprávu odmítl (nejspíš překročen limit velikosti uzlu)"
+            "propagation uzel zprávu odmítl (limit velikosti, politika uzlu nebo stamp)"
         else -> reason
     }
 

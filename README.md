@@ -124,4 +124,6 @@ See the full [Privacy Policy](docs/PRIVACY.md) ([Czech](docs/PRIVACY.cs.md)) and
 
 ## License
 
-This project is licensed under the [Apache 2.0 License](LICENSE).
+Pulse4's own source code is licensed under the [Apache 2.0 License](LICENSE).
+
+Third-party dependencies remain under their respective licenses (including Apache 2.0, MIT, BSD, and the proprietary **Garmin FIT SDK License** for `com.garmin:fit`). A full in-app attribution list is available under **Settings → Soukromí & Záloha → Open-source licence**.

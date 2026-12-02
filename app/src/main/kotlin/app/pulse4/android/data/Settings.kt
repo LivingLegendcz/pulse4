@@ -15,6 +15,11 @@ import java.util.concurrent.ConcurrentHashMap
 
 enum class NetworkMode { AUTO, LOCAL_ONLY, MANUAL }
 
+/**
+ * Mapový podklad. Názvy enum konstant (`CARTO_DARK`, `CARTO_VOYAGER`) jsou zachovány
+ * kvůli zpětné kompatibilitě s již uloženým nastavením uživatelů v databázi (`mapProvider`),
+ * i když dlaždice dnes obsluhuje Esri Dark Canvas resp. CyclOSM (viz [attribution]).
+ */
 enum class MapProvider(val title: String, val shortLabel: String, val subtitle: String, val attribution: String) {
     CARTO_DARK(
         title = "Dark Canvas (Tmavá sportovní)",

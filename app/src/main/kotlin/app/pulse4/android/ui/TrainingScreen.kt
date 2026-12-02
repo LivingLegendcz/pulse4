@@ -60,6 +60,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -121,10 +123,19 @@ private data class WorkoutTemplatePreset(
  * Ambiciózní Nordic-Cybernetic Observatory editor strukturovaných tréninků (běh & kolo),
  * fotografické 1-tap šablony, týmový P2P plán a přímý binární FIT export do Garmin Connect.
  */
+private val WorkoutDraftSaver: Saver<WorkoutDraft, String> = Saver(
+    save = { draft -> app.pulse4.sync.Wire.json.encodeToString(app.pulse4.training.Workout.serializer(), draft.workout) },
+    restore = { raw ->
+        runCatching {
+            WorkoutDraft(app.pulse4.sync.Wire.json.decodeFromString(app.pulse4.training.Workout.serializer(), raw))
+        }.getOrElse { WorkoutDraft.empty() }
+    }
+)
+
 @Composable
 fun TrainingScreen(sl: ServiceLocator) {
     val scope = rememberCoroutineScope()
-    var draft by remember {
+    var draft by rememberSaveable(stateSaver = WorkoutDraftSaver) {
         mutableStateOf(
             WorkoutDraft.empty()
                 .rename("Prahové intervaly 4×1 km")
@@ -134,10 +145,10 @@ fun TrainingScreen(sl: ServiceLocator) {
                 .add(StepForm.build(StepType.COOLDOWN, "time", "600"))
         )
     }
-    var dialog by remember { mutableStateOf<String?>(null) }
+    var dialog by rememberSaveable { mutableStateOf<String?>(null) }
     var refresh by remember { mutableStateOf(0) }
-    var status by remember { mutableStateOf<String?>(null) }
-    var dateText by remember { mutableStateOf(LocalDate.now().plusDays(1).toString()) }
+    var status by rememberSaveable { mutableStateOf<String?>(null) }
+    var dateText by rememberSaveable { mutableStateOf(LocalDate.now().plusDays(1).toString()) }
 
     var planId by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {

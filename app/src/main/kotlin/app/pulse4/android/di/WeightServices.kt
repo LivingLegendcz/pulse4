@@ -1276,7 +1276,16 @@ class WithingsService internal constructor(
         if (childRecipient.isBlank() || withingsUid.isBlank()) return false
         val existing = boundChildWebUid(childRecipient)
         if (existing != null && existing != withingsUid) return false
-        sl.settings.put(childWebUidKey(childRecipient), withingsUid)
+        // A5-18: Jeden Withings profil smí být navázán jen na jedno dítě.
+        val normalizedUid = withingsUid.trim()
+        val ownKey = childWebUidKey(childRecipient)
+        val boundToOtherChild = sl.db.settings().allNow().any { row ->
+            row.key.startsWith(CHILD_WEB_UID_KEY_PREFIX) &&
+                row.key != ownKey &&
+                row.value.trim() == normalizedUid
+        }
+        if (boundToOtherChild) return false
+        sl.settings.put(ownKey, normalizedUid)
         sl.settings.childRecipientIdentity = childRecipient
         return true
     }

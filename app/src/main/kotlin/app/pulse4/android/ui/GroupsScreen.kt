@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Equalizer
 import androidx.compose.material.icons.outlined.FamilyRestroom
@@ -68,6 +69,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -302,6 +304,10 @@ private fun GroupsTreeRootView(
     val activeCatsTotal = remember(activeGrants) {
         activeGrants.flatMap { it.fields }.map { it.category }.distinct().size
     }
+    val scope = rememberCoroutineScope()
+    var contactToDelete by remember { mutableStateOf<ContactRow?>(null) }
+    var contactActionMessage by remember { mutableStateOf<String?>(null) }
+    var contactActionIsError by remember { mutableStateOf(false) }
 
     Column(
         Modifier
@@ -777,29 +783,92 @@ private fun GroupsTreeRootView(
                                 )
                             }
                         }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .background(nodeAccent.copy(alpha = 0.15f), RoundedCornerShape(10.dp))
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
-                        ) {
-                            Icon(
-                                if (hasSentData) Icons.Outlined.Share else Icons.Outlined.CheckCircle,
-                                contentDescription = null,
-                                tint = nodeAccent,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                if (hasSentData) "Aktivní P2P" else "Ověřeno",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = nodeAccent
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .background(nodeAccent.copy(alpha = 0.15f), RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Icon(
+                                    if (hasSentData) Icons.Outlined.Share else Icons.Outlined.CheckCircle,
+                                    contentDescription = null,
+                                    tint = nodeAccent,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    if (hasSentData) "Aktivní P2P" else "Ověřeno",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = nodeAccent
+                                )
+                            }
+                            IconButton(
+                                onClick = { contactToDelete = c },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    Icons.Outlined.DeleteOutline,
+                                    contentDescription = "Odebrat kontakt",
+                                    tint = Color(0xFF94A3B8),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
+        }
+        contactActionMessage?.let { msg ->
+            Spacer(Modifier.height(8.dp))
+            Text(
+                msg,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (contactActionIsError) Color(0xFFEF4444) else Color(0xFF2DD4BF)
+            )
+        }
+        contactToDelete?.let { target ->
+            AlertDialog(
+                onDismissRequest = { contactToDelete = null },
+                containerColor = Color(0xFF0A101B),
+                titleContentColor = Color.White,
+                textContentColor = Color(0xFFCBD5E1),
+                title = { Text("Odebrat kontakt ${target.displayName}?", fontWeight = FontWeight.ExtraBold) },
+                text = {
+                    Text(
+                        "Zruší se aktivní sdílení pro tento kontakt, vymažou se jeho přijatá data a klíč se odebere z ověřených uzlů. Později ho můžete kdykoli znovu spárovat přes QR kód.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
+                        onClick = {
+                            contactToDelete = null
+                            scope.launch {
+                                val res = withContext(Dispatchers.IO) {
+                                    sl.shareService.deleteContact(target.identity)
+                                }
+                                res.onSuccess {
+                                    contactActionIsError = false
+                                    contactActionMessage = "Kontakt „${target.displayName}“ byl odebrán."
+                                }.onFailure { err ->
+                                    contactActionIsError = true
+                                    contactActionMessage = err.message ?: "Kontakt se nepodařilo odebrat."
+                                }
+                            }
+                        }
+                    ) {
+                        Text("Odebrat", fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { contactToDelete = null }) {
+                        Text("Zrušit", color = Color(0xFF94A3B8))
+                    }
+                }
+            )
         }
         Spacer(Modifier.height(16.dp))
     }

@@ -129,7 +129,7 @@ fun SettingsHubScreen(
     initialTab: Int = 0,
     onOpenSharingOverview: (() -> Unit)? = null,
 ) {
-    var selectedTab by remember { mutableStateOf(initialTab) }
+    var selectedTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
     val tabs = listOf(
         Triple("Jednotky & Mapy", "KALIBRACE", 0),
         Triple("Globální Sdílení", "P2P MATICE", 1),
@@ -2574,7 +2574,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                                         addChildFor = null
                                                         scope.launch(Dispatchers.IO) {
                                                             val ok = sl.withings.addChild(child.identity, uid.toString())
-                                                            notice = if (ok) "Dítě ${child.displayName} přidáno." else "Dítě už má jinou vazbu – nejdřív ho odeberte."
+                                                            notice = if (ok) "Dítě ${child.displayName} přidáno." else "Dítě už má jinou vazbu nebo je tento Withings profil už přiřazen jinému dítěti."
                                                             tick++
                                                         }
                                                     }
@@ -4681,6 +4681,97 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
             ) {
                 Text(it, Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
             }
+        }
+
+        // A5-26: Open-source licence a právní upozornění třetích stran
+        var showLicensesDialog by remember { mutableStateOf(false) }
+        Spacer(Modifier.height(14.dp))
+        Card(
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, Color(0xFF334155)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0A101B)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Text(
+                    "Open-source licence & třetí strany",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Pulse4 je licencován pod Apache License 2.0. Zobrazit přehled použitých open-source knihoven, mapových podkladů a proprietární licence Garmin FIT SDK.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF94A3B8)
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { showLicensesDialog = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Zobrazit licence a upozornění")
+                }
+            }
+        }
+
+        if (showLicensesDialog) {
+            AlertDialog(
+                onDismissRequest = { showLicensesDialog = false },
+                containerColor = Color(0xFF0A101B),
+                titleContentColor = Color.White,
+                textContentColor = Color(0xFFCBD5E1),
+                title = { Text("Licence a třetí strany", fontWeight = FontWeight.ExtraBold) },
+                text = {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            "• Pulse4 — Apache License 2.0",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Text(
+                            "• Kotlin, kotlinx.coroutines, kotlinx.serialization, AndroidX (Compose, Room, WorkManager, Security, Health Connect), OkHttp, ZXing, Apache Commons Compress — Apache License 2.0",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "• BouncyCastle (bcprov) — MIT License (Bouncy Castle Licence)",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "• SQLCipher for Android (Zetetic) — BSD-style License",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "• MapLibre Native Android — BSD 2-Clause License",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "• Garmin FIT SDK (com.garmin:fit) — Proprietární licence Garmin FIT SDK (pouze pro práci s formátem .fit v rámci podmínek Garmin).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFFDE68A)
+                        )
+                        Text(
+                            "• Mapové dlaždice: © OpenStreetMap contributors, CyclOSM, OpenTopoMap (SRTM), Esri / HERE / Garmin.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF94A3B8)
+                        )
+                        Text(
+                            "• Protokol Reticulum / LXMF: kompatibilní čistá implementace v Kotlinu podle veřejné specifikace Reticulum Network Stack.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF94A3B8)
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = { showLicensesDialog = false }) {
+                        Text("Zavřít")
+                    }
+                }
+            )
         }
     }
 }

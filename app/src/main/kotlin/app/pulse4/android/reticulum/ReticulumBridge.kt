@@ -361,6 +361,8 @@ class ReticulumBridge internal constructor(
 
     var onEventReceived: ((BridgeEvent) -> Unit)? = null
     var onLocalPeerDiscovered: ((String) -> Unit)? = null
+    /** A5-7: Vyvoláno po změně propagation uzlu nebo zvýšení jeho limitu velikosti, aby outbox přeplánoval FAILED_PERMANENT. */
+    var onPropagationChanged: (() -> Unit)? = null
 
     fun localPeerHashes(): Set<String> = localPeerMap.keys.toSet()
     fun hasRegisteredContacts(): Boolean = registeredContacts.isNotEmpty()
@@ -1125,10 +1127,15 @@ class ReticulumBridge internal constructor(
                             if (prevInfo != null && info.timebaseSec > 0L && prevInfo.timebaseSec > 0L && info.timebaseSec < prevInfo.timebaseSec) {
                                 return
                             }
+                            val prevMaxBytes = prevInfo?.maxDepositBytes()
+                            val newMaxBytes = info.maxDepositBytes()
                             if (parsed.announceTimestampSec > 0L) {
                                 lastPnAnnounceTimestampSec = destLower to parsed.announceTimestampSec
                             }
                             propagationNodeInfoEntry = destLower to info
+                            if (prevMaxBytes != null && (newMaxBytes == null || newMaxBytes > prevMaxBytes)) {
+                                runCatching { onPropagationChanged?.invoke() }
+                            }
                             val rawList = runCatching { MsgPack.decode(parsed.appData).first as? List<*> }.getOrNull()
                             val fracList = rawList?.getOrNull(7) as? List<*>
                             val fracCost = (fracList?.getOrNull(0) as? Number)?.toDouble()
@@ -1830,6 +1837,7 @@ class ReticulumBridge internal constructor(
         }
         if (currentNetworkMode() != NetworkMode.LOCAL_ONLY) {
             startGatewayClient()
+            runCatching { onPropagationChanged?.invoke() }
         } else {
             tcpJob?.cancel()
             runCatching { tcpSocket?.close() }

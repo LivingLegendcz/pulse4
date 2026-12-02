@@ -62,4 +62,43 @@ class OutboxPermanentFailureTest {
         assertEquals(DeliveryState.QUEUED, store.find(m.envelope.eventId)!!.state)
         assertEquals(1, ob.due(1_000L + 7L * 3600 * 1000).size)
     }
+
+    @Test
+    fun `A5-7 requeuePermanentFailures moves failed items back to QUEUED by recipient or globally`() {
+        val store = InMemoryOutboxStore()
+        val ob = OutboxManager(store)
+        val mBob = josef.build("bob", Kinds.PROJECTION_UPSERT, "activity", "g-1", 1, "{}", 0)
+        val mAlice = josef.build("alice", Kinds.PROJECTION_UPSERT, "activity", "g-2", 1, "{}", 0)
+        ob.enqueue(item(mBob))
+        ob.enqueue(item(mAlice))
+
+        ob.onTransportResult(mBob.envelope.eventId, TransportResult.fromBridge("FAILED", "TOO_LARGE: 40 KB > 32 KB"), 1_000L)
+        ob.onTransportResult(mAlice.envelope.eventId, TransportResult.fromBridge("FAILED", "REJECTED_BY_NODE"), 1_000L)
+        assertTrue(ob.due(2_000L).isEmpty())
+
+        // Peer "bob" discovered on LAN -> only bob's FAILED_PERMANENT is requeued
+        assertEquals(1, ob.requeuePermanentFailures(2_000L, recipient = "bob"))
+        assertEquals(DeliveryState.QUEUED, store.find(mBob.envelope.eventId)!!.state)
+        assertEquals(DeliveryState.FAILED_PERMANENT, store.find(mAlice.envelope.eventId)!!.state)
+
+        // Global requeue (PN changed / manual sync) -> alice's item also requeued
+        assertEquals(1, ob.requeuePermanentFailures(3_000L))
+        assertEquals(DeliveryState.QUEUED, store.find(mAlice.envelope.eventId)!!.state)
+        assertEquals(2, ob.due(3_000L).size)
+    }
+
+    @Test
+    fun `A5-9 cancelForRecipient cancels all open items for removed contact only`() {
+        val store = InMemoryOutboxStore()
+        val ob = OutboxManager(store)
+        val mBob = josef.build("bob", Kinds.PROJECTION_UPSERT, "daily", "2026-12-01", 1, "{}", 0)
+        val mAlice = josef.build("alice", Kinds.PROJECTION_UPSERT, "daily", "2026-12-01", 1, "{}", 0)
+        ob.enqueue(item(mBob))
+        ob.enqueue(item(mAlice))
+
+        val res = ob.cancelForRecipient("bob")
+        assertEquals(1, res.cancelled)
+        assertEquals(DeliveryState.CANCELLED, store.find(mBob.envelope.eventId)!!.state)
+        assertEquals(DeliveryState.QUEUED, store.find(mAlice.envelope.eventId)!!.state)
+    }
 }

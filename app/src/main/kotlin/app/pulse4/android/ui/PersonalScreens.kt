@@ -81,6 +81,7 @@ import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.ViewStream
 import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.Watch
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material.icons.outlined.WbSunny
@@ -442,7 +443,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "ECG",
         unit = "ms",
         color = MetricPalette.of(type),
-        explanation = "Záznam elektrické aktivity srdce z elektrod váhy Withings Body Scan a hodinek ScanWatch. Sleduje sinusový rytmus, vylučuje fibrilaci síní (AFib) a měří korigovaný interval QTc (norma obvykle 350–450 ms)."
+        explanation = "Orientační jednosvodový záznam elektrické aktivity srdce z elektrod váhy Withings Body Scan nebo hodinek ScanWatch. Sleduje rytmus, může upozornit na podezření na fibrilaci síní (AFib) a měří korigovaný interval QTc (obvykle 350–450 ms). Nevylučuje arytmie ani srdeční onemocnění a nenahrazuje lékařské vyšetření."
     )
     else -> MetricUiConfig(
         icon = Icons.Outlined.Timeline,
@@ -756,11 +757,12 @@ fun TodayScreen(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var syncing by remember { mutableStateOf(false) }
-    var syncMessage by remember { mutableStateOf<String?>(null) }
-    var bgWindowDays by remember { mutableStateOf(14) }
+    var syncMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    var syncMessageIsError by rememberSaveable { mutableStateOf(false) }
+    var bgWindowDays by rememberSaveable { mutableStateOf(14) }
     var showReorderDialog by remember { mutableStateOf(false) }
     var currentWidgetOrder by remember { mutableStateOf(sl.settings.todayWidgetOrder) }
-    var selectedPillar by remember { mutableStateOf(OuraPillar.READINESS) }
+    var selectedPillar by rememberSaveable { mutableStateOf(OuraPillar.READINESS) }
     val showAllWidgets by sl.settings.showAllTodayWidgetsFlow.collectAsState()
 
     // `null` until Room delivers the first emission, so the dashboard is not recomputed once for the empty
@@ -806,6 +808,7 @@ fun TodayScreen(
                 androidx.work.WorkInfo.State.FAILED, androidx.work.WorkInfo.State.CANCELLED -> {
                     syncing = false
                     syncTriggeredAtMs = null
+                    syncMessageIsError = true
                     syncMessage = "Synchronizace selhala."
                 }
                 androidx.work.WorkInfo.State.SUCCEEDED -> {
@@ -813,6 +816,7 @@ fun TodayScreen(
                     syncTriggeredAtMs = null
                     syncDoneTick++
                     val recentError = states.firstOrNull { (it.lastAttemptMs ?: 0L) >= triggeredAt && !it.lastError.isNullOrBlank() }?.lastError
+                    syncMessageIsError = recentError != null
                     syncMessage = if (recentError != null) "Synchronizace s chybou: ${app.pulse4.ui.Labels.syncError(recentError)}" else "Synchronizace dokončena."
                 }
                 else -> Unit
@@ -947,6 +951,7 @@ fun TodayScreen(
             onDismiss = { showWithingsLoginDialogOnToday = false },
             onSuccess = { profile ->
                 showWithingsLoginDialogOnToday = false
+                syncMessageIsError = false
                 syncMessage = "Withings spojení obnoveno (${profile.displayName})."
                 app.pulse4.android.work.Scheduler.importNow(ctx)
             }
@@ -1111,6 +1116,7 @@ fun TodayScreen(
                             .border(BorderStroke(1.dp, Color(0xFF2DD4BF).copy(alpha = 0.35f)), CircleShape)
                             .clickable {
                                 ctx.sendBroadcast(android.content.Intent("app.pulse4.debug.SEED_DEMO").setPackage(ctx.packageName))
+                                syncMessageIsError = false
                                 syncMessage = "Požadavek na ukázková data odeslán."
                             },
                         contentAlignment = Alignment.Center
@@ -1151,6 +1157,7 @@ fun TodayScreen(
                             .clickable(enabled = !syncing && !isWorkRunning) {
                                 syncing = true
                                 syncTriggeredAtMs = System.currentTimeMillis()
+                                syncMessageIsError = false
                                 syncMessage = null
                                 app.pulse4.android.work.Scheduler.importNow(ctx)
                             }
@@ -1219,18 +1226,20 @@ fun TodayScreen(
             }
 
             syncMessage?.let {
+                val msgColor = if (syncMessageIsError) Color(0xFFEF4444) else Color(0xFF10B981)
+                val msgIcon = if (syncMessageIsError) Icons.Outlined.WarningAmber else Icons.Outlined.CheckCircle
                 Row(
                     modifier = Modifier.padding(top = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        Icons.Outlined.CheckCircle,
+                        msgIcon,
                         contentDescription = null,
-                        tint = Color(0xFF10B981),
+                        tint = msgColor,
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(Modifier.width(4.dp))
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF10B981))
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = msgColor)
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -1839,6 +1848,18 @@ internal val HealthGreen = Color(0xFF10B981)
 internal val HealthAmber = Color(0xFFF59E0B)
 internal val HealthRed = Color(0xFFEF4444)
 
+internal fun isDateInMetricsWindow(dateLabel: String?, today: LocalDate, daysCount: Int): Boolean {
+    val parsed = dateLabel?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return false
+    val clampedDays = daysCount.coerceAtLeast(1)
+    val from = today.minusDays((clampedDays - 1).toLong())
+    return !parsed.isBefore(from) && !parsed.isAfter(today)
+}
+
+internal fun metricsPeriodLabel(daysCount: Int): String = when {
+    daysCount >= 365 -> "1 rok"
+    else -> "${daysCount.coerceAtLeast(1)} dní"
+}
+
 private fun parseSegmentalSnapshots(observations: List<app.pulse4.domain.MetricObservation>): List<SegmentalBodySnapshot> {
     fun parseMap(tag: String, origin: String): Map<Int, Double> {
         val part = origin.split('|').firstOrNull { it.startsWith("$tag:") }?.removePrefix("$tag:") ?: return emptyMap()
@@ -2072,13 +2093,17 @@ fun SegmentalBodyCompositionSection(
     )
 
     val segBundle by io(daysCount) {
-        val windowDays = maxOf(daysCount, 730)
-        val muscleRows = runCatching { sl.withings.trend(MetricType.MUSCLE_MASS, windowDays) }.getOrDefault(emptyList())
-        val fatRows = runCatching { sl.withings.trend(MetricType.BODY_FAT, windowDays) }.getOrDefault(emptyList())
-        val weightRows = runCatching { sl.withings.trend(MetricType.WEIGHT, windowDays) }.getOrDefault(emptyList())
-        val visceralRows = runCatching { sl.withings.trend(MetricType.VISCERAL_FAT, windowDays) }.getOrDefault(emptyList())
-        val waterRows = runCatching { sl.withings.trend(MetricType.BODY_WATER, windowDays) }.getOrDefault(emptyList())
-        val boneRows = runCatching { sl.withings.trend(MetricType.BONE_MASS, windowDays) }.getOrDefault(emptyList())
+        val windowDays = daysCount.coerceAtLeast(1)
+        val today = LocalDate.now(ZoneId.of(sl.settings.zoneId))
+        fun inWindow(obs: app.pulse4.domain.MetricObservation): Boolean =
+            isDateInMetricsWindow(obs.localDate, today, windowDays)
+
+        val muscleRows = runCatching { sl.withings.trend(MetricType.MUSCLE_MASS, windowDays) }.getOrDefault(emptyList()).filter(::inWindow)
+        val fatRows = runCatching { sl.withings.trend(MetricType.BODY_FAT, windowDays) }.getOrDefault(emptyList()).filter(::inWindow)
+        val weightRows = runCatching { sl.withings.trend(MetricType.WEIGHT, windowDays) }.getOrDefault(emptyList()).filter(::inWindow)
+        val visceralRows = runCatching { sl.withings.trend(MetricType.VISCERAL_FAT, windowDays) }.getOrDefault(emptyList()).filter(::inWindow)
+        val waterRows = runCatching { sl.withings.trend(MetricType.BODY_WATER, windowDays) }.getOrDefault(emptyList()).filter(::inWindow)
+        val boneRows = runCatching { sl.withings.trend(MetricType.BONE_MASS, windowDays) }.getOrDefault(emptyList()).filter(::inWindow)
         val ws = runCatching { sl.withings.loadWebSession() }.getOrNull()
         val primaryGender = ws?.allProfiles?.firstOrNull { it.id == ws.primaryUserId }?.gender ?: 0
         val wMap = weightRows.mapNotNull { r -> r.localDate?.let { it to r.value } }.toMap()
@@ -2088,8 +2113,9 @@ fun SegmentalBodyCompositionSection(
         val waterMap = waterRows.mapNotNull { r -> r.localDate?.let { it to r.value } }.toMap()
         val boneMap = boneRows.mapNotNull { r -> r.localDate?.let { it to r.value } }.toMap()
         val segSnaps = parseSegmentalSnapshots(muscleRows + fatRows + weightRows)
+            .filter { isDateInMetricsWindow(it.dateLabel, today, windowDays) }
 
-        // Whole-body daily timeline for standard scales (Withings Body+/Smart/Comp, Garmin Index, Health Connect, manual)
+        // Whole-body daily timeline for standard scales (restricted strictly to the Metrics window)
         val latestFatFallback = fatRows.lastOrNull()?.value
         val latestMuscleFallback = muscleRows.lastOrNull()?.value
         val latestWaterFallback = waterRows.lastOrNull()?.value
@@ -2113,7 +2139,6 @@ fun SegmentalBodyCompositionSection(
                         visceralFat = vMap[date] ?: latestVfFallback,
                     )
                 }
-                .takeLast(90)
         } else {
             emptyList()
         }
@@ -2132,10 +2157,11 @@ fun SegmentalBodyCompositionSection(
     val list = segBundle?.snapshots.orEmpty()
     val wholeList = segBundle?.wholeBodySnapshots.orEmpty()
     if (list.isEmpty() && wholeList.isEmpty()) return
+    val activePeriodLabel = metricsPeriodLabel(daysCount)
 
     // Fallback: whole-body 3D composition figure for users with standard scales (without 5-segment Body Scan)
     if (list.isEmpty()) {
-        var wholeSnapIdx by remember(wholeList.size) { mutableStateOf(wholeList.lastIndex) }
+        var wholeSnapIdx by remember(daysCount, wholeList) { mutableStateOf(wholeList.lastIndex) }
         val safeWholeIdx = wholeSnapIdx.coerceIn(0, wholeList.lastIndex)
         val activeWhole = wholeList[safeWholeIdx]
         var genderOverride by remember { mutableStateOf(sl.settings.body3dGenderOverride) }
@@ -2212,6 +2238,7 @@ fun SegmentalBodyCompositionSection(
                             genderOverride = g
                             sl.settings.body3dGenderOverride = g
                         },
+                        periodLabel = activePeriodLabel,
                     )
                 }
             }
@@ -2219,7 +2246,7 @@ fun SegmentalBodyCompositionSection(
         return
     }
 
-    var activeSnapIdx by remember(list.size) { mutableStateOf(list.lastIndex) }
+    var activeSnapIdx by remember(daysCount, list) { mutableStateOf(list.lastIndex) }
     val safeSnapIdx = activeSnapIdx.coerceIn(0, list.lastIndex)
     val latest = list[safeSnapIdx]
     val prev = if (safeSnapIdx >= 1) list[safeSnapIdx - 1] else null
@@ -2330,6 +2357,7 @@ fun SegmentalBodyCompositionSection(
                 visceralByDate = segBundle?.visceralByDate.orEmpty(),
                 fallbackWeightKg = segBundle?.latestWeightKg,
                 fallbackVisceralFat = segBundle?.latestVisceralFat,
+                periodLabel = activePeriodLabel,
             )
 
             // Přepínač jednotky: Kilogramy (kg) vs Procenta (%)
@@ -3477,16 +3505,17 @@ fun DedicatedMetricDetailScreen(
                 // Dedikovaný prostor pro HRV, Body Battery, Klidový tep, Stres nebo Kroky
                 val latestVal = latestObs.value
                 val usual = series.usual
+                val sameDayOrRefWeightKg = latestObs.localDate?.let { b.weightsByDate[it] } ?: b.refWeightKg
                 val formattedVal = if (type == MetricType.BODY_FAT) {
-                    val rw = b.refWeightKg
+                    val rw = sameDayOrRefWeightKg
                     if (bodyUnitMode == BodyUnitMode.KG && rw != null) {
                         val fatKg = rw * (latestVal / 100.0)
                         "${fmt.weight(fatKg)} (${fmt.number(latestVal, 1)} %)"
                     } else {
                         "${fmt.number(latestVal, 1)} %"
                     }
-                } else if (type in setOf(MetricType.MUSCLE_MASS, MetricType.FAT_FREE_MASS, MetricType.BONE_MASS) && bodyUnitMode == BodyUnitMode.PERCENT && b.refWeightKg != null) {
-                    val pct = (latestVal / b.refWeightKg) * 100.0
+                } else if (type in setOf(MetricType.MUSCLE_MASS, MetricType.FAT_FREE_MASS, MetricType.BONE_MASS) && bodyUnitMode == BodyUnitMode.PERCENT && sameDayOrRefWeightKg != null) {
+                    val pct = (latestVal / sameDayOrRefWeightKg) * 100.0
                     "${fmt.number(pct, 1)} % (${fmt.weight(latestVal)})"
                 } else {
                     formatMetricValue(type, latestVal)
@@ -3709,6 +3738,7 @@ fun DedicatedMetricDetailScreen(
                     zone = b.zone,
                     usual = usual,
                     refWeightKg = b.refWeightKg,
+                    weightsByDate = b.weightsByDate,
                     bodyUnitMode = bodyUnitMode,
                     refreshTick = refreshTick
                 )
@@ -3749,6 +3779,7 @@ fun LazyMetricHistoryListCard(
     zone: ZoneId = ZoneId.of(sl.settings.zoneId),
     usual: app.pulse4.analytics.Baseline.UsualRange? = null,
     refWeightKg: Double? = null,
+    weightsByDate: Map<String, Double> = emptyMap(),
     bodyUnitMode: BodyUnitMode = BodyUnitMode.KG,
     sleepScoresByDate: Map<String, Double> = emptyMap(),
     sleepDetailsByDate: Map<String, SleepDetails> = emptyMap(),
@@ -4134,8 +4165,9 @@ fun LazyMetricHistoryListCard(
                                 }
 
                                 else -> {
+                                    val rowWeightKg = obs.localDate?.let { weightsByDate[it] } ?: refWeightKg
                                     val displayValue = if (isConvertibleBodyCompMetric(obs.type)) {
-                                        formatBodyCompValue(obs.type, obs.value, refWeightKg, bodyUnitMode, includeSecondary = true)
+                                        formatBodyCompValue(obs.type, obs.value, rowWeightKg, bodyUnitMode, includeSecondary = true)
                                     } else {
                                         formatMetricValue(obs.type, obs.value)
                                     }
@@ -6131,6 +6163,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                     type = type,
                     usual = usual,
                     refWeightKg = bundle.refWeightKg,
+                    weightsByDate = bundle.weightsByDate,
                     bodyUnitMode = bodyUnitMode
                 )
 
@@ -6429,11 +6462,26 @@ fun ActivitiesScreen(
     val sharedRows by sl.db.inbox().objects("activity").collectAsState(initial = emptyList())
     val contacts by sl.db.contacts().all().collectAsState(initial = emptyList())
 
-    var sportsFilter by remember { mutableStateOf(setOf<Sport>()) }
-    var sourcesFilter by remember { mutableStateOf(setOf<String>()) } // empty / 2 items = ALL, "MINE", "SHARED"
-    var dateFilter by remember { mutableStateOf(ActivityDateFilter.ALL) }
-    var customDate by remember { mutableStateOf<LocalDate?>(null) }
-    var summaryPeriod by remember { mutableStateOf(SummaryPeriod.WEEK) }
+    var sportsFilter by rememberSaveable(
+        stateSaver = androidx.compose.runtime.saveable.Saver(
+            save = { set -> set.map { it.name } },
+            restore = { list -> list.mapNotNull { runCatching { Sport.valueOf(it) }.getOrNull() }.toSet() }
+        )
+    ) { mutableStateOf(setOf<Sport>()) }
+    var sourcesFilter by rememberSaveable(
+        stateSaver = androidx.compose.runtime.saveable.Saver(
+            save = { it.toList() },
+            restore = { it.toSet() }
+        )
+    ) { mutableStateOf(setOf<String>()) } // empty / 2 items = ALL, "MINE", "SHARED"
+    var dateFilter by rememberSaveable { mutableStateOf(ActivityDateFilter.ALL) }
+    var customDate by rememberSaveable(
+        stateSaver = androidx.compose.runtime.saveable.Saver(
+            save = { it?.toString() ?: "" },
+            restore = { s -> s.takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() } }
+        )
+    ) { mutableStateOf<LocalDate?>(null) }
+    var summaryPeriod by rememberSaveable { mutableStateOf(SummaryPeriod.WEEK) }
 
     var sourceMenuExpanded by remember { mutableStateOf(false) }
     var sportMenuExpanded by remember { mutableStateOf(false) }
@@ -6569,24 +6617,30 @@ fun ActivitiesScreen(
         }
     }
 
-    val summaryActivities = remember(filtered, summaryPeriod, today) {
+    // A5-6: Osobní souhrn (týden/měsíc/rok) sčítá jen vlastní aktivity, aby sdílené aktivity přátel
+    // (které neobsahují kalorie) nezkreslovaly součty – s výjimkou explicitního filtru pouze na "SHARED".
+    val summarySource = remember(filtered, sourcesFilter) {
+        if (sourcesFilter == setOf("SHARED")) filtered else filtered.filter { !it.isShared }
+    }
+
+    val summaryActivities = remember(summarySource, summaryPeriod, today) {
         when (summaryPeriod) {
-            SummaryPeriod.ALL -> filtered
+            SummaryPeriod.ALL -> summarySource
             SummaryPeriod.WEEK -> {
                 val weekStart = today.minusDays(today.dayOfWeek.value.toLong() - 1)
-                filtered.filter { item ->
+                summarySource.filter { item ->
                     val d = runCatching { LocalDate.parse(item.localDate) }.getOrNull()
                     d != null && !d.isBefore(weekStart) && !d.isAfter(today)
                 }
             }
             SummaryPeriod.MONTH -> {
-                filtered.filter { item ->
+                summarySource.filter { item ->
                     val d = runCatching { LocalDate.parse(item.localDate) }.getOrNull()
                     d != null && d.year == today.year && d.monthValue == today.monthValue
                 }
             }
             SummaryPeriod.YEAR -> {
-                filtered.filter { item ->
+                summarySource.filter { item ->
                     val d = runCatching { LocalDate.parse(item.localDate) }.getOrNull()
                     d != null && d.year == today.year
                 }

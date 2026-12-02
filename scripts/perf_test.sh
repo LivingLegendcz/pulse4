@@ -6,11 +6,15 @@ set -eo pipefail
 # Benchmarks both Phase 1 (500-Item Activity Lazy List) and Phase 2 (11-Chart Telemetry Dashboard).
 # Enforces strict performance budgets to prevent UI stutter, slow frames, and performance regressions.
 
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
 # Find ADB binary
 if command -v adb >/dev/null 2>&1; then
     ADB="adb"
-elif [ -x "/home/kocourkovic/projects/pulse4/.tools/android-sdk/platform-tools/adb" ]; then
-    ADB="/home/kocourkovic/projects/pulse4/.tools/android-sdk/platform-tools/adb"
+elif [ -n "${ANDROID_HOME:-}" ] && [ -x "$ANDROID_HOME/platform-tools/adb" ]; then
+    ADB="$ANDROID_HOME/platform-tools/adb"
+elif [ -x "$ROOT/.tools/android-sdk/platform-tools/adb" ]; then
+    ADB="$ROOT/.tools/android-sdk/platform-tools/adb"
 else
     echo "ERROR: adb executable not found!" >&2
     exit 1

@@ -1,10 +1,10 @@
-# Garmin Personal API – specifikace endpointů (K DOPLNĚNÍ)
+# Garmin Personal API – specifikace endpointů
 
-Vývoj probíhal v prostředí bez přístupu na `developer.garmin.com`, proto **nejsou v repozitáři žádné vymyšlené cesty**.
-`app/src/main/assets/garmin_endpoints.json` obsahuje zástupné hodnoty `DOPLNIT` a u všech položek `"verified": false`.
-Konektor (`GarminPersonalFetcher`) takovou položku **nikdy nezavolá** – oblast se v UI zobrazí jako „není nakonfigurováno“.
+`app/src/main/assets/garmin_endpoints.json` definuje endpointy pro konektor `GarminPersonalFetcher`.
+Položky označené `"verified": false` konektor **nikdy nezavolá** (oblast se zobrazí jako „není nakonfigurováno“).
+V aktuální verzi jsou produkční endpointy pro denní přehledy, spánek, HRV, aktivity a tělesné metriky vyplněné a označené `"verified": true` podle schématu `docs/garmin_personal_api_openapi.json`.
 
-Pro každou metriku doplňte podle [oficiálního Personal Swaggeru](https://developer.garmin.com/gc-developer-program/personal/swagger-docs)
+Při přidávání nové metriky doplňte definici podle [oficiálního Personal Swaggeru](https://developer.garmin.com/gc-developer-program/personal/swagger-docs)
 a teprve potom přepněte `verified` na `true`:
 
 | Pole v JSON | Co vyplnit |

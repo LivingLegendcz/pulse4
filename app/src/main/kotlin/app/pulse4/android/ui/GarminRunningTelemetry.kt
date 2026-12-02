@@ -1286,11 +1286,6 @@ fun RelativeEffortCard(
     }
 }
 
-/** Zpětná kompatibilita pro stávající volání. */
-@Composable
-fun StravaRelativeEffortCard(score: Int, hrZonesTimesS: List<Double>, totalTimeS: Double, modifier: Modifier = Modifier) =
-    RelativeEffortCard(score, hrZonesTimesS, totalTimeS, modifier)
-
 /**
  * Odhadované nejlepší výkony (Best Efforts: 400 m, 1 km, 1 míle, 5 km) s atmosférickým pozadím a bez ikonek.
  */

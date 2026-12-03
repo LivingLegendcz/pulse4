@@ -26,8 +26,8 @@ android {
 
         // Google Play vyzaduje pro kazde nove vydani
         // vyssi versionCode nez u predchoziho vydani.
-        versionCode = 18
-        versionName = "0.2.13"
+        versionCode = 19
+        versionName = "0.2.14"
 
         // Podporovane architektury.
         ndk {

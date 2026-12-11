@@ -59,6 +59,10 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --max-workers=4 --stacktrace
+          # Uvolnit paměť pro emulátor: démoni Gradle (3 GB) a Kotlinu po sestavení už nejsou potřeba.
+          ./gradlew --stop || true
+          pkill -f KotlinCompileDaemon || true
+          free -m
 
       # Emulator is started directly with the SDK tools from setup-android; android-emulator-runner
       # bundles outdated cmdline-tools that no longer work on current runner images.
@@ -104,7 +108,20 @@ jobs:
         run: |
           adb reconnect offline || true
           adb wait-for-device
-          ./gradlew :app:connectedDebugAndroidTest --max-workers=4 --stacktrace
+          # Průběžný logcat na hostiteli: přežije pád zařízení i „device offline“ po skončení testů.
+          (while true; do adb wait-for-device; adb logcat -v threadtime >> "$RUNNER_TEMP/live-logcat.txt" 2>/dev/null; sleep 1; done) &
+          # APK jsou sestavené; testovací běh Gradle stačí s malou haldou, aby emulátoru zbyla RAM.
+          ./gradlew :app:connectedDebugAndroidTest --max-workers=2 --stacktrace -Dorg.gradle.jvmargs=-Xmx1g
+
+      - name: Emulator process and host memory
+        if: failure()
+        timeout-minutes: 2
+        run: |
+          # Konec logcatu bez pádu aplikace a zmizelý proces qemu ukazují na zabití emulátoru hostitelem.
+          pgrep -af 'qemu-system|emulator' || echo "::warning::Proces emulátoru už neběží"
+          free -m
+          sudo dmesg -T 2>/dev/null | grep -iE 'out of memory|killed process|oom-kill|segfault|qemu' | tail -n 40 || true
+          ls -la /tmp/android-runner/ 2>/dev/null || true
 
       - name: Summarize instrumented test results
         if: always()
@@ -137,7 +154,12 @@ jobs:
         run: |
           # Po pádu instrumentace může adb viset; logcat, který AGP uložil k výsledkům, je spolehlivější.
           find app/build/outputs/androidTest-results -name 'logcat-*.txt' -exec cat {} + > "$RUNNER_TEMP/logcat.txt" 2>/dev/null || true
-          timeout 60 adb logcat -d >> "$RUNNER_TEMP/logcat.txt" 2>/dev/null || true
+          cat "$RUNNER_TEMP/live-logcat.txt" >> "$RUNNER_TEMP/logcat.txt" 2>/dev/null || true
+          echo "logcat: $(wc -l < "$RUNNER_TEMP/logcat.txt") řádků"
+          echo "--- pády nativního kódu a ukončení procesu aplikace ---"
+          grep -nE "Fatal signal|DEBUG   :|tombstone|app\.pulse4.*(died|Killing|crash)|Process app\.pulse4|am_proc_died|am_kill" "$RUNNER_TEMP/live-logcat.txt" | tail -n 60 || true
+          echo "--- posledních 60 řádků logcatu ---"
+          tail -n 60 "$RUNNER_TEMP/live-logcat.txt" || true
           grep -n -A40 -E "FATAL EXCEPTION|AndroidRuntime: Process|Instrumentation run failed" "$RUNNER_TEMP/logcat.txt" | head -150 || true
           echo "--- Reticulum/LXMF log (posledních 120 řádků) ---"
           grep -E " (PulseSync|ReticulumBridge|RnsLink|Lxmf|ResourceCoordinator)" "$RUNNER_TEMP/logcat.txt" | tail -n 120 || true

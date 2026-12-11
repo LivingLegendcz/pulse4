@@ -1,6 +1,6 @@
 name: Pulse4 RNS/LXMF interop (rnsd/lxmd)
 
-# Kotlin rns-core proti referenční Python implementaci (rns 1.6.0, lxmf 1.3.0) přes skutečný TCP.
+# Kotlin rns-core proti referenční Python implementaci (rns 1.6.2, lxmf 1.3.2) přes skutečný TCP.
 # Běží na JVM, emulátor ani telefon nepotřebuje (viz tools/rns-interop/run_interop.sh).
 on:
   pull_request:
@@ -50,7 +50,7 @@ jobs:
       - name: Python venv s referenčními verzemi RNS/LXMF
         run: |
           python3 -m venv "$RUNNER_TEMP/rnsvenv"
-          "$RUNNER_TEMP/rnsvenv/bin/pip" install --quiet 'rns==1.6.0' 'lxmf==1.3.0'
+          "$RUNNER_TEMP/rnsvenv/bin/pip" install --quiet 'rns==1.6.2' 'lxmf==1.3.2'
 
       - name: Run interop harness
         env:

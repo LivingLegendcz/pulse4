@@ -14,49 +14,6 @@
     <ID>MagicNumber:Fetcher.kt:GarminPersonalFetcher$500</ID>
     <ID>MagicNumber:Mapper.kt:ResponseMapper$10</ID>
     <ID>MagicNumber:Mapper.kt:ResponseMapper$1000</ID>
-    <ID>MaxLineLength:Fetcher.kt:GarminPersonalFetcher$/** Stáhne celé okno jedné specifikace po kalendářních dnech v zóně uživatele; chyby se předávají jako [ProviderError]. */</ID>
-    <ID>MaxLineLength:Fetcher.kt:GarminPersonalFetcher$/** Čas posledního uloženého pozorování metriky (pro rozlišení „nikdy nebylo“ a „dříve bylo, teď přichází prázdné“). */</ID>
-    <ID>MaxLineLength:Fetcher.kt:GarminPersonalFetcher$// 5xx je přechodné: kurzor se nechá stát, aby se okno příště stáhlo znovu; 403/NotConfigured se nezacyklí.</ID>
-    <ID>MaxLineLength:Fetcher.kt:GarminPersonalFetcher$// Každá metrika se stahuje izolovaně: její chyba nesmí zahodit ostatní metriky téže oblasti (např. SpO2 vedle klidového tepu).</ID>
-    <ID>MaxLineLength:Fetcher.kt:GarminPersonalFetcher$// Prázdné okno je zdravé, pokud metrika dříve data neměla nebo jsou čerstvá; jinak je to diagnostika.</ID>
-    <ID>MaxLineLength:Fetcher.kt:GarminPersonalFetcher$if (!spec.verified) throw ProviderError.NotConfigured("endpoint ${spec.area}/${spec.metric} není ověřen proti oficiální specifikaci")</ID>
-    <ID>MaxLineLength:Fetcher.kt:GarminPersonalFetcher$private</ID>
-    <ID>MaxLineLength:Fetcher.kt:GarminPersonalFetcher$r.headers.entries.firstOrNull { it.key.equals("Retry-After", ignoreCase = true) }?.value?.trim()?.toLongOrNull()?.takeIf { it &gt;= 0 }</ID>
-    <ID>MaxLineLength:Fetcher.kt:GarminPersonalFetcher.Companion$*</ID>
-    <ID>MaxLineLength:GarminTest.kt:FakeHttp$override fun get: HttpResponse</ID>
-    <ID>MaxLineLength:GarminTest.kt:FakeHttp$posts += form</ID>
-    <ID>MaxLineLength:GarminTest.kt:GarminTest$assertEquals(120L, assertIs&lt;ProviderError.RateLimited&gt;(err(HttpResponse(429, mapOf("retry-after" to "120"), ""))).retryAfterS)</ID>
-    <ID>MaxLineLength:GarminTest.kt:GarminTest$assertEquals(AreaResult.NeedsUser(RetryAction.ShowForbidden), SyncEngine(fetcher(http), { _, _ -&gt; }, States()).runArea(SyncArea.SLEEP, 1))</ID>
-    <ID>MaxLineLength:GarminTest.kt:GarminTest$assertEquals(AreaResult.NeedsUser(RetryAction.ShowNotConfigured), SyncEngine(f, { _, _ -&gt; }, st).runArea(SyncArea.SLEEP, 1))</ID>
-    <ID>MaxLineLength:GarminTest.kt:GarminTest$assertEquals(MetricType.SLEEP_DURATION, a.type)</ID>
-    <ID>MaxLineLength:GarminTest.kt:GarminTest$assertIs&lt;ProviderError.Unauthorized&gt;(assertFailsWith&lt;ProviderError&gt; { fetcher(FakeHttp(mutableListOf()), key = null).fetch(SyncArea.SLEEP, null) })</ID>
-    <ID>MaxLineLength:GarminTest.kt:GarminTest$assertNull(assertIs&lt;ProviderError.RateLimited&gt;(err(HttpResponse(429, mapOf("Retry-After" to "Wed, 21 Oct 2026 07:28:00 GMT"), ""))).retryAfterS)</ID>
-    <ID>MaxLineLength:GarminTest.kt:GarminTest$val f = GarminPersonalFetcher(GarminEndpointsConfig.parse(multiSpec), http, { "KEY" }, "acc", "UTC", { 10 * DAY }, initialDays = 0)</ID>
-    <ID>MaxLineLength:GarminTest.kt:GarminTest$val f = GarminPersonalFetcher(cfg, http, { "KEY" }, "acc", "UTC", { 10 * DAY }, initialDays = 1, onRawResponse = { _, b -&gt; raws += b })</ID>
-    <ID>MaxLineLength:GarminTest.kt:GarminTest$val unverified = GarminEndpointsConfig.parse(SPEC.replace("\"area\": \"SLEEP\"", "\"area\": \"SLEEP\"").replace("\"verified\": true},\n {\"area\": \"HRV\"", "\"verified\": false},\n {\"area\": \"HRV\""))</ID>
-    <ID>MaxLineLength:GarminTest.kt:ShippedConfigTest$// Body Battery zůstává na dailysummaries (číselná úroveň `latestValue`); `charged` ze starého endpointu je jiná veličina.</ID>
-    <ID>MaxLineLength:GarminTest.kt:ShippedConfigTest$@Test</ID>
-    <ID>MaxLineLength:GarminTest.kt:ShippedConfigTest$assertEquals(1, ResponseMapper.map(fb(MetricType.RESTING_HEART_RATE), sentinelJson, "acc", "Europe/Prague").skipped)</ID>
-    <ID>MaxLineLength:GarminTest.kt:ShippedConfigTest$val a = ResponseMapper.map(cfg.endpoints.first { it.metric == MetricType.STEPS &amp;&amp; !it.fallback }, steps, "acc", "Europe/Prague").items</ID>
-    <ID>MaxLineLength:GarminTest.kt:ShippedConfigTest$val b = ResponseMapper.map(cfg.endpoints.first { it.metric == MetricType.STEPS &amp;&amp; it.fallback }, ds, "acc", "Europe/Prague").items</ID>
-    <ID>MaxLineLength:GarminTest.kt:ShippedConfigTest$val first = ResponseMapper.map(spec, body("2026-11-18T10:15:00.0", 58, 4200, 21), "acc", "Europe/Prague").items.single()</ID>
-    <ID>MaxLineLength:GarminTest.kt:ShippedConfigTest$val rhr = ResponseMapper.map(primary(MetricType.RESTING_HEART_RATE), sample("heartrate.json"), "acc", "Europe/Prague")</ID>
-    <ID>MaxLineLength:GarminTest.kt:ShippedConfigTest$val second = ResponseMapper.map(bbSpec, body("2026-11-18T18:45:00.0", 38), "acc", "Europe/Prague").items.single()</ID>
-    <ID>MaxLineLength:GarminTest.kt:ShippedConfigTest$val second = ResponseMapper.map(spec, body("2026-11-18T18:45:00.0", 57, 8900, 26), "acc", "Europe/Prague").items.single()</ID>
-    <ID>MaxLineLength:Mapper.kt:ResponseMapper$val normalized = if (!withTime.endsWith("Z") &amp;&amp; !withTime.contains('+') &amp;&amp; !withTime.substringAfterLast('T', "").contains('-')) withTime + "Z" else withTime</ID>
-    <ID>MaxLineLength:MetricRestoreTest.kt:MetricRestoreTest$// S překryvem 1 den je `since` 2025-01-14 22:00 CET – denní endpointy (maxRangeDays=1) musí přesto stáhnout i 2025-01-16.</ID>
-    <ID>MaxLineLength:MetricRestoreTest.kt:MetricRestoreTest$@Test</ID>
-    <ID>MaxLineLength:MetricRestoreTest.kt:MetricRestoreTest$GarminPersonalFetcher(cfg, h, { "KEY" }, "acc", "Europe/Prague", { now }, initialDays = initialDays, latestObservationMs = latest)</ID>
-    <ID>MaxLineLength:MetricRestoreTest.kt:MetricRestoreTest$assertIs&lt;ProviderError.Forbidden&gt;(assertFailsWith&lt;ProviderError&gt; { fetcher(h).fetch(SyncArea.HEART_RATE, null) })</ID>
-    <ID>MaxLineLength:MetricRestoreTest.kt:MetricRestoreTest$assertIs&lt;ProviderError.RateLimited&gt;(assertFailsWith&lt;ProviderError&gt; { fetcher(Routing { http(429) }).fetch(SyncArea.STEPS_STRESS, null) })</ID>
-    <ID>MaxLineLength:MetricRestoreTest.kt:MetricRestoreTest$assertIs&lt;ProviderError.Unauthorized&gt;(assertFailsWith&lt;ProviderError&gt; { fetcher(Routing { http(401) }).fetch(SyncArea.HEART_RATE, null) })</ID>
-    <ID>MaxLineLength:MetricRestoreTest.kt:MetricRestoreTest$private val cfg = GarminEndpointsConfig.parse(java.io.File("../app/src/main/assets/garmin_endpoints.json").readText())</ID>
-    <ID>MaxLineLength:MetricRestoreTest.kt:MetricRestoreTest$private val rhrBody = """{"calendarDate":"2025-01-16","startTimestampGMT":"2025-01-15T23:00:00.0","endTimestampGMT":"2025-01-16T11:00:00.0","restingHeartRate":54}"""</ID>
-    <ID>MaxLineLength:MetricRestoreTest.kt:MetricRestoreTest$private val spo2Body = """{"calendarDate":"2025-01-16","startTimestampGMT":"2025-01-15T23:00:00.0","averageSpO2":96.0}"""</ID>
-    <ID>MaxLineLength:MetricRestoreTest.kt:MetricRestoreTest$url.contains("stats/stress") -&gt; ok("""[{"calendarDate":"2025-01-15","values":{"overallStressLevel":30}}]""")</ID>
-    <ID>MaxLineLength:MetricRestoreTest.kt:MetricRestoreTest$val</ID>
-    <ID>MaxLineLength:MetricRestoreTest.kt:MetricRestoreTest$val batch = fetcher(allEmpty(), latest = { m -&gt; if (m == MetricType.STEPS) now - 10 * day else null }).fetch(SyncArea.STEPS_STRESS, null)</ID>
-    <ID>MaxLineLength:MetricRestoreTest.kt:MetricRestoreTest$val ok = fetcher(Routing { url -&gt; if (url.contains("dailysummaries")) ok(dailySummaries(60, 5000, 20)) else empty() }, latest = { now - 30 * day })</ID>
     <ID>MayBeConstant:GarminTest.kt:private val SPEC = """ { "baseUrl": "https://api.example.invalid/personal/", "token": {"url": "https://api.example.invalid/token", "form": {"key": "{apiKey}"}, "verified": true}, "endpoints": [ {"area": "SLEEP", "metric": "SLEEP_DURATION", "path": "/sleep?from={from}&amp;to={to}", "maxRangeDays": 2, "itemsPath": "items", "timePath": "start", "endTimePath": "end", "valuePath": "seconds", "timeFormat": "EPOCH_S", "localDatePath": "day", "externalIdPath": "id", "verified": true}, {"area": "HRV", "metric": "HRV", "path": "/hrv", "itemsPath": "", "timePath": "t", "valuePath": "v", "verified": false} ] } """</ID>
     <ID>NestedBlockDepth:Fetcher.kt:GarminPersonalFetcher$override fun fetch: Batch</ID>
     <ID>ReturnCount:Mapper.kt:JsonPath$fun get: JsonElement?</ID>

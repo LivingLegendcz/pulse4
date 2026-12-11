@@ -6,19 +6,6 @@
     <ID>MagicNumber:BackupCodec.kt:BackupCodec$10_000</ID>
     <ID>MagicNumber:BackupCodec.kt:BackupCodec$16</ID>
     <ID>MagicNumber:BackupCodec.kt:BackupCodec$4</ID>
-    <ID>MaxLineLength:BackupCodec.kt:BackupCodec$*</ID>
-    <ID>MaxLineLength:BackupCodec.kt:BackupCodec$if (!MessageDigest.isEqual(sum, MessageDigest.getInstance("SHA-256").digest(data))) throw BackupException("Kontrolní součet nesedí: $name")</ID>
-    <ID>MaxLineLength:BackupCodec.kt:BackupCodec$if (len &lt; 0 || total &gt; MAX_TOTAL_BYTES || len &gt; inp.available()) throw BackupException("Neplatná velikost položky")</ID>
-    <ID>MaxLineLength:BackupCodec.kt:BackupCodec$if (name.isEmpty() || name.startsWith("/") || ".." in name.split('/', '\\')) throw BackupException("Nebezpečný název položky")</ID>
-    <ID>MaxLineLength:BackupCodec.kt:BackupCodec$require(entries.size &lt;= MAX_ENTRIES &amp;&amp; entries.values.sumOf { it.size.toLong() } &lt;= MAX_TOTAL_BYTES) { "Archiv je příliš velký" }</ID>
-    <ID>MaxLineLength:BackupCodec.kt:BackupCodec$return SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded, "AES")</ID>
-    <ID>MaxLineLength:BackupTest.kt:BackupTest$assertTrue(assertFailsWith&lt;BackupException&gt; { BackupCodec.open(traversal, pass) }.message!!.contains("Nebezpečný"))</ID>
-    <ID>MaxLineLength:BackupTest.kt:BackupTest$for (cut in listOf(0, 10, 40, blob.size - 20)) assertFailsWith&lt;BackupException&gt;("zkráceno na $cut") { BackupCodec.open(blob.copyOf(cut), pass) }</ID>
-    <ID>MaxLineLength:BackupTest.kt:BackupTest$private val entries = mapOf("observations.json" to """[{"a":1}]""".toByteArray(), "plans/p1.json" to ByteArray(5000) { it.toByte() }, "empty" to ByteArray(0))</ID>
-    <ID>MaxLineLength:BackupTest.kt:BackupTest$val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(128, iv)); updateAAD(header) }</ID>
-    <ID>MaxLineLength:BackupTest.kt:BackupTest$val header = ByteArrayOutputStream().also { it.write("P4BK".toByteArray()); it.write(1); it.write(salt); DataOutputStream(it).writeInt(fast) }.toByteArray()</ID>
-    <ID>MaxLineLength:BackupTest.kt:BackupTest$val keyBytes = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(javax.crypto.spec.PBEKeySpec(pass, salt, fast, 256)).encoded</ID>
-    <ID>MaxLineLength:BackupTest.kt:BackupTest$val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }</ID>
     <ID>SwallowedException:BackupCodec.kt:BackupCodec$e: AEADBadTagException</ID>
     <ID>SwallowedException:BackupCodec.kt:BackupCodec$e: EOFException</ID>
     <ID>ThrowsCount:BackupCodec.kt:BackupCodec$fun open: Map&lt;String, ByteArray&gt;</ID>

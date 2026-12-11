@@ -17,6 +17,7 @@ import app.pulse4.android.reticulum.BridgeEvent
 import app.pulse4.android.reticulum.EncryptedEnvelope
 import app.pulse4.android.reticulum.LanPeerAuth
 import app.pulse4.android.reticulum.LxmfCodec
+import app.pulse4.android.reticulum.LxmfStamper
 import app.pulse4.android.reticulum.MsgPack
 import app.pulse4.android.reticulum.ReticulumBridge
 import app.pulse4.android.reticulum.ReticulumTransport
@@ -337,7 +338,10 @@ class ReticulumLiveIntegrationTest {
                                                 val msgs = list.getOrNull(1) as? List<*> ?: continue
                                                 for (m in msgs) {
                                                     (m as? ByteArray)?.let {
-                                                        mailbox.add(it)
+                                                        // Jako LXMRouter: PN ověří a odřízne propagation stamp, uloží jen šifrovanou zprávu.
+                                                        if (it.size > LxmfStamper.STAMP_SIZE) {
+                                                            mailbox.add(it.copyOfRange(0, it.size - LxmfStamper.STAMP_SIZE))
+                                                        }
                                                         depositedLatch.countDown()
                                                     }
                                                 }

@@ -92,7 +92,7 @@ jobs:
           dir=app/build/test-results/testDebugUnitTest
           check() {
             local report="$dir/TEST-app.pulse4.android.reticulum.$1.xml"
-            grep -hE 'Garmin (API )?live:' "$report" || true
+            grep -hE 'Garmin (API )?live( log)?:' "$report" | head -n 200 || true
             if grep -q '<skipped' "$report"; then
               echo "::error::$1 byl přeskočen, přestože jsou secrets nastavené (MFA na testovacím účtu?)."
               return 1

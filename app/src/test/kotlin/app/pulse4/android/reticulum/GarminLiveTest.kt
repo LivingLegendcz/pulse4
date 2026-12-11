@@ -38,7 +38,13 @@ class GarminLiveTest {
     fun loginAndReadActivitiesAndWorkouts() {
         assumeTrue("GARMIN_TEST_EMAIL/PASSWORD nejsou nastavené – živý Garmin test přeskočen", email.isNotBlank() && password.isNotBlank())
 
-        val login = api.loginPassword(email, password)
+        val login = try {
+            api.loginPassword(email, password)
+        } catch (e: app.pulse4.provider.ProviderError) {
+            // Text chyby neobsahuje údaje (jen kód a popis kroku SSO); pomůže rozlišit WAF/blokaci IP od špatného hesla.
+            println("Garmin live: přihlášení selhalo s ${e.errorCode}: ${e.message}")
+            throw e
+        }
         assumeTrue("Testovací účet vyžaduje MFA – vypněte ho, CI kód zadat neumí", login != LoginResult.NeedsMfa)
         assertEquals(LoginResult.Ok, login)
         assertTrue(api.ensureSession(), "Po přihlášení musí existovat platná relace")

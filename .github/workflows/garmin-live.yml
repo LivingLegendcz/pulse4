@@ -84,7 +84,7 @@ jobs:
           --tests 'app.pulse4.android.reticulum.GarminPersonalApiLiveTest' --rerun
 
       - name: Fail if a configured live test was skipped
-        if: steps.secrets.outputs.present == 'true'
+        if: always() && steps.secrets.outputs.present == 'true'
         env:
           LOGIN: ${{ steps.secrets.outputs.login }}
           KEY: ${{ steps.secrets.outputs.key }}

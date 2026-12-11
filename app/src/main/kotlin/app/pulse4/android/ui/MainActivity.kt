@@ -535,7 +535,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
             }
             // Prázdný stav na Dnes: dokud se nic nesynchronizovalo, nabídnout připojení zdroje (bod 35).
             val areaStatesFlow = remember { sl.db.areaStates().all() }
-            val areaStatesNow by areaStatesFlow.collectAsState(initial = null)
+            val areaStatesNow by areaStatesFlow.collectAsStateWithLifecycle(initialValue = null)
             var sourceBannerHidden by remember { mutableStateOf(sl.settings.getRaw(KEY_SOURCE_BANNER_HIDDEN) == "true") }
             val neverSynced = areaStatesNow?.none { it.lastSuccessMs != null } == true
             if (entry?.destination?.route == "today" && neverSynced && !sourceBannerHidden) {

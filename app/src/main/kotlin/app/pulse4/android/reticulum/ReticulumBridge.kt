@@ -19,6 +19,7 @@ import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
@@ -285,6 +286,10 @@ class ReticulumBridge internal constructor(
         }
     }
     private var propagationKeepaliveJob: Job? = null
+
+    /** Kdy naposledy někdo propagační link skutečně použil (deposit / syncInbox / přenos resource). */
+    @Volatile
+    private var propagationLinkLastUseMs: Long = 0L
     @Volatile
     private var lastPropagationInboundMs: Long = 0L
     @Volatile
@@ -397,6 +402,27 @@ class ReticulumBridge internal constructor(
         const val MAX_LOCAL_HEADER_BYTES = 8 * 1024
         const val MAX_LOCAL_HEADER_LINES = 64
         private val GATEWAY_BACKOFF_MS = longArrayOf(5_000L, 15_000L, 45_000L, 120_000L, 300_000L)
+        private const val NSD_BURST_MS = 15_000L
+
+        /**
+         * Ticho na TCP spojení, po kterém se pošle prázdný HDLC rámec (sonda) a čte se dál. Dřív read timeout
+         * (120 s) spojení zavřel, takže se v klidu každé ~2 min znovu připojovalo a posílal announce + path requesty.
+         */
+        internal const val GATEWAY_IDLE_PROBE_MS = 5L * 60_000L
+
+        /** Spojení kratší než tohle se počítá jako neúspěch, aby rychle padající spojení nepřipojovalo každých 5 s. */
+        internal const val GATEWAY_STABLE_SESSION_MS = 60_000L
+
+        /** Nevyužitý link k propagačnímu uzlu se po této době zavře (jinak keepalive budí telefon každých ≤10 s). */
+        internal const val PROPAGATION_LINK_IDLE_MS = 2L * 60_000L
+
+        /** Čekání před dalším pokusem o gateway; [failures] = počet po sobě jdoucích neúspěchů (0 = žádný). */
+        internal fun gatewayBackoffMs(failures: Int): Long =
+            GATEWAY_BACKOFF_MS[(failures - 1).coerceIn(0, GATEWAY_BACKOFF_MS.lastIndex)]
+
+        /** Nový počet neúspěchů po skončení spojení, které trvalo [sessionMs]. */
+        internal fun failuresAfterSession(previousFailures: Int, sessionMs: Long): Int =
+            if (sessionMs >= GATEWAY_STABLE_SESSION_MS) 0 else previousFailures + 1
 
         fun hdlcEscape(data: ByteArray): ByteArray = RnsCrypto.hdlcEscape(data)
 
@@ -447,9 +473,8 @@ class ReticulumBridge internal constructor(
             scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         }
         pruneDepositCacheIfDue()
-        if (currentNetworkMode() != NetworkMode.MANUAL) {
-            acquireMulticast()
-        }
+        // MulticastLock se nedrží trvale (budí Wi-Fi rádio na každý multicast/broadcast paket a Samsung to hlásí
+        // jako spotřebu na pozadí). Bere se jen na dobu krátkého NSD hledání v [startNsd].
 
         var privateKeyB64 = readIdentitySecret()
         if (privateKeyB64 == null) {
@@ -574,7 +599,6 @@ class ReticulumBridge internal constructor(
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 if (currentNetworkMode() != NetworkMode.MANUAL) {
-                    acquireMulticast()
                     startNsd(selfHash)
                 }
                 networkWakeSignal.trySend(Unit)
@@ -802,10 +826,12 @@ class ReticulumBridge internal constructor(
                 }
             }
         }
+        // MulticastLock jen po dobu hledání: mDNS odpovědi ostatních zařízení musí projít filtrem Wi-Fi čipu.
+        acquireMulticast()
         runCatching { nsd.discoverServices("_pulse4._tcp", NsdManager.PROTOCOL_DNS_SD, discoveryListener) }
         nsdBurstJob?.cancel()
         nsdBurstJob = scope.launch {
-            delay(15_000L)
+            delay(NSD_BURST_MS)
             stopNsdDiscovery()
         }
     }
@@ -814,6 +840,7 @@ class ReticulumBridge internal constructor(
     private fun stopNsdDiscovery() {
         nsdBurstJob?.cancel()
         nsdBurstJob = null
+        releaseMulticast()
         val nsd = nsdManager ?: return
         discoveryListener?.let { old -> runCatching { nsd.stopServiceDiscovery(old) } }
         discoveryListener = null
@@ -945,16 +972,17 @@ class ReticulumBridge internal constructor(
                 }
                 var currentSocket: Socket? = null
                 var wasConnectedThisAttempt = false
+                var connectedAtMs = 0L
                 try {
                     PLog.i("PulseSync") { "Připojování k Reticulum gateway $host:$port..." }
                     val s = Socket()
                     currentSocket = s
                     s.tcpNoDelay = true
                     s.keepAlive = true
-                    s.soTimeout = 120_000
+                    s.soTimeout = GATEWAY_IDLE_PROBE_MS.toInt()
                     s.connect(InetSocketAddress(host, port), 6000)
                     wasConnectedThisAttempt = true
-                    failures = 0
+                    connectedAtMs = System.currentTimeMillis()
                     synchronized(this@ReticulumBridge) {
                         tcpSocket = s
                         tcpWriter = s.getOutputStream()
@@ -981,7 +1009,18 @@ class ReticulumBridge internal constructor(
                     val maxFrameBytes = 1024 * 1024
                     var discardUntilFlag = false
                     while (isActive && !s.isClosed) {
-                        val read = inputStream.read(buf)
+                        val read = try {
+                            inputStream.read(buf)
+                        } catch (idle: SocketTimeoutException) {
+                            // Ticho není chyba: místo zavření a nového připojení jen ověřit, že spojení žije.
+                            // Prázdný rámec (samotný HDLC_FLAG) protistrana (rnsd) ignoruje; mrtvé spojení zápis shodí.
+                            val out = s.getOutputStream()
+                            synchronized(out) {
+                                out.write(byteArrayOf(HDLC_FLAG))
+                                out.flush()
+                            }
+                            continue
+                        }
                         if (read == -1) break
                         for (i in 0 until read) {
                             val b = buf[i]
@@ -1013,7 +1052,6 @@ class ReticulumBridge internal constructor(
                 } catch (e: Exception) {
                     if (wasConnectedThisAttempt) {
                         // Běžné odpojení běžící relace (např. Doze / změna Wi-Fi) – nepovažovat hned za neexistující uzel
-                        failures = 0
                         _gatewayHealth.value = GatewayHealth(host = host, port = port, state = GatewayHealthState.CONNECTING)
                     } else {
                         failures++
@@ -1053,11 +1091,11 @@ class ReticulumBridge internal constructor(
                     routingState.onConnectionChanged(clearEndpoint = true)
                     runCatching { currentSocket?.close() }
                 }
-                val backoffMs = if (failures > 0) {
-                    GATEWAY_BACKOFF_MS[(failures - 1).coerceAtMost(GATEWAY_BACKOFF_MS.lastIndex)]
-                } else {
-                    GATEWAY_BACKOFF_MS[0]
+                if (wasConnectedThisAttempt) {
+                    // Stabilní relace backoff nuluje; spojení, které hned spadne (i čistým EOF), ho naopak zvyšuje.
+                    failures = failuresAfterSession(failures, System.currentTimeMillis() - connectedAtMs)
                 }
+                val backoffMs = gatewayBackoffMs(failures)
                 withTimeoutOrNull(backoffMs) {
                     networkWakeSignal.receive()
                 }
@@ -1576,6 +1614,7 @@ class ReticulumBridge internal constructor(
 
     private fun startPropagationKeepalive(link: RnsLinkSession) {
         lastPropagationInboundMs = link.lastInboundMs
+        propagationLinkLastUseMs = System.currentTimeMillis()
         propagationKeepaliveJob?.cancel()
         propagationKeepaliveJob = scope.launch {
             while (isActive && link.state == RnsLinkSession.State.ACTIVE && propagationLink === link) {
@@ -1606,6 +1645,16 @@ class ReticulumBridge internal constructor(
                 for (f in resourceFailures) {
                     handleResourceFailure(f)
                 }
+                if (hasActiveResources) propagationLinkLastUseMs = now
+                // Úspora baterie: nevyužitý link zavřít. Další deposit / syncInbox ho levně otevře znovu.
+                val busy = hasActiveResources ||
+                    pendingLinkProofs.values.any { it.linkIdHex == link.linkIdHex } ||
+                    synchronized(getRequestLock) { pendingGetResponse != null }
+                if (!busy && now - propagationLinkLastUseMs >= PROPAGATION_LINK_IDLE_MS) {
+                    PLog.i("PulseSync") { "Propagační link nečinný, zavírám" }
+                    tearDownPropagationLink(link)
+                    break
+                }
                 if (now - link.lastActivityMs >= intervalMs) {
                     link.buildKeepalivePacket()?.let { sendRawRnsPacket(it) }
                 }
@@ -1620,6 +1669,11 @@ class ReticulumBridge internal constructor(
     }
 
     private fun ensurePropagationLink(timeoutMs: Long = 2500L): RnsLinkSession? {
+        propagationLinkLastUseMs = System.currentTimeMillis()
+        return ensurePropagationLinkInternal(timeoutMs)?.also { propagationLinkLastUseMs = System.currentTimeMillis() }
+    }
+
+    private fun ensurePropagationLinkInternal(timeoutMs: Long): RnsLinkSession? {
         val propHash = currentPropagationNode().trim().lowercase()
         if (propHash.length != 32 || !isGatewayOnline) return null
 

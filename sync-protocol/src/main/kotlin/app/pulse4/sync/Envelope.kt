@@ -1,5 +1,6 @@
 package app.pulse4.sync
 
+import app.pulse4.domain.runCatchingCancellable
 import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.serialization.Serializable
@@ -84,7 +85,7 @@ object Wire {
     fun encode(m: WireMessage): ByteArray = json.encodeToString(m).toByteArray(Charsets.UTF_8)
 
     fun decode(bytes: ByteArray): WireMessage? =
-        runCatching { json.decodeFromString<WireMessage>(bytes.toString(Charsets.UTF_8)) }.getOrNull()
+        runCatchingCancellable { json.decodeFromString<WireMessage>(bytes.toString(Charsets.UTF_8)) }.getOrNull()
 
     fun newEventId(): String = UUID.randomUUID().toString()
 }

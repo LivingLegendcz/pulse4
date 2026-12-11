@@ -1,5 +1,6 @@
 package app.pulse4.withings
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.provider.ProviderError
 import kotlin.math.pow
 import kotlinx.serialization.json.Json
@@ -75,7 +76,7 @@ internal object Wire {
     class Envelope(val status: Int, val body: JsonObject?, val error: String?)
 
     fun parse(text: String): Envelope {
-        val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: throw ProviderError.Server(0)
+        val root = runCatchingCancellable { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: throw ProviderError.Server(0)
         val status = root["status"]?.jsonPrimitive?.intOrNull ?: throw ProviderError.Server(0)
         return Envelope(status, root["body"] as? JsonObject, root["error"]?.jsonPrimitive?.contentOrNull)
     }

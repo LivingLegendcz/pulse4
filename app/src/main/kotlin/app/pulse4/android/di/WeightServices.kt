@@ -1,5 +1,6 @@
 package app.pulse4.android.di
 
+import app.pulse4.domain.runCatchingCancellable
 import android.content.Context
 import app.pulse4.android.data.AreaStateRow
 import app.pulse4.android.data.ExcludedRow
@@ -80,7 +81,7 @@ class WithingsService internal constructor(
 
     fun loadWebSession(): WithingsWebSession? =
         sl.secrets.getString(WEB_SESSION_KEY)?.let {
-            runCatching { Wire.json.decodeFromString(WithingsWebSession.serializer(), it) }.getOrNull()
+            runCatchingCancellable { Wire.json.decodeFromString(WithingsWebSession.serializer(), it) }.getOrNull()
         }
 
     fun saveWebSession(s: WithingsWebSession) {
@@ -204,10 +205,10 @@ class WithingsService internal constructor(
 
     /** Redigovaný záznam posledních pokusů o přihlášení / tiché obnovení (bez cookies, hesel, tokenů a e-mailu). */
     fun authDiagnosticsText(): String {
-        val ws = runCatching { loadWebSession() }.getOrNull()
+        val ws = runCatchingCancellable { loadWebSession() }.getOrNull()
         val hasSession = ws?.isConnected() == true
         val hasKeyCookie = ws?.cookies?.contains("session_key=") == true
-        val status = runCatching { sessionCoordinator.diagnosticSummary(hasSession, hasKeyCookie) }.getOrNull()
+        val status = runCatchingCancellable { sessionCoordinator.diagnosticSummary(hasSession, hasKeyCookie) }.getOrNull()
         return authDiagnostics.export(statusLine = status)
     }
 
@@ -409,14 +410,14 @@ class WithingsService internal constructor(
      * Keystore chyba = žádné uložené heslo / e-mail.
      */
     fun loginPrefs(): LoginPrefs = LoginPrefs(
-        hasStoredPassword = runCatching { passwordVault.hasStoredPassword() }.getOrDefault(false),
-        rememberPassword = runCatching { passwordVault.rememberPreference() }.getOrDefault(false),
-        savedEmail = runCatching {
+        hasStoredPassword = runCatchingCancellable { passwordVault.hasStoredPassword() }.getOrDefault(false),
+        rememberPassword = runCatchingCancellable { passwordVault.rememberPreference() }.getOrDefault(false),
+        savedEmail = runCatchingCancellable {
             sl.secrets.getString(KEY_EMAIL)?.takeIf { it.isNotBlank() }
                 ?: loadWebSession()?.email?.takeIf { it.isNotBlank() }
                 ?: directAuth.pendingEmail
         }.getOrNull(),
-        pausedMessage = runCatching { sessionCoordinator.pausedMessage() }.getOrNull(),
+        pausedMessage = runCatchingCancellable { sessionCoordinator.pausedMessage() }.getOrNull(),
         awaitingCode = directAuth.isAwaitingCode,
         codeKind = directAuth.pendingCodeKind,
     )
@@ -502,12 +503,12 @@ class WithingsService internal constructor(
         sl.settings.withingsProfileLabel = primary.displayName
         // Ruční re-login stejného účtu nesmí resetovat kurzor na 730denní re-import:
         if (existing?.primaryUserId != primary.id) {
-            runCatching { RoomAreaStateStore(sl.db, "withings.").put(SyncArea.WEIGHT, app.pulse4.provider.AreaState()) }
+            runCatchingCancellable { RoomAreaStateStore(sl.db, "withings.").put(SyncArea.WEIGHT, app.pulse4.provider.AreaState()) }
         }
         // Spustit počáteční import na pozadí, aby neblokoval okamžité zavření UI dialogu:
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             kotlinx.coroutines.delay(1000L)
-            runCatching { runWebImport(nowMs) }
+            runCatchingCancellable { runWebImport(nowMs) }
         }
     }
 
@@ -519,7 +520,7 @@ class WithingsService internal constructor(
     private fun selectProfilesLocked(primaryId: Long, childId: Long?, nowMs: Long): Boolean = synchronized(importLock) {
         val s = loadWebSession() ?: return@synchronized false
         val profiles = s.allProfiles.ifEmpty {
-            runCatching { webClient.getUsersList(s.cookies, s.sessionToken) }.getOrDefault(emptyList())
+            runCatchingCancellable { webClient.getUsersList(s.cookies, s.sessionToken) }.getOrDefault(emptyList())
         }
         val primary = profiles.firstOrNull { it.id == primaryId } ?: return@synchronized false
         // childId == null means "no preference": keep the current child (if still a provable child), else auto-bind.
@@ -540,15 +541,15 @@ class WithingsService internal constructor(
             saveWebSession(updated)
         }
         sl.settings.withingsProfileLabel = primary.displayName
-        runCatching { RoomAreaStateStore(sl.db, "withings.").put(SyncArea.WEIGHT, app.pulse4.provider.AreaState()) }
-        runCatching { runWebImport(nowMs) }
+        runCatchingCancellable { RoomAreaStateStore(sl.db, "withings.").put(SyncArea.WEIGHT, app.pulse4.provider.AreaState()) }
+        runCatchingCancellable { runWebImport(nowMs) }
         return true
     }
 
     /** Odpojí Withings (R4-5: volat z IO, nikdy z UI vlákna). `false` = obnova na pozadí nepustila zámek včas. */
     fun disconnect(): Boolean {
         if (!clearWebSession()) return false
-        runCatching { RoomAreaStateStore(sl.db, "withings.").put(SyncArea.WEIGHT, app.pulse4.provider.AreaState()) }
+        runCatchingCancellable { RoomAreaStateStore(sl.db, "withings.").put(SyncArea.WEIGHT, app.pulse4.provider.AreaState()) }
         _state.value = WithingsUiState.Idle
         return true
     }
@@ -600,7 +601,7 @@ class WithingsService internal constructor(
         val s = loadWebSession() ?: return@synchronized null
         if (!sl.settings.withingsDirectEnabled || !s.isConnected()) return@synchronized null
 
-        runCatching {
+        runCatchingCancellable {
             val freshProfiles = webClient.getUsersList(s.cookies, s.sessionToken)
             if (freshProfiles.isNotEmpty()) authGate.saveIfCurrent(startGen) {
                 val cur = loadWebSession() ?: s
@@ -705,7 +706,7 @@ class WithingsService internal constructor(
         )
 
         // Odstranit případné syntetické záložní váhy (garmin-hist-weight-*), jakmile je Withings připojen:
-        runCatching {
+        runCatchingCancellable {
             val today = LocalDate.now(ZoneId.of(sl.settings.zoneId))
             val fakeIds = db.observations()
                 .ofTypesIncludingDeleted(listOf(MetricType.WEIGHT.name), today.minusDays(730).toString(), today.plusDays(1).toString())
@@ -734,7 +735,7 @@ class WithingsService internal constructor(
                 val childUid = sl.settings.childRecipientIdentity.takeIf { it.isNotBlank() }
                     ?.let { childWebUidFor(it) }?.toLongOrNull()
                 if (childUid != null && sl.settings.childRecipientIdentity.isNotBlank()) {
-                    runCatching {
+                    runCatchingCancellable {
                         val fromSec = (nowMs / 1000L) - 60L * 86_400L
                         val childGroups = webClient.getMeasures(
                             cookies = latestSession.cookies,
@@ -749,7 +750,7 @@ class WithingsService internal constructor(
                         }
                         val sent = forwardToChild(childBodyObs, sl.settings.childRecipientIdentity, nowMs)
                         if (sent > 0) {
-                            runCatching { sl.transport.pump(nowMs, 2500L) }
+                            runCatchingCancellable { sl.transport.pump(nowMs, 2500L) }
                         }
                     }
                 }
@@ -796,11 +797,11 @@ class WithingsService internal constructor(
     /** Uloží sportovní aktivity z hodinek Withings (`v2/measure?action=getworkouts`) se zachováním ručních poznámek. */
     private fun saveWithingsWorkouts(db: app.pulse4.android.data.AppDatabase, workouts: List<app.pulse4.domain.Activity>) {
         if (workouts.isEmpty()) return
-        runCatching {
+        runCatchingCancellable {
             db.runInTransaction {
                 for (w in workouts) {
                     val existing = db.activities().get(w.id)?.let { row ->
-                        runCatching { Wire.json.decodeFromString(app.pulse4.domain.Activity.serializer(), row.json) }.getOrNull()
+                        runCatchingCancellable { Wire.json.decodeFromString(app.pulse4.domain.Activity.serializer(), row.json) }.getOrNull()
                     }
                     val merged = if (existing != null) {
                         w.copy(
@@ -864,7 +865,7 @@ class WithingsService internal constructor(
         } else {
             rawRows
         }
-        val pref = sl.settings.weightPreference.mapNotNull { runCatching { Provider.valueOf(it) }.getOrNull() }
+        val pref = sl.settings.weightPreference.mapNotNull { runCatchingCancellable { Provider.valueOf(it) }.getOrNull() }
         val effectiveIncludeSuspect = includeSuspect || type != MetricType.WEIGHT
         return TrendSelector.points(rows, pref, effectiveIncludeSuspect).sortedBy { it.startUtcMs }
     }
@@ -876,7 +877,7 @@ class WithingsService internal constructor(
         val filterEnabled = sl.settings.weightFilterEnabled
         val minKg = sl.settings.weightFilterMinKg
         val maxKg = sl.settings.weightFilterMaxKg
-        val pref = sl.settings.weightPreference.mapNotNull { runCatching { Provider.valueOf(it) }.getOrNull() }
+        val pref = sl.settings.weightPreference.mapNotNull { runCatchingCancellable { Provider.valueOf(it) }.getOrNull() }
 
         for (type in BODY_COMPOSITION_TYPES) {
             val candidates = sl.db.observations().latestRows(type.name, 10).map { it.toDomain() }
@@ -890,7 +891,7 @@ class WithingsService internal constructor(
                 }
             }
             if (valid.isNotEmpty()) {
-                val zone = runCatching { ZoneId.of(sl.settings.zoneId) }.getOrElse { ZoneId.systemDefault() }
+                val zone = runCatchingCancellable { ZoneId.of(sl.settings.zoneId) }.getOrElse { ZoneId.systemDefault() }
                 val best = if (pref.isNotEmpty()) {
                     valid.sortedWith(
                         compareByDescending<app.pulse4.domain.MetricObservation> {
@@ -953,7 +954,7 @@ class WithingsService internal constructor(
         if (excludeFromParent) {
             markWrong(obs.id, nowMs)
         }
-        runCatching { sl.transport.pump(nowMs, 2500L) }
+        runCatchingCancellable { sl.transport.pump(nowMs, 2500L) }
         return count > 0
     }
 
@@ -973,7 +974,7 @@ class WithingsService internal constructor(
         val webSession = loadWebSession()
         val webChildId = boundUid.toLongOrNull()
         if (webChildId != null && webSession != null && webSession.isConnected()) {
-            runCatching {
+            runCatchingCancellable {
                 val fromSec = (nowMs - 30L * 86_400_000L) / 1000L
                 val childGroups = webClient.getMeasures(
                     cookies = webSession.cookies,
@@ -1018,7 +1019,7 @@ class WithingsService internal constructor(
 
         val sentCount = forwardToChild(toForward.distinctBy { it.id }, childRecipient, nowMs)
         if (sentCount > 0) {
-            runCatching { sl.transport.pump(nowMs, 2500L) }
+            runCatchingCancellable { sl.transport.pump(nowMs, 2500L) }
         }
         return sentCount
     }
@@ -1038,9 +1039,9 @@ class WithingsService internal constructor(
         val queued = forwardToChild(candidates, childRecipient, nowMs)
         if (sl.settings.networkMode != app.pulse4.android.data.NetworkMode.MANUAL) {
             CoroutineScope(Dispatchers.IO).launch {
-                val synced = runCatching { syncAndForwardChildWeights(nowMs) }.getOrDefault(0)
+                val synced = runCatchingCancellable { syncAndForwardChildWeights(nowMs) }.getOrDefault(0)
                 if (queued > 0 && synced == 0) {
-                    runCatching { sl.transport.pump(nowMs, 2500L) }
+                    runCatchingCancellable { sl.transport.pump(nowMs, 2500L) }
                 }
             }
         }
@@ -1085,7 +1086,7 @@ class WithingsService internal constructor(
         }
 
         // Záložní obnova z předchozích položek outboxu (např. po restartu aplikace v offline režimu)
-        runCatching {
+        runCatchingCancellable {
             for (row in sl.db.outbox().all()) {
                 if (row.recipient == childRecipient && row.kind == FAMILY_WEIGHT_PUSH_KIND) {
                     val msg = Wire.decode(row.wire) ?: continue

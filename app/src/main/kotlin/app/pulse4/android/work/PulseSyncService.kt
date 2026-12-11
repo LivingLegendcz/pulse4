@@ -1,5 +1,6 @@
 package app.pulse4.android.work
 
+import app.pulse4.domain.runCatchingCancellable
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -79,12 +80,12 @@ class PulseSyncService : Service() {
             // službu ukončíme a necháme práci na WorkManageru (worker vrací retry, dokud se klíč neobnoví).
             if (!sl.awaitStartupReady()) {
                 PLog.w(TAG) { "Storage not ready (recovery pending); stopping service, WorkManager will retry" }
-                runCatching { Scheduler.schedulePeriodic(applicationContext) }
+                runCatchingCancellable { Scheduler.schedulePeriodic(applicationContext) }
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return@launch
             }
-            val bgEnabled = runCatching { sl.settings.backgroundServiceEnabled }.getOrElse { e ->
+            val bgEnabled = runCatchingCancellable { sl.settings.backgroundServiceEnabled }.getOrElse { e ->
                 PLog.w(TAG, e) { "Cannot read settings in PulseSyncService; stopping service" }
                 false
             }
@@ -94,7 +95,7 @@ class PulseSyncService : Service() {
                 return@launch
             }
 
-            runCatching {
+            runCatchingCancellable {
                 sl.transport
                 sl.bridge.ensureStarted()
             }.onFailure {
@@ -102,7 +103,7 @@ class PulseSyncService : Service() {
             }
 
             while (isActive) {
-                val stillEnabled = runCatching { sl.settings.backgroundServiceEnabled }.getOrDefault(false)
+                val stillEnabled = runCatchingCancellable { sl.settings.backgroundServiceEnabled }.getOrDefault(false)
                 if (!stillEnabled) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
@@ -121,8 +122,8 @@ class PulseSyncService : Service() {
                 var nextWakeMs: Long? = null
                 var tickRan = false
                 // MINOR without a verified guardian: the whole app is gated, no Garmin / Withings work (transport below still runs).
-                if (online && !runCatching { sl.shareService.isAppGatedForGuardian() }.getOrDefault(false)) {
-                    val result = runCatching {
+                if (online && !runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(false)) {
+                    val result = runCatchingCancellable {
                         AutoSyncRunner.forServices(sl).tick(processStartMs = AppProcess.startedAtMs, toleranceMs = 0L)
                     }.onFailure { PLog.w(TAG, it) { "Auto sync tick failed" } }.getOrNull()
                     nextWakeMs = result?.nextWakeMs
@@ -131,7 +132,7 @@ class PulseSyncService : Service() {
 
                 // 2. RNS / LXMF výměna: naplánovat případné nové projekce a odeslat čekající položky.
                 if (sl.settings.networkMode != NetworkMode.MANUAL) {
-                    runCatching {
+                    runCatchingCancellable {
                         sl.bridge.ensureStarted()
                         val enqueued = sl.shareService.planAndEnqueue(now)
                         val hasDue = enqueued > 0 || sl.outbox.due(now, localPeers = sl.bridge.localPeerHashes()).isNotEmpty()
@@ -277,20 +278,20 @@ class PulseSyncService : Service() {
                 // R4-3: nastavení (a tím DB) se poprvé otevírá jen v awaitMigrations, ne souběžně s ní.
                 // R4-1: s poškozeným klíčem službu nespouštíme (obnova běží v UI).
                 if (!services.awaitStartupReady()) return@launch
-                val enabled = runCatching {
+                val enabled = runCatchingCancellable {
                     services.settings.backgroundServiceEnabled
                 }.getOrDefault(true)
                 val intent = Intent(appCtx, PulseSyncService::class.java).apply {
                     if (triggerSyncNow) action = ACTION_SYNC_NOW
                 }
                 if (enabled) {
-                    runCatching {
+                    runCatchingCancellable {
                         ContextCompat.startForegroundService(appCtx, intent)
                     }.onFailure {
                         PLog.w(TAG, it) { "Nelze spustit ForegroundService z aktuálního kontextu" }
                     }
                 } else {
-                    runCatching { appCtx.stopService(intent) }
+                    runCatchingCancellable { appCtx.stopService(intent) }
                 }
             }
         }

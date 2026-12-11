@@ -1,5 +1,6 @@
 package app.pulse4.sync
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.CircleAdminPolicy
 import app.pulse4.sharing.Group
 import kotlinx.serialization.encodeToString
@@ -129,7 +130,7 @@ class Receiver(
     private class HandlerRejectedException(val reason: RejectReason) : RuntimeException()
 
     private fun handleAck(env: Envelope, payload: String, nowMs: Long): Outcome {
-        val ack = runCatching { Wire.json.decodeFromString<Ack>(payload) }.getOrNull()
+        val ack = runCatchingCancellable { Wire.json.decodeFromString<Ack>(payload) }.getOrNull()
             ?: return Outcome.Rejected(RejectReason.INVALID_PAYLOAD, null)
         // Deduplikace příchozích ACK proti replay útokům (Audit M-11).
         val dedup = store.inTransaction {
@@ -179,7 +180,7 @@ object BuiltInHandlers {
         if (env.objectType !in allowedProjectionTypes || env.objectId.isBlank() || env.objectId.length > 128) {
             return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         }
-        if (runCatching { json.parseToJsonElement(payload) }.isFailure) return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
+        if (runCatchingCancellable { json.parseToJsonElement(payload) }.isFailure) return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         val cur = store.objectVersion(env.author, env.objectType, env.objectId)
         if (cur != null && env.objectVersion <= cur) return@KindHandler HandlerResult.Stale
         store.putObject(env.author, env.objectType, env.objectId, env.objectVersion, payload)
@@ -198,7 +199,7 @@ object BuiltInHandlers {
 
     /** Změnu členství podepisuje správce nebo cíl probíhajícího předání; samo o sobě nerozšiřuje souhlas vlastníků dat. */
     val membershipUpdate = KindHandler { env, payload, store, nowMs ->
-        val g = runCatching { json.decodeFromString<Group>(payload) }.getOrNull()
+        val g = runCatchingCancellable { json.decodeFromString<Group>(payload) }.getOrNull()
             ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         if (g.id.isBlank() || g.id != env.objectId || g.version <= 0L || g.version >= Long.MAX_VALUE) {
             return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)

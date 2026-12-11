@@ -1,5 +1,6 @@
 package app.pulse4.android
 
+import app.pulse4.domain.runCatchingCancellable
 import android.app.Application
 import android.os.StrictMode
 import android.util.Log
@@ -39,7 +40,7 @@ class Pulse4App : Application() {
             // L5 (R4-3): v debug buildu se každé čtení / zápis disku na hlavním vlákně loguje (tag StrictMode).
             // Záměrně BEZ penaltyDeath: debug APK používají i reální uživatelé, pád by je potrestal za
             // případné zbývající porušení. Porušení hlídá upgrade test (grep StrictMode v logcatu).
-            runCatching {
+            runCatchingCancellable {
                 StrictMode.setThreadPolicy(
                     StrictMode.ThreadPolicy.Builder()
                         .detectDiskReads()
@@ -52,7 +53,7 @@ class Pulse4App : Application() {
 
         appScope.launch {
             // Dvě jedinečné periodické úlohy (import a sdílení); opakované volání je idempotentní.
-            runCatching { Scheduler.schedulePeriodic(this@Pulse4App) }
+            runCatchingCancellable { Scheduler.schedulePeriodic(this@Pulse4App) }
             // Jednorázová asynchronní migrace + warmUp nastavení pod jedním zámkem před startem transportu (R3-1, R3-13).
             // R4-1: awaitStartupReady nikdy nevyhazuje; false = poškozený / nedostupný klíč → čeká se na obnovu v UI.
             if (!services.awaitStartupReady()) {
@@ -62,7 +63,7 @@ class Pulse4App : Application() {
             // Withings heslo (volitelně zapamatované uživatelem) zůstává šifrované v SecretStore (Keystore);
             // maže se pouze při odpojení účtu nebo při odmítnutí heslem.
             // Inicializace P2P transportu a mostu (nejprve transport zaregistruje kontakty pro dešifrování příchozích zpráv)
-            runCatching {
+            runCatchingCancellable {
                 services.transport
                 services.bridge.ensureStarted()
                 services.runDeferredMigrationsIfNeeded()
@@ -71,19 +72,19 @@ class Pulse4App : Application() {
             }
             if (services.recoveryIssue.value != null) return@launch
             // Asynchronní backfill normalizovaných summary sloupců pro bleskurychlé procházení a škálování 10 000+ aktivit
-            runCatching {
+            runCatchingCancellable {
                 services.importService.backfillActivitySummaries()
             }
             // Tichý proaktivní keepalive Garmin & Withings relací: odložen, aby nesoutěžil se startem UI o síť a zámky.
             kotlinx.coroutines.delay(KEEPALIVE_DELAY_MS)
             // Gated MINOR (no verified guardian yet): no provider sessions; transport/pump above keeps running.
-            if (runCatching { services.shareService.isAppGatedForGuardian() }.getOrDefault(false)) return@launch
+            if (runCatchingCancellable { services.shareService.isAppGatedForGuardian() }.getOrDefault(false)) return@launch
             if (services.importService.hasGarminCredentials()) {
-                runCatching { services.garminExt.ensureSession() }
+                runCatchingCancellable { services.garminExt.ensureSession() }
             } else {
-                runCatching { services.importService.clearUnconfiguredGarminErrors() }
+                runCatchingCancellable { services.importService.clearUnconfiguredGarminErrors() }
             }
-            runCatching { services.withings.renewSession() }
+            runCatchingCancellable { services.withings.renewSession() }
         }
 
         // Trvalá služba na pozadí (pokud je zapnutá v Nastavení)
@@ -106,8 +107,8 @@ class Pulse4App : Application() {
         if (!lastForegroundRenewElapsedMs.compareAndSet(last, now)) return
         appScope.launch {
             if (!services.awaitStartupReady()) return@launch
-            if (runCatching { services.shareService.isAppGatedForGuardian() }.getOrDefault(false)) return@launch
-            runCatching { services.withings.renewSession() }
+            if (runCatchingCancellable { services.shareService.isAppGatedForGuardian() }.getOrDefault(false)) return@launch
+            runCatchingCancellable { services.withings.renewSession() }
         }
     }
 

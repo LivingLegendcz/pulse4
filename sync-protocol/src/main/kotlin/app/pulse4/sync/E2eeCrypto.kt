@@ -1,5 +1,6 @@
 package app.pulse4.sync
 
+import app.pulse4.domain.runCatchingCancellable
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
@@ -355,15 +356,15 @@ object E2eeCrypto {
         lookupPeerKeys: (senderId: String) -> PeerKeys?,
         expectedRecipients: Set<String>? = null,
         minVersionForSender: (senderId: String) -> Int = { VERSION_V2 },
-    ): DecryptedEnvelope? = runCatching {
-        if (expectedRecipients != null && expectedRecipients.isEmpty()) return@runCatching null
-        if (envelope.ciphertext.length > MAX_CIPHERTEXT_B64_CHARS) return@runCatching null
+    ): DecryptedEnvelope? = runCatchingCancellable {
+        if (expectedRecipients != null && expectedRecipients.isEmpty()) return@runCatchingCancellable null
+        if (envelope.ciphertext.length > MAX_CIPHERTEXT_B64_CHARS) return@runCatchingCancellable null
         val decrypted = when (envelope.v) {
             VERSION_V3 -> decryptV3(envelope, recipientX25519Priv32, lookupPeerKeys, expectedRecipients)
             VERSION_V2 -> decryptV2(envelope, recipientX25519Priv32, lookupPeerKeys, expectedRecipients)
             else -> null
-        } ?: return@runCatching null
-        if (decrypted.version < minVersionForSender(decrypted.sender)) return@runCatching null
+        } ?: return@runCatchingCancellable null
+        if (decrypted.version < minVersionForSender(decrypted.sender)) return@runCatchingCancellable null
         decrypted
     }.getOrNull()
 
@@ -383,7 +384,7 @@ object E2eeCrypto {
     fun encodeEnvelope(envelope: E2eeEnvelope): String = Wire.json.encodeToString(envelope)
 
     fun decodeEnvelope(rawJson: String): E2eeEnvelope? =
-        runCatching { Wire.json.decodeFromString<E2eeEnvelope>(rawJson) }.getOrNull()
+        runCatchingCancellable { Wire.json.decodeFromString<E2eeEnvelope>(rawJson) }.getOrNull()
 
     private fun decryptV3(
         envelope: E2eeEnvelope,
@@ -419,7 +420,7 @@ object E2eeCrypto {
         }
 
         val innerBytes = unpad(paddedPlaintext) ?: return null
-        val inner = runCatching {
+        val inner = runCatchingCancellable {
             Wire.json.decodeFromString<InnerEnvelope>(innerBytes.toString(Charsets.UTF_8))
         }.getOrNull() ?: return null
 

@@ -2,6 +2,7 @@
 
 package app.pulse4.android.ui
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.domain.czechName
 
 import android.graphics.Bitmap
@@ -151,7 +152,7 @@ internal fun filterTopLevelGroupActivities(
     rows: List<app.pulse4.android.data.ActivitySummaryRow>,
 ): List<app.pulse4.android.data.ActivitySummaryRow> = rows.filterNot { row ->
     if (app.pulse4.android.di.ImportService.isMultisportLegId(row.id)) return@filterNot true
-    val act = row.json?.let { js -> runCatching { Wire.json.decodeFromString(Activity.serializer(), js) }.getOrNull() }
+    val act = row.json?.let { js -> runCatchingCancellable { Wire.json.decodeFromString(Activity.serializer(), js) }.getOrNull() }
     act != null && ("multisport-leg" in act.tags || act.tags.any { it.startsWith("parent:") })
 }
 
@@ -198,11 +199,11 @@ fun GroupsScreen(
     }
 
     val decodedGroups = remember(groups) {
-        groups.mapNotNull { runCatching { Wire.json.decodeFromString(Group.serializer(), it.json) }.getOrNull() }
+        groups.mapNotNull { runCatchingCancellable { Wire.json.decodeFromString(Group.serializer(), it.json) }.getOrNull() }
             .filter { !it.dissolved }
     }
     val activeGrants = remember(grants) {
-        grants.mapNotNull { runCatching { Wire.json.decodeFromString(ShareGrant.serializer(), it.json) }.getOrNull() }
+        grants.mapNotNull { runCatchingCancellable { Wire.json.decodeFromString(ShareGrant.serializer(), it.json) }.getOrNull() }
             .filter { it.active }
     }
 
@@ -1351,7 +1352,7 @@ private fun GroupMetricsComparisonSection(
     val myDataByDate by io(Triple(activeField, windowDays, units)) {
         val today = LocalDate.now(ZoneId.of(sl.settings.zoneId))
         val obs = if (metricTypeForField == MetricType.WEIGHT) {
-            runCatching { sl.withings.trend(MetricType.WEIGHT, windowDays) }.getOrDefault(emptyList())
+            runCatchingCancellable { sl.withings.trend(MetricType.WEIGHT, windowDays) }.getOrDefault(emptyList())
         } else {
             sl.db.observations().forRange(today.minusDays((windowDays - 1).toLong()).toString(), today.toString()).map { it.toDomain() }
         }
@@ -1385,7 +1386,7 @@ private fun GroupMetricsComparisonSection(
                 // Sloučení více projekcí téhož dne (např. z různých grantů), aby novější nepřepsala pole starší.
                 val byDateFields = HashMap<String, MutableMap<Field, Double>>()
                 for (r in memberRows) {
-                    val sp = runCatching { Wire.json.decodeFromString(SharedProjection.serializer(), r.payload) }.getOrNull() ?: continue
+                    val sp = runCatchingCancellable { Wire.json.decodeFromString(SharedProjection.serializer(), r.payload) }.getOrNull() ?: continue
                     val dayMap = byDateFields.getOrPut(sp.date) { HashMap() }
                     for ((field, elem) in sp.fields) {
                         val v = (elem as? JsonPrimitive)?.doubleOrNull ?: continue
@@ -1677,8 +1678,8 @@ private fun GroupSharedActivitiesSection(
             val shared = receivedActs.filter {
                 it.author in participantSet && !app.pulse4.android.di.ImportService.isMultisportLegId(it.objectId)
             }.mapNotNull { r ->
-                val p = runCatching { Wire.json.decodeFromString(ActivityProjection.serializer(), r.payload) }.getOrNull() ?: return@mapNotNull null
-                val sp = runCatching { Sport.valueOf(p.sport) }.getOrDefault(Sport.OTHER)
+                val p = runCatchingCancellable { Wire.json.decodeFromString(ActivityProjection.serializer(), r.payload) }.getOrNull() ?: return@mapNotNull null
+                val sp = runCatchingCancellable { Sport.valueOf(p.sport) }.getOrDefault(Sport.OTHER)
                 val cName = contactsMap[r.author] ?: r.author.take(8)
                 UnifiedActivityItem(
                     key = "shared:${r.author}:${r.objectId}",
@@ -1697,9 +1698,9 @@ private fun GroupSharedActivitiesSection(
             }
             val mine = filterTopLevelGroupActivities(myActs).take(15).mapNotNull { row ->
                 if (row.title != null) {
-                    val sp = runCatching { Sport.valueOf(row.sport) }.getOrDefault(Sport.OTHER)
+                    val sp = runCatchingCancellable { Sport.valueOf(row.sport) }.getOrDefault(Sport.OTHER)
                     val zone = row.zoneId?.let { zid ->
-                        zoneCache.getOrPut(zid) { runCatching { ZoneId.of(zid) }.getOrDefault(defaultZone) }
+                        zoneCache.getOrPut(zid) { runCatchingCancellable { ZoneId.of(zid) }.getOrDefault(defaultZone) }
                     } ?: defaultZone
                     UnifiedActivityItem(
                         key = row.id,
@@ -1719,8 +1720,8 @@ private fun GroupSharedActivitiesSection(
                         trainingLoad = row.trainingLoad
                     )
                 } else {
-                    val a = row.json?.let { js -> runCatching { Wire.json.decodeFromString(Activity.serializer(), js) }.getOrNull() } ?: return@mapNotNull null
-                    val zone = zoneCache.getOrPut(a.zoneId) { runCatching { ZoneId.of(a.zoneId) }.getOrDefault(defaultZone) }
+                    val a = row.json?.let { js -> runCatchingCancellable { Wire.json.decodeFromString(Activity.serializer(), js) }.getOrNull() } ?: return@mapNotNull null
+                    val zone = zoneCache.getOrPut(a.zoneId) { runCatchingCancellable { ZoneId.of(a.zoneId) }.getOrDefault(defaultZone) }
                     UnifiedActivityItem(
                         key = a.id,
                         sport = a.sport,

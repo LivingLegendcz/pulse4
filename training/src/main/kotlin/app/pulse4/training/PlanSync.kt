@@ -1,5 +1,6 @@
 package app.pulse4.training
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sync.Envelope
 import app.pulse4.sync.HandlerResult
 import app.pulse4.sync.KindHandler
@@ -22,7 +23,7 @@ class PlanSyncHandlers(private val service: PlanService) {
     fun drainNotifications(): List<PlanNotification> = pending.toList().also { pending.clear() }
 
     val proposal = KindHandler { env, payload, _, nowMs ->
-        val p = runCatching { Wire.json.decodeFromString<ChangeProposal>(payload) }.getOrNull()
+        val p = runCatchingCancellable { Wire.json.decodeFromString<ChangeProposal>(payload) }.getOrNull()
             ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         // Autor návrhu musí být ověřený odesílatel; cizí jménem nikdo navrhovat nemůže.
         if (p.authorId != env.author) return@KindHandler HandlerResult.Rejected(RejectReason.AUTHOR_MISMATCH)
@@ -38,7 +39,7 @@ class PlanSyncHandlers(private val service: PlanService) {
 
     /** Replika plánu u příjemce: revize je úplný stav, starší verze nikdy nevrací zpět. Autorem musí být vlastník plánu. */
     val revision = KindHandler { env, payload, store, _ ->
-        val rev = runCatching { Wire.json.decodeFromString<PlanRevision>(payload) }.getOrNull()
+        val rev = runCatchingCancellable { Wire.json.decodeFromString<PlanRevision>(payload) }.getOrNull()
             ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         if (rev.ownerId != env.author) return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
         val cur = store.objectVersion(env.author, "plan", rev.planId)
@@ -49,7 +50,7 @@ class PlanSyncHandlers(private val service: PlanService) {
 
     /** Odpověď vlastníka na náš návrh: uložíme ji jako objekt, UI ji zobrazí jako „čeká na přijetí“ / „přijato“ / „konflikt“. */
     val decision = KindHandler { env, payload, store, _ ->
-        val d = runCatching { Wire.json.decodeFromString<ProposalDecision>(payload) }.getOrNull()
+        val d = runCatchingCancellable { Wire.json.decodeFromString<ProposalDecision>(payload) }.getOrNull()
             ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         val cur = store.objectVersion(env.author, "decision", d.proposalId)
         if (cur != null && env.objectVersion <= cur) return@KindHandler HandlerResult.Stale

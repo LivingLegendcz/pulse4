@@ -1,5 +1,6 @@
 package app.pulse4.android.ui
 
+import app.pulse4.domain.runCatchingCancellable
 import androidx.compose.runtime.saveable.Saver
 import app.pulse4.android.data.Settings
 import app.pulse4.domain.MetricType
@@ -69,5 +70,5 @@ private const val KEY_METRICS_FILTER = "metricsFilterState"
 
 /** Last Metrics screen filter, persisted as a non-critical preference. */
 internal var Settings.metricsFilterState: MetricsFilterState?
-    get() = runCatching { MetricsFilterState.decode(getRaw(KEY_METRICS_FILTER)) }.getOrNull()
+    get() = runCatchingCancellable { MetricsFilterState.decode(getRaw(KEY_METRICS_FILTER)) }.getOrNull()
     set(v) { put(KEY_METRICS_FILTER, v?.encode().orEmpty()) }

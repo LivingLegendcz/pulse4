@@ -1,5 +1,6 @@
 package app.pulse4.android.reticulum
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.RoomReceiverStore
 import app.pulse4.android.data.Settings
@@ -61,9 +62,9 @@ class ReticulumTransport(
     ).also { receiver = it }
 
     internal fun ensureContactsRegistered() {
-        val knownContacts = runCatching { db.contacts().allNow() }.getOrDefault(emptyList())
+        val knownContacts = runCatchingCancellable { db.contacts().allNow() }.getOrDefault(emptyList())
         for (c in knownContacts) {
-            runCatching { bridge.addContact(c.publicKeyB64) }
+            runCatchingCancellable { bridge.addContact(c.publicKeyB64) }
         }
     }
 
@@ -89,7 +90,7 @@ class ReticulumTransport(
                     return null
                 }
                 val outcome = rx.receive(ev.source, ev.content.toByteArray(Charsets.UTF_8), System.currentTimeMillis())
-                if (outcome is Outcome.Applied) runCatching { afterReceive(outcome) }
+                if (outcome is Outcome.Applied) runCatchingCancellable { afterReceive(outcome) }
                 PLog.i("Pulse4Sync") { "OUTCOME: $outcome" }
                 pumpActiveCallback?.invoke(outcome)
                 // ACK až po commitu transakce; ztracené ACK vyvolá opakování, které se znovu potvrdí.
@@ -97,7 +98,7 @@ class ReticulumTransport(
                     if (deferredAcks != null) {
                         deferredAcks.add(ack)
                     } else {
-                        runCatching {
+                        runCatchingCancellable {
                             bridge.send(ack.envelope.recipient, Wire.encode(ack).toString(Charsets.UTF_8), usePropagation, ack.envelope.eventId)
                         }
                     }
@@ -112,7 +113,7 @@ class ReticulumTransport(
      * Nikdy nemaže vlastní archiv; nepotvrzené položky zůstávají v outboxu.
      */
     fun pump(nowMs: Long, windowMs: Long, onApplied: () -> Unit = {}): PumpStats {
-        runCatching { beforePump() }
+        runCatchingCancellable { beforePump() }
         val info = bridge.ensureStarted()
         val usePropagation = settings.propagationNode.isNotBlank()
         ensureContactsRegistered()
@@ -121,7 +122,7 @@ class ReticulumTransport(
             // NEW-5: Run stamp PoW outside pumpLock so incoming message processing is not blocked
             for (item in outbox.due(nowMs, localPeers = preLocalPeers)) {
                 if (item.recipient !in preLocalPeers) {
-                    runCatching {
+                    runCatchingCancellable {
                         bridge.preparePropagationDeposit(item.recipient, item.wire.toString(Charsets.UTF_8), item.eventId)
                     }
                 }
@@ -133,7 +134,7 @@ class ReticulumTransport(
             var sent = 0; var received = 0; var rejected = 0
 
             // NEW-7: Vyčisti .lxd cache pro zrušené / nahrazené / potvrzené položky ještě před purge
-            runCatching {
+            runCatchingCancellable {
                 val terminalStates = setOf(
                     DeliveryState.CANCELLED.name,
                     DeliveryState.SUPERSEDED.name,
@@ -148,7 +149,7 @@ class ReticulumTransport(
             }
 
             // Průběžně vyčisti staré již doručené / nahrazené / zrušené položky z outboxu (starší než 24 hodin)
-            runCatching { db.outbox().purge(nowMs - 24L * 3600L * 1000L) }
+            runCatchingCancellable { db.outbox().purge(nowMs - 24L * 3600L * 1000L) }
 
             // Ujisti se, že všechny známé kontakty z databáze jsou zaregistrovány v RNS/LXMF směrovací tabulce
             ensureContactsRegistered()
@@ -206,7 +207,7 @@ class ReticulumTransport(
         var syncRejected = 0
         if (usePropagation) {
             synchronized(syncInboxLock) {
-                runCatching {
+                runCatchingCancellable {
                     bridge.syncInbox { msg ->
                         val outcome = processEventInternal(msg, deferredAcks)
                         when (outcome) {
@@ -230,11 +231,11 @@ class ReticulumTransport(
             for (ack in deferredAcks) {
                 val ackJson = Wire.encode(ack).toString(Charsets.UTF_8)
                 if (usePropagation && ack.envelope.recipient !in postLocalPeers) {
-                    runCatching {
+                    runCatchingCancellable {
                         bridge.preparePropagationDeposit(ack.envelope.recipient, ackJson, ack.envelope.eventId)
                     }
                 }
-                runCatching {
+                runCatchingCancellable {
                     bridge.send(ack.envelope.recipient, ackJson, usePropagation, ack.envelope.eventId, forceGateway = forceGateway)
                 }
             }

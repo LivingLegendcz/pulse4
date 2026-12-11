@@ -1,5 +1,6 @@
 package app.pulse4.android.reticulum
 
+import app.pulse4.domain.runCatchingCancellable
 import android.content.Context
 import app.pulse4.android.net.readBytesBounded
 import app.pulse4.android.net.readStringBounded
@@ -447,7 +448,7 @@ class ExtendedGarminApi internal constructor(
                 .header("User-Agent", SSO_USER_AGENT)
                 .post(payload)
                 .build()
-            runCatching { http.newCall(req).execute().close() }
+            runCatchingCancellable { http.newCall(req).execute().close() }
         }
     }
 
@@ -643,7 +644,7 @@ class ExtendedGarminApi internal constructor(
         } catch (e: IOException) {
             return RefreshResult.Transient(MIN_REFRESH_BACKOFF_MS)
         }
-        val elem = runCatching { json.parseToJsonElement(jsonText).jsonObject }.getOrNull()
+        val elem = runCatchingCancellable { json.parseToJsonElement(jsonText).jsonObject }.getOrNull()
             ?: return RefreshResult.Transient(MIN_REFRESH_BACKOFF_MS)
         val newAccessToken = elem["access_token"]?.jsonPrimitive?.contentOrNull ?: return RefreshResult.Revoked
         val newRefreshToken = elem["refresh_token"]?.jsonPrimitive?.contentOrNull ?: refreshToken
@@ -710,20 +711,20 @@ class ExtendedGarminApi internal constructor(
         if (trimmed.isEmpty()) return null
 
         // 1. Přímá deserializace nativního formátu GarminExtTokens
-        val direct = runCatching { json.decodeFromString<GarminExtTokens>(trimmed) }.getOrNull()
+        val direct = runCatchingCancellable { json.decodeFromString<GarminExtTokens>(trimmed) }.getOrNull()
         if (direct != null && direct.accessToken.isNotBlank()) return direct
 
         // 2. Podpora pro formát Garth session dump (Base64 řetězec začínající W3... nebo JSON pole)
         val jsonText = if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
             trimmed
         } else {
-            runCatching {
+            runCatchingCancellable {
                 String(java.util.Base64.getMimeDecoder().decode(trimmed), Charsets.UTF_8).trim()
             }.getOrNull() ?: ""
         }
 
         if (jsonText.startsWith("[") && jsonText.endsWith("]")) {
-            return runCatching {
+            return runCatchingCancellable {
                 val array = json.parseToJsonElement(jsonText).jsonArray
                 if (array.size >= 2) {
                     val o1 = array[0].jsonObject
@@ -804,7 +805,7 @@ class ExtendedGarminApi internal constructor(
 
         // 2. Fallback: obnovit přes dlouhodobý OAuth 1.0 token (pokud existuje)
         if (tokens.oauth1Token.isNotBlank() && tokens.oauth1Secret.isNotBlank()) {
-            return runCatching {
+            return runCatchingCancellable {
                 val fresh = exchangeOAuth1ForOAuth2(tokens.oauth1Token, tokens.oauth1Secret, tokens.email)
                 saveTokens(fresh)
                 secretStorage.delete(KEY_REFRESH_BLOCKED_UNTIL)
@@ -952,7 +953,7 @@ class ExtendedGarminApi internal constructor(
 
     override fun getWorkout(id: String): RemoteWorkout? = call(false) {
         val safeId = requireSafeId(id, "workoutId")
-        val res = runCatching { connectApiJson("/workout-service/workout/$safeId") }.getOrNull() ?: return@call null
+        val res = runCatchingCancellable { connectApiJson("/workout-service/workout/$safeId") }.getOrNull() ?: return@call null
         val o = json.parseToJsonElement(res).jsonObject
         val name = o["workoutName"]?.jsonPrimitive?.contentOrNull.orEmpty()
         RemoteWorkout(safeId, name, "")
@@ -1003,7 +1004,7 @@ class ExtendedGarminApi internal constructor(
     override fun listCalendar(date: String): List<RemoteScheduled> = call(false) {
         val safeDate = requireSafeDate(date)
         val res = connectApiJson("/workout-service/schedule?date=$safeDate")
-        val arr = runCatching { json.parseToJsonElement(res).jsonArray }.getOrDefault(emptyList())
+        val arr = runCatchingCancellable { json.parseToJsonElement(res).jsonArray }.getOrDefault(emptyList())
         arr.mapNotNull {
             val o = it.jsonObject
             val cId = o["calendarId"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null

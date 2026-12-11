@@ -1,5 +1,6 @@
 package app.pulse4.android.reticulum
 
+import app.pulse4.domain.runCatchingCancellable
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -102,7 +103,7 @@ internal class GatewayRoutingState(
     ): ByteArray? {
         val normalized = destHashHex.trim().lowercase()
         if (normalized.length != 32 || !isGatewayOnline) return null
-        val destBytes = runCatching { RnsCrypto.hexToBytes(normalized) }.getOrNull()?.takeIf { it.size == 16 }
+        val destBytes = runCatchingCancellable { RnsCrypto.hexToBytes(normalized) }.getOrNull()?.takeIf { it.size == 16 }
             ?: return null
         if (!force && hasDiscoveredDestination(normalized)) return null
         if (!force) {

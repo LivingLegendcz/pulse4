@@ -1,5 +1,6 @@
 package app.pulse4.android.ui
 
+import app.pulse4.domain.runCatchingCancellable
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -264,7 +265,7 @@ fun SecretRecoveryOverlay(
                         statusMsg = null
                         scope.launch {
                             val errMsg = withContext(Dispatchers.IO) {
-                                runCatching {
+                                runCatchingCancellable {
                                     sl.vault.resetCorruptedForRecovery(
                                         secrets = sl.secrets,
                                         issue = issue,

@@ -2,6 +2,7 @@
 
 package app.pulse4.android.ui
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.ui.GrantEditor
 
 import androidx.compose.foundation.BorderStroke
@@ -107,11 +108,11 @@ fun SharingOverviewScreen(
     val meId = selfHash ?: sl.bridge.info?.deliveryHash ?: "me"
 
     val decodedGroups = remember(groups) {
-        groups.mapNotNull { runCatching { Wire.json.decodeFromString(Group.serializer(), it.json) }.getOrNull() }
+        groups.mapNotNull { runCatchingCancellable { Wire.json.decodeFromString(Group.serializer(), it.json) }.getOrNull() }
     }
     val groupsById = remember(decodedGroups) { decodedGroups.associateBy { it.id } }
     val decodedGrants = remember(grants) {
-        grants.mapNotNull { runCatching { Wire.json.decodeFromString(ShareGrant.serializer(), it.json) }.getOrNull() }
+        grants.mapNotNull { runCatchingCancellable { Wire.json.decodeFromString(ShareGrant.serializer(), it.json) }.getOrNull() }
     }
     val myActiveGrants = remember(decodedGrants, meId) {
         decodedGrants.filter { it.active && it.ownerId == meId }
@@ -538,7 +539,7 @@ private fun IncomingSharingTab(
             ) {
                 value = withContext(Dispatchers.Default) {
                     val dailyCats = authorDaily.flatMap { row ->
-                        runCatching {
+                        runCatchingCancellable {
                             Wire.json.decodeFromString(SharedProjection.serializer(), row.payload).fields.keys.map { it.category }
                         }.getOrDefault(emptyList())
                     }
@@ -648,7 +649,7 @@ private fun PendingRequestsTab(
     // 1. Čekající žádosti o rodinné propojení
     pendingFamilyRequests.forEach { req ->
         val link = remember(req) {
-            runCatching { Wire.json.decodeFromString(FamilyLink.serializer(), req.json) }.getOrNull()
+            runCatchingCancellable { Wire.json.decodeFromString(FamilyLink.serializer(), req.json) }.getOrNull()
         }
         val senderName = contacts.firstOrNull { it.identity == req.fromId }?.displayName ?: req.fromId.take(12)
         val profileLabel = if (link?.childAgeProfile == AgeProfile.MINOR) "Dítě / nezletilý" else "Dospělý člen"

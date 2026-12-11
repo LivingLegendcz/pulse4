@@ -2,6 +2,7 @@
 
 package app.pulse4.android.ui
 
+import app.pulse4.domain.runCatchingCancellable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -126,7 +127,7 @@ private data class WorkoutTemplatePreset(
 private val WorkoutDraftSaver: Saver<WorkoutDraft, String> = Saver(
     save = { draft -> app.pulse4.sync.Wire.json.encodeToString(app.pulse4.training.Workout.serializer(), draft.workout) },
     restore = { raw ->
-        runCatching {
+        runCatchingCancellable {
             WorkoutDraft(app.pulse4.sync.Wire.json.decodeFromString(app.pulse4.training.Workout.serializer(), raw))
         }.getOrElse { WorkoutDraft.empty() }
     }
@@ -153,7 +154,7 @@ fun TrainingScreen(sl: ServiceLocator) {
     var planId by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         planId = withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val info = sl.ensureBridgeStarted()
                 val (_, legacy) = ServiceMigrations.deriveDeliveryHashes(info.publicKeyB64)
                 sl.settings.ownPlanId(info.deliveryHash, legacy)

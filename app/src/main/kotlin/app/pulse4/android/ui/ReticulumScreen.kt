@@ -2,6 +2,7 @@
 
 package app.pulse4.android.ui
 
+import app.pulse4.domain.runCatchingCancellable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -68,7 +69,7 @@ fun ReticulumScreen(sl: ServiceLocator) {
 
     var mode by remember(settingsState) {
         mutableStateOf(
-            settingsState?.getOrNull(0)?.let { runCatching { NetworkMode.valueOf(it) }.getOrNull() }
+            settingsState?.getOrNull(0)?.let { runCatchingCancellable { NetworkMode.valueOf(it) }.getOrNull() }
                 ?: NetworkMode.AUTO
         )
     }
@@ -205,11 +206,11 @@ fun ReticulumScreen(sl: ServiceLocator) {
             }
 
             val pendingCount = outbox.count {
-                val st = runCatching { DeliveryState.valueOf(it.state) }.getOrNull()
+                val st = runCatchingCancellable { DeliveryState.valueOf(it.state) }.getOrNull()
                 st == DeliveryState.QUEUED || st == DeliveryState.HANDED_TO_TRANSPORT || st == DeliveryState.STORED_IN_PROPAGATION
             }
             val deliveredCount = outbox.count {
-                val st = runCatching { DeliveryState.valueOf(it.state) }.getOrNull()
+                val st = runCatchingCancellable { DeliveryState.valueOf(it.state) }.getOrNull()
                 st == DeliveryState.ACKED
             }
 
@@ -259,7 +260,7 @@ fun ReticulumScreen(sl: ServiceLocator) {
                             mode = m
                             scope.launch(Dispatchers.IO) {
                                 sl.settings.networkMode = m
-                                runCatching { sl.bridge.applyPropagationNode() }
+                                runCatchingCancellable { sl.bridge.applyPropagationNode() }
                                 tick++
                             }
                         },
@@ -319,7 +320,7 @@ fun ReticulumScreen(sl: ServiceLocator) {
                         }
                         sl.settings.propagationNode = propagationNode.trim().lowercase()
                         sl.settings.rnsOnboardingCompleted = true
-                        runCatching { sl.bridge.applyPropagationNode() }
+                        runCatchingCancellable { sl.bridge.applyPropagationNode() }
                         withContext(Dispatchers.Main) {
                             feedback = "Nastavení sítě uloženo. Připojení aktualizováno."
                             tick++
@@ -365,12 +366,12 @@ fun ReticulumScreen(sl: ServiceLocator) {
             }
 
             val pendingRows = outbox.filter {
-                val st = runCatching { DeliveryState.valueOf(it.state) }.getOrNull()
+                val st = runCatchingCancellable { DeliveryState.valueOf(it.state) }.getOrNull()
                 st == DeliveryState.QUEUED || st == DeliveryState.HANDED_TO_TRANSPORT || st == DeliveryState.STORED_IN_PROPAGATION
             }
             val advPendingCount = pendingRows.size
             val advDeliveredCount = outbox.count {
-                runCatching { DeliveryState.valueOf(it.state) }.getOrNull() == DeliveryState.ACKED
+                runCatchingCancellable { DeliveryState.valueOf(it.state) }.getOrNull() == DeliveryState.ACKED
             }
             SectionTitle("Odchozí fronta ($advPendingCount čekajících · $advDeliveredCount doručených)")
             if (pendingRows.isEmpty()) {
@@ -400,7 +401,7 @@ fun ReticulumScreen(sl: ServiceLocator) {
                         sl.settings.networkMode = NetworkMode.AUTO
                     }
                     sl.settings.rnsOnboardingCompleted = true
-                    runCatching { sl.bridge.applyPropagationNode() }
+                    runCatchingCancellable { sl.bridge.applyPropagationNode() }
                     withContext(Dispatchers.Main) {
                         showPublicNodes = false
                         feedback = "Vybrán uzel $combined."

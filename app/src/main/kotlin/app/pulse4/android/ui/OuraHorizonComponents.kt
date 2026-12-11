@@ -1,5 +1,6 @@
 package app.pulse4.android.ui
 
+import app.pulse4.domain.runCatchingCancellable
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
@@ -483,7 +484,7 @@ object OuraScoreCalculator {
             activityBreakdown == null -> "Zatím bez záznamu kroků a aktivit."
             todayActivities.isNotEmpty() -> {
                 val actSummary = todayActivities.take(2).joinToString(", ") { act ->
-                    val name = act.title?.takeIf { it.isNotBlank() } ?: runCatching { Sport.valueOf(act.sport).czechName() }.getOrDefault("Aktivita")
+                    val name = act.title?.takeIf { it.isNotBlank() } ?: runCatchingCancellable { Sport.valueOf(act.sport).czechName() }.getOrDefault("Aktivita")
                     val mins = ((act.effectiveMovingTimeS() ?: 0.0) / 60.0).toInt()
                     if (mins > 0) "$name ($mins min)" else name
                 }
@@ -1777,7 +1778,7 @@ fun OuraFeaturedActivityBanner(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val sportEnum = runCatching { Sport.valueOf(activity.sport) }.getOrDefault(Sport.RUNNING)
+    val sportEnum = runCatchingCancellable { Sport.valueOf(activity.sport) }.getOrDefault(Sport.RUNNING)
     val title = activity.title?.takeIf { it.isNotBlank() } ?: sportEnum.czechName()
     val atmo = sportEnum.atmosphere(title)
 

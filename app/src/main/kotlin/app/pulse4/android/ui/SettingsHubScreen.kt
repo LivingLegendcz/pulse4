@@ -2,6 +2,7 @@
 
 package app.pulse4.android.ui
 
+import app.pulse4.domain.runCatchingCancellable
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -774,7 +775,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                                     zoneId = id
                                     zoneMenuExpanded = false
                                     scope.launch(Dispatchers.IO) {
-                                        val validZone = runCatching { ZoneId.of(id) }.getOrNull()
+                                        val validZone = runCatchingCancellable { ZoneId.of(id) }.getOrNull()
                                         if (validZone != null) {
                                             sl.settings.zoneId = validZone.id
                                             activeFmt = Fmt(validZone, units = sl.settings.unitSystem)
@@ -792,7 +793,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                 Button(
                     onClick = {
                         scope.launch(Dispatchers.IO) {
-                            val validZone = runCatching { ZoneId.of(zoneId.trim()) }.getOrNull() ?: ZoneId.systemDefault()
+                            val validZone = runCatchingCancellable { ZoneId.of(zoneId.trim()) }.getOrNull() ?: ZoneId.systemDefault()
                             sl.settings.displayName = displayName.trim().ifBlank { "Já" }
                             sl.settings.zoneId = validZone.id
                             activeFmt = Fmt(validZone, units = sl.settings.unitSystem)
@@ -906,7 +907,7 @@ private fun GlobalSharingSection(
     val grantConsentStates by grantStateFlow.collectAsState(emptyMap())
 
     val activeGrants = remember(grants) {
-        grants.mapNotNull { runCatching { Wire.json.decodeFromString(ShareGrant.serializer(), it.json) }.getOrNull() }
+        grants.mapNotNull { runCatchingCancellable { Wire.json.decodeFromString(ShareGrant.serializer(), it.json) }.getOrNull() }
             .filter { it.active }
     }
     val directGrants = remember(activeGrants) { GrantEditor.directGrants(activeGrants) }
@@ -932,13 +933,13 @@ private fun GlobalSharingSection(
     }
 
     val enabledCategories = remember(enabledCategoryNames) {
-        enabledCategoryNames.mapNotNull { runCatching { Category.valueOf(it) }.getOrNull() }.toSet()
+        enabledCategoryNames.mapNotNull { runCatchingCancellable { Category.valueOf(it) }.getOrNull() }.toSet()
     }
     val extraActivityFields = remember(extraActFieldNames) {
-        extraActFieldNames.mapNotNull { runCatching { Field.valueOf(it) }.getOrNull() }.toSet()
+        extraActFieldNames.mapNotNull { runCatchingCancellable { Field.valueOf(it) }.getOrNull() }.toSet()
     }
     val selectedSourceChoice = remember(selectedSourceChoiceName) {
-        selectedSourceChoiceName?.let { name -> runCatching { GrantEditor.SourceChoice.valueOf(name) }.getOrNull() }
+        selectedSourceChoiceName?.let { name -> runCatchingCancellable { GrantEditor.SourceChoice.valueOf(name) }.getOrNull() }
     }
     val resolvedSources = remember(selectedSourceChoice, directGrants, sourceModified) {
         GrantEditor.resolveSources(selectedSourceChoice, directGrants.firstOrNull()?.sources, sourceModified)
@@ -1489,7 +1490,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
             withingsDisconnecting = true
             notice = WITHINGS_DISCONNECTING_TEXT
             scope.launch {
-                val ok = withContext(Dispatchers.IO) { runCatching { sl.withings.disconnect() }.getOrDefault(false) }
+                val ok = withContext(Dispatchers.IO) { runCatchingCancellable { sl.withings.disconnect() }.getOrDefault(false) }
                 withingsDisconnecting = false
                 notice = if (ok) "Withings byl odpojen." else WITHINGS_DISCONNECT_BUSY_TEXT
                 tick++
@@ -1555,7 +1556,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
     }
 
     fun openUrl(url: String) {
-        runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url))) }
+        runCatchingCancellable { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url))) }
     }
 
     val webSession by io(tick) { sl.withings.loadWebSession() }
@@ -1780,7 +1781,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                         )
                         TextButton(
                             onClick = {
-                                runCatching {
+                                runCatchingCancellable {
                                     accountPickerLauncher.launch(
                                         android.accounts.AccountManager.newChooseAccountIntent(null, null, null, null, null, null, null)
                                     )
@@ -1848,7 +1849,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                         tick++
                                         notice = "Přihlášeno do Garmin Connect ($email). Probíhá synchronizace dat…"
                                         val syncRes = withContext(Dispatchers.IO) {
-                                            runCatching { sl.importService.runAll(System.currentTimeMillis()) }.getOrNull()
+                                            runCatchingCancellable { sl.importService.runAll(System.currentTimeMillis()) }.getOrNull()
                                         }
                                         notice = "Přihlášeno do Garmin Connect. " + summarizeGarminSync(syncRes)
                                     } else {
@@ -2000,14 +2001,14 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                                     sl.secrets.delete(SecretStore.GARMIN_API_KEY_EXPIRES)
                                                     apiKey = ""
                                                     editingGarminKey = false
-                                                    val res = runCatching { sl.importService.runAll(System.currentTimeMillis()) }.getOrNull()
+                                                    val res = runCatchingCancellable { sl.importService.runAll(System.currentTimeMillis()) }.getOrNull()
                                                     "Garmin relace (Garth) úspěšně rozpoznána a uložena. " + summarizeGarminSync(res)
                                                 } else {
                                                     sl.secrets.putString(SecretStore.GARMIN_API_KEY, trimmed)
                                                     sl.secrets.delete(SecretStore.GARMIN_API_KEY_EXPIRES)
                                                     apiKey = ""
                                                     editingGarminKey = false
-                                                    val res = runCatching { sl.importService.runAll(System.currentTimeMillis()) }.getOrNull()
+                                                    val res = runCatchingCancellable { sl.importService.runAll(System.currentTimeMillis()) }.getOrNull()
                                                     "Klíč uložen. " + summarizeGarminSync(res)
                                                 }
                                             } else {
@@ -2016,7 +2017,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                                 sl.secrets.delete(SecretStore.GARMIN_API_KEY_EXPIRES)
                                                 apiKey = ""
                                                 editingGarminKey = false
-                                                val res = runCatching { sl.importService.runAll(System.currentTimeMillis()) }.getOrNull()
+                                                val res = runCatchingCancellable { sl.importService.runAll(System.currentTimeMillis()) }.getOrNull()
                                                 "Klíč uložen. " + summarizeGarminSync(res)
                                             }
                                         }
@@ -2218,7 +2219,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                                 syncing = true
                                                 val (r, needsUserMsg) = withContext(Dispatchers.IO) {
                                                     sl.withings.renewSession(manualTriggered = true)
-                                                    val res = runCatching { sl.withings.runImport(System.currentTimeMillis()) }.getOrNull()
+                                                    val res = runCatchingCancellable { sl.withings.runImport(System.currentTimeMillis()) }.getOrNull()
                                                     val msg = if (res is app.pulse4.provider.AreaResult.NeedsUser) {
                                                         sl.withings.syncNeedsUserMessage()
                                                     } else null
@@ -2319,7 +2320,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                     tick,
                 ) {
                     value = withContext(Dispatchers.IO) {
-                        runCatching {
+                        runCatchingCancellable {
                             val selfId = sl.bridge.ensureStarted().deliveryHash
                             sl.shareService.familyLinks()
                                 .filter { it.status == app.pulse4.sharing.FamilyLinkStatus.VERIFIED && it.parentId == selfId }
@@ -2455,7 +2456,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                 ) {
                                     value = withContext(Dispatchers.IO) {
                                         contacts.mapNotNull { c ->
-                                            runCatching { sl.withings.childBinding(c.identity) }.getOrNull()?.let { c.identity to it }
+                                            runCatchingCancellable { sl.withings.childBinding(c.identity) }.getOrNull()?.let { c.identity to it }
                                         }.toMap()
                                     }
                                 }
@@ -2496,7 +2497,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                                                 if (bound) {
                                                                     if (!isSelected) sl.withings.selectChildRecipient(c.identity)
                                                                 } else {
-                                                                    val candidates = runCatching { sl.withings.childProfileCandidates() }.getOrDefault(emptyList())
+                                                                    val candidates = runCatchingCancellable { sl.withings.childProfileCandidates() }.getOrDefault(emptyList())
                                                                     withContext(Dispatchers.Main) {
                                                                         addChildCandidates = candidates
                                                                         addChildSelectedUid = candidates.singleOrNull()?.id
@@ -2930,7 +2931,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             scope.launch {
                                 syncing = true
                                 withContext(Dispatchers.IO) {
-                                    runCatching {
+                                    runCatchingCancellable {
                                         sl.importService.runAll(
                                             System.currentTimeMillis(),
                                             app.pulse4.android.di.ImportScope.GARMIN,
@@ -3102,7 +3103,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             scope.launch {
                                 syncing = true
                                 withContext(Dispatchers.IO) {
-                                    runCatching { sl.withings.runImport(System.currentTimeMillis()) }
+                                    runCatchingCancellable { sl.withings.runImport(System.currentTimeMillis()) }
                                 }
                                 syncing = false
                                 tick++
@@ -3129,7 +3130,7 @@ private fun SyncIntervalCard(provider: SyncProvider, sl: ServiceLocator) {
     val scope = rememberCoroutineScope()
     var minutes by remember(provider) { mutableStateOf<Int?>(null) }
     LaunchedEffect(provider) {
-        minutes = withContext(Dispatchers.IO) { runCatching { sl.settings.syncIntervalMinutes(provider) }.getOrNull() }
+        minutes = withContext(Dispatchers.IO) { runCatchingCancellable { sl.settings.syncIntervalMinutes(provider) }.getOrNull() }
     }
     val name = if (provider == SyncProvider.GARMIN) "Garmin" else "Withings"
     Card(
@@ -3163,7 +3164,7 @@ private fun SyncIntervalCard(provider: SyncProvider, sl: ServiceLocator) {
                         onClick = {
                             minutes = option
                             scope.launch(Dispatchers.IO) {
-                                runCatching { sl.settings.setSyncIntervalMinutes(provider, option) }
+                                runCatchingCancellable { sl.settings.setSyncIntervalMinutes(provider, option) }
                             }
                         },
                         label = { Text(SyncSchedule.label(option), maxLines = 1, softWrap = false) },
@@ -3297,7 +3298,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
     }
 
     var mode by remember(netData) {
-        mutableStateOf(netData?.getOrNull(0)?.let { runCatching { NetworkMode.valueOf(it) }.getOrNull() } ?: NetworkMode.AUTO)
+        mutableStateOf(netData?.getOrNull(0)?.let { runCatchingCancellable { NetworkMode.valueOf(it) }.getOrNull() } ?: NetworkMode.AUTO)
     }
     var host by remember(netData) { mutableStateOf(netData?.getOrNull(1) ?: "") }
     var port by remember(netData) { mutableStateOf(netData?.getOrNull(2) ?: "4242") }
@@ -3433,7 +3434,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                     mode = m
                                     scope.launch(Dispatchers.IO) {
                                         sl.settings.networkMode = m
-                                        runCatching { sl.bridge.applyPropagationNode() }
+                                        runCatchingCancellable { sl.bridge.applyPropagationNode() }
                                         feedback = "Nastaven režim spojení: $title"
                                         tick++
                                     }
@@ -3470,7 +3471,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                             feedback = "Synchronizuji s kruhem (odesílám frontu a stahuji schránku)…"
                             scope.launch {
                                 val res = withContext(Dispatchers.IO) {
-                                    runCatching { sl.syncCircleNow(forceResendAll = false) }
+                                    runCatchingCancellable { sl.syncCircleNow(forceResendAll = false) }
                                 }
                                 syncingCircle = false
                                 feedback = res.fold(
@@ -3493,7 +3494,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                 feedback = "Připravuji a znovu odesílám sdílená data do kruhu…"
                                 scope.launch {
                                     val res = withContext(Dispatchers.IO) {
-                                        runCatching { sl.syncCircleNow(forceResendAll = true) }
+                                        runCatchingCancellable { sl.syncCircleNow(forceResendAll = true) }
                                     }
                                     resendingAllCircle = false
                                     feedback = res.fold(
@@ -3568,7 +3569,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                 if (bgEnabled && !ignoringBattery) {
                     OutlinedButton(
                         onClick = {
-                            runCatching {
+                            runCatchingCancellable {
                                 val intent = android.content.Intent(
                                     android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
                                     android.net.Uri.parse("package:${ctx.packageName}")
@@ -3714,14 +3715,14 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFF38BDF8),
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clickable { runCatching { uriHandler.openUri("https://rmap.world") } }
+                            modifier = Modifier.clickable { runCatchingCancellable { uriHandler.openUri("https://rmap.world") } }
                         )
                         Text(
                             "directory.rns.recipes ↗",
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFF38BDF8),
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clickable { runCatching { uriHandler.openUri("https://directory.rns.recipes") } }
+                            modifier = Modifier.clickable { runCatchingCancellable { uriHandler.openUri("https://directory.rns.recipes") } }
                         )
                     }
                 }
@@ -3730,14 +3731,14 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
             Spacer(Modifier.height(14.dp))
 
             val localQueueCount = outbox.count {
-                val st = runCatching { DeliveryState.valueOf(it.state) }.getOrNull()
+                val st = runCatchingCancellable { DeliveryState.valueOf(it.state) }.getOrNull()
                 st == DeliveryState.QUEUED || st == DeliveryState.HANDED_TO_TRANSPORT
             }
             val storedOnNodeCount = outbox.count {
-                runCatching { DeliveryState.valueOf(it.state) }.getOrNull() == DeliveryState.STORED_IN_PROPAGATION
+                runCatchingCancellable { DeliveryState.valueOf(it.state) }.getOrNull() == DeliveryState.STORED_IN_PROPAGATION
             }
             val deliveredCount = outbox.count {
-                runCatching { DeliveryState.valueOf(it.state) }.getOrNull() == DeliveryState.ACKED
+                runCatchingCancellable { DeliveryState.valueOf(it.state) }.getOrNull() == DeliveryState.ACKED
             }
 
             Card(
@@ -3956,7 +3957,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                                         sl.settings.gatewayHost = nHost
                                                         sl.settings.gatewayPort = nPort
                                                         sl.settings.rnsOnboardingCompleted = true
-                                                        runCatching { sl.bridge.applyPropagationNode() }
+                                                        runCatchingCancellable { sl.bridge.applyPropagationNode() }
                                                         feedback = "Přepnuto na uzel $nHost:$nPort"
                                                         tick++
                                                     }
@@ -3980,7 +3981,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                                             sl.settings.gatewayHost = ""
                                                             sl.settings.networkMode = NetworkMode.LOCAL_ONLY
                                                         }
-                                                        runCatching { sl.bridge.applyPropagationNode() }
+                                                        runCatchingCancellable { sl.bridge.applyPropagationNode() }
                                                     }
                                                     feedback = "Uzel $entry byl odebrán."
                                                     tick++
@@ -4032,7 +4033,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                     if (sl.settings.networkMode == NetworkMode.LOCAL_ONLY) {
                                         sl.settings.networkMode = NetworkMode.AUTO
                                     }
-                                    runCatching { sl.bridge.applyPropagationNode() }
+                                    runCatchingCancellable { sl.bridge.applyPropagationNode() }
                                     newNodeHost = ""
                                     feedback = "Uzel $combined přidán a aktivován."
                                     tick++
@@ -4061,12 +4062,12 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val advPendingRows = outbox.filter {
-                            val st = runCatching { DeliveryState.valueOf(it.state) }.getOrNull()
+                            val st = runCatchingCancellable { DeliveryState.valueOf(it.state) }.getOrNull()
                             st == DeliveryState.QUEUED || st == DeliveryState.HANDED_TO_TRANSPORT || st == DeliveryState.STORED_IN_PROPAGATION
                         }
                         val advPendingCount = advPendingRows.size
                         val advDeliveredCount = outbox.count {
-                            runCatching { DeliveryState.valueOf(it.state) }.getOrNull() == DeliveryState.ACKED
+                            runCatchingCancellable { DeliveryState.valueOf(it.state) }.getOrNull() == DeliveryState.ACKED
                         }
                         Text(
                             "KRYPTOGRAFICKÁ ADRESA & ODCHOZÍ FRONTA ($advPendingCount čekajících)",
@@ -4136,7 +4137,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                         propagationNode = ""
                                         scope.launch(Dispatchers.IO) {
                                             sl.settings.propagationNode = ""
-                                            runCatching { sl.bridge.applyPropagationNode() }
+                                            runCatchingCancellable { sl.bridge.applyPropagationNode() }
                                             feedback = "Offline schránka odebrána."
                                             tick++
                                         }
@@ -4149,7 +4150,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                 onClick = {
                                     scope.launch(Dispatchers.IO) {
                                         sl.settings.propagationNode = propagationNode
-                                        runCatching { sl.bridge.applyPropagationNode() }
+                                        runCatchingCancellable { sl.bridge.applyPropagationNode() }
                                         feedback = "Nastavení offline schránky uloženo."
                                         tick++
                                     }
@@ -4160,14 +4161,14 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                         }
 
                         val localPendingRows = outbox.filter {
-                            val st = runCatching { DeliveryState.valueOf(it.state) }.getOrNull()
+                            val st = runCatchingCancellable { DeliveryState.valueOf(it.state) }.getOrNull()
                             st == DeliveryState.QUEUED || st == DeliveryState.HANDED_TO_TRANSPORT
                         }
                         val storedOnNodeRows = outbox.filter {
-                            runCatching { DeliveryState.valueOf(it.state) }.getOrNull() == DeliveryState.STORED_IN_PROPAGATION
+                            runCatchingCancellable { DeliveryState.valueOf(it.state) }.getOrNull() == DeliveryState.STORED_IN_PROPAGATION
                         }
                         val ackedRows = outbox.filter {
-                            runCatching { DeliveryState.valueOf(it.state) }.getOrNull() == DeliveryState.ACKED
+                            runCatchingCancellable { DeliveryState.valueOf(it.state) }.getOrNull() == DeliveryState.ACKED
                         }
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -4243,7 +4244,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                         sl.settings.networkMode = NetworkMode.AUTO
                     }
                     sl.settings.rnsOnboardingCompleted = true
-                    runCatching { sl.bridge.applyPropagationNode() }
+                    runCatchingCancellable { sl.bridge.applyPropagationNode() }
                     withContext(Dispatchers.Main) {
                         showPublicNodes = false
                         feedback = "Vybrán veřejný uzel $combined."
@@ -4527,12 +4528,12 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
                                     if (app.pulse4.android.di.ImportService.isMultisportLegId(row.id)) return@firstOrNull false
                                     val fullJson = row.json ?: sl.db.activities().get(row.id)?.json
                                     val act = fullJson?.let { js ->
-                                        runCatching { Wire.json.decodeFromString(app.pulse4.domain.Activity.serializer(), js) }.getOrNull()
+                                        runCatchingCancellable { Wire.json.decodeFromString(app.pulse4.domain.Activity.serializer(), js) }.getOrNull()
                                     }
                                     act == null || ("multisport-leg" !in act.tags && act.tags.none { it.startsWith("parent:") })
                                 }
                                 val pts = latestAct?.let { sl.db.activities().track(it.id) }?.let { tr ->
-                                    runCatching {
+                                    runCatchingCancellable {
                                         Wire.json.decodeFromString(
                                             kotlinx.serialization.builtins.ListSerializer(app.pulse4.domain.TrackPoint.serializer()),
                                             tr.json

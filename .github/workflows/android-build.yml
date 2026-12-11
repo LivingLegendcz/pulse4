@@ -105,6 +105,8 @@ jobs:
     steps:
       - name: Checkout exact release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       # Change the checked-out build file only on the runner; do not commit version bumps.
       - name: Set Android version from GitHub release tag
@@ -309,6 +311,8 @@ jobs:
 
       - name: Confirm Play upload completed
         shell: bash
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           echo "### Google Play internal upload completed" >> "$GITHUB_STEP_SUMMARY"
-          echo "Release: ${{ github.event.release.tag_name }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Release: ${RELEASE_TAG}" >> "$GITHUB_STEP_SUMMARY"

@@ -93,9 +93,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -2638,7 +2636,6 @@ internal fun PairingModalDialog(
 ) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     var mode by remember { mutableStateOf(0) } // 0 = Můj QR kód, 1 = Přidat kontakt
     var paste by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<PairingResult.Ok?>(null) }
@@ -2710,7 +2707,7 @@ internal fun PairingModalDialog(
                             Spacer(Modifier.height(8.dp))
                             Button(
                                 onClick = {
-                                    clipboard.setText(AnnotatedString(text))
+                                    copySensitiveToClipboard(ctx, "Pulse4 párovací kód", text)
                                     msg = "Párovací kód zkopírován do schránky."
                                 },
                                 modifier = Modifier.fillMaxWidth()

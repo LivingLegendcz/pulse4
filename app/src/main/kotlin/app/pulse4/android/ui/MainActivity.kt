@@ -115,6 +115,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Bezpečnostní audit M6: zdravotní data se neukládají do náhledu posledních aplikací (Android 13+).
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(false)
+        }
         val sl = (application as Pulse4App).services
         CoroutineScope(Dispatchers.IO).launch {
             // R4-1: start (i po otočení obrazovky) nikdy nespadne; poškozený klíč vede na SecretRecoveryOverlay.

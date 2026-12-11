@@ -1,12 +1,13 @@
 plugins {
-    id("com.android.application") version "9.5.1" apply false
-    kotlin("jvm") version "2.4.21" apply false
-    kotlin("plugin.serialization") version "2.4.21" apply false
-    id("com.google.devtools.ksp") version "2.3.13" apply false
+    alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.kotlin.jvm) apply false
+    alias(libs.plugins.kotlin.serialization) apply false
+    alias(libs.plugins.kotlin.compose) apply false
+    alias(libs.plugins.ksp) apply false
     // Pokryti testy (bod 45 analyzy): souhrnny report `./gradlew koverHtmlReport koverXmlReport`.
-    id("org.jetbrains.kotlinx.kover") version "0.9.11"
+    alias(libs.plugins.kover)
     // Staticka analyza s baseline: nove nalezy failuji, stare jsou v config/detekt/baseline-*.xml.
-    id("dev.detekt") version "2.0.0-alpha.8" apply false
+    alias(libs.plugins.detekt) apply false
 }
 
 // Ciste JVM moduly, ktere se meri do souhrnneho coverage reportu.
@@ -47,7 +48,7 @@ subprojects {
         dependencies {
             "testImplementation"(kotlin("test"))
             // Virtualni cas misto Thread.sleep v testech (bod 47 analyzy).
-            "testImplementation"("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+            "testImplementation"(rootProject.libs.coroutines.test)
         }
     }
 }

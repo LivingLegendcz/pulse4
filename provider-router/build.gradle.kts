@@ -1,3 +1,3 @@
-plugins { kotlin("jvm") }
+plugins { alias(libs.plugins.kotlin.jvm) }
 
 dependencies { api(project(":domain")) }

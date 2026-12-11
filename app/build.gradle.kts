@@ -6,10 +6,10 @@ import java.util.Properties
 // a nativnich debug symbolu.
 
 plugins {
-    id("com.android.application")
-    kotlin("plugin.serialization")
-    id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"
-    id("com.google.devtools.ksp")
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
 }
 
 android {
@@ -200,61 +200,55 @@ dependencies {
     implementation(project(":ui-logic"))
 
     // Jetpack Compose.
-    val compose = platform(
-        "androidx.compose:compose-bom:2026.09.00"
-    )
+    val compose = platform(libs.compose.bom)
 
     implementation(compose)
 
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-core")
-    implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation(libs.compose.material3)
+    implementation(libs.compose.material.icons.core)
+    implementation(libs.compose.material.icons.extended)
+    implementation(libs.compose.ui)
+    implementation(libs.compose.ui.tooling.preview)
 
-    implementation("androidx.activity:activity-compose:1.10.1")
-    implementation("androidx.fragment:fragment:1.8.9")
-    implementation("androidx.navigation:navigation-compose:2.10.2")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.2")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.2")
+    implementation(libs.activity.compose)
+    implementation(libs.fragment)
+    implementation(libs.navigation.compose)
+    implementation(libs.lifecycle.runtime.compose)
+    implementation(libs.lifecycle.viewmodel.compose)
 
     // Room a sifrovana databaze.
-    implementation("androidx.room:room-runtime:2.8.5")
-    implementation("androidx.room:room-ktx:2.8.5")
-    ksp("androidx.room:room-compiler:2.8.5")
+    implementation(libs.room.runtime)
+    implementation(libs.room.ktx)
+    ksp(libs.room.compiler)
 
-    implementation("net.zetetic:sqlcipher-android:4.20.0")
-    implementation("androidx.sqlite:sqlite-ktx:2.5.2")
-    implementation("org.bouncycastle:bcprov-jdk18on:1.87")
+    implementation(libs.sqlcipher.android)
+    implementation(libs.sqlite.ktx)
+    implementation(libs.bouncycastle.prov)
 
     // Background work, HTTP, Health Connect.
-    implementation("androidx.work:work-runtime-ktx:2.12.0")
-    implementation("com.squareup.okhttp3:okhttp:5.5.1")
-    implementation("androidx.health.connect:connect-client:1.1.0")
-    implementation(
-        "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0"
-    )
+    implementation(libs.work.runtime.ktx)
+    implementation(libs.okhttp)
+    implementation(libs.health.connect)
+    implementation(libs.coroutines.android)
 
     // MapLibre.
-    implementation("org.maplibre.gl:android-sdk:13.7.1")
+    implementation(libs.maplibre.android)
 
     // QR generovani a skenovani.
-    implementation("com.google.zxing:core:3.5.4")
-    implementation(
-        "com.google.android.gms:play-services-code-scanner:16.1.0"
-    )
-    implementation("com.google.android.play:app-update-ktx:2.1.0")
+    implementation(libs.zxing.core)
+    implementation(libs.play.code.scanner)
+    implementation(libs.play.app.update)
 
     // Testy.
     testImplementation(kotlin("test-junit"))
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("org.xerial:sqlite-jdbc:3.41.2.2")
+    testImplementation(libs.junit4)
+    testImplementation(libs.sqlite.jdbc)
 
     // Instrumentovane emulator testy.
     androidTestImplementation(compose)
-    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
-    debugImplementation("androidx.compose.ui:ui-test-manifest")
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
-    androidTestImplementation("androidx.test:runner:1.6.2")
-    androidTestImplementation("androidx.room:room-testing:2.8.5")
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.room.testing)
 }

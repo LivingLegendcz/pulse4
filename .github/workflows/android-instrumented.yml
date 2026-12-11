@@ -116,6 +116,8 @@ jobs:
           find app/build/outputs/androidTest-results -name 'logcat-*.txt' -exec cat {} + > "$RUNNER_TEMP/logcat.txt" 2>/dev/null || true
           timeout 60 adb logcat -d >> "$RUNNER_TEMP/logcat.txt" 2>/dev/null || true
           grep -n -A40 -E "FATAL EXCEPTION|AndroidRuntime: Process|Instrumentation run failed" "$RUNNER_TEMP/logcat.txt" | head -150 || true
+          echo "StrictMode porušení (disk na hlavním vlákně): $(grep -c 'StrictMode policy violation' "$RUNNER_TEMP/logcat.txt" || true)"
+          grep -A6 'StrictMode policy violation' "$RUNNER_TEMP/logcat.txt" | grep -E 'violation|at app\.pulse4' | sort | uniq -c | sort -rn | head -40 || true
 
       - name: Stop emulator
         if: always()

@@ -36,6 +36,14 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         /**
+         * Povolit dotazy na hlavním vlákně. Instrumentované testy (Pulse4TestRunner) to vypnou ještě před
+         * `Application.onCreate`, takže každý dotaz na hlavním vlákně spadne a smoke test ho odhalí.
+         * Až smoke test projde, lze `allowMainThreadQueries` z produkce odstranit úplně.
+         */
+        @Volatile
+        var mainThreadQueriesAllowed: Boolean = true
+
+        /**
          * Migrace jako seznam SQL příkazů: stejné příkazy běží přes SupportSQLite (SQLCipher v produkci) i přes
          * `SQLiteConnection` (driver v JVM testech), takže celý řetězec 1 → N lze otestovat bez emulátoru.
          */
@@ -126,13 +134,13 @@ abstract class AppDatabase : RoomDatabase() {
             System.loadLibrary("sqlcipher")
             // Heslo předáváme jako bajty; SupportOpenHelperFactory je po otevření vynuluje podle `clearPassphrase`.
             val factory = SupportOpenHelperFactory(vault.databasePassphrase())
-            return Room.databaseBuilder(context, AppDatabase::class.java, "pulse4.db")
+            val builder = Room.databaseBuilder(context, AppDatabase::class.java, "pulse4.db")
                 .openHelperFactory(factory)
                 .addMigrations(*ALL_MIGRATIONS)
                 .addCallback(FRESH_INSTALL_CALLBACK)
-                .allowMainThreadQueries()
-                // Žádné destruktivní migrace: archiv uživatele se nikdy nemaže kvůli změně schématu.
-                .build()
+            if (mainThreadQueriesAllowed) builder.allowMainThreadQueries()
+            // Žádné destruktivní migrace: archiv uživatele se nikdy nemaže kvůli změně schématu.
+            return builder.build()
         }
     }
 }

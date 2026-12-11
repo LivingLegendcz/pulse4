@@ -83,6 +83,29 @@ jobs:
       - name: Run instrumented tests
         run: ./gradlew :app:connectedDebugAndroidTest --max-workers=4 --stacktrace
 
+      - name: Summarize instrumented test results
+        if: always()
+        shell: bash
+        run: |
+          python3 - >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          files = glob.glob("app/build/outputs/androidTest-results/connected/**/*.xml", recursive=True)
+          total = failed = 0
+          lines = []
+          for f in files:
+              for tc in ET.parse(f).getroot().iter("testcase"):
+                  total += 1
+                  fail = tc.find("failure") or tc.find("error")
+                  if fail is not None:
+                      failed += 1
+                      msg = (fail.get("message") or fail.text or "").strip().splitlines()
+                      lines.append(f"- `{tc.get('classname')}.{tc.get('name')}`: {msg[0][:300] if msg else ''}")
+          print(f"### Instrumented tests: {total - failed}/{total} passed")
+          print("\n".join(lines))
+          PY
+          cat "$GITHUB_STEP_SUMMARY" || true
+          find app/build/outputs/androidTest-results -name '*.xml' -exec grep -h -A15 '<failure' {} + | head -200 || true
+
       - name: Stop emulator
         if: always()
         run: adb emu kill || true

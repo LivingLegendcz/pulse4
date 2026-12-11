@@ -34,8 +34,12 @@ object PLog {
     )
     private val TICKET_REGEX = Regex("""(?i)\b(ticket|service_ticket)\s*=\s*ST-[A-Za-z0-9_-]+""")
     private val SECRET_KV_REGEX = Regex(
-        """(?i)\b(bearer|token|access_token|refresh_token|accessToken|refreshToken|sessionToken|authTicket|session_id|sessionid|session_key|sessionKey|csrf|csrf_token|csrfToken|password|passwd|secret|api_key|apikey|ticket|service_ticket|oauth_token|oauth_token_secret|oauth_signature)\s*[:=]\s*[^\s,;&"']+"""
+        // Bezpečnostní audit L8: `(?<![A-Za-z0-9])` místo `\b`, aby prošly i názvy jako `client_secret` nebo `x_token`.
+        """(?i)(?<![A-Za-z0-9])(bearer|token|access_token|refresh_token|accessToken|refreshToken|sessionToken|authTicket|session_id|sessionid|session_key|sessionKey|csrf|csrf_token|csrfToken|password|passwd|secret|api_key|apikey|ticket|service_ticket|oauth_token|oauth_token_secret|oauth_signature|id_token|authorization_code|code_verifier|nonce)\s*[:=]\s*[^\s,;&"']+"""
     )
+
+    /** OAuth `code` / `state` jen s dlouhou hodnotou, aby se neztrácely běžné diagnostiky jako `code=404`. */
+    private val OAUTH_PARAM_REGEX = Regex("""(?i)(?<![A-Za-z0-9])(code|state)\s*=\s*[A-Za-z0-9._~+/-]{16,}""")
     private val HOST_PORT_REGEX = Regex(
         """\[[0-9A-Fa-f:]+\]:\d{1,5}\b|\b(?:\d{1,3}\.){3}\d{1,3}:\d{1,5}\b|\b(?:localhost|(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,63}):\d{1,5}\b"""
     )
@@ -48,6 +52,7 @@ object PLog {
             .replace(JSON_SECRET_REGEX) { m -> "\"${m.groupValues[1]}\":\"<redacted>\"" }
             .replace(TICKET_REGEX) { m -> "${m.groupValues[1]}=<redacted>" }
             .replace(SECRET_KV_REGEX) { m -> "${m.groupValues[1]}=<redacted>" }
+            .replace(OAUTH_PARAM_REGEX) { m -> "${m.groupValues[1]}=<redacted>" }
             .replace(HOST_PORT_REGEX, "<host>:<port>")
         return if (scrubbed.length > maxLen) scrubbed.take(maxLen) + "..." else scrubbed
     }

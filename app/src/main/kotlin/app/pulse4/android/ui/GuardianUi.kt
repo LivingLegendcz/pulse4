@@ -41,7 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -160,7 +160,7 @@ private fun rememberSelfId(sl: ServiceLocator): String? {
 
 @Composable
 private fun rememberFamilyLinks(sl: ServiceLocator): List<FamilyLink> {
-    val rows by sl.db.familyLinks().all().collectAsState(emptyList())
+    val rows by remember(sl) { sl.db.familyLinks().all() }.collectAsStateWithLifecycle(emptyList())
     return remember(rows) {
         rows.mapNotNull { runCatching { Wire.json.decodeFromString(FamilyLink.serializer(), it.json) }.getOrNull() }
     }
@@ -169,20 +169,20 @@ private fun rememberFamilyLinks(sl: ServiceLocator): List<FamilyLink> {
 @Composable
 private fun rememberConsentItems(sl: ServiceLocator): List<ConsentItem> {
     val flow = remember(sl) { sl.shareService.consentItems() }
-    val items by flow.collectAsState(emptyList())
+    val items by flow.collectAsStateWithLifecycle(emptyList())
     return items
 }
 
 @Composable
 private fun rememberInbox(sl: ServiceLocator): List<ConsentItem> {
     val flow = remember(sl) { sl.shareService.pendingGuardianInbox() }
-    val items by flow.collectAsState(emptyList())
+    val items by flow.collectAsStateWithLifecycle(emptyList())
     return items
 }
 
 @Composable
 private fun rememberContacts(sl: ServiceLocator): List<ContactRow> {
-    val contacts by sl.db.contacts().all().collectAsState(emptyList())
+    val contacts by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(emptyList())
     return contacts
 }
 
@@ -441,7 +441,7 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
     val selfId = rememberSelfId(sl)
     val links = rememberFamilyLinks(sl)
     val contacts = rememberContacts(sl)
-    val markers by sl.db.pendingRequests().all().collectAsState(emptyList())
+    val markers by remember(sl) { sl.db.pendingRequests().all() }.collectAsStateWithLifecycle(emptyList())
     val consents = rememberConsentItems(sl)
     val nameOf = remember(contacts) { nameResolver(contacts) }
 
@@ -633,7 +633,7 @@ internal fun ChildRequestsSection(sl: ServiceLocator, groupId: String? = null, o
     val scope = rememberCoroutineScope()
     val contacts = rememberContacts(sl)
     val items = rememberConsentItems(sl)
-    val ageState by sl.settings.ageStateFlow.collectAsState()
+    val ageState by sl.settings.ageStateFlow.collectAsStateWithLifecycle()
     val nameOf = remember(contacts) { nameResolver(contacts) }
     if (ageState == AgeState.ADULT) return
 
@@ -726,14 +726,14 @@ private fun DiffLines(lines: List<ConsentDiff.Line>) {
 @Composable
 internal fun CircleConsentSection(sl: ServiceLocator, onNotice: (String) -> Unit = {}) {
     val scope = rememberCoroutineScope()
-    val ageState by sl.settings.ageStateFlow.collectAsState()
+    val ageState by sl.settings.ageStateFlow.collectAsStateWithLifecycle()
     if (ageState == AgeState.ADULT) return
     val selfId = rememberSelfId(sl)
-    val groupRows by sl.db.grants().groups().collectAsState(emptyList())
-    val pendingRows by sl.db.pendingRequests().all().collectAsState(emptyList())
+    val groupRows by remember(sl) { sl.db.grants().groups() }.collectAsStateWithLifecycle(emptyList())
+    val pendingRows by remember(sl) { sl.db.pendingRequests().all() }.collectAsStateWithLifecycle(emptyList())
     val contacts = rememberContacts(sl)
     val stateFlow = remember(sl) { sl.shareService.consentStateByCircle() }
-    val states by stateFlow.collectAsState(emptyMap())
+    val states by stateFlow.collectAsStateWithLifecycle(emptyMap())
     val nameOf = remember(contacts) { nameResolver(contacts) }
     val groups = remember(groupRows) {
         groupRows.mapNotNull { runCatching { Wire.json.decodeFromString(Group.serializer(), it.json) }.getOrNull() }.filter { !it.dissolved }
@@ -1095,7 +1095,7 @@ internal fun MyChildrenSection(sl: ServiceLocator, onNotice: (String) -> Unit = 
 
 @Composable
 internal fun FamilySettingsSection(sl: ServiceLocator) {
-    val ageState by sl.settings.ageStateFlow.collectAsState()
+    val ageState by sl.settings.ageStateFlow.collectAsStateWithLifecycle()
     var notice by remember { mutableStateOf<String?>(null) }
     val inboxCount = rememberGuardianInboxCount(sl)
     val selfId = rememberSelfId(sl)

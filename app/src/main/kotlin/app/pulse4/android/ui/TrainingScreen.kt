@@ -54,7 +54,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -132,6 +132,8 @@ private val WorkoutDraftSaver: Saver<WorkoutDraft, String> = Saver(
 @Composable
 fun TrainingScreen(sl: ServiceLocator) {
     val scope = rememberCoroutineScope()
+    val stepUndoScope = scope
+    val stepSnackbar = LocalPulseSnackbar.current
     var draft by rememberSaveable(stateSaver = WorkoutDraftSaver) {
         mutableStateOf(
             WorkoutDraft.empty()
@@ -147,11 +149,11 @@ fun TrainingScreen(sl: ServiceLocator) {
 
     // Stav plánu a akce drží TrainingViewModel (bod 41); obrazovka jen zobrazuje.
     val vm: TrainingViewModel = androidx.lifecycle.viewmodel.compose.viewModel { TrainingViewModel(sl) }
-    val planId by vm.planId.collectAsState()
-    val head by vm.head.collectAsState()
-    val exportRecords by vm.records.collectAsState()
-    val status by vm.status.collectAsState()
-    val proposals by vm.proposals.collectAsState()
+    val planId by vm.planId.collectAsStateWithLifecycle()
+    val head by vm.head.collectAsStateWithLifecycle()
+    val exportRecords by vm.records.collectAsStateWithLifecycle()
+    val status by vm.status.collectAsStateWithLifecycle()
+    val proposals by vm.proposals.collectAsStateWithLifecycle()
     val date = DateInput.parse(dateText, LocalDate.now())
     val scheduledList = head?.workouts?.sortedBy { it.date }.orEmpty()
 
@@ -738,13 +740,23 @@ fun TrainingScreen(sl: ServiceLocator) {
                                         fontSize = 12.5.sp
                                     )
                                 }
-                                IconButton(onClick = { draft = draft.move(i, -1) }, modifier = Modifier.size(30.dp)) {
+                                IconButton(onClick = { draft = draft.move(i, -1) }, modifier = Modifier.size(48.dp)) {
                                     Icon(Icons.Outlined.ArrowUpward, contentDescription = "Nahoru", tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
                                 }
-                                IconButton(onClick = { draft = draft.move(i, 1) }, modifier = Modifier.size(30.dp)) {
+                                IconButton(onClick = { draft = draft.move(i, 1) }, modifier = Modifier.size(48.dp)) {
                                     Icon(Icons.Outlined.ArrowDownward, contentDescription = "Dolů", tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
                                 }
-                                IconButton(onClick = { draft = draft.removeAt(i) }, modifier = Modifier.size(30.dp)) {
+                                IconButton(
+                                    onClick = {
+                                        // Smazání kroku jde vrátit přes Snackbar (bod 37).
+                                        val before = draft
+                                        draft = draft.removeAt(i)
+                                        stepUndoScope.launch {
+                                            if (stepSnackbar.offerUndo("Krok smazán")) draft = before
+                                        }
+                                    },
+                                    modifier = Modifier.size(48.dp),
+                                ) {
                                     Icon(Icons.Outlined.Close, contentDescription = "Smazat", tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
                                 }
                             }
@@ -999,7 +1011,7 @@ fun TrainingScreen(sl: ServiceLocator) {
             )
             Spacer(Modifier.height(6.dp))
             proposals.forEach { p ->
-                val prop = Wire.json.decodeFromString(ChangeProposal.serializer(), p.json)
+                val prop = remember(p.json) { Wire.json.decodeFromString(ChangeProposal.serializer(), p.json) }
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1724)),

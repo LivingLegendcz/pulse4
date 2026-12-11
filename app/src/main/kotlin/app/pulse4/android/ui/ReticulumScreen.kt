@@ -22,7 +22,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,7 +44,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun ReticulumScreen(sl: ServiceLocator) {
     val scope = rememberCoroutineScope()
-    val outbox by sl.db.outbox().recent().collectAsState(emptyList())
+    val outbox by remember(sl) { sl.db.outbox().recent() }.collectAsStateWithLifecycle(emptyList())
     var tick by remember { mutableStateOf(0) }
     var feedback by remember { mutableStateOf<String?>(null) }
     var showOnboarding by remember { mutableStateOf(false) }
@@ -133,7 +133,8 @@ fun ReticulumScreen(sl: ServiceLocator) {
             Spacer(Modifier.height(8.dp))
         }
 
-        feedback?.let {
+        // Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38).
+        if (!SnackbarNotice(feedback) { feedback = null }) feedback?.let {
             Card(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)

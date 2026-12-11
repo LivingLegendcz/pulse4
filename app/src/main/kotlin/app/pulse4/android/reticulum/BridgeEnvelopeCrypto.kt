@@ -13,7 +13,7 @@ import org.bouncycastle.crypto.params.X25519PrivateKeyParameters
  *
  * Outbound messages always use E2EE v3 (ephemeral X25519 + HKDF-SHA256 + AES-256-GCM + 256B
  * padded inner envelope with outer `sender`/`recipient`/`mac` omitted per SEC-3).
- * Inbound decryption accepts both E2EE v3 and legacy E2EE v2 envelopes.
+ * Inbound decryption accepts only E2EE v3; legacy v2 is rejected (security audit M7).
  */
 internal object BridgeEnvelopeCrypto {
 
@@ -60,7 +60,7 @@ internal object BridgeEnvelopeCrypto {
         xPriv: X25519PrivateKeyParameters,
         expectedRecipients: Set<String>,
         lookupContactPubKeyB64: (String) -> String?,
-        minVersionForSender: (String) -> Int = { E2eeCrypto.VERSION_V2 },
+        minVersionForSender: (String) -> Int = { E2eeCrypto.VERSION_V3 },
     ): DecryptedEnvelope? {
         if (expectedRecipients.isEmpty()) return null
         val xBytes = xPriv.encoded
@@ -83,7 +83,7 @@ internal object BridgeEnvelopeCrypto {
         expectedRecipients: Set<String>,
         lookupContactPubKeyB64: (String) -> String?,
         normalizeSource: (String) -> String = { it },
-        minVersionForSender: (String) -> Int = { E2eeCrypto.VERSION_V2 },
+        minVersionForSender: (String) -> Int = { E2eeCrypto.VERSION_V3 },
     ): Pair<DecryptedEnvelope, BridgeEvent.Message>? {
         if (expectedRecipients.isEmpty()) return null
         val xBytes = xPriv.encoded

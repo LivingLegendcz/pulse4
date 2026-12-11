@@ -128,7 +128,7 @@ import app.pulse4.android.data.toRow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -760,15 +760,15 @@ fun TodayScreen(
     var showReorderDialog by remember { mutableStateOf(false) }
     var currentWidgetOrder by remember { mutableStateOf(sl.settings.todayWidgetOrder) }
     var selectedPillar by rememberSaveable { mutableStateOf(OuraPillar.READINESS) }
-    val showAllWidgets by sl.settings.showAllTodayWidgetsFlow.collectAsState()
+    val showAllWidgets by sl.settings.showAllTodayWidgetsFlow.collectAsStateWithLifecycle()
 
     // `null` until Room delivers the first emission, so the dashboard is not recomputed once for the empty
     // placeholder and again for the real list.
-    val statesOrNull by sl.db.areaStates().all().collectAsState(initial = null)
+    val statesOrNull by remember(sl) { sl.db.areaStates().all() }.collectAsStateWithLifecycle(initialValue = null)
     val states = statesOrNull.orEmpty()
-    val units by sl.settings.unitSystemFlow.collectAsState()
-    val zoneIdStr by sl.settings.zoneIdFlow.collectAsState()
-    val recentActs by sl.db.activities().recentSummaries(30).collectAsState(initial = emptyList())
+    val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
+    val zoneIdStr by sl.settings.zoneIdFlow.collectAsStateWithLifecycle()
+    val recentActs by remember(sl) { sl.db.activities().recentSummaries(30) }.collectAsStateWithLifecycle(initialValue = emptyList())
     var currentDateKey by remember(zoneIdStr) {
         mutableStateOf(LocalDate.now(runCatching { ZoneId.of(zoneIdStr) }.getOrDefault(ZoneId.systemDefault())).toString())
     }
@@ -789,10 +789,8 @@ fun TodayScreen(
     val obsWindowFrom = remember(currentDateKey, bgWindowDays) {
         LocalDate.parse(currentDateKey).minusDays(maxOf(bgWindowDays, 90).toLong()).toString()
     }
-    val obsRevision by sl.db.observations().observeRevisionSince(obsWindowFrom).collectAsState(initial = null)
-    val importWorkInfos by androidx.work.WorkManager.getInstance(ctx)
-        .getWorkInfosForUniqueWorkFlow("import-now")
-        .collectAsState(initial = emptyList())
+    val obsRevision by remember(sl, obsWindowFrom) { sl.db.observations().observeRevisionSince(obsWindowFrom) }.collectAsStateWithLifecycle(initialValue = null)
+    val importWorkInfos by remember(ctx) { androidx.work.WorkManager.getInstance(ctx).getWorkInfosForUniqueWorkFlow("import-now") }.collectAsStateWithLifecycle(initialValue = emptyList())
     var syncTriggeredAtMs by remember { mutableStateOf<Long?>(null) }
     val isWorkRunning = importWorkInfos.any {
         it.state == androidx.work.WorkInfo.State.RUNNING || it.state == androidx.work.WorkInfo.State.ENQUEUED
@@ -934,7 +932,7 @@ fun TodayScreen(
     val seriesByType = loaded.seriesByType
     val sleepScore = loaded.todaySleepScore
 
-    val wState by sl.withings.state.collectAsState()
+    val wState by sl.withings.state.collectAsStateWithLifecycle()
     // StrictMode (L5): loadWebSession čte a dešifruje soubor – nikdy v kompozici na hlavním vlákně.
     val webSession = io(wState) { sl.withings.loadWebSession() }.value
     val wNeedsLogin = wState is app.pulse4.android.di.WithingsUiState.Failed ||
@@ -2648,13 +2646,13 @@ fun DedicatedMetricDetailScreen(
     var refreshTick by remember { mutableStateOf(0) }
     var showInfoDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val units by sl.settings.unitSystemFlow.collectAsState()
-    val zoneIdStr by sl.settings.zoneIdFlow.collectAsState()
+    val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
+    val zoneIdStr by sl.settings.zoneIdFlow.collectAsStateWithLifecycle()
     val detailObsFrom = remember(daysCount, zoneIdStr) {
         val z = runCatching { ZoneId.of(zoneIdStr) }.getOrDefault(ZoneId.systemDefault())
         LocalDate.now(z).minusDays(daysCount.toLong()).toString()
     }
-    val obsRevision by sl.db.observations().observeRevisionSince(detailObsFrom).collectAsState(initial = null)
+    val obsRevision by remember(sl, detailObsFrom) { sl.db.observations().observeRevisionSince(detailObsFrom) }.collectAsStateWithLifecycle(initialValue = null)
     val cfg = getMetricUiConfig(type)
 
     val dataBundle by io(listOf(type, daysCount, units, refreshTick, obsRevision, zoneIdStr)) {
@@ -3462,7 +3460,7 @@ fun DedicatedMetricDetailScreen(
                                         TextButton(onClick = {
                                             scope.launch(Dispatchers.IO) {
                                                 val ok = sl.withings.forwardSingleWeightToChild(sObs, System.currentTimeMillis(), excludeFromParent = true)
-                                                weightSavedMsg = if (ok) "Váha ${fmt.weight(sObs.value)} přeposlána dítěti přes P2P!" else "Nejprve vyberte kontakt dítěte v Nastavení → Garmin & Withings."
+                                                weightSavedMsg = if (ok) "Váha ${fmt.weight(sObs.value)} přeposlána dítěti přes P2P!" else "Nejprve vyberte kontakt dítěte v Nastavení → Zdroje dat → Withings."
                                                 refreshTick++
                                             }
                                         }) {
@@ -4142,7 +4140,7 @@ fun LazyMetricHistoryListCard(
                                                     val ok = sl.withings.forwardSingleWeightToChild(obs, System.currentTimeMillis(), excludeFromParent = true)
                                                     onStatusMessage?.invoke(
                                                         if (ok) "Váha ${fmt.weight(obs.value)} přeposlána dítěti přes P2P!"
-                                                        else "Nejprve vyberte kontakt dítěte v Nastavení → Garmin & Withings."
+                                                        else "Nejprve vyberte kontakt dítěte v Nastavení → Zdroje dat → Withings."
                                                     )
                                                     onRefreshRequested?.invoke()
                                                 }
@@ -4464,7 +4462,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
             runCatching { sl.settings.metricsFilterState = snapshot }
         }
     }
-    val units by sl.settings.unitSystemFlow.collectAsState()
+    val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
     val metricsScope = rememberCoroutineScope()
 
     var metricsMenuExpanded by remember { mutableStateOf(false) }
@@ -4571,14 +4569,14 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
     // Stale-while-revalidate: the last bundle for the same selection is shown instantly on tab entry and refreshed
     // in the background; a failed load becomes a visible "retry" state instead of an endless spinner.
     var bundleRetry by remember { mutableStateOf(0) }
-    val metricsZoneId by sl.settings.zoneIdFlow.collectAsState()
+    val metricsZoneId by sl.settings.zoneIdFlow.collectAsStateWithLifecycle()
     val metricsToday = remember(metricsZoneId) {
         LocalDate.now(runCatching { ZoneId.of(metricsZoneId) }.getOrDefault(ZoneId.systemDefault())).toString()
     }
     val metricsObsFrom = remember(metricsToday, daysCount) {
         LocalDate.parse(metricsToday).minusDays(maxOf(daysCount, 90).toLong()).toString()
     }
-    val metricsObsRev by sl.db.observations().observeRevisionSince(metricsObsFrom).collectAsState(initial = null)
+    val metricsObsRev by remember(sl, metricsObsFrom) { sl.db.observations().observeRevisionSince(metricsObsFrom) }.collectAsStateWithLifecycle(initialValue = null)
     LaunchedEffect(metricsObsRev) {
         if (metricsObsRev != null) bundleRetry++
     }
@@ -6446,13 +6444,13 @@ fun ActivitiesScreen(
     var syncing by remember { mutableStateOf(false) }
 
     val initialActs = remember { ScreenMemoryCache.activitySummaries ?: emptyList() }
-    val acts by sl.db.activities().allSummaries().collectAsState(initial = initialActs)
+    val acts by remember(sl) { sl.db.activities().allSummaries() }.collectAsStateWithLifecycle(initialValue = initialActs)
     LaunchedEffect(acts) {
         ScreenMemoryCache.activitySummaries = acts
     }
 
-    val sharedRows by sl.db.inbox().objects("activity").collectAsState(initial = emptyList())
-    val contacts by sl.db.contacts().all().collectAsState(initial = emptyList())
+    val sharedRows by remember(sl) { sl.db.inbox().objects("activity") }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val contacts by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     var sportsFilter by rememberSaveable(
         stateSaver = androidx.compose.runtime.saveable.Saver(
@@ -8022,8 +8020,8 @@ private fun formatSplitTypeLabel(raw: String): String = when (raw.uppercase()) {
 @Composable
 fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
-    val units by sl.settings.unitSystemFlow.collectAsState()
-    val mapProvider by sl.settings.mapProviderFlow.collectAsState()
+    val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
+    val mapProvider by sl.settings.mapProviderFlow.collectAsStateWithLifecycle()
     val customStyleUrl by io(mapProvider) { sl.settings.mapStyleUrl }
 
     val loaded by io(id to units) {
@@ -10216,8 +10214,8 @@ fun ActivityCompareScreen(
     ids: List<String>,
     onBack: () -> Unit,
 ) {
-    val units by sl.settings.unitSystemFlow.collectAsState()
-    val mapProvider by sl.settings.mapProviderFlow.collectAsState()
+    val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
+    val mapProvider by sl.settings.mapProviderFlow.collectAsStateWithLifecycle()
     val customStyleUrl by io(mapProvider) { sl.settings.mapStyleUrl }
 
     val loadedList by io(ids to units) {

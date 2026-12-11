@@ -428,13 +428,13 @@ fun GarminGroundContactBalanceMeter(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "Levá ${String.format(java.util.Locale.US, "%.1f", left)} %",
+                    "Levá ${activeFmt.number(left, 1)} %",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color(0xFF38BDF8)
                 )
                 Text(
-                    "Pravá ${String.format(java.util.Locale.US, "%.1f", right)} %",
+                    "Pravá ${activeFmt.number(right, 1)} %",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color(0xFF34D399)
@@ -1410,10 +1410,10 @@ fun BestEffortsCard(
                                 Column {
                                     Text(be.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.ExtraBold, color = Color.White)
                                     val eleSuffix = be.elevationChangeM?.let {
-                                        " · převýšení ${if (it >= 0) "+%.0f".format(it) else "%.0f".format(it)} m"
+                                        " · převýšení ${if (it >= 0) "+" else ""}${activeFmt.elevation(it)}"
                                     } ?: ""
                                     Text(
-                                        "na ${"%.1f".format(be.startKm)} km$eleSuffix",
+                                        "na ${activeFmt.km(be.startKm * 1000.0)}$eleSuffix",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color(0xFF94A3B8)
                                     )

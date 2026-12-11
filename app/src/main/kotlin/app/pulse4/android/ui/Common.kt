@@ -40,6 +40,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.DrawResult
+import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -773,6 +778,148 @@ private fun ChartXAxisLabels(
     }
 }
 
+/** Svislé měřítko jedné řady grafu: hodnota [lo] je na spodní hraně, [lo] + [span] na horní. */
+internal data class ChartYScale(val lo: Double, val span: Double)
+
+internal const val CHART_PAD_X = 12f
+internal const val CHART_PAD_Y = 10f
+
+/** Index bodu pod prstem (tap / tažení) pro šířku plátna [widthPx]. */
+internal fun chartIndexForX(xPx: Float, widthPx: Float, xSpan: ChartIndexSpan): Int {
+    val chartW = (widthPx - CHART_PAD_X * 2).coerceAtLeast(10f)
+    val frac = ((xPx - CHART_PAD_X) / chartW).coerceIn(0f, 1f)
+    return xSpan.indexForFraction(frac)
+}
+
+/** Y souřadnice hodnoty v px. */
+internal fun chartYPx(v: Double, scale: ChartYScale, padY: Float, chartH: Float): Float =
+    padY + (chartH * (1.0 - (v - scale.lo) / scale.span)).toFloat()
+
+/** Body řady (jen konečné hodnoty) v px pro plátno [width] × [height]. */
+internal fun chartSeriesPoints(
+    values: List<Double?>,
+    scale: ChartYScale,
+    width: Float,
+    height: Float,
+    xSpan: ChartIndexSpan,
+): List<Offset> {
+    val chartW = (width - CHART_PAD_X * 2).coerceAtLeast(10f)
+    val chartH = (height - CHART_PAD_Y * 2).coerceAtLeast(10f)
+    val out = ArrayList<Offset>(values.size)
+    values.forEachIndexed { i, v ->
+        if (v != null && v.isFinite()) {
+            out += Offset(CHART_PAD_X + chartW * xSpan.fraction(i), chartYPx(v, scale, CHART_PAD_Y, chartH))
+        }
+    }
+    return out
+}
+
+/**
+ * Statická vrstva [MultiSeriesLineChart] (mřížka, výplně, křivky, body). Path a gradienty se postaví jednou
+ * v [CacheDrawScope] a znovu jen při změně dat nebo velikosti; samotné kreslení je přehrání hotových Path.
+ */
+internal fun CacheDrawScope.buildMultiSeriesDraw(
+    visibleSeries: List<SeriesItem>,
+    scaleOf: (String) -> ChartYScale,
+    seriesStyles: Map<String, SeriesStyle>,
+    showMeasuredPoints: Boolean,
+    xSpan: ChartIndexSpan,
+    gridColor: Color,
+): DrawResult {
+    val w = size.width
+    val h = size.height
+    val chartH = (h - CHART_PAD_Y * 2).coerceAtLeast(10f)
+
+    class Prepared(
+        val item: SeriesItem,
+        val pts: List<Offset>,
+        val marker: SeriesMarker,
+        val lineEffect: PathEffect?,
+        val strokePath: Path?,
+        val fillPath: Path?,
+        val fillBrush: Brush?,
+    )
+
+    val prepared = visibleSeries.mapNotNull { s ->
+        val pts = chartSeriesPoints(s.values, scaleOf(s.id), w, h, xSpan)
+        if (pts.isEmpty()) return@mapNotNull null
+        val style = seriesStyles[s.id]
+        if (pts.size == 1) {
+            return@mapNotNull Prepared(s, pts, style?.marker ?: SeriesMarker.CIRCLE, null, null, null, null)
+        }
+        val strokePath = Path()
+        val fillPath = Path()
+        strokePath.moveTo(pts[0].x, pts[0].y)
+        fillPath.moveTo(pts[0].x, h)
+        fillPath.lineTo(pts[0].x, pts[0].y)
+        for (i in 1 until pts.size) {
+            val p = pts[i - 1]
+            val c = pts[i]
+            val midX = p.x + (c.x - p.x) * 0.5f
+            strokePath.cubicTo(midX, p.y, midX, c.y, c.x, c.y)
+            fillPath.cubicTo(midX, p.y, midX, c.y, c.x, c.y)
+        }
+        fillPath.lineTo(pts.last().x, h)
+        fillPath.close()
+        val fillBrush = Brush.verticalGradient(
+            colors = listOf(s.color.copy(alpha = if (visibleSeries.size == 1) 0.34f else 0.18f), Color.Transparent),
+            startY = CHART_PAD_Y,
+            endY = h,
+        )
+        Prepared(s, pts, style?.marker ?: SeriesMarker.CIRCLE, style?.lineStyle?.pathEffect(), strokePath, fillPath, fillBrush)
+    }
+    val singleDash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+    val glowStroke = Stroke(width = 11f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+    return onDrawBehind {
+        // Mřížka (5 úrovní zarovnaných s osou Y)
+        for (step in 0..4) {
+            val gy = CHART_PAD_Y + chartH * (step / 4f)
+            drawLine(gridColor, Offset(0f, gy), Offset(w, gy), strokeWidth = 1.2f)
+        }
+        // Vykreslení každé viditelné řady se zářícím halo efektem
+        for (p in prepared) {
+            val color = p.item.color
+            if (p.strokePath == null || p.fillPath == null || p.fillBrush == null) {
+                val ptCenter = p.pts[0]
+                // Jemná vodorovná vodící čára, aby šla hodnota jediného měření snadno odečíst na ose Y
+                drawLine(
+                    color = color.copy(alpha = 0.28f),
+                    start = Offset(CHART_PAD_X, ptCenter.y),
+                    end = Offset(w - CHART_PAD_X, ptCenter.y),
+                    strokeWidth = 2f,
+                    pathEffect = singleDash,
+                )
+                drawCircle(color.copy(alpha = 0.30f), radius = 15f, center = ptCenter)
+                drawCircle(Color(0xFF070C15), radius = 9.5f, center = ptCenter)
+                drawSeriesMarker(p.marker, color, ptCenter, 7f)
+                drawCircle(Color.White.copy(alpha = 0.94f), radius = 2.6f, center = ptCenter)
+                continue
+            }
+            drawPath(p.fillPath, brush = p.fillBrush)
+            // Vnější jemná záře křivky
+            drawPath(p.strokePath, color = color.copy(alpha = 0.24f), style = glowStroke)
+            // Ostré jádro křivky
+            drawPath(
+                p.strokePath,
+                color = color,
+                style = Stroke(width = 4.5f, cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = p.lineEffect),
+            )
+            if (showMeasuredPoints && p.pts.size <= 100) {
+                val dense = p.pts.size > 45
+                val ringR = if (dense) 5.0f else 6.6f
+                val dotR = if (dense) 3.6f else 4.8f
+                val coreR = if (dense) 1.3f else 1.9f
+                for (pt in p.pts) {
+                    drawCircle(Color(0xFF070C15), radius = ringR, center = pt)
+                    drawSeriesMarker(p.marker, color, pt, dotR)
+                    drawCircle(Color.White.copy(alpha = 0.92f), radius = coreR, center = pt)
+                }
+            }
+        }
+    }
+}
+
 /**
  * Vícenásobný srovnávací graf (Grafana / Oura Biometric Observatory styl) pro Skupinový Dashboard,
  * Korelace metrik i Porovnání aktivit (Compare).
@@ -1044,151 +1191,69 @@ fun MultiSeriesLineChart(
                             }
                         }
 
-                        Canvas(
+                        // Bod 10: geometrie řad (Path, gradienty) se staví jen při změně dat nebo velikosti
+                        // (drawWithCache ve vlastní vrstvě); tažení kurzoru překreslí jen kurzorovou vrstvu nad ní.
+                        val drawSeriesCache: CacheDrawScope.() -> DrawResult = remember(
+                            visibleSeries, seriesScales, yTicksLo, yTicksHi, yTicksSpan, seriesStyles, showMeasuredPoints, xSpan, gridColor
+                        ) {
+                            val build: CacheDrawScope.() -> DrawResult = {
+                                buildMultiSeriesDraw(
+                                    visibleSeries = visibleSeries,
+                                    scaleOf = { id -> seriesScales[id]?.let { ChartYScale(it.lo, it.span) } ?: ChartYScale(yTicksLo, yTicksSpan) },
+                                    seriesStyles = seriesStyles,
+                                    showMeasuredPoints = showMeasuredPoints,
+                                    xSpan = xSpan,
+                                    gridColor = gridColor,
+                                )
+                            }
+                            build
+                        }
+                        Spacer(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(195.dp)
                                 .padding(vertical = 6.dp)
                                 .pointerInput(xSpan) {
-                                    fun idx(xPx: Float): Int {
-                                        val padX = 12f
-                                        val chartW = (size.width - padX * 2).coerceAtLeast(10f)
-                                        val frac = ((xPx - padX) / chartW).coerceIn(0f, 1f)
-                                        return xSpan.indexForFraction(frac)
-                                    }
+                                    fun idx(xPx: Float): Int = chartIndexForX(xPx, size.width.toFloat(), xSpan)
                                     detectTapGestures { offset ->
                                         val tapped = idx(offset.x)
                                         selectedIdx = if (selectedIdx == tapped) null else tapped
                                     }
                                 }
                                 .pointerInput(xSpan) {
-                                    fun idx(xPx: Float): Int {
-                                        val padX = 12f
-                                        val chartW = (size.width - padX * 2).coerceAtLeast(10f)
-                                        val frac = ((xPx - padX) / chartW).coerceIn(0f, 1f)
-                                        return xSpan.indexForFraction(frac)
-                                    }
+                                    fun idx(xPx: Float): Int = chartIndexForX(xPx, size.width.toFloat(), xSpan)
                                     detectDragGestures(
                                         onDragStart = { o -> selectedIdx = idx(o.x) },
                                         onDrag = { change, _ -> selectedIdx = idx(change.position.x) }
                                     )
                                 }
-                        ) {
-                            val padX = 12f
-                            val padY = 10f
-                            val chartW = (size.width - padX * 2).coerceAtLeast(10f)
-                            val chartH = (size.height - padY * 2).coerceAtLeast(10f)
+                                .drawWithContent {
+                                    drawContent()
+                                    val padX = 12f
+                                    val padY = 10f
+                                    val chartW = (size.width - padX * 2).coerceAtLeast(10f)
+                                    val chartH = (size.height - padY * 2).coerceAtLeast(10f)
 
-                            fun x(i: Int) = padX + chartW * xSpan.fraction(i)
+                                    fun x(i: Int) = padX + chartW * xSpan.fraction(i)
 
-                            // Mřížka (5 úrovní zarovnaných s osou Y)
-                            for (step in 0..4) {
-                                val gy = padY + chartH * (step / 4f)
-                                drawLine(gridColor, Offset(0f, gy), Offset(size.width, gy), strokeWidth = 1.2f)
-                            }
-
-                            // Vykreslení každé viditelné řady se zářícím halo efektem
-                            for (s in visibleSeries) {
-                                val scale = seriesScales[s.id] ?: SeriesScale(yTicksLo, yTicksHi, yTicksSpan)
-                                fun yVal(v: Double) = padY + (chartH * (1.0 - (v - scale.lo) / scale.span)).toFloat()
-
-                                val pts = mutableListOf<Pair<Int, Double>>()
-                                s.values.forEachIndexed { idx, v -> if (v != null && v.isFinite()) pts.add(idx to v) }
-                                if (pts.isEmpty()) continue
-                                val style = seriesStyles[s.id]
-                                val marker = style?.marker ?: SeriesMarker.CIRCLE
-                                if (pts.size == 1) {
-                                    val ptCenter = Offset(x(pts[0].first), yVal(pts[0].second))
-                                    // Jemná vodorovná vodící čára, aby šla hodnota jediného měření snadno odečíst na ose Y
-                                    drawLine(
-                                        color = s.color.copy(alpha = 0.28f),
-                                        start = Offset(padX, ptCenter.y),
-                                        end = Offset(size.width - padX, ptCenter.y),
-                                        strokeWidth = 2f,
-                                        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
-                                    )
-                                    drawCircle(s.color.copy(alpha = 0.30f), radius = 15f, center = ptCenter)
-                                    drawCircle(Color(0xFF070C15), radius = 9.5f, center = ptCenter)
-                                    drawSeriesMarker(marker, s.color, ptCenter, 7f)
-                                    drawCircle(Color.White.copy(alpha = 0.94f), radius = 2.6f, center = ptCenter)
-                                    continue
-                                }
-
-                                val strokePath = Path()
-                                val fillPath = Path()
-                                val fx = x(pts[0].first)
-                                val fy = yVal(pts[0].second)
-                                strokePath.moveTo(fx, fy)
-                                fillPath.moveTo(fx, size.height)
-                                fillPath.lineTo(fx, fy)
-
-                                for (i in 1 until pts.size) {
-                                    val px = x(pts[i - 1].first)
-                                    val py = yVal(pts[i - 1].second)
-                                    val cx = x(pts[i].first)
-                                    val cy = yVal(pts[i].second)
-                                    val midX = px + (cx - px) * 0.5f
-                                    strokePath.cubicTo(midX, py, midX, cy, cx, cy)
-                                    fillPath.cubicTo(midX, py, midX, cy, cx, cy)
-                                }
-                                val lx = x(pts.last().first)
-                                fillPath.lineTo(lx, size.height)
-                                fillPath.close()
-
-                                drawPath(
-                                    fillPath,
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(s.color.copy(alpha = if (visibleSeries.size == 1) 0.34f else 0.18f), Color.Transparent),
-                                        startY = padY,
-                                        endY = size.height
-                                    )
-                                )
-                                // Vnější jemná záře křivky
-                                drawPath(
-                                    strokePath,
-                                    color = s.color.copy(alpha = 0.24f),
-                                    style = Stroke(width = 11f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                                )
-                                // Ostré jádro křivky
-                                drawPath(
-                                    strokePath,
-                                    color = s.color,
-                                    style = Stroke(
-                                        width = 4.5f,
-                                        cap = StrokeCap.Round,
-                                        join = StrokeJoin.Round,
-                                        pathEffect = style?.lineStyle?.pathEffect()
-                                    )
-                                )
-                                if (showMeasuredPoints && pts.size <= 100) {
-                                    val dense = pts.size > 45
-                                    val ringR = if (dense) 5.0f else 6.6f
-                                    val dotR = if (dense) 3.6f else 4.8f
-                                    val coreR = if (dense) 1.3f else 1.9f
-                                    for (pt in pts) {
-                                        val ptCenter = Offset(x(pt.first), yVal(pt.second))
-                                        drawCircle(Color(0xFF070C15), radius = ringR, center = ptCenter)
-                                        drawSeriesMarker(marker, s.color, ptCenter, dotR)
-                                        drawCircle(Color.White.copy(alpha = 0.92f), radius = coreR, center = ptCenter)
+                                    // Kurzor s body pro každou křivku
+                                    selectedIdx?.let { idx ->
+                                        val cx = x(idx)
+                                        drawLine(cursorColor.copy(alpha = 0.75f), Offset(cx, 0f), Offset(cx, size.height), strokeWidth = 2f)
+                                        for (s in visibleSeries) {
+                                            val scale = seriesScales[s.id] ?: SeriesScale(yTicksLo, yTicksHi, yTicksSpan)
+                                            s.values.getOrNull(idx)?.let { v ->
+                                                val cy = padY + (chartH * (1.0 - (v - scale.lo) / scale.span)).toFloat()
+                                                drawCircle(s.color.copy(alpha = 0.38f), radius = 12f, center = Offset(cx, cy))
+                                                drawCircle(s.color, radius = 7f, center = Offset(cx, cy))
+                                                drawCircle(Color.White, radius = 3.5f, center = Offset(cx, cy))
+                                            }
+                                        }
                                     }
                                 }
-                            }
-
-                            // Kurzor s body pro každou křivku
-                            selectedIdx?.let { idx ->
-                                val cx = x(idx)
-                                drawLine(cursorColor.copy(alpha = 0.75f), Offset(cx, 0f), Offset(cx, size.height), strokeWidth = 2f)
-                                for (s in visibleSeries) {
-                                    val scale = seriesScales[s.id] ?: SeriesScale(yTicksLo, yTicksHi, yTicksSpan)
-                                    s.values.getOrNull(idx)?.let { v ->
-                                        val cy = padY + (chartH * (1.0 - (v - scale.lo) / scale.span)).toFloat()
-                                        drawCircle(s.color.copy(alpha = 0.38f), radius = 12f, center = Offset(cx, cy))
-                                        drawCircle(s.color, radius = 7f, center = Offset(cx, cy))
-                                        drawCircle(Color.White, radius = 3.5f, center = Offset(cx, cy))
-                                    }
-                                }
-                            }
-                        }
+                                .graphicsLayer()
+                                .drawWithCache(drawSeriesCache)
+                        )
                     }
                     ChartXAxisLabels(xLabels = xLabels, span = xSpan)
                 }

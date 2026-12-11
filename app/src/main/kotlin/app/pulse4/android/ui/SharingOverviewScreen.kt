@@ -50,7 +50,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -95,13 +95,13 @@ fun SharingOverviewScreen(
     initialTab: Int = 0,
 ) {
     val scope = rememberCoroutineScope()
-    val contacts by sl.db.contacts().all().collectAsState(emptyList())
-    val groups by sl.db.grants().groups().collectAsState(emptyList())
-    val grants by sl.db.grants().all().collectAsState(emptyList())
-    val receivedDaily by sl.db.inbox().objects("daily").collectAsState(emptyList())
-    val receivedActsRaw by sl.db.inbox().objects("activity").collectAsState(emptyList())
+    val contacts by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(emptyList())
+    val groups by remember(sl) { sl.db.grants().groups() }.collectAsStateWithLifecycle(emptyList())
+    val grants by remember(sl) { sl.db.grants().all() }.collectAsStateWithLifecycle(emptyList())
+    val receivedDaily by remember(sl) { sl.db.inbox().objects("daily") }.collectAsStateWithLifecycle(emptyList())
+    val receivedActsRaw by remember(sl) { sl.db.inbox().objects("activity") }.collectAsStateWithLifecycle(emptyList())
     val receivedActs = remember(receivedActsRaw) { filterTopLevelReceivedActivities(receivedActsRaw) }
-    val pendingRows by sl.db.pendingRequests().all().collectAsState(emptyList())
+    val pendingRows by remember(sl) { sl.db.pendingRequests().all() }.collectAsStateWithLifecycle(emptyList())
 
     val selfHash by io(Unit) { sl.bridge.ensureStarted().deliveryHash }
     val meId = selfHash ?: sl.bridge.info?.deliveryHash ?: "me"
@@ -133,7 +133,7 @@ fun SharingOverviewScreen(
     }
     val guardianInboxCount = rememberGuardianInboxCount(sl)
     val grantStateFlow = remember(sl) { sl.shareService.consentStateByGrant() }
-    val grantStates by grantStateFlow.collectAsState(emptyMap())
+    val grantStates by grantStateFlow.collectAsStateWithLifecycle(emptyMap())
     val totalPendingCount = pendingFamilyRequests.size + pendingHandoverGroups.size + awaitingConsentGrants.size + guardianInboxCount
 
     var selectedTab by remember { mutableStateOf(initialTab) } // 0 = Sdílím s ostatními, 1 = Ostatní sdílejí se mnou, 2 = Čekající žádosti
@@ -630,7 +630,7 @@ private fun PendingRequestsTab(
     onNotice: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val isMinor by sl.settings.isMinorFlow.collectAsState()
+    val isMinor by sl.settings.isMinorFlow.collectAsStateWithLifecycle()
     var pendingMinorAwaitingGrant by remember { mutableStateOf<Triple<ShareGrant, Group, Set<String>>?>(null) }
     val guardianInboxCount = rememberGuardianInboxCount(sl)
 
@@ -984,7 +984,7 @@ private fun EditGrantDialog(
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val isMinor by sl.settings.isMinorFlow.collectAsState()
+    val isMinor by sl.settings.isMinorFlow.collectAsStateWithLifecycle()
     var selectedSourceChoice by remember(grant.id) {
         mutableStateOf(GrantEditor.sourceChoiceFrom(grant.sources))
     }

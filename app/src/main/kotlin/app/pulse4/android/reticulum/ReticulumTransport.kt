@@ -1,6 +1,7 @@
 package app.pulse4.android.reticulum
 
 import app.pulse4.android.data.AppDatabase
+import app.pulse4.android.data.DbMaintenance
 import app.pulse4.android.data.RoomReceiverStore
 import app.pulse4.android.data.Settings
 import app.pulse4.domain.PLog
@@ -37,11 +38,12 @@ class ReticulumTransport(
     private val extraHandlers: () -> Map<String, KindHandler>,
 ) {
     private var receiver: Receiver? = null
+    /** Chrání jen odesílací fázi pumpu; příjmové okno běží bez zámku, aby „Synchronizovat teď“ nečekalo až 45 s. */
     private val pumpLock = Any()
     private val syncInboxLock = Any()
     private val inFlightWaitMs = 15_000L
-    @Volatile
-    private var pumpActiveCallback: ((Outcome) -> Unit)? = null
+    /** Posluchači výsledků příjmu aktivních pumpů; každý pump má vlastní počítadla (souběžné pumpy se nepřepisují). */
+    private val pumpListeners = java.util.concurrent.CopyOnWriteArrayList<(Outcome) -> Unit>()
     @Volatile
     var forceGateway: Boolean = false
 
@@ -91,7 +93,7 @@ class ReticulumTransport(
                 val outcome = rx.receive(ev.source, ev.content.toByteArray(Charsets.UTF_8), System.currentTimeMillis())
                 if (outcome is Outcome.Applied) runCatching { afterReceive(outcome) }
                 PLog.i("Pulse4Sync") { "OUTCOME: $outcome" }
-                pumpActiveCallback?.invoke(outcome)
+                for (listener in pumpListeners) runCatching { listener(outcome) }
                 // ACK až po commitu transakce; ztracené ACK vyvolá opakování, které se znovu potvrdí.
                 outcome.ack?.let { ack ->
                     if (deferredAcks != null) {
@@ -111,7 +113,13 @@ class ReticulumTransport(
      * Jedno okno synchronizace: odeslat splatné, vyzvednout schránku, zpracovat události až do [windowMs].
      * Nikdy nemaže vlastní archiv; nepotvrzené položky zůstávají v outboxu.
      */
-    fun pump(nowMs: Long, windowMs: Long, onApplied: () -> Unit = {}): PumpStats {
+    fun pump(
+        nowMs: Long,
+        windowMs: Long,
+        onApplied: () -> Unit = {},
+        /** Kooperativní zrušení (např. `CoroutineWorker.isStopped`): příjmové okno skončí do ~0,5 s. */
+        isCancelled: () -> Boolean = { false },
+    ): PumpStats {
         runCatching { beforePump() }
         val info = bridge.ensureStarted()
         val usePropagation = settings.propagationNode.isNotBlank()
@@ -127,28 +135,24 @@ class ReticulumTransport(
                 }
             }
         }
-        val deferredAcks = mutableListOf<WireMessage>()
-        val stats = synchronized(pumpLock) {
-            val rx = receiver(info.deliveryHash)
-            var sent = 0; var received = 0; var rejected = 0
+        val deferredAcks = java.util.Collections.synchronizedList(mutableListOf<WireMessage>())
+        val received = java.util.concurrent.atomic.AtomicInteger()
+        val rejected = java.util.concurrent.atomic.AtomicInteger()
+        val sendPhase = synchronized(pumpLock) {
+            var sent = 0
 
-            // NEW-7: Vyčisti .lxd cache pro zrušené / nahrazené / potvrzené položky ještě před purge
+            // NEW-7: Vyčisti .lxd cache pro zrušené / nahrazené / potvrzené položky ještě před purge (jen klíče, bez BLOBů).
             runCatching {
-                val terminalStates = setOf(
-                    DeliveryState.CANCELLED.name,
-                    DeliveryState.SUPERSEDED.name,
-                    DeliveryState.ACKED.name,
-                    DeliveryState.FAILED_PERMANENT.name,
-                )
-                for (row in db.outbox().all()) {
-                    if (row.state in terminalStates) {
-                        bridge.purgeDepositCache(row.eventId, row.recipient)
-                    }
+                for (row in db.outbox().terminalKeys()) {
+                    bridge.purgeDepositCache(row.eventId, row.recipient)
                 }
             }
 
-            // Průběžně vyčisti staré již doručené / nahrazené / zrušené položky z outboxu (starší než 24 hodin)
+            // Průběžně vyčisti staré nahrazené / zrušené položky (24 h) a potvrzené / trvale neúspěšné (7 dní).
             runCatching { db.outbox().purge(nowMs - 24L * 3600L * 1000L) }
+            runCatching { db.outbox().purgeFinished(nowMs - FINISHED_RETENTION_MS) }
+            // Záznamy přijetí, tombstony, surové odpovědi a staré soft-smazané řádky: nejvýš jednou denně.
+            DbMaintenance.runIfDue(db, nowMs)
 
             // Ujisti se, že všechny známé kontakty z databáze jsou zaregistrovány v RNS/LXMF směrovací tabulce
             ensureContactsRegistered()
@@ -157,6 +161,7 @@ class ReticulumTransport(
             val unreachableRecipients = HashSet<String>()
             val probedRecipients = HashMap<String, Boolean>()
             for (item in outbox.due(nowMs, localPeers = localPeers)) {
+                if (isCancelled()) break
                 if (item.recipient in unreachableRecipients) continue
                 val isReachable = probedRecipients.getOrPut(item.recipient) {
                     bridge.probeRecipient(item.recipient, usePropagation)
@@ -177,41 +182,49 @@ class ReticulumTransport(
                     outbox.deferRecipient(item.recipient, nowMs, 5 * 60_000L)
                 }
             }
-
-            pumpActiveCallback = { outcome ->
-                when (outcome) {
-                    is Outcome.Rejected -> rejected++
-                    is Outcome.AckProcessed, is Outcome.Duplicate, is Outcome.Stale -> Unit
-                    else -> { received++; onApplied() }
-                }
-            }
-            try {
-                val idleCapMs = if (sent > 0) windowMs else minOf(windowMs, if (bridge.isGatewayOnline || usePropagation) 1_500L else 500L)
-                val deadline = System.currentTimeMillis() + idleCapMs
-                while (true) {
-                    for (ev in bridge.drainEvents()) {
-                        processEventInternal(ev, deferredAcks)
-                    }
-                    if (System.currentTimeMillis() >= deadline) break
-                    Thread.sleep(500)
-                }
-            } finally {
-                pumpActiveCallback = null
-            }
-            val inFlight = outbox.due(Long.MAX_VALUE / 2, localPeers = localPeers).size
-            PumpStats(sent, received, rejected, inFlight)
+            sent to localPeers
         }
+        val (sent, localPeers) = sendPhase
+
+        // Příjmové okno bez pumpLock: souběžný pump (urgentní odeslání, ruční sync) může mezitím odeslat své položky.
+        val listener: (Outcome) -> Unit = { outcome ->
+            when (outcome) {
+                is Outcome.Rejected -> rejected.incrementAndGet()
+                is Outcome.AckProcessed, is Outcome.Duplicate, is Outcome.Stale, is Outcome.Retry -> Unit
+                else -> { received.incrementAndGet(); onApplied() }
+            }
+        }
+        pumpListeners += listener
+        try {
+            val idleCapMs = if (sent > 0) windowMs else minOf(windowMs, if (bridge.isGatewayOnline || usePropagation) 1_500L else 500L)
+            val deadline = System.currentTimeMillis() + idleCapMs
+            while (true) {
+                for (ev in bridge.drainEvents()) {
+                    processEventInternal(ev, deferredAcks)
+                }
+                if (System.currentTimeMillis() >= deadline || isCancelled()) break
+                try {
+                    Thread.sleep(500)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    break
+                }
+            }
+        } finally {
+            pumpListeners -= listener
+        }
+        val stats = PumpStats(sent, received.get(), rejected.get(), outbox.due(Long.MAX_VALUE / 2, localPeers = localPeers).size)
         // R3-14: Run syncInbox outside pumpLock so /get and Resource downloads do not block sending
         var syncReceived = 0
         var syncRejected = 0
-        if (usePropagation) {
+        if (usePropagation && !isCancelled()) {
             synchronized(syncInboxLock) {
                 runCatching {
                     bridge.syncInbox { msg ->
                         val outcome = processEventInternal(msg, deferredAcks)
                         when (outcome) {
                             is Outcome.Rejected -> syncRejected++
-                            is Outcome.AckProcessed, is Outcome.Duplicate, is Outcome.Stale, null -> Unit
+                            is Outcome.AckProcessed, is Outcome.Duplicate, is Outcome.Stale, is Outcome.Retry, null -> Unit
                             else -> {
                                 syncReceived++
                                 onApplied()
@@ -219,7 +232,8 @@ class ReticulumTransport(
                         }
                         // Audit H-7: trvale odmítnuté zprávy (Outcome.Rejected) i zpracované zprávy purgeovat ze schránky,
                         // aby neplatné položky nemohly natrvalo zablokovat /get frontu (inbox starvation).
-                        outcome != null
+                        // Přechodná chyba (Outcome.Retry, typicky DB) se NEpurguje: zpráva se zpracuje při dalším pumpu.
+                        outcome != null && outcome !is Outcome.Retry
                     }
                 }
             }
@@ -245,5 +259,10 @@ class ReticulumTransport(
             rejected = stats.rejected + syncRejected,
             pendingInFlight = stats.pendingInFlight,
         )
+    }
+
+    companion object {
+        /** Jak dlouho zůstávají potvrzené / trvale neúspěšné položky v outboxu pro přehled v UI. */
+        internal const val FINISHED_RETENTION_MS = 7L * 24 * 3600 * 1000
     }
 }

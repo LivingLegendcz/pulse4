@@ -392,10 +392,13 @@ class MultisportImportRegressionTest {
                 override fun datesWithData(from: String, to: String) = emptyList<String>()
                 override fun deleteSyntheticHistory() {}
                 override fun deleteLegacyGarminSleepForDates(dates: List<String>) {}
+                override fun purgeDeletedBefore(beforeUtcMs: Long) = 0
             }
             private val actDao = object : ActivityDao {
                 override fun upsert(row: ActivityRow) { actMap[row.id] = row }
                 override fun upsertTrack(row: TrackRow) { trackMap[row.activityId] = row }
+                override fun upsertTrackStored(row: TrackRow) { upsertTrack(row) }
+                override fun trackStored(id: String) = track(id)
                 override fun all(): Flow<List<ActivityRow>> = emptyFlow()
                 override fun allNow() = actMap.values.toList()
                 override fun allIds() = actMap.keys.toList()
@@ -440,6 +443,9 @@ class MultisportImportRegressionTest {
                 override fun all() = outboxMap.values.toList()
                 override fun recent(): Flow<List<OutboxRow>> = emptyFlow()
                 override fun purge(before: Long) {}
+                override fun purgeFinished(before: Long) = 0
+                override fun openRows() = all().filter { it.state in setOf("QUEUED", "HANDED_TO_TRANSPORT", "STORED_IN_PROPAGATION") }
+                override fun terminalKeys() = emptyList<app.pulse4.android.data.OutboxKey>()
                 override fun deleteAcked(): Int {
                     val ids = outboxMap.values.filter { it.state == "ACKED" }.map { it.eventId }
                     ids.forEach { outboxMap.remove(it) }
@@ -468,6 +474,12 @@ class MultisportImportRegressionTest {
                 override fun lastReceivedFlow(a: String): Flow<Long?> = emptyFlow()
                 override fun deleteAll() {}
                 override fun deleteAllReceipts() {}
+                override fun pruneReceipts(before: Long) = 0
+                override fun tombstoneVersion(a: String, t: String, i: String): Long? = null
+                override fun putTombstone(row: app.pulse4.android.data.ReceivedTombstoneRow) {}
+                override fun deleteTombstone(a: String, t: String, i: String) {}
+                override fun pruneTombstones(before: Long) = 0
+                override fun deleteAllTombstones() {}
                 override fun deleteAllSent() { sentMap.clear() }
             }
             private val familyDao = object : FamilyLinkDao {

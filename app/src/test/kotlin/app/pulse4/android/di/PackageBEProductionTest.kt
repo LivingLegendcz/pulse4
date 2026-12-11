@@ -123,11 +123,14 @@ class PackageBEProductionTest {
                 obsList.values.filter { !it.deleted && it.localDate != null && it.localDate in from..to }.mapNotNull { it.localDate }.distinct()
             override fun deleteSyntheticHistory() {}
             override fun deleteLegacyGarminSleepForDates(dates: List<String>) {}
+            override fun purgeDeletedBefore(beforeUtcMs: Long) = 0
         }
 
         private val actDao = object : ActivityDao {
             override fun upsert(row: ActivityRow) { actMap[row.id] = row }
             override fun upsertTrack(row: TrackRow) { trackMap[row.activityId] = row }
+            override fun upsertTrackStored(row: TrackRow) { upsertTrack(row) }
+            override fun trackStored(id: String) = track(id)
             override fun all(): Flow<List<ActivityRow>> = emptyFlow()
             override fun allNow() = actMap.values.sortedByDescending { it.startUtcMs }
             override fun latest() = actMap.values.maxByOrNull { it.startUtcMs }
@@ -179,6 +182,9 @@ class PackageBEProductionTest {
             override fun all() = outboxMap.values.toList()
             override fun recent(): Flow<List<OutboxRow>> = emptyFlow()
             override fun purge(before: Long) {}
+            override fun purgeFinished(before: Long) = 0
+            override fun openRows() = all().filter { it.state in setOf("QUEUED", "HANDED_TO_TRANSPORT", "STORED_IN_PROPAGATION") }
+            override fun terminalKeys() = emptyList<app.pulse4.android.data.OutboxKey>()
             override fun deleteAcked(): Int {
                 val ids = outboxMap.values.filter { it.state == "ACKED" }.map { it.eventId }
                 ids.forEach { outboxMap.remove(it) }
@@ -215,6 +221,12 @@ class PackageBEProductionTest {
             override fun lastReceivedFlow(a: String): Flow<Long?> = emptyFlow()
             override fun deleteAll() { receivedList.clear() }
             override fun deleteAllReceipts() { receiptMap.clear() }
+            override fun pruneReceipts(before: Long) = 0
+            override fun tombstoneVersion(a: String, t: String, i: String): Long? = null
+            override fun putTombstone(row: app.pulse4.android.data.ReceivedTombstoneRow) {}
+            override fun deleteTombstone(a: String, t: String, i: String) {}
+            override fun pruneTombstones(before: Long) = 0
+            override fun deleteAllTombstones() {}
             override fun deleteAllSent() { sentMap.clear() }
         }
 

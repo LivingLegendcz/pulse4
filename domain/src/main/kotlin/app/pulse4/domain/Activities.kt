@@ -79,9 +79,10 @@ fun formatGarminExerciseName(category: String?, name: String?): String {
     val raw = name?.takeIf { it.isNotBlank() } ?: category?.takeIf { it.isNotBlank() } ?: return "Cvik"
     val upper = raw.uppercase().replace(' ', '_')
     return when {
-        "BENCH_PRESS" in upper -> "Bench press"
+        // Specifičtější názvy musí být před obecnými ("INCLINE_BENCH_PRESS" obsahuje "BENCH_PRESS").
         "INCLINE_BENCH_PRESS" in upper -> "Šikmý bench press"
         "DECLINE_BENCH_PRESS" in upper -> "Hlavou dolů bench press"
+        "BENCH_PRESS" in upper -> "Bench press"
         "FRONT_SQUAT" in upper -> "Čelní dřep"
         "SQUAT" in upper -> "Dřep"
         "ROMANIAN_DEADLIFT" in upper -> "Rumunský mrtvý tah"
@@ -94,6 +95,7 @@ fun formatGarminExerciseName(category: String?, name: String?): String {
         "ROW" in upper -> "Přítahy (veslování)"
         "PUSH_UP" in upper -> "Kliky"
         "DIP" in upper -> "Kliky na bradlech"
+        "LEG_CURL" in upper -> "Zakopávání"
         "BICEP_CURL" in upper || "CURL" in upper -> "Bicepsový zdvih"
         "TRICEPS_EXTENSION" in upper || "TRICEPS_PUSHDOWN" in upper -> "Tricepsové extenze"
         "LATERAL_RAISE" in upper -> "Upažování"
@@ -101,7 +103,6 @@ fun formatGarminExerciseName(category: String?, name: String?): String {
         "REAR_DELT" in upper -> "Zadní delty"
         "LEG_PRESS" in upper -> "Leg press"
         "LEG_EXTENSION" in upper -> "Předkopávání"
-        "LEG_CURL" in upper -> "Zakopávání"
         "CALF_RAISE" in upper -> "Výpony na lýtka"
         "LUNGE" in upper -> "Výpady"
         "HIP_THRUST" in upper || "HIP_RAISE" in upper -> "Hip thrust"

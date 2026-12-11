@@ -1,0 +1,95 @@
+package app.pulse4.android.reticulum
+
+import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
+import org.bouncycastle.crypto.agreement.X25519Agreement
+import org.bouncycastle.crypto.params.X25519PrivateKeyParameters
+import org.bouncycastle.crypto.params.X25519PublicKeyParameters
+
+/**
+ * Autentizace přímých peerů v místní Wi-Fi (bezpečnostní audit M2/M3).
+ *
+ * - Služba mDNS se ohlašuje pod náhodným jménem bez trvalé adresy, takže kolemjdoucí v síti nevidí identitu.
+ * - Kontakt se pozná challenge-response: klient pošle náhodný nonce a server vrátí HMAC tagy pro každý svůj kontakt.
+ *   Tag umí spočítat jen ten, kdo zná jeden z privátních X25519 klíčů dvojice, takže útočník se nemůže vydávat
+ *   za kontakt, ani když zná jeho veřejnou adresu.
+ * - Doručení po LAN se počítá jen s ACK tagem nad hashem těla, jinak klient pokračuje přes bránu.
+ *
+ * Párový klíč je symetrický: `pairKey(a, B) == pairKey(b, A)`.
+ */
+object LanPeerAuth {
+    const val SERVICE_PREFIX = "Pulse4-"
+    const val NONCE_HEX_LEN = 32
+    const val TAG_HEX_LEN = 32
+    const val MAX_TAGS = 128
+
+    private const val PAIR_SALT = "pulse4-lan-pair-v1"
+    private const val WHO_LABEL = "pulse4-lan-who-v1:"
+    private const val ACK_LABEL = "pulse4-lan-ack-v1:"
+    private const val TAG_BYTES = TAG_HEX_LEN / 2
+
+    private val random = SecureRandom()
+    private val HEX_RE = Regex("^[0-9a-f]+$")
+
+    /** Náhodné jméno služby pro jednu relaci; neobsahuje identitu zařízení. */
+    fun randomServiceName(): String = SERVICE_PREFIX + randomHex(8)
+
+    fun newNonceHex(): String = randomHex(NONCE_HEX_LEN / 2)
+
+    fun isValidNonceHex(nonce: String): Boolean = nonce.length == NONCE_HEX_LEN && HEX_RE.matches(nonce)
+
+    /** Symetrický párový klíč `HMAC-SHA256(salt, X25519(self, peer))`; odmítá nulový sdílený klíč. */
+    fun pairKey(selfXPriv: X25519PrivateKeyParameters, peerXPub32: ByteArray): ByteArray {
+        require(peerXPub32.size == 32) { "X25519 public key must be 32 bytes" }
+        val agreement = X25519Agreement()
+        agreement.init(selfXPriv)
+        val shared = ByteArray(agreement.agreementSize)
+        agreement.calculateAgreement(X25519PublicKeyParameters(peerXPub32, 0), shared, 0)
+        var acc = 0
+        for (b in shared) acc = acc or (b.toInt() and 0xFF)
+        check(acc != 0) { "All-zero X25519 shared secret" }
+        return try {
+            hmac(PAIR_SALT.toByteArray(Charsets.UTF_8), shared)
+        } finally {
+            shared.fill(0)
+        }
+    }
+
+    /** Tag, kterým server prokazuje, že je kontaktem klienta, pro konkrétní [nonceHex]. */
+    fun whoTag(pairKey: ByteArray, nonceHex: String): String =
+        tagHex(pairKey, (WHO_LABEL + nonceHex).toByteArray(Charsets.UTF_8))
+
+    /** ACK tag nad SHA-256 těla, který server vrací po přijetí zprávy od kontaktu. */
+    fun ackTag(pairKey: ByteArray, body: ByteArray): String {
+        val bodyHash = MessageDigest.getInstance("SHA-256").digest(body)
+        return tagHex(pairKey, ACK_LABEL.toByteArray(Charsets.UTF_8) + bodyHash)
+    }
+
+    /** Porovnání tagů v konstantním čase. */
+    fun tagsEqual(expected: String, actual: String?): Boolean {
+        if (actual == null || actual.length != expected.length) return false
+        return MessageDigest.isEqual(expected.toByteArray(Charsets.US_ASCII), actual.toByteArray(Charsets.US_ASCII))
+    }
+
+    /** Rozparsuje odpověď `/pulse4/who` (jeden hex tag na řádek), s pevnými limity. */
+    fun parseTags(body: String): List<String> =
+        body.lineSequence()
+            .map { it.trim() }
+            .filter { it.length == TAG_HEX_LEN && HEX_RE.matches(it) }
+            .take(MAX_TAGS)
+            .toList()
+
+    private fun tagHex(key: ByteArray, data: ByteArray): String = hmac(key, data).copyOf(TAG_BYTES).toHex()
+
+    private fun hmac(key: ByteArray, data: ByteArray): ByteArray {
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec(key, "HmacSHA256"))
+        return mac.doFinal(data)
+    }
+
+    private fun randomHex(bytes: Int): String = ByteArray(bytes).also { random.nextBytes(it) }.toHex()
+
+    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
+}

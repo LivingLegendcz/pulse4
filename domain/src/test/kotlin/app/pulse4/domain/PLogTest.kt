@@ -35,6 +35,20 @@ class PLogTest {
     }
 
     @Test
+    fun `redact catches underscore-prefixed secrets and long OAuth codes but keeps short codes`() {
+        val out = PLog.redact(
+            "client_secret=cs-leak-1 x_token=xt-leak-2 code=AbCdEfGhIjKlMnOpQrSt state=ZyXwVuTsRqPoNmLk1234 http code=404",
+            maxLen = 1000,
+        )
+        assertFalse(out.contains("cs-leak-1"), "client_secret leaked: $out")
+        assertTrue(out.contains("client_secret=<redacted>"), out)
+        assertFalse(out.contains("xt-leak-2"), "x_token leaked: $out")
+        assertFalse(out.contains("AbCdEfGhIjKlMnOpQrSt"), "oauth code leaked: $out")
+        assertFalse(out.contains("ZyXwVuTsRqPoNmLk1234"), "oauth state leaked: $out")
+        assertTrue(out.contains("code=404"), "short diagnostic code must stay: $out")
+    }
+
+    @Test
     fun `redact scrubs JSON tokens, camelCase secrets, service tickets, and cookies`() {
         val jsonRaw = """{"access_token":"tok-secret-1","refreshToken":"ref-secret-2","sessionToken":"sess-secret-3","authTicket":"auth-secret-4"}"""
         val jsonOut = PLog.redact(jsonRaw)

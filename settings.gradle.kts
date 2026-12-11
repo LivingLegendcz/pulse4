@@ -64,4 +64,6 @@ include(
 // pokud je dostupne Android SDK.
 if (hasAndroidSdk) {
     include(":app")
+    // Generator Baseline Profile a startup macrobenchmark (bezi jen na zarizeni/emulatoru).
+    include(":baselineprofile")
 }

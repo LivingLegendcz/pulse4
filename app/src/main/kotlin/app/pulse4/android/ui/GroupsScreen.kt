@@ -93,9 +93,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -208,7 +206,10 @@ fun GroupsScreen(
     val meId = selfHash ?: sl.bridge.info?.deliveryHash ?: "me"
 
     // null = Jsme v kořeni stromu (Seznam kruhů); jinak ID rozkliknutého kruhu (nebo ALL_FRIENDS_GROUP_ID)
-    var openedGroupId by remember { mutableStateOf<String?>(null) }
+    // rememberSaveable: otevřený kruh přežije rotaci i ukončení procesu.
+    var openedGroupId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    // Systémové „zpět“ z detailu kruhu vrací na seznam kruhů (dřív přeskočilo na jiný tab / ukončilo aplikaci).
+    androidx.activity.compose.BackHandler(enabled = openedGroupId != null) { openedGroupId = null }
     var showPairingDialog by remember { mutableStateOf(false) }
     var showNewGroupDialog by remember { mutableStateOf(false) }
     var showAddFamilyDialog by remember { mutableStateOf(false) }
@@ -803,7 +804,7 @@ private fun GroupsTreeRootView(
                             }
                             IconButton(
                                 onClick = { contactToDelete = c },
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     Icons.Outlined.DeleteOutline,
@@ -1874,6 +1875,8 @@ private fun GroupBranchMembersAndSharingSection(
     var selectedSourceMode by remember { mutableStateOf(0) } // 0 = Všechny zdroje, 1 = Withings, 2 = Garmin
     var showHandoverDialog by remember { mutableStateOf(false) }
     var showDissolveConfirmDialog by remember { mutableStateOf(false) }
+    val confirm = rememberConfirmAction()
+    ConfirmActionHost(confirm)
 
     val isMinorAccount by sl.settings.isMinorFlow.collectAsState()
     val grantStateFlow = remember(sl) { sl.shareService.consentStateByGrant() }
@@ -2485,10 +2488,16 @@ private fun GroupBranchMembersAndSharingSection(
                             if (!isMe && currentGroup != null) {
                                 TextButton(
                                     onClick = {
-                                        scope.launch {
-                                            notice = withContext(Dispatchers.IO) {
-                                                sl.shareService.removeMemberFromGroup(currentGroup, memberId)
-                                                "Člen '$name' odebrán z kruhu."
+                                        confirm.ask(
+                                            "Odebrat člena '$name'?",
+                                            "$name přestane vidět data sdílená v tomto kruhu a vy jeho.",
+                                            "Odebrat",
+                                        ) {
+                                            scope.launch {
+                                                notice = withContext(Dispatchers.IO) {
+                                                    sl.shareService.removeMemberFromGroup(currentGroup, memberId)
+                                                    "Člen '$name' odebrán z kruhu."
+                                                }
                                             }
                                         }
                                     }
@@ -2591,14 +2600,20 @@ private fun GroupBranchMembersAndSharingSection(
                             } else if (isLastAdmin && otherMembers.isEmpty()) {
                                 showDissolveConfirmDialog = true
                             } else {
-                                scope.launch {
-                                    val res = withContext(Dispatchers.IO) {
-                                        sl.shareService.leaveCircle(currentGroup.id)
-                                    }
-                                    if (res.isSuccess) {
-                                        onBackToTree()
-                                    } else {
-                                        notice = res.exceptionOrNull()?.message ?: "Kruh nelze opustit."
+                                confirm.ask(
+                                    "Opustit kruh '${currentGroup.name}'?",
+                                    "Přestanete vidět data členů kruhu a oni vaše. Zpět se dostanete jen novou pozvánkou.",
+                                    "Opustit",
+                                ) {
+                                    scope.launch {
+                                        val res = withContext(Dispatchers.IO) {
+                                            sl.shareService.leaveCircle(currentGroup.id)
+                                        }
+                                        if (res.isSuccess) {
+                                            onBackToTree()
+                                        } else {
+                                            notice = res.exceptionOrNull()?.message ?: "Kruh nelze opustit."
+                                        }
                                     }
                                 }
                             }
@@ -2638,7 +2653,6 @@ internal fun PairingModalDialog(
 ) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     var mode by remember { mutableStateOf(0) } // 0 = Můj QR kód, 1 = Přidat kontakt
     var paste by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<PairingResult.Ok?>(null) }
@@ -2710,7 +2724,7 @@ internal fun PairingModalDialog(
                             Spacer(Modifier.height(8.dp))
                             Button(
                                 onClick = {
-                                    clipboard.setText(AnnotatedString(text))
+                                    copySensitiveToClipboard(ctx, "Pulse4 párovací kód", text)
                                     msg = "Párovací kód zkopírován do schránky."
                                 },
                                 modifier = Modifier.fillMaxWidth()

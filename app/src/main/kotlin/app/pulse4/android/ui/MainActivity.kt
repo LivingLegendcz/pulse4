@@ -4,6 +4,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -114,6 +115,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Bezpečnostní audit M6: zdravotní data se neukládají do náhledu posledních aplikací (Android 13+).
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(false)
+        }
         val sl = (application as Pulse4App).services
         CoroutineScope(Dispatchers.IO).launch {
             // R4-1: start (i po otočení obrazovky) nikdy nespadne; poškozený klíč vede na SecretRecoveryOverlay.
@@ -130,8 +135,14 @@ class MainActivity : ComponentActivity() {
             }
         }
         handleCallback(intent)
-        app.pulse4.android.work.PulseSyncService.syncState(this)
-        checkPlayInAppUpdate()
+        // Pulse4App.onCreate službu synchronizuje už při startu procesu; z activity jen při
+        // novém spuštění (ne při otočení obrazovky), kdy je aplikace jistě v popředí.
+        if (savedInstanceState == null) {
+            app.pulse4.android.work.PulseSyncService.syncState(this)
+        }
+        // Kontrola aktualizace přes Google Play (IPC do Play Store) až po prvním snímku,
+        // aby nebrzdila studený start.
+        window.decorView.post { if (!isDestroyed) checkPlayInAppUpdate() }
     }
 
     override fun onResume() {
@@ -331,6 +342,9 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
     // Age gate (UI only; Reticulum transport and the share pump are started in Pulse4App / the workers and keep
     // running): first run asks child or adult, a MINOR without a verified guardian sees only the waiting screen.
     val onboarding by rememberOnboardingState(sl)
+    // Start je hotový, jakmile je vidět první skutečná obrazovka (věková brána nebo hlavní UI);
+    // ukládá se jako timeToFullDisplay pro Play vitals a StartupBenchmark.
+    ReportDrawnWhen { onboarding != null }
     when (onboarding) {
         null -> { StartupSplash(); return }
         app.pulse4.android.di.OnboardingState.UNKNOWN -> { FirstRunAgeScreen(sl); return }
@@ -375,10 +389,14 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
         }
     }
 
-    val askLan = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    LaunchedEffect(Unit) { if (Build.VERSION.SDK_INT >= 37) askLan.launch("android.permission.ACCESS_LOCAL_NETWORK") }
+    // Oznámení (Android 13+) a místní síť (Android 17+) se žádají jednou, s vysvětlením (bod 34 analýzy).
+    StartupPermissionPrompts(sl.settings, networkMode)
 
+    val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
+    // Společný Snackbar pro celé UI (bod 38); odsazení obsahu ponecháno kvůli menším konfliktům.
+    androidx.compose.runtime.CompositionLocalProvider(LocalPulseSnackbar provides snackbarHostState) {
     Scaffold(
+        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbarHostState) },
         bottomBar = {
             Column(Modifier.fillMaxWidth()) {
                 androidx.compose.foundation.layout.Box(
@@ -434,12 +452,21 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                                 indicatorColor = SagePrimaryDark.copy(alpha = 0.16f)
                             ),
                             label = {
-                                Text(
+                                // Popisek se při velkém systémovém písmu zmenší místo oříznutí (bod 40).
+                                val labelColor = androidx.compose.material3.LocalContentColor.current
+                                androidx.compose.foundation.text.BasicText(
                                     d.label,
                                     maxLines = 1,
                                     softWrap = false,
-                                    fontSize = 10.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    ),
+                                    color = { labelColor },
+                                    autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
+                                        minFontSize = 7.sp,
+                                        maxFontSize = 11.sp,
+                                        stepSize = 0.5.sp,
+                                    ),
                                 )
                             }
                         )
@@ -633,5 +660,6 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
             }
         }
         }
+    }
     }
 }

@@ -6488,7 +6488,8 @@ fun ActivitiesScreen(
     var dateMenuExpanded by remember { mutableStateOf(false) }
     var selectedForCompare by remember { mutableStateOf(setOf<String>()) }
 
-    val today = remember { LocalDate.now(ZoneId.of(sl.settings.zoneId)) }
+    val todayZone = remember { ZoneId.of(sl.settings.zoneId) }
+    val today by rememberCurrentDate(todayZone)
     val showDatePicker = {
         val initial = customDate ?: today
         android.app.DatePickerDialog(

@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.event_name == 'release' && 'pulse4-google-play' || 'pulse4-ci' }}
+  group: ${{ github.event_name == 'release' && 'pulse4-google-play' || format('pulse4-ci-{0}', github.ref) }}
   cancel-in-progress: false
 
 jobs:

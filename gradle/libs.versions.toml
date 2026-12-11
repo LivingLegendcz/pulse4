@@ -1,8 +1,8 @@
 # Pulse4 version catalog (bod 48 analyzy): jedine misto pro verze knihoven a pluginu.
 [versions]
-agp = "9.5.1"
-kotlin = "2.4.21"
-ksp = "2.3.13"
+agp = "9.5.3"
+kotlin = "2.5.0"
+ksp = "2.3.15"
 kover = "0.9.11"
 detekt = "2.0.0-alpha.8"
 compose-bom = "2026.09.00"

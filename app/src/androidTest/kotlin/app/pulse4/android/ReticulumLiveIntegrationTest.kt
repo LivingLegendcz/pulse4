@@ -15,6 +15,7 @@ import app.pulse4.sharing.TimeScope
 import java.time.LocalDate
 import app.pulse4.android.reticulum.BridgeEvent
 import app.pulse4.android.reticulum.EncryptedEnvelope
+import app.pulse4.android.reticulum.LanPeerAuth
 import app.pulse4.android.reticulum.LxmfCodec
 import app.pulse4.android.reticulum.MsgPack
 import app.pulse4.android.reticulum.ReticulumBridge
@@ -30,6 +31,7 @@ import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
 import app.pulse4.sync.DeliveryState
+import app.pulse4.sync.E2eeCrypto
 import app.pulse4.sync.Kinds
 import app.pulse4.sync.MessageBuilder
 import app.pulse4.sync.OutboxItem
@@ -68,7 +70,7 @@ import org.junit.runner.RunWith
 class ReticulumLiveIntegrationTest {
 
     @Test
-    fun liveLocalSocketE2eeV2WithCzechUtf8AndFastTrack() {
+    fun liveLocalSocketE2eeV3WithCzechUtf8AndFastTrack() {
         val app = ApplicationProvider.getApplicationContext<Pulse4App>()
         // Ensure ServiceLocator.transport lazy init has finished before wrapping onEventReceived
         app.services.transport
@@ -98,46 +100,22 @@ class ReticulumLiveIntegrationTest {
             }
         }
 
+        val alicePubBytes = Base64.getDecoder().decode(aliceInfo.publicKeyB64)
+        val aliceXPub = alicePubBytes.copyOfRange(0, 32)
+        // Bezpečnostní audit M2: párový LAN klíč, kterým se potvrzuje doručení.
+        val pairKey = LanPeerAuth.pairKey(bobXPriv, aliceXPub)
+        val utf8Text = "Příliš žluťoučký kůň úpěl ďábelské ódy – Pulse4 OK"
         try {
-            val alicePubBytes = Base64.getDecoder().decode(aliceInfo.publicKeyB64)
-            val aliceXPub = X25519PublicKeyParameters(alicePubBytes, 0)
-            val agreement = X25519Agreement().apply { init(bobXPriv) }
-            val shared = ByteArray(agreement.agreementSize)
-            agreement.calculateAgreement(aliceXPub, shared, 0)
-
-            val (a, b) = if (bobHash <= aliceInfo.deliveryHash) bobHash to aliceInfo.deliveryHash else aliceInfo.deliveryHash to bobHash
-            val aesKey = MessageDigest.getInstance("SHA-256").run {
-                update(shared)
-                update("pulse4-e2ee-v2".toByteArray(Charsets.UTF_8))
-                update(a.toByteArray(Charsets.UTF_8))
-                update(b.toByteArray(Charsets.UTF_8))
-                digest()
-            }
-            val utf8Text = "Příliš žluťoučký kůň úpěl ďábelské ódy – Pulse4 OK"
-            val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
-                init(Cipher.ENCRYPT_MODE, SecretKeySpec(aesKey, "AES"), GCMParameterSpec(128, iv))
-            }
-            val ct = cipher.doFinal(utf8Text.toByteArray(Charsets.UTF_8))
-            val ivB64 = Base64.getEncoder().encodeToString(iv)
-            val ctB64 = Base64.getEncoder().encodeToString(ct)
             val eventId = "live-utf8-${System.currentTimeMillis()}"
-            val sigInput = "pulse4-v2:$bobHash:${aliceInfo.deliveryHash}:$ivB64:$ctB64:$eventId".toByteArray(Charsets.UTF_8)
-            val sig = Ed25519Signer().run {
-                init(true, bobEdPriv)
-                update(sigInput, 0, sigInput.size)
-                generateSignature()
-            }
-            val env = EncryptedEnvelope(
-                v = 2,
-                sender = bobHash,
-                recipient = aliceInfo.deliveryHash,
-                iv = ivB64,
-                ciphertext = ctB64,
-                mac = ReticulumBridge.bytesToHex(sig),
+            val env = E2eeCrypto.encrypt(
+                senderId = bobHash,
+                recipientId = aliceInfo.deliveryHash,
+                content = utf8Text,
                 eventId = eventId,
+                senderEd25519Priv32 = bobEdPriv.encoded,
+                recipientX25519Pub32 = aliceXPub,
             )
-            val jsonBody = Json.encodeToString(env)
+            val jsonBody = E2eeCrypto.encodeEnvelope(env)
             val res = OkHttpClient().newCall(
                 Request.Builder()
                     .url("http://127.0.0.1:$alicePort/pulse4/sync")
@@ -145,9 +123,14 @@ class ReticulumLiveIntegrationTest {
                     .build()
             ).execute()
             assertTrue("Local HTTP POST must succeed", res.isSuccessful)
+            assertEquals(
+                "Alice must confirm delivery with an authenticated ACK",
+                LanPeerAuth.ackTag(pairKey, jsonBody.toByteArray(Charsets.UTF_8)),
+                res.header("X-Pulse4-Ack"),
+            )
             res.close()
 
-            assertTrue("Message must arrive and decrypt via E2EE v2", receivedLatch.await(5, TimeUnit.SECONDS))
+            assertTrue("Message must arrive and decrypt via E2EE v3", receivedLatch.await(5, TimeUnit.SECONDS))
             assertEquals(utf8Text, receivedContent)
         } finally {
             bridge.onEventReceived = prevHandler
@@ -165,14 +148,28 @@ class ReticulumLiveIntegrationTest {
             runCatching {
                 val sock = bobServer.accept()
                 sock.soTimeout = 3000
-                val buf = ByteArray(4096)
-                val baos = ByteArrayOutputStream()
-                val n = sock.getInputStream().read(buf)
-                if (n > 0) baos.write(buf, 0, n)
-                sock.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+                val input = sock.getInputStream()
+                val head = ByteArrayOutputStream()
+                while (!head.toString(Charsets.UTF_8.name()).endsWith("\r\n\r\n")) {
+                    val c = input.read()
+                    if (c == -1) break
+                    head.write(c)
+                }
+                val len = Regex("(?i)content-length:\\s*(\\d+)").find(head.toString(Charsets.UTF_8.name()))
+                    ?.groupValues?.get(1)?.toInt() ?: 0
+                val body = ByteArray(len)
+                var read = 0
+                while (read < len) {
+                    val r = input.read(body, read, len - read)
+                    if (r == -1) break
+                    read += r
+                }
+                // Bob potvrdí doručení ACK tagem, jinak by ho Alice nepočítala (bezpečnostní audit M2).
+                val ack = LanPeerAuth.ackTag(pairKey, body)
+                sock.getOutputStream().write("HTTP/1.1 200 OK\r\nX-Pulse4-Ack: $ack\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
                 sock.getOutputStream().flush()
                 sock.close()
-                if (baos.size() > 0) bobReceived.countDown()
+                if (read > 0) bobReceived.countDown()
             }
         }
 

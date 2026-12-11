@@ -2,6 +2,7 @@
 
 package app.pulse4.android.ui
 
+import androidx.compose.ui.res.stringResource
 import app.pulse4.domain.czechName
 
 import android.graphics.Bitmap
@@ -77,7 +78,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -93,9 +94,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -131,6 +130,7 @@ import app.pulse4.ui.Aggregation
 import app.pulse4.ui.ChartKey
 import app.pulse4.ui.GrantEditor
 import app.pulse4.ui.Labels
+import androidx.compose.ui.graphics.FilterQuality
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import java.time.Instant
@@ -153,11 +153,23 @@ internal fun filterTopLevelGroupActivities(
     act != null && ("multisport-leg" in act.tags || act.tags.any { it.startsWith("parent:") })
 }
 
-fun qrBitmap(text: String, size: Int = 600): Bitmap {
-    val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size)
-    return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { b ->
-        for (x in 0 until size) for (y in 0 until size) b.setPixel(x, y, if (m[x, y]) AColor.BLACK else AColor.WHITE)
+/**
+ * QR kód jako bitmapa s jedním pixelem na modul (typicky ~40–80 px, s okrajem 4 moduly).
+ *
+ * Vykresluje se přes `Image(filterQuality = FilterQuality.None)`, takže se zvětší bez rozmazání
+ * na libovolnou velikost a hustotu displeje (ostrý i na xxxhdpi / tabletu), a místo ~350 tis.
+ * volání `setPixel` se celá bitmapa naplní jedním `setPixels`.
+ */
+fun qrBitmap(text: String): Bitmap {
+    val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0)
+    val w = m.width
+    val h = m.height
+    val pixels = IntArray(w * h)
+    for (y in 0 until h) {
+        val row = y * w
+        for (x in 0 until w) pixels[row + x] = if (m[x, y]) AColor.BLACK else AColor.WHITE
     }
+    return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setPixels(pixels, 0, w, 0, 0, w, h) }
 }
 
 /**
@@ -182,15 +194,15 @@ fun GroupsScreen(
     onCompareActivities: (List<String>) -> Unit = {},
     onOpenSharingOverview: () -> Unit = {},
 ) {
-    val contacts by sl.db.contacts().all().collectAsState(emptyList())
-    val groups by sl.db.grants().groups().collectAsState(emptyList())
-    val grants by sl.db.grants().all().collectAsState(emptyList())
-    val receivedDaily by sl.db.inbox().objects("daily").collectAsState(emptyList())
-    val receivedActsRaw by sl.db.inbox().objects("activity").collectAsState(emptyList())
+    val contacts by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(emptyList())
+    val groups by remember(sl) { sl.db.grants().groups() }.collectAsStateWithLifecycle(emptyList())
+    val grants by remember(sl) { sl.db.grants().all() }.collectAsStateWithLifecycle(emptyList())
+    val receivedDaily by remember(sl) { sl.db.inbox().objects("daily") }.collectAsStateWithLifecycle(emptyList())
+    val receivedActsRaw by remember(sl) { sl.db.inbox().objects("activity") }.collectAsStateWithLifecycle(emptyList())
     val receivedActs = remember(receivedActsRaw) {
         receivedActsRaw.filterNot { app.pulse4.android.di.ImportService.isMultisportLegId(it.objectId) }
     }
-    val myActsRaw by sl.db.activities().recentSummaries(60).collectAsState(emptyList())
+    val myActsRaw by remember(sl) { sl.db.activities().recentSummaries(60) }.collectAsStateWithLifecycle(emptyList())
     val myActs = remember(myActsRaw) {
         filterTopLevelGroupActivities(myActsRaw).take(20)
     }
@@ -208,7 +220,10 @@ fun GroupsScreen(
     val meId = selfHash ?: sl.bridge.info?.deliveryHash ?: "me"
 
     // null = Jsme v kořeni stromu (Seznam kruhů); jinak ID rozkliknutého kruhu (nebo ALL_FRIENDS_GROUP_ID)
-    var openedGroupId by remember { mutableStateOf<String?>(null) }
+    // rememberSaveable: otevřený kruh přežije rotaci i ukončení procesu.
+    var openedGroupId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    // Systémové „zpět“ z detailu kruhu vrací na seznam kruhů (dřív přeskočilo na jiný tab / ukončilo aplikaci).
+    androidx.activity.compose.BackHandler(enabled = openedGroupId != null) { openedGroupId = null }
     var showPairingDialog by remember { mutableStateOf(false) }
     var showNewGroupDialog by remember { mutableStateOf(false) }
     var showAddFamilyDialog by remember { mutableStateOf(false) }
@@ -401,8 +416,7 @@ private fun GroupsTreeRootView(
                         ) {
                             Box(Modifier.size(7.dp).background(Color(0xFF2DD4BF), CircleShape))
                             Spacer(Modifier.width(6.dp))
-                            Text(
-                                "RETICULUM P2P MESH · E2EE",
+                            Text(stringResource(R.string.ui_reticulum_p2p_mesh_e2ee),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(0xFF2DD4BF),
@@ -410,8 +424,7 @@ private fun GroupsTreeRootView(
                                 fontSize = 9.5.sp
                             )
                         }
-                        Text(
-                            "ZERO-CLOUD",
+                        Text(stringResource(R.string.ui_zero_cloud),
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = JetBrainsMonoFamily,
                             fontWeight = FontWeight.Bold,
@@ -421,15 +434,13 @@ private fun GroupsTreeRootView(
                     }
 
                     Spacer(Modifier.height(10.dp))
-                    Text(
-                        "Kruhy Důvěry",
+                    Text(stringResource(R.string.ui_kruhy_duvery),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White
                     )
                     Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Sdílejte vybrané biometrické metriky Garmin a Withings přímo mezi ověřenými zařízeními bez centrálního serveru.",
+                    Text(stringResource(R.string.ui_sdilejte_vybrane_biometricke_metriky_garmin_a),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFCBD5E1)
                     )
@@ -488,7 +499,7 @@ private fun GroupsTreeRootView(
                         ) {
                             Icon(Icons.Outlined.QrCode, contentDescription = null, tint = Color(0xFF2DD4BF), modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("QR párování", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color(0xFF2DD4BF), maxLines = 1)
+                            Text(stringResource(R.string.ui_qr_parovani), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color(0xFF2DD4BF), maxLines = 1)
                         }
                         Button(
                             onClick = onOpenNewGroup,
@@ -498,7 +509,7 @@ private fun GroupsTreeRootView(
                         ) {
                             Icon(Icons.Outlined.GroupAdd, contentDescription = null, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Nový kruh", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(stringResource(R.string.ui_novy_kruh), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                     }
 
@@ -517,7 +528,7 @@ private fun GroupsTreeRootView(
                         ) {
                             Icon(Icons.Outlined.Security, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Sdílení a oprávnění", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8), maxLines = 1)
+                            Text(stringResource(R.string.ui_sdileni_a_opravneni), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8), maxLines = 1)
                         }
                         OutlinedButton(
                             onClick = onOpenAddFamily,
@@ -528,7 +539,7 @@ private fun GroupsTreeRootView(
                         ) {
                             Icon(Icons.Outlined.FamilyRestroom, contentDescription = null, tint = Color(0xFFA855F7), modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Přidat dítě", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color(0xFFA855F7), maxLines = 1)
+                            Text(stringResource(R.string.ui_pridat_dite), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color(0xFFA855F7), maxLines = 1)
                         }
                     }
                 }
@@ -557,8 +568,7 @@ private fun GroupsTreeRootView(
                     letterSpacing = 1.sp
                 )
             }
-            Text(
-                "Klepnutím otevřete detail",
+            Text(stringResource(R.string.ui_klepnutim_otevrete_detail),
                 style = MaterialTheme.typography.labelSmall,
                 color = Color(0xFF64748B)
             )
@@ -650,14 +660,12 @@ private fun GroupsTreeRootView(
                     }
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text(
-                            "Založit nový kruh důvěry",
+                        Text(stringResource(R.string.ui_zalozit_novy_kruh_duvery),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White
                         )
-                        Text(
-                            "Např. Rodina, Běžecký oddíl, Trenér nebo Expedice…",
+                        Text(stringResource(R.string.ui_napr_rodina_bezecky_oddil_trener_nebo),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFF94A3B8)
                         )
@@ -669,8 +677,7 @@ private fun GroupsTreeRootView(
                         .background(Color(0xFF38BDF8).copy(alpha = 0.16f))
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
-                    Text(
-                        "+ Nový",
+                    Text(stringResource(R.string.ui_novy),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF38BDF8)
@@ -701,7 +708,7 @@ private fun GroupsTreeRootView(
             TextButton(onClick = onOpenPairing) {
                 Icon(Icons.Outlined.PersonAdd, contentDescription = null, tint = Color(0xFF2DD4BF), modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Spárovat uzel", color = Color(0xFF2DD4BF), fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.ui_sparovat_uzel), color = Color(0xFF2DD4BF), fontWeight = FontWeight.Bold)
             }
         }
 
@@ -713,15 +720,13 @@ private fun GroupsTreeRootView(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(16.dp)) {
-                    Text(
-                        "Zatím nemáte žádné spárované P2P kontakty",
+                    Text(stringResource(R.string.ui_zatim_nemate_zadne_sparovane_p2p_kontakty),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )
                     Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Klepněte na 'QR párování' pro zobrazení vašeho kryptografického QR kódu nebo načtení kódu přítele.",
+                    Text(stringResource(R.string.ui_klepnete_na_qr_parovani_pro_zobrazeni),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFF94A3B8)
                     )
@@ -803,7 +808,7 @@ private fun GroupsTreeRootView(
                             }
                             IconButton(
                                 onClick = { contactToDelete = c },
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     Icons.Outlined.DeleteOutline,
@@ -833,8 +838,7 @@ private fun GroupsTreeRootView(
                 textContentColor = Color(0xFFCBD5E1),
                 title = { Text("Odebrat kontakt ${target.displayName}?", fontWeight = FontWeight.ExtraBold) },
                 text = {
-                    Text(
-                        "Zruší se aktivní sdílení pro tento kontakt, vymažou se jeho přijatá data a klíč se odebere z ověřených uzlů. Později ho můžete kdykoli znovu spárovat přes QR kód.",
+                    Text(stringResource(R.string.ui_zrusi_se_aktivni_sdileni_pro_tento),
                         style = MaterialTheme.typography.bodySmall
                     )
                 },
@@ -857,12 +861,12 @@ private fun GroupsTreeRootView(
                             }
                         }
                     ) {
-                        Text("Odebrat", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.ui_odebrat), fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { contactToDelete = null }) {
-                        Text("Zrušit", color = Color(0xFF94A3B8))
+                        Text(stringResource(R.string.ui_zrusit), color = Color(0xFF94A3B8))
                     }
                 }
             )
@@ -956,8 +960,7 @@ private fun GroupTreeFolderCard(
                             .background(accentColor.copy(alpha = 0.18f))
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
-                        Text(
-                            "Otevřít",
+                        Text(stringResource(R.string.ui_otevrit),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = accentColor,
@@ -1178,8 +1181,7 @@ private fun GroupDetailBranchView(
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text(
-                                "Kruhy",
+                            Text(stringResource(R.string.ui_kruhy),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF38BDF8),
@@ -1312,7 +1314,7 @@ private fun GroupMetricsComparisonSection(
     contacts: List<ContactRow>,
     receivedDaily: List<ReceivedRow>,
 ) {
-    val units by sl.settings.unitSystemFlow.collectAsState()
+    val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
     var activeField by remember { mutableStateOf(Field.HRV_DAILY) }
     var windowDays by remember { mutableStateOf(7) }
 
@@ -1360,7 +1362,27 @@ private fun GroupMetricsComparisonSection(
     }
     val myMap = myDataByDate?.second.orEmpty()
 
-    val multiSeries = remember(participantIds, receivedDaily, myMap, datesAxis, activeField, contacts, meId, units) {
+    // Sdílené denní projekce se dekódují jednou a mimo hlavní vlákno (ne při každé změně pole / okna v kompozici).
+    val dailyFieldsByAuthor by produceState(
+        initialValue = emptyMap<String, Map<String, Map<Field, Double>>>(),
+        receivedDaily,
+    ) {
+        value = withContext(Dispatchers.Default) {
+            val out = HashMap<String, HashMap<String, MutableMap<Field, Double>>>()
+            for (r in receivedDaily) {
+                val sp = runCatching { Wire.json.decodeFromString(SharedProjection.serializer(), r.payload) }.getOrNull() ?: continue
+                // Sloučení více projekcí téhož dne (např. z různých grantů), aby novější nepřepsala pole starší.
+                val dayMap = out.getOrPut(r.author) { HashMap() }.getOrPut(sp.date) { HashMap() }
+                for ((field, elem) in sp.fields) {
+                    val v = (elem as? JsonPrimitive)?.doubleOrNull ?: continue
+                    if (v.isFinite()) dayMap[field] = v
+                }
+            }
+            out
+        }
+    }
+
+    val multiSeries = remember(participantIds, dailyFieldsByAuthor, myMap, datesAxis, activeField, contacts, meId, units) {
         participantIds.mapIndexed { idx, memberId ->
             val isMe = memberId == meId
             val name = if (isMe) "Já" else contacts.firstOrNull { it.identity == memberId }?.displayName ?: memberId.take(8)
@@ -1376,17 +1398,7 @@ private fun GroupMetricsComparisonSection(
                     }
                 }
             } else {
-                val memberRows = receivedDaily.filter { it.author == memberId }
-                // Sloučení více projekcí téhož dne (např. z různých grantů), aby novější nepřepsala pole starší.
-                val byDateFields = HashMap<String, MutableMap<Field, Double>>()
-                for (r in memberRows) {
-                    val sp = runCatching { Wire.json.decodeFromString(SharedProjection.serializer(), r.payload) }.getOrNull() ?: continue
-                    val dayMap = byDateFields.getOrPut(sp.date) { HashMap() }
-                    for ((field, elem) in sp.fields) {
-                        val v = (elem as? JsonPrimitive)?.doubleOrNull ?: continue
-                        if (v.isFinite()) dayMap[field] = v
-                    }
-                }
+                val byDateFields = dailyFieldsByAuthor[memberId].orEmpty()
 
                 datesAxis.map { d ->
                     val raw = byDateFields[d]?.get(activeField)
@@ -1445,8 +1457,7 @@ private fun GroupMetricsComparisonSection(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                "Časové okno telemetrie",
+            Text(stringResource(R.string.ui_casove_okno_telemetrie),
                 style = MaterialTheme.typography.labelSmall,
                 color = Color(0xFF94A3B8)
             )
@@ -1793,7 +1804,7 @@ private fun GroupSharedActivitiesSection(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { selectedActsForCompare = emptySet() }) {
-                            Text("Zrušit", maxLines = 1, softWrap = false)
+                            Text(stringResource(R.string.ui_zrusit), maxLines = 1, softWrap = false)
                         }
                         Button(
                             enabled = selectedActsForCompare.size >= 2,
@@ -1807,8 +1818,7 @@ private fun GroupSharedActivitiesSection(
                 }
             }
         } else {
-            Text(
-                "Zaškrtněte 2 až 4 aktivity členů kruhu pro překryvné porovnání tras, tempa a tepu.",
+            Text(stringResource(R.string.ui_zaskrtnete_2_az_4_aktivity_clenu),
                 style = MaterialTheme.typography.labelSmall,
                 color = Color(0xFF94A3B8),
                 modifier = Modifier.padding(vertical = 4.dp)
@@ -1822,9 +1832,8 @@ private fun GroupSharedActivitiesSection(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
             ) {
                 Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Zatím žádné aktivity v tomto filtru", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Text(
-                        "Jakmile členové tohoto kruhu nasdílí své aktivity, objeví se zde.",
+                    Text(stringResource(R.string.ui_zatim_zadne_aktivity_v_tomto_filtru), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.ui_jakmile_clenove_tohoto_kruhu_nasdili_sve),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFF94A3B8)
                     )
@@ -1874,10 +1883,12 @@ private fun GroupBranchMembersAndSharingSection(
     var selectedSourceMode by remember { mutableStateOf(0) } // 0 = Všechny zdroje, 1 = Withings, 2 = Garmin
     var showHandoverDialog by remember { mutableStateOf(false) }
     var showDissolveConfirmDialog by remember { mutableStateOf(false) }
+    val confirm = rememberConfirmAction()
+    ConfirmActionHost(confirm)
 
-    val isMinorAccount by sl.settings.isMinorFlow.collectAsState()
+    val isMinorAccount by sl.settings.isMinorFlow.collectAsStateWithLifecycle()
     val grantStateFlow = remember(sl) { sl.shareService.consentStateByGrant() }
-    val grantStates by grantStateFlow.collectAsState(emptyMap())
+    val grantStates by grantStateFlow.collectAsStateWithLifecycle(emptyMap())
     val isSelfAdmin = currentGroup != null && meId in currentGroup.effectiveAdmins
 
     // Dialog pro předání správy kruhu jinému členovi (poslední správce)
@@ -1890,7 +1901,7 @@ private fun GroupBranchMembersAndSharingSection(
             titleContentColor = Color.White,
             textContentColor = Color(0xFFCBD5E1),
             title = {
-                Text("Předat správu kruhu", fontWeight = FontWeight.ExtraBold)
+                Text(stringResource(R.string.ui_predat_spravu_kruhu), fontWeight = FontWeight.ExtraBold)
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1929,12 +1940,12 @@ private fun GroupBranchMembersAndSharingSection(
                         }
                     }
                 ) {
-                    Text("Odeslat předání", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.ui_odeslat_predani), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showHandoverDialog = false }) {
-                    Text("Zrušit", color = Color(0xFF94A3B8))
+                    Text(stringResource(R.string.ui_zrusit), color = Color(0xFF94A3B8))
                 }
             }
         )
@@ -1949,8 +1960,7 @@ private fun GroupBranchMembersAndSharingSection(
             textContentColor = Color(0xFFCBD5E1),
             title = { Text("Zrušit kruh '${currentGroup.name}'?", fontWeight = FontWeight.ExtraBold) },
             text = {
-                Text(
-                    "Kruh bude rozpuštěn a všechna aktivní sdílení vázaná na tento kruh budou odvolána.",
+                Text(stringResource(R.string.ui_kruh_bude_rozpusten_a_vsechna_aktivni),
                     style = MaterialTheme.typography.bodySmall
                 )
             },
@@ -1971,12 +1981,12 @@ private fun GroupBranchMembersAndSharingSection(
                         }
                     }
                 ) {
-                    Text("Zrušit kruh", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.ui_zrusit_kruh), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDissolveConfirmDialog = false }) {
-                    Text("Zpět", color = Color(0xFF94A3B8))
+                    Text(stringResource(R.string.ui_zpet), color = Color(0xFF94A3B8))
                 }
             }
         )
@@ -2014,7 +2024,7 @@ private fun GroupBranchMembersAndSharingSection(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.AdminPanelSettings, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Nabídka převzetí správy kruhu", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                        Text(stringResource(R.string.ui_nabidka_prevzeti_spravy_kruhu), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -2037,7 +2047,7 @@ private fun GroupBranchMembersAndSharingSection(
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B), contentColor = Color.Black),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Převzít správu kruhu", fontWeight = FontWeight.ExtraBold)
+                        Text(stringResource(R.string.ui_prevzit_spravu_kruhu), fontWeight = FontWeight.ExtraBold)
                     }
                 }
             }
@@ -2066,15 +2076,13 @@ private fun GroupBranchMembersAndSharingSection(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.Share, contentDescription = null, tint = Color(0xFF2DD4BF), modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(
-                            "Přehled všech spárovaných přátel",
+                        Text(stringResource(R.string.ui_prehled_vsech_sparovanych_pratel),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White
                         )
                     }
-                    Text(
-                        "„Všichni přátelé“ je souhrnný pohled na všechny spárované kontakty. Jednotlivé přímé sdílení upravíte v Přehledu sdílení a oprávnění; společný profil nastavíte v Nastavení → Globální sdílení.",
+                    Text(stringResource(R.string.ui_vsichni_pratele_je_souhrnny_pohled_na),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFF94A3B8)
                     )
@@ -2082,7 +2090,7 @@ private fun GroupBranchMembersAndSharingSection(
                         onClick = onOpenSharingOverview,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Otevřít Přehled sdílení a oprávnění")
+                        Text(stringResource(R.string.ui_otevrit_prehled_sdileni_a_opravneni))
                     }
                 }
             }
@@ -2105,8 +2113,7 @@ private fun GroupBranchMembersAndSharingSection(
                     )
                 }
                 Spacer(Modifier.height(4.dp))
-                Text(
-                    "Zapněte biometrické domény, které chcete automaticky šifrovaně odesílat členům tohoto kruhu.",
+                Text(stringResource(R.string.ui_zapnete_biometricke_domeny_ktere_chcete_automaticky_2),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFF94A3B8)
                 )
@@ -2131,7 +2138,7 @@ private fun GroupBranchMembersAndSharingSection(
                 }
 
                 Spacer(Modifier.height(10.dp))
-                Text("Zdroj dat pro nová sdílení:", style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
+                Text(stringResource(R.string.ui_zdroj_dat_pro_nova_sdileni), style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)
@@ -2160,28 +2167,26 @@ private fun GroupBranchMembersAndSharingSection(
                         title = { Text("Zapnout sdílení: $catTitle", fontWeight = FontWeight.ExtraBold) },
                         text = {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    "Zapnutím sdílení do kruhu se členům odešle i posledních 60 dní historie této sekce.",
+                                Text(stringResource(R.string.ui_zapnutim_sdileni_do_kruhu_se_clenum),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFFFDE68A)
                                 )
                                 if (cat == Category.ACTIVITY) {
-                                    Text(
-                                        "Výchozí volba sdílí pouze souhrn aktivity. Citlivé detaily vyžadují výslovné zapnutí:",
+                                    Text(stringResource(R.string.ui_vychozi_volba_sdili_pouze_souhrn_aktivity),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White
                                     )
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Checkbox(checked = includeActRoute, onCheckedChange = { includeActRoute = it })
-                                        Text("GPS trasa (může odhalit polohu)", style = MaterialTheme.typography.labelSmall)
+                                        Text(stringResource(R.string.ui_gps_trasa_muze_odhalit_polohu), style = MaterialTheme.typography.labelSmall)
                                     }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Checkbox(checked = includeActExactTime, onCheckedChange = { includeActExactTime = it })
-                                        Text("Přesný čas startu a konce", style = MaterialTheme.typography.labelSmall)
+                                        Text(stringResource(R.string.ui_presny_cas_startu_a_konce), style = MaterialTheme.typography.labelSmall)
                                     }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Checkbox(checked = includeActFullRecord, onCheckedChange = { includeActFullRecord = it })
-                                        Text("Úplný FIT záznam (obsahuje přesný čas)", style = MaterialTheme.typography.labelSmall)
+                                        Text(stringResource(R.string.ui_uplny_fit_zaznam_obsahuje_presny_cas), style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
                             }
@@ -2231,7 +2236,7 @@ private fun GroupBranchMembersAndSharingSection(
                             }) { Text(if (isMinorAccount) "Odeslat rodiči ke schválení" else "Potvrdit a zapnout") }
                         },
                         dismissButton = {
-                            TextButton(onClick = { pendingGroupEnableCat = null }) { Text("Zrušit") }
+                            TextButton(onClick = { pendingGroupEnableCat = null }) { Text(stringResource(R.string.ui_zrusit)) }
                         }
                     )
                 }
@@ -2244,8 +2249,7 @@ private fun GroupBranchMembersAndSharingSection(
                         textContentColor = Color(0xFFCBD5E1),
                         title = { Text("Odvolat sdílení: $catTitle?", fontWeight = FontWeight.ExtraBold) },
                         text = {
-                            Text(
-                                "Budoucí synchronizace této sekce pro kruh se okamžitě zastaví a data, která nesdílí jiný grant, budou u příjemce smazána. Již doručené kopie v cizích zařízeních nelze technicky vynutit zpět.",
+                            Text(stringResource(R.string.ui_budouci_synchronizace_teto_sekce_pro_kruh),
                                 style = MaterialTheme.typography.bodySmall
                             )
                         },
@@ -2288,17 +2292,16 @@ private fun GroupBranchMembersAndSharingSection(
                                         }
                                     }
                                 }
-                            }) { Text("Odvolat") }
+                            }) { Text(stringResource(R.string.ui_odvolat)) }
                         },
                         dismissButton = {
-                            TextButton(onClick = { pendingGroupDisableCat = null }) { Text("Zrušit") }
+                            TextButton(onClick = { pendingGroupDisableCat = null }) { Text(stringResource(R.string.ui_zrusit)) }
                         }
                     )
                 }
 
                 if (targetRecipients.isEmpty()) {
-                    Text(
-                        "V tomto kruhu zatím není žádný další spárovaný příjemce. Přidejte člena níže nebo spárujte kontakt.",
+                    Text(stringResource(R.string.ui_v_tomto_kruhu_zatim_neni_zadny),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFF59E0B)
                     )
@@ -2416,12 +2419,12 @@ private fun GroupBranchMembersAndSharingSection(
                         TextButton(onClick = onOpenAddFamily) {
                             Icon(Icons.Outlined.FamilyRestroom, contentDescription = null, tint = Color(0xFFA855F7), modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Přidat dítě", color = Color(0xFFA855F7))
+                            Text(stringResource(R.string.ui_pridat_dite), color = Color(0xFFA855F7))
                         }
                         TextButton(onClick = onOpenPairing) {
                             Icon(Icons.Outlined.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Nový kontakt")
+                            Text(stringResource(R.string.ui_novy_kontakt))
                         }
                     }
                 }
@@ -2485,15 +2488,21 @@ private fun GroupBranchMembersAndSharingSection(
                             if (!isMe && currentGroup != null) {
                                 TextButton(
                                     onClick = {
-                                        scope.launch {
-                                            notice = withContext(Dispatchers.IO) {
-                                                sl.shareService.removeMemberFromGroup(currentGroup, memberId)
-                                                "Člen '$name' odebrán z kruhu."
+                                        confirm.ask(
+                                            "Odebrat člena '$name'?",
+                                            "$name přestane vidět data sdílená v tomto kruhu a vy jeho.",
+                                            "Odebrat",
+                                        ) {
+                                            scope.launch {
+                                                notice = withContext(Dispatchers.IO) {
+                                                    sl.shareService.removeMemberFromGroup(currentGroup, memberId)
+                                                    "Člen '$name' odebrán z kruhu."
+                                                }
                                             }
                                         }
                                     }
                                 ) {
-                                    Text("Odebrat", color = Color(0xFFF43F5E))
+                                    Text(stringResource(R.string.ui_odebrat), color = Color(0xFFF43F5E))
                                 }
                             }
                         }
@@ -2517,7 +2526,7 @@ private fun GroupBranchMembersAndSharingSection(
                                         shape = RoundedCornerShape(10.dp),
                                         border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.5f))
                                     ) {
-                                        Text("Jmenovat správcem", style = MaterialTheme.typography.labelSmall, color = Color(0xFFF59E0B))
+                                        Text(stringResource(R.string.ui_jmenovat_spravcem), style = MaterialTheme.typography.labelSmall, color = Color(0xFFF59E0B))
                                     }
                                 } else if (effectiveAdmins.size > 1) {
                                     OutlinedButton(
@@ -2534,7 +2543,7 @@ private fun GroupBranchMembersAndSharingSection(
                                         shape = RoundedCornerShape(10.dp),
                                         border = BorderStroke(1.dp, Color(0xFF94A3B8).copy(alpha = 0.4f))
                                     ) {
-                                        Text("Odebrat správcovství", style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
+                                        Text(stringResource(R.string.ui_odebrat_spravcovstvi), style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
                                     }
                                 }
                             }
@@ -2547,8 +2556,7 @@ private fun GroupBranchMembersAndSharingSection(
                     val nonMembers = contacts.filter { it.identity !in currentGroup.members }
                     if (nonMembers.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Přidat do kruhu z vašich kontaktů:",
+                        Text(stringResource(R.string.ui_pridat_do_kruhu_z_vasich_kontaktu),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFF94A3B8)
                         )
@@ -2591,14 +2599,20 @@ private fun GroupBranchMembersAndSharingSection(
                             } else if (isLastAdmin && otherMembers.isEmpty()) {
                                 showDissolveConfirmDialog = true
                             } else {
-                                scope.launch {
-                                    val res = withContext(Dispatchers.IO) {
-                                        sl.shareService.leaveCircle(currentGroup.id)
-                                    }
-                                    if (res.isSuccess) {
-                                        onBackToTree()
-                                    } else {
-                                        notice = res.exceptionOrNull()?.message ?: "Kruh nelze opustit."
+                                confirm.ask(
+                                    "Opustit kruh '${currentGroup.name}'?",
+                                    "Přestanete vidět data členů kruhu a oni vaše. Zpět se dostanete jen novou pozvánkou.",
+                                    "Opustit",
+                                ) {
+                                    scope.launch {
+                                        val res = withContext(Dispatchers.IO) {
+                                            sl.shareService.leaveCircle(currentGroup.id)
+                                        }
+                                        if (res.isSuccess) {
+                                            onBackToTree()
+                                        } else {
+                                            notice = res.exceptionOrNull()?.message ?: "Kruh nelze opustit."
+                                        }
                                     }
                                 }
                             }
@@ -2607,7 +2621,7 @@ private fun GroupBranchMembersAndSharingSection(
                         border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.55f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Opustit kruh", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.ui_opustit_kruh), fontWeight = FontWeight.Bold)
                     }
 
                     if (isSelfAdmin) {
@@ -2638,7 +2652,6 @@ internal fun PairingModalDialog(
 ) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     var mode by remember { mutableStateOf(0) } // 0 = Můj QR kód, 1 = Přidat kontakt
     var paste by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<PairingResult.Ok?>(null) }
@@ -2660,7 +2673,7 @@ internal fun PairingModalDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.QrCode, contentDescription = null, tint = Color(0xFF2DD4BF), modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("P2P Párování kontaktů", fontWeight = FontWeight.ExtraBold)
+                Text(stringResource(R.string.ui_p2p_parovani_kontaktu), fontWeight = FontWeight.ExtraBold)
             }
         },
         text = {
@@ -2672,13 +2685,13 @@ internal fun PairingModalDialog(
                     FilterChip(
                         selected = mode == 0,
                         onClick = { mode = 0 },
-                        label = { Text("Můj QR kód") },
+                        label = { Text(stringResource(R.string.ui_muj_qr_kod)) },
                         modifier = Modifier.weight(1f)
                     )
                     FilterChip(
                         selected = mode == 1,
                         onClick = { mode = 1 },
-                        label = { Text("Přidat kontakt") },
+                        label = { Text(stringResource(R.string.ui_pridat_kontakt)) },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -2693,7 +2706,7 @@ internal fun PairingModalDialog(
                                 color = Color.White,
                                 modifier = Modifier.padding(vertical = 4.dp)
                             ) {
-                                Image(bmp.asImageBitmap(), "QR kód", Modifier.size(190.dp).padding(8.dp))
+                                Image(bmp.asImageBitmap(), "QR kód", Modifier.size(190.dp).padding(8.dp), filterQuality = FilterQuality.None)
                             }
                             Spacer(Modifier.height(6.dp))
                             Text(
@@ -2702,22 +2715,21 @@ internal fun PairingModalDialog(
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(0xFF2DD4BF)
                             )
-                            Text(
-                                "Nechte přítele naskenovat tento QR kód nebo mu zkopírujte párovací řetězec.",
+                            Text(stringResource(R.string.ui_nechte_pritele_naskenovat_tento_qr_kod),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFF94A3B8)
                             )
                             Spacer(Modifier.height(8.dp))
                             Button(
                                 onClick = {
-                                    clipboard.setText(AnnotatedString(text))
+                                    copySensitiveToClipboard(ctx, "Pulse4 párovací kód", text)
                                     msg = "Párovací kód zkopírován do schránky."
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Kopírovat můj párovací kód", fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.ui_kopirovat_muj_parovaci_kod), fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -2738,13 +2750,13 @@ internal fun PairingModalDialog(
                     ) {
                         Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Naskenovat QR kód kamerou", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.ui_naskenovat_qr_kod_kamerou), fontWeight = FontWeight.Bold)
                     }
 
                     OutlinedTextField(
                         value = paste,
                         onValueChange = { paste = it; pending = null },
-                        label = { Text("Nebo vložte text kódu kontaktu") },
+                        label = { Text(stringResource(R.string.ui_nebo_vlozte_text_kodu_kontaktu)) },
                         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
                     )
 
@@ -2760,7 +2772,7 @@ internal fun PairingModalDialog(
                     ) {
                         Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Ověřit vložený kód", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.ui_overit_vlozeny_kod), fontWeight = FontWeight.Bold)
                     }
 
                     pending?.let { p ->
@@ -2783,7 +2795,7 @@ internal fun PairingModalDialog(
                                 )
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Checkbox(verified, { verified = it })
-                                    Text("Otisk souhlasí s protistranou", style = MaterialTheme.typography.labelSmall)
+                                    Text(stringResource(R.string.ui_otisk_souhlasi_s_protistranou), style = MaterialTheme.typography.labelSmall)
                                 }
                                 Button(
                                     enabled = verified,
@@ -2810,7 +2822,7 @@ internal fun PairingModalDialog(
                                 ) {
                                     Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Uložit kontakt", fontWeight = FontWeight.Bold)
+                                    Text(stringResource(R.string.ui_ulozit_kontakt), fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -2825,7 +2837,7 @@ internal fun PairingModalDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Zavřít", color = Color(0xFF94A3B8))
+                Text(stringResource(R.string.ui_zavrit_2), color = Color(0xFF94A3B8))
             }
         }
     )
@@ -2845,7 +2857,7 @@ private fun CreateGroupModalDialog(
     var name by remember { mutableStateOf("") }
     var members by remember { mutableStateOf(setOf<String>()) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
-    val isMinorAccount by sl.settings.isMinorFlow.collectAsState()
+    val isMinorAccount by sl.settings.isMinorFlow.collectAsStateWithLifecycle()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2856,7 +2868,7 @@ private fun CreateGroupModalDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.GroupAdd, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Vytvořit nový kruh", fontWeight = FontWeight.ExtraBold)
+                Text(stringResource(R.string.ui_vytvorit_novy_kruh), fontWeight = FontWeight.ExtraBold)
             }
         },
         text = {
@@ -2864,18 +2876,17 @@ private fun CreateGroupModalDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Název kruhu (např. Běžci, Rodina)") },
+                    label = { Text(stringResource(R.string.ui_nazev_kruhu_napr_bezci_rodina)) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
                 if (contacts.isEmpty()) {
-                    Text(
-                        "Zatím nemáte spárované kontakty — kruh vytvoříte pro sebe a členy můžete přidat později.",
+                    Text(stringResource(R.string.ui_zatim_nemate_sparovane_kontakty_kruh_vytvorite),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFF94A3B8)
                     )
                 } else {
-                    Text("Vyberte členy kruhu:", style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.ui_vyberte_cleny_kruhu), style = MaterialTheme.typography.labelMedium)
                     FlowRow(Modifier.padding(top = 4.dp)) {
                         contacts.forEach { c ->
                             FilterChip(
@@ -2893,8 +2904,7 @@ private fun CreateGroupModalDialog(
                     }
                 }
                 if (isMinorAccount) {
-                    Text(
-                        "Kruh se založí až po souhlasu rodiče. Dokud ho rodič neschválí, nikdo další o kruhu nedostane zprávu.",
+                    Text(stringResource(R.string.ui_kruh_se_zalozi_az_po_souhlasu),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFFFDE68A),
                         modifier = Modifier.padding(top = 6.dp)
@@ -2934,7 +2944,7 @@ private fun CreateGroupModalDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Zrušit", color = Color(0xFF94A3B8))
+                Text(stringResource(R.string.ui_zrusit), color = Color(0xFF94A3B8))
             }
         }
     )
@@ -2965,7 +2975,7 @@ private fun AddFamilyLinkModalDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.FamilyRestroom, contentDescription = null, tint = Color(0xFFA855F7), modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Přidat dítě / člena rodiny", fontWeight = FontWeight.ExtraBold)
+                Text(stringResource(R.string.ui_pridat_dite_clena_rodiny), fontWeight = FontWeight.ExtraBold)
             }
         },
         text = {
@@ -2977,8 +2987,7 @@ private fun AddFamilyLinkModalDialog(
                         color = Color(0xFF10B981)
                     )
                 } else if (contacts.isEmpty()) {
-                    Text(
-                        "Zatím nemáte žádný spárovaný kontakt. Nejprve spárujte zařízení dítěte nebo člena rodiny přes QR kód.",
+                    Text(stringResource(R.string.ui_zatim_nemate_zadny_sparovany_kontakt_nejprve),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFCBD5E1)
                     )
@@ -2989,10 +2998,10 @@ private fun AddFamilyLinkModalDialog(
                     ) {
                         Icon(Icons.Outlined.QrCode, contentDescription = null, tint = Color(0xFF2DD4BF), modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Spárovat nový kontakt", color = Color(0xFF2DD4BF))
+                        Text(stringResource(R.string.ui_sparovat_novy_kontakt), color = Color(0xFF2DD4BF))
                     }
                 } else {
-                    Text("1. Vyberte spárovaný kontakt:", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                    Text(stringResource(R.string.ui_t_1_vyberte_sparovany_kontakt), style = MaterialTheme.typography.labelMedium, color = Color.White)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         contacts.forEach { c ->
                             FilterChip(
@@ -3006,22 +3015,21 @@ private fun AddFamilyLinkModalDialog(
                         }
                     }
 
-                    Text("2. Věkový profil účtu:", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                    Text(stringResource(R.string.ui_t_2_vekovy_profil_uctu), style = MaterialTheme.typography.labelMedium, color = Color.White)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(
                             selected = selectedProfile == AgeProfile.MINOR,
                             onClick = { selectedProfile = AgeProfile.MINOR },
-                            label = { Text("Dítě / nezletilý") }
+                            label = { Text(stringResource(R.string.ui_dite_nezletily)) }
                         )
                         FilterChip(
                             selected = selectedProfile == AgeProfile.ADULT,
                             onClick = { selectedProfile = AgeProfile.ADULT },
-                            label = { Text("Dospělý člen") }
+                            label = { Text(stringResource(R.string.ui_dospely_clen)) }
                         )
                     }
 
-                    Text(
-                        "Po potvrzení nevznikne automatické sdílení zdravotních dat — oprávnění se nastavují zvlášť.",
+                    Text(stringResource(R.string.ui_po_potvrzeni_nevznikne_automaticke_sdileni_zdravotnich),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFF94A3B8)
                     )
@@ -3034,7 +3042,7 @@ private fun AddFamilyLinkModalDialog(
         confirmButton = {
             if (confirmationMessage != null) {
                 Button(onClick = onDismiss) {
-                    Text("Hotovo", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.ui_hotovo), fontWeight = FontWeight.Bold)
                 }
             } else if (contacts.isNotEmpty()) {
                 Button(
@@ -3054,14 +3062,14 @@ private fun AddFamilyLinkModalDialog(
                         }
                     }
                 ) {
-                    Text("Odeslat žádost", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.ui_odeslat_zadost), fontWeight = FontWeight.Bold)
                 }
             }
         },
         dismissButton = {
             if (confirmationMessage == null) {
                 TextButton(onClick = onDismiss) {
-                    Text("Zrušit", color = Color(0xFF94A3B8))
+                    Text(stringResource(R.string.ui_zrusit), color = Color(0xFF94A3B8))
                 }
             }
         }

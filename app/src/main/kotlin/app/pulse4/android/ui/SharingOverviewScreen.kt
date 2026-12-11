@@ -2,6 +2,8 @@
 
 package app.pulse4.android.ui
 
+import app.pulse4.android.R
+import androidx.compose.ui.res.stringResource
 import app.pulse4.ui.GrantEditor
 
 import androidx.compose.foundation.BorderStroke
@@ -50,7 +52,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -95,13 +97,13 @@ fun SharingOverviewScreen(
     initialTab: Int = 0,
 ) {
     val scope = rememberCoroutineScope()
-    val contacts by sl.db.contacts().all().collectAsState(emptyList())
-    val groups by sl.db.grants().groups().collectAsState(emptyList())
-    val grants by sl.db.grants().all().collectAsState(emptyList())
-    val receivedDaily by sl.db.inbox().objects("daily").collectAsState(emptyList())
-    val receivedActsRaw by sl.db.inbox().objects("activity").collectAsState(emptyList())
+    val contacts by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(emptyList())
+    val groups by remember(sl) { sl.db.grants().groups() }.collectAsStateWithLifecycle(emptyList())
+    val grants by remember(sl) { sl.db.grants().all() }.collectAsStateWithLifecycle(emptyList())
+    val receivedDaily by remember(sl) { sl.db.inbox().objects("daily") }.collectAsStateWithLifecycle(emptyList())
+    val receivedActsRaw by remember(sl) { sl.db.inbox().objects("activity") }.collectAsStateWithLifecycle(emptyList())
     val receivedActs = remember(receivedActsRaw) { filterTopLevelReceivedActivities(receivedActsRaw) }
-    val pendingRows by sl.db.pendingRequests().all().collectAsState(emptyList())
+    val pendingRows by remember(sl) { sl.db.pendingRequests().all() }.collectAsStateWithLifecycle(emptyList())
 
     val selfHash by io(Unit) { sl.bridge.ensureStarted().deliveryHash }
     val meId = selfHash ?: sl.bridge.info?.deliveryHash ?: "me"
@@ -133,7 +135,7 @@ fun SharingOverviewScreen(
     }
     val guardianInboxCount = rememberGuardianInboxCount(sl)
     val grantStateFlow = remember(sl) { sl.shareService.consentStateByGrant() }
-    val grantStates by grantStateFlow.collectAsState(emptyMap())
+    val grantStates by grantStateFlow.collectAsStateWithLifecycle(emptyMap())
     val totalPendingCount = pendingFamilyRequests.size + pendingHandoverGroups.size + awaitingConsentGrants.size + guardianInboxCount
 
     var selectedTab by remember { mutableStateOf(initialTab) } // 0 = Sdílím s ostatními, 1 = Ostatní sdílejí se mnou, 2 = Čekající žádosti
@@ -198,14 +200,12 @@ fun SharingOverviewScreen(
                     }
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(
-                            "Sdílení a oprávnění",
+                        Text(stringResource(R.string.ui_sdileni_a_opravneni),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White
                         )
-                        Text(
-                            "Centrální přehled aktivních grantů, příchozích dat a čekajících žádostí",
+                        Text(stringResource(R.string.ui_centralni_prehled_aktivnich_grantu_prichozich_dat),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFF94A3B8)
                         )
@@ -292,7 +292,7 @@ fun SharingOverviewScreen(
                 containerColor = Color(0xFF0A101B),
                 titleContentColor = Color.White,
                 textContentColor = Color(0xFFCBD5E1),
-                title = { Text("Odvolat oprávnění?", fontWeight = FontWeight.ExtraBold) },
+                title = { Text(stringResource(R.string.ui_odvolat_opravneni), fontWeight = FontWeight.ExtraBold) },
                 text = {
                     Text(
                         "Sdílení pro $recNames bude okamžitě zastaveno a data, která nesdílí jiný grant, budou u příjemce smazána. Již doručené kopie v cizích zařízeních nelze technicky vynutit zpět.",
@@ -316,10 +316,10 @@ fun SharingOverviewScreen(
                                 notice = "Oprávnění se nepodařilo odvolat."
                             }
                         }
-                    }) { Text("Odvolat", fontWeight = FontWeight.Bold) }
+                    }) { Text(stringResource(R.string.ui_odvolat), fontWeight = FontWeight.Bold) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { pendingRevokeGrant = null }) { Text("Zrušit", color = Color(0xFF94A3B8)) }
+                    TextButton(onClick = { pendingRevokeGrant = null }) { Text(stringResource(R.string.ui_zrusit), color = Color(0xFF94A3B8)) }
                 }
             )
         }
@@ -466,7 +466,7 @@ private fun OutgoingGrantsTab(
                                     val res = withContext(Dispatchers.IO) { sl.shareService.requestGuardianConsent(grant) }
                                     onNotice(res.fold({ "Žádost o schválení byla odeslána rodiči." }, { it.message ?: "Žádost se nepodařilo odeslat." }))
                                 }
-                            }) { Text("Požádat rodiče o schválení", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold) }
+                            }) { Text(stringResource(R.string.ui_pozadat_rodice_o_schvaleni), color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold) }
                         }
                     }
                 }
@@ -485,7 +485,7 @@ private fun OutgoingGrantsTab(
                     ) {
                         Icon(Icons.Outlined.Edit, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Upravit", color = Color(0xFF38BDF8))
+                        Text(stringResource(R.string.ui_upravit), color = Color(0xFF38BDF8))
                     }
                     OutlinedButton(
                         onClick = { onRevoke(grant) },
@@ -495,7 +495,7 @@ private fun OutgoingGrantsTab(
                     ) {
                         Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = Color(0xFFF43F5E), modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Odebrat", color = Color(0xFFF43F5E))
+                        Text(stringResource(R.string.ui_odebrat), color = Color(0xFFF43F5E))
                     }
                 }
             }
@@ -584,8 +584,7 @@ private fun IncomingSharingTab(
                                 .background(Color(0xFF38BDF8).copy(alpha = 0.16f))
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
-                            Text(
-                                "Aktivní příjem",
+                            Text(stringResource(R.string.ui_aktivni_prijem),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF38BDF8)
@@ -630,7 +629,7 @@ private fun PendingRequestsTab(
     onNotice: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val isMinor by sl.settings.isMinorFlow.collectAsState()
+    val isMinor by sl.settings.isMinorFlow.collectAsStateWithLifecycle()
     var pendingMinorAwaitingGrant by remember { mutableStateOf<Triple<ShareGrant, Group, Set<String>>?>(null) }
     val guardianInboxCount = rememberGuardianInboxCount(sl)
 
@@ -708,7 +707,7 @@ private fun PendingRequestsTab(
                     ) {
                         Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Potvrdit", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.ui_potvrdit), fontWeight = FontWeight.Bold)
                     }
                     OutlinedButton(
                         onClick = {
@@ -727,7 +726,7 @@ private fun PendingRequestsTab(
                     ) {
                         Icon(Icons.Outlined.Close, contentDescription = null, tint = Color(0xFFF43F5E), modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Odmítnout", color = Color(0xFFF43F5E))
+                        Text(stringResource(R.string.ui_odmitnout), color = Color(0xFFF43F5E))
                     }
                 }
             }
@@ -783,7 +782,7 @@ private fun PendingRequestsTab(
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B), contentColor = Color.Black),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Převzít správu", fontWeight = FontWeight.ExtraBold)
+                    Text(stringResource(R.string.ui_prevzit_spravu), fontWeight = FontWeight.ExtraBold)
                 }
             }
         }
@@ -821,8 +820,7 @@ private fun PendingRequestsTab(
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFFCBD5E1)
                 )
-                Text(
-                    "Přidání člena do kruhu automaticky nerozšiřuje vaše sdílení. Potvrďte, pokud jim chcete tato data zpřístupnit.",
+                Text(stringResource(R.string.ui_pridani_clena_do_kruhu_automaticky_nerozsiruje),
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF94A3B8)
                 )
@@ -851,7 +849,7 @@ private fun PendingRequestsTab(
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Povolit sdílení novým členům", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.ui_povolit_sdileni_novym_clenum), fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -867,7 +865,7 @@ private fun PendingRequestsTab(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Security, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Souhlas zákonného zástupce", fontWeight = FontWeight.ExtraBold)
+                    Text(stringResource(R.string.ui_souhlas_zakonneho_zastupce), fontWeight = FontWeight.ExtraBold)
                 }
             },
             text = {
@@ -899,12 +897,12 @@ private fun PendingRequestsTab(
                         }
                     }
                 ) {
-                    Text("Odeslat rodiči ke schválení", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.ui_odeslat_rodici_ke_schvaleni), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingMinorAwaitingGrant = null }) {
-                    Text("Zrušit", color = Color(0xFF94A3B8))
+                    Text(stringResource(R.string.ui_zrusit), color = Color(0xFF94A3B8))
                 }
             }
         )
@@ -926,13 +924,12 @@ private fun RevocationPlanDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Sdílení odvoláno", fontWeight = FontWeight.ExtraBold)
+                Text(stringResource(R.string.ui_sdileni_odvolano), fontWeight = FontWeight.ExtraBold)
             }
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "• Budoucí synchronizace i neodeslané zprávy ve frontě pro toto oprávnění byly okamžitě zablokovány.",
+                Text(stringResource(R.string.ui_budouci_synchronizace_i_neodeslane_zpravy_ve),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White
                 )
@@ -967,7 +964,7 @@ private fun RevocationPlanDialog(
         },
         confirmButton = {
             Button(onClick = onDismiss) {
-                Text("Rozumím", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.ui_rozumim), fontWeight = FontWeight.Bold)
             }
         }
     )
@@ -984,7 +981,7 @@ private fun EditGrantDialog(
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val isMinor by sl.settings.isMinorFlow.collectAsState()
+    val isMinor by sl.settings.isMinorFlow.collectAsStateWithLifecycle()
     var selectedSourceChoice by remember(grant.id) {
         mutableStateOf(GrantEditor.sourceChoiceFrom(grant.sources))
     }
@@ -1033,7 +1030,7 @@ private fun EditGrantDialog(
         },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Zdroj zdravotních dat:", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                Text(stringResource(R.string.ui_zdroj_zdravotnich_dat), style = MaterialTheme.typography.labelMedium, color = Color.White)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     GrantEditor.SourceChoice.entries.forEach { choice ->
                         FilterChip(
@@ -1047,7 +1044,7 @@ private fun EditGrantDialog(
                     }
                 }
 
-                Text("Sdílené kategorie:", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                Text(stringResource(R.string.ui_sdilene_kategorie), style = MaterialTheme.typography.labelMedium, color = Color.White)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Category.entries.forEach { cat ->
                         FilterChip(
@@ -1061,22 +1058,21 @@ private fun EditGrantDialog(
                 }
 
                 if (Category.ACTIVITY in selectedCategories) {
-                    Text(
-                        "Citlivé detaily aktivit (výchozí je pouze souhrn):",
+                    Text(stringResource(R.string.ui_citlive_detaily_aktivit_vychozi_je_pouze),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFFFDE68A)
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = includeActRoute, onCheckedChange = { includeActRoute = it; activityDetailsModified = true })
-                        Text("GPS trasa (může odhalit polohu)", style = MaterialTheme.typography.labelSmall)
+                        Text(stringResource(R.string.ui_gps_trasa_muze_odhalit_polohu), style = MaterialTheme.typography.labelSmall)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = includeActExactTime, onCheckedChange = { includeActExactTime = it; activityDetailsModified = true })
-                        Text("Přesný čas startu a konce", style = MaterialTheme.typography.labelSmall)
+                        Text(stringResource(R.string.ui_presny_cas_startu_a_konce), style = MaterialTheme.typography.labelSmall)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = includeActFullRecord, onCheckedChange = { includeActFullRecord = it; activityDetailsModified = true })
-                        Text("Úplný FIT záznam (obsahuje přesný čas)", style = MaterialTheme.typography.labelSmall)
+                        Text(stringResource(R.string.ui_uplny_fit_zaznam_obsahuje_presny_cas), style = MaterialTheme.typography.labelSmall)
                     }
                 }
 
@@ -1116,7 +1112,7 @@ private fun EditGrantDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Zrušit", color = Color(0xFF94A3B8))
+                Text(stringResource(R.string.ui_zrusit), color = Color(0xFF94A3B8))
             }
         }
     )

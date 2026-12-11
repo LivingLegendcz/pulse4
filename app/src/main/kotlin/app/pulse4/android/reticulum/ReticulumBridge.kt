@@ -1,5 +1,6 @@
 package app.pulse4.android.reticulum
 
+import app.pulse4.domain.runCatchingCancellable
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -458,7 +459,7 @@ class ReticulumBridge internal constructor(
          * Derives `(lxmf.delivery, pulse.delivery)` destination hashes from a 64-byte Base64 public key (RE-1).
          */
         fun deriveDeliveryHashes(publicKeyB64: String): Pair<String, String> {
-            val pubBytes = runCatching { Base64.getDecoder().decode(publicKeyB64) }.getOrNull()
+            val pubBytes = runCatchingCancellable { Base64.getDecoder().decode(publicKeyB64) }.getOrNull()
                 ?: publicKeyB64.toByteArray(Charsets.UTF_8)
             val sha256 = MessageDigest.getInstance("SHA-256")
             val pub64 = if (pubBytes.size >= 64) pubBytes.copyOf(64) else {
@@ -564,7 +565,7 @@ class ReticulumBridge internal constructor(
         bridgeStopped.set(true)
         releaseMulticast()
         stopNsdDiscovery()
-        registrationListener?.let { old -> runCatching { nsdManager?.unregisterService(old) } }
+        registrationListener?.let { old -> runCatchingCancellable { nsdManager?.unregisterService(old) } }
         registrationListener = null
         synchronized(nsdResolveLock) {
             nsdResolveQueue.clear()
@@ -572,15 +573,15 @@ class ReticulumBridge internal constructor(
         }
 
         val cm = systemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        wifiNetworkCallback?.let { cb -> runCatching { cm?.unregisterNetworkCallback(cb) } }
+        wifiNetworkCallback?.let { cb -> runCatchingCancellable { cm?.unregisterNetworkCallback(cb) } }
         wifiNetworkCallback = null
-        defaultNetworkCallback?.let { cb -> runCatching { cm?.unregisterNetworkCallback(cb) } }
+        defaultNetworkCallback?.let { cb -> runCatchingCancellable { cm?.unregisterNetworkCallback(cb) } }
         defaultNetworkCallback = null
 
         tcpJob?.cancel()
         gatewayGeneration.incrementAndGet()
         tcpJob = null
-        runCatching { tcpSocket?.close() }
+        runCatchingCancellable { tcpSocket?.close() }
         tcpSocket = null
         tcpWriter = null
         isGatewayOnline = false
@@ -607,7 +608,7 @@ class ReticulumBridge internal constructor(
 
         localServerJob?.cancel()
         localServerJob = null
-        runCatching { localServerSocket?.close() }
+        runCatchingCancellable { localServerSocket?.close() }
         localServerSocket = null
 
         localPeerMap.clear()
@@ -637,7 +638,7 @@ class ReticulumBridge internal constructor(
             }
         }
         wifiNetworkCallback = cb
-        runCatching { cm.registerNetworkCallback(req, cb) }
+        runCatchingCancellable { cm.registerNetworkCallback(req, cb) }
     }
 
     private fun registerDefaultNetworkCallback() {
@@ -653,7 +654,7 @@ class ReticulumBridge internal constructor(
             }
         }
         defaultNetworkCallback = cb
-        runCatching { cm.registerDefaultNetworkCallback(cb) }
+        runCatchingCancellable { cm.registerDefaultNetworkCallback(cb) }
     }
 
     private fun acquireMulticast() {
@@ -663,7 +664,7 @@ class ReticulumBridge internal constructor(
     }
 
     private fun releaseMulticast() {
-        runCatching {
+        runCatchingCancellable {
             multicastLock?.let { lock ->
                 lock.setReferenceCounted(false)
                 if (lock.isHeld) lock.release()
@@ -685,11 +686,11 @@ class ReticulumBridge internal constructor(
                         // Bezpečnostní audit M4: obsluhovat jen místní síť (privátní IPv4/ULA, případně adb forward).
                         val remote = socket.inetAddress
                         if (remote == null || !(remote.isLoopbackAddress || isPrivateLanAddress(remote))) {
-                            runCatching { socket.close() }
+                            runCatchingCancellable { socket.close() }
                             continue
                         }
                         if (!localServerSemaphore.tryAcquire()) {
-                            runCatching { socket.close() }
+                            runCatchingCancellable { socket.close() }
                             continue
                         }
                         scope.launch {
@@ -813,7 +814,7 @@ class ReticulumBridge internal constructor(
         } catch (e: Exception) {
             PLog.w("PulseSync") { "Chyba obsluhy lokálního spojení: ${e.message}" }
         } finally {
-            runCatching { socket.close() }
+            runCatchingCancellable { socket.close() }
         }
     }
 
@@ -825,8 +826,8 @@ class ReticulumBridge internal constructor(
         val nsd = systemService(Context.NSD_SERVICE) as? NsdManager ?: return
         nsdManager = nsd
 
-        discoveryListener?.let { old -> runCatching { nsd.stopServiceDiscovery(old) } }
-        registrationListener?.let { old -> runCatching { nsd.unregisterService(old) } }
+        discoveryListener?.let { old -> runCatchingCancellable { nsd.stopServiceDiscovery(old) } }
+        registrationListener?.let { old -> runCatchingCancellable { nsd.unregisterService(old) } }
         synchronized(nsdResolveLock) {
             nsdResolveQueue.clear()
             nsdResolving = false
@@ -849,7 +850,7 @@ class ReticulumBridge internal constructor(
             override fun onServiceUnregistered(serviceInfo: NsdServiceInfo) {}
             override fun onUnregistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {}
         }
-        runCatching { nsd.registerService(serviceInfo, NsdManager.PROTOCOL_DNS_SD, registrationListener) }
+        runCatchingCancellable { nsd.registerService(serviceInfo, NsdManager.PROTOCOL_DNS_SD, registrationListener) }
 
         discoveryListener = object : NsdManager.DiscoveryListener {
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {}
@@ -874,7 +875,7 @@ class ReticulumBridge internal constructor(
         }
         // MulticastLock jen po dobu hledání: mDNS odpovědi ostatních zařízení musí projít filtrem Wi-Fi čipu.
         acquireMulticast()
-        runCatching { nsd.discoverServices("_pulse4._tcp", NsdManager.PROTOCOL_DNS_SD, discoveryListener) }
+        runCatchingCancellable { nsd.discoverServices("_pulse4._tcp", NsdManager.PROTOCOL_DNS_SD, discoveryListener) }
         nsdBurstJob?.cancel()
         nsdBurstJob = scope.launch {
             delay(NSD_BURST_MS)
@@ -888,7 +889,7 @@ class ReticulumBridge internal constructor(
         nsdBurstJob = null
         releaseMulticast()
         val nsd = nsdManager ?: return
-        discoveryListener?.let { old -> runCatching { nsd.stopServiceDiscovery(old) } }
+        discoveryListener?.let { old -> runCatchingCancellable { nsd.stopServiceDiscovery(old) } }
         discoveryListener = null
     }
 
@@ -898,7 +899,7 @@ class ReticulumBridge internal constructor(
             nsdResolving = true
             nsdResolveQueue.removeFirst()
         }
-        runCatching {
+        runCatchingCancellable {
             @Suppress("DEPRECATION")
             nsd.resolveService(next, object : NsdManager.ResolveListener {
                 override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
@@ -906,7 +907,7 @@ class ReticulumBridge internal constructor(
                     drainNsdResolveQueue(nsd, selfHash)
                 }
                 override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
-                    runCatching {
+                    runCatchingCancellable {
                         val inetAddr = serviceInfo.host
                         val host = inetAddr?.hostAddress
                         val peerPort = serviceInfo.port
@@ -949,12 +950,12 @@ class ReticulumBridge internal constructor(
     private fun nowSec(): Long = System.currentTimeMillis() / 1000L
 
     private fun peerRatchetFile(): java.io.File? =
-        runCatching { java.io.File(resolveFilesDir(), "rns_peer_ratchets.json") }.getOrNull()
+        runCatchingCancellable { java.io.File(resolveFilesDir(), "rns_peer_ratchets.json") }.getOrNull()
 
     private fun loadOwnRatchets() {
         synchronized(ownRatchetsLock) {
             if (ownRatchets.isNotEmpty()) return
-            val stored = runCatching { secrets?.get(SecretStore.RNS_RATCHETS) }.getOrNull()
+            val stored = runCatchingCancellable { secrets?.get(SecretStore.RNS_RATCHETS) }.getOrNull()
             ownRatchets = stored?.let { RnsRatchets.decode(it).also { _ -> stored.fill(0) } } ?: emptyList()
             rotateOwnRatchetsIfDueLocked()
         }
@@ -981,14 +982,14 @@ class ReticulumBridge internal constructor(
     }
 
     private fun ownRatchetPrivForId(ridHex: String): ByteArray? {
-        val id = runCatching { hexToBytes(ridHex) }.getOrNull() ?: return null
+        val id = runCatchingCancellable { hexToBytes(ridHex) }.getOrNull() ?: return null
         return RnsRatchets.findById(ownRatchets, id)?.priv32?.copyOf()
     }
 
     /** Uloží ratchet z ověřeného announce kontaktu; announce ověřil podpis i hash destinace. */
     private fun rememberPeerRatchet(destLower: String, pubKey64: ByteArray, ratchetPub32: ByteArray) {
         val known = registeredContacts[destLower] ?: return
-        val knownPub = runCatching { Base64.getDecoder().decode(known) }.getOrNull() ?: return
+        val knownPub = runCatchingCancellable { Base64.getDecoder().decode(known) }.getOrNull() ?: return
         if (!knownPub.contentEquals(pubKey64)) return
         val prev = peerRatchets[destLower]
         if (prev != null && prev.pub32.contentEquals(ratchetPub32)) return
@@ -1007,7 +1008,7 @@ class ReticulumBridge internal constructor(
     private fun loadPeerRatchets() {
         val f = peerRatchetFile() ?: return
         if (!f.exists()) return
-        runCatching {
+        runCatchingCancellable {
             json.decodeFromString<List<StoredPeerRatchet>>(f.readText()).forEach { r ->
                 val pub = Base64.getDecoder().decode(r.pub)
                 if (pub.size == 32 && r.dest.length == 32) peerRatchets.putIfAbsent(r.dest, PeerRatchet(pub, r.at))
@@ -1020,7 +1021,7 @@ class ReticulumBridge internal constructor(
         val list = peerRatchets.entries.map { (dest, r) ->
             StoredPeerRatchet(dest, Base64.getEncoder().encodeToString(r.pub32), r.receivedSec)
         }
-        runCatching {
+        runCatchingCancellable {
             val tmp = java.io.File(f.parentFile, "${f.name}.tmp")
             tmp.writeText(json.encodeToString(list))
             if (!tmp.renameTo(f)) {
@@ -1040,7 +1041,7 @@ class ReticulumBridge internal constructor(
         lanPairKeys[primary]?.let { return it }
         val xPriv = x25519PrivKey ?: return null
         val pub = registeredContacts[primary]?.let { BridgeEnvelopeCrypto.decodePeerKeys64(it) } ?: return null
-        val key = runCatching { LanPeerAuth.pairKey(xPriv, pub.x25519Pub32) }.getOrNull() ?: return null
+        val key = runCatchingCancellable { LanPeerAuth.pairKey(xPriv, pub.x25519Pub32) }.getOrNull() ?: return null
         lanPairKeys[primary] = key
         return key
     }
@@ -1060,7 +1061,7 @@ class ReticulumBridge internal constructor(
     }
 
     /** Zeptá se objeveného peeru, kým je; vrací hash kontaktu jen při platném tagu. */
-    private fun identifyLanPeer(host: String, port: Int): String? = runCatching {
+    private fun identifyLanPeer(host: String, port: Int): String? = runCatchingCancellable {
         val nonce = LanPeerAuth.newNonceHex()
         ownWhoNonces.add(nonce)
         val response = try {
@@ -1156,14 +1157,14 @@ class ReticulumBridge internal constructor(
         if (host.isBlank()) {
             tcpJob?.cancel()
             gatewayGeneration.incrementAndGet()
-            runCatching { teardownGatewaySessionState() }
+            runCatchingCancellable { teardownGatewaySessionState() }
             val oldSocket = tcpSocket
             tcpSocket = null
             tcpWriter = null
             isGatewayOnline = false
             routingState.onConnectionChanged(clearEndpoint = true)
             _gatewayHealth.value = GatewayHealth(state = GatewayHealthState.UNCONFIGURED)
-            runCatching { oldSocket?.close() }
+            runCatchingCancellable { oldSocket?.close() }
             return
         }
         val port = currentGatewayPort().takeIf { it > 0 } ?: 4242
@@ -1184,11 +1185,11 @@ class ReticulumBridge internal constructor(
         tcpWriter = null
         isGatewayOnline = false
         // Stav starého spojení uklidit hned a synchronně; jeho dobíhající job už to po změně generace neudělá.
-        runCatching { teardownGatewaySessionState() }
+        runCatchingCancellable { teardownGatewaySessionState() }
         routingState.onGatewayEndpointSelected(host, port)
         routingState.onConnectionChanged()
         _gatewayHealth.value = GatewayHealth(host = host, port = port, state = GatewayHealthState.CONNECTING)
-        runCatching { oldSocket?.close() }
+        runCatchingCancellable { oldSocket?.close() }
 
         val gen = gatewayGeneration.incrementAndGet()
         tcpJob = scope.launch {
@@ -1311,7 +1312,7 @@ class ReticulumBridge internal constructor(
                     }
                     // Starší generace (nahrazená novým spojením) sdílený stav nového spojení nesmí bořit.
                     if (gatewayGeneration.get() == gen) teardownGatewaySessionState()
-                    runCatching { currentSocket?.close() }
+                    runCatchingCancellable { currentSocket?.close() }
                 }
                 if (wasConnectedThisAttempt) {
                     // Stabilní relace backoff nuluje; spojení, které hned spadne (i čistým EOF), ho naopak zvyšuje.
@@ -1414,9 +1415,9 @@ class ReticulumBridge internal constructor(
                             }
                             propagationNodeInfoEntry = destLower to info
                             if (prevMaxBytes != null && (newMaxBytes == null || newMaxBytes > prevMaxBytes)) {
-                                runCatching { onPropagationChanged?.invoke() }
+                                runCatchingCancellable { onPropagationChanged?.invoke() }
                             }
-                            val rawList = runCatching { MsgPack.decode(parsed.appData).first as? List<*> }.getOrNull()
+                            val rawList = runCatchingCancellable { MsgPack.decode(parsed.appData).first as? List<*> }.getOrNull()
                             val fracList = rawList?.getOrNull(7) as? List<*>
                             val fracCost = (fracList?.getOrNull(0) as? Number)?.toDouble()
                             propagationFractionalStampCost = fracCost?.let { kotlin.math.ceil(it).toInt() }
@@ -1531,7 +1532,7 @@ class ReticulumBridge internal constructor(
                 return
             }
             if (isResourceLinkContext(contextByte)) {
-                val pktHash = runCatching { RnsCrypto.packetHash(packet) }.getOrNull()
+                val pktHash = runCatchingCancellable { RnsCrypto.packetHash(packet) }.getOrNull()
                 val handleRes = {
                     try {
                         // Audit H-6: na propagationLink přijímat jen odpovědi na /get (adv.isResponse == true).
@@ -1629,7 +1630,7 @@ class ReticulumBridge internal constructor(
 
     private fun handleCompletedInboundResource(result: LinkResourceCoordinator.ResourceInboundResult) {
         if (result.isResponse) {
-            val decoded = runCatching { MsgPack.decode(result.data).first }.getOrNull()
+            val decoded = runCatchingCancellable { MsgPack.decode(result.data).first }.getOrNull()
             val decodedList = decoded as? List<*>
             val embeddedReqId = (decodedList?.takeIf { it.size == 2 && it[0] is ByteArray }?.get(0)) as? ByteArray
             val actualId = result.requestId ?: embeddedReqId
@@ -1670,7 +1671,7 @@ class ReticulumBridge internal constructor(
 
     private fun handlePropagationLinkPayload(link: RnsLinkSession, contextByte: Byte, plaintext: ByteArray) {
         if (contextByte == RnsContext.NONE) {
-            val list = runCatching { MsgPack.decode(plaintext).first as? List<*> }.getOrNull()
+            val list = runCatchingCancellable { MsgPack.decode(plaintext).first as? List<*> }.getOrNull()
             val code = (list?.firstOrNull() as? Number)?.toInt()
             if (code == LxmfCodec.ERROR_INVALID_STAMP) {
                 val affected = mutableListOf<Pair<String, String>>()
@@ -1696,7 +1697,7 @@ class ReticulumBridge internal constructor(
             return
         }
         if (contextByte == RnsContext.RESPONSE) { // RNS Link RESPONSE [requestId, responseData]
-            val decoded = runCatching { MsgPack.decode(plaintext).first }.getOrNull() as? List<*> ?: return
+            val decoded = runCatchingCancellable { MsgPack.decode(plaintext).first }.getOrNull() as? List<*> ?: return
             val respReqId = decoded.getOrNull(0) as? ByteArray
             val parsedResponse = parseGetResponseValue(decoded.getOrNull(1))
             var matched = false
@@ -2071,7 +2072,7 @@ class ReticulumBridge internal constructor(
         // §8.4 #10: Prázdná app-data (ne displayName) pro ochranu soukromí ve veřejné síti
         val appData = ByteArray(0)
 
-        val pubBytes = runCatching { Base64.getDecoder().decode(selfInfo.publicKeyB64) }.getOrNull() ?: ByteArray(32)
+        val pubBytes = runCatchingCancellable { Base64.getDecoder().decode(selfInfo.publicKeyB64) }.getOrNull() ?: ByteArray(32)
         val pubKey64 = if (pubBytes.size >= 64) pubBytes.copyOf(64) else {
             val padded = ByteArray(64)
             System.arraycopy(pubBytes, 0, padded, 0, minOf(pubBytes.size, 64))
@@ -2112,7 +2113,7 @@ class ReticulumBridge internal constructor(
         val destHex = bytesToHex(dest16)
         ownAnnounceStamp?.let { if (it.first == destHex) return it.second }
         val material = RnsStamps.announceMaterial(dest16, pubKey64, nameHash10)
-        val stored = runCatching { secrets?.get(SecretStore.RNS_ANNOUNCE_STAMP) }.getOrNull()
+        val stored = runCatchingCancellable { secrets?.get(SecretStore.RNS_ANNOUNCE_STAMP) }.getOrNull()
         if (stored != null && stored.size == 16 + RnsStamps.STAMP_LENGTH && stored.copyOf(16).contentEquals(dest16)) {
             val st = stored.copyOfRange(16, stored.size)
             if (RnsStamps.isValid(material, st, RnsStamps.DESTINATION_VALUE)) {
@@ -2137,7 +2138,7 @@ class ReticulumBridge internal constructor(
                     PLog.w("PulseSync") { "Stamp pro RNS announce se nepodařilo spočítat, zkusím později" }
                     return@launch
                 }
-                runCatching { secrets?.put(SecretStore.RNS_ANNOUNCE_STAMP, dest16 + stamp) }
+                runCatchingCancellable { secrets?.put(SecretStore.RNS_ANNOUNCE_STAMP, dest16 + stamp) }
                     .onFailure { PLog.w("PulseSync") { "Uložení stampu announce selhalo (${it.javaClass.simpleName})" } }
                 ownAnnounceStamp = destHex to stamp
                 announceStampFailedAtMs = 0L
@@ -2187,7 +2188,7 @@ class ReticulumBridge internal constructor(
         val priv = ed25519PrivKey ?: run {
             val privB64 = readIdentitySecret()?.takeIf { it.isNotBlank() }
                 ?: throw IllegalStateException("Missing Ed25519 identity key for announce signing")
-            val privBytes = runCatching { Base64.getDecoder().decode(privB64) }.getOrNull()
+            val privBytes = runCatchingCancellable { Base64.getDecoder().decode(privB64) }.getOrNull()
                 ?.takeIf { it.size == 32 }
                 ?: throw IllegalStateException("Invalid Ed25519 identity key length for announce signing")
             try {
@@ -2208,8 +2209,8 @@ class ReticulumBridge internal constructor(
             stopNsdDiscovery()
             tcpJob?.cancel()
             gatewayGeneration.incrementAndGet()
-            runCatching { teardownGatewaySessionState() }
-            runCatching { tcpSocket?.close() }
+            runCatchingCancellable { teardownGatewaySessionState() }
+            runCatchingCancellable { tcpSocket?.close() }
             tcpSocket = null
             tcpWriter = null
             isGatewayOnline = false
@@ -2219,12 +2220,12 @@ class ReticulumBridge internal constructor(
         }
         if (currentNetworkMode() != NetworkMode.LOCAL_ONLY) {
             startGatewayClient()
-            runCatching { onPropagationChanged?.invoke() }
+            runCatchingCancellable { onPropagationChanged?.invoke() }
         } else {
             tcpJob?.cancel()
             gatewayGeneration.incrementAndGet()
-            runCatching { teardownGatewaySessionState() }
-            runCatching { tcpSocket?.close() }
+            runCatchingCancellable { teardownGatewaySessionState() }
+            runCatchingCancellable { tcpSocket?.close() }
             tcpSocket = null
             tcpWriter = null
             isGatewayOnline = false
@@ -2252,7 +2253,7 @@ class ReticulumBridge internal constructor(
             val reason = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
             NodeTestResult(cleanHost, port, false, ms, reason)
         } finally {
-            runCatching { socket.close() }
+            runCatchingCancellable { socket.close() }
         }
     }
 
@@ -2295,7 +2296,7 @@ class ReticulumBridge internal constructor(
     fun probeRecipient(destHash: String, usePropagation: Boolean, timeoutMs: Int = 1200): Boolean {
         val localEndpoint = localPeerMap[destHash]
         if (localEndpoint != null) {
-            val reachable = runCatching {
+            val reachable = runCatchingCancellable {
                 val uri = java.net.URI(localEndpoint)
                 val port = if (uri.port > 0) uri.port else 80
                 java.net.Socket().use { sock ->
@@ -2369,7 +2370,7 @@ class ReticulumBridge internal constructor(
     }
 
     private fun sendLocalRawHttp(localEndpoint: String, jsonPayload: String, destHash: String): Boolean {
-        return runCatching {
+        return runCatchingCancellable {
             val uri = java.net.URI(localEndpoint)
             val host = uri.host ?: return false
             val port = if (uri.port > 0) uri.port else 80
@@ -2399,9 +2400,9 @@ class ReticulumBridge internal constructor(
 
     private fun getCachedDepositByKey(cacheKey: String, eventId: String): ByteArray? {
         cachedPropagationDeposits[cacheKey]?.let { return it }
-        val f = runCatching { depositCacheFileByKey(cacheKey) }.getOrNull() ?: return null
+        val f = runCatchingCancellable { depositCacheFileByKey(cacheKey) }.getOrNull() ?: return null
         if (!f.exists()) return null
-        return runCatching { f.readBytes() }.getOrNull()?.also {
+        return runCatchingCancellable { f.readBytes() }.getOrNull()?.also {
             cachedPropagationDeposits[cacheKey] = it
             eventToCacheKeys.computeIfAbsent(eventId) { ConcurrentHashMap.newKeySet() }.add(cacheKey)
         }
@@ -2413,13 +2414,13 @@ class ReticulumBridge internal constructor(
         }
         cachedPropagationDeposits[cacheKey] = bytes
         eventToCacheKeys.computeIfAbsent(eventId) { ConcurrentHashMap.newKeySet() }.add(cacheKey)
-        runCatching { depositCacheFileByKey(cacheKey).writeBytes(bytes) }
+        runCatchingCancellable { depositCacheFileByKey(cacheKey).writeBytes(bytes) }
     }
 
     private fun removeCachedDepositByKey(cacheKey: String, eventId: String? = null) {
         if (cacheKey.isNotEmpty()) {
             cachedPropagationDeposits.remove(cacheKey)
-            runCatching { depositCacheFileByKey(cacheKey).delete() }
+            runCatchingCancellable { depositCacheFileByKey(cacheKey).delete() }
         }
         if (eventId != null && cacheKey.isNotEmpty()) {
             eventToCacheKeys[eventId]?.remove(cacheKey)
@@ -2444,7 +2445,7 @@ class ReticulumBridge internal constructor(
         nowMs: Long = System.currentTimeMillis(),
         maxAgeMs: Long = 30L * 24L * 3600L * 1000L,
     ): Int {
-        val dir = runCatching { java.io.File(resolveFilesDir(), "rns_deposit_cache") }.getOrNull() ?: return 0
+        val dir = runCatchingCancellable { java.io.File(resolveFilesDir(), "rns_deposit_cache") }.getOrNull() ?: return 0
         if (!dir.exists()) return 0
         val cutoff = nowMs - maxAgeMs
         var deleted = 0
@@ -2452,7 +2453,7 @@ class ReticulumBridge internal constructor(
             if (file.isFile && file.name.endsWith(".lxd") && file.lastModified() in 1L until cutoff) {
                 val key = file.name.removeSuffix(".lxd")
                 cachedPropagationDeposits.remove(key)
-                if (runCatching { file.delete() }.getOrDefault(false)) {
+                if (runCatchingCancellable { file.delete() }.getOrDefault(false)) {
                     deleted++
                 }
             }
@@ -2463,7 +2464,7 @@ class ReticulumBridge internal constructor(
     private fun pruneDepositCacheIfDue(nowMs: Long = System.currentTimeMillis()) {
         if (nowMs - lastCachePruneMs < 3_600_000L) return
         lastCachePruneMs = nowMs
-        runCatching { pruneDepositCache(nowMs) }
+        runCatchingCancellable { pruneDepositCache(nowMs) }
     }
 
     private fun effectiveRequiredStampCost(info: LxmfPropagationNodeInfo? = propagationNodeInfo): Int {
@@ -2480,7 +2481,7 @@ class ReticulumBridge internal constructor(
         val pnHash = currentPropagationNode().trim().lowercase()
         val cacheKey = depositCacheKey(eventId, primaryDestHash, pnHash)
         if (getCachedDepositByKey(cacheKey, eventId) != null) return
-        val encryptedEnvelope = runCatching { encryptPayload(selfInfo.deliveryHash, primaryDestHash, content, eventId) }.getOrNull()
+        val encryptedEnvelope = runCatchingCancellable { encryptPayload(selfInfo.deliveryHash, primaryDestHash, content, eventId) }.getOrNull()
             ?: return
         val payloadBytes = BridgeEnvelopeCrypto.encode(encryptedEnvelope).toByteArray(Charsets.UTF_8)
         buildOrLoadPropagationLxd(primaryDestHash, payloadBytes, eventId)
@@ -2565,22 +2566,22 @@ class ReticulumBridge internal constructor(
         destHash: String,
         payloadBytes: ByteArray,
         eventId: String,
-    ): DepositAttemptResult = runCatching {
+    ): DepositAttemptResult = runCatchingCancellable {
         val primaryDestHash = legacyToPrimaryContact[destHash] ?: destHash
         val maxEnvelopeBytes = maxPropagationEnvelopeBytes()
         if (maxEnvelopeBytes != null && payloadBytes.size.toLong() > maxEnvelopeBytes) {
-            return@runCatching failDepositOverPnLimit(eventId, payloadBytes.size, maxEnvelopeBytes)
+            return@runCatchingCancellable failDepositOverPnLimit(eventId, payloadBytes.size, maxEnvelopeBytes)
         }
         val pnHash = currentPropagationNode().trim().lowercase()
         val cacheKey = depositCacheKey(eventId, primaryDestHash, pnHash)
         val lxd = buildOrLoadPropagationLxd(primaryDestHash, payloadBytes, eventId)
-            ?: return@runCatching DepositAttemptResult.SKIPPED
+            ?: return@runCatchingCancellable DepositAttemptResult.SKIPPED
 
         val depositEnvelope = LxmfCodec.packPropagationDepositRaw(lxd)
         if (maxEnvelopeBytes != null && depositEnvelope.size.toLong() > maxEnvelopeBytes) {
-            return@runCatching failDepositOverPnLimit(eventId, depositEnvelope.size, maxEnvelopeBytes)
+            return@runCatchingCancellable failDepositOverPnLimit(eventId, depositEnvelope.size, maxEnvelopeBytes)
         }
-        val link = ensurePropagationLink() ?: return@runCatching DepositAttemptResult.SKIPPED
+        val link = ensurePropagationLink() ?: return@runCatchingCancellable DepositAttemptResult.SKIPPED
         if (depositEnvelope.size > link.mdu) {
             val resHashHex = runOnResourceDispatcher {
                 resourceCoordinator.startOutbound(
@@ -2589,14 +2590,14 @@ class ReticulumBridge internal constructor(
                     eventId = eventId,
                     sendPacket = ::sendRawRnsPacket,
                 )
-            } ?: return@runCatching DepositAttemptResult.SKIPPED
+            } ?: return@runCatchingCancellable DepositAttemptResult.SKIPPED
             PLog.i("PulseSync") {
                 "Zahájen RNS Resource deposit pro $primaryDestHash (${depositEnvelope.size}B > MDU ${link.mdu}B, res=${resHashHex.take(8)})"
             }
-            return@runCatching DepositAttemptResult.STARTED
+            return@runCatchingCancellable DepositAttemptResult.STARTED
         }
         val pkt = link.buildEncryptedLinkPacket(context = RnsContext.NONE, plaintext = depositEnvelope)
-            ?: return@runCatching DepositAttemptResult.SKIPPED
+            ?: return@runCatchingCancellable DepositAttemptResult.SKIPPED
         val pktHash = RnsCrypto.packetHash(pkt)
         val pktHashHex = bytesToHex(pktHash)
         pendingLinkProofs[pktHashHex] = PendingDeposit(
@@ -2863,7 +2864,7 @@ class ReticulumBridge internal constructor(
         return msg.source
     }
 
-    private fun decodeContactPubKey64(pubKeyB64: String): Pair<X25519PublicKeyParameters, Ed25519PublicKeyParameters>? = runCatching {
+    private fun decodeContactPubKey64(pubKeyB64: String): Pair<X25519PublicKeyParameters, Ed25519PublicKeyParameters>? = runCatchingCancellable {
         val raw = Base64.getDecoder().decode(pubKeyB64)
         if (raw.size != 64) return null
         X25519PublicKeyParameters(raw, 0) to Ed25519PublicKeyParameters(raw, 32)
@@ -2885,7 +2886,7 @@ class ReticulumBridge internal constructor(
         )
     }
 
-    internal fun decryptPayload(env: EncryptedEnvelope): String? = runCatching {
+    internal fun decryptPayload(env: EncryptedEnvelope): String? = runCatchingCancellable {
         val xPriv = x25519PrivKey ?: return null
         val selfHash = info?.deliveryHash ?: return null
         val expectedRecipients = buildSet {

@@ -1,5 +1,6 @@
 package app.pulse4.android.data
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.PrivacyZone
 import app.pulse4.sync.Wire
@@ -128,7 +129,7 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         writer.execute {
             // Mezitím mohl hodnotu přepsat novější zápis (z pozadí nebo z UI) – starší hodnotu už neukládáme.
             if (writeVersions[k] != version) return@execute
-            runCatching { db.settings().put(SettingRow(k, v)) }
+            runCatchingCancellable { db.settings().put(SettingRow(k, v)) }
                 .onFailure { e -> app.pulse4.domain.PLog.e("Settings", e) { "Deferred settings write failed: $k" } }
         }
     }
@@ -136,7 +137,7 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     /** Počká, až se zapíšou všechny odložené zápisy z UI (před čtením celé tabulky z DB). */
     internal fun flushPendingWrites() {
         if (Thread.currentThread().name == WRITER_THREAD_NAME) return
-        runCatching { writer.submit {}.get() }
+        runCatchingCancellable { writer.submit {}.get() }
     }
 
     private fun isMainThread(): Boolean {
@@ -188,9 +189,9 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     }
 
     private fun refreshFlowsFromCache() {
-        _unitSystemFlow.value = runCatching { UnitSystem.valueOf(get("unitSystem", UnitSystem.METRIC.name)) }.getOrDefault(UnitSystem.METRIC)
-        _mapProviderFlow.value = runCatching { MapProvider.valueOf(get("mapProvider", MapProvider.CARTO_DARK.name)) }.getOrDefault(MapProvider.CARTO_DARK)
-        _networkModeFlow.value = runCatching { NetworkMode.valueOf(get("networkMode", NetworkMode.AUTO.name)) }.getOrDefault(NetworkMode.AUTO)
+        _unitSystemFlow.value = runCatchingCancellable { UnitSystem.valueOf(get("unitSystem", UnitSystem.METRIC.name)) }.getOrDefault(UnitSystem.METRIC)
+        _mapProviderFlow.value = runCatchingCancellable { MapProvider.valueOf(get("mapProvider", MapProvider.CARTO_DARK.name)) }.getOrDefault(MapProvider.CARTO_DARK)
+        _networkModeFlow.value = runCatchingCancellable { NetworkMode.valueOf(get("networkMode", NetworkMode.AUTO.name)) }.getOrDefault(NetworkMode.AUTO)
         _backgroundServiceEnabledFlow.value = get("backgroundServiceEnabled", "true").toBoolean()
         _showChartPointsFlow.value = get("showChartPoints", "true").toBoolean()
         _showAllTodayWidgetsFlow.value = get("showAllTodayWidgets", "true").toBoolean()
@@ -237,14 +238,14 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     val zoneIdFlow: StateFlow<String> get() = _zoneIdFlow
 
     var unitSystem: UnitSystem
-        get() = runCatching { UnitSystem.valueOf(get("unitSystem", UnitSystem.METRIC.name)) }.getOrDefault(UnitSystem.METRIC).also { _unitSystemFlow.value = it }
+        get() = runCatchingCancellable { UnitSystem.valueOf(get("unitSystem", UnitSystem.METRIC.name)) }.getOrDefault(UnitSystem.METRIC).also { _unitSystemFlow.value = it }
         set(v) {
             put("unitSystem", v.name)
             _unitSystemFlow.value = v
         }
 
     var mapProvider: MapProvider
-        get() = runCatching { MapProvider.valueOf(get("mapProvider", MapProvider.CARTO_DARK.name)) }.getOrDefault(MapProvider.CARTO_DARK).also { _mapProviderFlow.value = it }
+        get() = runCatchingCancellable { MapProvider.valueOf(get("mapProvider", MapProvider.CARTO_DARK.name)) }.getOrDefault(MapProvider.CARTO_DARK).also { _mapProviderFlow.value = it }
         set(v) {
             put("mapProvider", v.name)
             _mapProviderFlow.value = v
@@ -274,7 +275,7 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         }
 
     var networkMode: NetworkMode
-        get() = runCatching { NetworkMode.valueOf(get("networkMode", NetworkMode.AUTO.name)) }.getOrDefault(NetworkMode.AUTO).also { _networkModeFlow.value = it }
+        get() = runCatchingCancellable { NetworkMode.valueOf(get("networkMode", NetworkMode.AUTO.name)) }.getOrDefault(NetworkMode.AUTO).also { _networkModeFlow.value = it }
         set(v) {
             put("networkMode", v.name)
             _networkModeFlow.value = v
@@ -359,7 +360,7 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     var mapStyleUrl: String get() = get("mapStyleUrl", ""); set(v) = put("mapStyleUrl", v.trim())
 
     var privacyZones: List<PrivacyZone>
-        get() = runCatching { Wire.json.decodeFromString(ListSerializer(PrivacyZone.serializer()), get("privacyZones", "[]")) }.getOrDefault(emptyList())
+        get() = runCatchingCancellable { Wire.json.decodeFromString(ListSerializer(PrivacyZone.serializer()), get("privacyZones", "[]")) }.getOrDefault(emptyList())
         set(v) = put("privacyZones", Wire.json.encodeToString(ListSerializer(PrivacyZone.serializer()), v))
 
     // --- Withings ---

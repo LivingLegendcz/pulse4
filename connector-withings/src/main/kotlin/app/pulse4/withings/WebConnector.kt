@@ -1,5 +1,6 @@
 package app.pulse4.withings
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.domain.Activity
 import app.pulse4.domain.EcgAfibClassification
 import app.pulse4.domain.ImportFilter
@@ -179,8 +180,8 @@ class WithingsWebClient(
     var onExtendTrace: ((String) -> Unit)? = null
 
     fun getUsersList(cookies: String, sessionToken: String? = null): List<WithingsUserProfile> {
-        val list1 = runCatching { fetchUsersFromEndpoint("account", "getuserslist", cookies, sessionToken) }.getOrDefault(emptyList())
-        val list2 = runCatching { fetchUsersFromEndpoint("v2/account", "get", cookies, sessionToken) }.getOrDefault(emptyList())
+        val list1 = runCatchingCancellable { fetchUsersFromEndpoint("account", "getuserslist", cookies, sessionToken) }.getOrDefault(emptyList())
+        val list2 = runCatchingCancellable { fetchUsersFromEndpoint("v2/account", "get", cookies, sessionToken) }.getOrDefault(emptyList())
         val combined = (list1 + list2).distinctBy { it.id }
         if (combined.isNotEmpty()) return combined
 
@@ -326,7 +327,7 @@ class WithingsWebClient(
             onExtendTrace?.invoke("transient(http=${res.code},sidSent=$sidTag)")
             return ExtendAttempt.Done(WithingsExtendResult.TransientError("HTTP ${res.code}"))
         }
-        val env = runCatching { Wire.parse(res.body) }.getOrNull()
+        val env = runCatchingCancellable { Wire.parse(res.body) }.getOrNull()
             ?: run {
                 onExtendTrace?.invoke("transient(bad_json,http=${res.code},sidSent=$sidTag)")
                 return ExtendAttempt.Done(WithingsExtendResult.TransientError("Invalid JSON response"))
@@ -420,7 +421,7 @@ class WithingsWebClient(
         startDateSec: Long? = null,
         endDateSec: Long? = null,
         sessionToken: String? = null,
-    ): Result<List<WithingsEcgSummary>> = runCatching {
+    ): Result<List<WithingsEcgSummary>> = runCatchingCancellable {
         val form = baseForm("list", cookies, sessionToken).apply {
             put("userid", userId.toString())
             if (startDateSec != null) put("startdate", startDateSec.toString())
@@ -474,8 +475,8 @@ class WithingsWebClient(
             put("signalid", signalId.toString())
             put("with_filtered", "true")
         }
-        val res = runCatching { post("v2/signal", form, cookies, sessionToken) }.getOrNull() ?: return null
-        val env = runCatching { Wire.parse(res.body) }.getOrNull() ?: return null
+        val res = runCatchingCancellable { post("v2/signal", form, cookies, sessionToken) }.getOrNull() ?: return null
+        val env = runCatchingCancellable { Wire.parse(res.body) }.getOrNull() ?: return null
         if (env.status != 0) return null
         val body = env.body ?: return null
         val sigObj = (body["signal"] as? JsonObject) ?: body
@@ -508,7 +509,7 @@ class WithingsWebClient(
         startDateYmd: String,
         endDateYmd: String,
         sessionToken: String? = null,
-    ): Result<List<WithingsDailyActivity>> = runCatching {
+    ): Result<List<WithingsDailyActivity>> = runCatchingCancellable {
         val out = ArrayList<WithingsDailyActivity>()
         var offset = 0L
         var guard = 0
@@ -544,7 +545,7 @@ class WithingsWebClient(
         startDateYmd: String,
         endDateYmd: String,
         sessionToken: String? = null,
-    ): Result<List<WithingsSleepSummary>> = runCatching {
+    ): Result<List<WithingsSleepSummary>> = runCatchingCancellable {
         val out = ArrayList<WithingsSleepSummary>()
         var offset = 0L
         var guard = 0
@@ -580,7 +581,7 @@ class WithingsWebClient(
         startDateYmd: String,
         endDateYmd: String,
         sessionToken: String? = null,
-    ): Result<List<WithingsWorkout>> = runCatching {
+    ): Result<List<WithingsWorkout>> = runCatchingCancellable {
         val out = ArrayList<WithingsWorkout>()
         var offset = 0L
         var guard = 0
@@ -735,7 +736,7 @@ object WithingsWebMapper {
                 deletedGrpIds += g.grpId
                 continue
             }
-            val zone = g.timezone?.takeIf { runCatching { java.time.ZoneId.of(it) }.isSuccess } ?: defaultZone
+            val zone = g.timezone?.takeIf { runCatchingCancellable { java.time.ZoneId.of(it) }.isSuccess } ?: defaultZone
             val quality = config.attribQuality[g.attrib] ?: Quality.OK
 
             // Celková váha ve skupině (nebo ze stejného vážení ±300 s) pro přepočet absolutní hydratace (kg) na procenta (%)
@@ -927,7 +928,7 @@ class WithingsWebFetcher(
         // bezpečně relaci prodloužíme přes scalews.withings.com ještě před vypršením tokenu.
         val lastExt = s.lastExtendedMs ?: 0L
         if (now - lastExt > 30 * 60 * 1000L && !recentlyFailedExtend()) {
-            val extended = runCatching { client.extendSession(s.cookies, s.sessionToken) }.getOrNull()
+            val extended = runCatchingCancellable { client.extendSession(s.cookies, s.sessionToken) }.getOrNull()
             if (extended != null) {
                 lastExtendFailedAtMs = 0L
                 onExtendOutcome(true, now)
@@ -947,7 +948,7 @@ class WithingsWebFetcher(
         val fromMs = sinceMs ?: (now - initialDays.toLong() * 86_400_000L)
         val fromSec = (fromMs / 1000L).coerceAtLeast(0L)
         val toSec = (now / 1000L).coerceAtLeast(fromSec)
-        val zone = s.primaryUserTimezone?.takeIf { runCatching { java.time.ZoneId.of(it) }.isSuccess } ?: defaultZone
+        val zone = s.primaryUserTimezone?.takeIf { runCatchingCancellable { java.time.ZoneId.of(it) }.isSuccess } ?: defaultZone
 
         val windowGroups = client.getMeasures(
             cookies = s.cookies,
@@ -1049,7 +1050,7 @@ class WithingsWebFetcher(
         val extended = if (skipExtend) {
             null
         } else {
-            runCatching { client.extendSession(s.cookies, s.sessionToken) }.getOrNull()
+            runCatchingCancellable { client.extendSession(s.cookies, s.sessionToken) }.getOrNull()
         }
         if (extended != null) {
             lastExtendFailedAtMs = 0L
@@ -1066,7 +1067,7 @@ class WithingsWebFetcher(
             lastExtendFailedAtMs = now
             onExtendOutcome(false, now)
         }
-        val fallbackSession = runCatching { onRefreshFallback?.invoke() }.getOrNull()
+        val fallbackSession = runCatchingCancellable { onRefreshFallback?.invoke() }.getOrNull()
         if (fallbackSession != null && fallbackSession.isConnected()) {
             lastExtendFailedAtMs = 0L
             onSessionExtended(fallbackSession)

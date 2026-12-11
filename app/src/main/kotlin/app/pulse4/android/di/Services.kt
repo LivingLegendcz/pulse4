@@ -1,5 +1,6 @@
 package app.pulse4.android.di
 
+import app.pulse4.domain.runCatchingCancellable
 import android.content.Context
 import app.pulse4.analytics.ActivityMath
 import app.pulse4.android.data.*
@@ -179,7 +180,7 @@ class ServiceLocator internal constructor(
      * jen když je aplikace připravená (migrace doběhla a žádné kritické tajemství není poškozené).
      */
     suspend fun awaitStartupReady(): Boolean {
-        runCatching { awaitMigrations() }.onFailure { e ->
+        runCatchingCancellable { awaitMigrations() }.onFailure { e ->
             if (e is CancellationException) throw e
             PLog.e("ServiceLocator", e) { "awaitMigrations failed unexpectedly" }
         }
@@ -229,12 +230,12 @@ class ServiceLocator internal constructor(
                             settings.warmUp()
                             // L5: WithingsService při konstrukci čte tajemství a soubory; inicializovat ji zde (IO),
                             // ne poprvé z kompozice obrazovky Dnes na hlavním vlákně.
-                            runCatching { withings }.onFailure { e ->
+                            runCatchingCancellable { withings }.onFailure { e ->
                                 PLog.w("ServiceLocator", e) { "Withings warm-up failed" }
                             }
                             // R4-3: instanci mostu (bez startu) vytvořit zde; Groups/Sharing pak v kompozici
                             // čtou jen `bridge.info` a nečekají na lazy init držený IO workerem.
-                            runCatching { bridge }
+                            runCatchingCancellable { bridge }
                         }
                     } finally {
                         migrationDone.complete(Unit)
@@ -351,7 +352,7 @@ class ServiceLocator internal constructor(
         // klidně i na hlavním. Proto explicitně na IO.
         gatewayHealthScope.launch(Dispatchers.IO) {
             try {
-                runCatching { transport.pump(System.currentTimeMillis(), 3_000L) }
+                runCatchingCancellable { transport.pump(System.currentTimeMillis(), 3_000L) }
             } finally {
                 urgentPumpScheduled.set(false)
             }
@@ -370,7 +371,7 @@ class ServiceLocator internal constructor(
                 }
             },
             onItemCancelled = { eventId ->
-                runCatching { bridge.purgeDepositCache(eventId) }
+                runCatchingCancellable { bridge.purgeDepositCache(eventId) }
             },
         )
     }
@@ -392,7 +393,7 @@ class ServiceLocator internal constructor(
             beforePump = { shareService.expireStaleConsents() },
             afterReceive = {
                 shareService.drainPendingRevokes()
-                val hasUrgent = runCatching {
+                val hasUrgent = runCatchingCancellable {
                     db.outbox().all().any {
                         it.state == app.pulse4.sync.DeliveryState.QUEUED.name && it.kind in URGENT_GUARDIAN_KINDS
                     }
@@ -459,11 +460,11 @@ class ServiceLocator internal constructor(
         shareService.flushPlanNotifications(System.currentTimeMillis())
         val allRows = db.outbox().all()
         val pendingLocal = allRows.count {
-            val st = runCatching { app.pulse4.sync.DeliveryState.valueOf(it.state) }.getOrNull()
+            val st = runCatchingCancellable { app.pulse4.sync.DeliveryState.valueOf(it.state) }.getOrNull()
             st == app.pulse4.sync.DeliveryState.QUEUED || st == app.pulse4.sync.DeliveryState.HANDED_TO_TRANSPORT
         }
         val storedOnNode = allRows.count {
-            runCatching { app.pulse4.sync.DeliveryState.valueOf(it.state) }.getOrNull() == app.pulse4.sync.DeliveryState.STORED_IN_PROPAGATION
+            runCatchingCancellable { app.pulse4.sync.DeliveryState.valueOf(it.state) }.getOrNull() == app.pulse4.sync.DeliveryState.STORED_IN_PROPAGATION
         }
         return CircleSyncSummary(
             resetLedger = resetLedger,
@@ -580,8 +581,8 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         }
 
         internal fun parseGarminDetailsGpsPoints(detailsJson: String): List<app.pulse4.domain.TrackPoint> {
-            return runCatching<List<app.pulse4.domain.TrackPoint>> {
-                val root = json.parseToJsonElement(detailsJson) as? kotlinx.serialization.json.JsonObject ?: return@runCatching emptyList()
+            return runCatchingCancellable<List<app.pulse4.domain.TrackPoint>> {
+                val root = json.parseToJsonElement(detailsJson) as? kotlinx.serialization.json.JsonObject ?: return@runCatchingCancellable emptyList()
                 val polyline = root["geoPolylineDTO"]?.let { (it as? kotlinx.serialization.json.JsonObject)?.get("polyline") as? kotlinx.serialization.json.JsonArray }
                 if (polyline != null && polyline.isNotEmpty()) {
                     val pts = polyline.mapNotNull { elem ->
@@ -602,7 +603,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                             distanceM = null
                         )
                     }
-                    if (pts.size >= 2) return@runCatching pts
+                    if (pts.size >= 2) return@runCatchingCancellable pts
                 }
 
                 val descArr = root["metricDescriptors"] as? kotlinx.serialization.json.JsonArray
@@ -649,7 +650,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                                 distanceM = null
                             )
                         }
-                        if (pts.size >= 2) return@runCatching pts
+                        if (pts.size >= 2) return@runCatchingCancellable pts
                     }
                 }
                 emptyList<app.pulse4.domain.TrackPoint>()
@@ -697,7 +698,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 }
             }
             val sport = sportFromObj ?: parsed?.sport ?: app.pulse4.domain.Sport.OTHER
-            val startMs = parsed?.startMs ?: runCatching {
+            val startMs = parsed?.startMs ?: runCatchingCancellable {
                 val s = str("startTimeGMT")
                 if (s != null) java.time.LocalDateTime.parse(s.replace(' ', 'T')).toInstant(java.time.ZoneOffset.UTC).toEpochMilli()
                 else dbl("beginTimestamp")?.toLong()
@@ -1054,7 +1055,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             if (store.track(actKey) != null) return true
             val actId = actKey.removePrefix("garmin-")
             if (!hasSession) return false
-            return runCatching {
+            return runCatchingCancellable {
                 val rawFit = downloadFit(actId)
                 if (rawFit != null && rawFit.isNotEmpty()) {
                     val fit = extractFitFromZipOrRaw(rawFit)
@@ -1074,7 +1075,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                                 zoneId = zoneId,
                             ) is FitImportResult.Imported
                         ) {
-                            return@runCatching true
+                            return@runCatchingCancellable true
                         }
                     }
                 }
@@ -1091,7 +1092,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                                 )
                             )
                         )
-                        return@runCatching true
+                        return@runCatchingCancellable true
                     }
                 }
                 false
@@ -1168,11 +1169,11 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
 
             for ((parentId, legIds) in groupedLegs) {
                 val parentRow = store.get(parentId) ?: continue
-                val parentAct = runCatching { json.decodeFromString(Activity.serializer(), parentRow.json) }.getOrNull() ?: continue
+                val parentAct = runCatchingCancellable { json.decodeFromString(Activity.serializer(), parentRow.json) }.getOrNull() ?: continue
                 val sortedLegIds = legIds.sortedBy { it.substringAfterLast("-s").toIntOrNull() ?: Int.MAX_VALUE }
                 val legPairs = sortedLegIds.mapNotNull { id ->
                     val row = store.get(id) ?: return@mapNotNull null
-                    val act = runCatching { json.decodeFromString(Activity.serializer(), row.json) }.getOrNull() ?: return@mapNotNull null
+                    val act = runCatchingCancellable { json.decodeFromString(Activity.serializer(), row.json) }.getOrNull() ?: return@mapNotNull null
                     id to act
                 }
                 if (legPairs.isEmpty()) continue
@@ -1276,7 +1277,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                                 }
                                 store.upsert(newParent.toRow(json.encodeToString(Activity.serializer(), newParent)))
                                 val combinedPoints = allTracksInOrder.filterNotNull()
-                                    .flatMap { tr -> runCatching { json.decodeFromString(trackSerializer, tr.json) }.getOrDefault(emptyList()) }
+                                    .flatMap { tr -> runCatchingCancellable { json.decodeFromString(trackSerializer, tr.json) }.getOrDefault(emptyList()) }
                                     .sortedBy { it.tMs }
                                 if (combinedPoints.isNotEmpty()) {
                                     store.upsertTrack(TrackRow(parentId, json.encodeToString(trackSerializer, combinedPoints)))
@@ -1533,7 +1534,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
 
         // 1. JSON objekt s expires_at / expires_in
         if (trimmed.startsWith("{")) {
-            runCatching {
+            runCatchingCancellable {
                 val obj = kotlinx.serialization.json.Json.parseToJsonElement(trimmed) as? kotlinx.serialization.json.JsonObject
                 val expAt = (obj?.get("expires_at") as? kotlinx.serialization.json.JsonPrimitive)?.doubleOrNull
                 if (expAt != null && expAt > 1_000_000_000.0) {
@@ -1551,7 +1552,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         // 2. JWT token (header.payload.signature) -> pole `exp`
         val parts = trimmed.split('.')
         if (parts.size == 3) {
-            runCatching {
+            runCatchingCancellable {
                 val payloadBytes = java.util.Base64.getUrlDecoder().decode(parts[1])
                 val payloadObj = kotlinx.serialization.json.Json.parseToJsonElement(String(payloadBytes, Charsets.UTF_8)) as? kotlinx.serialization.json.JsonObject
                 val expSec = (payloadObj?.get("exp") as? kotlinx.serialization.json.JsonPrimitive)?.doubleOrNull
@@ -1601,9 +1602,9 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             } finally {
                 // Perzistentní čas posledního importu: automatický plán po restartu procesu nezačíná od nuly.
                 val finishedAt = System.currentTimeMillis()
-                runCatching { sl.settings.lastImportAtMs = finishedAt }
-                if (scope.garmin && garminConfigured) runCatching { sl.settings.markSynced(SyncProvider.GARMIN, finishedAt) }
-                if (scope.withings) runCatching { sl.settings.markSynced(SyncProvider.WITHINGS, finishedAt) }
+                runCatchingCancellable { sl.settings.lastImportAtMs = finishedAt }
+                if (scope.garmin && garminConfigured) runCatchingCancellable { sl.settings.markSynced(SyncProvider.GARMIN, finishedAt) }
+                if (scope.withings) runCatchingCancellable { sl.settings.markSynced(SyncProvider.WITHINGS, finishedAt) }
             }
         }
 
@@ -1611,11 +1612,11 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         if (!scope.garmin || !garminConfigured) {
             // Garmin není připojen nebo běží Withings-only rozvrh: Garmin vůbec nespouštíme ani nezapisujeme chyby.
             if (!garminConfigured) {
-                runCatching { clearUnconfiguredGarminErrors() }
+                runCatchingCancellable { clearUnconfiguredGarminErrors() }
             }
             if (scope.withings) {
-                runCatching { sl.withings.runImport(nowMs) }
-                runCatching { sl.withings.syncAndForwardChildWeights(nowMs) }
+                runCatchingCancellable { sl.withings.runImport(nowMs) }
+                runCatchingCancellable { sl.withings.syncAndForwardChildWeights(nowMs) }
             }
             return@synchronized emptyMap()
         }
@@ -1632,7 +1633,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             override fun postForm(url: String, form: Map<String, String>, headers: Map<String, String>): app.pulse4.provider.HttpResponse {
                 val rawKey = sl.secrets.getString(SecretStore.GARMIN_API_KEY)?.trim()?.removePrefix("ApiKey ")?.trim()
                 if (!rawKey.isNullOrBlank()) {
-                    val res = runCatching { baseHttp.postForm(url, form, headers) }.getOrNull()
+                    val res = runCatchingCancellable { baseHttp.postForm(url, form, headers) }.getOrNull()
                     if (res != null && res.code in 200..299 && res.body.isNotBlank()) {
                         extractApiReportedExpiryMs(res.body, nowMs)?.let { expMs ->
                             sl.secrets.putString(SecretStore.GARMIN_API_KEY_EXPIRES, expMs.toString())
@@ -1681,7 +1682,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 }
                 if (res.code != 429 && res.code !in 200..299 && sl.secrets.getString(SecretStore.GARMIN_EXT_TOKENS) != null) {
                     val pathAndQuery = url.removePrefix(cfg.baseUrl.trimEnd('/'))
-                    val fallbackBody = runCatching { sl.garminExt.connectApiJson(pathAndQuery) }.getOrNull()
+                    val fallbackBody = runCatchingCancellable { sl.garminExt.connectApiJson(pathAndQuery) }.getOrNull()
                     if (!fallbackBody.isNullOrBlank()) {
                         return app.pulse4.provider.HttpResponse(200, emptyMap(), fallbackBody)
                     }
@@ -1691,7 +1692,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         }
         val garminStates = RoomAreaStateStore(sl.db)
         if (settings.getRaw("migration.bb_dedup_v1") != "true") {
-            runCatching {
+            runCatchingCancellable {
                 deduplicateBodyBatteryRows(sl.db)
                 settings.put("migration.bb_dedup_v1", "true")
             }
@@ -1699,7 +1700,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         // Obnova RHR/kroků/stresu po 0.2.x: sloučení duplicit starých a stabilních klíčů + znovustažení historie.
         GarminDailyMetrics.restoreOnce(sl.db, garminStates, settings::getRaw, settings::put)
         if (settings.getRaw("migration.multisport_repair_v1") != "true") {
-            runCatching {
+            runCatchingCancellable {
                 repairLegacyMultisportActivities(
                     store = roomActivityImportStore(),
                     findSealedFitForParent = { parentAct, legPairs -> findSealedFitInDir(parentAct, legPairs) },
@@ -1760,7 +1761,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 r
             }
         }
-        val actRes = runCatching {
+        val actRes = runCatchingCancellable {
             val count = syncGarminActivities(nowMs)
             val st = sl.db.areaStates().get(SyncArea.ACTIVITIES.name)
             if (st?.lastSuccessMs != null && st.lastError.isNullOrBlank()) {
@@ -1770,8 +1771,8 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             }
         }.getOrElse { AreaResult.Failed(app.pulse4.provider.ProviderError.Server(500)) }
         if (scope.withings) {
-            runCatching { sl.withings.runImport(nowMs) }
-            runCatching { sl.withings.syncAndForwardChildWeights(nowMs) }
+            runCatchingCancellable { sl.withings.runImport(nowMs) }
+            runCatchingCancellable { sl.withings.syncAndForwardChildWeights(nowMs) }
         }
         res?.plus(SyncArea.ACTIVITIES to actRes)
     }
@@ -1799,7 +1800,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             sl.db.observations().deleteSyntheticHistory()
             sl.db.areaStates().put(AreaStateRow(SyncArea.ACTIVITIES.name, null, null, null, null, null))
         }
-        runCatching {
+        runCatchingCancellable {
             File(context.noBackupFilesDir, "fit").listFiles()?.forEach { it.delete() }
         }
     }
@@ -1811,7 +1812,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         if (key.isNullOrBlank() && !hasExt) {
             return@synchronized 0
         }
-        runCatching {
+        runCatchingCancellable {
             val cfg = config()
             // Bezpečnostní audit L2: bez automatických redirectů (Authorization hlavička) a s omezenou velikostí odpovědí.
             val client = okhttp3.OkHttpClient.Builder()
@@ -1829,7 +1830,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                     .header("Authorization", "ApiKey $key")
                     .post(okhttp3.FormBody.Builder().build())
                     .build()
-                val tokenRes = runCatching {
+                val tokenRes = runCatchingCancellable {
                     client.newCall(tokenReq).execute().use { resp ->
                         if (resp.isSuccessful) resp.body.readStringBounded(64 * 1024).trim() else ""
                     }
@@ -1862,7 +1863,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                         .header(cfg.authHeader, authHeader)
                         .get()
                         .build()
-                    val r = runCatching {
+                    val r = runCatchingCancellable {
                         client.newCall(listReq).execute().use { resp ->
                             if (resp.isSuccessful) {
                                 resp.body.readStringBounded(8 * 1024 * 1024)
@@ -1886,7 +1887,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 } else ""
 
                 if (rawJson.isBlank()) break
-                val pageArr = runCatching {
+                val pageArr = runCatchingCancellable {
                     kotlinx.serialization.json.Json.parseToJsonElement(rawJson).let { if (it is kotlinx.serialization.json.JsonArray) it else null }
                 }.getOrNull() ?: break
 
@@ -1929,7 +1930,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                         null
                     )
                 )
-                return@runCatching 0
+                return@runCatchingCancellable 0
             }
 
             val (imported, latestTimestampMs) = syncGarminActivityElements(
@@ -1947,17 +1948,17 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                             .header(cfg.authHeader, authHeader)
                             .get()
                             .build()
-                        dl = runCatching {
+                        dl = runCatchingCancellable {
                             client.newCall(downloadReq).execute().use { if (it.isSuccessful) it.body.readBytesBounded(GARMIN_FIT_MAX_BYTES) else null }
                         }.getOrNull()
                     }
                     if ((dl == null || dl.isEmpty()) && hasExt) {
-                        dl = runCatching { sl.garminExt.downloadActivityFit(actId) }.getOrNull()
+                        dl = runCatchingCancellable { sl.garminExt.downloadActivityFit(actId) }.getOrNull()
                     }
                     dl
                 },
                 fetchDetailsJson = { actId ->
-                    if (hasExt) runCatching { sl.garminExt.getActivityDetailsJson(actId) }.getOrDefault("") else ""
+                    if (hasExt) runCatchingCancellable { sl.garminExt.getActivityDetailsJson(actId) }.getOrDefault("") else ""
                 },
                 sealFit = { hash, fit ->
                     val dir = File(context.noBackupFilesDir, "fit").apply { mkdirs() }
@@ -1972,7 +1973,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                     findSealedFitForParent = { parentAct, legPairs -> findSealedFitInDir(parentAct, legPairs) },
                     fetchGarminSummary = { actId ->
                         val summaryPath = "/activity-service/activity/$actId"
-                        val body = runCatching {
+                        val body = runCatchingCancellable {
                             if (authHeader != null) {
                                 val req = okhttp3.Request.Builder()
                                     .url("${cfg.baseUrl.trimEnd('/')}$summaryPath")
@@ -1984,10 +1985,10 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                                 }
                             } else ""
                         }.getOrDefault("").ifBlank {
-                            if (hasExt) runCatching { sl.garminExt.connectApiJson(summaryPath) }.getOrDefault("") else ""
+                            if (hasExt) runCatchingCancellable { sl.garminExt.connectApiJson(summaryPath) }.getOrDefault("") else ""
                         }
                         body.takeIf { it.isNotBlank() }?.let { raw ->
-                            runCatching { kotlinx.serialization.json.Json.parseToJsonElement(raw) as? kotlinx.serialization.json.JsonObject }.getOrNull()
+                            runCatchingCancellable { kotlinx.serialization.json.Json.parseToJsonElement(raw) as? kotlinx.serialization.json.JsonObject }.getOrNull()
                         }
                     },
                     nowMs = nowMs,
@@ -2022,7 +2023,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         val files = fitDir.listFiles { f -> f.isFile && f.name.endsWith(".fit.enc") }.orEmpty()
         val firstLeg = legPairs.firstOrNull()?.second
         for (f in files) {
-            val ok = runCatching {
+            val ok = runCatchingCancellable {
                 val bytes = sl.vault.open(f.readBytes())
                 FitImporter.parse(bytes) as? FitResult.Ok
             }.getOrNull() ?: continue
@@ -2106,7 +2107,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             if (batch.isEmpty()) break
             sl.db.runInTransaction {
                 for (item in batch) {
-                    val a = runCatching { Wire.json.decodeFromString(Activity.serializer(), item.json) }.getOrNull()
+                    val a = runCatchingCancellable { Wire.json.decodeFromString(Activity.serializer(), item.json) }.getOrNull()
                     if (a != null) {
                         sl.db.activities().updateSummary(
                             id = item.id,
@@ -2203,7 +2204,7 @@ internal fun buildAdminHandoverHandlers(
     shareService: ShareService,
 ): Map<String, KindHandler> = mapOf(
     Kinds.ADMIN_HANDOVER_REQUEST to KindHandler { env, payload, store, nowMs ->
-        val g = runCatching {
+        val g = runCatchingCancellable {
             Wire.json.decodeFromString(Group.serializer(), payload)
         }.getOrNull() ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         val handover = g.pendingAdminHandover
@@ -2254,7 +2255,7 @@ internal fun buildAdminHandoverHandlers(
         HandlerResult.Applied
     },
     Kinds.ADMIN_HANDOVER_ACCEPT to KindHandler { env, payload, store, nowMs ->
-        val g = runCatching {
+        val g = runCatchingCancellable {
             Wire.json.decodeFromString(Group.serializer(), payload)
         }.getOrNull() ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         if (g.id.isBlank() || g.id != env.objectId || g.version <= 0L || g.version >= Long.MAX_VALUE) {
@@ -2321,7 +2322,7 @@ internal fun buildFamilyAndWeightHandlers(
         if (!settings.acceptWeightFromParent) {
             return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
         }
-        val obs = runCatching {
+        val obs = runCatchingCancellable {
             Wire.json.decodeFromString(app.pulse4.domain.MetricObservation.serializer(), payload)
         }.getOrNull() ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         if (obs.type !in WithingsService.CHILD_ACCEPTED_TYPES || !isValidChildBodyComposition(obs.type, obs.value)) {
@@ -2411,10 +2412,10 @@ class ShareService internal constructor(
         },
         drainPlanNotifications = { sl.planHandlers.drainNotifications() },
         signDetached = { sl.bridge.signDetached(it) },
-        onCancelDepositCache = { evId, r -> runCatching { sl.bridge.purgeDepositCache(evId, r) } },
+        onCancelDepositCache = { evId, r -> runCatchingCancellable { sl.bridge.purgeDepositCache(evId, r) } },
         onRemoveContact = { id ->
-            runCatching { sl.withings.removeChild(id) }
-            runCatching { sl.bridge.removeContact(id) }
+            runCatchingCancellable { sl.withings.removeChild(id) }
+            runCatchingCancellable { sl.bridge.removeContact(id) }
         },
     )
 
@@ -2473,7 +2474,7 @@ class ShareService internal constructor(
         val self = selfIdProvider()
         val now = System.currentTimeMillis()
         val existingSame = data.grants().get(grant.id)?.let {
-            runCatching { json.decodeFromString(ShareGrant.serializer(), it.json) }.getOrNull()
+            runCatchingCancellable { json.decodeFromString(ShareGrant.serializer(), it.json) }.getOrNull()
         }
         if (activatable(self, grant, now) ||
             (existingSame != null && existingSame.active && isGrantNarrowing(listOf(existingSame), grant))
@@ -2965,7 +2966,7 @@ class ShareService internal constructor(
         val today = LocalDate.now(zone)
         // Send-time enforcement: only grants that are effective (age rule + signature-verified guardian approval).
         val activeGrants = effectiveGrants(nowMs)
-        val earliestGrantFrom = activeGrants.mapNotNull { it.scope.from?.let { f -> runCatching { LocalDate.parse(f) }.getOrNull() } }.minOrNull()
+        val earliestGrantFrom = activeGrants.mapNotNull { it.scope.from?.let { f -> runCatchingCancellable { LocalDate.parse(f) }.getOrNull() } }.minOrNull()
         val from = earliestGrantFrom ?: today.minusDays(60)
         // Řadíme od nejnovějších dní, aby dnešek a včerejšek měly vždy přednost před starší historií.
         val dates = data.observations().datesWithData(from.toString(), today.toString())
@@ -3139,7 +3140,7 @@ class ShareService internal constructor(
 
     private fun legacyDeliveredKeys(grantId: String): Map<String, Set<String>> =
         settings.getRaw("delivered_keys.$grantId")?.let {
-            runCatching { json.decodeFromString(deliveredKeysSerializer, it) }.getOrNull()
+            runCatchingCancellable { json.decodeFromString(deliveredKeysSerializer, it) }.getOrNull()
         }.orEmpty()
 
     /** Jednorázově přesune starý JSON grantu z nastavení do tabulky `delivered_key` (pokud tabulka je). */
@@ -3301,7 +3302,7 @@ class ShareService internal constructor(
 
             val cancelRes = outbox.cancelForRecipient(identity)
             for (row in data.outbox().all().filter { it.recipient == identity }) {
-                runCatching { onCancelDepositCache(row.eventId, identity) }
+                runCatchingCancellable { onCancelDepositCache(row.eventId, identity) }
             }
             data.inbox().removeAllFrom(identity)
             data.contacts().delete(identity)
@@ -3327,10 +3328,10 @@ class ShareService internal constructor(
      */
     private fun deferRevoke(grantId: String, nowMs: Long, reason: RevocationReason) {
         val row = data.grants().get(grantId) ?: return
-        val g = runCatching { json.decodeFromString(ShareGrant.serializer(), row.json) }.getOrNull() ?: return
+        val g = runCatchingCancellable { json.decodeFromString(ShareGrant.serializer(), row.json) }.getOrNull() ?: return
         if (g.active) saveGrantDirect(g.copy(revokedAtMs = nowMs))
         val pending = settings.getRaw(PENDING_REVOKES_KEY)
-            ?.let { runCatching { json.decodeFromString(pendingRevokeSerializer, it) }.getOrNull() }.orEmpty().toMutableMap()
+            ?.let { runCatchingCancellable { json.decodeFromString(pendingRevokeSerializer, it) }.getOrNull() }.orEmpty().toMutableMap()
         pending[grantId] = reason.name
         settings.put(PENDING_REVOKES_KEY, json.encodeToString(pendingRevokeSerializer, pending))
     }
@@ -3338,14 +3339,14 @@ class ShareService internal constructor(
     /** Completes revocations queued by receive handlers (removal requests, queued items); returns how many ran. */
     fun drainPendingRevokes(nowMs: Long = System.currentTimeMillis()): Int = synchronized(planLock) {
         val raw = settings.getRaw(PENDING_REVOKES_KEY) ?: return@synchronized 0
-        val pending = runCatching { json.decodeFromString(pendingRevokeSerializer, raw) }.getOrNull().orEmpty()
+        val pending = runCatchingCancellable { json.decodeFromString(pendingRevokeSerializer, raw) }.getOrNull().orEmpty()
         if (pending.isEmpty()) return@synchronized 0
         // Audit H-1: odebíráme každý grantId z PENDING_REVOKES_KEY až po úspěšném dokončení revokeLocked().
         val remaining = pending.toMutableMap()
         var completed = 0
         for ((id, reason) in pending) {
-            val ok = runCatching {
-                val parsedReason = runCatching { RevocationReason.valueOf(reason) }.getOrNull()
+            val ok = runCatchingCancellable {
+                val parsedReason = runCatchingCancellable { RevocationReason.valueOf(reason) }.getOrNull()
                 revokeLocked(id, nowMs, parsedReason)
             }.isSuccess
             if (ok) {
@@ -3393,7 +3394,7 @@ class ShareService internal constructor(
                     if (recipient !in effectiveRecipientsByGrant.getValue(other)) return@any false
                     when {
                         objectKey.startsWith("daily/") -> {
-                            val date = runCatching { LocalDate.parse(objectKey.removePrefix("daily/")) }.getOrNull()
+                            val date = runCatchingCancellable { LocalDate.parse(objectKey.removePrefix("daily/")) }.getOrNull()
                                 ?: return@any false
                             val dayObs = dayObsCache.getOrPut(date) {
                                 data.observations().forDate(date.toString()).map { it.toDomain() }
@@ -3404,10 +3405,10 @@ class ShareService internal constructor(
                             val actId = objectKey.removePrefix("activity/")
                             val actAndTrack = actCache.getOrPut(actId) {
                                 val actRow = data.activities().get(actId) ?: return@getOrPut null
-                                val act = runCatching { json.decodeFromString(Activity.serializer(), actRow.json) }.getOrNull()
+                                val act = runCatchingCancellable { json.decodeFromString(Activity.serializer(), actRow.json) }.getOrNull()
                                     ?: return@getOrPut null
                                 val track = data.activities().track(actId)?.let {
-                                    runCatching {
+                                    runCatchingCancellable {
                                         json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(TrackPoint.serializer()), it.json)
                                     }.getOrNull()
                                 }.orEmpty()
@@ -3532,7 +3533,7 @@ object ServiceMigrations {
 
     internal fun deriveSelfIdentityFromSecrets(secrets: SecretStore): Pair<String, String>? {
         val privateKeyB64 = secrets.getString(SecretStore.RETICULUM_IDENTITY) ?: return null
-        val privBytes = runCatching { java.util.Base64.getDecoder().decode(privateKeyB64) }.getOrNull() ?: return null
+        val privBytes = runCatchingCancellable { java.util.Base64.getDecoder().decode(privateKeyB64) }.getOrNull() ?: return null
         if (privBytes.size < 32) return null
         val edPriv = org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters(privBytes, 0)
         val edPub = edPriv.generatePublicKey()
@@ -3546,7 +3547,7 @@ object ServiceMigrations {
     }
 
     fun deriveDeliveryHashes(publicKeyB64: String): Pair<String, String> {
-        val pubBytes = runCatching { java.util.Base64.getDecoder().decode(publicKeyB64) }.getOrNull()
+        val pubBytes = runCatchingCancellable { java.util.Base64.getDecoder().decode(publicKeyB64) }.getOrNull()
             ?: publicKeyB64.toByteArray(Charsets.UTF_8)
         val pub64 = if (pubBytes.size >= 64) pubBytes.copyOf(64) else ByteArray(64).also {
             System.arraycopy(pubBytes, 0, it, 0, minOf(pubBytes.size, 64))
@@ -3638,7 +3639,7 @@ object ServiceMigrations {
                 }
             }
             for (row in db.grants().allNow()) {
-                val g = runCatching { json.decodeFromString(ShareGrant.serializer(), row.json) }.getOrNull() ?: continue
+                val g = runCatchingCancellable { json.decodeFromString(ShareGrant.serializer(), row.json) }.getOrNull() ?: continue
                 val newOwner = mapId(g.ownerId)
                 val newRecipients = g.recipients.mapTo(LinkedHashSet()) { mapId(it) }
                 if (newOwner != g.ownerId || newRecipients != g.recipients) {
@@ -3648,7 +3649,7 @@ object ServiceMigrations {
                 }
             }
             for (row in db.grants().groupsNow()) {
-                val g = runCatching { json.decodeFromString(Group.serializer(), row.json) }.getOrNull() ?: continue
+                val g = runCatchingCancellable { json.decodeFromString(Group.serializer(), row.json) }.getOrNull() ?: continue
                 val newOwnerId = mapId(g.ownerId)
                 val newAdminId = mapId(g.adminId)
                 val newMembers = g.members.mapTo(LinkedHashSet()) { mapId(it) }
@@ -3719,7 +3720,7 @@ object ServiceMigrations {
                     continue
                 }
                 val newRec = mapId(row.recipient)
-                val decoded = runCatching { Wire.decode(row.wire) }.getOrNull()
+                val decoded = runCatchingCancellable { Wire.decode(row.wire) }.getOrNull()
                 val newWire = if (decoded != null) {
                     val e = decoded.envelope
                     val mappedAuthor = mapId(e.author)
@@ -3876,7 +3877,7 @@ object ServiceMigrations {
         // Pending link requests this device initiated (parent -> child or child -> parent).
         for (row in db.familyLinks().allNow()) {
             if (row.status != FamilyLinkStatus.PENDING.name) continue
-            val link = runCatching { json.decodeFromString(FamilyLink.serializer(), row.json) }.getOrNull() ?: continue
+            val link = runCatchingCancellable { json.decodeFromString(FamilyLink.serializer(), row.json) }.getOrNull() ?: continue
             if (link.initiator != selfId) continue
             val hasActive = outboxRows.any {
                 it.kind == Kinds.FAMILY_LINK_REQUEST &&
@@ -3894,7 +3895,7 @@ object ServiceMigrations {
         reemitted += reemitConsentRequests(nowMs)
 
         val groupsById = db.grants().groupsNow().mapNotNull { row ->
-            runCatching { json.decodeFromString(Group.serializer(), row.json) }.getOrNull()
+            runCatchingCancellable { json.decodeFromString(Group.serializer(), row.json) }.getOrNull()
         }.associateBy { it.id }
 
         val groupsWithCancelledMembership = outboxRows
@@ -3976,7 +3977,7 @@ object ServiceMigrations {
         val age = settings.ageProfileManager
         if (!age.hasRecord()) {
             val guardianLinks = db.familyLinks().allNow()
-                .mapNotNull { runCatching { Wire.json.decodeFromString(FamilyLink.serializer(), it.json) }.getOrNull() }
+                .mapNotNull { runCatchingCancellable { Wire.json.decodeFromString(FamilyLink.serializer(), it.json) }.getOrNull() }
                 .filter { it.status == FamilyLinkStatus.VERIFIED && it.childId == selfId && it.childAgeProfile == AgeProfile.MINOR }
             val legacy = settings.getRaw(AgeProfileManager.KEY_LEGACY_OWN_AGE)
             val freshInstall = settings.getRaw(AppDatabase.KEY_FRESH_INSTALL) != null
@@ -4211,10 +4212,10 @@ object ServiceMigrations {
             // Keystore decrypt + FIT parse probíhá vždy mimo DB transakci (N-14).
             for (id in batchIds) {
                 val row = db.activities().get(id) ?: continue
-                val act = runCatching { Wire.json.decodeFromString(Activity.serializer(), row.json) }.getOrNull() ?: continue
+                val act = runCatchingCancellable { Wire.json.decodeFromString(Activity.serializer(), row.json) }.getOrNull() ?: continue
                 val trackRow = db.activities().track(id)
                 val track = trackRow?.let {
-                    runCatching { Wire.json.decodeFromString(trackSerializer, it.json) }.getOrNull()
+                    runCatchingCancellable { Wire.json.decodeFromString(trackSerializer, it.json) }.getOrNull()
                 }.orEmpty()
                 val sessionIdx = id.substringAfter("-s", "").toIntOrNull() ?: 0
                 val fitHash = id.removePrefix("fit-").substringBefore("-s").takeIf { id.startsWith("fit-") }
@@ -4271,14 +4272,14 @@ object ServiceMigrations {
             true
         } catch (t: Throwable) {
             if (t is CancellationException) {
-                runCatching { settings.put(KEY_FABRICATED_CLEANUP_FAILURES, previousFailures.toString()) }
+                runCatchingCancellable { settings.put(KEY_FABRICATED_CLEANUP_FAILURES, previousFailures.toString()) }
                 throw t
             }
             PLog.w("FabricatedActivityCleanupWorker", t) {
                 "Batched activity cleanup failed (attempt ${previousFailures + 1}/$maxFailures)"
             }
             if (previousFailures + 1 >= maxFailures) {
-                runCatching {
+                runCatchingCancellable {
                     settings.put(KEY_FABRICATED_CLEANUP_V1, "1")
                     settings.put(KEY_FABRICATED_CLEANUP_V2, "1")
                 }
@@ -4290,7 +4291,7 @@ object ServiceMigrations {
     }
 
     fun scheduleFabricatedActivityCleanup(context: Context) {
-        runCatching {
+        runCatchingCancellable {
             // Not at app start: wait a while and do not compete with the UI when the battery is low.
             val req = androidx.work.OneTimeWorkRequestBuilder<FabricatedActivityCleanupWorker>()
                 .setInitialDelay(CLEANUP_INITIAL_DELAY_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
@@ -4312,14 +4313,14 @@ object ServiceMigrations {
             db.runInTransaction { block() }
             true
         } catch (e: Exception) {
-            runCatching { settings.reloadFromDb() }
+            runCatchingCancellable { settings.reloadFromDb() }
             PLog.w("ServiceMigrations", e) { "Migration step $name failed; will retry on next start" }
             false
         }
 
     fun runOnce(sl: ServiceLocator) {
         synchronized(identityMigrationLock) {
-            runCatching {
+            runCatchingCancellable {
                 val needsIdentity = sl.settings.getRaw(KEY_IDENTITY_V1) == null
                 val needsWeight = sl.settings.getRaw(KEY_ACCEPT_WEIGHT_V1) == null
                 val needsReemit = sl.settings.getRaw(KEY_R3_5_REEMIT_V1) == null
@@ -4389,13 +4390,13 @@ class FabricatedActivityCleanupWorker(
             PLog.w("FabricatedActivityCleanupWorker", t) { "Batched activity cleanup failed; scheduling retry" }
             Result.retry()
         } finally {
-            runCatching { nm?.cancel(NOTIFICATION_ID) }
+            runCatchingCancellable { nm?.cancel(NOTIFICATION_ID) }
         }
     }
 
     private fun ensureChannel(nm: android.app.NotificationManager?) {
         if (nm == null || nm.getNotificationChannel(CHANNEL_ID) != null) return
-        runCatching {
+        runCatchingCancellable {
             val ch = android.app.NotificationChannel(
                 CHANNEL_ID,
                 "Optimalizace dat",
@@ -4410,7 +4411,7 @@ class FabricatedActivityCleanupWorker(
 
     private fun updateNotification(nm: android.app.NotificationManager?, processed: Int, total: Int) {
         if (nm == null || total <= 0) return
-        runCatching {
+        runCatchingCancellable {
             val notif = androidx.core.app.NotificationCompat.Builder(applicationContext, CHANNEL_ID)
                 .setSmallIcon(app.pulse4.android.R.mipmap.ic_launcher)
                 .setContentTitle("Pulse4 · optimalizace aktivit")

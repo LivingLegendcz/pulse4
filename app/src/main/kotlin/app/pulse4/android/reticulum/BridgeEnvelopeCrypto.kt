@@ -1,5 +1,6 @@
 package app.pulse4.android.reticulum
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sync.DecryptedEnvelope
 import app.pulse4.sync.E2eeCrypto
 import app.pulse4.sync.E2eeEnvelope
@@ -17,7 +18,7 @@ import org.bouncycastle.crypto.params.X25519PrivateKeyParameters
  */
 internal object BridgeEnvelopeCrypto {
 
-    fun decodePeerKeys64(pubKeyB64: String): PeerKeys? = runCatching {
+    fun decodePeerKeys64(pubKeyB64: String): PeerKeys? = runCatchingCancellable {
         val raw = Base64.getDecoder().decode(pubKeyB64)
         if (raw.size != 64) return null
         PeerKeys(

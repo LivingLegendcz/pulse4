@@ -1,5 +1,6 @@
 package app.pulse4.android.ui
 
+import app.pulse4.domain.runCatchingCancellable
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -13,7 +14,7 @@ import android.os.PersistableBundle
  */
 fun copySensitiveToClipboard(context: Context, label: String, text: String): Boolean {
     val cm = context.getSystemService(ClipboardManager::class.java) ?: return false
-    return runCatching {
+    return runCatchingCancellable {
         val clip = ClipData.newPlainText(label, text)
         clip.description.extras = PersistableBundle().apply {
             val key = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

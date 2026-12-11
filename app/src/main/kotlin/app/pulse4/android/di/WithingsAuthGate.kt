@@ -1,5 +1,6 @@
 package app.pulse4.android.di
 
+import app.pulse4.domain.runCatchingCancellable
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -53,7 +54,7 @@ class WithingsAuthGate {
             if (lock.tryLock()) {
                 true
             } else {
-                runCatching { onWaiting() }
+                runCatchingCancellable { onWaiting() }
                 try {
                     lock.tryLock(timeoutMs, TimeUnit.MILLISECONDS)
                 } catch (e: InterruptedException) {

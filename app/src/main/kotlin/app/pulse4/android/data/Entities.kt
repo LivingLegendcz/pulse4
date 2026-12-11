@@ -1,5 +1,6 @@
 package app.pulse4.android.data
 
+import app.pulse4.domain.runCatchingCancellable
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
@@ -98,7 +99,7 @@ fun ActivitySummaryRow.effectiveMovingTimeS(): Double? {
     val direct = movingTimeS
     if (direct != null && direct > 0.0) return direct
     val raw = json ?: return direct
-    val dom = runCatching {
+    val dom = runCatchingCancellable {
         app.pulse4.sync.Wire.json.decodeFromString(app.pulse4.domain.Activity.serializer(), raw)
     }.getOrNull() ?: return direct
     return dom.movingTimeS?.takeIf { it > 0.0 } ?: dom.totalTimeS.takeIf { it > 0.0 } ?: direct

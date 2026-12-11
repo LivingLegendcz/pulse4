@@ -242,6 +242,7 @@ object LxmfCodec {
         storedBytes: ByteArray,
         selfX25519Priv: org.bouncycastle.crypto.params.X25519PrivateKeyParameters,
         selfIdentityHash16: ByteArray,
+        ratchetPrivs: List<org.bouncycastle.crypto.params.X25519PrivateKeyParameters> = emptyList(),
     ): ByteArray? = runCatching {
         if (storedBytes.size <= 16) return null
         val dest16 = storedBytes.copyOfRange(0, 16)
@@ -249,6 +250,7 @@ object LxmfCodec {
             ciphertext = storedBytes.copyOfRange(16, storedBytes.size),
             selfX25519Priv = selfX25519Priv,
             selfIdentityHash = selfIdentityHash16,
+            ratchetPrivs = ratchetPrivs,
         ) ?: return null
         dest16 + decrypted
     }.getOrNull()

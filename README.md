@@ -118,6 +118,14 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 2. **Zero Tracking:** No telemetry, Firebase, Crashlytics, or analytics SDKs are incorporated into the codebase.
 3. **Decentralized Networking:** Reticulum peer-to-peer communications use no phone numbers, emails, or static IP addresses.
 
+### Known, accepted risk: Garmin Connect access
+
+The official Garmin Personal API does not expose everything Pulse4 shows (for example detailed activity data and workout export), so Pulse4 uses it **together with** the same Garmin Connect endpoints as Garmin's own mobile app. That second path signs in with the OAuth consumer key and DI client IDs of the Garmin Connect mobile app (`ExtendedGarminApi.kt`, the publicly known values also used by the `garth` library). This is a deliberate choice, not a leaked project secret. Consequences:
+
+- Garmin can rotate or block these values at any time; the extended Garmin features then stop working until the app is updated, while the official Personal API keeps working.
+- Using the mobile-app client identity may conflict with Garmin's terms of use; users enable it knowingly by signing in to Garmin Connect in the app.
+- The Garmin password is never stored; only the session tokens are kept, sealed in the Android Keystore.
+
 See the full [Privacy Policy](docs/PRIVACY.md) ([Czech](docs/PRIVACY.cs.md)) and the [open legal and distribution items](docs/PRIVACY_OPEN_ITEMS.md).
 
 ---

@@ -119,6 +119,17 @@ class ProviderTest {
         assertEquals(AreaStatus.STALE, Freshness.statusOf(SyncArea.HEART_RATE, ok, now + 7 * 3600_000L))
     }
 
+    @Test fun `partial warning after a saved batch does not keep the area red`() {
+        val now = 100_000L
+        val partial = AreaState(cursorMs = 1, lastSuccessMs = now, lastAttemptMs = now, lastError = PARTIAL_PREFIX + "SPO2=Forbidden")
+        assertEquals(AreaStatus.OK, Freshness.statusOf(SyncArea.HEART_RATE, partial, now))
+        assertEquals(AreaStatus.STALE, Freshness.statusOf(SyncArea.HEART_RATE, partial, now + 7 * 3600_000L))
+        // Skutečná chyba po částečném úspěchu je pořád chyba.
+        assertEquals(AreaStatus.ERROR, Freshness.statusOf(SyncArea.HEART_RATE, partial.copy(lastError = "Server"), now))
+        // Bez jakéhokoli úspěchu zůstává i „Partial“ chybou.
+        assertEquals(AreaStatus.ERROR, Freshness.statusOf(SyncArea.HEART_RATE, AreaState(lastError = PARTIAL_PREFIX + "X=Y"), now))
+    }
+
     @Test fun `single flight prevents concurrent import of the same account`() {
         val e = SyncEngine(ScriptedFetcher(mutableListOf()), { _, _ -> }, MemStates())
         var inner: String? = "unset"

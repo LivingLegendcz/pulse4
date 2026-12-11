@@ -650,6 +650,7 @@ class WithingsService internal constructor(
         }
         val activeUserId = loadWebSession()?.primaryUserId?.toString()
         var refreshFallbackAttempted = false
+        var pendingWorkouts: List<app.pulse4.domain.Activity> = emptyList()
         val fetcher = WithingsWebFetcher(
             client = webClient,
             sessionProvider = ::loadWebSession,
@@ -682,7 +683,8 @@ class WithingsService internal constructor(
                 if (activeUserId != null) db.observations().idsInForAccount(Provider.WITHINGS_API.name, activeUserId, 0L, Long.MAX_VALUE).toSet()
                 else emptySet()
             },
-            onWorkouts = { workouts -> saveWithingsWorkouts(db, workouts) },
+            // Tréninky se jen odloží a uloží až v transakci dávky (sink níže) – ne mimo ni před uložením pozorování.
+            onWorkouts = { workouts -> pendingWorkouts = workouts },
             recentlyFailedExtend = {
                 val failedAt = lastExtendFailedAtMs
                 failedAt > 0L && (System.currentTimeMillis() - failedAt) in 0 until 60_000L
@@ -694,12 +696,16 @@ class WithingsService internal constructor(
         val engine = SyncEngine(
             fetcher = fetcher,
             sink = { _, batch ->
+                val workouts = pendingWorkouts
                 db.runInTransaction {
                     db.observations().upsert(batch.items.map { it.toRow() })
                     if (batch.tombstones.isNotEmpty()) {
                         db.observations().markDeleted(batch.tombstones)
                     }
+                    upsertWithingsWorkouts(db, workouts)
                 }
+                pendingWorkouts = emptyList()
+                if (workouts.isNotEmpty()) PLog.i("Withings") { "saved ${workouts.size} workouts with the batch" }
             },
             states = stateStore
         )
@@ -794,28 +800,22 @@ class WithingsService internal constructor(
     }
 
     /** Uloží sportovní aktivity z hodinek Withings (`v2/measure?action=getworkouts`) se zachováním ručních poznámek. */
-    private fun saveWithingsWorkouts(db: app.pulse4.android.data.AppDatabase, workouts: List<app.pulse4.domain.Activity>) {
+    /** Volá se uvnitř transakce dávky; chyba se nepolyká, aby transakce celá proběhla, nebo celá selhala. */
+    private fun upsertWithingsWorkouts(db: app.pulse4.android.data.AppDatabase, workouts: List<app.pulse4.domain.Activity>) {
         if (workouts.isEmpty()) return
-        runCatching {
-            db.runInTransaction {
-                for (w in workouts) {
-                    val existing = db.activities().get(w.id)?.let { row ->
-                        runCatching { Wire.json.decodeFromString(app.pulse4.domain.Activity.serializer(), row.json) }.getOrNull()
-                    }
-                    val merged = if (existing != null) {
-                        w.copy(
-                            notes = existing.notes ?: w.notes,
-                            tags = (existing.tags + w.tags),
-                            equipmentId = existing.equipmentId ?: w.equipmentId,
-                            perceivedEffort = existing.perceivedEffort ?: w.perceivedEffort,
-                        )
-                    } else w
-                    db.activities().upsert(merged.toRow(Wire.json.encodeToString(app.pulse4.domain.Activity.serializer(), merged)))
-                }
+        for (w in workouts) {
+            val existing = db.activities().get(w.id)?.let { row ->
+                runCatching { Wire.json.decodeFromString(app.pulse4.domain.Activity.serializer(), row.json) }.getOrNull()
             }
-            PLog.i("Withings") { "saveWithingsWorkouts: saved ${workouts.size} workouts" }
-        }.onFailure {
-            PLog.w("Withings", it) { "saveWithingsWorkouts failed" }
+            val merged = if (existing != null) {
+                w.copy(
+                    notes = existing.notes ?: w.notes,
+                    tags = (existing.tags + w.tags),
+                    equipmentId = existing.equipmentId ?: w.equipmentId,
+                    perceivedEffort = existing.perceivedEffort ?: w.perceivedEffort,
+                )
+            } else w
+            db.activities().upsert(merged.toRow(Wire.json.encodeToString(app.pulse4.domain.Activity.serializer(), merged)))
         }
     }
 

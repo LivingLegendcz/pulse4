@@ -118,6 +118,14 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 2. **Žádný sběr telemetrie:** Aplikace neobsahuje Firebase Analytics, Crashlytics ani žádný jiný sledovací SDK kód.
 3. **P2P transport:** Síťová komunikace přes Reticulum nepoužívá IP adresy ani telefonní čísla; identity jsou odvozeny z asymetrických ed25519 klíčů.
 
+### Známé a přijaté riziko: přístup ke Garmin Connect
+
+Oficiální Garmin Personal API nedává všechno, co Pulse4 zobrazuje (např. podrobná data aktivit a export tréninků), proto Pulse4 používá **obojí**: oficiální API i stejné endpointy Garmin Connect jako mobilní aplikace Garminu. Tato druhá cesta se přihlašuje OAuth consumer klíčem a DI client ID mobilní aplikace Garmin Connect (`ExtendedGarminApi.kt`, veřejně známé hodnoty, které používá i knihovna `garth`). Jde o vědomé rozhodnutí, ne o uniklé tajemství projektu. Důsledky:
+
+- Garmin může tyto hodnoty kdykoli změnit nebo zablokovat; rozšířené funkce Garminu pak do aktualizace aplikace nepůjdou, oficiální Personal API ale poběží dál.
+- Použití identity mobilní aplikace může být v rozporu s podmínkami Garminu; uživatel to zapíná vědomě přihlášením ke Garmin Connect v aplikaci.
+- Heslo ke Garminu se nikdy neukládá; uchovávají se jen tokeny relace, zapečetěné v Android Keystore.
+
 Úplné [Zásady ochrany osobních údajů](docs/PRIVACY.cs.md) ([English](docs/PRIVACY.md)) a [otevřené právní a distribuční body](docs/PRIVACY_OPEN_ITEMS.md).
 
 ---

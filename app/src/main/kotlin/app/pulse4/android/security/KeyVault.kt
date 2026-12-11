@@ -505,6 +505,8 @@ class SecretStore internal constructor(
         const val RETICULUM_IDENTITY_ED25519 = "rns.identity.ed25519"
         /** Vlastní RNS ratchety (bezpečnostní audit M5); zapečetěné jako ostatní tajemství, nikdy v záloze. */
         const val RNS_RATCHETS = "rns.ratchets"
+        /** RNS 1.6+ stamp vlastního announce (`dest16 | stamp14`); drahý na výpočet, proto se počítá jednou a ukládá. */
+        const val RNS_ANNOUNCE_STAMP = "rns.announce.stamp"
         private val CRITICAL_SECRETS = setOf(RETICULUM_IDENTITY, RETICULUM_IDENTITY_ED25519)
 
         private const val OPERATIONAL_PREFS_NAME = "pulse4_operational_state"

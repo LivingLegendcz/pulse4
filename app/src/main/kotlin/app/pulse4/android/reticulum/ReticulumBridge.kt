@@ -411,6 +411,10 @@ class ReticulumBridge internal constructor(
     }
 
     companion object {
+        /** Strop pro jednorázový výpočet stampu vlastního announce (běží na pozadí s nízkou prioritou). */
+        internal const val ANNOUNCE_STAMP_MAX_MS = 10 * 60_000L
+        /** Po neúspěšném výpočtu stampu to další announce zkusí nejdřív za tuto dobu (šetří baterii). */
+        internal const val ANNOUNCE_STAMP_RETRY_MS = 30 * 60_000L
         const val HDLC_FLAG = RnsCrypto.HDLC_FLAG
         const val HDLC_ESC = RnsCrypto.HDLC_ESC
         const val HDLC_ESC_MASK = RnsCrypto.HDLC_ESC_MASK
@@ -1391,7 +1395,7 @@ class ReticulumBridge internal constructor(
                         PLog.i("PulseSync") { "Zjištěno ověřené Transport ID internetové brány: ${bytesToHex(tId)}" }
                     }
                 }
-                routingState.recordDiscoveredDestination(destLower, parsed.publicKey64)
+                routingState.recordDiscoveredDestination(destLower, parsed.publicKey64, parsed.linkCost)
                 parsed.ratchetPub32?.let { rememberPeerRatchet(destLower, parsed.publicKey64, it) }
                 if (destLower == propLower) {
                     // Audit M-7: odmítnout starší / přehrátý PN announce (monotónní 5B timestamp z randomHash).
@@ -1928,6 +1932,21 @@ class ReticulumBridge internal constructor(
             if (propPubKey == null) return null
         }
 
+        // RNS 1.6+: efemérní klíč link requestu musí splnit keystamp (link cost uzlu). Generování může trvat,
+        // proto klíče připravíme mimo propagationLinkLock, a jen když se bude nový link opravdu navazovat.
+        val reusable = propagationLink?.let {
+            it.destinationHash.equals(propHash, ignoreCase = true) && it.state != RnsLinkSession.State.CLOSED
+        } == true
+        val linkCost = routingState.linkCostFor(propHash)
+        val preparedKeys = if (reusable) {
+            null
+        } else {
+            RnsLinkKeys.prepare(propHash, linkCost, maxDurationMs = 15_000L, isCancelled = { bridgeStopped.get() })
+        }
+        if (preparedKeys != null && !preparedKeys.stamped) {
+            PLog.w("PulseSync") { "Keystamp pro link na propagation uzel (cost $linkCost) nestihl vzniknout, uzel na RNS 1.6.2+ link odmítne" }
+        }
+
         var session: RnsLinkSession? = null
         var isInitiator = false
         while (true) {
@@ -1946,7 +1965,7 @@ class ReticulumBridge internal constructor(
                 } else if (existing != null) {
                     oldLinkToTearDown = existing
                 } else {
-                    val newSession = RnsLinkSession(propHash, propPubKey)
+                    val newSession = RnsLinkSession(propHash, propPubKey, linkCost = linkCost, keys = preparedKeys)
                     propagationLink = newSession
                     propagationLinkConnecting = true
                     session = newSession
@@ -2063,6 +2082,9 @@ class ReticulumBridge internal constructor(
         // Bezpečnostní audit M5: announce nese aktuální ratchet (RNS context flag), takže nás odesílatelé šifrují
         // na rotující klíč a ne na statický klíč identity.
         val ratchetPub = currentOwnRatchet()?.pub32
+        // RNS 1.6.2 announce bez stampu zahazuje. Dokud stamp není spočítaný, posíláme announce bez něj
+        // (starší uzly ho přijmou) a po dopočtení announce zopakujeme.
+        val stamp = ownAnnounceStampOrSchedule(destBytes, pubKey64, nameHash)
         val rawPacket = RnsAnnounceBuilder.build(
             dest16 = destBytes,
             pubKey64 = pubKey64,
@@ -2071,8 +2093,64 @@ class ReticulumBridge internal constructor(
             ratchetPub32 = ratchetPub,
             appData = appData,
             sign = ::signAnnounceData,
+            stamp = stamp,
         )
         return rawPacket
+    }
+
+    @Volatile
+    private var ownAnnounceStamp: Pair<String, ByteArray>? = null
+    private val announceStampJobRunning = AtomicBoolean(false)
+    @Volatile
+    private var announceStampFailedAtMs = 0L
+
+    /**
+     * Stamp vlastního announce (RNS 1.6+, cílová hodnota [RnsStamps.DESTINATION_VALUE]). Je vázaný na destinaci,
+     * takže se počítá jen jednou (desítky sekund CPU) a ukládá do [SecretStore]. Když ještě není k dispozici,
+     * spustí výpočet na pozadí a vrátí null; po dokončení se announce pošle znovu.
+     */
+    private fun ownAnnounceStampOrSchedule(dest16: ByteArray, pubKey64: ByteArray, nameHash10: ByteArray): ByteArray? {
+        val destHex = bytesToHex(dest16)
+        ownAnnounceStamp?.let { if (it.first == destHex) return it.second }
+        val material = RnsStamps.announceMaterial(dest16, pubKey64, nameHash10)
+        val stored = runCatchingCancellable { secrets?.get(SecretStore.RNS_ANNOUNCE_STAMP) }.getOrNull()
+        if (stored != null && stored.size == 16 + RnsStamps.STAMP_LENGTH && stored.copyOf(16).contentEquals(dest16)) {
+            val st = stored.copyOfRange(16, stored.size)
+            if (RnsStamps.isValid(material, st, RnsStamps.DESTINATION_VALUE)) {
+                ownAnnounceStamp = destHex to st
+                return st
+            }
+        }
+        val now = System.currentTimeMillis()
+        if (announceStampFailedAtMs != 0L && now - announceStampFailedAtMs < ANNOUNCE_STAMP_RETRY_MS) return null
+        if (!announceStampJobRunning.compareAndSet(false, true)) return null
+        scope.launch(Dispatchers.Default) {
+            try {
+                val startMs = System.currentTimeMillis()
+                val stamp = RnsStamps.generate(
+                    workblock = material,
+                    cost = RnsStamps.DESTINATION_VALUE,
+                    maxDurationMs = ANNOUNCE_STAMP_MAX_MS,
+                    isCancelled = { bridgeStopped.get() || !isActive },
+                )
+                if (stamp == null) {
+                    announceStampFailedAtMs = System.currentTimeMillis()
+                    PLog.w("PulseSync") { "Stamp pro RNS announce se nepodařilo spočítat, zkusím později" }
+                    return@launch
+                }
+                runCatchingCancellable { secrets?.put(SecretStore.RNS_ANNOUNCE_STAMP, dest16 + stamp) }
+                    .onFailure { PLog.w("PulseSync") { "Uložení stampu announce selhalo (${it.javaClass.simpleName})" } }
+                ownAnnounceStamp = destHex to stamp
+                announceStampFailedAtMs = 0L
+                PLog.i("PulseSync") {
+                    "Stamp pro RNS announce spočítán (hodnota ${RnsStamps.value(material, stamp)}) za ${System.currentTimeMillis() - startMs} ms"
+                }
+                if (!bridgeStopped.get()) sendRnsAnnounce()
+            } finally {
+                announceStampJobRunning.set(false)
+            }
+        }
+        return null
     }
 
     fun sendRnsAnnounce() {
@@ -2451,7 +2529,8 @@ class ReticulumBridge internal constructor(
                 LxmfStamper.generateStamp(
                     material = transientId,
                     targetCost = targetCost,
-                    expandRounds = LxmfStamper.PN_WORKBLOCK_ROUNDS,
+                    // LXMF 1.3.2: lxmd ≥ 1.3.1 přijímá stamp bez rozšířeného workblocku, starší jen s 1000 koly.
+                    expandRounds = propagationNodeInfo?.propagationStampWorkblockRounds() ?: LxmfStamper.PN_WORKBLOCK_ROUNDS,
                     isCancelled = {
                         bridgeStopped.get() ||
                             !scope.isActive ||

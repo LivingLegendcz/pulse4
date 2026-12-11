@@ -1,8 +1,8 @@
 plugins {
-    id("com.android.application") version "9.5.1" apply false
+    id("com.android.application") version "9.5.3" apply false
     kotlin("jvm") version "2.4.21" apply false
     kotlin("plugin.serialization") version "2.4.21" apply false
-    id("com.google.devtools.ksp") version "2.3.13" apply false
+    id("com.google.devtools.ksp") version "2.3.15" apply false
     // Pokryti testy (bod 45 analyzy): souhrnny report `./gradlew koverHtmlReport koverXmlReport`.
     id("org.jetbrains.kotlinx.kover") version "0.9.11"
     // Staticka analyza s baseline: nove nalezy failuji, stare jsou v config/detekt/baseline-*.xml.

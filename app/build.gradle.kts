@@ -8,7 +8,7 @@ import java.util.Properties
 plugins {
     id("com.android.application")
     kotlin("plugin.serialization")
-    id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.5.0"
     id("com.google.devtools.ksp")
     // Baseline Profile: AOT kompilace kriticke cesty (start, hlavni taby) uz pri instalaci.
     id("androidx.baselineprofile") version "1.5.0"

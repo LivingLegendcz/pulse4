@@ -1,5 +1,6 @@
 package app.pulse4.android.di
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.ExcludedRow
 import app.pulse4.android.data.ObservationRow
@@ -130,7 +131,7 @@ internal object GarminDailyMetrics {
         setFlag: (String, String) -> Unit,
     ): Boolean {
         if (getFlag(RESTORE_FLAG) == "true") return false
-        return runCatching {
+        return runCatchingCancellable {
             deduplicate(db, DAILY_TYPES)
             for (area in RESTORE_AREAS) {
                 val prev: AreaState = states.get(area)

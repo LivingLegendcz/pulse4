@@ -1,5 +1,6 @@
 package app.pulse4.ui
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.domain.Provider
 import app.pulse4.provider.AreaResult
 import app.pulse4.provider.AreaStatus
@@ -104,7 +105,7 @@ object Labels {
     }
 
     private fun czDate(iso: String?): String =
-        iso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { "${it.dayOfMonth}. ${it.monthValue}. ${it.year}" } ?: "?"
+        iso?.let { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() }?.let { "${it.dayOfMonth}. ${it.monthValue}. ${it.year}" } ?: "?"
 
     /** Časové období sdílení lidsky ("průběžně od 1. 3. 2026"). */
     fun scope(s: TimeScope) = when (s.kind) {

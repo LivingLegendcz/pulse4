@@ -1,5 +1,6 @@
 package app.pulse4.android.ui
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.android.R
 import androidx.compose.ui.res.stringResource
 import android.accounts.AccountManager
@@ -292,7 +293,7 @@ internal fun WithingsInlineFeedback(feedback: WithingsFeedback?, tag: String) {
     LaunchedEffect(feedback) {
         // Počkat na layout karty, pak ji vysunout do viditelné oblasti scrollovaného dialogu.
         delay(60)
-        runCatching { requester.bringIntoView() }
+        runCatchingCancellable { requester.bringIntoView() }
     }
     val (container, border, textColor) = when (feedback.kind) {
         WithingsFeedbackKind.Error -> Triple(Color(0xFF450A0A), Color(0xFFEF4444), Color(0xFFFCA5A5))
@@ -363,7 +364,7 @@ fun WithingsNativeLoginForm(
     val onRememberChange: (Boolean) -> Unit = { keep ->
         rememberPassword = keep
         if (!keep) pwState = pwState.withStored(false)
-        scope.launch(Dispatchers.IO) { runCatching { sl.withings.setRememberPassword(keep) } }
+        scope.launch(Dispatchers.IO) { runCatchingCancellable { sl.withings.setRememberPassword(keep) } }
     }
     var loggingIn by remember { mutableStateOf(false) }
     var verifying by remember { mutableStateOf(false) }
@@ -377,7 +378,7 @@ fun WithingsNativeLoginForm(
     LaunchedEffect(focusCodeTick) {
         if (focusCodeTick > 0) {
             delay(120)
-            runCatching { codeFocus.requestFocus() }
+            runCatchingCancellable { codeFocus.requestFocus() }
         }
     }
 
@@ -425,7 +426,7 @@ fun WithingsNativeLoginForm(
             TextButton(
                 enabled = !busy,
                 onClick = {
-                    runCatching {
+                    runCatchingCancellable {
                         accountPickerLauncher.launch(
                             AccountManager.newChooseAccountIntent(null, null, null, null, null, null, null)
                         )
@@ -691,7 +692,7 @@ fun WithingsReconnectForm(
     val onRememberChange: (Boolean) -> Unit = { keep ->
         rememberPassword = keep
         if (!keep) pwState = pwState.withStored(false)
-        scope.launch(Dispatchers.IO) { runCatching { sl.withings.setRememberPassword(keep) } }
+        scope.launch(Dispatchers.IO) { runCatchingCancellable { sl.withings.setRememberPassword(keep) } }
     }
     var verifyingCode by remember { mutableStateOf(false) }
     var loggingInByPassword by remember { mutableStateOf(false) }
@@ -705,7 +706,7 @@ fun WithingsReconnectForm(
     LaunchedEffect(focusCodeTick) {
         if (focusCodeTick > 0) {
             delay(120)
-            runCatching { codeFocus.requestFocus() }
+            runCatchingCancellable { codeFocus.requestFocus() }
         }
     }
 
@@ -1013,7 +1014,7 @@ fun WithingsWebLoginDialog(
     }
 
     LaunchedEffect(mode) {
-        val loaded = withContext(Dispatchers.IO) { runCatching { sl.withings.loadWebSession() }.getOrNull() }
+        val loaded = withContext(Dispatchers.IO) { runCatchingCancellable { sl.withings.loadWebSession() }.getOrNull() }
         existingSession = loaded
         if (mode == WithingsDialogMode.SelectProfilesOnly) {
             stage = when {

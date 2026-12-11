@@ -1,5 +1,6 @@
 package app.pulse4.garmin
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.provider.AreaFetcher
@@ -49,7 +50,7 @@ class GarminPersonalFetcher(
         var firstError: ProviderError? = null
         var healthyMetrics = 0
         var holdCursor = false
-        val zone = runCatching { java.time.ZoneId.of(zoneId) }.getOrDefault(ZoneOffset.UTC)
+        val zone = runCatchingCancellable { java.time.ZoneId.of(zoneId) }.getOrDefault(ZoneOffset.UTC)
         val todayDate = Instant.ofEpochMilli(now).atZone(zone).toLocalDate().toString()
         // Každá metrika se stahuje izolovaně: její chyba nesmí zahodit ostatní metriky téže oblasti (např. SpO2 vedle klidového tepu).
         for ((metric, group) in specs.groupBy { it.metric }) {
@@ -107,7 +108,7 @@ class GarminPersonalFetcher(
     /** Stáhne celé okno jedné specifikace po kalendářních dnech v zóně uživatele; chyby se předávají jako [ProviderError]. */
     private fun fetchSpec(spec: EndpointSpec, from: Long, now: Long, cache: MutableMap<String, HttpResponse>): List<MetricObservation> {
         if (!spec.verified) throw ProviderError.NotConfigured("endpoint ${spec.area}/${spec.metric} není ověřen proti oficiální specifikaci")
-        val zone = runCatching { java.time.ZoneId.of(zoneId) }.getOrDefault(ZoneOffset.UTC)
+        val zone = runCatchingCancellable { java.time.ZoneId.of(zoneId) }.getOrDefault(ZoneOffset.UTC)
         val fromDate = Instant.ofEpochMilli(from).atZone(zone).toLocalDate()
         val toDate = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         val spanDays = spec.maxRangeDays.coerceAtLeast(1).toLong()
@@ -147,7 +148,7 @@ class GarminPersonalFetcher(
         val parsedToken = if (body.startsWith("ey") || t.accessTokenPath == "$" || t.accessTokenPath.isEmpty()) {
             body
         } else {
-            runCatching {
+            runCatchingCancellable {
                 val root = Json.parseToJsonElement(body)
                 JsonPath.string(root, t.accessTokenPath)
             }.getOrNull() ?: body
@@ -155,7 +156,7 @@ class GarminPersonalFetcher(
         accessToken = parsedToken.takeIf(::isSafeHeaderValue)
         if (accessToken.isNullOrBlank()) throw ProviderError.Unauthorized()
         // expires_in jen informativní: access token platí nejvýše 24 h a obnova ze stejného klíče je automatická.
-        runCatching {
+        runCatchingCancellable {
             val root = Json.parseToJsonElement(body)
             t.expiresInPath?.let { (JsonPath.get(root, it) as? JsonPrimitive)?.longOrNull }
         }

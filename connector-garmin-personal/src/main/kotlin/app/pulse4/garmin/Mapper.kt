@@ -1,5 +1,6 @@
 package app.pulse4.garmin
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.Provider
 import app.pulse4.domain.TimeRules
@@ -47,7 +48,7 @@ object ResponseMapper {
      */
     fun map(spec: EndpointSpec, body: String, accountId: String, defaultZone: String): MapResult {
         if (body.isBlank()) return MapResult(emptyList(), 0)
-        val root = runCatching { json.parseToJsonElement(body) }.getOrNull()
+        val root = runCatchingCancellable { json.parseToJsonElement(body) }.getOrNull()
             ?: return MapResult(emptyList(), 1)
         val itemsNode = if (spec.itemsPath == "$") null else JsonPath.get(root, spec.itemsPath)
         val items: List<JsonElement> = when {
@@ -112,7 +113,7 @@ object ResponseMapper {
         return when (spec.timeFormat) {
             EndpointSpec.TimeFormat.EPOCH_S -> p.longOrNull?.times(1000)
             EndpointSpec.TimeFormat.EPOCH_MS -> p.longOrNull
-            EndpointSpec.TimeFormat.ISO_INSTANT -> runCatching {
+            EndpointSpec.TimeFormat.ISO_INSTANT -> runCatchingCancellable {
                 val s = p.content.trim().replace(' ', 'T')
                 val withTime = if (s.matches(Regex("""\d{4}-\d{2}-\d{2}"""))) s + "T00:00:00Z" else s
                 val normalized = if (!withTime.endsWith("Z") && !withTime.contains('+') && !withTime.substringAfterLast('T', "").contains('-')) withTime + "Z" else withTime

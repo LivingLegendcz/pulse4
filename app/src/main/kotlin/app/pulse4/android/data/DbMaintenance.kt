@@ -1,5 +1,6 @@
 package app.pulse4.android.data
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.domain.PLog
 
 /**
@@ -24,7 +25,7 @@ object DbMaintenance {
     fun runIfDue(db: AppDatabase, nowMs: Long): Report? {
         if (nowMs - lastRunMs < MIN_INTERVAL_MS) return null
         lastRunMs = nowMs
-        return runCatching { run(db, nowMs) }
+        return runCatchingCancellable { run(db, nowMs) }
             .onFailure { e -> PLog.w("DbMaintenance", e) { "maintenance failed" } }
             .getOrNull()
     }

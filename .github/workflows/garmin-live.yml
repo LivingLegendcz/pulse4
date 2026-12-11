@@ -1,0 +1,83 @@
+name: Pulse4 Garmin live test
+
+# Přihlášení a čtení dat ze skutečného Garmin Connect testovacím účtem (GitHub secrets
+# GARMIN_TEST_EMAIL a GARMIN_TEST_PASSWORD). Záměrně jen týdně a ručně na main:
+# častější přihlašování by Garmin SSO mohl vyhodnotit jako útok a účet dočasně zamknout.
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: pulse4-garmin-live
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  garmin-live:
+    name: Garmin Connect login + read
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check secrets
+        id: secrets
+        env:
+          GARMIN_TEST_EMAIL: ${{ secrets.GARMIN_TEST_EMAIL }}
+          GARMIN_TEST_PASSWORD: ${{ secrets.GARMIN_TEST_PASSWORD }}
+        run: |
+          if [[ -n "$GARMIN_TEST_EMAIL" && -n "$GARMIN_TEST_PASSWORD" ]]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::GARMIN_TEST_EMAIL/GARMIN_TEST_PASSWORD nejsou nastavené, živý Garmin test se přeskakuje."
+          fi
+
+      - name: Checkout
+        if: steps.secrets.outputs.present == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Java 17
+        if: steps.secrets.outputs.present == 'true'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android SDK
+        if: steps.secrets.outputs.present == 'true'
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+
+      - name: Install Android 36
+        if: steps.secrets.outputs.present == 'true'
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+
+      - name: Gradle cache and wrapper validation
+        if: steps.secrets.outputs.present == 'true'
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+        with:
+          cache-provider: basic
+
+      - name: Run Garmin live test
+        if: steps.secrets.outputs.present == 'true'
+        env:
+          GARMIN_TEST_EMAIL: ${{ secrets.GARMIN_TEST_EMAIL }}
+          GARMIN_TEST_PASSWORD: ${{ secrets.GARMIN_TEST_PASSWORD }}
+        # --rerun: výsledek testu se nesmí vzít z build cache (proměnné prostředí nejsou vstupem úlohy).
+        run: >
+          ./gradlew --no-configuration-cache :app:testDebugUnitTest
+          --tests 'app.pulse4.android.reticulum.GarminLiveTest' --rerun
+
+      - name: Fail if the live test was skipped
+        if: steps.secrets.outputs.present == 'true'
+        run: |
+          report=app/build/test-results/testDebugUnitTest/TEST-app.pulse4.android.reticulum.GarminLiveTest.xml
+          cat "$report" | grep -E 'Garmin live:|<skipped' || true
+          if grep -q '<skipped' "$report"; then
+            echo "::error::Živý Garmin test byl přeskočen (MFA na testovacím účtu?)."
+            exit 1
+          fi

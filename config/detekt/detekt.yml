@@ -1,0 +1,5 @@
+# Pulse4 detekt konfigurace: stavi na vychozi konfiguraci detektu.
+# Stavajici nalezy jsou v baseline-<modul>.xml; nove nalezy build failuji.
+# Baseline obnovit: ./gradlew detektBaseline
+config:
+  validation: true

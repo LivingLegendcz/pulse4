@@ -21,8 +21,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.event_name == 'release' && 'pulse4-google-play' || 'pulse4-ci' }}
-  cancel-in-progress: false
+  # Release publishing stays serialized; CI runs per branch/PR so parallel PRs do not queue behind each other.
+  # A newer push to the same PR cancels the outdated run.
+  group: ${{ github.event_name == 'release' && 'pulse4-google-play' || format('pulse4-ci-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
@@ -57,12 +59,50 @@ jobs:
         with:
           cache-provider: basic
 
-      - name: Build debug & release app, run all unit tests and Android Lint
+      # Pull requests build debug only; the slow R8 release build runs on main, releases and manual runs.
+      - name: Build app, run all unit tests, Android Lint, detekt and coverage
+        env:
+          BUILD_RELEASE: ${{ github.event_name != 'pull_request' }}
         run: |
           chmod +x gradlew
-          ./gradlew test :app:assembleDebug :app:assembleRelease :app:lintDebug --stacktrace
+          tasks=(test :app:assembleDebug :app:lintDebug detekt koverXmlReport koverHtmlReport)
+          if [[ "$BUILD_RELEASE" == "true" ]]; then
+            tasks+=(:app:assembleRelease)
+          fi
+          ./gradlew "${tasks[@]}" --max-workers=4 --stacktrace
+
+      - name: Coverage summary
+        if: always()
+        shell: bash
+        run: |
+          REPORT=build/reports/kover/report.xml
+          test -f "$REPORT" || exit 0
+          python3 - "$REPORT" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          print("### Coverage (JVM modules, Kover)")
+          print("| Counter | Covered | Missed | % |")
+          print("|---|---|---|---|")
+          for c in root.findall("counter"):
+              cov, mis = int(c.get("covered")), int(c.get("missed"))
+              total = cov + mis
+              pct = 100.0 * cov / total if total else 0.0
+              print(f"| {c.get('type')} | {cov} | {mis} | {pct:.1f} |")
+          PY
+
+      - name: Upload test, lint, detekt and coverage reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pulse4-reports-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            **/build/reports/**
+            **/build/test-results/**
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Verify release security & no personal sample assets (P0-6, ENG-1)
+        if: github.event_name != 'pull_request'
         shell: bash
         run: |
           set -euo pipefail

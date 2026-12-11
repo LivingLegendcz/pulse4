@@ -1,0 +1,38 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:FitImporter.kt:FitImporter$fun parse: FitResult</ID>
+    <ID>LongMethod:FitImporter.kt:FitImporter$fun buildParsedFit: ParsedFit?</ID>
+    <ID>LongMethod:FitImporter.kt:FitImporter$fun parse: FitResult</ID>
+    <ID>MagicNumber:FitImporter.kt:FitImporter$10.0</ID>
+    <ID>MaxLineLength:FitImporter.kt:FitImporter$// Audit H-12: lineární přiřazení bodů/kol/sérií do nepřekrývajících se oken (eliminace O(S×P) amplifikace).</ID>
+    <ID>MaxLineLength:FitImporter.kt:FitImporter$?:</ID>
+    <ID>MaxLineLength:FitImporter.kt:FitImporter$ascentM = s?.totalAscent?.toDouble() ?: computed.ascentM.takeIf { scaledPoints.any { p -&gt; p.elevationM != null } }</ID>
+    <ID>MaxLineLength:FitImporter.kt:FitImporter$avgCadence = s?.avgCadence?.let { it.toDouble() * cadMult } ?: scaledPoints.mapNotNull { it.cadence }.takeIf { it.isNotEmpty() }?.average()</ID>
+    <ID>MaxLineLength:FitImporter.kt:FitImporter$avgHeartRate = s?.avgHeartRate?.toInt() ?: scaledPoints.mapNotNull { it.heartRate }.takeIf { it.isNotEmpty() }?.average()?.toInt()</ID>
+    <ID>MaxLineLength:FitImporter.kt:FitImporter$avgPowerW = s?.avgPower?.toDouble() ?: scaledPoints.mapNotNull { it.powerW }.takeIf { it.isNotEmpty() }?.average()</ID>
+    <ID>MaxLineLength:FitImporter.kt:FitImporter$avgSpeedMps = (s?.enhancedAvgSpeed ?: s?.avgSpeed)?.toDouble() ?: scaledPoints.mapNotNull { it.speedMps }.takeIf { it.isNotEmpty() }?.average()</ID>
+    <ID>MaxLineLength:FitImporter.kt:FitImporter$com.garmin.fit.Sport.TRAINING, com.garmin.fit.Sport.FITNESS_EQUIPMENT, com.garmin.fit.Sport.HIIT -&gt; Sport.STRENGTH</ID>
+    <ID>MaxLineLength:FitImporter.kt:FitImporter$descentM = s?.totalDescent?.toDouble() ?: computed.descentM.takeIf { scaledPoints.any { p -&gt; p.elevationM != null } }</ID>
+    <ID>MaxLineLength:FitImporter.kt:FitImporter$if (!Decode().checkFileIntegrity(ByteArrayInputStream(bytes))) return FitResult.Invalid("Selhala kontrola integrity (CRC)")</ID>
+    <ID>MaxLineLength:FitImporter.kt:FitImporter$if (rawPoints.isEmpty() &amp;&amp; rawSessions.isEmpty() &amp;&amp; strengthSets.isEmpty()) return FitResult.Invalid("Soubor neobsahuje aktivitu")</ID>
+    <ID>MaxLineLength:FitImporter.kt:FitImporter$m.getCategory(0)?.let { com.garmin.fit.ExerciseCategory.getStringFromValue(it) }?.takeIf { it.isNotBlank() }</ID>
+    <ID>MaxLineLength:FitImporter.kt:FitImporter$maxCadence = s?.maxCadence?.let { it.toDouble() * cadMult } ?: scaledPoints.mapNotNull { it.cadence }.maxOrNull()?.toDouble()</ID>
+    <ID>MaxLineLength:FitImporter.kt:FitImporter$maxPowerW = s?.maxPower?.toDouble() ?: scaledPoints.mapNotNull { it.powerW }.maxOrNull()?.toDouble()</ID>
+    <ID>MaxLineLength:FitImporter.kt:FitImporter$maxSpeedMps = (s?.enhancedMaxSpeed ?: s?.maxSpeed)?.toDouble() ?: scaledPoints.mapNotNull { it.speedMps }.maxOrNull()</ID>
+    <ID>MaxLineLength:FitImporter.kt:FitImporter$val mappedSport = if (baseSport == Sport.OTHER &amp;&amp; sessStrength.isNotEmpty()) Sport.STRENGTH else baseSport</ID>
+    <ID>MaxLineLength:FitImporter.kt:FitImporter$val rawCad = m.cadence?.let { it.toDouble() + (m.fractionalCadence?.toDouble().finiteOrNull() ?: 0.0) }.finiteOrNull()</ID>
+    <ID>MaxLineLength:FitImporterTest.kt:FitImporterTest$@Test</ID>
+    <ID>MaxLineLength:FitImporterTest.kt:FitImporterTest$assertEquals(1, r.laps.size)</ID>
+    <ID>MaxLineLength:FitImporterTest.kt:FitImporterTest$enc.write(FileIdMesg().apply { type = File.ACTIVITY; manufacturer = Manufacturer.GARMIN; product = 1; serialNumber = 123L; timeCreated = DateTime(t0) })</ID>
+    <ID>MaxLineLength:FitImporterTest.kt:FitImporterTest$enc.write(LapMesg().apply { startTime = DateTime(t0); totalElapsedTime = 20f; totalDistance = 60f; startPositionLat = sc(50.0); startPositionLong = sc(14.0); avgHeartRate = 142.toShort() })</ID>
+    <ID>MaxLineLength:FitImporterTest.kt:FitImporterTest$enc.write(SessionMesg().apply { startTime = DateTime(t0 + 100); sport = com.garmin.fit.Sport.RUNNING; totalElapsedTime = 60f; avgCadence = 90.toShort() })</ID>
+    <ID>MaxLineLength:FitImporterTest.kt:FitImporterTest$enc.write(SessionMesg().apply { startTime = DateTime(t0); sport = com.garmin.fit.Sport.CYCLING; totalElapsedTime = 60f; avgCadence = 80.toShort() })</ID>
+    <ID>MaxLineLength:FitImporterTest.kt:FitImporterTest$startTime = DateTime(t0)</ID>
+    <ID>ReturnCount:FitImporter.kt:FitImporter$fun parse: FitResult</ID>
+    <ID>ReturnCount:FitImporter.kt:FitImporter$fun parseSessionIndex: List&lt;FitSessionIndex&gt;</ID>
+    <ID>ThrowsCount:FitImporter.kt:FitImporter$fun parse: FitResult</ID>
+    <ID>TooGenericExceptionCaught:FitImporter.kt:FitImporter$e: RuntimeException</ID>
+  </CurrentIssues>
+</SmellBaseline>

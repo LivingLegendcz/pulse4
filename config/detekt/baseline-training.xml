@@ -1,0 +1,115 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:Export.kt:ExportRunner$fun run: ExportOutcome</ID>
+    <ID>EmptyElseBlock:Plan.kt:PlanService$if (op.workout.id !in byId) return Applied.Fail("Jednotka ${op.workout.id} neexistuje")</ID>
+    <ID>EmptyElseBlock:Plan.kt:PlanService$if (op.workout.id in byId) return Applied.Fail("Jednotka ${op.workout.id} už existuje")</ID>
+    <ID>EmptyElseBlock:TrainingTest.kt:ExportTest.&lt;no name provided&gt;$if (++calls &gt;= 2) throw ProviderError.Network("down")</ID>
+    <ID>EmptyElseBlock:TrainingTest.kt:FakeGarmin$if (calendarFails) throw ProviderError.Network("down")</ID>
+    <ID>EmptyElseBlock:TrainingTest.kt:FakeGarmin$if (listFails) throw ProviderError.Network("down")</ID>
+    <ID>MagicNumber:Workout.kt:Workout$999</ID>
+    <ID>MagicNumber:Workout.kt:WorkoutValidator$1800</ID>
+    <ID>MagicNumber:Workout.kt:WorkoutValidator$20</ID>
+    <ID>MagicNumber:Workout.kt:WorkoutValidator$24</ID>
+    <ID>MagicNumber:Workout.kt:WorkoutValidator$250</ID>
+    <ID>MagicNumber:Workout.kt:WorkoutValidator$30</ID>
+    <ID>MagicNumber:Workout.kt:WorkoutValidator$3000</ID>
+    <ID>MagicNumber:Workout.kt:WorkoutValidator$3600</ID>
+    <ID>MagicNumber:Workout.kt:WorkoutValidator$500_000</ID>
+    <ID>MagicNumber:Workout.kt:WorkoutValidator$60</ID>
+    <ID>MagicNumber:Workout.kt:WorkoutValidator$99</ID>
+    <ID>MaxLineLength:Export.kt:ExportRecord$steps[ExportStep.UPSERT] == StepState.DONE &amp;&amp; steps[ExportStep.VERIFY_STORED] == StepState.DONE -&gt; ExportLevel.IN_GARMIN_CONNECT</ID>
+    <ID>MaxLineLength:Export.kt:ExportRunner$*</ID>
+    <ID>MaxLineLength:Export.kt:ExportRunner$0 -&gt; ExportOutcome.Failed(r.with(ExportStep.SCHEDULE, StepState.FAILED, "Timeout; položka v kalendáři nevznikla, opakování je bezpečné"))</ID>
+    <ID>MaxLineLength:Export.kt:ExportRunner$0 -&gt; r.copy(garminCalendarId = api.schedule(r.garminWorkoutId!!, r.date)).with(ExportStep.SCHEDULE, StepState.DONE, null)</ID>
+    <ID>MaxLineLength:Export.kt:ExportRunner$1 -&gt; r.copy(garminCalendarId = existing.single().calendarId).with(ExportStep.SCHEDULE, StepState.DONE, null)</ID>
+    <ID>MaxLineLength:Export.kt:ExportRunner$1 -&gt; run(r.copy(garminCalendarId = found.single().calendarId).with(ExportStep.SCHEDULE, StepState.DONE, null), w)</ID>
+    <ID>MaxLineLength:Export.kt:ExportRunner$class</ID>
+    <ID>MaxLineLength:Export.kt:ExportRunner$else</ID>
+    <ID>MaxLineLength:Export.kt:ExportRunner$else -&gt; ExportOutcome.NeedsVerification(r.with(ExportStep.SCHEDULE, StepState.UNCERTAIN, "Po timeoutu nalezeno více položek"))</ID>
+    <ID>MaxLineLength:Export.kt:ExportRunner$else -&gt; ExportOutcome.NeedsVerification(r.with(ExportStep.UPSERT, StepState.UNCERTAIN, "Po timeoutu nalezeno více shodných tréninků"))</ID>
+    <ID>MaxLineLength:Export.kt:ExportRunner$else -&gt; return ExportOutcome.NeedsVerification(r.with(ExportStep.SCHEDULE, StepState.UNCERTAIN, "V kalendáři je více položek"))</ID>
+    <ID>MaxLineLength:Export.kt:ExportRunner$found.isEmpty() -&gt; ExportOutcome.Failed(r.with(ExportStep.UPSERT, StepState.FAILED, "Timeout; trénink v Garminu nevznikl, opakování je bezpečné"))</ID>
+    <ID>MaxLineLength:Export.kt:ExportRunner$found.size == 1 -&gt; run(r.copy(garminWorkoutId = found.single().id, exportedSignature = w.signature()).with(ExportStep.UPSERT, StepState.DONE, null), w)</ID>
+    <ID>MaxLineLength:Export.kt:ExportRunner$if</ID>
+    <ID>MaxLineLength:Export.kt:ExportRunner$if (issues.isNotEmpty()) return ExportOutcome.Failed(r.with(ExportStep.VALIDATE, StepState.FAILED, issues.first().message))</ID>
+    <ID>MaxLineLength:Export.kt:ExportRunner$r = r.copy(garminWorkoutId = id, exportedSignature = w.signature()).with(ExportStep.UPSERT, StepState.DONE, null)</ID>
+    <ID>MaxLineLength:Export.kt:ExportRunner$return ExportOutcome.Failed(r.with(ExportStep.REQUEST_DEVICE, StepState.FAILED, e.message ?: "Synchronizaci hodinek spusťte v aplikaci Garmin Connect"))</ID>
+    <ID>MaxLineLength:Export.kt:ExportRunner$return ExportOutcome.Failed(r.with(ExportStep.VERIFY_STORED, StepState.FAILED, "Uložený trénink neodpovídá odeslanému"))</ID>
+    <ID>MaxLineLength:Export.kt:ExportRunner$return ExportOutcome.NeedsVerification(r.with(ExportStep.SCHEDULE, StepState.UNCERTAIN, "Timeout a kalendář nelze zkontrolovat"))</ID>
+    <ID>MaxLineLength:Export.kt:ExportRunner$return ExportOutcome.NeedsVerification(r.with(ExportStep.UPSERT, StepState.UNCERTAIN, "Timeout a výsledek nelze dohledat"))</ID>
+    <ID>MaxLineLength:Export.kt:ExportRunner$val</ID>
+    <ID>MaxLineLength:Plan.kt:InMemoryPlanStore$class</ID>
+    <ID>MaxLineLength:Plan.kt:PlanOp$Add : PlanOp</ID>
+    <ID>MaxLineLength:Plan.kt:PlanOp$Replace : PlanOp</ID>
+    <ID>MaxLineLength:Plan.kt:PlanRevision$.</ID>
+    <ID>MaxLineLength:Plan.kt:PlanService$if (!accept) { store.saveProposal(p, ProposalStatus.REJECTED); return SubmitResult.Rejected("Zamítnuto vlastníkem") }</ID>
+    <ID>MaxLineLength:Plan.kt:PlanService$if (diff.overlap.isNotEmpty()) { store.saveProposal(p, ProposalStatus.CONFLICT); return SubmitResult.Conflict(p.id, diff) }</ID>
+    <ID>MaxLineLength:Plan.kt:PlanService$if (right == PlanRight.PROPOSE) { store.saveProposal(p, ProposalStatus.PENDING); return SubmitResult.Pending(p.id) }</ID>
+    <ID>MaxLineLength:Plan.kt:PlanService$if (right == null || right == PlanRight.VIEW || right == PlanRight.COPY) return SubmitResult.Rejected("Autor nemá právo měnit plán")</ID>
+    <ID>MaxLineLength:Plan.kt:PlanService$if (status != ProposalStatus.PENDING &amp;&amp; status != ProposalStatus.CONFLICT) return SubmitResult.Rejected("Návrh už byl vyřízen")</ID>
+    <ID>MaxLineLength:Plan.kt:PlanService$is Applied.Ok -&gt; { store.saveRevision(r.revision); store.saveProposal(p, ProposalStatus.ACCEPTED); SubmitResult.Accepted(r.revision) }</ID>
+    <ID>MaxLineLength:Plan.kt:PlanService$is PlanOp.Add -&gt; { if (op.workout.id in byId) return Applied.Fail("Jednotka ${op.workout.id} už existuje"); byId[op.workout.id] = op.workout }</ID>
+    <ID>MaxLineLength:Plan.kt:PlanService$is PlanOp.Remove -&gt; if (byId.remove(op.targetId) == null) return Applied.Fail("Jednotka ${op.targetId} neexistuje")</ID>
+    <ID>MaxLineLength:Plan.kt:PlanService$is PlanOp.Replace -&gt; { if (op.workout.id !in byId) return Applied.Fail("Jednotka ${op.workout.id} neexistuje"); byId[op.workout.id] = op.workout }</ID>
+    <ID>MaxLineLength:Plan.kt:PlanService$val</ID>
+    <ID>MaxLineLength:PlanSync.kt:PlanSyncHandlers$/** Odpověď vlastníka na náš návrh: uložíme ji jako objekt, UI ji zobrazí jako „čeká na přijetí“ / „přijato“ / „konflikt“. */</ID>
+    <ID>MaxLineLength:PlanSync.kt:PlanSyncHandlers$/** Replika plánu u příjemce: revize je úplný stav, starší verze nikdy nevrací zpět. Autorem musí být vlastník plánu. */</ID>
+    <ID>MaxLineLength:PlanSync.kt:PlanSyncHandlers$is SubmitResult.Accepted -&gt; { notify(env, ProposalDecision(p.id, p.planId, ProposalStatus.ACCEPTED, r.revision.revision), r.revision); HandlerResult.Applied }</ID>
+    <ID>MaxLineLength:PlanSync.kt:PlanSyncHandlers$is SubmitResult.Conflict -&gt; { notify(env, ProposalDecision(p.id, p.planId, ProposalStatus.CONFLICT, diff = r.diff), null); HandlerResult.Applied }</ID>
+    <ID>MaxLineLength:PlanSync.kt:PlanSyncHandlers$is SubmitResult.Pending -&gt; { notify(env, ProposalDecision(p.id, p.planId, ProposalStatus.PENDING), null); HandlerResult.Applied }</ID>
+    <ID>MaxLineLength:PlanSync.kt:PlanSyncHandlers$private fun notify</ID>
+    <ID>MaxLineLength:TrainingTest.kt:ExportTest$@Test</ID>
+    <ID>MaxLineLength:TrainingTest.kt:ExportTest$assertEquals(1, g.workouts.size)</ID>
+    <ID>MaxLineLength:TrainingTest.kt:ExportTest$assertEquals(ExportLevel.DEVICE_VERIFIED, out.record.copy(deviceVerifiedEvidence = "hodinky ukázaly trénink").level)</ID>
+    <ID>MaxLineLength:TrainingTest.kt:ExportTest$assertIs&lt;ExportOutcome.Finished&gt;(runner.run(done.copy(steps = done.steps + (ExportStep.UPSERT to StepState.PENDING)), changed, forceOverwriteExternal = true))</ID>
+    <ID>MaxLineLength:TrainingTest.kt:ExportTest$val back = Wire.json.decodeFromString(ExportRecord.serializer(), Wire.json.encodeToString(ExportRecord.serializer(), n.record))</ID>
+    <ID>MaxLineLength:TrainingTest.kt:ExportTest$val o = assertIs&lt;ExportOutcome.ExternalChange&gt;(runner.run(done.copy(steps = done.steps + (ExportStep.UPSERT to StepState.PENDING)), changed))</ID>
+    <ID>MaxLineLength:TrainingTest.kt:ExportTest.&lt;no name provided&gt;$override fun listCalendar: List&lt;RemoteScheduled&gt;</ID>
+    <ID>MaxLineLength:TrainingTest.kt:FakeGarmin$override fun getWorkout: RemoteWorkout?</ID>
+    <ID>MaxLineLength:TrainingTest.kt:FakeGarmin$override fun listCalendar: List&lt;RemoteScheduled&gt;</ID>
+    <ID>MaxLineLength:TrainingTest.kt:FakeGarmin$override fun listWorkouts: List&lt;RemoteWorkout&gt;</ID>
+    <ID>MaxLineLength:TrainingTest.kt:PlanTest$assertEquals(1, st.revisions("p1").first().revision)</ID>
+    <ID>MaxLineLength:TrainingTest.kt:PlanTest$assertEquals(RejectReason.AUTHOR_MISMATCH, assertIs&lt;Outcome.Rejected&gt;(rx.receive("mallory", Wire.encode(forged), 11)).reason)</ID>
+    <ID>MaxLineLength:TrainingTest.kt:PlanTest$assertEquals(RejectReason.NOT_PERMITTED, assertIs&lt;Outcome.Rejected&gt;(rx.receive("mallory", Wire.encode(noRight), 12)).reason)</ID>
+    <ID>MaxLineLength:TrainingTest.kt:PlanTest$assertIs&lt;Outcome.Applied&gt;(rx.receive("josef", Wire.encode(b.build("tom", Kinds.PLAN_REVISION, "plan", "p1", 3, rev(3), 1)), 1))</ID>
+    <ID>MaxLineLength:TrainingTest.kt:PlanTest$assertIs&lt;Outcome.Stale&gt;(rx.receive("josef", Wire.encode(b.build("tom", Kinds.PLAN_REVISION, "plan", "p1", 2, rev(2), 2)), 2))</ID>
+    <ID>MaxLineLength:TrainingTest.kt:PlanTest$assertIs&lt;SubmitResult.Accepted&gt;(svc.submit(prop("c1", "eva", 1, PlanOp.Replace(sw("a", date = "2026-11-05"))), 5))</ID>
+    <ID>MaxLineLength:TrainingTest.kt:PlanTest$fun rev</ID>
+    <ID>MaxLineLength:TrainingTest.kt:PlanTest$private fun prop</ID>
+    <ID>MaxLineLength:TrainingTest.kt:PlanTest$val c = assertIs&lt;SubmitResult.Conflict&gt;(svc.submit(prop("c2", "tom", 1, PlanOp.Replace(sw("a", date = "2026-11-06"))), 6))</ID>
+    <ID>MaxLineLength:TrainingTest.kt:PlanTest$val forged = MessageBuilder("mallory") { "e2" }.build("josef", Kinds.PLAN_PROPOSAL, "plan", "p1", 1, Wire.json.encodeToString(ChangeProposal.serializer(), prop("c9", "eva", 2, PlanOp.Remove("a"))), 11)</ID>
+    <ID>MaxLineLength:TrainingTest.kt:PlanTest$val msg = eva.build("josef", Kinds.PLAN_PROPOSAL, "plan", "p1", 1, Wire.json.encodeToString(ChangeProposal.serializer(), p), 10)</ID>
+    <ID>MaxLineLength:TrainingTest.kt:PlanTest$val noRight = MessageBuilder("mallory") { "e3" }.build("josef", Kinds.PLAN_PROPOSAL, "plan", "p1", 1, Wire.json.encodeToString(ChangeProposal.serializer(), prop("c8", "mallory", 2, PlanOp.Remove("a"))), 12)</ID>
+    <ID>MaxLineLength:TrainingTest.kt:PlanTest$val o = rx.receive("eva", Wire.encode(evaB.build("tom", Kinds.PLAN_REVISION, "plan", "p1", 9, rev(9, owner = "josef"), 3)), 3)</ID>
+    <ID>MaxLineLength:TrainingTest.kt:PlanTest$val r = svc.submit(prop("c1", "eva", 1, PlanOp.Replace(sw("a", run1().copy(id = "a", name = "Lehčí"), "2026-11-03"))), 5)</ID>
+    <ID>MaxLineLength:TrainingTest.kt:PlanTest$val rx = Receiver("josef", Store(setOf("eva", "mallory")), BuiltInHandlers.all() + handlers.handlers(), AckSink { _, _ -&gt; })</ID>
+    <ID>MaxLineLength:TrainingTest.kt:PlanTest.Store$override fun objectVersion</ID>
+    <ID>MaxLineLength:TrainingTest.kt:PlanTest.Store$override fun putObject</ID>
+    <ID>MaxLineLength:TrainingTest.kt:PlanTest.Store$override fun recordReceipt</ID>
+    <ID>MaxLineLength:TrainingTest.kt:PlanTest.Store$override fun removeObject</ID>
+    <ID>MaxLineLength:TrainingTest.kt:WorkoutTest$val bike = Workout("b", "Prahy", Sport.CYCLING, listOf(WorkoutNode.Step(StepType.WORK, DurationSpec.Time(1200), TargetSpec.Power(220, 250))), "josef")</ID>
+    <ID>MaxLineLength:TrainingTest.kt:WorkoutTest$val huge = run1().copy(nodes = listOf(WorkoutNode.Repeat(Int.MAX_VALUE, listOf(WorkoutNode.Step(StepType.WORK, DurationSpec.Time(5))))))</ID>
+    <ID>MaxLineLength:TrainingTest.kt:WorkoutTest$val inverted = run1().copy(nodes = listOf(WorkoutNode.Step(StepType.WORK, DurationSpec.Time(60), TargetSpec.HeartRate(170, 150))))</ID>
+    <ID>MaxLineLength:TrainingTest.kt:WorkoutTest$val many = run1().copy(nodes = listOf(WorkoutNode.Repeat(99, listOf(WorkoutNode.Step(StepType.WORK, DurationSpec.Time(5))))))</ID>
+    <ID>MaxLineLength:TrainingTest.kt:WorkoutTest$val neg = run1().copy(nodes = listOf(WorkoutNode.Repeat(-1, listOf(WorkoutNode.Step(StepType.WORK, DurationSpec.Time(5))))))</ID>
+    <ID>MaxLineLength:TrainingTest.kt:WorkoutTest$val power = run1().copy(nodes = listOf(WorkoutNode.Step(StepType.WORK, DurationSpec.Time(60), TargetSpec.Power(200, 250))))</ID>
+    <ID>MaxLineLength:TrainingTest.kt:WorkoutTest$val rep = run1().copy(nodes = listOf(WorkoutNode.Repeat(1, listOf(WorkoutNode.Step(StepType.WORK, DurationSpec.Time(5))))))</ID>
+    <ID>MaxLineLength:TrainingTest.kt:private fun sw</ID>
+    <ID>MaxLineLength:Workout.kt:DeviceCapabilities.Companion$Sport.CYCLING to setOf(TargetSpec.None::class.java, TargetSpec.HeartRate::class.java, TargetSpec.Power::class.java, TargetSpec.Cadence::class.java)</ID>
+    <ID>MaxLineLength:Workout.kt:DeviceCapabilities.Companion$Sport.RUNNING to setOf(TargetSpec.None::class.java, TargetSpec.Pace::class.java, TargetSpec.HeartRate::class.java, TargetSpec.Cadence::class.java)</ID>
+    <ID>MaxLineLength:Workout.kt:Workout$is WorkoutNode.Repeat -&gt; { append("|R").append(n.count).append('['); n.steps.forEach { append(stepCanon(it)).append(';') }; append(']') }</ID>
+    <ID>MaxLineLength:Workout.kt:WorkoutNode.Step$data</ID>
+    <ID>MaxLineLength:Workout.kt:WorkoutValidator$if (allowed == null) { out += Issue("sport", "Sport ${w.sport} editor nepodporuje (v1: běh a kolo)"); return out }</ID>
+    <ID>MaxLineLength:Workout.kt:WorkoutValidator$if (s.target.javaClass !in allowed) out += Issue("$path.target", "Tento cíl vybraný sport nebo zařízení nepodporuje")</ID>
+    <ID>MaxLineLength:Workout.kt:WorkoutValidator$is DurationSpec.Distance -&gt; if (d.meters !in 1..500_000) out += Issue("$path.duration", "Vzdálenost musí být 1 m až 500 km")</ID>
+    <ID>MaxLineLength:Workout.kt:WorkoutValidator$is DurationSpec.Time -&gt; if (d.seconds !in 1..24 * 3600) out += Issue("$path.duration", "Čas musí být 1 s až 24 h")</ID>
+    <ID>ReturnCount:Export.kt:ExportRunner$fun run: ExportOutcome</ID>
+    <ID>ReturnCount:Plan.kt:PlanService$fun decide: SubmitResult</ID>
+    <ID>ReturnCount:Plan.kt:PlanService$fun submit: SubmitResult</ID>
+    <ID>ReturnCount:Plan.kt:PlanService$private fun apply: Applied</ID>
+    <ID>SwallowedException:Export.kt:ExportRunner$e: ProviderError</ID>
+    <ID>SwallowedException:Export.kt:ExportRunner$e: ProviderError.Timeout</ID>
+  </CurrentIssues>
+</SmellBaseline>

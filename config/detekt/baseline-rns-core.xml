@@ -1,0 +1,167 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:LxmfCodec.kt:LxmfCodec$fun parsePropagationAnnounceAppData: LxmfPropagationNodeInfo?</ID>
+    <ID>CyclomaticComplexMethod:LxmfCodec.kt:LxmfCodec$fun unpack: LxmfMessage?</ID>
+    <ID>CyclomaticComplexMethod:LxmfCodec.kt:LxmfStamper$fun generateStamp: ByteArray?</ID>
+    <ID>CyclomaticComplexMethod:MsgPack.kt:MsgPack$private fun readValue: Any?</ID>
+    <ID>CyclomaticComplexMethod:MsgPack.kt:MsgPack$private fun writeValue</ID>
+    <ID>CyclomaticComplexMethod:RnsResource.kt:RnsResourceAdvertisement.Companion$fun unpack: RnsResourceAdvertisement?</ID>
+    <ID>CyclomaticComplexMethod:RnsResource.kt:RnsResourceReceiver$fun handlePart: List&lt;ByteArray&gt;</ID>
+    <ID>CyclomaticComplexMethod:RnsResource.kt:RnsResourceReceiver$private fun assembleAndProve: ByteArray?</ID>
+    <ID>CyclomaticComplexMethod:RnsResource.kt:RnsResourceReceiver$private fun buildRequestNextPacket: ByteArray?</ID>
+    <ID>CyclomaticComplexMethod:RnsResource.kt:RnsResourceReceiver.Companion$fun accept: Pair&lt;RnsResourceReceiver, ByteArray&gt;?</ID>
+    <ID>CyclomaticComplexMethod:RnsResource.kt:RnsResourceSender$fun handleRequest: List&lt;ByteArray&gt;</ID>
+    <ID>LongMethod:RnsResource.kt:RnsResourceReceiver$private fun assembleAndProve: ByteArray?</ID>
+    <ID>LongMethod:RnsResource.kt:RnsResourceSender$fun handleRequest: List&lt;ByteArray&gt;</ID>
+    <ID>LongMethod:RnsResourceTest.kt:RnsResourceTest$@Test fun `multi-segment resource over 1MB transfers and reassembles cleanly`</ID>
+    <ID>MagicNumber:LxmfCodec.kt:LxmfCodec$1000.0</ID>
+    <ID>MagicNumber:LxmfCodec.kt:LxmfCodec$16</ID>
+    <ID>MagicNumber:LxmfCodec.kt:LxmfCodec$4</ID>
+    <ID>MagicNumber:LxmfCodec.kt:LxmfCodec$6</ID>
+    <ID>MagicNumber:LxmfCodec.kt:LxmfCodec$64</ID>
+    <ID>MagicNumber:LxmfCodec.kt:LxmfPropagationNodeInfo$1000.0</ID>
+    <ID>MagicNumber:LxmfCodec.kt:LxmfStamper$0x3F</ID>
+    <ID>MagicNumber:LxmfCodec.kt:LxmfStamper$0xFFL</ID>
+    <ID>MagicNumber:LxmfCodec.kt:LxmfStamper$24</ID>
+    <ID>MagicNumber:LxmfCodec.kt:LxmfStamper$256</ID>
+    <ID>MagicNumber:LxmfCodec.kt:LxmfStamper$8</ID>
+    <ID>MagicNumber:LxmfCodec.kt:LxmfStamper$8L</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0x100</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0x10000L</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0x7F</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0x80</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0x8F</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0x90</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0x9F</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xA0</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xBF</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xC0</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xC2</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xC3</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xC4</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xC5</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xC6</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xCA</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xCB</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xCC</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xCD</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xCE</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xCF</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xD0</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xD1</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xD2</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xD3</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xD9</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xDA</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xDB</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xDC</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xDD</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xDE</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xDF</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xE0</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xFF</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xFFFF</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$0xFFFFFFFFL</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$127</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$128</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$15</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$16</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$24</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$256</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$31</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$32</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$33</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$4</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$56</ID>
+    <ID>MagicNumber:MsgPack.kt:MsgPack$8</ID>
+    <ID>MagicNumber:RnsLinkCrypto.kt:RnsAnnounceParser$0xFFL</ID>
+    <ID>MagicNumber:RnsLinkCrypto.kt:RnsAnnounceParser$10</ID>
+    <ID>MagicNumber:RnsLinkCrypto.kt:RnsAnnounceParser$19</ID>
+    <ID>MagicNumber:RnsLinkCrypto.kt:RnsAnnounceParser$5</ID>
+    <ID>MagicNumber:RnsLinkCrypto.kt:RnsAnnounceParser$64</ID>
+    <ID>MagicNumber:RnsLinkCrypto.kt:RnsAnnounceParser$8</ID>
+    <ID>MagicNumber:RnsLinkCrypto.kt:RnsAnnounceParser$84</ID>
+    <ID>MagicNumber:RnsLinkCrypto.kt:RnsCrypto$0x03</ID>
+    <ID>MagicNumber:RnsLinkCrypto.kt:RnsCrypto$0xFF</ID>
+    <ID>MagicNumber:RnsLinkCrypto.kt:RnsCrypto$16</ID>
+    <ID>MagicNumber:RnsLinkCrypto.kt:RnsCrypto$3</ID>
+    <ID>MagicNumber:RnsLinkCrypto.kt:RnsCrypto$32</ID>
+    <ID>MagicNumber:RnsLinkCrypto.kt:RnsCrypto$4</ID>
+    <ID>MagicNumber:RnsLinkCrypto.kt:RnsCrypto$48</ID>
+    <ID>MagicNumber:RnsLinkCrypto.kt:RnsCrypto$6</ID>
+    <ID>MagicNumber:RnsLinkCrypto.kt:RnsCrypto$8</ID>
+    <ID>MagicNumber:RnsLinkCrypto.kt:RnsCrypto.RnsFernet$48</ID>
+    <ID>MagicNumber:RnsLinkCrypto.kt:RnsLinkSession$1000.0</ID>
+    <ID>MagicNumber:RnsLinkCrypto.kt:RnsLinkSession$1000L</ID>
+    <ID>MagicNumber:RnsLinkCrypto.kt:RnsLinkSession$16</ID>
+    <ID>MagicNumber:RnsLinkCrypto.kt:RnsLinkSession$32</ID>
+    <ID>MagicNumber:RnsLinkCrypto.kt:RnsLinkSession$48</ID>
+    <ID>MagicNumber:RnsLinkCrypto.kt:RnsLinkSession$64</ID>
+    <ID>MagicNumber:RnsResource.kt:RnsResourceAdvertisement.Companion$3</ID>
+    <ID>MagicNumber:RnsResource.kt:RnsResourceAdvertisement.Companion$32</ID>
+    <ID>MagicNumber:RnsResource.kt:RnsResourceAdvertisement.Companion$3L</ID>
+    <ID>MagicNumber:RnsResource.kt:RnsResourceAdvertisement.Companion$4</ID>
+    <ID>MagicNumber:RnsResource.kt:RnsResourceAdvertisement.Companion$5</ID>
+    <ID>MagicNumber:RnsResource.kt:RnsResourceAdvertisement.Companion$6</ID>
+    <ID>MagicNumber:RnsResource.kt:RnsResourceReceiver$33</ID>
+    <ID>MagicNumber:RnsResource.kt:RnsResourceReceiver.Companion$3L</ID>
+    <ID>MagicNumber:RnsResource.kt:RnsResourceSender$32</ID>
+    <ID>MagicNumber:RnsResource.kt:RnsResourceSender$64</ID>
+    <ID>MagicNumber:RnsResource.kt:RnsResourceStatus.ASSEMBLING$0x05</ID>
+    <ID>MagicNumber:RnsResource.kt:RnsResourceStatus.AWAITING_PROOF$0x04</ID>
+    <ID>MagicNumber:RnsResource.kt:RnsResourceStatus.COMPLETE$0x06</ID>
+    <ID>MagicNumber:RnsResource.kt:RnsResourceStatus.CORRUPT$0x08</ID>
+    <ID>MagicNumber:RnsResource.kt:RnsResourceStatus.FAILED$0x07</ID>
+    <ID>MagicNumber:RnsResource.kt:RnsResourceStatus.REJECTED$0x09</ID>
+    <ID>MagicNumber:RnsResource.kt:RnsResourceStatus.TRANSFERRING$0x03</ID>
+    <ID>MaxLineLength:LxmfCodec.kt:LxmfCodec$*</ID>
+    <ID>MaxLineLength:LxmfCodec.kt:LxmfStamper$// Audit M-7: před-hashujeme workblock jednou a klonujeme MessageDigest (bez alokace 256 KB na každý pokus) + časový strop.</ID>
+    <ID>MaxLineLength:LxmfCodec.kt:LxmfStamper$fun</ID>
+    <ID>MaxLineLength:MsgPack.kt:MsgPack$require(len &gt;= 0 &amp;&amp; len * 2L &lt;= buf.remaining().toLong()) { "MsgPack map length $len exceeds remaining ${buf.remaining()}" }</ID>
+    <ID>MaxLineLength:MsgPack.kt:MsgPack.DecodeState$require(elements + count &lt;= maxElements) { "MsgPack element limit exceeded: ${elements + count} &gt; $maxElements" }</ID>
+    <ID>MaxLineLength:RnsGoldenVectorsTest.kt:RnsGoldenVectorsTest$private val alicePub = RnsCrypto.hexToBytes("14ca9e4d387bccf35746e0407daaacc6b28a4f8445ef5a5158894db983e240707d59c5623dd40a74aa4d5a32ac645d3b3f95daeae4c22be25476dd6a486f7382")</ID>
+    <ID>MaxLineLength:RnsGoldenVectorsTest.kt:RnsGoldenVectorsTest$val annPlain = RnsAnnounceParser.parse(RnsCrypto.hexToBytes("01000db29f928732ad31bfeed2b78128c43f0014ca9e4d387bccf35746e0407daaacc6b28a4f8445ef5a5158894db983e240707d59c5623dd40a74aa4d5a32ac645d3b3f95daeae4c22be25476dd6a486f73826ec60bc318e2c0f0d908faede7df0a006afde199072e04a5104fa6fe29fb986ed3429ab94858e8ef76353b87a68c5d196efa40735bdf92571396672e88f337e0ce356cf547bf566926d30971292900cfa51d570e416c696365"))</ID>
+    <ID>MaxLineLength:RnsGoldenVectorsTest.kt:RnsGoldenVectorsTest$val annRatchet = RnsAnnounceParser.parse(RnsCrypto.hexToBytes("21000db29f928732ad31bfeed2b78128c43f0014ca9e4d387bccf35746e0407daaacc6b28a4f8445ef5a5158894db983e240707d59c5623dd40a74aa4d5a32ac645d3b3f95daeae4c22be25476dd6a486f73826ec60bc318e2c0f0d908f977b201f6006afde199fd05e90000d68a3fa51b01ead240c64230c57de7ed6cb6bb1cd395309cc7ff313c8c7eaf95d7bb09ab28cecbfc1925147f604b2acec64e490a17914d5b3c07ecb0e7db3ad3d5dfb2d1c93a1017b0e2ae136314566115ae73c820477b179cee04416c696365"))</ID>
+    <ID>MaxLineLength:RnsGoldenVectorsTest.kt:RnsGoldenVectorsTest$val lxm = RnsCrypto.hexToBytes("dfec0680e27410695437122468cb91160db29f928732ad31bfeed2b78128c43f7c580b0cc06a4bba881d2e203e4104a6d2af384ed50639bfb74c3c9e38a6261a07665ae078e3a4a4b113ad59d45ffc73ee548d6fa17a92246e9d7f8c16c17f0794cb41d954fc40200000c4087079207469746c65c40c68656c6c6f206b6f746c696e8101a166")</ID>
+    <ID>MaxLineLength:RnsGoldenVectorsTest.kt:RnsGoldenVectorsTest$val pnInfo = LxmfCodec.parsePropagationAnnounceAppData(RnsCrypto.hexToBytes("98c2ce6553f100c3cd0100cd2800931003128093cb4030000000000000cb4008000000000000cb4032000000000000"))</ID>
+    <ID>MaxLineLength:RnsGoldenVectorsTest.kt:RnsGoldenVectorsTest$val tok = RnsCrypto.hexToBytes("56f889517734ba68928f3b0a55119ac5bd724276479b6f5fa8d294e3efac34720407d4401b3ea7383b9fe35508ddac8b13824f7db497dc62c21718dfc4a840e8f7c4a06b2a6a47ba56275ea0f672eebdae2a6fca463efea878eeb16239d0e926")</ID>
+    <ID>MaxLineLength:RnsLinkCrypto.kt:RnsCrypto$fun</ID>
+    <ID>MaxLineLength:RnsLinkCrypto.kt:RnsCrypto$val flags = packetFlags(RnsHeaderType.HEADER_1, RnsTransportType.BROADCAST, RnsDestType.PLAIN, RnsPacketType.DATA)</ID>
+    <ID>MaxLineLength:RnsLinkCrypto.kt:RnsLinkSession$private</ID>
+    <ID>MaxLineLength:RnsLinkCrypto.kt:RnsLinkSession$val pkt = buildEncryptedLinkPacket(context = RnsContext.LINKIDENTIFY, plaintext = pubKey64 + sig64) ?: return null</ID>
+    <ID>MaxLineLength:RnsResource.kt:RnsResourceBz2$fun</ID>
+    <ID>MaxLineLength:RnsResource.kt:RnsResourceReceiver$hashmap[idx] = hmBytes.copyOfRange(i * RnsResourceConstants.MAPHASH_LEN, (i + 1) * RnsResourceConstants.MAPHASH_LEN)</ID>
+    <ID>MaxLineLength:RnsResource.kt:RnsResourceReceiver$if</ID>
+    <ID>MaxLineLength:RnsResource.kt:RnsResourceReceiver$if (status == RnsResourceStatus.FAILED || status == RnsResourceStatus.CORRUPT || !waitingForHmu) return emptyList()</ID>
+    <ID>MaxLineLength:RnsResource.kt:RnsResourceReceiver$val partTimeoutMs = (baseRttWaitMs * partTimeoutFactor) / 2 + RnsResourceConstants.RETRY_GRACE_TIME_MS + extraWaitMs</ID>
+    <ID>MaxLineLength:RnsResource.kt:RnsResourceSender$if</ID>
+    <ID>MaxLineLength:RnsResource.kt:RnsResourceSender$val</ID>
+    <ID>MaxLineLength:RnsResource.kt:RnsResourceSender$val hmuSearchEnd = minOf(totalParts, receiverMinConsecutiveHeight + RnsResourceConstants.COLLISION_GUARD_SIZE)</ID>
+    <ID>MaxLineLength:RnsResource.kt:RnsResourceSender$val maxWaitMs = baseTimeoutMs * RnsResourceConstants.MAX_RETRIES + RnsResourceConstants.SENDER_GRACE_TIME_MS</ID>
+    <ID>MaxLineLength:RnsResource.kt:RnsResourceSender$val pkt = link.buildUnencryptedLinkPacket(RnsPacketType.DATA, RnsContext.RESOURCE, parts[idx]) ?: continue</ID>
+    <ID>MaxLineLength:RnsResource.kt:RnsResourceSender$val segStart = ((segmentIndex - 1) * RnsResourceConstants.MAX_EFFICIENT_SIZE).coerceAtMost(fullUncompressedData.size)</ID>
+    <ID>MaxLineLength:RnsResourceTest.kt:RnsResourceTest$val pyAdvHex = "8ba174cd04d2a164cd0daca16e03a168c420cf7ac5d663a1606063e7a26e6c45bf8fc35c6f49fa3b990497976a679f92d19aa172c40401020304a16fc420cf7ac5d663a1606063e7a26e6c45bf8fc35c6f49fa3b990497976a679f92d19aa16901a16c01a171c0a16603a16dc40ce77409c2e77409c2e77409c2"</ID>
+    <ID>ReturnCount:LxmfCodec.kt:LxmfStamper$fun generateStamp: ByteArray?</ID>
+    <ID>ReturnCount:RnsLinkCrypto.kt:RnsLinkSession$fun buildEncryptedLinkPacket: ByteArray?</ID>
+    <ID>ReturnCount:RnsLinkCrypto.kt:RnsLinkSession$fun buildIdentifyPacket: ByteArray?</ID>
+    <ID>ReturnCount:RnsLinkCrypto.kt:RnsLinkSession$fun buildUnencryptedLinkPacket: ByteArray?</ID>
+    <ID>ReturnCount:RnsLinkCrypto.kt:RnsLinkSession$fun decryptLinkPayload: ByteArray?</ID>
+    <ID>ReturnCount:RnsLinkCrypto.kt:RnsLinkSession$fun handleLinkProof: ByteArray?</ID>
+    <ID>ReturnCount:RnsLinkCrypto.kt:RnsLinkSession$fun verifyAndHandleLinkClose: Boolean</ID>
+    <ID>ReturnCount:RnsLinkCrypto.kt:RnsLinkSession$fun verifyPacketProof: Boolean</ID>
+    <ID>ReturnCount:RnsResource.kt:RnsResourceReceiver$fun checkTimeout: List&lt;ByteArray&gt;</ID>
+    <ID>ReturnCount:RnsResource.kt:RnsResourceReceiver$fun handleHashmapUpdate: List&lt;ByteArray&gt;</ID>
+    <ID>ReturnCount:RnsResource.kt:RnsResourceReceiver$fun handlePart: List&lt;ByteArray&gt;</ID>
+    <ID>ReturnCount:RnsResource.kt:RnsResourceReceiver$private fun applyHashmapUpdate: ByteArray?</ID>
+    <ID>ReturnCount:RnsResource.kt:RnsResourceReceiver$private fun assembleAndProve: ByteArray?</ID>
+    <ID>ReturnCount:RnsResource.kt:RnsResourceReceiver$private fun buildRequestNextPacket: ByteArray?</ID>
+    <ID>ReturnCount:RnsResource.kt:RnsResourceReceiver.Companion$fun accept: Pair&lt;RnsResourceReceiver, ByteArray&gt;?</ID>
+    <ID>ReturnCount:RnsResource.kt:RnsResourceSender$fun handleProof: Boolean</ID>
+    <ID>ReturnCount:RnsResource.kt:RnsResourceSender$fun handleRequest: List&lt;ByteArray&gt;</ID>
+    <ID>TooManyFunctions:MsgPack.kt:MsgPack</ID>
+    <ID>TooManyFunctions:RnsLinkCrypto.kt:RnsCrypto</ID>
+    <ID>TooManyFunctions:RnsLinkCrypto.kt:RnsLinkSession</ID>
+  </CurrentIssues>
+</SmellBaseline>

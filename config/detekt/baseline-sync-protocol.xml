@@ -1,0 +1,183 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:Outbox.kt:OutboxManager$it.kind == Kinds.PROJECTION_REMOVE &amp;&amp; it.state in open &amp;&amp; (recipient == null || it.recipient == recipient)</ID>
+    <ID>ComplexCondition:Receiver.kt:BuiltInHandlers$g.id.isBlank() || g.id != env.objectId || g.version &lt;= 0L || g.version &gt;= Long.MAX_VALUE</ID>
+    <ID>CyclomaticComplexMethod:E2eeCrypto.kt:E2eeCrypto$private fun decryptV3: DecryptedEnvelope?</ID>
+    <ID>CyclomaticComplexMethod:Outbox.kt:OutboxManager$fun due: List&lt;OutboxItem&gt;</ID>
+    <ID>CyclomaticComplexMethod:Outbox.kt:OutboxManager$fun enqueue: EnqueueResult</ID>
+    <ID>CyclomaticComplexMethod:Outbox.kt:OutboxManager$fun onAck: Boolean</ID>
+    <ID>CyclomaticComplexMethod:Receiver.kt:Receiver$fun receive: Outcome</ID>
+    <ID>CyclomaticComplexMethod:ShareBuilder.kt:ShareBuilder$fun plan: List&lt;PlannedSend&gt;</ID>
+    <ID>LoopWithTooManyJumpStatements:ShareBuilder.kt:ShareBuilder$for</ID>
+    <ID>MagicNumber:E2eeCrypto.kt:E2eeCrypto$0xFF</ID>
+    <ID>MagicNumber:E2eeCrypto.kt:E2eeCrypto$16</ID>
+    <ID>MagicNumber:E2eeCrypto.kt:E2eeCrypto$24</ID>
+    <ID>MagicNumber:E2eeCrypto.kt:E2eeCrypto$255</ID>
+    <ID>MagicNumber:E2eeCrypto.kt:E2eeCrypto$3</ID>
+    <ID>MagicNumber:E2eeCrypto.kt:E2eeCrypto$32</ID>
+    <ID>MagicNumber:E2eeCrypto.kt:E2eeCrypto$4</ID>
+    <ID>MagicNumber:E2eeCrypto.kt:E2eeCrypto$4096</ID>
+    <ID>MagicNumber:E2eeCrypto.kt:E2eeCrypto$8</ID>
+    <ID>MagicNumber:E2eeCrypto.kt:PeerKeys$32</ID>
+    <ID>MagicNumber:Envelope.kt:ProtocolLimits$1000</ID>
+    <ID>MagicNumber:Envelope.kt:ProtocolLimits$100L</ID>
+    <ID>MagicNumber:Envelope.kt:ProtocolLimits$1024</ID>
+    <ID>MagicNumber:Envelope.kt:ProtocolLimits$128</ID>
+    <ID>MagicNumber:Envelope.kt:ProtocolLimits$14L</ID>
+    <ID>MagicNumber:Envelope.kt:ProtocolLimits$24</ID>
+    <ID>MagicNumber:Envelope.kt:ProtocolLimits$25L</ID>
+    <ID>MagicNumber:Envelope.kt:ProtocolLimits$3600</ID>
+    <ID>MagicNumber:Envelope.kt:ProtocolLimits$4</ID>
+    <ID>MagicNumber:Envelope.kt:ProtocolLimits$6L</ID>
+    <ID>MagicNumber:Envelope.kt:ProtocolLimits$7L</ID>
+    <ID>MagicNumber:Outbox.kt:OutboxManager$1000</ID>
+    <ID>MagicNumber:Outbox.kt:OutboxManager$3600</ID>
+    <ID>MagicNumber:Outbox.kt:OutboxManager$6L</ID>
+    <ID>MagicNumber:Pairing.kt:Pairing$24</ID>
+    <ID>MagicNumber:Pairing.kt:Pairing$4</ID>
+    <ID>MagicNumber:Pairing.kt:Pairing$40</ID>
+    <ID>MagicNumber:Pairing.kt:Pairing$64</ID>
+    <ID>MagicNumber:RnsNodeQr.kt:RnsNodeQr$128</ID>
+    <ID>MagicNumber:RnsNodeQr.kt:RnsNodeQr$65535</ID>
+    <ID>MaxLineLength:ConsentCryptoTest.kt:ConsentCryptoTest$guardianId = "g"</ID>
+    <ID>MaxLineLength:ConsentCryptoTest.kt:ConsentCryptoTest$val grant = ShareGrant("g1", "child-id", setOf("coach"), setOf(Field.SLEEP_DURATION), scope = TimeScope.from(day), createdAtMs = 1)</ID>
+    <ID>MaxLineLength:ConsentCryptoTest.kt:ConsentCryptoTest$val link = FamilyLink("fl", "guardian-id", "child-id", FamilyLinkStatus.VERIFIED, AgeProfile.MINOR, createdAtMs = 1, verifiedAtMs = 2, version = 2)</ID>
+    <ID>MaxLineLength:ConsentCryptoTest.kt:ConsentCryptoTest$val ok = GuardianConsentPolicy.verifyDecision("child-id", "guardian-id", signed, grant, records, listOf(link), 3_000, resolver(guardian.pub))</ID>
+    <ID>MaxLineLength:ConsentCryptoTest.kt:ConsentCryptoTest$val req = GuardianConsentPolicy.newRequest("r1", "00112233445566778899aabbccddeeff", setOf("guardian-id"), grant, 1, null, 1_000)</ID>
+    <ID>MaxLineLength:ConsentCryptoTest.kt:ConsentCryptoTest$val signed = unsigned.copy(signatureHex = hex(E2eeCrypto.signDetached(guardian.priv, ConsentCanonical.decision(unsigned))))</ID>
+    <ID>MaxLineLength:ConsentCryptoTest.kt:ConsentCryptoTest$val wrong = GuardianConsentPolicy.verifyDecision("child-id", "guardian-id", signed, grant, records, listOf(link), 3_000, resolver(child.pub))</ID>
+    <ID>MaxLineLength:E2eeCryptoTest.kt:E2eeCryptoTest$val info = byteArrayOf(0xf0.toByte(), 0xf1.toByte(), 0xf2.toByte(), 0xf3.toByte(), 0xf4.toByte(), 0xf5.toByte(), 0xf6.toByte(), 0xf7.toByte(), 0xf8.toByte(), 0xf9.toByte())</ID>
+    <ID>MaxLineLength:Outbox.kt:OutboxItem$override fun equals</ID>
+    <ID>MaxLineLength:Outbox.kt:OutboxManager$(existing.kind == Kinds.PROJECTION_UPSERT || existing.kind == Kinds.PROJECTION_REMOVE)</ID>
+    <ID>MaxLineLength:Outbox.kt:OutboxManager$(it.state == DeliveryState.QUEUED || it.state == DeliveryState.HANDED_TO_TRANSPORT || isLocalFastTrack || isStoredRetry)</ID>
+    <ID>MaxLineLength:Outbox.kt:OutboxManager$// Nahrazuje se jen to, co ještě neopustilo telefon; co už leží na cizím uzlu, vyřeší pořadí verzí u příjemce.</ID>
+    <ID>MaxLineLength:Outbox.kt:OutboxManager$// Odmítnutí (jiný důvod) a mezera nejsou doručení: položka se zastaví s chybou, aplikace vygeneruje snapshot.</ID>
+    <ID>MaxLineLength:Outbox.kt:OutboxManager$// Pokud aplikační ACK nedorazí do timeoutu, umožníme bezpečné opakování (idempotentní příjemce duplikát zahodí).</ID>
+    <ID>MaxLineLength:Outbox.kt:OutboxManager$compareBy&lt;OutboxItem&gt;({ it.createdAtMs }, { if (it.kind == Kinds.PROJECTION_REMOVE) 0 else 1 }, { it.objectVersion })</ID>
+    <ID>MaxLineLength:Outbox.kt:OutboxManager$fun</ID>
+    <ID>MaxLineLength:Outbox.kt:OutboxManager$if</ID>
+    <ID>MaxLineLength:Outbox.kt:OutboxManager$if (it.state != DeliveryState.QUEUED &amp;&amp; it.state != DeliveryState.HANDED_TO_TRANSPORT &amp;&amp; it.state != DeliveryState.STORED_IN_PROPAGATION) return@synchronized</ID>
+    <ID>MaxLineLength:Outbox.kt:OutboxManager$it.recipient == recipient &amp;&amp; (it.state == DeliveryState.QUEUED || it.state == DeliveryState.HANDED_TO_TRANSPORT)</ID>
+    <ID>MaxLineLength:Outbox.kt:OutboxManager$private val open = setOf(DeliveryState.QUEUED, DeliveryState.HANDED_TO_TRANSPORT, DeliveryState.STORED_IN_PROPAGATION)</ID>
+    <ID>MaxLineLength:Outbox.kt:OutboxManager$store.update(it.copy(state = DeliveryState.EXPIRED_NEEDS_SNAPSHOT, lastError = ack.reason ?: ack.status.name))</ID>
+    <ID>MaxLineLength:Outbox.kt:OutboxManager$store.update(it.copy(state = DeliveryState.FAILED_PERMANENT, attempts = it.attempts + 1, lastError = result.reason))</ID>
+    <ID>MaxLineLength:Outbox.kt:OutboxManager$store.update(it.copy(state = DeliveryState.HANDED_TO_TRANSPORT, attempts = attempts, nextAttemptAtMs = retryAt))</ID>
+    <ID>MaxLineLength:Outbox.kt:OutboxManager$store.update(it.copy(state = DeliveryState.STORED_IN_PROPAGATION, attempts = attempts, nextAttemptAtMs = retryAt))</ID>
+    <ID>MaxLineLength:OutboxDeliveryStateTest.kt:OutboxDeliveryStateTest$OutboxItem(m.envelope.eventId, m.envelope.recipient, m.envelope.kind, m.envelope.objectType, m.envelope.objectId, m.envelope.objectVersion, m.envelope.grantRef, Wire.encode(m), at)</ID>
+    <ID>MaxLineLength:OutboxDeliveryStateTest.kt:OutboxDeliveryStateTest$val newerRemove = josef.build("bob", Kinds.PROJECTION_REMOVE, "daily", "2026-11-18", objectVersion = 2_000L, payload = "{}", nowMs = 2_000L)</ID>
+    <ID>MaxLineLength:OutboxDeliveryStateTest.kt:OutboxDeliveryStateTest$val oldUpsert = josef.build("bob", Kinds.PROJECTION_UPSERT, "daily", "2026-11-18", objectVersion = 1L, payload = "{}", nowMs = 1_000L)</ID>
+    <ID>MaxLineLength:OutboxDeliveryStateTest.kt:OutboxDeliveryStateTest$val rm1 = josef.build("bob", Kinds.PROJECTION_REMOVE, "daily", "2026-11-18", objectVersion = 1_000_000L, payload = "{}", nowMs = 1_000L)</ID>
+    <ID>MaxLineLength:OutboxDeliveryStateTest.kt:OutboxDeliveryStateTest$val rm2 = josef.build("bob", Kinds.PROJECTION_REMOVE, "daily", "2026-11-18", objectVersion = 1_200L, payload = "{}", nowMs = 1_200L)</ID>
+    <ID>MaxLineLength:OutboxDeliveryStateTest.kt:OutboxDeliveryStateTest$val up1 = josef.build("bob", Kinds.PROJECTION_UPSERT, "daily", "2026-11-18", objectVersion = 1L, payload = "{}", nowMs = 1_100L)</ID>
+    <ID>MaxLineLength:OutboxPermanentFailureTest.kt:OutboxPermanentFailureTest$OutboxItem(m.envelope.eventId, m.envelope.recipient, m.envelope.kind, m.envelope.objectType, m.envelope.objectId, m.envelope.objectVersion, m.envelope.grantRef, Wire.encode(m), at)</ID>
+    <ID>MaxLineLength:OutboxPermanentFailureTest.kt:OutboxPermanentFailureTest$assertEquals(TransportResult.Failed("RESOURCE_TIMEOUT"), TransportResult.fromBridge("FAILED", "RESOURCE_TIMEOUT"))</ID>
+    <ID>MaxLineLength:OutboxPermanentFailureTest.kt:OutboxPermanentFailureTest$assertEquals(TransportResult.Rejected("REJECTED_BY_NODE"), TransportResult.fromBridge("FAILED", "REJECTED_BY_NODE"))</ID>
+    <ID>MaxLineLength:OutboxPermanentFailureTest.kt:OutboxPermanentFailureTest$assertEquals(TransportResult.Rejected("TOO_LARGE: 40 KB &gt; 32 KB"), TransportResult.fromBridge("FAILED", "TOO_LARGE: 40 KB &gt; 32 KB"))</ID>
+    <ID>MaxLineLength:OutboxPermanentFailureTest.kt:OutboxPermanentFailureTest$ob.onTransportResult(m.envelope.eventId, TransportResult.fromBridge("FAILED", "REJECTED_BY_NODE"), nowMs = 1_000L)</ID>
+    <ID>MaxLineLength:OutboxPermanentFailureTest.kt:OutboxPermanentFailureTest$ob.onTransportResult(mBob.envelope.eventId, TransportResult.fromBridge("FAILED", "TOO_LARGE: 40 KB &gt; 32 KB"), 1_000L)</ID>
+    <ID>MaxLineLength:Pairing.kt:Pairing$fun</ID>
+    <ID>MaxLineLength:Receiver.kt:BuiltInHandlers$/** Změnu členství podepisuje správce nebo cíl probíhajícího předání; samo o sobě nerozšiřuje souhlas vlastníků dat. */</ID>
+    <ID>MaxLineLength:Receiver.kt:BuiltInHandlers$if (runCatching { json.parseToJsonElement(payload) }.isFailure) return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)</ID>
+    <ID>MaxLineLength:Receiver.kt:BuiltInHandlers$val expectedKeep = CircleAdminPolicy.acceptHandover(existing, env.author, nowMs, removeInitiator = false)</ID>
+    <ID>MaxLineLength:Receiver.kt:BuiltInHandlers$val expectedRemove = CircleAdminPolicy.acceptHandover(existing, env.author, nowMs, removeInitiator = true)</ID>
+    <ID>MaxLineLength:Receiver.kt:Receiver$// Výjimku uvnitř handleru necháme propadnout mimo transakci, aby DB provedla rollback částečných zápisů (Audit M-11).</ID>
+    <ID>MaxLineLength:Receiver.kt:Receiver$if (Wire.hashOf(msg.payload) != env.contentHash) return reject(RejectReason.HASH_MISMATCH, authenticatedSource, env, nowMs)</ID>
+    <ID>MaxLineLength:Receiver.kt:Receiver$if (env.v &gt; Wire.VERSION || env.v &lt; 1) return reject(RejectReason.UNKNOWN_SCHEMA, authenticatedSource, env, nowMs)</ID>
+    <ID>MaxLineLength:RnsNodeQr.kt:RnsNodeQr$require(config.transport != RnsTransportType.TCP_SERVER) { "TCP_SERVER transport is not allowed from QR config" }</ID>
+    <ID>MaxLineLength:SecurityAuditV0212Test.kt:SecurityAuditV0212Test$E2eeCrypto.decrypt(badIvV2, bobX, { if (it == "alice") alicePub else null }, expectedRecipients = setOf("bob"))</ID>
+    <ID>MaxLineLength:SecurityAuditV0212Test.kt:SecurityAuditV0212Test$RnsNodeQr.encode(RnsNodeConfig(name = "Srv", host = "127.0.0.1", port = 4242, transport = RnsTransportType.TCP_SERVER))</ID>
+    <ID>MaxLineLength:SecurityAuditV0212Test.kt:SecurityAuditV0212Test$fun</ID>
+    <ID>MaxLineLength:SecurityAuditV0212Test.kt:SecurityAuditV0212Test$ob.enqueue(OutboxItem(mHanded.envelope.eventId, "bob", Kinds.PROJECTION_UPSERT, "daily", "d2", 1, "g1", Wire.encode(mHanded), 11))</ID>
+    <ID>MaxLineLength:SecurityAuditV0212Test.kt:SecurityAuditV0212Test$ob.enqueue(OutboxItem(mQueued.envelope.eventId, "bob", Kinds.PROJECTION_UPSERT, "daily", "d1", 1, "g1", Wire.encode(mQueued), 10))</ID>
+    <ID>MaxLineLength:SecurityAuditV0212Test.kt:SecurityAuditV0212Test$ob.enqueue(OutboxItem(mStored.envelope.eventId, "bob", Kinds.PROJECTION_UPSERT, "daily", "d3", 1, "g1", Wire.encode(mStored), 12))</ID>
+    <ID>MaxLineLength:SecurityAuditV0212Test.kt:SecurityAuditV0212Test$val badHostJson = """{"v":1,"type":"rns_node","name":"Bad","host":"rns.example.org/evil?x=1","port":4242,"transport":"TCP_CLIENT"}"""</ID>
+    <ID>MaxLineLength:SecurityAuditV0212Test.kt:SecurityAuditV0212Test$val badObjId = b2.build("alice", Kinds.MEMBERSHIP_UPDATE, "group", "grp-b", 1L, Wire.json.encodeToString(Group.serializer(), g), 200L)</ID>
+    <ID>MaxLineLength:SecurityAuditV0212Test.kt:SecurityAuditV0212Test$val badVer = b2.build("alice", Kinds.MEMBERSHIP_UPDATE, "group", "grp-a", Long.MAX_VALUE, Wire.json.encodeToString(Group.serializer(), maxVer), 201L)</ID>
+    <ID>MaxLineLength:SecurityAuditV0212Test.kt:SecurityAuditV0212Test$val serverJson = """{"v":1,"type":"rns_node","name":"Bad","host":"rns.example.org","port":4242,"transport":"TCP_SERVER"}"""</ID>
+    <ID>MaxLineLength:ShareBuilder.kt:ShareBuilder$/** Plánovač respektující zdrojový filtr `ShareGrant.sources` tím, že den sestaví přímo z pozorování pro každého příjemce. */</ID>
+    <ID>MaxLineLength:ShareBuilder.kt:ShareBuilder$enqueueProjectionIfChanged(projection, primaryGrant.id, contributingIds, r, date, ledger, nowMs, out)</ID>
+    <ID>MaxLineLength:ShareBuilderTest.kt:ShareBuilderTest$.</ID>
+    <ID>MaxLineLength:ShareBuilderTest.kt:ShareBuilderTest$MetricObservation("$p$ts", p, "a", "$p$ts", MetricType.WEIGHT, ts, null, v, "Europe/Prague", d.toString(), q)</ID>
+    <ID>MaxLineLength:ShareBuilderTest.kt:ShareBuilderTest$ShareGrant("g1", "josef", recipients, fields, scope = TimeScope.from(LocalDate.of(2026, 10, 1)), createdAtMs = 1)</ID>
+    <ID>MaxLineLength:ShareBuilderTest.kt:ShareBuilderTest$assertEquals("80.1", day.values.getValue(Field.WEIGHT).toString())</ID>
+    <ID>MaxLineLength:ShareBuilderTest.kt:ShareBuilderTest$assertEquals(emptyList(), sb.plan(g, emptyMap(), listOf(OwnerDayAssembler.assemble(d, observations)), ledger, 9999), "jiný čas vzniku nesmí vyvolat znovuodeslání")</ID>
+    <ID>MaxLineLength:ShareBuilderTest.kt:ShareBuilderTest$assertEquals(emptyList(), sb.plan(listOf(grant(Presets.sleepFull).copy(ownerId = "bob")), emptyMap(), days, ledger, 1))</ID>
+    <ID>MaxLineLength:ShareBuilderTest.kt:ShareBuilderTest$assertEquals(emptyList(), sb.plan(listOf(grant(Presets.sleepFull).copy(revokedAtMs = 5)), emptyMap(), days, ledger, 1))</ID>
+    <ID>MaxLineLength:ShareBuilderTest.kt:ShareBuilderTest$assertEquals(listOf("bob"), sb.plan(listOf(g), mapOf("grp" to group), days, ledger, 1).map { it.message.envelope.recipient })</ID>
+    <ID>MaxLineLength:ShareBuilderTest.kt:ShareBuilderTest$assertFalse(Field.SLEEP_STAGES in day.values)</ID>
+    <ID>MaxLineLength:ShareBuilderTest.kt:ShareBuilderTest$assertNull(sb.plan(listOf(g.copy(scope = TimeScope.continuousFrom(LocalDate.of(2026, 10, 21)))), mapOf("grp" to group), days, ledger, 1).firstOrNull())</ID>
+    <ID>MaxLineLength:ShareBuilderTest.kt:ShareBuilderTest$listOf("BB_", "HRV", "HR_", "SLEEP_SCORE", "WEIGHT").forEach { f -&gt; assertFalse(it.message.payload.contains(f), f) }</ID>
+    <ID>MaxLineLength:ShareBuilderTest.kt:ShareBuilderTest$obs(MetricType.BODY_BATTERY, 30.0, 10)</ID>
+    <ID>MaxLineLength:ShareBuilderTest.kt:ShareBuilderTest$obs(MetricType.SLEEP_DURATION, 20_000.0, 1)</ID>
+    <ID>MaxLineLength:ShareBuilderTest.kt:ShareBuilderTest$val list = listOf(w(Provider.GARMIN_PERSONAL, 80.1, t + 60_000), w(Provider.WITHINGS_API, 80.1, t), w(Provider.WITHINGS_API, 112.0, t + 7_200_000, app.pulse4.domain.Quality.SUSPECT))</ID>
+    <ID>MaxLineLength:ShareBuilderTest.kt:ShareBuilderTest$val only = OwnerDayAssembler.assemble(d, listOf(w(Provider.WITHINGS_API, 112.0, t, app.pulse4.domain.Quality.SUSPECT)))</ID>
+    <ID>MaxLineLength:ShareBuilderTest.kt:ShareBuilderTest$val plan = sb.plan(listOf(g1, g2, g3HrvNoData), emptyMap(), listOf(LocalDate.of(2026, 10, 19), d), observations, ledger, 100)</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest$MetricObservation("g1", Provider.GARMIN_PERSONAL, "ag", "2", MetricType.WEIGHT, 200L, null, 73.0, "Europe/Prague", d.toString())</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest$MetricObservation("g2", Provider.GARMIN_PERSONAL, "ag", "3", MetricType.SLEEP_DURATION, 300L, null, 25_000.0, "Europe/Prague", d.toString())</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest$MetricObservation("w1", Provider.WITHINGS_API, "aw", "1", MetricType.WEIGHT, 100L, null, 72.5, "Europe/Prague", d.toString())</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest$assertTrue(RnsNodeQr.decodeAndValidate("""{"v":1,"type":"other","name":"n","host":"h","port":4242}""").isFailure)</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest$assertTrue(RnsNodeQr.decodeAndValidate("""{"v":1,"type":"rns_node","name":"${"a".repeat(2050)}","host":"h","port":4242}""").isFailure)</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest$assertTrue(RnsNodeQr.decodeAndValidate("""{"v":1,"type":"rns_node","name":"n","host":"bad host","port":4242}""").isFailure)</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest$assertTrue(RnsNodeQr.decodeAndValidate("""{"v":1,"type":"rns_node","name":"n","host":"h","port":0}""").isFailure)</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest$assertTrue(RnsNodeQr.decodeAndValidate("""{"v":1,"type":"rns_node","name":"n","host":"h","port":4242,"propagationNode":"not-hex"}""").isFailure)</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest$assertTrue(RnsNodeQr.decodeAndValidate("""{"v":1,"type":"rns_node","name":"n","host":"h","port":70000}""").isFailure)</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest$assertTrue(RnsNodeQr.decodeAndValidate("""{"v":1,"type":"rns_node","name":"n","host":"http://h","port":4242}""").isFailure)</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest$assertTrue(RnsNodeQr.decodeAndValidate("""{"v":2,"type":"rns_node","name":"n","host":"h","port":4242}""").isFailure)</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest$listOf("privateKey", "private_key", "seed", "token", "password", "secret", "identityKey", "identity_key")</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest$val g2 = assertNotNull(CircleAdminPolicy.initiateHandover(g1, actorId = "josef", targetMemberId = "bob", nowMs = 10L))</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest$val g3 = assertNotNull(CircleAdminPolicy.acceptHandover(g2, actorId = "bob", nowMs = 20L, removeInitiator = true))</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest$val item = OutboxItem("ev-1", "bob", Kinds.PROJECTION_UPSERT, "daily", "2026-11-15", 1L, "g-1", byteArrayOf(1, 2), 1_000L)</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest$val item = OutboxItem("ev-prop", "bob", Kinds.PROJECTION_UPSERT, "daily", "2026-11-15", 1L, "g-1", byteArrayOf(1, 2), 1_000L)</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest$val m1 = josefMsg.build("alice", Kinds.MEMBERSHIP_UPDATE, "group", "grp", 1L, Wire.json.encodeToString(Group.serializer(), g1), 1L)</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest$val m2 = josefMsg.build("alice", Kinds.MEMBERSHIP_UPDATE, "group", "grp", g2.version, Wire.json.encodeToString(Group.serializer(), g2), 10L)</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest$val m3 = bobMsg.build("alice", Kinds.MEMBERSHIP_UPDATE, "group", "grp", g3.version, Wire.json.encodeToString(Group.serializer(), g3), 20L)</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest$val mForeign = josefMsg.build("alice", Kinds.MEMBERSHIP_UPDATE, "group", "grp-foreign", 1L, Wire.json.encodeToString(Group.serializer(), foreignGroup), 1L)</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest$val mSteal = evaMsg.build("alice", Kinds.MEMBERSHIP_UPDATE, "group", "grp", 3L, Wire.json.encodeToString(Group.serializer(), gSteal), 15L)</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest$val mZero = josefMsg.build("alice", Kinds.MEMBERSHIP_UPDATE, "group", "grp", 2L, Wire.json.encodeToString(Group.serializer(), zeroAdmin), 2L)</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest$val minimal = RnsNodeConfig(name = "Local", host = "192.168.1.50", port = 4965, transport = RnsTransportType.UDP)</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest$val msgV1 = builder.build("bob", Kinds.PROJECTION_UPSERT, "daily", "2026-11-15", 1L, """{"weightKg":75.0}""", 1_000L)</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest$val msgV2 = builder.build("bob", Kinds.PROJECTION_UPSERT, "daily", "2026-11-15", 2L, """{"weightKg":74.5}""", 2_000L)</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest$val zeroAdmin = Group("grp", "Circle", "josef", "", setOf("bob", "eva"), version = 2L, admins = emptySet(), dissolved = false)</ID>
+    <ID>MaxLineLength:SyncExtensionsTest.kt:SyncExtensionsTest.&lt;no name provided&gt;$override</ID>
+    <ID>MaxLineLength:SyncTest.kt:MemReceiverStore$override fun objectVersion</ID>
+    <ID>MaxLineLength:SyncTest.kt:MemReceiverStore$override fun putObject</ID>
+    <ID>MaxLineLength:SyncTest.kt:MemReceiverStore$override fun recordReceipt</ID>
+    <ID>MaxLineLength:SyncTest.kt:MemReceiverStore$override fun removeObject</ID>
+    <ID>MaxLineLength:SyncTest.kt:SyncTest$MemReceiverStore(contacts) to { st: MemReceiverStore -&gt; Receiver(self, st, handlers, sink, builder = MessageBuilder(self) { "ack${ids.next()}" }) }</ID>
+    <ID>MaxLineLength:SyncTest.kt:SyncTest$assertEquals(DeliveryState.STORED_IN_PROPAGATION, senderStore.find(m.envelope.eventId)!!.state)</ID>
+    <ID>MaxLineLength:SyncTest.kt:SyncTest$assertEquals(Kinds.ACK, ack.envelope.kind)</ID>
+    <ID>MaxLineLength:SyncTest.kt:SyncTest$assertEquals(RejectReason.HASH_MISMATCH, reason(Wire.encode(m.copy(payload = """{"ownerId":"josef","d":"zmeněno"}"""))))</ID>
+    <ID>MaxLineLength:SyncTest.kt:SyncTest$assertEquals(RejectReason.ID_CONFLICT, assertIs&lt;Outcome.Rejected&gt;(r.receive("josef", Wire.encode(evil), 6)).reason)</ID>
+    <ID>MaxLineLength:SyncTest.kt:SyncTest$assertEquals(RejectReason.NOT_PERMITTED, assertIs&lt;Outcome.Rejected&gt;(r.receive("eva", Wire.encode(steal), 2)).reason)</ID>
+    <ID>MaxLineLength:SyncTest.kt:SyncTest$assertEquals(listOf("bob" to "daily/2026-10-20", "bob" to "daily/2026-10-21"), ob.expireStale(8L * 24 * 3600 * 1000))</ID>
+    <ID>MaxLineLength:SyncTest.kt:SyncTest$assertIs&lt;AttachmentDecision.Deny&gt;(AttachmentGate.authorize("eva", "abc", 100, known, idx))</ID>
+    <ID>MaxLineLength:SyncTest.kt:SyncTest$assertIs&lt;EnqueueResult.OverQuota&gt;(ob.enqueue(item(upsert(1, key = "other"))).let { if (it is EnqueueResult.Queued) ob.enqueue(item(upsert(1, key = "third"))) else it })</ID>
+    <ID>MaxLineLength:SyncTest.kt:SyncTest$assertIs&lt;Outcome.Applied&gt;(r.receive("josef", Wire.encode(josef.build("bob", Kinds.MEMBERSHIP_UPDATE, "group", "grp", 1, g(1), 1)), 1))</ID>
+    <ID>MaxLineLength:SyncTest.kt:SyncTest$assertIs&lt;Outcome.Stale&gt;(r.receive("josef", Wire.encode(josef.build("bob", Kinds.MEMBERSHIP_UPDATE, "group", "grp", 1, g(1), 3)), 3))</ID>
+    <ID>MaxLineLength:SyncTest.kt:SyncTest$else -&gt; { store.putObject(env.author, env.objectType, env.objectId, env.objectVersion, p); HandlerResult.Applied }</ID>
+    <ID>MaxLineLength:SyncTest.kt:SyncTest$josef.build(recipient, Kinds.PROJECTION_UPSERT, "daily", key, version, """{"ownerId":"josef","d":"$body"}""", nowMs = 1000L + version)</ID>
+    <ID>MaxLineLength:SyncTest.kt:SyncTest$private</ID>
+    <ID>MaxLineLength:SyncTest.kt:SyncTest$r.receive("eva", Wire.encode(evaB.build("bob", Kinds.PROJECTION_UPSERT, "daily", "2026-10-20", 9, """{"d":"evina"}""", 2)), 2)</ID>
+    <ID>MaxLineLength:SyncTest.kt:SyncTest$val (st, mk) = receiverFor("bob", setOf("josef"), handlers = BuiltInHandlers.all() + (Kinds.PLAN_REVISION to continuityHandler))</ID>
+    <ID>MaxLineLength:SyncTest.kt:SyncTest$val (st, mk) = receiverFor("bob", setOf("josef"), sink = AckSink { from, ack -&gt; ob.onAck(from, ack) })</ID>
+    <ID>MaxLineLength:SyncTest.kt:SyncTest$val big = josef.build("bob", Kinds.PROJECTION_UPSERT, "daily", "x", 1, "{\"a\":\"" + "x".repeat(ProtocolLimits().maxEventBytes + 500) + "\"}", 1)</ID>
+    <ID>MaxLineLength:SyncTest.kt:SyncTest$val p1 = josef.build("bob", Kinds.PLAN_REVISION, "plan", "p", 1, "{}", 1)</ID>
+    <ID>MaxLineLength:SyncTest.kt:SyncTest$val senderRx = Receiver("josef", MemReceiverStore(setOf("bob")), BuiltInHandlers.all(), AckSink { f, a -&gt; ob.onAck(f, a) })</ID>
+    <ID>MaxLineLength:SyncTest.kt:SyncTest$val store = InMemoryOutboxStore()</ID>
+    <ID>NestedBlockDepth:ShareBuilder.kt:ShareBuilder$fun plan: List&lt;PlannedSend&gt;</ID>
+    <ID>ReturnCount:E2eeCrypto.kt:E2eeCrypto$fun decryptJson: DecryptedEnvelope?</ID>
+    <ID>ReturnCount:E2eeCrypto.kt:E2eeCrypto$internal fun unpad: ByteArray?</ID>
+    <ID>ReturnCount:E2eeCrypto.kt:E2eeCrypto$private fun decryptV2: DecryptedEnvelope?</ID>
+    <ID>ReturnCount:E2eeCrypto.kt:E2eeCrypto$private fun decryptV3: DecryptedEnvelope?</ID>
+    <ID>ReturnCount:E2eeCrypto.kt:E2eeCrypto$private fun hexToBytesOrNull: ByteArray?</ID>
+    <ID>ReturnCount:Pairing.kt:Pairing$fun parse: PairingResult</ID>
+    <ID>ReturnCount:Receiver.kt:Receiver$fun receive: Outcome</ID>
+    <ID>StringShouldBeRawString:RnsNodeQr.kt:RnsNodeQr$"^[A-Za-z0-9._:\\-\\[\\]]{1,253}$"</ID>
+    <ID>StringShouldBeRawString:SyncTest.kt:SyncTest$"{\"a\":\"" + "x".repeat(ProtocolLimits().maxEventBytes + 500) + "\"}"</ID>
+    <ID>SwallowedException:E2eeCrypto.kt:E2eeCrypto$e: IllegalStateException</ID>
+    <ID>TooManyFunctions:E2eeCrypto.kt:E2eeCrypto</ID>
+    <ID>TooManyFunctions:Outbox.kt:OutboxManager</ID>
+  </CurrentIssues>
+</SmellBaseline>

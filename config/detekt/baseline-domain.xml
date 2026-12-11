@@ -1,0 +1,21 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:Activities.kt:StrengthSet$isActive &amp;&amp; reps != null &amp;&amp; weightKg != null &amp;&amp; weightKg &gt; 0.0</ID>
+    <ID>CyclomaticComplexMethod:Activities.kt:fun formatGarminExerciseName: String</ID>
+    <ID>CyclomaticComplexMethod:Dedup.kt:DuplicateLinker$fun cluster: List&lt;Cluster&gt;</ID>
+    <ID>LoopWithTooManyJumpStatements:Dedup.kt:DuplicateLinker$for</ID>
+    <ID>MatchingDeclarationName:Time.kt:TimeRules</ID>
+    <ID>MaxLineLength:Activities.kt:StrengthSet$val volumeKg: Double get() = if (isActive &amp;&amp; reps != null &amp;&amp; weightKg != null &amp;&amp; weightKg &gt; 0.0) reps * weightKg else 0.0</ID>
+    <ID>MaxLineLength:Metrics.kt:Reading$/** Stav hodnoty na kartě: „není sdíleno“, „zařízení neměří“, „zatím nesynchronizováno“ a skutečná nula jsou různé stavy. */</ID>
+    <ID>MaxLineLength:PLog.kt:PLog$"""(?i)"(bearer|token|access_token|refresh_token|accessToken|refreshToken|sessionToken|authTicket|session_id|sessionId|session_key|sessionKey|csrf|csrf_token|csrfToken|password|passwd|secret|api_key|apiKey|ticket|service_ticket|oauth_token|oauth_token_secret|oauth_signature)"\s*:\s*"[^"]*""""</ID>
+    <ID>MaxLineLength:PLog.kt:PLog$"""(?i)\b(bearer|token|access_token|refresh_token|accessToken|refreshToken|sessionToken|authTicket|session_id|sessionid|session_key|sessionKey|csrf|csrf_token|csrfToken|password|passwd|secret|api_key|apikey|ticket|service_ticket|oauth_token|oauth_token_secret|oauth_signature)\s*[:=]\s*[^\s,;&amp;"']+"""</ID>
+    <ID>MaxLineLength:PLog.kt:PLog$"""\[[0-9A-Fa-f:]+\]:\d{1,5}\b|\b(?:\d{1,3}\.){3}\d{1,3}:\d{1,5}\b|\b(?:localhost|(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,63}):\d{1,5}\b"""</ID>
+    <ID>MaxLineLength:PLogTest.kt:PLogTest$PLog.e("Tag", IllegalStateException("failed for alice@example.com with ticket=ST-12345-xyz")) { "err token=secret123" }</ID>
+    <ID>MaxLineLength:PLogTest.kt:PLogTest$assertTrue(captured[1].third.first.contains("IllegalStateException: failed for &lt;email&gt; with ticket=&lt;redacted&gt;"), captured[1].third.first)</ID>
+    <ID>MaxLineLength:PLogTest.kt:PLogTest$val jsonRaw = """{"access_token":"tok-secret-1","refreshToken":"ref-secret-2","sessionToken":"sess-secret-3","authTicket":"auth-secret-4"}"""</ID>
+    <ID>MaxLineLength:PLogTest.kt:PLogTest$val kvRaw = "https://sso.garmin.com/sso/embed?ticket=ST-998877-AbCdEf_12&amp;foo=ok sessionToken=cam1 refreshToken=cam2 authTicket=cam3"</ID>
+    <ID>StringShouldBeRawString:PLog.kt:PLog$"\"${m.groupValues[1]}\":\"&lt;redacted&gt;\""</ID>
+  </CurrentIssues>
+</SmellBaseline>

@@ -1,0 +1,169 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:ActivityShare.kt:PrivacyZone$!this.lat.isFinite() || !this.lon.isFinite() || !radiusM.isFinite() || radiusM &lt;= 0.0</ID>
+    <ID>ComplexCondition:GuardianConsent.kt:GuardianConsentPolicy$!req.wellFormed || d.verdict != ConsentVerdict.APPROVED || d.requestId != req.requestId || d.childId != req.childId || d.guardianId !in req.guardianIds || d.requestDigest != ConsentCanonical.requestDigestHex(req)</ID>
+    <ID>ComplexCondition:GuardianConsent.kt:GuardianConsentPolicy$!req.wellFormed || req.childId != selfId || d.childId != selfId || d.requestId != req.requestId</ID>
+    <ID>ComplexCondition:GuardianConsent.kt:GuardianConsentPolicy$request.permissionVersion &lt; 1L || request.issuedAtMs &gt; request.expiresAtMs || request.expiresAtMs - request.issuedAtMs &gt; MAX_REQUEST_TTL_MS || request.issuedAtMs &gt; now + 10L * 60 * 1000</ID>
+    <ID>CyclomaticComplexMethod:ActivityShare.kt:ActivityProjector$fun project: ActivityProjection?</ID>
+    <ID>CyclomaticComplexMethod:AgeProfile.kt:AgeProfilePolicy$fun applyRelease: ReleaseOutcome</ID>
+    <ID>CyclomaticComplexMethod:GuardianConsent.kt:GuardianConsentPolicy$fun verifyConsentSyncRecord: ConsentCheck</ID>
+    <ID>CyclomaticComplexMethod:GuardianConsent.kt:GuardianConsentPolicy$fun verifyDecision: ConsentCheck</ID>
+    <ID>CyclomaticComplexMethod:GuardianConsent.kt:GuardianConsentPolicy$fun verifyIncomingRequest: ConsentCheck</ID>
+    <ID>CyclomaticComplexMethod:GuardianConsent.kt:GuardianConsentPolicy$private fun latestApprovedRequest: GuardianConsentRequest?</ID>
+    <ID>MagicNumber:Grants.kt:CircleAdminPolicy$1000</ID>
+    <ID>MagicNumber:Grants.kt:CircleAdminPolicy$24</ID>
+    <ID>MagicNumber:Grants.kt:CircleAdminPolicy$3600</ID>
+    <ID>MagicNumber:Grants.kt:CircleAdminPolicy$7L</ID>
+    <ID>MagicNumber:GuardianConsent.kt:GuardianConsentPolicy$1000</ID>
+    <ID>MagicNumber:GuardianConsent.kt:GuardianConsentPolicy$10L</ID>
+    <ID>MagicNumber:GuardianConsent.kt:GuardianConsentPolicy$60</ID>
+    <ID>MaxLineLength:ActivityShare.kt:LapIn</ID>
+    <ID>MaxLineLength:ActivityShare.kt:LapOut$data</ID>
+    <ID>MaxLineLength:AgeProfile.kt:AgeProfilePolicy$if</ID>
+    <ID>MaxLineLength:AgeProfile.kt:AgeProfilePolicy$if (!verifier(ConsentCanonical.ageRelease(release), release.signatureHex)) return reject(ReleaseRejection.BAD_SIGNATURE)</ID>
+    <ID>MaxLineLength:AgeProfile.kt:AgeProfilePolicy$if (release.nonce.length != NONCE_HEX_LEN || !HEX.matches(release.nonce)) return reject(ReleaseRejection.BAD_NONCE)</ID>
+    <ID>MaxLineLength:AgeProfile.kt:AgeProfilePolicy$return if (target == AgeState.UNKNOWN) AgeProfileRecord() else AgeProfileRecord(target, AgeSource.DECLARED, nowMs)</ID>
+    <ID>MaxLineLength:AgeProfilePolicyTest.kt:AgeProfilePolicyTest$assertEquals(AgeProfileRecord(), AgeProfilePolicy.declare(declared, AgeState.UNKNOWN, 9, guardianLinkEverVerified = false))</ID>
+    <ID>MaxLineLength:AgeProfilePolicyTest.kt:AgeProfilePolicyTest$assertEquals(AgeState.ADULT, AgeProfilePolicy.declare(declared, AgeState.ADULT, 9, guardianLinkEverVerified = false)?.state)</ID>
+    <ID>MaxLineLength:AgeProfilePolicyTest.kt:AgeProfilePolicyTest$assertEquals(Fx.GUARDIAN, AgeProfilePolicy.onLinkAccepted(AgeProfileRecord(AgeState.MINOR, AgeSource.DECLARED, 1), link, Fx.CHILD, 9).lockedByGuardianId)</ID>
+    <ID>MaxLineLength:AgeProfilePolicyTest.kt:AgeProfilePolicyTest$assertEquals(ReleaseRejection.INVALID_VALIDITY, rejected(apply(release(expires = now + AgeProfilePolicy.MAX_RELEASE_TTL_MS + 5_000))))</ID>
+    <ID>MaxLineLength:AgeProfilePolicyTest.kt:AgeProfilePolicyTest$assertEquals(ReleaseRejection.NOT_A_GUARDIAN, rejected(apply(links = listOf(Fx.link(status = FamilyLinkStatus.PENDING)))))</ID>
+    <ID>MaxLineLength:AgeProfilePolicyTest.kt:AgeProfilePolicyTest$assertEquals(adult, AgeProfilePolicy.onLinkAccepted(adult, Fx.link(status = FamilyLinkStatus.PENDING), Fx.CHILD, 9))</ID>
+    <ID>MaxLineLength:AgeProfilePolicyTest.kt:AgeProfilePolicyTest$assertNull(AgeProfilePolicy.declare(AgeProfileRecord(AgeState.MINOR, AgeSource.MIGRATION, 1), AgeState.ADULT, 9, guardianLinkEverVerified = false))</ID>
+    <ID>MaxLineLength:AgeProfilePolicyTest.kt:AgeProfilePolicyTest$val u = GuardianAgeRelease(guardianId = guardian, childId = child, linkId = linkId, nonce = nonce, issuedAtMs = issued, expiresAtMs = expires, signatureHex = "")</ID>
+    <ID>MaxLineLength:CircleConsentTest.kt:CircleConsentTest$Fx.CHILD</ID>
+    <ID>MaxLineLength:CircleConsentTest.kt:CircleConsentTest$GuardianConsentPolicy.verifyDecision(Fx.CHILD, d.guardianId, d, null, records, listOf(link), now, Fx.keys.resolver)</ID>
+    <ID>MaxLineLength:CircleConsentTest.kt:CircleConsentTest$GuardianConsentPolicy.verifyRevocation(Fx.CHILD, r.guardianId, r, listOf(Fx.approved(mreq)), listOf(link), Fx.keys.resolver)</ID>
+    <ID>MaxLineLength:CircleConsentTest.kt:CircleConsentTest$assertEquals(ConsentCheck.DIGEST_MISMATCH, v(Fx.decide(mreq, digest = ConsentCanonical.requestDigestHex(Fx.membership(circleId = "other")))))</ID>
+    <ID>MaxLineLength:CircleConsentTest.kt:CircleConsentTest$assertFalse(allowed(approvals = listOf(Fx.approved(mreq.copy(action = MembershipAction.CREATE), Fx.decide(mreq)))))</ID>
+    <ID>MaxLineLength:CircleConsentTest.kt:CircleConsentTest$for</ID>
+    <ID>MaxLineLength:CircleConsentTest.kt:CircleConsentTest$listOf(share, circle, Fx.pending(Fx.membership(requestId = "m3", nonce = "99998888777766665555444433332222")))</ID>
+    <ID>MaxLineLength:ConsentCanonicalTest.kt:ConsentCanonicalTest$add.copy(subjectId = "other")</ID>
+    <ID>MaxLineLength:ConsentCanonicalTest.kt:ConsentCanonicalTest$assertNotEquals(text(ConsentCanonical.decision(d)), text(ConsentCanonical.decision(Fx.decide(base, signer = Fx.GUARDIAN2))))</ID>
+    <ID>MaxLineLength:ConsentCanonicalTest.kt:ConsentCanonicalTest$rel.copy(guardianId = "x")</ID>
+    <ID>MaxLineLength:ConsentCanonicalTest.kt:ConsentCanonicalTest$text(ConsentCanonical.ageRelease(GuardianAgeRelease(guardianId = "g", childId = "c", linkId = "l", nonce = Fx.NONCE, issuedAtMs = 1, expiresAtMs = 2, signatureHex = "")))</ID>
+    <ID>MaxLineLength:ConsentCanonicalTest.kt:ConsentCanonicalTest$text(ConsentCanonical.revocation(GuardianRevocation(requestId = "r", guardianId = "g", childId = "c", permissionId = "p", revokedAtMs = 1, signatureHex = "")))</ID>
+    <ID>MaxLineLength:ConsentCanonicalTest.kt:ConsentCanonicalTest$val rel = GuardianAgeRelease(guardianId = "g", childId = "c", linkId = "l", nonce = Fx.NONCE, issuedAtMs = 1, expiresAtMs = 2, signatureHex = "")</ID>
+    <ID>MaxLineLength:ConsentCanonicalTest.kt:ConsentCanonicalTest$val rev = GuardianRevocation(requestId = "r1", guardianId = "g", childId = "c", permissionId = "g1#1", revokedAtMs = 5, signatureHex = "")</ID>
+    <ID>MaxLineLength:FamilyLink.kt:FamilyLinkPolicy$private</ID>
+    <ID>MaxLineLength:FamilyLink.kt:FamilyLinkPolicy$require(responderId == link.counterparty) { "Only the counterparty of the initiator can respond to a family link request" }</ID>
+    <ID>MaxLineLength:FamilyLinkDirectionTest.kt:FamilyLinkDirectionTest$assertFalse(FamilyLinkPolicy.isOnboardingComplete(AgeState.MINOR, child, listOf(verified.copy(childAgeProfile = AgeProfile.ADULT))))</ID>
+    <ID>MaxLineLength:FamilyLinkDirectionTest.kt:FamilyLinkDirectionTest$val adultClaim = FamilyLinkPolicy.createChildRequest("fl", parent, child, 10).copy(childAgeProfile = AgeProfile.ADULT)</ID>
+    <ID>MaxLineLength:FamilyLinkDirectionTest.kt:FamilyLinkDirectionTest$val lying = fromChild.copy(initiatorId = parent, status = FamilyLinkStatus.VERIFIED, verifiedAtMs = 5, guardianConsentAtMs = 7)</ID>
+    <ID>MaxLineLength:Grants.kt:CircleAdminPolicy$if (actorId !in group.effectiveAdmins || targetMemberId !in group.members || targetMemberId == actorId) return null</ID>
+    <ID>MaxLineLength:GuardianConsent.kt:ConsentCanonical$line("newGuardianKeyDigest", esc(requireNotNull(r.subjectKeyDigest) { "guardian add without key digest" }))</ID>
+    <ID>MaxLineLength:GuardianConsent.kt:GuardianConsentPolicy$.</ID>
+    <ID>MaxLineLength:GuardianConsent.kt:GuardianConsentPolicy$fun</ID>
+    <ID>MaxLineLength:GuardianConsent.kt:GuardianConsentPolicy$if (!verifier(ConsentCanonical.revocation(revocation), revocation.signatureHex)) return ConsentCheck.BAD_SIGNATURE</ID>
+    <ID>MaxLineLength:GuardianConsent.kt:GuardianConsentPolicy$val expectedVerdict = if (record.status == ConsentStatus.APPROVED) ConsentVerdict.APPROVED else ConsentVerdict.REJECTED</ID>
+    <ID>MaxLineLength:GuardianConsent.kt:GuardianConsentRequest$/** Nepovinné čitelné názvy identit z pohledu dítěte (příjemci, správce kruhu, druhý rodič); mimo kanonický podpis. */</ID>
+    <ID>MaxLineLength:GuardianConsent.kt:GuardianConsentRequest$terms != null &amp;&amp; subjectName == null &amp;&amp; circleAdminId == null &amp;&amp; action == null &amp;&amp; subjectKeyDigest == null</ID>
+    <ID>MaxLineLength:GuardianConsentPolicyTest.kt:GuardianConsentPolicyTest$assertEquals(ConsentCheck.BAD_SIGNATURE, v(Fx.approved(req, Fx.decide(req, signer = Fx.CHILD, guardianId = Fx.GUARDIAN))))</ID>
+    <ID>MaxLineLength:GuardianConsentPolicyTest.kt:GuardianConsentPolicyTest$assertEquals(ConsentCheck.DIGEST_MISMATCH, v(Fx.approved(req.copy(terms = req.t.copy(fields = Field.entries.toSet())), Fx.decide(req))))</ID>
+    <ID>MaxLineLength:GuardianConsentPolicyTest.kt:GuardianConsentPolicyTest$assertEquals(ConsentCheck.DIGEST_MISMATCH, verify(Fx.decide(req, digest = ConsentCanonical.requestDigestHex(modified))))</ID>
+    <ID>MaxLineLength:GuardianConsentPolicyTest.kt:GuardianConsentPolicyTest$assertEquals(ConsentCheck.INVALID_VALIDITY, v(req.copy(expiresAtMs = req.issuedAtMs + GuardianConsentPolicy.MAX_REQUEST_TTL_MS + 1)))</ID>
+    <ID>MaxLineLength:GuardianConsentPolicyTest.kt:GuardianConsentPolicyTest$assertEquals(ConsentCheck.PROPOSAL_MISMATCH, verify(proposed = Fx.grant(scope = TimeScope.from(Fx.day.minusDays(30)))))</ID>
+    <ID>MaxLineLength:GuardianConsentPolicyTest.kt:GuardianConsentPolicyTest$assertEquals(ConsentCheck.UNKNOWN_REQUEST, verify(Fx.decide(req.copy(requestId = "nope")), records = listOf(Fx.pending(req))))</ID>
+    <ID>MaxLineLength:GuardianConsentPolicyTest.kt:GuardianConsentPolicyTest$assertEquals(null, GuardianConsentPolicy.guardianLink(listOf(Fx.link(profile = AgeProfile.ADULT)), emptyList(), Fx.CHILD, Fx.GUARDIAN))</ID>
+    <ID>MaxLineLength:GuardianConsentPolicyTest.kt:GuardianConsentPolicyTest$assertFalse(FamilyLinkPolicy.canActivateGrant("someone", AgeState.MINOR, grant, listOf(link), approvals, emptySet(), now))</ID>
+    <ID>MaxLineLength:GuardianConsentPolicyTest.kt:GuardianConsentPolicyTest$assertFalse(FamilyLinkPolicy.canActivateGrant(Fx.CHILD, AgeState.MINOR, grant, emptyList(), emptyList(), emptySet(), now))</ID>
+    <ID>MaxLineLength:GuardianConsentPolicyTest.kt:GuardianConsentPolicyTest$assertFalse(effective(g = Fx.grant(fields = setOf(Field.SLEEP_DURATION, Field.HR_DAILY)), approvals = approvals))</ID>
+    <ID>MaxLineLength:GuardianConsentPolicyTest.kt:GuardianConsentPolicyTest$assertFalse(effective(g = Fx.grant(planRights = g.planRights, scope = TimeScope.from(Fx.day)), approvals = approvals))</ID>
+    <ID>MaxLineLength:GuardianConsentPolicyTest.kt:GuardianConsentPolicyTest$assertFalse(effective(g = Fx.grant(planRights = g.planRights, scope = TimeScope.once(Fx.day, Fx.day.plusDays(11))), approvals = approvals))</ID>
+    <ID>MaxLineLength:GuardianConsentPolicyTest.kt:GuardianConsentPolicyTest$assertFalse(effective(g = Fx.grant(planRights = mapOf("p" to PlanRight.EDIT), scope = g.scope), approvals = approvals))</ID>
+    <ID>MaxLineLength:GuardianConsentPolicyTest.kt:GuardianConsentPolicyTest$assertFalse(effective(g = Fx.grant(sources = setOf(Provider.MANUAL)), approvals = listOf(approvedWithSources(setOf(Provider.GARMIN_PERSONAL)))))</ID>
+    <ID>MaxLineLength:GuardianConsentPolicyTest.kt:GuardianConsentPolicyTest$assertTrue(FamilyLinkPolicy.canActivateGrant(Fx.CHILD, AgeState.MINOR, grant, listOf(link), approvals, emptySet(), now))</ID>
+    <ID>MaxLineLength:GuardianConsentPolicyTest.kt:GuardianConsentPolicyTest$assertTrue(effective(g = Fx.grant(planRights = mapOf("p" to PlanRight.VIEW), scope = TimeScope.once(Fx.day.plusDays(1), Fx.day.plusDays(5))), approvals = approvals))</ID>
+    <ID>MaxLineLength:GuardianConsentPolicyTest.kt:GuardianConsentPolicyTest$assertTrue(runCatching { FamilyLinkPolicy.removeLink(Fx.link(status = FamilyLinkStatus.REJECTED), Fx.CHILD) }.isFailure)</ID>
+    <ID>MaxLineLength:GuardianConsentPolicyTest.kt:GuardianConsentPolicyTest$for</ID>
+    <ID>MaxLineLength:GuardianConsentPolicyTest.kt:GuardianConsentPolicyTest$fun</ID>
+    <ID>MaxLineLength:MultiGuardianTest.kt:MultiGuardianTest$AgeProfilePolicy.applyRelease(locked, Fx.CHILD, rel.guardianId, rel, links, records, emptySet(), now, Fx.keys.resolver)</ID>
+    <ID>MaxLineLength:MultiGuardianTest.kt:MultiGuardianTest$AgeProfileRecord(AgeState.MINOR, AgeSource.LINK_ACCEPTED, 1, g1)</ID>
+    <ID>MaxLineLength:MultiGuardianTest.kt:MultiGuardianTest$Fx.CHILD</ID>
+    <ID>MaxLineLength:MultiGuardianTest.kt:MultiGuardianTest$GuardianConsentPolicy.verifyConsentSyncRecord(Fx.STRANGER, Fx.CHILD, approvedByG1, bothLinks, Fx.keys.resolver)</ID>
+    <ID>MaxLineLength:MultiGuardianTest.kt:MultiGuardianTest$GuardianConsentPolicy.verifyRevocation(Fx.CHILD, Fx.STRANGER, Fx.revocation(req, signer = Fx.STRANGER), records, bothLinks, Fx.keys.resolver)</ID>
+    <ID>MaxLineLength:MultiGuardianTest.kt:MultiGuardianTest$assertEquals(ConsentCheck.GUARDIAN_ADD_MISSING, check(pending2, listOf(l1, pending2), listOf(Fx.approved(Fx.guardianAdd(newGuardian = "guardian3")))))</ID>
+    <ID>MaxLineLength:MultiGuardianTest.kt:MultiGuardianTest$assertEquals(ConsentCheck.GUARDIAN_ADD_MISSING, check(pending2, listOf(l1, pending2), listOf(Fx.pending(Fx.guardianAdd()))))</ID>
+    <ID>MaxLineLength:MultiGuardianTest.kt:MultiGuardianTest$assertEquals(ConsentCheck.GUARDIAN_ADD_MISSING, check(pending2, listOf(l1, pending2), listOf(addApproved.copy(status = ConsentStatus.REVOKED))))</ID>
+    <ID>MaxLineLength:MultiGuardianTest.kt:MultiGuardianTest$assertEquals(ConsentCheck.LINK_INVALID, check(pending2.copy(childAgeProfile = AgeProfile.ADULT), listOf(l1), emptyList()))</ID>
+    <ID>MaxLineLength:MultiGuardianTest.kt:MultiGuardianTest$assertEquals(ConsentCheck.MALFORMED, v(Fx.decide(selfApproved), records = listOf(Fx.pending(selfApproved)), links = bothLinks))</ID>
+    <ID>MaxLineLength:MultiGuardianTest.kt:MultiGuardianTest$assertEquals(ConsentCheck.NOT_A_GUARDIAN, decide(onlyG1, Fx.decide(onlyG1, signer = g2), listOf(addApproved, Fx.pending(onlyG1))))</ID>
+    <ID>MaxLineLength:MultiGuardianTest.kt:MultiGuardianTest$assertEquals(ConsentCheck.NOT_A_GUARDIAN, decide(req, Fx.decide(req, signer = g2), listOf(revokedAdd, Fx.pending(req))))</ID>
+    <ID>MaxLineLength:MultiGuardianTest.kt:MultiGuardianTest$assertEquals(ConsentCheck.OK, GuardianConsentPolicy.verifyIncomingRequest(self, Fx.CHILD, req, links, emptyList(), now))</ID>
+    <ID>MaxLineLength:MultiGuardianTest.kt:MultiGuardianTest$assertEquals(ConsentCheck.OK, GuardianConsentPolicy.verifyStoredApproval(Fx.CHILD, approved, Fx.keys.resolver))</ID>
+    <ID>MaxLineLength:MultiGuardianTest.kt:MultiGuardianTest$assertEquals(ReleaseOutcome.Rejected(ReleaseRejection.NOT_A_GUARDIAN), apply(release(g2, l2.id), records = emptyList()))</ID>
+    <ID>MaxLineLength:MultiGuardianTest.kt:MultiGuardianTest$assertEquals(emptyList(), FamilyLinkPolicy.consentsAffectedByLinkRemoval(l1Removed, listOf(l1Removed, l2), records))</ID>
+    <ID>MaxLineLength:MultiGuardianTest.kt:MultiGuardianTest$assertTrue(FamilyLinkPolicy.isOnboardingComplete(AgeState.MINOR, Fx.CHILD, listOf(l1Removed, l2), listOf(addApproved)))</ID>
+    <ID>MaxLineLength:MultiGuardianTest.kt:MultiGuardianTest$assertTrue(GuardianConsentPolicy.isMembershipAllowed(Fx.CHILD, "circle-1", AgeState.MINOR, bothLinks, records, now))</ID>
+    <ID>MaxLineLength:MultiGuardianTest.kt:MultiGuardianTest$for</ID>
+    <ID>MaxLineLength:MultiGuardianTest.kt:MultiGuardianTest$fun</ID>
+    <ID>MaxLineLength:MultiGuardianTest.kt:MultiGuardianTest$val addRecords = many.drop(1).map { Fx.approved(Fx.guardianAdd(newGuardian = it.parentId, requestId = "a-${it.id}", nonce = Fx.nonce(it.id.hashCode()))) }</ID>
+    <ID>MaxLineLength:MultiGuardianTest.kt:MultiGuardianTest$val extraAdd = Fx.approved(Fx.guardianAdd(newGuardian = "p-extra", requestId = "a-extra", nonce = Fx.nonce(777)))</ID>
+    <ID>MaxLineLength:MultiGuardianTest.kt:MultiGuardianTest$val many = (1..GuardianConsentPolicy.MAX_GUARDIANS).map { Fx.link(id = "x$it", parent = "p$it", verifiedAtMs = it.toLong()) }</ID>
+    <ID>MaxLineLength:MultiGuardianTest.kt:MultiGuardianTest$val rev = GuardianConsentPolicy.verifyRevocation(Fx.CHILD, g2, Fx.revocation(req, signer = g2), listOf(approvedByG1), bothLinks, Fx.keys.resolver)</ID>
+    <ID>MaxLineLength:MultiGuardianTest.kt:MultiGuardianTest$val revByG1 = GuardianConsentPolicy.verifyRevocation(Fx.CHILD, g1, Fx.revocation(req, signer = g1), records, bothLinks, Fx.keys.resolver)</ID>
+    <ID>MaxLineLength:MultiGuardianTest.kt:MultiGuardianTest$val revByG2 = GuardianConsentPolicy.verifyRevocation(Fx.CHILD, g2, Fx.revocation(req, signer = g2), records, bothLinks, Fx.keys.resolver)</ID>
+    <ID>MaxLineLength:OwnerDayAssembler.kt:OwnerDayAssembler$*</ID>
+    <ID>MaxLineLength:OwnerDayAssembler.kt:OwnerDayAssembler$private fun series</ID>
+    <ID>MaxLineLength:OwnerDayAssembler.kt:OwnerDayAssembler$values[Field.BB_MIN_MAX] = buildJsonObject { put("min", bb.minOf { it.value }); put("max", bb.maxOf { it.value }) }</ID>
+    <ID>MaxLineLength:OwnerDayAssembler.kt:OwnerDayAssembler$weightPreference: List&lt;Provider&gt; = listOf(Provider.WITHINGS_API, Provider.HEALTH_CONNECT, Provider.MANUAL, Provider.GARMIN_PERSONAL)</ID>
+    <ID>MaxLineLength:PolicyExtensionsTest.kt:PolicyExtensionsTest$MetricObservation("g1", Provider.GARMIN_PERSONAL, "acc-g", "ext-2", MetricType.WEIGHT, 2000L, null, 75.5, "Europe/Prague", day.toString())</ID>
+    <ID>MaxLineLength:PolicyExtensionsTest.kt:PolicyExtensionsTest$MetricObservation("g2", Provider.GARMIN_PERSONAL, "acc-g", "ext-3", MetricType.SLEEP_DURATION, 3000L, null, 28_000.0, "Europe/Prague", day.toString())</ID>
+    <ID>MaxLineLength:PolicyExtensionsTest.kt:PolicyExtensionsTest$MetricObservation("w1", Provider.WITHINGS_API, "acc-w", "ext-1", MetricType.WEIGHT, 1000L, null, 74.2, "Europe/Prague", day.toString())</ID>
+    <ID>MaxLineLength:PolicyExtensionsTest.kt:PolicyExtensionsTest$assertFalse(FamilyLinkPolicy.canActivateShareGrant("child", AgeProfile.MINOR, g, listOf(link), 500L, coConsentGuardianId = "stranger"))</ID>
+    <ID>MaxLineLength:PolicyExtensionsTest.kt:PolicyExtensionsTest$assertNotNull(ActivityProjector.project(withingsGrant.copy(sources = setOf(Provider.GARMIN_PERSONAL)), act, emptyList(), emptyList(), emptyList()))</ID>
+    <ID>MaxLineLength:PolicyExtensionsTest.kt:PolicyExtensionsTest$assertNull(CircleAdminPolicy.acceptHandover(handedOver, actorId = "eva", nowMs = 1000L + 7L * 24 * 3600 * 1000 + 1))</ID>
+    <ID>MaxLineLength:PolicyExtensionsTest.kt:PolicyExtensionsTest$assertTrue(FamilyLinkPolicy.canActivateShareGrant("child", AgeProfile.MINOR, g, listOf(link), 500L, coConsentGuardianId = "parent1"))</ID>
+    <ID>MaxLineLength:PolicyExtensionsTest.kt:PolicyExtensionsTest$val accepted = assertNotNull(CircleAdminPolicy.acceptHandover(handedOver, actorId = "eva", nowMs = 2000L, removeInitiator = true))</ID>
+    <ID>MaxLineLength:PolicyExtensionsTest.kt:PolicyExtensionsTest$val g = ShareGrant("g1", "child", setOf("bob"), setOf(Field.SLEEP_DURATION), scope = TimeScope.continuousFrom(d), createdAtMs = 1L)</ID>
+    <ID>MaxLineLength:PolicyExtensionsTest.kt:PolicyExtensionsTest$val g1 = app.pulse4.domain.MetricObservation("g1", Provider.GARMIN_PERSONAL, "a", "g1", app.pulse4.domain.MetricType.SLEEP_DURATION, 100L, null, 20_000.0, "Europe/Prague", d.toString())</ID>
+    <ID>MaxLineLength:PolicyExtensionsTest.kt:PolicyExtensionsTest$val g2 = app.pulse4.domain.MetricObservation("g2", Provider.GARMIN_PERSONAL, "a", "g2", app.pulse4.domain.MetricType.SLEEP_DURATION, 200L, null, 3_000.0, "Europe/Prague", d.toString())</ID>
+    <ID>MaxLineLength:PolicyExtensionsTest.kt:PolicyExtensionsTest$val gGrant = ShareGrant("g1", "alice", setOf("bob"), setOf(Field.SLEEP_DURATION), scope = TimeScope.continuousFrom(LocalDate.of(2026, 11, 18)), groupId = "grp-1", createdAtMs = 1L)</ID>
+    <ID>MaxLineLength:PolicyExtensionsTest.kt:PolicyExtensionsTest$val handedOver = assertNotNull(CircleAdminPolicy.initiateHandover(afterAliceLeaves, actorId = "bob", targetMemberId = "eva", nowMs = 1000L))</ID>
+    <ID>MaxLineLength:PolicyExtensionsTest.kt:PolicyExtensionsTest$val link = FamilyLink("fl1", "parent1", "child", FamilyLinkStatus.VERIFIED, AgeProfile.MINOR, createdAtMs = 1L, verifiedAtMs = 2L)</ID>
+    <ID>MaxLineLength:PolicyExtensionsTest.kt:PolicyExtensionsTest$val sleepObs = app.pulse4.domain.MetricObservation("s1", Provider.GARMIN_PERSONAL, "a", "s1", app.pulse4.domain.MetricType.SLEEP_DURATION, 1_000L, 7_000L, 25_000.0, "Europe/Prague", d.toString())</ID>
+    <ID>MaxLineLength:PolicyExtensionsTest.kt:PolicyExtensionsTest$val sleepOnlyGrant = ShareGrant("g1", "alice", setOf("bob"), setOf(Field.SLEEP_DURATION), scope = TimeScope.continuousFrom(d), createdAtMs = 1L)</ID>
+    <ID>MaxLineLength:PolicyExtensionsTest.kt:PolicyExtensionsTest$val twoAdmins = assertNotNull(CircleAdminPolicy.promoteAdmin(initial, actorId = "alice", targetMemberId = "bob"))</ID>
+    <ID>MaxLineLength:PolicyExtensionsTest.kt:PolicyExtensionsTest$val w1 = app.pulse4.domain.MetricObservation("w1", Provider.WITHINGS_API, "a", "w1", app.pulse4.domain.MetricType.SLEEP_DURATION, 150L, null, 24_000.0, "Europe/Prague", d.toString())</ID>
+    <ID>MaxLineLength:PolicyExtensionsTest.kt:PolicyExtensionsTest$val weightObs = app.pulse4.domain.MetricObservation("w1", Provider.WITHINGS_API, "a", "w1", app.pulse4.domain.MetricType.WEIGHT, 99_000L, null, 78.5, "Europe/Prague", d.toString())</ID>
+    <ID>MaxLineLength:Projection.kt:Projector$weightPreference: List&lt;Provider&gt; = listOf(Provider.WITHINGS_API, Provider.HEALTH_CONNECT, Provider.MANUAL, Provider.GARMIN_PERSONAL)</ID>
+    <ID>MaxLineLength:Revocation.kt:Revocation$if (reason == RevocationReason.GUARDIAN_LINK_REMOVED) add(RevocationLimit.ALREADY_DELIVERED_CANNOT_BE_RECALLED)</ID>
+    <ID>MaxLineLength:SharingTest.kt:SharingTest$assertEquals(1, assertNotNull(ActivityProjector.project(g, act, track, laps, emptyList(), fit)).attachments!!.size)</ID>
+    <ID>MaxLineLength:SharingTest.kt:SharingTest$java.time.Instant.parse("2026-10-20T05:07:33Z").toEpochMilli()</ID>
+    <ID>MaxLineLength:SharingTest.kt:SharingTest$private</ID>
+    <ID>MaxLineLength:SharingTest.kt:SharingTest$val noTime = assertNotNull(ActivityProjector.project(grant(setOf(Field.ACT_SUMMARY, Field.ACT_CHARTS)), act, track, laps, listOf(home)))</ID>
+    <ID>MaxLineLength:SharingTest.kt:SharingTest$val plan = Revocation.plan(grant(Presets.sleepFull), 100, mapOf("bob" to listOf("proj:2026-10-20")), hasMessagesInPropagationNode = true)</ID>
+    <ID>MaxLineLength:SharingTest.kt:SharingTest$val withTime = assertNotNull(ActivityProjector.project(grant(setOf(Field.ACT_SUMMARY, Field.ACT_EXACT_TIME)), act, track, laps, listOf(home)))</ID>
+    <ID>ReturnCount:ActivityShare.kt:ActivityProjector$fun project: ActivityProjection?</ID>
+    <ID>ReturnCount:ActivityShare.kt:PrivacyZone$fun contains: Boolean</ID>
+    <ID>ReturnCount:AgeProfile.kt:AgeProfilePolicy$fun applyRelease: ReleaseOutcome</ID>
+    <ID>ReturnCount:AgeProfile.kt:AgeProfilePolicy$fun declare: AgeProfileRecord?</ID>
+    <ID>ReturnCount:AgeProfile.kt:AgeProfilePolicy$fun onLinkAccepted: AgeProfileRecord</ID>
+    <ID>ReturnCount:FamilyLink.kt:FamilyLinkPolicy$fun acceptIncomingRequest: FamilyLink?</ID>
+    <ID>ReturnCount:FamilyLink.kt:FamilyLinkPolicy$fun canActivateShareGrant: Boolean</ID>
+    <ID>ReturnCount:Grants.kt:CircleAdminPolicy$fun acceptHandover: Group?</ID>
+    <ID>ReturnCount:Grants.kt:CircleAdminPolicy$fun demoteAdmin: Group?</ID>
+    <ID>ReturnCount:Grants.kt:CircleAdminPolicy$fun initiateHandover: Group?</ID>
+    <ID>ReturnCount:Grants.kt:CircleAdminPolicy$fun leaveCircle: Group?</ID>
+    <ID>ReturnCount:Grants.kt:CircleAdminPolicy$fun promoteAdmin: Group?</ID>
+    <ID>ReturnCount:Grants.kt:MembershipPolicy$fun effectiveRecipients: Set&lt;String&gt;</ID>
+    <ID>ReturnCount:GuardianConsent.kt:GuardianConsentPolicy$@Suppress("UNUSED_PARAMETER") fun isEffective: Boolean</ID>
+    <ID>ReturnCount:GuardianConsent.kt:GuardianConsentPolicy$@Suppress("UNUSED_PARAMETER") fun isMembershipAllowed: Boolean</ID>
+    <ID>ReturnCount:GuardianConsent.kt:GuardianConsentPolicy$fun canVerifyGuardianLink: ConsentCheck</ID>
+    <ID>ReturnCount:GuardianConsent.kt:GuardianConsentPolicy$fun covers: Boolean</ID>
+    <ID>ReturnCount:GuardianConsent.kt:GuardianConsentPolicy$fun isGrantNarrowing: Boolean</ID>
+    <ID>ReturnCount:GuardianConsent.kt:GuardianConsentPolicy$fun scopeCovers: Boolean</ID>
+    <ID>ReturnCount:GuardianConsent.kt:GuardianConsentPolicy$fun verifyConsentSyncRecord: ConsentCheck</ID>
+    <ID>ReturnCount:GuardianConsent.kt:GuardianConsentPolicy$fun verifyDecision: ConsentCheck</ID>
+    <ID>ReturnCount:GuardianConsent.kt:GuardianConsentPolicy$fun verifyIncomingRequest: ConsentCheck</ID>
+    <ID>ReturnCount:GuardianConsent.kt:GuardianConsentPolicy$fun verifyRevocation: ConsentCheck</ID>
+    <ID>ReturnCount:GuardianConsent.kt:GuardianConsentPolicy$fun verifyStoredApproval: ConsentCheck</ID>
+    <ID>ReturnCount:GuardianConsent.kt:GuardianConsentPolicy$private fun latestApprovedRequest: GuardianConsentRequest?</ID>
+    <ID>ReturnCount:OwnerDayAssembler.kt:OwnerDayAssembler$private fun selectPreferredProvider: List&lt;MetricObservation&gt;</ID>
+    <ID>ReturnCount:Projection.kt:Projector$fun project: SharedProjection?</ID>
+    <ID>TooManyFunctions:FamilyLink.kt:FamilyLinkPolicy</ID>
+    <ID>TooManyFunctions:GuardianConsent.kt:GuardianConsentPolicy</ID>
+  </CurrentIssues>
+</SmellBaseline>

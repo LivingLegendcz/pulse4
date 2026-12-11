@@ -108,11 +108,12 @@ jobs:
           p = "gradle/verification-metadata.xml"
           s = open(p, encoding="utf-8").read()
           if "<trusted-artifacts>" not in s:
-              s = s.replace("</configuration>", """   <trusted-artifacts>
-            <trust file=".*-javadoc[.]jar" regex="true"/>
-            <trust file=".*-sources[.]jar" regex="true"/>
-         </trusted-artifacts>
-      </configuration>""", 1)
+              block = ("   <trusted-artifacts>\n"
+                       "         <trust file=\".*-javadoc[.]jar\" regex=\"true\"/>\n"
+                       "         <trust file=\".*-sources[.]jar\" regex=\"true\"/>\n"
+                       "      </trusted-artifacts>\n"
+                       "   </configuration>")
+              s = s.replace("</configuration>", block, 1)
               open(p, "w", encoding="utf-8").write(s)
           PY
 

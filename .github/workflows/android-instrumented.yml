@@ -141,7 +141,10 @@ jobs:
           find app/build/outputs/androidTest-results -name 'logcat-*.txt' -exec cat {} + > "$RUNNER_TEMP/logcat.txt" 2>/dev/null || true
           cat "$RUNNER_TEMP/live-logcat.txt" >> "$RUNNER_TEMP/logcat.txt" 2>/dev/null || true
           echo "logcat: $(wc -l < "$RUNNER_TEMP/logcat.txt") řádků"
-          grep -nE "Watchdog|system_server|SIGKILL|lowmemorykiller|Kernel panic|has died" "$RUNNER_TEMP/logcat.txt" | tail -n 30 || true
+          echo "--- pády nativního kódu a ukončení procesu aplikace ---"
+          grep -nE "Fatal signal|DEBUG   :|tombstone|app\.pulse4.*(died|Killing|crash)|Process app\.pulse4|am_proc_died|am_kill" "$RUNNER_TEMP/live-logcat.txt" | tail -n 60 || true
+          echo "--- posledních 60 řádků logcatu ---"
+          tail -n 60 "$RUNNER_TEMP/live-logcat.txt" || true
           grep -n -A40 -E "FATAL EXCEPTION|AndroidRuntime: Process|Instrumentation run failed" "$RUNNER_TEMP/logcat.txt" | head -150 || true
           echo "--- Reticulum/LXMF log (posledních 120 řádků) ---"
           grep -E " (PulseSync|ReticulumBridge|RnsLink|Lxmf|ResourceCoordinator)" "$RUNNER_TEMP/logcat.txt" | tail -n 120 || true

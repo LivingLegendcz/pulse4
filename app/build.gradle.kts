@@ -201,6 +201,18 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+// OkHttp 5 je KMP knihovna: Android varianta čte public suffix list z assetů přes Context, který v JVM
+// unit testech není („Platform applicationContext not initialized“ při parsování cookies v živém Garmin
+// SSO testu). Unit testy běží na JVM, proto jim dáme JVM variantu, která list čte z classpath.
+val okhttpVersion = "5.5.1"
+configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
+    resolutionStrategy.dependencySubstitution {
+        substitute(module("com.squareup.okhttp3:okhttp"))
+            .using(module("com.squareup.okhttp3:okhttp-jvm:$okhttpVersion"))
+            .because("JVM unit testy nemají Android Context pro AssetPublicSuffixList")
+    }
+}
+
 dependencies {
     // Interni moduly Pulse4.
     implementation(project(":domain"))
@@ -254,7 +266,7 @@ dependencies {
 
     // Background work, HTTP, Health Connect.
     implementation("androidx.work:work-runtime-ktx:2.12.0")
-    implementation("com.squareup.okhttp3:okhttp:5.5.1")
+    implementation("com.squareup.okhttp3:okhttp:$okhttpVersion")
     implementation("androidx.health.connect:connect-client:1.1.0")
     implementation(
         "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0"

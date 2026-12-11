@@ -1,5 +1,6 @@
 package app.pulse4.sharing
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.domain.Provider
 import java.security.MessageDigest
 import java.time.LocalDate
@@ -513,13 +514,13 @@ object GuardianConsentPolicy {
         outer == null || (inner != null && outer.containsAll(inner))
 
     fun scopeCovers(outer: TimeScope, inner: TimeScope): Boolean {
-        val outerFrom = outer.from?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return false
-        val innerFrom = inner.from?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return false
+        val outerFrom = outer.from?.let { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() } ?: return false
+        val innerFrom = inner.from?.let { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() } ?: return false
         if (innerFrom.isBefore(outerFrom)) return false
         if (outer.kind == TimeScope.Kind.ONCE) {
             if (inner.kind != TimeScope.Kind.ONCE) return false
-            val outerTo = outer.to?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return false
-            val innerTo = inner.to?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return false
+            val outerTo = outer.to?.let { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() } ?: return false
+            val innerTo = inner.to?.let { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() } ?: return false
             if (innerTo.isAfter(outerTo)) return false
         }
         return true

@@ -1,5 +1,6 @@
 package app.pulse4.android.ui
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.android.R
 import androidx.compose.ui.res.stringResource
 import android.net.Uri
@@ -131,7 +132,7 @@ class MainActivity : ComponentActivity() {
                 Root(
                     sl = sl,
                     onCompletePlayUpdate = {
-                        runCatching { appUpdateManager.completeUpdate() }
+                        runCatchingCancellable { appUpdateManager.completeUpdate() }
                     },
                 )
             }
@@ -150,7 +151,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         (application as? app.pulse4.android.Pulse4App)?.onAppForeground()
-        runCatching {
+        runCatchingCancellable {
             appUpdateManager.appUpdateInfo.addOnSuccessListener { info ->
                 if (info.installStatus() == InstallStatus.DOWNLOADED) {
                     playUpdateDownloadedFlow.value = true
@@ -160,12 +161,12 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        runCatching { appUpdateManager.unregisterListener(installStateListener) }
+        runCatchingCancellable { appUpdateManager.unregisterListener(installStateListener) }
         super.onDestroy()
     }
 
     private fun checkPlayInAppUpdate() {
-        runCatching {
+        runCatchingCancellable {
             appUpdateManager.registerListener(installStateListener)
             appUpdateManager.appUpdateInfo.addOnSuccessListener { info ->
                 if (info.installStatus() == InstallStatus.DOWNLOADED) {
@@ -176,7 +177,7 @@ class MainActivity : ComponentActivity() {
                     info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE &&
                     info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE)
                 ) {
-                    runCatching {
+                    runCatchingCancellable {
                         appUpdateManager.startUpdateFlowForResult(
                             info,
                             updateLauncher,
@@ -210,9 +211,9 @@ class MainActivity : ComponentActivity() {
  */
 internal suspend fun runActivityStartup(sl: app.pulse4.android.di.ServiceLocator) {
     if (!sl.awaitStartupReady()) return
-    runCatching {
+    runCatchingCancellable {
         val u = sl.settings.unitSystem
-        val z = runCatching { ZoneId.of(sl.settings.zoneId) }.getOrDefault(ZoneId.systemDefault())
+        val z = runCatchingCancellable { ZoneId.of(sl.settings.zoneId) }.getOrDefault(ZoneId.systemDefault())
         val updatedFmt = Fmt(z, units = u)
         activeFmt = updatedFmt
         activeFmtFlow.value = updatedFmt
@@ -323,10 +324,10 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
             sl = sl,
             onRecovered = {
                 recoveryScope.launch(Dispatchers.IO) {
-                    runCatching {
+                    runCatchingCancellable {
                         sl.runMigrationsAfterRecovery()
                         val u = sl.settings.unitSystem
-                        val z = runCatching { ZoneId.of(sl.settings.zoneId) }.getOrDefault(ZoneId.systemDefault())
+                        val z = runCatchingCancellable { ZoneId.of(sl.settings.zoneId) }.getOrDefault(ZoneId.systemDefault())
                         val updatedFmt = Fmt(z, units = u)
                         activeFmt = updatedFmt
                         activeFmtFlow.value = updatedFmt
@@ -597,7 +598,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
             }
             composable("today_metric/{type}") { backStack ->
                 val tName = backStack.arguments?.getString("type").orEmpty()
-                val mType = runCatching { MetricType.valueOf(tName) }.getOrDefault(MetricType.SLEEP_DURATION)
+                val mType = runCatchingCancellable { MetricType.valueOf(tName) }.getOrDefault(MetricType.SLEEP_DURATION)
                 DedicatedMetricDetailScreen(sl, type = mType, onBack = { nav.popBackStack() })
             }
             composable("metrics") {
@@ -605,7 +606,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
             }
             composable("metrics/{type}") { backStack ->
                 val tName = backStack.arguments?.getString("type").orEmpty()
-                val mType = runCatching { MetricType.valueOf(tName) }.getOrDefault(MetricType.HRV)
+                val mType = runCatchingCancellable { MetricType.valueOf(tName) }.getOrDefault(MetricType.HRV)
                 MetricsScreen(sl, initialType = mType)
             }
             composable("activities") {

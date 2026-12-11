@@ -1,5 +1,6 @@
 package app.pulse4.android.di
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sync.Wire
 import java.net.URI
 import java.time.Instant
@@ -41,8 +42,8 @@ class WithingsAuthDiagnostics(
     private fun ensureLoaded() {
         if (loaded) return
         loaded = true
-        val raw = runCatching { load() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return
-        val parsed = runCatching { Wire.json.decodeFromString(ListSerializer(Entry.serializer()), raw) }.getOrNull() ?: return
+        val raw = runCatchingCancellable { load() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return
+        val parsed = runCatchingCancellable { Wire.json.decodeFromString(ListSerializer(Entry.serializer()), raw) }.getOrNull() ?: return
         parsed.takeLast(maxEntries).forEach { entries.addLast(it) }
     }
 
@@ -74,13 +75,13 @@ class WithingsAuthDiagnostics(
     fun clear() {
         loaded = true
         entries.clear()
-        runCatching { persist("[]") }
+        runCatchingCancellable { persist("[]") }
     }
 
     /** Human-readable export for the clipboard and settings card (local time, newest first). */
     fun export(statusLine: String? = null): String {
         val list = entries()
-        val zone = runCatching { zoneId() }.getOrElse { ZoneId.of("UTC") }
+        val zone = runCatchingCancellable { zoneId() }.getOrElse { ZoneId.of("UTC") }
         val offset = zone.rules.getOffset(Instant.ofEpochMilli(nowMs()))
         val safeStatus = statusLine?.takeIf { it.isNotBlank() && !it.contains('@') }
         if (list.isEmpty()) {
@@ -109,10 +110,10 @@ class WithingsAuthDiagnostics(
         ensureLoaded()
         entries.addLast(e)
         while (entries.size > maxEntries) entries.removeFirst()
-        val encoded = runCatching {
+        val encoded = runCatchingCancellable {
             Wire.json.encodeToString(ListSerializer(Entry.serializer()), entries.toList())
         }.getOrNull() ?: return
-        runCatching { persist(encoded) }
+        runCatchingCancellable { persist(encoded) }
     }
 
     enum class Flow { MANUAL_PASSWORD, MFA_CODE, EMAIL_CODE, SILENT_SSO, BACKGROUND_PASSWORD, EXTEND, REAUTH, SYNC }
@@ -136,7 +137,7 @@ class WithingsAuthDiagnostics(
 
         /** Host + path only; query and fragment dropped; e-mail-like or token-like segments masked. */
         internal fun sanitizeUrl(url: String): String {
-            val uri = runCatching { URI(url.trim()) }.getOrNull()
+            val uri = runCatchingCancellable { URI(url.trim()) }.getOrNull()
             val host = uri?.host.orEmpty()
             val rawPath = uri?.rawPath ?: url.substringBefore('?').substringBefore('#')
             val path = rawPath.split('/').joinToString("/") { seg ->

@@ -1,5 +1,6 @@
 package app.pulse4.android.ui
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.android.R
 import androidx.compose.ui.res.stringResource
 import android.content.Intent
@@ -200,7 +201,7 @@ fun RnsOnboardingCard(
                                         sl.settings.networkMode = NetworkMode.AUTO
                                     }
                                     sl.settings.rnsOnboardingCompleted = true
-                                    runCatching { sl.bridge.applyPropagationNode() }
+                                    runCatchingCancellable { sl.bridge.applyPropagationNode() }
                                     withContext(Dispatchers.Main) {
                                         onFeedback("Vlastní uzel $combined byl uložen a aktivován.")
                                         onCompleted()
@@ -242,7 +243,7 @@ fun RnsOnboardingCard(
                         sl.settings.networkMode = NetworkMode.LOCAL_ONLY
                         sl.settings.gatewayHost = ""
                         sl.settings.rnsOnboardingCompleted = true
-                        runCatching { sl.bridge.applyPropagationNode() }
+                        runCatchingCancellable { sl.bridge.applyPropagationNode() }
                         withContext(Dispatchers.Main) {
                             onFeedback("Pokračujete v režimu Pouze místní Wi-Fi (bez vzdáleného uzlu).")
                             onCompleted()
@@ -271,7 +272,7 @@ fun RnsOnboardingCard(
                         sl.settings.networkMode = NetworkMode.AUTO
                     }
                     sl.settings.rnsOnboardingCompleted = true
-                    runCatching { sl.bridge.applyPropagationNode() }
+                    runCatchingCancellable { sl.bridge.applyPropagationNode() }
                     withContext(Dispatchers.Main) {
                         showPublicNodes = false
                         onFeedback("Veřejný uzel $combined byl uložen a aktivován.")
@@ -340,7 +341,7 @@ fun RnsPublicNodePickerDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    runCatching {
+                                    runCatchingCancellable {
                                         ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                                     }
                                 }
@@ -365,7 +366,7 @@ fun RnsPublicNodePickerDialog(
                                     Icon(Icons.Outlined.ContentCopy, contentDescription = "Kopírovat odkaz", modifier = Modifier.size(18.dp))
                                 }
                                 IconButton(onClick = {
-                                    runCatching {
+                                    runCatchingCancellable {
                                         ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                                     }
                                 }) {
@@ -477,7 +478,7 @@ fun RnsQrShareDialog(
     val cleanHost = host.trim()
     val cleanProp = propagationNode.trim().lowercase().ifBlank { null }
     val encodedResult = remember(nodeName, cleanHost, port, cleanProp) {
-        runCatching {
+        runCatchingCancellable {
             val cfg = RnsNodeConfig(
                 name = nodeName.trim().ifBlank { cleanHost },
                 host = cleanHost,
@@ -701,7 +702,7 @@ fun RnsQrImportDialog(
                                         if (sl.settings.networkMode == NetworkMode.LOCAL_ONLY) {
                                             sl.settings.networkMode = NetworkMode.AUTO
                                         }
-                                        runCatching { sl.bridge.applyPropagationNode() }
+                                        runCatchingCancellable { sl.bridge.applyPropagationNode() }
                                         withContext(Dispatchers.Main) {
                                             saving = false
                                             onImported(cfg)

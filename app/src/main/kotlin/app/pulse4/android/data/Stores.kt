@@ -1,5 +1,6 @@
 package app.pulse4.android.data
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.provider.AreaState
 import app.pulse4.provider.AreaStateStore
 import app.pulse4.provider.SyncArea
@@ -121,9 +122,9 @@ class RoomPlanStore(
     override fun rightOf(planId: String, authorId: String): PlanRight? {
         val ownerId = head(planId)?.ownerId
         val grants = effectiveGrantsProvider?.invoke()
-            ?: db.grants().activeNow().mapNotNull { runCatching { json.decodeFromString(ShareGrant.serializer(), it.json) }.getOrNull() }
+            ?: db.grants().activeNow().mapNotNull { runCatchingCancellable { json.decodeFromString(ShareGrant.serializer(), it.json) }.getOrNull() }
         val allGroups = db.grants().groupsNow().mapNotNull { row ->
-            runCatching { json.decodeFromString(Group.serializer(), row.json) }.getOrNull()
+            runCatchingCancellable { json.decodeFromString(Group.serializer(), row.json) }.getOrNull()
         }.associateBy { it.id }
         return grants
             .filter { g ->

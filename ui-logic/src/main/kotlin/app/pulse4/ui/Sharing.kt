@@ -1,5 +1,6 @@
 package app.pulse4.ui
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.Field
 import app.pulse4.sharing.SharedProjection
 import app.pulse4.sync.Wire
@@ -13,7 +14,7 @@ import kotlinx.serialization.json.doubleOrNull
 class ProjectionView(val date: String, val measuredAtUtcMs: Long?, val rows: List<Pair<String, String>>) {
     companion object {
         fun parse(payload: String, fmt: Fmt = Fmt.default): ProjectionView? {
-            val p = runCatching { Wire.json.decodeFromString(SharedProjection.serializer(), payload) }.getOrNull() ?: return null
+            val p = runCatchingCancellable { Wire.json.decodeFromString(SharedProjection.serializer(), payload) }.getOrNull() ?: return null
             // Pořadí podle výčtu polí, aby se karta nepřeskupovala podle pořadí v JSON.
             val rows = Field.entries.mapNotNull { f -> p.fields[f]?.let { Labels.field(f) to value(f, it, fmt) } }
             return ProjectionView(p.date, p.measuredAtUtcMs, rows)

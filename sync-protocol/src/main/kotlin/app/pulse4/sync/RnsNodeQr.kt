@@ -1,5 +1,6 @@
 package app.pulse4.sync
 
+import app.pulse4.domain.runCatchingCancellable
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -51,7 +52,7 @@ object RnsNodeQr {
         return compactJson.encodeToString(config)
     }
 
-    fun decodeAndValidate(raw: String): Result<RnsNodeConfig> = runCatching {
+    fun decodeAndValidate(raw: String): Result<RnsNodeConfig> = runCatchingCancellable {
         require(raw.isNotBlank()) { "QR payload must not be blank" }
         require(raw.length <= MAX_QR_LENGTH) { "QR payload exceeds $MAX_QR_LENGTH chars" }
 

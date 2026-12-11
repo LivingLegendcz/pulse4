@@ -1,5 +1,6 @@
 package app.pulse4.android.di
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.android.net.readStringBounded
 import app.pulse4.domain.PLog
 import app.pulse4.sync.Wire
@@ -80,7 +81,7 @@ private data class PersistedCookie(
     val httpOnly: Boolean = false,
     val hostOnly: Boolean = false,
 ) {
-    fun toOkHttpCookie(): Cookie? = runCatching {
+    fun toOkHttpCookie(): Cookie? = runCatchingCancellable {
         Cookie.Builder()
             .name(name)
             .value(value)
@@ -121,7 +122,7 @@ private class PersistentCookieJar(
         loaded = true
         val raw = loadPersisted()?.takeIf { it.isNotBlank() } ?: return
         val now = System.currentTimeMillis()
-        val parsed = runCatching {
+        val parsed = runCatchingCancellable {
             Wire.json.decodeFromString(ListSerializer(PersistedCookie.serializer()), raw)
         }.getOrNull() ?: return
         for (p in parsed) {
@@ -138,7 +139,7 @@ private class PersistentCookieJar(
         val toSave = store
             .filter { it.expiresAt > now && it.value.isNotBlank() && it.value != "deleted" }
             .map { PersistedCookie.from(it) }
-        val encoded = runCatching {
+        val encoded = runCatchingCancellable {
             Wire.json.encodeToString(ListSerializer(PersistedCookie.serializer()), toSave)
         }.getOrNull() ?: return
         savePersisted(encoded)
@@ -827,7 +828,7 @@ class WithingsDirectAuth(
 
         return try {
             // Audit H-10: před každým voláním ověřit, že lastMfaUrl je důvěryhodné HTTPS URL na account.withings.com.
-            val targetMfaUrl = runCatching { lastMfaUrl.toHttpUrl() }.getOrNull()
+            val targetMfaUrl = runCatchingCancellable { lastMfaUrl.toHttpUrl() }.getOrNull()
                 ?.takeIf { isTrustedMfaUrl(it) }?.toString()
                 ?: DEFAULT_MFA_URL
             lastMfaUrl = targetMfaUrl
@@ -913,7 +914,7 @@ class WithingsDirectAuth(
 
     private fun finishLogin(flow: WithingsAuthDiagnostics.Flow): WithingsLoginResult {
         // Načteme ještě hlavní stránku app.withings.com, aby se případně nastavily finální cookies pro scalews.withings.com
-        runCatching {
+        runCatchingCancellable {
             val touchReq = Request.Builder()
                 .url("https://app.withings.com/")
                 .header("User-Agent", ua)

@@ -1,5 +1,6 @@
 package app.pulse4.android.di
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.android.data.AgeProfileManager
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.data.FamilyLinkRow
@@ -52,7 +53,7 @@ internal fun hexToBytesOrNull(hex: String): ByteArray? {
 /** The Ed25519 half of a contact's 64-byte public key (X25519 || Ed25519), only when it derives to the contact id. */
 internal fun contactEd25519Key(contact: ContactRow?): ByteArray? {
     contact ?: return null
-    val pub = runCatching { Base64.getDecoder().decode(contact.publicKeyB64) }.getOrNull() ?: return null
+    val pub = runCatchingCancellable { Base64.getDecoder().decode(contact.publicKeyB64) }.getOrNull() ?: return null
     if (pub.size != 64) return null
     if (ServiceMigrations.deriveDeliveryHashes(contact.publicKeyB64).first != contact.identity) return null
     return pub.copyOfRange(32, 64)
@@ -98,9 +99,9 @@ internal class GuardianConsentService(
     // ------------------------------------------------------------------ loading
 
     fun links(): List<FamilyLink> =
-        data.familyLinks().allNow().mapNotNull { runCatching { json.decodeFromString(FamilyLink.serializer(), it.json) }.getOrNull() }
+        data.familyLinks().allNow().mapNotNull { runCatchingCancellable { json.decodeFromString(FamilyLink.serializer(), it.json) }.getOrNull() }
 
-    private fun GuardianConsentRow.toItem(): ConsentItem? = runCatching {
+    private fun GuardianConsentRow.toItem(): ConsentItem? = runCatchingCancellable {
         ConsentItem(
             requestId = requestId,
             role = ConsentRole.valueOf(role),
@@ -615,7 +616,7 @@ internal class GuardianConsentService(
     private val stale get() = app.pulse4.sync.HandlerResult.Stale
 
     fun onIncomingRequest(self: String, author: String, payload: String, nowMs: Long): app.pulse4.sync.HandlerResult {
-        val req = runCatching { json.decodeFromString(GuardianConsentRequest.serializer(), payload) }.getOrNull()
+        val req = runCatchingCancellable { json.decodeFromString(GuardianConsentRequest.serializer(), payload) }.getOrNull()
             ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.INVALID_PAYLOAD)
         val existing = items(ConsentRole.GUARDIAN_IN).map { it.record() }
         val check = GuardianConsentPolicy.verifyIncomingRequest(self, author, req, links(), existing, nowMs)
@@ -640,7 +641,7 @@ internal class GuardianConsentService(
      * - Updates local PENDING/APPROVED rows when another verified guardian already decided or revoked them.
      */
     fun onConsentSync(self: String, author: String, payload: String, nowMs: Long): app.pulse4.sync.HandlerResult {
-        val sync = runCatching { json.decodeFromString(GuardianConsentSync.serializer(), payload) }.getOrNull()
+        val sync = runCatchingCancellable { json.decodeFromString(GuardianConsentSync.serializer(), payload) }.getOrNull()
             ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.INVALID_PAYLOAD)
         if (sync.schema != GuardianConsentPolicy.SCHEMA || sync.records.isEmpty() || sync.records.size > 100) {
             return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.INVALID_PAYLOAD)
@@ -792,7 +793,7 @@ internal class GuardianConsentService(
     }
 
     fun onDecision(self: String, author: String, payload: String, kindVerdict: ConsentVerdict, nowMs: Long): app.pulse4.sync.HandlerResult {
-        val dec = runCatching { json.decodeFromString(GuardianDecision.serializer(), payload) }.getOrNull()
+        val dec = runCatchingCancellable { json.decodeFromString(GuardianDecision.serializer(), payload) }.getOrNull()
             ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.INVALID_PAYLOAD)
         if (dec.verdict != kindVerdict) return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.INVALID_PAYLOAD)
         val row = data.guardianConsents().get(dec.requestId)
@@ -827,7 +828,7 @@ internal class GuardianConsentService(
         when (item.subject) {
             ConsentSubject.SHARE_GRANT -> {
                 val proposed = checkNotNull(item.proposedGrant)
-                val existing = data.grants().get(proposed.id)?.let { runCatching { json.decodeFromString(ShareGrant.serializer(), it.json) }.getOrNull() }
+                val existing = data.grants().get(proposed.id)?.let { runCatchingCancellable { json.decodeFromString(ShareGrant.serializer(), it.json) }.getOrNull() }
                 if (existing != null && !existing.active) {
                     // a revoked grant is never revived by a late approval
                     setStatus(item.requestId, ConsentStatus.SUPERSEDED)
@@ -852,14 +853,14 @@ internal class GuardianConsentService(
         if (inviteRow != null && inviteRow.status == "PENDING") {
             // Preferujeme neměnný snapshot uložený při podání žádosti a striktně ověříme název i správce (Audit H-5).
             val rawGroupJson = snapRow?.json ?: inviteRow.json
-            val g = runCatching { json.decodeFromString(Group.serializer(), rawGroupJson) }.getOrNull()
+            val g = runCatchingCancellable { json.decodeFromString(Group.serializer(), rawGroupJson) }.getOrNull()
             val expectedName = item.request.subjectName
             val expectedAdmin = item.request.circleAdminId
             val matchesApprovedTerms = g != null &&
                 g.id == circleId &&
                 (expectedName == null || g.name == expectedName) &&
                 (expectedAdmin == null || expectedAdmin in g.effectiveAdmins)
-            val local = data.grants().group(circleId)?.let { runCatching { json.decodeFromString(Group.serializer(), it.json) }.getOrNull() }
+            val local = data.grants().group(circleId)?.let { runCatchingCancellable { json.decodeFromString(Group.serializer(), it.json) }.getOrNull() }
             if (matchesApprovedTerms && g != null && self in g.members && (local == null || g.version > local.version)) {
                 data.grants().upsertGroup(GroupRow(g.id, g.version, json.encodeToString(Group.serializer(), g)))
             }
@@ -868,7 +869,7 @@ internal class GuardianConsentService(
         } else {
             // CREATE (or an already stored circle): now that it is approved, tell the members.
             data.grants().group(circleId)?.let { row ->
-                runCatching { json.decodeFromString(Group.serializer(), row.json) }.getOrNull()?.let { g ->
+                runCatchingCancellable { json.decodeFromString(Group.serializer(), row.json) }.getOrNull()?.let { g ->
                     if (self in g.members) broadcastMembership(g, nowMs, emptySet(), self)
                 }
             }
@@ -880,7 +881,7 @@ internal class GuardianConsentService(
 
     fun circleInvites(): List<CircleInvite> =
         data.pendingRequests().pendingNow().filter { it.kind == "CIRCLE_INVITE" }.mapNotNull { r ->
-            runCatching { CircleInvite(json.decodeFromString(Group.serializer(), r.json), r.fromId) }.getOrNull()
+            runCatchingCancellable { CircleInvite(json.decodeFromString(Group.serializer(), r.json), r.fromId) }.getOrNull()
         }
 
     /** Parks a membership update that would make a non-approved child a member (instead of storing the circle). */
@@ -891,7 +892,7 @@ internal class GuardianConsentService(
         val hasPendingConsent = childSubjectItems(ConsentSubject.CIRCLE_MEMBERSHIP, group.id)
             .any { it.status == ConsentStatus.PENDING && nowMs <= it.expiresAtMs }
         if (prev != null && prev.status == "PENDING" && hasPendingConsent) return
-        val prevVersion = prev?.let { runCatching { json.decodeFromString(Group.serializer(), it.json).version }.getOrNull() } ?: -1L
+        val prevVersion = prev?.let { runCatchingCancellable { json.decodeFromString(Group.serializer(), it.json).version }.getOrNull() } ?: -1L
         if (group.version <= prevVersion) return
         data.pendingRequests().upsert(
             PendingRequestRow(id = id, kind = "CIRCLE_INVITE", fromId = author, toId = self, status = "PENDING", createdAtMs = nowMs, json = payload),
@@ -899,7 +900,7 @@ internal class GuardianConsentService(
     }
 
     fun onRevocation(self: String, author: String, payload: String, nowMs: Long): app.pulse4.sync.HandlerResult {
-        val rev = runCatching { json.decodeFromString(GuardianRevocation.serializer(), payload) }.getOrNull()
+        val rev = runCatchingCancellable { json.decodeFromString(GuardianRevocation.serializer(), payload) }.getOrNull()
             ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.INVALID_PAYLOAD)
         val records = verifiedChildRecords(self)
         val check = GuardianConsentPolicy.verifyRevocation(self, author, rev, records, links(), verifierFor)
@@ -922,7 +923,7 @@ internal class GuardianConsentService(
     }
 
     fun onAgeRelease(self: String, author: String, payload: String, nowMs: Long): app.pulse4.sync.HandlerResult {
-        val rel = runCatching { json.decodeFromString(GuardianAgeRelease.serializer(), payload) }.getOrNull()
+        val rel = runCatchingCancellable { json.decodeFromString(GuardianAgeRelease.serializer(), payload) }.getOrNull()
             ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.INVALID_PAYLOAD)
         return when (val out = age.applyRelease(self, author, rel, links(), verifiedChildRecords(self), nowMs, verifierFor)) {
             is app.pulse4.sharing.ReleaseOutcome.Released -> applied
@@ -943,11 +944,11 @@ internal class GuardianConsentService(
     /** The child leaves (or dissolves) the circle and revokes every grant to it; used for guardian-driven removal. */
     fun leaveCircleForced(self: String, circleId: String, nowMs: Long, reason: RevocationReason) {
         data.grants().allNow()
-            .mapNotNull { runCatching { json.decodeFromString(ShareGrant.serializer(), it.json) }.getOrNull() }
+            .mapNotNull { runCatchingCancellable { json.decodeFromString(ShareGrant.serializer(), it.json) }.getOrNull() }
             .filter { it.ownerId == self && it.active && it.groupId == circleId }
             .forEach { revokeGrantHook(it.id, nowMs, reason) }
         data.pendingRequests().get(inviteId(circleId))?.let { data.pendingRequests().upsert(it.copy(status = "REJECTED")) }
-        val group = data.grants().group(circleId)?.let { runCatching { json.decodeFromString(Group.serializer(), it.json) }.getOrNull() } ?: return
+        val group = data.grants().group(circleId)?.let { runCatchingCancellable { json.decodeFromString(Group.serializer(), it.json) }.getOrNull() } ?: return
         if (self !in group.members) return
         val updated = CircleAdminPolicy.leaveCircle(group, self)
             ?: CircleAdminPolicy.dissolveCircle(group, self)
@@ -994,8 +995,8 @@ internal class GuardianConsentService(
     private fun finalizeAwaitingLinksReturningGuardians(self: String, nowMs: Long): Set<String> {
         val verifiedGuardians = LinkedHashSet<String>()
         for (marker in data.pendingRequests().allNow().filter { it.kind == "GUARDIAN_LINK_AWAITING_ADD" && it.status == "AWAITING" }) {
-            val accepted = runCatching { json.decodeFromString(FamilyLink.serializer(), marker.json) }.getOrNull()
-            val current = accepted?.let { data.familyLinks().get(it.id) }?.let { runCatching { json.decodeFromString(FamilyLink.serializer(), it.json) }.getOrNull() }
+            val accepted = runCatchingCancellable { json.decodeFromString(FamilyLink.serializer(), marker.json) }.getOrNull()
+            val current = accepted?.let { data.familyLinks().get(it.id) }?.let { runCatchingCancellable { json.decodeFromString(FamilyLink.serializer(), it.json) }.getOrNull() }
             if (accepted == null || current == null || current.status != FamilyLinkStatus.PENDING || current.childId != self) {
                 data.pendingRequests().upsert(marker.copy(status = "CANCELLED"))
                 continue
@@ -1048,9 +1049,9 @@ internal class GuardianConsentService(
     /** Accept / reject a pending incoming link request (the counterparty of the initiator). */
     fun respondFamilyLink(linkId: String, accept: Boolean, nowMs: Long): FamilyLink? {
         val row = data.familyLinks().get(linkId) ?: return null
-        val link = runCatching { json.decodeFromString(FamilyLink.serializer(), row.json) }.getOrNull() ?: return null
+        val link = runCatchingCancellable { json.decodeFromString(FamilyLink.serializer(), row.json) }.getOrNull() ?: return null
         val self = selfIdProvider()
-        val updated = runCatching { FamilyLinkPolicy.respond(link, self, accept, nowMs) }.getOrNull() ?: return null
+        val updated = runCatchingCancellable { FamilyLinkPolicy.respond(link, self, accept, nowMs) }.getOrNull() ?: return null
         return data.inTransaction {
             if (accept && self == link.childId && link.childAgeProfile == AgeProfile.MINOR) {
                 // The child accepts a guardian link: the first guardian needs nothing, a further one needs GUARDIAN_ADD.
@@ -1081,13 +1082,13 @@ internal class GuardianConsentService(
 
     /** Inbound FAMILY_LINK_REQUEST (either direction). */
     fun onFamilyLinkRequest(self: String, author: String, payload: String, nowMs: Long): app.pulse4.sync.HandlerResult {
-        val link = runCatching { json.decodeFromString(FamilyLink.serializer(), payload) }.getOrNull()
+        val link = runCatchingCancellable { json.decodeFromString(FamilyLink.serializer(), payload) }.getOrNull()
             ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.INVALID_PAYLOAD)
         val normalized = FamilyLinkPolicy.acceptIncomingRequest(link, self, author)
             ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
         val existingRow = data.familyLinks().get(link.id)
         if (existingRow != null) {
-            val ex = runCatching { json.decodeFromString(FamilyLink.serializer(), existingRow.json) }.getOrNull()
+            val ex = runCatchingCancellable { json.decodeFromString(FamilyLink.serializer(), existingRow.json) }.getOrNull()
             // SEC-2 / Audit M-10: nobody takes over an existing link by UUID; VERIFIED, REJECTED and REVOKED links are terminal.
             if (ex == null || ex.parentId != normalized.parentId || ex.childId != normalized.childId || ex.initiator != author) {
                 return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
@@ -1110,14 +1111,14 @@ internal class GuardianConsentService(
 
     /** Inbound FAMILY_LINK_RESPONSE (to the initiator, from its counterparty). */
     fun onFamilyLinkResponse(self: String, author: String, payload: String, nowMs: Long): app.pulse4.sync.HandlerResult {
-        val link = runCatching { json.decodeFromString(FamilyLink.serializer(), payload) }.getOrNull()
+        val link = runCatchingCancellable { json.decodeFromString(FamilyLink.serializer(), payload) }.getOrNull()
             ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.INVALID_PAYLOAD)
         if (link.status != FamilyLinkStatus.VERIFIED && link.status != FamilyLinkStatus.REJECTED) {
             return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.INVALID_PAYLOAD)
         }
         val row = data.familyLinks().get(link.id)
             ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
-        val ex = runCatching { json.decodeFromString(FamilyLink.serializer(), row.json) }.getOrNull()
+        val ex = runCatchingCancellable { json.decodeFromString(FamilyLink.serializer(), row.json) }.getOrNull()
             ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
         if (ex.parentId != link.parentId || ex.childId != link.childId || ex.initiator != self ||
             !FamilyLinkPolicy.isValidRemoteResponse(ex, author)
@@ -1183,7 +1184,7 @@ internal class GuardianConsentService(
 
     /** Inbound `family.link.revoke`: only the other party may remove it; a child cannot remove a VERIFIED link. */
     fun onFamilyLinkRevoke(self: String, author: String, payload: String, nowMs: Long): app.pulse4.sync.HandlerResult {
-        val msg = runCatching { json.decodeFromString(FamilyLink.serializer(), payload) }.getOrNull()
+        val msg = runCatchingCancellable { json.decodeFromString(FamilyLink.serializer(), payload) }.getOrNull()
             ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.INVALID_PAYLOAD)
         if (msg.status != FamilyLinkStatus.REVOKED) return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.INVALID_PAYLOAD)
         val all = links()

@@ -1,5 +1,6 @@
 package app.pulse4.training
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.provider.ProviderError
 import kotlinx.serialization.Serializable
 
@@ -80,7 +81,7 @@ class ExportRunner(private val api: GarminWorkoutApi, private val caps: DeviceCa
         // 2) vytvoření / aktualizace
         if (r.steps[ExportStep.UPSERT] != StepState.DONE || r.exportedSignature != w.signature()) {
             if (r.garminWorkoutId != null && !forceOverwriteExternal) {
-                val remote = runCatching { api.getWorkout(r.garminWorkoutId) }.getOrNull()
+                val remote = runCatchingCancellable { api.getWorkout(r.garminWorkoutId) }.getOrNull()
                 if (remote != null && r.exportedSignature != null && remote.signature != r.exportedSignature) {
                     return ExportOutcome.ExternalChange(r, remote)
                 }
@@ -139,7 +140,7 @@ class ExportRunner(private val api: GarminWorkoutApi, private val caps: DeviceCa
         return when {
             // Aktualizace existujícího objektu: ID už známe, jen výsledek nelze potvrdit.
             r.garminWorkoutId != null -> {
-                val remote = runCatching { api.getWorkout(r.garminWorkoutId) }.getOrNull()
+                val remote = runCatchingCancellable { api.getWorkout(r.garminWorkoutId) }.getOrNull()
                 if (remote != null && remote.signature == w.signature()) run(r.copy(exportedSignature = w.signature()).with(ExportStep.UPSERT, StepState.DONE, null), w)
                 else ExportOutcome.NeedsVerification(r.with(ExportStep.UPSERT, StepState.UNCERTAIN, "Aktualizace po timeoutu nepotvrzena"))
             }

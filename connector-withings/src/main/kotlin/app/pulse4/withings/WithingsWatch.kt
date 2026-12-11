@@ -1,5 +1,6 @@
 package app.pulse4.withings
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.domain.Activity
 import app.pulse4.domain.ImportKey
 import app.pulse4.domain.MetricObservation
@@ -331,7 +332,7 @@ object WithingsWatchParser {
     }
 
     internal fun validZone(tz: String?, fallback: String): String =
-        tz?.takeIf { runCatching { ZoneId.of(it) }.isSuccess } ?: fallback
+        tz?.takeIf { runCatchingCancellable { ZoneId.of(it) }.isSuccess } ?: fallback
 
     private val DATE_REGEX = Regex("""^\d{4}-\d{2}-\d{2}$""")
 }
@@ -345,7 +346,7 @@ object WithingsWatchMapper {
         val out = ArrayList<MetricObservation>()
         for (a in activities) {
             val zone = WithingsWatchParser.validZone(a.timezone, defaultZone)
-            val localDate = runCatching { LocalDate.parse(a.date) }.getOrNull() ?: continue
+            val localDate = runCatchingCancellable { LocalDate.parse(a.date) }.getOrNull() ?: continue
             val startMs = localDate.atStartOfDay(ZoneId.of(zone)).toInstant().toEpochMilli()
             val origin = a.deviceId?.let { "withings:activity:$it" } ?: "withings:activity"
 
@@ -501,7 +502,7 @@ object WithingsWatchMapper {
     }
 
     internal fun formatYmd(epochMs: Long, zoneId: String): String {
-        val zone = runCatching { ZoneId.of(zoneId) }.getOrDefault(ZoneId.of("UTC"))
+        val zone = runCatchingCancellable { ZoneId.of(zoneId) }.getOrDefault(ZoneId.of("UTC"))
         return Instant.ofEpochMilli(epochMs).atZone(zone).toLocalDate().toString()
     }
 }

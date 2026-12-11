@@ -1,5 +1,6 @@
 package app.pulse4.android.reticulum
 
+import app.pulse4.domain.runCatchingCancellable
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
@@ -28,7 +29,7 @@ internal object IdleTimeoutWaiter {
         val startMs = nowMs()
         var lastProgressMs = startMs
         while (nowMs() - startMs < absoluteCapMs) {
-            val result = runCatching { future.get(pollMs, TimeUnit.MILLISECONDS) }.getOrNull()
+            val result = runCatchingCancellable { future.get(pollMs, TimeUnit.MILLISECONDS) }.getOrNull()
             if (result != null) return result
             if (future.isDone || future.isCancelled) return null
             val activity = lastActivityMs()

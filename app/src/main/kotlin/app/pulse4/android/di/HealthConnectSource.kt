@@ -28,6 +28,19 @@ sealed interface HcResult {
     data class Done(val upserts: Int, val deletions: Int, val mode: HealthConnectMapper.Plan) : HcResult
     data object Unavailable : HcResult
     data object NoPermission : HcResult
+    /** Běh na pozadí bez oprávnění READ_HEALTH_DATA_IN_BACKGROUND: tiše přeskočeno, data se načtou v popředí. */
+    data object ForegroundOnly : HcResult
+}
+
+/** Stav Health Connect pro kartu v nastavení. */
+data class HcStatus(
+    val sdkStatus: Int,
+    val granted: Boolean,
+    val backgroundGranted: Boolean,
+    val historyGranted: Boolean,
+) {
+    val available: Boolean get() = sdkStatus == HealthConnectClient.SDK_AVAILABLE
+    val needsProviderUpdate: Boolean get() = sdkStatus == HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED
 }
 
 /**
@@ -40,13 +53,30 @@ class HealthConnectSource(private val context: Context, private val sl: ServiceL
         HealthPermission.getReadPermission(WeightRecord::class),
         HealthPermission.getReadPermission(BodyFatRecord::class),
     )
-    /** Čtení na pozadí a historie před standardním 30denním oknem jsou zvláštní oprávnění; bez nich jen v popředí a v rozsahu. */
-    // Záměrně se nežádají (vyžadují zvláštní schválení Google Play); bez nich jen popředí a 29denní okno.
-    val optionalPermissions: Set<String> = emptySet()
+    /**
+     * Čtení na pozadí (deklarované v manifestu) se žádá volitelně spolu se základními oprávněními; bez něj se
+     * Health Connect synchronizuje jen při otevření aplikace. Historie před 30denním oknem se záměrně nežádá.
+     */
+    val optionalPermissions: Set<String> = setOf(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
+
+    /** Oprávnění, o která žádá karta Health Connect (základní + volitelné). */
+    val requestedPermissions: Set<String> get() = permissions + optionalPermissions
 
     private val syncMutex = Mutex()
 
     fun available() = HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE
+
+    suspend fun status(): HcStatus {
+        val sdk = HealthConnectClient.getSdkStatus(context)
+        if (sdk != HealthConnectClient.SDK_AVAILABLE) return HcStatus(sdk, granted = false, backgroundGranted = false, historyGranted = false)
+        val granted = runCatching { HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions() }.getOrDefault(emptySet())
+        return HcStatus(
+            sdk,
+            granted = granted.containsAll(permissions),
+            backgroundGranted = HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND in granted,
+            historyGranted = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY in granted,
+        )
+    }
 
     private fun recordAttemptError(nowMs: Long, error: String) {
         val store = RoomAreaStateStore(sl.db, "hc.")
@@ -72,8 +102,8 @@ class HealthConnectSource(private val context: Context, private val sl: ServiceL
             return@withLock HcResult.NoPermission
         }
         if (background && HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND !in granted) {
-            recordAttemptError(nowMs, "Chybí oprávnění pro čtení Health Connect na pozadí")
-            return@withLock HcResult.NoPermission
+            // Není to chyba: bez oprávnění na pozadí se čte při otevření aplikace (Pulse4App.onAppForeground).
+            return@withLock HcResult.ForegroundOnly
         }
 
         val s = sl.settings
@@ -132,15 +162,16 @@ class HealthConnectSource(private val context: Context, private val sl: ServiceL
                     // Token vypršel (30 dní): okno se načte znovu, deduplikuje a co chybí, dostane tombstone.
                     mode = HealthConnectMapper.plan(true, true)
                     val from = nowMs - historyDays * 86_400_000L
-                    applied = HealthConnectMapper.reread(readWindow(), db.observations().idsIn(Provider.HEALTH_CONNECT.name, from, nowMs).toSet(), zone, origins)
                     tokenToSave = newToken()
+                    applied = HealthConnectMapper.reread(readWindow(), db.observations().idsIn(Provider.HEALTH_CONNECT.name, from, nowMs).toSet(), zone, origins)
                 } else {
                     applied = HealthConnectMapper.apply(changes, zone, origins)
                     tokenToSave = t
                 }
             } else {
-                applied = HealthConnectMapper.reread(readWindow(), emptySet(), zone, origins)
+                // Token PŘED čtením okna: co se zapíše během čtení, přijde v dalších změnách (jinak by se ztratilo).
                 tokenToSave = newToken()
+                applied = HealthConnectMapper.reread(readWindow(), emptySet(), zone, origins)
             }
             db.runInTransaction {
                 db.observations().upsert(applied.upserts.map { it.toRow() })

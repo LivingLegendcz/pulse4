@@ -20,11 +20,18 @@ object Geo {
     }
 }
 
-/** Explicitní definice: pauza = mezera mezi vzorky delší než [maxGapS] nebo rychlost pod [movingSpeedMps]. */
+/**
+ * Explicitní definice: pauza = mezera mezi vzorky delší než [maxGapS] nebo rychlost pod [movingSpeedMps].
+ * Výjimka: řídký záznam (Garmin „smart recording“ ukládá vzorek až po desítkách sekund). Mezera do
+ * [maxSparseGapS], přes kterou se urazila vzdálenost odpovídající pohybu (průměr ≥ [movingSpeedMps] a ≤
+ * [maxPlausibleSpeedMps]), je pohyb, ne pauza.
+ */
 data class ActivityDefinitions(
     val movingSpeedMps: Double = 0.5,
     val maxGapS: Double = 15.0,
     val ascentHysteresisM: Double = 3.0,
+    val maxSparseGapS: Double = 120.0,
+    val maxPlausibleSpeedMps: Double = 40.0,
 )
 
 data class ActivitySummary(
@@ -56,8 +63,17 @@ object ActivityMath {
             if (dt <= 0.0) { prev = p; continue }
             val d = segmentDistance(prev, p)
             if (d != null && d > 0.0) hasPositiveMotion = true
-            // Mezera nad limitem je pauza (zastavení záznamu), nepočítá se ani do pohybu, ani do vzdálenosti.
-            if (dt <= def.maxGapS) {
+            // Mezera nad limitem je pauza (zastavení záznamu), nepočítá se ani do pohybu, ani do vzdálenosti –
+            // kromě řídkého záznamu, kdy se mezitím prokazatelně pohybovalo (smart recording).
+            val sparseMotion = dt > def.maxGapS && dt <= def.maxSparseGapS && d != null &&
+                (d / dt) >= def.movingSpeedMps && (d / dt) <= def.maxPlausibleSpeedMps
+            if (sparseMotion) {
+                hasPositiveMotion = true
+                activeNoMotion += dt
+                moving += dt
+                dist += d
+                movingWithDistance += dt
+            } else if (dt <= def.maxGapS) {
                 activeNoMotion += dt
                 val speed = p.speedMps ?: (d?.let { it / dt })
                 if (speed != null) {

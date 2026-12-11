@@ -41,6 +41,9 @@ class AutoSyncRunnerTest {
         }
         override fun healthConnectEnabled() = hcEnabled
         override fun healthConnectSync(nowMs: Long) { calls += "hc" }
+        var hcLast: Long? = null
+        override fun healthConnectLastMs() = hcLast
+        override fun markHealthConnect(atMs: Long) { hcLast = atMs }
     }
 
     @Test
@@ -162,18 +165,32 @@ class AutoSyncRunnerTest {
     }
 
     @Test
-    fun `health connect piggybacks on whichever import ran`() {
-        val env = FakeEngineWithHc()
+    fun `health connect runs on its own cadence even without garmin or withings`() {
+        val env = FakeEngineWithHc().apply { hasGarmin = false; hasWithings = false; hasSession = false }
+        val r = AutoSyncRunner(env).tick(null, 0L)
+        assertEquals(listOf("hc"), env.calls)
+        assertEquals(setOf(SyncTask.HEALTH_CONNECT_IMPORT), r.ran)
+        assertEquals(env.now, env.hcLast)
+
+        // Do uplynutí intervalu se znovu nespouští, ani když proběhne import jiného poskytovatele.
+        env.calls.clear()
+        env.now += 10 * min
+        env.hasGarmin = true
+        AutoSyncRunner(env).tick(null, 0L)
+        assertFalse(env.calls.contains("hc"))
+
+        env.calls.clear()
+        env.now += AutoSyncPlanner.HEALTH_CONNECT_INTERVAL_MIN * min
         AutoSyncRunner(env).tick(null, 0L)
         assertTrue(env.calls.contains("hc"))
+    }
 
-        val idle = FakeEngineWithHc().apply {
-            last[SyncProvider.GARMIN] = now
-            last[SyncProvider.WITHINGS] = now
-            keepaliveLast = now
-        }
-        AutoSyncRunner(idle).tick(null, 0L)
-        assertFalse(idle.calls.contains("hc"))
+    @Test
+    fun `health connect disabled is never scheduled`() {
+        val env = FakeEnv().apply { hasGarmin = false; hasWithings = false; hasSession = false }
+        val r = AutoSyncRunner(env).tick(null, 0L)
+        assertTrue(env.calls.isEmpty())
+        assertNull(r.nextWakeMs)
     }
 
     private fun FakeEngineWithHc() = FakeEnv().apply { hcEnabled = true }

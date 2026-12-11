@@ -3,7 +3,7 @@ package app.pulse4.android.work
 import app.pulse4.ui.SyncSchedule
 
 /** Independent units of automatic background work. Each has its own cadence. */
-enum class SyncTask { GARMIN_IMPORT, WITHINGS_IMPORT, WITHINGS_KEEPALIVE }
+enum class SyncTask { GARMIN_IMPORT, WITHINGS_IMPORT, WITHINGS_KEEPALIVE, HEALTH_CONNECT_IMPORT }
 
 /**
  * Pure planner for AUTOMATIC background work (manual "Sync now" buttons never consult it).
@@ -27,6 +27,9 @@ object AutoSyncPlanner {
     /** Never plan a wake-up sooner than this, so a skipped (busy) task cannot create a tight loop. */
     const val MIN_RETRY_MS: Long = 30_000L
 
+    /** Výchozí kadence Health Connect (lokální čtení změn je levné; bez oprávnění na pozadí se přeskočí). */
+    const val HEALTH_CONNECT_INTERVAL_MIN: Int = 60
+
     data class Inputs(
         val nowMs: Long,
         val garminIntervalMin: Int,
@@ -43,6 +46,10 @@ object AutoSyncPlanner {
         val garminEnabled: Boolean = true,
         /** False when Withings has neither Web session nor OAuth session: never schedule Withings import. */
         val withingsEnabled: Boolean = true,
+        /** Health Connect má vlastní kadenci: nesmí záviset na tom, zda je připojen Garmin nebo Withings (audit C-18). */
+        val healthConnectEnabled: Boolean = false,
+        val healthConnectLastMs: Long? = null,
+        val healthConnectIntervalMin: Int = HEALTH_CONNECT_INTERVAL_MIN,
     )
 
     data class Plan(
@@ -63,6 +70,10 @@ object AutoSyncPlanner {
         }
         if (i.withingsEnabled) {
             importDecision(i, i.withingsIntervalMin, i.withingsLastMs)?.let { consider(SyncTask.WITHINGS_IMPORT, it.runNow, it.waitMs) }
+        }
+
+        if (i.healthConnectEnabled) {
+            importDecision(i, i.healthConnectIntervalMin, i.healthConnectLastMs)?.let { consider(SyncTask.HEALTH_CONNECT_IMPORT, it.runNow, it.waitMs) }
         }
 
         if (i.keepaliveEnabled) {

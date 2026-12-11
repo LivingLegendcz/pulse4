@@ -1,5 +1,6 @@
 package app.pulse4.android.reticulum
 
+import app.pulse4.domain.PLog
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -34,11 +35,37 @@ class GarminLiveTest {
         },
     )
 
+    /**
+     * Diagnostika do výstupu testu: jen přes [PLog.redact] (e-maily, tokeny, tikety, hesla pryč)
+     * a u výjimek typ + prvních pár rámců zásobníku (třída, metoda, řádek), nikdy surová data.
+     */
+    private fun installRedactedLogSink() {
+        PLog.isDebug = true
+        PLog.sink = PLog.Sink { level, tag, message, throwable ->
+            println("Garmin live log: [$level/$tag] ${PLog.redact(message)}")
+            var t = throwable
+            var depth = 0
+            while (t != null && depth < 3) {
+                println("Garmin live log:   ${t.javaClass.name}: ${PLog.redact(t.message.orEmpty())}")
+                t.stackTrace.take(6).forEach { f -> println("Garmin live log:     at ${f.className}.${f.methodName}:${f.lineNumber}") }
+                t = t.cause
+                depth++
+            }
+        }
+    }
+
     @Test
     fun loginAndReadActivitiesAndWorkouts() {
+        installRedactedLogSink()
         assumeTrue("GARMIN_TEST_EMAIL/PASSWORD nejsou nastavené – živý Garmin test přeskočen", email.isNotBlank() && password.isNotBlank())
 
-        val login = api.loginPassword(email, password)
+        val login = try {
+            api.loginPassword(email, password)
+        } catch (e: app.pulse4.provider.ProviderError) {
+            // Text chyby neobsahuje údaje (jen kód a popis kroku SSO); pomůže rozlišit WAF/blokaci IP od špatného hesla.
+            println("Garmin live: přihlášení selhalo s ${e.errorCode}: ${e.message}")
+            throw e
+        }
         assumeTrue("Testovací účet vyžaduje MFA – vypněte ho, CI kód zadat neumí", login != LoginResult.NeedsMfa)
         assertEquals(LoginResult.Ok, login)
         assertTrue(api.ensureSession(), "Po přihlášení musí existovat platná relace")

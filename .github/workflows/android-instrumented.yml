@@ -95,7 +95,9 @@ jobs:
           for f in files:
               for tc in ET.parse(f).getroot().iter("testcase"):
                   total += 1
-                  fail = tc.find("failure") or tc.find("error")
+                  fail = tc.find("failure")
+                  if fail is None:
+                      fail = tc.find("error")
                   if fail is not None:
                       failed += 1
                       msg = (fail.get("message") or fail.text or "").strip().splitlines()

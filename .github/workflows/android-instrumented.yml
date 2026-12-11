@@ -103,6 +103,8 @@ jobs:
         run: |
           adb reconnect offline || true
           adb wait-for-device
+          # Průběžný logcat na hostiteli: přežije pád zařízení i „device offline“ po skončení testů.
+          (while true; do adb wait-for-device; adb logcat -v threadtime >> "$RUNNER_TEMP/live-logcat.txt" 2>/dev/null; sleep 1; done) &
           ./gradlew :app:connectedDebugAndroidTest --max-workers=4 --stacktrace
 
       - name: Summarize instrumented test results
@@ -136,7 +138,9 @@ jobs:
         run: |
           # Po pádu instrumentace může adb viset; logcat, který AGP uložil k výsledkům, je spolehlivější.
           find app/build/outputs/androidTest-results -name 'logcat-*.txt' -exec cat {} + > "$RUNNER_TEMP/logcat.txt" 2>/dev/null || true
-          timeout 60 adb logcat -d >> "$RUNNER_TEMP/logcat.txt" 2>/dev/null || true
+          cat "$RUNNER_TEMP/live-logcat.txt" >> "$RUNNER_TEMP/logcat.txt" 2>/dev/null || true
+          echo "logcat: $(wc -l < "$RUNNER_TEMP/logcat.txt") řádků"
+          grep -nE "Watchdog|system_server|SIGKILL|lowmemorykiller|Kernel panic|has died" "$RUNNER_TEMP/logcat.txt" | tail -n 30 || true
           grep -n -A40 -E "FATAL EXCEPTION|AndroidRuntime: Process|Instrumentation run failed" "$RUNNER_TEMP/logcat.txt" | head -150 || true
           echo "StrictMode porušení (disk na hlavním vlákně): $(grep -c 'StrictMode policy violation' "$RUNNER_TEMP/logcat.txt" || true)"
           grep -A6 'StrictMode policy violation' "$RUNNER_TEMP/logcat.txt" | grep -E 'violation|at app\.pulse4' | sort | uniq -c | sort -rn | head -40 || true

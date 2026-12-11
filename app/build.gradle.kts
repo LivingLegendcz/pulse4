@@ -218,7 +218,7 @@ dependencies {
 
     // Ilustrace: dekodovani na velikost layoutu + sdilena pametova cache
     // (misto plnych bitmap z painterResource pro kazdy vyskyt).
-    implementation("io.coil-kt.coil3:coil-compose:3.6.3")
+    implementation(libs.coil.compose)
 
     // Room a sifrovana databaze.
     implementation(libs.room.runtime)

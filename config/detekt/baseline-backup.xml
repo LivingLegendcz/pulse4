@@ -6,7 +6,6 @@
     <ID>MagicNumber:BackupCodec.kt:BackupCodec$10_000</ID>
     <ID>MagicNumber:BackupCodec.kt:BackupCodec$16</ID>
     <ID>MagicNumber:BackupCodec.kt:BackupCodec$4</ID>
-    <ID>MagicNumber:BackupCodec.kt:BackupCodec$8</ID>
     <ID>MaxLineLength:BackupCodec.kt:BackupCodec$*</ID>
     <ID>MaxLineLength:BackupCodec.kt:BackupCodec$if (!MessageDigest.isEqual(sum, MessageDigest.getInstance("SHA-256").digest(data))) throw BackupException("Kontrolní součet nesedí: $name")</ID>
     <ID>MaxLineLength:BackupCodec.kt:BackupCodec$if (len &lt; 0 || total &gt; MAX_TOTAL_BYTES || len &gt; inp.available()) throw BackupException("Neplatná velikost položky")</ID>

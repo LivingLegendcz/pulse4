@@ -169,7 +169,6 @@
     <ID>NestedBlockDepth:ShareBuilder.kt:ShareBuilder$fun plan: List&lt;PlannedSend&gt;</ID>
     <ID>ReturnCount:E2eeCrypto.kt:E2eeCrypto$fun decryptJson: DecryptedEnvelope?</ID>
     <ID>ReturnCount:E2eeCrypto.kt:E2eeCrypto$internal fun unpad: ByteArray?</ID>
-    <ID>ReturnCount:E2eeCrypto.kt:E2eeCrypto$private fun decryptV2: DecryptedEnvelope?</ID>
     <ID>ReturnCount:E2eeCrypto.kt:E2eeCrypto$private fun decryptV3: DecryptedEnvelope?</ID>
     <ID>ReturnCount:E2eeCrypto.kt:E2eeCrypto$private fun hexToBytesOrNull: ByteArray?</ID>
     <ID>ReturnCount:Pairing.kt:Pairing$fun parse: PairingResult</ID>

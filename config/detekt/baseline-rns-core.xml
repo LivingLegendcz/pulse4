@@ -16,6 +16,9 @@
     <ID>LongMethod:RnsResource.kt:RnsResourceReceiver$private fun assembleAndProve: ByteArray?</ID>
     <ID>LongMethod:RnsResource.kt:RnsResourceSender$fun handleRequest: List&lt;ByteArray&gt;</ID>
     <ID>LongMethod:RnsResourceTest.kt:RnsResourceTest$@Test fun `multi-segment resource over 1MB transfers and reassembles cleanly`</ID>
+    <ID>MagicNumber:LanPeerAuth.kt:LanPeerAuth$0xFF</ID>
+    <ID>MagicNumber:LanPeerAuth.kt:LanPeerAuth$32</ID>
+    <ID>MagicNumber:LanPeerAuth.kt:LanPeerAuth$8</ID>
     <ID>MagicNumber:LxmfCodec.kt:LxmfCodec$1000.0</ID>
     <ID>MagicNumber:LxmfCodec.kt:LxmfCodec$16</ID>
     <ID>MagicNumber:LxmfCodec.kt:LxmfCodec$4</ID>
@@ -116,6 +119,7 @@
     <ID>MagicNumber:RnsResource.kt:RnsResourceStatus.FAILED$0x07</ID>
     <ID>MagicNumber:RnsResource.kt:RnsResourceStatus.REJECTED$0x09</ID>
     <ID>MagicNumber:RnsResource.kt:RnsResourceStatus.TRANSFERRING$0x03</ID>
+    <ID>MaxLineLength:LanPeerAuthTest.kt:LanPeerAuthTest$val replay = LanPeerAuth.whoTag(LanPeerAuth.pairKey(a, b.generatePublicKey().encoded), LanPeerAuth.newNonceHex())</ID>
     <ID>MaxLineLength:LxmfCodec.kt:LxmfCodec$*</ID>
     <ID>MaxLineLength:LxmfCodec.kt:LxmfStamper$// Audit M-7: před-hashujeme workblock jednou a klonujeme MessageDigest (bez alokace 256 KB na každý pokus) + časový strop.</ID>
     <ID>MaxLineLength:LxmfCodec.kt:LxmfStamper$fun</ID>
@@ -160,6 +164,7 @@
     <ID>ReturnCount:RnsResource.kt:RnsResourceReceiver.Companion$fun accept: Pair&lt;RnsResourceReceiver, ByteArray&gt;?</ID>
     <ID>ReturnCount:RnsResource.kt:RnsResourceSender$fun handleProof: Boolean</ID>
     <ID>ReturnCount:RnsResource.kt:RnsResourceSender$fun handleRequest: List&lt;ByteArray&gt;</ID>
+    <ID>TooManyFunctions:LanPeerAuth.kt:LanPeerAuth</ID>
     <ID>TooManyFunctions:MsgPack.kt:MsgPack</ID>
     <ID>TooManyFunctions:RnsLinkCrypto.kt:RnsCrypto</ID>
     <ID>TooManyFunctions:RnsLinkCrypto.kt:RnsLinkSession</ID>

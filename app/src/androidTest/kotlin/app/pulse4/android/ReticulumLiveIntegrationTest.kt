@@ -20,8 +20,13 @@ import app.pulse4.android.reticulum.LxmfCodec
 import app.pulse4.android.reticulum.MsgPack
 import app.pulse4.android.reticulum.ReticulumBridge
 import app.pulse4.android.reticulum.ReticulumTransport
+import app.pulse4.android.reticulum.RnsContext
 import app.pulse4.android.reticulum.RnsCrypto
+import app.pulse4.android.reticulum.RnsDestType
+import app.pulse4.android.reticulum.RnsHeaderType
 import app.pulse4.android.reticulum.RnsLinkSession
+import app.pulse4.android.reticulum.RnsPacketType
+import app.pulse4.android.reticulum.RnsTransportType
 import app.pulse4.android.data.RoomReceiverStore
 import app.pulse4.sync.AckSink
 import app.pulse4.sync.BuiltInHandlers
@@ -296,18 +301,25 @@ class ReticulumLiveIntegrationTest {
                                         val ctx = pkt[payloadOffset - 1]
                                         val payload = pkt.copyOfRange(payloadOffset, pkt.size)
 
-                                        if (pktType == 0x03 && pktDest.contentEquals(nodeDest16)) {
+                                        if (pktType == RnsPacketType.LINKREQUEST && pktDest.contentEquals(nodeDest16)) {
                                             // LINKREQUEST -> compute LinkId, derive Fernet, reply LRPROOF
                                             val ephXPub32 = payload.copyOfRange(0, 32)
                                             val ephEdPub32 = payload.copyOfRange(32, 64)
-                                            val linkId = sha.digest(byteArrayOf(0x03) + nodeDest16 + byteArrayOf(0x00) + ephXPub32 + ephEdPub32).copyOf(16)
+                                            val linkId = sha.digest(byteArrayOf(RnsPacketType.LINKREQUEST.toByte()) + nodeDest16 + byteArrayOf(0x00) + ephXPub32 + ephEdPub32).copyOf(16)
                                             currentLinkId = linkId
                                             val nodeEphXPriv = X25519PrivateKeyParameters(ByteArray(32) { 0x5A }, 0)
                                             val nodeEphXPub = nodeEphXPriv.generatePublicKey().encoded
                                             val sig3 = RnsCrypto.encodeSignalling(32768, 1)
                                             val proofSigned = linkId + nodeEphXPub + nodeEdPub.encoded + sig3
                                             val proofSig = Ed25519Signer().run { init(true, nodeEdPriv); update(proofSigned, 0, proofSigned.size); generateSignature() }
-                                            val proofPkt = byteArrayOf(0x0E, 0x00) + linkId + byteArrayOf(0xFF.toByte()) + proofSig + nodeEphXPub + sig3
+                                            // LRPROOF = PROOF paket (typ 3) na LINK destinaci (Packet.py), context 0xFF
+                                            val proofFlags = RnsCrypto.packetFlags(
+                                                RnsHeaderType.HEADER_1,
+                                                RnsTransportType.BROADCAST,
+                                                RnsDestType.LINK,
+                                                RnsPacketType.PROOF,
+                                            )
+                                            val proofPkt = byteArrayOf(proofFlags, 0x00) + linkId + byteArrayOf(0xFF.toByte()) + proofSig + nodeEphXPub + sig3
                                             out.write(framePacket(proofPkt))
                                             out.flush()
 
@@ -315,8 +327,9 @@ class ReticulumLiveIntegrationTest {
                                             val shared = ByteArray(agr.agreementSize)
                                             agr.calculateAgreement(X25519PublicKeyParameters(ephXPub32, 0), shared, 0)
                                             linkFernet = RnsCrypto.RnsFernet(RnsCrypto.hkdfSha256(shared, salt = linkId, length = 64))
-                                        } else if (pktType == 0x00 && currentLinkId != null && pktDest.contentEquals(currentLinkId)) {
-                                            val pt = linkFernet?.decrypt(payload) ?: continue
+                                        } else if (pktType == RnsPacketType.DATA && currentLinkId != null && pktDest.contentEquals(currentLinkId)) {
+                                            // KEEPALIVE se posílá nešifrovaný; nedešifrovatelný paket nesmí ukončit smyčku uzlu.
+                                            val pt = runCatching { linkFernet?.decrypt(payload) }.getOrNull() ?: continue
                                             if (ctx == 0x00.toByte()) {
                                                 // LXMF propagation deposit: [timestamp, [storedBytes]]
                                                 val list = MsgPack.decode(pt).first as? List<*> ?: continue
@@ -414,7 +427,7 @@ class ReticulumLiveIntegrationTest {
                             val pktType = pkt[0].toInt() and 0x03
                             val ctx = pkt[18]
                             val payload = pkt.copyOfRange(19, pkt.size)
-                            if (pktType == 0x02 && ctx == 0xFF.toByte()) {
+                            if (pktType == RnsPacketType.PROOF && ctx == RnsContext.LRPROOF) {
                                 val rttPkt = bobLink.handleLinkProof(payload)!!
                                 bobOut.write(framePacket(rttPkt))
                                 val (_, getPkt) = bobLink.buildRequestPacket(LxmfCodec.MESSAGE_GET_PATH, LxmfCodec.buildGetMessagesRequest())!!

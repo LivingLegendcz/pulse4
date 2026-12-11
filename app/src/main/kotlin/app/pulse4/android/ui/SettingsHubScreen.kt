@@ -7,7 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -55,7 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,7 +64,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -74,7 +72,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -130,11 +127,13 @@ fun SettingsHubScreen(
     onOpenSharingOverview: (() -> Unit)? = null,
 ) {
     var selectedTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
+    // Systémové „zpět“ v jiné sekci nastavení vrací na výchozí sekci místo opuštění obrazovky.
+    androidx.activity.compose.BackHandler(enabled = selectedTab != initialTab) { selectedTab = initialTab }
     val tabs = listOf(
         Triple("Jednotky & Mapy", "KALIBRACE", 0),
-        Triple("Globální Sdílení", "P2P MATICE", 1),
+        Triple("Sdílení", "CO SDÍLÍM", 1),
         Triple("Zdroje dat", "INTEGRACE", 2),
-        Triple("Reticulum P2P", "MESH UZEL", 3),
+        Triple("Připojení", "SÍŤ", 3),
         Triple("Soukromí & Záloha", "TREZOR", 4),
         Triple("Rodina", "SOUHLASY", 5)
     )
@@ -148,7 +147,7 @@ fun SettingsHubScreen(
         1 -> Triple(
             R.drawable.img_nordic_wellness_hero,
             Color(0xFF2DD4BF),
-            "Globální P2P Matice Sdílení" to "Určete, které biometrické domény mohou opustit vaše zařízení."
+            "Co sdílím" to "Určete, které údaje mohou opustit vaše zařízení a dostat se k blízkým."
         )
         2 -> Triple(
             R.drawable.img_motif_heart_real,
@@ -158,7 +157,7 @@ fun SettingsHubScreen(
         3 -> Triple(
             R.drawable.img_motif_hrv_autonomic,
             Color(0xFFA855F7),
-            "Suverénní Uzel Reticulum P2P" to "Topologie šifrované sítě, propojovací brány a odchozí fronta."
+            "Připojení k blízkým" to "Jak si vaše zařízení vyměňují šifrovaná data: doma přes Wi-Fi nebo přes propojovací server."
         )
         4 -> Triple(
             R.drawable.img_sport_tactical_hero,
@@ -185,13 +184,12 @@ fun SettingsHubScreen(
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = heroBgRes),
+                ArtworkImage(
+                    res = heroBgRes,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .alpha(0.45f)
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.45f
                 )
                 Canvas(Modifier.matchParentSize()) {
                     drawRect(
@@ -349,10 +347,10 @@ fun SettingsHubScreen(
 private fun GeneralAndUnitsSection(sl: ServiceLocator) {
     val scope = rememberCoroutineScope()
     var tick by remember { mutableStateOf(0) }
-    val currentUnits by sl.settings.unitSystemFlow.collectAsState()
-    val currentMapProvider by sl.settings.mapProviderFlow.collectAsState()
-    val currentShowChartPoints by sl.settings.showChartPointsFlow.collectAsState()
-    val currentShowAllTodayWidgets by sl.settings.showAllTodayWidgetsFlow.collectAsState()
+    val currentUnits by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
+    val currentMapProvider by sl.settings.mapProviderFlow.collectAsStateWithLifecycle()
+    val currentShowChartPoints by sl.settings.showChartPointsFlow.collectAsStateWithLifecycle()
+    val currentShowAllTodayWidgets by sl.settings.showAllTodayWidgetsFlow.collectAsStateWithLifecycle()
     val profileData by io(tick) {
         Triple(sl.settings.displayName, sl.settings.zoneId, sl.settings.mapStyleUrl)
     }
@@ -376,11 +374,12 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_motif_running_stride),
+                ArtworkImage(
+                    res = R.drawable.img_motif_running_stride,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize().alpha(0.22f)
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.22f
                 )
                 Column(
                     Modifier
@@ -535,11 +534,12 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_alpine_trail_hero),
+                ArtworkImage(
+                    res = R.drawable.img_alpine_trail_hero,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize().alpha(0.24f)
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.24f
                 )
                 Column(
                     Modifier
@@ -876,7 +876,8 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
             }
         }
 
-        feedback?.let {
+        // Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38).
+        if (!SnackbarNotice(feedback) { feedback = null }) feedback?.let {
             Spacer(Modifier.height(10.dp))
             Card(
                 Modifier.fillMaxWidth(),
@@ -899,11 +900,11 @@ private fun GlobalSharingSection(
     onOpenSharingOverview: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
-    val grants by sl.db.grants().all().collectAsState(emptyList())
-    val contacts by sl.db.contacts().all().collectAsState(emptyList())
-    val groups by sl.db.grants().groups().collectAsState(emptyList())
+    val grants by remember(sl) { sl.db.grants().all() }.collectAsStateWithLifecycle(emptyList())
+    val contacts by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(emptyList())
+    val groups by remember(sl) { sl.db.grants().groups() }.collectAsStateWithLifecycle(emptyList())
     val grantStateFlow = remember(sl) { sl.shareService.consentStateByGrant() }
-    val grantConsentStates by grantStateFlow.collectAsState(emptyMap())
+    val grantConsentStates by grantStateFlow.collectAsStateWithLifecycle(emptyMap())
 
     val activeGrants = remember(grants) {
         grants.mapNotNull { runCatching { Wire.json.decodeFromString(ShareGrant.serializer(), it.json) }.getOrNull() }
@@ -1038,13 +1039,12 @@ private fun GlobalSharingSection(
                             }
                     ) {
                         Box(Modifier.fillMaxWidth()) {
-                            Image(
-                                painter = painterResource(id = bgRes),
+                            ArtworkImage(
+                                res = bgRes,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .matchParentSize()
-                                    .alpha(if (isOn) 0.28f else 0.12f)
+                                modifier = Modifier.matchParentSize(),
+                                alpha = if (isOn) 0.28f else 0.12f
                             )
                             Row(
                                 Modifier
@@ -1381,7 +1381,8 @@ private fun GlobalSharingSection(
             }
         }
 
-        notice?.let {
+        // Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38).
+        if (!SnackbarNotice(notice) { notice = null }) notice?.let {
             Spacer(Modifier.height(10.dp))
             Card(
                 Modifier.fillMaxWidth(),
@@ -1465,9 +1466,11 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
-    val states by sl.db.areaStates().all().collectAsState(emptyList())
-    val wState by sl.withings.state.collectAsState()
+    val states by remember(sl) { sl.db.areaStates().all() }.collectAsStateWithLifecycle(emptyList())
+    val wState by sl.withings.state.collectAsStateWithLifecycle()
     var sub by rememberSaveable { mutableStateOf(0) }
+    // Systémové „zpět“ v podsekci zdrojů dat vrací na první podsekci.
+    androidx.activity.compose.BackHandler(enabled = sub != 0) { sub = 0 }
     var apiKey by remember { mutableStateOf("") }
     var editingGarminKey by rememberSaveable { mutableStateOf(false) }
     var editingGarminLogin by rememberSaveable { mutableStateOf(false) }
@@ -1484,15 +1487,26 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
     var tick by remember { mutableStateOf(0) }
     var withingsDisconnecting by remember { mutableStateOf(false) }
     // R4-5: odpojení nikdy na UI vlákně – čeká na zámek autentizace (max. 5 s) a ukazuje průběh.
+    val confirm = rememberConfirmAction()
+    ConfirmActionHost(confirm)
     val disconnectWithings: () -> Unit = {
         if (!withingsDisconnecting) {
-            withingsDisconnecting = true
-            notice = WITHINGS_DISCONNECTING_TEXT
-            scope.launch {
-                val ok = withContext(Dispatchers.IO) { runCatching { sl.withings.disconnect() }.getOrDefault(false) }
-                withingsDisconnecting = false
-                notice = if (ok) "Withings byl odpojen." else WITHINGS_DISCONNECT_BUSY_TEXT
-                tick++
+            confirm.ask(
+                "Odpojit Withings?",
+                "Pulse4 přestane stahovat váhu a další měření z Withings. Už stažená data zůstanou. " +
+                    "Pro opětovné připojení se budete muset znovu přihlásit.",
+                "Odpojit",
+            ) {
+                if (!withingsDisconnecting) {
+                    withingsDisconnecting = true
+                    notice = WITHINGS_DISCONNECTING_TEXT
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) { runCatching { sl.withings.disconnect() }.getOrDefault(false) }
+                        withingsDisconnecting = false
+                        notice = if (ok) "Withings byl odpojen." else WITHINGS_DISCONNECT_BUSY_TEXT
+                        tick++
+                    }
+                }
             }
         }
     }
@@ -1502,7 +1516,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
     var showWebLoginDialog by remember { mutableStateOf(false) }
     var webLoginMode by remember { mutableStateOf(WithingsDialogMode.FullLogin) }
 
-    val contacts by sl.db.contacts().all().collectAsState(emptyList())
+    val contacts by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(emptyList())
     val wCfg by io(tick) {
         WithingsSettingsSnapshot(
             profileLabel = sl.settings.withingsProfileLabel,
@@ -1606,13 +1620,12 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                     modifier = Modifier.weight(1f).clickable { sub = i; notice = null }
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = bgRes),
+                        ArtworkImage(
+                            res = bgRes,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(if (selected) 0.34f else 0.16f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = if (selected) 0.34f else 0.16f
                         )
                         Column(
                             Modifier
@@ -1660,7 +1673,8 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
             }
         }
 
-        notice?.let {
+        // Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38).
+        if (!SnackbarNotice(notice) { notice = null }) notice?.let {
             Spacer(Modifier.height(10.dp))
             Card(
                 Modifier.fillMaxWidth().clickable { notice = null },
@@ -1966,12 +1980,18 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             TextButton(
                                 onClick = {
-                                    scope.launch(Dispatchers.IO) {
-                                        sl.secrets.delete(SecretStore.GARMIN_API_KEY)
-                                        sl.secrets.delete(SecretStore.GARMIN_API_KEY_EXPIRES)
-                                        sl.importService.clearUnconfiguredGarminErrors()
-                                        notice = "Osobní API klíč byl odebrán."
-                                        tick++
+                                    confirm.ask(
+                                        "Odebrat Garmin klíč?",
+                                        "Synchronizace z Garminu se zastaví, dokud nezadáte nový osobní API klíč. Už stažená data zůstanou.",
+                                        "Odebrat klíč",
+                                    ) {
+                                        scope.launch(Dispatchers.IO) {
+                                            sl.secrets.delete(SecretStore.GARMIN_API_KEY)
+                                            sl.secrets.delete(SecretStore.GARMIN_API_KEY_EXPIRES)
+                                            sl.importService.clearUnconfiguredGarminErrors()
+                                            notice = "Osobní API klíč byl odebrán."
+                                            tick++
+                                        }
                                     }
                                 }
                             ) { Text("Odebrat klíč", color = MaterialTheme.colorScheme.error) }
@@ -1982,6 +2002,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             onValueChange = { apiKey = it },
                             label = { Text("Osobní klíč (GCDC_…)") },
                             visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -2180,21 +2201,21 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
 
                             if (!latestBody.isNullOrEmpty()) {
                                 val summaryParts = buildList {
-                                    latestBody?.get(app.pulse4.domain.MetricType.WEIGHT)?.let { add("Váha ${"%.1f".format(java.util.Locale.US, it.value)} kg") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.BODY_FAT)?.let { add("Tuk ${"%.1f".format(java.util.Locale.US, it.value)} %") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.MUSCLE_MASS)?.let { add("Svaly ${"%.1f".format(java.util.Locale.US, it.value)} kg") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.FAT_FREE_MASS)?.let { add("FFM ${"%.1f".format(java.util.Locale.US, it.value)} kg") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.BODY_WATER)?.let { add("Voda ${"%.1f".format(java.util.Locale.US, it.value)} %") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.BONE_MASS)?.let { add("Kosti ${"%.2f".format(java.util.Locale.US, it.value)} kg") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.VISCERAL_FAT)?.let { add("Visc. tuk ${"%.1f".format(java.util.Locale.US, it.value)}") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.VASCULAR_AGE)?.let { add("Cévní věk ${"%.0f".format(java.util.Locale.US, it.value)} r") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.PULSE_WAVE_VELOCITY)?.let { add("PWV ${"%.1f".format(java.util.Locale.US, it.value)} m/s") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.BMR)?.let { add("BMR ${"%.0f".format(java.util.Locale.US, it.value)} kcal") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.METABOLIC_AGE)?.let { add("Metab. věk ${"%.0f".format(java.util.Locale.US, it.value)} r") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.ECG)?.let { add("ECG ${"%.0f".format(java.util.Locale.US, it.value)} ${if (it.value >= 200.0) "ms" else "bpm"}") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.ECG_HR)?.let { add("ECG tep ${"%.0f".format(java.util.Locale.US, it.value)} bpm") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.ECG_QTC)?.let { add("QTc ${"%.0f".format(java.util.Locale.US, it.value)} ms") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.ECG_QRS)?.let { add("QRS ${"%.0f".format(java.util.Locale.US, it.value)} ms") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.WEIGHT)?.let { add("Váha ${activeFmt.weight(it.value, 1)}") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.BODY_FAT)?.let { add("Tuk ${activeFmt.number(it.value, 1)} %") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.MUSCLE_MASS)?.let { add("Svaly ${activeFmt.weight(it.value, 1)}") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.FAT_FREE_MASS)?.let { add("FFM ${activeFmt.weight(it.value, 1)}") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.BODY_WATER)?.let { add("Voda ${activeFmt.number(it.value, 1)} %") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.BONE_MASS)?.let { add("Kosti ${activeFmt.weight(it.value, 2)}") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.VISCERAL_FAT)?.let { add("Visc. tuk ${activeFmt.number(it.value, 1)}") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.VASCULAR_AGE)?.let { add("Cévní věk ${activeFmt.number(it.value, 0)} r") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.PULSE_WAVE_VELOCITY)?.let { add("PWV ${activeFmt.number(it.value, 1)} m/s") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.BMR)?.let { add("BMR ${activeFmt.number(it.value, 0)} kcal") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.METABOLIC_AGE)?.let { add("Metab. věk ${activeFmt.number(it.value, 0)} r") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.ECG)?.let { add("ECG ${activeFmt.number(it.value, 0)} ${if (it.value >= 200.0) "ms" else "bpm"}") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.ECG_HR)?.let { add("ECG tep ${activeFmt.number(it.value, 0)} bpm") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.ECG_QTC)?.let { add("QTc ${activeFmt.number(it.value, 0)} ms") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.ECG_QRS)?.let { add("QRS ${activeFmt.number(it.value, 0)} ms") }
                                     latestBody?.get(app.pulse4.domain.MetricType.ECG_AFIB)?.let { add("AFib ${if (it.value >= 1.0) "detek." else "ne"}") }
                                 }
                                 if (summaryParts.isNotEmpty()) {
@@ -3061,21 +3082,21 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             val formatted = when (mType) {
                                 app.pulse4.domain.MetricType.WEIGHT,
                                 app.pulse4.domain.MetricType.MUSCLE_MASS,
-                                app.pulse4.domain.MetricType.FAT_FREE_MASS -> "${"%.1f".format(java.util.Locale.US, v)} kg"
-                                app.pulse4.domain.MetricType.BONE_MASS -> "${"%.2f".format(java.util.Locale.US, v)} kg"
+                                app.pulse4.domain.MetricType.FAT_FREE_MASS -> "${activeFmt.weight(v, 1)}"
+                                app.pulse4.domain.MetricType.BONE_MASS -> "${activeFmt.weight(v, 2)}"
                                 app.pulse4.domain.MetricType.BODY_FAT,
-                                app.pulse4.domain.MetricType.BODY_WATER -> "${"%.1f".format(java.util.Locale.US, v)} %"
-                                app.pulse4.domain.MetricType.VISCERAL_FAT -> "${"%.1f".format(java.util.Locale.US, v)} idx"
+                                app.pulse4.domain.MetricType.BODY_WATER -> "${activeFmt.number(v, 1)} %"
+                                app.pulse4.domain.MetricType.VISCERAL_FAT -> "${activeFmt.number(v, 1)} idx"
                                 app.pulse4.domain.MetricType.VASCULAR_AGE,
-                                app.pulse4.domain.MetricType.METABOLIC_AGE -> "${"%.0f".format(java.util.Locale.US, v)} let"
-                                app.pulse4.domain.MetricType.PULSE_WAVE_VELOCITY -> "${"%.2f".format(java.util.Locale.US, v)} m/s"
-                                app.pulse4.domain.MetricType.BMR -> "${"%.0f".format(java.util.Locale.US, v)} kcal"
-                                app.pulse4.domain.MetricType.ECG -> "${"%.0f".format(java.util.Locale.US, v)} ${if (v >= 200.0) "ms" else "bpm"}"
-                                app.pulse4.domain.MetricType.ECG_HR -> "${"%.0f".format(java.util.Locale.US, v)} bpm"
+                                app.pulse4.domain.MetricType.METABOLIC_AGE -> "${activeFmt.number(v, 0)} let"
+                                app.pulse4.domain.MetricType.PULSE_WAVE_VELOCITY -> "${activeFmt.number(v, 2)} m/s"
+                                app.pulse4.domain.MetricType.BMR -> "${activeFmt.number(v, 0)} kcal"
+                                app.pulse4.domain.MetricType.ECG -> "${activeFmt.number(v, 0)} ${if (v >= 200.0) "ms" else "bpm"}"
+                                app.pulse4.domain.MetricType.ECG_HR -> "${activeFmt.number(v, 0)} bpm"
                                 app.pulse4.domain.MetricType.ECG_QTC,
-                                app.pulse4.domain.MetricType.ECG_QRS -> "${"%.0f".format(java.util.Locale.US, v)} ms"
+                                app.pulse4.domain.MetricType.ECG_QRS -> "${activeFmt.number(v, 0)} ms"
                                 app.pulse4.domain.MetricType.ECG_AFIB -> if (v >= 1.0) "detekováno" else "normální"
-                                else -> "%.1f".format(java.util.Locale.US, v)
+                                else -> activeFmt.number(v, 1)
                             }
                             "$formatted (${it.localDate ?: fmt.time(it.startUtcMs)})"
                         } ?: "Zatím bez záznamu"
@@ -3271,7 +3292,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
-    val outbox by sl.db.outbox().recent().collectAsState(emptyList())
+    val outbox by remember(sl) { sl.db.outbox().recent() }.collectAsStateWithLifecycle(emptyList())
     var tick by remember { mutableStateOf(0) }
     var feedback by remember { mutableStateOf<String?>(null) }
     var showAdvancedP2p by remember { mutableStateOf(false) }
@@ -3373,11 +3394,12 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_motif_hrv_autonomic),
+                ArtworkImage(
+                    res = R.drawable.img_motif_hrv_autonomic,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize().alpha(0.24f)
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.24f
                 )
                 Column(
                     Modifier
@@ -3516,7 +3538,8 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
             }
         }
 
-        feedback?.let {
+        // Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38).
+        if (!SnackbarNotice(feedback) { feedback = null }) feedback?.let {
             Card(
                 Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
@@ -4086,7 +4109,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
 
                     if (showAdvancedP2p) {
                         Spacer(Modifier.height(8.dp))
-                        Text("Moje P2P doručovací adresa (deliveryHash):", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                        Text("Moje adresa pro příjem dat:", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -4375,11 +4398,12 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_sport_tactical_hero),
+                ArtworkImage(
+                    res = R.drawable.img_sport_tactical_hero,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize().alpha(0.24f)
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.24f
                 )
                 Column(
                     Modifier
@@ -4405,18 +4429,20 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
                         color = Color(0xFFCBD5E1)
                     )
                     Spacer(Modifier.height(10.dp))
+                    SecureWindowEffect()
                     OutlinedTextField(
                         value = pass,
                         onValueChange = { pass = it },
-                        label = { Text("Zvolte heslo pro zašifrování / odemčení zálohy (min. 8 znaků)") },
+                        label = { Text("Heslo zálohy (nová záloha min. ${app.pulse4.backup.BackupCodec.MIN_PASSPHRASE_CHARS} znaků)") },
                         visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            enabled = pass.length >= 8,
+                            enabled = pass.length >= app.pulse4.backup.BackupCodec.MIN_PASSPHRASE_CHARS,
                             onClick = {
                                 scope.launch(Dispatchers.IO) {
                                     pendingBackup = sl.backupService.export(pass.toCharArray())
@@ -4426,7 +4452,8 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
                             modifier = Modifier.weight(1f)
                         ) { Text("Uložit zálohu", maxLines = 1, softWrap = false) }
                         OutlinedButton(
-                            enabled = pass.length >= 8,
+                            // Obnova musí jít i se starší zálohou s kratším heslem (dřívější minimum 8 znaků).
+                            enabled = pass.isNotEmpty(),
                             onClick = { open.launch(arrayOf("*/*")) },
                             modifier = Modifier.weight(1f)
                         ) { Text("Obnovit ze souboru", maxLines = 1, softWrap = false) }
@@ -4445,11 +4472,12 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_alpine_trail_hero),
+                ArtworkImage(
+                    res = R.drawable.img_alpine_trail_hero,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize().alpha(0.22f)
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.22f
                 )
                 Column(
                     Modifier
@@ -4596,7 +4624,8 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
             }
         }
 
-        msg?.let {
+        // Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38).
+        if (!SnackbarNotice(msg) { msg = null }) msg?.let {
             Spacer(Modifier.height(10.dp))
             Card(
                 Modifier.fillMaxWidth(),

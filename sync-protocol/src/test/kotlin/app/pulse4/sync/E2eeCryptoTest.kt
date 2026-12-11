@@ -130,7 +130,8 @@ class E2eeCryptoTest {
         val v2SharedBySender = E2eeCrypto.ecdhX25519(alice.xPriv, bob.xPub)
         val v2SharedByRecipient = E2eeCrypto.ecdhX25519(bob.xPriv, alice.xPub)
         assertTrue(v2SharedBySender.contentEquals(v2SharedByRecipient))
-        assertNotNull(
+        // v2 is no longer accepted at all (security audit M7):
+        assertNull(
             E2eeCrypto.decrypt(capturedV2, bob.xPriv, { if (it == alice.id) alice.peerKeys else null }),
         )
     }
@@ -206,7 +207,7 @@ class E2eeCryptoTest {
     }
 
     @Test
-    fun `v2 backward compatibility still works`() {
+    fun `legacy v2 envelopes are rejected`() {
         val alice = newIdentity("alice-v2")
         val bob = newIdentity("bob-v2")
 
@@ -222,20 +223,14 @@ class E2eeCryptoTest {
         )
         assertEquals(E2eeCrypto.VERSION_V2, legacyEnv.v)
 
-        val rawJson = E2eeCrypto.encodeEnvelope(legacyEnv)
         val decrypted = E2eeCrypto.decryptJson(
-            rawJson = rawJson,
+            rawJson = E2eeCrypto.encodeEnvelope(legacyEnv),
             recipientX25519Priv32 = bob.xPriv,
             lookupPeerKeys = { if (it == alice.id) alice.peerKeys else null },
             expectedRecipients = setOf(bob.id),
+            minVersionForSender = { E2eeCrypto.VERSION_V2 },
         )
-
-        assertNotNull(decrypted)
-        assertEquals(E2eeCrypto.VERSION_V2, decrypted.version)
-        assertEquals(alice.id, decrypted.sender)
-        assertEquals(bob.id, decrypted.recipient)
-        assertEquals("evt-v2-1", decrypted.eventId)
-        assertEquals("""{"legacy":true}""", decrypted.content)
+        assertNull(decrypted, "v2 must be rejected even when the caller would allow it")
     }
 
     @Test

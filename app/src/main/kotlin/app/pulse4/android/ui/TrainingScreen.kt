@@ -4,7 +4,6 @@ package app.pulse4.android.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,7 +54,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,7 +64,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -74,7 +72,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -135,6 +132,8 @@ private val WorkoutDraftSaver: Saver<WorkoutDraft, String> = Saver(
 @Composable
 fun TrainingScreen(sl: ServiceLocator) {
     val scope = rememberCoroutineScope()
+    val stepUndoScope = scope
+    val stepSnackbar = LocalPulseSnackbar.current
     var draft by rememberSaveable(stateSaver = WorkoutDraftSaver) {
         mutableStateOf(
             WorkoutDraft.empty()
@@ -161,7 +160,7 @@ fun TrainingScreen(sl: ServiceLocator) {
         }
     }
     val head by io(planId to refresh) { planId?.let { id -> RoomPlanStore(sl.db).head(id) } }
-    val proposals by sl.db.plans().openProposals().collectAsState(emptyList())
+    val proposals by remember(sl) { sl.db.plans().openProposals() }.collectAsStateWithLifecycle(emptyList())
     val date = DateInput.parse(dateText, LocalDate.now())
     val scheduledList = head?.workouts?.sortedBy { it.date }.orEmpty()
 
@@ -269,13 +268,12 @@ fun TrainingScreen(sl: ServiceLocator) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = activeHeroArt),
+                ArtworkImage(
+                    res = activeHeroArt,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .alpha(0.76f)
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.76f
                 )
                 Canvas(Modifier.matchParentSize()) {
                     val w = size.width
@@ -514,13 +512,12 @@ fun TrainingScreen(sl: ServiceLocator) {
                         .clickable { draft = preset.builder() }
                 ) {
                     Box(Modifier.fillMaxSize()) {
-                        Image(
-                            painter = painterResource(id = preset.artworkRes),
+                        ArtworkImage(
+                            res = preset.artworkRes,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(if (isCurrentPreset) 0.84f else 0.58f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = if (isCurrentPreset) 0.84f else 0.58f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -750,13 +747,23 @@ fun TrainingScreen(sl: ServiceLocator) {
                                         fontSize = 12.5.sp
                                     )
                                 }
-                                IconButton(onClick = { draft = draft.move(i, -1) }, modifier = Modifier.size(30.dp)) {
+                                IconButton(onClick = { draft = draft.move(i, -1) }, modifier = Modifier.size(48.dp)) {
                                     Icon(Icons.Outlined.ArrowUpward, contentDescription = "Nahoru", tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
                                 }
-                                IconButton(onClick = { draft = draft.move(i, 1) }, modifier = Modifier.size(30.dp)) {
+                                IconButton(onClick = { draft = draft.move(i, 1) }, modifier = Modifier.size(48.dp)) {
                                     Icon(Icons.Outlined.ArrowDownward, contentDescription = "Dolů", tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
                                 }
-                                IconButton(onClick = { draft = draft.removeAt(i) }, modifier = Modifier.size(30.dp)) {
+                                IconButton(
+                                    onClick = {
+                                        // Smazání kroku jde vrátit přes Snackbar (bod 37).
+                                        val before = draft
+                                        draft = draft.removeAt(i)
+                                        stepUndoScope.launch {
+                                            if (stepSnackbar.offerUndo("Krok smazán")) draft = before
+                                        }
+                                    },
+                                    modifier = Modifier.size(48.dp),
+                                ) {
                                     Icon(Icons.Outlined.Close, contentDescription = "Smazat", tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
                                 }
                             }
@@ -915,13 +922,12 @@ fun TrainingScreen(sl: ServiceLocator) {
                         .padding(vertical = 4.dp)
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = swArt),
+                        ArtworkImage(
+                            res = swArt,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.42f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.42f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -1045,7 +1051,7 @@ fun TrainingScreen(sl: ServiceLocator) {
             )
             Spacer(Modifier.height(6.dp))
             proposals.forEach { p ->
-                val prop = Wire.json.decodeFromString(ChangeProposal.serializer(), p.json)
+                val prop = remember(p.json) { Wire.json.decodeFromString(ChangeProposal.serializer(), p.json) }
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1724)),

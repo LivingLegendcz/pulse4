@@ -94,10 +94,7 @@ import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.foundation.Image
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import app.pulse4.android.R
 import app.pulse4.android.ui.theme.MetricMotifKind
@@ -131,7 +128,7 @@ import app.pulse4.android.data.toRow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -763,15 +760,15 @@ fun TodayScreen(
     var showReorderDialog by remember { mutableStateOf(false) }
     var currentWidgetOrder by remember { mutableStateOf(sl.settings.todayWidgetOrder) }
     var selectedPillar by rememberSaveable { mutableStateOf(OuraPillar.READINESS) }
-    val showAllWidgets by sl.settings.showAllTodayWidgetsFlow.collectAsState()
+    val showAllWidgets by sl.settings.showAllTodayWidgetsFlow.collectAsStateWithLifecycle()
 
     // `null` until Room delivers the first emission, so the dashboard is not recomputed once for the empty
     // placeholder and again for the real list.
-    val statesOrNull by sl.db.areaStates().all().collectAsState(initial = null)
+    val statesOrNull by remember(sl) { sl.db.areaStates().all() }.collectAsStateWithLifecycle(initialValue = null)
     val states = statesOrNull.orEmpty()
-    val units by sl.settings.unitSystemFlow.collectAsState()
-    val zoneIdStr by sl.settings.zoneIdFlow.collectAsState()
-    val recentActs by sl.db.activities().recentSummaries(30).collectAsState(initial = emptyList())
+    val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
+    val zoneIdStr by sl.settings.zoneIdFlow.collectAsStateWithLifecycle()
+    val recentActs by remember(sl) { sl.db.activities().recentSummaries(30) }.collectAsStateWithLifecycle(initialValue = emptyList())
     var currentDateKey by remember(zoneIdStr) {
         mutableStateOf(LocalDate.now(runCatching { ZoneId.of(zoneIdStr) }.getOrDefault(ZoneId.systemDefault())).toString())
     }
@@ -792,10 +789,8 @@ fun TodayScreen(
     val obsWindowFrom = remember(currentDateKey, bgWindowDays) {
         LocalDate.parse(currentDateKey).minusDays(maxOf(bgWindowDays, 90).toLong()).toString()
     }
-    val obsRevision by sl.db.observations().observeRevisionSince(obsWindowFrom).collectAsState(initial = null)
-    val importWorkInfos by androidx.work.WorkManager.getInstance(ctx)
-        .getWorkInfosForUniqueWorkFlow("import-now")
-        .collectAsState(initial = emptyList())
+    val obsRevision by remember(sl, obsWindowFrom) { sl.db.observations().observeRevisionSince(obsWindowFrom) }.collectAsStateWithLifecycle(initialValue = null)
+    val importWorkInfos by remember(ctx) { androidx.work.WorkManager.getInstance(ctx).getWorkInfosForUniqueWorkFlow("import-now") }.collectAsStateWithLifecycle(initialValue = emptyList())
     var syncTriggeredAtMs by remember { mutableStateOf<Long?>(null) }
     val isWorkRunning = importWorkInfos.any {
         it.state == androidx.work.WorkInfo.State.RUNNING || it.state == androidx.work.WorkInfo.State.ENQUEUED
@@ -937,7 +932,7 @@ fun TodayScreen(
     val seriesByType = loaded.seriesByType
     val sleepScore = loaded.todaySleepScore
 
-    val wState by sl.withings.state.collectAsState()
+    val wState by sl.withings.state.collectAsStateWithLifecycle()
     // StrictMode (L5): loadWebSession čte a dešifruje soubor – nikdy v kompozici na hlavním vlákně.
     val webSession = io(wState) { sl.withings.loadWebSession() }.value
     val wNeedsLogin = wState is app.pulse4.android.di.WithingsUiState.Failed ||
@@ -1931,13 +1926,12 @@ fun BodyCompositionStackedBar(
         colors = CardDefaults.cardColors(containerColor = Color(0xFF070D17))
     ) {
         Box(Modifier.fillMaxWidth()) {
-            Image(
-                painter = painterResource(id = R.drawable.img_motif_body_silhouette),
+            ArtworkImage(
+                res = R.drawable.img_motif_body_silhouette,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .alpha(0.74f)
+                modifier = Modifier.matchParentSize(),
+                alpha = 0.74f
             )
             Canvas(Modifier.matchParentSize()) {
                 drawRect(
@@ -2652,13 +2646,13 @@ fun DedicatedMetricDetailScreen(
     var refreshTick by remember { mutableStateOf(0) }
     var showInfoDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val units by sl.settings.unitSystemFlow.collectAsState()
-    val zoneIdStr by sl.settings.zoneIdFlow.collectAsState()
+    val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
+    val zoneIdStr by sl.settings.zoneIdFlow.collectAsStateWithLifecycle()
     val detailObsFrom = remember(daysCount, zoneIdStr) {
         val z = runCatching { ZoneId.of(zoneIdStr) }.getOrDefault(ZoneId.systemDefault())
         LocalDate.now(z).minusDays(daysCount.toLong()).toString()
     }
-    val obsRevision by sl.db.observations().observeRevisionSince(detailObsFrom).collectAsState(initial = null)
+    val obsRevision by remember(sl, detailObsFrom) { sl.db.observations().observeRevisionSince(detailObsFrom) }.collectAsStateWithLifecycle(initialValue = null)
     val cfg = getMetricUiConfig(type)
 
     val dataBundle by io(listOf(type, daysCount, units, refreshTick, obsRevision, zoneIdStr)) {
@@ -3466,7 +3460,7 @@ fun DedicatedMetricDetailScreen(
                                         TextButton(onClick = {
                                             scope.launch(Dispatchers.IO) {
                                                 val ok = sl.withings.forwardSingleWeightToChild(sObs, System.currentTimeMillis(), excludeFromParent = true)
-                                                weightSavedMsg = if (ok) "Váha ${fmt.weight(sObs.value)} přeposlána dítěti přes P2P!" else "Nejprve vyberte kontakt dítěte v Nastavení → Garmin & Withings."
+                                                weightSavedMsg = if (ok) "Váha ${fmt.weight(sObs.value)} přeposlána dítěti přes P2P!" else "Nejprve vyberte kontakt dítěte v Nastavení → Zdroje dat → Withings."
                                                 refreshTick++
                                             }
                                         }) {
@@ -3551,11 +3545,12 @@ fun DedicatedMetricDetailScreen(
                     )
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = dedArt),
+                        ArtworkImage(
+                            res = dedArt,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.matchParentSize().alpha(0.82f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.82f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -4145,7 +4140,7 @@ fun LazyMetricHistoryListCard(
                                                     val ok = sl.withings.forwardSingleWeightToChild(obs, System.currentTimeMillis(), excludeFromParent = true)
                                                     onStatusMessage?.invoke(
                                                         if (ok) "Váha ${fmt.weight(obs.value)} přeposlána dítěti přes P2P!"
-                                                        else "Nejprve vyberte kontakt dítěte v Nastavení → Garmin & Withings."
+                                                        else "Nejprve vyberte kontakt dítěte v Nastavení → Zdroje dat → Withings."
                                                     )
                                                     onRefreshRequested?.invoke()
                                                 }
@@ -4467,7 +4462,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
             runCatching { sl.settings.metricsFilterState = snapshot }
         }
     }
-    val units by sl.settings.unitSystemFlow.collectAsState()
+    val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
     val metricsScope = rememberCoroutineScope()
 
     var metricsMenuExpanded by remember { mutableStateOf(false) }
@@ -4574,14 +4569,14 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
     // Stale-while-revalidate: the last bundle for the same selection is shown instantly on tab entry and refreshed
     // in the background; a failed load becomes a visible "retry" state instead of an endless spinner.
     var bundleRetry by remember { mutableStateOf(0) }
-    val metricsZoneId by sl.settings.zoneIdFlow.collectAsState()
+    val metricsZoneId by sl.settings.zoneIdFlow.collectAsStateWithLifecycle()
     val metricsToday = remember(metricsZoneId) {
         LocalDate.now(runCatching { ZoneId.of(metricsZoneId) }.getOrDefault(ZoneId.systemDefault())).toString()
     }
     val metricsObsFrom = remember(metricsToday, daysCount) {
         LocalDate.parse(metricsToday).minusDays(maxOf(daysCount, 90).toLong()).toString()
     }
-    val metricsObsRev by sl.db.observations().observeRevisionSince(metricsObsFrom).collectAsState(initial = null)
+    val metricsObsRev by remember(sl, metricsObsFrom) { sl.db.observations().observeRevisionSince(metricsObsFrom) }.collectAsStateWithLifecycle(initialValue = null)
     LaunchedEffect(metricsObsRev) {
         if (metricsObsRev != null) bundleRetry++
     }
@@ -4638,13 +4633,12 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                     label = "metricsHeroPhoto",
                     modifier = Modifier.matchParentSize()
                 ) { artRes ->
-                    Image(
-                        painter = painterResource(id = artRes),
+                    ArtworkImage(
+                        res = artRes,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .alpha(0.84f)
+                        modifier = Modifier.fillMaxSize(),
+                        alpha = 0.84f
                     )
                 }
 
@@ -4820,13 +4814,12 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                     }
                             ) {
                                 Box(Modifier.fillMaxSize()) {
-                                    Image(
-                                        painter = painterResource(id = preset.artworkRes),
+                                    ArtworkImage(
+                                        res = preset.artworkRes,
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .matchParentSize()
-                                            .alpha(if (isSelected) 0.88f else 0.72f)
+                                        modifier = Modifier.matchParentSize(),
+                                        alpha = if (isSelected) 0.88f else 0.72f
                                     )
                                     Canvas(Modifier.matchParentSize()) {
                                         drawRect(
@@ -5049,13 +5042,12 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                     }
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Image(
-                                        painter = painterResource(id = art),
+                                    ArtworkImage(
+                                        res = art,
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .matchParentSize()
-                                            .alpha(if (isSelected) 0.80f else 0.45f)
+                                        modifier = Modifier.matchParentSize(),
+                                        alpha = if (isSelected) 0.80f else 0.45f
                                     )
                                     Box(
                                         Modifier
@@ -5346,13 +5338,12 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_motif_body_silhouette),
+                        ArtworkImage(
+                            res = R.drawable.img_motif_body_silhouette,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.68f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.68f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -5586,13 +5577,12 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF070C15))
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = entryArt),
+                        ArtworkImage(
+                            res = entryArt,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.76f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.76f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -5717,11 +5707,12 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF070C15))
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = singleArt),
+                        ArtworkImage(
+                            res = singleArt,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.matchParentSize().alpha(0.65f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.65f
                         )
                         Box(Modifier.matchParentSize().background(Color(0xCC050912)))
                         Column(Modifier.padding(18.dp)) {
@@ -5867,13 +5858,12 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                 ) {
                     Box(Modifier.fillMaxWidth()) {
                         // Fotografické pozadí s vysokou viditelností
-                        Image(
-                            painter = painterResource(id = singleArt),
+                        ArtworkImage(
+                            res = singleArt,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.82f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.82f
                         )
                         // Sochařský závoj a procedurální kresba
                         Canvas(Modifier.matchParentSize()) {
@@ -6454,13 +6444,13 @@ fun ActivitiesScreen(
     var syncing by remember { mutableStateOf(false) }
 
     val initialActs = remember { ScreenMemoryCache.activitySummaries ?: emptyList() }
-    val acts by sl.db.activities().allSummaries().collectAsState(initial = initialActs)
+    val acts by remember(sl) { sl.db.activities().allSummaries() }.collectAsStateWithLifecycle(initialValue = initialActs)
     LaunchedEffect(acts) {
         ScreenMemoryCache.activitySummaries = acts
     }
 
-    val sharedRows by sl.db.inbox().objects("activity").collectAsState(initial = emptyList())
-    val contacts by sl.db.contacts().all().collectAsState(initial = emptyList())
+    val sharedRows by remember(sl) { sl.db.inbox().objects("activity") }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val contacts by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     var sportsFilter by rememberSaveable(
         stateSaver = androidx.compose.runtime.saveable.Saver(
@@ -6883,13 +6873,12 @@ fun ActivitiesScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Box(Modifier.fillMaxWidth()) {
-                    Image(
-                        painter = painterResource(id = heroBgRes),
+                    ArtworkImage(
+                        res = heroBgRes,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .matchParentSize()
-                            .alpha(0.84f)
+                        modifier = Modifier.matchParentSize(),
+                        alpha = 0.84f
                     )
                     Canvas(Modifier.matchParentSize()) {
                         drawRect(
@@ -7084,13 +7073,12 @@ fun ActivitiesScreen(
                                     }
                             ) {
                                 Box(Modifier.fillMaxSize()) {
-                                    Image(
-                                        painter = painterResource(id = atmo.artworkRes),
+                                    ArtworkImage(
+                                        res = atmo.artworkRes,
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .matchParentSize()
-                                            .alpha(if (isSelected) 0.90f else 0.62f)
+                                        modifier = Modifier.matchParentSize(),
+                                        alpha = if (isSelected) 0.90f else 0.62f
                                     )
                                     Canvas(Modifier.matchParentSize()) {
                                         drawRect(
@@ -7442,13 +7430,12 @@ internal fun ActivityCardItem(
     ) {
         Box(Modifier.fillMaxWidth()) {
             // 1. Vlastní fotografická scéna daného sportu s vysokou viditelností
-            Image(
-                painter = painterResource(id = atmo.artworkRes),
+            ArtworkImage(
+                res = atmo.artworkRes,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .alpha(0.78f)
+                modifier = Modifier.matchParentSize(),
+                alpha = 0.78f
             )
 
             // 2. Atmosférický přechod + procedurální telemetrická kresba daného sportu
@@ -8034,8 +8021,8 @@ private fun formatSplitTypeLabel(raw: String): String = when (raw.uppercase()) {
 @Composable
 fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
-    val units by sl.settings.unitSystemFlow.collectAsState()
-    val mapProvider by sl.settings.mapProviderFlow.collectAsState()
+    val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
+    val mapProvider by sl.settings.mapProviderFlow.collectAsStateWithLifecycle()
     val customStyleUrl by io(mapProvider) { sl.settings.mapStyleUrl }
 
     val loaded by io(id to units) {
@@ -8129,13 +8116,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = detailAtmo.artworkRes),
+                ArtworkImage(
+                    res = detailAtmo.artworkRes,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .alpha(0.84f)
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.84f
                 )
                 Canvas(Modifier.matchParentSize()) {
                     drawRect(
@@ -8807,13 +8793,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF060B13))
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_motif_heart_pulse),
+                        ArtworkImage(
+                            res = R.drawable.img_motif_heart_pulse,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.55f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.55f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -8859,13 +8844,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF060B13))
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = detailAtmo.artworkRes),
+                        ArtworkImage(
+                            res = detailAtmo.artworkRes,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.55f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.55f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -8920,13 +8904,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Box(Modifier.fillMaxWidth()) {
-                    Image(
-                        painter = painterResource(id = detailAtmo.artworkRes),
+                    ArtworkImage(
+                        res = detailAtmo.artworkRes,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .matchParentSize()
-                            .alpha(0.38f)
+                        modifier = Modifier.matchParentSize(),
+                        alpha = 0.38f
                     )
                     Canvas(Modifier.matchParentSize()) {
                         drawRect(
@@ -9296,13 +9279,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_motif_heart_pulse),
+                        ArtworkImage(
+                            res = R.drawable.img_motif_heart_pulse,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.55f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.55f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -9424,13 +9406,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_sport_cycling_hero),
+                        ArtworkImage(
+                            res = R.drawable.img_sport_cycling_hero,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.50f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.50f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -9522,13 +9503,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = detailAtmo.artworkRes),
+                        ArtworkImage(
+                            res = detailAtmo.artworkRes,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.55f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.55f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -9624,13 +9604,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = detailAtmo.artworkRes),
+                        ArtworkImage(
+                            res = detailAtmo.artworkRes,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.38f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.38f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -9827,13 +9806,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = detailAtmo.artworkRes),
+                        ArtworkImage(
+                            res = detailAtmo.artworkRes,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.50f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.50f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -10007,13 +9985,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_sport_cycling_hero),
+                        ArtworkImage(
+                            res = R.drawable.img_sport_cycling_hero,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.52f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.52f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -10097,13 +10074,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Box(Modifier.fillMaxWidth()) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_alpine_trail_hero),
+                    ArtworkImage(
+                        res = R.drawable.img_alpine_trail_hero,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .matchParentSize()
-                            .alpha(0.55f)
+                        modifier = Modifier.matchParentSize(),
+                        alpha = 0.55f
                     )
                     Canvas(Modifier.matchParentSize()) {
                         drawRect(
@@ -10168,13 +10144,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_motif_body_battery),
+                        ArtworkImage(
+                            res = R.drawable.img_motif_body_battery,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.55f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.55f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -10240,8 +10215,8 @@ fun ActivityCompareScreen(
     ids: List<String>,
     onBack: () -> Unit,
 ) {
-    val units by sl.settings.unitSystemFlow.collectAsState()
-    val mapProvider by sl.settings.mapProviderFlow.collectAsState()
+    val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
+    val mapProvider by sl.settings.mapProviderFlow.collectAsStateWithLifecycle()
     val customStyleUrl by io(mapProvider) { sl.settings.mapStyleUrl }
 
     val loadedList by io(ids to units) {
@@ -10288,13 +10263,12 @@ fun ActivityCompareScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = leadAtmo.artworkRes),
+                ArtworkImage(
+                    res = leadAtmo.artworkRes,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .alpha(0.65f)
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.65f
                 )
                 Canvas(Modifier.matchParentSize()) {
                     drawRect(

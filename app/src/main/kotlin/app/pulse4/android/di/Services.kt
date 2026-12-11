@@ -5,6 +5,8 @@ import app.pulse4.analytics.ActivityMath
 import app.pulse4.android.data.*
 import app.pulse4.ui.SyncProvider
 import app.pulse4.android.net.OkHttpGateway
+import app.pulse4.android.net.readBytesBounded
+import app.pulse4.android.net.readStringBounded
 import app.pulse4.android.reticulum.BridgeInfo
 import app.pulse4.android.reticulum.ExtendedGarminApi
 import app.pulse4.android.reticulum.GatewayHealth
@@ -97,6 +99,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.doubleOrNull
+
+/** Bezpečnostní audit L2: ID aktivity ze serveru jde do URL, proto jen čísla. */
+private val GARMIN_ACTIVITY_ID = Regex("^[0-9]{1,20}$")
+private const val GARMIN_FIT_MAX_BYTES = 32 * 1024 * 1024
 
 /** Ruční, bezzávislostní DI: pro čtyři lidi a jednu aktivitu stačí. Všechno běží v telefonu, žádný vlastní server. */
 class ServiceLocator internal constructor(
@@ -341,7 +347,9 @@ class ServiceLocator internal constructor(
      */
     internal fun triggerImmediatePump() {
         if (!urgentPumpScheduled.compareAndSet(false, true)) return
-        gatewayHealthScope.launch {
+        // pump() je blokující: na Dispatchers.Unconfined (gatewayHealthScope) by běžel ve vlákně volajícího,
+        // klidně i na hlavním. Proto explicitně na IO.
+        gatewayHealthScope.launch(Dispatchers.IO) {
             try {
                 runCatching { transport.pump(System.currentTimeMillis(), 3_000L) }
             } finally {
@@ -1805,10 +1813,13 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         }
         runCatching {
             val cfg = config()
+            // Bezpečnostní audit L2: bez automatických redirectů (Authorization hlavička) a s omezenou velikostí odpovědí.
             val client = okhttp3.OkHttpClient.Builder()
                 .callTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
                 .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
                 .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+                .followRedirects(false)
+                .followSslRedirects(false)
                 .build()
 
             var authHeader: String? = null
@@ -1820,7 +1831,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                     .build()
                 val tokenRes = runCatching {
                     client.newCall(tokenReq).execute().use { resp ->
-                        if (resp.isSuccessful) resp.body?.string().orEmpty().trim() else ""
+                        if (resp.isSuccessful) resp.body.readStringBounded(64 * 1024).trim() else ""
                     }
                 }
                 val tokenBody = tokenRes.getOrDefault("")
@@ -1854,7 +1865,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                     val r = runCatching {
                         client.newCall(listReq).execute().use { resp ->
                             if (resp.isSuccessful) {
-                                resp.body?.string().orEmpty()
+                                resp.body.readStringBounded(8 * 1024 * 1024)
                             } else {
                                 when (resp.code) {
                                     401, 403 -> throw app.pulse4.provider.ProviderError.Unauthorized()
@@ -1930,13 +1941,15 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 zoneId = sl.settings.zoneId,
                 downloadFit = { actId ->
                     var dl: ByteArray? = null
-                    if (authHeader != null) {
+                    if (authHeader != null && GARMIN_ACTIVITY_ID.matches(actId)) {
                         val downloadReq = okhttp3.Request.Builder()
                             .url("${cfg.baseUrl.trimEnd('/')}/download-service/files/activity/$actId")
                             .header(cfg.authHeader, authHeader)
                             .get()
                             .build()
-                        dl = runCatching { client.newCall(downloadReq).execute().use { it.body?.bytes() } }.getOrNull()
+                        dl = runCatching {
+                            client.newCall(downloadReq).execute().use { if (it.isSuccessful) it.body.readBytesBounded(GARMIN_FIT_MAX_BYTES) else null }
+                        }.getOrNull()
                     }
                     if ((dl == null || dl.isEmpty()) && hasExt) {
                         dl = runCatching { sl.garminExt.downloadActivityFit(actId) }.getOrNull()

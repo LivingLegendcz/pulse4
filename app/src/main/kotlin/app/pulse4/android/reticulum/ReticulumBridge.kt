@@ -19,6 +19,7 @@ import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
@@ -226,8 +227,6 @@ class ReticulumBridge internal constructor(
     private val resourceWorkLock = Any()
     private val resourceWorkChannel = Channel<() -> Unit>(capacity = 256)
     private var resourceWorkerJob: Job? = null
-    // Audit H-14: per-peer pin minimální verze E2EE (po příjmu v3 zamítnout downgrade na v2).
-    private val peerMinE2eeVersion = ConcurrentHashMap<String, Int>()
     // Audit M-7: monotónní timestamp posledního ověřeného PN announce proti replayi starého announce.
     @Volatile
     private var lastPnAnnounceTimestampSec: Pair<String, Long>? = null
@@ -285,6 +284,10 @@ class ReticulumBridge internal constructor(
         }
     }
     private var propagationKeepaliveJob: Job? = null
+
+    /** Kdy naposledy někdo propagační link skutečně použil (deposit / syncInbox / přenos resource). */
+    @Volatile
+    private var propagationLinkLastUseMs: Long = 0L
     @Volatile
     private var lastPropagationInboundMs: Long = 0L
     @Volatile
@@ -334,6 +337,13 @@ class ReticulumBridge internal constructor(
     private var registrationListener: NsdManager.RegistrationListener? = null
     private var discoveryListener: NsdManager.DiscoveryListener? = null
     private var nsdBurstJob: Job? = null
+    // Bezpečnostní audit M2/M3: náhodné jméno mDNS služby, mapa služba -> ověřený kontakt, cache párových klíčů.
+    @Volatile
+    private var lanServiceName: String? = null
+    private val lanServiceToPeer = ConcurrentHashMap<String, String>()
+    private val lanPairKeys = ConcurrentHashMap<String, ByteArray>()
+    // Nonce našich vlastních dotazů: když se dotaz vrátí na náš server (např. přejmenovaná služba), neodpovídat tagy.
+    private val ownWhoNonces: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private var scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val networkWakeSignal = Channel<Unit>(Channel.CONFLATED)
 
@@ -402,7 +412,30 @@ class ReticulumBridge internal constructor(
         const val MAX_LOCAL_EVENT_BYTES = 256 * 1024
         const val MAX_LOCAL_HEADER_BYTES = 8 * 1024
         const val MAX_LOCAL_HEADER_LINES = 64
+        internal const val LAN_WHO_PATH = "/pulse4/who"
+        internal const val LAN_ACK_HEADER = "X-Pulse4-Ack"
         private val GATEWAY_BACKOFF_MS = longArrayOf(5_000L, 15_000L, 45_000L, 120_000L, 300_000L)
+        private const val NSD_BURST_MS = 15_000L
+
+        /**
+         * Ticho na TCP spojení, po kterém se pošle prázdný HDLC rámec (sonda) a čte se dál. Dřív read timeout
+         * (120 s) spojení zavřel, takže se v klidu každé ~2 min znovu připojovalo a posílal announce + path requesty.
+         */
+        internal const val GATEWAY_IDLE_PROBE_MS = 5L * 60_000L
+
+        /** Spojení kratší než tohle se počítá jako neúspěch, aby rychle padající spojení nepřipojovalo každých 5 s. */
+        internal const val GATEWAY_STABLE_SESSION_MS = 60_000L
+
+        /** Nevyužitý link k propagačnímu uzlu se po této době zavře (jinak keepalive budí telefon každých ≤10 s). */
+        internal const val PROPAGATION_LINK_IDLE_MS = 2L * 60_000L
+
+        /** Čekání před dalším pokusem o gateway; [failures] = počet po sobě jdoucích neúspěchů (0 = žádný). */
+        internal fun gatewayBackoffMs(failures: Int): Long =
+            GATEWAY_BACKOFF_MS[(failures - 1).coerceIn(0, GATEWAY_BACKOFF_MS.lastIndex)]
+
+        /** Nový počet neúspěchů po skončení spojení, které trvalo [sessionMs]. */
+        internal fun failuresAfterSession(previousFailures: Int, sessionMs: Long): Int =
+            if (sessionMs >= GATEWAY_STABLE_SESSION_MS) 0 else previousFailures + 1
 
         fun hdlcEscape(data: ByteArray): ByteArray = RnsCrypto.hdlcEscape(data)
 
@@ -453,9 +486,8 @@ class ReticulumBridge internal constructor(
             scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         }
         pruneDepositCacheIfDue()
-        if (currentNetworkMode() != NetworkMode.MANUAL) {
-            acquireMulticast()
-        }
+        // MulticastLock se nedrží trvale (budí Wi-Fi rádio na každý multicast/broadcast paket a Samsung to hlásí
+        // jako spotřebu na pozadí). Bere se jen na dobu krátkého NSD hledání v [startNsd].
 
         var privateKeyB64 = readIdentitySecret()
         if (privateKeyB64 == null) {
@@ -581,13 +613,15 @@ class ReticulumBridge internal constructor(
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 if (currentNetworkMode() != NetworkMode.MANUAL) {
-                    acquireMulticast()
                     startNsd(selfHash)
                 }
                 networkWakeSignal.trySend(Unit)
             }
             override fun onLost(network: Network) {
                 localPeerMap.clear()
+                lanServiceToPeer.clear()
+                // Nová síť = nové náhodné jméno služby, aby se zařízení nedalo sledovat napříč sítěmi.
+                lanServiceName = null
                 releaseMulticast()
             }
         }
@@ -637,6 +671,12 @@ class ReticulumBridge internal constructor(
                 while (!server.isClosed) {
                     try {
                         val socket = server.accept()
+                        // Bezpečnostní audit M4: obsluhovat jen místní síť (privátní IPv4/ULA, případně adb forward).
+                        val remote = socket.inetAddress
+                        if (remote == null || !(remote.isLoopbackAddress || isPrivateLanAddress(remote))) {
+                            runCatching { socket.close() }
+                            continue
+                        }
                         if (!localServerSemaphore.tryAcquire()) {
                             runCatching { socket.close() }
                             continue
@@ -691,7 +731,8 @@ class ReticulumBridge internal constructor(
             val requestLine = readHttpLine(input, MAX_LOCAL_HEADER_BYTES) ?: return
             totalHeaderBytes += requestLine.length + 2
             val parts = requestLine.split(' ')
-            if (parts.size < 3 || parts[0] != "POST" || parts[1] != "/pulse4/sync" || !parts[2].startsWith("HTTP/1.")) {
+            val isWho = parts.size >= 3 && parts[1] == LAN_WHO_PATH
+            if (parts.size < 3 || parts[0] != "POST" || (parts[1] != "/pulse4/sync" && !isWho) || !parts[2].startsWith("HTTP/1.")) {
                 val resp = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                 out.write(resp.toByteArray(Charsets.UTF_8))
                 out.flush()
@@ -715,7 +756,7 @@ class ReticulumBridge internal constructor(
                 if (!refreshSoTimeout()) return
                 line = readHttpLine(input, MAX_LOCAL_HEADER_BYTES - totalHeaderBytes)
             }
-            if (contentLength <= 0) {
+            if (contentLength <= 0 || (isWho && contentLength != LanPeerAuth.NONCE_HEX_LEN)) {
                 val resp = "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                 out.write(resp.toByteArray(Charsets.UTF_8))
                 out.flush()
@@ -742,8 +783,16 @@ class ReticulumBridge internal constructor(
                 return
             }
             val body = String(buf, 0, read, Charsets.UTF_8)
-            val accepted = processIncomingEncryptedEnvelope(body, selfHash)
-            val resp = if (accepted) {
+            if (isWho) {
+                out.write(buildWhoResponse(body))
+                out.flush()
+                return
+            }
+            val sender = processIncomingEncryptedEnvelope(body, selfHash)
+            val ackTag = sender?.let { lanPairKeyFor(it) }?.let { LanPeerAuth.ackTag(it, buf) }
+            val resp = if (sender != null && ackTag != null) {
+                "HTTP/1.1 200 OK\r\n$LAN_ACK_HEADER: $ackTag\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            } else if (sender != null) {
                 "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
             } else {
                 "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
@@ -772,15 +821,19 @@ class ReticulumBridge internal constructor(
             nsdResolving = false
         }
 
+        // Bezpečnostní audit M3: žádná trvalá adresa v mDNS, jen náhodné jméno pro tuto relaci.
+        val ownServiceName = lanServiceName ?: LanPeerAuth.randomServiceName().also { lanServiceName = it }
         val serviceInfo = NsdServiceInfo().apply {
             serviceType = "_pulse4._tcp"
-            serviceName = "Pulse4-$selfHash"
+            serviceName = ownServiceName
             setPort(port)
-            setAttribute("addr", selfHash)
         }
 
         registrationListener = object : NsdManager.RegistrationListener {
-            override fun onServiceRegistered(serviceInfo: NsdServiceInfo) {}
+            override fun onServiceRegistered(serviceInfo: NsdServiceInfo) {
+                // NSD může jméno při kolizi upravit; pamatujeme si skutečné, abychom neobjevovali sami sebe.
+                serviceInfo.serviceName?.let { lanServiceName = it }
+            }
             override fun onRegistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {}
             override fun onServiceUnregistered(serviceInfo: NsdServiceInfo) {}
             override fun onUnregistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {}
@@ -793,7 +846,7 @@ class ReticulumBridge internal constructor(
             override fun onDiscoveryStarted(serviceType: String) {}
             override fun onDiscoveryStopped(serviceType: String) {}
             override fun onServiceFound(info: NsdServiceInfo) {
-                if (info.serviceType.contains("_pulse4") && !info.serviceName.endsWith(selfHash)) {
+                if (info.serviceType.contains("_pulse4") && info.serviceName != lanServiceName) {
                     synchronized(nsdResolveLock) {
                         if (nsdResolveQueue.size < 64) {
                             nsdResolveQueue.addLast(info)
@@ -803,16 +856,17 @@ class ReticulumBridge internal constructor(
                 }
             }
             override fun onServiceLost(serviceInfo: NsdServiceInfo) {
-                val lostHash = serviceInfo.serviceName.removePrefix("Pulse4-").trim()
-                if (lostHash.isNotBlank()) {
+                lanServiceToPeer.remove(serviceInfo.serviceName)?.let { lostHash ->
                     localPeerMap.remove(lostHash)
                 }
             }
         }
+        // MulticastLock jen po dobu hledání: mDNS odpovědi ostatních zařízení musí projít filtrem Wi-Fi čipu.
+        acquireMulticast()
         runCatching { nsd.discoverServices("_pulse4._tcp", NsdManager.PROTOCOL_DNS_SD, discoveryListener) }
         nsdBurstJob?.cancel()
         nsdBurstJob = scope.launch {
-            delay(15_000L)
+            delay(NSD_BURST_MS)
             stopNsdDiscovery()
         }
     }
@@ -821,6 +875,7 @@ class ReticulumBridge internal constructor(
     private fun stopNsdDiscovery() {
         nsdBurstJob?.cancel()
         nsdBurstJob = null
+        releaseMulticast()
         val nsd = nsdManager ?: return
         discoveryListener?.let { old -> runCatching { nsd.stopServiceDiscovery(old) } }
         discoveryListener = null
@@ -841,25 +896,27 @@ class ReticulumBridge internal constructor(
                 }
                 override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
                     runCatching {
-                        val addrBytes = serviceInfo.attributes["addr"]
-                        val peerHash = addrBytes?.let { String(it, Charsets.UTF_8).trim() }
-                            ?: serviceInfo.serviceName.removePrefix("Pulse4-").trim()
                         val inetAddr = serviceInfo.host
                         val host = inetAddr?.hostAddress
                         val peerPort = serviceInfo.port
-                        // Audit M-3: přijímat jen ověřené kontakty na privátní LAN IP (RFC1918/ULA; zákaz loopback/link-local).
+                        val serviceName = serviceInfo.serviceName
+                        // Audit M-3: jen privátní LAN IP (RFC1918/ULA; zákaz loopback/link-local).
                         val isAllowedLanHost = inetAddr != null && isPrivateLanAddress(inetAddr)
-                        val isKnownContact = registeredContacts.containsKey(peerHash)
-                        if (peerHash.isNotBlank() && peerHash != selfHash &&
-                            isKnownContact && isAllowedLanHost &&
-                            !host.isNullOrBlank() && peerPort in 1..65535 &&
-                            (localPeerMap.containsKey(peerHash) || localPeerMap.size < 128)
+                        if (isAllowedLanHost && !host.isNullOrBlank() && peerPort in 1..65535 &&
+                            serviceName != lanServiceName && registeredContacts.isNotEmpty()
                         ) {
                             val hostPart = if (':' in host) "[$host]" else host
                             val endpoint = "http://$hostPart:$peerPort"
-                            val prev = localPeerMap.put(peerHash, endpoint)
-                            if (prev != endpoint) {
-                                onLocalPeerDiscovered?.invoke(peerHash)
+                            // Bezpečnostní audit M2: kontakt musí prokázat znalost párového klíče (challenge-response).
+                            scope.launch {
+                                val peerHash = identifyLanPeer(host, peerPort) ?: return@launch
+                                if (peerHash == selfHash) return@launch
+                                if (!localPeerMap.containsKey(peerHash) && localPeerMap.size >= 128) return@launch
+                                lanServiceToPeer[serviceName] = peerHash
+                                val prev = localPeerMap.put(peerHash, endpoint)
+                                if (prev != endpoint) {
+                                    onLocalPeerDiscovered?.invoke(peerHash)
+                                }
                             }
                         }
                     }
@@ -870,6 +927,98 @@ class ReticulumBridge internal constructor(
         }.onFailure {
             synchronized(nsdResolveLock) { nsdResolving = false }
             drainNsdResolveQueue(nsd, selfHash)
+        }
+    }
+
+    /** Primární (lxmf.delivery) hashe kontaktů, bez legacy aliasů. */
+    private fun primaryContactHashes(): List<String> =
+        registeredContacts.keys.filter { !legacyToPrimaryContact.containsKey(it) }
+
+    /** Párový LAN klíč s kontaktem (cache v paměti; zahazuje se při změně kontaktů). */
+    private fun lanPairKeyFor(contactHash: String): ByteArray? {
+        val primary = legacyToPrimaryContact[contactHash] ?: contactHash
+        lanPairKeys[primary]?.let { return it }
+        val xPriv = x25519PrivKey ?: return null
+        val pub = registeredContacts[primary]?.let { BridgeEnvelopeCrypto.decodePeerKeys64(it) } ?: return null
+        val key = runCatching { LanPeerAuth.pairKey(xPriv, pub.x25519Pub32) }.getOrNull() ?: return null
+        lanPairKeys[primary] = key
+        return key
+    }
+
+    /** Odpověď na `/pulse4/who`: HMAC tag pro každý kontakt nad nonce klienta, v náhodném pořadí. */
+    private fun buildWhoResponse(nonceHex: String): ByteArray {
+        if (!LanPeerAuth.isValidNonceHex(nonceHex) || nonceHex in ownWhoNonces) {
+            return "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray(Charsets.UTF_8)
+        }
+        val tags = primaryContactHashes()
+            .shuffled(SecureRandom())
+            .take(LanPeerAuth.MAX_TAGS)
+            .mapNotNull { h -> lanPairKeyFor(h)?.let { LanPeerAuth.whoTag(it, nonceHex) } }
+        val body = tags.joinToString("\n").toByteArray(Charsets.UTF_8)
+        val header = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n"
+        return header.toByteArray(Charsets.UTF_8) + body
+    }
+
+    /** Zeptá se objeveného peeru, kým je; vrací hash kontaktu jen při platném tagu. */
+    private fun identifyLanPeer(host: String, port: Int): String? = runCatching {
+        val nonce = LanPeerAuth.newNonceHex()
+        ownWhoNonces.add(nonce)
+        val response = try {
+            lanHttpPost(host, port, LAN_WHO_PATH, nonce.toByteArray(Charsets.UTF_8), maxBodyBytes = 8 * 1024)
+        } finally {
+            ownWhoNonces.remove(nonce)
+        }
+        val (status, _, body) = response ?: return null
+        if (status != 200) return null
+        val offered = LanPeerAuth.parseTags(body.toString(Charsets.UTF_8))
+        if (offered.isEmpty()) return null
+        primaryContactHashes().firstOrNull { contact ->
+            val key = lanPairKeyFor(contact) ?: return@firstOrNull false
+            val expected = LanPeerAuth.whoTag(key, nonce)
+            offered.any { LanPeerAuth.tagsEqual(expected, it) }
+        }
+    }.getOrNull()
+
+    /** Minimální HTTP/1.1 POST přes raw socket; vrací (status, hlavičky malými písmeny, tělo). */
+    private fun lanHttpPost(
+        host: String,
+        port: Int,
+        path: String,
+        body: ByteArray,
+        maxBodyBytes: Int = 0,
+    ): Triple<Int, Map<String, String>, ByteArray>? {
+        val hostHeader = if (':' in host && !host.startsWith("[")) "[$host]" else host
+        val header = "POST $path HTTP/1.1\r\nHost: $hostHeader:$port\r\nContent-Type: application/json\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n"
+            .toByteArray(Charsets.UTF_8)
+        Socket().use { socket ->
+            socket.soTimeout = 8_000
+            socket.connect(InetSocketAddress(host.removePrefix("[").removeSuffix("]"), port), 5_000)
+            val out = socket.getOutputStream()
+            out.write(header)
+            out.write(body)
+            out.flush()
+            val input = socket.getInputStream()
+            val statusLine = readHttpLine(input, 1024) ?: return null
+            val status = statusLine.split(' ').getOrNull(1)?.toIntOrNull() ?: return null
+            val headers = HashMap<String, String>()
+            var lines = 0
+            while (true) {
+                val line = readHttpLine(input, MAX_LOCAL_HEADER_BYTES) ?: break
+                if (line.isEmpty()) break
+                if (++lines > MAX_LOCAL_HEADER_LINES) return null
+                val idx = line.indexOf(':')
+                if (idx > 0) headers[line.substring(0, idx).trim().lowercase()] = line.substring(idx + 1).trim()
+            }
+            val len = headers["content-length"]?.toIntOrNull() ?: 0
+            if (len < 0 || len > maxBodyBytes) return Triple(status, headers, ByteArray(0))
+            val buf = ByteArray(len)
+            var read = 0
+            while (read < len) {
+                val r = input.read(buf, read, len - read)
+                if (r == -1) break
+                read += r
+            }
+            return Triple(status, headers, buf.copyOf(read))
         }
     }
 
@@ -958,16 +1107,17 @@ class ReticulumBridge internal constructor(
                 }
                 var currentSocket: Socket? = null
                 var wasConnectedThisAttempt = false
+                var connectedAtMs = 0L
                 try {
                     PLog.i("PulseSync") { "Připojování k Reticulum gateway $host:$port..." }
                     val s = Socket()
                     currentSocket = s
                     s.tcpNoDelay = true
                     s.keepAlive = true
-                    s.soTimeout = 120_000
+                    s.soTimeout = GATEWAY_IDLE_PROBE_MS.toInt()
                     s.connect(InetSocketAddress(host, port), 6000)
                     wasConnectedThisAttempt = true
-                    failures = 0
+                    connectedAtMs = System.currentTimeMillis()
                     synchronized(this@ReticulumBridge) {
                         tcpSocket = s
                         tcpWriter = s.getOutputStream()
@@ -994,7 +1144,18 @@ class ReticulumBridge internal constructor(
                     val maxFrameBytes = 1024 * 1024
                     var discardUntilFlag = false
                     while (isActive && !s.isClosed) {
-                        val read = inputStream.read(buf)
+                        val read = try {
+                            inputStream.read(buf)
+                        } catch (idle: SocketTimeoutException) {
+                            // Ticho není chyba: místo zavření a nového připojení jen ověřit, že spojení žije.
+                            // Prázdný rámec (samotný HDLC_FLAG) protistrana (rnsd) ignoruje; mrtvé spojení zápis shodí.
+                            val out = s.getOutputStream()
+                            synchronized(out) {
+                                out.write(byteArrayOf(HDLC_FLAG))
+                                out.flush()
+                            }
+                            continue
+                        }
                         if (read == -1) break
                         for (i in 0 until read) {
                             val b = buf[i]
@@ -1026,7 +1187,6 @@ class ReticulumBridge internal constructor(
                 } catch (e: Exception) {
                     if (wasConnectedThisAttempt) {
                         // Běžné odpojení běžící relace (např. Doze / změna Wi-Fi) – nepovažovat hned za neexistující uzel
-                        failures = 0
                         _gatewayHealth.value = GatewayHealth(host = host, port = port, state = GatewayHealthState.CONNECTING)
                     } else {
                         failures++
@@ -1053,11 +1213,11 @@ class ReticulumBridge internal constructor(
                     if (gatewayGeneration.get() == gen) teardownGatewaySessionState()
                     runCatching { currentSocket?.close() }
                 }
-                val backoffMs = if (failures > 0) {
-                    GATEWAY_BACKOFF_MS[(failures - 1).coerceAtMost(GATEWAY_BACKOFF_MS.lastIndex)]
-                } else {
-                    GATEWAY_BACKOFF_MS[0]
+                if (wasConnectedThisAttempt) {
+                    // Stabilní relace backoff nuluje; spojení, které hned spadne (i čistým EOF), ho naopak zvyšuje.
+                    failures = failuresAfterSession(failures, System.currentTimeMillis() - connectedAtMs)
                 }
+                val backoffMs = gatewayBackoffMs(failures)
                 withTimeoutOrNull(backoffMs) {
                     networkWakeSignal.receive()
                 }
@@ -1595,6 +1755,7 @@ class ReticulumBridge internal constructor(
 
     private fun startPropagationKeepalive(link: RnsLinkSession) {
         lastPropagationInboundMs = link.lastInboundMs
+        propagationLinkLastUseMs = System.currentTimeMillis()
         propagationKeepaliveJob?.cancel()
         propagationKeepaliveJob = scope.launch {
             while (isActive && link.state == RnsLinkSession.State.ACTIVE && propagationLink === link) {
@@ -1625,6 +1786,16 @@ class ReticulumBridge internal constructor(
                 for (f in resourceFailures) {
                     handleResourceFailure(f)
                 }
+                if (hasActiveResources) propagationLinkLastUseMs = now
+                // Úspora baterie: nevyužitý link zavřít. Další deposit / syncInbox ho levně otevře znovu.
+                val busy = hasActiveResources ||
+                    pendingLinkProofs.values.any { it.linkIdHex == link.linkIdHex } ||
+                    synchronized(getRequestLock) { pendingGetResponse != null }
+                if (!busy && now - propagationLinkLastUseMs >= PROPAGATION_LINK_IDLE_MS) {
+                    PLog.i("PulseSync") { "Propagační link nečinný, zavírám" }
+                    tearDownPropagationLink(link)
+                    break
+                }
                 if (now - link.lastActivityMs >= intervalMs) {
                     link.buildKeepalivePacket()?.let { sendRawRnsPacket(it) }
                 }
@@ -1639,6 +1810,11 @@ class ReticulumBridge internal constructor(
     }
 
     private fun ensurePropagationLink(timeoutMs: Long = 2500L): RnsLinkSession? {
+        propagationLinkLastUseMs = System.currentTimeMillis()
+        return ensurePropagationLinkInternal(timeoutMs)?.also { propagationLinkLastUseMs = System.currentTimeMillis() }
+    }
+
+    private fun ensurePropagationLinkInternal(timeoutMs: Long): RnsLinkSession? {
         val propHash = currentPropagationNode().trim().lowercase()
         if (propHash.length != 32 || !isGatewayOnline) return null
 
@@ -1907,6 +2083,7 @@ class ReticulumBridge internal constructor(
         registeredContacts[destHex] = publicKeyB64
         registeredContacts[legacyDestHex] = publicKeyB64
         legacyToPrimaryContact[legacyDestHex] = destHex
+        lanPairKeys.remove(destHex)?.fill(0)
         if (isGatewayOnline && currentNetworkMode() != NetworkMode.LOCAL_ONLY) {
             requestPathIfNeeded(destHex)
         }
@@ -1914,8 +2091,15 @@ class ReticulumBridge internal constructor(
     }
 
     fun removeContact(deliveryHash: String) {
-        registeredContacts.remove(deliveryHash)
-        localPeerMap.remove(deliveryHash)
+        val primary = legacyToPrimaryContact[deliveryHash] ?: deliveryHash
+        registeredContacts.remove(primary)
+        // Bezpečnostní audit L4: odebrat i legacy alias, jinak by zprávy od odebraného kontaktu dál prošly bránou.
+        legacyToPrimaryContact.entries.removeIf { (legacy, p) ->
+            (p == primary).also { if (it) registeredContacts.remove(legacy) }
+        }
+        localPeerMap.remove(primary)
+        lanServiceToPeer.entries.removeIf { it.value == primary }
+        lanPairKeys.remove(primary)?.fill(0)
     }
 
     /**
@@ -1958,7 +2142,7 @@ class ReticulumBridge internal constructor(
         // 1. Zkouška přímého přenosu po lokální Wi-Fi (raw Socket, nepodléhá Android cleartext HTTP omezení)
         val localEndpoint = if (forceGateway) null else localPeerMap[destHash]
         if (localEndpoint != null) {
-            val directDelivered = sendLocalRawHttp(localEndpoint, jsonPayload)
+            val directDelivered = sendLocalRawHttp(localEndpoint, jsonPayload, destHash)
             if (directDelivered) {
                 PLog.i("PulseSync") { "Zpráva pro $destHash úspěšně doručena přímo přes lokální Wi-Fi: $localEndpoint" }
                 // Audit M-3: nemazat propagation deposit cache jen na HTTP 200 od LAN peera (maže se až po aplikačním ACK).
@@ -1998,24 +2182,19 @@ class ReticulumBridge internal constructor(
         emitEvent(BridgeEvent.Delivery(eventId, "FAILED", "Žádná dostupná transportní cesta"))
     }
 
-    private fun sendLocalRawHttp(localEndpoint: String, jsonPayload: String): Boolean {
+    private fun sendLocalRawHttp(localEndpoint: String, jsonPayload: String, destHash: String): Boolean {
         return runCatching {
             val uri = java.net.URI(localEndpoint)
             val host = uri.host ?: return false
             val port = if (uri.port > 0) uri.port else 80
             val bodyBytes = jsonPayload.toByteArray(Charsets.UTF_8)
-            val header = "POST /pulse4/sync HTTP/1.1\r\nHost: $host:$port\r\nContent-Type: application/json\r\nContent-Length: ${bodyBytes.size}\r\nConnection: close\r\n\r\n"
-                .toByteArray(Charsets.UTF_8)
-            Socket().use { socket ->
-                socket.soTimeout = 8_000
-                socket.connect(InetSocketAddress(host, port), 5_000)
-                val out = socket.getOutputStream()
-                out.write(header)
-                out.write(bodyBytes)
-                out.flush()
-                val statusLine = readHttpLine(socket.getInputStream(), 1024) ?: return false
-                statusLine.contains(" 200 ") || statusLine.contains(" 204 ")
-            }
+            val (status, headers, _) = lanHttpPost(host, port, "/pulse4/sync", bodyBytes) ?: return false
+            if (status != 200 && status != 204) return false
+            // Bezpečnostní audit M2: doručení se počítá jen s ACK tagem, který umí spočítat jen skutečný kontakt.
+            val key = lanPairKeyFor(destHash) ?: return false
+            val ok = LanPeerAuth.tagsEqual(LanPeerAuth.ackTag(key, bodyBytes), headers[LAN_ACK_HEADER.lowercase()])
+            if (!ok) PLog.w("PulseSync") { "LAN peer nepotvrdil doručení platným ACK, pokračuji přes bránu" }
+            ok
         }.onFailure { e ->
             PLog.w("PulseSync") { "Přímé Wi-Fi odeslání selhalo (${e.javaClass.simpleName})" }
         }.getOrDefault(false)
@@ -2472,16 +2651,9 @@ class ReticulumBridge internal constructor(
             expectedRecipients = expectedRecipients,
             lookupContactPubKeyB64 = { sender -> registeredContacts[sender] },
             normalizeSource = { sender -> legacyToPrimaryContact[sender] ?: sender },
-            minVersionForSender = { sender ->
-                val primary = legacyToPrimaryContact[sender] ?: sender
-                peerMinE2eeVersion[primary] ?: app.pulse4.sync.E2eeCrypto.VERSION_V2
-            },
         )
         return if (result != null) {
             val (dec, msg) = result
-            if (dec.version >= app.pulse4.sync.E2eeCrypto.VERSION_V3) {
-                peerMinE2eeVersion[msg.source] = app.pulse4.sync.E2eeCrypto.VERSION_V3
-            }
             PLog.i("PulseSync") { "Úspěšně dešifrována zpráva od ${msg.source} (v=${dec.version}, len=${msg.content.length})" }
             msg
         } else {
@@ -2490,10 +2662,11 @@ class ReticulumBridge internal constructor(
         }
     }
 
-    private fun processIncomingEncryptedEnvelope(rawJson: String, selfHash: String): Boolean {
-        val msg = decodeIncomingEncryptedEnvelope(rawJson, selfHash) ?: return false
+    /** Vrací primární hash ověřeného odesílatele, nebo null. */
+    private fun processIncomingEncryptedEnvelope(rawJson: String, selfHash: String): String? {
+        val msg = decodeIncomingEncryptedEnvelope(rawJson, selfHash) ?: return null
         emitEvent(msg)
-        return true
+        return msg.source
     }
 
     private fun decodeContactPubKey64(pubKeyB64: String): Pair<X25519PublicKeyParameters, Ed25519PublicKeyParameters>? = runCatching {

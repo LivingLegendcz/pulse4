@@ -77,7 +77,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -86,7 +86,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -94,10 +93,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -133,6 +129,7 @@ import app.pulse4.ui.Aggregation
 import app.pulse4.ui.ChartKey
 import app.pulse4.ui.GrantEditor
 import app.pulse4.ui.Labels
+import androidx.compose.ui.graphics.FilterQuality
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import java.time.Instant
@@ -155,11 +152,23 @@ internal fun filterTopLevelGroupActivities(
     act != null && ("multisport-leg" in act.tags || act.tags.any { it.startsWith("parent:") })
 }
 
-fun qrBitmap(text: String, size: Int = 600): Bitmap {
-    val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size)
-    return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { b ->
-        for (x in 0 until size) for (y in 0 until size) b.setPixel(x, y, if (m[x, y]) AColor.BLACK else AColor.WHITE)
+/**
+ * QR kód jako bitmapa s jedním pixelem na modul (typicky ~40–80 px, s okrajem 4 moduly).
+ *
+ * Vykresluje se přes `Image(filterQuality = FilterQuality.None)`, takže se zvětší bez rozmazání
+ * na libovolnou velikost a hustotu displeje (ostrý i na xxxhdpi / tabletu), a místo ~350 tis.
+ * volání `setPixel` se celá bitmapa naplní jedním `setPixels`.
+ */
+fun qrBitmap(text: String): Bitmap {
+    val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0)
+    val w = m.width
+    val h = m.height
+    val pixels = IntArray(w * h)
+    for (y in 0 until h) {
+        val row = y * w
+        for (x in 0 until w) pixels[row + x] = if (m[x, y]) AColor.BLACK else AColor.WHITE
     }
+    return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setPixels(pixels, 0, w, 0, 0, w, h) }
 }
 
 /**
@@ -184,15 +193,15 @@ fun GroupsScreen(
     onCompareActivities: (List<String>) -> Unit = {},
     onOpenSharingOverview: () -> Unit = {},
 ) {
-    val contacts by sl.db.contacts().all().collectAsState(emptyList())
-    val groups by sl.db.grants().groups().collectAsState(emptyList())
-    val grants by sl.db.grants().all().collectAsState(emptyList())
-    val receivedDaily by sl.db.inbox().objects("daily").collectAsState(emptyList())
-    val receivedActsRaw by sl.db.inbox().objects("activity").collectAsState(emptyList())
+    val contacts by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(emptyList())
+    val groups by remember(sl) { sl.db.grants().groups() }.collectAsStateWithLifecycle(emptyList())
+    val grants by remember(sl) { sl.db.grants().all() }.collectAsStateWithLifecycle(emptyList())
+    val receivedDaily by remember(sl) { sl.db.inbox().objects("daily") }.collectAsStateWithLifecycle(emptyList())
+    val receivedActsRaw by remember(sl) { sl.db.inbox().objects("activity") }.collectAsStateWithLifecycle(emptyList())
     val receivedActs = remember(receivedActsRaw) {
         receivedActsRaw.filterNot { app.pulse4.android.di.ImportService.isMultisportLegId(it.objectId) }
     }
-    val myActsRaw by sl.db.activities().recentSummaries(60).collectAsState(emptyList())
+    val myActsRaw by remember(sl) { sl.db.activities().recentSummaries(60) }.collectAsStateWithLifecycle(emptyList())
     val myActs = remember(myActsRaw) {
         filterTopLevelGroupActivities(myActsRaw).take(20)
     }
@@ -210,7 +219,10 @@ fun GroupsScreen(
     val meId = selfHash ?: sl.bridge.info?.deliveryHash ?: "me"
 
     // null = Jsme v kořeni stromu (Seznam kruhů); jinak ID rozkliknutého kruhu (nebo ALL_FRIENDS_GROUP_ID)
-    var openedGroupId by remember { mutableStateOf<String?>(null) }
+    // rememberSaveable: otevřený kruh přežije rotaci i ukončení procesu.
+    var openedGroupId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    // Systémové „zpět“ z detailu kruhu vrací na seznam kruhů (dřív přeskočilo na jiný tab / ukončilo aplikaci).
+    androidx.activity.compose.BackHandler(enabled = openedGroupId != null) { openedGroupId = null }
     var showPairingDialog by remember { mutableStateOf(false) }
     var showNewGroupDialog by remember { mutableStateOf(false) }
     var showAddFamilyDialog by remember { mutableStateOf(false) }
@@ -324,13 +336,12 @@ private fun GroupsTreeRootView(
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_nordic_wellness_hero),
+                ArtworkImage(
+                    res = R.drawable.img_nordic_wellness_hero,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .alpha(0.55f)
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.55f
                 )
                 // Procedurální P2P Mesh souhvězdí a radarové kružnice na pozadí
                 Canvas(Modifier.matchParentSize()) {
@@ -775,7 +786,7 @@ private fun GroupsTreeRootView(
                                     color = Color.White
                                 )
                                 Text(
-                                    "KEY FP: ${c.fingerprint}",
+                                    "Otisk klíče: ${c.fingerprint}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = JetBrainsMonoFamily,
                                     color = Color(0xFF94A3B8),
@@ -806,7 +817,7 @@ private fun GroupsTreeRootView(
                             }
                             IconButton(
                                 onClick = { contactToDelete = c },
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     Icons.Outlined.DeleteOutline,
@@ -897,13 +908,12 @@ private fun GroupTreeFolderCard(
             .clickable { onClick() }
     ) {
         Box(Modifier.fillMaxWidth()) {
-            Image(
-                painter = painterResource(id = bgImageRes),
+            ArtworkImage(
+                res = bgImageRes,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .alpha(0.32f)
+                modifier = Modifier.matchParentSize(),
+                alpha = 0.32f
             )
             Canvas(Modifier.matchParentSize()) {
                 drawRect(
@@ -1146,13 +1156,12 @@ private fun GroupDetailBranchView(
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = headerBgRes),
+                ArtworkImage(
+                    res = headerBgRes,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .alpha(0.38f)
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.38f
                 )
                 Canvas(Modifier.matchParentSize()) {
                     drawRect(
@@ -1317,7 +1326,7 @@ private fun GroupMetricsComparisonSection(
     contacts: List<ContactRow>,
     receivedDaily: List<ReceivedRow>,
 ) {
-    val units by sl.settings.unitSystemFlow.collectAsState()
+    val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
     var activeField by remember { mutableStateOf(Field.HRV_DAILY) }
     var windowDays by remember { mutableStateOf(7) }
 
@@ -1365,7 +1374,27 @@ private fun GroupMetricsComparisonSection(
     }
     val myMap = myDataByDate?.second.orEmpty()
 
-    val multiSeries = remember(participantIds, receivedDaily, myMap, datesAxis, activeField, contacts, meId, units) {
+    // Sdílené denní projekce se dekódují jednou a mimo hlavní vlákno (ne při každé změně pole / okna v kompozici).
+    val dailyFieldsByAuthor by produceState(
+        initialValue = emptyMap<String, Map<String, Map<Field, Double>>>(),
+        receivedDaily,
+    ) {
+        value = withContext(Dispatchers.Default) {
+            val out = HashMap<String, HashMap<String, MutableMap<Field, Double>>>()
+            for (r in receivedDaily) {
+                val sp = runCatching { Wire.json.decodeFromString(SharedProjection.serializer(), r.payload) }.getOrNull() ?: continue
+                // Sloučení více projekcí téhož dne (např. z různých grantů), aby novější nepřepsala pole starší.
+                val dayMap = out.getOrPut(r.author) { HashMap() }.getOrPut(sp.date) { HashMap() }
+                for ((field, elem) in sp.fields) {
+                    val v = (elem as? JsonPrimitive)?.doubleOrNull ?: continue
+                    if (v.isFinite()) dayMap[field] = v
+                }
+            }
+            out
+        }
+    }
+
+    val multiSeries = remember(participantIds, dailyFieldsByAuthor, myMap, datesAxis, activeField, contacts, meId, units) {
         participantIds.mapIndexed { idx, memberId ->
             val isMe = memberId == meId
             val name = if (isMe) "Já" else contacts.firstOrNull { it.identity == memberId }?.displayName ?: memberId.take(8)
@@ -1381,17 +1410,7 @@ private fun GroupMetricsComparisonSection(
                     }
                 }
             } else {
-                val memberRows = receivedDaily.filter { it.author == memberId }
-                // Sloučení více projekcí téhož dne (např. z různých grantů), aby novější nepřepsala pole starší.
-                val byDateFields = HashMap<String, MutableMap<Field, Double>>()
-                for (r in memberRows) {
-                    val sp = runCatching { Wire.json.decodeFromString(SharedProjection.serializer(), r.payload) }.getOrNull() ?: continue
-                    val dayMap = byDateFields.getOrPut(sp.date) { HashMap() }
-                    for ((field, elem) in sp.fields) {
-                        val v = (elem as? JsonPrimitive)?.doubleOrNull ?: continue
-                        if (v.isFinite()) dayMap[field] = v
-                    }
-                }
+                val byDateFields = dailyFieldsByAuthor[memberId].orEmpty()
 
                 datesAxis.map { d ->
                     val raw = byDateFields[d]?.get(activeField)
@@ -1529,13 +1548,12 @@ private fun GroupMetricsComparisonSection(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF0A101B))
             ) {
                 Box(Modifier.fillMaxWidth()) {
-                    Image(
-                        painter = painterResource(id = fieldMotifBg),
+                    ArtworkImage(
+                        res = fieldMotifBg,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .matchParentSize()
-                            .alpha(0.22f)
+                        modifier = Modifier.matchParentSize(),
+                        alpha = 0.22f
                     )
                     Canvas(Modifier.matchParentSize()) {
                         drawRect(
@@ -1830,7 +1848,7 @@ private fun GroupSharedActivitiesSection(
                 Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Zatím žádné aktivity v tomto filtru", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text(
-                        "Jakmile členové tohoto kruhu nasdílí své aktivity přes Reticulum P2P, objeví se zde.",
+                        "Jakmile členové tohoto kruhu nasdílí své aktivity, objeví se zde.",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFF94A3B8)
                     )
@@ -1880,10 +1898,12 @@ private fun GroupBranchMembersAndSharingSection(
     var selectedSourceMode by remember { mutableStateOf(0) } // 0 = Všechny zdroje, 1 = Withings, 2 = Garmin
     var showHandoverDialog by remember { mutableStateOf(false) }
     var showDissolveConfirmDialog by remember { mutableStateOf(false) }
+    val confirm = rememberConfirmAction()
+    ConfirmActionHost(confirm)
 
-    val isMinorAccount by sl.settings.isMinorFlow.collectAsState()
+    val isMinorAccount by sl.settings.isMinorFlow.collectAsStateWithLifecycle()
     val grantStateFlow = remember(sl) { sl.shareService.consentStateByGrant() }
-    val grantStates by grantStateFlow.collectAsState(emptyMap())
+    val grantStates by grantStateFlow.collectAsStateWithLifecycle(emptyMap())
     val isSelfAdmin = currentGroup != null && meId in currentGroup.effectiveAdmins
 
     // Dialog pro předání správy kruhu jinému členovi (poslední správce)
@@ -2332,13 +2352,12 @@ private fun GroupBranchMembersAndSharingSection(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                         ) {
                             Box(Modifier.fillMaxWidth()) {
-                                Image(
-                                    painter = painterResource(id = bgRes),
+                                ArtworkImage(
+                                    res = bgRes,
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .matchParentSize()
-                                        .alpha(if (isEnabled) 0.28f else 0.12f)
+                                    modifier = Modifier.matchParentSize(),
+                                    alpha = if (isEnabled) 0.28f else 0.12f
                                 )
                                 Row(
                                     Modifier
@@ -2482,7 +2501,7 @@ private fun GroupBranchMembersAndSharingSection(
                                     }
                                 }
                                 Text(
-                                    if (isMe) "Lokální suverénní uzel" else "KEY FP: ${contact?.fingerprint ?: memberId.take(12)}",
+                                    if (isMe) "Toto zařízení" else "Otisk klíče: ${contact?.fingerprint ?: memberId.take(12)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = JetBrainsMonoFamily,
                                     color = Color(0xFF94A3B8),
@@ -2492,10 +2511,16 @@ private fun GroupBranchMembersAndSharingSection(
                             if (!isMe && currentGroup != null) {
                                 TextButton(
                                     onClick = {
-                                        scope.launch {
-                                            notice = withContext(Dispatchers.IO) {
-                                                sl.shareService.removeMemberFromGroup(currentGroup, memberId)
-                                                "Člen '$name' odebrán z kruhu."
+                                        confirm.ask(
+                                            "Odebrat člena '$name'?",
+                                            "$name přestane vidět data sdílená v tomto kruhu a vy jeho.",
+                                            "Odebrat",
+                                        ) {
+                                            scope.launch {
+                                                notice = withContext(Dispatchers.IO) {
+                                                    sl.shareService.removeMemberFromGroup(currentGroup, memberId)
+                                                    "Člen '$name' odebrán z kruhu."
+                                                }
                                             }
                                         }
                                     }
@@ -2598,14 +2623,20 @@ private fun GroupBranchMembersAndSharingSection(
                             } else if (isLastAdmin && otherMembers.isEmpty()) {
                                 showDissolveConfirmDialog = true
                             } else {
-                                scope.launch {
-                                    val res = withContext(Dispatchers.IO) {
-                                        sl.shareService.leaveCircle(currentGroup.id)
-                                    }
-                                    if (res.isSuccess) {
-                                        onBackToTree()
-                                    } else {
-                                        notice = res.exceptionOrNull()?.message ?: "Kruh nelze opustit."
+                                confirm.ask(
+                                    "Opustit kruh '${currentGroup.name}'?",
+                                    "Přestanete vidět data členů kruhu a oni vaše. Zpět se dostanete jen novou pozvánkou.",
+                                    "Opustit",
+                                ) {
+                                    scope.launch {
+                                        val res = withContext(Dispatchers.IO) {
+                                            sl.shareService.leaveCircle(currentGroup.id)
+                                        }
+                                        if (res.isSuccess) {
+                                            onBackToTree()
+                                        } else {
+                                            notice = res.exceptionOrNull()?.message ?: "Kruh nelze opustit."
+                                        }
                                     }
                                 }
                             }
@@ -2645,7 +2676,6 @@ internal fun PairingModalDialog(
 ) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     var mode by remember { mutableStateOf(0) } // 0 = Můj QR kód, 1 = Přidat kontakt
     var paste by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<PairingResult.Ok?>(null) }
@@ -2700,11 +2730,11 @@ internal fun PairingModalDialog(
                                 color = Color.White,
                                 modifier = Modifier.padding(vertical = 4.dp)
                             ) {
-                                Image(bmp.asImageBitmap(), "QR kód", Modifier.size(190.dp).padding(8.dp))
+                                Image(bmp.asImageBitmap(), "QR kód", Modifier.size(190.dp).padding(8.dp), filterQuality = FilterQuality.None)
                             }
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                "KEY FP: $fp",
+                                "Otisk klíče: $fp",
                                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFamily),
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(0xFF2DD4BF)
@@ -2717,7 +2747,7 @@ internal fun PairingModalDialog(
                             Spacer(Modifier.height(8.dp))
                             Button(
                                 onClick = {
-                                    clipboard.setText(AnnotatedString(text))
+                                    copySensitiveToClipboard(ctx, "Pulse4 párovací kód", text)
                                     msg = "Párovací kód zkopírován do schránky."
                                 },
                                 modifier = Modifier.fillMaxWidth()
@@ -2784,7 +2814,7 @@ internal fun PairingModalDialog(
                                     Text(p.payload.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
                                 }
                                 Text(
-                                    "KEY FP: ${p.fingerprint}",
+                                    "Otisk klíče: ${p.fingerprint}",
                                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
                                     color = Color(0xFF94A3B8)
                                 )
@@ -2852,7 +2882,7 @@ private fun CreateGroupModalDialog(
     var name by remember { mutableStateOf("") }
     var members by remember { mutableStateOf(setOf<String>()) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
-    val isMinorAccount by sl.settings.isMinorFlow.collectAsState()
+    val isMinorAccount by sl.settings.isMinorFlow.collectAsStateWithLifecycle()
 
     AlertDialog(
         onDismissRequest = onDismiss,

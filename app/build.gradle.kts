@@ -10,6 +10,8 @@ plugins {
     kotlin("plugin.serialization")
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"
     id("com.google.devtools.ksp")
+    // Baseline Profile: AOT kompilace kriticke cesty (start, hlavni taby) uz pri instalaci.
+    id("androidx.baselineprofile") version "1.5.0"
 }
 
 android {
@@ -140,6 +142,12 @@ android {
         }
     }
 
+    // Jen jazyky, ktere aplikace podporuje (README v 6 jazycich); zbytek prekladu
+    // z knihoven (AndroidX, Play services, MapLibre) se do APK/AAB nebali.
+    androidResources {
+        localeFilters += listOf("cs", "en", "de", "es", "fr", "zh")
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -171,6 +179,15 @@ kotlin {
     }
 }
 
+baselineProfile {
+    // Profil se generuje rucne na zarizeni (./gradlew :app:generateBaselineProfile)
+    // a commituje do src/release/generated/baselineProfiles; bezny build/CI ho negeneruje.
+    automaticGenerationDuringBuild = false
+    saveInSrc = true
+    // Startup Profile -> R8 rozlozi DEX tak, aby startovni kod byl v primarnim DEX.
+    dexLayoutOptimization = true
+}
+
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
@@ -190,6 +207,10 @@ dependencies {
     implementation(project(":connector-withings"))
     implementation(project(":ui-logic"))
 
+    // Instalace Baseline Profile i mimo Google Play (sideload, internal testing).
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+    baselineProfile(project(":baselineprofile"))
+
     // Jetpack Compose.
     val compose = platform(
         "androidx.compose:compose-bom:2026.09.00"
@@ -208,6 +229,10 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.10.2")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.2")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.2")
+
+    // Ilustrace: dekodovani na velikost layoutu + sdilena pametova cache
+    // (misto plnych bitmap z painterResource pro kazdy vyskyt).
+    implementation("io.coil-kt.coil3:coil-compose:3.6.3")
 
     // Room a sifrovana databaze.
     implementation("androidx.room:room-runtime:2.8.5")

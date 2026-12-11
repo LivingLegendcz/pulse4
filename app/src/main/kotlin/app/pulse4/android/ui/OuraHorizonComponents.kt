@@ -12,7 +12,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,7 +50,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,7 +58,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -72,7 +70,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -654,22 +651,20 @@ fun OuraHorizonHeroCard(
                 label = "pillar_bg_crossfade"
             ) { pillar ->
                 Box(Modifier.fillMaxSize()) {
-                    Image(
-                        painter = painterResource(id = pillar.artworkRes),
+                    ArtworkImage(
+                        res = pillar.artworkRes,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .alpha(0.88f)
+                        modifier = Modifier.fillMaxSize(),
+                        alpha = 0.88f
                     )
                     // Jemné prolnutí sekundární textury v dolní části pro extra hloubku
-                    Image(
-                        painter = painterResource(id = pillar.secondaryArtworkRes),
+                    ArtworkImage(
+                        res = pillar.secondaryArtworkRes,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .alpha(0.24f)
+                        modifier = Modifier.fillMaxSize(),
+                        alpha = 0.24f
                     )
                 }
             }
@@ -910,6 +905,13 @@ fun OuraHorizonHeroCard(
 }
 
 /**
+ * Sdílená pracovní Path pro animované pozadí hero karty: kreslí se každý snímek (nekonečná animace),
+ * takže se nealokuje nová Path pro každou vlnu / vrstevnici. Kreslí se jen na UI vlákně a `drawPath`
+ * si obsah při záznamu zkopíruje, proto je opakované použití bezpečné.
+ */
+private val heroBackdropPath by lazy(LazyThreadSafetyMode.NONE) { Path() }
+
+/**
  * Vykreslí ambiciózní procedurální uměleckou scénu přímo pod kruhy:
  * - Polární záře a autonomní harmonické vlny pro Připravenost
  * - Souhvězdí, hvězdná mlhovina a orbitální dráhy pro Spánek
@@ -958,7 +960,7 @@ private fun DrawScope.drawAmbitiousPillarBackdrop(
         OuraPillar.READINESS -> {
             // Proudy polární záře (Aurora Borealis ribbons)
             for (ribbon in 0..3) {
-                val path = Path()
+                val path = heroBackdropPath.apply { reset() }
                 val baseY = h * (0.24f + ribbon * 0.10f)
                 val amp = h * (0.045f + ribbon * 0.012f)
                 val steps = 40
@@ -1028,7 +1030,7 @@ private fun DrawScope.drawAmbitiousPillarBackdrop(
         OuraPillar.ACTIVITY -> {
             // Topografické vrstevnice a sluneční paprsky nad alpským hřebenem
             for (iso in 0..4) {
-                val path = Path()
+                val path = heroBackdropPath.apply { reset() }
                 val yOffset = h * (0.28f + iso * 0.08f)
                 val steps = 36
                 for (s in 0..steps) {
@@ -1057,7 +1059,7 @@ private fun DrawScope.drawAmbitiousPillarBackdrop(
         OuraPillar.BODY -> {
             // Bioluminiscenční cévní a bioimpedanční harmonické vlny
             for (wave in 0..3) {
-                val path = Path()
+                val path = heroBackdropPath.apply { reset() }
                 val steps = 45
                 val baseY = h * (0.32f + wave * 0.07f)
                 for (s in 0..steps) {
@@ -1116,13 +1118,12 @@ private fun PillarScoreOrb(
             .clickable { onClick() }
     ) {
         // Fotografická textura přímo pod mini-kruhem!
-        Image(
-            painter = painterResource(id = pillar.artworkRes),
+        ArtworkImage(
+            res = pillar.artworkRes,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .matchParentSize()
-                .alpha(if (isSelected) 0.85f else 0.48f)
+            modifier = Modifier.matchParentSize(),
+            alpha = if (isSelected) 0.85f else 0.48f
         )
 
         // Jemný gradient a barevná aura uvnitř mini-karty
@@ -1556,7 +1557,7 @@ fun OuraCirclesMeshSection(
     onInvite: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val contactsList: List<ContactRow> by sl.db.contacts().all().collectAsState(initial = emptyList())
+    val contactsList: List<ContactRow> by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     Surface(
         shape = RoundedCornerShape(22.dp),
@@ -1565,13 +1566,12 @@ fun OuraCirclesMeshSection(
         modifier = modifier.fillMaxWidth()
     ) {
         Box(Modifier.fillMaxWidth()) {
-            Image(
-                painter = painterResource(id = R.drawable.img_nordic_wellness_hero),
+            ArtworkImage(
+                res = R.drawable.img_nordic_wellness_hero,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .alpha(0.32f)
+                modifier = Modifier.matchParentSize(),
+                alpha = 0.32f
             )
             Column(
                 Modifier
@@ -1641,7 +1641,7 @@ fun OuraCirclesMeshSection(
                                 Color(0xFFF59E0B) to Color(0xFFFB7185)
                             )
                             val (c1, c2) = haloColors[idx % haloColors.size]
-                            val lastReceivedMs by sl.db.inbox().lastReceivedFlow(contact.identity).collectAsState(initial = null)
+                            val lastReceivedMs by remember(sl, contact.identity) { sl.db.inbox().lastReceivedFlow(contact.identity) }.collectAsStateWithLifecycle(initialValue = null)
                             val deviceTag = lastReceivedMs?.let { ts ->
                                 val mins = ((System.currentTimeMillis() - ts) / 60_000L).coerceAtLeast(0L)
                                 when {
@@ -1705,13 +1705,12 @@ private fun CompactMemberAuraPill(
             .border(BorderStroke(1.dp, haloColor1.copy(alpha = 0.45f)), RoundedCornerShape(16.dp))
             .clickable { onClick() }
     ) {
-        Image(
-            painter = painterResource(id = artworkRes),
+        ArtworkImage(
+            res = artworkRes,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .matchParentSize()
-                .alpha(0.55f)
+            modifier = Modifier.matchParentSize(),
+            alpha = 0.55f
         )
         Box(
             Modifier
@@ -1790,13 +1789,12 @@ fun OuraFeaturedActivityBanner(
             .clickable { onClick() }
     ) {
         Box(Modifier.fillMaxWidth()) {
-            Image(
-                painter = painterResource(id = atmo.artworkRes),
+            ArtworkImage(
+                res = atmo.artworkRes,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .alpha(0.75f)
+                modifier = Modifier.matchParentSize(),
+                alpha = 0.75f
             )
             Canvas(Modifier.matchParentSize()) {
                 drawRect(

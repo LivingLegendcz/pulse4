@@ -1,8 +1,6 @@
 package app.pulse4.android.ui
 
 import android.accounts.AccountManager
-import android.content.ClipData
-import android.content.ClipboardManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -1106,7 +1104,7 @@ fun WithingsWebLoginDialog(
                     }
                     IconButton(
                         onClick = onDismiss,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
@@ -1529,11 +1527,7 @@ fun WithingsDiagnosticsCard(sl: ServiceLocator, refreshKey: Any? = null) {
                 ) {
                     OutlinedButton(
                         onClick = {
-                            val cm = ctx.getSystemService(ClipboardManager::class.java)
-                            copied = cm != null && runCatching {
-                                check(text.isNotBlank())
-                                cm.setPrimaryClip(ClipData.newPlainText("Diagnostika Withings", text))
-                            }.isSuccess
+                            copied = text.isNotBlank() && copySensitiveToClipboard(ctx, "Diagnostika Withings", text)
                         },
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     ) {

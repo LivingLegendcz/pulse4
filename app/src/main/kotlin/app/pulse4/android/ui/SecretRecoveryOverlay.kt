@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -35,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import app.pulse4.android.di.ServiceLocator
@@ -79,6 +81,7 @@ fun SecretRecoveryOverlay(
     sl: ServiceLocator,
     onRecovered: () -> Unit,
 ) {
+    SecureWindowEffect()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val actions = remember(issue) { resolveRecoveryActions(issue) }
@@ -195,6 +198,7 @@ fun SecretRecoveryOverlay(
                             onValueChange = { pass = it },
                             label = { Text("Heslo k záloze (.p4bk)") },
                             visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                             singleLine = true,
                             enabled = !busy,
                             modifier = Modifier.fillMaxWidth(),

@@ -4,6 +4,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -48,7 +49,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -114,6 +115,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Bezpečnostní audit M6: zdravotní data se neukládají do náhledu posledních aplikací (Android 13+).
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(false)
+        }
         val sl = (application as Pulse4App).services
         CoroutineScope(Dispatchers.IO).launch {
             // R4-1: start (i po otočení obrazovky) nikdy nespadne; poškozený klíč vede na SecretRecoveryOverlay.
@@ -130,8 +135,14 @@ class MainActivity : ComponentActivity() {
             }
         }
         handleCallback(intent)
-        app.pulse4.android.work.PulseSyncService.syncState(this)
-        checkPlayInAppUpdate()
+        // Pulse4App.onCreate službu synchronizuje už při startu procesu; z activity jen při
+        // novém spuštění (ne při otočení obrazovky), kdy je aplikace jistě v popředí.
+        if (savedInstanceState == null) {
+            app.pulse4.android.work.PulseSyncService.syncState(this)
+        }
+        // Kontrola aktualizace přes Google Play (IPC do Play Store) až po prvním snímku,
+        // aby nebrzdila studený start.
+        window.decorView.post { if (!isDestroyed) checkPlayInAppUpdate() }
     }
 
     override fun onResume() {
@@ -296,8 +307,8 @@ private data class Dest(val route: String, val label: String, val icon: androidx
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate: () -> Unit = {}) {
-    val recoveryIssue by sl.recoveryIssue.collectAsState()
-    val migrationsCompleted by sl.migrationsCompleted.collectAsState()
+    val recoveryIssue by sl.recoveryIssue.collectAsStateWithLifecycle()
+    val migrationsCompleted by sl.migrationsCompleted.collectAsStateWithLifecycle()
     val recoveryScope = rememberCoroutineScope()
     val issue = recoveryIssue
     if (resolveRootContent(issue != null, migrationsCompleted) == RootContent.SPLASH) {
@@ -331,11 +342,25 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
     // Age gate (UI only; Reticulum transport and the share pump are started in Pulse4App / the workers and keep
     // running): first run asks child or adult, a MINOR without a verified guardian sees only the waiting screen.
     val onboarding by rememberOnboardingState(sl)
+    // Start je hotový, jakmile je vidět první skutečná obrazovka (věková brána nebo hlavní UI);
+    // ukládá se jako timeToFullDisplay pro Play vitals a StartupBenchmark.
+    ReportDrawnWhen { onboarding != null }
     when (onboarding) {
         null -> { StartupSplash(); return }
         app.pulse4.android.di.OnboardingState.UNKNOWN -> { FirstRunAgeScreen(sl); return }
         app.pulse4.android.di.OnboardingState.MINOR_WAITING_FOR_GUARDIAN -> { ChildGateScreen(sl); return }
         app.pulse4.android.di.OnboardingState.ADULT, app.pulse4.android.di.OnboardingState.MINOR_READY -> Unit
+    }
+
+    // Uvítání po první volbě věku: připojit zdroj dat a sdílení, obojí přeskočitelné (bod 35).
+    var welcomePending by remember { mutableStateOf(sl.settings.isWelcomePending()) }
+    if (welcomePending) {
+        WelcomeSetupScreen(onFinish = { route ->
+            sl.settings.markWelcomePending(false)
+            welcomePending = false
+            if (route != null) navRequestFlow.value = route
+        })
+        return
     }
 
     val nav = rememberNavController()
@@ -348,13 +373,13 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
         Dest("settings", "Nastavení", Icons.Outlined.Settings)
     )
     val entry by nav.currentBackStackEntryAsState()
-    val units by sl.settings.unitSystemFlow.collectAsState()
-    val mapProv by sl.settings.mapProviderFlow.collectAsState()
-    val networkMode by sl.settings.networkModeFlow.collectAsState()
-    val showChartPts by sl.settings.showChartPointsFlow.collectAsState()
+    val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
+    val mapProv by sl.settings.mapProviderFlow.collectAsStateWithLifecycle()
+    val networkMode by sl.settings.networkModeFlow.collectAsStateWithLifecycle()
+    val showChartPts by sl.settings.showChartPointsFlow.collectAsStateWithLifecycle()
     LaunchedEffect(showChartPts) { showChartPointsState = showChartPts }
-    val currentFmt by activeFmtFlow.collectAsState()
-    val navReq by navRequestFlow.collectAsState()
+    val currentFmt by activeFmtFlow.collectAsStateWithLifecycle()
+    val navReq by navRequestFlow.collectAsStateWithLifecycle()
 
     LaunchedEffect(navReq) {
         val target = navReq
@@ -364,10 +389,14 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
         }
     }
 
-    val askLan = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    LaunchedEffect(Unit) { if (Build.VERSION.SDK_INT >= 37) askLan.launch("android.permission.ACCESS_LOCAL_NETWORK") }
+    // Oznámení (Android 13+) a místní síť (Android 17+) se žádají jednou, s vysvětlením (bod 34 analýzy).
+    StartupPermissionPrompts(sl.settings, networkMode)
 
+    val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
+    // Společný Snackbar pro celé UI (bod 38); odsazení obsahu ponecháno kvůli menším konfliktům.
+    androidx.compose.runtime.CompositionLocalProvider(LocalPulseSnackbar provides snackbarHostState) {
     Scaffold(
+        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbarHostState) },
         bottomBar = {
             Column(Modifier.fillMaxWidth()) {
                 androidx.compose.foundation.layout.Box(
@@ -423,12 +452,21 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                                 indicatorColor = SagePrimaryDark.copy(alpha = 0.16f)
                             ),
                             label = {
-                                Text(
+                                // Popisek se při velkém systémovém písmu zmenší místo oříznutí (bod 40).
+                                val labelColor = androidx.compose.material3.LocalContentColor.current
+                                androidx.compose.foundation.text.BasicText(
                                     d.label,
                                     maxLines = 1,
                                     softWrap = false,
-                                    fontSize = 10.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    ),
+                                    color = { labelColor },
+                                    autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
+                                        minFontSize = 7.sp,
+                                        maxFontSize = 11.sp,
+                                        stepSize = 0.5.sp,
+                                    ),
                                 )
                             }
                         )
@@ -437,7 +475,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
             }
         },
     ) { pad ->
-        val gwHealth by sl.gatewayHealth.collectAsState()
+        val gwHealth by sl.gatewayHealth.collectAsStateWithLifecycle()
         var dismissedUnreachableKey by remember { mutableStateOf<String?>(null) }
         val healthKey = "${gwHealth.host}:${gwHealth.port}"
         val showUnreachableBar =
@@ -449,7 +487,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
         @Suppress("UNUSED_VARIABLE")
         val observedFmt = currentFmt
 
-        val playUpdateDownloaded by playUpdateDownloadedFlow.collectAsState()
+        val playUpdateDownloaded by playUpdateDownloadedFlow.collectAsStateWithLifecycle()
 
         Column(Modifier.padding(pad).fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             if (playUpdateDownloaded) {
@@ -509,7 +547,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                         }
                         TextButton(
                             onClick = {
-                                nav.navigate("settings") { launchSingleTop = true }
+                                nav.navigate("settings/3") { launchSingleTop = true }
                             }
                         ) {
                             Text("Vybrat uzel", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
@@ -521,6 +559,20 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                         }
                     }
                 }
+            }
+            // Prázdný stav na Dnes: dokud se nic nesynchronizovalo, nabídnout připojení zdroje (bod 35).
+            val areaStatesFlow = remember { sl.db.areaStates().all() }
+            val areaStatesNow by areaStatesFlow.collectAsStateWithLifecycle(initialValue = null)
+            var sourceBannerHidden by remember { mutableStateOf(sl.settings.getRaw(KEY_SOURCE_BANNER_HIDDEN) == "true") }
+            val neverSynced = areaStatesNow?.none { it.lastSuccessMs != null } == true
+            if (entry?.destination?.route == "today" && neverSynced && !sourceBannerHidden) {
+                ConnectSourceBanner(
+                    onConnect = { nav.navigate(ROUTE_SETTINGS_SOURCES) { launchSingleTop = true } },
+                    onDismiss = {
+                        sourceBannerHidden = true
+                        sl.settings.put(KEY_SOURCE_BANNER_HIDDEN, "true")
+                    },
+                )
             }
             // The default NavHost transition is a 700 ms cross-fade during which both destinations are composed;
             // tab switches should feel instant, so every transition is disabled.
@@ -599,7 +651,15 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                     onOpenSharingOverview = { nav.navigate("sharing_overview") }
                 )
             }
+            composable("settings/{tab}") { backStack ->
+                SettingsHubScreen(
+                    sl = sl,
+                    initialTab = backStack.arguments?.getString("tab")?.toIntOrNull()?.coerceIn(0, 5) ?: 0,
+                    onOpenSharingOverview = { nav.navigate("sharing_overview") }
+                )
+            }
         }
         }
+    }
     }
 }

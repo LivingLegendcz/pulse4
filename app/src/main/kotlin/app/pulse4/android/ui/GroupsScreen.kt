@@ -77,7 +77,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -129,6 +129,7 @@ import app.pulse4.ui.Aggregation
 import app.pulse4.ui.ChartKey
 import app.pulse4.ui.GrantEditor
 import app.pulse4.ui.Labels
+import androidx.compose.ui.graphics.FilterQuality
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import java.time.Instant
@@ -151,11 +152,23 @@ internal fun filterTopLevelGroupActivities(
     act != null && ("multisport-leg" in act.tags || act.tags.any { it.startsWith("parent:") })
 }
 
-fun qrBitmap(text: String, size: Int = 600): Bitmap {
-    val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size)
-    return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { b ->
-        for (x in 0 until size) for (y in 0 until size) b.setPixel(x, y, if (m[x, y]) AColor.BLACK else AColor.WHITE)
+/**
+ * QR kód jako bitmapa s jedním pixelem na modul (typicky ~40–80 px, s okrajem 4 moduly).
+ *
+ * Vykresluje se přes `Image(filterQuality = FilterQuality.None)`, takže se zvětší bez rozmazání
+ * na libovolnou velikost a hustotu displeje (ostrý i na xxxhdpi / tabletu), a místo ~350 tis.
+ * volání `setPixel` se celá bitmapa naplní jedním `setPixels`.
+ */
+fun qrBitmap(text: String): Bitmap {
+    val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0)
+    val w = m.width
+    val h = m.height
+    val pixels = IntArray(w * h)
+    for (y in 0 until h) {
+        val row = y * w
+        for (x in 0 until w) pixels[row + x] = if (m[x, y]) AColor.BLACK else AColor.WHITE
     }
+    return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setPixels(pixels, 0, w, 0, 0, w, h) }
 }
 
 /**
@@ -180,15 +193,15 @@ fun GroupsScreen(
     onCompareActivities: (List<String>) -> Unit = {},
     onOpenSharingOverview: () -> Unit = {},
 ) {
-    val contacts by sl.db.contacts().all().collectAsState(emptyList())
-    val groups by sl.db.grants().groups().collectAsState(emptyList())
-    val grants by sl.db.grants().all().collectAsState(emptyList())
-    val receivedDaily by sl.db.inbox().objects("daily").collectAsState(emptyList())
-    val receivedActsRaw by sl.db.inbox().objects("activity").collectAsState(emptyList())
+    val contacts by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(emptyList())
+    val groups by remember(sl) { sl.db.grants().groups() }.collectAsStateWithLifecycle(emptyList())
+    val grants by remember(sl) { sl.db.grants().all() }.collectAsStateWithLifecycle(emptyList())
+    val receivedDaily by remember(sl) { sl.db.inbox().objects("daily") }.collectAsStateWithLifecycle(emptyList())
+    val receivedActsRaw by remember(sl) { sl.db.inbox().objects("activity") }.collectAsStateWithLifecycle(emptyList())
     val receivedActs = remember(receivedActsRaw) {
         receivedActsRaw.filterNot { app.pulse4.android.di.ImportService.isMultisportLegId(it.objectId) }
     }
-    val myActsRaw by sl.db.activities().recentSummaries(60).collectAsState(emptyList())
+    val myActsRaw by remember(sl) { sl.db.activities().recentSummaries(60) }.collectAsStateWithLifecycle(emptyList())
     val myActs = remember(myActsRaw) {
         filterTopLevelGroupActivities(myActsRaw).take(20)
     }
@@ -1313,7 +1326,7 @@ private fun GroupMetricsComparisonSection(
     contacts: List<ContactRow>,
     receivedDaily: List<ReceivedRow>,
 ) {
-    val units by sl.settings.unitSystemFlow.collectAsState()
+    val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
     var activeField by remember { mutableStateOf(Field.HRV_DAILY) }
     var windowDays by remember { mutableStateOf(7) }
 
@@ -1361,7 +1374,27 @@ private fun GroupMetricsComparisonSection(
     }
     val myMap = myDataByDate?.second.orEmpty()
 
-    val multiSeries = remember(participantIds, receivedDaily, myMap, datesAxis, activeField, contacts, meId, units) {
+    // Sdílené denní projekce se dekódují jednou a mimo hlavní vlákno (ne při každé změně pole / okna v kompozici).
+    val dailyFieldsByAuthor by produceState(
+        initialValue = emptyMap<String, Map<String, Map<Field, Double>>>(),
+        receivedDaily,
+    ) {
+        value = withContext(Dispatchers.Default) {
+            val out = HashMap<String, HashMap<String, MutableMap<Field, Double>>>()
+            for (r in receivedDaily) {
+                val sp = runCatching { Wire.json.decodeFromString(SharedProjection.serializer(), r.payload) }.getOrNull() ?: continue
+                // Sloučení více projekcí téhož dne (např. z různých grantů), aby novější nepřepsala pole starší.
+                val dayMap = out.getOrPut(r.author) { HashMap() }.getOrPut(sp.date) { HashMap() }
+                for ((field, elem) in sp.fields) {
+                    val v = (elem as? JsonPrimitive)?.doubleOrNull ?: continue
+                    if (v.isFinite()) dayMap[field] = v
+                }
+            }
+            out
+        }
+    }
+
+    val multiSeries = remember(participantIds, dailyFieldsByAuthor, myMap, datesAxis, activeField, contacts, meId, units) {
         participantIds.mapIndexed { idx, memberId ->
             val isMe = memberId == meId
             val name = if (isMe) "Já" else contacts.firstOrNull { it.identity == memberId }?.displayName ?: memberId.take(8)
@@ -1377,17 +1410,7 @@ private fun GroupMetricsComparisonSection(
                     }
                 }
             } else {
-                val memberRows = receivedDaily.filter { it.author == memberId }
-                // Sloučení více projekcí téhož dne (např. z různých grantů), aby novější nepřepsala pole starší.
-                val byDateFields = HashMap<String, MutableMap<Field, Double>>()
-                for (r in memberRows) {
-                    val sp = runCatching { Wire.json.decodeFromString(SharedProjection.serializer(), r.payload) }.getOrNull() ?: continue
-                    val dayMap = byDateFields.getOrPut(sp.date) { HashMap() }
-                    for ((field, elem) in sp.fields) {
-                        val v = (elem as? JsonPrimitive)?.doubleOrNull ?: continue
-                        if (v.isFinite()) dayMap[field] = v
-                    }
-                }
+                val byDateFields = dailyFieldsByAuthor[memberId].orEmpty()
 
                 datesAxis.map { d ->
                     val raw = byDateFields[d]?.get(activeField)
@@ -1878,9 +1901,9 @@ private fun GroupBranchMembersAndSharingSection(
     val confirm = rememberConfirmAction()
     ConfirmActionHost(confirm)
 
-    val isMinorAccount by sl.settings.isMinorFlow.collectAsState()
+    val isMinorAccount by sl.settings.isMinorFlow.collectAsStateWithLifecycle()
     val grantStateFlow = remember(sl) { sl.shareService.consentStateByGrant() }
-    val grantStates by grantStateFlow.collectAsState(emptyMap())
+    val grantStates by grantStateFlow.collectAsStateWithLifecycle(emptyMap())
     val isSelfAdmin = currentGroup != null && meId in currentGroup.effectiveAdmins
 
     // Dialog pro předání správy kruhu jinému členovi (poslední správce)
@@ -2707,7 +2730,7 @@ internal fun PairingModalDialog(
                                 color = Color.White,
                                 modifier = Modifier.padding(vertical = 4.dp)
                             ) {
-                                Image(bmp.asImageBitmap(), "QR kód", Modifier.size(190.dp).padding(8.dp))
+                                Image(bmp.asImageBitmap(), "QR kód", Modifier.size(190.dp).padding(8.dp), filterQuality = FilterQuality.None)
                             }
                             Spacer(Modifier.height(6.dp))
                             Text(
@@ -2859,7 +2882,7 @@ private fun CreateGroupModalDialog(
     var name by remember { mutableStateOf("") }
     var members by remember { mutableStateOf(setOf<String>()) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
-    val isMinorAccount by sl.settings.isMinorFlow.collectAsState()
+    val isMinorAccount by sl.settings.isMinorFlow.collectAsStateWithLifecycle()
 
     AlertDialog(
         onDismissRequest = onDismiss,

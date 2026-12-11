@@ -54,7 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -347,10 +347,10 @@ fun SettingsHubScreen(
 private fun GeneralAndUnitsSection(sl: ServiceLocator) {
     val scope = rememberCoroutineScope()
     var tick by remember { mutableStateOf(0) }
-    val currentUnits by sl.settings.unitSystemFlow.collectAsState()
-    val currentMapProvider by sl.settings.mapProviderFlow.collectAsState()
-    val currentShowChartPoints by sl.settings.showChartPointsFlow.collectAsState()
-    val currentShowAllTodayWidgets by sl.settings.showAllTodayWidgetsFlow.collectAsState()
+    val currentUnits by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
+    val currentMapProvider by sl.settings.mapProviderFlow.collectAsStateWithLifecycle()
+    val currentShowChartPoints by sl.settings.showChartPointsFlow.collectAsStateWithLifecycle()
+    val currentShowAllTodayWidgets by sl.settings.showAllTodayWidgetsFlow.collectAsStateWithLifecycle()
     val profileData by io(tick) {
         Triple(sl.settings.displayName, sl.settings.zoneId, sl.settings.mapStyleUrl)
     }
@@ -900,11 +900,11 @@ private fun GlobalSharingSection(
     onOpenSharingOverview: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
-    val grants by sl.db.grants().all().collectAsState(emptyList())
-    val contacts by sl.db.contacts().all().collectAsState(emptyList())
-    val groups by sl.db.grants().groups().collectAsState(emptyList())
+    val grants by remember(sl) { sl.db.grants().all() }.collectAsStateWithLifecycle(emptyList())
+    val contacts by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(emptyList())
+    val groups by remember(sl) { sl.db.grants().groups() }.collectAsStateWithLifecycle(emptyList())
     val grantStateFlow = remember(sl) { sl.shareService.consentStateByGrant() }
-    val grantConsentStates by grantStateFlow.collectAsState(emptyMap())
+    val grantConsentStates by grantStateFlow.collectAsStateWithLifecycle(emptyMap())
 
     val activeGrants = remember(grants) {
         grants.mapNotNull { runCatching { Wire.json.decodeFromString(ShareGrant.serializer(), it.json) }.getOrNull() }
@@ -1466,8 +1466,8 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
-    val states by sl.db.areaStates().all().collectAsState(emptyList())
-    val wState by sl.withings.state.collectAsState()
+    val states by remember(sl) { sl.db.areaStates().all() }.collectAsStateWithLifecycle(emptyList())
+    val wState by sl.withings.state.collectAsStateWithLifecycle()
     var sub by rememberSaveable { mutableStateOf(0) }
     // Systémové „zpět“ v podsekci zdrojů dat vrací na první podsekci.
     androidx.activity.compose.BackHandler(enabled = sub != 0) { sub = 0 }
@@ -1516,7 +1516,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
     var showWebLoginDialog by remember { mutableStateOf(false) }
     var webLoginMode by remember { mutableStateOf(WithingsDialogMode.FullLogin) }
 
-    val contacts by sl.db.contacts().all().collectAsState(emptyList())
+    val contacts by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(emptyList())
     val wCfg by io(tick) {
         WithingsSettingsSnapshot(
             profileLabel = sl.settings.withingsProfileLabel,
@@ -3288,7 +3288,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
-    val outbox by sl.db.outbox().recent().collectAsState(emptyList())
+    val outbox by remember(sl) { sl.db.outbox().recent() }.collectAsStateWithLifecycle(emptyList())
     var tick by remember { mutableStateOf(0) }
     var feedback by remember { mutableStateOf<String?>(null) }
     var showAdvancedP2p by remember { mutableStateOf(false) }

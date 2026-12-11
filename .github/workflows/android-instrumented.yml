@@ -108,6 +108,12 @@ jobs:
           cat "$GITHUB_STEP_SUMMARY" || true
           find app/build/outputs/androidTest-results -name '*.xml' -exec grep -h -A15 '<failure' {} + | head -200 || true
 
+      - name: Print app crashes from logcat
+        if: always()
+        run: |
+          adb logcat -d > "$RUNNER_TEMP/logcat.txt" || true
+          grep -n -A40 -E "FATAL EXCEPTION|AndroidRuntime: Process|Instrumentation run failed" "$RUNNER_TEMP/logcat.txt" | head -150 || true
+
       - name: Stop emulator
         if: always()
         run: adb emu kill || true

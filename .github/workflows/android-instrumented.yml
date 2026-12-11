@@ -129,6 +129,8 @@ jobs:
           grep -n -A40 -E "FATAL EXCEPTION|AndroidRuntime: Process|Instrumentation run failed" "$RUNNER_TEMP/logcat.txt" | head -150 || true
           echo "StrictMode porušení (disk na hlavním vlákně): $(grep -c 'StrictMode policy violation' "$RUNNER_TEMP/logcat.txt" || true)"
           grep -A6 'StrictMode policy violation' "$RUNNER_TEMP/logcat.txt" | grep -E 'violation|at app\.pulse4' | sort | uniq -c | sort -rn | head -40 || true
+          echo "--- Reticulum/LXMF log (posledních 120 řádků) ---"
+          grep -E " (PulseSync|ReticulumBridge|RnsLink|Lxmf|ResourceCoordinator)" "$RUNNER_TEMP/logcat.txt" | tail -n 120 || true
 
       - name: Emulator log
         if: failure()

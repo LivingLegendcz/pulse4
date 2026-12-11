@@ -35,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -97,7 +98,7 @@ data class WholeBody3DSnapshot(
 private val SEAM_STROKE = Stroke(width = 0.9f)
 private val PEDESTAL_STROKE = Stroke(width = 1.2f)
 
-private data class CalloutBadgeLayout(
+internal data class CalloutBadgeLayout(
     val segmentId: Int,
     val anchorX: Float,
     val anchorY: Float,
@@ -231,6 +232,10 @@ fun InteractiveBody3DFigure(
     var yawRad by remember { mutableFloatStateOf(0.18f) } // slight 10° 3/4 hero angle on first render
     var autoRotate by remember { mutableStateOf(false) }
     var targetYawRad by remember { mutableStateOf<Float?>(null) }
+    // Stav předvoleb kamery se mění jen při překročení hranice, ne každý snímek otáčení.
+    val nearFront by remember { derivedStateOf { isNearYaw(yawRad, 0f) } }
+    val nearSide by remember { derivedStateOf { isNearYaw(yawRad, (PI / 2.2).toFloat()) } }
+    val nearBack by remember { derivedStateOf { isNearYaw(yawRad, PI.toFloat()) } }
     // Keep pulsePhase as State object so only Canvas draw scope observes it (zero Composable recompositions!)
     val pulsePhaseState = remember { mutableFloatStateOf(0f) }
     val showVisceralLoop = (viewMode == Body3DViewMode.FAT || viewMode == Body3DViewMode.COMPOSITE) && snapVisceral != null
@@ -355,25 +360,35 @@ fun InteractiveBody3DFigure(
 
             val pitchRad = -0.07f
             val projectionScratch = remember { Body3DModel.ProjectionScratch() }
-            val scene = remember(mesh, yawRad, widthPx, heightPx) {
-                Body3DModel.project(
-                    mesh = mesh,
-                    yawRad = yawRad,
-                    pitchRad = pitchRad,
-                    viewportWidth = widthPx,
-                    viewportHeight = heightPx,
-                    scratch = projectionScratch,
-                )
+            // Projekce závisí na úhlu jen uvnitř derivedStateOf: čte se v draw fázi (a v layoutu štítků),
+            // takže otáčení nepřekomponuje celou obrazovku každý snímek, jen překreslí plátno (bod 7 analýzy).
+            val sceneState = remember(mesh, widthPx, heightPx) {
+                derivedStateOf {
+                    Body3DModel.project(
+                        mesh = mesh,
+                        yawRad = yawRad,
+                        pitchRad = pitchRad,
+                        viewportWidth = widthPx,
+                        viewportHeight = heightPx,
+                        scratch = projectionScratch,
+                    )
+                }
             }
 
             // Compute non-overlapping left/right callout layouts from live 3D anchors
-            val callouts = remember(scene, widthPx, heightPx, pillHeightPx) {
-                layoutCallouts(
-                    scene = scene,
-                    viewportWidth = widthPx,
-                    viewportHeight = heightPx,
-                    pillHeightPx = pillHeightPx,
-                )
+            val calloutsState = remember(sceneState, widthPx, heightPx, pillHeightPx) {
+                derivedStateOf {
+                    layoutCallouts(
+                        scene = sceneState.value,
+                        viewportWidth = widthPx,
+                        viewportHeight = heightPx,
+                        pillHeightPx = pillHeightPx,
+                    )
+                }
+            }
+            // Množina štítků se při otáčení nemění (jen jejich poloha), proto se v kompozici čte jen ona.
+            val calloutSegIds by remember(calloutsState) {
+                derivedStateOf { calloutsState.value.map { it.segmentId }.sorted() }
             }
 
             // Precompute per-segment accent & rim lookup tables once per mode/selection change (not 1,200x per frame!)
@@ -402,9 +417,9 @@ fun InteractiveBody3DFigure(
                             },
                         )
                     }
-                    .pointerInput(scene, selectedSegmentPos) {
+                    .pointerInput(sceneState, selectedSegmentPos) {
                         detectTapGestures { tapOffset ->
-                            val hit = Body3DModel.hitTestSegment(scene, tapOffset.x, tapOffset.y)
+                            val hit = Body3DModel.hitTestSegment(sceneState.value, tapOffset.x, tapOffset.y)
                             if (hit != null) {
                                 onSelectSegment(if (selectedSegmentPos == hit) null else hit)
                             } else if (selectedSegmentPos != null) {
@@ -422,6 +437,7 @@ fun InteractiveBody3DFigure(
                     accent = accentGlow,
                     ringPath = reusablePedestalPath,
                 )
+                val scene = sceneState.value
 
                 val visceralVal = snapVisceral
                 val showVisceral = (viewMode == Body3DViewMode.FAT || viewMode == Body3DViewMode.COMPOSITE) &&
@@ -497,7 +513,7 @@ fun InteractiveBody3DFigure(
                 }
 
                 // 3. Draw 3D-tracked leader lines + anchor points for each measured segment
-                for (c in callouts) {
+                for (c in calloutsState.value) {
                     val isSelected = selectedSegmentPos == c.segmentId
                     val isDimmed = selectedSegmentPos != null && !isSelected
                     val segColor = if (isSelected) Color(0xFFE0F2FE) else segmentAccentForMode(c.segmentId, viewMode, mesh.factors)
@@ -550,21 +566,7 @@ fun InteractiveBody3DFigure(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val deg = (((yawRad * 180f / PI.toFloat()) % 360f) + 360f).roundToInt() % 360
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MineralSurfaceDark.copy(alpha = 0.80f),
-                        border = BorderStroke(1.dp, MineralOutlineDark),
-                    ) {
-                        Text(
-                            text = "3D · ${deg}°",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = JetBrainsMonoFamily,
-                            fontSize = 10.sp,
-                            color = MineralOnSurfaceVariantDark,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                        )
-                    }
+                    YawDegreeBadge(yawRad = { yawRad })
                     if (onGenderChange != null) {
                         Surface(
                             shape = RoundedCornerShape(10.dp),
@@ -632,11 +634,11 @@ fun InteractiveBody3DFigure(
             }
 
             // Floating dark-mineral callout pills positioned around the 3D sculpture
-            for (c in callouts) {
-                val seg = mesh.factors.segments[c.segmentId] ?: continue
-                val isSelected = selectedSegmentPos == c.segmentId
+            for (segId in calloutSegIds) {
+                val seg = mesh.factors.segments[segId] ?: continue
+                val isSelected = selectedSegmentPos == segId
                 val isDimmed = selectedSegmentPos != null && !isSelected
-                val metricColor = segmentAccentForMode(c.segmentId, viewMode, mesh.factors)
+                val metricColor = segmentAccentForMode(segId, viewMode, mesh.factors)
                 val borderColor = if (isSelected) GlacierSecondaryDark else MineralOutlineDark
 
                 val primaryText = when (viewMode) {
@@ -666,18 +668,25 @@ fun InteractiveBody3DFigure(
                     }
                 }
 
-                val pillX = if (c.isLeft) sidePadPx else widthPx - sidePadPx - pillWidthPx
-                val pillY = (c.pillCenterY - pillHeightPx * 0.5f).coerceIn(34f, heightPx - pillHeightPx - 8f)
-
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = if (isSelected) MineralSurfaceVariantDark.copy(alpha = 0.94f) else MineralSurfaceDark.copy(alpha = 0.84f),
                     border = BorderStroke(if (isSelected) 1.3.dp else 1.dp, borderColor),
                     modifier = Modifier
-                        .offset { IntOffset(pillX.roundToInt(), pillY.roundToInt()) }
+                        // Poloha se čte až v layout fázi → otáčení jen přesouvá štítky, nepřekomponuje je.
+                        .offset {
+                            calloutPillOffset(
+                                callout = calloutsState.value.firstOrNull { it.segmentId == segId },
+                                widthPx = widthPx,
+                                heightPx = heightPx,
+                                pillWidthPx = pillWidthPx,
+                                pillHeightPx = pillHeightPx,
+                                sidePadPx = sidePadPx,
+                            )
+                        }
                         .width(pillWidthDp)
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { onSelectSegment(if (isSelected) null else c.segmentId) },
+                        .clickable { onSelectSegment(if (isSelected) null else segId) },
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
@@ -691,10 +700,10 @@ fun InteractiveBody3DFigure(
                                 Modifier
                                     .size(5.5.dp)
                                     .clip(CircleShape)
-                                    .background(segmentAccentColor(c.segmentId)),
+                                    .background(segmentAccentColor(segId)),
                             )
                             Text(
-                                text = shortSegmentName(c.segmentId),
+                                text = shortSegmentName(segId),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Medium,
@@ -732,15 +741,15 @@ fun InteractiveBody3DFigure(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CameraPresetChip("Zepředu", active = !autoRotate && abs(shortestAngleDiff(yawRad, 0f)) < 0.28f, modifier = Modifier.weight(1f)) {
+            CameraPresetChip("Zepředu", active = !autoRotate && nearFront, modifier = Modifier.weight(1f)) {
                 autoRotate = false
                 targetYawRad = 0f
             }
-            CameraPresetChip("Z boku", active = !autoRotate && abs(shortestAngleDiff(yawRad, (PI / 2.2).toFloat())) < 0.28f, modifier = Modifier.weight(1f)) {
+            CameraPresetChip("Z boku", active = !autoRotate && nearSide, modifier = Modifier.weight(1f)) {
                 autoRotate = false
                 targetYawRad = (PI / 2.2).toFloat()
             }
-            CameraPresetChip("Zezadu", active = !autoRotate && abs(shortestAngleDiff(yawRad, PI.toFloat())) < 0.28f, modifier = Modifier.weight(1f)) {
+            CameraPresetChip("Zezadu", active = !autoRotate && nearBack, modifier = Modifier.weight(1f)) {
                 autoRotate = false
                 targetYawRad = PI.toFloat()
             }
@@ -980,6 +989,53 @@ private fun SegmentDetailMetric(
                 color = MineralOnSurfaceDark.copy(alpha = 0.80f),
             )
         }
+    }
+}
+
+/** Úhel kamery ve stupních 0..359 pro HUD. */
+internal fun yawDegrees(yawRad: Float): Int =
+    (((yawRad * 180f / PI.toFloat()) % 360f) + 360f).roundToInt() % 360
+
+/** Je kamera blízko předvolby (zepředu / z boku / zezadu)? */
+internal fun isNearYaw(yawRad: Float, presetRad: Float): Boolean =
+    abs(shortestAngleDiff(yawRad, presetRad)) < 0.28f
+
+/**
+ * Poloha štítku segmentu v px. Volá se v layout fázi (`Modifier.offset { }`), takže otáčení postavy
+ * štítky jen přesouvá. Bez rozložení (segment chvilkově mimo seznam) se štítek odsune mimo plátno.
+ */
+internal fun calloutPillOffset(
+    callout: CalloutBadgeLayout?,
+    widthPx: Float,
+    heightPx: Float,
+    pillWidthPx: Float,
+    pillHeightPx: Float,
+    sidePadPx: Float,
+): IntOffset {
+    if (callout == null) return IntOffset(-100_000, -100_000)
+    val pillX = if (callout.isLeft) sidePadPx else widthPx - sidePadPx - pillWidthPx
+    val maxY = (heightPx - pillHeightPx - 8f).coerceAtLeast(34f)
+    val pillY = (callout.pillCenterY - pillHeightPx * 0.5f).coerceIn(34f, maxY)
+    return IntOffset(pillX.roundToInt(), pillY.roundToInt())
+}
+
+/** HUD s úhlem kamery: úhel čte jen tento malý composable, ne celá karta postavy. */
+@Composable
+private fun YawDegreeBadge(yawRad: () -> Float) {
+    val deg by remember { derivedStateOf { yawDegrees(yawRad()) } }
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MineralSurfaceDark.copy(alpha = 0.80f),
+        border = BorderStroke(1.dp, MineralOutlineDark),
+    ) {
+        Text(
+            text = "3D · ${deg}°",
+            style = MaterialTheme.typography.labelSmall,
+            fontFamily = JetBrainsMonoFamily,
+            fontSize = 10.sp,
+            color = MineralOnSurfaceVariantDark,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+        )
     }
 }
 
@@ -1281,6 +1337,10 @@ fun InteractiveWholeBody3DFigure(
     var yawRad by remember { mutableFloatStateOf(0.18f) }
     var autoRotate by remember { mutableStateOf(false) }
     var targetYawRad by remember { mutableStateOf<Float?>(null) }
+    // Stav předvoleb kamery se mění jen při překročení hranice, ne každý snímek otáčení.
+    val nearFront by remember { derivedStateOf { isNearYaw(yawRad, 0f) } }
+    val nearSide by remember { derivedStateOf { isNearYaw(yawRad, (PI / 2.2).toFloat()) } }
+    val nearBack by remember { derivedStateOf { isNearYaw(yawRad, PI.toFloat()) } }
     val pulsePhaseState = remember { mutableFloatStateOf(0f) }
     val showVisceralLoop = (viewMode == Body3DViewMode.FAT || viewMode == Body3DViewMode.COMPOSITE) && snap.visceralFat != null
     var playingTimeline by remember { mutableStateOf(false) }
@@ -1480,15 +1540,19 @@ fun InteractiveWholeBody3DFigure(
             val pitchRad = -0.07f
 
             val projectionScratch = remember { Body3DModel.ProjectionScratch() }
-            val scene = remember(mesh, yawRad, widthPx, heightPx) {
-                Body3DModel.project(
-                    mesh = mesh,
-                    yawRad = yawRad,
-                    pitchRad = pitchRad,
-                    viewportWidth = widthPx,
-                    viewportHeight = heightPx,
-                    scratch = projectionScratch,
-                )
+            // Projekce závisí na úhlu jen uvnitř derivedStateOf: čte se v draw fázi (a v layoutu štítků),
+            // takže otáčení nepřekomponuje celou obrazovku každý snímek, jen překreslí plátno (bod 7 analýzy).
+            val sceneState = remember(mesh, widthPx, heightPx) {
+                derivedStateOf {
+                    Body3DModel.project(
+                        mesh = mesh,
+                        yawRad = yawRad,
+                        pitchRad = pitchRad,
+                        viewportWidth = widthPx,
+                        viewportHeight = heightPx,
+                        scratch = projectionScratch,
+                    )
+                }
             }
             val accentLut = remember(viewMode, mesh.factors) {
                 Array(16) { segId -> segmentAccentForMode(segId, viewMode, mesh.factors) }
@@ -1522,6 +1586,7 @@ fun InteractiveWholeBody3DFigure(
                     accent = accentGlow,
                     ringPath = reusablePedestalPath,
                 )
+                val scene = sceneState.value
                 val visceralVal = snap.visceralFat
                 val showVisceral = (viewMode == Body3DViewMode.FAT || viewMode == Body3DViewMode.COMPOSITE) && visceralVal != null
                 val currentPulse = if (showVisceral) pulsePhaseState.floatValue else 0f
@@ -1591,21 +1656,7 @@ fun InteractiveWholeBody3DFigure(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val deg = (((yawRad * 180f / PI.toFloat()) % 360f) + 360f).roundToInt() % 360
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MineralSurfaceDark.copy(alpha = 0.80f),
-                        border = BorderStroke(1.dp, MineralOutlineDark),
-                    ) {
-                        Text(
-                            text = "3D · ${deg}°",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = JetBrainsMonoFamily,
-                            fontSize = 10.sp,
-                            color = MineralOnSurfaceVariantDark,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                        )
-                    }
+                    YawDegreeBadge(yawRad = { yawRad })
                     if (onGenderChange != null) {
                         Surface(
                             shape = RoundedCornerShape(10.dp),
@@ -1695,15 +1746,15 @@ fun InteractiveWholeBody3DFigure(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CameraPresetChip("Zepředu", active = !autoRotate && abs(shortestAngleDiff(yawRad, 0f)) < 0.28f, modifier = Modifier.weight(1f)) {
+            CameraPresetChip("Zepředu", active = !autoRotate && nearFront, modifier = Modifier.weight(1f)) {
                 autoRotate = false
                 targetYawRad = 0f
             }
-            CameraPresetChip("Z boku", active = !autoRotate && abs(shortestAngleDiff(yawRad, (PI / 2.2).toFloat())) < 0.28f, modifier = Modifier.weight(1f)) {
+            CameraPresetChip("Z boku", active = !autoRotate && nearSide, modifier = Modifier.weight(1f)) {
                 autoRotate = false
                 targetYawRad = (PI / 2.2).toFloat()
             }
-            CameraPresetChip("Zezadu", active = !autoRotate && abs(shortestAngleDiff(yawRad, PI.toFloat())) < 0.28f, modifier = Modifier.weight(1f)) {
+            CameraPresetChip("Zezadu", active = !autoRotate && nearBack, modifier = Modifier.weight(1f)) {
                 autoRotate = false
                 targetYawRad = PI.toFloat()
             }

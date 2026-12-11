@@ -176,6 +176,7 @@ class DatabaseMigrationChainTest {
         assertEquals(2, db.outbox().purgeFinished(now - 7L * 24 * 3600 * 1000))
         assertEquals(setOf("acked-new", "queued-old"), db.outbox().all().map { it.eventId }.toSet())
         assertEquals(setOf("acked-new"), db.outbox().terminalKeys().map { it.eventId }.toSet())
+        assertEquals(setOf("queued-old"), app.pulse4.android.data.RoomOutboxStore(db).openItems().map { it.eventId }.toSet())
     }
 
     @Test

@@ -62,6 +62,7 @@ class RoomOutboxStore(private val db: AppDatabase) : OutboxStore {
     override fun update(item: OutboxItem) = db.outbox().update(item.toRow())
     override fun find(eventId: String) = db.outbox().find(eventId)?.toItem()
     override fun all() = db.outbox().all().map { it.toItem() }
+    override fun openItems() = db.outbox().openRows().map { it.toItem() }
     override fun <T> inTransaction(block: () -> T): T = db.runInTransaction(Callable { block() })
 
     private fun OutboxItem.toRow(): OutboxRow {

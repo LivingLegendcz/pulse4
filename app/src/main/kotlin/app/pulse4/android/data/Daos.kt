@@ -125,6 +125,7 @@ interface OutboxDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun update(row: OutboxRow)
     @Query("SELECT * FROM outbox WHERE eventId = :id") fun find(id: String): OutboxRow?
     @Query("SELECT * FROM outbox") fun all(): List<OutboxRow>
+    @Query("SELECT * FROM outbox WHERE state IN ('QUEUED','HANDED_TO_TRANSPORT','STORED_IN_PROPAGATION')") fun openRows(): List<OutboxRow>
     /** Jen klíče položek v konečném stavu (bez BLOBu `wire`) – pro úklid cache depozitů při každém pumpu. */
     @Query("SELECT eventId, recipient FROM outbox WHERE state IN ('CANCELLED','SUPERSEDED','ACKED','FAILED_PERMANENT')") fun terminalKeys(): List<OutboxKey>
     @Query("SELECT * FROM outbox ORDER BY createdAtMs DESC LIMIT 1000") fun recent(): Flow<List<OutboxRow>>

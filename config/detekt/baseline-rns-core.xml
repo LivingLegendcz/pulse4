@@ -2,6 +2,7 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
+    <ID>ComplexCondition:RnsStamps.kt:RnsStamps$(attempt and 0x3FL) == 0L &amp;&amp; attempt &gt; 0 &amp;&amp; (isCancelled() || System.nanoTime() &gt;= deadlineNs)</ID>
     <ID>CyclomaticComplexMethod:LxmfCodec.kt:LxmfCodec$fun parsePropagationAnnounceAppData: LxmfPropagationNodeInfo?</ID>
     <ID>CyclomaticComplexMethod:LxmfCodec.kt:LxmfCodec$fun unpack: LxmfMessage?</ID>
     <ID>CyclomaticComplexMethod:LxmfCodec.kt:LxmfStamper$fun generateStamp: ByteArray?</ID>
@@ -13,9 +14,11 @@
     <ID>CyclomaticComplexMethod:RnsResource.kt:RnsResourceReceiver$private fun buildRequestNextPacket: ByteArray?</ID>
     <ID>CyclomaticComplexMethod:RnsResource.kt:RnsResourceReceiver.Companion$fun accept: Pair&lt;RnsResourceReceiver, ByteArray&gt;?</ID>
     <ID>CyclomaticComplexMethod:RnsResource.kt:RnsResourceSender$fun handleRequest: List&lt;ByteArray&gt;</ID>
+    <ID>CyclomaticComplexMethod:RnsStamps.kt:RnsStamps$fun generate: ByteArray?</ID>
     <ID>LongMethod:RnsResource.kt:RnsResourceReceiver$private fun assembleAndProve: ByteArray?</ID>
     <ID>LongMethod:RnsResource.kt:RnsResourceSender$fun handleRequest: List&lt;ByteArray&gt;</ID>
     <ID>LongMethod:RnsResourceTest.kt:RnsResourceTest$@Test fun `multi-segment resource over 1MB transfers and reassembles cleanly`</ID>
+    <ID>LoopWithTooManyJumpStatements:RnsStamps.kt:RnsStamps$while</ID>
     <ID>MagicNumber:LanPeerAuth.kt:LanPeerAuth$0xFF</ID>
     <ID>MagicNumber:LanPeerAuth.kt:LanPeerAuth$32</ID>
     <ID>MagicNumber:LanPeerAuth.kt:LanPeerAuth$8</ID>
@@ -79,6 +82,10 @@
     <ID>MagicNumber:MsgPack.kt:MsgPack$4</ID>
     <ID>MagicNumber:MsgPack.kt:MsgPack$56</ID>
     <ID>MagicNumber:MsgPack.kt:MsgPack$8</ID>
+    <ID>MagicNumber:RnsAnnounceBuilder.kt:RnsAnnounceBuilder$10</ID>
+    <ID>MagicNumber:RnsAnnounceBuilder.kt:RnsAnnounceBuilder$16</ID>
+    <ID>MagicNumber:RnsAnnounceBuilder.kt:RnsAnnounceBuilder$32</ID>
+    <ID>MagicNumber:RnsAnnounceBuilder.kt:RnsAnnounceBuilder$64</ID>
     <ID>MagicNumber:RnsLinkCrypto.kt:RnsAnnounceParser$0xFFL</ID>
     <ID>MagicNumber:RnsLinkCrypto.kt:RnsAnnounceParser$10</ID>
     <ID>MagicNumber:RnsLinkCrypto.kt:RnsAnnounceParser$19</ID>
@@ -96,12 +103,17 @@
     <ID>MagicNumber:RnsLinkCrypto.kt:RnsCrypto$6</ID>
     <ID>MagicNumber:RnsLinkCrypto.kt:RnsCrypto$8</ID>
     <ID>MagicNumber:RnsLinkCrypto.kt:RnsCrypto.RnsFernet$48</ID>
+    <ID>MagicNumber:RnsLinkCrypto.kt:RnsLinkKeys.Companion$32</ID>
     <ID>MagicNumber:RnsLinkCrypto.kt:RnsLinkSession$1000.0</ID>
     <ID>MagicNumber:RnsLinkCrypto.kt:RnsLinkSession$1000L</ID>
     <ID>MagicNumber:RnsLinkCrypto.kt:RnsLinkSession$16</ID>
     <ID>MagicNumber:RnsLinkCrypto.kt:RnsLinkSession$32</ID>
     <ID>MagicNumber:RnsLinkCrypto.kt:RnsLinkSession$48</ID>
     <ID>MagicNumber:RnsLinkCrypto.kt:RnsLinkSession$64</ID>
+    <ID>MagicNumber:RnsRatchets.kt:RnsRatchets$32</ID>
+    <ID>MagicNumber:RnsRatchets.kt:RnsRatchets$40</ID>
+    <ID>MagicNumber:RnsRatchets.kt:RnsRatchets$5</ID>
+    <ID>MagicNumber:RnsRatchets.kt:RnsRatchets.Key$32</ID>
     <ID>MagicNumber:RnsResource.kt:RnsResourceAdvertisement.Companion$3</ID>
     <ID>MagicNumber:RnsResource.kt:RnsResourceAdvertisement.Companion$32</ID>
     <ID>MagicNumber:RnsResource.kt:RnsResourceAdvertisement.Companion$3L</ID>
@@ -119,35 +131,18 @@
     <ID>MagicNumber:RnsResource.kt:RnsResourceStatus.FAILED$0x07</ID>
     <ID>MagicNumber:RnsResource.kt:RnsResourceStatus.REJECTED$0x09</ID>
     <ID>MagicNumber:RnsResource.kt:RnsResourceStatus.TRANSFERRING$0x03</ID>
-    <ID>MaxLineLength:LanPeerAuthTest.kt:LanPeerAuthTest$val replay = LanPeerAuth.whoTag(LanPeerAuth.pairKey(a, b.generatePublicKey().encoded), LanPeerAuth.newNonceHex())</ID>
-    <ID>MaxLineLength:LxmfCodec.kt:LxmfCodec$*</ID>
-    <ID>MaxLineLength:LxmfCodec.kt:LxmfStamper$// Audit M-7: před-hashujeme workblock jednou a klonujeme MessageDigest (bez alokace 256 KB na každý pokus) + časový strop.</ID>
-    <ID>MaxLineLength:LxmfCodec.kt:LxmfStamper$fun</ID>
-    <ID>MaxLineLength:MsgPack.kt:MsgPack$require(len &gt;= 0 &amp;&amp; len * 2L &lt;= buf.remaining().toLong()) { "MsgPack map length $len exceeds remaining ${buf.remaining()}" }</ID>
-    <ID>MaxLineLength:MsgPack.kt:MsgPack.DecodeState$require(elements + count &lt;= maxElements) { "MsgPack element limit exceeded: ${elements + count} &gt; $maxElements" }</ID>
-    <ID>MaxLineLength:RnsGoldenVectorsTest.kt:RnsGoldenVectorsTest$private val alicePub = RnsCrypto.hexToBytes("14ca9e4d387bccf35746e0407daaacc6b28a4f8445ef5a5158894db983e240707d59c5623dd40a74aa4d5a32ac645d3b3f95daeae4c22be25476dd6a486f7382")</ID>
-    <ID>MaxLineLength:RnsGoldenVectorsTest.kt:RnsGoldenVectorsTest$val annPlain = RnsAnnounceParser.parse(RnsCrypto.hexToBytes("01000db29f928732ad31bfeed2b78128c43f0014ca9e4d387bccf35746e0407daaacc6b28a4f8445ef5a5158894db983e240707d59c5623dd40a74aa4d5a32ac645d3b3f95daeae4c22be25476dd6a486f73826ec60bc318e2c0f0d908faede7df0a006afde199072e04a5104fa6fe29fb986ed3429ab94858e8ef76353b87a68c5d196efa40735bdf92571396672e88f337e0ce356cf547bf566926d30971292900cfa51d570e416c696365"))</ID>
-    <ID>MaxLineLength:RnsGoldenVectorsTest.kt:RnsGoldenVectorsTest$val annRatchet = RnsAnnounceParser.parse(RnsCrypto.hexToBytes("21000db29f928732ad31bfeed2b78128c43f0014ca9e4d387bccf35746e0407daaacc6b28a4f8445ef5a5158894db983e240707d59c5623dd40a74aa4d5a32ac645d3b3f95daeae4c22be25476dd6a486f73826ec60bc318e2c0f0d908f977b201f6006afde199fd05e90000d68a3fa51b01ead240c64230c57de7ed6cb6bb1cd395309cc7ff313c8c7eaf95d7bb09ab28cecbfc1925147f604b2acec64e490a17914d5b3c07ecb0e7db3ad3d5dfb2d1c93a1017b0e2ae136314566115ae73c820477b179cee04416c696365"))</ID>
-    <ID>MaxLineLength:RnsGoldenVectorsTest.kt:RnsGoldenVectorsTest$val lxm = RnsCrypto.hexToBytes("dfec0680e27410695437122468cb91160db29f928732ad31bfeed2b78128c43f7c580b0cc06a4bba881d2e203e4104a6d2af384ed50639bfb74c3c9e38a6261a07665ae078e3a4a4b113ad59d45ffc73ee548d6fa17a92246e9d7f8c16c17f0794cb41d954fc40200000c4087079207469746c65c40c68656c6c6f206b6f746c696e8101a166")</ID>
-    <ID>MaxLineLength:RnsGoldenVectorsTest.kt:RnsGoldenVectorsTest$val pnInfo = LxmfCodec.parsePropagationAnnounceAppData(RnsCrypto.hexToBytes("98c2ce6553f100c3cd0100cd2800931003128093cb4030000000000000cb4008000000000000cb4032000000000000"))</ID>
-    <ID>MaxLineLength:RnsGoldenVectorsTest.kt:RnsGoldenVectorsTest$val tok = RnsCrypto.hexToBytes("56f889517734ba68928f3b0a55119ac5bd724276479b6f5fa8d294e3efac34720407d4401b3ea7383b9fe35508ddac8b13824f7db497dc62c21718dfc4a840e8f7c4a06b2a6a47ba56275ea0f672eebdae2a6fca463efea878eeb16239d0e926")</ID>
-    <ID>MaxLineLength:RnsLinkCrypto.kt:RnsCrypto$fun</ID>
-    <ID>MaxLineLength:RnsLinkCrypto.kt:RnsCrypto$val flags = packetFlags(RnsHeaderType.HEADER_1, RnsTransportType.BROADCAST, RnsDestType.PLAIN, RnsPacketType.DATA)</ID>
-    <ID>MaxLineLength:RnsLinkCrypto.kt:RnsLinkSession$private</ID>
-    <ID>MaxLineLength:RnsLinkCrypto.kt:RnsLinkSession$val pkt = buildEncryptedLinkPacket(context = RnsContext.LINKIDENTIFY, plaintext = pubKey64 + sig64) ?: return null</ID>
-    <ID>MaxLineLength:RnsResource.kt:RnsResourceBz2$fun</ID>
-    <ID>MaxLineLength:RnsResource.kt:RnsResourceReceiver$hashmap[idx] = hmBytes.copyOfRange(i * RnsResourceConstants.MAPHASH_LEN, (i + 1) * RnsResourceConstants.MAPHASH_LEN)</ID>
-    <ID>MaxLineLength:RnsResource.kt:RnsResourceReceiver$if</ID>
-    <ID>MaxLineLength:RnsResource.kt:RnsResourceReceiver$if (status == RnsResourceStatus.FAILED || status == RnsResourceStatus.CORRUPT || !waitingForHmu) return emptyList()</ID>
-    <ID>MaxLineLength:RnsResource.kt:RnsResourceReceiver$val partTimeoutMs = (baseRttWaitMs * partTimeoutFactor) / 2 + RnsResourceConstants.RETRY_GRACE_TIME_MS + extraWaitMs</ID>
-    <ID>MaxLineLength:RnsResource.kt:RnsResourceSender$if</ID>
-    <ID>MaxLineLength:RnsResource.kt:RnsResourceSender$val</ID>
-    <ID>MaxLineLength:RnsResource.kt:RnsResourceSender$val hmuSearchEnd = minOf(totalParts, receiverMinConsecutiveHeight + RnsResourceConstants.COLLISION_GUARD_SIZE)</ID>
-    <ID>MaxLineLength:RnsResource.kt:RnsResourceSender$val maxWaitMs = baseTimeoutMs * RnsResourceConstants.MAX_RETRIES + RnsResourceConstants.SENDER_GRACE_TIME_MS</ID>
-    <ID>MaxLineLength:RnsResource.kt:RnsResourceSender$val pkt = link.buildUnencryptedLinkPacket(RnsPacketType.DATA, RnsContext.RESOURCE, parts[idx]) ?: continue</ID>
-    <ID>MaxLineLength:RnsResource.kt:RnsResourceSender$val segStart = ((segmentIndex - 1) * RnsResourceConstants.MAX_EFFICIENT_SIZE).coerceAtMost(fullUncompressedData.size)</ID>
-    <ID>MaxLineLength:RnsResourceTest.kt:RnsResourceTest$val pyAdvHex = "8ba174cd04d2a164cd0daca16e03a168c420cf7ac5d663a1606063e7a26e6c45bf8fc35c6f49fa3b990497976a679f92d19aa172c40401020304a16fc420cf7ac5d663a1606063e7a26e6c45bf8fc35c6f49fa3b990497976a679f92d19aa16901a16c01a171c0a16603a16dc40ce77409c2e77409c2e77409c2"</ID>
+    <ID>MagicNumber:RnsStamps.kt:RnsStamps$0x3FL</ID>
+    <ID>MagicNumber:RnsStamps.kt:RnsStamps$0x80</ID>
+    <ID>MagicNumber:RnsStamps.kt:RnsStamps$0xFF</ID>
+    <ID>MagicNumber:RnsStamps.kt:RnsStamps$16</ID>
+    <ID>MagicNumber:RnsStamps.kt:RnsStamps$256</ID>
+    <ID>MagicNumber:RnsStamps.kt:RnsStamps$32</ID>
+    <ID>MagicNumber:RnsStamps.kt:RnsStamps$4</ID>
+    <ID>MagicNumber:RnsStamps.kt:RnsStamps$64</ID>
     <ID>ReturnCount:LxmfCodec.kt:LxmfStamper$fun generateStamp: ByteArray?</ID>
+    <ID>ReturnCount:LxmfCodec.kt:LxmfStamper$fun pnWorkblockRounds: Int</ID>
+    <ID>ReturnCount:LxmfCodec.kt:LxmfStamper$fun workblock: ByteArray</ID>
+    <ID>ReturnCount:RnsLinkCrypto.kt:RnsCrypto$fun decryptForIdentity: ByteArray?</ID>
     <ID>ReturnCount:RnsLinkCrypto.kt:RnsLinkSession$fun buildEncryptedLinkPacket: ByteArray?</ID>
     <ID>ReturnCount:RnsLinkCrypto.kt:RnsLinkSession$fun buildIdentifyPacket: ByteArray?</ID>
     <ID>ReturnCount:RnsLinkCrypto.kt:RnsLinkSession$fun buildUnencryptedLinkPacket: ByteArray?</ID>
@@ -164,9 +159,12 @@
     <ID>ReturnCount:RnsResource.kt:RnsResourceReceiver.Companion$fun accept: Pair&lt;RnsResourceReceiver, ByteArray&gt;?</ID>
     <ID>ReturnCount:RnsResource.kt:RnsResourceSender$fun handleProof: Boolean</ID>
     <ID>ReturnCount:RnsResource.kt:RnsResourceSender$fun handleRequest: List&lt;ByteArray&gt;</ID>
+    <ID>ReturnCount:RnsStamps.kt:RnsStamps$fun generateStampedX25519: X25519PrivateKeyParameters?</ID>
+    <ID>ReturnCount:RnsStamps.kt:RnsStamps$fun parseAnnounceExt: AnnounceExt?</ID>
     <ID>TooManyFunctions:LanPeerAuth.kt:LanPeerAuth</ID>
     <ID>TooManyFunctions:MsgPack.kt:MsgPack</ID>
     <ID>TooManyFunctions:RnsLinkCrypto.kt:RnsCrypto</ID>
     <ID>TooManyFunctions:RnsLinkCrypto.kt:RnsLinkSession</ID>
+    <ID>TooManyFunctions:RnsStamps.kt:RnsStamps</ID>
   </CurrentIssues>
 </SmellBaseline>

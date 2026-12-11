@@ -1,6 +1,8 @@
 package interop
 
 import app.pulse4.android.reticulum.LxmfCodec
+import app.pulse4.android.reticulum.RnsAnnounceBuilder
+import app.pulse4.android.reticulum.RnsStamps
 import app.pulse4.android.reticulum.LxmfStamper
 import app.pulse4.android.reticulum.MsgPack
 import app.pulse4.android.reticulum.RnsAnnounceParser
@@ -20,6 +22,7 @@ import java.net.Socket
 import java.security.MessageDigest
 import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
 import org.bouncycastle.crypto.params.X25519PrivateKeyParameters
+import org.bouncycastle.crypto.signers.Ed25519Signer
 
 fun main(args: Array<String>) {
     val port = args[0].toInt()
@@ -28,8 +31,9 @@ fun main(args: Array<String>) {
     val alicePubHex = args[3]
     val aliceDestHex = args[4]
     val pyToKtTid = args[5]
-    val stampCost = args[6].toDouble().toInt()
-    val stampFlex = args[7].toDouble().toInt()
+    // LXMF 1.3.2 ohlašuje desetinnou cenu (výchozí 22,5 s flexibilitou 3) a ověřuje stamp proti cost - flex.
+    val stampCostRaw = args[6].toDouble()
+    val stampFlexRaw = args[7].toDouble()
     val keepaliveSecs = args.getOrNull(8)?.toIntOrNull() ?: 50
     val bobPubHex = args[9]
     val bobDestHex = args[10]
@@ -104,18 +108,28 @@ fun main(args: Array<String>) {
         return null
     }
 
-    fun awaitAnnounceFull(targetDestHex: String, timeoutMs: Long = 8000): Triple<ByteArray, ByteArray?, ByteArray> {
-        sendPkt(RnsCrypto.buildPathRequestPacket(RnsCrypto.hexToBytes(targetDestHex)))
+    // RNS 1.6+: link cost ohlášený v announce (ext payload); bez announce platí RNS výchozí LR_COST.
+    val linkCosts = HashMap<String, Double>()
+
+    // RNS 1.6.2 lxmd při prvním startu počítá stampy svých destinací (desítky sekund CPU), než odpoví na path request.
+    fun awaitAnnounceFull(targetDestHex: String, timeoutMs: Long = 60_000): Triple<ByteArray, ByteArray?, ByteArray> {
         var pub64Found: ByteArray? = null
         var transportId: ByteArray? = null
         var appDataFound: ByteArray = ByteArray(0)
         val dl = System.currentTimeMillis() + timeoutMs
+        var nextPathRequestMs = 0L
         while (System.currentTimeMillis() < dl && pub64Found == null) {
+            if (System.currentTimeMillis() >= nextPathRequestMs) {
+                // RNS 1.6.2 vynucuje stampy: nestampovaný path request by uzel zahodil.
+                sendPkt(RnsCrypto.buildPathRequestPacket(RnsCrypto.hexToBytes(targetDestHex)))
+                nextPathRequestMs = System.currentTimeMillis() + 5_000L
+            }
             val pkt = pollPacket(300) ?: continue
             val parsed = RnsAnnounceParser.parse(pkt)
             if (parsed != null && parsed.verified && parsed.destinationHash == targetDestHex) {
                 pub64Found = parsed.publicKey64
                 appDataFound = parsed.appData
+                linkCosts[targetDestHex] = parsed.linkCost ?: 0.0
                 if (((pkt[0].toInt() and 0xFF) and 0x40) != 0) {
                     transportId = pkt.copyOfRange(2, 18)
                 }
@@ -125,13 +139,14 @@ fun main(args: Array<String>) {
         return Triple(pub64Found, transportId, appDataFound)
     }
 
-    fun awaitAnnounce(targetDestHex: String, timeoutMs: Long = 8000): Pair<ByteArray, ByteArray?> {
+    fun awaitAnnounce(targetDestHex: String, timeoutMs: Long = 60_000): Pair<ByteArray, ByteArray?> {
         val (pub64Found, transportId, _) = awaitAnnounceFull(targetDestHex, timeoutMs)
         return pub64Found to transportId
     }
 
     fun establishLink(destHex: String, pubKey64: ByteArray, transportId: ByteArray?): RnsLinkSession {
-        val link = RnsLinkSession(destHex, pubKey64)
+        val link = RnsLinkSession(destHex, pubKey64, linkCost = linkCosts[destHex] ?: RnsStamps.LR_COST)
+        check(link.keystamped) { "Link request keystamp for $destHex was not generated" }
         sendPkt(link.buildLinkRequestPacket(transportId))
         val dl = System.currentTimeMillis() + 5000
         while (System.currentTimeMillis() < dl && link.state != RnsLinkSession.State.ACTIVE) {
@@ -228,9 +243,41 @@ fun main(args: Array<String>) {
         error("Timeout waiting for /get response")
     }
 
+    // 0. RNS 1.6.2 stampy: stampovaný announce Kotlinu musí uzel přijmout, nestampovaný (jiná identita) zahodit.
+    run {
+        fun announcePkt(ed: Ed25519PrivateKeyParameters, x: X25519PrivateKeyParameters, stamped: Boolean): Pair<String, ByteArray> {
+            val p64 = x.generatePublicKey().encoded + ed.generatePublicKey().encoded
+            val d16 = sha.digest(lxmfNameHash + sha.digest(p64).copyOf(16)).copyOf(16)
+            val stamp = if (stamped) {
+                val t0 = System.currentTimeMillis()
+                checkNotNull(RnsStamps.generate(RnsStamps.announceMaterial(d16, p64, lxmfNameHash), RnsStamps.DESTINATION_VALUE)).also {
+                    println("[0] Announce stamp (value ${RnsStamps.value(RnsStamps.announceMaterial(d16, p64, lxmfNameHash), it)}) in ${System.currentTimeMillis() - t0} ms")
+                }
+            } else {
+                null
+            }
+            val rh = ByteArray(10).also { java.security.SecureRandom().nextBytes(it) }
+            val pkt = RnsAnnounceBuilder.build(
+                dest16 = d16, pubKey64 = p64, nameHash10 = lxmfNameHash, randomHash10 = rh, ratchetPub32 = null,
+                appData = ByteArray(0),
+                sign = { data -> Ed25519Signer().apply { init(true, ed); update(data, 0, data.size) }.generateSignature() },
+                stamp = stamp,
+            )
+            return RnsCrypto.bytesToHex(d16) to pkt
+        }
+        val (stampedDest, stampedPkt) = announcePkt(edPriv, xPriv, stamped = true)
+        val unstampedEd = Ed25519PrivateKeyParameters(ByteArray(32) { 0x42 }, 0)
+        val unstampedX = X25519PrivateKeyParameters(ByteArray(32) { 0x43 }, 0)
+        val (unstampedDest, unstampedPkt) = announcePkt(unstampedEd, unstampedX, stamped = false)
+        check(stampedDest == selfDestHex)
+        sendPkt(stampedPkt)
+        sendPkt(unstampedPkt)
+        println("[0] Sent stamped announce for $stampedDest and unstamped announce for $unstampedDest (checked by run_interop.sh)")
+    }
+
     // Wait for PN announce
     val (propPub64, transportId) = awaitAnnounce(propDestHex)
-    println("[1] PN announce verified: dest=$propDestHex")
+    println("[1] PN announce verified: dest=$propDestHex linkCost=${linkCosts[propDestHex]}")
 
     // 1. Link request -> LRPROOF -> ACTIVE
     val link = establishLink(propDestHex, propPub64, transportId)
@@ -267,8 +314,13 @@ fun main(args: Array<String>) {
     )
     val enc = LxmfCodec.encryptPropagationPayload(ktWire, aliceXPub, aliceIdHash)
     val tid = LxmfStamper.transientId(enc)
-    val targetCost = maxOf(0, stampCost - stampFlex)
-    val stamp = LxmfStamper.generateStamp(tid, targetCost, LxmfStamper.PN_WORKBLOCK_ROUNDS)!!
+    val targetCost = maxOf(0, kotlin.math.ceil(stampCostRaw - stampFlexRaw).toInt())
+    // LXMF 1.3.2: workblock podle verze uzlu (lxmd ≥ 1.3.1 → bez rozšíření).
+    val (_, _, propAppData) = awaitAnnounceFull(propDestHex)
+    val propInfo = checkNotNull(LxmfCodec.parsePropagationAnnounceAppData(propAppData)) { "PN announce appData not parsed" }
+    val pnRounds = propInfo.propagationStampWorkblockRounds()
+    println("[3a] PN ${propInfo.implementationName} ${propInfo.softwareVersion}: stamp workblock rounds=$pnRounds")
+    val stamp = LxmfStamper.generateStamp(tid, targetCost, pnRounds)!!
     val deposit = LxmfCodec.packPropagationDepositRaw(enc + stamp)
     val depPkt = link.buildEncryptedLinkPacket(RnsContext.NONE, deposit)!!
     val depHash = RnsCrypto.packetHash(depPkt)
@@ -304,7 +356,7 @@ fun main(args: Array<String>) {
     for (stored in smallMsgs) {
         val wire = LxmfCodec.unpackPropagationMessage(stored, xPriv, idHash) ?: continue
         val msg = LxmfCodec.unpack(wire, aliceEdPub) ?: continue
-        if (msg.signatureValid && String(msg.content, Charsets.UTF_8) == "hello from python lxmf 1.3.0") {
+        if (msg.signatureValid && String(msg.content, Charsets.UTF_8) == "hello from python lxmf 1.3.2") {
             unpackedPyMsg = true
         }
     }
@@ -521,7 +573,7 @@ fun main(args: Array<String>) {
     // 5. >MDU 16KB + >1MB (1.2MB) multi-segment LXMF message end-to-end via RNS Resource on lxmf.delivery
     val bobPub = RnsCrypto.hexToBytes(bobPubHex)
     val bobEdPub = bobPub.copyOfRange(32, 64)
-    val (_, bobTid) = awaitAnnounce(bobDestHex, timeoutMs = 5000)
+    val (_, bobTid) = awaitAnnounce(bobDestHex, timeoutMs = 30_000)
     val bobLink = establishLink(bobDestHex, bobPub, bobTid)
     sendPkt(bobLink.buildIdentifyPacket(pub64, edPriv)!!)
 

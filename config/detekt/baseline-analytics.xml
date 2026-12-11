@@ -24,7 +24,6 @@
     <ID>MagicNumber:RunningDynamicsModel.kt:RunningDynamicsModel$30</ID>
     <ID>MagicNumber:RunningDynamicsModel.kt:RunningDynamicsModel$5</ID>
     <ID>MagicNumber:RunningDynamicsModel.kt:RunningDynamicsModel$75</ID>
-    <ID>MaxLineLength:RunningDynamicsModel.kt:RunningDynamicsModel$fun</ID>
     <ID>NestedBlockDepth:ActivityMath.kt:ActivityMath$fun summarize: ActivitySummary</ID>
     <ID>NestedBlockDepth:RunningDynamicsModel.kt:RunningDynamicsModel$fun findBestEfforts: List&lt;BestEffort&gt;</ID>
     <ID>ReturnCount:ActivityMath.kt:ActivityMath$private fun segmentDistance: Double?</ID>

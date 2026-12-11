@@ -69,4 +69,32 @@ class GatewayRoutingStateTest {
         assertNull(state.buildPathRequestIfNeeded(recipientHex, isGatewayOnline = true, nowMs = 120_000L))
         assertNotNull(state.buildPathRequestIfNeeded(recipientHex, isGatewayOnline = true, force = true, nowMs = 120_000L))
     }
+
+    @Test
+    fun linkCostFollowsTheAnnounce() {
+        val state = GatewayRoutingState()
+        val dest = "00112233445566778899aabbccddeeff"
+        // Unknown destination: RNS default LR_COST, as in RNS.Link.
+        assertEquals(RnsStamps.LR_COST, state.linkCostFor(dest))
+        // Announce without ext payload (pre-1.6.1 node): no keystamp needed.
+        state.recordDiscoveredDestination(dest, ByteArray(64))
+        assertEquals(0.0, state.linkCostFor(dest))
+        // RNS 1.6+ announce carries the cost.
+        state.recordDiscoveredDestination(dest.uppercase(), ByteArray(64), announcedLinkCost = 3.25)
+        assertEquals(3.25, state.linkCostFor(dest))
+    }
+
+    @Test
+    fun pathRequestsCarryAStampAndARandomRequestorId() {
+        val state = GatewayRoutingState()
+        val dest = "00112233445566778899aabbccddeeff"
+        state.updateGatewayTransportId(ByteArray(16) { 9 })
+        val pkt = assertNotNull(state.buildPathRequestIfNeeded(dest, isGatewayOnline = true, nowMs = 1_000L))
+        val data = pkt.copyOfRange(19, pkt.size)
+        assertEquals(64, data.size)
+        assertTrue(data.copyOfRange(16, 32).contentEquals(state.pathRequestorId))
+        assertFalse(data.copyOfRange(16, 32).contentEquals(ByteArray(16) { 9 }), "gateway transport ID is not the requestor")
+        val tag = data.copyOfRange(32, 48)
+        assertTrue(RnsStamps.isValid(data.copyOfRange(0, 16) + tag, data.copyOfRange(50, 64), RnsStamps.PR_VALUE))
+    }
 }

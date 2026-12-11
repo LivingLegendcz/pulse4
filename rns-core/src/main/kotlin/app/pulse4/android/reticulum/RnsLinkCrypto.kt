@@ -299,10 +299,22 @@ object RnsCrypto {
         return mtu to mode
     }
 
-    fun buildPathRequestPacket(targetDest16: ByteArray, transportId16: ByteArray? = null): ByteArray {
+    /**
+     * Path request ve formátu RNS 1.6+: `dest16 | requestorId16 | tag16 | 0xC1 | 0x00 | stamp14`.
+     * RNS 1.6.2 path requesty bez stampu zahazuje. [requestorId16] je ID žadatele (RNS dává transport identity
+     * instance); bez něj se použije náhodné, aby path request neprozrazoval identitu aplikace.
+     * Když stamp nejde spočítat v časovém limitu, pošle se starý nestampovaný formát (projde aspoň starší uzly).
+     */
+    fun buildPathRequestPacket(
+        targetDest16: ByteArray,
+        requestorId16: ByteArray? = null,
+        stampCost: Double = RnsStamps.PR_VALUE,
+    ): ByteArray {
         val destBytes = hexToBytes(PATH_REQUEST_DEST)
         val tag = ByteArray(16).also { SecureRandom().nextBytes(it) }
-        val payload = if (transportId16 != null) targetDest16 + transportId16 + tag else targetDest16 + tag
+        val requestor = requestorId16?.takeIf { it.size == 16 } ?: ByteArray(16).also { SecureRandom().nextBytes(it) }
+        val payload = RnsStamps.stampedPathRequestData(targetDest16, requestor, tag, stampCost)
+            ?: (targetDest16 + requestor + tag)
         val flags = packetFlags(RnsHeaderType.HEADER_1, RnsTransportType.BROADCAST, RnsDestType.PLAIN, RnsPacketType.DATA)
         return byteArrayOf(flags, 0x00) + destBytes + byteArrayOf(RnsContext.NONE) + payload
     }
@@ -318,6 +330,11 @@ data class ParsedRnsAnnounce(
     val verified: Boolean,
     /** 5B big-endian UNIX timestamp z randomHash[5..9] dle Reticulum Destination.announce (Audit M-7). */
     val announceTimestampSec: Long = 0L,
+    /** RNS 1.6+ stamp z ext payloadu announce (null = announce stamp nenese). */
+    val stamp: ByteArray? = null,
+    val stampValue: Double? = null,
+    /** Link cost ohlášený v ext payloadu (null = announce ho nenese). */
+    val linkCost: Double? = null,
 )
 
 object RnsAnnounceParser {
@@ -367,15 +384,21 @@ object RnsAnnounceParser {
             announceTs = (announceTs shl 8) or (randomHash10[i].toLong() and 0xFFL)
         }
 
+        // RNS 1.6+: ext payload se stampem a link cost je součástí podepsaných app-data; aplikaci ho odřízneme.
+        val ext = if (verified) RnsStamps.parseAnnounceExt(appData, RnsStamps.announceMaterial(dest16, pubKey64, nameHash10)) else null
+
         ParsedRnsAnnounce(
             destinationHash = RnsCrypto.bytesToHex(dest16),
             identityHash = RnsCrypto.bytesToHex(identHash),
             publicKey64 = pubKey64,
             nameHash10 = nameHash10,
             ratchetPub32 = ratchetPub32,
-            appData = appData,
+            appData = ext?.appData ?: appData,
             verified = verified,
             announceTimestampSec = announceTs,
+            stamp = ext?.stamp,
+            stampValue = ext?.stampValue,
+            linkCost = ext?.linkCost,
         )
     }.getOrNull()
 }
@@ -386,10 +409,65 @@ object RnsAnnounceParser {
  * 2. Ověří LinkProof z cílového uzlu (vyžaduje známý Ed25519 klíč cíle) a odvodí RNS Fernet klíč.
  * 3. Odešle LinkRTT a přejde do stavu ACTIVE pro šifrované DATA / REQUEST pakety.
  */
+/**
+ * Efemérní klíče link requestu. Od RNS 1.6 musí X25519 klíč splnit „keystamp“ (link cost cíle),
+ * jinak ho `Link.validate_request` na RNS 1.6.2+ odmítne. Generování může trvat, proto jde připravit předem
+ * (mimo zámky) přes [prepare] a předat do [RnsLinkSession].
+ */
+class RnsLinkKeys private constructor(
+    val ephXPriv: X25519PrivateKeyParameters,
+    val ephEdPriv: Ed25519PrivateKeyParameters,
+    /** Splňuje X25519 klíč požadovaný link cost? `false` jen při vypršení generování. */
+    val stamped: Boolean,
+) {
+    companion object {
+        private fun randomEd(): Ed25519PrivateKeyParameters = ByteArray(32).also { SecureRandom().nextBytes(it) }.let { seed ->
+            try {
+                Ed25519PrivateKeyParameters(seed, 0)
+            } finally {
+                seed.fill(0)
+            }
+        }
+
+        private fun randomX(): X25519PrivateKeyParameters = ByteArray(32).also { SecureRandom().nextBytes(it) }.let { seed ->
+            try {
+                X25519PrivateKeyParameters(seed, 0)
+            } finally {
+                seed.fill(0)
+            }
+        }
+
+        /**
+         * Připraví klíče pro link na [destinationHash] s link cost [linkCost] (0 = bez keystampu).
+         * Při vypršení [maxDurationMs] vrátí nestampovaný klíč ([stamped] = false).
+         */
+        fun prepare(
+            destinationHash: String,
+            linkCost: Double,
+            maxDurationMs: Long = 30_000L,
+            isCancelled: () -> Boolean = { false },
+        ): RnsLinkKeys {
+            val ed = randomEd()
+            if (linkCost <= 0.0) return RnsLinkKeys(randomX(), ed, stamped = true)
+            val x = RnsStamps.generateStampedX25519(
+                dest16 = RnsCrypto.hexToBytes(destinationHash),
+                ephEdPub32 = ed.generatePublicKey().encoded,
+                cost = linkCost,
+                maxDurationMs = maxDurationMs,
+                isCancelled = isCancelled,
+            )
+            return if (x != null) RnsLinkKeys(x, ed, stamped = true) else RnsLinkKeys(randomX(), ed, stamped = false)
+        }
+    }
+}
+
 class RnsLinkSession(
     val destinationHash: String,
     val destinationPubKey64: ByteArray?,
     val offeredMtu: Int = RnsCrypto.DEFAULT_LINK_MTU,
+    /** Link cost cíle (RNS 1.6+ keystamp). Použije se jen bez [keys]. */
+    linkCost: Double = 0.0,
+    keys: RnsLinkKeys? = null,
 ) {
     enum class State { PENDING, ACTIVE, CLOSED }
 
@@ -398,6 +476,8 @@ class RnsLinkSession(
         const val KEEPALIVE_MAX_SEC = 360.0
         const val KEEPALIVE_MIN_SEC = 5.0
     }
+
+    private val linkKeys: RnsLinkKeys = keys ?: RnsLinkKeys.prepare(destinationHash, linkCost)
 
     @Volatile
     var state: State = State.PENDING
@@ -431,22 +511,13 @@ class RnsLinkSession(
     var lastInboundMs: Long = System.currentTimeMillis()
         private set
 
-    private val ephXPriv: X25519PrivateKeyParameters = ByteArray(32).also { SecureRandom().nextBytes(it) }.let { seed ->
-        try {
-            X25519PrivateKeyParameters(seed, 0)
-        } finally {
-            seed.fill(0)
-        }
-    }
+    private val ephXPriv: X25519PrivateKeyParameters = linkKeys.ephXPriv
     private val ephXPub32 = ephXPriv.generatePublicKey().encoded
-    private val ephEdPriv: Ed25519PrivateKeyParameters = ByteArray(32).also { SecureRandom().nextBytes(it) }.let { seed ->
-        try {
-            Ed25519PrivateKeyParameters(seed, 0)
-        } finally {
-            seed.fill(0)
-        }
-    }
+    private val ephEdPriv: Ed25519PrivateKeyParameters = linkKeys.ephEdPriv
     private val ephEdPub32 = ephEdPriv.generatePublicKey().encoded
+
+    /** Splňuje link request keystamp cíle? */
+    val keystamped: Boolean get() = linkKeys.stamped
     private val signalling3 = RnsCrypto.encodeSignalling(offeredMtu, mode = RnsLinkMode.AES256_CBC)
     private val createdAtMs = System.currentTimeMillis()
     @Volatile

@@ -125,6 +125,14 @@ jobs:
             -Dorg.gradle.jvmargs=-Xmx2g -Pkotlin.compiler.execution.strategy=in-process \
             :app:connectedDebugAndroidTest || echo "::warning::Instrumentované testy selhaly; metadata jsou zapsaná i tak."
 
+      - name: Print failing generator tests
+        if: failure()
+        run: |
+          find baselineprofile/build/outputs app/build/outputs -path '*androidTest-results*' -name '*.xml' \
+            -exec grep -h -B2 -A25 '<failure' {} + 2>/dev/null | head -150 || true
+          grep -E " (PulseSync|TestRunner|Benchmark|BaselineProfile|AndroidRuntime)" "$RUNNER_TEMP"/*.txt 2>/dev/null | tail -60 || true
+          find baselineprofile/build/outputs -name 'logcat*' -exec sh -c 'grep -E "AndroidRuntime|FATAL|BaselineProfile|Benchmark" "$1" | tail -80' _ {} \; 2>/dev/null || true
+
       - name: Emulator process and host memory
         if: failure()
         timeout-minutes: 2

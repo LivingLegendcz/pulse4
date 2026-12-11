@@ -1,0 +1,22 @@
+# Výchozí (ručně psaný) Baseline Profile pro Pulse4.
+#
+# Pokrývá kód aplikace na cestě studeného startu a hlavních tabů (UI, DI, datová vrstva, formátování).
+# Knihovny (Compose, Room, AndroidX) si své profily nesou samy.
+#
+# Přesnější profil podle skutečného používání vygeneruje na zařízení / emulátoru:
+#   ./gradlew :app:generateBaselineProfile
+# (výstup: app/src/release/generated/baselineProfiles/ – AGP oba soubory sloučí).
+
+# Start aplikace a kořen UI
+HSPLapp/pulse4/android/Pulse4App;->**(**)**
+Lapp/pulse4/android/Pulse4App;
+HSPLapp/pulse4/android/ui/**->**(**)**
+
+# ServiceLocator, nastavení a databáze (čtou se při každém startu)
+HSPLapp/pulse4/android/di/**->**(**)**
+HSPLapp/pulse4/android/data/**->**(**)**
+
+# Doménový model, formátování a výpočty pro Dashboard / Metriky
+HSPLapp/pulse4/domain/**->**(**)**
+HSPLapp/pulse4/ui/**->**(**)**
+HSPLapp/pulse4/analytics/**->**(**)**

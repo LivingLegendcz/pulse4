@@ -4,6 +4,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -130,8 +131,14 @@ class MainActivity : ComponentActivity() {
             }
         }
         handleCallback(intent)
-        app.pulse4.android.work.PulseSyncService.syncState(this)
-        checkPlayInAppUpdate()
+        // Pulse4App.onCreate službu synchronizuje už při startu procesu; z activity jen při
+        // novém spuštění (ne při otočení obrazovky), kdy je aplikace jistě v popředí.
+        if (savedInstanceState == null) {
+            app.pulse4.android.work.PulseSyncService.syncState(this)
+        }
+        // Kontrola aktualizace přes Google Play (IPC do Play Store) až po prvním snímku,
+        // aby nebrzdila studený start.
+        window.decorView.post { if (!isDestroyed) checkPlayInAppUpdate() }
     }
 
     override fun onResume() {
@@ -331,6 +338,9 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
     // Age gate (UI only; Reticulum transport and the share pump are started in Pulse4App / the workers and keep
     // running): first run asks child or adult, a MINOR without a verified guardian sees only the waiting screen.
     val onboarding by rememberOnboardingState(sl)
+    // Start je hotový, jakmile je vidět první skutečná obrazovka (věková brána nebo hlavní UI);
+    // ukládá se jako timeToFullDisplay pro Play vitals a StartupBenchmark.
+    ReportDrawnWhen { onboarding != null }
     when (onboarding) {
         null -> { StartupSplash(); return }
         app.pulse4.android.di.OnboardingState.UNKNOWN -> { FirstRunAgeScreen(sl); return }

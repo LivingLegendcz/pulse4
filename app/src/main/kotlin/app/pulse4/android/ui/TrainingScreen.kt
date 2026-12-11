@@ -146,22 +146,15 @@ fun TrainingScreen(sl: ServiceLocator) {
         )
     }
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
-    var refresh by remember { mutableStateOf(0) }
-    var status by rememberSaveable { mutableStateOf<String?>(null) }
     var dateText by rememberSaveable { mutableStateOf(LocalDate.now().plusDays(1).toString()) }
 
-    var planId by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
-        planId = withContext(Dispatchers.IO) {
-            runCatching {
-                val info = sl.ensureBridgeStarted()
-                val (_, legacy) = ServiceMigrations.deriveDeliveryHashes(info.publicKeyB64)
-                sl.settings.ownPlanId(info.deliveryHash, legacy)
-            }.getOrNull()
-        }
-    }
-    val head by io(planId to refresh) { planId?.let { id -> RoomPlanStore(sl.db).head(id) } }
-    val proposals by remember(sl) { sl.db.plans().openProposals() }.collectAsStateWithLifecycle(emptyList())
+    // Stav plánu a akce drží TrainingViewModel (bod 41); obrazovka jen zobrazuje.
+    val vm: TrainingViewModel = androidx.lifecycle.viewmodel.compose.viewModel { TrainingViewModel(sl) }
+    val planId by vm.planId.collectAsStateWithLifecycle()
+    val head by vm.head.collectAsStateWithLifecycle()
+    val exportRecords by vm.records.collectAsStateWithLifecycle()
+    val status by vm.status.collectAsStateWithLifecycle()
+    val proposals by vm.proposals.collectAsStateWithLifecycle()
     val date = DateInput.parse(dateText, LocalDate.now())
     val scheduledList = head?.workouts?.sortedBy { it.date }.orEmpty()
 
@@ -814,23 +807,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                         enabled = draft.valid && planId != null && date is DateInput.Parsed.Ok,
                         onClick = {
                             val picked = (date as DateInput.Parsed.Ok).date.toString()
-                            scope.launch {
-                                status = withContext(Dispatchers.IO) {
-                                    val id = planId!!
-                                    val self = sl.bridge.ensureStarted().deliveryHash
-                                    val now = System.currentTimeMillis()
-                                    val store = RoomPlanStore(sl.db)
-                                    if (store.head(id) == null) store.saveRevision(PlanRevision(id, self, 1, null, self, now, emptyList()))
-                                    val h = store.head(id)!!
-                                    val sw = ScheduledWorkout(UUID.randomUUID().toString(), draft.workout.copy(ownerId = self), self, picked)
-                                    when (val r = sl.planService.submit(ChangeProposal(UUID.randomUUID().toString(), id, h.revision, self, listOf(PlanOp.Add(sw)), now), now)) {
-                                        is SubmitResult.Accepted -> "Jednotka uložena do tréninkového plánu (revize ${r.revision.revision})"
-                                        is SubmitResult.Rejected -> "Nelze přidat: ${r.reason}"
-                                        else -> "Návrh čeká na schválení"
-                                    }
-                                }
-                                refresh++
-                            }
+                            vm.saveToPlan(draft.workout, picked)
                         },
                         shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
@@ -900,7 +877,7 @@ fun TrainingScreen(sl: ServiceLocator) {
             }
         } else {
             scheduledList.forEach { sw ->
-                val rec by io(sw.id to refresh) { planId?.let { sl.exportService.records(it).firstOrNull { r -> r.scheduledWorkoutId == sw.id } } }
+                val rec = exportRecords[sw.id]
                 val swAccent = if (sw.workout.sport == Sport.CYCLING) Color(0xFF38BDF8) else Color(0xFF2DD4BF)
                 val swArt = if (sw.workout.sport == Sport.CYCLING) R.drawable.img_sport_cycling_hero else R.drawable.img_motif_running_stride
 
@@ -999,24 +976,7 @@ fun TrainingScreen(sl: ServiceLocator) {
 
                             OutlinedButton(
                                 enabled = rec?.blocked != true,
-                                onClick = {
-                                    scope.launch {
-                                        val revision = head?.revision ?: return@launch
-                                        status = withContext(Dispatchers.IO) {
-                                            try {
-                                                when (val o = sl.exportService.run(planId!!, revision, sw.id, sw.date, sw.workout)) {
-                                                    is ExportOutcome.Finished -> "Export do Garmin Connect dokončen"
-                                                    is ExportOutcome.NeedsVerification -> "Nutno ověřit v Garmin Connect"
-                                                    is ExportOutcome.ExternalChange -> "Trénink byl v Garminu změněn mimo aplikaci – nepřepsáno"
-                                                    is ExportOutcome.Failed -> "Export selhal: ${o.record.message}"
-                                                }
-                                            } catch (e: ProviderError) {
-                                                Labels.error(e)
-                                            }
-                                        }
-                                        refresh++
-                                    }
-                                },
+                                onClick = { vm.export(sw) },
                                 shape = RoundedCornerShape(10.dp),
                                 border = BorderStroke(1.dp, swAccent.copy(alpha = 0.60f))
                             ) {
@@ -1055,23 +1015,8 @@ fun TrainingScreen(sl: ServiceLocator) {
                             color = Color.White
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton({
-                                scope.launch {
-                                    withContext(Dispatchers.IO) {
-                                        sl.planService.decide(p.id, true, System.currentTimeMillis(), sl.bridge.ensureStarted().deliveryHash)
-                                        sl.shareService.flushPlanNotifications(System.currentTimeMillis())
-                                    }
-                                    refresh++
-                                }
-                            }) { Text(stringResource(R.string.ui_prijmout), color = Color(0xFF2DD4BF), fontWeight = FontWeight.Bold) }
-                            TextButton({
-                                scope.launch {
-                                    withContext(Dispatchers.IO) {
-                                        sl.planService.decide(p.id, false, System.currentTimeMillis(), sl.bridge.ensureStarted().deliveryHash)
-                                    }
-                                    refresh++
-                                }
-                            }) { Text(stringResource(R.string.ui_zamitnout), color = Color(0xFFEF4444)) }
+                            TextButton({ vm.decide(p.id, accept = true) }) { Text(stringResource(R.string.ui_prijmout), color = Color(0xFF2DD4BF), fontWeight = FontWeight.Bold) }
+                            TextButton({ vm.decide(p.id, accept = false) }) { Text(stringResource(R.string.ui_zamitnout), color = Color(0xFFEF4444)) }
                         }
                     }
                 }

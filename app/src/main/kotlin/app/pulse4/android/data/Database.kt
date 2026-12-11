@@ -12,9 +12,9 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         ObservationRow::class, SourceRecordRow::class, ActivityRow::class, TrackRow::class, AreaStateRow::class,
         ContactRow::class, GrantRow::class, GroupRow::class, OutboxRow::class, ReceiptRow::class, ReceivedRow::class,
         SentRow::class, PlanRevisionRow::class, ProposalRow::class, ExportRow::class, TemplateRow::class, SettingRow::class, ExcludedRow::class,
-        FamilyLinkRow::class, PendingRequestRow::class, GuardianConsentRow::class,
+        FamilyLinkRow::class, PendingRequestRow::class, GuardianConsentRow::class, ReceivedTombstoneRow::class, DeliveredKeyRow::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -32,47 +32,68 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun familyLinks(): FamilyLinkDao
     abstract fun pendingRequests(): PendingRequestDao
     abstract fun guardianConsents(): GuardianConsentDao
+    abstract fun deliveredKeys(): DeliveredKeyDao
 
     companion object {
-        val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+        /**
+         * Migrace jako seznam SQL příkazů: stejné příkazy běží přes SupportSQLite (SQLCipher v produkci) i přes
+         * `SQLiteConnection` (driver v JVM testech), takže celý řetězec 1 → N lze otestovat bez emulátoru.
+         */
+        private fun sqlMigration(from: Int, to: Int, vararg statements: String) = object : androidx.room.migration.Migration(from, to) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE activity ADD COLUMN title TEXT")
-                db.execSQL("ALTER TABLE activity ADD COLUMN distanceM REAL")
-                db.execSQL("ALTER TABLE activity ADD COLUMN movingTimeS REAL")
-                db.execSQL("ALTER TABLE activity ADD COLUMN ascentM REAL")
-                db.execSQL("ALTER TABLE activity ADD COLUMN avgHeartRate INTEGER")
-                db.execSQL("ALTER TABLE activity ADD COLUMN maxHeartRate INTEGER")
-                db.execSQL("ALTER TABLE activity ADD COLUMN caloriesKcal REAL")
-                db.execSQL("ALTER TABLE activity ADD COLUMN aerobicTe REAL")
-                db.execSQL("ALTER TABLE activity ADD COLUMN anaerobicTe REAL")
-                db.execSQL("ALTER TABLE activity ADD COLUMN trainingLoad REAL")
-                db.execSQL("ALTER TABLE activity ADD COLUMN avgPowerW REAL")
-                db.execSQL("ALTER TABLE activity ADD COLUMN avgCadence REAL")
-                db.execSQL("ALTER TABLE activity ADD COLUMN zoneId TEXT")
+                statements.forEach(db::execSQL)
+            }
+
+            override fun migrate(connection: androidx.sqlite.SQLiteConnection) {
+                statements.forEach { sql -> connection.prepare(sql).use { it.step() } }
             }
         }
 
-        val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
-            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
-                db.execSQL(
-                    "CREATE TABLE IF NOT EXISTS `family_link` (`id` TEXT NOT NULL, `parentId` TEXT NOT NULL, `childId` TEXT NOT NULL, `status` TEXT NOT NULL, `version` INTEGER NOT NULL, `json` TEXT NOT NULL, PRIMARY KEY(`id`))"
-                )
-                db.execSQL(
-                    "CREATE TABLE IF NOT EXISTS `pending_request` (`id` TEXT NOT NULL, `kind` TEXT NOT NULL, `fromId` TEXT NOT NULL, `toId` TEXT NOT NULL, `status` TEXT NOT NULL, `createdAtMs` INTEGER NOT NULL, `json` TEXT NOT NULL, PRIMARY KEY(`id`))"
-                )
-            }
-        }
+        val MIGRATION_1_2 = sqlMigration(
+            1, 2,
+            "ALTER TABLE activity ADD COLUMN title TEXT",
+            "ALTER TABLE activity ADD COLUMN distanceM REAL",
+            "ALTER TABLE activity ADD COLUMN movingTimeS REAL",
+            "ALTER TABLE activity ADD COLUMN ascentM REAL",
+            "ALTER TABLE activity ADD COLUMN avgHeartRate INTEGER",
+            "ALTER TABLE activity ADD COLUMN maxHeartRate INTEGER",
+            "ALTER TABLE activity ADD COLUMN caloriesKcal REAL",
+            "ALTER TABLE activity ADD COLUMN aerobicTe REAL",
+            "ALTER TABLE activity ADD COLUMN anaerobicTe REAL",
+            "ALTER TABLE activity ADD COLUMN trainingLoad REAL",
+            "ALTER TABLE activity ADD COLUMN avgPowerW REAL",
+            "ALTER TABLE activity ADD COLUMN avgCadence REAL",
+            "ALTER TABLE activity ADD COLUMN zoneId TEXT",
+        )
+
+        val MIGRATION_2_3 = sqlMigration(
+            2, 3,
+            "CREATE TABLE IF NOT EXISTS `family_link` (`id` TEXT NOT NULL, `parentId` TEXT NOT NULL, `childId` TEXT NOT NULL, `status` TEXT NOT NULL, `version` INTEGER NOT NULL, `json` TEXT NOT NULL, PRIMARY KEY(`id`))",
+            "CREATE TABLE IF NOT EXISTS `pending_request` (`id` TEXT NOT NULL, `kind` TEXT NOT NULL, `fromId` TEXT NOT NULL, `toId` TEXT NOT NULL, `status` TEXT NOT NULL, `createdAtMs` INTEGER NOT NULL, `json` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        )
 
         /** Verified guardian consent: one new table; nothing else changes (no existing row is touched). */
-        val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
-            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
-                db.execSQL(
-                    "CREATE TABLE IF NOT EXISTS `guardian_consent` (`requestId` TEXT NOT NULL, `role` TEXT NOT NULL, `peerId` TEXT NOT NULL, `subject` TEXT NOT NULL, `subjectId` TEXT NOT NULL, `linkId` TEXT, `permissionVersion` INTEGER NOT NULL, `status` TEXT NOT NULL, `createdAtMs` INTEGER NOT NULL, `expiresAtMs` INTEGER NOT NULL, `decidedAtMs` INTEGER, `requestJson` TEXT NOT NULL, `proposedGrantJson` TEXT, `decisionJson` TEXT, PRIMARY KEY(`requestId`))"
-                )
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_guardian_consent_role_status` ON `guardian_consent` (`role`, `status`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_guardian_consent_subjectId` ON `guardian_consent` (`subjectId`)")
-            }
-        }
+        val MIGRATION_3_4 = sqlMigration(
+            3, 4,
+            "CREATE TABLE IF NOT EXISTS `guardian_consent` (`requestId` TEXT NOT NULL, `role` TEXT NOT NULL, `peerId` TEXT NOT NULL, `subject` TEXT NOT NULL, `subjectId` TEXT NOT NULL, `linkId` TEXT, `permissionVersion` INTEGER NOT NULL, `status` TEXT NOT NULL, `createdAtMs` INTEGER NOT NULL, `expiresAtMs` INTEGER NOT NULL, `decidedAtMs` INTEGER, `requestJson` TEXT NOT NULL, `proposedGrantJson` TEXT, `decisionJson` TEXT, PRIMARY KEY(`requestId`))",
+            "CREATE INDEX IF NOT EXISTS `index_guardian_consent_role_status` ON `guardian_consent` (`role`, `status`)",
+            "CREATE INDEX IF NOT EXISTS `index_guardian_consent_subjectId` ON `guardian_consent` (`subjectId`)",
+        )
+
+        /**
+         * v5: tabulka delivered_key místo JSON v nastavení; tombstony odebraných sdílených objektů (pozdní starší upsert už odvolaná data nevrátí) a indexy pro
+         * nejčastější dotazy (pozorování podle účtu/času a typu/dne, poslední příjem od kontaktu). Data se nemění.
+         */
+        val MIGRATION_4_5 = sqlMigration(
+            4, 5,
+            "CREATE TABLE IF NOT EXISTS `received_tombstone` (`author` TEXT NOT NULL, `objectType` TEXT NOT NULL, `objectId` TEXT NOT NULL, `version` INTEGER NOT NULL, `removedAtMs` INTEGER NOT NULL, PRIMARY KEY(`author`, `objectType`, `objectId`))",
+            "CREATE INDEX IF NOT EXISTS `index_receipt_author_appliedAtMs` ON `receipt` (`author`, `appliedAtMs`)",
+            "CREATE INDEX IF NOT EXISTS `index_observation_provider_accountId_startUtcMs` ON `observation` (`provider`, `accountId`, `startUtcMs`)",
+            "CREATE INDEX IF NOT EXISTS `index_observation_type_localDate` ON `observation` (`type`, `localDate`)",
+            "CREATE TABLE IF NOT EXISTS `delivered_key` (`grantId` TEXT NOT NULL, `recipient` TEXT NOT NULL, `objectKey` TEXT NOT NULL, PRIMARY KEY(`grantId`, `recipient`, `objectKey`))",
+        )
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 
         /**
          * Settings key written by [FRESH_INSTALL_CALLBACK] when the database file is created from scratch. A database
@@ -107,7 +128,7 @@ abstract class AppDatabase : RoomDatabase() {
             val factory = SupportOpenHelperFactory(vault.databasePassphrase())
             return Room.databaseBuilder(context, AppDatabase::class.java, "pulse4.db")
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(*ALL_MIGRATIONS)
                 .addCallback(FRESH_INSTALL_CALLBACK)
                 .allowMainThreadQueries()
                 // Žádné destruktivní migrace: archiv uživatele se nikdy nemaže kvůli změně schématu.

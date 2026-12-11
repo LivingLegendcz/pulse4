@@ -284,4 +284,44 @@ class E2eeCryptoTest {
         )
         assertNull(rejected)
     }
+
+    @Test
+    fun `ratchet encryption needs the ratchet key and is gone once the ratchet is deleted`() {
+        val alice = newIdentity("alice-r")
+        val bob = newIdentity("bob-r")
+        val (ratchetPriv, ratchetPub) = E2eeCrypto.generateX25519KeyPair()
+        val ridHex = E2eeCrypto.ratchetId(ratchetPub).joinToString("") { "%02x".format(it) }
+        val env = E2eeCrypto.encrypt(
+            senderId = alice.id,
+            recipientId = bob.id,
+            content = "fs-payload",
+            eventId = "evt-ratchet-1",
+            senderEd25519Priv32 = alice.edPriv,
+            recipientX25519Pub32 = bob.xPub,
+            recipientRatchetPub32 = ratchetPub,
+        )
+        assertEquals(ridHex, env.rid)
+        val lookup: (String) -> PeerKeys? = { if (it == alice.id) alice.peerKeys else null }
+
+        val ok = E2eeCrypto.decrypt(env, bob.xPriv, lookup, setOf(bob.id), ratchetPrivForId = { if (it == ridHex) ratchetPriv else null })
+        assertNotNull(ok)
+        assertEquals("fs-payload", ok.content)
+
+        // The static identity key alone (e.g. stolen later) does not decrypt a ratchet message:
+        assertNull(E2eeCrypto.decrypt(env, bob.xPriv, lookup, setOf(bob.id)))
+        assertNull(E2eeCrypto.decrypt(env.copy(rid = null), bob.xPriv, lookup, setOf(bob.id)))
+        // A wrong or malformed rid fails cleanly:
+        assertNull(E2eeCrypto.decrypt(env.copy(rid = "00".repeat(10)), bob.xPriv, lookup, setOf(bob.id), ratchetPrivForId = { ratchetPriv.takeIf { _ -> it == ridHex } }))
+        assertNull(E2eeCrypto.decrypt(env.copy(rid = "abc"), bob.xPriv, lookup, setOf(bob.id), ratchetPrivForId = { ratchetPriv }))
+    }
+
+    @Test
+    fun `without a known ratchet the static key is used and no rid is sent`() {
+        val alice = newIdentity("alice-s")
+        val bob = newIdentity("bob-s")
+        val env = E2eeCrypto.encrypt(alice.id, bob.id, "static", "evt-static-1", alice.edPriv, bob.xPub)
+        assertNull(env.rid)
+        assertFalse(E2eeCrypto.encodeEnvelope(env).contains("rid"))
+        assertNotNull(E2eeCrypto.decrypt(env, bob.xPriv, { if (it == alice.id) alice.peerKeys else null }, setOf(bob.id)))
+    }
 }

@@ -47,7 +47,11 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Health Connect vyžaduje obrazovku s vysvětlením oprávnění. -->
+        </activity>
+        <!-- Health Connect vyžaduje obrazovku s vysvětlením oprávnění (Android 13: rationale intent, 14+: alias níže). -->
+        <activity
+            android:name=".ui.HealthConnectRationaleActivity"
+            android:exported="true">
             <intent-filter>
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
             </intent-filter>
@@ -56,7 +60,7 @@
             android:name="ViewPermissionUsageActivity"
             android:exported="true"
             android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
-            android:targetActivity=".ui.MainActivity">
+            android:targetActivity=".ui.HealthConnectRationaleActivity">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
                 <category android:name="android.intent.category.HEALTH_PERMISSIONS" />

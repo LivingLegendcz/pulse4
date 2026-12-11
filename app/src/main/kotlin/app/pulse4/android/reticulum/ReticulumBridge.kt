@@ -344,6 +344,11 @@ class ReticulumBridge internal constructor(
     private val lanPairKeys = ConcurrentHashMap<String, ByteArray>()
     // Nonce našich vlastních dotazů: když se dotaz vrátí na náš server (např. přejmenovaná služba), neodpovídat tagy.
     private val ownWhoNonces: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    // Bezpečnostní audit M5: vlastní RNS ratchety (nejnovější první) a poslední ratchety kontaktů z jejich announce.
+    @Volatile
+    private var ownRatchets: List<RnsRatchets.Key> = emptyList()
+    private val ownRatchetsLock = Any()
+    private val peerRatchets = ConcurrentHashMap<String, PeerRatchet>()
     private var scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val networkWakeSignal = Channel<Unit>(Channel.CONFLATED)
 
@@ -352,6 +357,12 @@ class ReticulumBridge internal constructor(
     @Volatile
     private var tcpWriter: OutputStream? = null
     private var tcpJob: Job? = null
+    /**
+     * Generace TCP klienta brány. Každé spuštění/zastavení ji zvýší; dobíhající starý job (zrušený při změně uzlu)
+     * v `finally` neuklízí sdílený stav (propagation link, routing, čekající /get), pokud mezitím vznikla novější
+     * generace – jinak by zbořil právě navázané nové spojení (audit C-19).
+     */
+    private val gatewayGeneration = java.util.concurrent.atomic.AtomicLong()
     @Volatile
     var isGatewayOnline = false
         private set
@@ -517,6 +528,8 @@ class ReticulumBridge internal constructor(
         val legacyNameHash = sha256.digest(LxmfCodec.LEGACY_DELIVERY_APP_NAME.toByteArray(Charsets.UTF_8)).copyOf(10)
         legacyDeliveryHash = bytesToHex(sha256.digest(legacyNameHash + identHash).copyOf(16))
 
+        loadOwnRatchets()
+        loadPeerRatchets()
         startLocalServer(deliveryHex)
 
         val bi = BridgeInfo(
@@ -561,6 +574,7 @@ class ReticulumBridge internal constructor(
         defaultNetworkCallback = null
 
         tcpJob?.cancel()
+        gatewayGeneration.incrementAndGet()
         tcpJob = null
         runCatching { tcpSocket?.close() }
         tcpSocket = null
@@ -923,6 +937,95 @@ class ReticulumBridge internal constructor(
         }
     }
 
+    private class PeerRatchet(val pub32: ByteArray, val receivedSec: Long)
+
+    @Serializable
+    private data class StoredPeerRatchet(val dest: String, val pub: String, val at: Long)
+
+    private fun nowSec(): Long = System.currentTimeMillis() / 1000L
+
+    private fun peerRatchetFile(): java.io.File? =
+        runCatching { java.io.File(resolveFilesDir(), "rns_peer_ratchets.json") }.getOrNull()
+
+    private fun loadOwnRatchets() {
+        synchronized(ownRatchetsLock) {
+            if (ownRatchets.isNotEmpty()) return
+            val stored = runCatching { secrets?.get(SecretStore.RNS_RATCHETS) }.getOrNull()
+            ownRatchets = stored?.let { RnsRatchets.decode(it).also { _ -> stored.fill(0) } } ?: emptyList()
+            rotateOwnRatchetsIfDueLocked()
+        }
+    }
+
+    /** Aktuální vlastní ratchet; při announce se otočí, pokud uplynul interval (RNS `rotate_ratchets`). */
+    private fun currentOwnRatchet(): RnsRatchets.Key? = synchronized(ownRatchetsLock) {
+        rotateOwnRatchetsIfDueLocked()
+        ownRatchets.firstOrNull()
+    }
+
+    private fun rotateOwnRatchetsIfDueLocked() {
+        val (ring, changed) = RnsRatchets.rotateIfDue(ownRatchets, nowSec())
+        if (!changed) return
+        ownRatchets = ring
+        val encoded = RnsRatchets.encode(ring)
+        try {
+            secrets?.put(SecretStore.RNS_RATCHETS, encoded)
+        } catch (e: Exception) {
+            PLog.w("PulseSync") { "Uložení RNS ratchetů selhalo (${e.javaClass.simpleName})" }
+        } finally {
+            encoded.fill(0)
+        }
+    }
+
+    private fun ownRatchetPrivForId(ridHex: String): ByteArray? {
+        val id = runCatching { hexToBytes(ridHex) }.getOrNull() ?: return null
+        return RnsRatchets.findById(ownRatchets, id)?.priv32?.copyOf()
+    }
+
+    /** Uloží ratchet z ověřeného announce kontaktu; announce ověřil podpis i hash destinace. */
+    private fun rememberPeerRatchet(destLower: String, pubKey64: ByteArray, ratchetPub32: ByteArray) {
+        val known = registeredContacts[destLower] ?: return
+        val knownPub = runCatching { Base64.getDecoder().decode(known) }.getOrNull() ?: return
+        if (!knownPub.contentEquals(pubKey64)) return
+        val prev = peerRatchets[destLower]
+        if (prev != null && prev.pub32.contentEquals(ratchetPub32)) return
+        peerRatchets[destLower] = PeerRatchet(ratchetPub32.copyOf(), nowSec())
+        persistPeerRatchets()
+    }
+
+    /** Ratchet kontaktu, pokud je dost čerstvý; jinak null a šifruje se na statický klíč identity. */
+    private fun freshPeerRatchet(destHash: String): ByteArray? {
+        val primary = legacyToPrimaryContact[destHash] ?: destHash
+        val r = peerRatchets[primary] ?: return null
+        val age = nowSec() - r.receivedSec
+        return if (age in 0..RnsRatchets.PEER_RATCHET_MAX_AGE_SEC) r.pub32 else null
+    }
+
+    private fun loadPeerRatchets() {
+        val f = peerRatchetFile() ?: return
+        if (!f.exists()) return
+        runCatching {
+            json.decodeFromString<List<StoredPeerRatchet>>(f.readText()).forEach { r ->
+                val pub = Base64.getDecoder().decode(r.pub)
+                if (pub.size == 32 && r.dest.length == 32) peerRatchets.putIfAbsent(r.dest, PeerRatchet(pub, r.at))
+            }
+        }
+    }
+
+    private fun persistPeerRatchets() {
+        val f = peerRatchetFile() ?: return
+        val list = peerRatchets.entries.map { (dest, r) ->
+            StoredPeerRatchet(dest, Base64.getEncoder().encodeToString(r.pub32), r.receivedSec)
+        }
+        runCatching {
+            val tmp = java.io.File(f.parentFile, "${f.name}.tmp")
+            tmp.writeText(json.encodeToString(list))
+            if (!tmp.renameTo(f)) {
+                f.delete()
+                tmp.renameTo(f)
+            }
+        }
+    }
+
     /** Primární (lxmf.delivery) hashe kontaktů, bez legacy aliasů. */
     private fun primaryContactHashes(): List<String> =
         registeredContacts.keys.filter { !legacyToPrimaryContact.containsKey(it) }
@@ -1048,6 +1151,8 @@ class ReticulumBridge internal constructor(
         val host = currentGatewayHost().trim()
         if (host.isBlank()) {
             tcpJob?.cancel()
+            gatewayGeneration.incrementAndGet()
+            runCatching { teardownGatewaySessionState() }
             val oldSocket = tcpSocket
             tcpSocket = null
             tcpWriter = null
@@ -1069,18 +1174,22 @@ class ReticulumBridge internal constructor(
         }
 
         tcpJob?.cancel()
+        gatewayGeneration.incrementAndGet()
         val oldSocket = tcpSocket
         tcpSocket = null
         tcpWriter = null
         isGatewayOnline = false
+        // Stav starého spojení uklidit hned a synchronně; jeho dobíhající job už to po změně generace neudělá.
+        runCatching { teardownGatewaySessionState() }
         routingState.onGatewayEndpointSelected(host, port)
         routingState.onConnectionChanged()
         _gatewayHealth.value = GatewayHealth(host = host, port = port, state = GatewayHealthState.CONNECTING)
         runCatching { oldSocket?.close() }
 
+        val gen = gatewayGeneration.incrementAndGet()
         tcpJob = scope.launch {
             var failures = 0
-            while (isActive) {
+            while (isActive && gatewayGeneration.get() == gen) {
                 if (!hasActiveNetwork(host)) {
                     _gatewayHealth.value = GatewayHealth(
                         host = host,
@@ -1196,21 +1305,8 @@ class ReticulumBridge internal constructor(
                             tcpWriter = null
                         }
                     }
-                    propagationKeepaliveJob?.cancel()
-                    propagationKeepaliveJob = null
-                    synchronized(propagationLinkLock) {
-                        propagationLink?.close()
-                        propagationLink = null
-                        propagationLinkConnecting = false
-                    }
-                    clearLinkTracking(emitFailures = true, failureReason = "LINK_CLOSED")
-                    clearResourceCoordinator(emitFailures = true, failureReason = "LINK_CLOSED")
-                    synchronized(getRequestLock) {
-                        pendingGetResponse?.cancel(false)
-                        pendingGetResponse = null
-                        pendingGetRequestId = null
-                    }
-                    routingState.onConnectionChanged(clearEndpoint = true)
+                    // Starší generace (nahrazená novým spojením) sdílený stav nového spojení nesmí bořit.
+                    if (gatewayGeneration.get() == gen) teardownGatewaySessionState()
                     runCatching { currentSocket?.close() }
                 }
                 if (wasConnectedThisAttempt) {
@@ -1223,6 +1319,25 @@ class ReticulumBridge internal constructor(
                 }
             }
         }
+    }
+
+    /** Úklid stavu vázaného na jedno TCP spojení s bránou; volá jen aktuální generace klienta. */
+    private fun teardownGatewaySessionState() {
+        propagationKeepaliveJob?.cancel()
+        propagationKeepaliveJob = null
+        synchronized(propagationLinkLock) {
+            propagationLink?.close()
+            propagationLink = null
+            propagationLinkConnecting = false
+        }
+        clearLinkTracking(emitFailures = true, failureReason = "LINK_CLOSED")
+        clearResourceCoordinator(emitFailures = true, failureReason = "LINK_CLOSED")
+        synchronized(getRequestLock) {
+            pendingGetResponse?.cancel(false)
+            pendingGetResponse = null
+            pendingGetRequestId = null
+        }
+        routingState.onConnectionChanged(clearEndpoint = true)
     }
 
     private fun hasActiveNetwork(host: String): Boolean {
@@ -1276,6 +1391,7 @@ class ReticulumBridge internal constructor(
                     }
                 }
                 routingState.recordDiscoveredDestination(destLower, parsed.publicKey64)
+                parsed.ratchetPub32?.let { rememberPeerRatchet(destLower, parsed.publicKey64, it) }
                 if (destLower == propLower) {
                     // Audit M-7: odmítnout starší / přehrátý PN announce (monotónní 5B timestamp z randomHash).
                     val prevTs = lastPnAnnounceTimestampSec
@@ -1913,46 +2029,56 @@ class ReticulumBridge internal constructor(
         }
     }
 
+    /** Sestaví podepsaný announce vlastní lxmf.delivery destinace (s aktuálním ratchetem). */
+    internal fun buildOwnAnnouncePacket(): ByteArray? {
+        val selfInfo = info ?: return null
+        val destBytes = hexToBytes(selfInfo.deliveryHash)
+        val nameHash = MessageDigest.getInstance("SHA-256")
+            .digest(LxmfCodec.DELIVERY_APP_NAME.toByteArray(Charsets.UTF_8))
+            .copyOf(10)
+
+        // Reticulum standardní random_hash: 5 náhodných bajtů + 5 bajtů big-endian unix timestamp (sekundy)
+        val randomBytes = ByteArray(5).also { SecureRandom().nextBytes(it) }
+        val nowSec = System.currentTimeMillis() / 1000L
+        val timeBytes = byteArrayOf(
+            ((nowSec shr 32) and 0xFF).toByte(),
+            ((nowSec shr 24) and 0xFF).toByte(),
+            ((nowSec shr 16) and 0xFF).toByte(),
+            ((nowSec shr 8) and 0xFF).toByte(),
+            (nowSec and 0xFF).toByte()
+        )
+        val randomHash = randomBytes + timeBytes
+
+        // §8.4 #10: Prázdná app-data (ne displayName) pro ochranu soukromí ve veřejné síti
+        val appData = ByteArray(0)
+
+        val pubBytes = runCatching { Base64.getDecoder().decode(selfInfo.publicKeyB64) }.getOrNull() ?: ByteArray(32)
+        val pubKey64 = if (pubBytes.size >= 64) pubBytes.copyOf(64) else {
+            val padded = ByteArray(64)
+            System.arraycopy(pubBytes, 0, padded, 0, minOf(pubBytes.size, 64))
+            padded
+        }
+
+        // Bezpečnostní audit M5: announce nese aktuální ratchet (RNS context flag), takže nás odesílatelé šifrují
+        // na rotující klíč a ne na statický klíč identity.
+        val ratchetPub = currentOwnRatchet()?.pub32
+        val rawPacket = RnsAnnounceBuilder.build(
+            dest16 = destBytes,
+            pubKey64 = pubKey64,
+            nameHash10 = nameHash,
+            randomHash10 = randomHash,
+            ratchetPub32 = ratchetPub,
+            appData = appData,
+            sign = ::signAnnounceData,
+        )
+        return rawPacket
+    }
+
     fun sendRnsAnnounce() {
         val writer = tcpWriter ?: return
         val selfInfo = info ?: return
         try {
-            val destBytes = hexToBytes(selfInfo.deliveryHash)
-            val nameHash = MessageDigest.getInstance("SHA-256")
-                .digest(LxmfCodec.DELIVERY_APP_NAME.toByteArray(Charsets.UTF_8))
-                .copyOf(10)
-
-            // Reticulum standardní random_hash: 5 náhodných bajtů + 5 bajtů big-endian unix timestamp (sekundy)
-            val randomBytes = ByteArray(5).also { SecureRandom().nextBytes(it) }
-            val nowSec = System.currentTimeMillis() / 1000L
-            val timeBytes = byteArrayOf(
-                ((nowSec shr 32) and 0xFF).toByte(),
-                ((nowSec shr 24) and 0xFF).toByte(),
-                ((nowSec shr 16) and 0xFF).toByte(),
-                ((nowSec shr 8) and 0xFF).toByte(),
-                (nowSec and 0xFF).toByte()
-            )
-            val randomHash = randomBytes + timeBytes
-
-            // §8.4 #10: Prázdná app-data (ne displayName) pro ochranu soukromí ve veřejné síti
-            val appData = ByteArray(0)
-
-            val pubBytes = runCatching { Base64.getDecoder().decode(selfInfo.publicKeyB64) }.getOrNull() ?: ByteArray(32)
-            val pubKey64 = if (pubBytes.size >= 64) pubBytes.copyOf(64) else {
-                val padded = ByteArray(64)
-                System.arraycopy(pubBytes, 0, padded, 0, minOf(pubBytes.size, 64))
-                padded
-            }
-
-            val signedData = destBytes + pubKey64 + nameHash + randomHash + appData
-            val sig = signAnnounceData(signedData)
-
-            val announceData = pubKey64 + nameHash + randomHash + sig + appData
-            val flags = 0x01.toByte() // HEADER_1, ANNOUNCE, SINGLE
-            val hops = 0x00.toByte()
-            val context = 0x00.toByte()
-
-            val rawPacket = byteArrayOf(flags, hops) + destBytes + byteArrayOf(context) + announceData
+            val rawPacket = buildOwnAnnouncePacket() ?: return
             val framed = byteArrayOf(HDLC_FLAG) + hdlcEscape(rawPacket) + byteArrayOf(HDLC_FLAG)
             synchronized(writer) {
                 writer.write(framed)
@@ -2003,6 +2129,8 @@ class ReticulumBridge internal constructor(
             releaseMulticast()
             stopNsdDiscovery()
             tcpJob?.cancel()
+            gatewayGeneration.incrementAndGet()
+            runCatching { teardownGatewaySessionState() }
             runCatching { tcpSocket?.close() }
             tcpSocket = null
             tcpWriter = null
@@ -2016,6 +2144,8 @@ class ReticulumBridge internal constructor(
             runCatching { onPropagationChanged?.invoke() }
         } else {
             tcpJob?.cancel()
+            gatewayGeneration.incrementAndGet()
+            runCatching { teardownGatewaySessionState() }
             runCatching { tcpSocket?.close() }
             tcpSocket = null
             tcpWriter = null
@@ -2077,6 +2207,7 @@ class ReticulumBridge internal constructor(
         localPeerMap.remove(primary)
         lanServiceToPeer.entries.removeIf { it.value == primary }
         lanPairKeys.remove(primary)?.fill(0)
+        if (peerRatchets.remove(primary) != null) persistPeerRatchets()
     }
 
     /**
@@ -2289,7 +2420,8 @@ class ReticulumBridge internal constructor(
             val recPub64B64 = registeredContacts[primaryDestHash] ?: return@synchronized null
             val recPubBytes = Base64.getDecoder().decode(recPub64B64)
             if (recPubBytes.size < 64) return@synchronized null
-            val recXPub32 = recPubBytes.copyOfRange(0, 32)
+            // Bezpečnostní audit M5: na ratchet příjemce, pokud ho známe z čerstvého announce (jako RNS Identity.encrypt).
+            val recXPub32 = freshPeerRatchet(primaryDestHash) ?: recPubBytes.copyOfRange(0, 32)
             val recIdent16 = MessageDigest.getInstance("SHA-256").digest(recPubBytes.copyOf(64)).copyOf(16)
 
             val targetCost = effectiveRequiredStampCost()
@@ -2582,7 +2714,12 @@ class ReticulumBridge internal constructor(
             val tidHex = bytesToHex(LxmfStamper.transientId(storedBytes))
             // Audit H-7: trvale nezpracovatelné zprávy (chyba dešifrování/podpisu, neznámý kontakt)
             // zařadit do downloadedTransientIds + pendingPurgeIds, aby nemohly natrvalo zablokovat schránku.
-            val lxmfWire = LxmfCodec.unpackPropagationMessage(storedBytes, xPriv, selfIdBytes)
+            val lxmfWire = LxmfCodec.unpackPropagationMessage(
+                storedBytes,
+                xPriv,
+                selfIdBytes,
+                ratchetPrivs = ownRatchets.map { it.privateKey },
+            )
             if (lxmfWire == null) {
                 markForPurge(tidHex)
                 continue
@@ -2628,6 +2765,7 @@ class ReticulumBridge internal constructor(
             expectedRecipients = expectedRecipients,
             lookupContactPubKeyB64 = { sender -> registeredContacts[sender] },
             normalizeSource = { sender -> legacyToPrimaryContact[sender] ?: sender },
+            ratchetPrivForId = ::ownRatchetPrivForId,
         )
         return if (result != null) {
             val (dec, msg) = result
@@ -2664,6 +2802,7 @@ class ReticulumBridge internal constructor(
             eventId = eventId,
             edPriv = edPriv,
             recipientPubKeyB64 = recPubKeyB64,
+            recipientRatchetPub32 = freshPeerRatchet(recipient),
         )
     }
 
@@ -2679,6 +2818,7 @@ class ReticulumBridge internal constructor(
             xPriv = xPriv,
             expectedRecipients = expectedRecipients,
             lookupContactPubKeyB64 = { sender -> registeredContacts[sender] },
+            ratchetPrivForId = ::ownRatchetPrivForId,
         )?.content
     }.getOrNull()
 

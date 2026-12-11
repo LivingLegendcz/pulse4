@@ -45,6 +45,11 @@ data class E2eeEnvelope(
     val sender: String? = null,
     val recipient: String? = null,
     val mac: String? = null,
+    /**
+     * ID ratchetu příjemce (hex `SHA-256(ratchetPub)[:10]`), na který je zpráva šifrovaná (bezpečnostní audit M5).
+     * Chybí, když odesílatel ratchet příjemce nezná a použil statický klíč identity.
+     */
+    val rid: String? = null,
 )
 
 /**
@@ -113,7 +118,13 @@ object E2eeCrypto {
     private const val V3_HKDF_INFO = "pulse4-e2ee-v3"
     private const val V3_AAD_PREFIX = "pulse4-e2ee-v3:"
 
+    private const val RATCHET_ID_BYTES = 10
+
     private val random = SecureRandom()
+
+    /** ID ratchetu kompatibilní s RNS: `SHA-256(pub)[:10]`. */
+    fun ratchetId(ratchetPub32: ByteArray): ByteArray =
+        MessageDigest.getInstance("SHA-256").digest(ratchetPub32).copyOf(RATCHET_ID_BYTES)
 
     /** Generates a fresh 32-byte X25519 keypair: `(privateKey32, publicKey32)`. */
     fun generateX25519KeyPair(): Pair<ByteArray, ByteArray> {
@@ -217,6 +228,7 @@ object E2eeCrypto {
         recipientX25519Pub32: ByteArray,
         includeOuterRecipient: Boolean = false,
         paddingBlockBytes: Int = DEFAULT_PADDING_BLOCK_BYTES,
+        recipientRatchetPub32: ByteArray? = null,
     ): E2eeEnvelope = encryptV3(
         senderId = senderId,
         recipientId = recipientId,
@@ -226,6 +238,7 @@ object E2eeCrypto {
         recipientX25519Pub32 = recipientX25519Pub32,
         includeOuterRecipient = includeOuterRecipient,
         paddingBlockBytes = paddingBlockBytes,
+        recipientRatchetPub32 = recipientRatchetPub32,
     )
 
     /**
@@ -245,16 +258,20 @@ object E2eeCrypto {
         recipientX25519Pub32: ByteArray,
         includeOuterRecipient: Boolean = false,
         paddingBlockBytes: Int = DEFAULT_PADDING_BLOCK_BYTES,
+        recipientRatchetPub32: ByteArray? = null,
     ): E2eeEnvelope {
         require(senderId.isNotBlank()) { "senderId must not be blank" }
+        require(recipientRatchetPub32 == null || recipientRatchetPub32.size == X25519_KEY_BYTES) { "Ratchet key must be 32 bytes" }
         require(recipientId.isNotBlank()) { "recipientId must not be blank" }
         require(eventId.isNotBlank()) { "eventId must not be blank" }
         require(senderEd25519Priv32.size == ED25519_KEY_BYTES) { "Ed25519 private key must be 32 bytes" }
         require(recipientX25519Pub32.size == X25519_KEY_BYTES) { "X25519 public key must be 32 bytes" }
 
         val (epkPriv, epkPub) = generateX25519KeyPair()
+        // Bezpečnostní audit M5: když známe aktuální ratchet příjemce, šifrujeme na něj (dopředná utajenost).
+        val targetPub = recipientRatchetPub32 ?: recipientX25519Pub32
         val ecdhSecret = try {
-            ecdhX25519(epkPriv, recipientX25519Pub32)
+            ecdhX25519(epkPriv, targetPub)
         } finally {
             epkPriv.fill(0)
         }
@@ -296,6 +313,7 @@ object E2eeCrypto {
                 sender = null,
                 recipient = if (includeOuterRecipient) recipientId else null,
                 mac = null,
+                rid = recipientRatchetPub32?.let { bytesToHex(ratchetId(it)) },
             )
         } finally {
             aesKey.fill(0)
@@ -356,11 +374,12 @@ object E2eeCrypto {
         lookupPeerKeys: (senderId: String) -> PeerKeys?,
         expectedRecipients: Set<String>? = null,
         minVersionForSender: (senderId: String) -> Int = { VERSION_V3 },
+        ratchetPrivForId: (ridHex: String) -> ByteArray? = { null },
     ): DecryptedEnvelope? = runCatching {
         if (expectedRecipients != null && expectedRecipients.isEmpty()) return@runCatching null
         if (envelope.ciphertext.length > MAX_CIPHERTEXT_B64_CHARS) return@runCatching null
         val decrypted = when (envelope.v) {
-            VERSION_V3 -> decryptV3(envelope, recipientX25519Priv32, lookupPeerKeys, expectedRecipients)
+            VERSION_V3 -> decryptV3(envelope, recipientX25519Priv32, lookupPeerKeys, expectedRecipients, ratchetPrivForId)
             // Bezpečnostní audit M7: legacy v2 (statický klíč, viditelný odesílatel/příjemce) se už nepřijímá.
             else -> null
         } ?: return@runCatching null
@@ -375,10 +394,11 @@ object E2eeCrypto {
         lookupPeerKeys: (senderId: String) -> PeerKeys?,
         expectedRecipients: Set<String>? = null,
         minVersionForSender: (senderId: String) -> Int = { VERSION_V3 },
+        ratchetPrivForId: (ridHex: String) -> ByteArray? = { null },
     ): DecryptedEnvelope? {
         if (rawJson.length > MAX_CIPHERTEXT_B64_CHARS + 4096) return null
         val env = decodeEnvelope(rawJson) ?: return null
-        return decrypt(env, recipientX25519Priv32, lookupPeerKeys, expectedRecipients, minVersionForSender)
+        return decrypt(env, recipientX25519Priv32, lookupPeerKeys, expectedRecipients, minVersionForSender, ratchetPrivForId)
     }
 
     fun encodeEnvelope(envelope: E2eeEnvelope): String = Wire.json.encodeToString(envelope)
@@ -391,6 +411,7 @@ object E2eeCrypto {
         recipientX25519Priv32: ByteArray,
         lookupPeerKeys: (senderId: String) -> PeerKeys?,
         expectedRecipients: Set<String>?,
+        ratchetPrivForId: (ridHex: String) -> ByteArray?,
     ): DecryptedEnvelope? {
         val eventId = envelope.eventId?.takeIf { it.isNotBlank() } ?: return null
         val epkB64 = envelope.epk?.takeIf { it.isNotBlank() } ?: return null
@@ -402,7 +423,15 @@ object E2eeCrypto {
         if (iv.size != GCM_IV_BYTES) return null
         val ct = decoder.decode(envelope.ciphertext)
 
-        val ecdhSecret = ecdhX25519(recipientX25519Priv32, epkBytes)
+        // S `rid` musí jít o náš (ještě nesmazaný) ratchet; statický klíč se pak nezkouší.
+        val ridHex = envelope.rid
+        val decryptionPriv = if (ridHex != null) {
+            if (ridHex.length != RATCHET_ID_BYTES * 2) return null
+            ratchetPrivForId(ridHex.lowercase()) ?: return null
+        } else {
+            recipientX25519Priv32
+        }
+        val ecdhSecret = ecdhX25519(decryptionPriv, epkBytes)
         val aesKey = try {
             deriveV3Key(ecdhSecret, eventId)
         } finally {

@@ -54,6 +54,27 @@ class AnalyticsTest {
         assertNull(s.avgPaceSPerKm)
     }
 
+    @Test fun `smart recording with sparse samples keeps moving time and distance`() {
+        // Garmin smart recording: vzorek po 30 s, mezitím se běží ~3 m/s (90 m na úsek).
+        val pts = (0..4).map { i -> TrackPoint(i * 30_000L, null, null, distanceM = i * 90.0) }
+        val s = ActivityMath.summarize(pts)
+        assertEquals(120.0, s.movingTimeS, 1e-9)
+        assertEquals(360.0, s.distanceM, 1e-9)
+        assertEquals(120.0 / 0.36, assertNotNull(s.avgPaceSPerKm), 1e-6)
+    }
+
+    @Test fun `long gap without distance is still a pause`() {
+        val pts = listOf(
+            TrackPoint(0, null, null, distanceM = 0.0, speedMps = 3.0),
+            TrackPoint(10_000, null, null, distanceM = 30.0, speedMps = 3.0),
+            TrackPoint(70_000, null, null, distanceM = 31.0, speedMps = 3.0), // 60 s stání u semaforu, 1 m
+            TrackPoint(300_000, null, null, distanceM = 50_000.0, speedMps = 3.0), // autem: nepravděpodobná rychlost
+        )
+        val s = ActivityMath.summarize(pts)
+        assertEquals(10.0, s.movingTimeS, 1e-9)
+        assertEquals(30.0, s.distanceM, 1e-9)
+    }
+
     @Test fun `elevation hysteresis ignores sensor noise`() {
         val noisy = listOf(100.0, 100.8, 100.2, 101.0, 100.5, 100.9)
         assertEquals(0.0 to 0.0, ActivityMath.elevationChange(noisy, 3.0))

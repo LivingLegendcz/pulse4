@@ -3,6 +3,7 @@ package app.pulse4.baselineprofile
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.Until
 
 internal const val PACKAGE_NAME = "app.pulse4"
@@ -21,6 +22,13 @@ internal fun MacrobenchmarkScope.passFirstRunIfShown() {
         it.click()
         device.waitForIdle()
     }
+    // Uvítání s výběrem zdroje dat a vysvětlení oprávnění (oznámení, místní síť).
+    for (label in listOf("Později", "Přeskočit", "Teď ne", "Teď ne")) {
+        device.wait(Until.findObject(By.text(label)), UI_TIMEOUT_MS / 2)?.let {
+            it.click()
+            device.waitForIdle()
+        }
+    }
 }
 
 /** Projde hlavní taby a na každém jednou odroluje dolů a nahoru (nejčastější cesta uživatele). */
@@ -38,13 +46,21 @@ internal fun MacrobenchmarkScope.browseMainTabs() {
 }
 
 private fun MacrobenchmarkScope.scrollContent() {
-    val scrollable = device.findObject(By.scrollable(true)) ?: return
-    // Okraj, aby gesto nezačalo v systémové navigaci.
-    scrollable.setGestureMargin(device.displayWidth / 5)
-    repeat(2) {
-        scrollable.fling(Direction.DOWN)
-        device.waitForIdle()
+    // Compose při načítání dat obrazovku překresluje a dřív nalezený uzel zastará (StaleObjectException
+    // v CI). Proto se scrollovatelný prvek hledá před každým gestem znovu a zastaralý uzel gesto jen přeskočí.
+    repeat(2) { flingOnce(Direction.DOWN) }
+    flingOnce(Direction.UP)
+}
+
+private fun MacrobenchmarkScope.flingOnce(direction: Direction) {
+    device.waitForIdle()
+    val scrollable = device.wait(Until.findObject(By.scrollable(true)), UI_TIMEOUT_MS / 2) ?: return
+    try {
+        // Okraj, aby gesto nezačalo v systémové navigaci.
+        scrollable.setGestureMargin(device.displayWidth / 5)
+        scrollable.fling(direction)
+    } catch (ignored: StaleObjectException) {
+        return
     }
-    scrollable.fling(Direction.UP)
     device.waitForIdle()
 }

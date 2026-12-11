@@ -165,11 +165,13 @@ class PackageNReticulumTest {
 
     @Test
     fun `R4-8 get waits while the resource keeps progressing and gives up only after idle time`() {
-        // Progressing transfer that takes longer than a "hard cap" of 600 ms but never idles for 300 ms.
+        // Progressing transfer that runs far longer than the idle timeout (and the response timeout) but
+        // reports progress every 100 ms. The idle timeout leaves a wide margin over the tick interval,
+        // because on a loaded CI runner Thread.sleep(100) can overshoot by hundreds of ms.
         val progressing = CompletableFuture<String>()
         val activity = AtomicLong(System.currentTimeMillis())
         val ticker = Thread {
-            repeat(12) { Thread.sleep(100); activity.set(System.currentTimeMillis()) }
+            repeat(25) { Thread.sleep(100); activity.set(System.currentTimeMillis()) }
             progressing.complete("done")
         }
         ticker.start()
@@ -177,7 +179,7 @@ class PackageNReticulumTest {
             future = progressing,
             lastActivityMs = { activity.get() },
             responseTimeoutMs = 200L,
-            idleTimeoutMs = 300L,
+            idleTimeoutMs = 1_500L,
             absoluteCapMs = 10_000L,
             pollMs = 20L,
         )

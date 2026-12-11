@@ -1,0 +1,190 @@
+name: Pulse4 generate Baseline Profile and dependency verification
+
+# Vygeneruje na emulátoru Baseline/Startup Profile (`:app:generateBaselineProfile`) a Gradle
+# dependency verification metadata (sha256) a commitne je zpět do větve, na které běží.
+# Spouští se ručně (Actions → Run workflow → zvolit větev) nebo z PR, který mění generátor.
+# Push přes GITHUB_TOKEN nespouští další workflow, takže nevznikne smyčka.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/android-generate.yml'
+      - 'baselineprofile/**'
+
+concurrency:
+  group: pulse4-generate-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    name: Baseline Profile + verification metadata (emulator API 34)
+    # Do větví z forků GITHUB_TOKEN zapisovat nemůže.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+          persist-credentials: true
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Java 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+
+      - name: Install Android 36, emulator and system image
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'emulator' 'platform-tools' 'system-images;android-34;google_apis;x86_64'
+          echo no | avdmanager create avd -n pulse4-gen -k 'system-images;android-34;google_apis;x86_64' -d pixel_6 --force
+
+      - name: Gradle cache and wrapper validation
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+        with:
+          cache-provider: basic
+
+      # Stávající metadata se smažou, aby se vygenerovala načisto (jinak by verifikace
+      # shodila build hned u první nové závislosti).
+      - name: Remove previous verification metadata
+        run: rm -f gradle/verification-metadata.xml
+
+      # Debug build vytvoří ~/.android/debug.keystore, kterým se pak podepíše i benchmark APK.
+      - name: Build (writes verification metadata for the full CI task set)
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-configuration-cache --write-verification-metadata sha256 --max-workers=4 \
+            test :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest \
+            detekt koverXmlReport koverHtmlReport
+          # Emulátor v instrumentovaných bězích mizel uprostřed testů (zabit hostitelem); uvolnit RAM.
+          ./gradlew --stop || true
+          pkill -f KotlinCompileDaemon || true
+          free -m
+
+      - name: Start emulator and wait for boot
+        timeout-minutes: 10
+        run: |
+          "$ANDROID_HOME/emulator/emulator" -avd pulse4-gen -no-window -gpu swangle_indirect -noaudio \
+            -no-boot-anim -no-snapshot -camera-back none -memory 4096 -cores 2 -prop persist.sys.locale=cs-CZ > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          # -change-locale by restartoval framework až po bootu (uprostřed generování); viz android-instrumented.yml.
+          adb wait-for-device
+          until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 5; done
+          sleep 10
+          locale=""
+          for i in 1 2 3 4 5; do
+            locale="$(adb shell getprop persist.sys.locale 2>/dev/null | tr -d '\r')" && [ -n "$locale" ] && break
+            sleep 3
+          done
+          echo "Locale po bootu: ${locale:-<nenastaveno>}"
+          if [ "$locale" != "cs-CZ" ]; then
+            for i in 1 2 3 4 5; do adb root && break; sleep 5; adb reconnect offline || true; done
+            sleep 3 && adb wait-for-device
+            adb shell 'setprop persist.sys.locale cs-CZ; setprop sys.boot_completed 0; stop; start'
+            sleep 10
+            adb wait-for-device
+            until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 5; done
+          fi
+          sleep 20
+          adb reconnect offline || true
+          adb wait-for-device
+          until adb shell cmd package list packages > /dev/null 2>&1; do sleep 3; done
+          sleep 15
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell input keyevent 82 || true
+
+      - name: Generate Baseline Profile
+        run: |
+          # Při běžícím emulátoru: menší halda a Kotlin kompilace v procesu Gradle (bez dalšího démona).
+          ./gradlew --no-configuration-cache --write-verification-metadata sha256 --max-workers=2 \
+            -Dorg.gradle.jvmargs=-Xmx2g -Pkotlin.compiler.execution.strategy=in-process \
+            :app:generateBaselineProfile \
+            -Ppulse4.signReleaseWithDebug=true \
+            -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=BaselineProfile
+          ls -la app/src/release/generated/baselineProfiles/
+
+      # Závislosti, které AGP řeší až při běhu testů na zařízení (UTP), aby šel emulátorový CI job.
+      - name: Record dependencies of connected tests
+        run: |
+          ./gradlew --no-configuration-cache --write-verification-metadata sha256 --max-workers=2 \
+            -Dorg.gradle.jvmargs=-Xmx2g -Pkotlin.compiler.execution.strategy=in-process \
+            :app:connectedDebugAndroidTest || echo "::warning::Instrumentované testy selhaly; metadata jsou zapsaná i tak."
+
+      - name: Print failing generator tests
+        if: failure()
+        run: |
+          find baselineprofile/build/outputs app/build/outputs -path '*androidTest-results*' -name '*.xml' \
+            -exec grep -h -B2 -A25 '<failure' {} + 2>/dev/null | head -150 || true
+          grep -E " (PulseSync|TestRunner|Benchmark|BaselineProfile|AndroidRuntime)" "$RUNNER_TEMP"/*.txt 2>/dev/null | tail -60 || true
+          find baselineprofile/build/outputs -name 'logcat*' -exec sh -c 'grep -E "AndroidRuntime|FATAL|BaselineProfile|Benchmark" "$1" | tail -80' _ {} \; 2>/dev/null || true
+
+      - name: Emulator process and host memory
+        if: failure()
+        timeout-minutes: 2
+        run: |
+          pgrep -af 'qemu-system|emulator' || echo "::warning::Proces emulátoru už neběží"
+          free -m
+          sudo dmesg -T 2>/dev/null | grep -iE 'out of memory|killed process|oom-kill|segfault|qemu' | tail -n 40 || true
+          tail -n 40 "$RUNNER_TEMP/emulator.log" || true
+
+      - name: Stop emulator
+        if: always()
+        timeout-minutes: 2
+        run: timeout 30 adb emu kill || true
+
+      - name: Trust IDE-only sources and javadoc jars
+        run: |
+          python3 - <<'PY'
+          p = "gradle/verification-metadata.xml"
+          s = open(p, encoding="utf-8").read()
+          if "<trusted-artifacts>" not in s:
+              block = ("   <trusted-artifacts>\n"
+                       "         <trust file=\".*-javadoc[.]jar\" regex=\"true\"/>\n"
+                       "         <trust file=\".*-sources[.]jar\" regex=\"true\"/>\n"
+                       "      </trusted-artifacts>\n"
+                       "   </configuration>")
+              s = s.replace("</configuration>", block, 1)
+              open(p, "w", encoding="utf-8").write(s)
+          PY
+
+      - name: Verify a normal build passes with the metadata
+        run: ./gradlew --max-workers=4 test :app:assembleDebug :app:lintDebug detekt
+
+      - name: Commit generated files back to the branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add gradle/verification-metadata.xml app/src/release/generated/baselineProfiles/
+          if git diff --cached --quiet; then
+            echo "Nic nového k commitnutí."
+          else
+            git commit -m "build: vygenerovaný Baseline Profile a dependency verification metadata (CI emulátor)"
+            git push origin "HEAD:${{ github.head_ref || github.ref_name }}"
+          fi
+
+      - name: Upload generated files and reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pulse4-generated-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            gradle/verification-metadata.xml
+            app/src/release/generated/baselineProfiles/
+            app/build/outputs/androidTest-results/
+            baselineprofile/build/outputs/
+          if-no-files-found: ignore

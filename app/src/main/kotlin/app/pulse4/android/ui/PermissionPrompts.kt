@@ -1,5 +1,7 @@
 package app.pulse4.android.ui
 
+import app.pulse4.android.R
+import androidx.compose.ui.res.stringResource
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -94,10 +96,10 @@ internal fun StartupPermissionPrompts(settings: Settings, networkMode: NetworkMo
                     PermissionPrompt.NOTIFICATIONS -> notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     PermissionPrompt.LOCAL_NETWORK -> lanLauncher.launch(ACCESS_LOCAL_NETWORK)
                 }
-            }) { Text("Povolit") }
+            }) { Text(stringResource(R.string.ui_povolit)) }
         },
         dismissButton = {
-            TextButton(onClick = { markAsked(); round++ }) { Text("Teď ne") }
+            TextButton(onClick = { markAsked(); round++ }) { Text(stringResource(R.string.ui_ted_ne)) }
         },
     )
 }

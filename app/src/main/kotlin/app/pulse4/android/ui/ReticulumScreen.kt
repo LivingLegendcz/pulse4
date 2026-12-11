@@ -2,6 +2,8 @@
 
 package app.pulse4.android.ui
 
+import app.pulse4.android.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -81,9 +83,8 @@ fun ReticulumScreen(sl: ServiceLocator) {
     }
 
     Column(Modifier.verticalScroll(rememberScrollState()).padding(14.dp)) {
-        Text("Nastavení sítě Reticulum", style = MaterialTheme.typography.titleLarge)
-        Text(
-            "Decentralizovaná výměna dat bez cloudu: po místní Wi-Fi síti nebo přes vámi vybraný připojovací uzel.",
+        Text(stringResource(R.string.ui_nastaveni_site_reticulum), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.ui_decentralizovana_vymena_dat_bez_cloudu_po),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(vertical = 4.dp)
@@ -103,7 +104,7 @@ fun ReticulumScreen(sl: ServiceLocator) {
                         tick++
                     }
                 },
-                label = { Text("Běžný režim") },
+                label = { Text(stringResource(R.string.ui_bezny_rezim)) },
                 modifier = Modifier.weight(1f)
             )
             FilterChip(
@@ -115,7 +116,7 @@ fun ReticulumScreen(sl: ServiceLocator) {
                         tick++
                     }
                 },
-                label = { Text("Pokročilý režim") },
+                label = { Text(stringResource(R.string.ui_pokrocily_rezim)) },
                 modifier = Modifier.weight(1f)
             )
         }
@@ -166,7 +167,7 @@ fun ReticulumScreen(sl: ServiceLocator) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Připojovací uzel", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.ui_pripojovaci_uzel_2), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(
                             statusBadge,
                             style = MaterialTheme.typography.labelMedium,
@@ -189,19 +190,19 @@ fun ReticulumScreen(sl: ServiceLocator) {
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 OutlinedButton(onClick = { showOnboarding = !showOnboarding }) {
-                    Text("Nastavit připojení")
+                    Text(stringResource(R.string.ui_nastavit_pripojeni))
                 }
                 OutlinedButton(onClick = { showPublicNodes = true }) {
-                    Text("Veřejné uzly")
+                    Text(stringResource(R.string.ui_verejne_uzly))
                 }
                 OutlinedButton(
                     enabled = host.isNotBlank(),
                     onClick = { showQrShare = true }
                 ) {
-                    Text("Sdílet připojení")
+                    Text(stringResource(R.string.ui_sdilet_pripojeni))
                 }
                 OutlinedButton(onClick = { showQrImport = true }) {
-                    Text("Načíst QR kód")
+                    Text(stringResource(R.string.ui_nacist_qr_kod))
                 }
             }
 
@@ -235,7 +236,7 @@ fun ReticulumScreen(sl: ServiceLocator) {
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
                 ) {
                     Column(Modifier.padding(12.dp)) {
-                        Text("Ověřovací otisk:", style = MaterialTheme.typography.labelSmall)
+                        Text(stringResource(R.string.ui_overovaci_otisk), style = MaterialTheme.typography.labelSmall)
                         Text(
                             app.pulse4.sync.Pairing.fingerprint(info.publicKeyB64),
                             style = MaterialTheme.typography.bodyMedium,
@@ -276,35 +277,35 @@ fun ReticulumScreen(sl: ServiceLocator) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedButton(onClick = { showPublicNodes = true }) {
-                    Text("Veřejné komunitní uzly")
+                    Text(stringResource(R.string.ui_verejne_komunitni_uzly))
                 }
                 OutlinedButton(
                     enabled = host.isNotBlank(),
                     onClick = { showQrShare = true }
                 ) {
-                    Text("Sdílet připojení")
+                    Text(stringResource(R.string.ui_sdilet_pripojeni))
                 }
                 OutlinedButton(onClick = { showQrImport = true }) {
-                    Text("Načíst QR kód")
+                    Text(stringResource(R.string.ui_nacist_qr_kod))
                 }
             }
 
             OutlinedTextField(
                 value = host,
                 onValueChange = { host = it },
-                label = { Text("Gateway Host (IP nebo doména)") },
+                label = { Text(stringResource(R.string.ui_gateway_host_ip_nebo_domena)) },
                 modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
             )
             OutlinedTextField(
                 value = port,
                 onValueChange = { port = it.filter(Char::isDigit) },
-                label = { Text("Port (výchozí 4242)") },
+                label = { Text(stringResource(R.string.ui_port_vychozi_4242)) },
                 modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
             )
             OutlinedTextField(
                 value = propagationNode,
                 onValueChange = { propagationNode = it },
-                label = { Text("Offline schránka (volitelné, doručí data, i když jste offline)") },
+                label = { Text(stringResource(R.string.ui_offline_schranka_volitelne_doruci_data_i)) },
                 modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
             )
 
@@ -329,7 +330,7 @@ fun ReticulumScreen(sl: ServiceLocator) {
                 },
                 modifier = Modifier.padding(vertical = 6.dp)
             ) {
-                Text("Uložit nastavení sítě")
+                Text(stringResource(R.string.ui_ulozit_nastaveni_site))
             }
 
             SectionTitle("Diagnostika & Místní Wi-Fi (AutoInterface)")
@@ -339,8 +340,8 @@ fun ReticulumScreen(sl: ServiceLocator) {
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Stav AutoInterface: ", style = MaterialTheme.typography.titleSmall)
-                        Text("Aktivní", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.ui_stav_autointerface), style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.ui_aktivni_2), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
                     }
                     Text(
                         "TCP Gateway: ${if (sl.bridge.isGatewayOnline) "ONLINE ($host:$port)" else "OFFLINE"}",
@@ -357,9 +358,9 @@ fun ReticulumScreen(sl: ServiceLocator) {
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
                 ) {
                     Column(Modifier.padding(12.dp)) {
-                        Text("Adresa pro příjem dat:", style = MaterialTheme.typography.labelSmall)
+                        Text(stringResource(R.string.ui_adresa_pro_prijem_dat), style = MaterialTheme.typography.labelSmall)
                         Text(info.deliveryHash, style = MaterialTheme.typography.bodyMedium, fontFamily = JetBrainsMonoFamily, fontWeight = FontWeight.Bold)
-                        Text("Otisk veřejného klíče:", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp))
+                        Text(stringResource(R.string.ui_otisk_verejneho_klice), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp))
                         Text(app.pulse4.sync.Pairing.fingerprint(info.publicKeyB64), style = MaterialTheme.typography.bodySmall, fontFamily = JetBrainsMonoFamily)
                     }
                 }
@@ -375,7 +376,7 @@ fun ReticulumScreen(sl: ServiceLocator) {
             }
             SectionTitle("Odchozí fronta ($advPendingCount čekajících · $advDeliveredCount doručených)")
             if (pendingRows.isEmpty()) {
-                Text("Fronta je prázdná.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.ui_fronta_je_prazdna), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 pendingRows.take(15).forEach { o ->
                     val line = Status.outboxLine(o.kind, "${o.objectType}/${o.objectId}", o.recipient, DeliveryState.valueOf(o.state), o.attempts, o.lastError)

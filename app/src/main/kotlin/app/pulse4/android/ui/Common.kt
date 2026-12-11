@@ -2,6 +2,8 @@
 
 package app.pulse4.android.ui
 
+import app.pulse4.android.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -152,8 +154,7 @@ fun ChartPointsTogglePill(
                     else Modifier.border(1.4.dp, Color(0xFF64748B), CircleShape)
                 )
         )
-        Text(
-            "Body",
+        Text(stringResource(R.string.ui_body),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = if (enabled) accent else Color(0xFF94A3B8),
@@ -510,7 +511,7 @@ fun SinglestatCard(
                             )
                         }
                     }
-                    Reading.NotShared -> Text("Není sdíleno", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF64748B))
+                    Reading.NotShared -> Text(stringResource(R.string.ui_neni_sdileno), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF64748B))
                     Reading.DeviceDoesNotMeasure -> {
                         val syncMs = lastSyncMs?.takeIf { it > 0L }
                         Text(
@@ -532,8 +533,7 @@ fun SinglestatCard(
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF64748B)
                         )
-                        Text(
-                            "Zatím nesynchronizováno · klikněte pro detail",
+                        Text(stringResource(R.string.ui_zatim_nesynchronizovano_kliknete_pro_detail),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFF64748B)
                         )
@@ -1158,8 +1158,7 @@ fun MultiSeriesLineChart(
                             .height(120.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            "Zatím bez naměřených dat ve zvoleném období.",
+                        Text(stringResource(R.string.ui_zatim_bez_namerenych_dat_ve_zvolenem),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFF94A3B8)
                         )
@@ -1800,12 +1799,12 @@ fun LineChart(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF0EA5E9)))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Okamžitá výdrž (Aktuální)", style = MaterialTheme.typography.labelSmall, color = Color(0xFF0EA5E9), fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false)
+                                Text(stringResource(R.string.ui_okamzita_vydrz_aktualni), style = MaterialTheme.typography.labelSmall, color = Color(0xFF0EA5E9), fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false)
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFF59E0B)))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Potenciální výdrž (Strop)", style = MaterialTheme.typography.labelSmall, color = Color(0xFFF59E0B), fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false)
+                                Text(stringResource(R.string.ui_potencialni_vydrz_strop), style = MaterialTheme.typography.labelSmall, color = Color(0xFFF59E0B), fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false)
                             }
                         }
                     }

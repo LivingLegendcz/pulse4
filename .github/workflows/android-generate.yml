@@ -70,6 +70,10 @@ jobs:
           ./gradlew --no-configuration-cache --write-verification-metadata sha256 --max-workers=4 \
             test :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest \
             detekt koverXmlReport koverHtmlReport
+          # Emulátor v instrumentovaných bězích mizel uprostřed testů (zabit hostitelem); uvolnit RAM.
+          ./gradlew --stop || true
+          pkill -f KotlinCompileDaemon || true
+          free -m
 
       - name: Start emulator and wait for boot
         timeout-minutes: 10
@@ -100,7 +104,9 @@ jobs:
 
       - name: Generate Baseline Profile
         run: |
-          ./gradlew --no-configuration-cache --write-verification-metadata sha256 --max-workers=4 \
+          # Při běžícím emulátoru: menší halda a Kotlin kompilace v procesu Gradle (bez dalšího démona).
+          ./gradlew --no-configuration-cache --write-verification-metadata sha256 --max-workers=2 \
+            -Dorg.gradle.jvmargs=-Xmx2g -Pkotlin.compiler.execution.strategy=in-process \
             :app:generateBaselineProfile \
             -Ppulse4.signReleaseWithDebug=true \
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=BaselineProfile
@@ -109,8 +115,18 @@ jobs:
       # Závislosti, které AGP řeší až při běhu testů na zařízení (UTP), aby šel emulátorový CI job.
       - name: Record dependencies of connected tests
         run: |
-          ./gradlew --no-configuration-cache --write-verification-metadata sha256 --max-workers=4 \
+          ./gradlew --no-configuration-cache --write-verification-metadata sha256 --max-workers=2 \
+            -Dorg.gradle.jvmargs=-Xmx2g -Pkotlin.compiler.execution.strategy=in-process \
             :app:connectedDebugAndroidTest || echo "::warning::Instrumentované testy selhaly; metadata jsou zapsaná i tak."
+
+      - name: Emulator process and host memory
+        if: failure()
+        timeout-minutes: 2
+        run: |
+          pgrep -af 'qemu-system|emulator' || echo "::warning::Proces emulátoru už neběží"
+          free -m
+          sudo dmesg -T 2>/dev/null | grep -iE 'out of memory|killed process|oom-kill|segfault|qemu' | tail -n 40 || true
+          tail -n 40 "$RUNNER_TEMP/emulator.log" || true
 
       - name: Stop emulator
         if: always()

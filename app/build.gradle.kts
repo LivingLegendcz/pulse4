@@ -216,6 +216,10 @@ dependencies {
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.lifecycle.viewmodel.compose)
 
+    // Ilustrace: dekodovani na velikost layoutu + sdilena pametova cache
+    // (misto plnych bitmap z painterResource pro kazdy vyskyt).
+    implementation("io.coil-kt.coil3:coil-compose:3.6.3")
+
     // Room a sifrovana databaze.
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)

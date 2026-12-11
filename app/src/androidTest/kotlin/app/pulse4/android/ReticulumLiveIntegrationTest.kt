@@ -14,7 +14,6 @@ import app.pulse4.sharing.ShareGrant
 import app.pulse4.sharing.TimeScope
 import java.time.LocalDate
 import app.pulse4.android.reticulum.BridgeEvent
-import app.pulse4.android.reticulum.EncryptedEnvelope
 import app.pulse4.android.reticulum.LanPeerAuth
 import app.pulse4.android.reticulum.LxmfCodec
 import app.pulse4.android.reticulum.LxmfStamper
@@ -42,6 +41,7 @@ import app.pulse4.sync.Kinds
 import app.pulse4.sync.MessageBuilder
 import app.pulse4.sync.OutboxItem
 import app.pulse4.sync.OutboxManager
+import app.pulse4.sync.PeerKeys
 import app.pulse4.sync.TransportResult
 import app.pulse4.sync.Wire
 import java.io.ByteArrayOutputStream
@@ -51,9 +51,6 @@ import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import javax.crypto.Cipher
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.SecretKeySpec
 import kotlin.concurrent.thread
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -460,24 +457,22 @@ class ReticulumLiveIntegrationTest {
             assertNotNull(lxmfMsg)
             assertTrue("LXMF Ed25519 signature from Alice must verify", lxmfMsg!!.signatureValid)
 
-            // Feed decrypted Pulse4 E2EE v2 envelope into Bob's Receiver -> RoomReceiverStore
-            val env = Wire.json.decodeFromString<EncryptedEnvelope>(String(lxmfMsg.content, Charsets.UTF_8))
-            val aliceXPub = X25519PublicKeyParameters(alicePubBytes, 0)
-            val agr = X25519Agreement().apply { init(bobXPriv) }
-            val shared = ByteArray(agr.agreementSize)
-            agr.calculateAgreement(aliceXPub, shared, 0)
-            val (a, b) = if (aliceInfo.deliveryHash <= bobDestHex) aliceInfo.deliveryHash to bobDestHex else bobDestHex to aliceInfo.deliveryHash
-            val aesKey = sha.run {
-                update(shared)
-                update("pulse4-e2ee-v2".toByteArray(Charsets.UTF_8))
-                update(a.toByteArray(Charsets.UTF_8))
-                update(b.toByteArray(Charsets.UTF_8))
-                digest()
-            }
-            val decCipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
-                init(Cipher.DECRYPT_MODE, SecretKeySpec(aesKey, "AES"), GCMParameterSpec(128, Base64.getDecoder().decode(env.iv)))
-            }
-            val innerWire = decCipher.doFinal(Base64.getDecoder().decode(env.ciphertext))
+            // Bridge šifruje E2EE v3 (BridgeEnvelopeCrypto); Bob envelope ověří a rozšifruje stejně jako aplikace.
+            val decrypted = E2eeCrypto.decryptJson(
+                rawJson = String(lxmfMsg.content, Charsets.UTF_8),
+                recipientX25519Priv32 = bobXPriv.encoded,
+                lookupPeerKeys = { sender ->
+                    if (sender == aliceInfo.deliveryHash) {
+                        PeerKeys(alicePubBytes.copyOfRange(0, 32), alicePubBytes.copyOfRange(32, 64))
+                    } else {
+                        null
+                    }
+                },
+                expectedRecipients = setOf(bobDestHex),
+            )
+            assertNotNull("Bob must decrypt and verify Alice's E2EE v3 envelope", decrypted)
+            assertEquals(aliceInfo.deliveryHash, decrypted!!.sender)
+            val innerWire = decrypted.content.toByteArray(Charsets.UTF_8)
 
             val bobDb = Room.inMemoryDatabaseBuilder(app, AppDatabase::class.java).build()
             try {

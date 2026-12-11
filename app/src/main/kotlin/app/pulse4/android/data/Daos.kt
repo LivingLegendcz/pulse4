@@ -44,7 +44,10 @@ interface SourceDao {
 @Dao
 interface ActivityDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun upsert(row: ActivityRow)
-    @Insert(onConflict = OnConflictStrategy.REPLACE) fun upsertTrack(row: TrackRow)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) fun upsertTrackStored(row: TrackRow)
+
+    /** Trasa se ukládá komprimovaně ([TrackCodec]); volající vždy pracují s čistým JSON. */
+    fun upsertTrack(row: TrackRow) = upsertTrackStored(row.copy(json = TrackCodec.encode(row.json)))
     @Query("SELECT * FROM activity ORDER BY startUtcMs DESC") fun all(): Flow<List<ActivityRow>>
     @Query("SELECT * FROM activity ORDER BY startUtcMs DESC") fun allNow(): List<ActivityRow>
     @Query("SELECT id FROM activity ORDER BY startUtcMs DESC") fun allIds(): List<String>
@@ -74,7 +77,9 @@ interface ActivityDao {
     )
     @Query("SELECT * FROM activity WHERE startUtcMs >= :from ORDER BY startUtcMs DESC") fun since(from: Long): List<ActivityRow>
     @Query("SELECT * FROM activity WHERE id = :id") fun get(id: String): ActivityRow?
-    @Query("SELECT * FROM track WHERE activityId = :id") fun track(id: String): TrackRow?
+    @Query("SELECT * FROM track WHERE activityId = :id") fun trackStored(id: String): TrackRow?
+
+    fun track(id: String): TrackRow? = trackStored(id)?.let { it.copy(json = TrackCodec.decode(it.json)) }
     @Query("SELECT COUNT(*) FROM activity") fun count(): Int
     @Query("DELETE FROM activity") fun deleteAll()
     @Query("DELETE FROM track") fun deleteAllTracks()

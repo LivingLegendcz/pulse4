@@ -4258,6 +4258,20 @@ object ServiceMigrations {
         }
     }
 
+    /**
+     * Jeden krok migrace: práce i příznak „hotovo“ v jedné DB transakci (žádné duplicitní re-emity po pádu mezi nimi).
+     * Selhání kroku neskočí přes ostatní kroky; po rollbacku se cache nastavení znovu načte z DB (audit D-25).
+     */
+    internal fun runMigrationStep(db: AppDatabase, settings: Settings, name: String, block: () -> Unit): Boolean =
+        try {
+            db.runInTransaction { block() }
+            true
+        } catch (e: Exception) {
+            runCatching { settings.reloadFromDb() }
+            PLog.w("ServiceMigrations", e) { "Migration step $name failed; will retry on next start" }
+            false
+        }
+
     fun runOnce(sl: ServiceLocator) {
         synchronized(identityMigrationLock) {
             runCatching {
@@ -4271,22 +4285,25 @@ object ServiceMigrations {
                     // R3-14 F6: Pokud selfIdentity == null (klíč ještě neexistuje nebo je nedostupný), migraci odložíme a flag nenastavíme.
                     if (selfIdentity != null) {
                         val (selfPubB64, selfLxmf) = selfIdentity
+                        // Každý krok samostatně: selhání jednoho nesmí přeskočit ostatní.
                         if (needsIdentity) {
-                            migrateLegacyPulseIdentities(sl.db, sl.settings, selfPubB64)
+                            runMigrationStep(sl.db, sl.settings, "identity") { migrateLegacyPulseIdentities(sl.db, sl.settings, selfPubB64) }
                         }
                         if (needsWeight) {
-                            migrateAcceptWeightDefaultIfVerified(sl.db, sl.settings, selfLxmf)
+                            runMigrationStep(sl.db, sl.settings, "acceptWeight") { migrateAcceptWeightDefaultIfVerified(sl.db, sl.settings, selfLxmf) }
                         }
                         if (needsConsent) {
-                            migrateGuardianConsent(sl.db, sl.settings, selfLxmf)
+                            runMigrationStep(sl.db, sl.settings, "guardianConsent") { migrateGuardianConsent(sl.db, sl.settings, selfLxmf) }
                         }
                         if (needsReemit) {
-                            reemitPendingControlMessages(
-                                db = sl.db,
-                                selfId = selfLxmf,
-                                shareService = sl.shareService,
-                            )
-                            sl.settings.put(KEY_R3_5_REEMIT_V1, "1")
+                            runMigrationStep(sl.db, sl.settings, "reemit") {
+                                reemitPendingControlMessages(
+                                    db = sl.db,
+                                    selfId = selfLxmf,
+                                    shareService = sl.shareService,
+                                )
+                                sl.settings.put(KEY_R3_5_REEMIT_V1, "1")
+                            }
                         }
                     }
                 }

@@ -133,7 +133,7 @@ fun RnsOnboardingCard(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                "Pulse4 neobsahuje žádný pevně daný centrální server. Vyberte si, jak se chcete připojit ke svým kontaktům:",
+                "Pulse4 nemá žádný centrální server, data posílá šifrovaně přímo vašim blízkým. Vyberte, jak se mají vaše zařízení spojit:",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -143,7 +143,7 @@ fun RnsOnboardingCard(
                 onClick = { showCustomForm = !showCustomForm },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("1. Přidat vlastní uzel")
+                Text("1. Zadat vlastní propojovací server")
             }
 
             if (showCustomForm) {
@@ -162,7 +162,7 @@ fun RnsOnboardingCard(
                                 customHost = it
                                 customError = null
                             },
-                            label = { Text("Adresa / IP uzlu") },
+                            label = { Text("Adresa serveru") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -210,7 +210,7 @@ fun RnsOnboardingCard(
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Uložit a použít uzel")
+                            Text("Uložit a použít server")
                         }
                     }
                 }
@@ -223,7 +223,7 @@ fun RnsOnboardingCard(
             ) {
                 Icon(Icons.Outlined.Public, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("2. Vybrat veřejný uzel")
+                Text("2. Vybrat veřejný propojovací server")
             }
 
             // 3. Načíst konfiguraci z QR kódu
@@ -233,7 +233,7 @@ fun RnsOnboardingCard(
             ) {
                 Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("3. Načíst konfiguraci z QR kódu")
+                Text("3. Načíst nastavení z QR kódu")
             }
 
             // 4. Pokračovat bez vzdáleného uzlu
@@ -254,7 +254,7 @@ fun RnsOnboardingCard(
             ) {
                 Icon(Icons.Outlined.Wifi, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("4. Pokračovat bez vzdáleného uzlu (jen místní Wi-Fi)")
+                Text("4. Jen doma na stejné Wi-Fi (bez serveru)")
             }
         }
     }
@@ -412,7 +412,7 @@ fun RnsPublicNodePickerDialog(
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                "Transport: ${node.transportLabel} · ${node.connectionType}",
+                                node.connectionType,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -526,7 +526,7 @@ fun RnsQrShareDialog(
                             )
                         }
                         Text(
-                            "Uzel: $cleanHost:$port (TCPClientInterface)",
+                            "Server: $cleanHost:$port",
                             style = MaterialTheme.typography.bodySmall,
                             fontFamily = JetBrainsMonoFamily,
                             fontWeight = FontWeight.SemiBold
@@ -688,7 +688,7 @@ fun RnsQrImportDialog(
                                 style = MaterialTheme.typography.bodySmall
                             )
                             Text(
-                                "Uzel pro doručování: ${cfg.propagationNode ?: "Nenastaveno"}",
+                                "Offline schránka: ${cfg.propagationNode ?: "Nenastaveno"}",
                                 style = MaterialTheme.typography.bodySmall,
                                 fontFamily = JetBrainsMonoFamily
                             )

@@ -773,7 +773,7 @@ private fun GroupsTreeRootView(
                                     color = Color.White
                                 )
                                 Text(
-                                    "KEY FP: ${c.fingerprint}",
+                                    "Otisk klíče: ${c.fingerprint}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = JetBrainsMonoFamily,
                                     color = Color(0xFF94A3B8),
@@ -1825,7 +1825,7 @@ private fun GroupSharedActivitiesSection(
                 Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Zatím žádné aktivity v tomto filtru", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text(
-                        "Jakmile členové tohoto kruhu nasdílí své aktivity přes Reticulum P2P, objeví se zde.",
+                        "Jakmile členové tohoto kruhu nasdílí své aktivity, objeví se zde.",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFF94A3B8)
                     )
@@ -2476,7 +2476,7 @@ private fun GroupBranchMembersAndSharingSection(
                                     }
                                 }
                                 Text(
-                                    if (isMe) "Lokální suverénní uzel" else "KEY FP: ${contact?.fingerprint ?: memberId.take(12)}",
+                                    if (isMe) "Toto zařízení" else "Otisk klíče: ${contact?.fingerprint ?: memberId.take(12)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = JetBrainsMonoFamily,
                                     color = Color(0xFF94A3B8),
@@ -2698,7 +2698,7 @@ internal fun PairingModalDialog(
                             }
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                "KEY FP: $fp",
+                                "Otisk klíče: $fp",
                                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFamily),
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(0xFF2DD4BF)
@@ -2778,7 +2778,7 @@ internal fun PairingModalDialog(
                                     Text(p.payload.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
                                 }
                                 Text(
-                                    "KEY FP: ${p.fingerprint}",
+                                    "Otisk klíče: ${p.fingerprint}",
                                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
                                     color = Color(0xFF94A3B8)
                                 )

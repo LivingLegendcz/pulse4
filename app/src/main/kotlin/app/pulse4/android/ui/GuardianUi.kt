@@ -330,7 +330,11 @@ internal fun FirstRunAgeScreen(sl: ServiceLocator) {
         Button(
             onClick = {
                 scope.launch {
-                    val ok = withContext(Dispatchers.IO) { sl.shareService.declareAge(AgeState.ADULT) }
+                    val ok = withContext(Dispatchers.IO) {
+                        // Příznak uvítání předem, aby ho Root viděl hned po změně stavu věku.
+                        sl.settings.markWelcomePending(true)
+                        sl.shareService.declareAge(AgeState.ADULT).also { if (!it) sl.settings.markWelcomePending(false) }
+                    }
                     if (!ok) error = "Volbu se nepodařilo uložit."
                 }
             },
@@ -341,7 +345,11 @@ internal fun FirstRunAgeScreen(sl: ServiceLocator) {
         OutlinedButton(
             onClick = {
                 scope.launch {
-                    val ok = withContext(Dispatchers.IO) { sl.shareService.declareAge(AgeState.MINOR) }
+                    val ok = withContext(Dispatchers.IO) {
+                        // Příznak uvítání předem, aby ho Root viděl hned po změně stavu věku.
+                        sl.settings.markWelcomePending(true)
+                        sl.shareService.declareAge(AgeState.MINOR).also { if (!it) sl.settings.markWelcomePending(false) }
+                    }
                     if (!ok) error = "Volbu se nepodařilo uložit."
                 }
             },

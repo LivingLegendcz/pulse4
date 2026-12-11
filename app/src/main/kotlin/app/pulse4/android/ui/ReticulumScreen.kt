@@ -304,7 +304,7 @@ fun ReticulumScreen(sl: ServiceLocator) {
             OutlinedTextField(
                 value = propagationNode,
                 onValueChange = { propagationNode = it },
-                label = { Text("LXMF propagation uzel (volitelná schránka)") },
+                label = { Text("Offline schránka (volitelné, doručí data, i když jste offline)") },
                 modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
             )
 
@@ -350,14 +350,14 @@ fun ReticulumScreen(sl: ServiceLocator) {
                 }
             }
 
-            SectionTitle("Moje identita na síti (deliveryHash)")
+            SectionTitle("Moje adresa na síti")
             myInfo?.let { info ->
                 Card(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
                 ) {
                     Column(Modifier.padding(12.dp)) {
-                        Text("Adresa příjemce (Delivery Hash):", style = MaterialTheme.typography.labelSmall)
+                        Text("Adresa pro příjem dat:", style = MaterialTheme.typography.labelSmall)
                         Text(info.deliveryHash, style = MaterialTheme.typography.bodyMedium, fontFamily = JetBrainsMonoFamily, fontWeight = FontWeight.Bold)
                         Text("Otisk veřejného klíče:", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp))
                         Text(app.pulse4.sync.Pairing.fingerprint(info.publicKeyB64), style = MaterialTheme.typography.bodySmall, fontFamily = JetBrainsMonoFamily)

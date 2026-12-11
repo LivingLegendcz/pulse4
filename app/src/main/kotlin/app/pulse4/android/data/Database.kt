@@ -1,5 +1,6 @@
 package app.pulse4.android.data
 
+import app.pulse4.android.BuildConfig
 import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
@@ -38,10 +39,12 @@ abstract class AppDatabase : RoomDatabase() {
         /**
          * Povolit dotazy na hlavním vlákně. Instrumentované testy (Pulse4TestRunner) to vypnou ještě před
          * `Application.onCreate`, takže každý dotaz na hlavním vlákně spadne a smoke test ho odhalí.
-         * Až smoke test projde, lze `allowMainThreadQueries` z produkce odstranit úplně.
+         * Smoke test všech hlavních záložek prošel bez dotazu na hlavním vlákně, proto je debug build
+         * přísný (dotaz na hlavním vlákně spadne hned při vývoji). Release je zatím povoluje, aby
+         * neotestovaná cesta nespadla uživateli; po ověření na telefonu jde výjimka odstranit úplně.
          */
         @Volatile
-        var mainThreadQueriesAllowed: Boolean = true
+        var mainThreadQueriesAllowed: Boolean = !BuildConfig.DEBUG
 
         /**
          * Migrace jako seznam SQL příkazů: stejné příkazy běží přes SupportSQLite (SQLCipher v produkci) i přes

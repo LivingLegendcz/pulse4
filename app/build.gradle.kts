@@ -24,7 +24,7 @@ android {
         // Android 9+
         minSdk = 28
         targetSdk = 36
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "app.pulse4.android.Pulse4TestRunner"
 
         // Google Play vyzaduje pro kazde nove vydani
         // vyssi versionCode nez u predchoziho vydani.

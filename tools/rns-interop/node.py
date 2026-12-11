@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
-Reference RNS 1.6.0 transport + LXMF 1.3.0 propagation node + Python LXMF client
-on 127.0.0.1 for Pulse4 interop testing (§11.3).
+Reference RNS 1.6.2 transport + LXMF 1.3.2 propagation node + Python LXMF client
+on 127.0.0.1 for Pulse4 interop testing (§11.3). RNS 1.6.2 enforces network stamps
+by default (announces, path requests, link requests), so the Kotlin side must stamp them.
 
 Usage: node.py <workdir> <port> <kotlin_seed_hex>
 """
@@ -68,6 +69,9 @@ small_limit_prop_dest = small_limit_router.propagation_destination
 
 seed = bytes.fromhex(seed_hex)
 kid = RNS.Identity.from_bytes(hashlib.sha256(seed).digest() + seed)
+# Identity the harness announces WITHOUT a stamp (must be dropped under enforcement).
+unstamped_id = RNS.Identity.from_bytes(bytes([0x43]) * 32 + bytes([0x42]) * 32)
+unstamped_dest = RNS.Destination(unstamped_id, RNS.Destination.OUT, RNS.Destination.SINGLE, "lxmf", "delivery")
 alice = RNS.Identity()
 src_in = RNS.Destination(alice, RNS.Destination.IN, RNS.Destination.SINGLE, "lxmf", "delivery")
 
@@ -129,7 +133,7 @@ router.register_delivery_callback(_on_direct_delivery)
 
 # Inject small + large (> link.mdu) Python -> Kotlin messages into the PN via lxmf.delivery
 kd = RNS.Destination(kid, RNS.Destination.OUT, RNS.Destination.SINGLE, "lxmf", "delivery")
-m = LXMessage(kd, src_in, "hello from python lxmf 1.3.0", title="py-title", desired_method=LXMessage.PROPAGATED)
+m = LXMessage(kd, src_in, "hello from python lxmf 1.3.2", title="py-title", desired_method=LXMessage.PROPAGATED)
 m.pack()
 lxmf_data = m.packed[:16] + kd.encrypt(m.packed[16:])
 router.lxmf_propagation(lxmf_data, stamp_value=20, stamp_data=os.urandom(32))
@@ -172,6 +176,8 @@ info = {
     "bob_lxmf_dest": bob_in.hash.hex(),
     "kotlin_identity_hash": kid.hash.hex(),
     "kotlin_lxmf_dest": kd.hash.hex(),
+    "unstamped_lxmf_dest": unstamped_dest.hash.hex(),
+    "stamps_enforced": bool(RNS.Transport.STAMPS_ENFORCED and RNS.Transport.LR_STAMPS_ENFORCED),
     "py_to_kt_tid": py_to_kt_tid,
     "py_large_kt_tid": py_large_kt_tid,
     "py_multi_kt_tid": py_multi_kt_tid,

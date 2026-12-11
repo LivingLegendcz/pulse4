@@ -4,5 +4,5 @@ dependencies {
     api(project(":domain"))
     implementation(project(":analytics"))
     // Oficiální Garmin FIT SDK, verze uzamčená.
-    implementation("com.garmin:fit:21.221.0")
+    implementation("com.garmin:fit:21.223.0")
 }

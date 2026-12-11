@@ -241,7 +241,7 @@ dependencies {
 
     // Ilustrace: dekodovani na velikost layoutu + sdilena pametova cache
     // (misto plnych bitmap z painterResource pro kazdy vyskyt).
-    implementation("io.coil-kt.coil3:coil-compose:3.6.3")
+    implementation("io.coil-kt.coil3:coil-compose:3.7.0")
 
     // Room a sifrovana databaze.
     implementation("androidx.room:room-runtime:2.8.5")
@@ -261,7 +261,7 @@ dependencies {
     )
 
     // MapLibre.
-    implementation("org.maplibre.gl:android-sdk:13.7.1")
+    implementation("org.maplibre.gl:android-sdk:13.8.0")
 
     // QR generovani a skenovani.
     implementation("com.google.zxing:core:3.5.4")
@@ -273,7 +273,7 @@ dependencies {
     // Testy.
     testImplementation(kotlin("test-junit"))
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.xerial:sqlite-jdbc:3.41.2.2")
+    testImplementation("org.xerial:sqlite-jdbc:3.54.1.0")
 
     // Instrumentovane emulator testy.
     androidTestImplementation(compose)

@@ -88,6 +88,11 @@ jobs:
             adb wait-for-device
             until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 5; done
           fi
+          sleep 20
+          adb reconnect offline || true
+          adb wait-for-device
+          until adb shell cmd package list packages > /dev/null 2>&1; do sleep 3; done
+          sleep 15
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0

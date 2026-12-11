@@ -145,7 +145,9 @@ class ReticulumLiveIntegrationTest {
         val bobServer = ServerSocket(0)
         val bobReceived = CountDownLatch(1)
         thread {
-            runCatching {
+            // Transport před odesláním dělá „test call“ (probeRecipient = holý TCP connect), takže první
+            // spojení je prázdné; přijímáme proto opakovaně, dokud nepřijde skutečná zpráva.
+            while (bobReceived.count > 0 && !bobServer.isClosed) runCatching {
                 val sock = bobServer.accept()
                 sock.soTimeout = 3000
                 val input = sock.getInputStream()

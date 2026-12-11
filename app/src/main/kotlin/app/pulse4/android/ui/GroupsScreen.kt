@@ -86,7 +86,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -95,7 +94,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -322,13 +320,12 @@ private fun GroupsTreeRootView(
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_nordic_wellness_hero),
+                ArtworkImage(
+                    res = R.drawable.img_nordic_wellness_hero,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .alpha(0.55f)
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.55f
                 )
                 // Procedurální P2P Mesh souhvězdí a radarové kružnice na pozadí
                 Canvas(Modifier.matchParentSize()) {
@@ -773,7 +770,7 @@ private fun GroupsTreeRootView(
                                     color = Color.White
                                 )
                                 Text(
-                                    "KEY FP: ${c.fingerprint}",
+                                    "Otisk klíče: ${c.fingerprint}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = JetBrainsMonoFamily,
                                     color = Color(0xFF94A3B8),
@@ -895,13 +892,12 @@ private fun GroupTreeFolderCard(
             .clickable { onClick() }
     ) {
         Box(Modifier.fillMaxWidth()) {
-            Image(
-                painter = painterResource(id = bgImageRes),
+            ArtworkImage(
+                res = bgImageRes,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .alpha(0.32f)
+                modifier = Modifier.matchParentSize(),
+                alpha = 0.32f
             )
             Canvas(Modifier.matchParentSize()) {
                 drawRect(
@@ -1144,13 +1140,12 @@ private fun GroupDetailBranchView(
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = headerBgRes),
+                ArtworkImage(
+                    res = headerBgRes,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .alpha(0.38f)
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.38f
                 )
                 Canvas(Modifier.matchParentSize()) {
                     drawRect(
@@ -1527,13 +1522,12 @@ private fun GroupMetricsComparisonSection(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF0A101B))
             ) {
                 Box(Modifier.fillMaxWidth()) {
-                    Image(
-                        painter = painterResource(id = fieldMotifBg),
+                    ArtworkImage(
+                        res = fieldMotifBg,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .matchParentSize()
-                            .alpha(0.22f)
+                        modifier = Modifier.matchParentSize(),
+                        alpha = 0.22f
                     )
                     Canvas(Modifier.matchParentSize()) {
                         drawRect(
@@ -1828,7 +1822,7 @@ private fun GroupSharedActivitiesSection(
                 Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Zatím žádné aktivity v tomto filtru", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text(
-                        "Jakmile členové tohoto kruhu nasdílí své aktivity přes Reticulum P2P, objeví se zde.",
+                        "Jakmile členové tohoto kruhu nasdílí své aktivity, objeví se zde.",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFF94A3B8)
                     )
@@ -2330,13 +2324,12 @@ private fun GroupBranchMembersAndSharingSection(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                         ) {
                             Box(Modifier.fillMaxWidth()) {
-                                Image(
-                                    painter = painterResource(id = bgRes),
+                                ArtworkImage(
+                                    res = bgRes,
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .matchParentSize()
-                                        .alpha(if (isEnabled) 0.28f else 0.12f)
+                                    modifier = Modifier.matchParentSize(),
+                                    alpha = if (isEnabled) 0.28f else 0.12f
                                 )
                                 Row(
                                     Modifier
@@ -2480,7 +2473,7 @@ private fun GroupBranchMembersAndSharingSection(
                                     }
                                 }
                                 Text(
-                                    if (isMe) "Lokální suverénní uzel" else "KEY FP: ${contact?.fingerprint ?: memberId.take(12)}",
+                                    if (isMe) "Toto zařízení" else "Otisk klíče: ${contact?.fingerprint ?: memberId.take(12)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = JetBrainsMonoFamily,
                                     color = Color(0xFF94A3B8),
@@ -2701,7 +2694,7 @@ internal fun PairingModalDialog(
                             }
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                "KEY FP: $fp",
+                                "Otisk klíče: $fp",
                                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFamily),
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(0xFF2DD4BF)
@@ -2781,7 +2774,7 @@ internal fun PairingModalDialog(
                                     Text(p.payload.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
                                 }
                                 Text(
-                                    "KEY FP: ${p.fingerprint}",
+                                    "Otisk klíče: ${p.fingerprint}",
                                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
                                     color = Color(0xFF94A3B8)
                                 )

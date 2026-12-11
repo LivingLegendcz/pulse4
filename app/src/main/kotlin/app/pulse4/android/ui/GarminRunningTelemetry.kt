@@ -4,7 +4,6 @@ package app.pulse4.android.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,7 +42,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -53,7 +51,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.Role
@@ -521,13 +518,12 @@ fun GarminTrainingEffectCard(
         colors = CardDefaults.cardColors(containerColor = Color(0xFF060B13))
     ) {
         Box(Modifier.fillMaxWidth()) {
-            Image(
-                painter = painterResource(id = R.drawable.img_motif_body_battery),
+            ArtworkImage(
+                res = R.drawable.img_motif_body_battery,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .alpha(0.68f)
+                modifier = Modifier.matchParentSize(),
+                alpha = 0.68f
             )
             Canvas(Modifier.matchParentSize()) {
                 drawRect(
@@ -910,13 +906,12 @@ fun GarminStaminaCard(
         colors = CardDefaults.cardColors(containerColor = Color(0xFF060B13))
     ) {
         Box(Modifier.fillMaxWidth()) {
-            Image(
-                painter = painterResource(id = R.drawable.img_motif_hrv_autonomic),
+            ArtworkImage(
+                res = R.drawable.img_motif_hrv_autonomic,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .alpha(0.68f)
+                modifier = Modifier.matchParentSize(),
+                alpha = 0.68f
             )
             Canvas(Modifier.matchParentSize()) {
                 drawRect(
@@ -1069,13 +1064,12 @@ fun GarminPerformanceConditionCard(
         colors = CardDefaults.cardColors(containerColor = Color(0xFF060B13))
     ) {
         Box(Modifier.fillMaxWidth()) {
-            Image(
-                painter = painterResource(id = R.drawable.img_motif_sleep_night),
+            ArtworkImage(
+                res = R.drawable.img_motif_sleep_night,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .alpha(0.65f)
+                modifier = Modifier.matchParentSize(),
+                alpha = 0.65f
             )
             Canvas(Modifier.matchParentSize()) {
                 drawRect(
@@ -1197,13 +1191,12 @@ fun RelativeEffortCard(
         colors = CardDefaults.cardColors(containerColor = Color(0xFF060B13))
     ) {
         Box(Modifier.fillMaxWidth()) {
-            Image(
-                painter = painterResource(id = R.drawable.img_motif_heart_pulse),
+            ArtworkImage(
+                res = R.drawable.img_motif_heart_pulse,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .alpha(0.68f)
+                modifier = Modifier.matchParentSize(),
+                alpha = 0.68f
             )
             Canvas(Modifier.matchParentSize()) {
                 drawRect(
@@ -1314,13 +1307,12 @@ fun BestEffortsCard(
         colors = CardDefaults.cardColors(containerColor = Color(0xFF060B13))
     ) {
         Box(Modifier.fillMaxWidth()) {
-            Image(
-                painter = painterResource(id = R.drawable.img_motif_running_stride),
+            ArtworkImage(
+                res = R.drawable.img_motif_running_stride,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .alpha(0.62f)
+                modifier = Modifier.matchParentSize(),
+                alpha = 0.62f
             )
             Canvas(Modifier.matchParentSize()) {
                 drawRect(
@@ -1479,13 +1471,12 @@ fun GapCard(
         colors = CardDefaults.cardColors(containerColor = Color(0xFF060B13))
     ) {
         Box(Modifier.fillMaxWidth()) {
-            Image(
-                painter = painterResource(id = R.drawable.img_alpine_trail_hero),
+            ArtworkImage(
+                res = R.drawable.img_alpine_trail_hero,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .alpha(0.65f)
+                modifier = Modifier.matchParentSize(),
+                alpha = 0.65f
             )
             Canvas(Modifier.matchParentSize()) {
                 drawRect(

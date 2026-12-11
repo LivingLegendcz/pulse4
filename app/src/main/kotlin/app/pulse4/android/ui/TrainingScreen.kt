@@ -5,7 +5,6 @@ package app.pulse4.android.ui
 import app.pulse4.domain.runCatchingCancellable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -66,7 +65,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -75,7 +73,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -270,13 +267,12 @@ fun TrainingScreen(sl: ServiceLocator) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = activeHeroArt),
+                ArtworkImage(
+                    res = activeHeroArt,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .alpha(0.76f)
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.76f
                 )
                 Canvas(Modifier.matchParentSize()) {
                     val w = size.width
@@ -515,13 +511,12 @@ fun TrainingScreen(sl: ServiceLocator) {
                         .clickable { draft = preset.builder() }
                 ) {
                     Box(Modifier.fillMaxSize()) {
-                        Image(
-                            painter = painterResource(id = preset.artworkRes),
+                        ArtworkImage(
+                            res = preset.artworkRes,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(if (isCurrentPreset) 0.84f else 0.58f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = if (isCurrentPreset) 0.84f else 0.58f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -916,13 +911,12 @@ fun TrainingScreen(sl: ServiceLocator) {
                         .padding(vertical = 4.dp)
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = swArt),
+                        ArtworkImage(
+                            res = swArt,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.42f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.42f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(

@@ -87,7 +87,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -97,7 +96,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -325,13 +323,12 @@ private fun GroupsTreeRootView(
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_nordic_wellness_hero),
+                ArtworkImage(
+                    res = R.drawable.img_nordic_wellness_hero,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .alpha(0.55f)
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.55f
                 )
                 // Procedurální P2P Mesh souhvězdí a radarové kružnice na pozadí
                 Canvas(Modifier.matchParentSize()) {
@@ -898,13 +895,12 @@ private fun GroupTreeFolderCard(
             .clickable { onClick() }
     ) {
         Box(Modifier.fillMaxWidth()) {
-            Image(
-                painter = painterResource(id = bgImageRes),
+            ArtworkImage(
+                res = bgImageRes,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .alpha(0.32f)
+                modifier = Modifier.matchParentSize(),
+                alpha = 0.32f
             )
             Canvas(Modifier.matchParentSize()) {
                 drawRect(
@@ -1147,13 +1143,12 @@ private fun GroupDetailBranchView(
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = headerBgRes),
+                ArtworkImage(
+                    res = headerBgRes,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .alpha(0.38f)
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.38f
                 )
                 Canvas(Modifier.matchParentSize()) {
                     drawRect(
@@ -1530,13 +1525,12 @@ private fun GroupMetricsComparisonSection(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF0A101B))
             ) {
                 Box(Modifier.fillMaxWidth()) {
-                    Image(
-                        painter = painterResource(id = fieldMotifBg),
+                    ArtworkImage(
+                        res = fieldMotifBg,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .matchParentSize()
-                            .alpha(0.22f)
+                        modifier = Modifier.matchParentSize(),
+                        alpha = 0.22f
                     )
                     Canvas(Modifier.matchParentSize()) {
                         drawRect(
@@ -2333,13 +2327,12 @@ private fun GroupBranchMembersAndSharingSection(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                         ) {
                             Box(Modifier.fillMaxWidth()) {
-                                Image(
-                                    painter = painterResource(id = bgRes),
+                                ArtworkImage(
+                                    res = bgRes,
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .matchParentSize()
-                                        .alpha(if (isEnabled) 0.28f else 0.12f)
+                                    modifier = Modifier.matchParentSize(),
+                                    alpha = if (isEnabled) 0.28f else 0.12f
                                 )
                                 Row(
                                     Modifier

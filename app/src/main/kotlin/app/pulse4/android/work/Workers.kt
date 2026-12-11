@@ -34,6 +34,9 @@ class ImportWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         if (PulseSyncService.hasFreshHeartbeat(System.currentTimeMillis()) && !isManual) {
             return@withContext Result.success()
         }
+        // Samoopravení: služba je zapnutá, ale neběží (systém / Samsung ji ukončil). Zkusit ji vrátit; když to Android
+        // z pozadí nedovolí, syncState chybu jen zaloguje a import proběhne tady ve workeru.
+        if (!isManual) PulseSyncService.syncState(applicationContext)
         // R4-1: poškozený nebo zamčený klíč nesmí shodit worker; zkusí se znovu podle backoffu.
         if (!sl.awaitStartupReady()) return@withContext Result.retry()
         // A MINOR waiting for a guardian is gated: no provider work (the ShareWorker still pumps the transport).

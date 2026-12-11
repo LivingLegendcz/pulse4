@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  # Release publishing stays serialized; CI runs per branch/PR so parallel PRs do not queue behind each other.
+  # Release publishing stays serialized; CI runs per branch/PR so parallel PRs do not cancel or queue behind each other.
   # A newer push to the same PR cancels the outdated run.
   group: ${{ github.event_name == 'release' && 'pulse4-google-play' || format('pulse4-ci-{0}', github.ref) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

@@ -52,10 +52,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.foundation.Image
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
@@ -215,13 +212,12 @@ fun SinglestatCard(
         Box(Modifier.fillMaxWidth()) {
             // 1. Fotografie / umělecký podklad (Oura / Nordic wellness styl)
             if (artworkRes != null) {
-                Image(
-                    painter = painterResource(id = artworkRes),
+                ArtworkImage(
+                    res = artworkRes,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .alpha(0.56f)
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.56f
                 )
             }
 
@@ -666,13 +662,12 @@ private fun ChartCardFrame(
             colors = CardDefaults.cardColors(containerColor = Color(0xFF070C15))
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = artworkRes),
+                ArtworkImage(
+                    res = artworkRes,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .alpha(artworkAlpha)
+                    modifier = Modifier.matchParentSize(),
+                    alpha = artworkAlpha
                 )
                 Canvas(modifier = Modifier.matchParentSize()) {
                     drawRect(

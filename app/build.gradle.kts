@@ -218,6 +218,10 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.2")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.2")
 
+    // Ilustrace: dekodovani na velikost layoutu + sdilena pametova cache
+    // (misto plnych bitmap z painterResource pro kazdy vyskyt).
+    implementation("io.coil-kt.coil3:coil-compose:3.6.3")
+
     // Room a sifrovana databaze.
     implementation("androidx.room:room-runtime:2.8.5")
     implementation("androidx.room:room-ktx:2.8.5")

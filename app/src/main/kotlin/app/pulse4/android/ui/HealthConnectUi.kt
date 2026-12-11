@@ -1,5 +1,6 @@
 package app.pulse4.android.ui
 
+import app.pulse4.domain.runCatchingCancellable
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -94,7 +95,7 @@ internal fun HealthConnectCard(sl: ServiceLocator) {
         busy = true
         scope.launch {
             val msg = withContext(Dispatchers.IO) {
-                runCatching { HealthConnectTexts.result(sl.healthConnect.sync(System.currentTimeMillis(), background = false)) }
+                runCatchingCancellable { HealthConnectTexts.result(sl.healthConnect.sync(System.currentTimeMillis(), background = false)) }
                     .getOrElse { e ->
                         if (e is kotlinx.coroutines.CancellationException) throw e
                         PLog.w("HealthConnectCard", e) { "manual sync failed" }
@@ -144,7 +145,7 @@ internal fun HealthConnectCard(sl: ServiceLocator) {
                                     syncNow()
                                 }
                             } else {
-                                runCatching { permissionLauncher.launch(sl.healthConnect.requestedPermissions) }
+                                runCatchingCancellable { permissionLauncher.launch(sl.healthConnect.requestedPermissions) }
                                     .onFailure { notice = HealthConnectTexts.NOT_INSTALLED }
                             }
                         } else {
@@ -184,7 +185,7 @@ internal fun HealthConnectCard(sl: ServiceLocator) {
                             Button(onClick = { syncNow() }, enabled = !busy) { Text(if (busy) "Načítám…" else "Synchronizovat") }
                         }
                         OutlinedButton(onClick = {
-                            runCatching { ctx.startActivity(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)) }
+                            runCatchingCancellable { ctx.startActivity(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)) }
                         }) { Text("Oprávnění") }
                     }
                 }
@@ -196,10 +197,10 @@ internal fun HealthConnectCard(sl: ServiceLocator) {
 
 private fun openHealthConnectInPlay(ctx: android.content.Context) {
     val uri = Uri.parse("market://details?id=com.google.android.apps.healthdata&url=healthconnect%3A%2F%2Fonboarding")
-    runCatching {
+    runCatchingCancellable {
         ctx.startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage("com.android.vending").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }.onFailure {
-        runCatching {
+        runCatchingCancellable {
             ctx.startActivity(
                 Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=com.google.android.apps.healthdata"))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),

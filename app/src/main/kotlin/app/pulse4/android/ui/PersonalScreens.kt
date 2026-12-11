@@ -2,6 +2,7 @@
 
 package app.pulse4.android.ui
 
+import app.pulse4.domain.runCatchingCancellable
 import androidx.compose.ui.res.stringResource
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -219,7 +220,7 @@ internal fun filterTopLevelReceivedActivities(
 
 private fun hasMultisportChildTagInJson(rawJson: String?): Boolean {
     if (rawJson.isNullOrBlank()) return false
-    val act = runCatching { Wire.json.decodeFromString(Activity.serializer(), rawJson) }.getOrNull() ?: return false
+    val act = runCatchingCancellable { Wire.json.decodeFromString(Activity.serializer(), rawJson) }.getOrNull() ?: return false
     return "multisport-leg" in act.tags || act.tags.any { it.startsWith("parent:") }
 }
 
@@ -522,7 +523,7 @@ internal fun todayWidgetMetricType(key: String): MetricType = when (key) {
 
 private fun formatShortLocalDate(localDate: String?): String? {
     if (localDate.isNullOrBlank()) return null
-    val d = runCatching { LocalDate.parse(localDate) }.getOrNull() ?: return localDate.takeLast(5)
+    val d = runCatchingCancellable { LocalDate.parse(localDate) }.getOrNull() ?: return localDate.takeLast(5)
     return "${d.dayOfMonth}. ${d.monthValue}."
 }
 
@@ -768,7 +769,7 @@ fun TodayScreen(
     val zoneIdStr by sl.settings.zoneIdFlow.collectAsStateWithLifecycle()
     val recentActs by remember(sl) { sl.db.activities().recentSummaries(30) }.collectAsStateWithLifecycle(initialValue = emptyList())
     var currentDateKey by remember(zoneIdStr) {
-        mutableStateOf(LocalDate.now(runCatching { ZoneId.of(zoneIdStr) }.getOrDefault(ZoneId.systemDefault())).toString())
+        mutableStateOf(LocalDate.now(runCatchingCancellable { ZoneId.of(zoneIdStr) }.getOrDefault(ZoneId.systemDefault())).toString())
     }
     var resumeTick by remember { mutableStateOf(0) }
     var syncDoneTick by remember { mutableStateOf(0) }
@@ -776,7 +777,7 @@ fun TodayScreen(
     DisposableEffect(lifecycleOwner, zoneIdStr) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                val z = runCatching { ZoneId.of(zoneIdStr) }.getOrDefault(ZoneId.systemDefault())
+                val z = runCatchingCancellable { ZoneId.of(zoneIdStr) }.getOrDefault(ZoneId.systemDefault())
                 currentDateKey = LocalDate.now(z).toString()
                 resumeTick++
             }
@@ -838,7 +839,7 @@ fun TodayScreen(
             kotlinx.coroutines.delay(DASHBOARD_REFRESH_DEBOUNCE_MS)
         }
         val result = withContext(Dispatchers.IO) {
-            val today = LocalDate.now(runCatching { ZoneId.of(zoneIdStr) }.getOrDefault(ZoneId.systemDefault()))
+            val today = LocalDate.now(runCatchingCancellable { ZoneId.of(zoneIdStr) }.getOrDefault(ZoneId.systemDefault()))
             val obsToday = sl.db.observations().forDate(today.toString()).map { it.toDomain() }
             val maxDays = maxOf(bgWindowDays, 30)
             val rangeFrom = today.minusDays((maxDays - 1).toLong()).toString()
@@ -846,7 +847,7 @@ fun TodayScreen(
             val rangeObs = TODAY_SERIES_TYPES
                 .flatMap { t -> sl.db.observations().forTypeInRange(t.name, rangeFrom, today.toString()) }
                 .map { it.toDomain() }
-            val weightObs = runCatching { sl.withings.trend(MetricType.WEIGHT, maxOf(bgWindowDays, 90)) }.getOrDefault(emptyList())
+            val weightObs = runCatchingCancellable { sl.withings.trend(MetricType.WEIGHT, maxOf(bgWindowDays, 90)) }.getOrDefault(emptyList())
             val success = SyncArea.entries.associateWith { sl.db.areaStates().get(it.name)?.lastSuccessMs }
 
             val garminLastSyncMs = SyncArea.entries.filter { it != SyncArea.WEIGHT }
@@ -879,7 +880,7 @@ fun TodayScreen(
             for ((_, extType) in EXTENDED_BODY_WIDGET_TYPES) {
                 val dbLatest = sl.db.observations().latest(extType.name)?.toDomain()
                 if (dbLatest != null) {
-                    val trendRows = runCatching { sl.withings.trend(extType, maxOf(bgWindowDays, 90)) }.getOrDefault(emptyList())
+                    val trendRows = runCatchingCancellable { sl.withings.trend(extType, maxOf(bgWindowDays, 90)) }.getOrDefault(emptyList())
                     val srcRows = trendRows.ifEmpty {
                         sl.db.observations().forTypeInRange(extType.name, rangeFrom, today.toString()).map { it.toDomain() }
                     }
@@ -889,7 +890,7 @@ fun TodayScreen(
             }
 
             val latestEcgObs = pickLatestEcgObservation(
-                ECG_METRIC_TYPES.flatMap { t -> runCatching { sl.withings.trend(t, 30) }.getOrDefault(emptyList()) }
+                ECG_METRIC_TYPES.flatMap { t -> runCatchingCancellable { sl.withings.trend(t, 30) }.getOrDefault(emptyList()) }
             ) ?: pickLatestEcgObservation(
                 ECG_METRIC_TYPES.mapNotNull { t -> sl.db.observations().latest(t.name)?.toDomain() }
             )
@@ -967,7 +968,7 @@ fun TodayScreen(
     }
 
     val todayActivities = remember(recentActs, today, sl.settings.zoneId) {
-        val z = runCatching { ZoneId.of(sl.settings.zoneId) }.getOrDefault(ZoneId.systemDefault())
+        val z = runCatchingCancellable { ZoneId.of(sl.settings.zoneId) }.getOrDefault(ZoneId.systemDefault())
         filterTopLevelActivities(recentActs).filter { act ->
             java.time.Instant.ofEpochMilli(act.startUtcMs).atZone(z).toLocalDate() == today
         }
@@ -1839,7 +1840,7 @@ internal val HealthAmber = Color(0xFFF59E0B)
 internal val HealthRed = Color(0xFFEF4444)
 
 internal fun isDateInMetricsWindow(dateLabel: String?, today: LocalDate, daysCount: Int): Boolean {
-    val parsed = dateLabel?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return false
+    val parsed = dateLabel?.let { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() } ?: return false
     val clampedDays = daysCount.coerceAtLeast(1)
     val from = today.minusDays((clampedDays - 1).toLong())
     return !parsed.isBefore(from) && !parsed.isAfter(today)
@@ -2086,13 +2087,13 @@ fun SegmentalBodyCompositionSection(
         fun inWindow(obs: app.pulse4.domain.MetricObservation): Boolean =
             isDateInMetricsWindow(obs.localDate, today, windowDays)
 
-        val muscleRows = runCatching { sl.withings.trend(MetricType.MUSCLE_MASS, windowDays) }.getOrDefault(emptyList()).filter(::inWindow)
-        val fatRows = runCatching { sl.withings.trend(MetricType.BODY_FAT, windowDays) }.getOrDefault(emptyList()).filter(::inWindow)
-        val weightRows = runCatching { sl.withings.trend(MetricType.WEIGHT, windowDays) }.getOrDefault(emptyList()).filter(::inWindow)
-        val visceralRows = runCatching { sl.withings.trend(MetricType.VISCERAL_FAT, windowDays) }.getOrDefault(emptyList()).filter(::inWindow)
-        val waterRows = runCatching { sl.withings.trend(MetricType.BODY_WATER, windowDays) }.getOrDefault(emptyList()).filter(::inWindow)
-        val boneRows = runCatching { sl.withings.trend(MetricType.BONE_MASS, windowDays) }.getOrDefault(emptyList()).filter(::inWindow)
-        val ws = runCatching { sl.withings.loadWebSession() }.getOrNull()
+        val muscleRows = runCatchingCancellable { sl.withings.trend(MetricType.MUSCLE_MASS, windowDays) }.getOrDefault(emptyList()).filter(::inWindow)
+        val fatRows = runCatchingCancellable { sl.withings.trend(MetricType.BODY_FAT, windowDays) }.getOrDefault(emptyList()).filter(::inWindow)
+        val weightRows = runCatchingCancellable { sl.withings.trend(MetricType.WEIGHT, windowDays) }.getOrDefault(emptyList()).filter(::inWindow)
+        val visceralRows = runCatchingCancellable { sl.withings.trend(MetricType.VISCERAL_FAT, windowDays) }.getOrDefault(emptyList()).filter(::inWindow)
+        val waterRows = runCatchingCancellable { sl.withings.trend(MetricType.BODY_WATER, windowDays) }.getOrDefault(emptyList()).filter(::inWindow)
+        val boneRows = runCatchingCancellable { sl.withings.trend(MetricType.BONE_MASS, windowDays) }.getOrDefault(emptyList()).filter(::inWindow)
+        val ws = runCatchingCancellable { sl.withings.loadWebSession() }.getOrNull()
         val primaryGender = ws?.allProfiles?.firstOrNull { it.id == ws.primaryUserId }?.gender ?: 0
         val wMap = weightRows.mapNotNull { r -> r.localDate?.let { it to r.value } }.toMap()
         val vMap = visceralRows.mapNotNull { r -> r.localDate?.let { it to r.value } }.toMap()
@@ -2641,7 +2642,7 @@ fun DedicatedMetricDetailScreen(
     val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
     val zoneIdStr by sl.settings.zoneIdFlow.collectAsStateWithLifecycle()
     val detailObsFrom = remember(daysCount, zoneIdStr) {
-        val z = runCatching { ZoneId.of(zoneIdStr) }.getOrDefault(ZoneId.systemDefault())
+        val z = runCatchingCancellable { ZoneId.of(zoneIdStr) }.getOrDefault(ZoneId.systemDefault())
         LocalDate.now(z).minusDays(daysCount.toLong()).toString()
     }
     val obsRevision by remember(sl, detailObsFrom) { sl.db.observations().observeRevisionSince(detailObsFrom) }.collectAsStateWithLifecycle(initialValue = null)
@@ -2664,7 +2665,7 @@ fun DedicatedMetricDetailScreen(
         val mainSeries = MetricSeries.build(seriesType, primaryRows, today, daysCount)
         val latestObs = if (type == MetricType.ECG) {
             pickLatestEcgObservation(
-                ECG_METRIC_TYPES.flatMap { t -> runCatching { sl.withings.trend(t, daysCount) }.getOrDefault(emptyList()) }
+                ECG_METRIC_TYPES.flatMap { t -> runCatchingCancellable { sl.withings.trend(t, daysCount) }.getOrDefault(emptyList()) }
             ) ?: pickLatestEcgObservation(
                 ECG_METRIC_TYPES.mapNotNull { t -> sl.db.observations().latest(t.name)?.toDomain() }
             )
@@ -2681,7 +2682,7 @@ fun DedicatedMetricDetailScreen(
             MetricSeries.build(MetricType.SLEEP_SCORE, sleepScoreRows, today, daysCount)
         } else null
         val bodyFatSeries = if (type == MetricType.WEIGHT) {
-            val bfRows = runCatching { sl.withings.trend(MetricType.BODY_FAT, daysCount) }.getOrDefault(emptyList())
+            val bfRows = runCatchingCancellable { sl.withings.trend(MetricType.BODY_FAT, daysCount) }.getOrDefault(emptyList())
             MetricSeries.build(MetricType.BODY_FAT, bfRows, today, daysCount)
         } else null
 
@@ -2713,7 +2714,7 @@ fun DedicatedMetricDetailScreen(
             }
         } else emptyMap()
         val suspectWeights = if (type == MetricType.WEIGHT) {
-            runCatching { sl.withings.suspectMeasurements(daysCount) }.getOrDefault(emptyList())
+            runCatchingCancellable { sl.withings.suspectMeasurements(daysCount) }.getOrDefault(emptyList())
         } else emptyList()
 
         val refWeightKg = (if (type == MetricType.WEIGHT) latestObs?.value else null)
@@ -4327,7 +4328,7 @@ private fun loadMetricsBundle(sl: ServiceLocator, selectedTypes: List<MetricType
 
     val trends = HashMap<MetricType, List<app.pulse4.domain.MetricObservation>>()
     fun trend(t: MetricType) = trends.getOrPut(t) {
-        runCatching { sl.withings.trend(t, daysCount) }.getOrDefault(emptyList())
+        runCatchingCancellable { sl.withings.trend(t, daysCount) }.getOrDefault(emptyList())
     }
 
     val weightRows = trend(MetricType.WEIGHT)
@@ -4443,7 +4444,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
             showSeparateCards = showSeparateCards,
         )
         withContext(Dispatchers.IO) {
-            runCatching { sl.settings.metricsFilterState = snapshot }
+            runCatchingCancellable { sl.settings.metricsFilterState = snapshot }
         }
     }
     val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
@@ -4555,7 +4556,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
     var bundleRetry by remember { mutableStateOf(0) }
     val metricsZoneId by sl.settings.zoneIdFlow.collectAsStateWithLifecycle()
     val metricsToday = remember(metricsZoneId) {
-        LocalDate.now(runCatching { ZoneId.of(metricsZoneId) }.getOrDefault(ZoneId.systemDefault())).toString()
+        LocalDate.now(runCatchingCancellable { ZoneId.of(metricsZoneId) }.getOrDefault(ZoneId.systemDefault())).toString()
     }
     val metricsObsFrom = remember(metricsToday, daysCount) {
         LocalDate.parse(metricsToday).minusDays(maxOf(daysCount, 90).toLong()).toString()
@@ -6432,7 +6433,7 @@ fun ActivitiesScreen(
     var sportsFilter by rememberSaveable(
         stateSaver = androidx.compose.runtime.saveable.Saver(
             save = { set -> set.map { it.name } },
-            restore = { list -> list.mapNotNull { runCatching { Sport.valueOf(it) }.getOrNull() }.toSet() }
+            restore = { list -> list.mapNotNull { runCatchingCancellable { Sport.valueOf(it) }.getOrNull() }.toSet() }
         )
     ) { mutableStateOf(setOf<Sport>()) }
     var sourcesFilter by rememberSaveable(
@@ -6445,7 +6446,7 @@ fun ActivitiesScreen(
     var customDate by rememberSaveable(
         stateSaver = androidx.compose.runtime.saveable.Saver(
             save = { it?.toString() ?: "" },
-            restore = { s -> s.takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() } }
+            restore = { s -> s.takeIf { it.isNotBlank() }?.let { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() } }
         )
     ) { mutableStateOf<LocalDate?>(null) }
     var summaryPeriod by rememberSaveable { mutableStateOf(SummaryPeriod.WEEK) }
@@ -6495,11 +6496,11 @@ fun ActivitiesScreen(
             val zoneCache = HashMap<String, ZoneId>()
             val defaultZone = ZoneId.systemDefault()
             val mine = filterTopLevelActivities(acts).map { row ->
-                val sportEnum = runCatching { Sport.valueOf(row.sport) }.getOrDefault(Sport.OTHER)
+                val sportEnum = runCatchingCancellable { Sport.valueOf(row.sport) }.getOrDefault(Sport.OTHER)
                 val title = row.title?.takeIf { it.isNotBlank() } ?: sportEnum.czechName()
                 val zone = row.zoneId?.let { zid ->
                     zoneCache.getOrPut(zid) {
-                        runCatching { ZoneId.of(zid) }.getOrDefault(defaultZone)
+                        runCatchingCancellable { ZoneId.of(zid) }.getOrDefault(defaultZone)
                     }
                 } ?: defaultZone
                 val localDateStr = java.time.Instant.ofEpochMilli(row.startUtcMs).atZone(zone).toLocalDate().toString()
@@ -6526,9 +6527,9 @@ fun ActivitiesScreen(
                 )
             }
             val shared = filterTopLevelReceivedActivities(sharedRows).mapNotNull { r ->
-                val p = runCatching { Wire.json.decodeFromString(ActivityProjection.serializer(), r.payload) }.getOrNull() ?: return@mapNotNull null
+                val p = runCatchingCancellable { Wire.json.decodeFromString(ActivityProjection.serializer(), r.payload) }.getOrNull() ?: return@mapNotNull null
                 if (isSharedMultisportLeg(r.objectId, p.activityId)) return@mapNotNull null
-                val sp = runCatching { Sport.valueOf(p.sport) }.getOrDefault(Sport.OTHER)
+                val sp = runCatchingCancellable { Sport.valueOf(p.sport) }.getOrDefault(Sport.OTHER)
                 val cName = contactsMap[r.author] ?: r.author.take(8)
                 UnifiedActivityItem(
                     key = "shared:${r.author}:${r.objectId}",
@@ -6561,23 +6562,23 @@ fun ActivitiesScreen(
             val matchDate = when (dateFilter) {
                 ActivityDateFilter.ALL -> true
                 ActivityDateFilter.LAST_7D -> {
-                    val d = runCatching { LocalDate.parse(item.localDate) }.getOrNull()
+                    val d = runCatchingCancellable { LocalDate.parse(item.localDate) }.getOrNull()
                     d != null && !d.isBefore(today.minusDays(7))
                 }
                 ActivityDateFilter.LAST_30D -> {
-                    val d = runCatching { LocalDate.parse(item.localDate) }.getOrNull()
+                    val d = runCatchingCancellable { LocalDate.parse(item.localDate) }.getOrNull()
                     d != null && !d.isBefore(today.minusDays(30))
                 }
                 ActivityDateFilter.THIS_MONTH -> {
-                    val d = runCatching { LocalDate.parse(item.localDate) }.getOrNull()
+                    val d = runCatchingCancellable { LocalDate.parse(item.localDate) }.getOrNull()
                     d != null && d.year == today.year && d.monthValue == today.monthValue
                 }
                 ActivityDateFilter.THIS_YEAR -> {
-                    val d = runCatching { LocalDate.parse(item.localDate) }.getOrNull()
+                    val d = runCatchingCancellable { LocalDate.parse(item.localDate) }.getOrNull()
                     d != null && d.year == today.year
                 }
                 ActivityDateFilter.CUSTOM_DATE -> {
-                    val d = runCatching { LocalDate.parse(item.localDate) }.getOrNull()
+                    val d = runCatchingCancellable { LocalDate.parse(item.localDate) }.getOrNull()
                     customDate != null && d == customDate
                 }
             }
@@ -6597,19 +6598,19 @@ fun ActivitiesScreen(
             SummaryPeriod.WEEK -> {
                 val weekStart = today.minusDays(today.dayOfWeek.value.toLong() - 1)
                 summarySource.filter { item ->
-                    val d = runCatching { LocalDate.parse(item.localDate) }.getOrNull()
+                    val d = runCatchingCancellable { LocalDate.parse(item.localDate) }.getOrNull()
                     d != null && !d.isBefore(weekStart) && !d.isAfter(today)
                 }
             }
             SummaryPeriod.MONTH -> {
                 summarySource.filter { item ->
-                    val d = runCatching { LocalDate.parse(item.localDate) }.getOrNull()
+                    val d = runCatchingCancellable { LocalDate.parse(item.localDate) }.getOrNull()
                     d != null && d.year == today.year && d.monthValue == today.monthValue
                 }
             }
             SummaryPeriod.YEAR -> {
                 summarySource.filter { item ->
-                    val d = runCatching { LocalDate.parse(item.localDate) }.getOrNull()
+                    val d = runCatchingCancellable { LocalDate.parse(item.localDate) }.getOrNull()
                     d != null && d.year == today.year
                 }
             }
@@ -7825,8 +7826,8 @@ fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? 
         val author = parts[1]
         val actId = parts[2]
         val row = sl.db.inbox().objectsNow("activity").firstOrNull { it.author == author && it.objectId == actId } ?: return null
-        val p = runCatching { Wire.json.decodeFromString(ActivityProjection.serializer(), row.payload) }.getOrNull() ?: return null
-        val sp = runCatching { Sport.valueOf(p.sport) }.getOrDefault(Sport.OTHER)
+        val p = runCatchingCancellable { Wire.json.decodeFromString(ActivityProjection.serializer(), row.payload) }.getOrNull() ?: return null
+        val sp = runCatchingCancellable { Sport.valueOf(p.sport) }.getOrDefault(Sport.OTHER)
         val cName = sl.db.contacts().allNow().firstOrNull { it.identity == author }?.displayName ?: author.take(8)
 
         val hrPts = p.charts?.firstOrNull { it.name == "heartRate" }?.points.orEmpty()
@@ -7898,21 +7899,21 @@ fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? 
             PLog.w("Pulse4") { "loadUnifiedActivity: row not found for key=$key in activities table" }
             return null
         }
-        val a = runCatching { Wire.json.decodeFromString(Activity.serializer(), row.json) }.getOrElse {
+        val a = runCatchingCancellable { Wire.json.decodeFromString(Activity.serializer(), row.json) }.getOrElse {
             PLog.e("Pulse4", it) { "loadUnifiedActivity: failed to decode Activity json for key=$key" }
             return null
         }
         var t = sl.db.activities().track(key)?.let {
-            runCatching { Wire.json.decodeFromString(ListSerializer(TrackPoint.serializer()), it.json) }.getOrElse { err ->
+            runCatchingCancellable { Wire.json.decodeFromString(ListSerializer(TrackPoint.serializer()), it.json) }.getOrElse { err ->
                 PLog.e("Pulse4", err) { "loadUnifiedActivity: failed to decode track json for key=$key" }
                 null
             }
         }.orEmpty()
         if (t.isEmpty() && key.startsWith("garmin-") && sl.secrets.getString(app.pulse4.android.security.SecretStore.GARMIN_EXT_TOKENS) != null) {
-            val fetched = runCatching { sl.importService.ensureActivityTrack(key) }.getOrDefault(false)
+            val fetched = runCatchingCancellable { sl.importService.ensureActivityTrack(key) }.getOrDefault(false)
             if (fetched) {
                 t = sl.db.activities().track(key)?.let {
-                    runCatching { Wire.json.decodeFromString(ListSerializer(TrackPoint.serializer()), it.json) }.getOrNull()
+                    runCatchingCancellable { Wire.json.decodeFromString(ListSerializer(TrackPoint.serializer()), it.json) }.getOrNull()
                 }.orEmpty()
             }
         }
@@ -8659,7 +8660,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                             letterSpacing = 0.8.sp
                         )
                         for (leg in legs) {
-                            val legSport = runCatching { Sport.valueOf(leg.sport) }.getOrDefault(Sport.OTHER)
+                            val legSport = runCatchingCancellable { Sport.valueOf(leg.sport) }.getOrDefault(Sport.OTHER)
                             val legTitle = leg.title?.takeIf { it.isNotBlank() } ?: legSport.czechName()
                             val legDetails = buildList {
                                 leg.distanceM?.takeIf { it > 0 }?.let { add(fmt.km(it)) }

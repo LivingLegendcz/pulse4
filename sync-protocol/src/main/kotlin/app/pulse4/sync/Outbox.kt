@@ -1,5 +1,6 @@
 package app.pulse4.sync
 
+import app.pulse4.domain.runCatchingCancellable
 import kotlin.math.min
 import kotlin.random.Random
 
@@ -347,7 +348,7 @@ class OutboxManager(
                 else -> Unit
             }
         }
-        cancelledIds.forEach { id -> runCatching { onItemCancelled?.invoke(id) } }
+        cancelledIds.forEach { id -> runCatchingCancellable { onItemCancelled?.invoke(id) } }
         CancelResult(c, left)
     }
 
@@ -372,7 +373,7 @@ class OutboxManager(
                 else -> Unit
             }
         }
-        cancelledIds.forEach { id -> runCatching { onItemCancelled?.invoke(id) } }
+        cancelledIds.forEach { id -> runCatchingCancellable { onItemCancelled?.invoke(id) } }
         CancelResult(c, left)
     }
 

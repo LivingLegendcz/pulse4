@@ -1,5 +1,6 @@
 package app.pulse4.sync
 
+import app.pulse4.domain.runCatchingCancellable
 import java.util.Base64
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -21,10 +22,10 @@ object Pairing {
 
     fun parse(text: String): PairingResult {
         if (text.length > MAX_CHARS) return PairingResult.Invalid("Příliš dlouhý kód")
-        val p = runCatching { Wire.json.decodeFromString<PairingPayload>(text) }.getOrNull()
+        val p = runCatchingCancellable { Wire.json.decodeFromString<PairingPayload>(text) }.getOrNull()
             ?: return PairingResult.Invalid("Nečitelný párovací kód")
         if (p.v != FORMAT) return PairingResult.Invalid("Nepodporovaná verze párovacího formátu: ${p.v}")
-        val key = runCatching { Base64.getDecoder().decode(p.pub) }.getOrNull()
+        val key = runCatchingCancellable { Base64.getDecoder().decode(p.pub) }.getOrNull()
         // Reticulum veřejný klíč má přesně 64 bajtů (32B X25519 + 32B Ed25519; Audit M-13).
         if (key == null || key.size != 64) return PairingResult.Invalid("Neplatný veřejný klíč")
         if (!Regex("[0-9a-f]{32}").matches(p.addr)) return PairingResult.Invalid("Neplatná adresa")

@@ -2,6 +2,7 @@
 
 package app.pulse4.android.ui
 
+import app.pulse4.domain.runCatchingCancellable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -124,7 +125,7 @@ private data class WorkoutTemplatePreset(
 private val WorkoutDraftSaver: Saver<WorkoutDraft, String> = Saver(
     save = { draft -> app.pulse4.sync.Wire.json.encodeToString(app.pulse4.training.Workout.serializer(), draft.workout) },
     restore = { raw ->
-        runCatching {
+        runCatchingCancellable {
             WorkoutDraft(app.pulse4.sync.Wire.json.decodeFromString(app.pulse4.training.Workout.serializer(), raw))
         }.getOrElse { WorkoutDraft.empty() }
     }

@@ -2,6 +2,7 @@
 
 package app.pulse4.android.ui
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.android.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
@@ -164,7 +165,7 @@ private fun rememberSelfId(sl: ServiceLocator): String? {
 private fun rememberFamilyLinks(sl: ServiceLocator): List<FamilyLink> {
     val rows by remember(sl) { sl.db.familyLinks().all() }.collectAsStateWithLifecycle(emptyList())
     return remember(rows) {
-        rows.mapNotNull { runCatching { Wire.json.decodeFromString(FamilyLink.serializer(), it.json) }.getOrNull() }
+        rows.mapNotNull { runCatchingCancellable { Wire.json.decodeFromString(FamilyLink.serializer(), it.json) }.getOrNull() }
     }
 }
 
@@ -734,10 +735,10 @@ internal fun CircleConsentSection(sl: ServiceLocator, onNotice: (String) -> Unit
     val states by stateFlow.collectAsStateWithLifecycle(emptyMap())
     val nameOf = remember(contacts) { nameResolver(contacts) }
     val groups = remember(groupRows) {
-        groupRows.mapNotNull { runCatching { Wire.json.decodeFromString(Group.serializer(), it.json) }.getOrNull() }.filter { !it.dissolved }
+        groupRows.mapNotNull { runCatchingCancellable { Wire.json.decodeFromString(Group.serializer(), it.json) }.getOrNull() }.filter { !it.dissolved }
     }
     val invites by produceState(emptyList<CircleInvite>(), pendingRows) {
-        value = withContext(Dispatchers.IO) { runCatching { sl.shareService.circleInvites() }.getOrDefault(emptyList()) }
+        value = withContext(Dispatchers.IO) { runCatchingCancellable { sl.shareService.circleInvites() }.getOrDefault(emptyList()) }
     }
     val rows = groups.map { it to null as String? } + invites.map { it.group to it.fromId as String? }
     if (rows.isEmpty()) return

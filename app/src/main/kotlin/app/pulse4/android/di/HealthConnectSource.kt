@@ -1,5 +1,6 @@
 package app.pulse4.android.di
 
+import app.pulse4.domain.runCatchingCancellable
 import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.changes.DeletionChange
@@ -69,7 +70,7 @@ class HealthConnectSource(private val context: Context, private val sl: ServiceL
     suspend fun status(): HcStatus {
         val sdk = HealthConnectClient.getSdkStatus(context)
         if (sdk != HealthConnectClient.SDK_AVAILABLE) return HcStatus(sdk, granted = false, backgroundGranted = false, historyGranted = false)
-        val granted = runCatching { HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions() }.getOrDefault(emptySet())
+        val granted = runCatchingCancellable { HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions() }.getOrDefault(emptySet())
         return HcStatus(
             sdk,
             granted = granted.containsAll(permissions),

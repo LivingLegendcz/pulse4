@@ -1,5 +1,6 @@
 package app.pulse4.android.work
 
+import app.pulse4.domain.runCatchingCancellable
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
@@ -39,7 +40,7 @@ class ImportWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         // R4-1: poškozený nebo zamčený klíč nesmí shodit worker; zkusí se znovu podle backoffu.
         if (!sl.awaitStartupReady()) return@withContext Result.retry()
         // A MINOR waiting for a guardian is gated: no provider work (the ShareWorker still pumps the transport).
-        if (runCatching { sl.shareService.isAppGatedForGuardian() }.getOrDefault(false)) return@withContext Result.success()
+        if (runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(false)) return@withContext Result.success()
         val runner = AutoSyncRunner.forServices(sl)
         // Manuální běh ignoruje intervaly. Automatický běh provede jen to, co je podle plánovače splatné:
         // import každého poskytovatele podle jeho intervalu a keepalive relace Withings na vlastní frekvenci
@@ -70,7 +71,7 @@ class ShareWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
         val isManual = inputData.getBoolean(KEY_MANUAL, false)
         if (sl.settings.networkMode == NetworkMode.MANUAL && !isManual) return@withContext Result.success()
         val now = System.currentTimeMillis()
-        runCatching {
+        runCatchingCancellable {
             sl.shareService.planAndEnqueue(now)
             if (isManual) {
                 sl.outbox.resetBackoffForManualSync(now)
@@ -117,9 +118,9 @@ object Scheduler {
 
     fun shareNow(ctx: Context, manual: Boolean = false): androidx.work.Operation? {
         val appCtx = ctx.applicationContext
-        val bgEnabled = runCatching { appCtx.services.settings.backgroundServiceEnabled }.getOrDefault(false)
+        val bgEnabled = runCatchingCancellable { appCtx.services.settings.backgroundServiceEnabled }.getOrDefault(false)
         if (bgEnabled && !manual) {
-            val started = runCatching {
+            val started = runCatchingCancellable {
                 val intent = Intent(appCtx, PulseSyncService::class.java).apply {
                     action = PulseSyncService.ACTION_SYNC_NOW
                 }

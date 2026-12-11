@@ -121,6 +121,13 @@ android {
             signingConfigs.findByName("releaseConfig")?.let {
                 signingConfig = it
             }
+            // Generovani Baseline Profilu v CI (bez release klice): nonMinifiedRelease/benchmark APK
+            // se musi dat nainstalovat, proto je podepiseme debug klicem. Jen na vyslovne vyzadani.
+            if (signingConfig == null && providers.gradleProperty("pulse4.signReleaseWithDebug").orNull == "true") {
+                signingConfigs.findByName("debugConfig")?.let {
+                    signingConfig = it
+                }
+            }
 
             // Optimalizace a obfuskace.
             isMinifyEnabled = true

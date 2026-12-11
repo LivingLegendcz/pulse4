@@ -21,6 +21,13 @@ internal fun MacrobenchmarkScope.passFirstRunIfShown() {
         it.click()
         device.waitForIdle()
     }
+    // Uvítání s výběrem zdroje dat a vysvětlení oprávnění (oznámení, místní síť).
+    for (label in listOf("Později", "Přeskočit", "Teď ne", "Teď ne")) {
+        device.wait(Until.findObject(By.text(label)), UI_TIMEOUT_MS / 2)?.let {
+            it.click()
+            device.waitForIdle()
+        }
+    }
 }
 
 /** Projde hlavní taby a na každém jednou odroluje dolů a nahoru (nejčastější cesta uživatele). */

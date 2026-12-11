@@ -43,6 +43,8 @@ class BackupTest {
 
     @Test fun `short passphrase is refused and two seals differ`() {
         assertFailsWith<IllegalArgumentException> { BackupCodec.seal(entries, "krátké".toCharArray(), fast) }
+        // Security audit L6: new backups need at least 12 characters.
+        assertFailsWith<IllegalArgumentException> { BackupCodec.seal(entries, "abcdefghijk".toCharArray(), fast) }
         assertFalse(BackupCodec.seal(entries, pass, fast).contentEquals(BackupCodec.seal(entries, pass, fast)))
     }
 

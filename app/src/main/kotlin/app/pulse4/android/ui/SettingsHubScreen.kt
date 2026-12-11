@@ -1982,6 +1982,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             onValueChange = { apiKey = it },
                             label = { Text("Osobní klíč (GCDC_…)") },
                             visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -4401,18 +4402,20 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
                         color = Color(0xFFCBD5E1)
                     )
                     Spacer(Modifier.height(10.dp))
+                    SecureWindowEffect()
                     OutlinedTextField(
                         value = pass,
                         onValueChange = { pass = it },
-                        label = { Text("Zvolte heslo pro zašifrování / odemčení zálohy (min. 8 znaků)") },
+                        label = { Text("Heslo zálohy (nová záloha min. ${app.pulse4.backup.BackupCodec.MIN_PASSPHRASE_CHARS} znaků)") },
                         visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            enabled = pass.length >= 8,
+                            enabled = pass.length >= app.pulse4.backup.BackupCodec.MIN_PASSPHRASE_CHARS,
                             onClick = {
                                 scope.launch(Dispatchers.IO) {
                                     pendingBackup = sl.backupService.export(pass.toCharArray())
@@ -4422,7 +4425,8 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
                             modifier = Modifier.weight(1f)
                         ) { Text("Uložit zálohu", maxLines = 1, softWrap = false) }
                         OutlinedButton(
-                            enabled = pass.length >= 8,
+                            // Obnova musí jít i se starší zálohou s kratším heslem (dřívější minimum 8 znaků).
+                            enabled = pass.isNotEmpty(),
                             onClick = { open.launch(arrayOf("*/*")) },
                             modifier = Modifier.weight(1f)
                         ) { Text("Obnovit ze souboru", maxLines = 1, softWrap = false) }

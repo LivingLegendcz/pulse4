@@ -28,9 +28,17 @@ if [[ ! -x "$VENV/bin/python" ]]; then
   exit 1
 fi
 
-export JAVA_HOME="${JAVA_HOME:-/home/kocourkovic/projects/pulse4/.tools/jdk-17}"
-export ANDROID_HOME="${ANDROID_HOME:-/home/kocourkovic/projects/pulse4/.tools/android-sdk}"
-flock /tmp/pulse4-gradle.lock "$ROOT_DIR/gradlew" --offline :rns-core:jar >/dev/null
+# Lokální toolchain z .tools/ (viz CLAUDE.md), jinak to, co je v prostředí (CI: setup-java).
+if [[ -z "${JAVA_HOME:-}" && -d "$ROOT_DIR/.tools/jdk-17" ]]; then
+  export JAVA_HOME="$ROOT_DIR/.tools/jdk-17"
+fi
+if [[ -z "${ANDROID_HOME:-}" && -d "$ROOT_DIR/.tools/android-sdk" ]]; then
+  export ANDROID_HOME="$ROOT_DIR/.tools/android-sdk"
+fi
+JAVA_BIN="${JAVA_HOME:+$JAVA_HOME/bin/}java"
+# INTEROP_GRADLE_ARGS: v CI prázdné (stáhne závislosti), lokálně výchozí --offline.
+read -r -a GRADLE_ARGS <<< "${INTEROP_GRADLE_ARGS---offline}"
+flock /tmp/pulse4-gradle.lock "$ROOT_DIR/gradlew" "${GRADLE_ARGS[@]}" :rns-core:jar >/dev/null
 
 RNS_CORE_JAR="$ROOT_DIR/rns-core/build/libs/rns-core.jar"
 BCPROV_JAR="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.bouncycastle/bcprov-jdk18on" -name "bcprov-jdk18on-*.jar" | head -n1)"
@@ -48,11 +56,12 @@ else
   KOTLIN_COMPILER_CP="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-compiler-embeddable/2.4.21" -name "*.jar" | tr '\n' ':'):"
   KOTLIN_COMPILER_CP+="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-reflect" -name "*.jar" | head -n1):"
   KOTLIN_COMPILER_CP+="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-script-runtime" -name "*.jar" | head -n1):"
-  KOTLIN_COMPILER_CP+="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.jetbrains.intellij.deps/trove4j" -name "*.jar" | head -n1):"
+  # trove4j potřebovaly jen starší kompilátory; v Kotlinu 2.x v cache být nemusí.
+  KOTLIN_COMPILER_CP+="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.jetbrains.intellij.deps/trove4j" -name "*.jar" 2>/dev/null | head -n1 || true):"
   KOTLIN_COMPILER_CP+="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm" -name "kotlinx-coroutines-core-jvm-1.11.0.jar" -o -name "kotlinx-coroutines-core-jvm-1.8.*.jar" -o -name "kotlinx-coroutines-core-jvm-1.7.*.jar" | head -n1):"
   KOTLIN_COMPILER_CP+="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.jetbrains/annotations" -name "*.jar" | head -n1):"
   KOTLIN_COMPILER_CP+="$KOTLIN_STDLIB"
-  "$JAVA_HOME/bin/java" -cp "$KOTLIN_COMPILER_CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
+  "$JAVA_BIN" -cp "$KOTLIN_COMPILER_CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
     "$ROOT_DIR/tools/rns-interop/InteropHarness.kt" \
     -cp "$RNS_CORE_JAR:$BCPROV_JAR:$COMMONS_COMPRESS_JAR:$KOTLIN_STDLIB" \
     -d "$WORK_DIR/out" \
@@ -80,7 +89,7 @@ d = json.load(open(sys.argv[1]))
 print(d["prop_dest"], d["restricted_prop_dest"], d["small_limit_prop_dest"], d["alice_pub"], d["alice_lxmf_dest"], d["bob_pub"], d["bob_lxmf_dest"], d["py_to_kt_tid"], d["py_large_kt_tid"], d["py_multi_kt_tid"], d["py_multi_kt_sha256"], d["stamp_cost"], d["stamp_flex"])
 ' "$WORK_DIR/node/info.json")
 
-"$JAVA_HOME/bin/java" -cp "$WORK_DIR/out:$RNS_CORE_JAR:$BCPROV_JAR:$COMMONS_COMPRESS_JAR:$KOTLIN_STDLIB" \
+"$JAVA_BIN" -cp "$WORK_DIR/out:$RNS_CORE_JAR:$BCPROV_JAR:$COMMONS_COMPRESS_JAR:$KOTLIN_STDLIB" \
   interop.InteropHarnessKt \
   "$PORT" "$SEED_HEX" "$PROP_DEST" "$ALICE_PUB" "$ALICE_DEST" "$PY_TID" "$STAMP_COST" "$STAMP_FLEX" "$KEEPALIVE_SECS" "$BOB_PUB" "$BOB_DEST" "$RESTRICTED_PROP_DEST" "$PY_LARGE_TID" "$PY_MULTI_TID" "$PY_MULTI_SHA256" "$SMALL_LIMIT_PROP_DEST"
 

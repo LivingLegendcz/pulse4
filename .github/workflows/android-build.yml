@@ -62,6 +62,16 @@ jobs:
           chmod +x gradlew
           ./gradlew test :app:assembleDebug :app:assembleRelease :app:lintDebug --stacktrace
 
+      - name: TEMP upload generated Room schemas
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: room-schemas
+          path: |
+            app/schemas/
+            app/build/test-results/
+          if-no-files-found: warn
+
       - name: Verify release security & no personal sample assets (P0-6, ENG-1)
         shell: bash
         run: |

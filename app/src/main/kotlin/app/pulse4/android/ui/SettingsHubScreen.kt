@@ -130,6 +130,8 @@ fun SettingsHubScreen(
     onOpenSharingOverview: (() -> Unit)? = null,
 ) {
     var selectedTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
+    // Systémové „zpět“ v jiné sekci nastavení vrací na výchozí sekci místo opuštění obrazovky.
+    androidx.activity.compose.BackHandler(enabled = selectedTab != initialTab) { selectedTab = initialTab }
     val tabs = listOf(
         Triple("Jednotky & Mapy", "KALIBRACE", 0),
         Triple("Globální Sdílení", "P2P MATICE", 1),
@@ -876,7 +878,8 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
             }
         }
 
-        feedback?.let {
+        // Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38).
+        if (!SnackbarNotice(feedback) { feedback = null }) feedback?.let {
             Spacer(Modifier.height(10.dp))
             Card(
                 Modifier.fillMaxWidth(),
@@ -1381,7 +1384,8 @@ private fun GlobalSharingSection(
             }
         }
 
-        notice?.let {
+        // Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38).
+        if (!SnackbarNotice(notice) { notice = null }) notice?.let {
             Spacer(Modifier.height(10.dp))
             Card(
                 Modifier.fillMaxWidth(),
@@ -1468,6 +1472,8 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
     val states by sl.db.areaStates().all().collectAsState(emptyList())
     val wState by sl.withings.state.collectAsState()
     var sub by rememberSaveable { mutableStateOf(0) }
+    // Systémové „zpět“ v podsekci zdrojů dat vrací na první podsekci.
+    androidx.activity.compose.BackHandler(enabled = sub != 0) { sub = 0 }
     var apiKey by remember { mutableStateOf("") }
     var editingGarminKey by rememberSaveable { mutableStateOf(false) }
     var editingGarminLogin by rememberSaveable { mutableStateOf(false) }
@@ -1484,15 +1490,26 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
     var tick by remember { mutableStateOf(0) }
     var withingsDisconnecting by remember { mutableStateOf(false) }
     // R4-5: odpojení nikdy na UI vlákně – čeká na zámek autentizace (max. 5 s) a ukazuje průběh.
+    val confirm = rememberConfirmAction()
+    ConfirmActionHost(confirm)
     val disconnectWithings: () -> Unit = {
         if (!withingsDisconnecting) {
-            withingsDisconnecting = true
-            notice = WITHINGS_DISCONNECTING_TEXT
-            scope.launch {
-                val ok = withContext(Dispatchers.IO) { runCatching { sl.withings.disconnect() }.getOrDefault(false) }
-                withingsDisconnecting = false
-                notice = if (ok) "Withings byl odpojen." else WITHINGS_DISCONNECT_BUSY_TEXT
-                tick++
+            confirm.ask(
+                "Odpojit Withings?",
+                "Pulse4 přestane stahovat váhu a další měření z Withings. Už stažená data zůstanou. " +
+                    "Pro opětovné připojení se budete muset znovu přihlásit.",
+                "Odpojit",
+            ) {
+                if (!withingsDisconnecting) {
+                    withingsDisconnecting = true
+                    notice = WITHINGS_DISCONNECTING_TEXT
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) { runCatching { sl.withings.disconnect() }.getOrDefault(false) }
+                        withingsDisconnecting = false
+                        notice = if (ok) "Withings byl odpojen." else WITHINGS_DISCONNECT_BUSY_TEXT
+                        tick++
+                    }
+                }
             }
         }
     }
@@ -1660,7 +1677,8 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
             }
         }
 
-        notice?.let {
+        // Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38).
+        if (!SnackbarNotice(notice) { notice = null }) notice?.let {
             Spacer(Modifier.height(10.dp))
             Card(
                 Modifier.fillMaxWidth().clickable { notice = null },
@@ -1966,12 +1984,18 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             TextButton(
                                 onClick = {
-                                    scope.launch(Dispatchers.IO) {
-                                        sl.secrets.delete(SecretStore.GARMIN_API_KEY)
-                                        sl.secrets.delete(SecretStore.GARMIN_API_KEY_EXPIRES)
-                                        sl.importService.clearUnconfiguredGarminErrors()
-                                        notice = "Osobní API klíč byl odebrán."
-                                        tick++
+                                    confirm.ask(
+                                        "Odebrat Garmin klíč?",
+                                        "Synchronizace z Garminu se zastaví, dokud nezadáte nový osobní API klíč. Už stažená data zůstanou.",
+                                        "Odebrat klíč",
+                                    ) {
+                                        scope.launch(Dispatchers.IO) {
+                                            sl.secrets.delete(SecretStore.GARMIN_API_KEY)
+                                            sl.secrets.delete(SecretStore.GARMIN_API_KEY_EXPIRES)
+                                            sl.importService.clearUnconfiguredGarminErrors()
+                                            notice = "Osobní API klíč byl odebrán."
+                                            tick++
+                                        }
                                     }
                                 }
                             ) { Text("Odebrat klíč", color = MaterialTheme.colorScheme.error) }
@@ -2180,21 +2204,21 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
 
                             if (!latestBody.isNullOrEmpty()) {
                                 val summaryParts = buildList {
-                                    latestBody?.get(app.pulse4.domain.MetricType.WEIGHT)?.let { add("Váha ${"%.1f".format(java.util.Locale.US, it.value)} kg") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.BODY_FAT)?.let { add("Tuk ${"%.1f".format(java.util.Locale.US, it.value)} %") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.MUSCLE_MASS)?.let { add("Svaly ${"%.1f".format(java.util.Locale.US, it.value)} kg") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.FAT_FREE_MASS)?.let { add("FFM ${"%.1f".format(java.util.Locale.US, it.value)} kg") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.BODY_WATER)?.let { add("Voda ${"%.1f".format(java.util.Locale.US, it.value)} %") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.BONE_MASS)?.let { add("Kosti ${"%.2f".format(java.util.Locale.US, it.value)} kg") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.VISCERAL_FAT)?.let { add("Visc. tuk ${"%.1f".format(java.util.Locale.US, it.value)}") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.VASCULAR_AGE)?.let { add("Cévní věk ${"%.0f".format(java.util.Locale.US, it.value)} r") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.PULSE_WAVE_VELOCITY)?.let { add("PWV ${"%.1f".format(java.util.Locale.US, it.value)} m/s") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.BMR)?.let { add("BMR ${"%.0f".format(java.util.Locale.US, it.value)} kcal") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.METABOLIC_AGE)?.let { add("Metab. věk ${"%.0f".format(java.util.Locale.US, it.value)} r") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.ECG)?.let { add("ECG ${"%.0f".format(java.util.Locale.US, it.value)} ${if (it.value >= 200.0) "ms" else "bpm"}") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.ECG_HR)?.let { add("ECG tep ${"%.0f".format(java.util.Locale.US, it.value)} bpm") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.ECG_QTC)?.let { add("QTc ${"%.0f".format(java.util.Locale.US, it.value)} ms") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.ECG_QRS)?.let { add("QRS ${"%.0f".format(java.util.Locale.US, it.value)} ms") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.WEIGHT)?.let { add("Váha ${activeFmt.weight(it.value, 1)}") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.BODY_FAT)?.let { add("Tuk ${activeFmt.number(it.value, 1)} %") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.MUSCLE_MASS)?.let { add("Svaly ${activeFmt.weight(it.value, 1)}") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.FAT_FREE_MASS)?.let { add("FFM ${activeFmt.weight(it.value, 1)}") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.BODY_WATER)?.let { add("Voda ${activeFmt.number(it.value, 1)} %") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.BONE_MASS)?.let { add("Kosti ${activeFmt.weight(it.value, 2)}") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.VISCERAL_FAT)?.let { add("Visc. tuk ${activeFmt.number(it.value, 1)}") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.VASCULAR_AGE)?.let { add("Cévní věk ${activeFmt.number(it.value, 0)} r") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.PULSE_WAVE_VELOCITY)?.let { add("PWV ${activeFmt.number(it.value, 1)} m/s") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.BMR)?.let { add("BMR ${activeFmt.number(it.value, 0)} kcal") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.METABOLIC_AGE)?.let { add("Metab. věk ${activeFmt.number(it.value, 0)} r") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.ECG)?.let { add("ECG ${activeFmt.number(it.value, 0)} ${if (it.value >= 200.0) "ms" else "bpm"}") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.ECG_HR)?.let { add("ECG tep ${activeFmt.number(it.value, 0)} bpm") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.ECG_QTC)?.let { add("QTc ${activeFmt.number(it.value, 0)} ms") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.ECG_QRS)?.let { add("QRS ${activeFmt.number(it.value, 0)} ms") }
                                     latestBody?.get(app.pulse4.domain.MetricType.ECG_AFIB)?.let { add("AFib ${if (it.value >= 1.0) "detek." else "ne"}") }
                                 }
                                 if (summaryParts.isNotEmpty()) {
@@ -3057,21 +3081,21 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             val formatted = when (mType) {
                                 app.pulse4.domain.MetricType.WEIGHT,
                                 app.pulse4.domain.MetricType.MUSCLE_MASS,
-                                app.pulse4.domain.MetricType.FAT_FREE_MASS -> "${"%.1f".format(java.util.Locale.US, v)} kg"
-                                app.pulse4.domain.MetricType.BONE_MASS -> "${"%.2f".format(java.util.Locale.US, v)} kg"
+                                app.pulse4.domain.MetricType.FAT_FREE_MASS -> "${activeFmt.weight(v, 1)}"
+                                app.pulse4.domain.MetricType.BONE_MASS -> "${activeFmt.weight(v, 2)}"
                                 app.pulse4.domain.MetricType.BODY_FAT,
-                                app.pulse4.domain.MetricType.BODY_WATER -> "${"%.1f".format(java.util.Locale.US, v)} %"
-                                app.pulse4.domain.MetricType.VISCERAL_FAT -> "${"%.1f".format(java.util.Locale.US, v)} idx"
+                                app.pulse4.domain.MetricType.BODY_WATER -> "${activeFmt.number(v, 1)} %"
+                                app.pulse4.domain.MetricType.VISCERAL_FAT -> "${activeFmt.number(v, 1)} idx"
                                 app.pulse4.domain.MetricType.VASCULAR_AGE,
-                                app.pulse4.domain.MetricType.METABOLIC_AGE -> "${"%.0f".format(java.util.Locale.US, v)} let"
-                                app.pulse4.domain.MetricType.PULSE_WAVE_VELOCITY -> "${"%.2f".format(java.util.Locale.US, v)} m/s"
-                                app.pulse4.domain.MetricType.BMR -> "${"%.0f".format(java.util.Locale.US, v)} kcal"
-                                app.pulse4.domain.MetricType.ECG -> "${"%.0f".format(java.util.Locale.US, v)} ${if (v >= 200.0) "ms" else "bpm"}"
-                                app.pulse4.domain.MetricType.ECG_HR -> "${"%.0f".format(java.util.Locale.US, v)} bpm"
+                                app.pulse4.domain.MetricType.METABOLIC_AGE -> "${activeFmt.number(v, 0)} let"
+                                app.pulse4.domain.MetricType.PULSE_WAVE_VELOCITY -> "${activeFmt.number(v, 2)} m/s"
+                                app.pulse4.domain.MetricType.BMR -> "${activeFmt.number(v, 0)} kcal"
+                                app.pulse4.domain.MetricType.ECG -> "${activeFmt.number(v, 0)} ${if (v >= 200.0) "ms" else "bpm"}"
+                                app.pulse4.domain.MetricType.ECG_HR -> "${activeFmt.number(v, 0)} bpm"
                                 app.pulse4.domain.MetricType.ECG_QTC,
-                                app.pulse4.domain.MetricType.ECG_QRS -> "${"%.0f".format(java.util.Locale.US, v)} ms"
+                                app.pulse4.domain.MetricType.ECG_QRS -> "${activeFmt.number(v, 0)} ms"
                                 app.pulse4.domain.MetricType.ECG_AFIB -> if (v >= 1.0) "detekováno" else "normální"
-                                else -> "%.1f".format(java.util.Locale.US, v)
+                                else -> activeFmt.number(v, 1)
                             }
                             "$formatted (${it.localDate ?: fmt.time(it.startUtcMs)})"
                         } ?: "Zatím bez záznamu"
@@ -3512,7 +3536,8 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
             }
         }
 
-        feedback?.let {
+        // Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38).
+        if (!SnackbarNotice(feedback) { feedback = null }) feedback?.let {
             Card(
                 Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
@@ -4592,7 +4617,8 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
             }
         }
 
-        msg?.let {
+        // Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38).
+        if (!SnackbarNotice(msg) { msg = null }) msg?.let {
             Spacer(Modifier.height(10.dp))
             Card(
                 Modifier.fillMaxWidth(),

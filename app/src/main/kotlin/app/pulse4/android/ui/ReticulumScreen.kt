@@ -133,7 +133,8 @@ fun ReticulumScreen(sl: ServiceLocator) {
             Spacer(Modifier.height(8.dp))
         }
 
-        feedback?.let {
+        // Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38).
+        if (!SnackbarNotice(feedback) { feedback = null }) feedback?.let {
             Card(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)

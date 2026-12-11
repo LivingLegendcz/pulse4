@@ -364,10 +364,14 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
         }
     }
 
-    val askLan = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    LaunchedEffect(Unit) { if (Build.VERSION.SDK_INT >= 37) askLan.launch("android.permission.ACCESS_LOCAL_NETWORK") }
+    // Oznámení (Android 13+) a místní síť (Android 17+) se žádají jednou, s vysvětlením (bod 34 analýzy).
+    StartupPermissionPrompts(sl.settings, networkMode)
 
+    val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
+    // Společný Snackbar pro celé UI (bod 38); odsazení obsahu ponecháno kvůli menším konfliktům.
+    androidx.compose.runtime.CompositionLocalProvider(LocalPulseSnackbar provides snackbarHostState) {
     Scaffold(
+        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbarHostState) },
         bottomBar = {
             Column(Modifier.fillMaxWidth()) {
                 androidx.compose.foundation.layout.Box(
@@ -423,12 +427,21 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                                 indicatorColor = SagePrimaryDark.copy(alpha = 0.16f)
                             ),
                             label = {
-                                Text(
+                                // Popisek se při velkém systémovém písmu zmenší místo oříznutí (bod 40).
+                                val labelColor = androidx.compose.material3.LocalContentColor.current
+                                androidx.compose.foundation.text.BasicText(
                                     d.label,
                                     maxLines = 1,
                                     softWrap = false,
-                                    fontSize = 10.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    ),
+                                    color = { labelColor },
+                                    autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
+                                        minFontSize = 7.sp,
+                                        maxFontSize = 11.sp,
+                                        stepSize = 0.5.sp,
+                                    ),
                                 )
                             }
                         )
@@ -601,5 +614,6 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
             }
         }
         }
+    }
     }
 }

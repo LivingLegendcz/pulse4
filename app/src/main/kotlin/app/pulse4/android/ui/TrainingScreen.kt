@@ -135,6 +135,8 @@ private val WorkoutDraftSaver: Saver<WorkoutDraft, String> = Saver(
 @Composable
 fun TrainingScreen(sl: ServiceLocator) {
     val scope = rememberCoroutineScope()
+    val stepUndoScope = scope
+    val stepSnackbar = LocalPulseSnackbar.current
     var draft by rememberSaveable(stateSaver = WorkoutDraftSaver) {
         mutableStateOf(
             WorkoutDraft.empty()
@@ -750,13 +752,23 @@ fun TrainingScreen(sl: ServiceLocator) {
                                         fontSize = 12.5.sp
                                     )
                                 }
-                                IconButton(onClick = { draft = draft.move(i, -1) }, modifier = Modifier.size(30.dp)) {
+                                IconButton(onClick = { draft = draft.move(i, -1) }, modifier = Modifier.size(48.dp)) {
                                     Icon(Icons.Outlined.ArrowUpward, contentDescription = "Nahoru", tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
                                 }
-                                IconButton(onClick = { draft = draft.move(i, 1) }, modifier = Modifier.size(30.dp)) {
+                                IconButton(onClick = { draft = draft.move(i, 1) }, modifier = Modifier.size(48.dp)) {
                                     Icon(Icons.Outlined.ArrowDownward, contentDescription = "Dolů", tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
                                 }
-                                IconButton(onClick = { draft = draft.removeAt(i) }, modifier = Modifier.size(30.dp)) {
+                                IconButton(
+                                    onClick = {
+                                        // Smazání kroku jde vrátit přes Snackbar (bod 37).
+                                        val before = draft
+                                        draft = draft.removeAt(i)
+                                        stepUndoScope.launch {
+                                            if (stepSnackbar.offerUndo("Krok smazán")) draft = before
+                                        }
+                                    },
+                                    modifier = Modifier.size(48.dp),
+                                ) {
                                     Icon(Icons.Outlined.Close, contentDescription = "Smazat", tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
                                 }
                             }

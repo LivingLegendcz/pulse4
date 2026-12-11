@@ -13,7 +13,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -60,7 +59,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -73,7 +71,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -655,22 +652,20 @@ fun OuraHorizonHeroCard(
                 label = "pillar_bg_crossfade"
             ) { pillar ->
                 Box(Modifier.fillMaxSize()) {
-                    Image(
-                        painter = painterResource(id = pillar.artworkRes),
+                    ArtworkImage(
+                        res = pillar.artworkRes,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .alpha(0.88f)
+                        modifier = Modifier.fillMaxSize(),
+                        alpha = 0.88f
                     )
                     // Jemné prolnutí sekundární textury v dolní části pro extra hloubku
-                    Image(
-                        painter = painterResource(id = pillar.secondaryArtworkRes),
+                    ArtworkImage(
+                        res = pillar.secondaryArtworkRes,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .alpha(0.24f)
+                        modifier = Modifier.fillMaxSize(),
+                        alpha = 0.24f
                     )
                 }
             }
@@ -1117,13 +1112,12 @@ private fun PillarScoreOrb(
             .clickable { onClick() }
     ) {
         // Fotografická textura přímo pod mini-kruhem!
-        Image(
-            painter = painterResource(id = pillar.artworkRes),
+        ArtworkImage(
+            res = pillar.artworkRes,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .matchParentSize()
-                .alpha(if (isSelected) 0.85f else 0.48f)
+            modifier = Modifier.matchParentSize(),
+            alpha = if (isSelected) 0.85f else 0.48f
         )
 
         // Jemný gradient a barevná aura uvnitř mini-karty
@@ -1566,13 +1560,12 @@ fun OuraCirclesMeshSection(
         modifier = modifier.fillMaxWidth()
     ) {
         Box(Modifier.fillMaxWidth()) {
-            Image(
-                painter = painterResource(id = R.drawable.img_nordic_wellness_hero),
+            ArtworkImage(
+                res = R.drawable.img_nordic_wellness_hero,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .alpha(0.32f)
+                modifier = Modifier.matchParentSize(),
+                alpha = 0.32f
             )
             Column(
                 Modifier
@@ -1704,13 +1697,12 @@ private fun CompactMemberAuraPill(
             .border(BorderStroke(1.dp, haloColor1.copy(alpha = 0.45f)), RoundedCornerShape(16.dp))
             .clickable { onClick() }
     ) {
-        Image(
-            painter = painterResource(id = artworkRes),
+        ArtworkImage(
+            res = artworkRes,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .matchParentSize()
-                .alpha(0.55f)
+            modifier = Modifier.matchParentSize(),
+            alpha = 0.55f
         )
         Box(
             Modifier
@@ -1789,13 +1781,12 @@ fun OuraFeaturedActivityBanner(
             .clickable { onClick() }
     ) {
         Box(Modifier.fillMaxWidth()) {
-            Image(
-                painter = painterResource(id = atmo.artworkRes),
+            ArtworkImage(
+                res = atmo.artworkRes,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .alpha(0.75f)
+                modifier = Modifier.matchParentSize(),
+                alpha = 0.75f
             )
             Canvas(Modifier.matchParentSize()) {
                 drawRect(

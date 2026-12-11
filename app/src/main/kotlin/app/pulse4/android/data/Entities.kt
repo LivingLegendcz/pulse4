@@ -9,7 +9,10 @@ import app.pulse4.domain.czechName
 
 // Složité objekty se ukládají jako JSON (kotlinx-serialization) vedle několika indexovaných sloupců.
 
-@Entity(tableName = "observation", indices = [Index("type", "startUtcMs"), Index("localDate")])
+@Entity(
+    tableName = "observation",
+    indices = [Index("type", "startUtcMs"), Index("localDate"), Index("provider", "accountId", "startUtcMs"), Index("type", "localDate")],
+)
 data class ObservationRow(
     @PrimaryKey val id: String,
     val provider: String, val accountId: String, val externalId: String?,
@@ -131,11 +134,25 @@ data class OutboxRow(
     val createdAtMs: Long, val state: String, val attempts: Int, val nextAttemptAtMs: Long, val lastError: String?,
 )
 
-@Entity(tableName = "receipt")
+@Entity(tableName = "receipt", indices = [Index("author", "appliedAtMs")])
 data class ReceiptRow(@PrimaryKey val eventId: String, val contentHash: String, val author: String, val appliedAtMs: Long)
 
 @Entity(tableName = "received_object", primaryKeys = ["author", "objectType", "objectId"])
 data class ReceivedRow(val author: String, val objectType: String, val objectId: String, val version: Long, val payload: String)
+
+/**
+ * Záznam o odebraném sdíleném objektu (tombstone). Drží verzi odebrání, aby pozdě doručený starší upsert
+ * odvolaná data znovu neuložil; novější upsert (re-grant má vždy vyšší verzi) tombstone nahradí.
+ */
+@Entity(tableName = "received_tombstone", primaryKeys = ["author", "objectType", "objectId"])
+data class ReceivedTombstoneRow(val author: String, val objectType: String, val objectId: String, val version: Long, val removedAtMs: Long)
+
+/**
+ * Evidence, který objekt kterého grantu už komu odešel (pro cílené PROJECTION_REMOVE při odvolání). Dřív rostoucí
+ * JSON v nastavení `delivered_keys.<grant>`, přepisovaný celý při každém odeslání (audit D-27).
+ */
+@Entity(tableName = "delivered_key", primaryKeys = ["grantId", "recipient", "objectKey"])
+data class DeliveredKeyRow(val grantId: String, val recipient: String, val objectKey: String)
 
 /** Co a které verzi jsme komu odeslali (neposílají se nezměněné projekce). */
 @Entity(tableName = "sent_projection", primaryKeys = ["recipient", "objectKey"])

@@ -48,6 +48,15 @@ interface OutboxStore {
     fun update(item: OutboxItem)
     fun find(eventId: String): OutboxItem?
     fun all(): List<OutboxItem>
+
+    /**
+     * Jen otevřené položky (čekající, předané, uložené v propagaci). Volá se při každém pumpu, proto ji Room
+     * implementace dělá dotazem nad indexem `state` a nenačítá BLOBy potvrzených/zrušených položek (audit D-22).
+     */
+    fun openItems(): List<OutboxItem> = all().filter { it.state in OPEN_STATES }
+
+    /** Atomické provedení více změn (Room: `runInTransaction`); paměťové implementace mohou blok jen zavolat. */
+    fun <T> inTransaction(block: () -> T): T = block()
 }
 
 sealed interface EnqueueResult {
@@ -82,6 +91,9 @@ sealed interface TransportResult {
     }
 }
 
+/** Stavy, ve kterých položka ještě může odejít nebo čeká na potvrzení. */
+val OPEN_STATES: Set<DeliveryState> = setOf(DeliveryState.QUEUED, DeliveryState.HANDED_TO_TRANSPORT, DeliveryState.STORED_IN_PROPAGATION)
+
 class OutboxManager(
     private val store: OutboxStore,
     private val limits: ProtocolLimits = ProtocolLimits(),
@@ -103,16 +115,16 @@ class OutboxManager(
     private val inFlightLocalFastTrackUntil = HashMap<String, Long>()
 
     fun queuedBytes(): Long = synchronized(this) {
-        store.all().filter { it.state in open }.sumOf { it.sizeBytes.toLong() }
+        store.openItems().filter { it.state in open }.sumOf { it.sizeBytes.toLong() }
     }
 
     fun hasPendingFor(recipient: String): Boolean = synchronized(this) {
-        store.all().any { it.recipient == recipient && it.state in open }
+        store.openItems().any { it.recipient == recipient && it.state in open }
     }
 
     /** Počet položek čekajících na odeslání z telefonu (mimo již uložené v LXMF propagaci). */
     fun pendingCountFor(recipient: String): Int = synchronized(this) {
-        store.all().count {
+        store.openItems().count {
             it.recipient == recipient && (it.state == DeliveryState.QUEUED || it.state == DeliveryState.HANDED_TO_TRANSPORT)
         }
     }
@@ -121,7 +133,7 @@ class OutboxManager(
     fun deferRecipient(recipient: String, nowMs: Long, waitMs: Long): Int = synchronized(this) {
         val until = nowMs + waitMs
         var count = 0
-        store.all().filter {
+        store.openItems().filter {
             it.recipient == recipient &&
                 (it.state == DeliveryState.QUEUED || it.state == DeliveryState.HANDED_TO_TRANSPORT) &&
                 it.nextAttemptAtMs < until
@@ -139,7 +151,7 @@ class OutboxManager(
     fun resetBackoffForManualSync(nowMs: Long): Int = synchronized(this) {
         inFlightLocalFastTrackUntil.clear()
         var count = 0
-        store.all().filter {
+        store.openItems().filter {
             (it.state == DeliveryState.QUEUED || it.state == DeliveryState.HANDED_TO_TRANSPORT) &&
                 it.nextAttemptAtMs > nowMs
         }.forEach {
@@ -171,15 +183,21 @@ class OutboxManager(
         count
     }
 
-    fun enqueue(item: OutboxItem): EnqueueResult = synchronized(this) {
-        if (item.sizeBytes > limits.maxEventBytes) return@synchronized EnqueueResult.OverQuota
-        if (queuedBytes() + item.sizeBytes > limits.maxQueueBytes) return@synchronized EnqueueResult.OverQuota
+    /**
+     * Nahrazení starších verzí a vložení nové položky proběhne v jedné transakci (žádný stav „nahrazeno, ale nové
+     * chybí“). Pořadí zámků DB → monitor odpovídá handlerům příjmu, které volají enqueue uvnitř transakce.
+     */
+    fun enqueue(item: OutboxItem): EnqueueResult = store.inTransaction { synchronized(this) { enqueueLocked(item) } }
+
+    private fun enqueueLocked(item: OutboxItem): EnqueueResult {
+        if (item.sizeBytes > limits.maxEventBytes) return EnqueueResult.OverQuota
+        if (queuedBytes() + item.sizeBytes > limits.maxQueueBytes) return EnqueueResult.OverQuota
         val superseded = mutableListOf<String>()
         val isProjectionMutation = item.kind == Kinds.PROJECTION_UPSERT || item.kind == Kinds.PROJECTION_REMOVE
         if (item.kind in Kinds.supersedable || isProjectionMutation) {
             // Nahrazuje se jen to, co ještě neopustilo telefon; co už leží na cizím uzlu, vyřeší pořadí verzí u příjemce.
             // Zároveň nový upsert ruší neodeslaný PROJECTION_REMOVE stejného klíče a naopak (N-2).
-            store.all().filter { existing ->
+            store.openItems().filter { existing ->
                 existing.state == DeliveryState.QUEUED &&
                     existing.recipient == item.recipient &&
                     existing.objectKey == item.objectKey &&
@@ -196,12 +214,12 @@ class OutboxManager(
             }
         }
         store.insert(item)
-        EnqueueResult.Queued(superseded)
+        return EnqueueResult.Queued(superseded)
     }
 
     /** Položky připravené k pokusu, v pořadí vzniku (stabilní pro jednoho příjemce). */
     fun due(nowMs: Long, recipient: String? = null, localPeers: Set<String> = emptySet()): List<OutboxItem> = synchronized(this) {
-        val allItems = store.all()
+        val allItems = store.openItems()
         val newestOpenRemoveAt = HashMap<Pair<String, String>, Long>()
         for (it in allItems) {
             if (it.kind == Kinds.PROJECTION_REMOVE && it.state in open && (recipient == null || it.recipient == recipient)) {
@@ -275,7 +293,7 @@ class OutboxManager(
             Ack.Status.ACCEPTED, Ack.Status.DUPLICATE, Ack.Status.STALE -> {
                 store.update(it.copy(state = DeliveryState.ACKED))
                 if (it.kind == Kinds.PROJECTION_REMOVE) {
-                    store.all().filter { old ->
+                    store.openItems().filter { old ->
                         old.state in open &&
                             old.kind == Kinds.PROJECTION_UPSERT &&
                             old.recipient == it.recipient &&
@@ -311,7 +329,7 @@ class OutboxManager(
     fun cancelForGrant(grantId: String): CancelResult = synchronized(this) {
         var c = 0; var left = 0
         val cancelledIds = mutableListOf<String>()
-        store.all().filter { grantId in it.effectiveGrantRefs }.forEach {
+        store.openItems().filter { grantId in it.effectiveGrantRefs }.forEach {
             when (it.state) {
                 DeliveryState.QUEUED -> {
                     store.update(it.copy(state = DeliveryState.CANCELLED))
@@ -338,7 +356,7 @@ class OutboxManager(
     fun cancelForRecipient(recipient: String): CancelResult = synchronized(this) {
         var c = 0; var left = 0
         val cancelledIds = mutableListOf<String>()
-        store.all().filter { it.recipient == recipient }.forEach {
+        store.openItems().filter { it.recipient == recipient }.forEach {
             when (it.state) {
                 DeliveryState.QUEUED -> {
                     store.update(it.copy(state = DeliveryState.CANCELLED))
@@ -369,7 +387,7 @@ class OutboxManager(
             out += pendingSnapshotResets
             pendingSnapshotResets.clear()
         }
-        store.all().filter {
+        store.openItems().filter {
             val ttl = when (it.state) {
                 DeliveryState.QUEUED, DeliveryState.HANDED_TO_TRANSPORT -> limits.unackedSummaryTtlMs
                 DeliveryState.STORED_IN_PROPAGATION -> limits.storedPropagationTtlMs

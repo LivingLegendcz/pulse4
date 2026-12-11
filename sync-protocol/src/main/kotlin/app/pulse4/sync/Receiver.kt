@@ -19,9 +19,38 @@ interface ReceiverStore {
     fun recordReceipt(eventId: String, contentHash: String, author: String, appliedAtMs: Long)
     fun objectVersion(author: String, objectType: String, objectId: String): Long?
     fun putObject(author: String, objectType: String, objectId: String, version: Long, payload: String)
+
+    /**
+     * Odebere objekt. Implementace si musí zapamatovat [version] (tombstone) a [objectVersion] ji dál vracet,
+     * jinak by pozdě doručený starší upsert odvolaná data znovu uložil.
+     */
     fun removeObject(author: String, objectType: String, objectId: String, version: Long)
     fun group(groupId: String): Group?
     fun putGroup(group: Group)
+
+    /**
+     * Je výjimka přechodná (DB zamčená/plná, I/O)? Taková zpráva se nesmí odmítnout ani potvrdit: odesílatel ji
+     * zopakuje a propagation schránka ji nesmí smazat. Výchozí implementace pozná typické chyby úložiště podle typu.
+     */
+    fun isTransientFailure(e: Throwable): Boolean = TransientFailures.isTransient(e)
+}
+
+/** Heuristika pro přechodné chyby úložiště bez závislosti na Android API (SQLite/SQLCipher/Room, I/O). */
+object TransientFailures {
+    private val markers = listOf("SQLite", "SQLException", "Database", "IOException")
+
+    fun isTransient(e: Throwable): Boolean {
+        var cur: Throwable? = e
+        var depth = 0
+        while (cur != null && depth < 8) {
+            if (cur is java.io.IOException) return true
+            val name = cur.javaClass.name
+            if (markers.any { name.contains(it) }) return true
+            cur = cur.cause
+            depth++
+        }
+        return false
+    }
 }
 
 sealed interface HandlerResult {
@@ -49,6 +78,12 @@ sealed interface Outcome {
     data class Stale(override val ack: WireMessage?) : Outcome
     data class NeedSnapshot(override val ack: WireMessage?) : Outcome
     data class Rejected(val reason: RejectReason, override val ack: WireMessage?) : Outcome
+
+    /**
+     * Přechodná chyba (typicky DB): nic se neuložilo, neposílá se ACK ani odmítnutí a zpráva se nesmí smazat
+     * ze schránky, aby ji šlo zpracovat znovu (odesílatel ji také zopakuje).
+     */
+    data class Retry(val cause: String) : Outcome { override val ack: WireMessage? = null }
     data object AckProcessed : Outcome { override val ack: WireMessage? = null }
 }
 
@@ -105,8 +140,8 @@ class Receiver(
             }
         } catch (e: HandlerRejectedException) {
             Result.Reject(e.reason)
-        } catch (_: Exception) {
-            Result.Reject(RejectReason.INVALID_PAYLOAD)
+        } catch (e: Exception) {
+            if (store.isTransientFailure(e)) Result.Transient(e.javaClass.simpleName) else Result.Reject(RejectReason.INVALID_PAYLOAD)
         }
         return when (result) {
             Result.Ok -> Outcome.Applied(ack(env, Ack.Status.ACCEPTED, null, nowMs))
@@ -115,6 +150,7 @@ class Receiver(
             Result.Gap -> Outcome.NeedSnapshot(ack(env, Ack.Status.NEED_SNAPSHOT, null, nowMs))
             Result.Conflict -> reject(RejectReason.ID_CONFLICT, authenticatedSource, env, nowMs)
             is Result.Reject -> reject(result.reason, authenticatedSource, env, nowMs)
+            is Result.Transient -> Outcome.Retry(result.cause)
         }
     }
 
@@ -125,6 +161,7 @@ class Receiver(
         data object Gap : Result
         data object Conflict : Result
         data class Reject(val reason: RejectReason) : Result
+        data class Transient(val cause: String) : Result
     }
 
     private class HandlerRejectedException(val reason: RejectReason) : RuntimeException()
@@ -133,7 +170,7 @@ class Receiver(
         val ack = runCatchingCancellable { Wire.json.decodeFromString<Ack>(payload) }.getOrNull()
             ?: return Outcome.Rejected(RejectReason.INVALID_PAYLOAD, null)
         // Deduplikace příchozích ACK proti replay útokům (Audit M-11).
-        val dedup = store.inTransaction {
+        val dedup = try { store.inTransaction {
             val seen = store.receiptHash(env.eventId)
             when {
                 seen != null && seen == env.contentHash -> Result.Dup
@@ -143,6 +180,9 @@ class Receiver(
                     Result.Ok
                 }
             }
+        } } catch (e: Exception) {
+            if (store.isTransientFailure(e)) return Outcome.Retry(e.javaClass.simpleName)
+            throw e
         }
         return when (dedup) {
             Result.Ok -> {

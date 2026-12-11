@@ -503,6 +503,8 @@ class SecretStore internal constructor(
         const val GARMIN_EXT_TOKENS = "garmin.ext.tokens"
         const val RETICULUM_IDENTITY = "reticulum.identity"
         const val RETICULUM_IDENTITY_ED25519 = "rns.identity.ed25519"
+        /** Vlastní RNS ratchety (bezpečnostní audit M5); zapečetěné jako ostatní tajemství, nikdy v záloze. */
+        const val RNS_RATCHETS = "rns.ratchets"
         private val CRITICAL_SECRETS = setOf(RETICULUM_IDENTITY, RETICULUM_IDENTITY_ED25519)
 
         private const val OPERATIONAL_PREFS_NAME = "pulse4_operational_state"

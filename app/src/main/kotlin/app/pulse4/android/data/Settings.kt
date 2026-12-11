@@ -80,6 +80,11 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     private val cache = ConcurrentHashMap<String, String>()
     private val missingKeys = ConcurrentHashMap.newKeySet<String>()
     @Volatile private var warmedUp = false
+    private val writeSeq = java.util.concurrent.atomic.AtomicLong(0)
+    private val writeVersions = ConcurrentHashMap<String, Long>()
+    private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, WRITER_THREAD_NAME).apply { isDaemon = true }
+    }
 
     internal fun getRaw(k: String): String? {
         cache[k]?.let { return it }
@@ -99,12 +104,46 @@ class Settings(private val dbProvider: () -> AppDatabase) {
 
     private fun get(k: String, d: String) = getRaw(k) ?: d
     internal fun put(k: String, v: String) {
-        db.settings().put(SettingRow(k, v))
-        synchronized(cacheLock) {
-            cache[k] = v
-            missingKeys.remove(k)
+        if (isMainThread()) {
+            // Zápis z UI (onClick): šifrovaná DB se na hlavním vlákně nečeká (záseky / ANR v Play vitals).
+            // Cache je aktualizovaná hned (optimisticky), do DB zapíše sériový writer ve stejném pořadí.
+            synchronized(cacheLock) {
+                cache[k] = v
+                missingKeys.remove(k)
+            }
+            val version = writeVersions.merge(k, writeSeq.incrementAndGet()) { a, b -> maxOf(a, b) }!!
+            enqueueWrite(k, v, version)
+        } else {
+            // Starší odložený zápis téhož klíče z UI už nesmí tuto hodnotu přepsat.
+            writeVersions.merge(k, writeSeq.incrementAndGet()) { a, b -> maxOf(a, b) }
+            db.settings().put(SettingRow(k, v))
+            synchronized(cacheLock) {
+                cache[k] = v
+                missingKeys.remove(k)
+            }
         }
         if (k == AgeProfileManager.KEY_AGE_V2) refreshAgeFlows()
+    }
+
+    private fun enqueueWrite(k: String, v: String, version: Long) {
+        writer.execute {
+            // Mezitím mohl hodnotu přepsat novější zápis (z pozadí nebo z UI) – starší hodnotu už neukládáme.
+            if (writeVersions[k] != version) return@execute
+            runCatchingCancellable { db.settings().put(SettingRow(k, v)) }
+                .onFailure { e -> app.pulse4.domain.PLog.e("Settings", e) { "Deferred settings write failed: $k" } }
+        }
+    }
+
+    /** Počká, až se zapíšou všechny odložené zápisy z UI (před čtením celé tabulky z DB). */
+    internal fun flushPendingWrites() {
+        if (Thread.currentThread().name == WRITER_THREAD_NAME) return
+        runCatchingCancellable { writer.submit {}.get() }
+    }
+
+    private fun isMainThread(): Boolean {
+        // V JVM unit testech (isReturnDefaultValues) vrací myLooper() null → vždy synchronní zápis.
+        val current = android.os.Looper.myLooper() ?: return false
+        return current === android.os.Looper.getMainLooper()
     }
 
     private fun applyRowsToCache(rows: List<SettingRow>) {
@@ -119,6 +158,7 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     }
 
     internal fun reloadFromDb() {
+        flushPendingWrites()
         synchronized(reloadLock) {
             applyRowsToCache(db.settings().allNow())
         }
@@ -141,6 +181,7 @@ class Settings(private val dbProvider: () -> AppDatabase) {
 
     suspend fun warmUp() {
         withContext(Dispatchers.IO) {
+            flushPendingWrites()
             synchronized(reloadLock) {
                 applyRowsToCache(db.settings().allNow())
             }
@@ -283,6 +324,11 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         get() = getRaw("sync.withings.keepaliveAtMs")?.toLongOrNull()
         set(v) { if (v != null) put("sync.withings.keepaliveAtMs", v.toString()) }
 
+    /** Poslední automatická synchronizace Health Connect (vlastní kadence, nezávislá na Garminu/Withings). */
+    var healthConnectAutoAtMs: Long?
+        get() = getRaw("sync.hc.lastAtMs")?.toLongOrNull()
+        set(v) { if (v != null) put("sync.hc.lastAtMs", v.toString()) }
+
     private fun syncIntervalKey(p: SyncProvider) = "sync.${p.key}.intervalMin"
     private fun syncLastKey(p: SyncProvider) = "sync.${p.key}.lastAtMs"
 
@@ -374,5 +420,6 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     companion object {
         const val GATEWAY_DEFAULT_NAME = "Jihlava WoD Gateway – CZE"
         const val KEY_OWN_PLAN_ID = "training.ownPlanId"
+        private const val WRITER_THREAD_NAME = "pulse4-settings-writer"
     }
 }

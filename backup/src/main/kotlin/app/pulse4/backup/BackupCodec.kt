@@ -30,6 +30,9 @@ object BackupCodec {
     private const val SALT = 16
     private const val IV = 12
     const val DEFAULT_ITERATIONS = 600_000
+
+    /** Minimální délka hesla nové zálohy (bezpečnostní audit L6; dříve 8). Obnova starších záloh není omezená. */
+    const val MIN_PASSPHRASE_CHARS = 12
     private const val MAX_ITERATIONS = 1_200_000
     const val MAX_ENTRIES = 100_000
     const val MAX_TOTAL_BYTES = 512L * 1024 * 1024
@@ -40,7 +43,7 @@ object BackupCodec {
         iterations: Int = DEFAULT_ITERATIONS,
         random: SecureRandom = SecureRandom(),
     ): ByteArray {
-        require(passphrase.size >= 8) { "Heslo zálohy musí mít aspoň 8 znaků" }
+        require(passphrase.size >= MIN_PASSPHRASE_CHARS) { "Heslo zálohy musí mít aspoň $MIN_PASSPHRASE_CHARS znaků" }
         require(entries.size <= MAX_ENTRIES && entries.values.sumOf { it.size.toLong() } <= MAX_TOTAL_BYTES) { "Archiv je příliš velký" }
         val salt = ByteArray(SALT).also(random::nextBytes)
         val iv = ByteArray(IV).also(random::nextBytes)

@@ -2,7 +2,8 @@
 
 package app.pulse4.android.ui
 
-import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.android.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -42,7 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -161,7 +162,7 @@ private fun rememberSelfId(sl: ServiceLocator): String? {
 
 @Composable
 private fun rememberFamilyLinks(sl: ServiceLocator): List<FamilyLink> {
-    val rows by sl.db.familyLinks().all().collectAsState(emptyList())
+    val rows by remember(sl) { sl.db.familyLinks().all() }.collectAsStateWithLifecycle(emptyList())
     return remember(rows) {
         rows.mapNotNull { runCatchingCancellable { Wire.json.decodeFromString(FamilyLink.serializer(), it.json) }.getOrNull() }
     }
@@ -170,20 +171,20 @@ private fun rememberFamilyLinks(sl: ServiceLocator): List<FamilyLink> {
 @Composable
 private fun rememberConsentItems(sl: ServiceLocator): List<ConsentItem> {
     val flow = remember(sl) { sl.shareService.consentItems() }
-    val items by flow.collectAsState(emptyList())
+    val items by flow.collectAsStateWithLifecycle(emptyList())
     return items
 }
 
 @Composable
 private fun rememberInbox(sl: ServiceLocator): List<ConsentItem> {
     val flow = remember(sl) { sl.shareService.pendingGuardianInbox() }
-    val items by flow.collectAsState(emptyList())
+    val items by flow.collectAsStateWithLifecycle(emptyList())
     return items
 }
 
 @Composable
 private fun rememberContacts(sl: ServiceLocator): List<ContactRow> {
-    val contacts by sl.db.contacts().all().collectAsState(emptyList())
+    val contacts by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(emptyList())
     return contacts
 }
 
@@ -285,7 +286,7 @@ private fun ConfirmDialog(
                 colors = if (danger) ButtonDefaults.buttonColors(containerColor = Rose) else ButtonDefaults.buttonColors(),
             ) { Text(confirmLabel, fontWeight = FontWeight.Bold) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Zrušit", color = Muted) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ui_zrusit), color = Muted) } },
     )
 }
 
@@ -311,8 +312,7 @@ internal fun FirstRunAgeScreen(sl: ServiceLocator) {
     ) {
         Icon(Icons.Outlined.FamilyRestroom, contentDescription = null, tint = Teal, modifier = Modifier.size(44.dp))
         Spacer(Modifier.height(14.dp))
-        Text(
-            "Kdo bude aplikaci používat?",
+        Text(stringResource(R.string.ui_kdo_bude_aplikaci_pouzivat),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.ExtraBold,
             color = Color.White,
@@ -340,7 +340,7 @@ internal fun FirstRunAgeScreen(sl: ServiceLocator) {
             },
             colors = ButtonDefaults.buttonColors(containerColor = Teal, contentColor = Color(0xFF04201C)),
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("Dospělý (18+)", fontWeight = FontWeight.Bold) }
+        ) { Text(stringResource(R.string.ui_dospely_18), fontWeight = FontWeight.Bold) }
         Spacer(Modifier.height(10.dp))
         OutlinedButton(
             onClick = {
@@ -355,7 +355,7 @@ internal fun FirstRunAgeScreen(sl: ServiceLocator) {
             },
             border = BorderStroke(1.dp, Teal.copy(alpha = 0.7f)),
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("Dítě (do 18 let)", fontWeight = FontWeight.Bold, color = Teal) }
+        ) { Text(stringResource(R.string.ui_dite_do_18_let), fontWeight = FontWeight.Bold, color = Teal) }
         Spacer(Modifier.height(16.dp))
         Text(
             "Dospělý potvrzuje, že mu je alespoň 18 let. Dítě si hned přidá rodiče; do té doby je aplikace zamčená. " +
@@ -405,8 +405,7 @@ internal fun ChildGateScreen(sl: ServiceLocator) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Security, contentDescription = null, tint = Amber, modifier = Modifier.size(28.dp))
             Spacer(Modifier.width(10.dp))
-            Text(
-                "Čekáme na rodiče",
+            Text(stringResource(R.string.ui_cekame_na_rodice),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.ExtraBold,
                 color = Color.White,
@@ -426,7 +425,7 @@ internal fun ChildGateScreen(sl: ServiceLocator) {
         if (everVerified == false) {
             Spacer(Modifier.height(18.dp))
             TextButton(onClick = { confirmAdult = true }, modifier = Modifier.fillMaxWidth()) {
-                Text("Zvolil(a) jsem špatně, jsem dospělý", color = Muted)
+                Text(stringResource(R.string.ui_zvolil_a_jsem_spatne_jsem_dospely), color = Muted)
             }
         }
     }
@@ -442,7 +441,7 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
     val selfId = rememberSelfId(sl)
     val links = rememberFamilyLinks(sl)
     val contacts = rememberContacts(sl)
-    val markers by sl.db.pendingRequests().all().collectAsState(emptyList())
+    val markers by remember(sl) { sl.db.pendingRequests().all() }.collectAsStateWithLifecycle(emptyList())
     val consents = rememberConsentItems(sl)
     val nameOf = remember(contacts) { nameResolver(contacts) }
 
@@ -485,11 +484,11 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.FamilyRestroom, contentDescription = null, tint = Teal, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Moji rodiče", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
+            Text(stringResource(R.string.ui_moji_rodice), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
         }
         Spacer(Modifier.height(6.dp))
         if (mine.none { it.status != FamilyLinkStatus.REVOKED && it.status != FamilyLinkStatus.REJECTED }) {
-            Text("Zatím nemáte žádného rodiče.", style = MaterialTheme.typography.bodySmall, color = Muted)
+            Text(stringResource(R.string.ui_zatim_nemate_zadneho_rodice), style = MaterialTheme.typography.bodySmall, color = Muted)
         }
         (verified + pending + rejected).forEach { link ->
             val phase = ParentLinkStatus.phase(
@@ -520,12 +519,12 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
                                 val ok = withContext(Dispatchers.IO) { sl.shareService.resendFamilyLinkRequest(link.id) }
                                 say(if (ok) "Žádost byla odeslána znovu." else "Žádost se nepodařilo odeslat.")
                             }
-                        }) { Text("Odeslat znovu") }
-                        TextButton(onClick = { cancelTarget = link }) { Text("Zrušit žádost", color = Rose) }
+                        }) { Text(stringResource(R.string.ui_odeslat_znovu)) }
+                        TextButton(onClick = { cancelTarget = link }) { Text(stringResource(R.string.ui_zrusit_zadost), color = Rose) }
                     }
                 }
                 ParentLinkPhase.WAITING_FOR_EXISTING_GUARDIAN ->
-                    TextButton(onClick = { cancelTarget = link }) { Text("Zrušit žádost", color = Rose) }
+                    TextButton(onClick = { cancelTarget = link }) { Text(stringResource(R.string.ui_zrusit_zadost), color = Rose) }
                 ParentLinkPhase.INVITED_BY_PARENT -> {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                         Button(
@@ -536,13 +535,13 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = Green),
-                        ) { Text("Potvrdit", fontWeight = FontWeight.Bold) }
+                        ) { Text(stringResource(R.string.ui_potvrdit), fontWeight = FontWeight.Bold) }
                         OutlinedButton(onClick = {
                             scope.launch {
                                 val res = withContext(Dispatchers.IO) { sl.shareService.respondFamilyLink(link.id, accept = false) }
                                 say(if (res != null) "Žádost byla odmítnuta." else "Žádost se nepodařilo odmítnout.")
                             }
-                        }) { Text("Odmítnout", color = Rose) }
+                        }) { Text(stringResource(R.string.ui_odmitnout), color = Rose) }
                     }
                 }
                 // A verified link can be removed only by the parent; the child gets no remove action.
@@ -567,21 +566,19 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
             color = Color.White,
         )
         if (verified.isNotEmpty()) {
-            Text(
-                "Další rodič musí žádost potvrdit na svém zařízení a zároveň ji musí schválit stávající rodič.",
+            Text(stringResource(R.string.ui_dalsi_rodic_musi_zadost_potvrdit_na),
                 style = MaterialTheme.typography.labelSmall,
                 color = Muted,
             )
         }
         Spacer(Modifier.height(6.dp))
         if (candidates.isEmpty()) {
-            Text(
-                "Nejdřív spárujte zařízení rodiče přes QR kód (rodič ukáže svůj QR kód v aplikaci).",
+            Text(stringResource(R.string.ui_nejdriv_sparujte_zarizeni_rodice_pres_qr),
                 style = MaterialTheme.typography.bodySmall,
                 color = Soft,
             )
         } else {
-            Text("Vyberte spárovaný kontakt:", style = MaterialTheme.typography.labelMedium, color = Soft)
+            Text(stringResource(R.string.ui_vyberte_sparovany_kontakt), style = MaterialTheme.typography.labelMedium, color = Soft)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 candidates.forEach { c ->
                     FilterChip(
@@ -609,7 +606,7 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("Odeslat žádost rodiči", fontWeight = FontWeight.Bold) }
+            ) { Text(stringResource(R.string.ui_odeslat_zadost_rodici), fontWeight = FontWeight.Bold) }
         }
         Spacer(Modifier.height(6.dp))
         OutlinedButton(
@@ -619,7 +616,7 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
         ) {
             Icon(Icons.Outlined.QrCode, contentDescription = null, tint = Teal, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
-            Text("Spárovat zařízení rodiče (QR)", color = Teal)
+            Text(stringResource(R.string.ui_sparovat_zarizeni_rodice_qr), color = Teal)
         }
         if (onNotice == null) NoticeText(localNotice)
     }
@@ -634,7 +631,7 @@ internal fun ChildRequestsSection(sl: ServiceLocator, groupId: String? = null, o
     val scope = rememberCoroutineScope()
     val contacts = rememberContacts(sl)
     val items = rememberConsentItems(sl)
-    val ageState by sl.settings.ageStateFlow.collectAsState()
+    val ageState by sl.settings.ageStateFlow.collectAsStateWithLifecycle()
     val nameOf = remember(contacts) { nameResolver(contacts) }
     if (ageState == AgeState.ADULT) return
 
@@ -656,7 +653,7 @@ internal fun ChildRequestsSection(sl: ServiceLocator, groupId: String? = null, o
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Security, contentDescription = null, tint = Sky, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Moje žádosti rodičům", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
+            Text(stringResource(R.string.ui_moje_zadosti_rodicum), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
         }
         (waiting + failed).forEach { item ->
             val itemNameOf = remember(item.requestId, item.request.displayNames, contacts) {
@@ -685,14 +682,14 @@ internal fun ChildRequestsSection(sl: ServiceLocator, groupId: String? = null, o
                             val ok = withContext(Dispatchers.IO) { sl.shareService.withdrawConsentRequest(item.requestId) }
                             onNotice(if (ok) "Žádost byla stažena." else "Žádost už nelze stáhnout.")
                         }
-                    }) { Text("Stáhnout žádost", color = Rose) }
+                    }) { Text(stringResource(R.string.ui_stahnout_zadost), color = Rose) }
                 } else if (item.subject == ConsentSubject.SHARE_GRANT && item.proposedGrant != null) {
                     TextButton(onClick = {
                         scope.launch {
                             val res = withContext(Dispatchers.IO) { sl.shareService.requestGuardianConsent(item.proposedGrant) }
                             onNotice(res.fold({ "Žádost byla odeslána znovu." }, { it.message ?: "Žádost se nepodařilo odeslat." }))
                         }
-                    }) { Text("Požádat znovu", color = Sky) }
+                    }) { Text(stringResource(R.string.ui_pozadat_znovu), color = Sky) }
                 }
             }
         }
@@ -727,14 +724,14 @@ private fun DiffLines(lines: List<ConsentDiff.Line>) {
 @Composable
 internal fun CircleConsentSection(sl: ServiceLocator, onNotice: (String) -> Unit = {}) {
     val scope = rememberCoroutineScope()
-    val ageState by sl.settings.ageStateFlow.collectAsState()
+    val ageState by sl.settings.ageStateFlow.collectAsStateWithLifecycle()
     if (ageState == AgeState.ADULT) return
     val selfId = rememberSelfId(sl)
-    val groupRows by sl.db.grants().groups().collectAsState(emptyList())
-    val pendingRows by sl.db.pendingRequests().all().collectAsState(emptyList())
+    val groupRows by remember(sl) { sl.db.grants().groups() }.collectAsStateWithLifecycle(emptyList())
+    val pendingRows by remember(sl) { sl.db.pendingRequests().all() }.collectAsStateWithLifecycle(emptyList())
     val contacts = rememberContacts(sl)
     val stateFlow = remember(sl) { sl.shareService.consentStateByCircle() }
-    val states by stateFlow.collectAsState(emptyMap())
+    val states by stateFlow.collectAsStateWithLifecycle(emptyMap())
     val nameOf = remember(contacts) { nameResolver(contacts) }
     val groups = remember(groupRows) {
         groupRows.mapNotNull { runCatchingCancellable { Wire.json.decodeFromString(Group.serializer(), it.json) }.getOrNull() }.filter { !it.dissolved }
@@ -750,10 +747,9 @@ internal fun CircleConsentSection(sl: ServiceLocator, onNotice: (String) -> Unit
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Security, contentDescription = null, tint = Amber, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Kruhy a souhlas rodiče", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
+            Text(stringResource(R.string.ui_kruhy_a_souhlas_rodice), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
         }
-        Text(
-            "Do kruhu můžete vstoupit nebo ho založit až po souhlasu rodiče. Dokud nesouhlasí, ostatní členové vás v kruhu neuvidí a nic se tam nesdílí.",
+        Text(stringResource(R.string.ui_do_kruhu_muzete_vstoupit_nebo_ho),
             style = MaterialTheme.typography.labelSmall,
             color = Muted,
         )
@@ -778,7 +774,7 @@ internal fun CircleConsentSection(sl: ServiceLocator, onNotice: (String) -> Unit
                         val res = withContext(Dispatchers.IO) { sl.shareService.requestCircleMembership(group, action) }
                         onNotice(res.fold({ "Žádost o souhlas rodiče byla odeslána." }, { it.message ?: "Žádost se nepodařilo odeslat." }))
                     }
-                }) { Text("Požádat rodiče o souhlas", color = Sky, fontWeight = FontWeight.Bold) }
+                }) { Text(stringResource(R.string.ui_pozadat_rodice_o_souhlas), color = Sky, fontWeight = FontWeight.Bold) }
             }
         }
     }
@@ -826,7 +822,7 @@ internal fun GuardianInboxSection(sl: ServiceLocator, onNotice: (String) -> Unit
             Spacer(Modifier.height(6.dp))
             DiffLines(d.lines)
             if (!d.firstApproval && d.lines.isEmpty()) {
-                Text("Žádné změny oproti schválenému sdílení.", style = MaterialTheme.typography.bodySmall, color = Muted)
+                Text(stringResource(R.string.ui_zadne_zmeny_oproti_schvalenemu_sdileni), style = MaterialTheme.typography.bodySmall, color = Muted)
             }
             TextButton(onClick = { details = !details }) {
                 Text(if (details) "Skrýt podrobnosti" else "Podrobnosti", color = Muted, fontSize = 12.sp)
@@ -853,7 +849,7 @@ internal fun GuardianInboxSection(sl: ServiceLocator, onNotice: (String) -> Unit
                 ) {
                     Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Schválit", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.ui_schvalit), fontWeight = FontWeight.Bold)
                 }
                 OutlinedButton(
                     onClick = {
@@ -867,7 +863,7 @@ internal fun GuardianInboxSection(sl: ServiceLocator, onNotice: (String) -> Unit
                 ) {
                     Icon(Icons.Outlined.Close, contentDescription = null, tint = Rose, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Zamítnout", color = Rose)
+                    Text(stringResource(R.string.ui_zamitnout), color = Rose)
                 }
             }
         }
@@ -878,8 +874,7 @@ internal fun GuardianInboxSection(sl: ServiceLocator, onNotice: (String) -> Unit
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.FamilyRestroom, contentDescription = null, tint = Sky, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(
-                    "Vyřízeno druhým rodičem",
+                Text(stringResource(R.string.ui_vyrizeno_druhym_rodicem),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color.White,
@@ -945,7 +940,7 @@ internal fun GuardianInboxBanner(sl: ServiceLocator, onOpen: () -> Unit) {
                 fontWeight = FontWeight.SemiBold,
                 color = Color(0xFFE0F2FE),
             )
-            TextButton(onClick = onOpen) { Text("Otevřít", color = Sky, fontWeight = FontWeight.Bold) }
+            TextButton(onClick = onOpen) { Text(stringResource(R.string.ui_otevrit), color = Sky, fontWeight = FontWeight.Bold) }
         }
     }
 }
@@ -1040,7 +1035,7 @@ internal fun MyChildrenSection(sl: ServiceLocator, onNotice: (String) -> Unit = 
             }
             Spacer(Modifier.height(6.dp))
             if (approved.isEmpty()) {
-                Text("Zatím nemáte schválené žádné sdílení tohoto dítěte.", style = MaterialTheme.typography.bodySmall, color = Muted)
+                Text(stringResource(R.string.ui_zatim_nemate_schvalene_zadne_sdileni_tohoto), style = MaterialTheme.typography.bodySmall, color = Muted)
             }
             approved.forEach { item ->
                 val itemNameOf = remember(item.requestId, item.request.displayNames, contacts) {
@@ -1064,7 +1059,7 @@ internal fun MyChildrenSection(sl: ServiceLocator, onNotice: (String) -> Unit = 
                         }
                     }
                     if (item.subject != ConsentSubject.GUARDIAN_ADD) {
-                        TextButton(onClick = { revokeTarget = item }) { Text("Odvolat", color = Rose) }
+                        TextButton(onClick = { revokeTarget = item }) { Text(stringResource(R.string.ui_odvolat), color = Rose) }
                     } else {
                         StatusChip("Rodič", Teal)
                     }
@@ -1073,16 +1068,15 @@ internal fun MyChildrenSection(sl: ServiceLocator, onNotice: (String) -> Unit = 
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { releaseTarget = link }, modifier = Modifier.weight(1f)) {
-                    Text("Uvolnit na dospělého", fontSize = 12.sp, maxLines = 2)
+                    Text(stringResource(R.string.ui_uvolnit_na_dospeleho), fontSize = 12.sp, maxLines = 2)
                 }
                 OutlinedButton(
                     onClick = { removeTarget = link },
                     border = BorderStroke(1.dp, Rose.copy(alpha = 0.5f)),
                     modifier = Modifier.weight(1f),
-                ) { Text("Zrušit moji vazbu", color = Rose, fontSize = 12.sp, maxLines = 2) }
+                ) { Text(stringResource(R.string.ui_zrusit_moji_vazbu), color = Rose, fontSize = 12.sp, maxLines = 2) }
             }
-            Text(
-                "Každý rodič může odebrat jen sám sebe; druhého rodiče odebrat nelze.",
+            Text(stringResource(R.string.ui_kazdy_rodic_muze_odebrat_jen_sam),
                 style = MaterialTheme.typography.labelSmall,
                 color = Muted,
             )
@@ -1096,7 +1090,7 @@ internal fun MyChildrenSection(sl: ServiceLocator, onNotice: (String) -> Unit = 
 
 @Composable
 internal fun FamilySettingsSection(sl: ServiceLocator) {
-    val ageState by sl.settings.ageStateFlow.collectAsState()
+    val ageState by sl.settings.ageStateFlow.collectAsStateWithLifecycle()
     var notice by remember { mutableStateOf<String?>(null) }
     val inboxCount = rememberGuardianInboxCount(sl)
     val selfId = rememberSelfId(sl)
@@ -1109,7 +1103,7 @@ internal fun FamilySettingsSection(sl: ServiceLocator) {
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp),
     ) {
         PanelCard {
-            Text("Věkový profil", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
+            Text(stringResource(R.string.ui_vekovy_profil), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
             Spacer(Modifier.height(4.dp))
             Text(
                 when (ageState) {
@@ -1128,21 +1122,20 @@ internal fun FamilySettingsSection(sl: ServiceLocator) {
         }
 
         if (isGuardian || inboxCount > 0) {
-            Text(
-                "Žádosti dětí",
+            Text(stringResource(R.string.ui_zadosti_deti),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.ExtraBold,
                 color = Color.White,
                 modifier = Modifier.padding(top = 10.dp),
             )
             if (inboxCount == 0) {
-                Text("Žádné čekající žádosti.", style = MaterialTheme.typography.bodySmall, color = Muted)
+                Text(stringResource(R.string.ui_zadne_cekajici_zadosti), style = MaterialTheme.typography.bodySmall, color = Muted)
             }
             GuardianInboxSection(sl, onNotice = { notice = it })
             MyChildrenSection(sl, onNotice = { notice = it })
         } else if (ageState == AgeState.ADULT) {
             PanelCard {
-                Text("Chcete být rodičem dítěte?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                Text(stringResource(R.string.ui_chcete_byt_rodicem_ditete), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
                 Text(
                     "Dítě si vás přidá samo (Nastavení → Rodina → Moji rodiče) a vy žádost potvrdíte v Kruhy → Sdílení a oprávnění → Žádosti. " +
                         "Případně dítě přidejte v Kruhy → Přidat dítě.",

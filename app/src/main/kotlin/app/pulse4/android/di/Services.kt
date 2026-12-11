@@ -6,6 +6,8 @@ import app.pulse4.analytics.ActivityMath
 import app.pulse4.android.data.*
 import app.pulse4.ui.SyncProvider
 import app.pulse4.android.net.OkHttpGateway
+import app.pulse4.android.net.readBytesBounded
+import app.pulse4.android.net.readStringBounded
 import app.pulse4.android.reticulum.BridgeInfo
 import app.pulse4.android.reticulum.ExtendedGarminApi
 import app.pulse4.android.reticulum.GatewayHealth
@@ -98,6 +100,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.doubleOrNull
+
+/** Bezpečnostní audit L2: ID aktivity ze serveru jde do URL, proto jen čísla. */
+private val GARMIN_ACTIVITY_ID = Regex("^[0-9]{1,20}$")
+private const val GARMIN_FIT_MAX_BYTES = 32 * 1024 * 1024
 
 /** Ruční, bezzávislostní DI: pro čtyři lidi a jednu aktivitu stačí. Všechno běží v telefonu, žádný vlastní server. */
 class ServiceLocator internal constructor(
@@ -342,7 +348,9 @@ class ServiceLocator internal constructor(
      */
     internal fun triggerImmediatePump() {
         if (!urgentPumpScheduled.compareAndSet(false, true)) return
-        gatewayHealthScope.launch {
+        // pump() je blokující: na Dispatchers.Unconfined (gatewayHealthScope) by běžel ve vlákně volajícího,
+        // klidně i na hlavním. Proto explicitně na IO.
+        gatewayHealthScope.launch(Dispatchers.IO) {
             try {
                 runCatchingCancellable { transport.pump(System.currentTimeMillis(), 3_000L) }
             } finally {
@@ -1785,6 +1793,8 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             sl.db.contacts().deleteAll()
             sl.db.inbox().deleteAll()
             sl.db.inbox().deleteAllReceipts()
+            sl.db.inbox().deleteAllTombstones()
+            sl.db.deliveredKeys().deleteAll()
             sl.db.inbox().deleteAllSent()
             sl.db.outbox().deleteAll()
             sl.db.observations().deleteSyntheticHistory()
@@ -1804,10 +1814,13 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         }
         runCatchingCancellable {
             val cfg = config()
+            // Bezpečnostní audit L2: bez automatických redirectů (Authorization hlavička) a s omezenou velikostí odpovědí.
             val client = okhttp3.OkHttpClient.Builder()
                 .callTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
                 .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
                 .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+                .followRedirects(false)
+                .followSslRedirects(false)
                 .build()
 
             var authHeader: String? = null
@@ -1819,7 +1832,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                     .build()
                 val tokenRes = runCatchingCancellable {
                     client.newCall(tokenReq).execute().use { resp ->
-                        if (resp.isSuccessful) resp.body?.string().orEmpty().trim() else ""
+                        if (resp.isSuccessful) resp.body.readStringBounded(64 * 1024).trim() else ""
                     }
                 }
                 val tokenBody = tokenRes.getOrDefault("")
@@ -1853,7 +1866,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                     val r = runCatchingCancellable {
                         client.newCall(listReq).execute().use { resp ->
                             if (resp.isSuccessful) {
-                                resp.body?.string().orEmpty()
+                                resp.body.readStringBounded(8 * 1024 * 1024)
                             } else {
                                 when (resp.code) {
                                     401, 403 -> throw app.pulse4.provider.ProviderError.Unauthorized()
@@ -1929,13 +1942,15 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 zoneId = sl.settings.zoneId,
                 downloadFit = { actId ->
                     var dl: ByteArray? = null
-                    if (authHeader != null) {
+                    if (authHeader != null && GARMIN_ACTIVITY_ID.matches(actId)) {
                         val downloadReq = okhttp3.Request.Builder()
                             .url("${cfg.baseUrl.trimEnd('/')}/download-service/files/activity/$actId")
                             .header(cfg.authHeader, authHeader)
                             .get()
                             .build()
-                        dl = runCatchingCancellable { client.newCall(downloadReq).execute().use { it.body?.bytes() } }.getOrNull()
+                        dl = runCatchingCancellable {
+                            client.newCall(downloadReq).execute().use { if (it.isSuccessful) it.body.readBytesBounded(GARMIN_FIT_MAX_BYTES) else null }
+                        }.getOrNull()
                     }
                     if ((dl == null || dl.isEmpty()) && hasExt) {
                         dl = runCatchingCancellable { sl.garminExt.downloadActivityFit(actId) }.getOrNull()
@@ -2140,6 +2155,8 @@ internal interface PulseDataAccess {
     fun pendingRequests(): PendingRequestDao
     fun contacts(): ContactDao
     fun guardianConsents(): GuardianConsentDao
+    /** Evidence doručených klíčů v tabulce; `null` (paměťové fakes) = starší úložiště v nastavení. */
+    fun deliveredKeys(): app.pulse4.android.data.DeliveredKeyDao? = null
 
     /** Several writes that must commit together (Room: one transaction; in-memory fakes: just run the block). */
     fun <T> inTransaction(block: () -> T): T = block()
@@ -2158,6 +2175,7 @@ internal class RoomPulseDataAccess(private val db: AppDatabase) : PulseDataAcces
     override fun inbox() = db.inbox()
     override fun familyLinks() = db.familyLinks()
     override fun pendingRequests() = db.pendingRequests()
+    override fun deliveredKeys() = db.deliveredKeys()
 }
 
 internal interface ShareSettingsAccess {
@@ -3120,11 +3138,30 @@ class ShareService internal constructor(
         kotlinx.serialization.builtins.SetSerializer(String.serializer())
     )
 
-    private fun recordDeliveredKey(grantId: String, recipient: String, objectKey: String) {
-        val k = "delivered_keys.$grantId"
-        val current = settings.getRaw(k)?.let {
+    private fun legacyDeliveredKeys(grantId: String): Map<String, Set<String>> =
+        settings.getRaw("delivered_keys.$grantId")?.let {
             runCatchingCancellable { json.decodeFromString(deliveredKeysSerializer, it) }.getOrNull()
-        }.orEmpty().toMutableMap()
+        }.orEmpty()
+
+    /** Jednorázově přesune starý JSON grantu z nastavení do tabulky `delivered_key` (pokud tabulka je). */
+    private fun migrateLegacyDeliveredKeys(grantId: String, dao: app.pulse4.android.data.DeliveredKeyDao) {
+        val legacy = legacyDeliveredKeys(grantId)
+        if (legacy.isEmpty()) return
+        data.inTransaction {
+            dao.insertAll(legacy.flatMap { (r, keys) -> keys.map { app.pulse4.android.data.DeliveredKeyRow(grantId, r, it) } })
+            settings.put("delivered_keys.$grantId", "{}")
+        }
+    }
+
+    private fun recordDeliveredKey(grantId: String, recipient: String, objectKey: String) {
+        val dao = data.deliveredKeys()
+        if (dao != null) {
+            migrateLegacyDeliveredKeys(grantId, dao)
+            dao.insert(app.pulse4.android.data.DeliveredKeyRow(grantId, recipient, objectKey))
+            return
+        }
+        val k = "delivered_keys.$grantId"
+        val current = legacyDeliveredKeys(grantId).toMutableMap()
         val updatedSet = (current[recipient].orEmpty() + objectKey)
         if (updatedSet != current[recipient]) {
             current[recipient] = updatedSet
@@ -3133,10 +3170,17 @@ class ShareService internal constructor(
     }
 
     private fun deliveredKeysForGrant(grantId: String): Map<String, Set<String>> {
-        val k = "delivered_keys.$grantId"
-        return settings.getRaw(k)?.let {
-            runCatchingCancellable { json.decodeFromString(deliveredKeysSerializer, it) }.getOrNull()
-        }.orEmpty()
+        val legacy = legacyDeliveredKeys(grantId)
+        val rows = data.deliveredKeys()?.forGrant(grantId).orEmpty()
+        if (rows.isEmpty()) return legacy
+        val out = legacy.mapValues { it.value.toMutableSet() }.toMutableMap()
+        for (r in rows) out.getOrPut(r.recipient) { mutableSetOf() } += r.objectKey
+        return out
+    }
+
+    private fun clearDeliveredKeys(grantId: String) {
+        data.deliveredKeys()?.deleteForGrant(grantId)
+        settings.put("delivered_keys.$grantId", "{}")
     }
 
     /**
@@ -3334,7 +3378,7 @@ class ShareService internal constructor(
         val plan = Revocation.plan(g, nowMs, delivered, inNode, reason)
         saveGrantDirect(plan.revokedGrant)
         outbox.cancelForGrant(plan.cancelQueuedForGrantId)
-        settings.put("delivered_keys.$grantId", "{}")
+        clearDeliveredKeys(grantId)
         val allGroups = groups()
         val otherActiveGrants = effectiveGrants(nowMs).filter { it.id != grantId }
         val effectiveRecipientsByGrant = otherActiveGrants.associateWith { other ->
@@ -3743,6 +3787,8 @@ object ServiceMigrations {
             }
             for ((oldH, newH) in hashMap) {
                 db.inbox().updateReceiptAuthor(oldH, newH)
+                db.deliveredKeys().renameRecipient(oldH, newH)
+                db.deliveredKeys().deleteForRecipient(oldH)
             }
             val childRec = db.settings().get("childRecipientIdentity")
             if (!childRec.isNullOrBlank()) {
@@ -4258,6 +4304,20 @@ object ServiceMigrations {
         }
     }
 
+    /**
+     * Jeden krok migrace: práce i příznak „hotovo“ v jedné DB transakci (žádné duplicitní re-emity po pádu mezi nimi).
+     * Selhání kroku neskočí přes ostatní kroky; po rollbacku se cache nastavení znovu načte z DB (audit D-25).
+     */
+    internal fun runMigrationStep(db: AppDatabase, settings: Settings, name: String, block: () -> Unit): Boolean =
+        try {
+            db.runInTransaction { block() }
+            true
+        } catch (e: Exception) {
+            runCatchingCancellable { settings.reloadFromDb() }
+            PLog.w("ServiceMigrations", e) { "Migration step $name failed; will retry on next start" }
+            false
+        }
+
     fun runOnce(sl: ServiceLocator) {
         synchronized(identityMigrationLock) {
             runCatchingCancellable {
@@ -4271,22 +4331,25 @@ object ServiceMigrations {
                     // R3-14 F6: Pokud selfIdentity == null (klíč ještě neexistuje nebo je nedostupný), migraci odložíme a flag nenastavíme.
                     if (selfIdentity != null) {
                         val (selfPubB64, selfLxmf) = selfIdentity
+                        // Každý krok samostatně: selhání jednoho nesmí přeskočit ostatní.
                         if (needsIdentity) {
-                            migrateLegacyPulseIdentities(sl.db, sl.settings, selfPubB64)
+                            runMigrationStep(sl.db, sl.settings, "identity") { migrateLegacyPulseIdentities(sl.db, sl.settings, selfPubB64) }
                         }
                         if (needsWeight) {
-                            migrateAcceptWeightDefaultIfVerified(sl.db, sl.settings, selfLxmf)
+                            runMigrationStep(sl.db, sl.settings, "acceptWeight") { migrateAcceptWeightDefaultIfVerified(sl.db, sl.settings, selfLxmf) }
                         }
                         if (needsConsent) {
-                            migrateGuardianConsent(sl.db, sl.settings, selfLxmf)
+                            runMigrationStep(sl.db, sl.settings, "guardianConsent") { migrateGuardianConsent(sl.db, sl.settings, selfLxmf) }
                         }
                         if (needsReemit) {
-                            reemitPendingControlMessages(
-                                db = sl.db,
-                                selfId = selfLxmf,
-                                shareService = sl.shareService,
-                            )
-                            sl.settings.put(KEY_R3_5_REEMIT_V1, "1")
+                            runMigrationStep(sl.db, sl.settings, "reemit") {
+                                reemitPendingControlMessages(
+                                    db = sl.db,
+                                    selfId = selfLxmf,
+                                    shareService = sl.shareService,
+                                )
+                                sl.settings.put(KEY_R3_5_REEMIT_V1, "1")
+                            }
                         }
                     }
                 }

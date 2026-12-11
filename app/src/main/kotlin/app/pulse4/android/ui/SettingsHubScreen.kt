@@ -3,6 +3,7 @@
 package app.pulse4.android.ui
 
 import app.pulse4.domain.runCatchingCancellable
+import androidx.compose.ui.res.stringResource
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -55,7 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -128,6 +129,8 @@ fun SettingsHubScreen(
     onOpenSharingOverview: (() -> Unit)? = null,
 ) {
     var selectedTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
+    // Systémové „zpět“ v jiné sekci nastavení vrací na výchozí sekci místo opuštění obrazovky.
+    androidx.activity.compose.BackHandler(enabled = selectedTab != initialTab) { selectedTab = initialTab }
     val tabs = listOf(
         Triple("Jednotky & Mapy", "KALIBRACE", 0),
         Triple("Sdílení", "CO SDÍLÍM", 1),
@@ -232,8 +235,7 @@ fun SettingsHubScreen(
                         ) {
                             Box(Modifier.size(7.dp).background(heroAccent, CircleShape))
                             Spacer(Modifier.width(6.dp))
-                            Text(
-                                "SOVEREIGN BIOMETRIC NODE · NASTAVENÍ",
+                            Text(stringResource(R.string.ui_sovereign_biometric_node_nastaveni),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = heroAccent,
@@ -346,10 +348,10 @@ fun SettingsHubScreen(
 private fun GeneralAndUnitsSection(sl: ServiceLocator) {
     val scope = rememberCoroutineScope()
     var tick by remember { mutableStateOf(0) }
-    val currentUnits by sl.settings.unitSystemFlow.collectAsState()
-    val currentMapProvider by sl.settings.mapProviderFlow.collectAsState()
-    val currentShowChartPoints by sl.settings.showChartPointsFlow.collectAsState()
-    val currentShowAllTodayWidgets by sl.settings.showAllTodayWidgetsFlow.collectAsState()
+    val currentUnits by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
+    val currentMapProvider by sl.settings.mapProviderFlow.collectAsStateWithLifecycle()
+    val currentShowChartPoints by sl.settings.showChartPointsFlow.collectAsStateWithLifecycle()
+    val currentShowAllTodayWidgets by sl.settings.showAllTodayWidgetsFlow.collectAsStateWithLifecycle()
     val profileData by io(tick) {
         Triple(sl.settings.displayName, sl.settings.zoneId, sl.settings.mapStyleUrl)
     }
@@ -390,16 +392,14 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                         )
                         .padding(16.dp)
                 ) {
-                    Text(
-                        "SOUSTAVA JEDNOTEK (METRICKÉ VS. IMPERIÁLNÍ)",
+                    Text(stringResource(R.string.ui_soustava_jednotek_metricke_vs_imperialni),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color(0xFF38BDF8),
                         letterSpacing = 0.8.sp
                     )
                     Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Zvolená soustava okamžitě přepočítá vzdálenosti, tempo, převýšení i tělesnou hmotnost napříč celou aplikací.",
+                    Text(stringResource(R.string.ui_zvolena_soustava_okamzite_prepocita_vzdalenosti_tempo),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFCBD5E1)
                     )
@@ -416,7 +416,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                                     tick++
                                 }
                             },
-                            label = { Text("Metrické (km, kg)", maxLines = 1, fontWeight = FontWeight.Bold) },
+                            label = { Text(stringResource(R.string.ui_metricke_km_kg), maxLines = 1, fontWeight = FontWeight.Bold) },
                             modifier = Modifier.weight(1f)
                         )
                         FilterChip(
@@ -429,7 +429,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                                     tick++
                                 }
                             },
-                            label = { Text("Imperiální (mi, lb)", maxLines = 1, fontWeight = FontWeight.Bold) },
+                            label = { Text(stringResource(R.string.ui_imperialni_mi_lb), maxLines = 1, fontWeight = FontWeight.Bold) },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -457,8 +457,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    "ZOBRAZENÍ DNES A GRAFŮ",
+                Text(stringResource(R.string.ui_zobrazeni_dnes_a_grafu),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color(0xFF38BDF8),
@@ -470,14 +469,12 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(
-                            "Všechny biometrické karty na Dnes",
+                        Text(stringResource(R.string.ui_vsechny_biometricke_karty_na_dnes),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White
                         )
-                        Text(
-                            "Zobrazí na domovské obrazovce všechny karty najednou (vypnutím se filtrují podle vybraného pilíře).",
+                        Text(stringResource(R.string.ui_zobrazi_na_domovske_obrazovce_vsechny_karty),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFFCBD5E1)
                         )
@@ -498,14 +495,12 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(
-                            "Body měření v grafech",
+                        Text(stringResource(R.string.ui_body_mereni_v_grafech),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White
                         )
-                        Text(
-                            "Vykreslí na křivkách grafů malé puntíky v místech, kde byla hodnota skutečně naměřená.",
+                        Text(stringResource(R.string.ui_vykresli_na_krivkach_grafu_male_puntiky),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFFCBD5E1)
                         )
@@ -550,16 +545,14 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                         )
                         .padding(16.dp)
                 ) {
-                    Text(
-                        "KARTOGRAFICKÝ ENGINE AKTIVIT",
+                    Text(stringResource(R.string.ui_kartograficky_engine_aktivit),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color(0xFF2DD4BF),
                         letterSpacing = 0.8.sp
                     )
                     Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Zvolte mapový podklad pro vykreslování GPS tras v detailu a překryvném porovnání aktivit.",
+                    Text(stringResource(R.string.ui_zvolte_mapovy_podklad_pro_vykreslovani_gps),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFCBD5E1)
                     )
@@ -608,7 +601,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                         OutlinedTextField(
                             value = customMapUrl,
                             onValueChange = { customMapUrl = it },
-                            label = { Text("Vlastní URL stylu mapy (style.json)") },
+                            label = { Text(stringResource(R.string.ui_vlastni_url_stylu_mapy_style_json)) },
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(Modifier.height(6.dp))
@@ -621,7 +614,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                                 }
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Uložit vlastní URL mapy") }
+                        ) { Text(stringResource(R.string.ui_ulozit_vlastni_url_mapy)) }
                     }
                 }
             }
@@ -668,8 +661,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(Modifier.padding(16.dp)) {
-                Text(
-                    "IDENTITA PROFILU A ČASOVÉ PÁSMO",
+                Text(stringResource(R.string.ui_identita_profilu_a_casove_pasmo),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color(0xFFA855F7),
@@ -679,7 +671,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                 OutlinedTextField(
                     value = displayName,
                     onValueChange = { displayName = it },
-                    label = { Text("Moje jméno (zobrazí se v QR kódu a kruhu)") },
+                    label = { Text(stringResource(R.string.ui_moje_jmeno_zobrazi_se_v_qr)) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(10.dp))
@@ -689,8 +681,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        "Časové pásmo (roleta):",
+                    Text(stringResource(R.string.ui_casove_pasmo_roleta),
                         style = MaterialTheme.typography.labelMedium,
                         color = Color(0xFFCBD5E1),
                         modifier = Modifier.weight(1f)
@@ -707,7 +698,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                             }
                         }
                     ) {
-                        Text("Podle telefonu", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+                        Text(stringResource(R.string.ui_podle_telefonu), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
                     }
                 }
 
@@ -755,7 +746,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                             OutlinedTextField(
                                 value = zoneSearch,
                                 onValueChange = { zoneSearch = it },
-                                label = { Text("Hledat město nebo zónu…") },
+                                label = { Text(stringResource(R.string.ui_hledat_mesto_nebo_zonu)) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -801,7 +792,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Uložit profil")
+                    Text(stringResource(R.string.ui_ulozit_profil))
                 }
             }
         }
@@ -829,16 +820,14 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text(
-                            "O APLIKACI · SESTAVENÍ",
+                        Text(stringResource(R.string.ui_o_aplikaci_sestaveni),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color(0xFF94A3B8),
                             letterSpacing = 0.8.sp
                         )
                         Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Pulse4 Sovereign Biometrics",
+                        Text(stringResource(R.string.ui_pulse4_sovereign_biometrics),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = Color.White
@@ -866,8 +855,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                 LabeledRow("Typ buildu", if (app.pulse4.android.BuildConfig.DEBUG) "Debug (vývojový)" else "Release (Google Play)")
 
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    "Klepnutím zkopírujete verzi a podrobnosti do schránky.",
+                Text(stringResource(R.string.ui_klepnutim_zkopirujete_verzi_a_podrobnosti_do),
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF64748B),
                     fontSize = 11.sp
@@ -875,7 +863,8 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
             }
         }
 
-        feedback?.let {
+        // Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38).
+        if (!SnackbarNotice(feedback) { feedback = null }) feedback?.let {
             Spacer(Modifier.height(10.dp))
             Card(
                 Modifier.fillMaxWidth(),
@@ -898,11 +887,11 @@ private fun GlobalSharingSection(
     onOpenSharingOverview: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
-    val grants by sl.db.grants().all().collectAsState(emptyList())
-    val contacts by sl.db.contacts().all().collectAsState(emptyList())
-    val groups by sl.db.grants().groups().collectAsState(emptyList())
+    val grants by remember(sl) { sl.db.grants().all() }.collectAsStateWithLifecycle(emptyList())
+    val contacts by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(emptyList())
+    val groups by remember(sl) { sl.db.grants().groups() }.collectAsStateWithLifecycle(emptyList())
     val grantStateFlow = remember(sl) { sl.shareService.consentStateByGrant() }
-    val grantConsentStates by grantStateFlow.collectAsState(emptyMap())
+    val grantConsentStates by grantStateFlow.collectAsStateWithLifecycle(emptyMap())
 
     val activeGrants = remember(grants) {
         grants.mapNotNull { runCatchingCancellable { Wire.json.decodeFromString(ShareGrant.serializer(), it.json) }.getOrNull() }
@@ -977,8 +966,7 @@ private fun GlobalSharingSection(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        "GLOBÁLNÍ NASTAVENÍ SDÍLENÍ PO SEKCÍCH",
+                    Text(stringResource(R.string.ui_globalni_nastaveni_sdileni_po_sekcich),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color(0xFF2DD4BF),
@@ -993,8 +981,7 @@ private fun GlobalSharingSection(
                     )
                 }
                 Spacer(Modifier.height(6.dp))
-                Text(
-                    "Zapněte biometrické domény, které chcete automaticky šifrovaně sdílet přes P2P. Nezapnuté sekce nikdy neopustí váš telefon.",
+                Text(stringResource(R.string.ui_zapnete_biometricke_domeny_ktere_chcete_automaticky),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFFCBD5E1)
                 )
@@ -1008,14 +995,14 @@ private fun GlobalSharingSection(
                             isDirty = true
                         },
                         modifier = Modifier.weight(1f)
-                    ) { Text("Zapnout vše") }
+                    ) { Text(stringResource(R.string.ui_zapnout_vse)) }
                     OutlinedButton(
                         onClick = {
                             enabledCategoryNames = emptySet()
                             isDirty = true
                         },
                         modifier = Modifier.weight(1f)
-                    ) { Text("Vypnout vše") }
+                    ) { Text(stringResource(R.string.ui_vypnout_vse)) }
                 }
 
                 Spacer(Modifier.height(10.dp))
@@ -1090,8 +1077,7 @@ private fun GlobalSharingSection(
 
                 if (Category.ACTIVITY in enabledCategories) {
                     Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Citlivé detaily aktivit (výchozí je pouze souhrn):",
+                    Text(stringResource(R.string.ui_citlive_detaily_aktivit_vychozi_je_pouze),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFFFDE68A)
                     )
@@ -1114,7 +1100,7 @@ private fun GlobalSharingSection(
                 }
 
                 Spacer(Modifier.height(12.dp))
-                Text("Zdroj zdravotních dat:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.ui_zdroj_zdravotnich_dat), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.padding(vertical = 4.dp)
@@ -1133,10 +1119,9 @@ private fun GlobalSharingSection(
                 }
 
                 Spacer(Modifier.height(8.dp))
-                Text("Příjemci globálního sdílení:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.ui_prijemci_globalniho_sdileni), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 if (contacts.isEmpty()) {
-                    Text(
-                        "Zatím nemáte spárované žádné kontakty (přidejte je v záložce Kruhy → Kontakty).",
+                    Text(stringResource(R.string.ui_zatim_nemate_sparovane_zadne_kontakty_pridejte),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFF94A3B8),
                         modifier = Modifier.padding(vertical = 4.dp)
@@ -1176,8 +1161,7 @@ private fun GlobalSharingSection(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                "Máte více samostatných přímých oprávnění s různými příjemci, poli nebo zdroji. Globální profil je nemůže sloučit, aby nedošlo k nechtěnému rozšíření sdílení. Upravte je jednotlivě v Přehledu sdílení.",
+                            Text(stringResource(R.string.ui_mate_vice_samostatnych_primych_opravneni_s),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFFFDE68A)
                             )
@@ -1194,7 +1178,7 @@ private fun GlobalSharingSection(
                     onClick = { showConfirmSaveDialog = true },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Uložit globální profil sdílení")
+                    Text(stringResource(R.string.ui_ulozit_globalni_profil_sdileni))
                 }
 
                 if (showConfirmSaveDialog) {
@@ -1247,8 +1231,7 @@ private fun GlobalSharingSection(
                                     )
                                 }
                                 if (diff.activityFieldsChanged) {
-                                    Text(
-                                        "Změna sdílených detailů aktivit.",
+                                    Text(stringResource(R.string.ui_zmena_sdilenych_detailu_aktivit),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Color(0xFF38BDF8)
                                     )
@@ -1274,14 +1257,12 @@ private fun GlobalSharingSection(
                                     )
                                 }
                                 if (isRevokingAll) {
-                                    Text(
-                                        "Všechna přímá globální oprávnění budou odvolána; data, která nesdílí jiný grant, budou u příjemců smazána.",
+                                    Text(stringResource(R.string.ui_vsechna_prima_globalni_opravneni_budou_odvolana),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Color(0xFFF59E0B)
                                     )
                                 } else {
-                                    Text(
-                                        "Sdílení v kruzích a rodinných vazbách zůstane beze změny. Zachovává se původní rozsah historie (u nového grantu posledních 7 dní).",
+                                    Text(stringResource(R.string.ui_sdileni_v_kruzich_a_rodinnych_vazbach),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color(0xFF94A3B8)
                                     )
@@ -1290,8 +1271,7 @@ private fun GlobalSharingSection(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Checkbox(checked = wideningConfirmed, onCheckedChange = { wideningConfirmed = it })
                                         Spacer(Modifier.width(6.dp))
-                                        Text(
-                                            "Potvrzuji rozšíření časového rozsahu nebo práv k tréninkovému plánu při sloučení grantů.",
+                                        Text(stringResource(R.string.ui_potvrzuji_rozsireni_casoveho_rozsahu_nebo_prav),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = Color(0xFFFDE68A)
                                         )
@@ -1362,7 +1342,7 @@ private fun GlobalSharingSection(
                             }
                         },
                         dismissButton = {
-                            TextButton(onClick = { showConfirmSaveDialog = false }) { Text("Zrušit", color = Color(0xFF94A3B8)) }
+                            TextButton(onClick = { showConfirmSaveDialog = false }) { Text(stringResource(R.string.ui_zrusit), color = Color(0xFF94A3B8)) }
                         }
                     )
                 }
@@ -1373,13 +1353,14 @@ private fun GlobalSharingSection(
                         onClick = onOpenSharingOverview,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Otevřít Sdílení a oprávnění")
+                        Text(stringResource(R.string.ui_otevrit_sdileni_a_opravneni))
                     }
                 }
             }
         }
 
-        notice?.let {
+        // Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38).
+        if (!SnackbarNotice(notice) { notice = null }) notice?.let {
             Spacer(Modifier.height(10.dp))
             Card(
                 Modifier.fillMaxWidth(),
@@ -1392,7 +1373,7 @@ private fun GlobalSharingSection(
         Spacer(Modifier.height(14.dp))
         SectionTitle("Přehled aktivních oprávnění (${activeGrants.size})")
         if (activeGrants.isEmpty()) {
-            Text("Momentálně nejsou aktivní žádná oprávnění ke sdílení.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
+            Text(stringResource(R.string.ui_momentalne_nejsou_aktivni_zadna_opravneni_ke), style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
         }
         activeGrants.forEach { g ->
             Card(
@@ -1410,7 +1391,7 @@ private fun GlobalSharingSection(
                             color = Color.White
                         )
                         TextButton(onClick = { pendingRevokeGrant = g }) {
-                            Text("Odvolat", color = MaterialTheme.colorScheme.error)
+                            Text(stringResource(R.string.ui_odvolat), color = MaterialTheme.colorScheme.error)
                         }
                     }
                     Text(g.fields.joinToString { app.pulse4.ui.Labels.field(it) }, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
@@ -1428,7 +1409,7 @@ private fun GlobalSharingSection(
                 containerColor = Color(0xFF0A101B),
                 titleContentColor = Color.White,
                 textContentColor = Color(0xFFCBD5E1),
-                title = { Text("Odvolat oprávnění?", fontWeight = FontWeight.ExtraBold) },
+                title = { Text(stringResource(R.string.ui_odvolat_opravneni), fontWeight = FontWeight.ExtraBold) },
                 text = {
                     Text(
                         "Sdílení pro ${g.recipients.size} příjemců (${g.fields.size} polí) se okamžitě zastaví a data, která nesdílí jiný grant, budou u příjemce smazána.",
@@ -1448,10 +1429,10 @@ private fun GlobalSharingSection(
                             }
                             notice = "Sdílení odvoláno."
                         }
-                    }) { Text("Odvolat") }
+                    }) { Text(stringResource(R.string.ui_odvolat)) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { pendingRevokeGrant = null }) { Text("Zrušit", color = Color(0xFF94A3B8)) }
+                    TextButton(onClick = { pendingRevokeGrant = null }) { Text(stringResource(R.string.ui_zrusit), color = Color(0xFF94A3B8)) }
                 }
             )
         }
@@ -1463,9 +1444,11 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
-    val states by sl.db.areaStates().all().collectAsState(emptyList())
-    val wState by sl.withings.state.collectAsState()
+    val states by remember(sl) { sl.db.areaStates().all() }.collectAsStateWithLifecycle(emptyList())
+    val wState by sl.withings.state.collectAsStateWithLifecycle()
     var sub by rememberSaveable { mutableStateOf(0) }
+    // Systémové „zpět“ v podsekci zdrojů dat vrací na první podsekci.
+    androidx.activity.compose.BackHandler(enabled = sub != 0) { sub = 0 }
     var apiKey by remember { mutableStateOf("") }
     var editingGarminKey by rememberSaveable { mutableStateOf(false) }
     var editingGarminLogin by rememberSaveable { mutableStateOf(false) }
@@ -1482,15 +1465,26 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
     var tick by remember { mutableStateOf(0) }
     var withingsDisconnecting by remember { mutableStateOf(false) }
     // R4-5: odpojení nikdy na UI vlákně – čeká na zámek autentizace (max. 5 s) a ukazuje průběh.
+    val confirm = rememberConfirmAction()
+    ConfirmActionHost(confirm)
     val disconnectWithings: () -> Unit = {
         if (!withingsDisconnecting) {
-            withingsDisconnecting = true
-            notice = WITHINGS_DISCONNECTING_TEXT
-            scope.launch {
-                val ok = withContext(Dispatchers.IO) { runCatchingCancellable { sl.withings.disconnect() }.getOrDefault(false) }
-                withingsDisconnecting = false
-                notice = if (ok) "Withings byl odpojen." else WITHINGS_DISCONNECT_BUSY_TEXT
-                tick++
+            confirm.ask(
+                "Odpojit Withings?",
+                "Pulse4 přestane stahovat váhu a další měření z Withings. Už stažená data zůstanou. " +
+                    "Pro opětovné připojení se budete muset znovu přihlásit.",
+                "Odpojit",
+            ) {
+                if (!withingsDisconnecting) {
+                    withingsDisconnecting = true
+                    notice = WITHINGS_DISCONNECTING_TEXT
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) { runCatchingCancellable { sl.withings.disconnect() }.getOrDefault(false) }
+                        withingsDisconnecting = false
+                        notice = if (ok) "Withings byl odpojen." else WITHINGS_DISCONNECT_BUSY_TEXT
+                        tick++
+                    }
+                }
             }
         }
     }
@@ -1500,7 +1494,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
     var showWebLoginDialog by remember { mutableStateOf(false) }
     var webLoginMode by remember { mutableStateOf(WithingsDialogMode.FullLogin) }
 
-    val contacts by sl.db.contacts().all().collectAsState(emptyList())
+    val contacts by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(emptyList())
     val wCfg by io(tick) {
         WithingsSettingsSnapshot(
             profileLabel = sl.settings.withingsProfileLabel,
@@ -1657,7 +1651,8 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
             }
         }
 
-        notice?.let {
+        // Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38).
+        if (!SnackbarNotice(notice) { notice = null }) notice?.let {
             Spacer(Modifier.height(10.dp))
             Card(
                 Modifier.fillMaxWidth().clickable { notice = null },
@@ -1696,8 +1691,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                 }
 
                 AccountCard("Přihlášení Garmin Connect", if (garminLoggedIn == true) "Přihlášeno" else null) {
-                    Text(
-                        "Pro přímé stahování metrik, aktivit a zápis tréninků do hodinek.",
+                    Text(stringResource(R.string.ui_pro_prime_stahovani_metrik_aktivit_a),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFF94A3B8)
                     )
@@ -1714,8 +1708,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
                                 )
-                                Text(
-                                    "Šifrovaná relace uložena v Keystore",
+                                Text(stringResource(R.string.ui_sifrovana_relace_ulozena_v_keystore),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF10B981)
                                 )
@@ -1726,8 +1719,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                     .background(Color(0xFF064E3B))
                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                             ) {
-                                Text(
-                                    "AKTIVNÍ",
+                                Text(stringResource(R.string.ui_aktivni),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF34D399)
@@ -1752,7 +1744,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             OutlinedButton(
                                 onClick = { editingGarminLogin = true },
                                 modifier = Modifier.weight(1f)
-                            ) { Text("Přepojit účet", maxLines = 1, softWrap = false) }
+                            ) { Text(stringResource(R.string.ui_prepojit_ucet), maxLines = 1, softWrap = false) }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             TextButton(onClick = {
@@ -1764,13 +1756,13 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                     tick++
                                 }
                                 notice = "Odhlášeno z Garmin Connect."
-                            }) { Text("Odhlásit", color = MaterialTheme.colorScheme.error) }
+                            }) { Text(stringResource(R.string.ui_odhlasit), color = MaterialTheme.colorScheme.error) }
                         }
                     } else {
                         OutlinedTextField(
                             value = email,
                             onValueChange = { email = it },
-                            label = { Text("E-mail") },
+                            label = { Text(stringResource(R.string.ui_e_mail)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
@@ -1783,12 +1775,12 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                     )
                                 }.onFailure { notice = "Výběr účtu nelze otevřít." }
                             }
-                        ) { Text("Vyplnit e-mail z účtů v telefonu", maxLines = 1, softWrap = false) }
+                        ) { Text(stringResource(R.string.ui_vyplnit_e_mail_z_uctu_v), maxLines = 1, softWrap = false) }
                         OutlinedTextField(
                             value = password,
                             onValueChange = { password = it },
-                            label = { Text("Heslo") },
-                            supportingText = { Text("Může doplnit Bitwarden / správce hesel") },
+                            label = { Text(stringResource(R.string.ui_heslo)) },
+                            supportingText = { Text(stringResource(R.string.ui_muze_doplnit_bitwarden_spravce_hesel)) },
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                             singleLine = true,
@@ -1798,8 +1790,8 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             OutlinedTextField(
                                 value = mfa,
                                 onValueChange = { mfa = it },
-                                label = { Text("Ověřovací kód (ověřovací aplikace (TOTP) / e-mail / SMS)") },
-                                placeholder = { Text("Zadejte kód, pokud jej Garmin vyžádal") },
+                                label = { Text(stringResource(R.string.ui_overovaci_kod_overovaci_aplikace_totp_e)) },
+                                placeholder = { Text(stringResource(R.string.ui_zadejte_kod_pokud_jej_garmin_vyzadal)) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
@@ -1859,7 +1851,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                         ) { Text(if (syncing) "Přihlašuji a synchronizuji…" else if (needMfa || mfa.isNotBlank()) "Potvrdit kód a přihlásit" else "Přihlásit") }
                         if (garminLoggedIn == true && editingGarminLogin) {
                             TextButton(onClick = { editingGarminLogin = false }) {
-                                Text("Zrušit úpravu")
+                                Text(stringResource(R.string.ui_zrusit_upravu))
                             }
                         }
                     }
@@ -1872,8 +1864,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                     if (hasGarminKey) "Aktivní" else null,
                     onHelp = { showKeyHelp = !showKeyHelp }
                 ) {
-                    Text(
-                        "Oficiální Personal API klíč pro čtení spánku, tepu, HRV a aktivit.",
+                    Text(stringResource(R.string.ui_oficialni_personal_api_klic_pro_cteni),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFF94A3B8)
                     )
@@ -1888,7 +1879,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             OutlinedButton(
                                 onClick = { openUrl("https://developer.garmin.com/gc-developer-program/") },
                                 modifier = Modifier.fillMaxWidth()
-                            ) { Text("Otevřít developer.garmin.com", maxLines = 1, softWrap = false) }
+                            ) { Text(stringResource(R.string.ui_otevrit_developer_garmin_com), maxLines = 1, softWrap = false) }
                         }
                     }
 
@@ -1916,8 +1907,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (exp.warn) MaterialTheme.colorScheme.error else Color(0xFF10B981)
                                     )
-                                } ?: Text(
-                                    "Klíč bezpečně uložen v Keystore",
+                                } ?: Text(stringResource(R.string.ui_klic_bezpecne_ulozen_v_keystore),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF10B981)
                                 )
@@ -1928,8 +1918,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                     .background(Color(0xFF064E3B))
                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                             ) {
-                                Text(
-                                    "ULOŽEN",
+                                Text(stringResource(R.string.ui_ulozen),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF34D399)
@@ -1958,27 +1947,34 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                     editingGarminKey = true
                                 },
                                 modifier = Modifier.weight(1f)
-                            ) { Text("Změnit klíč", maxLines = 1, softWrap = false) }
+                            ) { Text(stringResource(R.string.ui_zmenit_klic), maxLines = 1, softWrap = false) }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             TextButton(
                                 onClick = {
-                                    scope.launch(Dispatchers.IO) {
-                                        sl.secrets.delete(SecretStore.GARMIN_API_KEY)
-                                        sl.secrets.delete(SecretStore.GARMIN_API_KEY_EXPIRES)
-                                        sl.importService.clearUnconfiguredGarminErrors()
-                                        notice = "Osobní API klíč byl odebrán."
-                                        tick++
+                                    confirm.ask(
+                                        "Odebrat Garmin klíč?",
+                                        "Synchronizace z Garminu se zastaví, dokud nezadáte nový osobní API klíč. Už stažená data zůstanou.",
+                                        "Odebrat klíč",
+                                    ) {
+                                        scope.launch(Dispatchers.IO) {
+                                            sl.secrets.delete(SecretStore.GARMIN_API_KEY)
+                                            sl.secrets.delete(SecretStore.GARMIN_API_KEY_EXPIRES)
+                                            sl.importService.clearUnconfiguredGarminErrors()
+                                            notice = "Osobní API klíč byl odebrán."
+                                            tick++
+                                        }
                                     }
                                 }
-                            ) { Text("Odebrat klíč", color = MaterialTheme.colorScheme.error) }
+                            ) { Text(stringResource(R.string.ui_odebrat_klic), color = MaterialTheme.colorScheme.error) }
                         }
                     } else {
                         OutlinedTextField(
                             value = apiKey,
                             onValueChange = { apiKey = it },
-                            label = { Text("Osobní klíč (GCDC_…)") },
+                            label = { Text(stringResource(R.string.ui_osobni_klic_gcdc)) },
                             visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -2029,7 +2025,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                         apiKey = ""
                                         editingGarminKey = false
                                     }
-                                ) { Text("Zrušit", maxLines = 1, softWrap = false) }
+                                ) { Text(stringResource(R.string.ui_zrusit), maxLines = 1, softWrap = false) }
                             }
                         }
                     }
@@ -2060,8 +2056,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                     modifier = Modifier.size(22.dp)
                                 )
                                 Spacer(Modifier.width(8.dp))
-                                Text(
-                                    "Withings vyžaduje přihlášení / obnovení",
+                                Text(stringResource(R.string.ui_withings_vyzaduje_prihlaseni_obnoveni),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
@@ -2087,7 +2082,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                 ) {
                                     Icon(Icons.AutoMirrored.Outlined.Login, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Znovu přihlásit", fontWeight = FontWeight.Bold)
+                                    Text(stringResource(R.string.ui_znovu_prihlasit), fontWeight = FontWeight.Bold)
                                 }
                                 OutlinedButton(
                                     onClick = disconnectWithings,
@@ -2098,7 +2093,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                 ) {
                                     Icon(Icons.Outlined.LinkOff, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Odpojit")
+                                    Text(stringResource(R.string.ui_odpojit))
                                 }
                             }
                         }
@@ -2149,8 +2144,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                 }
                             }
 
-                            Text(
-                                "Stahuje kompletní tělesná data: váhu, % tuku, svalovou hmotu, beztukovou hmotu, hydrataci těla, kosti, viscerální tuk, cévní věk, PWV, BMR, tep a ECG.",
+                            Text(stringResource(R.string.ui_stahuje_kompletni_telesna_data_vahu_tuku),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFF94A3B8)
                             )
@@ -2160,7 +2154,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                     Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text("Poslední synchronizace:", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                    Text(stringResource(R.string.ui_posledni_synchronizace), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                     Text(fmt.time(lastWithingsSyncMs), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = Color(0xFF10B981))
                                 }
                             }
@@ -2177,21 +2171,21 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
 
                             if (!latestBody.isNullOrEmpty()) {
                                 val summaryParts = buildList {
-                                    latestBody?.get(app.pulse4.domain.MetricType.WEIGHT)?.let { add("Váha ${"%.1f".format(java.util.Locale.US, it.value)} kg") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.BODY_FAT)?.let { add("Tuk ${"%.1f".format(java.util.Locale.US, it.value)} %") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.MUSCLE_MASS)?.let { add("Svaly ${"%.1f".format(java.util.Locale.US, it.value)} kg") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.FAT_FREE_MASS)?.let { add("FFM ${"%.1f".format(java.util.Locale.US, it.value)} kg") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.BODY_WATER)?.let { add("Voda ${"%.1f".format(java.util.Locale.US, it.value)} %") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.BONE_MASS)?.let { add("Kosti ${"%.2f".format(java.util.Locale.US, it.value)} kg") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.VISCERAL_FAT)?.let { add("Visc. tuk ${"%.1f".format(java.util.Locale.US, it.value)}") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.VASCULAR_AGE)?.let { add("Cévní věk ${"%.0f".format(java.util.Locale.US, it.value)} r") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.PULSE_WAVE_VELOCITY)?.let { add("PWV ${"%.1f".format(java.util.Locale.US, it.value)} m/s") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.BMR)?.let { add("BMR ${"%.0f".format(java.util.Locale.US, it.value)} kcal") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.METABOLIC_AGE)?.let { add("Metab. věk ${"%.0f".format(java.util.Locale.US, it.value)} r") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.ECG)?.let { add("ECG ${"%.0f".format(java.util.Locale.US, it.value)} ${if (it.value >= 200.0) "ms" else "bpm"}") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.ECG_HR)?.let { add("ECG tep ${"%.0f".format(java.util.Locale.US, it.value)} bpm") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.ECG_QTC)?.let { add("QTc ${"%.0f".format(java.util.Locale.US, it.value)} ms") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.ECG_QRS)?.let { add("QRS ${"%.0f".format(java.util.Locale.US, it.value)} ms") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.WEIGHT)?.let { add("Váha ${activeFmt.weight(it.value, 1)}") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.BODY_FAT)?.let { add("Tuk ${activeFmt.number(it.value, 1)} %") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.MUSCLE_MASS)?.let { add("Svaly ${activeFmt.weight(it.value, 1)}") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.FAT_FREE_MASS)?.let { add("FFM ${activeFmt.weight(it.value, 1)}") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.BODY_WATER)?.let { add("Voda ${activeFmt.number(it.value, 1)} %") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.BONE_MASS)?.let { add("Kosti ${activeFmt.weight(it.value, 2)}") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.VISCERAL_FAT)?.let { add("Visc. tuk ${activeFmt.number(it.value, 1)}") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.VASCULAR_AGE)?.let { add("Cévní věk ${activeFmt.number(it.value, 0)} r") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.PULSE_WAVE_VELOCITY)?.let { add("PWV ${activeFmt.number(it.value, 1)} m/s") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.BMR)?.let { add("BMR ${activeFmt.number(it.value, 0)} kcal") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.METABOLIC_AGE)?.let { add("Metab. věk ${activeFmt.number(it.value, 0)} r") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.ECG)?.let { add("ECG ${activeFmt.number(it.value, 0)} ${if (it.value >= 200.0) "ms" else "bpm"}") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.ECG_HR)?.let { add("ECG tep ${activeFmt.number(it.value, 0)} bpm") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.ECG_QTC)?.let { add("QTc ${activeFmt.number(it.value, 0)} ms") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.ECG_QRS)?.let { add("QRS ${activeFmt.number(it.value, 0)} ms") }
                                     latestBody?.get(app.pulse4.domain.MetricType.ECG_AFIB)?.let { add("AFib ${if (it.value >= 1.0) "detek." else "ne"}") }
                                 }
                                 if (summaryParts.isNotEmpty()) {
@@ -2251,7 +2245,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                         showWebLoginDialog = true
                                     },
                                     modifier = Modifier.weight(1f)
-                                ) { Text("Změnit profil", maxLines = 1, softWrap = false) }
+                                ) { Text(stringResource(R.string.ui_zmenit_profil), maxLines = 1, softWrap = false) }
                             }
 
                             Row(
@@ -2259,8 +2253,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    "Odebrání propojení účtu:",
+                                Text(stringResource(R.string.ui_odebrani_propojeni_uctu),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF64748B)
                                 )
@@ -2273,7 +2266,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                 ) {
                                     Icon(Icons.Outlined.LinkOff, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Odpojit Withings", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                    Text(stringResource(R.string.ui_odpojit_withings), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -2343,8 +2336,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(
-                                    "Rodina & Dětský profil",
+                                Text(stringResource(R.string.ui_rodina_detsky_profil),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
@@ -2367,15 +2359,13 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                         }
 
                         if (expandChildSection) {
-                            Text(
-                                "Withings nepovoluje dětem do 16 let samostatný účet. Pokud máte v rodinném Withings profil dítěte a spárované dítě v Kruzích, Pulse4 může jeho váhu přeposílat přes šifrovanou P2P síť.",
+                            Text(stringResource(R.string.ui_withings_nepovoluje_detem_do_16_let),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFF94A3B8)
                             )
 
                             if (wConnected) {
-                                Text(
-                                    "1. Dětský profil na Withings váze:",
+                                Text(stringResource(R.string.ui_t_1_detsky_profil_na_withings_vaze),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
@@ -2433,13 +2423,12 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                                 tick++
                                             }
                                         }) {
-                                            Text("Odpojit", color = MaterialTheme.colorScheme.error)
+                                            Text(stringResource(R.string.ui_odpojit), color = MaterialTheme.colorScheme.error)
                                         }
                                     }
                                 }
 
-                                Text(
-                                    "2. Telefon dítěte (jen ověřené děti z Kruhů):",
+                                Text(stringResource(R.string.ui_t_2_telefon_ditete_jen_overene_deti),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
@@ -2462,8 +2451,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                 val childContacts = filterEligibleChildContacts(contacts, verifiedChildIds, boundChildIds)
 
                                 if (childContacts.isEmpty()) {
-                                    Text(
-                                        "Nemáte propojené žádné dítě. Dospělé kontakty ze sdílení se zde nezobrazují; dítě přidáte v záložce Kruhy → Přidat dítě.",
+                                    Text(stringResource(R.string.ui_nemate_propojene_zadne_dite_dospele_kontakty),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Color(0xFF94A3B8)
                                     )
@@ -2514,10 +2502,10 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                                                 tick++
                                                             }
                                                         }) {
-                                                            Text("Odebrat", color = MaterialTheme.colorScheme.error)
+                                                            Text(stringResource(R.string.ui_odebrat), color = MaterialTheme.colorScheme.error)
                                                         }
                                                     } else {
-                                                        Text("Přiřadit váhu", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
+                                                        Text(stringResource(R.string.ui_priradit_vahu), style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
                                                     }
                                                 }
                                                 if (bound && binding != null) {
@@ -2545,9 +2533,9 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                             text = {
                                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                                     if (addChildCandidates.isEmpty()) {
-                                                        Text("Na účtu Withings není žádný dětský profil. Nejdřív připojte Withings a dětský profil.")
+                                                        Text(stringResource(R.string.ui_na_uctu_withings_neni_zadny_detsky))
                                                     } else {
-                                                        Text("Který dětský profil Withings patří tomuto dítěti? Vazbu lze později změnit jen odebráním a novým přidáním dítěte.")
+                                                        Text(stringResource(R.string.ui_ktery_detsky_profil_withings_patri_tomuto))
                                                         addChildCandidates.forEach { p ->
                                                             FilterChip(
                                                                 selected = addChildSelectedUid == p.id,
@@ -2570,10 +2558,10 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                                             tick++
                                                         }
                                                     }
-                                                ) { Text("Přidat") }
+                                                ) { Text(stringResource(R.string.ui_pridat)) }
                                             },
                                             dismissButton = {
-                                                TextButton(onClick = { addChildFor = null }) { Text("Zrušit") }
+                                                TextButton(onClick = { addChildFor = null }) { Text(stringResource(R.string.ui_zrusit)) }
                                             }
                                         )
                                     }
@@ -2595,7 +2583,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                             },
                                             modifier = Modifier.weight(1f)
                                         ) {
-                                            Text("Odeslat měření dítěte", maxLines = 1, softWrap = false)
+                                            Text(stringResource(R.string.ui_odeslat_mereni_ditete), maxLines = 1, softWrap = false)
                                         }
                                     }
 
@@ -2607,7 +2595,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                         OutlinedTextField(
                                             value = childWeightSendKg,
                                             onValueChange = { childWeightSendKg = it },
-                                            label = { Text("Nebo ruční váha dítěte (kg)") },
+                                            label = { Text(stringResource(R.string.ui_nebo_rucni_vaha_ditete_kg)) },
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                             singleLine = true,
                                             modifier = Modifier.weight(1.4f)
@@ -2642,7 +2630,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                                 } else notice = "Zadejte platnou váhu v kg."
                                             },
                                             modifier = Modifier.weight(1f)
-                                        ) { Text("Poslat", maxLines = 1, softWrap = false) }
+                                        ) { Text(stringResource(R.string.ui_poslat), maxLines = 1, softWrap = false) }
                                     }
                                 }
                             }
@@ -2655,14 +2643,12 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                                    Text(
-                                        "Přijímat moji váhu od rodiče",
+                                    Text(stringResource(R.string.ui_prijimat_moji_vahu_od_rodice),
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = Color.White
                                     )
-                                    Text(
-                                        "Zapněte na telefonu dítěte. Váha zaslaná z rodinného účtu rodiče se automaticky zařadí do grafů.",
+                                    Text(stringResource(R.string.ui_zapnete_na_telefonu_ditete_vaha_zaslana),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color(0xFF94A3B8)
                                     )
@@ -2708,8 +2694,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                         )
                     }
                     if (showFilter) {
-                        Text(
-                            "Vážení mimo rozsah (dítě na váze, dítě v náručí) se nezapočítá do vašeho trendu.",
+                        Text(stringResource(R.string.ui_vazeni_mimo_rozsah_dite_na_vaze),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFF94A3B8)
                         )
@@ -2721,7 +2706,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             OutlinedTextField(
                                 value = minKgInput.ifEmpty { curMin.toInt().toString() },
                                 onValueChange = { minKgInput = it },
-                                label = { Text("Od kg") },
+                                label = { Text(stringResource(R.string.ui_od_kg)) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
@@ -2729,7 +2714,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             OutlinedTextField(
                                 value = maxKgInput.ifEmpty { curMax.toInt().toString() },
                                 onValueChange = { maxKgInput = it },
-                                label = { Text("Do kg") },
+                                label = { Text(stringResource(R.string.ui_do_kg)) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
@@ -2748,10 +2733,14 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                     } else notice = "Neplatný rozsah."
                                 },
                                 modifier = Modifier.weight(0.8f)
-                            ) { Text("OK", maxLines = 1, softWrap = false) }
+                            ) { Text(stringResource(R.string.ui_ok), maxLines = 1, softWrap = false) }
                         }
                     }
                 }
+
+                Spacer(Modifier.height(12.dp))
+
+                HealthConnectCard(sl)
 
                 Spacer(Modifier.height(12.dp))
 
@@ -2760,7 +2749,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                         OutlinedTextField(
                             value = manualWeightKg,
                             onValueChange = { manualWeightKg = it },
-                            label = { Text("Váha (kg)") },
+                            label = { Text(stringResource(R.string.ui_vaha_kg)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             modifier = Modifier.weight(1.4f)
@@ -2791,12 +2780,12 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                 } else notice = "Zadejte platnou váhu v kg (např. 75.4)."
                             },
                             modifier = Modifier.weight(1f)
-                        ) { Text("Zapsat", maxLines = 1, softWrap = false) }
+                        ) { Text(stringResource(R.string.ui_zapsat), maxLines = 1, softWrap = false) }
                     }
                     OutlinedButton(
                         onClick = { csvLauncher.launch(arrayOf("text/*", "application/*")) },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Import CSV z aplikace Withings", maxLines = 1, softWrap = false) }
+                    ) { Text(stringResource(R.string.ui_import_csv_z_aplikace_withings), maxLines = 1, softWrap = false) }
                 }
             }
         }
@@ -2850,8 +2839,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             modifier = Modifier.padding(end = 8.dp)
                         )
                         Column {
-                            Text(
-                                "Sync Garmin",
+                            Text(stringResource(R.string.ui_sync_garmin),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
@@ -2992,8 +2980,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             modifier = Modifier.padding(end = 8.dp)
                         )
                         Column {
-                            Text(
-                                "Sync Withings",
+                            Text(stringResource(R.string.ui_sync_withings),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
@@ -3054,21 +3041,21 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             val formatted = when (mType) {
                                 app.pulse4.domain.MetricType.WEIGHT,
                                 app.pulse4.domain.MetricType.MUSCLE_MASS,
-                                app.pulse4.domain.MetricType.FAT_FREE_MASS -> "${"%.1f".format(java.util.Locale.US, v)} kg"
-                                app.pulse4.domain.MetricType.BONE_MASS -> "${"%.2f".format(java.util.Locale.US, v)} kg"
+                                app.pulse4.domain.MetricType.FAT_FREE_MASS -> "${activeFmt.weight(v, 1)}"
+                                app.pulse4.domain.MetricType.BONE_MASS -> "${activeFmt.weight(v, 2)}"
                                 app.pulse4.domain.MetricType.BODY_FAT,
-                                app.pulse4.domain.MetricType.BODY_WATER -> "${"%.1f".format(java.util.Locale.US, v)} %"
-                                app.pulse4.domain.MetricType.VISCERAL_FAT -> "${"%.1f".format(java.util.Locale.US, v)} idx"
+                                app.pulse4.domain.MetricType.BODY_WATER -> "${activeFmt.number(v, 1)} %"
+                                app.pulse4.domain.MetricType.VISCERAL_FAT -> "${activeFmt.number(v, 1)} idx"
                                 app.pulse4.domain.MetricType.VASCULAR_AGE,
-                                app.pulse4.domain.MetricType.METABOLIC_AGE -> "${"%.0f".format(java.util.Locale.US, v)} let"
-                                app.pulse4.domain.MetricType.PULSE_WAVE_VELOCITY -> "${"%.2f".format(java.util.Locale.US, v)} m/s"
-                                app.pulse4.domain.MetricType.BMR -> "${"%.0f".format(java.util.Locale.US, v)} kcal"
-                                app.pulse4.domain.MetricType.ECG -> "${"%.0f".format(java.util.Locale.US, v)} ${if (v >= 200.0) "ms" else "bpm"}"
-                                app.pulse4.domain.MetricType.ECG_HR -> "${"%.0f".format(java.util.Locale.US, v)} bpm"
+                                app.pulse4.domain.MetricType.METABOLIC_AGE -> "${activeFmt.number(v, 0)} let"
+                                app.pulse4.domain.MetricType.PULSE_WAVE_VELOCITY -> "${activeFmt.number(v, 2)} m/s"
+                                app.pulse4.domain.MetricType.BMR -> "${activeFmt.number(v, 0)} kcal"
+                                app.pulse4.domain.MetricType.ECG -> "${activeFmt.number(v, 0)} ${if (v >= 200.0) "ms" else "bpm"}"
+                                app.pulse4.domain.MetricType.ECG_HR -> "${activeFmt.number(v, 0)} bpm"
                                 app.pulse4.domain.MetricType.ECG_QTC,
-                                app.pulse4.domain.MetricType.ECG_QRS -> "${"%.0f".format(java.util.Locale.US, v)} ms"
+                                app.pulse4.domain.MetricType.ECG_QRS -> "${activeFmt.number(v, 0)} ms"
                                 app.pulse4.domain.MetricType.ECG_AFIB -> if (v >= 1.0) "detekováno" else "normální"
-                                else -> "%.1f".format(java.util.Locale.US, v)
+                                else -> activeFmt.number(v, 1)
                             }
                             "$formatted (${it.localDate ?: fmt.time(it.startUtcMs)})"
                         } ?: "Zatím bez záznamu"
@@ -3168,8 +3155,7 @@ private fun SyncIntervalCard(provider: SyncProvider, sl: ServiceLocator) {
                 }
             }
             if (provider == SyncProvider.WITHINGS) {
-                Text(
-                    "Přihlášení k Withings se udržuje samostatně každých 30 minut a při otevření aplikace, bez ohledu na tuto volbu.",
+                Text(stringResource(R.string.ui_prihlaseni_k_withings_se_udrzuje_samostatne),
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF64748B)
                 )
@@ -3231,7 +3217,7 @@ private fun AccountCard(
                     }
                 }
                 onHelp?.let {
-                    TextButton(onClick = it) { Text("Kde získat?", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) }
+                    TextButton(onClick = it) { Text(stringResource(R.string.ui_kde_ziskat), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) }
                 }
             }
             content()
@@ -3264,7 +3250,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
-    val outbox by sl.db.outbox().recent().collectAsState(emptyList())
+    val outbox by remember(sl) { sl.db.outbox().recent() }.collectAsStateWithLifecycle(emptyList())
     var tick by remember { mutableStateOf(0) }
     var feedback by remember { mutableStateOf<String?>(null) }
     var showAdvancedP2p by remember { mutableStateOf(false) }
@@ -3329,7 +3315,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                         tick++
                     }
                 },
-                label = { Text("Běžný režim") },
+                label = { Text(stringResource(R.string.ui_bezny_rezim)) },
                 modifier = Modifier.weight(1f)
             )
             FilterChip(
@@ -3341,7 +3327,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                         tick++
                     }
                 },
-                label = { Text("Pokročilý režim") },
+                label = { Text(stringResource(R.string.ui_pokrocily_rezim)) },
                 modifier = Modifier.weight(1f)
             )
         }
@@ -3391,8 +3377,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                         letterSpacing = 0.8.sp
                     )
                     Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Vyberte, jak si váš uzel vyměňuje šifrovaná data s vašimi přáteli:",
+                    Text(stringResource(R.string.ui_vyberte_jak_si_vas_uzel_vymenuje),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFCBD5E1)
                     )
@@ -3510,7 +3495,8 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
             }
         }
 
-        feedback?.let {
+        // Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38).
+        if (!SnackbarNotice(feedback) { feedback = null }) feedback?.let {
             Card(
                 Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
@@ -3535,14 +3521,12 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(
-                            "Trvalý běh na pozadí",
+                        Text(stringResource(R.string.ui_trvaly_beh_na_pozadi),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = Color.White
                         )
-                        Text(
-                            "Naběhne po startu telefonu (jako Threema / Meshtastic), udržuje Reticulum a průběžně synchronizuje data i zprávy.",
+                        Text(stringResource(R.string.ui_nabehne_po_startu_telefonu_jako_threema),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFF94A3B8)
                         )
@@ -3576,7 +3560,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Vypnout omezení baterie pro spolehlivý běh")
+                        Text(stringResource(R.string.ui_vypnout_omezeni_baterie_pro_spolehlivy_beh))
                     }
                 }
             }
@@ -3614,8 +3598,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            "PŘIPOJOVACÍ UZEL",
+                        Text(stringResource(R.string.ui_pripojovaci_uzel),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color(0xFF38BDF8),
@@ -3650,19 +3633,19 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         OutlinedButton(onClick = { showOnboarding = !showOnboarding }) {
-                            Text("Nastavit připojení")
+                            Text(stringResource(R.string.ui_nastavit_pripojeni))
                         }
                         OutlinedButton(onClick = { showPublicNodes = true }) {
-                            Text("Veřejné uzly")
+                            Text(stringResource(R.string.ui_verejne_uzly))
                         }
                         OutlinedButton(
                             enabled = host.isNotBlank(),
                             onClick = { showQrShare = true }
                         ) {
-                            Text("Sdílet připojení")
+                            Text(stringResource(R.string.ui_sdilet_pripojeni))
                         }
                         OutlinedButton(onClick = { showQrImport = true }) {
-                            Text("Načíst QR kód")
+                            Text(stringResource(R.string.ui_nacist_qr_kod))
                         }
                         if (host.isNotBlank()) {
                             val activePortInt = port.toIntOrNull() ?: 4242
@@ -3702,20 +3685,17 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            "Veřejné RNS zdroje:",
+                        Text(stringResource(R.string.ui_verejne_rns_zdroje),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFF94A3B8)
                         )
-                        Text(
-                            "rmap.world ↗",
+                        Text(stringResource(R.string.ui_rmap_world),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFF38BDF8),
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.clickable { runCatchingCancellable { uriHandler.openUri("https://rmap.world") } }
                         )
-                        Text(
-                            "directory.rns.recipes ↗",
+                        Text(stringResource(R.string.ui_directory_rns_recipes),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFF38BDF8),
                             fontWeight = FontWeight.SemiBold,
@@ -3745,8 +3725,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "ČEKAJÍCÍ ZPRÁVY",
+                    Text(stringResource(R.string.ui_cekajici_zpravy),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color(0xFF2DD4BF),
@@ -3774,14 +3753,13 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                     }
                                 }
                             ) {
-                                Text("Vyčistit vyzvednuté", fontSize = 11.sp)
+                                Text(stringResource(R.string.ui_vycistit_vyzvednute), fontSize = 11.sp)
                             }
                         }
                     }
 
                     Spacer(Modifier.height(4.dp))
-                    Text(
-                        "MOJE SÍŤOVÁ IDENTITA",
+                    Text(stringResource(R.string.ui_moje_sitova_identita),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color(0xFF94A3B8),
@@ -3827,7 +3805,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                             )
                         }
                         TextButton(onClick = { showOnboarding = !showOnboarding }) {
-                            Text("Průvodce", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+                            Text(stringResource(R.string.ui_pruvodce), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
                         }
                     }
 
@@ -3839,16 +3817,16 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         OutlinedButton(onClick = { showPublicNodes = true }) {
-                            Text("Veřejné uzly")
+                            Text(stringResource(R.string.ui_verejne_uzly))
                         }
                         OutlinedButton(
                             enabled = host.isNotBlank(),
                             onClick = { showQrShare = true }
                         ) {
-                            Text("Sdílet připojení")
+                            Text(stringResource(R.string.ui_sdilet_pripojeni))
                         }
                         OutlinedButton(onClick = { showQrImport = true }) {
-                            Text("Načíst QR kód")
+                            Text(stringResource(R.string.ui_nacist_qr_kod))
                         }
                         if (host.isNotBlank()) {
                             val activePortInt = port.toIntOrNull() ?: 4242
@@ -3885,8 +3863,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                     Spacer(Modifier.height(8.dp))
 
                     if (savedNodes.isEmpty()) {
-                        Text(
-                            "Nemáte uložené žádné uzly. Aplikace komunikuje pouze napřímo přes lokální Wi-Fi.",
+                        Text(stringResource(R.string.ui_nemate_ulozene_zadne_uzly_aplikace_komunikuje),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFF94A3B8)
                         )
@@ -3960,7 +3937,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                                     }
                                                 }
                                             ) {
-                                                Text("Použít", maxLines = 1, softWrap = false)
+                                                Text(stringResource(R.string.ui_pouzit), maxLines = 1, softWrap = false)
                                             }
                                         }
                                         TextButton(
@@ -3985,7 +3962,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                                 }
                                             }
                                         ) {
-                                            Text("Odebrat", color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
+                                            Text(stringResource(R.string.ui_odebrat), color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
                                         }
                                     }
                                 }
@@ -3994,7 +3971,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                     }
 
                     Spacer(Modifier.height(10.dp))
-                    Text("Přidat nový uzel do seznamu:", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                    Text(stringResource(R.string.ui_pridat_novy_uzel_do_seznamu), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                     Spacer(Modifier.height(4.dp))
                     Row(
                         Modifier.fillMaxWidth(),
@@ -4004,14 +3981,14 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                         OutlinedTextField(
                             value = newNodeHost,
                             onValueChange = { newNodeHost = it },
-                            label = { Text("Adresa / IP uzlu") },
+                            label = { Text(stringResource(R.string.ui_adresa_ip_uzlu)) },
                             singleLine = true,
                             modifier = Modifier.weight(1.8f)
                         )
                         OutlinedTextField(
                             value = newNodePort,
                             onValueChange = { newNodePort = it.filter(Char::isDigit) },
-                            label = { Text("Port") },
+                            label = { Text(stringResource(R.string.ui_port)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier.weight(0.9f)
@@ -4037,7 +4014,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                 }
                             }
                         ) {
-                            Text("Přidat", maxLines = 1, softWrap = false)
+                            Text(stringResource(R.string.ui_pridat), maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -4080,7 +4057,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
 
                     if (showAdvancedP2p) {
                         Spacer(Modifier.height(8.dp))
-                        Text("Moje adresa pro příjem dat:", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                        Text(stringResource(R.string.ui_moje_adresa_pro_prijem_dat), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -4102,7 +4079,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                     }
                                 }
                             ) {
-                                Text("Kopírovat", maxLines = 1, softWrap = false)
+                                Text(stringResource(R.string.ui_kopirovat), maxLines = 1, softWrap = false)
                             }
                         }
 
@@ -4115,7 +4092,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                         )
 
                         Spacer(Modifier.height(8.dp))
-                        Text("Schránka pro offline zprávy (Propagation Node):", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                        Text(stringResource(R.string.ui_schranka_pro_offline_zpravy_propagation_node), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -4124,7 +4101,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                             OutlinedTextField(
                                 value = propagationNode,
                                 onValueChange = { propagationNode = it.trim() },
-                                label = { Text("Hash schránky (volitelné)") },
+                                label = { Text(stringResource(R.string.ui_hash_schranky_volitelne)) },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
@@ -4140,7 +4117,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                         }
                                     }
                                 ) {
-                                    Text("Odebrat", color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
+                                    Text(stringResource(R.string.ui_odebrat), color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
                                 }
                             }
                             Button(
@@ -4153,7 +4130,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                     }
                                 }
                             ) {
-                                Text("Uložit", maxLines = 1, softWrap = false)
+                                Text(stringResource(R.string.ui_ulozit), maxLines = 1, softWrap = false)
                             }
                         }
 
@@ -4185,15 +4162,15 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                         }
                                     }
                                 ) {
-                                    Text("Vyčistit vyzvednuté", fontSize = 11.sp)
+                                    Text(stringResource(R.string.ui_vycistit_vyzvednute), fontSize = 11.sp)
                                 }
                             }
                         }
                         if (localPendingRows.isEmpty() && storedOnNodeRows.isEmpty()) {
-                            Text("Žádné zprávy nečekají na odeslání ani na vyzvednutí.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
+                            Text(stringResource(R.string.ui_zadne_zpravy_necekaji_na_odeslani_ani), style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
                         }
                         if (storedOnNodeRows.isNotEmpty()) {
-                            Text("Na nodu (čeká na vyzvednutí):", style = MaterialTheme.typography.labelSmall, color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.ui_na_nodu_ceka_na_vyzvednuti), style = MaterialTheme.typography.labelSmall, color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
                             storedOnNodeRows.take(10).forEach { o ->
                                 val line = Status.outboxLine(o.kind, "${o.objectType}/${o.objectId}", o.recipient, DeliveryState.valueOf(o.state), o.attempts, o.lastError)
                                 Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
@@ -4203,7 +4180,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                             }
                         }
                         if (localPendingRows.isNotEmpty()) {
-                            Text("V telefonu (čeká / předáno síti):", style = MaterialTheme.typography.labelSmall, color = Color(0xFFFBBF24), fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.ui_v_telefonu_ceka_predano_siti), style = MaterialTheme.typography.labelSmall, color = Color(0xFFFBBF24), fontWeight = FontWeight.Bold)
                             localPendingRows.take(10).forEach { o ->
                                 val line = Status.outboxLine(o.kind, "${o.objectType}/${o.objectId}", o.recipient, DeliveryState.valueOf(o.state), o.attempts, o.lastError)
                                 Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
@@ -4218,7 +4195,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                 val line = Status.outboxLine(o.kind, "${o.objectType}/${o.objectId}", o.recipient, DeliveryState.valueOf(o.state), o.attempts, o.lastError)
                                 Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                                     Text(line.title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                                    Text("Vyzvednuto a potvrzeno příjemcem", style = MaterialTheme.typography.labelSmall, color = Color(0xFF10B981))
+                                    Text(stringResource(R.string.ui_vyzvednuto_a_potvrzeno_prijemcem), style = MaterialTheme.typography.labelSmall, color = Color(0xFF10B981))
                                 }
                             }
                         }
@@ -4386,32 +4363,32 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
                         )
                         .padding(16.dp)
                 ) {
-                    Text(
-                        "ŠIFROVANÝ TREZOR & ZÁLOHA DAT (.P4BK)",
+                    Text(stringResource(R.string.ui_sifrovany_trezor_zaloha_dat_p4bk),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color(0xFFF59E0B),
                         letterSpacing = 0.8.sp
                     )
                     Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Uloží všechna vaše naměřená zdravotní data, aktivity, tréninkové plány a kruhy do jednoho zašifrovaného souboru v telefonu (např. před přechodem na nový telefon).",
+                    Text(stringResource(R.string.ui_ulozi_vsechna_vase_namerena_zdravotni_data),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFCBD5E1)
                     )
                     Spacer(Modifier.height(10.dp))
+                    SecureWindowEffect()
                     OutlinedTextField(
                         value = pass,
                         onValueChange = { pass = it },
-                        label = { Text("Zvolte heslo pro zašifrování / odemčení zálohy (min. 8 znaků)") },
+                        label = { Text("Heslo zálohy (nová záloha min. ${app.pulse4.backup.BackupCodec.MIN_PASSPHRASE_CHARS} znaků)") },
                         visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            enabled = pass.length >= 8,
+                            enabled = pass.length >= app.pulse4.backup.BackupCodec.MIN_PASSPHRASE_CHARS,
                             onClick = {
                                 scope.launch(Dispatchers.IO) {
                                     pendingBackup = sl.backupService.export(pass.toCharArray())
@@ -4419,12 +4396,13 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
                                 }
                             },
                             modifier = Modifier.weight(1f)
-                        ) { Text("Uložit zálohu", maxLines = 1, softWrap = false) }
+                        ) { Text(stringResource(R.string.ui_ulozit_zalohu), maxLines = 1, softWrap = false) }
                         OutlinedButton(
-                            enabled = pass.length >= 8,
+                            // Obnova musí jít i se starší zálohou s kratším heslem (dřívější minimum 8 znaků).
+                            enabled = pass.isNotEmpty(),
                             onClick = { open.launch(arrayOf("*/*")) },
                             modifier = Modifier.weight(1f)
-                        ) { Text("Obnovit ze souboru", maxLines = 1, softWrap = false) }
+                        ) { Text(stringResource(R.string.ui_obnovit_ze_souboru), maxLines = 1, softWrap = false) }
                     }
                 }
             }
@@ -4457,24 +4435,21 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
                         )
                         .padding(16.dp)
                 ) {
-                    Text(
-                        "GEOFENCING: SKRYTÍ BYDLIŠTĚ PŘI SDÍLENÍ TRAS",
+                    Text(stringResource(R.string.ui_geofencing_skryti_bydliste_pri_sdileni_tras),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color(0xFF10B981),
                         letterSpacing = 0.8.sp
                     )
                     Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Stejně jako na Stravě nebo Garminu: když nasdílíte svůj běh nebo jízdu kamarádům do kruhu, aplikace automaticky ořízne začátek a konec GPS trasy v okruhu např. 200 m kolem vašeho domu, aby nikdo neviděl, kde přesně bydlíte.",
+                    Text(stringResource(R.string.ui_stejne_jako_na_strave_nebo_garminu),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFCBD5E1)
                     )
                     Spacer(Modifier.height(10.dp))
 
                     if (zones.isNullOrEmpty()) {
-                        Text(
-                            "Momentálně nemáte nastavené žádné skryté místo (sdílí se celá trasa).",
+                        Text(stringResource(R.string.ui_momentalne_nemate_nastavene_zadne_skryte_misto),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFF94A3B8)
                         )
@@ -4512,7 +4487,7 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
                                             tick++
                                         }
                                     }) {
-                                        Text("Odebrat", color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
+                                        Text(stringResource(R.string.ui_odebrat), color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
                                     }
                                 }
                             }
@@ -4553,7 +4528,7 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Nastavit automaticky podle startu poslední aktivity")
+                        Text(stringResource(R.string.ui_nastavit_automaticky_podle_startu_posledni_aktivity))
                     }
 
                     TextButton(
@@ -4565,9 +4540,9 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
 
                     if (showManualZoneCoords) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedTextField(value = lat, onValueChange = { lat = it }, label = { Text("Šířka (lat)") }, singleLine = true, modifier = Modifier.weight(1f))
-                            OutlinedTextField(value = lon, onValueChange = { lon = it }, label = { Text("Délka (lon)") }, singleLine = true, modifier = Modifier.weight(1f))
-                            OutlinedTextField(value = radius, onValueChange = { radius = it.filter(Char::isDigit) }, label = { Text("Okruh (m)") }, singleLine = true, modifier = Modifier.weight(0.9f))
+                            OutlinedTextField(value = lat, onValueChange = { lat = it }, label = { Text(stringResource(R.string.ui_sirka_lat)) }, singleLine = true, modifier = Modifier.weight(1f))
+                            OutlinedTextField(value = lon, onValueChange = { lon = it }, label = { Text(stringResource(R.string.ui_delka_lon)) }, singleLine = true, modifier = Modifier.weight(1f))
+                            OutlinedTextField(value = radius, onValueChange = { radius = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.ui_okruh_m)) }, singleLine = true, modifier = Modifier.weight(0.9f))
                         }
                         Spacer(Modifier.height(8.dp))
                         OutlinedButton(
@@ -4586,13 +4561,14 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
                                 }
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Přidat zadané místo") }
+                        ) { Text(stringResource(R.string.ui_pridat_zadane_misto)) }
                     }
                 }
             }
         }
 
-        msg?.let {
+        // Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38).
+        if (!SnackbarNotice(msg) { msg = null }) msg?.let {
             Spacer(Modifier.height(10.dp))
             Card(
                 Modifier.fillMaxWidth(),
@@ -4612,15 +4588,13 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(Modifier.padding(14.dp)) {
-                Text(
-                    "Open-source licence & třetí strany",
+                Text(stringResource(R.string.ui_open_source_licence_treti_strany),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color.White
                 )
                 Spacer(Modifier.height(4.dp))
-                Text(
-                    "Pulse4 je licencován pod Apache License 2.0. Zobrazit přehled použitých open-source knihoven, mapových podkladů a proprietární licence Garmin FIT SDK.",
+                Text(stringResource(R.string.ui_pulse4_je_licencovan_pod_apache_license),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFF94A3B8)
                 )
@@ -4629,7 +4603,7 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
                     onClick = { showLicensesDialog = true },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Zobrazit licence a upozornění")
+                    Text(stringResource(R.string.ui_zobrazit_licence_a_upozorneni))
                 }
             }
         }
@@ -4640,46 +4614,38 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
                 containerColor = Color(0xFF0A101B),
                 titleContentColor = Color.White,
                 textContentColor = Color(0xFFCBD5E1),
-                title = { Text("Licence a třetí strany", fontWeight = FontWeight.ExtraBold) },
+                title = { Text(stringResource(R.string.ui_licence_a_treti_strany), fontWeight = FontWeight.ExtraBold) },
                 text = {
                     Column(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            "• Pulse4 — Apache License 2.0",
+                        Text(stringResource(R.string.ui_pulse4_apache_license_2_0),
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Bold,
                             color = Color.White
                         )
-                        Text(
-                            "• Kotlin, kotlinx.coroutines, kotlinx.serialization, AndroidX (Compose, Room, WorkManager, Security, Health Connect), OkHttp, ZXing, Apache Commons Compress — Apache License 2.0",
+                        Text(stringResource(R.string.ui_kotlin_kotlinx_coroutines_kotlinx_serialization_androidx),
                             style = MaterialTheme.typography.bodySmall
                         )
-                        Text(
-                            "• BouncyCastle (bcprov) — MIT License (Bouncy Castle Licence)",
+                        Text(stringResource(R.string.ui_bouncycastle_bcprov_mit_license_bouncy_castle),
                             style = MaterialTheme.typography.bodySmall
                         )
-                        Text(
-                            "• SQLCipher for Android (Zetetic) — BSD-style License",
+                        Text(stringResource(R.string.ui_sqlcipher_for_android_zetetic_bsd_style),
                             style = MaterialTheme.typography.bodySmall
                         )
-                        Text(
-                            "• MapLibre Native Android — BSD 2-Clause License",
+                        Text(stringResource(R.string.ui_maplibre_native_android_bsd_2_clause),
                             style = MaterialTheme.typography.bodySmall
                         )
-                        Text(
-                            "• Garmin FIT SDK (com.garmin:fit) — Proprietární licence Garmin FIT SDK (pouze pro práci s formátem .fit v rámci podmínek Garmin).",
+                        Text(stringResource(R.string.ui_garmin_fit_sdk_com_garmin_fit),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFFFDE68A)
                         )
-                        Text(
-                            "• Mapové dlaždice: © OpenStreetMap contributors, CyclOSM, OpenTopoMap (SRTM), Esri / HERE / Garmin.",
+                        Text(stringResource(R.string.ui_mapove_dlazdice_openstreetmap_contributors_cyclosm_opentopomap),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFF94A3B8)
                         )
-                        Text(
-                            "• Protokol Reticulum / LXMF: kompatibilní čistá implementace v Kotlinu podle veřejné specifikace Reticulum Network Stack.",
+                        Text(stringResource(R.string.ui_protokol_reticulum_lxmf_kompatibilni_cista_implementace),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFF94A3B8)
                         )
@@ -4687,7 +4653,7 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
                 },
                 confirmButton = {
                     Button(onClick = { showLicensesDialog = false }) {
-                        Text("Zavřít")
+                        Text(stringResource(R.string.ui_zavrit_2))
                     }
                 }
             )

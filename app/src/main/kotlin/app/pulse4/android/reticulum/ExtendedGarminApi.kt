@@ -237,7 +237,28 @@ class ExtendedGarminApi internal constructor(
         }
     }
 
+    /** Bezpečnostní audit L3: hosty, které smí klient (i po redirectu) navštívit. */
+    private val allowedHosts: Set<String> = buildSet {
+        addAll(listOf("sso.garmin.com", "connectapi.garmin.com", "diauth.garmin.com", "connect.garmin.com"))
+        listOf(ssoBaseUrl, diTokenUrl, connectApiBaseUrl).forEach { base ->
+            runCatchingCancellable { base.toHttpUrl().host }.getOrNull()?.let(::add)
+        }
+    }
+    private val configuredHosts: Set<String> = listOf(ssoBaseUrl, diTokenUrl, connectApiBaseUrl)
+        .mapNotNull { runCatchingCancellable { it.toHttpUrl().host }.getOrNull() }
+        .toSet()
+
+    private fun isAllowedGarminUrl(url: HttpUrl): Boolean =
+        url.host in allowedHosts && (url.isHttps || url.host in configuredHosts)
+
     private val http = OkHttpClient.Builder()
+        // Na každém síťovém hopu (i redirectu) jen HTTPS a hosty Garminu, stejně jako u Withings (Audit H-10).
+        .addNetworkInterceptor { chain ->
+            if (!isAllowedGarminUrl(chain.request().url)) {
+                throw IOException("Blocked redirect to untrusted host")
+            }
+            chain.proceed(chain.request())
+        }
         .cookieJar(cookieJar)
         .callTimeout(45, TimeUnit.SECONDS)
         .connectTimeout(15, TimeUnit.SECONDS)

@@ -1,10 +1,10 @@
 plugins {
-    kotlin("jvm")
-    kotlin("plugin.serialization")
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 dependencies {
     api(project(":domain"))
     api(project(":sharing-policy"))
-    implementation("org.bouncycastle:bcprov-jdk18on:1.87")
+    implementation(libs.bouncycastle.prov)
 }

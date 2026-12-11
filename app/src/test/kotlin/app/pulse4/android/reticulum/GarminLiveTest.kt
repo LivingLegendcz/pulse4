@@ -86,6 +86,26 @@ class GarminLiveTest {
             val fit = assertNotNull(api.downloadActivityFit(firstId), "FIT poslední aktivity se nestáhl")
             assertTrue(fit.isNotEmpty())
             println("Garmin live: FIT poslední aktivity má ${fit.size} B")
+            // Garmin vrací ZIP s FIT souborem; ověřit, že stažení není oříznuté (celý ZIP i hlavička a délka FIT).
+            val fitBytes = if (fit.size > 4 && fit[0] == 'P'.code.toByte() && fit[1] == 'K'.code.toByte()) {
+                java.util.zip.ZipInputStream(fit.inputStream()).use { zip ->
+                    var entry = zip.nextEntry
+                    var found: ByteArray? = null
+                    while (entry != null && found == null) {
+                        if (entry.name.endsWith(".fit", ignoreCase = true)) found = zip.readBytes()
+                        entry = zip.nextEntry
+                    }
+                    assertNotNull(found, "ZIP z Garminu neobsahuje .fit soubor")
+                }
+            } else {
+                fit
+            }
+            assertTrue(fitBytes.size >= 14, "FIT je příliš krátký")
+            assertEquals(".FIT", String(fitBytes, 8, 4, Charsets.US_ASCII), "Chybí FIT hlavička")
+            val headerSize = fitBytes[0].toInt() and 0xFF
+            val dataSize = java.nio.ByteBuffer.wrap(fitBytes, 4, 4).order(java.nio.ByteOrder.LITTLE_ENDIAN).int
+            assertEquals(headerSize + dataSize + 2, fitBytes.size, "Délka FIT neodpovídá hlavičce (oříznuté stažení?)")
+            println("Garmin live: FIT uvnitř má ${fitBytes.size} B, hlavička i délka sedí (${if (fitBytes === fit) "bez ZIP" else "ze ZIP"})")
         }
         api.logout()
     }

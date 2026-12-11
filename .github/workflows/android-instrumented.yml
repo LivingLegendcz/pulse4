@@ -110,13 +110,17 @@ jobs:
 
       - name: Print app crashes from logcat
         if: always()
+        timeout-minutes: 3
         run: |
-          adb logcat -d > "$RUNNER_TEMP/logcat.txt" || true
+          # Po pádu instrumentace může adb viset; logcat, který AGP uložil k výsledkům, je spolehlivější.
+          find app/build/outputs/androidTest-results -name 'logcat-*.txt' -exec cat {} + > "$RUNNER_TEMP/logcat.txt" 2>/dev/null || true
+          timeout 60 adb logcat -d >> "$RUNNER_TEMP/logcat.txt" 2>/dev/null || true
           grep -n -A40 -E "FATAL EXCEPTION|AndroidRuntime: Process|Instrumentation run failed" "$RUNNER_TEMP/logcat.txt" | head -150 || true
 
       - name: Stop emulator
         if: always()
-        run: adb emu kill || true
+        timeout-minutes: 2
+        run: timeout 30 adb emu kill || true
 
       - name: Upload instrumented test reports
         if: always()

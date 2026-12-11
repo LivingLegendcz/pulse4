@@ -55,7 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -161,7 +161,7 @@ fun TrainingScreen(sl: ServiceLocator) {
         }
     }
     val head by io(planId to refresh) { planId?.let { id -> RoomPlanStore(sl.db).head(id) } }
-    val proposals by sl.db.plans().openProposals().collectAsState(emptyList())
+    val proposals by remember(sl) { sl.db.plans().openProposals() }.collectAsStateWithLifecycle(emptyList())
     val date = DateInput.parse(dateText, LocalDate.now())
     val scheduledList = head?.workouts?.sortedBy { it.date }.orEmpty()
 
@@ -1045,7 +1045,7 @@ fun TrainingScreen(sl: ServiceLocator) {
             )
             Spacer(Modifier.height(6.dp))
             proposals.forEach { p ->
-                val prop = Wire.json.decodeFromString(ChangeProposal.serializer(), p.json)
+                val prop = remember(p.json) { Wire.json.decodeFromString(ChangeProposal.serializer(), p.json) }
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1724)),

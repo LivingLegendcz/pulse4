@@ -48,7 +48,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -296,8 +296,8 @@ private data class Dest(val route: String, val label: String, val icon: androidx
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate: () -> Unit = {}) {
-    val recoveryIssue by sl.recoveryIssue.collectAsState()
-    val migrationsCompleted by sl.migrationsCompleted.collectAsState()
+    val recoveryIssue by sl.recoveryIssue.collectAsStateWithLifecycle()
+    val migrationsCompleted by sl.migrationsCompleted.collectAsStateWithLifecycle()
     val recoveryScope = rememberCoroutineScope()
     val issue = recoveryIssue
     if (resolveRootContent(issue != null, migrationsCompleted) == RootContent.SPLASH) {
@@ -348,13 +348,13 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
         Dest("settings", "Nastavení", Icons.Outlined.Settings)
     )
     val entry by nav.currentBackStackEntryAsState()
-    val units by sl.settings.unitSystemFlow.collectAsState()
-    val mapProv by sl.settings.mapProviderFlow.collectAsState()
-    val networkMode by sl.settings.networkModeFlow.collectAsState()
-    val showChartPts by sl.settings.showChartPointsFlow.collectAsState()
+    val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
+    val mapProv by sl.settings.mapProviderFlow.collectAsStateWithLifecycle()
+    val networkMode by sl.settings.networkModeFlow.collectAsStateWithLifecycle()
+    val showChartPts by sl.settings.showChartPointsFlow.collectAsStateWithLifecycle()
     LaunchedEffect(showChartPts) { showChartPointsState = showChartPts }
-    val currentFmt by activeFmtFlow.collectAsState()
-    val navReq by navRequestFlow.collectAsState()
+    val currentFmt by activeFmtFlow.collectAsStateWithLifecycle()
+    val navReq by navRequestFlow.collectAsStateWithLifecycle()
 
     LaunchedEffect(navReq) {
         val target = navReq
@@ -437,7 +437,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
             }
         },
     ) { pad ->
-        val gwHealth by sl.gatewayHealth.collectAsState()
+        val gwHealth by sl.gatewayHealth.collectAsStateWithLifecycle()
         var dismissedUnreachableKey by remember { mutableStateOf<String?>(null) }
         val healthKey = "${gwHealth.host}:${gwHealth.port}"
         val showUnreachableBar =
@@ -449,7 +449,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
         @Suppress("UNUSED_VARIABLE")
         val observedFmt = currentFmt
 
-        val playUpdateDownloaded by playUpdateDownloadedFlow.collectAsState()
+        val playUpdateDownloaded by playUpdateDownloadedFlow.collectAsStateWithLifecycle()
 
         Column(Modifier.padding(pad).fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             if (playUpdateDownloaded) {

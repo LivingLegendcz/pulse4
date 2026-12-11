@@ -51,7 +51,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -910,6 +910,13 @@ fun OuraHorizonHeroCard(
 }
 
 /**
+ * Sdílená pracovní Path pro animované pozadí hero karty: kreslí se každý snímek (nekonečná animace),
+ * takže se nealokuje nová Path pro každou vlnu / vrstevnici. Kreslí se jen na UI vlákně a `drawPath`
+ * si obsah při záznamu zkopíruje, proto je opakované použití bezpečné.
+ */
+private val heroBackdropPath by lazy(LazyThreadSafetyMode.NONE) { Path() }
+
+/**
  * Vykreslí ambiciózní procedurální uměleckou scénu přímo pod kruhy:
  * - Polární záře a autonomní harmonické vlny pro Připravenost
  * - Souhvězdí, hvězdná mlhovina a orbitální dráhy pro Spánek
@@ -958,7 +965,7 @@ private fun DrawScope.drawAmbitiousPillarBackdrop(
         OuraPillar.READINESS -> {
             // Proudy polární záře (Aurora Borealis ribbons)
             for (ribbon in 0..3) {
-                val path = Path()
+                val path = heroBackdropPath.apply { reset() }
                 val baseY = h * (0.24f + ribbon * 0.10f)
                 val amp = h * (0.045f + ribbon * 0.012f)
                 val steps = 40
@@ -1028,7 +1035,7 @@ private fun DrawScope.drawAmbitiousPillarBackdrop(
         OuraPillar.ACTIVITY -> {
             // Topografické vrstevnice a sluneční paprsky nad alpským hřebenem
             for (iso in 0..4) {
-                val path = Path()
+                val path = heroBackdropPath.apply { reset() }
                 val yOffset = h * (0.28f + iso * 0.08f)
                 val steps = 36
                 for (s in 0..steps) {
@@ -1057,7 +1064,7 @@ private fun DrawScope.drawAmbitiousPillarBackdrop(
         OuraPillar.BODY -> {
             // Bioluminiscenční cévní a bioimpedanční harmonické vlny
             for (wave in 0..3) {
-                val path = Path()
+                val path = heroBackdropPath.apply { reset() }
                 val steps = 45
                 val baseY = h * (0.32f + wave * 0.07f)
                 for (s in 0..steps) {
@@ -1556,7 +1563,7 @@ fun OuraCirclesMeshSection(
     onInvite: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val contactsList: List<ContactRow> by sl.db.contacts().all().collectAsState(initial = emptyList())
+    val contactsList: List<ContactRow> by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     Surface(
         shape = RoundedCornerShape(22.dp),
@@ -1641,7 +1648,7 @@ fun OuraCirclesMeshSection(
                                 Color(0xFFF59E0B) to Color(0xFFFB7185)
                             )
                             val (c1, c2) = haloColors[idx % haloColors.size]
-                            val lastReceivedMs by sl.db.inbox().lastReceivedFlow(contact.identity).collectAsState(initial = null)
+                            val lastReceivedMs by remember(sl, contact.identity) { sl.db.inbox().lastReceivedFlow(contact.identity) }.collectAsStateWithLifecycle(initialValue = null)
                             val deviceTag = lastReceivedMs?.let { ts ->
                                 val mins = ((System.currentTimeMillis() - ts) / 60_000L).coerceAtLeast(0L)
                                 when {

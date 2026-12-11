@@ -510,7 +510,7 @@ fun RnsQrShareDialog(
             ) {
                 encodedResult.fold(
                     onSuccess = { payload ->
-                        val bmp = remember(payload) { qrBitmap(payload, 560) }
+                        val bmp = remember(payload) { qrBitmap(payload) }
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = androidx.compose.ui.graphics.Color.White,
@@ -521,7 +521,8 @@ fun RnsQrShareDialog(
                                 contentDescription = "QR kód konfigurace uzlu",
                                 modifier = Modifier
                                     .size(220.dp)
-                                    .padding(8.dp)
+                                    .padding(8.dp),
+                                filterQuality = androidx.compose.ui.graphics.FilterQuality.None
                             )
                         }
                         Text(

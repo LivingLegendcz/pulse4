@@ -341,7 +341,9 @@ class ServiceLocator internal constructor(
      */
     internal fun triggerImmediatePump() {
         if (!urgentPumpScheduled.compareAndSet(false, true)) return
-        gatewayHealthScope.launch {
+        // pump() je blokující: na Dispatchers.Unconfined (gatewayHealthScope) by běžel ve vlákně volajícího,
+        // klidně i na hlavním. Proto explicitně na IO.
+        gatewayHealthScope.launch(Dispatchers.IO) {
             try {
                 runCatching { transport.pump(System.currentTimeMillis(), 3_000L) }
             } finally {

@@ -1,5 +1,6 @@
 package app.pulse4.android.reticulum
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sync.DecryptedEnvelope
 import app.pulse4.sync.E2eeCrypto
 import app.pulse4.sync.E2eeEnvelope
@@ -13,11 +14,11 @@ import org.bouncycastle.crypto.params.X25519PrivateKeyParameters
  *
  * Outbound messages always use E2EE v3 (ephemeral X25519 + HKDF-SHA256 + AES-256-GCM + 256B
  * padded inner envelope with outer `sender`/`recipient`/`mac` omitted per SEC-3).
- * Inbound decryption accepts both E2EE v3 and legacy E2EE v2 envelopes.
+ * Inbound decryption accepts only E2EE v3; legacy v2 is rejected (security audit M7).
  */
 internal object BridgeEnvelopeCrypto {
 
-    fun decodePeerKeys64(pubKeyB64: String): PeerKeys? = runCatching {
+    fun decodePeerKeys64(pubKeyB64: String): PeerKeys? = runCatchingCancellable {
         val raw = Base64.getDecoder().decode(pubKeyB64)
         if (raw.size != 64) return null
         PeerKeys(
@@ -33,6 +34,7 @@ internal object BridgeEnvelopeCrypto {
         eventId: String,
         edPriv: Ed25519PrivateKeyParameters,
         recipientPubKeyB64: String,
+        recipientRatchetPub32: ByteArray? = null,
     ): E2eeEnvelope {
         val recipientKeys = decodePeerKeys64(recipientPubKeyB64)
             ?: throw IllegalStateException("Unknown or invalid recipient public key for E2EE v3")
@@ -47,6 +49,7 @@ internal object BridgeEnvelopeCrypto {
                 recipientX25519Pub32 = recipientKeys.x25519Pub32,
                 includeOuterRecipient = false,
                 paddingBlockBytes = E2eeCrypto.DEFAULT_PADDING_BLOCK_BYTES,
+                recipientRatchetPub32 = recipientRatchetPub32,
             )
         } finally {
             edBytes.fill(0)
@@ -60,7 +63,8 @@ internal object BridgeEnvelopeCrypto {
         xPriv: X25519PrivateKeyParameters,
         expectedRecipients: Set<String>,
         lookupContactPubKeyB64: (String) -> String?,
-        minVersionForSender: (String) -> Int = { E2eeCrypto.VERSION_V2 },
+        minVersionForSender: (String) -> Int = { E2eeCrypto.VERSION_V3 },
+        ratchetPrivForId: (String) -> ByteArray? = { null },
     ): DecryptedEnvelope? {
         if (expectedRecipients.isEmpty()) return null
         val xBytes = xPriv.encoded
@@ -71,6 +75,7 @@ internal object BridgeEnvelopeCrypto {
                 lookupPeerKeys = { senderId -> lookupContactPubKeyB64(senderId)?.let(::decodePeerKeys64) },
                 expectedRecipients = expectedRecipients,
                 minVersionForSender = minVersionForSender,
+                ratchetPrivForId = ratchetPrivForId,
             )
         } finally {
             xBytes.fill(0)
@@ -83,7 +88,8 @@ internal object BridgeEnvelopeCrypto {
         expectedRecipients: Set<String>,
         lookupContactPubKeyB64: (String) -> String?,
         normalizeSource: (String) -> String = { it },
-        minVersionForSender: (String) -> Int = { E2eeCrypto.VERSION_V2 },
+        minVersionForSender: (String) -> Int = { E2eeCrypto.VERSION_V3 },
+        ratchetPrivForId: (String) -> ByteArray? = { null },
     ): Pair<DecryptedEnvelope, BridgeEvent.Message>? {
         if (expectedRecipients.isEmpty()) return null
         val xBytes = xPriv.encoded
@@ -94,6 +100,7 @@ internal object BridgeEnvelopeCrypto {
                 lookupPeerKeys = { senderId -> lookupContactPubKeyB64(senderId)?.let(::decodePeerKeys64) },
                 expectedRecipients = expectedRecipients,
                 minVersionForSender = minVersionForSender,
+                ratchetPrivForId = ratchetPrivForId,
             )
         } finally {
             xBytes.fill(0)

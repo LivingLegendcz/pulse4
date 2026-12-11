@@ -1,5 +1,8 @@
 package app.pulse4.android.ui
 
+import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.android.R
+import androidx.compose.ui.res.stringResource
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -35,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import app.pulse4.android.di.ServiceLocator
@@ -79,6 +84,7 @@ fun SecretRecoveryOverlay(
     sl: ServiceLocator,
     onRecovered: () -> Unit,
 ) {
+    SecureWindowEffect()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val actions = remember(issue) { resolveRecoveryActions(issue) }
@@ -136,8 +142,7 @@ fun SecretRecoveryOverlay(
         ) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (actions.showRetryOnly) {
-                    Text(
-                        "Úložiště klíčů je dočasně nedostupné",
+                    Text(stringResource(R.string.ui_uloziste_klicu_je_docasne_nedostupne),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFFFEF3C7),
@@ -171,8 +176,7 @@ fun SecretRecoveryOverlay(
                         Text(if (busy) "Ověřuji…" else "Zkusit znovu")
                     }
                 } else {
-                    Text(
-                        "Obnova poškozeného šifrovacího klíče",
+                    Text(stringResource(R.string.ui_obnova_poskozeneho_sifrovaciho_klice),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFFFEE2E2),
@@ -193,8 +197,9 @@ fun SecretRecoveryOverlay(
                         OutlinedTextField(
                             value = pass,
                             onValueChange = { pass = it },
-                            label = { Text("Heslo k záloze (.p4bk)") },
+                            label = { Text(stringResource(R.string.ui_heslo_k_zaloze_p4bk)) },
                             visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                             singleLine = true,
                             enabled = !busy,
                             modifier = Modifier.fillMaxWidth(),
@@ -205,7 +210,7 @@ fun SecretRecoveryOverlay(
                             enabled = !busy && pass.isNotEmpty(),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text("Obnovit ze zálohy")
+                            Text(stringResource(R.string.ui_obnovit_ze_zalohy))
                         }
                     }
 
@@ -216,7 +221,7 @@ fun SecretRecoveryOverlay(
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFCA5A5)),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text("Vytvořit novou identitu (ztráta párování)")
+                            Text(stringResource(R.string.ui_vytvorit_novou_identitu_ztrata_parovani))
                         }
                     } else if (actions.allowDatabaseReset) {
                         OutlinedButton(
@@ -225,7 +230,7 @@ fun SecretRecoveryOverlay(
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFCA5A5)),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text("Vytvořit novou databázi (zachová identitu)")
+                            Text(stringResource(R.string.ui_vytvorit_novou_databazi_zachova_identitu))
                         }
                     }
                 }
@@ -264,7 +269,7 @@ fun SecretRecoveryOverlay(
                         statusMsg = null
                         scope.launch {
                             val errMsg = withContext(Dispatchers.IO) {
-                                runCatching {
+                                runCatchingCancellable {
                                     sl.vault.resetCorruptedForRecovery(
                                         secrets = sl.secrets,
                                         issue = issue,
@@ -293,7 +298,7 @@ fun SecretRecoveryOverlay(
             },
             dismissButton = {
                 TextButton(enabled = !busy, onClick = { confirmDestructiveReset = false }) {
-                    Text("Zrušit")
+                    Text(stringResource(R.string.ui_zrusit))
                 }
             },
         )

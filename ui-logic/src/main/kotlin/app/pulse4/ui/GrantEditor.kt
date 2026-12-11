@@ -1,5 +1,6 @@
 package app.pulse4.ui
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.domain.Provider
 import app.pulse4.sharing.Category
 import app.pulse4.sharing.Field
@@ -168,16 +169,16 @@ object GrantEditor {
     )
 
     fun isScopeWider(resulting: TimeScope, baseline: TimeScope): Boolean {
-        val rFrom = resulting.from?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-        val bFrom = baseline.from?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val rFrom = resulting.from?.let { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() }
+        val bFrom = baseline.from?.let { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() }
         if (rFrom != null && bFrom != null && rFrom.isBefore(bFrom)) return true
         return when (baseline.kind) {
             TimeScope.Kind.ONCE -> {
                 if (resulting.kind != TimeScope.Kind.ONCE) {
                     true
                 } else {
-                    val rTo = resulting.to?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-                    val bTo = baseline.to?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                    val rTo = resulting.to?.let { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() }
+                    val bTo = baseline.to?.let { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() }
                     rTo != null && bTo != null && rTo.isAfter(bTo)
                 }
             }
@@ -202,12 +203,12 @@ object GrantEditor {
         if (existingDirectGrants.isEmpty()) return TimeScope.continuousFrom(today.minusDays(7))
         if (existingDirectGrants.size == 1) return existingDirectGrants.first().scope
         val earliestFrom = existingDirectGrants
-            .mapNotNull { it.scope.from?.let { f -> runCatching { LocalDate.parse(f) }.getOrNull() } }
+            .mapNotNull { it.scope.from?.let { f -> runCatchingCancellable { LocalDate.parse(f) }.getOrNull() } }
             .minOrNull()
             ?: today.minusDays(7)
         if (existingDirectGrants.all { it.scope.kind == TimeScope.Kind.ONCE }) {
             val latestTo = existingDirectGrants
-                .mapNotNull { it.scope.to?.let { t -> runCatching { LocalDate.parse(t) }.getOrNull() } }
+                .mapNotNull { it.scope.to?.let { t -> runCatchingCancellable { LocalDate.parse(t) }.getOrNull() } }
                 .maxOrNull()
                 ?: today
             return TimeScope.once(earliestFrom, latestTo)

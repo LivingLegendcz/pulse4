@@ -2,6 +2,8 @@
 
 package app.pulse4.android.ui
 
+import app.pulse4.domain.runCatchingCancellable
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -54,7 +56,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -123,7 +125,7 @@ private data class WorkoutTemplatePreset(
 private val WorkoutDraftSaver: Saver<WorkoutDraft, String> = Saver(
     save = { draft -> app.pulse4.sync.Wire.json.encodeToString(app.pulse4.training.Workout.serializer(), draft.workout) },
     restore = { raw ->
-        runCatching {
+        runCatchingCancellable {
             WorkoutDraft(app.pulse4.sync.Wire.json.decodeFromString(app.pulse4.training.Workout.serializer(), raw))
         }.getOrElse { WorkoutDraft.empty() }
     }
@@ -132,6 +134,8 @@ private val WorkoutDraftSaver: Saver<WorkoutDraft, String> = Saver(
 @Composable
 fun TrainingScreen(sl: ServiceLocator) {
     val scope = rememberCoroutineScope()
+    val stepUndoScope = scope
+    val stepSnackbar = LocalPulseSnackbar.current
     var draft by rememberSaveable(stateSaver = WorkoutDraftSaver) {
         mutableStateOf(
             WorkoutDraft.empty()
@@ -143,22 +147,15 @@ fun TrainingScreen(sl: ServiceLocator) {
         )
     }
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
-    var refresh by remember { mutableStateOf(0) }
-    var status by rememberSaveable { mutableStateOf<String?>(null) }
     var dateText by rememberSaveable { mutableStateOf(LocalDate.now().plusDays(1).toString()) }
 
-    var planId by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
-        planId = withContext(Dispatchers.IO) {
-            runCatching {
-                val info = sl.ensureBridgeStarted()
-                val (_, legacy) = ServiceMigrations.deriveDeliveryHashes(info.publicKeyB64)
-                sl.settings.ownPlanId(info.deliveryHash, legacy)
-            }.getOrNull()
-        }
-    }
-    val head by io(planId to refresh) { planId?.let { id -> RoomPlanStore(sl.db).head(id) } }
-    val proposals by sl.db.plans().openProposals().collectAsState(emptyList())
+    // Stav plánu a akce drží TrainingViewModel (bod 41); obrazovka jen zobrazuje.
+    val vm: TrainingViewModel = androidx.lifecycle.viewmodel.compose.viewModel { TrainingViewModel(sl) }
+    val planId by vm.planId.collectAsStateWithLifecycle()
+    val head by vm.head.collectAsStateWithLifecycle()
+    val exportRecords by vm.records.collectAsStateWithLifecycle()
+    val status by vm.status.collectAsStateWithLifecycle()
+    val proposals by vm.proposals.collectAsStateWithLifecycle()
     val date = DateInput.parse(dateText, LocalDate.now())
     val scheduledList = head?.workouts?.sortedBy { it.date }.orEmpty()
 
@@ -334,8 +331,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                                     .size(7.dp)
                                     .background(activeHeroAccent, CircleShape)
                             )
-                            Text(
-                                "GARMIN WORKOUT CODEC · P2P PLÁN",
+                            Text(stringResource(R.string.ui_garmin_workout_codec_p2p_plan),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = activeHeroAccent,
@@ -360,15 +356,13 @@ fun TrainingScreen(sl: ServiceLocator) {
                     }
 
                     Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Tréninková Architektura",
+                    Text(stringResource(R.string.ui_treninkova_architektura),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White
                     )
                     Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Sestavte strukturovaný trénink s intervaly a odešlete jej přímo do hodinek Garmin nebo do sdíleného týmového P2P plánu.",
+                    Text(stringResource(R.string.ui_sestavte_strukturovany_trenink_s_intervaly_a),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFCBD5E1)
                     )
@@ -396,8 +390,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                                     fontWeight = FontWeight.ExtraBold,
                                     color = activeHeroAccent
                                 )
-                                Text(
-                                    "KROKY V EDITORU",
+                                Text(stringResource(R.string.ui_kroky_v_editoru),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF94A3B8),
                                     fontSize = 9.sp
@@ -420,8 +413,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                                     fontWeight = FontWeight.ExtraBold,
                                     color = Color.White
                                 )
-                                Text(
-                                    "V KALENDÁŘI",
+                                Text(stringResource(R.string.ui_v_kalendari),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF94A3B8),
                                     fontSize = 9.sp
@@ -465,8 +457,7 @@ fun TrainingScreen(sl: ServiceLocator) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                "RYCHLÉ ŠABLONY JEDNOTEK (1-TAP)",
+            Text(stringResource(R.string.ui_rychle_sablony_jednotek_1_tap),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = Color(0xFF94A3B8),
@@ -613,15 +604,13 @@ fun TrainingScreen(sl: ServiceLocator) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text(
-                            "EDITOR STRUKTURY JEDNOTKY",
+                        Text(stringResource(R.string.ui_editor_struktury_jednotky),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = activeHeroAccent,
                             letterSpacing = 1.1.sp
                         )
-                        Text(
-                            "Kroky se kompilují do nativního Garmin FIT formátu",
+                        Text(stringResource(R.string.ui_kroky_se_kompiluji_do_nativniho_garmin),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFF94A3B8),
                             fontSize = 10.sp
@@ -659,7 +648,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                 OutlinedTextField(
                     value = draft.workout.name,
                     onValueChange = { draft = draft.rename(it) },
-                    label = { Text("Název tréninku v hodinkách Garmin") },
+                    label = { Text(stringResource(R.string.ui_nazev_treninku_v_hodinkach_garmin)) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -675,8 +664,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                             .padding(18.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            "Zatím žádné kroky. Vyberte šablonu výše nebo přidejte krok níže.",
+                        Text(stringResource(R.string.ui_zatim_zadne_kroky_vyberte_sablonu_vyse),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFF64748B)
                         )
@@ -745,13 +733,23 @@ fun TrainingScreen(sl: ServiceLocator) {
                                         fontSize = 12.5.sp
                                     )
                                 }
-                                IconButton(onClick = { draft = draft.move(i, -1) }, modifier = Modifier.size(30.dp)) {
+                                IconButton(onClick = { draft = draft.move(i, -1) }, modifier = Modifier.size(48.dp)) {
                                     Icon(Icons.Outlined.ArrowUpward, contentDescription = "Nahoru", tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
                                 }
-                                IconButton(onClick = { draft = draft.move(i, 1) }, modifier = Modifier.size(30.dp)) {
+                                IconButton(onClick = { draft = draft.move(i, 1) }, modifier = Modifier.size(48.dp)) {
                                     Icon(Icons.Outlined.ArrowDownward, contentDescription = "Dolů", tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
                                 }
-                                IconButton(onClick = { draft = draft.removeAt(i) }, modifier = Modifier.size(30.dp)) {
+                                IconButton(
+                                    onClick = {
+                                        // Smazání kroku jde vrátit přes Snackbar (bod 37).
+                                        val before = draft
+                                        draft = draft.removeAt(i)
+                                        stepUndoScope.launch {
+                                            if (stepSnackbar.offerUndo("Krok smazán")) draft = before
+                                        }
+                                    },
+                                    modifier = Modifier.size(48.dp),
+                                ) {
                                     Icon(Icons.Outlined.Close, contentDescription = "Smazat", tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
                                 }
                             }
@@ -773,7 +771,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                     ) {
                         Icon(Icons.Outlined.Add, contentDescription = null, tint = Color(0xFF2DD4BF), modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Přidat krok", color = Color(0xFF2DD4BF), fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.ui_pridat_krok), color = Color(0xFF2DD4BF), fontWeight = FontWeight.Bold)
                     }
                     OutlinedButton(
                         onClick = { dialog = "interval" },
@@ -783,7 +781,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                     ) {
                         Icon(Icons.Outlined.Repeat, contentDescription = null, tint = Color(0xFFA855F7), modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Intervalový blok", color = Color(0xFFA855F7), fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.ui_intervalovy_blok), color = Color(0xFFA855F7), fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -802,7 +800,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                     OutlinedTextField(
                         value = dateText,
                         onValueChange = { dateText = it },
-                        label = { Text("Datum v kalendáři (RRRR-MM-DD)") },
+                        label = { Text(stringResource(R.string.ui_datum_v_kalendari_rrrr_mm_dd)) },
                         modifier = Modifier.weight(1f),
                         singleLine = true
                     )
@@ -810,34 +808,18 @@ fun TrainingScreen(sl: ServiceLocator) {
                         enabled = draft.valid && planId != null && date is DateInput.Parsed.Ok,
                         onClick = {
                             val picked = (date as DateInput.Parsed.Ok).date.toString()
-                            scope.launch {
-                                status = withContext(Dispatchers.IO) {
-                                    val id = planId!!
-                                    val self = sl.bridge.ensureStarted().deliveryHash
-                                    val now = System.currentTimeMillis()
-                                    val store = RoomPlanStore(sl.db)
-                                    if (store.head(id) == null) store.saveRevision(PlanRevision(id, self, 1, null, self, now, emptyList()))
-                                    val h = store.head(id)!!
-                                    val sw = ScheduledWorkout(UUID.randomUUID().toString(), draft.workout.copy(ownerId = self), self, picked)
-                                    when (val r = sl.planService.submit(ChangeProposal(UUID.randomUUID().toString(), id, h.revision, self, listOf(PlanOp.Add(sw)), now), now)) {
-                                        is SubmitResult.Accepted -> "Jednotka uložena do tréninkového plánu (revize ${r.revision.revision})"
-                                        is SubmitResult.Rejected -> "Nelze přidat: ${r.reason}"
-                                        else -> "Návrh čeká na schválení"
-                                    }
-                                }
-                                refresh++
-                            }
+                            vm.saveToPlan(draft.workout, picked)
                         },
                         shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
                     ) {
-                        Text("Uložit do plánu", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.ui_ulozit_do_planu), fontWeight = FontWeight.Bold)
                     }
                 }
 
                 when (val d = date) {
-                    DateInput.Parsed.Invalid -> Text("Neplatné datum (použijte formát RRRR-MM-DD).", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                    is DateInput.Parsed.Ok -> if (d.inPast) Text("Poznámka: Zvolené datum je v minulosti.", style = MaterialTheme.typography.labelSmall, color = Color(0xFFF59E0B))
+                    DateInput.Parsed.Invalid -> Text(stringResource(R.string.ui_neplatne_datum_pouzijte_format_rrrr_mm), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    is DateInput.Parsed.Ok -> if (d.inPast) Text(stringResource(R.string.ui_poznamka_zvolene_datum_je_v_minulosti), style = MaterialTheme.typography.labelSmall, color = Color(0xFFF59E0B))
                 }
 
                 status?.let {
@@ -859,8 +841,7 @@ fun TrainingScreen(sl: ServiceLocator) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                "NAPLÁNOVANÉ JEDNOTKY V KALENDÁŘI",
+            Text(stringResource(R.string.ui_naplanovane_jednotky_v_kalendari),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = Color(0xFF94A3B8),
@@ -891,13 +872,13 @@ fun TrainingScreen(sl: ServiceLocator) {
                 ) {
                     Icon(Icons.Outlined.CalendarToday, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(24.dp))
                     Spacer(Modifier.height(6.dp))
-                    Text("Plán je zatím prázdný", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White)
-                    Text("Uložte připravenou šablonu výše do kalendáře. Přímý export do Garmin Connect je experimentální.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
+                    Text(stringResource(R.string.ui_plan_je_zatim_prazdny), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(stringResource(R.string.ui_ulozte_pripravenou_sablonu_vyse_do_kalendare), style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
                 }
             }
         } else {
             scheduledList.forEach { sw ->
-                val rec by io(sw.id to refresh) { planId?.let { sl.exportService.records(it).firstOrNull { r -> r.scheduledWorkoutId == sw.id } } }
+                val rec = exportRecords[sw.id]
                 val swAccent = if (sw.workout.sport == Sport.CYCLING) Color(0xFF38BDF8) else Color(0xFF2DD4BF)
                 val swArt = if (sw.workout.sport == Sport.CYCLING) R.drawable.img_sport_cycling_hero else R.drawable.img_motif_running_stride
 
@@ -981,8 +962,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                             rec?.let {
                                 if (it.blocked) {
                                     Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        "Výsledek nejasný: nutno ověřit v Garmin Connect (další zápis je zastaven).",
+                                    Text(stringResource(R.string.ui_vysledek_nejasny_nutno_overit_v_garmin),
                                         color = MaterialTheme.colorScheme.error,
                                         style = MaterialTheme.typography.bodySmall
                                     )
@@ -997,30 +977,13 @@ fun TrainingScreen(sl: ServiceLocator) {
 
                             OutlinedButton(
                                 enabled = rec?.blocked != true,
-                                onClick = {
-                                    scope.launch {
-                                        val revision = head?.revision ?: return@launch
-                                        status = withContext(Dispatchers.IO) {
-                                            try {
-                                                when (val o = sl.exportService.run(planId!!, revision, sw.id, sw.date, sw.workout)) {
-                                                    is ExportOutcome.Finished -> "Export do Garmin Connect dokončen"
-                                                    is ExportOutcome.NeedsVerification -> "Nutno ověřit v Garmin Connect"
-                                                    is ExportOutcome.ExternalChange -> "Trénink byl v Garminu změněn mimo aplikaci – nepřepsáno"
-                                                    is ExportOutcome.Failed -> "Export selhal: ${o.record.message}"
-                                                }
-                                            } catch (e: ProviderError) {
-                                                Labels.error(e)
-                                            }
-                                        }
-                                        refresh++
-                                    }
-                                },
+                                onClick = { vm.export(sw) },
                                 shape = RoundedCornerShape(10.dp),
                                 border = BorderStroke(1.dp, swAccent.copy(alpha = 0.60f))
                             ) {
                                 Icon(Icons.Outlined.CloudUpload, contentDescription = null, tint = swAccent, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Exportovat do Garmin Connect (experimentální)", color = swAccent, fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.ui_exportovat_do_garmin_connect_experimentalni), color = swAccent, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -1030,8 +993,7 @@ fun TrainingScreen(sl: ServiceLocator) {
 
         if (proposals.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
-            Text(
-                "ČEKAJÍCÍ P2P NÁVRHY ZMĚN PLÁNU",
+            Text(stringResource(R.string.ui_cekajici_p2p_navrhy_zmen_planu),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = Color(0xFFF59E0B),
@@ -1039,7 +1001,7 @@ fun TrainingScreen(sl: ServiceLocator) {
             )
             Spacer(Modifier.height(6.dp))
             proposals.forEach { p ->
-                val prop = Wire.json.decodeFromString(ChangeProposal.serializer(), p.json)
+                val prop = remember(p.json) { Wire.json.decodeFromString(ChangeProposal.serializer(), p.json) }
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1724)),
@@ -1054,23 +1016,8 @@ fun TrainingScreen(sl: ServiceLocator) {
                             color = Color.White
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton({
-                                scope.launch {
-                                    withContext(Dispatchers.IO) {
-                                        sl.planService.decide(p.id, true, System.currentTimeMillis(), sl.bridge.ensureStarted().deliveryHash)
-                                        sl.shareService.flushPlanNotifications(System.currentTimeMillis())
-                                    }
-                                    refresh++
-                                }
-                            }) { Text("Přijmout", color = Color(0xFF2DD4BF), fontWeight = FontWeight.Bold) }
-                            TextButton({
-                                scope.launch {
-                                    withContext(Dispatchers.IO) {
-                                        sl.planService.decide(p.id, false, System.currentTimeMillis(), sl.bridge.ensureStarted().deliveryHash)
-                                    }
-                                    refresh++
-                                }
-                            }) { Text("Zamítnout", color = Color(0xFFEF4444)) }
+                            TextButton({ vm.decide(p.id, accept = true) }) { Text(stringResource(R.string.ui_prijmout), color = Color(0xFF2DD4BF), fontWeight = FontWeight.Bold) }
+                            TextButton({ vm.decide(p.id, accept = false) }) { Text(stringResource(R.string.ui_zamitnout), color = Color(0xFFEF4444)) }
                         }
                     }
                 }
@@ -1094,7 +1041,7 @@ private fun StepDialog(onDismiss: () -> Unit, onOk: (app.pulse4.training.Workout
         containerColor = Color(0xFF0A101B),
         titleContentColor = Color.White,
         textContentColor = Color(0xFFCBD5E1),
-        title = { Text("Přidat krok tréninku", fontWeight = FontWeight.ExtraBold) },
+        title = { Text(stringResource(R.string.ui_pridat_krok_treninku), fontWeight = FontWeight.ExtraBold) },
         text = {
             Column {
                 FlowRow {
@@ -1108,16 +1055,16 @@ private fun StepDialog(onDismiss: () -> Unit, onOk: (app.pulse4.training.Workout
                     }
                 }
                 if (kind != "lap") {
-                    OutlinedTextField(value, { value = it.filter(Char::isDigit) }, label = { Text("Hodnota") })
+                    OutlinedTextField(value, { value = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.ui_hodnota)) })
                 }
             }
         },
         confirmButton = {
             Button(onClick = { onOk(StepForm.build(type, kind, value)) }) {
-                Text("Přidat krok", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.ui_pridat_krok), fontWeight = FontWeight.Bold)
             }
         },
-        dismissButton = { TextButton(onDismiss) { Text("Zrušit", color = Color(0xFF94A3B8)) } }
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.ui_zrusit), color = Color(0xFF94A3B8)) } }
     )
 }
 
@@ -1134,30 +1081,30 @@ private fun IntervalDialog(sport: Sport, onDismiss: () -> Unit, onOk: (app.pulse
         containerColor = Color(0xFF0A101B),
         titleContentColor = Color.White,
         textContentColor = Color(0xFFCBD5E1),
-        title = { Text("Přidat intervalový blok", fontWeight = FontWeight.ExtraBold) },
+        title = { Text(stringResource(R.string.ui_pridat_intervalovy_blok), fontWeight = FontWeight.ExtraBold) },
         text = {
             Column {
-                OutlinedTextField(count, { count = it.filter(Char::isDigit) }, label = { Text("Počet opakování") })
+                OutlinedTextField(count, { count = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.ui_pocet_opakovani)) })
                 Row {
                     listOf("distance" to "Práce (m)", "time" to "Práce (s)").forEach { (k, l) ->
                         FilterChip(workKind == k, { workKind = k }, { Text(l) }, Modifier.padding(2.dp))
                     }
                 }
-                OutlinedTextField(work, { work = it.filter(Char::isDigit) }, label = { Text("Délka pracovního úseku") })
-                OutlinedTextField(rest, { rest = it.filter(Char::isDigit) }, label = { Text("Odpočinek (s)") })
+                OutlinedTextField(work, { work = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.ui_delka_pracovniho_useku)) })
+                OutlinedTextField(rest, { rest = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.ui_odpocinek_s)) })
                 val unit = if (sport == Sport.RUNNING) "tempo s/km (rychlejší / pomalejší)" else "výkon W (od / do)"
                 Text("Cíl práce – $unit, volitelné", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(lo, { lo = it.filter(Char::isDigit) }, Modifier.weight(1f), label = { Text("Od") })
-                    OutlinedTextField(hi, { hi = it.filter(Char::isDigit) }, Modifier.weight(1f), label = { Text("Do") })
+                    OutlinedTextField(lo, { lo = it.filter(Char::isDigit) }, Modifier.weight(1f), label = { Text(stringResource(R.string.ui_od)) })
+                    OutlinedTextField(hi, { hi = it.filter(Char::isDigit) }, Modifier.weight(1f), label = { Text(stringResource(R.string.ui_do)) })
                 }
             }
         },
         confirmButton = {
             Button(onClick = { onOk(IntervalForm.build(sport, count, workKind, work, rest, lo, hi)) }) {
-                Text("Přidat intervaly", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.ui_pridat_intervaly), fontWeight = FontWeight.Bold)
             }
         },
-        dismissButton = { TextButton(onDismiss) { Text("Zrušit", color = Color(0xFF94A3B8)) } }
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.ui_zrusit), color = Color(0xFF94A3B8)) } }
     )
 }

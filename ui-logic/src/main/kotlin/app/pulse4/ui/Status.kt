@@ -1,5 +1,6 @@
 package app.pulse4.ui
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.provider.AreaState
 import app.pulse4.provider.AreaStatus
 import app.pulse4.provider.Freshness
@@ -16,7 +17,7 @@ object Status {
      * „Vše aktuální“ platí jen tehdy, když je v pořádku každá garminovská oblast; chyba spánku nesmí vytvořit zelený stav.
      */
     fun overview(rows: Map<String, AreaState>, nowMs: Long): SyncOverview {
-        val garminStates = rows.filterKeys { '.' !in it }.mapNotNull { (k, v) -> runCatching { SyncArea.valueOf(k) }.getOrNull()?.let { it to v } }.toMap()
+        val garminStates = rows.filterKeys { '.' !in it }.mapNotNull { (k, v) -> runCatchingCancellable { SyncArea.valueOf(k) }.getOrNull()?.let { it to v } }.toMap()
         val ov = Freshness.overview(garminStates, nowMs)
         val garmin = SyncArea.entries.map { a -> val s = garminStates[a] ?: AreaState(); AreaRow(a.name, ov.perArea.getValue(a), s.lastSuccessMs, s.lastAttemptMs, s.lastError) }
         val sources = listOf("withings." to "Withings API", "hc." to "Health Connect").map { (prefix, label) ->

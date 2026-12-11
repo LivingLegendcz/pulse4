@@ -85,7 +85,7 @@ class BridgeEnvelopeCryptoTest {
     }
 
     @Test
-    fun inboundLegacyV2RemainsDecryptable() {
+    fun inboundLegacyV2IsRejected() {
         val (aliceXPriv, aliceEdPriv, alicePubB64) = testIdentity(10)
         val (bobXPriv, _, bobPubB64) = testIdentity(20)
         val bobKeys = BridgeEnvelopeCrypto.decodePeerKeys64(bobPubB64)!!
@@ -135,8 +135,7 @@ class BridgeEnvelopeCryptoTest {
             expectedRecipients = setOf(bobHash),
             lookupContactPubKeyB64 = { id -> if (id == aliceHash) alicePubB64 else null },
         )
-        assertNotNull(result)
-        assertEquals(2, result.first.version)
-        assertEquals(plaintext, result.second.content)
+        // Security audit M7: legacy v2 is no longer accepted.
+        assertNull(result)
     }
 }

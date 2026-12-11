@@ -1,5 +1,8 @@
 package app.pulse4.android.ui
 
+import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.android.R
+import androidx.compose.ui.res.stringResource
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
@@ -125,14 +128,12 @@ fun RnsOnboardingCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                "Průvodce připojením k síti",
+            Text(stringResource(R.string.ui_pruvodce_pripojenim_k_siti),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            Text(
-                "Pulse4 nemá žádný centrální server, data posílá šifrovaně přímo vašim blízkým. Vyberte, jak se mají vaše zařízení spojit:",
+            Text(stringResource(R.string.ui_pulse4_nema_zadny_centralni_server_data),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -142,7 +143,7 @@ fun RnsOnboardingCard(
                 onClick = { showCustomForm = !showCustomForm },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("1. Zadat vlastní propojovací server")
+                Text(stringResource(R.string.ui_t_1_zadat_vlastni_propojovaci_server))
             }
 
             if (showCustomForm) {
@@ -161,7 +162,7 @@ fun RnsOnboardingCard(
                                 customHost = it
                                 customError = null
                             },
-                            label = { Text("Adresa serveru") },
+                            label = { Text(stringResource(R.string.ui_adresa_serveru)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -171,7 +172,7 @@ fun RnsOnboardingCard(
                                 customPort = it.filter(Char::isDigit)
                                 customError = null
                             },
-                            label = { Text("Port (výchozí 4242)") },
+                            label = { Text(stringResource(R.string.ui_port_vychozi_4242)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
@@ -200,7 +201,7 @@ fun RnsOnboardingCard(
                                         sl.settings.networkMode = NetworkMode.AUTO
                                     }
                                     sl.settings.rnsOnboardingCompleted = true
-                                    runCatching { sl.bridge.applyPropagationNode() }
+                                    runCatchingCancellable { sl.bridge.applyPropagationNode() }
                                     withContext(Dispatchers.Main) {
                                         onFeedback("Vlastní uzel $combined byl uložen a aktivován.")
                                         onCompleted()
@@ -209,7 +210,7 @@ fun RnsOnboardingCard(
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Uložit a použít server")
+                            Text(stringResource(R.string.ui_ulozit_a_pouzit_server))
                         }
                     }
                 }
@@ -222,7 +223,7 @@ fun RnsOnboardingCard(
             ) {
                 Icon(Icons.Outlined.Public, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("2. Vybrat veřejný propojovací server")
+                Text(stringResource(R.string.ui_t_2_vybrat_verejny_propojovaci_server))
             }
 
             // 3. Načíst konfiguraci z QR kódu
@@ -232,7 +233,7 @@ fun RnsOnboardingCard(
             ) {
                 Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("3. Načíst nastavení z QR kódu")
+                Text(stringResource(R.string.ui_t_3_nacist_nastaveni_z_qr_kodu))
             }
 
             // 4. Pokračovat bez vzdáleného uzlu
@@ -242,7 +243,7 @@ fun RnsOnboardingCard(
                         sl.settings.networkMode = NetworkMode.LOCAL_ONLY
                         sl.settings.gatewayHost = ""
                         sl.settings.rnsOnboardingCompleted = true
-                        runCatching { sl.bridge.applyPropagationNode() }
+                        runCatchingCancellable { sl.bridge.applyPropagationNode() }
                         withContext(Dispatchers.Main) {
                             onFeedback("Pokračujete v režimu Pouze místní Wi-Fi (bez vzdáleného uzlu).")
                             onCompleted()
@@ -253,7 +254,7 @@ fun RnsOnboardingCard(
             ) {
                 Icon(Icons.Outlined.Wifi, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("4. Jen doma na stejné Wi-Fi (bez serveru)")
+                Text(stringResource(R.string.ui_t_4_jen_doma_na_stejne_wi))
             }
         }
     }
@@ -271,7 +272,7 @@ fun RnsOnboardingCard(
                         sl.settings.networkMode = NetworkMode.AUTO
                     }
                     sl.settings.rnsOnboardingCompleted = true
-                    runCatching { sl.bridge.applyPropagationNode() }
+                    runCatchingCancellable { sl.bridge.applyPropagationNode() }
                     withContext(Dispatchers.Main) {
                         showPublicNodes = false
                         onFeedback("Veřejný uzel $combined byl uložen a aktivován.")
@@ -311,8 +312,7 @@ fun RnsPublicNodePickerDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(
-                "Veřejné komunitní uzly (infrastruktura třetích stran – bez záruky dostupnosti)",
+            Text(stringResource(R.string.ui_verejne_komunitni_uzly_infrastruktura_tretich_stran),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -322,14 +322,12 @@ fun RnsPublicNodePickerDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    "Tyto uzly provozuje komunita Reticulum. Pulse4 za jejich dostupnost neručí a žádný uzel nevybírá automaticky.",
+                Text(stringResource(R.string.ui_tyto_uzly_provozuje_komunita_reticulum_pulse4),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                Text(
-                    "Udržované komunitní katalogy:",
+                Text(stringResource(R.string.ui_udrzovane_komunitni_katalogy),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -343,7 +341,7 @@ fun RnsPublicNodePickerDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    runCatching {
+                                    runCatchingCancellable {
                                         ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                                     }
                                 }
@@ -368,7 +366,7 @@ fun RnsPublicNodePickerDialog(
                                     Icon(Icons.Outlined.ContentCopy, contentDescription = "Kopírovat odkaz", modifier = Modifier.size(18.dp))
                                 }
                                 IconButton(onClick = {
-                                    runCatching {
+                                    runCatchingCancellable {
                                         ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                                     }
                                 }) {
@@ -384,8 +382,7 @@ fun RnsPublicNodePickerDialog(
 
                 HorizontalDivider()
 
-                Text(
-                    "Ukázkové komunitní uzly:",
+                Text(stringResource(R.string.ui_ukazkove_komunitni_uzly),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -445,13 +442,13 @@ fun RnsPublicNodePickerDialog(
                                         CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
                                         Spacer(Modifier.width(6.dp))
                                     }
-                                    Text("Ověřit dostupnost", maxLines = 1)
+                                    Text(stringResource(R.string.ui_overit_dostupnost), maxLines = 1)
                                 }
                                 Button(
                                     onClick = { onSelectNode(node.host, node.port) },
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text("Vybrat", maxLines = 1)
+                                    Text(stringResource(R.string.ui_vybrat), maxLines = 1)
                                 }
                             }
                         }
@@ -461,7 +458,7 @@ fun RnsPublicNodePickerDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Zavřít")
+                Text(stringResource(R.string.ui_zavrit_2))
             }
         }
     )
@@ -481,7 +478,7 @@ fun RnsQrShareDialog(
     val cleanHost = host.trim()
     val cleanProp = propagationNode.trim().lowercase().ifBlank { null }
     val encodedResult = remember(nodeName, cleanHost, port, cleanProp) {
-        runCatching {
+        runCatchingCancellable {
             val cfg = RnsNodeConfig(
                 name = nodeName.trim().ifBlank { cleanHost },
                 host = cleanHost,
@@ -499,7 +496,7 @@ fun RnsQrShareDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.QrCode2, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("Sdílet připojení", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.ui_sdilet_pripojeni), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
         },
         text = {
@@ -510,7 +507,7 @@ fun RnsQrShareDialog(
             ) {
                 encodedResult.fold(
                     onSuccess = { payload ->
-                        val bmp = remember(payload) { qrBitmap(payload, 560) }
+                        val bmp = remember(payload) { qrBitmap(payload) }
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = androidx.compose.ui.graphics.Color.White,
@@ -521,7 +518,8 @@ fun RnsQrShareDialog(
                                 contentDescription = "QR kód konfigurace uzlu",
                                 modifier = Modifier
                                     .size(220.dp)
-                                    .padding(8.dp)
+                                    .padding(8.dp),
+                                filterQuality = androidx.compose.ui.graphics.FilterQuality.None
                             )
                         }
                         Text(
@@ -530,8 +528,7 @@ fun RnsQrShareDialog(
                             fontFamily = JetBrainsMonoFamily,
                             fontWeight = FontWeight.SemiBold
                         )
-                        Text(
-                            "QR kód obsahuje pouze veřejnou adresu uzlu pro připojení. Neobsahuje žádné soukromé klíče ani přístupové tokeny.",
+                        Text(stringResource(R.string.ui_qr_kod_obsahuje_pouze_verejnou_adresu),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -548,8 +545,7 @@ fun RnsQrShareDialog(
                         }
                     },
                     onFailure = {
-                        Text(
-                            "Nelze vygenerovat QR kód: nejprve nastavte platnou adresu a port připojovacího uzlu.",
+                        Text(stringResource(R.string.ui_nelze_vygenerovat_qr_kod_nejprve_nastavte),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )
@@ -559,7 +555,7 @@ fun RnsQrShareDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Zavřít")
+                Text(stringResource(R.string.ui_zavrit_2))
             }
         }
     )
@@ -598,7 +594,7 @@ fun RnsQrImportDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.QrCodeScanner, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("Načíst QR kód uzlu", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.ui_nacist_qr_kod_uzlu), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
         },
         text = {
@@ -622,7 +618,7 @@ fun RnsQrImportDialog(
                 ) {
                     Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Naskenovat QR kód kamerou")
+                    Text(stringResource(R.string.ui_naskenovat_qr_kod_kamerou))
                 }
 
                 OutlinedTextField(
@@ -632,7 +628,7 @@ fun RnsQrImportDialog(
                         previewConfig = null
                         errorMsg = null
                     },
-                    label = { Text("Vložit text konfigurace") },
+                    label = { Text(stringResource(R.string.ui_vlozit_text_konfigurace)) },
                     minLines = 2,
                     maxLines = 4,
                     modifier = Modifier.fillMaxWidth()
@@ -643,7 +639,7 @@ fun RnsQrImportDialog(
                     onClick = { validateRaw(rawText) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Ověřit konfiguraci")
+                    Text(stringResource(R.string.ui_overit_konfiguraci))
                 }
 
                 errorMsg?.let { err ->
@@ -676,7 +672,7 @@ fun RnsQrImportDialog(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Náhled konfigurace uzlu", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.ui_nahled_konfigurace_uzlu), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             }
                             Spacer(Modifier.height(4.dp))
                             Text("Název: ${cfg.name}", style = MaterialTheme.typography.bodySmall)
@@ -706,7 +702,7 @@ fun RnsQrImportDialog(
                                         if (sl.settings.networkMode == NetworkMode.LOCAL_ONLY) {
                                             sl.settings.networkMode = NetworkMode.AUTO
                                         }
-                                        runCatching { sl.bridge.applyPropagationNode() }
+                                        runCatchingCancellable { sl.bridge.applyPropagationNode() }
                                         withContext(Dispatchers.Main) {
                                             saving = false
                                             onImported(cfg)
@@ -715,7 +711,7 @@ fun RnsQrImportDialog(
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Potvrdit a uložit")
+                                Text(stringResource(R.string.ui_potvrdit_a_ulozit))
                             }
                         }
                     }
@@ -724,7 +720,7 @@ fun RnsQrImportDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Zavřít")
+                Text(stringResource(R.string.ui_zavrit_2))
             }
         }
     )

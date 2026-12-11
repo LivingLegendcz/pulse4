@@ -1,5 +1,6 @@
 package app.pulse4.android.work
 
+import app.pulse4.domain.runCatchingCancellable
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -20,8 +21,8 @@ class BootReceiver : BroadcastReceiver() {
         val action = intent?.action ?: return
         if (action !in HANDLED_ACTIONS) return
         val appCtx = context.applicationContext
-        runCatching { Scheduler.schedulePeriodic(appCtx) }
-        val started = runCatching {
+        runCatchingCancellable { Scheduler.schedulePeriodic(appCtx) }
+        val started = runCatchingCancellable {
             ContextCompat.startForegroundService(appCtx, Intent(appCtx, PulseSyncService::class.java))
         }.onFailure {
             PLog.w(TAG, it) { "Start služby po $action selhal; zkusím syncState" }

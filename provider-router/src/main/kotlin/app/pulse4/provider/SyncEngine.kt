@@ -145,7 +145,9 @@ data class Overview(val perArea: Map<SyncArea, AreaStatus>, val allFresh: Boolea
 object Freshness {
     fun statusOf(area: SyncArea, s: AreaState, nowMs: Long, config: Map<SyncArea, AreaConfig> = AreaConfig.defaults): AreaStatus {
         if (s.lastSuccessMs == null) return if (s.lastError != null) AreaStatus.ERROR else AreaStatus.NEVER
-        if (s.lastError != null) return AreaStatus.ERROR
+        // Částečné varování (jedna metrika nedostupná, např. SpO2 na hodinkách bez senzoru) není chyba oblasti:
+        // dávka se uložila. Jinak by oblast zůstala trvale červená. Text varování UI dál ukazuje z lastError.
+        if (s.lastError != null && !s.lastError.startsWith(PARTIAL_PREFIX)) return AreaStatus.ERROR
         val limit = config[area]?.staleAfterMs ?: Long.MAX_VALUE
         return if (nowMs - s.lastSuccessMs > limit) AreaStatus.STALE else AreaStatus.OK
     }

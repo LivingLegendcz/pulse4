@@ -68,8 +68,8 @@ class SecurityAuditV0212Test {
         val (bobX, _, bobPub) = testKeyPair(2)
         val v2 = E2eeCrypto.encryptV2Legacy("alice", "bob", "secret", "ev-1", aliceX, aliceEd, bobPub.x25519Pub32)
 
-        // Works when v2 allowed
-        assertNotNull(
+        // v2 is never accepted any more (security audit M7), not even with the default policy
+        assertNull(
             E2eeCrypto.decrypt(v2, bobX, { if (it == "alice") alicePub else null }, expectedRecipients = setOf("bob")),
         )
         // Rejected when v3 pinned for sender

@@ -1,5 +1,6 @@
 package app.pulse4.sync
 
+import app.pulse4.domain.runCatchingCancellable
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
@@ -32,8 +33,8 @@ class WeakX25519KeyException(message: String) : SecurityException(message)
  *   static X25519 key still decrypts recorded v3 envelopes without ratchet/prekey rotation).
  *   `sender` and `mac` are omitted from the outer JSON so relays/observers cannot see who is
  *   communicating or verify a public signature. `recipient` is also omitted by default.
- * - **v2 (legacy):**
- *   Carries `v = 2`, `sender`, `recipient`, `iv`, `ciphertext`, `mac` (Ed25519 hex signature), and `eventId`.
+ * - **v2 (legacy, no longer accepted):**
+ *   Carried `v = 2`, `sender`, `recipient`, `iv`, `ciphertext`, `mac` (Ed25519 hex signature), and `eventId`.
  */
 @Serializable
 data class E2eeEnvelope(
@@ -45,6 +46,11 @@ data class E2eeEnvelope(
     val sender: String? = null,
     val recipient: String? = null,
     val mac: String? = null,
+    /**
+     * ID ratchetu příjemce (hex `SHA-256(ratchetPub)[:10]`), na který je zpráva šifrovaná (bezpečnostní audit M5).
+     * Chybí, když odesílatel ratchet příjemce nezná a použil statický klíč identity.
+     */
+    val rid: String? = null,
 )
 
 /**
@@ -96,7 +102,8 @@ data class DecryptedEnvelope(
  *   if sender's key is compromised) + all-zero shared-secret rejection + HKDF-SHA256
  *   (`info = "pulse4-e2ee-v3"`, `salt = msgId`) + AES-256-GCM with AAD binding (`epk`, `msgId`) +
  *   padded [InnerEnvelope] hiding sender/recipient/signature (SEC-3).
- * - **E2EE v2**: Legacy static X25519 + Ed25519 decryption for backward compatibility during transition.
+ * - **E2EE v2**: legacy static X25519 + Ed25519 format. Inbound v2 is rejected; [encryptV2Legacy] only exists so
+ *   tests can prove that rejection.
  */
 object E2eeCrypto {
     const val VERSION_V2 = 2
@@ -112,7 +119,13 @@ object E2eeCrypto {
     private const val V3_HKDF_INFO = "pulse4-e2ee-v3"
     private const val V3_AAD_PREFIX = "pulse4-e2ee-v3:"
 
+    private const val RATCHET_ID_BYTES = 10
+
     private val random = SecureRandom()
+
+    /** ID ratchetu kompatibilní s RNS: `SHA-256(pub)[:10]`. */
+    fun ratchetId(ratchetPub32: ByteArray): ByteArray =
+        MessageDigest.getInstance("SHA-256").digest(ratchetPub32).copyOf(RATCHET_ID_BYTES)
 
     /** Generates a fresh 32-byte X25519 keypair: `(privateKey32, publicKey32)`. */
     fun generateX25519KeyPair(): Pair<ByteArray, ByteArray> {
@@ -216,6 +229,7 @@ object E2eeCrypto {
         recipientX25519Pub32: ByteArray,
         includeOuterRecipient: Boolean = false,
         paddingBlockBytes: Int = DEFAULT_PADDING_BLOCK_BYTES,
+        recipientRatchetPub32: ByteArray? = null,
     ): E2eeEnvelope = encryptV3(
         senderId = senderId,
         recipientId = recipientId,
@@ -225,6 +239,7 @@ object E2eeCrypto {
         recipientX25519Pub32 = recipientX25519Pub32,
         includeOuterRecipient = includeOuterRecipient,
         paddingBlockBytes = paddingBlockBytes,
+        recipientRatchetPub32 = recipientRatchetPub32,
     )
 
     /**
@@ -244,16 +259,20 @@ object E2eeCrypto {
         recipientX25519Pub32: ByteArray,
         includeOuterRecipient: Boolean = false,
         paddingBlockBytes: Int = DEFAULT_PADDING_BLOCK_BYTES,
+        recipientRatchetPub32: ByteArray? = null,
     ): E2eeEnvelope {
         require(senderId.isNotBlank()) { "senderId must not be blank" }
+        require(recipientRatchetPub32 == null || recipientRatchetPub32.size == X25519_KEY_BYTES) { "Ratchet key must be 32 bytes" }
         require(recipientId.isNotBlank()) { "recipientId must not be blank" }
         require(eventId.isNotBlank()) { "eventId must not be blank" }
         require(senderEd25519Priv32.size == ED25519_KEY_BYTES) { "Ed25519 private key must be 32 bytes" }
         require(recipientX25519Pub32.size == X25519_KEY_BYTES) { "X25519 public key must be 32 bytes" }
 
         val (epkPriv, epkPub) = generateX25519KeyPair()
+        // Bezpečnostní audit M5: když známe aktuální ratchet příjemce, šifrujeme na něj (dopředná utajenost).
+        val targetPub = recipientRatchetPub32 ?: recipientX25519Pub32
         val ecdhSecret = try {
-            ecdhX25519(epkPriv, recipientX25519Pub32)
+            ecdhX25519(epkPriv, targetPub)
         } finally {
             epkPriv.fill(0)
         }
@@ -295,6 +314,7 @@ object E2eeCrypto {
                 sender = null,
                 recipient = if (includeOuterRecipient) recipientId else null,
                 mac = null,
+                rid = recipientRatchetPub32?.let { bytesToHex(ratchetId(it)) },
             )
         } finally {
             aesKey.fill(0)
@@ -302,7 +322,7 @@ object E2eeCrypto {
     }
 
     /**
-     * Legacy E2EE v2 encryption (static X25519 + Ed25519), retained for backward-compatibility tests.
+     * Legacy E2EE v2 encryption (static X25519 + Ed25519), retained only so tests can prove v2 is rejected.
      * New outbound messages should use [encrypt] / [encryptV3].
      */
     @Deprecated("Use encrypt() / encryptV3() for per-message ephemeral sender X25519 key (ephemeral-static ECIES)")
@@ -343,7 +363,7 @@ object E2eeCrypto {
     }
 
     /**
-     * Decrypts and authenticates an [E2eeEnvelope] (supports both v3 ephemeral-static ECIES and v2 legacy).
+     * Decrypts and authenticates a v3 [E2eeEnvelope]. Legacy v2 envelopes are rejected (security audit M7).
      *
      * @param expectedRecipients If non-null, verifies the authenticated recipient is in this set
      *   (e.g. `setOfNotNull(selfHash, legacyDeliveryHash)`).
@@ -354,42 +374,45 @@ object E2eeCrypto {
         recipientX25519Priv32: ByteArray,
         lookupPeerKeys: (senderId: String) -> PeerKeys?,
         expectedRecipients: Set<String>? = null,
-        minVersionForSender: (senderId: String) -> Int = { VERSION_V2 },
-    ): DecryptedEnvelope? = runCatching {
-        if (expectedRecipients != null && expectedRecipients.isEmpty()) return@runCatching null
-        if (envelope.ciphertext.length > MAX_CIPHERTEXT_B64_CHARS) return@runCatching null
+        minVersionForSender: (senderId: String) -> Int = { VERSION_V3 },
+        ratchetPrivForId: (ridHex: String) -> ByteArray? = { null },
+    ): DecryptedEnvelope? = runCatchingCancellable {
+        if (expectedRecipients != null && expectedRecipients.isEmpty()) return@runCatchingCancellable null
+        if (envelope.ciphertext.length > MAX_CIPHERTEXT_B64_CHARS) return@runCatchingCancellable null
         val decrypted = when (envelope.v) {
-            VERSION_V3 -> decryptV3(envelope, recipientX25519Priv32, lookupPeerKeys, expectedRecipients)
-            VERSION_V2 -> decryptV2(envelope, recipientX25519Priv32, lookupPeerKeys, expectedRecipients)
+            VERSION_V3 -> decryptV3(envelope, recipientX25519Priv32, lookupPeerKeys, expectedRecipients, ratchetPrivForId)
+            // Bezpečnostní audit M7: legacy v2 (statický klíč, viditelný odesílatel/příjemce) se už nepřijímá.
             else -> null
-        } ?: return@runCatching null
-        if (decrypted.version < minVersionForSender(decrypted.sender)) return@runCatching null
+        } ?: return@runCatchingCancellable null
+        if (decrypted.version < minVersionForSender(decrypted.sender)) return@runCatchingCancellable null
         decrypted
     }.getOrNull()
 
-    /** Convenience wrapper that decodes JSON and decrypts [E2eeEnvelope] (v2 or v3). */
+    /** Convenience wrapper that decodes JSON and decrypts a v3 [E2eeEnvelope]. */
     fun decryptJson(
         rawJson: String,
         recipientX25519Priv32: ByteArray,
         lookupPeerKeys: (senderId: String) -> PeerKeys?,
         expectedRecipients: Set<String>? = null,
-        minVersionForSender: (senderId: String) -> Int = { VERSION_V2 },
+        minVersionForSender: (senderId: String) -> Int = { VERSION_V3 },
+        ratchetPrivForId: (ridHex: String) -> ByteArray? = { null },
     ): DecryptedEnvelope? {
         if (rawJson.length > MAX_CIPHERTEXT_B64_CHARS + 4096) return null
         val env = decodeEnvelope(rawJson) ?: return null
-        return decrypt(env, recipientX25519Priv32, lookupPeerKeys, expectedRecipients, minVersionForSender)
+        return decrypt(env, recipientX25519Priv32, lookupPeerKeys, expectedRecipients, minVersionForSender, ratchetPrivForId)
     }
 
     fun encodeEnvelope(envelope: E2eeEnvelope): String = Wire.json.encodeToString(envelope)
 
     fun decodeEnvelope(rawJson: String): E2eeEnvelope? =
-        runCatching { Wire.json.decodeFromString<E2eeEnvelope>(rawJson) }.getOrNull()
+        runCatchingCancellable { Wire.json.decodeFromString<E2eeEnvelope>(rawJson) }.getOrNull()
 
     private fun decryptV3(
         envelope: E2eeEnvelope,
         recipientX25519Priv32: ByteArray,
         lookupPeerKeys: (senderId: String) -> PeerKeys?,
         expectedRecipients: Set<String>?,
+        ratchetPrivForId: (ridHex: String) -> ByteArray?,
     ): DecryptedEnvelope? {
         val eventId = envelope.eventId?.takeIf { it.isNotBlank() } ?: return null
         val epkB64 = envelope.epk?.takeIf { it.isNotBlank() } ?: return null
@@ -401,7 +424,15 @@ object E2eeCrypto {
         if (iv.size != GCM_IV_BYTES) return null
         val ct = decoder.decode(envelope.ciphertext)
 
-        val ecdhSecret = ecdhX25519(recipientX25519Priv32, epkBytes)
+        // S `rid` musí jít o náš (ještě nesmazaný) ratchet; statický klíč se pak nezkouší.
+        val ridHex = envelope.rid
+        val decryptionPriv = if (ridHex != null) {
+            if (ridHex.length != RATCHET_ID_BYTES * 2) return null
+            ratchetPrivForId(ridHex.lowercase()) ?: return null
+        } else {
+            recipientX25519Priv32
+        }
+        val ecdhSecret = ecdhX25519(decryptionPriv, epkBytes)
         val aesKey = try {
             deriveV3Key(ecdhSecret, eventId)
         } finally {
@@ -419,7 +450,7 @@ object E2eeCrypto {
         }
 
         val innerBytes = unpad(paddedPlaintext) ?: return null
-        val inner = runCatching {
+        val inner = runCatchingCancellable {
             Wire.json.decodeFromString<InnerEnvelope>(innerBytes.toString(Charsets.UTF_8))
         }.getOrNull() ?: return null
 
@@ -447,48 +478,6 @@ object E2eeCrypto {
             eventId = inner.eventId,
             content = inner.content,
         )
-    }
-
-    private fun decryptV2(
-        envelope: E2eeEnvelope,
-        recipientX25519Priv32: ByteArray,
-        lookupPeerKeys: (senderId: String) -> PeerKeys?,
-        expectedRecipients: Set<String>?,
-    ): DecryptedEnvelope? {
-        val sender = envelope.sender?.takeIf { it.isNotBlank() } ?: return null
-        val recipient = envelope.recipient?.takeIf { it.isNotBlank() } ?: return null
-        val mac = envelope.mac?.takeIf { it.isNotBlank() } ?: return null
-        if (expectedRecipients != null && recipient !in expectedRecipients) return null
-
-        val peerKeys = lookupPeerKeys(sender) ?: return null
-        val sigBytes = hexToBytesOrNull(mac) ?: return null
-        if (sigBytes.size != ED25519_SIG_BYTES) return null
-
-        val sigInput = v2SignatureInput(sender, recipient, envelope.iv, envelope.ciphertext, envelope.eventId)
-        if (!verifyEd25519(peerKeys.ed25519Pub32, sigInput, sigBytes)) return null
-
-        val sharedSecret = ecdhX25519(recipientX25519Priv32, peerKeys.x25519Pub32)
-        val aesKey = deriveV2Key(sharedSecret, sender, recipient)
-        sharedSecret.fill(0)
-
-        return try {
-            val decoder = Base64.getDecoder()
-            val iv = decoder.decode(envelope.iv)
-            if (iv.size != GCM_IV_BYTES) return null
-            val cipherBytes = decoder.decode(envelope.ciphertext)
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(aesKey, "AES"), GCMParameterSpec(GCM_TAG_BITS, iv))
-            val plaintext = String(cipher.doFinal(cipherBytes), Charsets.UTF_8)
-            DecryptedEnvelope(
-                version = VERSION_V2,
-                sender = sender,
-                recipient = recipient,
-                eventId = envelope.eventId,
-                content = plaintext,
-            )
-        } finally {
-            aesKey.fill(0)
-        }
     }
 
     internal fun v3Aad(epk32: ByteArray, msgId: String): ByteArray {

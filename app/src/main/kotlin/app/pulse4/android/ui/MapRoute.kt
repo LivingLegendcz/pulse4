@@ -1,5 +1,7 @@
 package app.pulse4.android.ui
 
+import app.pulse4.android.R
+import androidx.compose.ui.res.stringResource
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -681,17 +683,17 @@ fun FloatingMapLegend(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(8.dp).background(Color(0xFF10B981), CircleShape))
                         Spacer(Modifier.width(3.dp))
-                        Text("Svižné", fontSize = 11.sp, color = Color.White)
+                        Text(stringResource(R.string.ui_svizne), fontSize = 11.sp, color = Color.White)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(8.dp).background(Color(0xFFEAB308), CircleShape))
                         Spacer(Modifier.width(3.dp))
-                        Text("Průměr", fontSize = 11.sp, color = Color.White)
+                        Text(stringResource(R.string.ui_prumer), fontSize = 11.sp, color = Color.White)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(8.dp).background(Color(0xFFEF4444), CircleShape))
                         Spacer(Modifier.width(3.dp))
-                        Text("Volné", fontSize = 11.sp, color = Color.White)
+                        Text(stringResource(R.string.ui_volne), fontSize = 11.sp, color = Color.White)
                     }
                 }
             }
@@ -750,7 +752,7 @@ fun FloatingMapLegend(
                 }
             }
             MapMetricMode.UNIFORM -> {
-                Text("Jednotná trasa", fontSize = 11.sp, color = Color(0xFF38BDF8), fontWeight = FontWeight.Medium)
+                Text(stringResource(R.string.ui_jednotna_trasa), fontSize = 11.sp, color = Color(0xFF38BDF8), fontWeight = FontWeight.Medium)
             }
         }
     }

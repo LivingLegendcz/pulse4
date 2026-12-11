@@ -3,3 +3,9 @@
 # Baseline obnovit: ./gradlew detektBaseline
 config:
   validation: true
+
+style:
+  # Kód projektu běžně používá delší řádky (Compose, SQL v Room DAO, české komentáře);
+  # pravidlo by jen plnilo baseline a blokovalo PR kvůli formátování.
+  MaxLineLength:
+    active: false

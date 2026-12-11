@@ -8,25 +8,6 @@
     <ID>MagicNumber:Router.kt:RetryPolicy$1000</ID>
     <ID>MagicNumber:Router.kt:RetryPolicy$3600</ID>
     <ID>MagicNumber:Router.kt:RetryPolicy$6L</ID>
-    <ID>MaxLineLength:ProviderTest.kt:ProviderTest$assertEquals(AreaResult.NeedsUser(RetryAction.NeedNewApiKey), SyncEngine(f3, { _, _ -&gt; }, MemStates()).runArea(SyncArea.SLEEP, 1))</ID>
-    <ID>MaxLineLength:ProviderTest.kt:ProviderTest$assertEquals(AreaResult.NeedsUser(RetryAction.ShowForbidden), SyncEngine(f, { _, _ -&gt; }, MemStates()).runArea(SyncArea.SLEEP, 1))</ID>
-    <ID>MaxLineLength:ProviderTest.kt:ProviderTest$assertEquals(setOf(Operation.UPSERT_WORKOUT, Operation.SCHEDULE_WORKOUT, Operation.REQUEST_DEVICE_SYNC), r.requiresExtended())</ID>
-    <ID>MaxLineLength:ProviderTest.kt:ProviderTest$assertFalse(o.allFresh)</ID>
-    <ID>MaxLineLength:ProviderTest.kt:ProviderTest$private fun obs</ID>
-    <ID>MaxLineLength:ProviderTest.kt:ProviderTest$private val extended = Adapter(AdapterKind.EXTENDED, setOf(Operation.READ_SLEEP, Operation.UPSERT_WORKOUT, Operation.SCHEDULE_WORKOUT, Operation.REQUEST_DEVICE_SYNC))</ID>
-    <ID>MaxLineLength:ProviderTest.kt:ProviderTest$private val official = Adapter(AdapterKind.OFFICIAL, setOf(Operation.READ_SLEEP, Operation.LIST_ACTIVITIES, Operation.DOWNLOAD_ACTIVITY))</ID>
-    <ID>MaxLineLength:ProviderTest.kt:ProviderTest$val f2 = ScriptedFetcher(mutableListOf({ throw ProviderError.Unauthorized() }, { throw ProviderError.Unauthorized() }, { batch(5, 1) }))</ID>
-    <ID>MaxLineLength:ProviderTest.kt:ScriptedFetcher$override fun fetch: Batch</ID>
-    <ID>MaxLineLength:Router.kt:RetryPolicy$is ProviderError.RateLimited -&gt; RetryAction.WaitAndRetry(error.retryAfterS?.let { it * 1000 } ?: backoff(attempt))</ID>
-    <ID>MaxLineLength:Router.kt:RetryPolicy$is ProviderError.Unauthorized -&gt; if (refreshAlreadyTried) RetryAction.NeedNewApiKey else RetryAction.RefreshTokenOnce</ID>
-    <ID>MaxLineLength:SyncEngine.kt:Batch$*</ID>
-    <ID>MaxLineLength:SyncEngine.kt:Batch$/** [tombstones]: ID pozorování, která zdroj už nevrací (smazaná/opravená u poskytovatele); sink je označí jako smazaná. */</ID>
-    <ID>MaxLineLength:SyncEngine.kt:Freshness$fun</ID>
-    <ID>MaxLineLength:SyncEngine.kt:Freshness$return Overview(per, per.values.all { it == AreaStatus.OK }, states.values.mapNotNull { it.lastSuccessMs }.maxOrNull())</ID>
-    <ID>MaxLineLength:SyncEngine.kt:SyncArea$/** Každá datová oblast má vlastní kurzor a čas úspěchu; chyba spánku nesmí vytvořit zelený stav „vše synchronizováno“. */</ID>
-    <ID>MaxLineLength:SyncEngine.kt:SyncEngine$RetryAction.NeedNewApiKey, RetryAction.PauseForMfa, RetryAction.ShowForbidden, RetryAction.ShowNetworkUnavailable, RetryAction.ShowNotConfigured -&gt; AreaResult.NeedsUser(a)</ID>
-    <ID>MaxLineLength:SyncEngine.kt:SyncEngine$lastError = if (batch.warnings.isEmpty()) null else PARTIAL_PREFIX + batch.warnings.joinToString(",")</ID>
-    <ID>MaxLineLength:SyncEngine.kt:SyncEngine$private</ID>
     <ID>ReturnCount:SyncEngine.kt:Freshness$fun statusOf: AreaStatus</ID>
     <ID>ReturnCount:SyncEngine.kt:SyncEngine$fun runArea: AreaResult</ID>
     <ID>ThrowsCount:ProviderTest.kt:ProviderTest$@Test fun `401 refreshes once then succeeds, repeated 401 asks for a new key without looping`</ID>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Jen debug build: instrumentovane testy mluvi s lokalnim HTTP serverem aplikace na 127.0.0.1.
+     Release pouziva app/src/main/res/xml/network_security_config.xml (cleartext zakazan vsude). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>

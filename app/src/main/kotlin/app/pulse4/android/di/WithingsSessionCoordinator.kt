@@ -1,5 +1,6 @@
 package app.pulse4.android.di
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.withings.WithingsExtendResult
 import app.pulse4.withings.WithingsWebSession
 
@@ -188,7 +189,7 @@ class WithingsSessionCoordinator(
     }
 
     /** True když je uložená webová relace použitelná (má cookies / token a primární profil). */
-    private fun hasValidSession(): Boolean = runCatching { loadSession()?.isConnected() == true }.getOrDefault(false)
+    private fun hasValidSession(): Boolean = runCatchingCancellable { loadSession()?.isConnected() == true }.getOrDefault(false)
 
     /**
      * Zaznamená výsledek ručního přihlášení v UI (R4-4).
@@ -408,7 +409,7 @@ class WithingsSessionCoordinator(
         }
 
         // No stored password (or e-mail): silent SSO was the only rung and it did not help.
-        val evidenceOfConnection = email != null || cookies || runCatching { loadSession() != null }.getOrDefault(false)
+        val evidenceOfConnection = email != null || cookies || runCatchingCancellable { loadSession() != null }.getOrDefault(false)
         if (!evidenceOfConnection) return false
         if (ssoFailure == null) {
             // Not even SSO cookies and nothing to log in with: automation is impossible, a human must log in.

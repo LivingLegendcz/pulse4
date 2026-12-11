@@ -1,5 +1,6 @@
 package app.pulse4.android.security
 
+import app.pulse4.domain.runCatchingCancellable
 import android.content.Context
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
@@ -185,7 +186,7 @@ class KeyVault internal constructor(
                 return c.doFinal(sealed, 12, sealed.size - 12)
             }
 
-            override fun hasMasterKey(): Boolean = runCatching {
+            override fun hasMasterKey(): Boolean = runCatchingCancellable {
                 val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
                 ks.getKey(alias, null) is SecretKey
             }.getOrDefault(false)
@@ -237,13 +238,13 @@ class KeyVault internal constructor(
         var sawFailure = false
         val dbKeyFile = File(noBackupDir, DB_KEY_NAME)
         if (dbKeyFile.exists()) {
-            runCatching { databasePassphrase().fill(0) }.onFailure { sawFailure = true }
+            runCatchingCancellable { databasePassphrase().fill(0) }.onFailure { sawFailure = true }
         }
         if (secrets.has(SecretStore.RETICULUM_IDENTITY)) {
-            runCatching { secrets.get(SecretStore.RETICULUM_IDENTITY)?.fill(0) }.onFailure { sawFailure = true }
+            runCatchingCancellable { secrets.get(SecretStore.RETICULUM_IDENTITY)?.fill(0) }.onFailure { sawFailure = true }
         }
         if (secrets.has(SecretStore.RETICULUM_IDENTITY_ED25519)) {
-            runCatching { secrets.get(SecretStore.RETICULUM_IDENTITY_ED25519)?.fill(0) }.onFailure { sawFailure = true }
+            runCatchingCancellable { secrets.get(SecretStore.RETICULUM_IDENTITY_ED25519)?.fill(0) }.onFailure { sawFailure = true }
         }
         if (!sawFailure && recoveryState.issue.value?.recoverable == true) {
             recoveryState.clear()
@@ -502,6 +503,10 @@ class SecretStore internal constructor(
         const val GARMIN_EXT_TOKENS = "garmin.ext.tokens"
         const val RETICULUM_IDENTITY = "reticulum.identity"
         const val RETICULUM_IDENTITY_ED25519 = "rns.identity.ed25519"
+        /** Vlastní RNS ratchety (bezpečnostní audit M5); zapečetěné jako ostatní tajemství, nikdy v záloze. */
+        const val RNS_RATCHETS = "rns.ratchets"
+        /** RNS 1.6+ stamp vlastního announce (`dest16 | stamp14`); drahý na výpočet, proto se počítá jednou a ukládá. */
+        const val RNS_ANNOUNCE_STAMP = "rns.announce.stamp"
         private val CRITICAL_SECRETS = setOf(RETICULUM_IDENTITY, RETICULUM_IDENTITY_ED25519)
 
         private const val OPERATIONAL_PREFS_NAME = "pulse4_operational_state"

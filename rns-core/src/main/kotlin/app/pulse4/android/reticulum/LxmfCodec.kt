@@ -52,6 +52,24 @@ data class LxmfPropagationNodeInfo(
      */
     fun perTransferLimitBytes(): Long? =
         perTransferLimitKb.takeIf { it > 0.0 }?.let { kotlin.math.floor(it * 1000.0).toLong() }
+
+    /** Implementace uzlu z metadat (`PN_META_IMPL_NAME` = 0xFE), např. "lxmd". */
+    val implementationName: String? get() = metaString(LxmfCodec.PN_META_IMPL_NAME)
+
+    /** Verze softwaru uzlu z metadat (`PN_META_VERSION` = 0x00), např. "1.3.2". */
+    val softwareVersion: String? get() = metaString(LxmfCodec.PN_META_VERSION)
+
+    /** Počet kol rozšíření workblocku pro propagation stamp, který tento uzel přijme (viz [LxmfStamper.pnWorkblockRounds]). */
+    fun propagationStampWorkblockRounds(): Int = LxmfStamper.pnWorkblockRounds(implementationName, softwareVersion)
+
+    private fun metaString(key: Int): String? {
+        val v = metadata.entries.firstOrNull { (it.key as? Number)?.toInt() == key }?.value ?: return null
+        return when (v) {
+            is String -> v
+            is ByteArray -> runCatching { String(v, Charsets.UTF_8) }.getOrNull()
+            else -> null
+        }
+    }
 }
 
 object LxmfCodec {
@@ -68,6 +86,8 @@ object LxmfCodec {
     const val ERROR_THROTTLED = 0xF6
     const val ERROR_NOT_FOUND = 0xFD
     const val ERROR_TIMEOUT = 0xFE
+    const val PN_META_VERSION = 0x00
+    const val PN_META_IMPL_NAME = 0xFE
 
     /**
      * Zabalí a podepíše LXMF zprávu podle standardního wire formátu:
@@ -242,6 +262,7 @@ object LxmfCodec {
         storedBytes: ByteArray,
         selfX25519Priv: org.bouncycastle.crypto.params.X25519PrivateKeyParameters,
         selfIdentityHash16: ByteArray,
+        ratchetPrivs: List<org.bouncycastle.crypto.params.X25519PrivateKeyParameters> = emptyList(),
     ): ByteArray? = runCatching {
         if (storedBytes.size <= 16) return null
         val dest16 = storedBytes.copyOfRange(0, 16)
@@ -249,6 +270,7 @@ object LxmfCodec {
             ciphertext = storedBytes.copyOfRange(16, storedBytes.size),
             selfX25519Priv = selfX25519Priv,
             selfIdentityHash = selfIdentityHash16,
+            ratchetPrivs = ratchetPrivs,
         ) ?: return null
         dest16 + decrypted
     }.getOrNull()
@@ -273,11 +295,38 @@ object LxmfCodec {
  * LXMF Proof-of-Work Stamper (LXStamper): ochrana propagation uzlů proti spamu.
  */
 object LxmfStamper {
+    /** Starý (legacy) počet kol rozšíření workblocku; LXMF 1.3.2+ generuje stampy bez rozšíření (0 kol). */
     const val DEFAULT_WORKBLOCK_ROUNDS = 3000
     const val PN_WORKBLOCK_ROUNDS = 1000
     const val PEERING_WORKBLOCK_ROUNDS = 25
+    /** LXMF 1.3.2 `WORKBLOCK_EXPAND_ROUNDS_PN = 0`: workblock = transient ID. */
+    const val PN_WORKBLOCK_ROUNDS_NO_EXPAND = 0
+    /** Od této verze lxmd přijímá propagation stampy bez rozšířeného workblocku (LXStamper `workblock_ne`). */
+    const val PN_NO_EXPAND_MIN_LXMD_VERSION = "1.3.1"
     const val STAMP_SIZE = 32
     const val MAX_ACCEPTABLE_STAMP_COST = 24
+
+    /**
+     * Workblock pro propagation stamp podle verze uzlu. lxmd ≥ 1.3.1 ověřuje nejdřív stamp bez rozšíření
+     * a 1.3.2 už tak stampy i generuje (starý formát přijímá jen přechodně); starší nebo neznámé uzly
+     * vyžadují 1000 kol.
+     */
+    fun pnWorkblockRounds(implementationName: String?, softwareVersion: String?): Int {
+        if (implementationName?.trim()?.lowercase() != "lxmd") return PN_WORKBLOCK_ROUNDS
+        val v = softwareVersion ?: return PN_WORKBLOCK_ROUNDS
+        return if (compareVersions(v, PN_NO_EXPAND_MIN_LXMD_VERSION) >= 0) PN_WORKBLOCK_ROUNDS_NO_EXPAND else PN_WORKBLOCK_ROUNDS
+    }
+
+    internal fun compareVersions(a: String, b: String): Int {
+        fun parts(s: String) = s.trim().split('.', '-', '+').map { p -> p.takeWhile { it.isDigit() }.toIntOrNull() ?: 0 }
+        val pa = parts(a)
+        val pb = parts(b)
+        for (i in 0 until maxOf(pa.size, pb.size)) {
+            val c = (pa.getOrElse(i) { 0 }).compareTo(pb.getOrElse(i) { 0 })
+            if (c != 0) return c
+        }
+        return 0
+    }
 
     fun defaultMaxAttemptsForCost(targetCost: Int): Long {
         if (targetCost <= 0) return 1L
@@ -293,6 +342,7 @@ object LxmfStamper {
         expandRounds: Int = DEFAULT_WORKBLOCK_ROUNDS,
         isCancelled: () -> Boolean = { false },
     ): ByteArray {
+        if (expandRounds <= 0) return material.copyOf()
         val out = ByteArray(expandRounds * 256)
         val sha = MessageDigest.getInstance("SHA-256")
         for (n in 0 until expandRounds) {

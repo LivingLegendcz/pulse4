@@ -7,7 +7,6 @@ on:
     - cron: '17 2 * * *'
   workflow_dispatch:
   pull_request:
-    branches: [main]
     paths:
       - 'app/src/androidTest/**'
       - 'app/schemas/**'
@@ -59,6 +58,10 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --max-workers=4 --stacktrace
+          # Uvolnit paměť pro emulátor: démoni Gradle (3 GB) a Kotlinu po sestavení už nejsou potřeba.
+          ./gradlew --stop || true
+          pkill -f KotlinCompileDaemon || true
+          free -m
 
       # Emulator is started directly with the SDK tools from setup-android; android-emulator-runner
       # bundles outdated cmdline-tools that no longer work on current runner images.
@@ -71,17 +74,68 @@ jobs:
       - name: Start emulator and wait for boot
         timeout-minutes: 10
         run: |
-          "$ANDROID_HOME/emulator/emulator" -avd pulse4-test -no-window -gpu swiftshader_indirect -noaudio \
-            -no-boot-anim -no-snapshot -camera-back none -change-locale cs-CZ > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          # Emulátor mizel uprostřed testů hned po vytvoření okna aplikace (bez OOM, bez pádu aplikace):
+          # starý GLES překladač swiftshader_indirect nahrazen ANGLE nad SwiftShader Vulkan (swangle).
+          # Návratový kód emulátoru
+          # (137 = SIGKILL, 134 = abort, 139 = segfault) do logu, ať je příčina vidět.
+          (
+            "$ANDROID_HOME/emulator/emulator" -avd pulse4-test -no-window -gpu swangle_indirect -noaudio -memory 4096 -cores 2 \
+              -no-boot-anim -no-snapshot -camera-back none -prop persist.sys.locale=cs-CZ > "$RUNNER_TEMP/emulator.log" 2>&1
+            echo "EMULATOR EXIT CODE $? at $(date -u +%H:%M:%S)" >> "$RUNNER_TEMP/emulator.log"
+          ) &
+          # -change-locale restartuje framework AŽ po sys.boot_completed, tedy uprostřed testů
+          # (adb: device offline). Proto locale nastavíme už při bootu a případně restartujeme sami.
           adb wait-for-device
           until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 5; done
+          sleep 10
+          locale=""
+          for i in 1 2 3 4 5; do
+            locale="$(adb shell getprop persist.sys.locale 2>/dev/null | tr -d '\r')" && [ -n "$locale" ] && break
+            sleep 3
+          done
+          echo "Locale po bootu: ${locale:-<nenastaveno>}"
+          if [ "$locale" != "cs-CZ" ]; then
+            for i in 1 2 3 4 5; do adb root && break; sleep 5; adb reconnect offline || true; done
+            sleep 3 && adb wait-for-device
+            adb shell 'setprop persist.sys.locale cs-CZ; setprop sys.boot_completed 0; stop; start'
+            sleep 10
+            adb wait-for-device
+            until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 5; done
+            echo "Locale po restartu frameworku: $(adb shell getprop persist.sys.locale | tr -d '\r')"
+          fi
+          # Po restartu frameworku ještě doběhne konfigurace emulátoru (overlaye skinu); počkat, až je
+          # PackageManager odpovídá a zařízení je stabilně online, jinak instalace testů skončí „device offline“.
+          sleep 20
+          adb reconnect offline || true
+          adb wait-for-device
+          until adb shell cmd package list packages > /dev/null 2>&1; do sleep 3; done
+          sleep 15
+          adb devices
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
           adb shell input keyevent 82 || true
 
       - name: Run instrumented tests
-        run: ./gradlew :app:connectedDebugAndroidTest --max-workers=4 --stacktrace
+        run: |
+          adb reconnect offline || true
+          adb wait-for-device
+          # Průběžný logcat na hostiteli: přežije pád zařízení i „device offline“ po skončení testů.
+          (while true; do adb wait-for-device; adb logcat -v threadtime >> "$RUNNER_TEMP/live-logcat.txt" 2>/dev/null; sleep 1; done) &
+          # APK jsou sestavené; testovací běh Gradle stačí s malou haldou, aby emulátoru zbyla RAM.
+          ./gradlew :app:connectedDebugAndroidTest --max-workers=2 --stacktrace -Dorg.gradle.jvmargs=-Xmx1g
+
+      - name: Emulator process and host memory
+        if: failure()
+        timeout-minutes: 2
+        run: |
+          # Konec logcatu bez pádu aplikace a zmizelý proces qemu ukazují na zabití emulátoru hostitelem.
+          pgrep -af 'qemu-system|emulator' || echo "::warning::Proces emulátoru už neběží"
+          free -m
+          sudo dmesg -T 2>/dev/null | grep -iE 'out of memory|killed process|oom-kill|segfault|qemu' | tail -n 40 || true
+          ls -la /tmp/android-runner/ 2>/dev/null || true
+          grep -a "EMULATOR EXIT CODE" "$RUNNER_TEMP/emulator.log" || true
+          tail -n 25 "$RUNNER_TEMP/emulator.log" || true
 
       - name: Summarize instrumented test results
         if: always()
@@ -95,7 +149,9 @@ jobs:
           for f in files:
               for tc in ET.parse(f).getroot().iter("testcase"):
                   total += 1
-                  fail = tc.find("failure") or tc.find("error")
+                  fail = tc.find("failure")
+                  if fail is None:
+                      fail = tc.find("error")
                   if fail is not None:
                       failed += 1
                       msg = (fail.get("message") or fail.text or "").strip().splitlines()
@@ -106,9 +162,32 @@ jobs:
           cat "$GITHUB_STEP_SUMMARY" || true
           find app/build/outputs/androidTest-results -name '*.xml' -exec grep -h -A15 '<failure' {} + | head -200 || true
 
+      - name: Print app crashes from logcat
+        if: always()
+        timeout-minutes: 3
+        run: |
+          # Po pádu instrumentace může adb viset; logcat, který AGP uložil k výsledkům, je spolehlivější.
+          find app/build/outputs/androidTest-results -name 'logcat-*.txt' -exec cat {} + > "$RUNNER_TEMP/logcat.txt" 2>/dev/null || true
+          cat "$RUNNER_TEMP/live-logcat.txt" >> "$RUNNER_TEMP/logcat.txt" 2>/dev/null || true
+          echo "logcat: $(wc -l < "$RUNNER_TEMP/logcat.txt") řádků"
+          echo "--- pády nativního kódu a ukončení procesu aplikace ---"
+          grep -nE "Fatal signal|DEBUG   :|tombstone|app\.pulse4.*(died|Killing|crash)|Process app\.pulse4|am_proc_died|am_kill" "$RUNNER_TEMP/live-logcat.txt" | tail -n 60 || true
+          echo "--- posledních 60 řádků logcatu ---"
+          tail -n 60 "$RUNNER_TEMP/live-logcat.txt" || true
+          grep -n -A40 -E "FATAL EXCEPTION|AndroidRuntime: Process|Instrumentation run failed" "$RUNNER_TEMP/logcat.txt" | head -150 || true
+          echo "StrictMode porušení (disk na hlavním vlákně): $(grep -c 'StrictMode policy violation' "$RUNNER_TEMP/logcat.txt" || true)"
+          grep -A6 'StrictMode policy violation' "$RUNNER_TEMP/logcat.txt" | grep -E 'violation|at app\.pulse4' | sort | uniq -c | sort -rn | head -40 || true
+          echo "--- Reticulum/LXMF log (posledních 120 řádků) ---"
+          grep -E " (PulseSync|ReticulumBridge|RnsLink|Lxmf|ResourceCoordinator)" "$RUNNER_TEMP/logcat.txt" | tail -n 120 || true
+
+      - name: Emulator log
+        if: failure()
+        run: tail -n 200 "$RUNNER_TEMP/emulator.log" || true
+
       - name: Stop emulator
         if: always()
-        run: adb emu kill || true
+        timeout-minutes: 2
+        run: timeout 30 adb emu kill || true
 
       - name: Upload instrumented test reports
         if: always()

@@ -10,6 +10,8 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+    // Baseline Profile: AOT kompilace kriticke cesty (start, hlavni taby) uz pri instalaci.
+    alias(libs.plugins.baselineprofile)
 }
 
 android {
@@ -22,7 +24,7 @@ android {
         // Android 9+
         minSdk = 28
         targetSdk = 36
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "app.pulse4.android.Pulse4TestRunner"
 
         // Google Play vyzaduje pro kazde nove vydani
         // vyssi versionCode nez u predchoziho vydani.
@@ -140,6 +142,12 @@ android {
         }
     }
 
+    // Jen jazyky, ktere aplikace podporuje (README v 6 jazycich); zbytek prekladu
+    // z knihoven (AndroidX, Play services, MapLibre) se do APK/AAB nebali.
+    androidResources {
+        localeFilters += listOf("cs", "en", "de", "es", "fr", "zh")
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -180,8 +188,29 @@ kotlin {
     }
 }
 
+baselineProfile {
+    // Profil se generuje rucne na zarizeni (./gradlew :app:generateBaselineProfile)
+    // a commituje do src/release/generated/baselineProfiles; bezny build/CI ho negeneruje.
+    automaticGenerationDuringBuild = false
+    saveInSrc = true
+    // Startup Profile -> R8 rozlozi DEX tak, aby startovni kod byl v primarnim DEX.
+    dexLayoutOptimization = true
+}
+
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+// OkHttp 5 je KMP knihovna: Android varianta čte public suffix list z assetů přes Context, který v JVM
+// unit testech není („Platform applicationContext not initialized“ při parsování cookies v živém Garmin
+// SSO testu). Unit testy běží na JVM, proto jim dáme JVM variantu, která list čte z classpath.
+val okhttpVersion = libs.versions.okhttp.get()
+configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
+    resolutionStrategy.dependencySubstitution {
+        substitute(module("com.squareup.okhttp3:okhttp"))
+            .using(module("com.squareup.okhttp3:okhttp-jvm:$okhttpVersion"))
+            .because("JVM unit testy nemají Android Context pro AssetPublicSuffixList")
+    }
 }
 
 dependencies {
@@ -198,6 +227,10 @@ dependencies {
     implementation(project(":backup"))
     implementation(project(":connector-withings"))
     implementation(project(":ui-logic"))
+
+    // Instalace Baseline Profile i mimo Google Play (sideload, internal testing).
+    implementation(libs.profileinstaller)
+    baselineProfile(project(":baselineprofile"))
 
     // Jetpack Compose.
     val compose = platform(libs.compose.bom)

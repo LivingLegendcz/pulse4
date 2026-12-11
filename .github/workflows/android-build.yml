@@ -65,6 +65,9 @@ jobs:
           BUILD_RELEASE: ${{ github.event_name != 'pull_request' }}
         run: |
           chmod +x gradlew
+          # Řešení pluginů (AGP z Google Maven) občas na runneru selže s UnknownPluginException;
+          # rozehřátí s až 3 pokusy oddělí výpadek repozitáře od skutečné chyby buildu.
+          for i in 1 2 3; do ./gradlew help --quiet && break; echo "::warning::Resolving Gradle plugins failed (attempt $i)"; sleep 20; done
           tasks=(test :app:assembleDebug :app:lintDebug detekt koverXmlReport koverHtmlReport)
           if [[ "$BUILD_RELEASE" == "true" ]]; then
             tasks+=(:app:assembleRelease)
@@ -143,6 +146,8 @@ jobs:
     steps:
       - name: Checkout exact release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       # Change the checked-out build file only on the runner; do not commit version bumps.
       - name: Set Android version from GitHub release tag
@@ -347,6 +352,8 @@ jobs:
 
       - name: Confirm Play upload completed
         shell: bash
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           echo "### Google Play internal upload completed" >> "$GITHUB_STEP_SUMMARY"
-          echo "Release: ${{ github.event.release.tag_name }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Release: ${RELEASE_TAG}" >> "$GITHUB_STEP_SUMMARY"

@@ -1,5 +1,7 @@
 package app.pulse4.android.reticulum
 
+import app.pulse4.domain.runCatchingCancellable
+import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -31,6 +33,18 @@ internal class GatewayRoutingState(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?): Boolean =
             size > maxDiscoveredDestinations
     }
+
+    /** Link cost ohlášený v announce (RNS 1.6+ ext payload); 0.0 = announce bez ext payloadu. Chráněno zámkem [discoveredDestinations]. */
+    private val announcedLinkCosts = object : LinkedHashMap<String, Double>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Double>?): Boolean =
+            size > maxDiscoveredDestinations
+    }
+
+    /**
+     * ID žadatele v path requestech (RNS 1.6+ formát `dest | requestorId | tag | stamp`). RNS tam dává transport
+     * identity instance; my náhodné ID na dobu běhu, aby path requesty nešly svázat s identitou aplikace.
+     */
+    val pathRequestorId: ByteArray = ByteArray(16).also { SecureRandom().nextBytes(it) }
 
     fun updateGatewayTransportId(transportId: ByteArray?): Boolean {
         if (transportId == null) {
@@ -76,11 +90,23 @@ internal class GatewayRoutingState(
     fun isSameGatewayEndpoint(host: String, port: Int): Boolean =
         activeGatewayHost == host && activeGatewayPort == port
 
-    fun recordDiscoveredDestination(destHashHex: String, publicKey64: ByteArray) {
+    fun recordDiscoveredDestination(destHashHex: String, publicKey64: ByteArray, announcedLinkCost: Double? = null) {
         val normalized = destHashHex.trim().lowercase()
         synchronized(discoveredDestinations) {
             discoveredDestinations[normalized] = publicKey64
+            announcedLinkCosts[normalized] = announcedLinkCost ?: 0.0
         }
+    }
+
+    /**
+     * Link cost pro link request na [destHashHex] (RNS 1.6+ keystamp):
+     * - announce s ext payloadem → ohlášená cena,
+     * - announce bez ext payloadu (uzel starší než RNS 1.6.1, stampy nevynucuje) → 0,
+     * - announce neznámý → RNS výchozí `LR_COST` (12,5), stejně jako `RNS.Link`.
+     */
+    fun linkCostFor(destHashHex: String): Double {
+        val normalized = destHashHex.trim().lowercase()
+        return synchronized(discoveredDestinations) { announcedLinkCosts[normalized] } ?: RnsStamps.LR_COST
     }
 
     fun getDiscoveredPublicKey(destHashHex: String): ByteArray? {
@@ -102,14 +128,14 @@ internal class GatewayRoutingState(
     ): ByteArray? {
         val normalized = destHashHex.trim().lowercase()
         if (normalized.length != 32 || !isGatewayOnline) return null
-        val destBytes = runCatching { RnsCrypto.hexToBytes(normalized) }.getOrNull()?.takeIf { it.size == 16 }
+        val destBytes = runCatchingCancellable { RnsCrypto.hexToBytes(normalized) }.getOrNull()?.takeIf { it.size == 16 }
             ?: return null
         if (!force && hasDiscoveredDestination(normalized)) return null
         if (!force) {
             val last = pathRequestTimestamps[normalized]
             if (last != null && nowMs - last < pathRequestCooldownMs) return null
         }
-        return RnsCrypto.buildPathRequestPacket(destBytes, gatewayTransportId)
+        return RnsCrypto.buildPathRequestPacket(destBytes, pathRequestorId)
     }
 
     fun markPathRequested(destHashHex: String, nowMs: Long = System.currentTimeMillis()) {

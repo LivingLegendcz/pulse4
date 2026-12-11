@@ -1,5 +1,7 @@
 package app.pulse4.android.ui
 
+import app.pulse4.domain.runCatchingCancellable
+import androidx.compose.ui.res.stringResource
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
@@ -50,7 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -480,7 +482,7 @@ object OuraScoreCalculator {
             activityBreakdown == null -> "Zatím bez záznamu kroků a aktivit."
             todayActivities.isNotEmpty() -> {
                 val actSummary = todayActivities.take(2).joinToString(", ") { act ->
-                    val name = act.title?.takeIf { it.isNotBlank() } ?: runCatching { Sport.valueOf(act.sport).czechName() }.getOrDefault("Aktivita")
+                    val name = act.title?.takeIf { it.isNotBlank() } ?: runCatchingCancellable { Sport.valueOf(act.sport).czechName() }.getOrDefault("Aktivita")
                     val mins = ((act.effectiveMovingTimeS() ?: 0.0) / 60.0).toInt()
                     if (mins > 0) "$name ($mins min)" else name
                 }
@@ -905,6 +907,13 @@ fun OuraHorizonHeroCard(
 }
 
 /**
+ * Sdílená pracovní Path pro animované pozadí hero karty: kreslí se každý snímek (nekonečná animace),
+ * takže se nealokuje nová Path pro každou vlnu / vrstevnici. Kreslí se jen na UI vlákně a `drawPath`
+ * si obsah při záznamu zkopíruje, proto je opakované použití bezpečné.
+ */
+private val heroBackdropPath by lazy(LazyThreadSafetyMode.NONE) { Path() }
+
+/**
  * Vykreslí ambiciózní procedurální uměleckou scénu přímo pod kruhy:
  * - Polární záře a autonomní harmonické vlny pro Připravenost
  * - Souhvězdí, hvězdná mlhovina a orbitální dráhy pro Spánek
@@ -953,7 +962,7 @@ private fun DrawScope.drawAmbitiousPillarBackdrop(
         OuraPillar.READINESS -> {
             // Proudy polární záře (Aurora Borealis ribbons)
             for (ribbon in 0..3) {
-                val path = Path()
+                val path = heroBackdropPath.apply { reset() }
                 val baseY = h * (0.24f + ribbon * 0.10f)
                 val amp = h * (0.045f + ribbon * 0.012f)
                 val steps = 40
@@ -1023,7 +1032,7 @@ private fun DrawScope.drawAmbitiousPillarBackdrop(
         OuraPillar.ACTIVITY -> {
             // Topografické vrstevnice a sluneční paprsky nad alpským hřebenem
             for (iso in 0..4) {
-                val path = Path()
+                val path = heroBackdropPath.apply { reset() }
                 val yOffset = h * (0.28f + iso * 0.08f)
                 val steps = 36
                 for (s in 0..steps) {
@@ -1052,7 +1061,7 @@ private fun DrawScope.drawAmbitiousPillarBackdrop(
         OuraPillar.BODY -> {
             // Bioluminiscenční cévní a bioimpedanční harmonické vlny
             for (wave in 0..3) {
-                val path = Path()
+                val path = heroBackdropPath.apply { reset() }
                 val steps = 45
                 val baseY = h * (0.32f + wave * 0.07f)
                 for (s in 0..steps) {
@@ -1487,7 +1496,7 @@ fun Oura24hBiometricHorizon(
                         .background(Brush.horizontalGradient(listOf(Color(0xFF4338CA), Color(0xFF818CF8)))),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("SPÁNEK", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(stringResource(R.string.ui_spanek), fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 }
                 Box(
                     Modifier
@@ -1496,7 +1505,7 @@ fun Oura24hBiometricHorizon(
                         .background(Brush.horizontalGradient(listOf(Color(0xFF0F766E), Color(0xFF2DD4BF)))),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("HRV VRCHOL", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFF042F2E))
+                    Text(stringResource(R.string.ui_hrv_vrchol), fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFF042F2E))
                 }
                 Box(
                     Modifier
@@ -1505,7 +1514,7 @@ fun Oura24hBiometricHorizon(
                         .background(Brush.horizontalGradient(listOf(Color(0xFFB45309), Color(0xFFF59E0B)))),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("AKTIVITA", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3B1D00))
+                    Text(stringResource(R.string.ui_aktivita), fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3B1D00))
                 }
                 Box(
                     Modifier
@@ -1514,7 +1523,7 @@ fun Oura24hBiometricHorizon(
                         .background(Brush.horizontalGradient(listOf(Color(0xFF1E293B), Color(0xFF334155)))),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("ZKLIDNĚNÍ", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFFCBD5E1))
+                    Text(stringResource(R.string.ui_zklidneni), fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFFCBD5E1))
                 }
             }
 
@@ -1550,7 +1559,7 @@ fun OuraCirclesMeshSection(
     onInvite: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val contactsList: List<ContactRow> by sl.db.contacts().all().collectAsState(initial = emptyList())
+    val contactsList: List<ContactRow> by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     Surface(
         shape = RoundedCornerShape(22.dp),
@@ -1584,16 +1593,14 @@ fun OuraCirclesMeshSection(
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text(
-                            "KRUH DŮVĚRY · RETICULUM P2P",
+                        Text(stringResource(R.string.ui_kruh_duvery_reticulum_p2p),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFFCBD5E1),
                             letterSpacing = 1.1.sp
                         )
                     }
-                    Text(
-                        "Kruhy & QR ›",
+                    Text(stringResource(R.string.ui_kruhy_qr),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFF38BDF8),
                         fontWeight = FontWeight.SemiBold,
@@ -1623,7 +1630,7 @@ fun OuraCirclesMeshSection(
                             ) {
                                 Icon(Icons.Outlined.People, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("Spárovat prvního člena přes QR", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                                Text(stringResource(R.string.ui_sparovat_prvniho_clena_pres_qr), style = MaterialTheme.typography.labelMedium, color = Color.White)
                             }
                         }
                     } else {
@@ -1634,7 +1641,7 @@ fun OuraCirclesMeshSection(
                                 Color(0xFFF59E0B) to Color(0xFFFB7185)
                             )
                             val (c1, c2) = haloColors[idx % haloColors.size]
-                            val lastReceivedMs by sl.db.inbox().lastReceivedFlow(contact.identity).collectAsState(initial = null)
+                            val lastReceivedMs by remember(sl, contact.identity) { sl.db.inbox().lastReceivedFlow(contact.identity) }.collectAsStateWithLifecycle(initialValue = null)
                             val deviceTag = lastReceivedMs?.let { ts ->
                                 val mins = ((System.currentTimeMillis() - ts) / 60_000L).coerceAtLeast(0L)
                                 when {
@@ -1671,7 +1678,7 @@ fun OuraCirclesMeshSection(
                             ) {
                                 Icon(Icons.Outlined.QrCode, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Párovat", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8))
+                                Text(stringResource(R.string.ui_parovat), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8))
                             }
                         }
                     }
@@ -1769,7 +1776,7 @@ fun OuraFeaturedActivityBanner(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val sportEnum = runCatching { Sport.valueOf(activity.sport) }.getOrDefault(Sport.RUNNING)
+    val sportEnum = runCatchingCancellable { Sport.valueOf(activity.sport) }.getOrDefault(Sport.RUNNING)
     val title = activity.title?.takeIf { it.isNotBlank() } ?: sportEnum.czechName()
     val atmo = sportEnum.atmosphere(title)
 

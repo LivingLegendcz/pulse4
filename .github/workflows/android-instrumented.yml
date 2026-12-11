@@ -75,10 +75,12 @@ jobs:
       - name: Start emulator and wait for boot
         timeout-minutes: 10
         run: |
-          # Emulátor uprostřed testů mizí bez OOM (dmesg čistý, volná RAM): zapsat jeho návratový kód
+          # Emulátor mizel uprostřed testů hned po vytvoření okna aplikace (bez OOM, bez pádu aplikace):
+          # starý GLES překladač swiftshader_indirect nahrazen ANGLE nad SwiftShader Vulkan (swangle).
+          # Návratový kód emulátoru
           # (137 = SIGKILL, 134 = abort, 139 = segfault) do logu, ať je příčina vidět.
           (
-            "$ANDROID_HOME/emulator/emulator" -avd pulse4-test -no-window -gpu swiftshader_indirect -noaudio -memory 4096 -cores 2 \
+            "$ANDROID_HOME/emulator/emulator" -avd pulse4-test -no-window -gpu swangle_indirect -noaudio -memory 4096 -cores 2 \
               -no-boot-anim -no-snapshot -camera-back none -prop persist.sys.locale=cs-CZ > "$RUNNER_TEMP/emulator.log" 2>&1
             echo "EMULATOR EXIT CODE $? at $(date -u +%H:%M:%S)" >> "$RUNNER_TEMP/emulator.log"
           ) &
@@ -86,10 +88,16 @@ jobs:
           # (adb: device offline). Proto locale nastavíme už při bootu a případně restartujeme sami.
           adb wait-for-device
           until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 5; done
-          locale="$(adb shell getprop persist.sys.locale | tr -d '\r')"
-          echo "Locale po bootu: $locale"
+          sleep 10
+          locale=""
+          for i in 1 2 3 4 5; do
+            locale="$(adb shell getprop persist.sys.locale 2>/dev/null | tr -d '\r')" && [ -n "$locale" ] && break
+            sleep 3
+          done
+          echo "Locale po bootu: ${locale:-<nenastaveno>}"
           if [ "$locale" != "cs-CZ" ]; then
-            adb root && sleep 3 && adb wait-for-device
+            for i in 1 2 3 4 5; do adb root && break; sleep 5; adb reconnect offline || true; done
+            sleep 3 && adb wait-for-device
             adb shell 'setprop persist.sys.locale cs-CZ; setprop sys.boot_completed 0; stop; start'
             sleep 10
             adb wait-for-device

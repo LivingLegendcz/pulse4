@@ -94,10 +94,7 @@ import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.foundation.Image
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import app.pulse4.android.R
 import app.pulse4.android.ui.theme.MetricMotifKind
@@ -1931,13 +1928,12 @@ fun BodyCompositionStackedBar(
         colors = CardDefaults.cardColors(containerColor = Color(0xFF070D17))
     ) {
         Box(Modifier.fillMaxWidth()) {
-            Image(
-                painter = painterResource(id = R.drawable.img_motif_body_silhouette),
+            ArtworkImage(
+                res = R.drawable.img_motif_body_silhouette,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .alpha(0.74f)
+                modifier = Modifier.matchParentSize(),
+                alpha = 0.74f
             )
             Canvas(Modifier.matchParentSize()) {
                 drawRect(
@@ -3551,11 +3547,12 @@ fun DedicatedMetricDetailScreen(
                     )
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = dedArt),
+                        ArtworkImage(
+                            res = dedArt,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.matchParentSize().alpha(0.82f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.82f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -4638,13 +4635,12 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                     label = "metricsHeroPhoto",
                     modifier = Modifier.matchParentSize()
                 ) { artRes ->
-                    Image(
-                        painter = painterResource(id = artRes),
+                    ArtworkImage(
+                        res = artRes,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .alpha(0.84f)
+                        modifier = Modifier.fillMaxSize(),
+                        alpha = 0.84f
                     )
                 }
 
@@ -4820,13 +4816,12 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                     }
                             ) {
                                 Box(Modifier.fillMaxSize()) {
-                                    Image(
-                                        painter = painterResource(id = preset.artworkRes),
+                                    ArtworkImage(
+                                        res = preset.artworkRes,
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .matchParentSize()
-                                            .alpha(if (isSelected) 0.88f else 0.72f)
+                                        modifier = Modifier.matchParentSize(),
+                                        alpha = if (isSelected) 0.88f else 0.72f
                                     )
                                     Canvas(Modifier.matchParentSize()) {
                                         drawRect(
@@ -5049,13 +5044,12 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                     }
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Image(
-                                        painter = painterResource(id = art),
+                                    ArtworkImage(
+                                        res = art,
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .matchParentSize()
-                                            .alpha(if (isSelected) 0.80f else 0.45f)
+                                        modifier = Modifier.matchParentSize(),
+                                        alpha = if (isSelected) 0.80f else 0.45f
                                     )
                                     Box(
                                         Modifier
@@ -5346,13 +5340,12 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_motif_body_silhouette),
+                        ArtworkImage(
+                            res = R.drawable.img_motif_body_silhouette,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.68f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.68f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -5586,13 +5579,12 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF070C15))
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = entryArt),
+                        ArtworkImage(
+                            res = entryArt,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.76f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.76f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -5717,11 +5709,12 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF070C15))
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = singleArt),
+                        ArtworkImage(
+                            res = singleArt,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.matchParentSize().alpha(0.65f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.65f
                         )
                         Box(Modifier.matchParentSize().background(Color(0xCC050912)))
                         Column(Modifier.padding(18.dp)) {
@@ -5867,13 +5860,12 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                 ) {
                     Box(Modifier.fillMaxWidth()) {
                         // Fotografické pozadí s vysokou viditelností
-                        Image(
-                            painter = painterResource(id = singleArt),
+                        ArtworkImage(
+                            res = singleArt,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.82f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.82f
                         )
                         // Sochařský závoj a procedurální kresba
                         Canvas(Modifier.matchParentSize()) {
@@ -6882,13 +6874,12 @@ fun ActivitiesScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Box(Modifier.fillMaxWidth()) {
-                    Image(
-                        painter = painterResource(id = heroBgRes),
+                    ArtworkImage(
+                        res = heroBgRes,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .matchParentSize()
-                            .alpha(0.84f)
+                        modifier = Modifier.matchParentSize(),
+                        alpha = 0.84f
                     )
                     Canvas(Modifier.matchParentSize()) {
                         drawRect(
@@ -7083,13 +7074,12 @@ fun ActivitiesScreen(
                                     }
                             ) {
                                 Box(Modifier.fillMaxSize()) {
-                                    Image(
-                                        painter = painterResource(id = atmo.artworkRes),
+                                    ArtworkImage(
+                                        res = atmo.artworkRes,
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .matchParentSize()
-                                            .alpha(if (isSelected) 0.90f else 0.62f)
+                                        modifier = Modifier.matchParentSize(),
+                                        alpha = if (isSelected) 0.90f else 0.62f
                                     )
                                     Canvas(Modifier.matchParentSize()) {
                                         drawRect(
@@ -7441,13 +7431,12 @@ internal fun ActivityCardItem(
     ) {
         Box(Modifier.fillMaxWidth()) {
             // 1. Vlastní fotografická scéna daného sportu s vysokou viditelností
-            Image(
-                painter = painterResource(id = atmo.artworkRes),
+            ArtworkImage(
+                res = atmo.artworkRes,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .alpha(0.78f)
+                modifier = Modifier.matchParentSize(),
+                alpha = 0.78f
             )
 
             // 2. Atmosférický přechod + procedurální telemetrická kresba daného sportu
@@ -8128,13 +8117,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = detailAtmo.artworkRes),
+                ArtworkImage(
+                    res = detailAtmo.artworkRes,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .alpha(0.84f)
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.84f
                 )
                 Canvas(Modifier.matchParentSize()) {
                     drawRect(
@@ -8806,13 +8794,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF060B13))
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_motif_heart_pulse),
+                        ArtworkImage(
+                            res = R.drawable.img_motif_heart_pulse,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.55f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.55f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -8858,13 +8845,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF060B13))
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = detailAtmo.artworkRes),
+                        ArtworkImage(
+                            res = detailAtmo.artworkRes,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.55f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.55f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -8919,13 +8905,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Box(Modifier.fillMaxWidth()) {
-                    Image(
-                        painter = painterResource(id = detailAtmo.artworkRes),
+                    ArtworkImage(
+                        res = detailAtmo.artworkRes,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .matchParentSize()
-                            .alpha(0.38f)
+                        modifier = Modifier.matchParentSize(),
+                        alpha = 0.38f
                     )
                     Canvas(Modifier.matchParentSize()) {
                         drawRect(
@@ -9295,13 +9280,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_motif_heart_pulse),
+                        ArtworkImage(
+                            res = R.drawable.img_motif_heart_pulse,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.55f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.55f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -9423,13 +9407,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_sport_cycling_hero),
+                        ArtworkImage(
+                            res = R.drawable.img_sport_cycling_hero,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.50f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.50f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -9521,13 +9504,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = detailAtmo.artworkRes),
+                        ArtworkImage(
+                            res = detailAtmo.artworkRes,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.55f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.55f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -9623,13 +9605,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = detailAtmo.artworkRes),
+                        ArtworkImage(
+                            res = detailAtmo.artworkRes,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.38f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.38f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -9826,13 +9807,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = detailAtmo.artworkRes),
+                        ArtworkImage(
+                            res = detailAtmo.artworkRes,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.50f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.50f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -10006,13 +9986,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_sport_cycling_hero),
+                        ArtworkImage(
+                            res = R.drawable.img_sport_cycling_hero,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.52f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.52f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -10096,13 +10075,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Box(Modifier.fillMaxWidth()) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_alpine_trail_hero),
+                    ArtworkImage(
+                        res = R.drawable.img_alpine_trail_hero,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .matchParentSize()
-                            .alpha(0.55f)
+                        modifier = Modifier.matchParentSize(),
+                        alpha = 0.55f
                     )
                     Canvas(Modifier.matchParentSize()) {
                         drawRect(
@@ -10167,13 +10145,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_motif_body_battery),
+                        ArtworkImage(
+                            res = R.drawable.img_motif_body_battery,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.55f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.55f
                         )
                         Canvas(Modifier.matchParentSize()) {
                             drawRect(
@@ -10287,13 +10264,12 @@ fun ActivityCompareScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = leadAtmo.artworkRes),
+                ArtworkImage(
+                    res = leadAtmo.artworkRes,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .alpha(0.65f)
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.65f
                 )
                 Canvas(Modifier.matchParentSize()) {
                     drawRect(

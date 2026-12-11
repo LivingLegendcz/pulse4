@@ -7,7 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -65,7 +64,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -74,7 +72,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -187,13 +184,12 @@ fun SettingsHubScreen(
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = heroBgRes),
+                ArtworkImage(
+                    res = heroBgRes,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .alpha(0.45f)
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.45f
                 )
                 Canvas(Modifier.matchParentSize()) {
                     drawRect(
@@ -378,11 +374,12 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_motif_running_stride),
+                ArtworkImage(
+                    res = R.drawable.img_motif_running_stride,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize().alpha(0.22f)
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.22f
                 )
                 Column(
                     Modifier
@@ -537,11 +534,12 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_alpine_trail_hero),
+                ArtworkImage(
+                    res = R.drawable.img_alpine_trail_hero,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize().alpha(0.24f)
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.24f
                 )
                 Column(
                     Modifier
@@ -1041,13 +1039,12 @@ private fun GlobalSharingSection(
                             }
                     ) {
                         Box(Modifier.fillMaxWidth()) {
-                            Image(
-                                painter = painterResource(id = bgRes),
+                            ArtworkImage(
+                                res = bgRes,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .matchParentSize()
-                                    .alpha(if (isOn) 0.28f else 0.12f)
+                                modifier = Modifier.matchParentSize(),
+                                alpha = if (isOn) 0.28f else 0.12f
                             )
                             Row(
                                 Modifier
@@ -1623,13 +1620,12 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                     modifier = Modifier.weight(1f).clickable { sub = i; notice = null }
                 ) {
                     Box(Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = bgRes),
+                        ArtworkImage(
+                            res = bgRes,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(if (selected) 0.34f else 0.16f)
+                            modifier = Modifier.matchParentSize(),
+                            alpha = if (selected) 0.34f else 0.16f
                         )
                         Column(
                             Modifier
@@ -3393,11 +3389,12 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_motif_hrv_autonomic),
+                ArtworkImage(
+                    res = R.drawable.img_motif_hrv_autonomic,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize().alpha(0.24f)
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.24f
                 )
                 Column(
                     Modifier
@@ -4396,11 +4393,12 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_sport_tactical_hero),
+                ArtworkImage(
+                    res = R.drawable.img_sport_tactical_hero,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize().alpha(0.24f)
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.24f
                 )
                 Column(
                     Modifier
@@ -4466,11 +4464,12 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_alpine_trail_hero),
+                ArtworkImage(
+                    res = R.drawable.img_alpine_trail_hero,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize().alpha(0.22f)
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.22f
                 )
                 Column(
                     Modifier

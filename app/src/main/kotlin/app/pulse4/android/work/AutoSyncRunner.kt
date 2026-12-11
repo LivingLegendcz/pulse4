@@ -36,6 +36,8 @@ class AutoSyncRunner(private val env: Env) {
         fun runImport(nowMs: Long, scope: ImportScope): Boolean
         fun healthConnectEnabled(): Boolean
         fun healthConnectSync(nowMs: Long)
+        fun healthConnectLastMs(): Long? = null
+        fun markHealthConnect(atMs: Long) {}
     }
 
     data class TickResult(
@@ -79,13 +81,19 @@ class AutoSyncRunner(private val env: Env) {
             if (executed) {
                 if (garmin) ran += SyncTask.GARMIN_IMPORT
                 if (withings) ran += SyncTask.WITHINGS_IMPORT
-                if (env.healthConnectEnabled()) runCatching { env.healthConnectSync(now) }
             } else {
                 skippedBusy = true
                 // Give the interval back so the busy import's completion does not delay us by a whole interval.
                 if (garmin) runCatching { env.markSynced(SyncProvider.GARMIN, previous.getValue(SyncProvider.GARMIN) ?: 0L) }
                 if (withings) runCatching { env.markSynced(SyncProvider.WITHINGS, previous.getValue(SyncProvider.WITHINGS) ?: 0L) }
             }
+        }
+
+        if (SyncTask.HEALTH_CONNECT_IMPORT in plan.due) {
+            // Vlastní úloha: běží i bez Garminu/Withings. Čas se zapíše předem (pád nesmí vyvolat smyčku).
+            runCatching { env.markHealthConnect(now) }
+            runCatching { env.healthConnectSync(now) }
+            ran += SyncTask.HEALTH_CONNECT_IMPORT
         }
 
         val after = AutoSyncPlanner.plan(inputs(env.nowMs(), processStartMs, toleranceMs))
@@ -117,7 +125,10 @@ class AutoSyncRunner(private val env: Env) {
             runCatching { env.markKeepalive(now) }
             runCatching { env.withingsKeepalive() }
         }
-        if (env.healthConnectEnabled()) runCatching { env.healthConnectSync(now) }
+        if (env.healthConnectEnabled()) {
+            runCatching { env.markHealthConnect(now) }
+            runCatching { env.healthConnectSync(now) }
+        }
     }
 
     private fun inputs(now: Long, processStartMs: Long?, toleranceMs: Long) = AutoSyncPlanner.Inputs(
@@ -132,6 +143,8 @@ class AutoSyncRunner(private val env: Env) {
         keepaliveEnabled = env.keepaliveEnabled(),
         garminEnabled = env.garminEnabled(),
         withingsEnabled = env.withingsEnabled(),
+        healthConnectEnabled = runCatching { env.healthConnectEnabled() }.getOrDefault(false),
+        healthConnectLastMs = env.healthConnectLastMs(),
     )
 
     companion object {
@@ -154,6 +167,8 @@ class AutoSyncRunner(private val env: Env) {
                 // Callers run on an IO thread (worker / service loop), so blocking here is fine.
                 kotlinx.coroutines.runBlocking { sl.healthConnect.sync(nowMs, background = true) }
             }
+            override fun healthConnectLastMs() = sl.settings.healthConnectAutoAtMs
+            override fun markHealthConnect(atMs: Long) { sl.settings.healthConnectAutoAtMs = atMs }
         })
     }
 }

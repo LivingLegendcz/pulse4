@@ -99,6 +99,7 @@ class Pulse4App : Application() {
      * launch is covered by the delayed startup keepalive, and the coordinator applies its own cooldowns.
      */
     fun onAppForeground() {
+        syncHealthConnectInForeground()
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - startedElapsedMs < KEEPALIVE_DELAY_MS) return
         val last = lastForegroundRenewElapsedMs.get()
@@ -111,7 +112,31 @@ class Pulse4App : Application() {
         }
     }
 
+    private val lastHealthConnectElapsedMs = java.util.concurrent.atomic.AtomicLong(0L)
+
+    /**
+     * Health Connect dovoluje číst bez zvláštního oprávnění jen v popředí. Při otevření aplikace (nejvýš jednou za
+     * [HC_FOREGROUND_DEBOUNCE_MS]) se proto načtou nové změny; s oprávněním na pozadí to doplní i AutoSyncRunner.
+     */
+    private fun syncHealthConnectInForeground() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val last = lastHealthConnectElapsedMs.get()
+        if (last != 0L && now - last < HC_FOREGROUND_DEBOUNCE_MS) return
+        if (!lastHealthConnectElapsedMs.compareAndSet(last, now)) return
+        appScope.launch {
+            if (!services.awaitStartupReady()) return@launch
+            if (runCatching { services.shareService.isAppGatedForGuardian() }.getOrDefault(false)) return@launch
+            if (!services.settings.healthConnectEnabled) return@launch
+            runCatching { services.healthConnect.sync(System.currentTimeMillis(), background = false) }
+                .onFailure { e ->
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    PLog.w("Pulse4App", e) { "Health Connect foreground sync failed" }
+                }
+        }
+    }
+
     private companion object {
+        const val HC_FOREGROUND_DEBOUNCE_MS = 15L * 60_000L
         const val KEEPALIVE_DELAY_MS = 45_000L
         const val FOREGROUND_RENEW_DEBOUNCE_MS = 5L * 60_000L
     }

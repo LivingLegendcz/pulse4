@@ -282,6 +282,11 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         get() = getRaw("sync.withings.keepaliveAtMs")?.toLongOrNull()
         set(v) { if (v != null) put("sync.withings.keepaliveAtMs", v.toString()) }
 
+    /** Poslední automatická synchronizace Health Connect (vlastní kadence, nezávislá na Garminu/Withings). */
+    var healthConnectAutoAtMs: Long?
+        get() = getRaw("sync.hc.lastAtMs")?.toLongOrNull()
+        set(v) { if (v != null) put("sync.hc.lastAtMs", v.toString()) }
+
     private fun syncIntervalKey(p: SyncProvider) = "sync.${p.key}.intervalMin"
     private fun syncLastKey(p: SyncProvider) = "sync.${p.key}.lastAtMs"
 

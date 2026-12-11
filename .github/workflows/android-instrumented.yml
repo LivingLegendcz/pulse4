@@ -70,7 +70,7 @@ jobs:
       - name: Start emulator and wait for boot
         timeout-minutes: 10
         run: |
-          "$ANDROID_HOME/emulator/emulator" -avd pulse4-test -no-window -gpu swiftshader_indirect -noaudio \
+          "$ANDROID_HOME/emulator/emulator" -avd pulse4-test -no-window -gpu swiftshader_indirect -noaudio -memory 4096 -cores 2 \
             -no-boot-anim -no-snapshot -camera-back none -change-locale cs-CZ > "$RUNNER_TEMP/emulator.log" 2>&1 &
           adb wait-for-device
           until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 5; done
@@ -117,6 +117,10 @@ jobs:
           grep -n -A40 -E "FATAL EXCEPTION|AndroidRuntime: Process|Instrumentation run failed" "$RUNNER_TEMP/logcat.txt" | head -150 || true
           echo "StrictMode porušení (disk na hlavním vlákně): $(grep -c 'StrictMode policy violation' "$RUNNER_TEMP/logcat.txt" || true)"
           grep -A6 'StrictMode policy violation' "$RUNNER_TEMP/logcat.txt" | grep -E 'violation|at app\.pulse4' | sort | uniq -c | sort -rn | head -40 || true
+
+      - name: Emulator log
+        if: failure()
+        run: tail -n 200 "$RUNNER_TEMP/emulator.log" || true
 
       - name: Stop emulator
         if: always()

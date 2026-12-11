@@ -24,7 +24,7 @@ VENV="${RNS_VENV:-/tmp/rnsvenv}"
 SEED_HEX="0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
 
 if [[ ! -x "$VENV/bin/python" ]]; then
-  echo "Missing Python venv at $VENV (expected rns==1.6.0, lxmf==1.3.0)" >&2
+  echo "Missing Python venv at $VENV (expected rns==1.6.2, lxmf==1.3.2)" >&2
   exit 1
 fi
 
@@ -108,6 +108,11 @@ assert any(m.get("sig_valid") and m.get("content_len") == 16384 for m in direct_
 assert any(m.get("sig_valid") and m.get("content_len") == 1250000 for m in direct_msgs), f"Missing verified 1.2MB multi-segment kt->py Resource LXMF msg: {direct_msgs}"
 assert any(m.get("sig_valid") and m.get("title") == "trigger-malformed-adv" for m in direct_msgs), f"Missing trigger-malformed-adv msg: {direct_msgs}"
 print("[5a] PASS: Kotlin -> Python 16KB + 1.2MB multi-segment LXMF via RNS.Resource verified:", direct_msgs)
-' "$WORK_DIR/node/entries.json"
+info = json.load(open(sys.argv[2]))
+announces = d.get("announces", [])
+assert info["kotlin_lxmf_dest"] in announces, f"Stamped Kotlin announce was not accepted by RNS {info['rns']}: {announces}"
+assert info["unstamped_lxmf_dest"] not in announces, f"Unstamped announce was accepted, stamp enforcement is off: {announces}"
+print("[0] PASS: RNS", info["rns"], "accepted the stamped Kotlin announce and dropped the unstamped one")
+' "$WORK_DIR/node/entries.json" "$WORK_DIR/node/info.json"
 
 echo "ALL INTEROP CHECKS PASSED"

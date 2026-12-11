@@ -1,5 +1,7 @@
 package app.pulse4.android.ui
 
+import app.pulse4.android.R
+import androidx.compose.ui.res.stringResource
 import android.accounts.AccountManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -143,8 +145,7 @@ internal fun WithingsRememberPasswordRow(checked: Boolean, enabled: Boolean, onC
             enabled = enabled,
             colors = CheckboxDefaults.colors(checkedColor = Color(0xFF0284C7))
         )
-        Text(
-            "Pamatovat heslo pro automatické obnovení",
+        Text(stringResource(R.string.ui_pamatovat_heslo_pro_automaticke_obnoveni),
             style = MaterialTheme.typography.bodySmall,
             color = Color(0xFFCBD5E1)
         )
@@ -255,7 +256,7 @@ internal fun WithingsPasswordSection(
         OutlinedTextField(
             value = state.typed,
             onValueChange = { onStateChange(state.copy(typed = it)) },
-            label = { Text("Heslo Withings") },
+            label = { Text(stringResource(R.string.ui_heslo_withings)) },
             placeholder = { Text(if (state.hasStoredPassword) "Zadejte nové heslo" else "Zadejte heslo k účtu Withings") },
             visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = if (state.showsEyeToggle) {
@@ -409,8 +410,8 @@ fun WithingsNativeLoginForm(
         OutlinedTextField(
             value = email,
             onValueChange = { email = it },
-            label = { Text("E-mail účtu Withings") },
-            placeholder = { Text("např. jmeno@gmail.com") },
+            label = { Text(stringResource(R.string.ui_e_mail_uctu_withings)) },
+            placeholder = { Text(stringResource(R.string.ui_napr_jmeno_gmail_com)) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
             singleLine = true,
             enabled = !busy,
@@ -431,7 +432,7 @@ fun WithingsNativeLoginForm(
                     }.onFailure { onNotice("Výběr účtu z telefonu nelze otevřít.") }
                 }
             ) {
-                Text("Vybrat e-mail z telefonu", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.ui_vybrat_e_mail_z_telefonu), style = MaterialTheme.typography.bodySmall)
             }
         }
 
@@ -511,8 +512,7 @@ fun WithingsNativeLoginForm(
                     modifier = Modifier.size(20.dp).padding(top = 2.dp)
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        "K účtu Withings je nutné mít heslo",
+                    Text(stringResource(R.string.ui_k_uctu_withings_je_nutne_mit),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF38BDF8)
@@ -538,7 +538,7 @@ fun WithingsNativeLoginForm(
                 Spacer(Modifier.width(8.dp))
                 Text(if (waitingForSync) WITHINGS_WAITING_TEXT else "Přihlašuji se k Withings…", fontWeight = FontWeight.Bold)
             } else {
-                Text("Přihlásit se heslem", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.ui_prihlasit_se_heslem), fontWeight = FontWeight.Bold)
             }
         }
 
@@ -635,7 +635,7 @@ fun WithingsNativeLoginForm(
                             Spacer(Modifier.width(8.dp))
                             Text(if (waitingForSync) WITHINGS_WAITING_TEXT else "Ověřuji kód…", fontWeight = FontWeight.Bold)
                         } else {
-                            Text("Potvrdit ověřovací kód", fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.ui_potvrdit_overovaci_kod), fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -744,14 +744,12 @@ fun WithingsReconnectForm(
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        "Účet Withings",
+                    Text(stringResource(R.string.ui_ucet_withings),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF38BDF8)
                     )
-                    Text(
-                        "Původní nastavení profilů zůstane zachováno",
+                    Text(stringResource(R.string.ui_puvodni_nastaveni_profilu_zustane_zachovano),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFF94A3B8)
                     )
@@ -763,8 +761,8 @@ fun WithingsReconnectForm(
         OutlinedTextField(
             value = email,
             onValueChange = { email = it },
-            label = { Text("E-mail účtu Withings") },
-            placeholder = { Text("např. jmeno@gmail.com") },
+            label = { Text(stringResource(R.string.ui_e_mail_uctu_withings)) },
+            placeholder = { Text(stringResource(R.string.ui_napr_jmeno_gmail_com)) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
             singleLine = true,
             enabled = !busy,
@@ -791,8 +789,7 @@ fun WithingsReconnectForm(
                     modifier = Modifier.size(20.dp).padding(top = 2.dp)
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        "K účtu Withings je nutné mít heslo",
+                    Text(stringResource(R.string.ui_k_uctu_withings_je_nutne_mit),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF38BDF8)
@@ -873,7 +870,7 @@ fun WithingsReconnectForm(
                 Spacer(Modifier.width(8.dp))
                 Text(if (waitingForSync) WITHINGS_WAITING_TEXT else "Obnovuji spojení heslem…", fontWeight = FontWeight.Bold)
             } else {
-                Text("Obnovit spojení heslem", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.ui_obnovit_spojeni_heslem), fontWeight = FontWeight.Bold)
             }
         }
 
@@ -967,7 +964,7 @@ fun WithingsReconnectForm(
                             Spacer(Modifier.width(8.dp))
                             Text(if (waitingForSync) WITHINGS_WAITING_TEXT else "Ověřuji kód u Withings…", fontWeight = FontWeight.Bold)
                         } else {
-                            Text("Potvrdit kód a obnovit", fontWeight = FontWeight.Bold, color = Color.White)
+                            Text(stringResource(R.string.ui_potvrdit_kod_a_obnovit), fontWeight = FontWeight.Bold, color = Color.White)
                         }
                     }
 
@@ -1094,8 +1091,7 @@ fun WithingsWebLoginDialog(
                                 modifier = Modifier.size(12.dp)
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text(
-                                "Přímé spojení na pozadí · Keystore šifrování",
+                            Text(stringResource(R.string.ui_prime_spojeni_na_pozadi_keystore_sifrovani),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFF38BDF8),
                                 fontWeight = FontWeight.SemiBold
@@ -1185,8 +1181,7 @@ fun WithingsWebLoginDialog(
                                     modifier = Modifier.size(44.dp)
                                 )
                                 Spacer(Modifier.height(14.dp))
-                                Text(
-                                    "Načítám profily z účtu Withings…",
+                                Text(stringResource(R.string.ui_nacitam_profily_z_uctu_withings),
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
@@ -1217,14 +1212,12 @@ fun WithingsWebLoginDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(
-                                        "Účet Withings připojen",
+                                    Text(stringResource(R.string.ui_ucet_withings_pripojen),
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color(0xFF10B981)
                                     )
-                                    Text(
-                                        "Účet Withings je připojen.",
+                                    Text(stringResource(R.string.ui_ucet_withings_je_pripojen),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Color(0xFF94A3B8)
                                     )
@@ -1235,14 +1228,13 @@ fun WithingsWebLoginDialog(
                                         stage = NativeDialogStage.LoginForm
                                     }
                                 ) {
-                                    Text("Jiný účet", style = MaterialTheme.typography.labelSmall, color = Color(0xFF38BDF8))
+                                    Text(stringResource(R.string.ui_jiny_ucet), style = MaterialTheme.typography.labelSmall, color = Color(0xFF38BDF8))
                                 }
                             }
 
                             Spacer(Modifier.height(12.dp))
 
-                            Text(
-                                "1. Hlavní profil (měření pro tento telefon):",
+                            Text(stringResource(R.string.ui_t_1_hlavni_profil_mereni_pro_tento),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
@@ -1302,8 +1294,7 @@ fun WithingsWebLoginDialog(
                             val childProfiles = WithingsProfiles.children(cur.profiles, selectedPrimaryId)
                             run {
                                 Spacer(Modifier.height(14.dp))
-                                Text(
-                                    "2. Dětský profil pro automatické P2P přeposílání do telefonu dítěte (volitelné):",
+                                Text(stringResource(R.string.ui_t_2_detsky_profil_pro_automaticke_p2p),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
@@ -1317,23 +1308,20 @@ fun WithingsWebLoginDialog(
                                         border = BorderStroke(1.dp, app.pulse4.android.ui.theme.MineralOutlineDark)
                                     ) {
                                         Column(Modifier.padding(12.dp)) {
-                                            Text(
-                                                "Na Withings účtu zatím není žádný dětský profil.",
+                                            Text(stringResource(R.string.ui_na_withings_uctu_zatim_neni_zadny),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = Color(0xFFE2E8F0)
                                             )
                                             Spacer(Modifier.height(4.dp))
-                                            Text(
-                                                "Pokud ve Withings aplikaci vytvoříte dětský profil, Pulse4 jej automaticky rozpozná a nabídne pro přeposílání. Mezitím můžete využít váhové pásmo dítěte.",
+                                            Text(stringResource(R.string.ui_pokud_ve_withings_aplikaci_vytvorite_detsky),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = Color(0xFF94A3B8)
                                             )
                                         }
                                     }
                                 } else {
-                                    Text(
-                                        "Vyberte profil dítěte na váze.",
+                                    Text(stringResource(R.string.ui_vyberte_profil_ditete_na_vaze),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Color(0xFF94A3B8)
                                     )
@@ -1358,7 +1346,7 @@ fun WithingsWebLoginDialog(
                                                 colors = RadioButtonDefaults.colors(selectedColor = Color(0xFF38BDF8))
                                             )
                                             Spacer(Modifier.width(8.dp))
-                                            Text("Žádný (nepřeposílat)", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
+                                            Text(stringResource(R.string.ui_zadny_nepreposilat), style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
                                         }
                                     }
 
@@ -1425,9 +1413,9 @@ fun WithingsWebLoginDialog(
                                 if (saving) {
                                     CircularProgressIndicator(strokeWidth = 2.dp, color = Color.White, modifier = Modifier.size(20.dp))
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Stahuji historii měření…", fontWeight = FontWeight.Bold)
+                                    Text(stringResource(R.string.ui_stahuji_historii_mereni), fontWeight = FontWeight.Bold)
                                 } else {
-                                    Text("Uložit profily a synchronizovat data", fontWeight = FontWeight.Bold)
+                                    Text(stringResource(R.string.ui_ulozit_profily_a_synchronizovat_data), fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -1439,8 +1427,7 @@ fun WithingsWebLoginDialog(
                                     .padding(vertical = 16.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text(
-                                    "Chyba při komunikaci s Withings",
+                                Text(stringResource(R.string.ui_chyba_pri_komunikaci_s_withings),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.error
@@ -1454,10 +1441,10 @@ fun WithingsWebLoginDialog(
                                 Spacer(Modifier.height(16.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(onClick = onDismiss) {
-                                        Text("Zavřít")
+                                        Text(stringResource(R.string.ui_zavrit_2))
                                     }
                                     Button(onClick = { stage = NativeDialogStage.LoginForm }) {
-                                        Text("Přihlásit znovu")
+                                        Text(stringResource(R.string.ui_prihlasit_znovu))
                                     }
                                 }
                             }
@@ -1505,9 +1492,8 @@ fun WithingsDiagnosticsCard(sl: ServiceLocator, refreshKey: Any? = null) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Diagnostika Withings", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White)
-                    Text(
-                        "Průběh posledních synchronizací, přihlášení a tichého obnovení (bez hesla, cookies a e-mailu).",
+                    Text(stringResource(R.string.ui_diagnostika_withings), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(stringResource(R.string.ui_prubeh_poslednich_synchronizaci_prihlaseni_a_ticheho),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFF94A3B8)
                     )
@@ -1561,7 +1547,7 @@ fun WithingsDiagnosticsCard(sl: ServiceLocator, refreshKey: Any? = null) {
                                 refreshing = false
                             }
                         }
-                    ) { Text("Vymazat", color = Color(0xFFF87171), maxLines = 1, softWrap = false) }
+                    ) { Text(stringResource(R.string.ui_vymazat), color = Color(0xFFF87171), maxLines = 1, softWrap = false) }
                 }
                 refreshedAt?.let { ts ->
                     Text(

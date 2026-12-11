@@ -1,5 +1,7 @@
 package app.pulse4.android.ui
 
+import app.pulse4.android.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -61,7 +63,7 @@ fun ConfirmActionHost(state: ConfirmActionState) {
             ) { Text(p.confirmLabel, fontWeight = FontWeight.Bold) }
         },
         dismissButton = {
-            TextButton(onClick = { state.pending = null }) { Text("Zrušit", color = Color(0xFF94A3B8)) }
+            TextButton(onClick = { state.pending = null }) { Text(stringResource(R.string.ui_zrusit), color = Color(0xFF94A3B8)) }
         },
     )
 }

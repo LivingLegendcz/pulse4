@@ -1,5 +1,6 @@
 package app.pulse4.android.ui
 
+import androidx.compose.ui.res.stringResource
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
@@ -1494,7 +1495,7 @@ fun Oura24hBiometricHorizon(
                         .background(Brush.horizontalGradient(listOf(Color(0xFF4338CA), Color(0xFF818CF8)))),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("SPÁNEK", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(stringResource(R.string.ui_spanek), fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 }
                 Box(
                     Modifier
@@ -1503,7 +1504,7 @@ fun Oura24hBiometricHorizon(
                         .background(Brush.horizontalGradient(listOf(Color(0xFF0F766E), Color(0xFF2DD4BF)))),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("HRV VRCHOL", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFF042F2E))
+                    Text(stringResource(R.string.ui_hrv_vrchol), fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFF042F2E))
                 }
                 Box(
                     Modifier
@@ -1512,7 +1513,7 @@ fun Oura24hBiometricHorizon(
                         .background(Brush.horizontalGradient(listOf(Color(0xFFB45309), Color(0xFFF59E0B)))),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("AKTIVITA", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3B1D00))
+                    Text(stringResource(R.string.ui_aktivita), fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3B1D00))
                 }
                 Box(
                     Modifier
@@ -1521,7 +1522,7 @@ fun Oura24hBiometricHorizon(
                         .background(Brush.horizontalGradient(listOf(Color(0xFF1E293B), Color(0xFF334155)))),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("ZKLIDNĚNÍ", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFFCBD5E1))
+                    Text(stringResource(R.string.ui_zklidneni), fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFFCBD5E1))
                 }
             }
 
@@ -1591,16 +1592,14 @@ fun OuraCirclesMeshSection(
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text(
-                            "KRUH DŮVĚRY · RETICULUM P2P",
+                        Text(stringResource(R.string.ui_kruh_duvery_reticulum_p2p),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFFCBD5E1),
                             letterSpacing = 1.1.sp
                         )
                     }
-                    Text(
-                        "Kruhy & QR ›",
+                    Text(stringResource(R.string.ui_kruhy_qr),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFF38BDF8),
                         fontWeight = FontWeight.SemiBold,
@@ -1630,7 +1629,7 @@ fun OuraCirclesMeshSection(
                             ) {
                                 Icon(Icons.Outlined.People, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("Spárovat prvního člena přes QR", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                                Text(stringResource(R.string.ui_sparovat_prvniho_clena_pres_qr), style = MaterialTheme.typography.labelMedium, color = Color.White)
                             }
                         }
                     } else {
@@ -1678,7 +1677,7 @@ fun OuraCirclesMeshSection(
                             ) {
                                 Icon(Icons.Outlined.QrCode, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Párovat", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8))
+                                Text(stringResource(R.string.ui_parovat), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8))
                             }
                         }
                     }

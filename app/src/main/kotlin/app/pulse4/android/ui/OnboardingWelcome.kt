@@ -1,5 +1,7 @@
 package app.pulse4.android.ui
 
+import app.pulse4.android.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -126,16 +128,15 @@ internal fun ConnectSourceBanner(onConnect: () -> Unit, onDismiss: () -> Unit) {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
     ) {
         Column(Modifier.padding(14.dp)) {
-            Text("Zatím tu nejsou žádná data", fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.ui_zatim_tu_nejsou_zadna_data), fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
-            Text(
-                "Připojte Garmin, Withings nebo Health Connect a Pulse4 začne zobrazovat váš spánek, tep a aktivity.",
+            Text(stringResource(R.string.ui_pripojte_garmin_withings_nebo_health_connect),
                 style = MaterialTheme.typography.bodySmall,
             )
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = onConnect) { Text("Připojit zdroj") }
-                TextButton(onClick = onDismiss) { Text("Skrýt") }
+                Button(onClick = onConnect) { Text(stringResource(R.string.ui_pripojit_zdroj)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.ui_skryt)) }
             }
         }
     }

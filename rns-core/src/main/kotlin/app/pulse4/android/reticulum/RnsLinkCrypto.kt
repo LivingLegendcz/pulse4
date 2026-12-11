@@ -215,7 +215,10 @@ object RnsCrypto {
         return acc == 0
     }
 
-    /** Zašifruje data pro veřejný X25519 klíč cílové identity (Reticulum Identity.encrypt). */
+    /**
+     * Zašifruje data pro cílovou identitu (Reticulum `Identity.encrypt`). [recipientX25519Pub] je buď statický klíč
+     * identity, nebo veřejný ratchet z announce; salt zůstává hash identity, stejně jako v RNS.
+     */
     fun encryptForIdentity(plaintext: ByteArray, recipientX25519Pub: ByteArray, recipientIdentityHash: ByteArray): ByteArray {
         val ephSeed = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val ephPriv = X25519PrivateKeyParameters(ephSeed, 0)
@@ -240,16 +243,33 @@ object RnsCrypto {
         }
     }
 
-    /** Dešifruje data šifrovaná pro naši identitu (Reticulum Identity.decrypt). */
-    fun decryptForIdentity(ciphertext: ByteArray, selfX25519Priv: X25519PrivateKeyParameters, selfIdentityHash: ByteArray): ByteArray? = runCatching {
+    /**
+     * Dešifruje data šifrovaná pro naši identitu (Reticulum `Identity.decrypt`). Nejdřív zkusí ratchety [ratchetPrivs]
+     * (nejnovější první, jako RNS), pak statický klíč identity, pokud [enforceRatchets] není zapnuté.
+     */
+    fun decryptForIdentity(
+        ciphertext: ByteArray,
+        selfX25519Priv: X25519PrivateKeyParameters,
+        selfIdentityHash: ByteArray,
+        ratchetPrivs: List<X25519PrivateKeyParameters> = emptyList(),
+        enforceRatchets: Boolean = false,
+    ): ByteArray? {
         if (ciphertext.size < 32 + 48) return null
+        for (ratchet in ratchetPrivs) {
+            decryptWithKey(ciphertext, ratchet, selfIdentityHash)?.let { return it }
+        }
+        if (enforceRatchets) return null
+        return decryptWithKey(ciphertext, selfX25519Priv, selfIdentityHash)
+    }
+
+    private fun decryptWithKey(ciphertext: ByteArray, priv: X25519PrivateKeyParameters, identityHash: ByteArray): ByteArray? = runCatching {
         val ephPub = X25519PublicKeyParameters(ciphertext, 0)
-        val agreement = X25519Agreement().apply { init(selfX25519Priv) }
+        val agreement = X25519Agreement().apply { init(priv) }
         val shared = ByteArray(agreement.agreementSize)
         try {
             agreement.calculateAgreement(ephPub, shared, 0)
             if (isAllZeroConstantTime(shared)) return null
-            val derived = hkdfSha256(shared, salt = selfIdentityHash, length = 64)
+            val derived = hkdfSha256(shared, salt = identityHash, length = 64)
             try {
                 RnsFernet(derived).decrypt(ciphertext.copyOfRange(32, ciphertext.size))
             } finally {

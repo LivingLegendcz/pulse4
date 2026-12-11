@@ -1,5 +1,7 @@
 package app.pulse4.android.ui
 
+import app.pulse4.android.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -314,21 +316,21 @@ fun InteractiveBody3DFigure(
                 selected = viewMode == Body3DViewMode.MUSCLE,
                 onClick = { onViewModeChange(Body3DViewMode.MUSCLE) },
                 leadingIcon = { Icon(PulseIcons.Muscle, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                label = { Text("Svaly", maxLines = 1, style = MaterialTheme.typography.labelMedium) },
+                label = { Text(stringResource(R.string.ui_svaly), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
                 modifier = Modifier.weight(1f),
             )
             FilterChip(
                 selected = viewMode == Body3DViewMode.FAT,
                 onClick = { onViewModeChange(Body3DViewMode.FAT) },
                 leadingIcon = { Icon(PulseIcons.BodyFat, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                label = { Text("Tuk", maxLines = 1, style = MaterialTheme.typography.labelMedium) },
+                label = { Text(stringResource(R.string.ui_tuk), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
                 modifier = Modifier.weight(1f),
             )
             FilterChip(
                 selected = viewMode == Body3DViewMode.COMPOSITE,
                 onClick = { onViewModeChange(Body3DViewMode.COMPOSITE) },
                 leadingIcon = { Icon(Icons.Outlined.Autorenew, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                label = { Text("3D Mix", maxLines = 1, style = MaterialTheme.typography.labelMedium) },
+                label = { Text(stringResource(R.string.ui_t_3d_mix), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
                 modifier = Modifier.weight(1f),
             )
         }
@@ -814,8 +816,7 @@ fun InteractiveBody3DFigure(
                                     color = MineralOnSurfaceDark,
                                 )
                             }
-                            Text(
-                                "Klepni znovu pro zrušení",
+                            Text(stringResource(R.string.ui_klepni_znovu_pro_zruseni),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontSize = 10.sp,
                                 color = MineralOnSurfaceVariantDark,
@@ -1498,21 +1499,21 @@ fun InteractiveWholeBody3DFigure(
                 selected = viewMode == Body3DViewMode.MUSCLE,
                 onClick = { onViewModeChange(Body3DViewMode.MUSCLE) },
                 leadingIcon = { Icon(PulseIcons.Muscle, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                label = { Text("Svaly", maxLines = 1, style = MaterialTheme.typography.labelMedium) },
+                label = { Text(stringResource(R.string.ui_svaly), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
                 modifier = Modifier.weight(1f),
             )
             FilterChip(
                 selected = viewMode == Body3DViewMode.FAT,
                 onClick = { onViewModeChange(Body3DViewMode.FAT) },
                 leadingIcon = { Icon(PulseIcons.BodyFat, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                label = { Text("Tuk", maxLines = 1, style = MaterialTheme.typography.labelMedium) },
+                label = { Text(stringResource(R.string.ui_tuk), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
                 modifier = Modifier.weight(1f),
             )
             FilterChip(
                 selected = viewMode == Body3DViewMode.COMPOSITE,
                 onClick = { onViewModeChange(Body3DViewMode.COMPOSITE) },
                 leadingIcon = { Icon(Icons.Outlined.Autorenew, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                label = { Text("3D Mix", maxLines = 1, style = MaterialTheme.typography.labelMedium) },
+                label = { Text(stringResource(R.string.ui_t_3d_mix), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
                 modifier = Modifier.weight(1f),
             )
         }

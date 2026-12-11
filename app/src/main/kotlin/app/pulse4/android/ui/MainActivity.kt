@@ -1,5 +1,7 @@
 package app.pulse4.android.ui
 
+import app.pulse4.android.R
+import androidx.compose.ui.res.stringResource
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -294,11 +296,11 @@ private fun StartupSplash() {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Pulse4", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        Text(stringResource(R.string.ui_pulse4), fontSize = 32.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(12.dp))
         androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(28.dp))
         Spacer(Modifier.height(12.dp))
-        Text("Připravuji data…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.ui_pripravuji_data), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -503,15 +505,14 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            "Nová verze Pulse4 je stažená a připravená.",
+                        Text(stringResource(R.string.ui_nova_verze_pulse4_je_stazena_a),
                             modifier = Modifier.weight(1f),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color(0xFFE0F2FE)
                         )
                         TextButton(onClick = onCompletePlayUpdate) {
-                            Text("Restartovat", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.ui_restartovat), color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -539,8 +540,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                                 fontSize = 13.sp,
                                 color = Color(0xFFFEE2E2)
                             )
-                            Text(
-                                "Zkontrolujte síť nebo si v Nastavení vyberte jiný uzel ze seznamu veřejných zdrojů.",
+                            Text(stringResource(R.string.ui_zkontrolujte_sit_nebo_si_v_nastaveni),
                                 fontSize = 11.sp,
                                 color = Color(0xFFFCA5A5)
                             )
@@ -550,7 +550,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                                 nav.navigate("settings/3") { launchSingleTop = true }
                             }
                         ) {
-                            Text("Vybrat uzel", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.ui_vybrat_uzel), color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
                         }
                         TextButton(
                             onClick = { dismissedUnreachableKey = healthKey }

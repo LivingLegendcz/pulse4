@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.event_name == 'release' && 'pulse4-google-play' || format('pulse4-ci-{0}', github.ref) }}
+  group: ${{ github.event_name == 'release' && 'pulse4-google-play' || 'pulse4-ci' }}
   cancel-in-progress: false
 
 jobs:
@@ -61,16 +61,6 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew test :app:assembleDebug :app:assembleRelease :app:lintDebug --stacktrace
-
-      - name: TEMP Room schema 5 diff
-        if: always()
-        run: |
-          d=app/schemas/app.pulse4.android.data.AppDatabase
-          if [ -f "$d/5.json" ]; then
-            echo "::notice title=schema5 sha::$(sha256sum "$d/5.json" | cut -c1-64)"
-            diff "$d/4.json" "$d/5.json" > /tmp/sd.txt || true
-            python3 -c "s=open('/tmp/sd.txt').read();print('::notice title=schema5 diff::'+s.replace('%','%25').replace(chr(13),'%0D').replace(chr(10),'%0A'))"
-          fi
 
       - name: Verify release security & no personal sample assets (P0-6, ENG-1)
         shell: bash

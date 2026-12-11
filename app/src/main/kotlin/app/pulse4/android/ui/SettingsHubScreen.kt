@@ -129,9 +129,9 @@ fun SettingsHubScreen(
     var selectedTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
     val tabs = listOf(
         Triple("Jednotky & Mapy", "KALIBRACE", 0),
-        Triple("Globální Sdílení", "P2P MATICE", 1),
+        Triple("Sdílení", "CO SDÍLÍM", 1),
         Triple("Zdroje dat", "INTEGRACE", 2),
-        Triple("Reticulum P2P", "MESH UZEL", 3),
+        Triple("Připojení", "SÍŤ", 3),
         Triple("Soukromí & Záloha", "TREZOR", 4),
         Triple("Rodina", "SOUHLASY", 5)
     )
@@ -145,7 +145,7 @@ fun SettingsHubScreen(
         1 -> Triple(
             R.drawable.img_nordic_wellness_hero,
             Color(0xFF2DD4BF),
-            "Globální P2P Matice Sdílení" to "Určete, které biometrické domény mohou opustit vaše zařízení."
+            "Co sdílím" to "Určete, které údaje mohou opustit vaše zařízení a dostat se k blízkým."
         )
         2 -> Triple(
             R.drawable.img_motif_heart_real,
@@ -155,7 +155,7 @@ fun SettingsHubScreen(
         3 -> Triple(
             R.drawable.img_motif_hrv_autonomic,
             Color(0xFFA855F7),
-            "Suverénní Uzel Reticulum P2P" to "Topologie šifrované sítě, propojovací brány a odchozí fronta."
+            "Připojení k blízkým" to "Jak si vaše zařízení vyměňují šifrovaná data: doma přes Wi-Fi nebo přes propojovací server."
         )
         4 -> Triple(
             R.drawable.img_sport_tactical_hero,
@@ -4079,7 +4079,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
 
                     if (showAdvancedP2p) {
                         Spacer(Modifier.height(8.dp))
-                        Text("Moje P2P doručovací adresa (deliveryHash):", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                        Text("Moje adresa pro příjem dat:", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,

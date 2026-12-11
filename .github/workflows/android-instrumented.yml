@@ -72,7 +72,7 @@ jobs:
         timeout-minutes: 10
         run: |
           "$ANDROID_HOME/emulator/emulator" -avd pulse4-test -no-window -gpu swiftshader_indirect -noaudio \
-            -no-boot-anim -no-snapshot -camera-back none > "$RUNNER_TEMP/emulator.log" 2>&1 &
+            -no-boot-anim -no-snapshot -camera-back none -change-locale cs-CZ > "$RUNNER_TEMP/emulator.log" 2>&1 &
           adb wait-for-device
           until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 5; done
           adb shell settings put global window_animation_scale 0

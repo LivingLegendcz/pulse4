@@ -1,0 +1,14 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:FitImporter.kt:FitImporter$fun parse: FitResult</ID>
+    <ID>LongMethod:FitImporter.kt:FitImporter$fun buildParsedFit: ParsedFit?</ID>
+    <ID>LongMethod:FitImporter.kt:FitImporter$fun parse: FitResult</ID>
+    <ID>MagicNumber:FitImporter.kt:FitImporter$10.0</ID>
+    <ID>ReturnCount:FitImporter.kt:FitImporter$fun parse: FitResult</ID>
+    <ID>ReturnCount:FitImporter.kt:FitImporter$fun parseSessionIndex: List&lt;FitSessionIndex&gt;</ID>
+    <ID>ThrowsCount:FitImporter.kt:FitImporter$fun parse: FitResult</ID>
+    <ID>TooGenericExceptionCaught:FitImporter.kt:FitImporter$e: RuntimeException</ID>
+  </CurrentIssues>
+</SmellBaseline>

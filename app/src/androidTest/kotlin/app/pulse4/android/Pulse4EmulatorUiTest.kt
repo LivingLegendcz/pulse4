@@ -17,8 +17,35 @@ class Pulse4EmulatorUiTest {
     @get:Rule
     val rule = createAndroidComposeRule<MainActivity>()
 
+    /**
+     * Čistá instalace na emulátoru začíná volbou věku a uvítáním; projdeme je jako dospělý,
+     * aby testy začínaly na hlavní obrazovce s dolní lištou.
+     */
+    private fun hasText(text: String) =
+        rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+
+    private fun passOnboardingIfShown() {
+        rule.waitUntil(20_000) { hasText("Kruhy") || hasText("Dospělý (18+)") }
+        if (hasText("Dospělý (18+)")) {
+            rule.onNodeWithText("Dospělý (18+)").performClick()
+            rule.waitUntil(20_000) { hasText("Kruhy") || hasText("Později") }
+        }
+        if (hasText("Později")) {
+            rule.onNodeWithText("Později").performClick()
+            rule.waitUntil(10_000) { hasText("Přeskočit") }
+            rule.onNodeWithText("Přeskočit").performClick()
+        }
+        rule.waitUntil(20_000) { hasText("Kruhy") }
+        // Vysvětlení oprávnění (oznámení / místní síť) odmítneme, aby nepřekrývalo obsah.
+        repeat(2) {
+            rule.waitForIdle()
+            if (hasText("Teď ne")) rule.onNodeWithText("Teď ne").performClick()
+        }
+    }
+
     @Test
     fun navigationTerminologyAndSharingOverviewWork() {
+        passOnboardingIfShown()
         // Bottom nav uses Kruhy, never Skupiny
         rule.onNodeWithText("Kruhy").assertIsDisplayed()
         assert(rule.onAllNodesWithText("Skupiny", substring = true, ignoreCase = true).fetchSemanticsNodes().isEmpty())
@@ -39,6 +66,7 @@ class Pulse4EmulatorUiTest {
 
     @Test
     fun rnsSettingsHasNoXaliAndShowsUnreachableNotificationBar() {
+        passOnboardingIfShown()
         val app = rule.activity.application as Pulse4App
         app.services.settings.networkMode = NetworkMode.AUTO
 

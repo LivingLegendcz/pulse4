@@ -1,0 +1,15 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>EmptyElseBlock:ProviderTest.kt:ProviderTest$if (fail) error("disk full")</ID>
+    <ID>MagicNumber:Router.kt:RetryPolicy$0.4</ID>
+    <ID>MagicNumber:Router.kt:RetryPolicy$0.8</ID>
+    <ID>MagicNumber:Router.kt:RetryPolicy$1000</ID>
+    <ID>MagicNumber:Router.kt:RetryPolicy$3600</ID>
+    <ID>MagicNumber:Router.kt:RetryPolicy$6L</ID>
+    <ID>ReturnCount:SyncEngine.kt:Freshness$fun statusOf: AreaStatus</ID>
+    <ID>ReturnCount:SyncEngine.kt:SyncEngine$fun runArea: AreaResult</ID>
+    <ID>ThrowsCount:ProviderTest.kt:ProviderTest$@Test fun `401 refreshes once then succeeds, repeated 401 asks for a new key without looping`</ID>
+  </CurrentIssues>
+</SmellBaseline>

@@ -1,0 +1,13 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:BackupCodec.kt:BackupCodec$private fun parse: Map&lt;String, ByteArray&gt;</ID>
+    <ID>MagicNumber:BackupCodec.kt:BackupCodec$10_000</ID>
+    <ID>MagicNumber:BackupCodec.kt:BackupCodec$16</ID>
+    <ID>MagicNumber:BackupCodec.kt:BackupCodec$4</ID>
+    <ID>SwallowedException:BackupCodec.kt:BackupCodec$e: AEADBadTagException</ID>
+    <ID>SwallowedException:BackupCodec.kt:BackupCodec$e: EOFException</ID>
+    <ID>ThrowsCount:BackupCodec.kt:BackupCodec$fun open: Map&lt;String, ByteArray&gt;</ID>
+  </CurrentIssues>
+</SmellBaseline>

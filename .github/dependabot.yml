@@ -4,9 +4,39 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 6
+    # Samostatne skupiny: jedna rozbita knihovna neblokuje aktualizace ostatnich.
     groups:
-      gradle-dependencies:
+      kotlin-and-build-tooling:
+        patterns:
+          - "org.jetbrains.kotlin*"
+          - "com.android.*"
+          - "com.google.devtools.ksp*"
+          - "dev.detekt*"
+          - "org.jetbrains.kotlinx.kover*"
+      compose:
+        patterns:
+          - "androidx.compose*"
+          - "androidx.activity*"
+          - "androidx.navigation*"
+          - "androidx.lifecycle*"
+      androidx:
+        patterns:
+          - "androidx.*"
+        exclude-patterns:
+          - "androidx.compose*"
+          - "androidx.activity*"
+          - "androidx.navigation*"
+          - "androidx.lifecycle*"
+      kotlinx:
+        patterns:
+          - "org.jetbrains.kotlinx:*"
+      security-and-crypto:
+        patterns:
+          - "org.bouncycastle*"
+          - "net.zetetic*"
+          - "com.squareup.okhttp3*"
+      other:
         patterns:
           - "*"
 
@@ -14,7 +44,7 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 2
     groups:
       github-actions:
         patterns:

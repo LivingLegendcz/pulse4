@@ -1,0 +1,62 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:Outbox.kt:OutboxManager$it.kind == Kinds.PROJECTION_REMOVE &amp;&amp; it.state in open &amp;&amp; (recipient == null || it.recipient == recipient)</ID>
+    <ID>ComplexCondition:Receiver.kt:BuiltInHandlers$g.id.isBlank() || g.id != env.objectId || g.version &lt;= 0L || g.version &gt;= Long.MAX_VALUE</ID>
+    <ID>CyclomaticComplexMethod:E2eeCrypto.kt:E2eeCrypto$private fun decryptV3: DecryptedEnvelope?</ID>
+    <ID>CyclomaticComplexMethod:Outbox.kt:OutboxManager$fun due: List&lt;OutboxItem&gt;</ID>
+    <ID>CyclomaticComplexMethod:Outbox.kt:OutboxManager$fun onAck: Boolean</ID>
+    <ID>CyclomaticComplexMethod:Outbox.kt:OutboxManager$private fun enqueueLocked: EnqueueResult</ID>
+    <ID>CyclomaticComplexMethod:Receiver.kt:Receiver$fun receive: Outcome</ID>
+    <ID>CyclomaticComplexMethod:ShareBuilder.kt:ShareBuilder$fun plan: List&lt;PlannedSend&gt;</ID>
+    <ID>LoopWithTooManyJumpStatements:ShareBuilder.kt:ShareBuilder$for</ID>
+    <ID>MagicNumber:E2eeCrypto.kt:E2eeCrypto$0xFF</ID>
+    <ID>MagicNumber:E2eeCrypto.kt:E2eeCrypto$16</ID>
+    <ID>MagicNumber:E2eeCrypto.kt:E2eeCrypto$24</ID>
+    <ID>MagicNumber:E2eeCrypto.kt:E2eeCrypto$255</ID>
+    <ID>MagicNumber:E2eeCrypto.kt:E2eeCrypto$3</ID>
+    <ID>MagicNumber:E2eeCrypto.kt:E2eeCrypto$32</ID>
+    <ID>MagicNumber:E2eeCrypto.kt:E2eeCrypto$4</ID>
+    <ID>MagicNumber:E2eeCrypto.kt:E2eeCrypto$4096</ID>
+    <ID>MagicNumber:E2eeCrypto.kt:E2eeCrypto$8</ID>
+    <ID>MagicNumber:E2eeCrypto.kt:PeerKeys$32</ID>
+    <ID>MagicNumber:Envelope.kt:ProtocolLimits$1000</ID>
+    <ID>MagicNumber:Envelope.kt:ProtocolLimits$100L</ID>
+    <ID>MagicNumber:Envelope.kt:ProtocolLimits$1024</ID>
+    <ID>MagicNumber:Envelope.kt:ProtocolLimits$128</ID>
+    <ID>MagicNumber:Envelope.kt:ProtocolLimits$14L</ID>
+    <ID>MagicNumber:Envelope.kt:ProtocolLimits$24</ID>
+    <ID>MagicNumber:Envelope.kt:ProtocolLimits$25L</ID>
+    <ID>MagicNumber:Envelope.kt:ProtocolLimits$3600</ID>
+    <ID>MagicNumber:Envelope.kt:ProtocolLimits$4</ID>
+    <ID>MagicNumber:Envelope.kt:ProtocolLimits$6L</ID>
+    <ID>MagicNumber:Envelope.kt:ProtocolLimits$7L</ID>
+    <ID>MagicNumber:Outbox.kt:OutboxManager$1000</ID>
+    <ID>MagicNumber:Outbox.kt:OutboxManager$3600</ID>
+    <ID>MagicNumber:Outbox.kt:OutboxManager$6L</ID>
+    <ID>MagicNumber:Pairing.kt:Pairing$24</ID>
+    <ID>MagicNumber:Pairing.kt:Pairing$4</ID>
+    <ID>MagicNumber:Pairing.kt:Pairing$40</ID>
+    <ID>MagicNumber:Pairing.kt:Pairing$64</ID>
+    <ID>MagicNumber:Receiver.kt:TransientFailures$8</ID>
+    <ID>MagicNumber:RnsNodeQr.kt:RnsNodeQr$128</ID>
+    <ID>MagicNumber:RnsNodeQr.kt:RnsNodeQr$65535</ID>
+    <ID>NestedBlockDepth:ShareBuilder.kt:ShareBuilder$fun plan: List&lt;PlannedSend&gt;</ID>
+    <ID>ReturnCount:E2eeCrypto.kt:E2eeCrypto$fun decryptJson: DecryptedEnvelope?</ID>
+    <ID>ReturnCount:E2eeCrypto.kt:E2eeCrypto$internal fun unpad: ByteArray?</ID>
+    <ID>ReturnCount:E2eeCrypto.kt:E2eeCrypto$private fun decryptV3: DecryptedEnvelope?</ID>
+    <ID>ReturnCount:E2eeCrypto.kt:E2eeCrypto$private fun hexToBytesOrNull: ByteArray?</ID>
+    <ID>ReturnCount:Outbox.kt:OutboxManager$private fun enqueueLocked: EnqueueResult</ID>
+    <ID>ReturnCount:Pairing.kt:Pairing$fun parse: PairingResult</ID>
+    <ID>ReturnCount:Receiver.kt:Receiver$fun receive: Outcome</ID>
+    <ID>ReturnCount:Receiver.kt:Receiver$private fun handleAck: Outcome</ID>
+    <ID>ReturnCount:Receiver.kt:TransientFailures$fun isTransient: Boolean</ID>
+    <ID>StringShouldBeRawString:RnsNodeQr.kt:RnsNodeQr$"^[A-Za-z0-9._:\\-\\[\\]]{1,253}$"</ID>
+    <ID>StringShouldBeRawString:SyncTest.kt:SyncTest$"{\"a\":\"" + "x".repeat(ProtocolLimits().maxEventBytes + 500) + "\"}"</ID>
+    <ID>SwallowedException:E2eeCrypto.kt:E2eeCrypto$e: IllegalStateException</ID>
+    <ID>TooGenericExceptionCaught:Receiver.kt:Receiver$e: Exception</ID>
+    <ID>TooManyFunctions:E2eeCrypto.kt:E2eeCrypto</ID>
+    <ID>TooManyFunctions:Outbox.kt:OutboxManager</ID>
+  </CurrentIssues>
+</SmellBaseline>

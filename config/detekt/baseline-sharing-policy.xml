@@ -1,0 +1,52 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:ActivityShare.kt:PrivacyZone$!this.lat.isFinite() || !this.lon.isFinite() || !radiusM.isFinite() || radiusM &lt;= 0.0</ID>
+    <ID>ComplexCondition:GuardianConsent.kt:GuardianConsentPolicy$!req.wellFormed || d.verdict != ConsentVerdict.APPROVED || d.requestId != req.requestId || d.childId != req.childId || d.guardianId !in req.guardianIds || d.requestDigest != ConsentCanonical.requestDigestHex(req)</ID>
+    <ID>ComplexCondition:GuardianConsent.kt:GuardianConsentPolicy$!req.wellFormed || req.childId != selfId || d.childId != selfId || d.requestId != req.requestId</ID>
+    <ID>ComplexCondition:GuardianConsent.kt:GuardianConsentPolicy$request.permissionVersion &lt; 1L || request.issuedAtMs &gt; request.expiresAtMs || request.expiresAtMs - request.issuedAtMs &gt; MAX_REQUEST_TTL_MS || request.issuedAtMs &gt; now + 10L * 60 * 1000</ID>
+    <ID>CyclomaticComplexMethod:ActivityShare.kt:ActivityProjector$fun project: ActivityProjection?</ID>
+    <ID>CyclomaticComplexMethod:AgeProfile.kt:AgeProfilePolicy$fun applyRelease: ReleaseOutcome</ID>
+    <ID>CyclomaticComplexMethod:GuardianConsent.kt:GuardianConsentPolicy$fun verifyConsentSyncRecord: ConsentCheck</ID>
+    <ID>CyclomaticComplexMethod:GuardianConsent.kt:GuardianConsentPolicy$fun verifyDecision: ConsentCheck</ID>
+    <ID>CyclomaticComplexMethod:GuardianConsent.kt:GuardianConsentPolicy$fun verifyIncomingRequest: ConsentCheck</ID>
+    <ID>CyclomaticComplexMethod:GuardianConsent.kt:GuardianConsentPolicy$private fun latestApprovedRequest: GuardianConsentRequest?</ID>
+    <ID>MagicNumber:Grants.kt:CircleAdminPolicy$1000</ID>
+    <ID>MagicNumber:Grants.kt:CircleAdminPolicy$24</ID>
+    <ID>MagicNumber:Grants.kt:CircleAdminPolicy$3600</ID>
+    <ID>MagicNumber:Grants.kt:CircleAdminPolicy$7L</ID>
+    <ID>MagicNumber:GuardianConsent.kt:GuardianConsentPolicy$1000</ID>
+    <ID>MagicNumber:GuardianConsent.kt:GuardianConsentPolicy$10L</ID>
+    <ID>MagicNumber:GuardianConsent.kt:GuardianConsentPolicy$60</ID>
+    <ID>ReturnCount:ActivityShare.kt:ActivityProjector$fun project: ActivityProjection?</ID>
+    <ID>ReturnCount:ActivityShare.kt:PrivacyZone$fun contains: Boolean</ID>
+    <ID>ReturnCount:AgeProfile.kt:AgeProfilePolicy$fun applyRelease: ReleaseOutcome</ID>
+    <ID>ReturnCount:AgeProfile.kt:AgeProfilePolicy$fun declare: AgeProfileRecord?</ID>
+    <ID>ReturnCount:AgeProfile.kt:AgeProfilePolicy$fun onLinkAccepted: AgeProfileRecord</ID>
+    <ID>ReturnCount:FamilyLink.kt:FamilyLinkPolicy$fun acceptIncomingRequest: FamilyLink?</ID>
+    <ID>ReturnCount:FamilyLink.kt:FamilyLinkPolicy$fun canActivateShareGrant: Boolean</ID>
+    <ID>ReturnCount:Grants.kt:CircleAdminPolicy$fun acceptHandover: Group?</ID>
+    <ID>ReturnCount:Grants.kt:CircleAdminPolicy$fun demoteAdmin: Group?</ID>
+    <ID>ReturnCount:Grants.kt:CircleAdminPolicy$fun initiateHandover: Group?</ID>
+    <ID>ReturnCount:Grants.kt:CircleAdminPolicy$fun leaveCircle: Group?</ID>
+    <ID>ReturnCount:Grants.kt:CircleAdminPolicy$fun promoteAdmin: Group?</ID>
+    <ID>ReturnCount:Grants.kt:MembershipPolicy$fun effectiveRecipients: Set&lt;String&gt;</ID>
+    <ID>ReturnCount:GuardianConsent.kt:GuardianConsentPolicy$@Suppress("UNUSED_PARAMETER") fun isEffective: Boolean</ID>
+    <ID>ReturnCount:GuardianConsent.kt:GuardianConsentPolicy$@Suppress("UNUSED_PARAMETER") fun isMembershipAllowed: Boolean</ID>
+    <ID>ReturnCount:GuardianConsent.kt:GuardianConsentPolicy$fun canVerifyGuardianLink: ConsentCheck</ID>
+    <ID>ReturnCount:GuardianConsent.kt:GuardianConsentPolicy$fun covers: Boolean</ID>
+    <ID>ReturnCount:GuardianConsent.kt:GuardianConsentPolicy$fun isGrantNarrowing: Boolean</ID>
+    <ID>ReturnCount:GuardianConsent.kt:GuardianConsentPolicy$fun scopeCovers: Boolean</ID>
+    <ID>ReturnCount:GuardianConsent.kt:GuardianConsentPolicy$fun verifyConsentSyncRecord: ConsentCheck</ID>
+    <ID>ReturnCount:GuardianConsent.kt:GuardianConsentPolicy$fun verifyDecision: ConsentCheck</ID>
+    <ID>ReturnCount:GuardianConsent.kt:GuardianConsentPolicy$fun verifyIncomingRequest: ConsentCheck</ID>
+    <ID>ReturnCount:GuardianConsent.kt:GuardianConsentPolicy$fun verifyRevocation: ConsentCheck</ID>
+    <ID>ReturnCount:GuardianConsent.kt:GuardianConsentPolicy$fun verifyStoredApproval: ConsentCheck</ID>
+    <ID>ReturnCount:GuardianConsent.kt:GuardianConsentPolicy$private fun latestApprovedRequest: GuardianConsentRequest?</ID>
+    <ID>ReturnCount:OwnerDayAssembler.kt:OwnerDayAssembler$private fun selectPreferredProvider: List&lt;MetricObservation&gt;</ID>
+    <ID>ReturnCount:Projection.kt:Projector$fun project: SharedProjection?</ID>
+    <ID>TooManyFunctions:FamilyLink.kt:FamilyLinkPolicy</ID>
+    <ID>TooManyFunctions:GuardianConsent.kt:GuardianConsentPolicy</ID>
+  </CurrentIssues>
+</SmellBaseline>

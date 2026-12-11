@@ -1,0 +1,29 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:Fetcher.kt:GarminPersonalFetcher$override fun fetch: Batch</ID>
+    <ID>CyclomaticComplexMethod:Mapper.kt:ResponseMapper$fun map: MapResult</ID>
+    <ID>MagicNumber:Fetcher.kt:GarminPersonalFetcher$0x20</ID>
+    <ID>MagicNumber:Fetcher.kt:GarminPersonalFetcher$0x7F</ID>
+    <ID>MagicNumber:Fetcher.kt:GarminPersonalFetcher$200</ID>
+    <ID>MagicNumber:Fetcher.kt:GarminPersonalFetcher$299</ID>
+    <ID>MagicNumber:Fetcher.kt:GarminPersonalFetcher$401</ID>
+    <ID>MagicNumber:Fetcher.kt:GarminPersonalFetcher$403</ID>
+    <ID>MagicNumber:Fetcher.kt:GarminPersonalFetcher$429</ID>
+    <ID>MagicNumber:Fetcher.kt:GarminPersonalFetcher$500</ID>
+    <ID>MagicNumber:Mapper.kt:ResponseMapper$10</ID>
+    <ID>MagicNumber:Mapper.kt:ResponseMapper$1000</ID>
+    <ID>MayBeConstant:GarminTest.kt:private val SPEC = """ { "baseUrl": "https://api.example.invalid/personal/", "token": {"url": "https://api.example.invalid/token", "form": {"key": "{apiKey}"}, "verified": true}, "endpoints": [ {"area": "SLEEP", "metric": "SLEEP_DURATION", "path": "/sleep?from={from}&amp;to={to}", "maxRangeDays": 2, "itemsPath": "items", "timePath": "start", "endTimePath": "end", "valuePath": "seconds", "timeFormat": "EPOCH_S", "localDatePath": "day", "externalIdPath": "id", "verified": true}, {"area": "HRV", "metric": "HRV", "path": "/hrv", "itemsPath": "", "timePath": "t", "valuePath": "v", "verified": false} ] } """</ID>
+    <ID>NestedBlockDepth:Fetcher.kt:GarminPersonalFetcher$override fun fetch: Batch</ID>
+    <ID>ReturnCount:Mapper.kt:JsonPath$fun get: JsonElement?</ID>
+    <ID>ReturnCount:Mapper.kt:ResponseMapper$fun map: MapResult</ID>
+    <ID>StringShouldBeRawString:GarminTest.kt:GarminTest$"\"area\": \"SLEEP\""</ID>
+    <ID>StringShouldBeRawString:GarminTest.kt:GarminTest$"\"verified\": false},\n {\"area\": \"HRV\""</ID>
+    <ID>StringShouldBeRawString:GarminTest.kt:GarminTest$"\"verified\": true},\n {\"area\": \"HRV\""</ID>
+    <ID>SwallowedException:Fetcher.kt:GarminPersonalFetcher$e: IOException</ID>
+    <ID>SwallowedException:Fetcher.kt:GarminPersonalFetcher$e: SocketTimeoutException</ID>
+    <ID>ThrowsCount:Fetcher.kt:GarminPersonalFetcher$override fun refreshSession</ID>
+    <ID>ThrowsCount:Fetcher.kt:GarminPersonalFetcher$private fun check</ID>
+  </CurrentIssues>
+</SmellBaseline>

@@ -1,0 +1,146 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:Csv.kt:WithingsCsv$fun parse: CsvImportResult</ID>
+    <ID>CyclomaticComplexMethod:Csv.kt:WithingsCsv$internal fun readRows: List&lt;List&lt;String&gt;&gt;</ID>
+    <ID>CyclomaticComplexMethod:Measures.kt:Wire$fun check: JsonObject</ID>
+    <ID>CyclomaticComplexMethod:WebConnector.kt:WithingsWebClient$fun getDailyActivities: Result&lt;List&lt;WithingsDailyActivity&gt;&gt;</ID>
+    <ID>CyclomaticComplexMethod:WebConnector.kt:WithingsWebClient$fun getMeasures: List&lt;MeasureGroup&gt;</ID>
+    <ID>CyclomaticComplexMethod:WebConnector.kt:WithingsWebClient$fun getSleepSummaries: Result&lt;List&lt;WithingsSleepSummary&gt;&gt;</ID>
+    <ID>CyclomaticComplexMethod:WebConnector.kt:WithingsWebClient$fun getWorkouts: Result&lt;List&lt;WithingsWorkout&gt;&gt;</ID>
+    <ID>CyclomaticComplexMethod:WebConnector.kt:WithingsWebClient$private fun parseUsersFromBody: List&lt;WithingsUserProfile&gt;</ID>
+    <ID>CyclomaticComplexMethod:WebConnector.kt:WithingsWebClient$private fun runExtendAttempt: ExtendAttempt</ID>
+    <ID>CyclomaticComplexMethod:WebConnector.kt:WithingsWebFetcher$override fun fetch: Batch</ID>
+    <ID>CyclomaticComplexMethod:WebConnector.kt:WithingsWebMapper$fun map: MapResult</ID>
+    <ID>CyclomaticComplexMethod:WithingsWatch.kt:WithingsWatchMapper$fun mapSleepSummaries: List&lt;MetricObservation&gt;</ID>
+    <ID>CyclomaticComplexMethod:WithingsWatch.kt:WithingsWatchMapper$fun mapWorkouts: Pair&lt;List&lt;Activity&gt;, List&lt;MetricObservation&gt;&gt;</ID>
+    <ID>CyclomaticComplexMethod:WithingsWatch.kt:WithingsWorkoutCategory$fun czechTitle: String</ID>
+    <ID>EmptyElseBlock:Csv.kt:WithingsCsv$if (cell.length &lt; MAX_CELL_CHARS) cell.append('"')</ID>
+    <ID>LongMethod:Csv.kt:WithingsCsv$fun parse: CsvImportResult</ID>
+    <ID>LongMethod:WebConnector.kt:WithingsWebFetcher$override fun fetch: Batch</ID>
+    <ID>LongMethod:WebConnector.kt:WithingsWebMapper$fun map: MapResult</ID>
+    <ID>LongMethod:WithingsWatch.kt:WithingsWatchMapper$fun mapWorkouts: Pair&lt;List&lt;Activity&gt;, List&lt;MetricObservation&gt;&gt;</ID>
+    <ID>LongMethod:WithingsWatchTest.kt:WithingsWatchTest.&lt;no name provided&gt;$override fun postForm: HttpResponse</ID>
+    <ID>LongMethod:WithingsWebTest.kt:WithingsWebTest.&lt;no name provided&gt;$override fun postForm: HttpResponse</ID>
+    <ID>LoopWithTooManyJumpStatements:Csv.kt:WithingsCsv$for</ID>
+    <ID>LoopWithTooManyJumpStatements:WebConnector.kt:WithingsWebClient$do</ID>
+    <ID>LoopWithTooManyJumpStatements:WebConnector.kt:WithingsWebMapper$for</ID>
+    <ID>MagicNumber:Csv.kt:WithingsCsv$0.5</ID>
+    <ID>MagicNumber:Csv.kt:WithingsCsv$10.0</ID>
+    <ID>MagicNumber:Csv.kt:WithingsCsv$15.0</ID>
+    <ID>MagicNumber:Csv.kt:WithingsCsv$200.0</ID>
+    <ID>MagicNumber:Csv.kt:WithingsCsv$25.0</ID>
+    <ID>MagicNumber:Csv.kt:WithingsCsv$250.0</ID>
+    <ID>MagicNumber:Csv.kt:WithingsCsv$5.0</ID>
+    <ID>MagicNumber:Csv.kt:WithingsCsv$500.0</ID>
+    <ID>MagicNumber:Csv.kt:WithingsCsv$80.0</ID>
+    <ID>MagicNumber:Csv.kt:WithingsCsv$85.0</ID>
+    <ID>MagicNumber:Measures.kt:Wire$601</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsUserProfile$1000L</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsUserProfile$365.25</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsUserProfile$86400.0</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebClient$100</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebClient$200</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebClient$401</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebClient$403</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebClient$429</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebClient$500</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebClient$501</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebClient$601</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebConfig$4</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebConfig$5</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebConfig$7</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebConfig$8</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebFetcher$1000L</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebFetcher$30</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebFetcher$60</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebMapper$0.5</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebMapper$10.0</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebMapper$100.0</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebMapper$120.0</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebMapper$15.0</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebMapper$18.0</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebMapper$200.0</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebMapper$240.0</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebMapper$25.0</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebMapper$250.0</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebMapper$30.0</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebMapper$5.0</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebMapper$50.0</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebMapper$500.0</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebMapper$6000.0</ID>
+    <ID>MagicNumber:WebConnector.kt:WithingsWebMapper$80.0</ID>
+    <ID>MagicNumber:WithingsProfiles.kt:WithingsProfiles$1000L</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWatchMapper$100</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWatchMapper$100.0</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWatchMapper$240</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWatchMapper$250</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWatchMapper$30</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWatchMapper$5</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWatchMapper$50.0</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWatchMapper$60</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWatchParser$10</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$10</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$11</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$12</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$13</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$14</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$15</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$16</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$17</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$18</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$187</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$188</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$19</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$191</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$192</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$193</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$194</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$195</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$196</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$20</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$21</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$22</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$23</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$24</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$25</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$26</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$27</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$272</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$28</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$29</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$3</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$30</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$307</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$308</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$31</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$32</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$33</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$34</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$35</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$36</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$4</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$5</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$6</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$7</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$8</ID>
+    <ID>MagicNumber:WithingsWatch.kt:WithingsWorkoutCategory$9</ID>
+    <ID>ReturnCount:Csv.kt:WithingsCsv$fun parse: CsvImportResult</ID>
+    <ID>ReturnCount:Csv.kt:WithingsCsv$private fun parseDate: Long?</ID>
+    <ID>ReturnCount:HealthConnect.kt:HealthConnectMapper$fun map: MetricObservation?</ID>
+    <ID>ReturnCount:WebConnector.kt:WithingsWebClient$fun getSignal: WithingsEcgSignal?</ID>
+    <ID>ReturnCount:WebConnector.kt:WithingsWebClient$private fun runExtendAttempt: ExtendAttempt</ID>
+    <ID>ReturnCount:WithingsProfiles.kt:WithingsProfiles$fun isChild: Boolean</ID>
+    <ID>ReturnCount:WithingsProfiles.kt:WithingsProfiles$fun resolveChild: WithingsUserProfile?</ID>
+    <ID>ReturnCount:WithingsProfiles.kt:WithingsProfiles$fun sessionChild: WithingsUserProfile?</ID>
+    <ID>StringShouldBeRawString:WithingsTest.kt:WithingsTest$"\uFEFF\"Date\",\"Weight (kg)\",\"Fat mass (kg)\",\"Comments\"\n\"2026-10-20 07:30:00\",\"80.5\",\"16.1\",\"po \"\"běhu\"\"\"\nnonsense,81,,\n2026-10-21 07:30,5,,\n2026-10-22 07:31:00,79.9,,\n"</ID>
+    <ID>SwallowedException:WebConnector.kt:WithingsWebClient$e: IOException</ID>
+    <ID>SwallowedException:WebConnector.kt:WithingsWebClient$e: ProviderError.Forbidden</ID>
+    <ID>SwallowedException:WebConnector.kt:WithingsWebClient$e: ProviderError.RateLimited</ID>
+    <ID>SwallowedException:WebConnector.kt:WithingsWebClient$e: ProviderError.Unauthorized</ID>
+    <ID>ThrowsCount:Measures.kt:Wire$fun check: JsonObject</ID>
+    <ID>TooGenericExceptionCaught:WebConnector.kt:WithingsWebClient$e: Exception</ID>
+    <ID>TooManyFunctions:WebConnector.kt:WithingsWebClient</ID>
+  </CurrentIssues>
+</SmellBaseline>

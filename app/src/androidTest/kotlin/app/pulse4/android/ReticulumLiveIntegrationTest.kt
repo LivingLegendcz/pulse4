@@ -14,14 +14,19 @@ import app.pulse4.sharing.ShareGrant
 import app.pulse4.sharing.TimeScope
 import java.time.LocalDate
 import app.pulse4.android.reticulum.BridgeEvent
-import app.pulse4.android.reticulum.EncryptedEnvelope
 import app.pulse4.android.reticulum.LanPeerAuth
 import app.pulse4.android.reticulum.LxmfCodec
+import app.pulse4.android.reticulum.LxmfStamper
 import app.pulse4.android.reticulum.MsgPack
 import app.pulse4.android.reticulum.ReticulumBridge
 import app.pulse4.android.reticulum.ReticulumTransport
+import app.pulse4.android.reticulum.RnsContext
 import app.pulse4.android.reticulum.RnsCrypto
+import app.pulse4.android.reticulum.RnsDestType
+import app.pulse4.android.reticulum.RnsHeaderType
 import app.pulse4.android.reticulum.RnsLinkSession
+import app.pulse4.android.reticulum.RnsPacketType
+import app.pulse4.android.reticulum.RnsTransportType
 import app.pulse4.android.data.RoomReceiverStore
 import app.pulse4.sync.AckSink
 import app.pulse4.sync.BuiltInHandlers
@@ -36,6 +41,7 @@ import app.pulse4.sync.Kinds
 import app.pulse4.sync.MessageBuilder
 import app.pulse4.sync.OutboxItem
 import app.pulse4.sync.OutboxManager
+import app.pulse4.sync.PeerKeys
 import app.pulse4.sync.TransportResult
 import app.pulse4.sync.Wire
 import java.io.ByteArrayOutputStream
@@ -45,9 +51,6 @@ import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import javax.crypto.Cipher
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.SecretKeySpec
 import kotlin.concurrent.thread
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -145,7 +148,9 @@ class ReticulumLiveIntegrationTest {
         val bobServer = ServerSocket(0)
         val bobReceived = CountDownLatch(1)
         thread {
-            runCatching {
+            // Transport před odesláním dělá „test call“ (probeRecipient = holý TCP connect), takže první
+            // spojení je prázdné; přijímáme proto opakovaně, dokud nepřijde skutečná zpráva.
+            while (bobReceived.count > 0 && !bobServer.isClosed) runCatching {
                 val sock = bobServer.accept()
                 sock.soTimeout = 3000
                 val input = sock.getInputStream()
@@ -294,18 +299,25 @@ class ReticulumLiveIntegrationTest {
                                         val ctx = pkt[payloadOffset - 1]
                                         val payload = pkt.copyOfRange(payloadOffset, pkt.size)
 
-                                        if (pktType == 0x03 && pktDest.contentEquals(nodeDest16)) {
+                                        if (pktType == RnsPacketType.LINKREQUEST && pktDest.contentEquals(nodeDest16)) {
                                             // LINKREQUEST -> compute LinkId, derive Fernet, reply LRPROOF
                                             val ephXPub32 = payload.copyOfRange(0, 32)
                                             val ephEdPub32 = payload.copyOfRange(32, 64)
-                                            val linkId = sha.digest(byteArrayOf(0x03) + nodeDest16 + byteArrayOf(0x00) + ephXPub32 + ephEdPub32).copyOf(16)
+                                            val linkId = sha.digest(byteArrayOf(RnsPacketType.LINKREQUEST.toByte()) + nodeDest16 + byteArrayOf(0x00) + ephXPub32 + ephEdPub32).copyOf(16)
                                             currentLinkId = linkId
                                             val nodeEphXPriv = X25519PrivateKeyParameters(ByteArray(32) { 0x5A }, 0)
                                             val nodeEphXPub = nodeEphXPriv.generatePublicKey().encoded
                                             val sig3 = RnsCrypto.encodeSignalling(32768, 1)
                                             val proofSigned = linkId + nodeEphXPub + nodeEdPub.encoded + sig3
                                             val proofSig = Ed25519Signer().run { init(true, nodeEdPriv); update(proofSigned, 0, proofSigned.size); generateSignature() }
-                                            val proofPkt = byteArrayOf(0x0E, 0x00) + linkId + byteArrayOf(0xFF.toByte()) + proofSig + nodeEphXPub + sig3
+                                            // LRPROOF = PROOF paket (typ 3) na LINK destinaci (Packet.py), context 0xFF
+                                            val proofFlags = RnsCrypto.packetFlags(
+                                                RnsHeaderType.HEADER_1,
+                                                RnsTransportType.BROADCAST,
+                                                RnsDestType.LINK,
+                                                RnsPacketType.PROOF,
+                                            )
+                                            val proofPkt = byteArrayOf(proofFlags, 0x00) + linkId + byteArrayOf(0xFF.toByte()) + proofSig + nodeEphXPub + sig3
                                             out.write(framePacket(proofPkt))
                                             out.flush()
 
@@ -313,15 +325,20 @@ class ReticulumLiveIntegrationTest {
                                             val shared = ByteArray(agr.agreementSize)
                                             agr.calculateAgreement(X25519PublicKeyParameters(ephXPub32, 0), shared, 0)
                                             linkFernet = RnsCrypto.RnsFernet(RnsCrypto.hkdfSha256(shared, salt = linkId, length = 64))
-                                        } else if (pktType == 0x00 && currentLinkId != null && pktDest.contentEquals(currentLinkId)) {
-                                            val pt = linkFernet?.decrypt(payload) ?: continue
+                                        } else if (pktType == RnsPacketType.DATA && currentLinkId != null && pktDest.contentEquals(currentLinkId)) {
+                                            // KEEPALIVE se posílá nešifrovaný; nedešifrovatelný paket nesmí ukončit smyčku uzlu.
+                                            val fernet = linkFernet ?: continue
+                                            val pt = runCatching { fernet.decrypt(payload) }.getOrNull() ?: continue
                                             if (ctx == 0x00.toByte()) {
                                                 // LXMF propagation deposit: [timestamp, [storedBytes]]
                                                 val list = MsgPack.decode(pt).first as? List<*> ?: continue
                                                 val msgs = list.getOrNull(1) as? List<*> ?: continue
                                                 for (m in msgs) {
                                                     (m as? ByteArray)?.let {
-                                                        mailbox.add(it)
+                                                        // Jako LXMRouter: PN ověří a odřízne propagation stamp, uloží jen šifrovanou zprávu.
+                                                        if (it.size > LxmfStamper.STAMP_SIZE) {
+                                                            mailbox.add(it.copyOfRange(0, it.size - LxmfStamper.STAMP_SIZE))
+                                                        }
                                                         depositedLatch.countDown()
                                                     }
                                                 }
@@ -330,7 +347,7 @@ class ReticulumLiveIntegrationTest {
                                                 val reqList = MsgPack.decode(pt).first as? List<*> ?: continue
                                                 val reqId = sha.digest(pt).copyOf(16)
                                                 val respPayload = MsgPack.encode(listOf(reqId, mailbox.toList()))
-                                                val ct = linkFernet.encrypt(respPayload)
+                                                val ct = fernet.encrypt(respPayload)
                                                 val respPkt = byteArrayOf(0x0C, 0x00) + currentLinkId + byteArrayOf(0x0A) + ct
                                                 out.write(framePacket(respPkt))
                                                 out.flush()
@@ -412,7 +429,7 @@ class ReticulumLiveIntegrationTest {
                             val pktType = pkt[0].toInt() and 0x03
                             val ctx = pkt[18]
                             val payload = pkt.copyOfRange(19, pkt.size)
-                            if (pktType == 0x02 && ctx == 0xFF.toByte()) {
+                            if (pktType == RnsPacketType.PROOF && ctx == RnsContext.LRPROOF) {
                                 val rttPkt = bobLink.handleLinkProof(payload)!!
                                 bobOut.write(framePacket(rttPkt))
                                 val (_, getPkt) = bobLink.buildRequestPacket(LxmfCodec.MESSAGE_GET_PATH, LxmfCodec.buildGetMessagesRequest())!!
@@ -440,24 +457,22 @@ class ReticulumLiveIntegrationTest {
             assertNotNull(lxmfMsg)
             assertTrue("LXMF Ed25519 signature from Alice must verify", lxmfMsg!!.signatureValid)
 
-            // Feed decrypted Pulse4 E2EE v2 envelope into Bob's Receiver -> RoomReceiverStore
-            val env = Wire.json.decodeFromString<EncryptedEnvelope>(String(lxmfMsg.content, Charsets.UTF_8))
-            val aliceXPub = X25519PublicKeyParameters(alicePubBytes, 0)
-            val agr = X25519Agreement().apply { init(bobXPriv) }
-            val shared = ByteArray(agr.agreementSize)
-            agr.calculateAgreement(aliceXPub, shared, 0)
-            val (a, b) = if (aliceInfo.deliveryHash <= bobDestHex) aliceInfo.deliveryHash to bobDestHex else bobDestHex to aliceInfo.deliveryHash
-            val aesKey = sha.run {
-                update(shared)
-                update("pulse4-e2ee-v2".toByteArray(Charsets.UTF_8))
-                update(a.toByteArray(Charsets.UTF_8))
-                update(b.toByteArray(Charsets.UTF_8))
-                digest()
-            }
-            val decCipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
-                init(Cipher.DECRYPT_MODE, SecretKeySpec(aesKey, "AES"), GCMParameterSpec(128, Base64.getDecoder().decode(env.iv)))
-            }
-            val innerWire = decCipher.doFinal(Base64.getDecoder().decode(env.ciphertext))
+            // Bridge šifruje E2EE v3 (BridgeEnvelopeCrypto); Bob envelope ověří a rozšifruje stejně jako aplikace.
+            val decrypted = E2eeCrypto.decryptJson(
+                rawJson = String(lxmfMsg.content, Charsets.UTF_8),
+                recipientX25519Priv32 = bobXPriv.encoded,
+                lookupPeerKeys = { sender ->
+                    if (sender == aliceInfo.deliveryHash) {
+                        PeerKeys(alicePubBytes.copyOfRange(0, 32), alicePubBytes.copyOfRange(32, 64))
+                    } else {
+                        null
+                    }
+                },
+                expectedRecipients = setOf(bobDestHex),
+            )
+            assertNotNull("Bob must decrypt and verify Alice's E2EE v3 envelope", decrypted)
+            assertEquals(aliceInfo.deliveryHash, decrypted!!.sender)
+            val innerWire = decrypted.content.toByteArray(Charsets.UTF_8)
 
             val bobDb = Room.inMemoryDatabaseBuilder(app, AppDatabase::class.java).build()
             try {

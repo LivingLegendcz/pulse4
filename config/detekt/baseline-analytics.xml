@@ -1,0 +1,32 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:ActivityMath.kt:ActivityMath$la != null &amp;&amp; oa != null &amp;&amp; lb != null &amp;&amp; ob != null</ID>
+    <ID>ComplexCondition:ActivityMath.kt:BestEfforts$va == null || vb == null || (tb - ta) / 1000.0 &gt; maxGapS || tb &lt;= ta</ID>
+    <ID>ComplexCondition:RunningDynamicsModel.kt:RunningDynamicsModel$prev != null &amp;&amp; dM != null &amp;&amp; p.elevationM != null &amp;&amp; prev.elevationM != null</ID>
+    <ID>ComplexCondition:RunningDynamicsModel.kt:RunningDynamicsModel$prev != null &amp;&amp; prev.lat != null &amp;&amp; prev.lon != null &amp;&amp; p.lat != null &amp;&amp; p.lon != null</ID>
+    <ID>CyclomaticComplexMethod:ActivityMath.kt:ActivityMath$fun summarize: ActivitySummary</ID>
+    <ID>CyclomaticComplexMethod:ActivityMath.kt:BestEfforts$fun bestWindow: Segment?</ID>
+    <ID>CyclomaticComplexMethod:RunningDynamicsModel.kt:RunningDynamicsModel$fun computeAverageGapPaceSPerKm: Double?</ID>
+    <ID>CyclomaticComplexMethod:RunningDynamicsModel.kt:RunningDynamicsModel$fun findBestEfforts: List&lt;BestEffort&gt;</ID>
+    <ID>LongMethod:RunningDynamicsModel.kt:RunningDynamicsModel$fun findBestEfforts: List&lt;BestEffort&gt;</ID>
+    <ID>LoopWithTooManyJumpStatements:ActivityMath.kt:Zones$for</ID>
+    <ID>MagicNumber:ActivityMath.kt:Baseline$0.25</ID>
+    <ID>MagicNumber:ActivityMath.kt:Baseline$0.5</ID>
+    <ID>MagicNumber:ActivityMath.kt:Baseline$0.75</ID>
+    <ID>MagicNumber:ActivityMath.kt:BestEfforts$1000.0</ID>
+    <ID>MagicNumber:RunningDynamicsModel.kt:RunningDynamicsModel$0.1</ID>
+    <ID>MagicNumber:RunningDynamicsModel.kt:RunningDynamicsModel$0.2</ID>
+    <ID>MagicNumber:RunningDynamicsModel.kt:RunningDynamicsModel$0.98</ID>
+    <ID>MagicNumber:RunningDynamicsModel.kt:RunningDynamicsModel$1000.0</ID>
+    <ID>MagicNumber:RunningDynamicsModel.kt:RunningDynamicsModel$150</ID>
+    <ID>MagicNumber:RunningDynamicsModel.kt:RunningDynamicsModel$30</ID>
+    <ID>MagicNumber:RunningDynamicsModel.kt:RunningDynamicsModel$5</ID>
+    <ID>MagicNumber:RunningDynamicsModel.kt:RunningDynamicsModel$75</ID>
+    <ID>NestedBlockDepth:ActivityMath.kt:ActivityMath$fun summarize: ActivitySummary</ID>
+    <ID>NestedBlockDepth:RunningDynamicsModel.kt:RunningDynamicsModel$fun findBestEfforts: List&lt;BestEffort&gt;</ID>
+    <ID>ReturnCount:ActivityMath.kt:ActivityMath$private fun segmentDistance: Double?</ID>
+    <ID>ReturnCount:RunningDynamicsModel.kt:RunningDynamicsModel$fun computeAverageGapPaceSPerKm: Double?</ID>
+  </CurrentIssues>
+</SmellBaseline>

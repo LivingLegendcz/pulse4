@@ -162,6 +162,15 @@ android {
         unitTests.isReturnDefaultValues = true
     }
 
+    // Android Lint (bod 45 analyzy): chyby failuji build, reporty se v CI ukladaji jako artefakt.
+    lint {
+        abortOnError = true
+        checkDependencies = false
+        htmlReport = true
+        xmlReport = true
+        sarifReport = true
+    }
+
     // Nativni knihovny zustavaji v APK nekomprimovane.
     // 16KB page compatibility je nutne overit i u samotnych .so.
     packaging {

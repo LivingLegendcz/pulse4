@@ -1,0 +1,29 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:Export.kt:ExportRunner$fun run: ExportOutcome</ID>
+    <ID>EmptyElseBlock:Plan.kt:PlanService$if (op.workout.id !in byId) return Applied.Fail("Jednotka ${op.workout.id} neexistuje")</ID>
+    <ID>EmptyElseBlock:Plan.kt:PlanService$if (op.workout.id in byId) return Applied.Fail("Jednotka ${op.workout.id} už existuje")</ID>
+    <ID>EmptyElseBlock:TrainingTest.kt:ExportTest.&lt;no name provided&gt;$if (++calls &gt;= 2) throw ProviderError.Network("down")</ID>
+    <ID>EmptyElseBlock:TrainingTest.kt:FakeGarmin$if (calendarFails) throw ProviderError.Network("down")</ID>
+    <ID>EmptyElseBlock:TrainingTest.kt:FakeGarmin$if (listFails) throw ProviderError.Network("down")</ID>
+    <ID>MagicNumber:Workout.kt:Workout$999</ID>
+    <ID>MagicNumber:Workout.kt:WorkoutValidator$1800</ID>
+    <ID>MagicNumber:Workout.kt:WorkoutValidator$20</ID>
+    <ID>MagicNumber:Workout.kt:WorkoutValidator$24</ID>
+    <ID>MagicNumber:Workout.kt:WorkoutValidator$250</ID>
+    <ID>MagicNumber:Workout.kt:WorkoutValidator$30</ID>
+    <ID>MagicNumber:Workout.kt:WorkoutValidator$3000</ID>
+    <ID>MagicNumber:Workout.kt:WorkoutValidator$3600</ID>
+    <ID>MagicNumber:Workout.kt:WorkoutValidator$500_000</ID>
+    <ID>MagicNumber:Workout.kt:WorkoutValidator$60</ID>
+    <ID>MagicNumber:Workout.kt:WorkoutValidator$99</ID>
+    <ID>ReturnCount:Export.kt:ExportRunner$fun run: ExportOutcome</ID>
+    <ID>ReturnCount:Plan.kt:PlanService$fun decide: SubmitResult</ID>
+    <ID>ReturnCount:Plan.kt:PlanService$fun submit: SubmitResult</ID>
+    <ID>ReturnCount:Plan.kt:PlanService$private fun apply: Applied</ID>
+    <ID>SwallowedException:Export.kt:ExportRunner$e: ProviderError</ID>
+    <ID>SwallowedException:Export.kt:ExportRunner$e: ProviderError.Timeout</ID>
+  </CurrentIssues>
+</SmellBaseline>

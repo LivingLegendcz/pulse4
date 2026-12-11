@@ -1,0 +1,12 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:Activities.kt:StrengthSet$isActive &amp;&amp; reps != null &amp;&amp; weightKg != null &amp;&amp; weightKg &gt; 0.0</ID>
+    <ID>CyclomaticComplexMethod:Activities.kt:fun formatGarminExerciseName: String</ID>
+    <ID>CyclomaticComplexMethod:Dedup.kt:DuplicateLinker$fun cluster: List&lt;Cluster&gt;</ID>
+    <ID>LoopWithTooManyJumpStatements:Dedup.kt:DuplicateLinker$for</ID>
+    <ID>MatchingDeclarationName:Time.kt:TimeRules</ID>
+    <ID>StringShouldBeRawString:PLog.kt:PLog$"\"${m.groupValues[1]}\":\"&lt;redacted&gt;\""</ID>
+  </CurrentIssues>
+</SmellBaseline>

@@ -1,0 +1,65 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:ActivityView.kt:ActivityView$pl != null &amp;&amp; po != null &amp;&amp; la != null &amp;&amp; lo != null</ID>
+    <ID>ComplexCondition:Body3DModel.kt:Body3DModel$value == null || !value.isFinite() || value &lt;= 0.05 || ref &lt;= 0.05</ID>
+    <ID>CyclomaticComplexMethod:ActivityView.kt:ActivityView$fun point: List&lt;Pair&lt;String, String&gt;&gt;</ID>
+    <ID>CyclomaticComplexMethod:Body3DModel.kt:Body3DModel$fun buildMesh: Mesh</ID>
+    <ID>CyclomaticComplexMethod:Body3DModel.kt:Body3DModel$fun computeMorphFactors: MorphFactors</ID>
+    <ID>CyclomaticComplexMethod:Body3DModel.kt:Body3DModel$fun fromWholeBody: MorphInput</ID>
+    <ID>CyclomaticComplexMethod:Body3DModel.kt:Body3DModel.MeshBuilder$fun addLoft</ID>
+    <ID>CyclomaticComplexMethod:GrantEditor.kt:GrantEditor$fun computeGlobalDiff: GlobalSaveDiff</ID>
+    <ID>CyclomaticComplexMethod:Sharing.kt:ProjectionView.Companion$fun value: String</ID>
+    <ID>EmptyElseBlock:ActivityView.kt:ActivityView$if (first[b] &gt;= 0) { last = first[b] }</ID>
+    <ID>LongMethod:Body3DModel.kt:Body3DModel$fun buildMesh: Mesh</ID>
+    <ID>LongMethod:Body3DModel.kt:Body3DModel$fun computeMorphFactors: MorphFactors</ID>
+    <ID>LongMethod:Body3DModel.kt:Body3DModel$fun project: ProjectedScene</ID>
+    <ID>LongMethod:Body3DModel.kt:Body3DModel.MeshBuilder$fun addLoft</ID>
+    <ID>LongMethod:ChartInfo.kt:ChartInfoTexts$fun build: ChartInfo</ID>
+    <ID>LongMethod:GrantEditor.kt:GrantEditor$fun computeGlobalDiff: GlobalSaveDiff</ID>
+    <ID>MagicNumber:Body3DModel.kt:Body3DModel$0.004f</ID>
+    <ID>MagicNumber:Body3DModel.kt:Body3DModel$0.012f</ID>
+    <ID>MagicNumber:Body3DModel.kt:Body3DModel$0.05</ID>
+    <ID>MagicNumber:Body3DModel.kt:Body3DModel$0.06f</ID>
+    <ID>MagicNumber:Body3DModel.kt:Body3DModel$0.255f</ID>
+    <ID>MagicNumber:Body3DModel.kt:Body3DModel$0.325f</ID>
+    <ID>MagicNumber:Body3DModel.kt:Body3DModel$0.35f</ID>
+    <ID>MagicNumber:Body3DModel.kt:Body3DModel$0.50f</ID>
+    <ID>MagicNumber:Body3DModel.kt:Body3DModel$0.5f</ID>
+    <ID>MagicNumber:Body3DModel.kt:Body3DModel$0.65f</ID>
+    <ID>MagicNumber:Body3DModel.kt:Body3DModel$0.72f</ID>
+    <ID>MagicNumber:Body3DModel.kt:Body3DModel$0.74f</ID>
+    <ID>MagicNumber:Body3DModel.kt:Body3DModel$1.18f</ID>
+    <ID>MagicNumber:Body3DModel.kt:Body3DModel.MeshBuilder$0.22f</ID>
+    <ID>MagicNumber:Body3DModel.kt:Body3DModel.MeshBuilder$0.45f</ID>
+    <ID>MagicNumber:Body3DModel.kt:Body3DModel.MeshBuilder$0.95f</ID>
+    <ID>MagicNumber:Body3DModel.kt:Body3DModel.Vec3$1e-6f</ID>
+    <ID>MagicNumber:Format.kt:Fmt$1000</ID>
+    <ID>MagicNumber:Format.kt:Fmt$1000.0</ID>
+    <ID>MagicNumber:Format.kt:Fmt$1609.344</ID>
+    <ID>MagicNumber:Format.kt:Fmt$2.20462</ID>
+    <ID>MagicNumber:Format.kt:Fmt$3.28084</ID>
+    <ID>MagicNumber:Format.kt:Fmt$3600</ID>
+    <ID>MagicNumber:Format.kt:Fmt$60</ID>
+    <ID>MagicNumber:Format.kt:Fmt$86_400</ID>
+    <ID>MagicNumber:GrantEditor.kt:GrantEditor$60</ID>
+    <ID>MagicNumber:GrantEditor.kt:GrantEditor$7</ID>
+    <ID>MagicNumber:Labels.kt:Labels$1000</ID>
+    <ID>MagicNumber:Status.kt:Status$7</ID>
+    <ID>MagicNumber:Status.kt:Status$8</ID>
+    <ID>MagicNumber:SyncSchedule.kt:SyncProvider.GARMIN$15</ID>
+    <ID>MagicNumber:SyncSchedule.kt:SyncProvider.WITHINGS$60</ID>
+    <ID>MagicNumber:SyncSchedule.kt:SyncSchedule$60</ID>
+    <ID>MagicNumber:SyncSchedule.kt:SyncSchedule$60_000L</ID>
+    <ID>MagicNumber:TrainingEditor.kt:WorkoutText$60</ID>
+    <ID>MatchingDeclarationName:Sharing.kt:ProjectionView</ID>
+    <ID>ReturnCount:ActivityView.kt:ActivityView$fun nearestWithPosition: Int?</ID>
+    <ID>ReturnCount:GrantEditor.kt:GrantEditor$fun buildGlobalGrant: ShareGrant?</ID>
+    <ID>ReturnCount:GrantEditor.kt:GrantEditor$fun preservedGlobalScope: TimeScope</ID>
+    <ID>ReturnCount:GrantEditor.kt:GrantEditor$fun toggleGroupCategory: GroupToggleResult</ID>
+    <ID>TooManyFunctions:Format.kt:Fmt</ID>
+    <ID>TooManyFunctions:GrantEditor.kt:GrantEditor</ID>
+    <ID>TooManyFunctions:Labels.kt:Labels</ID>
+  </CurrentIssues>
+</SmellBaseline>

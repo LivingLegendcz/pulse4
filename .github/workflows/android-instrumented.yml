@@ -60,6 +60,11 @@ jobs:
           chmod +x gradlew
           ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --max-workers=4 --stacktrace
 
+      # android-emulator-runner installs its own cmdline-tools with a plain `mkdir`, which fails
+      # when setup-android already created the directory. The APKs are built, so remove it here.
+      - name: Make room for emulator-runner cmdline-tools
+        run: sudo rm -rf "$ANDROID_HOME/cmdline-tools"
+
       - name: Run instrumented tests
         uses: ReactiveCircus/android-emulator-runner@e93c997dcab69054e999e3924af3d21c4a736e13 # v2.9.0
         with:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lokalizace (bod 32): Text("literal") -> Text(stringResource(R.string.key)), zapis values/ (en) a values-cs/ (cs)."""
+"""Lokalizace (bod 32): Text("literal") -> Text(stringResource(R.string.key)), zapis values/ (cs, vychozi) a values-en/ (en)."""
 # Pouziti: python3 scripts/l10n_extract.py app/src/main/res cs.txt en.txt soubory.kt...
 # cs.txt a en.txt maji stejny pocet radku (cesky literal / anglicky preklad).
 import re, sys, json, unicodedata, pathlib, html
@@ -24,7 +24,8 @@ def esc(s):
     s = re.sub(r"(?<!\\)'", r"\\'", s)
     if s[:1] in '@?': s = '\\' + s
     return s
-en_path = res_dir / 'values' / 'strings.xml'; cs_path = res_dir / 'values-cs' / 'strings.xml'
+# Vychozi values/ zustava cesky (jako dosud), anglictina je ve values-en/.
+en_path = res_dir / 'values-en' / 'strings.xml'; cs_path = res_dir / 'values' / 'strings.xml'
 en_res = load(en_path); cs_res = load(cs_path)
 by_cs = {}
 for k, v in cs_res.items():
@@ -63,7 +64,7 @@ def write(path, d, header):
     for k in sorted(x for x in d if x != 'app_name'):
         out.append(f'    <string name="{k}">{d[k]}</string>')
     out.append('</resources>'); path.write_text('\n'.join(out) + '\n', encoding='utf-8')
-en_res['app_name'] = 'Pulse4'; cs_res.pop('app_name', None)
-write(en_path, en_res, '<!-- Default (English) UI strings. Czech is in values-cs/. Generated keys: scripts/l10n_extract.py -->')
-write(cs_path, cs_res, '<!-- Czech UI strings (bod 32 analyzy). -->')
+cs_res['app_name'] = 'Pulse4'; en_res.pop('app_name', None)
+write(en_path, en_res, '<!-- English UI strings (bod 32 analyzy). Generated keys: scripts/l10n_extract.py -->')
+write(cs_path, cs_res, '<!-- Vychozi ceske UI texty (bod 32 analyzy). Anglictina je ve values-en/. -->')
 print('replaced', n, 'keys', len(cs_res))

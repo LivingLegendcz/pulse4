@@ -65,6 +65,9 @@ jobs:
           BUILD_RELEASE: ${{ github.event_name != 'pull_request' }}
         run: |
           chmod +x gradlew
+          # Řešení pluginů (AGP z Google Maven) občas na runneru selže s UnknownPluginException;
+          # rozehřátí s až 3 pokusy oddělí výpadek repozitáře od skutečné chyby buildu.
+          for i in 1 2 3; do ./gradlew help --quiet && break; echo "::warning::Resolving Gradle plugins failed (attempt $i)"; sleep 20; done
           tasks=(test :app:assembleDebug :app:lintDebug detekt koverXmlReport koverHtmlReport)
           if [[ "$BUILD_RELEASE" == "true" ]]; then
             tasks+=(:app:assembleRelease)

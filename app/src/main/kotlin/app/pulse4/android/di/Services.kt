@@ -1784,6 +1784,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             sl.db.contacts().deleteAll()
             sl.db.inbox().deleteAll()
             sl.db.inbox().deleteAllReceipts()
+            sl.db.inbox().deleteAllTombstones()
             sl.db.inbox().deleteAllSent()
             sl.db.outbox().deleteAll()
             sl.db.observations().deleteSyntheticHistory()

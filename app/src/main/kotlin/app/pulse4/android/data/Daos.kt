@@ -30,11 +30,15 @@ interface ObservationDao {
     @Query("SELECT DISTINCT localDate FROM observation WHERE deleted = 0 AND localDate IS NOT NULL AND localDate BETWEEN :from AND :to") fun datesWithData(from: String, to: String): List<String>
     @Query("DELETE FROM observation WHERE id LIKE 'garmin-hist-%'") fun deleteSyntheticHistory()
     @Query("DELETE FROM observation WHERE provider = 'GARMIN_PERSONAL' AND type = 'SLEEP_DURATION' AND id NOT LIKE '%SLEEP_DURATION%' AND localDate IN (:dates)") fun deleteLegacyGarminSleepForDates(dates: List<String>)
+    /** Fyzicky odstraní soft-smazaná pozorování starší než [beforeUtcMs] (slouží jen jako tombstony re-importu v posledních ~2 letech). */
+    @Query("DELETE FROM observation WHERE deleted = 1 AND startUtcMs < :beforeUtcMs") fun purgeDeletedBefore(beforeUtcMs: Long): Int
 }
 
 @Dao
 interface SourceDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) fun insert(row: SourceRecordRow)
+    /** Surové odpovědi slouží jen k diagnostice posledních importů; starší se mažou, aby tabulka nerostla. */
+    @Query("DELETE FROM source_record WHERE importedAtMs < :before") fun purgeBefore(before: Long): Int
 }
 
 @Dao
@@ -116,8 +120,12 @@ interface OutboxDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun update(row: OutboxRow)
     @Query("SELECT * FROM outbox WHERE eventId = :id") fun find(id: String): OutboxRow?
     @Query("SELECT * FROM outbox") fun all(): List<OutboxRow>
+    /** Jen klíče položek v konečném stavu (bez BLOBu `wire`) – pro úklid cache depozitů při každém pumpu. */
+    @Query("SELECT eventId, recipient FROM outbox WHERE state IN ('CANCELLED','SUPERSEDED','ACKED','FAILED_PERMANENT')") fun terminalKeys(): List<OutboxKey>
     @Query("SELECT * FROM outbox ORDER BY createdAtMs DESC LIMIT 1000") fun recent(): Flow<List<OutboxRow>>
     @Query("DELETE FROM outbox WHERE state IN ('SUPERSEDED','CANCELLED') AND createdAtMs < :before") fun purge(before: Long)
+    /** Potvrzené a trvale/definitivně neúspěšné položky se drží jen pro přehled v UI; po [before] se mažou (outbox jinak roste donekonečna). */
+    @Query("DELETE FROM outbox WHERE state IN ('ACKED','FAILED_PERMANENT','EXPIRED_NEEDS_SNAPSHOT') AND createdAtMs < :before") fun purgeFinished(before: Long): Int
     @Query("DELETE FROM outbox WHERE state = 'ACKED'") fun deleteAcked(): Int
     @Query("DELETE FROM outbox") fun deleteAll()
 }
@@ -130,6 +138,11 @@ interface InboxDao {
     @Query("SELECT * FROM received_object WHERE author = :a AND objectType = :t AND objectId = :i") fun received(a: String, t: String, i: String): ReceivedRow?
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun putObject(row: ReceivedRow)
     @Query("DELETE FROM received_object WHERE author = :a AND objectType = :t AND objectId = :i") fun removeObject(a: String, t: String, i: String)
+    @Query("SELECT version FROM received_tombstone WHERE author = :a AND objectType = :t AND objectId = :i") fun tombstoneVersion(a: String, t: String, i: String): Long?
+    @Insert(onConflict = OnConflictStrategy.REPLACE) fun putTombstone(row: ReceivedTombstoneRow)
+    @Query("DELETE FROM received_tombstone WHERE author = :a AND objectType = :t AND objectId = :i") fun deleteTombstone(a: String, t: String, i: String)
+    @Query("DELETE FROM received_tombstone WHERE removedAtMs < :before") fun pruneTombstones(before: Long): Int
+    @Query("DELETE FROM received_tombstone") fun deleteAllTombstones()
     @Query("SELECT * FROM received_object WHERE objectType = :t ORDER BY objectId DESC") fun objects(t: String): Flow<List<ReceivedRow>>
     @Query("SELECT * FROM received_object WHERE objectType = :t ORDER BY objectId DESC") fun objectsNow(t: String): List<ReceivedRow>
     @Query("SELECT * FROM received_object WHERE author = :a AND objectType = :t") fun objectsOf(a: String, t: String): Flow<List<ReceivedRow>>
@@ -144,8 +157,16 @@ interface InboxDao {
     @Query("SELECT MAX(appliedAtMs) FROM receipt WHERE author = :a") fun lastReceivedFlow(a: String): Flow<Long?>
     @Query("DELETE FROM received_object") fun deleteAll()
     @Query("DELETE FROM receipt") fun deleteAllReceipts()
+    /**
+     * Prořezání záznamů přijetí starších než [before]; nejnovější záznam každého autora zůstává (čas „naposledy přijato“).
+     * Opakované doručení prastaré události je i bez záznamu neškodné: objekty, kruhy i tombstony mají verze.
+     */
+    @Query("DELETE FROM receipt WHERE appliedAtMs < :before AND appliedAtMs < (SELECT MAX(r2.appliedAtMs) FROM receipt r2 WHERE r2.author = receipt.author)")
+    fun pruneReceipts(before: Long): Int
     @Query("DELETE FROM sent_projection") fun deleteAllSent()
 }
+
+data class OutboxKey(val eventId: String, val recipient: String)
 
 @Dao
 interface PlanDao {

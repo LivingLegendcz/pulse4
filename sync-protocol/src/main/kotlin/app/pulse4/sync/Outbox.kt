@@ -47,6 +47,9 @@ interface OutboxStore {
     fun update(item: OutboxItem)
     fun find(eventId: String): OutboxItem?
     fun all(): List<OutboxItem>
+
+    /** Atomické provedení více změn (Room: `runInTransaction`); paměťové implementace mohou blok jen zavolat. */
+    fun <T> inTransaction(block: () -> T): T = block()
 }
 
 sealed interface EnqueueResult {
@@ -170,9 +173,15 @@ class OutboxManager(
         count
     }
 
-    fun enqueue(item: OutboxItem): EnqueueResult = synchronized(this) {
-        if (item.sizeBytes > limits.maxEventBytes) return@synchronized EnqueueResult.OverQuota
-        if (queuedBytes() + item.sizeBytes > limits.maxQueueBytes) return@synchronized EnqueueResult.OverQuota
+    /**
+     * Nahrazení starších verzí a vložení nové položky proběhne v jedné transakci (žádný stav „nahrazeno, ale nové
+     * chybí“). Pořadí zámků DB → monitor odpovídá handlerům příjmu, které volají enqueue uvnitř transakce.
+     */
+    fun enqueue(item: OutboxItem): EnqueueResult = store.inTransaction { synchronized(this) { enqueueLocked(item) } }
+
+    private fun enqueueLocked(item: OutboxItem): EnqueueResult {
+        if (item.sizeBytes > limits.maxEventBytes) return EnqueueResult.OverQuota
+        if (queuedBytes() + item.sizeBytes > limits.maxQueueBytes) return EnqueueResult.OverQuota
         val superseded = mutableListOf<String>()
         val isProjectionMutation = item.kind == Kinds.PROJECTION_UPSERT || item.kind == Kinds.PROJECTION_REMOVE
         if (item.kind in Kinds.supersedable || isProjectionMutation) {
@@ -195,7 +204,7 @@ class OutboxManager(
             }
         }
         store.insert(item)
-        EnqueueResult.Queued(superseded)
+        return EnqueueResult.Queued(superseded)
     }
 
     /** Položky připravené k pokusu, v pořadí vzniku (stabilní pro jednoho příjemce). */

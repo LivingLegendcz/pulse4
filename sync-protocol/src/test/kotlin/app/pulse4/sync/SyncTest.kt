@@ -20,9 +20,17 @@ class MemReceiverStore(private val contacts: Set<String>) : ReceiverStore {
     override fun receiptHash(eventId: String) = receipts[eventId]
     override fun recordReceipt(eventId: String, contentHash: String, author: String, appliedAtMs: Long) { receipts[eventId] = contentHash }
     private fun k(a: String, t: String, i: String) = "$a|$t|$i"
-    override fun objectVersion(author: String, objectType: String, objectId: String) = objects[k(author, objectType, objectId)]?.first
-    override fun putObject(author: String, objectType: String, objectId: String, version: Long, payload: String) { objects[k(author, objectType, objectId)] = version to payload }
-    override fun removeObject(author: String, objectType: String, objectId: String, version: Long) { objects.remove(k(author, objectType, objectId)) }
+    val tombstones = HashMap<String, Long>()
+    override fun objectVersion(author: String, objectType: String, objectId: String) =
+        objects[k(author, objectType, objectId)]?.first ?: tombstones[k(author, objectType, objectId)]
+    override fun putObject(author: String, objectType: String, objectId: String, version: Long, payload: String) {
+        objects[k(author, objectType, objectId)] = version to payload
+        tombstones.remove(k(author, objectType, objectId))
+    }
+    override fun removeObject(author: String, objectType: String, objectId: String, version: Long) {
+        objects.remove(k(author, objectType, objectId))
+        tombstones[k(author, objectType, objectId)] = version
+    }
     override fun group(groupId: String) = groups[groupId]
     override fun putGroup(group: Group) { groups[group.id] = group }
 }

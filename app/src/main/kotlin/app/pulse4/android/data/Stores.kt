@@ -29,12 +29,26 @@ class RoomReceiverStore(private val db: AppDatabase) : ReceiverStore {
     override fun recordReceipt(eventId: String, contentHash: String, author: String, appliedAtMs: Long) =
         db.inbox().insertReceipt(ReceiptRow(eventId, contentHash, author, appliedAtMs))
 
-    override fun objectVersion(author: String, objectType: String, objectId: String) = db.inbox().version(author, objectType, objectId)
-    override fun putObject(author: String, objectType: String, objectId: String, version: Long, payload: String) =
-        db.inbox().putObject(ReceivedRow(author, objectType, objectId, version, payload))
+    /** Verze objektu, nebo verze jeho odebrání (tombstone), pokud je vyšší – odvolaná data se starším upsertem nevrátí. */
+    override fun objectVersion(author: String, objectType: String, objectId: String): Long? {
+        val live = db.inbox().version(author, objectType, objectId)
+        val removed = db.inbox().tombstoneVersion(author, objectType, objectId)
+        return when {
+            live == null -> removed
+            removed == null -> live
+            else -> maxOf(live, removed)
+        }
+    }
 
-    override fun removeObject(author: String, objectType: String, objectId: String, version: Long) =
+    override fun putObject(author: String, objectType: String, objectId: String, version: Long, payload: String) {
+        db.inbox().putObject(ReceivedRow(author, objectType, objectId, version, payload))
+        db.inbox().deleteTombstone(author, objectType, objectId)
+    }
+
+    override fun removeObject(author: String, objectType: String, objectId: String, version: Long) {
         db.inbox().removeObject(author, objectType, objectId)
+        db.inbox().putTombstone(ReceivedTombstoneRow(author, objectType, objectId, version, System.currentTimeMillis()))
+    }
 
     override fun group(groupId: String): Group? =
         db.grants().group(groupId)?.let { Wire.json.decodeFromString(Group.serializer(), it.json) }
@@ -48,6 +62,7 @@ class RoomOutboxStore(private val db: AppDatabase) : OutboxStore {
     override fun update(item: OutboxItem) = db.outbox().update(item.toRow())
     override fun find(eventId: String) = db.outbox().find(eventId)?.toItem()
     override fun all() = db.outbox().all().map { it.toItem() }
+    override fun <T> inTransaction(block: () -> T): T = db.runInTransaction(Callable { block() })
 
     private fun OutboxItem.toRow(): OutboxRow {
         val serializedGrantIds = effectiveGrantRefs.takeIf { it.isNotEmpty() }?.joinToString(",")

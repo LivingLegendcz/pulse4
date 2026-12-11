@@ -342,6 +342,12 @@ class ReticulumBridge internal constructor(
     @Volatile
     private var tcpWriter: OutputStream? = null
     private var tcpJob: Job? = null
+    /**
+     * Generace TCP klienta brány. Každé spuštění/zastavení ji zvýší; dobíhající starý job (zrušený při změně uzlu)
+     * v `finally` neuklízí sdílený stav (propagation link, routing, čekající /get), pokud mezitím vznikla novější
+     * generace – jinak by zbořil právě navázané nové spojení (audit C-19).
+     */
+    private val gatewayGeneration = java.util.concurrent.atomic.AtomicLong()
     @Volatile
     var isGatewayOnline = false
         private set
@@ -529,6 +535,7 @@ class ReticulumBridge internal constructor(
         defaultNetworkCallback = null
 
         tcpJob?.cancel()
+        gatewayGeneration.incrementAndGet()
         tcpJob = null
         runCatching { tcpSocket?.close() }
         tcpSocket = null
@@ -899,6 +906,8 @@ class ReticulumBridge internal constructor(
         val host = currentGatewayHost().trim()
         if (host.isBlank()) {
             tcpJob?.cancel()
+            gatewayGeneration.incrementAndGet()
+            runCatching { teardownGatewaySessionState() }
             val oldSocket = tcpSocket
             tcpSocket = null
             tcpWriter = null
@@ -920,18 +929,22 @@ class ReticulumBridge internal constructor(
         }
 
         tcpJob?.cancel()
+        gatewayGeneration.incrementAndGet()
         val oldSocket = tcpSocket
         tcpSocket = null
         tcpWriter = null
         isGatewayOnline = false
+        // Stav starého spojení uklidit hned a synchronně; jeho dobíhající job už to po změně generace neudělá.
+        runCatching { teardownGatewaySessionState() }
         routingState.onGatewayEndpointSelected(host, port)
         routingState.onConnectionChanged()
         _gatewayHealth.value = GatewayHealth(host = host, port = port, state = GatewayHealthState.CONNECTING)
         runCatching { oldSocket?.close() }
 
+        val gen = gatewayGeneration.incrementAndGet()
         tcpJob = scope.launch {
             var failures = 0
-            while (isActive) {
+            while (isActive && gatewayGeneration.get() == gen) {
                 if (!hasActiveNetwork(host)) {
                     _gatewayHealth.value = GatewayHealth(
                         host = host,
@@ -1036,21 +1049,8 @@ class ReticulumBridge internal constructor(
                             tcpWriter = null
                         }
                     }
-                    propagationKeepaliveJob?.cancel()
-                    propagationKeepaliveJob = null
-                    synchronized(propagationLinkLock) {
-                        propagationLink?.close()
-                        propagationLink = null
-                        propagationLinkConnecting = false
-                    }
-                    clearLinkTracking(emitFailures = true, failureReason = "LINK_CLOSED")
-                    clearResourceCoordinator(emitFailures = true, failureReason = "LINK_CLOSED")
-                    synchronized(getRequestLock) {
-                        pendingGetResponse?.cancel(false)
-                        pendingGetResponse = null
-                        pendingGetRequestId = null
-                    }
-                    routingState.onConnectionChanged(clearEndpoint = true)
+                    // Starší generace (nahrazená novým spojením) sdílený stav nového spojení nesmí bořit.
+                    if (gatewayGeneration.get() == gen) teardownGatewaySessionState()
                     runCatching { currentSocket?.close() }
                 }
                 val backoffMs = if (failures > 0) {
@@ -1063,6 +1063,25 @@ class ReticulumBridge internal constructor(
                 }
             }
         }
+    }
+
+    /** Úklid stavu vázaného na jedno TCP spojení s bránou; volá jen aktuální generace klienta. */
+    private fun teardownGatewaySessionState() {
+        propagationKeepaliveJob?.cancel()
+        propagationKeepaliveJob = null
+        synchronized(propagationLinkLock) {
+            propagationLink?.close()
+            propagationLink = null
+            propagationLinkConnecting = false
+        }
+        clearLinkTracking(emitFailures = true, failureReason = "LINK_CLOSED")
+        clearResourceCoordinator(emitFailures = true, failureReason = "LINK_CLOSED")
+        synchronized(getRequestLock) {
+            pendingGetResponse?.cancel(false)
+            pendingGetResponse = null
+            pendingGetRequestId = null
+        }
+        routingState.onConnectionChanged(clearEndpoint = true)
     }
 
     private fun hasActiveNetwork(host: String): Boolean {
@@ -1827,6 +1846,8 @@ class ReticulumBridge internal constructor(
             releaseMulticast()
             stopNsdDiscovery()
             tcpJob?.cancel()
+            gatewayGeneration.incrementAndGet()
+            runCatching { teardownGatewaySessionState() }
             runCatching { tcpSocket?.close() }
             tcpSocket = null
             tcpWriter = null
@@ -1840,6 +1861,8 @@ class ReticulumBridge internal constructor(
             runCatching { onPropagationChanged?.invoke() }
         } else {
             tcpJob?.cancel()
+            gatewayGeneration.incrementAndGet()
+            runCatching { teardownGatewaySessionState() }
             runCatching { tcpSocket?.close() }
             tcpSocket = null
             tcpWriter = null

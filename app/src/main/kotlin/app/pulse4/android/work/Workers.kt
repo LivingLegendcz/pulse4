@@ -73,7 +73,7 @@ class ShareWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
                 sl.outbox.resetBackoffForManualSync(now)
                 sl.outbox.requeuePermanentFailures(now)
             }
-            sl.transport.pump(now, windowMs = 45_000)
+            sl.transport.pump(now, windowMs = 45_000, isCancelled = { isStopped })
             sl.shareService.flushPlanNotifications(System.currentTimeMillis())
         }.onFailure { e ->
             app.pulse4.domain.PLog.w("ShareWorker", e) { "ShareWorker pump failed" }

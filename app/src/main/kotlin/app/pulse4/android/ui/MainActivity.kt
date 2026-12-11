@@ -338,6 +338,17 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
         app.pulse4.android.di.OnboardingState.ADULT, app.pulse4.android.di.OnboardingState.MINOR_READY -> Unit
     }
 
+    // Uvítání po první volbě věku: připojit zdroj dat a sdílení, obojí přeskočitelné (bod 35).
+    var welcomePending by remember { mutableStateOf(sl.settings.isWelcomePending()) }
+    if (welcomePending) {
+        WelcomeSetupScreen(onFinish = { route ->
+            sl.settings.markWelcomePending(false)
+            welcomePending = false
+            if (route != null) navRequestFlow.value = route
+        })
+        return
+    }
+
     val nav = rememberNavController()
     val main = listOf(
         Dest("today", "Dnes", Icons.Outlined.CalendarToday),
@@ -522,7 +533,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                         }
                         TextButton(
                             onClick = {
-                                nav.navigate("settings") { launchSingleTop = true }
+                                nav.navigate("settings/3") { launchSingleTop = true }
                             }
                         ) {
                             Text("Vybrat uzel", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
@@ -534,6 +545,20 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                         }
                     }
                 }
+            }
+            // Prázdný stav na Dnes: dokud se nic nesynchronizovalo, nabídnout připojení zdroje (bod 35).
+            val areaStatesFlow = remember { sl.db.areaStates().all() }
+            val areaStatesNow by areaStatesFlow.collectAsState(initial = null)
+            var sourceBannerHidden by remember { mutableStateOf(sl.settings.getRaw(KEY_SOURCE_BANNER_HIDDEN) == "true") }
+            val neverSynced = areaStatesNow?.none { it.lastSuccessMs != null } == true
+            if (entry?.destination?.route == "today" && neverSynced && !sourceBannerHidden) {
+                ConnectSourceBanner(
+                    onConnect = { nav.navigate(ROUTE_SETTINGS_SOURCES) { launchSingleTop = true } },
+                    onDismiss = {
+                        sourceBannerHidden = true
+                        sl.settings.put(KEY_SOURCE_BANNER_HIDDEN, "true")
+                    },
+                )
             }
             // The default NavHost transition is a 700 ms cross-fade during which both destinations are composed;
             // tab switches should feel instant, so every transition is disabled.
@@ -609,6 +634,13 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
             composable("settings") {
                 SettingsHubScreen(
                     sl = sl,
+                    onOpenSharingOverview = { nav.navigate("sharing_overview") }
+                )
+            }
+            composable("settings/{tab}") { backStack ->
+                SettingsHubScreen(
+                    sl = sl,
+                    initialTab = backStack.arguments?.getString("tab")?.toIntOrNull()?.coerceIn(0, 5) ?: 0,
                     onOpenSharingOverview = { nav.navigate("sharing_overview") }
                 )
             }

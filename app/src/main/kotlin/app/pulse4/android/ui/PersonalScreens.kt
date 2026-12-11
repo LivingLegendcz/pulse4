@@ -2,6 +2,7 @@
 
 package app.pulse4.android.ui
 
+import androidx.compose.ui.res.stringResource
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -589,7 +590,7 @@ private fun WidgetOrderReorderDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Tune, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Nastavení widgetů na Dnes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+                Text(stringResource(R.string.ui_nastaveni_widgetu_na_dnes), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
             }
         },
         text = {
@@ -614,14 +615,12 @@ private fun WidgetOrderReorderDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f).padding(end = 10.dp)) {
-                            Text(
-                                "Zobrazit všechny karty",
+                            Text(stringResource(R.string.ui_zobrazit_vsechny_karty),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )
-                            Text(
-                                "Když je vypnuto, zobrazují se jen karty vybraného pilíře.",
+                            Text(stringResource(R.string.ui_kdyz_je_vypnuto_zobrazuji_se_jen),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFF94A3B8)
                             )
@@ -632,8 +631,7 @@ private fun WidgetOrderReorderDialog(
                         )
                     }
                 }
-                Text(
-                    "Měňte pořadí karet pomocí šipek nahoru a dolů. Změny se okamžitě projeví na obrazovce Dnes.",
+                Text(stringResource(R.string.ui_mente_poradi_karet_pomoci_sipek_nahoru),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFF94A3B8),
                     modifier = Modifier.padding(bottom = 10.dp)
@@ -724,16 +722,16 @@ private fun WidgetOrderReorderDialog(
         },
         confirmButton = {
             Button(onClick = { onSave(currentOrder, showAll); onDismiss() }) {
-                Text("Uložit")
+                Text(stringResource(R.string.ui_ulozit))
             }
         },
         dismissButton = {
             Row {
                 TextButton(onClick = { currentOrder = DEFAULT_TODAY_WIDGET_ORDER; showAll = true }) {
-                    Text("Obnovit výchozí", color = Color(0xFF94A3B8))
+                    Text(stringResource(R.string.ui_obnovit_vychozi), color = Color(0xFF94A3B8))
                 }
                 TextButton(onClick = onDismiss) {
-                    Text("Zrušit")
+                    Text(stringResource(R.string.ui_zrusit))
                 }
             }
         }
@@ -927,7 +925,7 @@ fun TodayScreen(
             Spacer(Modifier.height(48.dp))
             CircularProgressIndicator()
             Spacer(Modifier.height(12.dp))
-            Text("Načítání dnešního přehledu…", style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.ui_nacitani_dnesniho_prehledu), style = MaterialTheme.typography.bodyMedium)
         }
         return
     }
@@ -1087,8 +1085,7 @@ fun TodayScreen(
                                 .size(7.dp)
                                 .background(Color(0xFF2DD4BF), CircleShape)
                         )
-                        Text(
-                            "SOVEREIGN BIOMETRICS · HORIZONT",
+                        Text(stringResource(R.string.ui_sovereign_biometrics_horizont),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color(0xFF2DD4BF),
@@ -1096,8 +1093,7 @@ fun TodayScreen(
                             fontSize = 9.5.sp
                         )
                     }
-                    Text(
-                        "Dnešní Horizont",
+                    Text(stringResource(R.string.ui_dnesni_horizont),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White
@@ -1207,8 +1203,7 @@ fun TodayScreen(
                         )
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(
-                                "Withings vyžaduje přihlášení",
+                            Text(stringResource(R.string.ui_withings_vyzaduje_prihlaseni),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
@@ -1576,7 +1571,7 @@ fun MetricInfoPopupDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Rozumím", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.ui_rozumim), color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
             }
         },
         title = {
@@ -1607,7 +1602,7 @@ fun MetricInfoPopupDialog(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Outlined.Assessment, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Jednotka & interpretace", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8))
+                            Text(stringResource(R.string.ui_jednotka_interpretace), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8))
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(
@@ -1957,8 +1952,7 @@ fun BodyCompositionStackedBar(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(
-                            "BIOIMPEDANČNÍ SLOŽENÍ TĚLA · WITHINGS",
+                        Text(stringResource(R.string.ui_bioimpedancni_slozeni_tela_withings),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF2DD4BF),
@@ -1987,7 +1981,7 @@ fun BodyCompositionStackedBar(
                         selected = unitMode == BodyUnitMode.PERCENT,
                         onClick = { onUnitModeChange(BodyUnitMode.PERCENT) },
                         leadingIcon = { Icon(PulseIcons.UnitPercent, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("V procentech (%)", fontWeight = FontWeight.Bold, maxLines = 1) },
+                        label = { Text(stringResource(R.string.ui_v_procentech), fontWeight = FontWeight.Bold, maxLines = 1) },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -2038,21 +2032,21 @@ fun BodyCompositionStackedBar(
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Icon(PulseIcons.Muscle, contentDescription = null, tint = MetricPalette.Muscle, modifier = Modifier.size(13.dp))
-                            Text("Svaly", style = MaterialTheme.typography.labelSmall, color = MetricPalette.Muscle, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.ui_svaly), style = MaterialTheme.typography.labelSmall, color = MetricPalette.Muscle, fontWeight = FontWeight.Bold)
                         }
                         Text(mText, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.ExtraBold, color = Color.White)
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Icon(PulseIcons.BodyFat, contentDescription = null, tint = MetricPalette.Fat, modifier = Modifier.size(13.dp))
-                            Text("Tuk", style = MaterialTheme.typography.labelSmall, color = MetricPalette.Fat, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.ui_tuk), style = MaterialTheme.typography.labelSmall, color = MetricPalette.Fat, fontWeight = FontWeight.Bold)
                         }
                         Text(fText, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.ExtraBold, color = Color.White)
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Icon(PulseIcons.BoneMass, contentDescription = null, tint = MetricPalette.Bone, modifier = Modifier.size(13.dp))
-                            Text("Kosti", style = MaterialTheme.typography.labelSmall, color = MetricPalette.Bone, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.ui_kosti), style = MaterialTheme.typography.labelSmall, color = MetricPalette.Bone, fontWeight = FontWeight.Bold)
                         }
                         Text(bText, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.ExtraBold, color = Color.White)
                     }
@@ -2204,8 +2198,7 @@ fun SegmentalBodyCompositionSection(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(
-                                "3D POSTAVA · VÁHA A SLOŽENÍ TĚLA",
+                            Text(stringResource(R.string.ui_t_3d_postava_vaha_a_slozeni_tela),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = when (viewMode) {
@@ -2373,7 +2366,7 @@ fun SegmentalBodyCompositionSection(
                     selected = activeUnitMode == BodyUnitMode.PERCENT,
                     onClick = { setUnitMode(BodyUnitMode.PERCENT) },
                     leadingIcon = { Icon(PulseIcons.UnitPercent, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    label = { Text("V procentech (%)", maxLines = 1) },
+                    label = { Text(stringResource(R.string.ui_v_procentech), maxLines = 1) },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -2383,15 +2376,14 @@ fun SegmentalBodyCompositionSection(
                 Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("Část těla", Modifier.weight(1.35f), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                Text(stringResource(R.string.ui_cast_tela), Modifier.weight(1.35f), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                 Text(
                     if (activeUnitMode == BodyUnitMode.KG) "Hmotnost (${fmt.weightUnit()})" else "Zastoupení (%)",
                     Modifier.weight(1.0f),
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF94A3B8)
                 )
-                Text(
-                    "Změna / Podíl",
+                Text(stringResource(R.string.ui_zmena_podil),
                     Modifier.weight(1.1f),
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF94A3B8)
@@ -2516,7 +2508,7 @@ fun SegmentalBodyCompositionSection(
                     colors = CardDefaults.cardColors(containerColor = (if (armBalanced) HealthGreen else HealthAmber).copy(alpha = 0.12f))
                 ) {
                     Column(Modifier.padding(8.dp)) {
-                        Text("Symetrie rukou (P vs L)", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                        Text(stringResource(R.string.ui_symetrie_rukou_p_vs_l), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                         Text(
                             if (armBalanced) "Vyvážené (${fmt.number(kotlin.math.abs(armDiffPct), 1)} %)"
                             else "Rozdíl ${fmt.number(kotlin.math.abs(armDiffPct), 1)} %",
@@ -2532,7 +2524,7 @@ fun SegmentalBodyCompositionSection(
                     colors = CardDefaults.cardColors(containerColor = (if (legBalanced) HealthGreen else HealthAmber).copy(alpha = 0.12f))
                 ) {
                     Column(Modifier.padding(8.dp)) {
-                        Text("Symetrie nohou (P vs L)", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                        Text(stringResource(R.string.ui_symetrie_nohou_p_vs_l), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                         Text(
                             if (legBalanced) "Vyvážené (${fmt.number(kotlin.math.abs(legDiffPct), 1)} %)"
                             else "Rozdíl ${fmt.number(kotlin.math.abs(legDiffPct), 1)} %",
@@ -2552,7 +2544,7 @@ fun SegmentalBodyCompositionSection(
                 FilterChip(
                     selected = selectedSegmentPos == null,
                     onClick = { selectedSegmentPos = null },
-                    label = { Text("Všechny části v grafu", maxLines = 1) }
+                    label = { Text(stringResource(R.string.ui_vsechny_casti_v_grafu), maxLines = 1) }
                 )
                 BODY_SEGMENT_DEFS.forEach { (pos, label, _) ->
                     FilterChip(
@@ -2789,7 +2781,7 @@ fun DedicatedMetricDetailScreen(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(4.dp))
-                    Text("Dnes", fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8))
+                    Text(stringResource(R.string.ui_dnes), fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8))
                 }
                 Spacer(Modifier.width(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2809,8 +2801,7 @@ fun DedicatedMetricDetailScreen(
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White
                         )
-                        Text(
-                            "Vyhrazený prostor metriky",
+                        Text(stringResource(R.string.ui_vyhrazeny_prostor_metriky),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFF94A3B8)
                         )
@@ -2874,7 +2865,7 @@ fun DedicatedMetricDetailScreen(
                     selected = bodyUnitMode == BodyUnitMode.PERCENT,
                     onClick = { bodyUnitMode = BodyUnitMode.PERCENT },
                     leadingIcon = { Icon(PulseIcons.UnitPercent, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    label = { Text("V procentech (%)", maxLines = 1) },
+                    label = { Text(stringResource(R.string.ui_v_procentech), maxLines = 1) },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -2917,8 +2908,7 @@ fun DedicatedMetricDetailScreen(
                         Text(cfg.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Pro tuto oblast zatím nejsou zaznamenána žádná data. Spusťte synchronizaci na obrazovce Dnes.",
+                    Text(stringResource(R.string.ui_pro_tuto_oblast_zatim_nejsou_zaznamenana),
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color(0xFF94A3B8)
                     )
@@ -2970,7 +2960,7 @@ fun DedicatedMetricDetailScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column {
-                                Text("VÝSLEDEK ELEKTROKARDIOGRAMU (ECG)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFF43F5E))
+                                Text(stringResource(R.string.ui_vysledek_elektrokardiogramu_ecg), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFF43F5E))
                                 Text("Měřeno ${fmt.time(latestObs.startUtcMs)}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
                             }
                             Row(
@@ -3008,7 +2998,7 @@ fun DedicatedMetricDetailScreen(
                                     fontWeight = FontWeight.ExtraBold,
                                     color = Color.White
                                 )
-                                Text("Korigovaný interval QTc (norma 350–450 ms)", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                Text(stringResource(R.string.ui_korigovany_interval_qtc_norma_350450_ms), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                             }
                             hrDisplay?.let { hrVal ->
                                 Column(horizontalAlignment = Alignment.End) {
@@ -3017,7 +3007,7 @@ fun DedicatedMetricDetailScreen(
                                         Spacer(Modifier.width(4.dp))
                                         Text("$hrVal", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
                                     }
-                                    Text("Tep při měření (bpm)", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                    Text(stringResource(R.string.ui_tep_pri_mereni_bpm), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
                             }
                         }
@@ -3049,10 +3039,10 @@ fun DedicatedMetricDetailScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Outlined.Timeline, contentDescription = null, tint = Color(0xFFF43F5E), modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Orientační EKG křivka", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color(0xFFE2E8F0))
+                                Text(stringResource(R.string.ui_orientacni_ekg_krivka), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color(0xFFE2E8F0))
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Ilustrativní náhled", style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B))
+                                Text(stringResource(R.string.ui_ilustrativni_nahled), style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B))
                                 ChartInfoAction(remember { ChartInfoTexts.build(ChartKey.ECG_STRIP) })
                             }
                         }
@@ -3062,8 +3052,7 @@ fun DedicatedMetricDetailScreen(
                             color = Color(0xFFF43F5E)
                         )
                         Spacer(Modifier.height(6.dp))
-                        Text(
-                            "Snímáno senzory z levé a pravé ruky (madlo váhy Withings Body Scan). Zobrazen standardní P-Q-R-S-T morfologický komplex.",
+                        Text(stringResource(R.string.ui_snimano_senzory_z_leve_a_prave),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFF64748B)
                         )
@@ -3110,7 +3099,7 @@ fun DedicatedMetricDetailScreen(
                     Column(Modifier.padding(16.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column {
-                                Text("POSLEDNÍ ZAZNAMENANÝ SPÁNEK", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFBAE6FD))
+                                Text(stringResource(R.string.ui_posledni_zaznamenany_spanek), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFBAE6FD))
                                 Text("Noc ${latestObs.localDate ?: fmt.time(latestObs.startUtcMs)}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
                             }
                             Text(
@@ -3143,7 +3132,7 @@ fun DedicatedMetricDetailScreen(
                             if (latestScore != null) {
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text("${latestScore.toInt()}", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold, color = cfg.color)
-                                    Text("Skóre spánku / 100", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                    Text(stringResource(R.string.ui_skore_spanku_100), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
                             }
                         }
@@ -3189,8 +3178,7 @@ fun DedicatedMetricDetailScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    "FÁZE SPÁNKU A PROBUZENÍ (GARMIN)",
+                                Text(stringResource(R.string.ui_faze_spanku_a_probuzeni_garmin),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF94A3B8),
@@ -3316,7 +3304,7 @@ fun DedicatedMetricDetailScreen(
                     border = BorderStroke(1.dp, cfg.color.copy(alpha = 0.4f))
                 ) {
                     Column(Modifier.padding(16.dp)) {
-                        Text("TĚLESNÁ HMOTNOST & SLOŽENÍ TĚLA", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF99F6E4))
+                        Text(stringResource(R.string.ui_telesna_hmotnost_slozeni_tela), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF99F6E4))
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
                             Column {
@@ -3326,7 +3314,7 @@ fun DedicatedMetricDetailScreen(
                             if (latestBf != null) {
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text("${fmt.number(latestBf, 1)} %", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Color(0xFF06B6D4))
-                                    Text("Tělesný tuk", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                    Text(stringResource(R.string.ui_telesny_tuk), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
                             }
                         }
@@ -3356,14 +3344,14 @@ fun DedicatedMetricDetailScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Outlined.Scale, contentDescription = null, tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("RYCHLÝ ZÁPIS DNEŠNÍ VÁHY", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF94A3B8))
+                            Text(stringResource(R.string.ui_rychly_zapis_dnesni_vahy), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF94A3B8))
                         }
                         Spacer(Modifier.height(6.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(
                                 value = manualWeightInput,
                                 onValueChange = { manualWeightInput = it },
-                                label = { Text("Hmotnost v kg (např. 75.2)") },
+                                label = { Text(stringResource(R.string.ui_hmotnost_v_kg_napr_75_2)) },
                                 modifier = Modifier.weight(1.5f)
                             )
                             Button(
@@ -3392,7 +3380,7 @@ fun DedicatedMetricDetailScreen(
                                     }
                                 },
                                 modifier = Modifier.weight(1f)
-                            ) { Text("Uložit") }
+                            ) { Text(stringResource(R.string.ui_ulozit)) }
                         }
                         weightSavedMsg?.let {
                             Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF10B981), modifier = Modifier.padding(top = 4.dp))
@@ -3430,8 +3418,7 @@ fun DedicatedMetricDetailScreen(
                         colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1B18))
                     ) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                "Tato vážení váha Withings označila jako nejednoznačná (attrib) nebo vybočují z vašeho váhového filtru (např. na váhu stouplo dítě). Do vašeho grafu se nezapočítávají, dokud o nich nerozhodnete:",
+                            Text(stringResource(R.string.ui_tato_vazeni_vaha_withings_oznacila_jako),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFFFDE68A)
                             )
@@ -3461,7 +3448,7 @@ fun DedicatedMetricDetailScreen(
                                                 refreshTick++
                                             }
                                         }) {
-                                            Text("Moje", color = Color(0xFF10B981), maxLines = 1, softWrap = false)
+                                            Text(stringResource(R.string.ui_moje), color = Color(0xFF10B981), maxLines = 1, softWrap = false)
                                         }
                                         TextButton(onClick = {
                                             scope.launch(Dispatchers.IO) {
@@ -3470,7 +3457,7 @@ fun DedicatedMetricDetailScreen(
                                                 refreshTick++
                                             }
                                         }) {
-                                            Text("Poslat dítěti", color = Color(0xFF38BDF8), maxLines = 1, softWrap = false)
+                                            Text(stringResource(R.string.ui_poslat_diteti), color = Color(0xFF38BDF8), maxLines = 1, softWrap = false)
                                         }
                                         TextButton(onClick = {
                                             scope.launch(Dispatchers.IO) {
@@ -3478,7 +3465,7 @@ fun DedicatedMetricDetailScreen(
                                                 refreshTick++
                                             }
                                         }) {
-                                            Text("Cizí", color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
+                                            Text(stringResource(R.string.ui_cizi), color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
                                         }
                                     }
                                 }
@@ -4009,16 +3996,14 @@ fun LazyMetricHistoryListCard(
                                     strokeWidth = 2.dp,
                                     color = cfg.color
                                 )
-                                Text(
-                                    "Načítání posledních hodnot…",
+                                Text(stringResource(R.string.ui_nacitani_poslednich_hodnot),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFF94A3B8)
                                 )
                             }
                         }
                     } else if (loadedItems.isEmpty()) {
-                        Text(
-                            "Zatím žádné historické hodnoty.",
+                        Text(stringResource(R.string.ui_zatim_zadne_historicke_hodnoty),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFF94A3B8),
                             modifier = Modifier.padding(vertical = 8.dp)
@@ -4150,7 +4135,7 @@ fun LazyMetricHistoryListCard(
                                                     onRefreshRequested?.invoke()
                                                 }
                                             }) {
-                                                Text("Poslat dítěti", style = MaterialTheme.typography.labelSmall, color = Color(0xFF38BDF8), maxLines = 1, softWrap = false)
+                                                Text(stringResource(R.string.ui_poslat_diteti), style = MaterialTheme.typography.labelSmall, color = Color(0xFF38BDF8), maxLines = 1, softWrap = false)
                                             }
                                             TextButton(onClick = {
                                                 scope.launch(Dispatchers.IO) {
@@ -4158,7 +4143,7 @@ fun LazyMetricHistoryListCard(
                                                     onRefreshRequested?.invoke()
                                                 }
                                             }) {
-                                                Text("Cizí", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), maxLines = 1, softWrap = false)
+                                                Text(stringResource(R.string.ui_cizi), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), maxLines = 1, softWrap = false)
                                             }
                                         }
                                     }
@@ -4264,8 +4249,7 @@ fun LazyMetricHistoryListCard(
                                     color = cfg.color
                                 )
                                 Spacer(Modifier.width(8.dp))
-                                Text(
-                                    "Načítání starších záznamů…",
+                                Text(stringResource(R.string.ui_nacitani_starsich_zaznamu),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF94A3B8)
                                 )
@@ -4708,8 +4692,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                         .background(heroAccentColor)
                                 )
                                 Spacer(Modifier.width(6.dp))
-                                Text(
-                                    "BIOMETRICKÁ OBSERVATOŘ · GARMIN & WITHINGS",
+                                Text(stringResource(R.string.ui_biometricka_observator_garmin_withings),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = heroAccentColor,
@@ -4763,8 +4746,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            "KORELAČNÍ SCÉNY (VÍCE METRIK NAJEDNOU)",
+                        Text(stringResource(R.string.ui_korelacni_sceny_vice_metrik_najednou),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFFCBD5E1),
@@ -4894,8 +4876,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                             }
 
                                             if (isSelected) {
-                                                Text(
-                                                    "AKTIVNÍ",
+                                                Text(stringResource(R.string.ui_aktivni),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.ExtraBold,
                                                     color = preset.accentColor,
@@ -4939,8 +4920,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            "JEDNOTLIVÉ METRIKY (KLEPNUTÍM VYBERETE)",
+                        Text(stringResource(R.string.ui_jednotlive_metriky_klepnutim_vyberete),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFFCBD5E1),
@@ -5013,7 +4993,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                 }
                                 Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF232A3B)))
                                 DropdownMenuItem(
-                                    text = { Text("Hotovo", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold) },
+                                    text = { Text(stringResource(R.string.ui_hotovo), color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold) },
                                     leadingIcon = { Icon(Icons.Outlined.Check, contentDescription = null, tint = Color(0xFF38BDF8)) },
                                     onClick = { metricsMenuExpanded = false }
                                 )
@@ -5142,7 +5122,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Porovnávané řady:", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                Text(stringResource(R.string.ui_porovnavane_rady), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                 selectedTypes.forEach { t ->
                     val c = getMetricUiConfig(t)
                     FilterChip(
@@ -5175,11 +5155,11 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
             ) {
                 val failed = bundleState as? LoadState.Failed
                 if (failed == null) {
-                    Text("Načítání biometrických dat…", modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.ui_nacitani_biometrickych_dat), modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
                 } else {
                     Column(Modifier.padding(16.dp)) {
-                        Text("Biometrická data se nepodařilo načíst.", style = MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick = { bundleRetry++ }) { Text("Zkusit znovu") }
+                        Text(stringResource(R.string.ui_biometricka_data_se_nepodarilo_nacist), style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = { bundleRetry++ }) { Text(stringResource(R.string.ui_zkusit_znovu)) }
                     }
                 }
             }
@@ -5210,7 +5190,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                         bodyUnitMode = BodyUnitMode.PERCENT
                     },
                     leadingIcon = { Icon(PulseIcons.UnitPercent, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    label = { Text("Relativní % (0–100)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    label = { Text(stringResource(R.string.ui_relativni_0100), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -5373,8 +5353,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                 ) {
                                     Icon(PulseIcons.BodyComposition, contentDescription = null, tint = MetricPalette.Weight, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        "VÁHA, SVALY A TUK V ČASE",
+                                    Text(stringResource(R.string.ui_vaha_svaly_a_tuk_v_case),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = MetricPalette.Weight,
@@ -5393,11 +5372,11 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column {
-                                    Text("Celková váha", style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
+                                    Text(stringResource(R.string.ui_celkova_vaha), style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
                                     Text(bundle.refWeightKg?.let { fmt.weight(it) } ?: "—", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = Color.White)
                                 }
                                 Column {
-                                    Text("Svalová hmota", style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
+                                    Text(stringResource(R.string.ui_svalova_hmota), style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
                                     val lMuscle = bundle.latestMuscleKg
                                     val rw = bundle.refWeightKg
                                     val mTxt = if (lMuscle == null) "—"
@@ -5406,7 +5385,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                     Text(mTxt, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MetricPalette.Muscle)
                                 }
                                 Column {
-                                    Text("Tělesný tuk", style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
+                                    Text(stringResource(R.string.ui_telesny_tuk), style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
                                     val lFat = bundle.latestFatPct
                                     val rw = bundle.refWeightKg
                                     val fTxt = if (lFat == null) "—"
@@ -5703,7 +5682,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                         selected = bodyUnitMode == BodyUnitMode.PERCENT,
                         onClick = { bodyUnitMode = BodyUnitMode.PERCENT },
                         leadingIcon = { Icon(Icons.Outlined.Assessment, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("V procentech (%)", maxLines = 1) },
+                        label = { Text(stringResource(R.string.ui_v_procentech), maxLines = 1) },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -5738,8 +5717,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                 Text(cfg.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
                             }
                             Spacer(Modifier.height(8.dp))
-                            Text(
-                                "Pro tuto metriku zatím nejsou v zařízení žádná zaznamenaná data. Na obrazovce Dnes spusťte synchronizaci s Garmin Connect nebo klepněte na tlačítko Demo dat (▶).",
+                            Text(stringResource(R.string.ui_pro_tuto_metriku_zatim_nejsou_v),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color(0xFFCBD5E1)
                             )
@@ -6019,8 +5997,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                             fontWeight = FontWeight.ExtraBold,
                                             color = Color.White
                                         )
-                                        Text(
-                                            "pásmo",
+                                        Text(stringResource(R.string.ui_pasmo),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = Color(0xFFCBD5E1),
                                             fontSize = 8.5.sp
@@ -6728,8 +6705,7 @@ fun ActivitiesScreen(
                             fontSize = 9.sp
                         )
                     }
-                    Text(
-                        "Aktivity & Trasy",
+                    Text(stringResource(R.string.ui_aktivity_trasy),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White
@@ -6786,8 +6762,7 @@ fun ActivitiesScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Outlined.FolderOpen, contentDescription = "Import FIT", tint = Color(0xFF38BDF8), modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text(
-                                "FIT",
+                            Text(stringResource(R.string.ui_fit),
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     fontFamily = app.pulse4.android.ui.theme.JetBrainsMonoFamily
                                 ),
@@ -6841,7 +6816,7 @@ fun ActivitiesScreen(
                         }
                         Row {
                             TextButton(onClick = { selectedForCompare = emptySet() }) {
-                                Text("Zrušit", color = Color(0xFF94A3B8))
+                                Text(stringResource(R.string.ui_zrusit), color = Color(0xFF94A3B8))
                             }
                             Button(
                                 enabled = selectedForCompare.size >= 2,
@@ -6986,7 +6961,7 @@ fun ActivitiesScreen(
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color.White
                                     )
-                                    Text("VZDÁLENOST", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 9.sp)
+                                    Text(stringResource(R.string.ui_vzdalenost), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 9.sp)
                                 }
                                 Column(Modifier.weight(1f)) {
                                     Text(
@@ -6997,7 +6972,7 @@ fun ActivitiesScreen(
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color.White
                                     )
-                                    Text("ČAS POHYBU", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 9.sp)
+                                    Text(stringResource(R.string.ui_cas_pohybu), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 9.sp)
                                 }
                                 Column(Modifier.weight(0.85f)) {
                                     Text(
@@ -7008,7 +6983,7 @@ fun ActivitiesScreen(
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color(0xFFFBBF24)
                                     )
-                                    Text("PŘEVÝŠENÍ", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 9.sp)
+                                    Text(stringResource(R.string.ui_prevyseni), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 9.sp)
                                 }
                                 Column(Modifier.weight(0.85f)) {
                                     Text(
@@ -7019,7 +6994,7 @@ fun ActivitiesScreen(
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color(0xFF2DD4BF)
                                     )
-                                    Text("ENERGIE", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 9.sp)
+                                    Text(stringResource(R.string.ui_energie), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 9.sp)
                                 }
                             }
                         }
@@ -7037,8 +7012,7 @@ fun ActivitiesScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            "SPORTOVNÍ SVĚTY GARMIN CONNECT",
+                        Text(stringResource(R.string.ui_sportovni_svety_garmin_connect),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF94A3B8),
@@ -7208,7 +7182,7 @@ fun ActivitiesScreen(
                         )
                         Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF232A3B)))
                         DropdownMenuItem(
-                            text = { Text("Hotovo", color = Color(0xFF38BDF8)) },
+                            text = { Text(stringResource(R.string.ui_hotovo), color = Color(0xFF38BDF8)) },
                             onClick = { sourceMenuExpanded = false }
                         )
                     }
@@ -7280,7 +7254,7 @@ fun ActivitiesScreen(
                         }
                         Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF232A3B)))
                         DropdownMenuItem(
-                            text = { Text("Hotovo", color = Color(0xFF38BDF8)) },
+                            text = { Text(stringResource(R.string.ui_hotovo), color = Color(0xFF38BDF8)) },
                             onClick = { sportMenuExpanded = false }
                         )
                     }
@@ -7304,23 +7278,23 @@ fun ActivitiesScreen(
                         onDismissRequest = { dateMenuExpanded = false }
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Celé období") },
+                            text = { Text(stringResource(R.string.ui_cele_obdobi)) },
                             onClick = { dateFilter = ActivityDateFilter.ALL; dateMenuExpanded = false }
                         )
                         DropdownMenuItem(
-                            text = { Text("Posledních 7 dní") },
+                            text = { Text(stringResource(R.string.ui_poslednich_7_dni)) },
                             onClick = { dateFilter = ActivityDateFilter.LAST_7D; dateMenuExpanded = false }
                         )
                         DropdownMenuItem(
-                            text = { Text("Posledních 30 dní") },
+                            text = { Text(stringResource(R.string.ui_poslednich_30_dni)) },
                             onClick = { dateFilter = ActivityDateFilter.LAST_30D; dateMenuExpanded = false }
                         )
                         DropdownMenuItem(
-                            text = { Text("Tento měsíc") },
+                            text = { Text(stringResource(R.string.ui_tento_mesic)) },
                             onClick = { dateFilter = ActivityDateFilter.THIS_MONTH; dateMenuExpanded = false }
                         )
                         DropdownMenuItem(
-                            text = { Text("Tento rok") },
+                            text = { Text(stringResource(R.string.ui_tento_rok)) },
                             onClick = { dateFilter = ActivityDateFilter.THIS_YEAR; dateMenuExpanded = false }
                         )
                         DropdownMenuItem(
@@ -7343,7 +7317,7 @@ fun ActivitiesScreen(
                         },
                         contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
-                        Text("Vymazat filtry ✕", style = MaterialTheme.typography.labelSmall, color = Color(0xFFFB7185))
+                        Text(stringResource(R.string.ui_vymazat_filtry), style = MaterialTheme.typography.labelSmall, color = Color(0xFFFB7185))
                     }
                 }
             }
@@ -7358,10 +7332,9 @@ fun ActivitiesScreen(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
                 ) {
                     Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Žádné aktivity v tomto filtru", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.ui_zadne_aktivity_v_tomto_filtru), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Klikněte na \"Garmin\" pro stažení aktivit z účtu, \"FIT\" pro import souboru, nebo přijměte sdílenou aktivitu od kontaktu přes P2P.",
+                        Text(stringResource(R.string.ui_kliknete_na_garmin_pro_stazeni_aktivit),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFF94A3B8)
                         )
@@ -7611,7 +7584,7 @@ internal fun ActivityCardItem(
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color.White
                                     )
-                                    Text("Čas tréninku", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                    Text(stringResource(R.string.ui_cas_treninku), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
                                 Column(Modifier.weight(1f)) {
                                     Text(
@@ -7620,7 +7593,7 @@ internal fun ActivityCardItem(
                                         fontWeight = FontWeight.ExtraBold,
                                         color = atmo.primaryColor
                                     )
-                                    Text("Kalorie", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                    Text(stringResource(R.string.ui_kalorie), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
                                 Column(Modifier.weight(1f)) {
                                     Text(
@@ -7629,7 +7602,7 @@ internal fun ActivityCardItem(
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color(0xFFFB7185)
                                     )
-                                    Text("Prům. tep", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                    Text(stringResource(R.string.ui_prum_tep), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
                                 Column(Modifier.weight(0.9f)) {
                                     Text(
@@ -7649,7 +7622,7 @@ internal fun ActivityCardItem(
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color.White
                                     )
-                                    Text("Vzdálenost", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                    Text(stringResource(R.string.ui_vzdalenost_2), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
                                 Column(Modifier.weight(1f)) {
                                     Text(
@@ -7658,7 +7631,7 @@ internal fun ActivityCardItem(
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color.White
                                     )
-                                    Text("Čas jízdy", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                    Text(stringResource(R.string.ui_cas_jizdy), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
                                 Column(Modifier.weight(1f)) {
                                     Text(
@@ -7667,7 +7640,7 @@ internal fun ActivityCardItem(
                                         fontWeight = FontWeight.ExtraBold,
                                         color = atmo.primaryColor
                                     )
-                                    Text("Rychlost", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                    Text(stringResource(R.string.ui_rychlost), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
                                 Column(Modifier.weight(0.9f)) {
                                     Text(
@@ -7687,7 +7660,7 @@ internal fun ActivityCardItem(
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color.White
                                     )
-                                    Text("Vzdálenost", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                    Text(stringResource(R.string.ui_vzdalenost_2), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
                                 Column(Modifier.weight(1f)) {
                                     Text(
@@ -7696,7 +7669,7 @@ internal fun ActivityCardItem(
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color.White
                                     )
-                                    Text("Čas pohybu", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                    Text(stringResource(R.string.ui_cas_pohybu_2), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
                                 Column(Modifier.weight(1f)) {
                                     Text(
@@ -7705,7 +7678,7 @@ internal fun ActivityCardItem(
                                         fontWeight = FontWeight.ExtraBold,
                                         color = atmo.primaryColor
                                     )
-                                    Text("Tempo", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                    Text(stringResource(R.string.ui_tempo), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
                                 Column(Modifier.weight(0.9f)) {
                                     Text(
@@ -7714,7 +7687,7 @@ internal fun ActivityCardItem(
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color(0xFFFB7185)
                                     )
-                                    Text("Prům. tep", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                    Text(stringResource(R.string.ui_prum_tep), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
                             }
                         }
@@ -8072,7 +8045,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
             Spacer(Modifier.height(60.dp))
             CircularProgressIndicator()
             Spacer(Modifier.height(14.dp))
-            Text("Načítání detailu aktivity…", style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.ui_nacitani_detailu_aktivity), style = MaterialTheme.typography.bodyMedium)
         }
         return
     }
@@ -8164,8 +8137,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
                             modifier = Modifier.clickable { onBack() }
                         ) {
-                            Text(
-                                "← Zpět na aktivity",
+                            Text(stringResource(R.string.ui_zpet_na_aktivity),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color.White,
@@ -8274,15 +8246,13 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        "AKTIVNÍ VÝŘEZ ÚSEKU NA GRAFU",
+                                    Text(stringResource(R.string.ui_aktivni_vyrez_useku_na_grafu),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color(0xFF38BDF8),
                                         fontSize = 9.5.sp
                                     )
-                                    Text(
-                                        "Zrušit výřez ✕",
+                                    Text(stringResource(R.string.ui_zrusit_vyrez),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = Color(0xFFFB7185),
@@ -8387,8 +8357,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color(0xFF34D399)
                                     )
-                                    Text(
-                                        "Spálené kalorie",
+                                    Text(stringResource(R.string.ui_spalene_kalorie),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color(0xFF94A3B8)
                                     )
@@ -8530,8 +8499,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                     .background(detailAtmo.primaryColor, CircleShape)
                             )
                             Spacer(Modifier.width(8.dp))
-                            Text(
-                                "GPS TELEMETRIE & MAPA TRASY",
+                            Text(stringResource(R.string.ui_gps_telemetrie_mapa_trasy),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = detailAtmo.secondaryColor,
@@ -8631,8 +8599,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(8.dp).background(Color(0xFF10B981), CircleShape))
                                     Spacer(Modifier.width(5.dp))
-                                    Text(
-                                        "Start trasy",
+                                    Text(stringResource(R.string.ui_start_trasy),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color(0xFF34D399),
                                         fontWeight = FontWeight.Bold,
@@ -8643,8 +8610,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(8.dp).background(Color(0xFFFB7185), CircleShape))
                                     Spacer(Modifier.width(5.dp))
-                                    Text(
-                                        "Cíl trasy",
+                                    Text(stringResource(R.string.ui_cil_trasy),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color(0xFFFB7185),
                                         fontWeight = FontWeight.Bold,
@@ -8671,15 +8637,13 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(Modifier.padding(14.dp)) {
-                                Text(
-                                    "Indoor / Stacionární aktivita bez GPS křivky",
+                                Text(stringResource(R.string.ui_indoor_stacionarni_aktivita_bez_gps_krivky),
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
                                 )
                                 Spacer(Modifier.height(2.dp))
-                                Text(
-                                    "Veškerá fyziologická telemetrie (srdeční tep, výkon, kadence, kalorie a tréninkový efekt) je plně dostupná v kartách níže a v záložce Grafy & Zóny.",
+                                Text(stringResource(R.string.ui_veskera_fyziologicka_telemetrie_srdecni_tep_vykon),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF94A3B8)
                                 )
@@ -8824,8 +8788,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                         Column(Modifier.padding(14.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Box(Modifier.size(7.dp).background(Color(0xFF38BDF8), CircleShape))
-                                Text(
-                                    "GRAFY & ZÓNY ›",
+                                Text(stringResource(R.string.ui_grafy_zony),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = Color(0xFF38BDF8),
@@ -8833,15 +8796,13 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                 )
                             }
                             Spacer(Modifier.height(6.dp))
-                            Text(
-                                "Křivky & Z1–Z5",
+                            Text(stringResource(R.string.ui_krivky_z1z5),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color.White
                             )
                             Spacer(Modifier.height(2.dp))
-                            Text(
-                                "Tep, tempo, výška, kadence, výkon a spektrum zón",
+                            Text(stringResource(R.string.ui_tep_tempo_vyska_kadence_vykon_a),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFFCBD5E1)
                             )
@@ -8876,8 +8837,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                         Column(Modifier.padding(14.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Box(Modifier.size(7.dp).background(detailAtmo.primaryColor, CircleShape))
-                                Text(
-                                    "BIOMECHANIKA ›",
+                                Text(stringResource(R.string.ui_biomechanika),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = detailAtmo.secondaryColor,
@@ -8885,15 +8845,13 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                 )
                             }
                             Spacer(Modifier.height(6.dp))
-                            Text(
-                                "Dynamika & Data",
+                            Text(stringResource(R.string.ui_dynamika_data),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color.White
                             )
                             Spacer(Modifier.height(2.dp))
-                            Text(
-                                "Kadence, krok, GCT, symetrie L/P, watty a kalorie",
+                            Text(stringResource(R.string.ui_kadence_krok_gct_symetrie_l_p),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFFCBD5E1)
                             )
@@ -9020,8 +8978,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                         Spacer(Modifier.height(12.dp))
 
                         if (availableChannels.isEmpty()) {
-                            Text(
-                                "Pro tento záznam nejsou k dispozici bodové křivky.",
+                            Text(stringResource(R.string.ui_pro_tento_zaznam_nejsou_k_dispozici),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFF94A3B8),
                                 modifier = Modifier.padding(vertical = 6.dp)
@@ -9146,15 +9103,13 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                             ) {
                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                     Box(Modifier.size(7.dp).background(Color(0xFF38BDF8), CircleShape))
-                                                    Text(
-                                                        "SYNCHRONIZOVANÝ ODEČET BODU NA KŘIVKÁCH",
+                                                    Text(stringResource(R.string.ui_synchronizovany_odecet_bodu_na_krivkach),
                                                         style = MaterialTheme.typography.labelSmall,
                                                         fontWeight = FontWeight.ExtraBold,
                                                         color = Color(0xFF38BDF8)
                                                     )
                                                 }
-                                                Text(
-                                                    "Zavřít ✕",
+                                                Text(stringResource(R.string.ui_zavrit),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = Color(0xFF94A3B8),
                                                     modifier = Modifier.clickable { cursor = null }
@@ -9234,11 +9189,11 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Označit úsek tažením", style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
+                                    Text(stringResource(R.string.ui_oznacit_usek_tazenim), style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
                                     Switch(select, { select = it; if (!it) range = null }, Modifier.padding(start = 6.dp))
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Jen pohybový čas", style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
+                                    Text(stringResource(R.string.ui_jen_pohybovy_cas), style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
                                     Switch(movingOnly, { movingOnly = it }, Modifier.padding(start = 6.dp))
                                 }
                             }
@@ -9251,8 +9206,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(Modifier.padding(12.dp)) {
-                                        Text(
-                                            "SOUHRN OZNAČENÉHO ÚSEKU",
+                                        Text(stringResource(R.string.ui_souhrn_oznaceneho_useku),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.ExtraBold,
                                             color = channel.color()
@@ -9320,8 +9274,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(9.dp).background(Color(0xFFFB7185), CircleShape))
                                     Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        "SPEKTRUM TEPOVÝCH ZÓN · GARMIN Z1–Z5",
+                                    Text(stringResource(R.string.ui_spektrum_tepovych_zon_garmin_z1z5),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color(0xFFFB7185),
@@ -9448,8 +9401,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(9.dp).background(Color(0xFFF59E0B), CircleShape))
                                     Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        "SPEKTRUM VÝKONOVÝCH ZÓN · WATTY Z1–Z5",
+                                    Text(stringResource(R.string.ui_spektrum_vykonovych_zon_watty_z1z5),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color(0xFFFBBF24),
@@ -9546,8 +9498,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(9.dp).background(Color(0xFFF59E0B), CircleShape))
                                     Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        "GARMIN BEST SPLITS · NEJRYCHLEJŠÍ ÚSEKY",
+                                    Text(stringResource(R.string.ui_garmin_best_splits_nejrychlejsi_useky),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color(0xFFFBBF24),
@@ -9566,7 +9517,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Column(Modifier.padding(12.dp)) {
-                                            Text("1 KM REKORD", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = Color(0xFFFBBF24), fontSize = 9.5.sp)
+                                            Text(stringResource(R.string.ui_t_1_km_rekord), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = Color(0xFFFBBF24), fontSize = 9.5.sp)
                                             Spacer(Modifier.height(4.dp))
                                             Text(fmt.duration(it), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = Color.White)
                                         }
@@ -9580,7 +9531,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Column(Modifier.padding(12.dp)) {
-                                            Text("1 MÍLE REKORD", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = Color(0xFF38BDF8), fontSize = 9.5.sp)
+                                            Text(stringResource(R.string.ui_t_1_mile_rekord), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = Color(0xFF38BDF8), fontSize = 9.5.sp)
                                             Spacer(Modifier.height(4.dp))
                                             Text(fmt.duration(it), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = Color.White)
                                         }
@@ -9594,7 +9545,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Column(Modifier.padding(12.dp)) {
-                                            Text("5 KM REKORD", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = Color(0xFF34D399), fontSize = 9.5.sp)
+                                            Text(stringResource(R.string.ui_t_5_km_rekord), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = Color(0xFF34D399), fontSize = 9.5.sp)
                                             Spacer(Modifier.height(4.dp))
                                             Text(fmt.duration(it), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = Color.White)
                                         }
@@ -9666,11 +9617,11 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                     .fillMaxWidth()
                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                             ) {
-                                Text("KOLO", Modifier.width(42.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF64748B), fontSize = 9.5.sp)
-                                Text("ČAS", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF64748B), fontSize = 9.5.sp)
-                                Text("VZDÁL.", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF64748B), fontSize = 9.5.sp)
-                                Text("TEMPO", Modifier.weight(1.1f), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF64748B), fontSize = 9.5.sp)
-                                Text("TEP", Modifier.weight(0.9f), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF64748B), fontSize = 9.5.sp)
+                                Text(stringResource(R.string.ui_kolo), Modifier.width(42.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF64748B), fontSize = 9.5.sp)
+                                Text(stringResource(R.string.ui_cas), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF64748B), fontSize = 9.5.sp)
+                                Text(stringResource(R.string.ui_vzdal), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF64748B), fontSize = 9.5.sp)
+                                Text(stringResource(R.string.ui_tempo_2), Modifier.weight(1.1f), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF64748B), fontSize = 9.5.sp)
+                                Text(stringResource(R.string.ui_tep), Modifier.weight(0.9f), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF64748B), fontSize = 9.5.sp)
                             }
 
                             laps.take(25).forEach { lap ->
@@ -9751,8 +9702,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(9.dp).background(Color(0xFF38BDF8), CircleShape))
                             Spacer(Modifier.width(8.dp))
-                            Text(
-                                "ROZPAD FÁZÍ POHYBU · GARMIN SPLIT SUMMARIES",
+                            Text(stringResource(R.string.ui_rozpad_fazi_pohybu_garmin_split_summaries),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(0xFF38BDF8),
@@ -9851,8 +9801,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(9.dp).background(Color(0xFFC084FC), CircleShape))
                                     Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        "BIOMECHANIKA POHYBU · GARMIN RUNNING DYNAMICS",
+                                    Text(stringResource(R.string.ui_biomechanika_pohybu_garmin_running_dynamics),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color(0xFFC084FC),
@@ -9873,7 +9822,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Column(Modifier.padding(12.dp)) {
-                                        Text("KADENCE", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFC084FC), fontSize = 9.5.sp)
+                                        Text(stringResource(R.string.ui_kadence), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFC084FC), fontSize = 9.5.sp)
                                         Spacer(Modifier.height(3.dp))
                                         Text(
                                             effCad?.let { "${fmt.number(it, 0)} spm" } ?: "—",
@@ -9895,7 +9844,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Column(Modifier.padding(12.dp)) {
-                                        Text("DÉLKA KROKU", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8), fontSize = 9.5.sp)
+                                        Text(stringResource(R.string.ui_delka_kroku), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8), fontSize = 9.5.sp)
                                         Spacer(Modifier.height(3.dp))
                                         Text(
                                             effStrideM?.let { "${fmt.number(it, 2)} m" } ?: "—",
@@ -9922,7 +9871,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Column(Modifier.padding(12.dp)) {
-                                        Text("KONTAKT SE ZEMÍ (GCT)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFF472B6), fontSize = 9.5.sp)
+                                        Text(stringResource(R.string.ui_kontakt_se_zemi_gct), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFF472B6), fontSize = 9.5.sp)
                                         Spacer(Modifier.height(3.dp))
                                         Text(
                                             effGct?.let { "${fmt.number(it, 0)} ms" } ?: "—",
@@ -9930,7 +9879,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                             fontWeight = FontWeight.Black,
                                             color = Color.White
                                         )
-                                        Text("Elasticita odrazu", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                        Text(stringResource(R.string.ui_elasticita_odrazu), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                     }
                                 }
                                 androidx.compose.material3.Surface(
@@ -9940,7 +9889,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Column(Modifier.padding(12.dp)) {
-                                        Text("VERTIKÁLNÍ OSCILACE", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF2DD4BF), fontSize = 9.5.sp)
+                                        Text(stringResource(R.string.ui_vertikalni_oscilace), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF2DD4BF), fontSize = 9.5.sp)
                                         Spacer(Modifier.height(3.dp))
                                         Text(
                                             effVo?.let { "${fmt.number(it, 1)} cm" } ?: "—",
@@ -10026,8 +9975,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(9.dp).background(Color(0xFFF59E0B), CircleShape))
                                 Spacer(Modifier.width(8.dp))
-                                Text(
-                                    "MECHANICKÝ VÝKON · GARMIN POWER METRICS",
+                                Text(stringResource(R.string.ui_mechanicky_vykon_garmin_power_metrics),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = Color(0xFFFBBF24),
@@ -10044,7 +9992,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Column(Modifier.padding(12.dp)) {
-                                            Text("PRŮMĚRNÝ", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFFBBF24), fontSize = 9.5.sp)
+                                            Text(stringResource(R.string.ui_prumerny), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFFBBF24), fontSize = 9.5.sp)
                                             Spacer(Modifier.height(3.dp))
                                             Text("${fmt.number(it, 0)} W", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = Color.White)
                                         }
@@ -10058,7 +10006,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Column(Modifier.padding(12.dp)) {
-                                            Text("NORM. NP®", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8), fontSize = 9.5.sp)
+                                            Text(stringResource(R.string.ui_norm_np), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8), fontSize = 9.5.sp)
                                             Spacer(Modifier.height(3.dp))
                                             Text("${fmt.number(it, 0)} W", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = Color.White)
                                         }
@@ -10072,7 +10020,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Column(Modifier.padding(12.dp)) {
-                                            Text("MAXIMÁLNÍ", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFFB7185), fontSize = 9.5.sp)
+                                            Text(stringResource(R.string.ui_maximalni), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFFB7185), fontSize = 9.5.sp)
                                             Spacer(Modifier.height(3.dp))
                                             Text("${fmt.number(it, 0)} W", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = Color.White)
                                         }
@@ -10116,8 +10064,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(9.dp).background(Color(0xFF38BDF8), CircleShape))
                             Spacer(Modifier.width(8.dp))
-                            Text(
-                                "TEMPO, RYCHLOST & VÝŠKOVÁ TELEMETRIE",
+                            Text(stringResource(R.string.ui_tempo_rychlost_vyskova_telemetrie),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(0xFF38BDF8),
@@ -10187,8 +10134,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(9.dp).background(Color(0xFF10B981), CircleShape))
                                 Spacer(Modifier.width(8.dp))
-                                Text(
-                                    "ENERGETICKÝ VÝDEJ, METABOLISMUS & HYDRATACE",
+                                Text(stringResource(R.string.ui_energeticky_vydej_metabolismus_hydratace),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = Color(0xFF34D399),
@@ -10262,7 +10208,7 @@ fun ActivityCompareScreen(
             Spacer(Modifier.height(48.dp))
             CircularProgressIndicator()
             Spacer(Modifier.height(12.dp))
-            Text("Načítání porovnání aktivit…")
+            Text(stringResource(R.string.ui_nacitani_porovnani_aktivit))
         }
         return
     }
@@ -10315,8 +10261,7 @@ fun ActivityCompareScreen(
                             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
                             modifier = Modifier.clickable { onBack() }
                         ) {
-                            Text(
-                                "← Zpět na aktivity",
+                            Text(stringResource(R.string.ui_zpet_na_aktivity),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color.White,
@@ -10339,14 +10284,12 @@ fun ActivityCompareScreen(
                         }
                     }
                     Spacer(Modifier.height(12.dp))
-                    Text(
-                        "Synchronizované porovnání aktivit",
+                    Text(stringResource(R.string.ui_synchronizovane_porovnani_aktivit),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Black,
                         color = Color.White
                     )
-                    Text(
-                        "Překryvná telemetrie křivek, tempa, tepu a GPS tras vedle sebe",
+                    Text(stringResource(R.string.ui_prekryvna_telemetrie_krivek_tempa_tepu_a),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFFCBD5E1)
                     )
@@ -10364,8 +10307,7 @@ fun ActivityCompareScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(Modifier.padding(16.dp)) {
-                Text(
-                    "SROVNÁVACÍ MATICE UKAZATELŮ",
+                Text(stringResource(R.string.ui_srovnavaci_matice_ukazatelu),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color(0xFF38BDF8),
@@ -10375,7 +10317,7 @@ fun ActivityCompareScreen(
 
                 // Hlavička sloupců
                 Row(Modifier.fillMaxWidth()) {
-                    Text("Parametr", Modifier.weight(1.1f), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), maxLines = 1)
+                    Text(stringResource(R.string.ui_parametr), Modifier.weight(1.1f), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), maxLines = 1)
                     items.forEachIndexed { idx, act ->
                         val col = palette[idx % palette.size]
                         Column(Modifier.weight(1f).padding(horizontal = 2.dp)) {

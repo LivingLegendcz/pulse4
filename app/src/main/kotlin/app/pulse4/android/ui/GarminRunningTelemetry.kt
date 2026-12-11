@@ -2,6 +2,7 @@
 
 package app.pulse4.android.ui
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -291,7 +292,7 @@ fun TelemetryInfoDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Rozumím", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.ui_rozumim), color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
             }
         },
         title = {
@@ -315,7 +316,7 @@ fun TelemetryInfoDialog(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(Modifier.width(6.dp))
-                                Text("Referenční hodnoty a zóny:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFF59E0B))
+                                Text(stringResource(R.string.ui_referencni_hodnoty_a_zony), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFF59E0B))
                             }
                             Spacer(Modifier.height(4.dp))
                             Text(bm, style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
@@ -392,8 +393,7 @@ fun GarminGroundContactBalanceMeter(
                             .background(Color(0xFF38BDF8))
                     )
                     Spacer(Modifier.width(7.dp))
-                    Text(
-                        "Vyváženost kontaktu se zemí L / P",
+                    Text(stringResource(R.string.ui_vyvazenost_kontaktu_se_zemi_l_p),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
@@ -553,8 +553,7 @@ fun GarminTrainingEffectCard(
                                 .background(Color(0xFF38BDF8))
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text(
-                            "GARMIN FIRSTBEAT · TRÉNINKOVÝ EFEKT",
+                        Text(stringResource(R.string.ui_garmin_firstbeat_treninkovy_efekt),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color(0xFF38BDF8),
@@ -583,8 +582,7 @@ fun GarminTrainingEffectCard(
                 Spacer(Modifier.height(14.dp))
 
                 // SEKCE 1: 2D MATICE TRÉNINKOVÉHO EFEKTU (4 bary dole × 3 bary vpravo)
-                Text(
-                    "2D MATICE VLIVU NA VÝKONNOST (AEROBNÍ × ANAEROBNÍ)",
+                Text(stringResource(R.string.ui_t_2d_matice_vlivu_na_vykonnost_aerobni),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFFCBD5E1),
@@ -685,16 +683,16 @@ fun GarminTrainingEffectCard(
                     // Popisky matice
                     Column(Modifier.matchParentSize(), verticalArrangement = Arrangement.SpaceBetween) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Anaerobní kapacita (3.0+)", style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = Color(0xFFC084FC))
-                            Text("Sprint / VO2 Max", style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = Color(0xFFFB7185))
+                            Text(stringResource(R.string.ui_anaerobni_kapacita_3_0), style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = Color(0xFFC084FC))
+                            Text(stringResource(R.string.ui_sprint_vo2_max), style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = Color(0xFFFB7185))
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Udržování anaerobní báze (1.0–2.9)", style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = Color(0xFF94A3B8))
-                            Text("Laktátový práh", style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = Color(0xFFFBBF24))
+                            Text(stringResource(R.string.ui_udrzovani_anaerobni_baze_1_02_9), style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = Color(0xFF94A3B8))
+                            Text(stringResource(R.string.ui_laktatovy_prah), style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = Color(0xFFFBBF24))
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Bez anaerobního efektu (<1.0)", style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = Color(0xFF64748B))
-                            Text("Dlouhý běh / Vytrvalost", style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = Color(0xFF34D399))
+                            Text(stringResource(R.string.ui_bez_anaerobniho_efektu_1_0), style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = Color(0xFF64748B))
+                            Text(stringResource(R.string.ui_dlouhy_beh_vytrvalost), style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = Color(0xFF34D399))
                         }
                     }
                 }
@@ -706,10 +704,10 @@ fun GarminTrainingEffectCard(
                         .padding(top = 4.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("1.0 Regenerace", style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = Color(0xFF38BDF8))
-                    Text("2.0 Základ", style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = Color(0xFF10B981))
-                    Text("3.0 Tempo", style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = Color(0xFFF59E0B))
-                    Text("4.0–5.0 Práh", style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = Color(0xFFEF4444))
+                    Text(stringResource(R.string.ui_t_1_0_regenerace), style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = Color(0xFF38BDF8))
+                    Text(stringResource(R.string.ui_t_2_0_zaklad), style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = Color(0xFF10B981))
+                    Text(stringResource(R.string.ui_t_3_0_tempo), style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = Color(0xFFF59E0B))
+                    Text(stringResource(R.string.ui_t_4_05_0_prah), style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = Color(0xFFEF4444))
                 }
 
                 // SEKCE 2: DVA SAMOSTATNÉ HORIZONTÁLNÍ BARY (AEROBNÍ & ANAEROBNÍ) S PUNTÍKEM
@@ -750,7 +748,7 @@ fun GarminTrainingEffectCard(
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(0xFF38BDF8)
                             )
-                            Text("Tréninková zátěž", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                            Text(stringResource(R.string.ui_treninkova_zatez), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                         }
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -759,7 +757,7 @@ fun GarminTrainingEffectCard(
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(0xFFFBBF24)
                             )
-                            Text("Dopad Body Battery", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                            Text(stringResource(R.string.ui_dopad_body_battery), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                         }
                         Column(Modifier.weight(1f)) {
                             val mod = moderateMinutes ?: 0
@@ -771,7 +769,7 @@ fun GarminTrainingEffectCard(
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(0xFF34D399)
                             )
-                            Text("Intenzivní minuty", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                            Text(stringResource(R.string.ui_intenzivni_minuty), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                         }
                     }
                 }
@@ -940,8 +938,7 @@ fun GarminStaminaCard(
                                 .background(Color(0xFF0EA5E9))
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text(
-                            "GARMIN STAMINA · ENERGETICKÁ REZERVA",
+                        Text(stringResource(R.string.ui_garmin_stamina_energeticka_rezerva),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color(0xFF38BDF8),
@@ -980,8 +977,8 @@ fun GarminStaminaCard(
                                 color = Color(0xFF38BDF8)
                             )
                         }
-                        Text("Okamžitá výdrž (Aktuální)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color.White)
-                        Text("Energie pro tempo a sprinty", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 10.sp)
+                        Text(stringResource(R.string.ui_okamzita_vydrz_aktualni), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text(stringResource(R.string.ui_energie_pro_tempo_a_sprinty), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 10.sp)
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -994,8 +991,8 @@ fun GarminStaminaCard(
                                 color = Color(0xFFFBBF24)
                             )
                         }
-                        Text("Potenciální výdrž (Celková)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color.White)
-                        Text("Dlouhodobý glykogenový strop", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 10.sp)
+                        Text(stringResource(R.string.ui_potencialni_vydrz_celkova), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text(stringResource(R.string.ui_dlouhodoby_glykogenovy_strop), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 10.sp)
                     }
                 }
 
@@ -1027,8 +1024,7 @@ fun GarminStaminaCard(
                 }
 
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    "Skutečná výdrž klesá při intenzitě nad prahem (sprinty, kopce) a zotavuje se zpět k potenciální výdrži při volnějším tempu.",
+                Text(stringResource(R.string.ui_skutecna_vydrz_klesa_pri_intenzite_nad),
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFFCBD5E1)
                 )
@@ -1099,8 +1095,7 @@ fun GarminPerformanceConditionCard(
                                 .background(col)
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text(
-                            "GARMIN ZHODNOCENÍ KONDICE",
+                        Text(stringResource(R.string.ui_garmin_zhodnoceni_kondice),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = col,
@@ -1157,9 +1152,9 @@ fun GarminPerformanceConditionCard(
                         .padding(top = 3.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("-5 Únava", style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = Color(0xFFFB7185))
-                    Text("0 Norma VO2 Max", style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = Color(0xFF94A3B8))
-                    Text("+5 Špička", style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = Color(0xFFC084FC))
+                    Text(stringResource(R.string.ui_t_5_unava), style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = Color(0xFFFB7185))
+                    Text(stringResource(R.string.ui_t_0_norma_vo2_max), style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = Color(0xFF94A3B8))
+                    Text(stringResource(R.string.ui_t_5_spicka), style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = Color(0xFFC084FC))
                 }
             }
         }
@@ -1227,8 +1222,7 @@ fun RelativeEffortCard(
                                 .background(accentOrange)
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text(
-                            "KARDIO ZÁTĚŽ · ODHAD PULSE4",
+                        Text(stringResource(R.string.ui_kardio_zatez_odhad_pulse4),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = accentOrange,
@@ -1344,8 +1338,7 @@ fun BestEffortsCard(
                                 .background(Color(0xFFF59E0B))
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text(
-                            "ATLETICKÉ MILNÍKY · BEST EFFORTS",
+                        Text(stringResource(R.string.ui_atleticke_milniky_best_efforts),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color(0xFFFBBF24),
@@ -1509,8 +1502,7 @@ fun GapCard(
                                 .background(Color(0xFF10B981))
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text(
-                            "GAP · TEMPO UPRAVENÉ O SKLON",
+                        Text(stringResource(R.string.ui_gap_tempo_upravene_o_sklon),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color(0xFF34D399),
@@ -1555,7 +1547,7 @@ fun GapCard(
                                 fontWeight = FontWeight.Black,
                                 color = Color(0xFF34D399)
                             )
-                            Text("GAP Tempo (ekvivalent roviny)", style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
+                            Text(stringResource(R.string.ui_gap_tempo_ekvivalent_roviny), style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
@@ -1564,7 +1556,7 @@ fun GapCard(
                                 fontWeight = FontWeight.Black,
                                 color = Color.White
                             )
-                            Text("Reálné tempo (v terénu)", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                            Text(stringResource(R.string.ui_realne_tempo_v_terenu), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                         }
                     }
                 }

@@ -329,7 +329,8 @@ class ReticulumLiveIntegrationTest {
                                             linkFernet = RnsCrypto.RnsFernet(RnsCrypto.hkdfSha256(shared, salt = linkId, length = 64))
                                         } else if (pktType == RnsPacketType.DATA && currentLinkId != null && pktDest.contentEquals(currentLinkId)) {
                                             // KEEPALIVE se posílá nešifrovaný; nedešifrovatelný paket nesmí ukončit smyčku uzlu.
-                                            val pt = runCatching { linkFernet?.decrypt(payload) }.getOrNull() ?: continue
+                                            val fernet = linkFernet ?: continue
+                                            val pt = runCatching { fernet.decrypt(payload) }.getOrNull() ?: continue
                                             if (ctx == 0x00.toByte()) {
                                                 // LXMF propagation deposit: [timestamp, [storedBytes]]
                                                 val list = MsgPack.decode(pt).first as? List<*> ?: continue
@@ -345,7 +346,7 @@ class ReticulumLiveIntegrationTest {
                                                 val reqList = MsgPack.decode(pt).first as? List<*> ?: continue
                                                 val reqId = sha.digest(pt).copyOf(16)
                                                 val respPayload = MsgPack.encode(listOf(reqId, mailbox.toList()))
-                                                val ct = linkFernet.encrypt(respPayload)
+                                                val ct = fernet.encrypt(respPayload)
                                                 val respPkt = byteArrayOf(0x0C, 0x00) + currentLinkId + byteArrayOf(0x0A) + ct
                                                 out.write(framePacket(respPkt))
                                                 out.flush()

@@ -21,8 +21,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.event_name == 'release' && 'pulse4-google-play' || 'pulse4-ci' }}
-  cancel-in-progress: false
+  # Release publishing stays serialized; CI runs per branch/PR so parallel PRs do not cancel or queue behind each other.
+  # A newer push to the same PR cancels the outdated run.
+  group: ${{ github.event_name == 'release' && 'pulse4-google-play' || format('pulse4-ci-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:

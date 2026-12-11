@@ -12,7 +12,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         ObservationRow::class, SourceRecordRow::class, ActivityRow::class, TrackRow::class, AreaStateRow::class,
         ContactRow::class, GrantRow::class, GroupRow::class, OutboxRow::class, ReceiptRow::class, ReceivedRow::class,
         SentRow::class, PlanRevisionRow::class, ProposalRow::class, ExportRow::class, TemplateRow::class, SettingRow::class, ExcludedRow::class,
-        FamilyLinkRow::class, PendingRequestRow::class, GuardianConsentRow::class, ReceivedTombstoneRow::class,
+        FamilyLinkRow::class, PendingRequestRow::class, GuardianConsentRow::class, ReceivedTombstoneRow::class, DeliveredKeyRow::class,
     ],
     version = 5,
     exportSchema = true,
@@ -32,6 +32,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun familyLinks(): FamilyLinkDao
     abstract fun pendingRequests(): PendingRequestDao
     abstract fun guardianConsents(): GuardianConsentDao
+    abstract fun deliveredKeys(): DeliveredKeyDao
 
     companion object {
         /**
@@ -80,7 +81,7 @@ abstract class AppDatabase : RoomDatabase() {
         )
 
         /**
-         * v5: tombstony odebraných sdílených objektů (pozdní starší upsert už odvolaná data nevrátí) a indexy pro
+         * v5: tabulka delivered_key místo JSON v nastavení; tombstony odebraných sdílených objektů (pozdní starší upsert už odvolaná data nevrátí) a indexy pro
          * nejčastější dotazy (pozorování podle účtu/času a typu/dne, poslední příjem od kontaktu). Data se nemění.
          */
         val MIGRATION_4_5 = sqlMigration(
@@ -89,6 +90,7 @@ abstract class AppDatabase : RoomDatabase() {
             "CREATE INDEX IF NOT EXISTS `index_receipt_author_appliedAtMs` ON `receipt` (`author`, `appliedAtMs`)",
             "CREATE INDEX IF NOT EXISTS `index_observation_provider_accountId_startUtcMs` ON `observation` (`provider`, `accountId`, `startUtcMs`)",
             "CREATE INDEX IF NOT EXISTS `index_observation_type_localDate` ON `observation` (`type`, `localDate`)",
+            "CREATE TABLE IF NOT EXISTS `delivered_key` (`grantId` TEXT NOT NULL, `recipient` TEXT NOT NULL, `objectKey` TEXT NOT NULL, PRIMARY KEY(`grantId`, `recipient`, `objectKey`))",
         )
 
         val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)

@@ -172,6 +172,17 @@ interface InboxDao {
     @Query("DELETE FROM sent_projection") fun deleteAllSent()
 }
 
+@Dao
+interface DeliveredKeyDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE) fun insert(row: DeliveredKeyRow)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) fun insertAll(rows: List<DeliveredKeyRow>)
+    @Query("SELECT * FROM delivered_key WHERE grantId = :grantId") fun forGrant(grantId: String): List<DeliveredKeyRow>
+    @Query("DELETE FROM delivered_key WHERE grantId = :grantId") fun deleteForGrant(grantId: String)
+    @Query("UPDATE OR IGNORE delivered_key SET recipient = :newRecipient WHERE recipient = :oldRecipient") fun renameRecipient(oldRecipient: String, newRecipient: String)
+    @Query("DELETE FROM delivered_key WHERE recipient = :recipient") fun deleteForRecipient(recipient: String)
+    @Query("DELETE FROM delivered_key") fun deleteAll()
+}
+
 data class OutboxKey(val eventId: String, val recipient: String)
 
 @Dao

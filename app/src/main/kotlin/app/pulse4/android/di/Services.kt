@@ -1785,6 +1785,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             sl.db.inbox().deleteAll()
             sl.db.inbox().deleteAllReceipts()
             sl.db.inbox().deleteAllTombstones()
+            sl.db.deliveredKeys().deleteAll()
             sl.db.inbox().deleteAllSent()
             sl.db.outbox().deleteAll()
             sl.db.observations().deleteSyntheticHistory()
@@ -2140,6 +2141,8 @@ internal interface PulseDataAccess {
     fun pendingRequests(): PendingRequestDao
     fun contacts(): ContactDao
     fun guardianConsents(): GuardianConsentDao
+    /** Evidence doručených klíčů v tabulce; `null` (paměťové fakes) = starší úložiště v nastavení. */
+    fun deliveredKeys(): app.pulse4.android.data.DeliveredKeyDao? = null
 
     /** Several writes that must commit together (Room: one transaction; in-memory fakes: just run the block). */
     fun <T> inTransaction(block: () -> T): T = block()
@@ -2158,6 +2161,7 @@ internal class RoomPulseDataAccess(private val db: AppDatabase) : PulseDataAcces
     override fun inbox() = db.inbox()
     override fun familyLinks() = db.familyLinks()
     override fun pendingRequests() = db.pendingRequests()
+    override fun deliveredKeys() = db.deliveredKeys()
 }
 
 internal interface ShareSettingsAccess {
@@ -3120,11 +3124,30 @@ class ShareService internal constructor(
         kotlinx.serialization.builtins.SetSerializer(String.serializer())
     )
 
-    private fun recordDeliveredKey(grantId: String, recipient: String, objectKey: String) {
-        val k = "delivered_keys.$grantId"
-        val current = settings.getRaw(k)?.let {
+    private fun legacyDeliveredKeys(grantId: String): Map<String, Set<String>> =
+        settings.getRaw("delivered_keys.$grantId")?.let {
             runCatching { json.decodeFromString(deliveredKeysSerializer, it) }.getOrNull()
-        }.orEmpty().toMutableMap()
+        }.orEmpty()
+
+    /** Jednorázově přesune starý JSON grantu z nastavení do tabulky `delivered_key` (pokud tabulka je). */
+    private fun migrateLegacyDeliveredKeys(grantId: String, dao: app.pulse4.android.data.DeliveredKeyDao) {
+        val legacy = legacyDeliveredKeys(grantId)
+        if (legacy.isEmpty()) return
+        data.inTransaction {
+            dao.insertAll(legacy.flatMap { (r, keys) -> keys.map { app.pulse4.android.data.DeliveredKeyRow(grantId, r, it) } })
+            settings.put("delivered_keys.$grantId", "{}")
+        }
+    }
+
+    private fun recordDeliveredKey(grantId: String, recipient: String, objectKey: String) {
+        val dao = data.deliveredKeys()
+        if (dao != null) {
+            migrateLegacyDeliveredKeys(grantId, dao)
+            dao.insert(app.pulse4.android.data.DeliveredKeyRow(grantId, recipient, objectKey))
+            return
+        }
+        val k = "delivered_keys.$grantId"
+        val current = legacyDeliveredKeys(grantId).toMutableMap()
         val updatedSet = (current[recipient].orEmpty() + objectKey)
         if (updatedSet != current[recipient]) {
             current[recipient] = updatedSet
@@ -3133,10 +3156,17 @@ class ShareService internal constructor(
     }
 
     private fun deliveredKeysForGrant(grantId: String): Map<String, Set<String>> {
-        val k = "delivered_keys.$grantId"
-        return settings.getRaw(k)?.let {
-            runCatching { json.decodeFromString(deliveredKeysSerializer, it) }.getOrNull()
-        }.orEmpty()
+        val legacy = legacyDeliveredKeys(grantId)
+        val rows = data.deliveredKeys()?.forGrant(grantId).orEmpty()
+        if (rows.isEmpty()) return legacy
+        val out = legacy.mapValues { it.value.toMutableSet() }.toMutableMap()
+        for (r in rows) out.getOrPut(r.recipient) { mutableSetOf() } += r.objectKey
+        return out
+    }
+
+    private fun clearDeliveredKeys(grantId: String) {
+        data.deliveredKeys()?.deleteForGrant(grantId)
+        settings.put("delivered_keys.$grantId", "{}")
     }
 
     /**
@@ -3334,7 +3364,7 @@ class ShareService internal constructor(
         val plan = Revocation.plan(g, nowMs, delivered, inNode, reason)
         saveGrantDirect(plan.revokedGrant)
         outbox.cancelForGrant(plan.cancelQueuedForGrantId)
-        settings.put("delivered_keys.$grantId", "{}")
+        clearDeliveredKeys(grantId)
         val allGroups = groups()
         val otherActiveGrants = effectiveGrants(nowMs).filter { it.id != grantId }
         val effectiveRecipientsByGrant = otherActiveGrants.associateWith { other ->
@@ -3743,6 +3773,8 @@ object ServiceMigrations {
             }
             for ((oldH, newH) in hashMap) {
                 db.inbox().updateReceiptAuthor(oldH, newH)
+                db.deliveredKeys().renameRecipient(oldH, newH)
+                db.deliveredKeys().deleteForRecipient(oldH)
             }
             val childRec = db.settings().get("childRecipientIdentity")
             if (!childRec.isNullOrBlank()) {

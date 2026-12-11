@@ -180,6 +180,22 @@ class DatabaseMigrationChainTest {
     }
 
     @Test
+    fun `delivered keys live in their own table and follow identity remap`() = withJdbcRoomDb { db ->
+        val dao = db.deliveredKeys()
+        dao.insert(app.pulse4.android.data.DeliveredKeyRow("g1", "legacy", "daily/2026-12-01"))
+        dao.insert(app.pulse4.android.data.DeliveredKeyRow("g1", "legacy", "daily/2026-12-01"))
+        dao.insert(app.pulse4.android.data.DeliveredKeyRow("g1", "lxmf", "daily/2026-12-01"))
+        dao.insert(app.pulse4.android.data.DeliveredKeyRow("g1", "legacy", "daily/2026-12-02"))
+        assertEquals(3, dao.forGrant("g1").size)
+        dao.renameRecipient("legacy", "lxmf")
+        dao.deleteForRecipient("legacy")
+        assertEquals(setOf("daily/2026-12-01", "daily/2026-12-02"), dao.forGrant("g1").filter { it.recipient == "lxmf" }.map { it.objectKey }.toSet())
+        assertEquals(2, dao.forGrant("g1").size)
+        dao.deleteForGrant("g1")
+        assertTrue(dao.forGrant("g1").isEmpty())
+    }
+
+    @Test
     fun `tracks are stored compressed and read back transparently`() = withJdbcRoomDb { db ->
         val json = (0 until 1_000).joinToString(",", "[", "]") { """{"tMs":$it,"lat":50.0,"lon":14.0}""" }
         db.activities().upsertTrack(TrackRow("a1", json))

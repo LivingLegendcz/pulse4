@@ -146,6 +146,13 @@ data class ReceivedRow(val author: String, val objectType: String, val objectId:
 @Entity(tableName = "received_tombstone", primaryKeys = ["author", "objectType", "objectId"])
 data class ReceivedTombstoneRow(val author: String, val objectType: String, val objectId: String, val version: Long, val removedAtMs: Long)
 
+/**
+ * Evidence, který objekt kterého grantu už komu odešel (pro cílené PROJECTION_REMOVE při odvolání). Dřív rostoucí
+ * JSON v nastavení `delivered_keys.<grant>`, přepisovaný celý při každém odeslání (audit D-27).
+ */
+@Entity(tableName = "delivered_key", primaryKeys = ["grantId", "recipient", "objectKey"])
+data class DeliveredKeyRow(val grantId: String, val recipient: String, val objectKey: String)
+
 /** Co a které verzi jsme komu odeslali (neposílají se nezměněné projekce). */
 @Entity(tableName = "sent_projection", primaryKeys = ["recipient", "objectKey"])
 data class SentRow(val recipient: String, val objectKey: String, val version: Long, val contentHash: String)

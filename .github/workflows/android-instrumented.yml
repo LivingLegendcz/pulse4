@@ -87,13 +87,24 @@ jobs:
             until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 5; done
             echo "Locale po restartu frameworku: $(adb shell getprop persist.sys.locale | tr -d '\r')"
           fi
+          # Po restartu frameworku ještě doběhne konfigurace emulátoru (overlaye skinu); počkat, až je
+          # PackageManager odpovídá a zařízení je stabilně online, jinak instalace testů skončí „device offline“.
+          sleep 20
+          adb reconnect offline || true
+          adb wait-for-device
+          until adb shell cmd package list packages > /dev/null 2>&1; do sleep 3; done
+          sleep 15
+          adb devices
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
           adb shell input keyevent 82 || true
 
       - name: Run instrumented tests
-        run: ./gradlew :app:connectedDebugAndroidTest --max-workers=4 --stacktrace
+        run: |
+          adb reconnect offline || true
+          adb wait-for-device
+          ./gradlew :app:connectedDebugAndroidTest --max-workers=4 --stacktrace
 
       - name: Summarize instrumented test results
         if: always()

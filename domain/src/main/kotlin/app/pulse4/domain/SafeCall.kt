@@ -1,3 +1,5 @@
+@file:Suppress("TooGenericExceptionCaught") // záměr: náhrada runCatching chytá vše kromě zrušení
+
 package app.pulse4.domain
 
 import kotlin.coroutines.cancellation.CancellationException

@@ -34,6 +34,8 @@ object MetricPalette {
 
     // Cardio
     val Hrv = Color(0xFF2DD4BF)
+    /** Ranní HRV z Bluetooth pásu: tmavší odstín HRV, aby šly obě řady odlišit v jednom grafu. */
+    val HrvMorning = Color(0xFF0F766E)
     val RestingHeartRate = Color(0xFFFB7185)
     val HeartRate = Color(0xFFFDA4AF)
     val Ecg = Color(0xFFB91C1C)
@@ -70,6 +72,7 @@ object MetricPalette {
         MetricType.BMR -> Bmr
         MetricType.METABOLIC_AGE -> MetabolicAge
         MetricType.HRV -> Hrv
+        MetricType.HRV_MORNING -> HrvMorning
         MetricType.RESTING_HEART_RATE -> RestingHeartRate
         MetricType.HEART_RATE -> HeartRate
         MetricType.ECG -> Ecg
@@ -100,7 +103,7 @@ object MetricPalette {
         MetricType.METABOLIC_AGE,
     )
     val CARDIO: List<MetricType> = listOf(
-        MetricType.HRV, MetricType.RESTING_HEART_RATE, MetricType.ECG, MetricType.ECG_HR,
+        MetricType.HRV, MetricType.HRV_MORNING, MetricType.RESTING_HEART_RATE, MetricType.ECG, MetricType.ECG_HR,
         MetricType.ECG_QTC, MetricType.ECG_QRS, MetricType.ECG_AFIB, MetricType.PULSE_WAVE_VELOCITY,
         MetricType.VASCULAR_AGE, MetricType.SPO2, MetricType.RESPIRATION,
     )

@@ -35,6 +35,7 @@ object Aggregation {
         MetricType.SLEEP_AWAKE_COUNT,
         MetricType.SLEEP_NAP,
         MetricType.ECG_AFIB,
+        MetricType.HRV_MORNING,
         MetricType.ECG -> Agg.LAST
         else -> Agg.AVG
     }

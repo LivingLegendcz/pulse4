@@ -273,6 +273,14 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         color = MetricPalette.of(type),
         explanation = "Noční HRV (rMSSD) odráží rovnováhu autonomního nervového systému. Vyšší hodnoty v rámci vašeho pásma značí vysokou připravenost na zátěž a efektivní regeneraci."
     )
+    MetricType.HRV_MORNING -> MetricUiConfig(
+        icon = PulseIcons.Hrv,
+        title = "Ranní HRV (Bluetooth)",
+        shortLabel = "Ranní HRV",
+        unit = "ms",
+        color = MetricPalette.of(type),
+        explanation = "Krátký ranní test vleže (2–5 min) z RR intervalů hrudního pásu nebo hodinek ve vysílání tepu. RMSSD se hodnotí vůči osobnímu 30dennímu pásmu; s noční HRV z hodinek ho přímo nesrovnávejte."
+    )
     MetricType.RESTING_HEART_RATE, MetricType.HEART_RATE -> MetricUiConfig(
         icon = PulseIcons.HeartRate,
         title = if (type == MetricType.HEART_RATE) "Srdeční frekvence" else "Klidový tep (RHR)",
@@ -748,7 +756,8 @@ fun TodayScreen(
     sl: ServiceLocator,
     onOpenGroups: () -> Unit = {},
     onOpenMetric: (MetricType) -> Unit = {},
-    onOpenActivity: (String) -> Unit = {}
+    onOpenActivity: (String) -> Unit = {},
+    onOpenMorningHrv: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1003,7 +1012,7 @@ fun TodayScreen(
     fun formatMetricValue(type: MetricType, value: Double): String = when (type) {
         MetricType.SLEEP_DURATION -> fmt.sleep(value)
         MetricType.BODY_BATTERY -> fmt.number(value, 0)
-        MetricType.HRV -> "${fmt.number(value, 0)} ms"
+        MetricType.HRV, MetricType.HRV_MORNING -> "${fmt.number(value, 0)} ms"
         MetricType.RESTING_HEART_RATE -> "${fmt.number(value, 0)} bpm"
         MetricType.STRESS -> fmt.number(value, 0)
         MetricType.STEPS -> fmt.number(value, 0)
@@ -1043,7 +1052,7 @@ fun TodayScreen(
     fun atmosphereFor(type: MetricType) = when (type) {
         MetricType.SLEEP_DURATION -> MetricAtmosphereCatalog.Sleep
         MetricType.BODY_BATTERY -> MetricAtmosphereCatalog.BodyBattery
-        MetricType.HRV -> MetricAtmosphereCatalog.Hrv
+        MetricType.HRV, MetricType.HRV_MORNING -> MetricAtmosphereCatalog.Hrv
         MetricType.RESTING_HEART_RATE -> MetricAtmosphereCatalog.RestingHr
         MetricType.STRESS -> MetricAtmosphereCatalog.Stress
         MetricType.STEPS -> MetricAtmosphereCatalog.Steps
@@ -1245,6 +1254,12 @@ fun TodayScreen(
                 onSelectPillar = { selectedPillar = it },
                 onOpenMetric = onOpenMetric
             )
+            Spacer(Modifier.height(12.dp))
+        }
+
+        // 1b. Ranní měření HRV přes Bluetooth (hrudní pás / hodinky ve vysílání tepu)
+        item(key = "today_morning_hrv") {
+            MorningHrvTodayEntry(sl, dateKey = currentDateKey, revision = obsRevision, onClick = onOpenMorningHrv)
             Spacer(Modifier.height(12.dp))
         }
 
@@ -1721,7 +1736,7 @@ private fun formatMetricValue(type: MetricType, v: Double): String {
     val cfg = getMetricUiConfig(type)
     return when (type) {
         MetricType.SLEEP_DURATION -> fmt.sleep(v)
-        MetricType.HRV -> "${fmt.number(v, 0)} ms"
+        MetricType.HRV, MetricType.HRV_MORNING -> "${fmt.number(v, 0)} ms"
         MetricType.RESTING_HEART_RATE -> "${fmt.number(v, 0)} bpm"
         MetricType.BODY_BATTERY -> fmt.number(v, 0)
         MetricType.STRESS -> fmt.number(v, 0)
@@ -2634,6 +2649,7 @@ fun DedicatedMetricDetailScreen(
     sl: ServiceLocator,
     type: MetricType,
     onBack: () -> Unit,
+    onOpenMorningHrv: () -> Unit = {},
 ) {
     var daysCount by remember { mutableStateOf(30) }
     var refreshTick by remember { mutableStateOf(0) }
@@ -2808,6 +2824,11 @@ fun DedicatedMetricDetailScreen(
 
         if (showInfoDialog) {
             MetricInfoPopupDialog(type = type, cfg = cfg, onDismiss = { showInfoDialog = false })
+        }
+
+        if (type == MetricType.HRV || type == MetricType.HRV_MORNING) {
+            Spacer(Modifier.height(8.dp))
+            MorningHrvTodayEntry(sl, dateKey = LocalDate.now(ZoneId.of(sl.settings.zoneId)).toString(), revision = obsRevision, onClick = onOpenMorningHrv)
         }
 
         Spacer(Modifier.height(8.dp))
@@ -4372,7 +4393,7 @@ private data class MetricsScreenBundle(
 )
 
 fun getMetricArtworkRes(type: MetricType): Int = when (type) {
-    MetricType.HRV -> R.drawable.img_motif_hrv_autonomic
+    MetricType.HRV, MetricType.HRV_MORNING -> R.drawable.img_motif_hrv_autonomic
     MetricType.RESTING_HEART_RATE, MetricType.HEART_RATE -> R.drawable.img_motif_heart_real
     MetricType.SLEEP_DURATION, MetricType.SLEEP_SCORE,
     MetricType.SLEEP_DEEP, MetricType.SLEEP_LIGHT, MetricType.SLEEP_REM,
@@ -4389,7 +4410,7 @@ fun getMetricArtworkRes(type: MetricType): Int = when (type) {
 }
 
 fun getMetricMotifKind(type: MetricType): MetricMotifKind = when (type) {
-    MetricType.HRV -> MetricMotifKind.HRV_AUTONOMIC
+    MetricType.HRV, MetricType.HRV_MORNING -> MetricMotifKind.HRV_AUTONOMIC
     MetricType.RESTING_HEART_RATE, MetricType.HEART_RATE -> MetricMotifKind.HEART_PULSE
     MetricType.SLEEP_DURATION, MetricType.SLEEP_SCORE,
     MetricType.SLEEP_DEEP, MetricType.SLEEP_LIGHT, MetricType.SLEEP_REM,
@@ -4460,6 +4481,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
 
     val allAvailableTypes = listOf(
         MetricType.HRV,
+        MetricType.HRV_MORNING,
         MetricType.RESTING_HEART_RATE,
         MetricType.SLEEP_DURATION,
         MetricType.BODY_BATTERY,

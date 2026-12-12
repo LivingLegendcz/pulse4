@@ -58,6 +58,7 @@ include(
     ":fit-import",
     ":backup",
     ":ui-logic",
+    ":physio",
 )
 
 // Android aplikaci zahrneme pouze,

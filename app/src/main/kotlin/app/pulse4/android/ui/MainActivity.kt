@@ -237,7 +237,7 @@ internal fun resolveRootContent(hasRecoveryIssue: Boolean, migrationsCompleted: 
 }
 
 private val ALLOWED_STATIC_ROUTES = setOf(
-    "today", "metrics", "activities", "training", "groups", "sharing_overview", "settings"
+    "today", "metrics", "activities", "training", "groups", "sharing_overview", "settings", "morning_hrv"
 )
 
 internal fun isAllowedNavigationRoute(route: String): Boolean {
@@ -593,13 +593,22 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                     },
                     onOpenActivity = { id ->
                         nav.navigate("activity/${Uri.encode(id)}")
-                    }
+                    },
+                    onOpenMorningHrv = { nav.navigate("morning_hrv") { launchSingleTop = true } }
                 )
             }
             composable("today_metric/{type}") { backStack ->
                 val tName = backStack.arguments?.getString("type").orEmpty()
                 val mType = runCatchingCancellable { MetricType.valueOf(tName) }.getOrDefault(MetricType.SLEEP_DURATION)
-                DedicatedMetricDetailScreen(sl, type = mType, onBack = { nav.popBackStack() })
+                DedicatedMetricDetailScreen(
+                    sl,
+                    type = mType,
+                    onBack = { nav.popBackStack() },
+                    onOpenMorningHrv = { nav.navigate("morning_hrv") { launchSingleTop = true } },
+                )
+            }
+            composable("morning_hrv") {
+                MorningHrvScreen(sl, onBack = { nav.popBackStack() })
             }
             composable("metrics") {
                 MetricsScreen(sl)

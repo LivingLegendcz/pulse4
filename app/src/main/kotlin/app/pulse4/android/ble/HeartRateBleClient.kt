@@ -1,0 +1,212 @@
+package app.pulse4.android.ble
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothStatusCodes
+import android.content.Context
+import android.os.Build
+import app.pulse4.domain.PLog
+import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.physio.HeartRateGatt
+import app.pulse4.physio.HeartRateMeasurement
+import app.pulse4.physio.HeartRateMeasurementParser
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/** Stav spojení se zařízením Heart Rate profilu. */
+sealed interface HrConnectionState {
+    data object Idle : HrConnectionState
+    data object Connecting : HrConnectionState
+    data object DiscoveringServices : HrConnectionState
+    data class Connected(val deviceName: String?, val batteryPercent: Int? = null) : HrConnectionState
+    data class Disconnected(val reason: String?) : HrConnectionState
+    data class Failed(val reason: String) : HrConnectionState
+}
+
+/**
+ * Tenký GATT klient pro standardní Heart Rate Service (0x180D): připojí se, zapne notifikace
+ * Heart Rate Measurement (0x2A37) a parsuje je v [HeartRateMeasurementParser]. Po zapnutí notifikací
+ * jednou přečte stav baterie (0x180F/0x2A19), pokud ji zařízení nabízí.
+ *
+ * Volající odpovídá za oprávnění (Android 12+: BLUETOOTH_CONNECT). Callbacky GATT běží na binder
+ * vlákně; ven jdou jen přes thread-safe [StateFlow] / [SharedFlow].
+ */
+@SuppressLint("MissingPermission")
+class HeartRateBleClient(context: Context) {
+    private val appContext = context.applicationContext
+    private val _state = MutableStateFlow<HrConnectionState>(HrConnectionState.Idle)
+    val state: StateFlow<HrConnectionState> get() = _state
+    private val _measurements = MutableSharedFlow<HeartRateMeasurement>(
+        extraBufferCapacity = 64,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    val measurements: SharedFlow<HeartRateMeasurement> get() = _measurements
+
+    @Volatile private var gatt: BluetoothGatt? = null
+    @Volatile private var deviceName: String? = null
+    @Volatile private var closedByUser = false
+
+    /** Bluetooth adaptér je k dispozici a zapnutý. */
+    fun isBluetoothEnabled(): Boolean =
+        appContext.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == true
+
+    fun connect(address: String, name: String?) {
+        val adapter = appContext.getSystemService(BluetoothManager::class.java)?.adapter
+        if (adapter == null) {
+            _state.value = HrConnectionState.Failed("Telefon nemá Bluetooth.")
+            return
+        }
+        val device = runCatchingCancellable { adapter.getRemoteDevice(address) }.getOrNull()
+        if (device == null) {
+            _state.value = HrConnectionState.Failed("Neplatná adresa zařízení, vyberte ho znovu.")
+            return
+        }
+        connect(device, name)
+    }
+
+    fun connect(device: BluetoothDevice, name: String?) {
+        close()
+        closedByUser = false
+        if (!isBluetoothEnabled()) {
+            _state.value = HrConnectionState.Failed("Bluetooth je vypnutý. Zapněte ho a zkuste to znovu.")
+            return
+        }
+        deviceName = name ?: runCatchingCancellable { device.name }.getOrNull()
+        _state.value = HrConnectionState.Connecting
+        gatt = try {
+            // Android 17 přidává connectGatt(BluetoothGattConnectionSettings, …); minSdk 28 potřebuje tuto variantu.
+            @Suppress("DEPRECATION")
+            device.connectGatt(appContext, false, callback, BluetoothDevice.TRANSPORT_LE)
+        } catch (e: SecurityException) {
+            PLog.w("HrBle", e) { "connectGatt bez oprávnění" }
+            _state.value = HrConnectionState.Failed("Chybí oprávnění pro Bluetooth (Zařízení v okolí).")
+            null
+        }
+    }
+
+    fun close() {
+        closedByUser = true
+        val g = gatt
+        gatt = null
+        if (g != null) {
+            runCatchingCancellable { g.disconnect() }
+            runCatchingCancellable { g.close() }
+        }
+        _state.value = HrConnectionState.Idle
+    }
+
+    private val callback = object : BluetoothGattCallback() {
+        override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+            if (g !== gatt) return
+            when (newState) {
+                BluetoothProfile.STATE_CONNECTED -> {
+                    _state.value = HrConnectionState.DiscoveringServices
+                    runCatchingCancellable { g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_BALANCED) }
+                    if (!g.discoverServices()) fail(g, "Nepodařilo se zjistit služby zařízení.")
+                }
+                BluetoothProfile.STATE_DISCONNECTED -> {
+                    runCatchingCancellable { g.close() }
+                    gatt = null
+                    if (!closedByUser) {
+                        _state.value = HrConnectionState.Disconnected(
+                            if (status == BluetoothGatt.GATT_SUCCESS) null else "Spojení přerušeno (kód $status).",
+                        )
+                    }
+                }
+            }
+        }
+
+        override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
+            if (g !== gatt) return
+            val ch = g.getService(HeartRateGatt.SERVICE)?.getCharacteristic(HeartRateGatt.MEASUREMENT)
+            if (status != BluetoothGatt.GATT_SUCCESS || ch == null) {
+                fail(g, "Zařízení nenabízí službu Heart Rate (0x180D). U hodinek zapněte režim vysílání tepu.")
+                return
+            }
+            val cccd = ch.getDescriptor(HeartRateGatt.CCCD)
+            if (!g.setCharacteristicNotification(ch, true) || cccd == null) {
+                fail(g, "Nepodařilo se zapnout notifikace tepu.")
+                return
+            }
+            if (!writeDescriptor(g, cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)) {
+                fail(g, "Nepodařilo se zapnout notifikace tepu.")
+            }
+        }
+
+        override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) {
+            if (g !== gatt || d.uuid != HeartRateGatt.CCCD) return
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                fail(g, "Zařízení odmítlo zapnout notifikace (kód $status).")
+                return
+            }
+            _state.value = HrConnectionState.Connected(deviceName)
+            g.getService(HeartRateGatt.BATTERY_SERVICE)?.getCharacteristic(HeartRateGatt.BATTERY_LEVEL)?.let { battery ->
+                runCatchingCancellable { g.readCharacteristic(battery) }
+            }
+        }
+
+        override fun onCharacteristicChanged(g: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray) {
+            handleChanged(g, ch, value)
+        }
+
+        @Deprecated("Android 12 a starší")
+        override fun onCharacteristicChanged(g: BluetoothGatt, ch: BluetoothGattCharacteristic) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                @Suppress("DEPRECATION")
+                handleChanged(g, ch, ch.value ?: return)
+            }
+        }
+
+        override fun onCharacteristicRead(g: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
+            handleRead(g, ch, value, status)
+        }
+
+        @Deprecated("Android 12 a starší")
+        override fun onCharacteristicRead(g: BluetoothGatt, ch: BluetoothGattCharacteristic, status: Int) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                @Suppress("DEPRECATION")
+                handleRead(g, ch, ch.value ?: return, status)
+            }
+        }
+    }
+
+    private fun handleChanged(g: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray) {
+        if (g !== gatt || ch.uuid != HeartRateGatt.MEASUREMENT) return
+        HeartRateMeasurementParser.parse(value)?.let { _measurements.tryEmit(it) }
+    }
+
+    private fun handleRead(g: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
+        if (g !== gatt || ch.uuid != HeartRateGatt.BATTERY_LEVEL || status != BluetoothGatt.GATT_SUCCESS || value.isEmpty()) return
+        val pct = (value[0].toInt() and 0xFF).takeIf { it in 0..100 }
+        val cur = _state.value
+        if (cur is HrConnectionState.Connected) _state.value = cur.copy(batteryPercent = pct)
+    }
+
+    private fun writeDescriptor(g: BluetoothGatt, d: BluetoothGattDescriptor, value: ByteArray): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            g.writeDescriptor(d, value) == BluetoothStatusCodes.SUCCESS
+        } else {
+            @Suppress("DEPRECATION")
+            d.value = value
+            @Suppress("DEPRECATION")
+            g.writeDescriptor(d)
+        }
+
+    private fun fail(g: BluetoothGatt, reason: String) {
+        PLog.w("HrBle") { reason }
+        _state.value = HrConnectionState.Failed(reason)
+        closedByUser = true
+        runCatchingCancellable { g.disconnect() }
+        runCatchingCancellable { g.close() }
+        if (gatt === g) gatt = null
+    }
+}

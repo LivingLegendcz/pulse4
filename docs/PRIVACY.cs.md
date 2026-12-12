@@ -32,6 +32,7 @@ Vše níže uvedené se zpracovává ve vašem telefonu. Nic z této tabulky se 
 | Složení těla: váha, tělesný tuk, beztuková hmota, svaly, kosti, voda v těle, viscerální tuk, cévní věk, rychlost pulzové vlny, bazální metabolismus, metabolický věk | Withings, Health Connect (jen váha a tuk), ruční zadání, import CSV | Jen váha a tělesný tuk |
 | EKG a odvozené hodnoty (tep, QTc, QRS, klasifikace fibrilace síní) | Withings | Ne |
 | Tep, klidový tep, variabilita tepu (HRV), dech, SpO2 | Garmin, Withings | Tep a HRV: ano. Ostatní: ne |
+| Ranní test HRV (RMSSD, průměrný tep, počet úderů, název zařízení) | Váš Bluetooth hrudní pás nebo hodinky v režimu vysílání tepu | Ne |
 | Spánek (délka, fáze, skóre, zdřímnutí) | Garmin | Ano |
 | Body Battery, stres, kroky | Garmin | Body Battery: ano. Stres a kroky: ne |
 | Aktivity: sport, čas, vzdálenost, okruhy, grafy a **GPS trasy** | Garmin (včetně původních souborů FIT), import FIT | Ano, v několika úrovních detailu, volitelně se zónou soukromí, která skryje okolí místa, např. domova |
@@ -77,6 +78,10 @@ Withings dostává vaše požadavky, IP adresu a běžné technické údaje pož
 ### 5.3 Health Connect
 
 Pokud udělíte oprávnění, aplikace čte z Android Health Connect **váhu a tělesný tuk** (i na pozadí, pokud udělíte toto samostatné oprávnění). Do Health Connect nic nezapisuje. Data z Health Connect zůstávají v telefonu a nakládá se s nimi podle oddílu 4.
+
+### 5.3a Bluetooth snímače tepu
+
+Pro volitelný ranní test HRV se aplikace připojuje přímo k hrudnímu pásu nebo hodinkám přes standardní Bluetooth Heart Rate profil. Zařízení se vybírá v systémovém dialogu Androidu pro doprovodná zařízení, takže aplikace nepotřebuje oprávnění k poloze ani k vyhledávání Bluetooth. Intervaly mezi údery se zpracují jen v paměti telefonu; místně se uloží pouze výsledek (RMSSD, průměrný tep, počet úderů, délka a název zařízení). Nic se neposílá výrobci zařízení ani nikomu dalšímu.
 
 ### 5.4 Poskytovatelé mapových dlaždic
 
@@ -223,6 +228,7 @@ Napíšete-li na kontakt z oddílu 2, poskytovatel vám sdělí, co může a nem
 | Internet, stav sítě | Stahování z Garminu a Withings, mapové dlaždice, brány Reticulum |
 | Stav Wi-Fi, multicast, místní síť | Hledání dalších telefonů s Pulse4 ve stejné Wi-Fi |
 | Čtení Health Connect: váha, tělesný tuk, čtení na pozadí | Volitelný import váhy a tělesného tuku |
+| Zařízení v okolí (připojení Bluetooth; na Androidu 11 a starším klasické oprávnění Bluetooth) | Volitelný ranní test HRV s Bluetooth hrudním pásem nebo hodinkami |
 | Oznámení | Stav synchronizace a upozornění na příchozí sdílení |
 | Služba v popředí (zasílání zpráv), spuštění po startu, ignorování optimalizace baterie | Udržení P2P spojení, aby sdílená data dorazila včas. Lze vypnout v nastavení aplikace |
 

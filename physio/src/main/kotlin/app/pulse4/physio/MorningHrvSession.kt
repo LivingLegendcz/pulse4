@@ -1,0 +1,244 @@
+package app.pulse4.physio
+
+import app.pulse4.domain.Quality
+
+/** Parametry ranního testu HRV (vleže, klidné dýchání). */
+data class MorningHrvConfig(
+    /** Úvodní ustálení po prvním signálu; data z něj se do výpočtu nepočítají. */
+    val settleMs: Long = 30_000,
+    /** Délka samotného měření (doporučeno 2–5 minut). */
+    val measureMs: Long = 180_000,
+    /** Minimum sousedních platných dvojic pro uložitelný výsledek. */
+    val minPairs: Int = 60,
+    /** Nejkratší měření, které jde vyhodnotit při předčasném ukončení. */
+    val minMeasureMs: Long = 60_000,
+    /** Do tohoto podílu artefaktů je výsledek [Quality.OK]. */
+    val okArtifactRatio: Double = 0.05,
+    /** Nad tímto podílem artefaktů výsledek nejde uložit. */
+    val maxArtifactRatio: Double = 0.20,
+    /** Po této době měření bez jediného RR intervalu zobrazit varování. */
+    val noRrWarningMs: Long = 15_000,
+) {
+    init {
+        require(settleMs >= 0 && measureMs > 0) { "Neplatná délka fází" }
+        require(minMeasureMs in 1..measureMs) { "Minimum musí být v rozsahu měření" }
+        require(okArtifactRatio in 0.0..maxArtifactRatio && maxArtifactRatio < 1.0) { "Neplatné prahy artefaktů" }
+    }
+
+    companion object {
+        /** Volby délky měření nabízené v UI. */
+        val DURATION_OPTIONS_MS: List<Long> = listOf(120_000L, 180_000L, 300_000L)
+    }
+}
+
+enum class MorningHrvPhase { IDLE, WAITING_FOR_SIGNAL, SETTLING, MEASURING, FINISHED }
+
+enum class MorningHrvWarning {
+    /** Měření skončilo dřív (ručně nebo odpojením), výsledek je z kratšího úseku. */
+    SHORTENED,
+    /** Senzor po část měření hlásil ztrátu kontaktu s kůží. */
+    CONTACT_LOST,
+    /** Podíl artefaktů je nad hranicí pro spolehlivý výsledek. */
+    ELEVATED_ARTIFACTS,
+}
+
+enum class MorningHrvRejectReason {
+    /** Zařízení posílá jen tep bez RR intervalů (typicky některé hodinky v režimu vysílání tepu). */
+    NO_RR_INTERVALS,
+    TOO_FEW_BEATS,
+    TOO_MANY_ARTIFACTS,
+    DISCONNECTED,
+    CANCELLED,
+}
+
+sealed interface MorningHrvOutcome {
+    data class Accepted(
+        val metrics: HrvMetrics,
+        val quality: Quality,
+        val startUtcMs: Long,
+        val endUtcMs: Long,
+        val warnings: Set<MorningHrvWarning>,
+    ) : MorningHrvOutcome
+
+    data class Rejected(val reason: MorningHrvRejectReason, val metrics: HrvMetrics?) : MorningHrvOutcome
+}
+
+data class MorningHrvSnapshot(
+    val phase: MorningHrvPhase,
+    /** Uplynulý čas aktuální fáze. */
+    val phaseElapsedMs: Long,
+    /** Celková délka aktuální fáze (0, pokud nemá pevnou délku). */
+    val phaseTotalMs: Long,
+    val liveBpm: Int?,
+    val liveRmssdMs: Double?,
+    val beats: Int,
+    val artifactRatio: Double?,
+    val contact: SensorContact?,
+    val noRrWarning: Boolean,
+    val outcome: MorningHrvOutcome?,
+)
+
+/**
+ * Stavový automat ranního testu. Nezávisí na Bluetooth ani na hodinách systému: čas předává
+ * volající (`nowMs`), takže je celý průběh deterministicky testovatelný.
+ *
+ * Průběh: [start] → čekání na první signál → ustálení ([MorningHrvConfig.settleMs]) → měření
+ * ([MorningHrvConfig.measureMs]) → vyhodnocení. RR intervaly ze zpráv bez kontaktu se zahazují.
+ */
+class MorningHrvSession(
+    val config: MorningHrvConfig = MorningHrvConfig(),
+    private val filter: RrArtifactFilter = RrArtifactFilter(),
+) {
+    private var phase = MorningHrvPhase.IDLE
+    private var phaseStartMs = 0L
+    private var measureStartMs = 0L
+    private val rr = ArrayList<Double>()
+    private var lastBpm: Int? = null
+    private var lastContact: SensorContact? = null
+    private var measuringMessages = 0
+    private var measuringNoContact = 0
+    private var outcome: MorningHrvOutcome? = null
+    private var cachedLive: HrvMetrics? = null
+    private var cachedLiveSize = -1
+
+    val currentPhase: MorningHrvPhase get() = phase
+    val result: MorningHrvOutcome? get() = outcome
+
+    /** Kopie RR intervalů použitých k výpočtu (jen fáze měření). */
+    val measuredRrMs: List<Double> get() = rr.toList()
+
+    fun start(nowMs: Long) {
+        check(phase == MorningHrvPhase.IDLE) { "Sezení už běží" }
+        enter(MorningHrvPhase.WAITING_FOR_SIGNAL, nowMs)
+    }
+
+    fun onMeasurement(m: HeartRateMeasurement, nowMs: Long) {
+        if (phase == MorningHrvPhase.IDLE || phase == MorningHrvPhase.FINISHED) return
+        lastBpm = m.bpm.takeIf { it > 0 }
+        lastContact = m.sensorContact
+        if (phase == MorningHrvPhase.WAITING_FOR_SIGNAL) {
+            if (config.settleMs > 0) enter(MorningHrvPhase.SETTLING, nowMs) else beginMeasuring(nowMs)
+        }
+        tick(nowMs)
+        if (phase == MorningHrvPhase.MEASURING) {
+            measuringMessages++
+            if (m.sensorContact == SensorContact.NOT_DETECTED) measuringNoContact++ else rr += m.rrIntervalsMs
+        }
+    }
+
+    /** Posune fáze podle času; volat pravidelně (např. každou sekundu) i bez nových dat. */
+    fun tick(nowMs: Long) {
+        if (phase == MorningHrvPhase.SETTLING && nowMs - phaseStartMs >= config.settleMs) {
+            beginMeasuring(phaseStartMs + config.settleMs)
+        }
+        if (phase == MorningHrvPhase.MEASURING && nowMs - measureStartMs >= config.measureMs) {
+            evaluate(measureStartMs + config.measureMs, shortened = false)
+        }
+    }
+
+    /** Ruční ukončení: vyhodnotí, pokud je dat dost, jinak výsledek odmítne. */
+    fun finishEarly(nowMs: Long) {
+        when (phase) {
+            MorningHrvPhase.MEASURING -> evaluate(nowMs, shortened = true)
+            MorningHrvPhase.FINISHED -> Unit
+            else -> reject(MorningHrvRejectReason.CANCELLED, null, nowMs)
+        }
+    }
+
+    /** Spojení se ztratilo: dosavadní data se vyhodnotí, jen pokud splní minima. */
+    fun onDisconnected(nowMs: Long) {
+        tick(nowMs)
+        when (phase) {
+            MorningHrvPhase.MEASURING -> {
+                if (nowMs - measureStartMs >= config.minMeasureMs) {
+                    evaluate(nowMs, shortened = true)
+                } else {
+                    reject(MorningHrvRejectReason.DISCONNECTED, HrvCalculator.compute(rr, filter), nowMs)
+                }
+            }
+            MorningHrvPhase.FINISHED -> Unit
+            else -> reject(MorningHrvRejectReason.DISCONNECTED, null, nowMs)
+        }
+    }
+
+    fun cancel(nowMs: Long) {
+        if (phase != MorningHrvPhase.FINISHED) {
+            outcome = MorningHrvOutcome.Rejected(MorningHrvRejectReason.CANCELLED, null)
+            enter(MorningHrvPhase.FINISHED, nowMs)
+        }
+    }
+
+    fun snapshot(nowMs: Long): MorningHrvSnapshot {
+        val elapsed = if (phase == MorningHrvPhase.IDLE) 0L else (nowMs - phaseStartMs).coerceAtLeast(0)
+        val total = when (phase) {
+            MorningHrvPhase.SETTLING -> config.settleMs
+            MorningHrvPhase.MEASURING -> config.measureMs
+            else -> 0L
+        }
+        if (phase == MorningHrvPhase.MEASURING && cachedLiveSize != rr.size) {
+            cachedLive = HrvCalculator.compute(rr, filter)
+            cachedLiveSize = rr.size
+        }
+        val live = if (phase == MorningHrvPhase.MEASURING) cachedLive else null
+        val noRr = phase == MorningHrvPhase.MEASURING && rr.isEmpty() && nowMs - measureStartMs >= config.noRrWarningMs
+        return MorningHrvSnapshot(
+            phase = phase,
+            phaseElapsedMs = if (total > 0) elapsed.coerceAtMost(total) else elapsed,
+            phaseTotalMs = total,
+            liveBpm = lastBpm,
+            liveRmssdMs = live?.rmssdMs,
+            beats = rr.size,
+            artifactRatio = live?.artifactRatio,
+            contact = lastContact,
+            noRrWarning = noRr,
+            outcome = outcome,
+        )
+    }
+
+    private fun beginMeasuring(atMs: Long) {
+        enter(MorningHrvPhase.MEASURING, atMs)
+        measureStartMs = atMs
+        rr.clear()
+        measuringMessages = 0
+        measuringNoContact = 0
+    }
+
+    private fun evaluate(endMs: Long, shortened: Boolean) {
+        if (rr.isEmpty()) {
+            reject(MorningHrvRejectReason.NO_RR_INTERVALS, null, endMs)
+            return
+        }
+        val metrics = HrvCalculator.compute(rr, filter)
+        val duration = endMs - measureStartMs
+        when {
+            metrics != null && metrics.artifactRatio > config.maxArtifactRatio ->
+                reject(MorningHrvRejectReason.TOO_MANY_ARTIFACTS, metrics, endMs)
+            metrics == null || metrics.pairCount < config.minPairs || duration < config.minMeasureMs ->
+                reject(MorningHrvRejectReason.TOO_FEW_BEATS, metrics, endMs)
+            else -> {
+                val warnings = buildSet {
+                    if (shortened) add(MorningHrvWarning.SHORTENED)
+                    if (measuringMessages > 0 && measuringNoContact * 10 >= measuringMessages) add(MorningHrvWarning.CONTACT_LOST)
+                    if (metrics.artifactRatio > config.okArtifactRatio) add(MorningHrvWarning.ELEVATED_ARTIFACTS)
+                }
+                val quality = if (MorningHrvWarning.ELEVATED_ARTIFACTS in warnings || MorningHrvWarning.CONTACT_LOST in warnings) {
+                    Quality.SUSPECT
+                } else {
+                    Quality.OK
+                }
+                outcome = MorningHrvOutcome.Accepted(metrics, quality, measureStartMs, endMs, warnings)
+                enter(MorningHrvPhase.FINISHED, endMs)
+            }
+        }
+    }
+
+    private fun reject(reason: MorningHrvRejectReason, metrics: HrvMetrics?, nowMs: Long) {
+        outcome = MorningHrvOutcome.Rejected(reason, metrics)
+        enter(MorningHrvPhase.FINISHED, nowMs)
+    }
+
+    private fun enter(p: MorningHrvPhase, atMs: Long) {
+        phase = p
+        phaseStartMs = atMs
+    }
+}

@@ -78,6 +78,8 @@ Withings dostává vaše požadavky, IP adresu a běžné technické údaje pož
 
 Pokud udělíte oprávnění, aplikace čte z Android Health Connect **váhu a tělesný tuk** (i na pozadí, pokud udělíte toto samostatné oprávnění). Do Health Connect nic nezapisuje. Data z Health Connect zůstávají v telefonu a nakládá se s nimi podle oddílu 4.
 
+Pokud spárujete Garmin hodinky přímo (experimentální funkce „Garmin přímo z hodinek“) nebo Bluetooth senzor tepu (ranní měření HRV), aplikace čte data **přímo ze zařízení přes Bluetooth**. Nic se při tom neposílá na internet ani do Garminu. Stažené FIT soubory se ukládají šifrovaně v telefonu. Volitelný záznam provozu pro diagnostiku zůstává v telefonu, dokud ho sami výslovně neuložíte a nepošlete.
+
 ### 5.4 Poskytovatelé mapových dlaždic
 
 Když otevřete mapu trasy, mapová knihovna stahuje dlaždice map přes internet. Server dlaždic vidí vaši **IP adresu**, technické údaje požadavku a **které dlaždice žádáte, z čehož lze poznat přibližnou oblast, kterou si prohlížíte**. Přesnou GPS trasu nedostane, ta se kreslí v telefonu. Poskytovatel závisí na stylu mapy zvoleném v nastavení:

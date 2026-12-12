@@ -78,6 +78,8 @@ Withings receives your requests, your IP address and the usual technical request
 
 If you grant permission, the app reads **weight and body fat** from Android Health Connect (including in the background if you grant that separate permission). It does not write anything to Health Connect. Health Connect data stays on your phone and is handled as described in section 4.
 
+If you pair Garmin watches directly (experimental "Garmin directly from the watch" feature) or a Bluetooth heart-rate sensor (morning HRV measurement), the app reads data **directly from the device over Bluetooth**. Nothing is sent to the internet or to Garmin in the process. Downloaded FIT files are stored encrypted on the phone. The optional diagnostic traffic recording stays on the phone until you explicitly save and send it.
+
 ### 5.4 Map tile providers
 
 When you open a route map, the map library downloads map tiles over the internet. The tile server sees your **IP address**, the technical request data and **which tiles you request, which reveals the approximate area you are looking at**. It does not receive your exact GPS track, which is drawn on the phone. The provider depends on the map style selected in settings:

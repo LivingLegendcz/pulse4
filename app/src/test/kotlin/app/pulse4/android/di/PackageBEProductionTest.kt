@@ -113,6 +113,7 @@ class PackageBEProductionTest {
             override fun series(type: String, from: String, to: String): Flow<List<ObservationRow>> = emptyFlow()
             override fun observeRevisionSince(from: String): Flow<String> = emptyFlow()
             override fun markDeleted(ids: List<String>) { ids.forEach { id -> obsList[id]?.let { obsList[id] = it.copy(deleted = true) } } }
+            override fun byIds(ids: List<String>) = ids.mapNotNull { obsList[it] }
             override fun idsIn(provider: String, from: Long, to: Long) = emptyList<String>()
             override fun idsInForAccount(provider: String, accountId: String, from: Long, to: Long) = emptyList<String>()
             override fun idsForAccount(provider: String, accountId: String) = emptyList<String>()

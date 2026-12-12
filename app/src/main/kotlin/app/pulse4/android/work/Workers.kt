@@ -138,3 +138,38 @@ object Scheduler {
         )
     }
 }
+
+/**
+ * Přímá synchronizace Garmin hodinek přes BLE (bez internetu). Běží jen se spárovanými hodinkami a s oprávněním
+ * „Zařízení v okolí“; nedosažitelné hodinky nejsou chyba úlohy (zkusí se v dalším okně), výsledek je vidět v kartě.
+ */
+class GarminBleSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val sl = applicationContext.services
+        if (!sl.awaitStartupReady()) return@withContext Result.retry()
+        if (sl.garminDirect.address == null) return@withContext Result.success()
+        runCatchingCancellable { sl.garminDirect.sync() }
+            .onFailure { e -> app.pulse4.domain.PLog.w("GarminBleSyncWorker", e) { "garmin ble sync failed" } }
+        Result.success()
+    }
+
+    companion object {
+        private const val NAME = "garmin-ble-sync"
+        private const val INTERVAL_HOURS = 2L
+
+        /** Plán přežije restart telefonu (WorkManager ho drží sám); zapíná se spárováním, ruší zapomenutím hodinek. */
+        fun schedule(ctx: Context, enabled: Boolean) {
+            val wm = WorkManager.getInstance(ctx)
+            if (!enabled) {
+                wm.cancelUniqueWork(NAME)
+                return
+            }
+            wm.enqueueUniquePeriodicWork(
+                NAME, ExistingPeriodicWorkPolicy.KEEP,
+                PeriodicWorkRequestBuilder<GarminBleSyncWorker>(INTERVAL_HOURS, TimeUnit.HOURS)
+                    .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
+                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 5, TimeUnit.MINUTES).build(),
+            )
+        }
+    }
+}

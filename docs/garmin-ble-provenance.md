@@ -1,0 +1,54 @@
+# Provenience protokolu Garmin BLE
+
+Účel: u každého poznatku o protokolu vést, odkud pochází a jestli je ověřený na skutečných hodinkách. Kód v
+`:garmin-ble` je napsaný načisto; **nebyl převzat ani přepsán kód žádného jiného projektu** (Gadgetbridge,
+garmin-ble a další jsou pod AGPL). Použita jsou jen obecně známá fakta o formátu (čísla zpráv, rozložení bajtů),
+veřejné specifikace a vlastní testy.
+
+Legenda stavu:
+- **standard**: veřejná specifikace (Bluetooth SIG, FIT SDK, RFC, odborná literatura), ověřeno testem proti referenci,
+- **hypotéza**: obecně známé chování Garmin protokolu, implementováno podle něj, **čeká na ověření záznamem**,
+- **ověřeno**: potvrzeno záznamem z hodinek uživatele (doplnit model, firmware, datum a odkaz na záznam).
+
+| Poznatek | Kde v kódu | Zdroj | Stav |
+|---|---|---|---|
+| CRC-16 (nibble tabulka 0x0000, 0xCC01, …) | `GarminCrc` | FIT SDK, FIT File Protocol, kap. CRC; test proti `com.garmin.fit.CRC` | standard |
+| Garmin/FIT epocha 1989-12-31 | `GarminTime` | FIT SDK, typ `date_time` | standard |
+| COBS | `Cobs` | Cheshire & Baker 1999; referenční vektory v testu | standard |
+| Rámec GFDI zabalený v COBS s oddělovači 0x00 | `Cobs.frame`, `CobsFrameAssembler` | obecně známé | hypotéza |
+| Rámec GFDI `délka u16, ID u16, data, CRC u16` (LE, délka včetně CRC) | `GfdiCodec` | obecně známé | hypotéza |
+| Komprimované ID zprávy (bit 15, seq v bitech 8–14, ID = spodní bajt + 5000) | `GfdiCodec.decode` | obecně známé | hypotéza |
+| Čísla zpráv 5000–5101 | `GfdiId` | obecně známé | hypotéza |
+| Stavové kódy odpovědi (ACK 0, NAK 1, …) | `GfdiStatus` | obecně známé | hypotéza |
+| GATT služba V2 `6a4e2800-667b-11e3-949a-0800200c9a66`, RX `…2810…`, TX `…2820…` | `GarminGatt` | obecně známé; ověřitelné GATT průzkumem (nRF Connect) | hypotéza |
+| Starší služby V1 `6a4e2401…`, V0 `9b012401…` (jen rozpoznání) | `GarminGatt` | obecně známé | hypotéza |
+| ML: první bajt paketu = handle, handle 0 = správa kanálů | `MultiLink` | obecně známé | hypotéza |
+| Správa kanálů: typ u8, ID klienta u64, služba u16, odpověď + stav, handle, příznak spolehlivosti | `MlMgmt`, `MultiLink` | obecně známé | hypotéza |
+| Kódy služeb ML (GFDI = 1, realtime HR = 6, …) | `MlService` | obecně známé | hypotéza |
+| DEVICE_INFORMATION: verze protokolu, produkt, unit ID, FW, max. paket, 3 řetězce s délkou | `DeviceInformation` | obecně známé | hypotéza |
+| Odpověď hostitele na DEVICE_INFORMATION (ACK + údaje o telefonu) | `HostInformation` | obecně známé; pulse4 se představuje jako „pulse4/Android“, nic nepředstírá | hypotéza |
+| CONFIGURATION: délka u8 + bitová maska schopností; pozice bitů hostitele | `Configuration.HOST_CAPABILITY_BITS` | obecně známé; pozice bitů nejisté | hypotéza |
+| Systémové události (SYNC_READY 8, SYNC_COMPLETE 0, …) | `SystemEvent` | obecně známé | hypotéza |
+| SYNCHRONIZATION: typ u8, délka masky u8, maska | `SynchronizationRequest` | obecně známé | hypotéza |
+| CURRENT_TIME_REQUEST a odpověď (ref. ID, čas, posun, přechody letního času) | `CurrentTimeRequest` | obecně známé; pořadí přechodů nejisté | hypotéza |
+| DOWNLOAD_REQUEST: index u16, posun u32, typ u8, CRC semínko u16, velikost u32; index 0 = adresář | `DownloadRequest` | obecně známé | hypotéza |
+| Odpověď na stažení: stav stažení u8, velikost u32 | `DownloadResponse` | obecně známé | hypotéza |
+| FILE_TRANSFER_DATA: příznaky u8, průběžné CRC u16, posun u32, data; potvrzení stavem + dalším posunem | `FileTransferData` | obecně známé | hypotéza |
+| Položka adresáře 16 B | `DirectoryEntry` | obecně známé | hypotéza |
+| Datový typ 128 = FIT, podtypy 1–40 = výčet `File` FIT SDK | `FitFileTypes` | FIT SDK (podtypy), obecně známé (128) | standard / hypotéza |
+| Podtypy 41, 44, 49 (spánek), 68 (HRV status) | `FitFileTypes` | obecně známé, nejisté; synchronizace na nich nezávisí | hypotéza |
+| SET_FILE_FLAG, bit archivace 0x10 | `SetFileFlags` | obecně známé; **vypnuto** | hypotéza |
+| Obsah FIT zpráv monitoring, sleep_level, sleep_assessment, hrv_value, hrv_status_summary, stress_level, respiration_rate, spo2_data | `FitHealthImporter` | FIT SDK 21.221 (veřejný profil) | standard |
+| `timestamp_16` dopočet z poslední plné značky | `FitHealthImporter` | FIT SDK, „Compressed timestamps“ | standard |
+| Kroky = `cycles` u chůze/běhu, kumulativní za den | `FitHealthImporter`, `GarminDirectMapper` | FIT profil (subpole `steps`); denní nulování = obecně známé | hypotéza |
+| Heart Rate Measurement 0x2A37, Body Sensor Location 0x2A38 | `:ble-heart-rate` | Bluetooth SIG GATT Specification Supplement | standard |
+| RMSSD, SDNN, pNN50 | `HrvCalculator` | Task Force ESC/NASPE 1996 | standard |
+| btsnoop formát, HCI ACL, L2CAP, ATT opkódy | `tools/Capture.kt` | RFC 1761, Bluetooth Core Specification | standard |
+
+## Deník ověření
+
+Doplňovat po každém záznamu z hodinek:
+
+| Datum | Hodinky / FW | Záznam | Co se potvrdilo / změnilo |
+|---|---|---|---|
+| – | – | – | zatím žádný záznam |

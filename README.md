@@ -40,6 +40,8 @@ Voluntary sharing of selected biometrics and workouts between family members or 
 - **Deep Biometric Telemetry:** Overnight Heart Rate Variability (HRV / rMSSD), nocturnal resting heart rate (RHR), Garmin Body Battery (0–100), all-day stress scores, SpO2, and respiration rate.
 - **Advanced Running & Endurance Analytics:** Real-time & potential Stamina metrics, complete Running Dynamics (cadence, vertical oscillation, vertical ratio, ground contact time GCT, ground contact time balance L/R), heart rate zones, and Performance Condition baseline tracking.
 - **Structured Workout Engine (Experimental):** Visual step & interval workout planner with experimental export to Garmin Connect.
+- **Garmin directly from the watch (experimental):** Reads FIT files (activities, monitoring, sleep, HRV) straight from the watch over its own Bluetooth LE link, without Garmin Connect or any cloud. See [docs/garmin-ble.md](docs/garmin-ble.md) (Czech).
+- **Morning HRV measurement:** Any standard Bluetooth heart-rate sensor (chest strap or watch broadcasting HR), RR intervals → rMSSD.
 
 ### 3. High-Resolution Modern UI (Jetpack Compose Material 3)
 - **High-Granularity Curve Scaling (±100g to 500g):** Multi-series line charts (`MultiSeriesLineChart`) feature independent dynamic scaling with a minimum 0.80 kg window, ensuring small ±200 g fluctuations occupy 25% of the chart canvas rather than flattening into invisible single-pixel ribbons.
@@ -65,6 +67,8 @@ pulse4/
 ├── domain/                      # Pure Kotlin domain entities, units, timezones, import deduplication
 ├── analytics/                   # Running dynamics, stamina algorithms, elevation hysteresis, P25/P75 bands
 ├── connector-garmin-personal/   # Garmin Connect sync engine, session management, FIT download
+├── garmin-ble/                  # Direct BLE link to Garmin watches (GFDI, FIT transfer), simulator, capture decoder
+├── ble-heart-rate/              # Standard Bluetooth Heart Rate Profile and HRV computation
 ├── connector-withings/          # Withings Web sync engine, body composition, segmental values, ECG
 ├── sync-protocol/               # Reticulum / LXMF encrypted envelope, idempotence, outbox queue, ACK
 ├── sharing-policy/              # Granular permissions engine, privacy zones, sharing projections

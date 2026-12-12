@@ -33,8 +33,7 @@ object OwnerDayAssembler {
 
         val sleepProviderOrder = listOf(
             Provider.GARMIN_PERSONAL,
-            Provider.GARMIN_EXTENDED,
-            Provider.GARMIN_DIRECT,
+            Provider.GARMIN_EXTENDED, Provider.GARMIN_DIRECT,
             Provider.WITHINGS_API,
             Provider.HEALTH_CONNECT,
             Provider.MANUAL,

@@ -2,6 +2,7 @@
 
 package app.pulse4.garmin.ble.tools
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.garmin.ble.CobsFrameAssembler
 import app.pulse4.garmin.ble.GarminProtocolException
 import app.pulse4.garmin.ble.GfdiCodec
@@ -158,7 +159,7 @@ object CaptureDecoder {
             val t = Instant.ofEpochMilli(p.tMs)
             val mlHandle = v[0].toInt() and 0xFF
             if (mlHandle == MultiLink.MGMT_HANDLE && v.size >= 10) {
-                val m = runCatching { MultiLink.decodeMgmt(v) }.getOrNull()
+                val m = runCatchingCancellable { MultiLink.decodeMgmt(v) }.getOrNull()
                 out.append("$t ${p.dir} ML  ${m ?: v.toHex()}\n")
                 continue
             }
@@ -182,7 +183,7 @@ object CaptureDecoder {
                 stats.messages++
                 stats.counts.merge(msg.name, 1, Int::plus)
                 val detail = if (msg.id == GfdiId.RESPONSE) {
-                    runCatching { GfdiResponse.parse(msg) }.getOrNull()?.let {
+                    runCatchingCancellable { GfdiResponse.parse(msg) }.getOrNull()?.let {
                         "na ${GfdiId.name(it.requestId)} stav=${it.status} ${it.extra.toHex().take(DETAIL_HEX)}"
                     } ?: msg.payload.toHex()
                 } else {

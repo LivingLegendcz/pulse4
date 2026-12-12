@@ -71,6 +71,8 @@ object Labels {
         Provider.MANUAL -> "CSV / ruční"
         Provider.GARMIN_PERSONAL -> "Garmin"
         Provider.GARMIN_EXTENDED -> "Garmin (doplněk)"
+        Provider.GARMIN_DIRECT -> "Garmin (přímo z hodinek)"
+        Provider.BLE_SENSOR -> "Bluetooth senzor tepu"
     }
 
     val field: Map<Field, String> = mapOf(

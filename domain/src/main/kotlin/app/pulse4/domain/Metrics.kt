@@ -3,7 +3,17 @@ package app.pulse4.domain
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class Provider { GARMIN_PERSONAL, GARMIN_EXTENDED, HEALTH_CONNECT, WITHINGS_API, MANUAL }
+enum class Provider {
+    GARMIN_PERSONAL,
+    GARMIN_EXTENDED,
+    HEALTH_CONNECT,
+    WITHINGS_API,
+    MANUAL,
+    /** Garmin hodinky čtené přímo přes vlastní BLE spojení (FIT soubory z hodinek, bez Garmin Connect a cloudu). */
+    GARMIN_DIRECT,
+    /** Standardní Bluetooth senzor tepu (Heart Rate Profile 0x180D): ranní měření HRV, hrudní pás, hodinky ve vysílání tepu. */
+    BLE_SENSOR,
+}
 
 /** Vnitřní jednotky jsou jednotné; převody se dělají při importu a zobrazení. */
 @Serializable

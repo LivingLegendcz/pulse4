@@ -1,0 +1,132 @@
+package app.pulse4.garmin.ble
+
+import app.pulse4.domain.MetricObservation
+import app.pulse4.domain.MetricType
+import app.pulse4.garmin.ble.sim.FakeGarminWatch
+import app.pulse4.garmin.ble.tools.CaptureDecoder
+import app.pulse4.garmin.ble.tools.GfdiLogRecorder
+import java.io.StringWriter
+import java.time.ZoneId
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+class SessionTest {
+    private val zone = ZoneId.of("Europe/Prague")
+
+    private fun watch(corrupt: Int? = null, mtu: Int = 20) = FakeGarminWatch(
+        files = listOf(
+            FakeGarminWatch.SimFile(128, 49, 1, FitFixtures.night + 6000, FitFixtures.sleep()),
+            FakeGarminWatch.SimFile(128, 68, 2, FitFixtures.night + 30000, FitFixtures.hrv()),
+            FakeGarminWatch.SimFile(128, 32, 3, FitFixtures.night + 36000, FitFixtures.monitoring()),
+            FakeGarminWatch.SimFile(128, 4, 4, FitFixtures.night + 37000, FitFixtures.activity()),
+            FakeGarminWatch.SimFile(128, 2, 5, FitFixtures.night, ByteArray(40) { 1 }), // nastavení: přeskočit
+        ),
+        maxWriteSize = mtu,
+        chunkSize = 200,
+        corruptChunkOnce = corrupt,
+    )
+
+    private class MemorySink : GarminDataSink {
+        val obs = ArrayList<MetricObservation>()
+        val activities = ArrayList<ByteArray>()
+        val raw = ArrayList<DirectoryEntry>()
+        override suspend fun rawFile(entry: DirectoryEntry, bytes: ByteArray) { raw += entry }
+        override suspend fun activityFit(entry: DirectoryEntry, bytes: ByteArray) { activities += bytes }
+        override suspend fun observations(items: List<MetricObservation>) { obs += items }
+    }
+
+    @Test fun `handshake registers gfdi, acks device info and answers time request`() = runTest {
+        val w = watch()
+        val s = GfdiSession(w, GfdiSessionConfig(clientId = 99, zone = zone), clock = { 1_797_100_000_000L })
+        s.start(backgroundScope)
+        val c = s.connect()
+        assertEquals("Forerunner 265", c.device.deviceName)
+        assertTrue(w.closedAll)
+        assertTrue(w.hostAckedDeviceInfo)
+        // SYNC_READY → hodinky požádají o čas a ohlásí synchronizaci; obojí relace vyřídí sama.
+        s.expect { it.id == GfdiId.SYNCHRONIZATION }
+        assertTrue(s.syncRequested)
+        val timeResp = w.received.map { it }.filter { it.id == GfdiId.RESPONSE }.map { GfdiResponse.parse(it) }
+            .single { it.requestId == GfdiId.CURRENT_TIME_REQUEST }
+        assertEquals(42L, LeReader(timeResp.extra).u32())
+        s.stop()
+    }
+
+    @Test fun `full sync downloads new files, parses health data and imports activity`() = runTest {
+        val w = watch()
+        val ledger = InMemorySyncLedger()
+        val sink = MemorySink()
+        val r = GarminDirectSync(w, GfdiSessionConfig(clientId = 1, zone = zone), ledger, sink, "acc").run()
+        assertEquals(5, r.files.directorySize)
+        assertEquals(4, r.files.downloaded)
+        assertEquals(1, r.files.skippedFiltered)
+        assertTrue(r.files.failed.isEmpty())
+        assertEquals(1, r.activities)
+        assertEquals(1, sink.activities.size)
+        assertEquals(4, sink.raw.size)
+        val types = sink.obs.map { it.type }.toSet()
+        for (t in listOf(MetricType.SLEEP_DURATION, MetricType.SLEEP_SCORE, MetricType.HRV, MetricType.STEPS, MetricType.HEART_RATE, MetricType.RESTING_HEART_RATE, MetricType.STRESS)) {
+            assertTrue(t in types, "chybí $t")
+        }
+        assertEquals(48.0, sink.obs.single { it.type == MetricType.HRV }.value)
+        assertTrue(sink.obs.all { it.origin == "Forerunner 265 #3456789012" })
+        // Hodinky dostaly SYNC_COMPLETE.
+        assertTrue(w.received.any { it.id == GfdiId.SYSTEM_EVENT && it.payload[0].toInt() == SystemEvent.SYNC_COMPLETE.code })
+    }
+
+    @Test fun `second sync skips already synced files`() = runTest {
+        val ledger = InMemorySyncLedger()
+        GarminDirectSync(watch(), GfdiSessionConfig(clientId = 1, zone = zone), ledger, MemorySink(), "acc").run()
+        val w2 = watch()
+        val r2 = GarminDirectSync(w2, GfdiSessionConfig(clientId = 1, zone = zone), ledger, MemorySink(), "acc").run()
+        assertEquals(0, r2.files.downloaded)
+        assertEquals(4, r2.files.skippedAlreadySynced)
+        assertEquals(1, w2.downloadsStarted) // jen adresář
+    }
+
+    @Test fun `corrupted chunk is re-requested and file still arrives intact`() = runTest {
+        val sink = MemorySink()
+        val r = GarminDirectSync(watch(corrupt = 2), GfdiSessionConfig(clientId = 1, zone = zone), InMemorySyncLedger(), sink, "acc").run()
+        assertEquals(4, r.files.downloaded)
+        assertTrue(r.unparsedFiles.isEmpty())
+        assertEquals(82.0, sink.obs.single { it.type == MetricType.SLEEP_SCORE }.value)
+    }
+
+    @Test fun `large mtu works the same`() = runTest {
+        val r = GarminDirectSync(watch(mtu = 244), GfdiSessionConfig(clientId = 1, zone = zone), InMemorySyncLedger(), MemorySink(), "acc").run()
+        assertEquals(4, r.files.downloaded)
+    }
+
+    @Test fun `notBefore filter limits first sync`() = runTest {
+        val opts = FileSyncOptions(notBeforeMs = GarminTime.toEpochMs(FitFixtures.night + 35000))
+        val r = GarminDirectSync(watch(), GfdiSessionConfig(clientId = 1, zone = zone), InMemorySyncLedger(), MemorySink(), "acc").run(opts)
+        assertEquals(2, r.files.downloaded)
+    }
+
+    @Test fun `disconnect during handshake surfaces as protocol error`() = runTest {
+        val w = watch()
+        val s = GfdiSession(w, GfdiSessionConfig(clientId = 5, zone = zone, handshakeTimeoutMs = 1000))
+        s.start(backgroundScope)
+        w.disconnect()
+        assertFailsWith<Exception> { s.connect() }
+        s.stop()
+    }
+
+    @Test fun `recorded session decodes back into readable gfdi messages`() = runTest {
+        val log = StringWriter()
+        var t = 0L
+        val rec = GfdiLogRecorder(log) { t++ }
+        GarminDirectSync(watch(), GfdiSessionConfig(clientId = 1, zone = zone), InMemorySyncLedger(), MemorySink(), "acc", rec).run()
+        val packets = GfdiLogRecorder.parse(log.toString())
+        val out = StringBuilder()
+        val stats = CaptureDecoder.decode(packets, out)
+        assertEquals(0, stats.badFrames)
+        assertTrue((stats.counts["DEVICE_INFORMATION"] ?: 0) >= 1)
+        assertTrue((stats.counts["FILE_TRANSFER_DATA"] ?: 0) >= 5)
+        assertTrue(out.contains("RegisterResponse"))
+        assertTrue(log.toString().contains("NOTE GFDI handle=1"))
+    }
+}

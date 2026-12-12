@@ -25,10 +25,10 @@ object GrantEditor {
     enum class SourceChoice(val label: String, val providers: Set<Provider>?) {
         ALL("Všechny zdroje", null),
         WITHINGS_ONLY("Pouze Withings", setOf(Provider.WITHINGS_API)),
-        GARMIN_ONLY("Pouze Garmin", setOf(Provider.GARMIN_PERSONAL, Provider.GARMIN_EXTENDED)),
+        GARMIN_ONLY("Pouze Garmin", setOf(Provider.GARMIN_PERSONAL, Provider.GARMIN_EXTENDED, Provider.GARMIN_DIRECT)),
         WITHINGS_AND_GARMIN(
             "Withings + Garmin",
-            setOf(Provider.WITHINGS_API, Provider.GARMIN_PERSONAL, Provider.GARMIN_EXTENDED),
+            setOf(Provider.WITHINGS_API, Provider.GARMIN_PERSONAL, Provider.GARMIN_EXTENDED, Provider.GARMIN_DIRECT),
         ),
     }
 
@@ -44,7 +44,7 @@ object GrantEditor {
     fun sourceChoiceFrom(sources: Set<Provider>?): SourceChoice? {
         if (sources == null) return SourceChoice.ALL
         val hasWithings = Provider.WITHINGS_API in sources
-        val hasGarmin = Provider.GARMIN_PERSONAL in sources || Provider.GARMIN_EXTENDED in sources
+        val hasGarmin = Provider.GARMIN_PERSONAL in sources || Provider.GARMIN_EXTENDED in sources || Provider.GARMIN_DIRECT in sources
         return when {
             hasWithings && hasGarmin -> SourceChoice.WITHINGS_AND_GARMIN
             hasWithings && !hasGarmin -> SourceChoice.WITHINGS_ONLY

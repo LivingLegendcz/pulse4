@@ -42,8 +42,11 @@ object Aggregation {
     private val sumProviderOrder = listOf(
         Provider.GARMIN_PERSONAL,
         Provider.GARMIN_EXTENDED,
+        // Přímo z hodinek až za cloudem: při souběhu obou cest (např. přechodné období) se kroky nesčítají dvakrát.
+        Provider.GARMIN_DIRECT,
         Provider.WITHINGS_API,
         Provider.HEALTH_CONNECT,
+        Provider.BLE_SENSOR,
         Provider.MANUAL,
     )
 

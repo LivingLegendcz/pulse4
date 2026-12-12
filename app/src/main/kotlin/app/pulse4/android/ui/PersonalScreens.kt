@@ -3352,22 +3352,24 @@ fun DedicatedMetricDetailScreen(
                             Button(
                                 onClick = {
                                     val kg = manualWeightInput.replace(',', '.').toDoubleOrNull()
-                                    if (kg != null && kg in 25.0..250.0) {
-                                        scope.launch(Dispatchers.IO) {
-                                            val now = System.currentTimeMillis()
-                                            val obs = app.pulse4.domain.MetricObservation(
-                                                id = "manual-weight-$now",
-                                                provider = Provider.MANUAL,
-                                                accountId = "local",
-                                                externalId = "mw-$now",
-                                                type = MetricType.WEIGHT,
-                                                startUtcMs = now,
-                                                endUtcMs = now,
-                                                value = kg,
-                                                zoneId = sl.settings.zoneId,
-                                                localDate = b.today.toString()
-                                            )
-                                            sl.db.observations().upsert(listOf(obs.toRow()))
+                                    if (kg != null && kg in 5.0..250.0) {
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) {
+                                                val now = System.currentTimeMillis()
+                                                val obs = app.pulse4.domain.MetricObservation(
+                                                    id = "manual-weight-$now",
+                                                    provider = Provider.MANUAL,
+                                                    accountId = "local",
+                                                    externalId = "mw-$now",
+                                                    type = MetricType.WEIGHT,
+                                                    startUtcMs = now,
+                                                    endUtcMs = now,
+                                                    value = kg,
+                                                    zoneId = sl.settings.zoneId,
+                                                    localDate = b.today.toString()
+                                                )
+                                                sl.db.observations().upsert(listOf(obs.toRow()))
+                                            }
                                             manualWeightInput = ""
                                             weightSavedMsg = "Váha ${fmt.weight(kg)} uložena."
                                             refreshTick++
@@ -7747,21 +7749,6 @@ private fun TelemetryPillBadge(text: String, color: Color) {
     }
 }
 
-
-private fun Channel.label() = when (this) {
-    Channel.HEART_RATE -> "Srdeční tep"
-    Channel.SPEED -> "Tempo / Rychlost"
-    Channel.ELEVATION -> "Nadmořská výška"
-    Channel.CADENCE -> "Kadence"
-    Channel.POWER -> "Výkon"
-    Channel.STRIDE_LENGTH -> "Délka kroku"
-    Channel.GROUND_CONTACT_TIME -> "Doba kontaktu se zemí"
-    Channel.GROUND_CONTACT_BALANCE -> "Vyváženost kontaktu L/P"
-    Channel.VERTICAL_OSCILLATION -> "Vertikální oscilace"
-    Channel.VERTICAL_RATIO -> "Vertikální poměr"
-    Channel.STAMINA -> "Stamina (Výdrž)"
-    Channel.PERFORMANCE_CONDITION -> "Zhodnocení kondice"
-}
 
 private fun Channel.unitLabel(): String = when (this) {
     Channel.HEART_RATE -> "bpm"

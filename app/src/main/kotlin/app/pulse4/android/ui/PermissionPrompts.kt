@@ -93,7 +93,9 @@ internal fun StartupPermissionPrompts(settings: Settings, networkMode: NetworkMo
             TextButton(onClick = {
                 markAsked()
                 when (prompt) {
-                    PermissionPrompt.NOTIFICATIONS -> notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    PermissionPrompt.NOTIFICATIONS -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
                     PermissionPrompt.LOCAL_NETWORK -> lanLauncher.launch(ACCESS_LOCAL_NETWORK)
                 }
             }) { Text(stringResource(R.string.ui_povolit)) }

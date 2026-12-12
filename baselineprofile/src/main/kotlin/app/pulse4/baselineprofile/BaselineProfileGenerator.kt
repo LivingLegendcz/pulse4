@@ -17,10 +17,26 @@ class BaselineProfileGenerator {
     @get:Rule
     val rule = BaselineProfileRule()
 
+    /**
+     * Startup Profile: pouze čistý studený start aplikace, aby R8 `dexLayoutOptimization`
+     * vložil do primárního DEX jen startovní cestu (ne všechny hlavní taby).
+     */
     @Test
-    fun generate() = rule.collect(
+    fun generateStartupProfile() = rule.collect(
         packageName = PACKAGE_NAME,
         includeInStartupProfile = true,
+    ) {
+        pressHome()
+        startActivityAndWait()
+    }
+
+    /**
+     * Baseline Profile: studený start + průchod prvním spuštěním a všemi hlavními záložkami.
+     */
+    @Test
+    fun generateBaselineProfile() = rule.collect(
+        packageName = PACKAGE_NAME,
+        includeInStartupProfile = false,
     ) {
         pressHome()
         startActivityAndWait()

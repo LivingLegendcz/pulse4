@@ -111,14 +111,28 @@ fun main(args: Array<String>) {
     // RNS 1.6+: link cost ohlášený v announce (ext payload); bez announce platí RNS výchozí LR_COST.
     val linkCosts = HashMap<String, Double>()
 
+    var keepaliveMainLink: RnsLinkSession? = null
+    var lastMainKaMs = 0L
+    fun pumpMainKeepaliveIfDue() {
+        val mainLink = keepaliveMainLink ?: return
+        val now = System.currentTimeMillis()
+        if (now - lastMainKaMs >= 5_000L) {
+            mainLink.buildKeepalivePacket()?.let { sendPkt(it) }
+            lastMainKaMs = now
+        }
+    }
+
+    val defaultAnnounceTimeoutMs = System.getenv("INTEROP_ANNOUNCE_TIMEOUT_MS")?.toLongOrNull() ?: 150_000L
+
     // RNS 1.6.2 lxmd při prvním startu počítá stampy svých destinací (desítky sekund CPU), než odpoví na path request.
-    fun awaitAnnounceFull(targetDestHex: String, timeoutMs: Long = 60_000): Triple<ByteArray, ByteArray?, ByteArray> {
+    fun awaitAnnounceFull(targetDestHex: String, timeoutMs: Long = defaultAnnounceTimeoutMs): Triple<ByteArray, ByteArray?, ByteArray> {
         var pub64Found: ByteArray? = null
         var transportId: ByteArray? = null
         var appDataFound: ByteArray = ByteArray(0)
         val dl = System.currentTimeMillis() + timeoutMs
         var nextPathRequestMs = 0L
         while (System.currentTimeMillis() < dl && pub64Found == null) {
+            pumpMainKeepaliveIfDue()
             if (System.currentTimeMillis() >= nextPathRequestMs) {
                 // RNS 1.6.2 vynucuje stampy: nestampovaný path request by uzel zahodil.
                 sendPkt(RnsCrypto.buildPathRequestPacket(RnsCrypto.hexToBytes(targetDestHex)))
@@ -139,14 +153,16 @@ fun main(args: Array<String>) {
         return Triple(pub64Found, transportId, appDataFound)
     }
 
-    fun awaitAnnounce(targetDestHex: String, timeoutMs: Long = 60_000): Pair<ByteArray, ByteArray?> {
+    fun awaitAnnounce(targetDestHex: String, timeoutMs: Long = defaultAnnounceTimeoutMs): Pair<ByteArray, ByteArray?> {
         val (pub64Found, transportId, _) = awaitAnnounceFull(targetDestHex, timeoutMs)
         return pub64Found to transportId
     }
 
     fun establishLink(destHex: String, pubKey64: ByteArray, transportId: ByteArray?): RnsLinkSession {
+        pumpMainKeepaliveIfDue()
         val link = RnsLinkSession(destHex, pubKey64, linkCost = linkCosts[destHex] ?: RnsStamps.LR_COST)
         check(link.keystamped) { "Link request keystamp for $destHex was not generated" }
+        pumpMainKeepaliveIfDue()
         sendPkt(link.buildLinkRequestPacket(transportId))
         val dl = System.currentTimeMillis() + 5000
         while (System.currentTimeMillis() < dl && link.state != RnsLinkSession.State.ACTIVE) {
@@ -281,6 +297,8 @@ fun main(args: Array<String>) {
 
     // 1. Link request -> LRPROOF -> ACTIVE
     val link = establishLink(propDestHex, propPub64, transportId)
+    keepaliveMainLink = link
+    lastMainKaMs = System.currentTimeMillis()
     println("[1] PASS: Link ACTIVE id=${link.linkIdHex} mtu=${link.negotiatedMtu} kaIntervalMs=${link.keepaliveIntervalMs}")
 
     // 1b. N-4: /get before LINKIDENTIFY -> ERROR_NO_IDENTITY (0xF0)

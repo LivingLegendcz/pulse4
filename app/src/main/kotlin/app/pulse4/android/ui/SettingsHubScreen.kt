@@ -2758,22 +2758,24 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             onClick = {
                                 val kg = manualWeightKg.replace(',', '.').toDoubleOrNull()
                                 if (kg != null && kg in 5.0..250.0) {
-                                    scope.launch(Dispatchers.IO) {
-                                        val now = System.currentTimeMillis()
-                                        val today = LocalDate.now(ZoneId.of(sl.settings.zoneId)).toString()
-                                        val obs = app.pulse4.domain.MetricObservation(
-                                            id = "manual-weight-$now",
-                                            provider = app.pulse4.domain.Provider.MANUAL,
-                                            accountId = "local",
-                                            externalId = "mw-$now",
-                                            type = app.pulse4.domain.MetricType.WEIGHT,
-                                            startUtcMs = now,
-                                            endUtcMs = now,
-                                            value = kg,
-                                            zoneId = sl.settings.zoneId,
-                                            localDate = today
-                                        )
-                                        sl.db.observations().upsert(listOf(obs.toRow()))
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) {
+                                            val now = System.currentTimeMillis()
+                                            val today = LocalDate.now(ZoneId.of(sl.settings.zoneId)).toString()
+                                            val obs = app.pulse4.domain.MetricObservation(
+                                                id = "manual-weight-$now",
+                                                provider = app.pulse4.domain.Provider.MANUAL,
+                                                accountId = "local",
+                                                externalId = "mw-$now",
+                                                type = app.pulse4.domain.MetricType.WEIGHT,
+                                                startUtcMs = now,
+                                                endUtcMs = now,
+                                                value = kg,
+                                                zoneId = sl.settings.zoneId,
+                                                localDate = today
+                                            )
+                                            sl.db.observations().upsert(listOf(obs.toRow()))
+                                        }
                                         manualWeightKg = ""
                                         notice = "Váha ${fmt.weight(kg)} uložena."
                                     }

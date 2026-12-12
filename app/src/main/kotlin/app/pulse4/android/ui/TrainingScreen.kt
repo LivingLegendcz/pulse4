@@ -707,7 +707,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Text(
-                                            text = String.format("%02d", i + 1),
+                                            text = String.format(java.util.Locale.US, "%02d", i + 1),
                                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
                                             fontWeight = FontWeight.ExtraBold,
                                             color = stepAccent,

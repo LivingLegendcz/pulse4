@@ -522,7 +522,7 @@
     <string name="ui_zamitnout">Reject</string>
     <string name="ui_zapnete_biometricke_domeny_ktere_chcete_automaticky">Turn on the biometric domains you want to share automatically and encrypted over P2P. Sections that are off never leave your phone.</string>
     <string name="ui_zapnete_biometricke_domeny_ktere_chcete_automaticky_2">Turn on the biometric domains you want to send automatically and encrypted to members of this circle.</string>
-    <string name="ui_zapnete_na_telefonu_ditete_vaha_zaslana">Turn on on the child\'s phone. Weight sent from the parent\'s family account is added to the charts automatically.</string>
+    <string name="ui_zapnete_na_telefonu_ditete_vaha_zaslana">Enable on the child\'s phone. Weight sent from the parent\'s family account is added to the charts automatically.</string>
     <string name="ui_zapnout_vse">Turn all on</string>
     <string name="ui_zapnutim_sdileni_do_kruhu_se_clenum">Turning on sharing to the circle also sends members the last 60 days of history for this section.</string>
     <string name="ui_zapsat">Record</string>

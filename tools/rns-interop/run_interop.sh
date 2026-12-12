@@ -40,12 +40,35 @@ JAVA_BIN="${JAVA_HOME:+$JAVA_HOME/bin/}java"
 read -r -a GRADLE_ARGS <<< "${INTEROP_GRADLE_ARGS---offline}"
 flock /tmp/pulse4-gradle.lock "$ROOT_DIR/gradlew" "${GRADLE_ARGS[@]}" :rns-core:jar >/dev/null
 
+# Verze knihoven čteme z gradle/libs.versions.toml (s fallbackem na nejnovější jar v cache),
+# aby budoucí upgrade Kotlinu, coroutines nebo commons-compress skript nerozbil.
+read_toml_ver() {
+  sed -nE "s/^$1[[:space:]]*=[[:space:]]*\"([^\"]+)\".*/\1/p" "$ROOT_DIR/gradle/libs.versions.toml" | head -n1
+}
+find_cached_jar() {
+  local base="$HOME/.gradle/caches/modules-2/files-2.1/$1"
+  local ver="$2"
+  local pattern="$3"
+  local hit=""
+  if [[ -n "$ver" && -d "$base/$ver" ]]; then
+    hit="$(find "$base/$ver" -name "$pattern" 2>/dev/null | head -n1 || true)"
+  fi
+  if [[ -z "$hit" && -d "$base" ]]; then
+    hit="$(find "$base" -name "$pattern" 2>/dev/null | sort -V | tail -n1 || true)"
+  fi
+  printf '%s' "$hit"
+}
+
+KOTLIN_VER="$(read_toml_ver kotlin)"
+COMMONS_COMPRESS_VER="$(read_toml_ver commons-compress)"
+COROUTINES_VER="$(read_toml_ver coroutines)"
+
 RNS_CORE_JAR="$ROOT_DIR/rns-core/build/libs/rns-core.jar"
-BCPROV_JAR="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.bouncycastle/bcprov-jdk18on" -name "bcprov-jdk18on-*.jar" | head -n1)"
-COMMONS_COMPRESS_JAR="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.apache.commons/commons-compress/1.27.1" -name "commons-compress-1.27.1.jar" | head -n1)"
-KOTLIN_STDLIB="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib/2.4.21" -name "kotlin-stdlib-2.4.21.jar" | head -n1)"
+BCPROV_JAR="$(find_cached_jar "org.bouncycastle/bcprov-jdk18on" "$(read_toml_ver bouncycastle)" "bcprov-jdk18on-*.jar")"
+COMMONS_COMPRESS_JAR="$(find_cached_jar "org.apache.commons/commons-compress" "$COMMONS_COMPRESS_VER" "commons-compress-*.jar")"
+KOTLIN_STDLIB="$(find_cached_jar "org.jetbrains.kotlin/kotlin-stdlib" "$KOTLIN_VER" "kotlin-stdlib-*.jar")"
 if [[ -z "$KOTLIN_STDLIB" ]]; then
-  KOTLIN_STDLIB="$(find "$HOME/.gradle" -name "kotlin-stdlib-2.*.jar" | head -n1)"
+  KOTLIN_STDLIB="$(find "$HOME/.gradle" -name "kotlin-stdlib-2.*.jar" 2>/dev/null | sort -V | tail -n1 || true)"
 fi
 
 if command -v kotlinc >/dev/null 2>&1; then
@@ -53,13 +76,14 @@ if command -v kotlinc >/dev/null 2>&1; then
     -cp "$RNS_CORE_JAR:$BCPROV_JAR:$COMMONS_COMPRESS_JAR:$KOTLIN_STDLIB" \
     -d "$WORK_DIR/out"
 else
-  KOTLIN_COMPILER_CP="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-compiler-embeddable/2.4.21" -name "*.jar" | tr '\n' ':'):"
-  KOTLIN_COMPILER_CP+="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-reflect" -name "*.jar" | head -n1):"
-  KOTLIN_COMPILER_CP+="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-script-runtime" -name "*.jar" | head -n1):"
+  KOTLIN_COMPILER_JAR="$(find_cached_jar "org.jetbrains.kotlin/kotlin-compiler-embeddable" "$KOTLIN_VER" "kotlin-compiler-embeddable-*.jar")"
+  KOTLIN_COMPILER_CP="$KOTLIN_COMPILER_JAR:"
+  KOTLIN_COMPILER_CP+="$(find_cached_jar "org.jetbrains.kotlin/kotlin-reflect" "$KOTLIN_VER" "kotlin-reflect-*.jar"):"
+  KOTLIN_COMPILER_CP+="$(find_cached_jar "org.jetbrains.kotlin/kotlin-script-runtime" "$KOTLIN_VER" "kotlin-script-runtime-*.jar"):"
   # trove4j potřebovaly jen starší kompilátory; v Kotlinu 2.x v cache být nemusí.
   KOTLIN_COMPILER_CP+="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.jetbrains.intellij.deps/trove4j" -name "*.jar" 2>/dev/null | head -n1 || true):"
-  KOTLIN_COMPILER_CP+="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm" -name "kotlinx-coroutines-core-jvm-1.11.0.jar" -o -name "kotlinx-coroutines-core-jvm-1.8.*.jar" -o -name "kotlinx-coroutines-core-jvm-1.7.*.jar" | head -n1):"
-  KOTLIN_COMPILER_CP+="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.jetbrains/annotations" -name "*.jar" | head -n1):"
+  KOTLIN_COMPILER_CP+="$(find_cached_jar "org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm" "$COROUTINES_VER" "kotlinx-coroutines-core-jvm-*.jar"):"
+  KOTLIN_COMPILER_CP+="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.jetbrains/annotations" -name "*.jar" 2>/dev/null | sort -V | tail -n1 || true):"
   KOTLIN_COMPILER_CP+="$KOTLIN_STDLIB"
   "$JAVA_BIN" -cp "$KOTLIN_COMPILER_CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
     "$ROOT_DIR/tools/rns-interop/InteropHarness.kt" \

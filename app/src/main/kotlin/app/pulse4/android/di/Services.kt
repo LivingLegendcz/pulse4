@@ -439,8 +439,6 @@ class ServiceLocator internal constructor(
     val healthConnect by lazy { HealthConnectSource(context, this) }
     /** Přímé čtení Garmin hodinek přes vlastní BLE (bez Garmin Connect a cloudu). */
     val garminDirect by lazy { GarminDirectService(context, this) }
-    /** Ranní měření HRV se standardním Bluetooth senzorem tepu. */
-    val hrvTest by lazy { HrvTestService(context, this) }
     val backupService by lazy { BackupService(this) }
 
     /**

@@ -41,8 +41,6 @@ Legenda stavu:
 | Obsah FIT zpráv monitoring, sleep_level, sleep_assessment, hrv_value, hrv_status_summary, stress_level, respiration_rate, spo2_data | `FitHealthImporter` | FIT SDK 21.221 (veřejný profil) | standard |
 | `timestamp_16` dopočet z poslední plné značky | `FitHealthImporter` | FIT SDK, „Compressed timestamps“ | standard |
 | Kroky = `cycles` u chůze/běhu, kumulativní za den | `FitHealthImporter`, `GarminDirectMapper` | FIT profil (subpole `steps`); denní nulování = obecně známé | hypotéza |
-| Heart Rate Measurement 0x2A37, Body Sensor Location 0x2A38 | `:ble-heart-rate` | Bluetooth SIG GATT Specification Supplement | standard |
-| RMSSD, SDNN, pNN50 | `HrvCalculator` | Task Force ESC/NASPE 1996 | standard |
 | btsnoop formát, HCI ACL, L2CAP, ATT opkódy | `tools/Capture.kt` | RFC 1761, Bluetooth Core Specification | standard |
 
 ## Deník ověření

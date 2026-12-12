@@ -230,9 +230,8 @@ dependencies {
     implementation(project(":fit-import"))
     implementation(project(":backup"))
     implementation(project(":connector-withings"))
-    implementation(project(":ui-logic"))
     implementation(project(":garmin-ble"))
-    implementation(project(":ble-heart-rate"))
+    implementation(project(":ui-logic"))
 
     // Instalace Baseline Profile i mimo Google Play (sideload, internal testing).
     implementation(libs.profileinstaller)

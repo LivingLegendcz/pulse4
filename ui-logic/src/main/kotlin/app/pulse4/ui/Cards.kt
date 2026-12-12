@@ -46,7 +46,6 @@ object Aggregation {
         Provider.GARMIN_DIRECT,
         Provider.WITHINGS_API,
         Provider.HEALTH_CONNECT,
-        Provider.BLE_SENSOR,
         Provider.MANUAL,
     )
 

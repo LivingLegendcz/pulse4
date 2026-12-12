@@ -41,7 +41,7 @@ Body Battery v FIT souborech není ve veřejném FIT profilu, proto se zatím ne
 ## Architektura
 
 ```
-:app   GarminDirectCard / HrvTestCard (Nastavení → Zdroje dat)
+:app   GarminDirectCard (Nastavení → Zdroje dat)
        GarminDirectService ── GarminBleSyncWorker (WorkManager, 2 h)
        BleGattClient (BluetoothGatt, serializované operace) ── GarminBleLink : GattLink
        CompanionPairing (CompanionDeviceManager)
@@ -50,8 +50,6 @@ Body Battery v FIT souborech není ve veřejném FIT profilu, proto se zatím ne
        GfdiSession (handshake, automatické odpovědi) → FileSync (adresář, stažení, evidence)
        GarminDirectSync → FitHealthImporter (:fit-import) → GarminDirectMapper → MetricObservation
        sim/FakeGarminWatch, tools/Capture (btsnoop + .gfdilog → čitelný výpis)
-:ble-heart-rate (čistý JVM, testovaný)
-       HeartRateMeasurement (0x2A37), RrCleaner, HrvCalculator, HrvSession, HrvSessionMapper
 ```
 
 ## Jak ověřit na vlastních hodinkách (pro uživatele)
@@ -77,18 +75,10 @@ Pokud zapnutí snoop logu přes adb na daném telefonu nejde, zapněte ho ručn�
 
 Oba záznamy obsahují zdravotní data a identifikátory hodinek: nesdílet veřejně.
 
-## Ranní měření HRV (bonus)
-
-Standardní Bluetooth Heart Rate Profile (0x180D) s RR intervaly: hrudní pásy (Polar H10, Garmin HRM, Wahoo…) a
-hodinky v režimu „vysílat tep“. Karta „Ranní měření HRV“ spáruje senzor, 3 minuty sbírá RR intervaly, odfiltruje
-artefakty (meze 300–2000 ms, odchylka > 20 % od lokálního mediánu) a uloží rMSSD jako `HRV` a průměrný tep jako
-`HEART_RATE` s `Provider.BLE_SENSOR`. Kvalita: OK pod 5 % artefaktů, ESTIMATED pod 15 %, jinak SUSPECT.
-Pozor: hodinky ve vysílání tepu často RR intervaly neposílají (jen tep) — pak měření skončí hláškou o nedostatku úderů.
-
 ## Testy
 
 ```
-./gradlew :garmin-ble:test :ble-heart-rate:test :fit-import:test
+./gradlew :garmin-ble:test :fit-import:test
 ```
 
 Testy celé cesty (`SessionTest`) skládají skutečné FIT soubory přes oficiální FIT SDK, pouští je přes simulátor

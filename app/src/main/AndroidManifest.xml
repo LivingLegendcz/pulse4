@@ -23,8 +23,8 @@
     <uses-permission android:name="android.permission.health.READ_BODY_FAT" />
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 
-    <!-- Přímé čtení Garmin hodinek a standardních senzorů tepu přes Bluetooth LE. Zařízení vybírá systémový
-         CompanionDeviceManager, takže aplikace nepotřebuje skenování ani polohu. -->
+    <!-- Bluetooth Heart Rate profil (ranní měření HRV). Zařízení se vybírá přes CompanionDeviceManager,
+         takže není potřeba BLUETOOTH_SCAN ani poloha; na Androidu 12+ stačí BLUETOOTH_CONNECT. -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />

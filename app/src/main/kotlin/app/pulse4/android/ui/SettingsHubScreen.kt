@@ -2748,10 +2748,6 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
 
                 Spacer(Modifier.height(12.dp))
 
-                HrvTestCard(sl)
-
-                Spacer(Modifier.height(12.dp))
-
                 AccountCard("Bez připojení", null) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(

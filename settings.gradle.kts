@@ -57,7 +57,6 @@ include(
     ":training",
     ":fit-import",
     ":garmin-ble",
-    ":ble-heart-rate",
     ":backup",
     ":ui-logic",
 )

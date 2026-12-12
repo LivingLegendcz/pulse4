@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -38,9 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pulse4.android.ble.BlePermissions
 import app.pulse4.android.ble.CompanionPairing
-import app.pulse4.android.di.HrvTestState
 import app.pulse4.android.di.ServiceLocator
-import app.pulse4.ble.hr.HeartRateGatt
 import app.pulse4.garmin.ble.GarminGatt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -56,11 +53,6 @@ internal object GarminDirectTexts {
         "aktualizace firmwaru ani satelitní data pro rychlejší GPS. Protokol není oficiálně popsaný a pro váš model zatím " +
         "nebyl ověřen: pokud synchronizace selže, zapněte záznam provozu a pošlete ho vývojáři."
     const val RECORD = "Zaznamenávat provoz (diagnostika). Záznam obsahuje vaše zdravotní data a zůstává jen v telefonu, dokud ho sami neuložíte."
-    const val HRV_TITLE = "Ranní měření HRV (Bluetooth senzor tepu)"
-    const val HRV_INTRO = "3 minuty vleže hned po probuzení s hrudním pásem nebo hodinkami v režimu „vysílat tep“. " +
-        "Měří RR intervaly a počítá rMSSD, nejpřesnější způsob, jak sledovat HRV doma."
-
-    fun fmtElapsed(ms: Long): String = "%d:%02d".format(ms / 60_000, (ms / 1000) % 60)
 }
 
 @SuppressLint("MissingPermission") // jméno zařízení se čte jen po udělení BLUETOOTH_CONNECT (BlePermissions.granted)
@@ -158,73 +150,6 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
         }
         if (s.recordTraffic) {
             OutlinedButton(onClick = { saveLog.launch("pulse4-garmin.gfdilog") }) { Text("Uložit poslední záznam") }
-        }
-        notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White) }
-    }
-}
-
-/** Karta ranního měření HRV se standardním senzorem tepu. */
-@Composable
-internal fun HrvTestCard(sl: ServiceLocator) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var refresh by remember { mutableIntStateOf(0) }
-    var notice by remember { mutableStateOf<String?>(null) }
-    val state by sl.hrvTest.state.collectAsState()
-    val sensor by io(refresh) { sl.hrvTest.address?.let { it to sl.hrvTest.sensorName } }
-
-    val chooser = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
-        val device = if (res.resultCode == Activity.RESULT_OK) CompanionPairing.deviceFrom(res.data) else null
-        if (device != null) scope.launch {
-            withContext(Dispatchers.IO) { sl.hrvTest.remember(device.address, device.labelOrNull(ctx)) }
-            refresh++
-        }
-    }
-    fun pair() = CompanionPairing.associate(
-        ctx, CompanionPairing.request(HeartRateGatt.SERVICE),
-        onChooser = { chooser.launch(IntentSenderRequest.Builder(it).build()) },
-        onError = { notice = it },
-    )
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        if (granted.values.all { it }) pair() else notice = "Bez oprávnění „Zařízení v okolí“ se k senzoru nelze připojit."
-    }
-
-    SourceCard(title = GarminDirectTexts.HRV_TITLE, active = sensor != null) {
-        Text(GarminDirectTexts.HRV_INTRO, style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
-        val paired = sensor
-        if (paired == null) {
-            Button(onClick = { if (BlePermissions.granted(ctx)) pair() else permission.launch(BlePermissions.runtime) }) { Text("Spárovat senzor tepu") }
-        } else {
-            Text("Senzor: ${paired.second ?: paired.first}", style = MaterialTheme.typography.bodySmall, color = Color.White)
-            when (val st = state) {
-                is HrvTestState.Connecting -> Text("Připojuji se…", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
-                is HrvTestState.Measuring -> {
-                    LinearProgressIndicator(progress = { st.progress.fraction.toFloat() }, modifier = Modifier.fillMaxWidth())
-                    val hr = st.progress.currentBpm?.let { "$it tepů/min" } ?: "–"
-                    val rmssd = st.progress.runningRmssd?.let { "rMSSD ${"%.0f".format(it)} ms" } ?: "sbírám údery…"
-                    Text("${GarminDirectTexts.fmtElapsed(st.progress.elapsedMs)} / ${GarminDirectTexts.fmtElapsed(st.progress.durationMs)} · $hr · $rmssd",
-                        style = MaterialTheme.typography.bodySmall, color = Color.White)
-                    if (st.progress.contactLost) Text("Senzor ztratil kontakt s kůží.", style = MaterialTheme.typography.bodySmall, color = Color(0xFFFBBF24))
-                }
-                is HrvTestState.Done -> st.result.hrv?.let { h ->
-                    Text("rMSSD ${"%.0f".format(h.rmssdMs)} ms · tep ${"%.0f".format(h.meanHr)} · SDNN ${"%.0f".format(h.sdnnMs)} ms · artefakty ${"%.1f".format(h.artifactPct)} %",
-                        style = MaterialTheme.typography.bodySmall, color = Color(0xFF10B981))
-                }
-                is HrvTestState.Failed -> Text(st.message, style = MaterialTheme.typography.bodySmall, color = Color(0xFFF87171))
-                HrvTestState.Idle -> Unit
-            }
-            val busy = state is HrvTestState.Connecting || state is HrvTestState.Measuring
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { scope.launch { sl.hrvTest.measure() } }, enabled = !busy) { Text("Změřit (3 min)") }
-                OutlinedButton(onClick = {
-                    scope.launch {
-                        withContext(Dispatchers.IO) { sl.hrvTest.forget() }
-                        CompanionPairing.disassociate(ctx, paired.first)
-                        sl.hrvTest.reset()
-                        refresh++
-                    }
-                }, enabled = !busy) { Text("Zapomenout") }
-            }
         }
         notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White) }
     }

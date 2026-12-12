@@ -45,16 +45,18 @@ flock /tmp/pulse4-gradle.lock "$ROOT_DIR/gradlew" "${GRADLE_ARGS[@]}" :rns-core:
 read_toml_ver() {
   sed -nE "s/^$1[[:space:]]*=[[:space:]]*\"([^\"]+)\".*/\1/p" "$ROOT_DIR/gradle/libs.versions.toml" | head -n1
 }
+# Zdrojové a javadoc jary (stahuje je IDE) do classpath nepatří: ve stejné složce verze
+# by je `head -n1` mohl vybrat místo binárního jaru a kompilace harnessu by selhala.
 find_cached_jar() {
   local base="$HOME/.gradle/caches/modules-2/files-2.1/$1"
   local ver="$2"
   local pattern="$3"
   local hit=""
   if [[ -n "$ver" && -d "$base/$ver" ]]; then
-    hit="$(find "$base/$ver" -name "$pattern" 2>/dev/null | head -n1 || true)"
+    hit="$(find "$base/$ver" -name "$pattern" ! -name '*-sources.jar' ! -name '*-javadoc.jar' 2>/dev/null | head -n1 || true)"
   fi
   if [[ -z "$hit" && -d "$base" ]]; then
-    hit="$(find "$base" -name "$pattern" 2>/dev/null | sort -V | tail -n1 || true)"
+    hit="$(find "$base" -name "$pattern" ! -name '*-sources.jar' ! -name '*-javadoc.jar' 2>/dev/null | sort -V | tail -n1 || true)"
   fi
   printf '%s' "$hit"
 }
@@ -68,7 +70,7 @@ BCPROV_JAR="$(find_cached_jar "org.bouncycastle/bcprov-jdk18on" "$(read_toml_ver
 COMMONS_COMPRESS_JAR="$(find_cached_jar "org.apache.commons/commons-compress" "$COMMONS_COMPRESS_VER" "commons-compress-*.jar")"
 KOTLIN_STDLIB="$(find_cached_jar "org.jetbrains.kotlin/kotlin-stdlib" "$KOTLIN_VER" "kotlin-stdlib-*.jar")"
 if [[ -z "$KOTLIN_STDLIB" ]]; then
-  KOTLIN_STDLIB="$(find "$HOME/.gradle" -name "kotlin-stdlib-2.*.jar" 2>/dev/null | sort -V | tail -n1 || true)"
+  KOTLIN_STDLIB="$(find "$HOME/.gradle" -name "kotlin-stdlib-2.*.jar" ! -name '*-sources.jar' ! -name '*-javadoc.jar' 2>/dev/null | sort -V | tail -n1 || true)"
 fi
 
 if command -v kotlinc >/dev/null 2>&1; then

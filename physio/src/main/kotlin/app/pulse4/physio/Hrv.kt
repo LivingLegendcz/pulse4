@@ -58,6 +58,8 @@ data class HrvMetrics(
     val meanHrBpm: Double,
     val totalBeats: Int,
     val acceptedBeats: Int,
+    /** Podíl sousedních platných dvojic s rozdílem nad 50 ms (0..1). */
+    val pnn50: Double,
     /** Počet rozdílů použitých pro RMSSD. */
     val pairCount: Int,
     /** Podíl vyřazených intervalů 0..1. */
@@ -68,6 +70,7 @@ object HrvCalculator {
     private const val MIN_BEATS = 3
     private const val MIN_PAIRS = 2
     private const val MS_PER_MINUTE = 60_000.0
+    private const val NN50_MS = 50.0
 
     /** Vrací `null`, pokud po filtraci nezbyly aspoň dvě sousední platné dvojice. */
     fun compute(rrMs: List<Double>, filter: RrArtifactFilter = RrArtifactFilter()): HrvMetrics? {
@@ -75,11 +78,13 @@ object HrvCalculator {
         val accepted = rrMs.filterIndexed { i, _ -> ok[i] }
         var sumSq = 0.0
         var pairs = 0
+        var over50 = 0
         for (i in 1 until rrMs.size) {
             if (ok[i] && ok[i - 1]) {
                 val d = rrMs[i] - rrMs[i - 1]
                 sumSq += d * d
                 pairs++
+                if (abs(d) > NN50_MS) over50++
             }
         }
         if (pairs < MIN_PAIRS || accepted.size < MIN_BEATS) return null
@@ -94,6 +99,7 @@ object HrvCalculator {
             meanHrBpm = MS_PER_MINUTE / mean,
             totalBeats = rrMs.size,
             acceptedBeats = accepted.size,
+            pnn50 = over50.toDouble() / pairs,
             pairCount = pairs,
             artifactRatio = 1.0 - accepted.size.toDouble() / rrMs.size,
         )

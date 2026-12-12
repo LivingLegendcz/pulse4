@@ -14,6 +14,7 @@ data class MorningHrvDetails(
     val device: String?,
     val meanHrBpm: Double?,
     val sdnnMs: Double?,
+    val pnn50: Double?,
     val artifactRatio: Double?,
     val beats: Int?,
     val durationS: Long?,
@@ -52,6 +53,7 @@ object MorningHrvRecord {
             deviceName?.let { sanitize(it) }?.takeIf { it.isNotBlank() }?.let { add("device=$it") }
             add("meanHr=${fmt(m.meanHrBpm)}")
             add("sdnn=${fmt(m.sdnnMs)}")
+            add("pnn50=${String.format(Locale.ROOT, "%.3f", m.pnn50)}")
             add("artifacts=${String.format(Locale.ROOT, "%.3f", m.artifactRatio)}")
             add("beats=${m.acceptedBeats}")
             add("durationS=${(outcome.endUtcMs - outcome.startUtcMs) / MS_PER_S}")
@@ -70,6 +72,7 @@ object MorningHrvRecord {
             device = kv["device"],
             meanHrBpm = kv["meanHr"]?.toDoubleOrNull(),
             sdnnMs = kv["sdnn"]?.toDoubleOrNull(),
+            pnn50 = kv["pnn50"]?.toDoubleOrNull(),
             artifactRatio = kv["artifacts"]?.toDoubleOrNull(),
             beats = kv["beats"]?.toIntOrNull(),
             durationS = kv["durationS"]?.toLongOrNull(),

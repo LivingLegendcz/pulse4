@@ -19,9 +19,16 @@ class HrvTest {
         assertEquals(804.0, m.meanRrMs, 1e-9)
         assertEquals(60_000.0 / 804.0, m.meanHrBpm, 1e-9)
         assertEquals(4, m.pairCount)
+        assertEquals(0.0, m.pnn50, 1e-12)
         assertEquals(0.0, m.artifactRatio, 1e-12)
         val mean = rr.average()
         assertEquals(sqrt(rr.sumOf { (it - mean) * (it - mean) } / 4), m.sdnnMs, 1e-9)
+    }
+
+    @Test fun `pnn50 counts differences strictly above 50 ms`() {
+        // Rozdíly: 60, -50, 70, -80 → nad 50 ms jsou 3 ze 4.
+        val m = HrvCalculator.compute(listOf(1000.0, 1060.0, 1010.0, 1080.0, 1000.0))!!
+        assertEquals(0.75, m.pnn50, 1e-12)
     }
 
     @Test fun `out of range intervals are rejected`() {

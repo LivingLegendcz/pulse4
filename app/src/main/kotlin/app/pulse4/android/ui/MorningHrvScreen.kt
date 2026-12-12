@@ -400,12 +400,13 @@ private fun ResultCard(
             LabeledRow("lnRMSSD", String.format(Locale.ROOT, "%.2f", m.lnRmssd))
             LabeledRow("Průměrný tep", "${fmt0(m.meanHrBpm)} bpm")
             LabeledRow("SDNN", "${fmt0(m.sdnnMs)} ms")
+            LabeledRow("pNN50", fmtPct(m.pnn50))
             LabeledRow("Platné údery", "${m.acceptedBeats} z ${m.totalBeats}")
             LabeledRow("Artefakty", fmtPct(m.artifactRatio))
             LabeledRow("Délka", formatMmSs(outcome.endUtcMs - outcome.startUtcMs))
             outcome.warnings.forEach { WarningLine(warningText(it)) }
             if (outcome.quality != Quality.OK) {
-                WarningLine("Uloží se s příznakem „podezřelé“, aby nezkreslilo trend.")
+                WarningLine("Uloží se s příznakem „${qualityLabel(outcome.quality)}“, aby nezkreslilo trend.")
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -464,7 +465,7 @@ private fun HistoryCard(history: List<MetricObservation>, zone: ZoneId) {
             val d = MorningHrvRecord.parseOrigin(o.origin)
             val day = Instant.ofEpochMilli(o.startUtcMs).atZone(zone)
             val label = "${day.dayOfMonth}. ${day.monthValue}. ${String.format(Locale.ROOT, "%02d:%02d", day.hour, day.minute)}" +
-                (if (o.quality != Quality.OK) " · podezřelé" else "")
+                (if (o.quality != Quality.OK) " · ${qualityLabel(o.quality)}" else "")
             val value = "${fmt0(o.value)} ms" + (d?.meanHrBpm?.let { " · ${fmt0(it)} bpm" } ?: "")
             LabeledRow(label, value)
         }
@@ -489,11 +490,20 @@ private fun WarningLine(text: String) {
     }
 }
 
-/** Jedna hodnota na den: platné (OK) měření má přednost, jinak poslední měření dne. */
+internal fun qualityLabel(q: Quality) = when (q) {
+    Quality.OK -> "v pořádku"
+    Quality.ESTIMATED -> "orientační"
+    Quality.SUSPECT -> "podezřelé"
+}
+
+/** Jedna hodnota na den: přednost má nejlepší kvalita (OK > orientační > podezřelé), v ní poslední měření dne. */
 internal fun dailyValues(history: List<MetricObservation>, zone: ZoneId): Map<LocalDate, Double> =
     history.filter { !it.deleted }
         .groupBy { o -> o.localDate?.let { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() } ?: Instant.ofEpochMilli(o.startUtcMs).atZone(zone).toLocalDate() }
-        .mapValues { (_, list) -> (list.filter { it.quality == Quality.OK }.ifEmpty { list }).maxBy { it.startUtcMs }.value }
+        .mapValues { (_, list) ->
+            val best = list.minOf { it.quality.ordinal }
+            list.filter { it.quality.ordinal == best }.maxBy { it.startUtcMs }.value
+        }
 
 private fun warningText(w: MorningHrvWarning) = when (w) {
     MorningHrvWarning.SHORTENED -> "Měření bylo kratší než nastavená délka."
@@ -536,7 +546,7 @@ fun MorningHrvTodayEntry(sl: ServiceLocator, dateKey: String, revision: Any?, on
             Column(Modifier.weight(1f)) {
                 Text("Ranní HRV", fontWeight = FontWeight.Bold, color = Color.White)
                 Text(
-                    if (t != null) "Dnes změřeno" + (if (t.quality != Quality.OK) " · podezřelé" else "")
+                    if (t != null) "Dnes změřeno" + (if (t.quality != Quality.OK) " · ${qualityLabel(t.quality)}" else "")
                     else "Změřit vleže přes Bluetooth pás (2–5 min)",
                     style = MaterialTheme.typography.bodySmall,
                     color = Muted,

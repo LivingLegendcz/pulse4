@@ -31,6 +31,16 @@ class MorningHrvScreenTest {
         assertEquals(mapOf(d1 to 55.0), dailyValues(rows, zone))
     }
 
+    @Test fun `estimated beats suspect when no ok measurement exists`() {
+        val d = LocalDate.of(2026, 12, 9)
+        val start = d.atStartOfDay(zone).toInstant().toEpochMilli() + 6 * 3_600_000L
+        val rows = listOf(
+            obs("e", start, 48.0, d.toString(), quality = Quality.ESTIMATED),
+            obs("s", start + 3_600_000L, 30.0, d.toString(), quality = Quality.SUSPECT),
+        )
+        assertEquals(mapOf(d to 48.0), dailyValues(rows, zone))
+    }
+
     @Test fun `suspect only day still counts and missing local date falls back to zone`() {
         val d2 = LocalDate.of(2026, 12, 11)
         // 23:30 UTC 10. 12. = 00:30 v Praze 11. 12.

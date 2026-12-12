@@ -80,7 +80,7 @@ class MorningHrvSessionTest {
         assertEquals(MorningHrvRejectReason.NO_RR_INTERVALS, out.reason)
     }
 
-    @Test fun `heavy artifacts are rejected, moderate ones flagged as suspect`() {
+    @Test fun `heavy artifacts are rejected, moderate ones estimated, elevated ones suspect`() {
         val heavy = MorningHrvSession(cfg).also { it.start(0) }
         FakeStrap(heavy, 0).apply { runFor(31_000); runFor(121_000, artifactEvery = 3) }
         assertEquals(MorningHrvRejectReason.TOO_MANY_ARTIFACTS, assertIs<MorningHrvOutcome.Rejected>(heavy.result).reason)
@@ -88,10 +88,16 @@ class MorningHrvSessionTest {
         val moderate = MorningHrvSession(cfg).also { it.start(0) }
         FakeStrap(moderate, 0).apply { runFor(31_000); runFor(121_000, artifactEvery = 12) }
         val out = assertIs<MorningHrvOutcome.Accepted>(moderate.result)
-        assertEquals(Quality.SUSPECT, out.quality)
+        assertEquals(Quality.ESTIMATED, out.quality)
         assertTrue(MorningHrvWarning.ELEVATED_ARTIFACTS in out.warnings)
         // Vyřazené dvojnásobné intervaly RMSSD nezkreslí.
         assertTrue(out.metrics.rmssdMs in 38.0..48.0, "RMSSD ${out.metrics.rmssdMs}")
+
+        val elevated = MorningHrvSession(cfg.copy(measureMs = 180_000)).also { it.start(0) }
+        FakeStrap(elevated, 0).apply { runFor(31_000); runFor(181_000, artifactEvery = 6) }
+        val e = assertIs<MorningHrvOutcome.Accepted>(elevated.result)
+        assertTrue(e.metrics.artifactRatio in 0.15..0.20, "artefakty ${e.metrics.artifactRatio}")
+        assertEquals(Quality.SUSPECT, e.quality)
     }
 
     @Test fun `lost skin contact drops rr and rejects`() {
@@ -162,6 +168,7 @@ class MorningHrvSessionTest {
         assertEquals(120L, d.durationS)
         assertEquals(out.metrics.acceptedBeats, d.beats)
         assertNotNull(d.meanHrBpm)
+        assertEquals(out.metrics.pnn50, d.pnn50!!, 0.001)
         assertNull(MorningHrvRecord.parseOrigin("garmin"))
         assertNull(MorningHrvRecord.parseOrigin(null))
     }

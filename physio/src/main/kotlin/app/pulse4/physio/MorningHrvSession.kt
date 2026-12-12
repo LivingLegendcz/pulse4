@@ -14,6 +14,8 @@ data class MorningHrvConfig(
     val minMeasureMs: Long = 60_000,
     /** Do tohoto podílu artefaktů je výsledek [Quality.OK]. */
     val okArtifactRatio: Double = 0.05,
+    /** Do tohoto podílu artefaktů je výsledek [Quality.ESTIMATED] (orientační), nad ním [Quality.SUSPECT]. */
+    val estimatedArtifactRatio: Double = 0.15,
     /** Nad tímto podílem artefaktů výsledek nejde uložit. */
     val maxArtifactRatio: Double = 0.20,
     /** Po této době měření bez jediného RR intervalu zobrazit varování. */
@@ -22,7 +24,9 @@ data class MorningHrvConfig(
     init {
         require(settleMs >= 0 && measureMs > 0) { "Neplatná délka fází" }
         require(minMeasureMs in 1..measureMs) { "Minimum musí být v rozsahu měření" }
-        require(okArtifactRatio in 0.0..maxArtifactRatio && maxArtifactRatio < 1.0) { "Neplatné prahy artefaktů" }
+        require(
+            okArtifactRatio in 0.0..estimatedArtifactRatio && estimatedArtifactRatio <= maxArtifactRatio && maxArtifactRatio < 1.0,
+        ) { "Neplatné prahy artefaktů" }
     }
 
     companion object {
@@ -216,17 +220,10 @@ class MorningHrvSession(
             metrics == null || metrics.pairCount < config.minPairs || duration < config.minMeasureMs ->
                 reject(MorningHrvRejectReason.TOO_FEW_BEATS, metrics, endMs)
             else -> {
-                val warnings = buildSet {
-                    if (shortened) add(MorningHrvWarning.SHORTENED)
-                    if (measuringMessages > 0 && measuringNoContact * 10 >= measuringMessages) add(MorningHrvWarning.CONTACT_LOST)
-                    if (metrics.artifactRatio > config.okArtifactRatio) add(MorningHrvWarning.ELEVATED_ARTIFACTS)
-                }
-                val quality = if (MorningHrvWarning.ELEVATED_ARTIFACTS in warnings || MorningHrvWarning.CONTACT_LOST in warnings) {
-                    Quality.SUSPECT
-                } else {
-                    Quality.OK
-                }
-                outcome = MorningHrvOutcome.Accepted(metrics, quality, measureStartMs, endMs, warnings)
+                val contactLost = measuringMessages > 0 &&
+                    measuringNoContact.toDouble() / measuringMessages >= MorningHrvGrading.CONTACT_LOST_FRACTION
+                val warnings = MorningHrvGrading.warnings(config, metrics, shortened, contactLost)
+                outcome = MorningHrvOutcome.Accepted(metrics, MorningHrvGrading.quality(config, metrics, warnings), measureStartMs, endMs, warnings)
                 enter(MorningHrvPhase.FINISHED, endMs)
             }
         }
@@ -240,5 +237,25 @@ class MorningHrvSession(
     private fun enter(p: MorningHrvPhase, atMs: Long) {
         phase = p
         phaseStartMs = atMs
+    }
+}
+
+/** Hodnocení kvality ranního měření (oddělené od stavového automatu kvůli přehlednosti a testům). */
+object MorningHrvGrading {
+    /** Od tohoto podílu zpráv bez kontaktu s kůží se hlásí [MorningHrvWarning.CONTACT_LOST]. */
+    const val CONTACT_LOST_FRACTION = 0.10
+
+    fun warnings(config: MorningHrvConfig, metrics: HrvMetrics, shortened: Boolean, contactLost: Boolean): Set<MorningHrvWarning> =
+        buildSet {
+            if (shortened) add(MorningHrvWarning.SHORTENED)
+            if (contactLost) add(MorningHrvWarning.CONTACT_LOST)
+            if (metrics.artifactRatio > config.okArtifactRatio) add(MorningHrvWarning.ELEVATED_ARTIFACTS)
+        }
+
+    /** Artefakty do 5 % = OK, do 15 % = ESTIMATED, jinak (nebo při ztrátě kontaktu) SUSPECT. */
+    fun quality(config: MorningHrvConfig, metrics: HrvMetrics, warnings: Set<MorningHrvWarning>): Quality = when {
+        MorningHrvWarning.CONTACT_LOST in warnings || metrics.artifactRatio > config.estimatedArtifactRatio -> Quality.SUSPECT
+        metrics.artifactRatio > config.okArtifactRatio -> Quality.ESTIMATED
+        else -> Quality.OK
     }
 }

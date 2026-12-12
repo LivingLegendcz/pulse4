@@ -147,6 +147,9 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
             sl.settings.put(K_FIRST_PAIRING, "0")
             sl.settings.put(K_LAST_SYNC, nowMs.toString())
             if (deviceName == null) deviceName = result.device.deviceName.ifBlank { result.device.deviceModel }
+            with(result.device) {
+                sl.settings.put(K_DEVICE_INFO, "$deviceName / $deviceModel, produkt $productNumber, FW $softwareVersionLabel, protokol $protocolVersion, max. paket $maxPacketSize")
+            }
             result
         } finally {
             client.close()
@@ -188,6 +191,17 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
 
     fun latestLog(): File? = logDir.listFiles().orEmpty().maxByOrNull { it.lastModified() }
 
+    /** Pro diagnostiku: záznamy provozu, šifrované surové FIT (nejnovější první) a evidence stažených souborů. */
+    fun trafficLogs(): List<File> = logDir.listFiles().orEmpty().sortedByDescending { it.lastModified() }
+    fun sealedFits(): List<File> = File(dir, "fit").listFiles().orEmpty().filter { it.name.endsWith(".fit.enc") }.sortedByDescending { it.lastModified() }
+    fun ledgerFile(): File = File(dir, "synced.txt")
+    fun lastDeviceInfo(): String? = sl.settings.getRaw(K_DEVICE_INFO)?.takeIf { it.isNotBlank() }
+
+    /** Smaže záznamy provozu (data z hodinek ani evidence stažených se nemažou). */
+    fun clearTrafficLogs() {
+        logDir.listFiles().orEmpty().forEach { it.delete() }
+    }
+
     /** Evidence stažených souborů v souboru (jeden klíč na řádek); bez migrace databáze. */
     private class FileLedger(private val file: File) : SyncLedger {
         private val keys: MutableSet<String> = if (file.exists()) file.readLines().map { it.substringBefore(' ') }.toMutableSet() else mutableSetOf()
@@ -207,6 +221,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         private const val K_LAST_RESULT = "garminBle.lastResult"
         private const val K_FIRST_PAIRING = "garminBle.firstPairing"
         private const val K_NOT_BEFORE = "garminBle.notBeforeMs"
+        private const val K_DEVICE_INFO = "garminBle.deviceInfo"
         private const val FIRST_SYNC_WINDOW_MS = 14L * 24 * 3600_000
         private const val MAX_LOGS = 10
         private const val ID_BATCH = 500

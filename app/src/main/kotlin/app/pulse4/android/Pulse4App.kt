@@ -21,7 +21,9 @@ class Pulse4App : Application() {
         super.onCreate()
         app.pulse4.android.work.AppProcess.markStarted()
         PLog.isDebug = BuildConfig.DEBUG
+        app.pulse4.android.diagnostics.DiagnosticsLog.init(this)
         PLog.sink = PLog.Sink { level, tag, message, throwable ->
+            app.pulse4.android.diagnostics.DiagnosticsLog.append(level, tag, message)
             when (level) {
                 PLog.Level.DEBUG -> Log.d(tag, message)
                 PLog.Level.INFO -> Log.i(tag, message)

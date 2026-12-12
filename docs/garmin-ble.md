@@ -69,9 +69,14 @@ Pokud zapnutí snoop logu přes adb na daném telefonu nejde, zapněte ho ručn�
 ### B) Záznam synchronizace s pulse4
 
 1. Odebrat hodinky z Garmin Connect a z Bluetooth nastavení telefonu.
-2. V pulse4: Nastavení → Zdroje dat → „Garmin přímo z hodinek“ → zapnout „Zaznamenávat provoz“ → Spárovat hodinky.
-3. Po synchronizaci (úspěšné i neúspěšné) „Uložit poslední záznam“ a soubor `.gfdilog` poslat vývojáři.
-4. Rozbor: `tools/garmin-ble/capture.sh decode pulse4-garmin.gfdilog`.
+2. V pulse4: Nastavení → Diagnostika → zapnout „Zaznamenávat Bluetooth provoz s hodinkami“ (volitelně i „Zaznamenávat log aplikace“).
+3. Nastavení → Zdroje dat → „Garmin přímo z hodinek“ → Spárovat hodinky → Synchronizovat.
+4. Po synchronizaci (úspěšné i neúspěšné): Nastavení → Diagnostika → vybrat, co přibalit
+   (provoz BLE, stažené FIT soubory, log aplikace, informace o telefonu/hodinkách) → „Sdílet ZIP“ nebo „Uložit ZIP“.
+   Nic se neodesílá automaticky; ZIP vzniká jen na vyžádání a odchází jen tam, kam ho uživatel sám pošle.
+5. ZIP obsahuje `README.txt` se seznamem souborů, každý `.gfdilog` má vedle sebe už dekódovaný `.decoded.txt`.
+   Ruční rozbor: `tools/garmin-ble/capture.sh decode soubor.gfdilog`.
+6. „Smazat diagnostické záznamy“ odstraní logy provozu, log aplikace a vytvořené ZIPy (stažená data ani evidenci synchronizovaných souborů nemaže).
 
 Oba záznamy obsahují zdravotní data a identifikátory hodinek: nesdílet veřejně.
 

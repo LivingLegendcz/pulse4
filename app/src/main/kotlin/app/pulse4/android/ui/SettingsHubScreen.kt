@@ -137,7 +137,8 @@ fun SettingsHubScreen(
         Triple("Zdroje dat", "INTEGRACE", 2),
         Triple("Připojení", "SÍŤ", 3),
         Triple("Soukromí & Záloha", "TREZOR", 4),
-        Triple("Rodina", "SOUHLASY", 5)
+        Triple("Rodina", "SOUHLASY", 5),
+        Triple("Diagnostika", "LADĚNÍ", 6),
     )
 
     val heroMeta = when (selectedTab) {
@@ -165,6 +166,11 @@ fun SettingsHubScreen(
             R.drawable.img_sport_tactical_hero,
             Color(0xFFF59E0B),
             "Geofencing Soukromí & Trezor" to "Automatické ořezávání GPS u bydliště a šifrovaná záloha .p4bk."
+        )
+        6 -> Triple(
+            R.drawable.img_sport_tactical_hero,
+            Color(0xFFF59E0B),
+            "Diagnostika" to "Záznamy Bluetooth provozu, surové FIT a log aplikace pro ladění s vývojářem. Nic se neodesílá samo."
         )
         else -> Triple(
             R.drawable.img_motif_body_silhouette,
@@ -262,7 +268,7 @@ fun SettingsHubScreen(
                                 fontSize = 10.sp
                             )
                             Text(
-                                "SEKCE 0${selectedTab + 1}/06",
+                                "SEKCE 0${selectedTab + 1}/0${tabs.size}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = JetBrainsMonoFamily,
                                 fontWeight = FontWeight.Bold,
@@ -340,6 +346,7 @@ fun SettingsHubScreen(
             3 -> ReticulumSettingsSection(sl)
             4 -> PrivacyAndBackupSection(sl)
             5 -> FamilySettingsSection(sl)
+            6 -> DiagnosticsSection(sl)
         }
     }
 }

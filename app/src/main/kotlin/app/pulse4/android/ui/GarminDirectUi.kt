@@ -19,7 +19,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -29,7 +28,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -52,7 +50,7 @@ internal object GarminDirectTexts {
         "(Zařízení → Odebrat) a v nastavení Bluetooth telefonu. Garmin Connect pak nedostává data a hodinky nedostanou " +
         "aktualizace firmwaru ani satelitní data pro rychlejší GPS. Protokol není oficiálně popsaný a pro váš model zatím " +
         "nebyl ověřen: pokud synchronizace selže, zapněte záznam provozu a pošlete ho vývojáři."
-    const val RECORD = "Zaznamenávat provoz (diagnostika). Záznam obsahuje vaše zdravotní data a zůstává jen v telefonu, dokud ho sami neuložíte."
+    const val DIAGNOSTICS_HINT = "Pokud synchronizace nefunguje: Nastavení → Diagnostika → zapnout záznam Bluetooth provozu, synchronizovat a poslat balíček."
 }
 
 @SuppressLint("MissingPermission") // jméno zařízení se čte jen po udělení BLUETOOTH_CONNECT (BlePermissions.granted)
@@ -101,16 +99,6 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
         refresh++
     }
 
-    val saveLog = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        if (uri != null) scope.launch {
-            notice = withContext(Dispatchers.IO) {
-                val f = sl.garminDirect.latestLog() ?: return@withContext "Žádný záznam zatím není."
-                ctx.contentResolver.openOutputStream(uri)?.use { out -> f.inputStream().use { it.copyTo(out) } }
-                "Záznam uložen (${f.length() / 1024} kB)."
-            }
-        }
-    }
-
     val s = status ?: return
     SourceCard(title = GarminDirectTexts.TITLE, active = s.address != null) {
         Text(GarminDirectTexts.INTRO, style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
@@ -139,18 +127,7 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
                 }, enabled = !running) { Text("Zapomenout") }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(GarminDirectTexts.RECORD, style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8), modifier = Modifier.weight(1f))
-            Switch(checked = s.recordTraffic, onCheckedChange = { on ->
-                scope.launch {
-                    withContext(Dispatchers.IO) { sl.garminDirect.recordTraffic = on }
-                    refresh++
-                }
-            })
-        }
-        if (s.recordTraffic) {
-            OutlinedButton(onClick = { saveLog.launch("pulse4-garmin.gfdilog") }) { Text("Uložit poslední záznam") }
-        }
+        Text(GarminDirectTexts.DIAGNOSTICS_HINT, style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
         notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White) }
     }
 }

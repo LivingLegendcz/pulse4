@@ -230,7 +230,7 @@ Napíšete-li na kontakt z oddílu 2, poskytovatel vám sdělí, co může a nem
 | Internet, stav sítě | Stahování z Garminu a Withings, mapové dlaždice, brány Reticulum |
 | Stav Wi-Fi, multicast, místní síť | Hledání dalších telefonů s Pulse4 ve stejné Wi-Fi |
 | Čtení Health Connect: váha, tělesný tuk, čtení na pozadí | Volitelný import váhy a tělesného tuku |
-| Zařízení v okolí (připojení Bluetooth; na Androidu 11 a starším klasické oprávnění Bluetooth) | Volitelný ranní test HRV s Bluetooth hrudním pásem nebo hodinkami |
+| Zařízení v okolí (připojení Bluetooth; na Androidu 11 a starším klasické oprávnění Bluetooth) | Volitelný ranní test HRV s Bluetooth hrudním pásem nebo hodinkami a volitelná experimentální přímá BLE synchronizace Garmin |
 | Oznámení | Stav synchronizace a upozornění na příchozí sdílení |
 | Služba v popředí (zasílání zpráv), spuštění po startu, ignorování optimalizace baterie | Udržení P2P spojení, aby sdílená data dorazila včas. Lze vypnout v nastavení aplikace |
 

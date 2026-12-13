@@ -230,7 +230,7 @@ If you write to the contact in section 2, the provider will tell you what it can
 | Internet, network state | Download from Garmin and Withings, map tiles, Reticulum gateways |
 | Wi-Fi state, multicast, local network | Find other Pulse4 phones on the same Wi-Fi |
 | Health Connect read: weight, body fat, background read | Optional import of weight and body fat |
-| Nearby devices (Bluetooth connect; on Android 11 and older the legacy Bluetooth permission) | Optional morning HRV test with a Bluetooth chest strap or watch |
+| Nearby devices (Bluetooth connect; on Android 11 and older the legacy Bluetooth permission) | Optional morning HRV test with a Bluetooth chest strap or watch, and optional experimental direct Garmin BLE sync |
 | Notifications | Sync status and incoming-share notices |
 | Foreground service (remote messaging), run at boot, ignore battery optimisation | Keep the peer-to-peer connection alive so shared data arrives on time. Can be turned off in the app's settings |
 

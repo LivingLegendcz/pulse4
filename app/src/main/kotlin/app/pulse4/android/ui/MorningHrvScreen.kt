@@ -55,10 +55,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.pulse4.android.ble.HeartRateBleClient
+import androidx.lifecycle.viewmodel.compose.viewModel
 import app.pulse4.android.ble.HeartRateDevicePicker
 import app.pulse4.android.ble.HrConnectionState
-import app.pulse4.android.ble.MorningHrvController
+import app.pulse4.android.ble.MorningHrvViewModel
 import app.pulse4.android.ble.PickedHrDevice
 import app.pulse4.android.data.toDomain
 import app.pulse4.android.data.toRow
@@ -102,9 +102,9 @@ private const val HISTORY_DAYS = 60
 fun MorningHrvScreen(sl: ServiceLocator, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val client = remember { HeartRateBleClient(ctx) }
-    val controller = remember { MorningHrvController(client, scope) }
-    DisposableEffect(controller) { onDispose { controller.dispose() } }
+    val vm: MorningHrvViewModel = viewModel()
+    val client = vm.client
+    val controller = vm.controller
 
     val snapshot by controller.snapshot.collectAsStateWithLifecycle()
     val connection by controller.connection.collectAsStateWithLifecycle()
@@ -531,7 +531,13 @@ private fun formatMmSs(ms: Long): String {
 @Composable
 fun MorningHrvTodayEntry(sl: ServiceLocator, dateKey: String, revision: Any?, onClick: () -> Unit) {
     val today by io(listOf(dateKey, revision)) {
-        sl.db.observations().forTypeInRange(MetricType.HRV_MORNING.name, dateKey, dateKey).lastOrNull()?.toDomain()
+        sl.db.observations().forTypeInRange(MetricType.HRV_MORNING.name, dateKey, dateKey)
+            .map { it.toDomain() }
+            .filter { !it.deleted }
+            .let { list ->
+                val best = list.minOfOrNull { it.quality.ordinal } ?: return@let null
+                list.filter { it.quality.ordinal == best }.maxByOrNull { it.startUtcMs }
+            }
     }
     val t = today
     Card(

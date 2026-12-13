@@ -923,7 +923,7 @@ internal class GuardianConsentService(
             val matchesApprovedTerms = g != null &&
                 GuardianConsentPolicy.matchesApprovedCircle(item.request, g) &&
                 (expectedAdmin == null || expectedAdmin in g.effectiveAdmins)
-            if (!matchesApprovedTerms || g == null) {
+            if (g == null || !matchesApprovedTerms) {
                 // Audit 2026-12: an approval whose circle does not match what the guardian saw must not stay
                 // APPROVED (it would otherwise authorise any later update of the same circle id).
                 setStatus(item.requestId, ConsentStatus.SUPERSEDED)

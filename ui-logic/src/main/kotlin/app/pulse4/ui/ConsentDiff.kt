@@ -40,9 +40,13 @@ object ConsentDiff {
         ConsentSubject.GUARDIAN_ADD -> describeGuardianAdd(request, nameOf)
     }
 
+    private const val FINGERPRINT_CHARS = 16
+    private const val FINGERPRINT_GROUP = 4
+
     /** Short, groupable key fingerprint ("ab12 cd34 ef56 7890") of a hex digest; empty when there is none. */
     fun keyFingerprint(digestHex: String?): String =
-        digestHex.orEmpty().lowercase().filter { it in '0'..'9' || it in 'a'..'f' }.take(16).chunked(4).joinToString(" ")
+        digestHex.orEmpty().lowercase().filter { it in '0'..'9' || it in 'a'..'f' }
+            .take(FINGERPRINT_CHARS).chunked(FINGERPRINT_GROUP).joinToString(" ")
 
     /**
      * Audit 2026-12: the name the child typed is not an identity. The guardian also sees how the new parent's id

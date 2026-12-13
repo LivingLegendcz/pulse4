@@ -40,10 +40,25 @@ class FitHealthImporterTest {
             File.MONITORING_B,
             MonitoringMesg().apply { timestamp = DateTime(base); heartRate = 60 },
             MonitoringMesg().apply { timestamp16 = ((base + 0x20) and 0xFFFF).toInt(); heartRate = 70 },
+            // Druhé přetečení o dalších >65 536 s musí zůstat monotónní.
+            MonitoringMesg().apply { timestamp16 = ((base + 0x20 + 0x8000) and 0xFFFF).toInt(); heartRate = 72 },
+            MonitoringMesg().apply { timestamp16 = ((base + 0x20 + 0x10010) and 0xFFFF).toInt(); heartRate = 75 },
         )
         val h = assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(bytes)).health
-        assertEquals(listOf(ms(base), ms(base + 0x20)), h.heartRate.map { it.tMs })
+        assertEquals(
+            listOf(ms(base), ms(base + 0x20), ms(base + 0x20 + 0x8000), ms(base + 0x20 + 0x10010)),
+            h.heartRate.map { it.tMs },
+        )
         assertEquals(File.MONITORING_B.value.toInt(), h.info?.type)
+    }
+
+    @Test fun `walking cycles fallback converts 1 cycle to 2 steps`() {
+        val bytes = build(
+            File.MONITORING_B,
+            MonitoringMesg().apply { timestamp = DateTime(t0); activityType = ActivityType.WALKING; cycles = 50f },
+        )
+        val h = assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(bytes)).health
+        assertEquals(listOf(100L), h.stepSamples.map { it.cumulativeSteps })
     }
 
     @Test fun `steps only from walking and running cycles, implausible values dropped`() {

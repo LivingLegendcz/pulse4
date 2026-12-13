@@ -22,6 +22,7 @@ enum class RejectReason {
 }
 
 /** Lokální stav příjemce. Implementace musí `inTransaction` provést atomicky (Room: `withTransaction`). */
+@Suppress("TooManyFunctions") // úložný port příjemce: transakce, příjmy, objekty a kruhy včetně auditních rozšíření
 interface ReceiverStore {
     fun <T> inTransaction(block: () -> T): T
     fun isVerifiedContact(identity: String): Boolean

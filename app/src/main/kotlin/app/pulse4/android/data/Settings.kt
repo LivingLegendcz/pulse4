@@ -195,6 +195,7 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         _backgroundServiceEnabledFlow.value = get("backgroundServiceEnabled", "true").toBoolean()
         _showChartPointsFlow.value = get("showChartPoints", "true").toBoolean()
         _showAllTodayWidgetsFlow.value = get("showAllTodayWidgets", "true").toBoolean()
+        _experimentalToolsEnabledFlow.value = get("ui.experimentalTools", "false").toBoolean()
         refreshAgeFlows()
         _zoneIdFlow.value = get("zoneId", java.time.ZoneId.systemDefault().id)
     }
@@ -216,6 +217,10 @@ class Settings(private val dbProvider: () -> AppDatabase) {
 
     private val _showAllTodayWidgetsFlow = MutableStateFlow(true)
     val showAllTodayWidgetsFlow: StateFlow<Boolean> get() = _showAllTodayWidgetsFlow
+
+    private val _experimentalToolsEnabledFlow = MutableStateFlow(false)
+    /** Zapíná v release buildu experimentální Garmin BLE a záložku Diagnostika. */
+    val experimentalToolsEnabledFlow: StateFlow<Boolean> get() = _experimentalToolsEnabledFlow
 
     private val _ageStateFlow = MutableStateFlow(AgeState.UNKNOWN)
     /** Local age state (UNKNOWN until the first-run choice / migration). Written only by [AgeProfileManager]. */
@@ -263,6 +268,13 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         set(v) {
             put("showAllTodayWidgets", v.toString())
             _showAllTodayWidgetsFlow.value = v
+        }
+
+    var experimentalToolsEnabled: Boolean
+        get() = get("ui.experimentalTools", "false").toBoolean().also { _experimentalToolsEnabledFlow.value = it }
+        set(v) {
+            put("ui.experimentalTools", v.toString())
+            _experimentalToolsEnabledFlow.value = v
         }
 
     var displayName: String get() = get("displayName", "Já"); set(v) = put("displayName", v)

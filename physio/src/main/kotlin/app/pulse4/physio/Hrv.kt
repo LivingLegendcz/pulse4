@@ -72,15 +72,23 @@ object HrvCalculator {
     private const val MS_PER_MINUTE = 60_000.0
     private const val NN50_MS = 50.0
 
-    /** Vrací `null`, pokud po filtraci nezbyly aspoň dvě sousední platné dvojice. */
-    fun compute(rrMs: List<Double>, filter: RrArtifactFilter = RrArtifactFilter()): HrvMetrics? {
+    /**
+     * Vrací `null`, pokud po filtraci nezbyly aspoň dvě sousední platné dvojice.
+     * [breakBefore] označuje indexy, před kterými došlo k výpadku signálu (např. ztráta kontaktu senzoru),
+     * takže se přes takovou mezeru nepočítá rozdíl `rrMs[i] - rrMs[i - 1]`.
+     */
+    fun compute(
+        rrMs: List<Double>,
+        filter: RrArtifactFilter = RrArtifactFilter(),
+        breakBefore: Set<Int> = emptySet(),
+    ): HrvMetrics? {
         val ok = filter.classify(rrMs)
         val accepted = rrMs.filterIndexed { i, _ -> ok[i] }
         var sumSq = 0.0
         var pairs = 0
         var over50 = 0
         for (i in 1 until rrMs.size) {
-            if (ok[i] && ok[i - 1]) {
+            if (ok[i] && ok[i - 1] && i !in breakBefore) {
                 val d = rrMs[i] - rrMs[i - 1]
                 sumSq += d * d
                 pairs++

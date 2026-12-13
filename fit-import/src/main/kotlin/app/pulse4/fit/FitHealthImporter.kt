@@ -202,11 +202,18 @@ object FitHealthImporter {
                 val ts16 = r.timestamp16 ?: return@run null
                 val base = lastFullTs ?: return@run null
                 val fit = base + ((ts16 - base.toInt()) and TS16_MASK)
+                // Posunout základ, aby opakované přetečení 16bitové značky (>18,2 h) zůstalo monotónní.
+                lastFullTs = fit
                 fitToMs(fit)
             } ?: return
             r.heartRate?.toInt()?.takeIf { it in 20..250 }?.let { guard(); hr += TimedValue(tsMs, it.toDouble()) }
             val type = r.activityType
-            val stepCount = r.steps ?: if (type == ActivityType.WALKING || type == ActivityType.RUNNING) r.cycles?.toLong() else null
+            // V FIT profilu je `cycles` v dvojkrocích (scale 2.0), podpole `steps` má scale 1.0 → 1 cycle = 2 kroky.
+            val stepCount = r.steps ?: if (type == ActivityType.WALKING || type == ActivityType.RUNNING) {
+                r.cycles?.let { kotlin.math.round(it * 2.0).toLong() }
+            } else {
+                null
+            }
             if (stepCount != null && stepCount >= 0 && type != null) {
                 guard()
                 steps += StepSample(tsMs, type.value.toInt(), stepCount)

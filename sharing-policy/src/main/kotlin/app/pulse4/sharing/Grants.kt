@@ -153,13 +153,17 @@ object CircleAdminPolicy {
      * large version step and make the honest admin's removal (and every later +1 update) stale on that device.
      * The rule only ever removes an identity, so a reordered legitimate update fails safe.
      */
-    fun removalSupersedes(stored: Group, storedAuthor: String?, incoming: Group, author: String): Boolean {
-        if (storedAuthor.isNullOrBlank() || storedAuthor == author) return false
-        if (incoming.id != stored.id || incoming.version > stored.version) return false
-        if (stored.version - incoming.version > MAX_VERSION_STEP) return false
-        if (!hasAuthority(stored, author) || !hasAuthority(incoming, author)) return false
-        return storedAuthor in stored.members && storedAuthor !in incoming.members && storedAuthor !in incoming.effectiveAdmins
-    }
+    fun removalSupersedes(stored: Group, storedAuthor: String?, incoming: Group, author: String): Boolean =
+        !storedAuthor.isNullOrBlank() &&
+            storedAuthor != author &&
+            incoming.id == stored.id &&
+            incoming.version <= stored.version &&
+            stored.version - incoming.version <= MAX_VERSION_STEP &&
+            hasAuthority(stored, author) &&
+            hasAuthority(incoming, author) &&
+            storedAuthor in stored.members &&
+            storedAuthor !in incoming.members &&
+            storedAuthor !in incoming.effectiveAdmins
 
     fun promoteAdmin(group: Group, actorId: String, targetMemberId: String): Group? {
         if (group.dissolved) return null

@@ -790,13 +790,17 @@ object GuardianConsentPolicy {
      * update could swap the admin or rename the circle without a new approval). A dissolved circle always
      * matches: it grants nothing.
      */
-    fun matchesApprovedCircle(req: GuardianConsentRequest, group: Group): Boolean {
-        if (req.subject != ConsentSubject.CIRCLE_MEMBERSHIP || group.id != req.subjectId) return false
-        if (group.dissolved) return true
-        return group.name == req.subjectName &&
-            group.effectiveAdmins.isNotEmpty() &&
-            req.approvedCircleAdmins.containsAll(group.effectiveAdmins)
-    }
+    fun matchesApprovedCircle(req: GuardianConsentRequest, group: Group): Boolean =
+        req.subject == ConsentSubject.CIRCLE_MEMBERSHIP &&
+            group.id == req.subjectId &&
+            (
+                group.dissolved ||
+                    (
+                        group.name == req.subjectName &&
+                            group.effectiveAdmins.isNotEmpty() &&
+                            req.approvedCircleAdmins.containsAll(group.effectiveAdmins)
+                        )
+                )
 
     /**
      * The request of the highest-version decisive (APPROVED or REVOKED) record of the subject, provided it is

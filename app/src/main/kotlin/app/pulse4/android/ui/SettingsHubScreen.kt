@@ -129,19 +129,22 @@ fun SettingsHubScreen(
     onOpenSharingOverview: (() -> Unit)? = null,
 ) {
     var selectedTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
+    val experimentalToolsEnabled by sl.settings.experimentalToolsEnabledFlow.collectAsStateWithLifecycle()
+    val showExperimental = app.pulse4.android.BuildConfig.DEBUG || experimentalToolsEnabled
+    val activeTab = if (selectedTab == 6 && !showExperimental) 0 else selectedTab
     // Systémové „zpět“ v jiné sekci nastavení vrací na výchozí sekci místo opuštění obrazovky.
-    androidx.activity.compose.BackHandler(enabled = selectedTab != initialTab) { selectedTab = initialTab }
-    val tabs = listOf(
-        Triple("Jednotky & Mapy", "KALIBRACE", 0),
-        Triple("Sdílení", "CO SDÍLÍM", 1),
-        Triple("Zdroje dat", "INTEGRACE", 2),
-        Triple("Připojení", "SÍŤ", 3),
-        Triple("Soukromí & Záloha", "TREZOR", 4),
-        Triple("Rodina", "SOUHLASY", 5),
-        Triple("Diagnostika", "LADĚNÍ", 6),
-    )
+    androidx.activity.compose.BackHandler(enabled = activeTab != initialTab) { selectedTab = initialTab }
+    val tabs = buildList {
+        add(Triple("Jednotky & Mapy", "KALIBRACE", 0))
+        add(Triple("Sdílení", "CO SDÍLÍM", 1))
+        add(Triple("Zdroje dat", "INTEGRACE", 2))
+        add(Triple("Připojení", "SÍŤ", 3))
+        add(Triple("Soukromí & Záloha", "TREZOR", 4))
+        add(Triple("Rodina", "SOUHLASY", 5))
+        if (showExperimental) add(Triple("Diagnostika", "LADĚNÍ", 6))
+    }
 
-    val heroMeta = when (selectedTab) {
+    val heroMeta = when (activeTab) {
         0 -> Triple(
             R.drawable.img_alpine_trail_hero,
             Color(0xFF38BDF8),
@@ -268,7 +271,7 @@ fun SettingsHubScreen(
                                 fontSize = 10.sp
                             )
                             Text(
-                                "SEKCE 0${selectedTab + 1}/0${tabs.size}",
+                                "SEKCE 0${activeTab + 1}/0${tabs.size}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = JetBrainsMonoFamily,
                                 fontWeight = FontWeight.Bold,
@@ -301,7 +304,7 @@ fun SettingsHubScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         tabs.forEach { (label, badge, index) ->
-                            val isSelected = selectedTab == index
+                            val isSelected = activeTab == index
                             Card(
                                 shape = RoundedCornerShape(14.dp),
                                 border = BorderStroke(
@@ -339,14 +342,14 @@ fun SettingsHubScreen(
             }
         }
 
-        when (selectedTab) {
+        when (activeTab) {
             0 -> GeneralAndUnitsSection(sl)
             1 -> GlobalSharingSection(sl, onOpenSharingOverview)
             2 -> SourcesSettingsSection(sl)
             3 -> ReticulumSettingsSection(sl)
             4 -> PrivacyAndBackupSection(sl)
             5 -> FamilySettingsSection(sl)
-            6 -> DiagnosticsSection(sl)
+            6 -> if (showExperimental) DiagnosticsSection(sl) else GeneralAndUnitsSection(sl)
         }
     }
 }
@@ -860,6 +863,46 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                 LabeledRow("Kód sestavení (build)", "${app.pulse4.android.BuildConfig.VERSION_CODE}")
                 LabeledRow("Cílová platforma", "Android 15+ (API ${android.os.Build.VERSION.SDK_INT})")
                 LabeledRow("Typ buildu", if (app.pulse4.android.BuildConfig.DEBUG) "Debug (vývojový)" else "Release (Google Play)")
+
+                Spacer(Modifier.height(10.dp))
+                val experimentalTools by sl.settings.experimentalToolsEnabledFlow.collectAsStateWithLifecycle()
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            "Experimentální nástroje (Garmin BLE & Diagnostika)",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFFCBD5E1),
+                        )
+                        Text(
+                            if (app.pulse4.android.BuildConfig.DEBUG) {
+                                "V debug buildu zapnuto automaticky."
+                            } else {
+                                "Zobrazí neověřené přímé BLE čtení Garmin hodinek a sekci Diagnostika."
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF64748B),
+                        )
+                    }
+                    Switch(
+                        checked = app.pulse4.android.BuildConfig.DEBUG || experimentalTools,
+                        enabled = !app.pulse4.android.BuildConfig.DEBUG,
+                        onCheckedChange = { enabled ->
+                            scope.launch {
+                                withContext(Dispatchers.IO) { sl.settings.experimentalToolsEnabled = enabled }
+                                feedback = if (enabled) {
+                                    "Experimentální nástroje zapnuty (Zdroje dat → Garmin BLE, záložka Diagnostika)."
+                                } else {
+                                    "Experimentální nástroje skryty."
+                                }
+                            }
+                        },
+                    )
+                }
 
                 Spacer(Modifier.height(8.dp))
                 Text(stringResource(R.string.ui_klepnutim_zkopirujete_verzi_a_podrobnosti_do),
@@ -2749,9 +2792,12 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
 
                 HealthConnectCard(sl)
 
-                Spacer(Modifier.height(12.dp))
-
-                GarminDirectCard(sl)
+                val showExperimentalSources by sl.settings.experimentalToolsEnabledFlow.collectAsStateWithLifecycle()
+                val garminBlePaired by io(Unit) { sl.garminDirect.address != null }
+                if (app.pulse4.android.BuildConfig.DEBUG || showExperimentalSources || garminBlePaired == true) {
+                    Spacer(Modifier.height(12.dp))
+                    GarminDirectCard(sl)
+                }
 
                 Spacer(Modifier.height(12.dp))
 

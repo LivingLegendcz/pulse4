@@ -104,6 +104,17 @@ class HeartRateBleClient(context: Context) {
         _state.value = HrConnectionState.Idle
     }
 
+    /** Ukončí spojení s čitelným důvodem chyby (např. vypršení času připojování). */
+    fun failWithReason(reason: String) {
+        val g = gatt
+        if (g != null) {
+            fail(g, reason)
+        } else {
+            closedByUser = true
+            _state.value = HrConnectionState.Failed(reason)
+        }
+    }
+
     private val callback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
             if (g !== gatt) return

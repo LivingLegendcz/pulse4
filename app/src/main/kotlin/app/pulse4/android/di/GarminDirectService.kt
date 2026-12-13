@@ -164,9 +164,12 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
 
     private fun sink(nowMs: Long) = object : GarminDataSink {
         override suspend fun rawFile(entry: DirectoryEntry, bytes: ByteArray) {
-            // Surový FIT šifrovaně: po opravě parseru jde data zpracovat znovu bez hodinek.
+            // Surový FIT šifrovaně s horní mezí retence: po opravě parseru jde nedávné soubory přepočítat,
+            // ale adresář neroste donekonečna.
             val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-            File(File(dir, "fit").apply { mkdirs() }, "$hash.fit.enc").writeBytes(sl.vault.seal(bytes))
+            val fitDir = File(dir, "fit").apply { mkdirs() }
+            File(fitDir, "$hash.fit.enc").writeBytes(sl.vault.seal(bytes))
+            pruneFits(fitDir)
         }
 
         override suspend fun activityFit(entry: DirectoryEntry, bytes: ByteArray) {
@@ -191,6 +194,15 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
 
     private fun pruneLogs() {
         logDir.listFiles().orEmpty().sortedByDescending { it.lastModified() }.drop(MAX_LOGS).forEach { it.delete() }
+    }
+
+    private fun pruneFits(fitDir: File) {
+        val sorted = fitDir.listFiles().orEmpty().filter { it.name.endsWith(".fit.enc") }.sortedByDescending { it.lastModified() }
+        var totalBytes = 0L
+        sorted.forEachIndexed { idx, file ->
+            totalBytes += file.length()
+            if (idx >= MAX_STORED_FITS || totalBytes > MAX_STORED_FIT_BYTES) file.delete()
+        }
     }
 
     /** Pro diagnostiku: zapečetěné záznamy provozu, šifrované surové FIT (nejnovější první) a evidence stažených souborů. */
@@ -242,6 +254,8 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         private const val K_DEVICE_INFO = "garminBle.deviceInfo"
         private const val FIRST_SYNC_WINDOW_MS = 14L * 24 * 3600_000
         private const val MAX_LOGS = 10
+        private const val MAX_STORED_FITS = 60
+        private const val MAX_STORED_FIT_BYTES = 32L * 1024 * 1024
         private const val LOG_SUFFIX = ".gfdilog.enc"
         const val GUARDIAN_GATED = "Synchronizace čeká na souhlas zákonného zástupce."
         private const val ID_BATCH = 500

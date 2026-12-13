@@ -1,5 +1,8 @@
 package app.pulse4.android.ble
 
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import app.pulse4.physio.MorningHrvConfig
 import app.pulse4.physio.MorningHrvPhase
 import app.pulse4.physio.MorningHrvSession
@@ -13,6 +16,19 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
+ * Drží [HeartRateBleClient] a [MorningHrvController] přes změnu konfigurace (otočení displeje),
+ * aby rozběhnuté ranní měření nespadlo. Při odchodu z obrazovky [onCleared] spojení ukončí.
+ */
+class MorningHrvViewModel(application: Application) : AndroidViewModel(application) {
+    val client = HeartRateBleClient(application)
+    val controller = MorningHrvController(client, viewModelScope)
+
+    override fun onCleared() {
+        controller.dispose()
+    }
+}
+
+/**
  * Propojuje [HeartRateBleClient] s čistým stavovým automatem [MorningHrvSession]: přeposílá měření,
  * každých 500 ms posouvá čas a publikuje [MorningHrvSnapshot] pro UI. Po skončení měření se spojení
  * samo ukončí (šetří baterii pásu i telefonu).
@@ -21,6 +37,7 @@ class MorningHrvController(
     private val client: HeartRateBleClient,
     private val scope: CoroutineScope,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val connectTimeoutMs: Long = DEFAULT_CONNECT_TIMEOUT_MS,
 ) {
     private val _snapshot = MutableStateFlow<MorningHrvSnapshot?>(null)
     val snapshot: StateFlow<MorningHrvSnapshot?> get() = _snapshot
@@ -28,6 +45,7 @@ class MorningHrvController(
 
     private var session: MorningHrvSession? = null
     private var jobs: List<Job> = emptyList()
+    private var connectStartedAtMs: Long = 0L
 
     val isRunning: Boolean
         get() = session?.currentPhase.let { it != null && it != MorningHrvPhase.IDLE && it != MorningHrvPhase.FINISHED }
@@ -37,7 +55,9 @@ class MorningHrvController(
         client.close()
         val s = MorningHrvSession(config)
         session = s
-        s.start(clock())
+        val now = clock()
+        connectStartedAtMs = now
+        s.start(now)
         publish()
         jobs = listOf(
             scope.launch {
@@ -58,7 +78,16 @@ class MorningHrvController(
             },
             scope.launch {
                 while (isActive) {
-                    s.tick(clock())
+                    val tickNow = clock()
+                    val st = client.state.value
+                    if ((st is HrConnectionState.Connecting || st is HrConnectionState.DiscoveringServices) &&
+                        tickNow - connectStartedAtMs >= connectTimeoutMs
+                    ) {
+                        client.failWithReason(
+                            "Zařízení neodpovídá (${connectTimeoutMs / MS_PER_S} s). Zkontrolujte, že je pás nasazený a aktivní.",
+                        )
+                    }
+                    s.tick(tickNow)
                     publish()
                     delay(TICK_MS)
                 }
@@ -107,5 +136,7 @@ class MorningHrvController(
 
     private companion object {
         const val TICK_MS = 500L
+        const val DEFAULT_CONNECT_TIMEOUT_MS = 20_000L
+        const val MS_PER_S = 1000L
     }
 }

@@ -76,6 +76,7 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
 
     @Volatile var isConnected: Boolean = false
         private set
+    @Volatile private var closed: Boolean = false
 
     private val callback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
@@ -120,13 +121,14 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
     }
 
     private fun notify(uuid: UUID, value: ByteArray) {
-        if (!notifications.trySend(uuid to value).isSuccess && !notifications.isClosedForSend) {
+        if (!notifications.trySend(uuid to value).isSuccess && !closed) {
             fail(BleException("Zařízení posílá data rychleji, než je lze zpracovat; spojení ukončeno"))
             runCatchingCancellable { gatt?.disconnect() }
         }
     }
 
     private fun fail(err: BleException) {
+        closed = true
         isConnected = false
         connected.completeExceptionally(err)
         pending?.completeExceptionally(err)
@@ -140,6 +142,7 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
             BondPolicy.require(device.bondState)
             watchBondLoss()
         }
+        @Suppress("DEPRECATION") // Android 17 přidává přetížení s BluetoothGattConnectionSettings; minSdk 28 vyžaduje tuto variantu.
         gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
             ?: throw BleException("Nelze otevřít GATT spojení")
         try {
@@ -261,6 +264,7 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
     }
 
     fun close() {
+        closed = true
         bondWatcher?.let { r -> runCatchingCancellable { context.unregisterReceiver(r) } }
         bondWatcher = null
         isConnected = false

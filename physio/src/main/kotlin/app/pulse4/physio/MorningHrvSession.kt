@@ -97,6 +97,9 @@ class MorningHrvSession(
     private var phaseStartMs = 0L
     private var measureStartMs = 0L
     private val rr = ArrayList<Double>()
+    /** Indexy v [rr], před kterými došlo ke ztrátě kontaktu s kůží (nesmí se spojovat přes mezeru). */
+    private val gapBefore = HashSet<Int>()
+    private var gapPending = false
     private var lastBpm: Int? = null
     private var lastContact: SensorContact? = null
     private var measuringMessages = 0
@@ -126,7 +129,16 @@ class MorningHrvSession(
         tick(nowMs)
         if (phase == MorningHrvPhase.MEASURING) {
             measuringMessages++
-            if (m.sensorContact == SensorContact.NOT_DETECTED) measuringNoContact++ else rr += m.rrIntervalsMs
+            if (m.sensorContact == SensorContact.NOT_DETECTED) {
+                measuringNoContact++
+                if (rr.isNotEmpty()) gapPending = true
+            } else if (m.rrIntervalsMs.isNotEmpty()) {
+                if (gapPending) {
+                    gapBefore += rr.size
+                    gapPending = false
+                }
+                rr += m.rrIntervalsMs
+            }
         }
     }
 
@@ -157,7 +169,7 @@ class MorningHrvSession(
                 if (nowMs - measureStartMs >= config.minMeasureMs) {
                     evaluate(nowMs, shortened = true)
                 } else {
-                    reject(MorningHrvRejectReason.DISCONNECTED, HrvCalculator.compute(rr, filter), nowMs)
+                    reject(MorningHrvRejectReason.DISCONNECTED, HrvCalculator.compute(rr, filter, gapBefore), nowMs)
                 }
             }
             MorningHrvPhase.FINISHED -> Unit
@@ -180,7 +192,7 @@ class MorningHrvSession(
             else -> 0L
         }
         if (phase == MorningHrvPhase.MEASURING && cachedLiveSize != rr.size) {
-            cachedLive = HrvCalculator.compute(rr, filter)
+            cachedLive = HrvCalculator.compute(rr, filter, gapBefore)
             cachedLiveSize = rr.size
         }
         val live = if (phase == MorningHrvPhase.MEASURING) cachedLive else null
@@ -203,6 +215,8 @@ class MorningHrvSession(
         enter(MorningHrvPhase.MEASURING, atMs)
         measureStartMs = atMs
         rr.clear()
+        gapBefore.clear()
+        gapPending = false
         measuringMessages = 0
         measuringNoContact = 0
     }
@@ -212,7 +226,7 @@ class MorningHrvSession(
             reject(MorningHrvRejectReason.NO_RR_INTERVALS, null, endMs)
             return
         }
-        val metrics = HrvCalculator.compute(rr, filter)
+        val metrics = HrvCalculator.compute(rr, filter, gapBefore)
         val duration = endMs - measureStartMs
         when {
             metrics != null && metrics.artifactRatio > config.maxArtifactRatio ->

@@ -106,6 +106,18 @@ class MorningHrvSessionTest {
         assertEquals(MorningHrvRejectReason.NO_RR_INTERVALS, assertIs<MorningHrvOutcome.Rejected>(s.result).reason)
     }
 
+    @Test fun `brief contact loss does not pair intervals across the gap`() {
+        val s = MorningHrvSession(cfg).also { it.start(0) }
+        // Ustálení + první polovina stabilní na 900 ms (RMSSD = 0).
+        FakeStrap(s, 0, rrPattern = listOf(900.0)).runFor(31_000 + 60_000)
+        // Krátký výpadek kontaktu (3 s, pod prahem 10 % zpráv).
+        FakeStrap(s, 91_000, rrPattern = listOf(900.0), contact = SensorContact.NOT_DETECTED).runFor(3_000)
+        // Druhá polovina stabilní na 1050 ms (RMSSD uvnitř segmentu = 0; přes mezeru by byl skok 150 ms!).
+        FakeStrap(s, 94_000, rrPattern = listOf(1050.0)).runFor(60_000)
+        val out = assertIs<MorningHrvOutcome.Accepted>(s.result)
+        assertEquals(0.0, out.metrics.rmssdMs, 1e-9, "Rozdíl přes mezeru kontaktu se nesmí započítat")
+    }
+
     @Test fun `early finish evaluates when long enough, otherwise rejects`() {
         val s = MorningHrvSession(cfg).also { it.start(0) }
         val strap = FakeStrap(s, 0)

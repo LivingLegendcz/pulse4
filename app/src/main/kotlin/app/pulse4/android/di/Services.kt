@@ -71,6 +71,7 @@ import app.pulse4.sync.Kinds
 import app.pulse4.sync.MessageBuilder
 import app.pulse4.sync.OutboxItem
 import app.pulse4.sync.OutboxManager
+import app.pulse4.sync.ReceiverStore
 import app.pulse4.sync.RejectReason
 import app.pulse4.sync.ShareBuilder
 import app.pulse4.sync.Wire
@@ -2324,6 +2325,7 @@ internal fun buildAdminHandoverHandlers(
             !c.isMembershipAllowed(env.recipient, g.id, nowMs, g)
         ) {
             c.parkCircleInvite(env.recipient, env.author, g, payload, nowMs)
+            shareService.applyParkedRemovals(existing, g, store, env.author, nowMs)
             return@KindHandler HandlerResult.Applied
         }
         store.putGroup(g, env.author)
@@ -2467,6 +2469,7 @@ class ShareService internal constructor(
         selfIdProvider = selfIdProvider,
         sign = signDetached,
         revokeGrantHook = { grantId, nowMs, reason -> deferRevoke(grantId, nowMs, reason) },
+        onGroupReplaced = { previous, updated, nowMs -> pruneAfterReceivedGroupChange(previous, updated, nowMs) },
         broadcastMembership = { group, nowMs, extra, self -> broadcastMembershipUpdate(group, nowMs, extra, selfOverride = self) },
     )
 
@@ -2944,6 +2947,27 @@ class ShareService internal constructor(
      * circle grants to the dropped members are cancelled and the members leave the grants' recipients. When this
      * device itself was dropped, its own circle grants are revoked (deferred: runs inside the receive transaction).
      */
+    /**
+     * Audit 2026-12 (4): a received circle change that has to wait for a guardian approval (a non-ADULT device) still
+     * carries its member removals, and those must not wait: a removed member would keep getting the child's data.
+     * Returns the stored copy with only the removals applied (same version and name, admins only narrowed), or null
+     * when the parked change removes nobody.
+     */
+    internal fun narrowedForParkedChange(previous: Group?, parked: Group): Group? {
+        if (previous == null || previous.id != parked.id) return null
+        if (parked.dissolved) return previous.copy(dissolved = true)
+        val dropped = previous.members - parked.members
+        if (dropped.isEmpty()) return null
+        return dropped.fold(previous) { acc, id -> CircleAdminPolicy.withoutMember(acc, id) }.copy(version = previous.version)
+    }
+
+    /** Applies the removals of a parked circle change at once (see [narrowedForParkedChange]). */
+    internal fun applyParkedRemovals(previous: Group?, parked: Group, store: ReceiverStore, author: String, nowMs: Long) {
+        val narrowed = narrowedForParkedChange(previous, parked) ?: return
+        store.putGroup(narrowed, runCatchingCancellable { store.groupAuthor(narrowed.id) }.getOrNull() ?: author)
+        pruneAfterReceivedGroupChange(previous, narrowed, nowMs)
+    }
+
     internal fun pruneAfterReceivedGroupChange(previous: Group?, updated: Group, nowMs: Long) {
         if (previous == null || previous.id != updated.id) return
         val self = selfIdProvider()

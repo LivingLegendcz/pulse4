@@ -27,6 +27,7 @@ class RoomReceiverStore(private val db: AppDatabase) : ReceiverStore {
 
     override fun isVerifiedContact(identity: String) = db.contacts().count(identity) > 0
     override fun receiptHash(eventId: String) = db.inbox().receiptHash(eventId)
+    override fun legacyReceiptHash(eventId: String, author: String) = db.inbox().receiptHashBy(eventId, author)
     override fun recordReceipt(eventId: String, contentHash: String, author: String, appliedAtMs: Long) =
         db.inbox().insertReceipt(ReceiptRow(eventId, contentHash, author, appliedAtMs))
 

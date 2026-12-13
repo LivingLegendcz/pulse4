@@ -423,6 +423,7 @@ class ReticulumBridge internal constructor(
         const val MAX_LOCAL_HEADER_BYTES = 8 * 1024
         const val MAX_LOCAL_HEADER_LINES = 64
         internal const val LAN_WHO_PATH = "/pulse4/who"
+        internal const val LAN_POST_DEADLINE_MS = 15_000L
         internal const val LAN_ACK_HEADER = "X-Pulse4-Ack"
         private val GATEWAY_BACKOFF_MS = longArrayOf(5_000L, 15_000L, 45_000L, 120_000L, 300_000L)
         private const val NSD_BURST_MS = 15_000L
@@ -796,7 +797,7 @@ class ReticulumBridge internal constructor(
             }
             val body = String(buf, 0, read, Charsets.UTF_8)
             if (isWho) {
-                out.write(buildWhoResponse(body))
+                out.write(buildWhoResponse(body, LanPeerAuth.endpointKey(socket.localAddress.address, socket.localPort)))
                 out.flush()
                 return
             }
@@ -1047,14 +1048,14 @@ class ReticulumBridge internal constructor(
     }
 
     /** Odpověď na `/pulse4/who`: HMAC tag pro každý kontakt nad nonce klienta, v náhodném pořadí. */
-    private fun buildWhoResponse(nonceHex: String): ByteArray {
+    private fun buildWhoResponse(nonceHex: String, endpointKey: String): ByteArray {
         if (!LanPeerAuth.isValidNonceHex(nonceHex) || nonceHex in ownWhoNonces) {
             return "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray(Charsets.UTF_8)
         }
         val tags = primaryContactHashes()
             .shuffled(SecureRandom())
             .take(LanPeerAuth.MAX_TAGS)
-            .mapNotNull { h -> lanPairKeyFor(h)?.let { LanPeerAuth.whoTag(it, nonceHex) } }
+            .mapNotNull { h -> lanPairKeyFor(h)?.let { LanPeerAuth.whoTagBound(it, nonceHex, endpointKey) } }
         val body = tags.joinToString("\n").toByteArray(Charsets.UTF_8)
         val header = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n"
         return header.toByteArray(Charsets.UTF_8) + body
@@ -1062,6 +1063,11 @@ class ReticulumBridge internal constructor(
 
     /** Zeptá se objeveného peeru, kým je; vrací hash kontaktu jen při platném tagu. */
     private fun identifyLanPeer(host: String, port: Int): String? = runCatchingCancellable {
+        // Audit 2026-12 (4): the tag must be bound to the address we connect to, not just to the nonce.
+        val endpointKey = LanPeerAuth.endpointKey(
+            java.net.InetAddress.getByName(host.removePrefix("[").removeSuffix("]")).address,
+            port,
+        )
         val nonce = LanPeerAuth.newNonceHex()
         ownWhoNonces.add(nonce)
         val response = try {
@@ -1075,7 +1081,7 @@ class ReticulumBridge internal constructor(
         if (offered.isEmpty()) return null
         primaryContactHashes().firstOrNull { contact ->
             val key = lanPairKeyFor(contact) ?: return@firstOrNull false
-            val expected = LanPeerAuth.whoTag(key, nonce)
+            val expected = LanPeerAuth.whoTagBound(key, nonce, endpointKey)
             offered.any { LanPeerAuth.tagsEqual(expected, it) }
         }
     }.getOrNull()
@@ -1092,13 +1098,16 @@ class ReticulumBridge internal constructor(
         val header = "POST $path HTTP/1.1\r\nHost: $hostHeader:$port\r\nContent-Type: application/json\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n"
             .toByteArray(Charsets.UTF_8)
         Socket().use { socket ->
+            // Audit 2026-12 (4): an overall deadline for the whole exchange, so a peer that trickles its answer one
+            // byte at a time cannot hold the send (and its gateway fallback) for longer than LAN_POST_DEADLINE_MS.
+            val deadlineNs = System.nanoTime() + LAN_POST_DEADLINE_MS * 1_000_000L
             socket.soTimeout = 8_000
             socket.connect(InetSocketAddress(host.removePrefix("[").removeSuffix("]"), port), 5_000)
             val out = socket.getOutputStream()
             out.write(header)
             out.write(body)
             out.flush()
-            val input = socket.getInputStream()
+            val input = DeadlineInputStream(socket, socket.getInputStream(), deadlineNs)
             val statusLine = readHttpLine(input, 1024) ?: return null
             val status = statusLine.split(' ').getOrNull(1)?.toIntOrNull() ?: return null
             val headers = HashMap<String, String>()
@@ -2952,4 +2961,33 @@ class ReticulumBridge internal constructor(
         val propStatus = _propagationStatus.value
         return """{"status":"online","propagationAccess":"${propStatus.state.name}","interfaces":[{"name":"Local Wi-Fi (mDNS)","online":$hasLocal,"peers":$peerCount},{"name":"Reticulum TCP Gateway","online":$gwOnline},{"name":"LXMF Propagation","online":$lxmfReady,"accessState":"${propStatus.state.name}"}]}"""
     }
+}
+
+/**
+ * Audit 2026-12 (4): reads under one overall monotonic deadline. Before each read the socket timeout is set to the time
+ * that is left, and an expired deadline ends the read with a timeout.
+ */
+internal class DeadlineInputStream(
+    private val socket: java.net.Socket,
+    private val inner: java.io.InputStream,
+    private val deadlineNs: Long,
+) : java.io.InputStream() {
+    private fun arm() {
+        val remMs = (deadlineNs - System.nanoTime()) / 1_000_000L
+        if (remMs <= 0) throw java.net.SocketTimeoutException("LAN exchange deadline exceeded")
+        socket.soTimeout = remMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    }
+
+    override fun read(): Int {
+        arm()
+        return inner.read()
+    }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        arm()
+        return inner.read(b, off, len)
+    }
+
+    override fun available(): Int = inner.available()
+    override fun close() = inner.close()
 }

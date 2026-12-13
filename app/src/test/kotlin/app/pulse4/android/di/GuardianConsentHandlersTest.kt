@@ -955,6 +955,36 @@ class GuardianConsentHandlersTest {
     }
 
     @Test
+    fun `10b audit 2026-12 round 4 a parked circle change still removes the dropped member at once`() {
+        val child = Party("child", 1); val guardian = Party("guardian", 2); val admin = Party("admin", 3)
+        val member = Party("member", 4); val newAdmin = Party("newadmin", 5)
+        link(child, guardian); child.knows(admin, member, newAdmin); admin.knows(child)
+        val group = Group("c1", "Fotbal", admin.id, admin.id, setOf(admin.id, child.id, member.id), 1L, admins = setOf(admin.id))
+        val msg = MessageBuilder(admin.id).build(child.id, Kinds.MEMBERSHIP_UPDATE, "group", "c1", 1, Wire.json.encodeToString(Group.serializer(), group), now)
+        child.receiver.receive(admin.id, Wire.encode(msg), now)
+        val invite = child.share.circleInvites().single()
+        val req = child.share.requestCircleMembership(invite.group, MembershipAction.JOIN, now + 1, inviterId = invite.fromId).getOrThrow()
+        deliver(child, guardian, now + 2)
+        assertTrue(guardian.share.decideConsent(req.requestId, true, now + 3).isSuccess)
+        deliver(guardian, child, now + 4)
+        assertEquals(group.members, child.share.groups().getValue("c1").members)
+
+        // the admin removes the member and adds a co-admin the guardian has not seen: the change is parked...
+        val changed = group.copy(members = setOf(admin.id, child.id, newAdmin.id), admins = setOf(admin.id, newAdmin.id), version = 2L)
+        val cm = MessageBuilder(admin.id).build(child.id, Kinds.MEMBERSHIP_UPDATE, "group", "c1", 2, Wire.json.encodeToString(Group.serializer(), changed), now + 5)
+        assertTrue(child.receiver.receive(admin.id, Wire.encode(cm), now + 5) is Outcome.Applied)
+        assertEquals(2L, child.share.circleInvites().single { it.group.id == "c1" }.group.version)
+        // ...but the removal is not: the stored copy drops the member, keeps its version, name and approved admins
+        val stored = child.share.groups().getValue("c1")
+        assertEquals(setOf(admin.id, child.id), stored.members)
+        assertEquals(1L, stored.version)
+        assertEquals(setOf(admin.id), stored.effectiveAdmins)
+        assertEquals("Fotbal", stored.name)
+        assertEquals(admin.id, RoomReceiverStore(child.db).groupAuthor("c1"))
+        assertEquals(ConsentUiState.APPROVED, child.share.consent.circleStates(listOf("c1"), child.id, now + 6)["c1"])
+    }
+
+    @Test
     fun `10 a child creating a circle sends no membership message until it is approved`() {
         val child = Party("child", 1); val guardian = Party("guardian", 2)
         link(child, guardian)

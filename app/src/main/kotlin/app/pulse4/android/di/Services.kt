@@ -2992,8 +2992,9 @@ class ShareService internal constructor(
         val earliestGrantFrom = activeGrants.mapNotNull { it.scope.from?.let { f -> runCatchingCancellable { LocalDate.parse(f) }.getOrNull() } }.minOrNull()
         val from = earliestGrantFrom ?: today.minusDays(60)
         // Řadíme od nejnovějších dní, aby dnešek a včerejšek měly vždy přednost před starší historií.
+        // Audit 2026-12: one provider row with a non-ISO date must not stop all sharing.
         val dates = data.observations().datesWithData(from.toString(), today.toString())
-            .map(LocalDate::parse)
+            .mapNotNull { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() }
             .sortedDescending()
         val allObservations = data.observations().forRange(from.toString(), today.toString()).map { it.toDomain() }
         // Nejdřív nahradit prošlé nepotvrzené souhrny čerstvým snapshotem.

@@ -3,6 +3,7 @@ package app.pulse4.android
 import app.pulse4.android.data.TrackCodec
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class TrackCodecTest {
@@ -26,5 +27,17 @@ class TrackCodecTest {
         // Už zakódovaný řádek se nekóduje podruhé.
         val once = TrackCodec.encode(bigTrack)
         assertEquals(once, TrackCodec.encode(once))
+    }
+
+    @Test
+    fun `a crafted gz1 value cannot inflate without limit`() {
+        // ~65 MB of zeros compresses to a few tens of kB; decoding must stop at the bound (audit 2026-12)
+        val bos = java.io.ByteArrayOutputStream()
+        java.util.zip.GZIPOutputStream(bos).use { gz ->
+            val chunk = ByteArray(1 shl 20)
+            repeat(TrackCodec.MAX_DECODED_BYTES / chunk.size + 1) { gz.write(chunk) }
+        }
+        val bomb = TrackCodec.PREFIX + java.util.Base64.getEncoder().encodeToString(bos.toByteArray())
+        assertFailsWith<IllegalArgumentException> { TrackCodec.decode(bomb) }
     }
 }

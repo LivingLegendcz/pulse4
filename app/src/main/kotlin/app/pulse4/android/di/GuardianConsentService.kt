@@ -657,8 +657,12 @@ internal class GuardianConsentService(
         }
         val link = links().first { it.parentId == self && GuardianConsentPolicy.isGuardianLink(it, author) }
         // a newer version of the same subject supersedes older still-pending rows
+        // Audit 2026-12: only the same child's rows (subject ids are not unique across children).
         items(ConsentRole.GUARDIAN_IN)
-            .filter { it.status == ConsentStatus.PENDING && it.subject == req.subject && it.subjectId == req.subjectId }
+            .filter {
+                it.status == ConsentStatus.PENDING && it.subject == req.subject && it.subjectId == req.subjectId &&
+                    it.request.childId == req.childId
+            }
             .forEach { setStatus(it.requestId, ConsentStatus.SUPERSEDED) }
         val sanitizedReq = if (req.displayNames.isEmpty()) req else req.copy(displayNames = mergeDisplayNames(req.displayNames))
         putRow(sanitizedReq, ConsentRole.GUARDIAN_IN, ConsentStatus.PENDING, nowMs, peerId = author, linkId = link.id)
@@ -688,7 +692,10 @@ internal class GuardianConsentService(
             if (!check.ok) return failure(check)
             val mergedNames = mergeDisplayNames(rec.request.displayNames, sync.displayNames)
             val req = if (mergedNames == rec.request.displayNames) rec.request else rec.request.copy(displayNames = mergedNames)
-            val existing = item(req.requestId)?.takeIf { it.role == ConsentRole.GUARDIAN_IN }
+            val stored = item(req.requestId)
+            // Audit 2026-12: a child may only sync its own rows; never overwrite another child's (or an own) row.
+            if (stored != null && (stored.role != ConsentRole.GUARDIAN_IN || stored.request.childId != author)) continue
+            val existing = stored
             if (existing != null) {
                 // Never resurrect an already REVOKED consent back to APPROVED/REJECTED.
                 if (existing.status == ConsentStatus.REVOKED && rec.status != ConsentStatus.REVOKED) continue

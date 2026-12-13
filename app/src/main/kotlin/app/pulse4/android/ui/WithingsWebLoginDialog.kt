@@ -84,6 +84,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.di.WithingsAuthFailureKind
 import app.pulse4.android.di.WithingsCodeKind
@@ -1047,6 +1048,8 @@ fun WithingsWebLoginDialog(
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
+            // Audit 2026-12: password / MFA entry gets FLAG_SECURE like the app's other secret screens.
+            securePolicy = SecureFlagPolicy.SecureOn,
             usePlatformDefaultWidth = false,
             dismissOnBackPress = true,
             dismissOnClickOutside = false

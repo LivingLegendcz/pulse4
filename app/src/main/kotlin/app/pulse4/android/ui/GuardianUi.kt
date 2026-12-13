@@ -769,10 +769,16 @@ internal fun CircleConsentSection(sl: ServiceLocator, onNotice: (String) -> Unit
             val needs = state == ConsentUiState.NEEDS_APPROVAL || state == ConsentUiState.REJECTED ||
                 state == ConsentUiState.EXPIRED || state == ConsentUiState.REVOKED
             if (needs) {
-                val action = if (group.adminId == me || me in group.effectiveAdmins) MembershipAction.CREATE else MembershipAction.JOIN
+                // Audit 2026-12: a parked invitation is always a JOIN, shown with its authenticated sender; "creates
+                // own circle" only for a circle this device founded and still administers.
+                val action = if (inviteFrom == null && group.ownerId == me && me in group.effectiveAdmins) {
+                    MembershipAction.CREATE
+                } else {
+                    MembershipAction.JOIN
+                }
                 TextButton(onClick = {
                     scope.launch {
-                        val res = withContext(Dispatchers.IO) { sl.shareService.requestCircleMembership(group, action) }
+                        val res = withContext(Dispatchers.IO) { sl.shareService.requestCircleMembership(group, action, inviterId = inviteFrom) }
                         onNotice(res.fold({ "Žádost o souhlas rodiče byla odeslána." }, { it.message ?: "Žádost se nepodařilo odeslat." }))
                     }
                 }) { Text(stringResource(R.string.ui_pozadat_rodice_o_souhlas), color = Sky, fontWeight = FontWeight.Bold) }

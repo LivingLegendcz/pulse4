@@ -60,7 +60,7 @@ internal fun buildGuardianConsentHandlers(shareService: ShareService): Map<Strin
             val result = BuiltInHandlers.membershipUpdate.handle(env, payload, capturing, nowMs)
             val g = captured
             if (result == HandlerResult.Applied && g != null) {
-                if (env.recipient in g.members && !c.isMembershipAllowed(env.recipient, g.id, nowMs)) {
+                if (env.recipient in g.members && !c.isMembershipAllowed(env.recipient, g.id, nowMs, g)) {
                     c.parkCircleInvite(env.recipient, env.author, g, payload, nowMs)
                 } else {
                     store.putGroup(g)

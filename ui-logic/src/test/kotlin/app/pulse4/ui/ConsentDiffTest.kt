@@ -125,7 +125,23 @@ class ConsentDiffTest {
         )
         val da = ConsentDiff.describe(add, ::nameOf)
         assertEquals("Přidání dalšího rodiče", da.title)
-        assertTrue(da.lines.any { it.label == "Nový rodič" && it.text == "Maminka" })
-        assertFalse(da.lines.any { it.text.contains("abab") || it.text.contains("new-guardian") })
+        assertTrue(da.lines.any { it.label == "Nový rodič (jméno od dítěte)" && it.text == "Maminka" })
+        // Audit 2026-12: the guardian sees how the id resolves in their own contacts and a key fingerprint to
+        // compare in person, never the raw id.
+        assertEquals("?", da.lines.first { it.label == "Ve vašich kontaktech" }.text)
+        assertEquals("abab abab abab abab", da.lines.first { it.label == "Otisk klíče" }.text)
+        assertFalse(da.lines.any { it.text.contains("new-guardian") })
+    }
+
+    @Test
+    fun `circle request lists every covered admin and the inviter`() {
+        val join = GuardianConsentRequest(
+            subject = ConsentSubject.CIRCLE_MEMBERSHIP, requestId = "r4", nonce = "0".repeat(32), guardianIds = setOf("g"), childId = "c",
+            subjectId = "circle-1", permissionVersion = 1, subjectName = "Fotbal", circleAdminId = "admin-id", action = MembershipAction.JOIN,
+            issuedAtMs = 1, expiresAtMs = 2, circleCoAdminIds = setOf("co-1"), inviterId = "admin-id",
+        )
+        val d = ConsentDiff.describe(join, { id -> if (id == "co-1") "Cizí člověk" else nameOf(id) })
+        assertEquals("Cizí člověk", d.lines.first { it.label == "Další správci" }.text)
+        assertEquals("Trenér Adam", d.lines.first { it.label == "Pozvánku poslal" }.text)
     }
 }

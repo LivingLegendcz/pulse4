@@ -879,6 +879,43 @@ class GuardianConsentHandlersTest {
     }
 
     @Test
+    fun `10 audit 2026-12 an approved circle cannot be taken over by a later update or a crafted invite`() {
+        val child = Party("child", 1); val guardian = Party("guardian", 2); val admin = Party("admin", 3); val evil = Party("evil", 4)
+        link(child, guardian); child.knows(admin); admin.knows(child); child.knows(evil); evil.knows(child)
+        // an invite naming the child as admin is never parked (it would look like "the child creates a circle")
+        val crafted = Group("c9", "Parta", evil.id, child.id, setOf(evil.id, child.id), 1L, admins = setOf(evil.id, child.id))
+        val cm = MessageBuilder(evil.id).build(child.id, Kinds.MEMBERSHIP_UPDATE, "group", "c9", 1, Wire.json.encodeToString(Group.serializer(), crafted), now)
+        child.receiver.receive(evil.id, Wire.encode(cm), now)
+        assertTrue(child.share.circleInvites().none { it.group.id == "c9" })
+
+        // normal invite, approved by the guardian; the request shows the inviter and the co-admins
+        val group = Group("c1", "Fotbal", admin.id, admin.id, setOf(admin.id, child.id), 1L, admins = setOf(admin.id))
+        val msg = MessageBuilder(admin.id).build(child.id, Kinds.MEMBERSHIP_UPDATE, "group", "c1", 1, Wire.json.encodeToString(Group.serializer(), group), now)
+        child.receiver.receive(admin.id, Wire.encode(msg), now)
+        val invite = child.share.circleInvites().single()
+        assertTrue(child.share.requestCircleMembership(invite.group, MembershipAction.JOIN, now + 1, inviterId = evil.id).isFailure)
+        val req = child.share.requestCircleMembership(invite.group, MembershipAction.JOIN, now + 1, inviterId = invite.fromId).getOrThrow()
+        assertEquals(admin.id, req.inviterId)
+        assertEquals(admin.id, req.circleAdminId)
+        deliver(child, guardian, now + 2)
+        assertTrue(guardian.share.decideConsent(req.requestId, true, now + 3).isSuccess)
+        deliver(guardian, child, now + 4)
+        assertEquals(setOf("c1"), child.share.groups().keys)
+
+        // the admin hands the circle to an unseen co-admin: not stored, parked as a new invite needing approval
+        val takeover = group.copy(members = group.members + evil.id, admins = setOf(admin.id, evil.id), version = 2L)
+        val tm = MessageBuilder(admin.id).build(child.id, Kinds.MEMBERSHIP_UPDATE, "group", "c1", 2, Wire.json.encodeToString(Group.serializer(), takeover), now + 5)
+        assertTrue(child.receiver.receive(admin.id, Wire.encode(tm), now + 5) is Outcome.Applied)
+        assertEquals(1L, child.share.groups().getValue("c1").version)
+        assertEquals(2L, child.share.circleInvites().single { it.group.id == "c1" }.group.version)
+        // a rename is held back the same way
+        val rename = group.copy(name = "Něco jiného", version = 3L)
+        val rm = MessageBuilder(admin.id).build(child.id, Kinds.MEMBERSHIP_UPDATE, "group", "c1", 3, Wire.json.encodeToString(Group.serializer(), rename), now + 6)
+        child.receiver.receive(admin.id, Wire.encode(rm), now + 6)
+        assertEquals("Fotbal", child.share.groups().getValue("c1").name)
+    }
+
+    @Test
     fun `10 a child creating a circle sends no membership message until it is approved`() {
         val child = Party("child", 1); val guardian = Party("guardian", 2)
         link(child, guardian)

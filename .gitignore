@@ -37,3 +37,4 @@ service-account*.json
 *.sqlite3
 *.db
 *.log
+captures/

@@ -21,7 +21,11 @@ class Pulse4App : Application() {
         super.onCreate()
         app.pulse4.android.work.AppProcess.markStarted()
         PLog.isDebug = BuildConfig.DEBUG
+        app.pulse4.android.diagnostics.DiagnosticsLog.init(this)
+        // Prošlé diagnostické ZIPy (rozšifrovaná data) smazat při každém startu.
+        java.util.concurrent.Executors.newSingleThreadExecutor().also { ex -> ex.execute { app.pulse4.android.diagnostics.DiagnosticsRetention.purge(java.io.File(cacheDir, "diagnostics"), System.currentTimeMillis()) }; ex.shutdown() }
         PLog.sink = PLog.Sink { level, tag, message, throwable ->
+            app.pulse4.android.diagnostics.DiagnosticsLog.append(level, tag, message)
             when (level) {
                 PLog.Level.DEBUG -> Log.d(tag, message)
                 PLog.Level.INFO -> Log.i(tag, message)

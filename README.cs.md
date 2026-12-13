@@ -40,6 +40,7 @@ Sdílení vybraných údajů mezi členy rodiny či sportovní skupiny probíhá
 - **Komplexní biometrie:** Noční variabilita tepu (HRV / rMSSD), klidová srdeční frekvence ve spánku, Body Battery (0–100), celodenní fyziologický stres, SpO2 a dechová frekvence.
 - **Tréninky a telemetrie:** Detailní telemetrie běžeckých i cyklistických aktivit – okamžitá a potenciální výdrž (Stamina), běžecká dynamika (kadence, vertikální oscilace, vertikální poměr, doba kontaktu se zemí GCT, vyvážení L/P nohy), zóny srdečního tepu a Performance Condition.
 - **Editor a export tréninků:** Plánování strukturovaných fázových tréninků a jejich přímý export do hodinek Garmin.
+- **Garmin přímo z hodinek (experimentální):** Čtení FIT souborů (aktivity, monitoring, spánek, HRV) přímo z hodinek přes vlastní Bluetooth LE, bez Garmin Connect a cloudu. Viz [docs/garmin-ble.md](docs/garmin-ble.md).
 
 ### 3. Vysoké rozlišení a nová vizualizace (Jetpack Compose M3)
 - **Vysoká granularita křivek (±100 g až 500 g):** Nezávislé škálování křivek (`MultiSeriesLineChart`) s minimálním oknem 0,80 kg – denní 200g změny tvoří 25 % výšky grafu a neztrácí se v ploché lince.
@@ -65,6 +66,7 @@ pulse4/
 ├── domain/                      # Ryzí Kotlin: biometrické entity, metriky, jednotky, časová pásma, dedup
 ├── analytics/                   # Běžecká dynamika, stamina, pohybový čas, výškové profily, P25/P75 pásma
 ├── connector-garmin-personal/   # Garmin Connect sync engine, správa relací, stahování FIT
+├── garmin-ble/                  # Přímé BLE spojení s Garmin hodinkami (GFDI, přenos FIT), simulátor, rozbor záznamu
 ├── connector-withings/          # Withings Web sync engine, měření váhy, segmentální složení, ECG
 ├── sync-protocol/               # Reticulum / LXMF šifrovaná obálka, idempotence, outbox fronta, ACK
 ├── sharing-policy/              # Granulární bezpečnostní pravidla, zóny soukromí, projekce sdílení

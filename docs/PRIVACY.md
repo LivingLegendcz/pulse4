@@ -65,6 +65,8 @@ If you connect Garmin, the app contacts Garmin servers directly from your phone,
 
 Garmin receives the requests the app makes, your IP address and the usual technical request data. Garmin's own privacy policy applies to what Garmin does with it. The Garmin connection relies on interfaces that Garmin does not fully document for third-party apps. Pulse4 is not affiliated with or endorsed by Garmin.
 
+If you pair the watch directly (experimental "Garmin directly from the watch" feature), the app reads FIT files **directly from the watch over Bluetooth**. Nothing is sent to the internet or to Garmin in the process. Downloaded FIT files are stored encrypted on the phone. The optional diagnostic traffic recording stays on the phone until you explicitly save and send it.
+
 ### 5.2 Withings
 
 If you connect Withings, the app contacts Withings servers directly (`account.withings.com`, `scalews.withings.com`, `app.withings.com`; and `wbsapi.withings.net` if you use the optional OAuth route with your own developer credentials) to download measurements, including body composition, heart rate and ECG, and the list of profiles on your account.

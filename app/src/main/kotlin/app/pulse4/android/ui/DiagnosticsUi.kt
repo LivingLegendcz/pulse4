@@ -1,0 +1,170 @@
+package app.pulse4.android.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import android.content.Intent
+import app.pulse4.android.di.DiagnosticsSelection
+import app.pulse4.android.di.ServiceLocator
+import app.pulse4.android.diagnostics.DiagnosticsLog
+import app.pulse4.domain.runCatchingCancellable
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Texty sekce Diagnostika (konstanty kvůli testům). */
+internal object DiagnosticsTexts {
+    const val TITLE = "Diagnostika pro vývojáře"
+    const val PRIVACY = "Záznamy a balíček obsahují zdravotní údaje (tep, spánek, HRV, aktivity včetně GPS) a údaje o telefonu " +
+        "a hodinkách. Vše zůstává jen v tomto telefonu. Nic se neodesílá samo: balíček opustí telefon, jen když ho sami " +
+        "uložíte nebo pošlete. Kopie balíčku v telefonu se maže hned po uložení, po sdílení do 15 minut. " +
+        "Posílejte ho jen vývojáři, kterému důvěřujete."
+    const val RECORD_BLE = "Zaznamenávat Bluetooth provoz s hodinkami"
+    const val RECORD_APP = "Zaznamenávat log aplikace (e-maily, tokeny a hesla se maskují)"
+
+    fun kb(bytes: Long): String = if (bytes < 1024 * 1024) "${bytes / 1024} kB" else "%.1f MB".format(bytes / 1024.0 / 1024.0)
+}
+
+/** Nastavení → Diagnostika: zapnutí záznamů, výběr obsahu, vytvoření balíčku, uložení / sdílení a smazání. */
+@Composable
+internal fun DiagnosticsSection(sl: ServiceLocator) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var refresh by remember { mutableIntStateOf(0) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var selection by remember { mutableStateOf(DiagnosticsSelection()) }
+    var bundle by remember { mutableStateOf<File?>(null) }
+    val snapshot by io(refresh) { sl.diagnostics.inventory() to sl.garminDirect.recordTraffic }
+
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        val f = bundle
+        bundle = null
+        if (f != null) scope.launch {
+            notice = withContext(Dispatchers.IO) {
+                try {
+                    if (uri == null) {
+                        "Uložení zrušeno, balíček smazán."
+                    } else {
+                        runCatchingCancellable {
+                            ctx.contentResolver.openOutputStream(uri)?.use { out -> f.inputStream().use { it.copyTo(out) } }
+                            "Balíček uložen. Kopie v telefonu byla smazána."
+                        }.getOrElse { "Uložení selhalo: ${it.javaClass.simpleName}" }
+                    }
+                } finally {
+                    // Rozšifrovaná data nesmí zůstat v cache: po uložení (i neúspěšném) hned smazat.
+                    sl.diagnostics.discard(f)
+                }
+            }
+        }
+    }
+
+    fun build(then: (File) -> Unit) {
+        busy = true
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatchingCancellable { sl.diagnostics.build(selection) } }
+            busy = false
+            r.onSuccess { (file, summary) ->
+                bundle = file
+                notice = "Balíček připraven: ${summary.files} souborů, ${DiagnosticsTexts.kb(file.length())}" +
+                    if (summary.skipped.isNotEmpty()) " (vynecháno ${summary.skipped.size}, viz README v balíčku)" else ""
+                then(file)
+            }.onFailure { notice = "Vytvoření balíčku selhalo: ${it.message ?: it.javaClass.simpleName}" }
+        }
+    }
+
+    val (inv, recordBle) = snapshot ?: return
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.38f)),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF0A101B)),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(DiagnosticsTexts.TITLE, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
+            Text(DiagnosticsTexts.PRIVACY, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFBBF24))
+
+            ToggleRow(DiagnosticsTexts.RECORD_BLE, recordBle) { on ->
+                scope.launch {
+                    withContext(Dispatchers.IO) { sl.garminDirect.recordTraffic = on }
+                    refresh++
+                }
+            }
+            ToggleRow(DiagnosticsTexts.RECORD_APP, inv.appLogEnabled) { on ->
+                scope.launch {
+                    withContext(Dispatchers.IO) { DiagnosticsLog.setEnabled(ctx, on) }
+                    refresh++
+                }
+            }
+
+            Text("Co přiložit do balíčku:", style = MaterialTheme.typography.bodySmall, color = Color.White)
+            CheckRow("Záznamy Bluetooth provozu (${inv.trafficLogs})", selection.bleTraffic) { selection = selection.copy(bleTraffic = it) }
+            CheckRow("Surové FIT soubory z hodinek (${inv.rawFits}, ${DiagnosticsTexts.kb(inv.rawFitBytes)})", selection.rawFit) { selection = selection.copy(rawFit = it) }
+            CheckRow("Log aplikace (${DiagnosticsTexts.kb(inv.appLogBytes)})", selection.appLog) { selection = selection.copy(appLog = it) }
+            CheckRow("Údaje o aplikaci, telefonu a hodinkách", selection.deviceInfo) { selection = selection.copy(deviceInfo = it) }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    build { f ->
+                        runCatchingCancellable { ctx.startActivity(Intent.createChooser(sl.diagnostics.shareIntent(f), "Sdílet diagnostiku")) }
+                            .onFailure { notice = "Sdílení není dostupné, použijte Uložit." }
+                    }
+                }, enabled = !busy) { Text(if (busy) "Připravuji…" else "Sdílet ZIP") }
+                OutlinedButton(onClick = { build { f -> save.launch(f.name) } }, enabled = !busy) { Text("Uložit ZIP") }
+            }
+            OutlinedButton(onClick = {
+                scope.launch {
+                    withContext(Dispatchers.IO) { sl.diagnostics.clearAll() }
+                    bundle = null
+                    notice = "Diagnostické záznamy smazány. Naměřená data zůstávají."
+                    refresh++
+                }
+            }, enabled = !busy) { Text("Smazat diagnostické záznamy") }
+            notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White) }
+        }
+    }
+}
+
+@Composable
+private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1), modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = checked, onCheckedChange = onChange)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
+    }
+}

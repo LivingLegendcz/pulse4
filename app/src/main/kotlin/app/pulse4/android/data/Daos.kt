@@ -21,6 +21,7 @@ interface ObservationDao {
     @Query("SELECT COUNT(*) || '|' || COALESCE(SUM(value), 0) || '|' || COALESCE(MAX(startUtcMs), 0) || '|' || COALESCE(MAX(endUtcMs), 0) || '|' || COALESCE(SUM(CASE WHEN quality = 'OK' THEN 1 ELSE 0 END), 0) FROM observation WHERE deleted = 0 AND localDate >= :from")
     fun observeRevisionSince(from: String): Flow<String>
     @Query("UPDATE observation SET deleted = 1 WHERE id IN (:ids)") fun markDeleted(ids: List<String>)
+    @Query("SELECT * FROM observation WHERE id IN (:ids)") fun byIds(ids: List<String>): List<ObservationRow>
     @Query("SELECT id FROM observation WHERE provider = :provider AND deleted = 0 AND startUtcMs BETWEEN :from AND :to") fun idsIn(provider: String, from: Long, to: Long): List<String>
     @Query("SELECT id FROM observation WHERE provider = :provider AND accountId = :accountId AND (origin IS NULL OR origin NOT LIKE '%csv') AND id NOT LIKE 'family-%' AND deleted = 0 AND startUtcMs BETWEEN :from AND :to") fun idsInForAccount(provider: String, accountId: String, from: Long, to: Long): List<String>
     @Query("SELECT id FROM observation WHERE provider = :provider AND accountId = :accountId AND deleted = 0") fun idsForAccount(provider: String, accountId: String): List<String>

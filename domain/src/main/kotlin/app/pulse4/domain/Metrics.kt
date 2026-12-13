@@ -9,6 +9,8 @@ enum class Provider {
     HEALTH_CONNECT,
     WITHINGS_API,
     MANUAL,
+    /** Garmin hodinky čtené přímo přes vlastní BLE spojení (FIT soubory z hodinek, bez Garmin Connect a cloudu). */
+    GARMIN_DIRECT,
     /** Přímé měření ze zařízení se standardním Bluetooth Heart Rate profilem (hrudní pás, hodinky ve vysílání tepu). */
     BLE_HEART_RATE,
 }

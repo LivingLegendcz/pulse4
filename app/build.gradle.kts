@@ -230,6 +230,7 @@ dependencies {
     implementation(project(":fit-import"))
     implementation(project(":backup"))
     implementation(project(":connector-withings"))
+    implementation(project(":garmin-ble"))
     implementation(project(":ui-logic"))
     implementation(project(":physio"))
 

@@ -65,6 +65,8 @@ Pokud připojíte Garmin, aplikace kontaktuje servery Garminu přímo z telefonu
 
 Garmin dostává požadavky, které aplikace posílá, vaši IP adresu a běžné technické údaje požadavku. Co s nimi Garmin dělá, upravují jeho vlastní zásady. Připojení ke Garminu využívá rozhraní, která Garmin pro aplikace třetích stran plně nedokumentuje. Pulse4 není s Garminem spojen ani jím schválen.
 
+Pokud spárujete hodinky přímo (experimentální funkce „Garmin přímo z hodinek“), aplikace čte FIT soubory **přímo z hodinek přes Bluetooth**. Nic se při tom neposílá na internet ani do Garminu. Stažené FIT soubory se ukládají šifrovaně v telefonu. Volitelný záznam provozu pro diagnostiku zůstává v telefonu, dokud ho sami výslovně neuložíte a nepošlete.
+
 ### 5.2 Withings
 
 Pokud připojíte Withings, aplikace kontaktuje servery Withings přímo (`account.withings.com`, `scalews.withings.com`, `app.withings.com`; a `wbsapi.withings.net`, pokud použijete volitelnou cestu OAuth s vlastními vývojářskými přístupy) a stahuje měření včetně složení těla, tepu a EKG a seznam profilů na vašem účtu.

@@ -56,6 +56,7 @@ include(
     ":connector-withings",
     ":training",
     ":fit-import",
+    ":garmin-ble",
     ":backup",
     ":ui-logic",
     ":physio",

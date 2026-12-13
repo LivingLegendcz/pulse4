@@ -51,7 +51,7 @@ class SyncTest {
         val o = r.receive("josef", Wire.encode(m), 5)
         assertIs<Outcome.Applied>(o)
         assertEquals(1, st.transactions)
-        assertTrue(m.envelope.eventId in st.receipts)
+        assertTrue(ReceiptKey.of("josef", m.envelope.eventId) in st.receipts)
         val ack = assertNotNull(o.ack)
         assertEquals(Kinds.ACK, ack.envelope.kind); assertEquals("josef", ack.envelope.recipient); assertEquals("bob", ack.envelope.author)
     }
@@ -134,7 +134,7 @@ class SyncTest {
         fun rev(v: Long) = josef.build("bob", Kinds.PLAN_REVISION, "plan", "p1", v, "{}", v)
         val r3 = rev(3); val r1 = rev(1); val r2 = rev(2)
         assertIs<Outcome.NeedSnapshot>(r.receive("josef", Wire.encode(r3), 1))
-        assertFalse(r3.envelope.eventId in st.receipts)
+        assertFalse(ReceiptKey.of(r3.envelope.author, r3.envelope.eventId) in st.receipts)
         assertIs<Outcome.Applied>(r.receive("josef", Wire.encode(r1), 2))
         assertIs<Outcome.Applied>(r.receive("josef", Wire.encode(r2), 3))
         assertIs<Outcome.Applied>(r.receive("josef", Wire.encode(r3), 4))

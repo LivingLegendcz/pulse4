@@ -196,6 +196,7 @@ class PackageBEProductionTest {
 
         private val inboxDao = object : InboxDao {
             override fun receiptHash(id: String) = receiptMap[id]?.contentHash
+            override fun receiptHashBy(id: String, a: String) = receiptMap[id]?.takeIf { it.author == a }?.contentHash
             override fun insertReceipt(row: ReceiptRow) { receiptMap[row.eventId] = row }
             override fun version(a: String, t: String, i: String) =
                 receivedList.firstOrNull { it.author == a && it.objectType == t && it.objectId == i }?.version

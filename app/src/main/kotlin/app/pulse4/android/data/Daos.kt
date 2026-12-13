@@ -140,6 +140,7 @@ interface OutboxDao {
 @Dao
 interface InboxDao {
     @Query("SELECT contentHash FROM receipt WHERE eventId = :id") fun receiptHash(id: String): String?
+    @Query("SELECT contentHash FROM receipt WHERE eventId = :id AND author = :a") fun receiptHashBy(id: String, a: String): String?
     @Insert(onConflict = OnConflictStrategy.ABORT) fun insertReceipt(row: ReceiptRow)
     @Query("SELECT version FROM received_object WHERE author = :a AND objectType = :t AND objectId = :i") fun version(a: String, t: String, i: String): Long?
     @Query("SELECT * FROM received_object WHERE author = :a AND objectType = :t AND objectId = :i") fun received(a: String, t: String, i: String): ReceivedRow?
@@ -156,7 +157,12 @@ interface InboxDao {
     @Query("SELECT * FROM sent_projection WHERE recipient = :r AND objectKey = :k") fun sent(r: String, k: String): SentRow?
     @Query("SELECT * FROM sent_projection") fun allSentNow(): List<SentRow>
     @Query("SELECT * FROM received_object") fun allReceivedNow(): List<ReceivedRow>
-    @Query("UPDATE receipt SET author = :newAuthor WHERE author = :oldAuthor") fun updateReceiptAuthor(oldAuthor: String, newAuthor: String)
+    /** Audit 2026-12 (4): also moves the author-scoped receipt keys (ReceiptKey `author|eventId`) to the new author. */
+    @Query(
+        "UPDATE receipt SET author = :newAuthor, eventId = CASE WHEN substr(eventId, 1, length(:oldAuthor) + 1) = :oldAuthor || '|' " +
+            "THEN :newAuthor || '|' || substr(eventId, length(:oldAuthor) + 2) ELSE eventId END WHERE author = :oldAuthor",
+    )
+    fun updateReceiptAuthor(oldAuthor: String, newAuthor: String)
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun putSent(row: SentRow)
     @Query("DELETE FROM sent_projection WHERE recipient = :r AND objectKey = :k") fun deleteSent(r: String, k: String)
     @Query("DELETE FROM received_object WHERE author = :a") fun removeAllFrom(a: String)

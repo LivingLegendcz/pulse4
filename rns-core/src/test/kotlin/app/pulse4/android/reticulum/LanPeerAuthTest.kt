@@ -40,6 +40,23 @@ class LanPeerAuthTest {
     }
 
     @Test
+    fun `bound who tag relayed from another endpoint does not match (audit 2026-12 round 4)`() {
+        val a = key(); val b = key()
+        val nonce = LanPeerAuth.newNonceHex()
+        val realContact = LanPeerAuth.endpointKey(byteArrayOf(192.toByte(), 168.toByte(), 1, 20), 40123)
+        val relay = LanPeerAuth.endpointKey(byteArrayOf(192.toByte(), 168.toByte(), 1, 66), 40999)
+        // the real contact answers on its own address; the relay forwards that answer from its address
+        val serverTag = LanPeerAuth.whoTagBound(LanPeerAuth.pairKey(a, b.generatePublicKey().encoded), nonce, realContact)
+        val clientKey = LanPeerAuth.pairKey(b, a.generatePublicKey().encoded)
+        assertTrue(LanPeerAuth.tagsEqual(LanPeerAuth.whoTagBound(clientKey, nonce, realContact), serverTag))
+        assertFalse(LanPeerAuth.tagsEqual(LanPeerAuth.whoTagBound(clientKey, nonce, relay), serverTag))
+        // IPv4-mapped IPv6 and plain IPv4 are the same endpoint
+        val mapped = ByteArray(10) + byteArrayOf(0xFF.toByte(), 0xFF.toByte(), 192.toByte(), 168.toByte(), 1, 20)
+        assertEquals(realContact, LanPeerAuth.endpointKey(mapped, 40123))
+        assertNotEquals(realContact, LanPeerAuth.endpointKey(byteArrayOf(192.toByte(), 168.toByte(), 1, 20), 40124))
+    }
+
+    @Test
     fun `ack tag binds the body`() {
         val a = key(); val b = key()
         val k = LanPeerAuth.pairKey(a, b.generatePublicKey().encoded)

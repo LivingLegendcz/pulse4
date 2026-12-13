@@ -81,6 +81,8 @@ internal class GuardianConsentService(
     private val sign: (ByteArray) -> ByteArray,
     private val revokeGrantHook: (grantId: String, nowMs: Long, reason: RevocationReason) -> Unit,
     private val broadcastMembership: (group: Group, nowMs: Long, extraRecipients: Set<String>, self: String) -> Unit,
+    /** Audit 2026-12 (4): the cleanup after a stored circle is replaced (queue to and grants of removed members). */
+    private val onGroupReplaced: (previous: Group?, updated: Group, nowMs: Long) -> Unit = { _, _, _ -> },
     private val newId: () -> String = { UUID.randomUUID().toString() },
     private val newNonce: () -> String = { ByteArray(16).also { SecureRandom().nextBytes(it) }.let(::bytesToHex) },
 ) {
@@ -934,6 +936,7 @@ internal class GuardianConsentService(
                 // Audit 2026-12 (3): keep the inviting peer as the author of this copy, as the receive path does,
                 // so a current admin's later removal of that inviter can supersede it (CircleAdminPolicy.removalSupersedes).
                 data.grants().upsertGroup(app.pulse4.android.data.groupRowWithAuthor(g, inviteRow.fromId))
+                onGroupReplaced(local, g, nowMs)
             }
             data.pendingRequests().upsert(inviteRow.copy(status = "ACCEPTED"))
             snapRow?.let { data.pendingRequests().upsert(it.copy(status = "ACCEPTED")) }

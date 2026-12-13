@@ -456,6 +456,7 @@ class MultisportImportRegressionTest {
             }
             private val inboxDao = object : InboxDao {
                 override fun receiptHash(id: String): String? = null
+                override fun receiptHashBy(id: String, a: String): String? = null
                 override fun insertReceipt(row: ReceiptRow) {}
                 override fun version(a: String, t: String, i: String): Long? = null
                 override fun received(a: String, t: String, i: String): ReceivedRow? = null

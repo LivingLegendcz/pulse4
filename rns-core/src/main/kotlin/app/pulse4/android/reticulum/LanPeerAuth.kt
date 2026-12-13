@@ -27,6 +27,7 @@ object LanPeerAuth {
 
     private const val PAIR_SALT = "pulse4-lan-pair-v1"
     private const val WHO_LABEL = "pulse4-lan-who-v1:"
+    private const val WHO_BOUND_LABEL = "pulse4-lan-who-v2:"
     private const val ACK_LABEL = "pulse4-lan-ack-v1:"
     private const val TAG_BYTES = TAG_HEX_LEN / 2
 
@@ -60,6 +61,25 @@ object LanPeerAuth {
     /** Tag, kterým server prokazuje, že je kontaktem klienta, pro konkrétní [nonceHex]. */
     fun whoTag(pairKey: ByteArray, nonceHex: String): String =
         tagHex(pairKey, (WHO_LABEL + nonceHex).toByteArray(Charsets.UTF_8))
+
+    /**
+     * Audit 2026-12 (4): tag svázaný s koncovým bodem, na kterém server odpověděl ([endpointKey] jeho lokální adresy
+     * a portu). Klient ho ověřuje proti adrese, na kterou se připojil, takže jiný kontakt nemůže odpověď skutečného
+     * kontaktu přeposlat ze své adresy a převzít jeho LAN trasu.
+     */
+    fun whoTagBound(pairKey: ByteArray, nonceHex: String, endpointKey: String): String =
+        tagHex(pairKey, (WHO_BOUND_LABEL + nonceHex + ":" + endpointKey).toByteArray(Charsets.UTF_8))
+
+    /** Kanonický klíč koncového bodu: adresa bez scope (IPv4-mapped IPv6 jako IPv4) a port. */
+    fun endpointKey(address: ByteArray, port: Int): String {
+        val mappedPrefix = ByteArray(10) + byteArrayOf(0xFF.toByte(), 0xFF.toByte())
+        val canonical = if (address.size == 16 && address.copyOfRange(0, 12).contentEquals(mappedPrefix)) {
+            address.copyOfRange(12, 16)
+        } else {
+            address
+        }
+        return canonical.toHex() + ":" + port
+    }
 
     /** ACK tag nad SHA-256 těla, který server vrací po přijetí zprávy od kontaktu. */
     fun ackTag(pairKey: ByteArray, body: ByteArray): String {

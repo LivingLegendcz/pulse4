@@ -71,6 +71,8 @@ internal fun buildGuardianConsentHandlers(shareService: ShareService): Map<Strin
             if (result == HandlerResult.Applied && g != null) {
                 if (env.recipient in g.members && !c.isMembershipAllowed(env.recipient, g.id, nowMs, g)) {
                     c.parkCircleInvite(env.recipient, env.author, g, payload, nowMs)
+                    // Audit 2026-12 (4): only the widening waits for the guardian; removals apply now.
+                    shareService.applyParkedRemovals(previous, g, store, env.author, nowMs)
                 } else {
                     store.putGroup(g, env.author)
                     shareService.pruneAfterReceivedGroupChange(previous, g, nowMs)

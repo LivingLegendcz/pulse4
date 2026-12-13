@@ -6,6 +6,16 @@ import app.pulse4.sharing.Group
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
+/**
+ * Audit 2026-12 (4): receipts are keyed by (author, eventId). The event id travels in clear, so with a key of the event
+ * id alone any verified contact could pre-register another author's id and make the real event an ID_CONFLICT.
+ */
+object ReceiptKey {
+    const val SEPARATOR = "|"
+    fun of(author: String, eventId: String): String = author + SEPARATOR + eventId
+    fun prefix(author: String): String = author + SEPARATOR
+}
+
 enum class RejectReason {
     TOO_LARGE, MALFORMED, UNKNOWN_SCHEMA, AUTHOR_MISMATCH, WRONG_RECIPIENT, HASH_MISMATCH, EXPIRED,
     UNKNOWN_CONTACT, ID_CONFLICT, NOT_PERMITTED, INVALID_PAYLOAD,
@@ -17,6 +27,12 @@ interface ReceiverStore {
     fun isVerifiedContact(identity: String): Boolean
     fun receiptHash(eventId: String): String?
     fun recordReceipt(eventId: String, contentHash: String, author: String, appliedAtMs: Long)
+
+    /**
+     * Audit 2026-12 (4): a receipt written before receipts were scoped by author ([ReceiptKey]) under the plain
+     * [eventId], and only when [author] wrote it. A receipt of another author never answers for this one.
+     */
+    fun legacyReceiptHash(eventId: String, author: String): String? = null
     fun objectVersion(author: String, objectType: String, objectId: String): Long?
     fun putObject(author: String, objectType: String, objectId: String, version: Long, payload: String)
 
@@ -129,7 +145,8 @@ class Receiver(
         // Výjimku uvnitř handleru necháme propadnout mimo transakci, aby DB provedla rollback částečných zápisů (Audit M-11).
         val result: Result = try {
             store.inTransaction {
-                val seen = store.receiptHash(env.eventId)
+                val receiptKey = ReceiptKey.of(env.author, env.eventId)
+                val seen = store.receiptHash(receiptKey) ?: store.legacyReceiptHash(env.eventId, env.author)
                 when {
                     seen != null && seen == env.contentHash -> Result.Dup
                     seen != null -> Result.Conflict
@@ -137,7 +154,7 @@ class Receiver(
                         val handled = handler.handle(env, msg.payload, store, nowMs)
                         when (handled) {
                             HandlerResult.Applied, HandlerResult.Stale -> {
-                                store.recordReceipt(env.eventId, env.contentHash, env.author, nowMs)
+                                store.recordReceipt(receiptKey, env.contentHash, env.author, nowMs)
                                 if (handled == HandlerResult.Applied) Result.Ok else Result.StaleOk
                             }
                             // Bez záznamu přijetí: pozdější doručení chybějící revize může událost ještě aplikovat.
@@ -180,12 +197,13 @@ class Receiver(
             ?: return Outcome.Rejected(RejectReason.INVALID_PAYLOAD, null)
         // Deduplikace příchozích ACK proti replay útokům (Audit M-11).
         val dedup = try { store.inTransaction {
-            val seen = store.receiptHash(env.eventId)
+            val receiptKey = ReceiptKey.of(env.author, env.eventId)
+            val seen = store.receiptHash(receiptKey) ?: store.legacyReceiptHash(env.eventId, env.author)
             when {
                 seen != null && seen == env.contentHash -> Result.Dup
                 seen != null -> Result.Conflict
                 else -> {
-                    store.recordReceipt(env.eventId, env.contentHash, env.author, nowMs)
+                    store.recordReceipt(receiptKey, env.contentHash, env.author, nowMs)
                     Result.Ok
                 }
             }

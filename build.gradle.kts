@@ -26,6 +26,7 @@ val jvmModules = listOf(
     ":fit-import",
     ":backup",
     ":ui-logic",
+    ":physio",
 )
 
 dependencies {

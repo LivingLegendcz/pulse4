@@ -3,7 +3,15 @@ package app.pulse4.domain
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class Provider { GARMIN_PERSONAL, GARMIN_EXTENDED, HEALTH_CONNECT, WITHINGS_API, MANUAL }
+enum class Provider {
+    GARMIN_PERSONAL,
+    GARMIN_EXTENDED,
+    HEALTH_CONNECT,
+    WITHINGS_API,
+    MANUAL,
+    /** Přímé měření ze zařízení se standardním Bluetooth Heart Rate profilem (hrudní pás, hodinky ve vysílání tepu). */
+    BLE_HEART_RATE,
+}
 
 /** Vnitřní jednotky jsou jednotné; převody se dělají při importu a zobrazení. */
 @Serializable
@@ -20,6 +28,8 @@ enum class MetricType(val unit: String) {
     HEART_RATE("bpm"),
     RESTING_HEART_RATE("bpm"),
     HRV("ms"),
+    /** Ranní krátkodobý test HRV (RMSSD vleže z RR intervalů, typicky 2–5 min). Jiná metodika než noční HRV. */
+    HRV_MORNING("ms"),
     STRESS("score"),
     STEPS("count"),
     RESPIRATION("brpm"),

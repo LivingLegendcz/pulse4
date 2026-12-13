@@ -266,6 +266,15 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         }
 
     var displayName: String get() = get("displayName", "Já"); set(v) = put("displayName", v)
+
+    // --- Bluetooth Heart Rate (ranní měření HRV) ---
+    /** MAC adresa zařízení vybraného přes CompanionDeviceManager; prázdné = nevybráno. */
+    var hrDeviceAddress: String? get() = getRaw("ble.hr.address")?.takeIf { it.isNotBlank() }; set(v) = put("ble.hr.address", v.orEmpty())
+    var hrDeviceName: String? get() = getRaw("ble.hr.name")?.takeIf { it.isNotBlank() }; set(v) = put("ble.hr.name", v.orEmpty())
+    /** ID asociace CompanionDeviceManageru (Android 13+), -1 = neznámé. */
+    var hrDeviceAssociationId: Int? get() = getRaw("ble.hr.associationId")?.toIntOrNull()?.takeIf { it >= 0 }; set(v) = put("ble.hr.associationId", (v ?: -1).toString())
+    /** Délka ranního měření HRV v ms. */
+    var morningHrvDurationMs: Long get() = getRaw("ble.hr.morningDurationMs")?.toLongOrNull() ?: 180_000L; set(v) = put("ble.hr.morningDurationMs", v.toString())
     var accountId: String get() = get("accountId", "garmin-main"); set(v) = put("accountId", v)
     var zoneId: String
         get() = get("zoneId", java.time.ZoneId.systemDefault().id).also { _zoneIdFlow.value = it }

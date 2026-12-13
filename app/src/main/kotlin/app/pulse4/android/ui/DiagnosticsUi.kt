@@ -45,7 +45,8 @@ internal object DiagnosticsTexts {
     const val TITLE = "Diagnostika pro vývojáře"
     const val PRIVACY = "Záznamy a balíček obsahují zdravotní údaje (tep, spánek, HRV, aktivity včetně GPS) a údaje o telefonu " +
         "a hodinkách. Vše zůstává jen v tomto telefonu. Nic se neodesílá samo: balíček opustí telefon, jen když ho sami " +
-        "uložíte nebo pošlete. Posílejte ho jen vývojáři, kterému důvěřujete."
+        "uložíte nebo pošlete. Kopie balíčku v telefonu se maže hned po uložení, po sdílení do 15 minut. " +
+        "Posílejte ho jen vývojáři, kterému důvěřujete."
     const val RECORD_BLE = "Zaznamenávat Bluetooth provoz s hodinkami"
     const val RECORD_APP = "Zaznamenávat log aplikace (e-maily, tokeny a hesla se maskují)"
 
@@ -66,12 +67,22 @@ internal fun DiagnosticsSection(sl: ServiceLocator) {
 
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         val f = bundle
-        if (uri != null && f != null) scope.launch {
+        bundle = null
+        if (f != null) scope.launch {
             notice = withContext(Dispatchers.IO) {
-                runCatchingCancellable {
-                    ctx.contentResolver.openOutputStream(uri)?.use { out -> f.inputStream().use { it.copyTo(out) } }
-                    "Balíček uložen."
-                }.getOrElse { "Uložení selhalo: ${it.javaClass.simpleName}" }
+                try {
+                    if (uri == null) {
+                        "Uložení zrušeno, balíček smazán."
+                    } else {
+                        runCatchingCancellable {
+                            ctx.contentResolver.openOutputStream(uri)?.use { out -> f.inputStream().use { it.copyTo(out) } }
+                            "Balíček uložen. Kopie v telefonu byla smazána."
+                        }.getOrElse { "Uložení selhalo: ${it.javaClass.simpleName}" }
+                    }
+                } finally {
+                    // Rozšifrovaná data nesmí zůstat v cache: po uložení (i neúspěšném) hned smazat.
+                    sl.diagnostics.discard(f)
+                }
             }
         }
     }

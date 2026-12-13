@@ -21,6 +21,7 @@ import app.pulse4.garmin.ble.GarminProtocolException
 import app.pulse4.garmin.ble.GfdiSessionConfig
 import app.pulse4.garmin.ble.SyncLedger
 import app.pulse4.garmin.ble.TrafficRecorder
+import app.pulse4.garmin.ble.tools.BoundedLogWriter
 import app.pulse4.garmin.ble.tools.GfdiLogRecorder
 import java.io.File
 import java.security.MessageDigest
@@ -107,6 +108,8 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
     suspend fun sync(nowMs: Long = System.currentTimeMillis()): String = withContext(Dispatchers.IO) {
         val addr = address ?: return@withContext "Hodinky nejsou spárované."
         if (!BlePermissions.granted(context)) return@withContext "Chybí oprávnění „Zařízení v okolí“."
+        // Stejná brána jako ostatní synchronizace: nezletilý čekající na souhlas zákonného zástupce nic nestahuje.
+        if (runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(true)) return@withContext GUARDIAN_GATED
         if (mutex.isLocked) return@withContext mutex.withLock { "Synchronizace už proběhla." }
         mutex.withLock {
             _running.value = true
@@ -133,12 +136,13 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: throw BleException("Telefon nemá Bluetooth")
         if (!adapter.isEnabled) throw BleException("Bluetooth je vypnutý")
         val device = adapter.getRemoteDevice(addr)
-        val logFile = if (recordTraffic) File(logDir, "garmin-${nowMs}.gfdilog") else null
-        val writer = logFile?.bufferedWriter()?.also { it.write(GfdiLogRecorder.HEADER + "\n") }
+        // Záznam provozu jen v paměti (s limitem) a na disk až zapečetěný klíčem z Keystore jako ostatní data.
+        val writer = if (recordTraffic) BoundedLogWriter().also { it.write(GfdiLogRecorder.HEADER + "\n") } else null
         val recorder: TrafficRecorder = writer?.let { GfdiLogRecorder(it) } ?: TrafficRecorder.None
         val client = BleGattClient(context, device)
         try {
-            client.ensureBond()
+            // Data se vyměňují jen po dokončeném párování (šifrovaný bond); jinak synchronizace skončí chybou.
+            client.awaitBond()
             val link = GarminBleLink.open(client, this)
             val first = sl.settings.getRaw(K_FIRST_PAIRING) == "1"
             val config = GfdiSessionConfig(clientId = clientId, zone = ZoneId.of(sl.settings.zoneId), firstPairing = first)
@@ -153,7 +157,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
             result
         } finally {
             client.close()
-            runCatchingCancellable { writer?.close() }
+            writer?.let { w -> runCatchingCancellable { File(logDir, "garmin-$nowMs$LOG_SUFFIX").writeBytes(sl.vault.seal(w.toString().toByteArray())) } }
             pruneLogs()
         }
     }
@@ -189,10 +193,24 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         logDir.listFiles().orEmpty().sortedByDescending { it.lastModified() }.drop(MAX_LOGS).forEach { it.delete() }
     }
 
-    fun latestLog(): File? = logDir.listFiles().orEmpty().maxByOrNull { it.lastModified() }
+    /** Pro diagnostiku: zapečetěné záznamy provozu, šifrované surové FIT (nejnovější první) a evidence stažených souborů. */
+    fun trafficLogs(): List<File> {
+        sealLegacyLogs()
+        return logDir.listFiles().orEmpty().filter { it.name.endsWith(LOG_SUFFIX) }.sortedByDescending { it.lastModified() }
+    }
 
-    /** Pro diagnostiku: záznamy provozu, šifrované surové FIT (nejnovější první) a evidence stažených souborů. */
-    fun trafficLogs(): List<File> = logDir.listFiles().orEmpty().sortedByDescending { it.lastModified() }
+    /** Rozšifruje záznam provozu (jen pro export, na výslovnou žádost uživatele). */
+    fun openLog(file: File): ByteArray = sl.vault.open(file.readBytes())
+
+    /** Záznamy z dřívější verze byly v čistém textu: zapečetit a originál smazat. */
+    private fun sealLegacyLogs() {
+        logDir.listFiles().orEmpty().filter { it.name.endsWith(".gfdilog") }.forEach { f ->
+            runCatchingCancellable {
+                File(logDir, f.name + ".enc").writeBytes(sl.vault.seal(f.readBytes()))
+                f.delete()
+            }
+        }
+    }
     fun sealedFits(): List<File> = File(dir, "fit").listFiles().orEmpty().filter { it.name.endsWith(".fit.enc") }.sortedByDescending { it.lastModified() }
     fun ledgerFile(): File = File(dir, "synced.txt")
     fun lastDeviceInfo(): String? = sl.settings.getRaw(K_DEVICE_INFO)?.takeIf { it.isNotBlank() }
@@ -224,6 +242,8 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         private const val K_DEVICE_INFO = "garminBle.deviceInfo"
         private const val FIRST_SYNC_WINDOW_MS = 14L * 24 * 3600_000
         private const val MAX_LOGS = 10
+        private const val LOG_SUFFIX = ".gfdilog.enc"
+        const val GUARDIAN_GATED = "Synchronizace čeká na souhlas zákonného zástupce."
         private const val ID_BATCH = 500
     }
 }

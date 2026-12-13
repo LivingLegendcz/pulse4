@@ -148,6 +148,8 @@ class GarminBleSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWor
         val sl = applicationContext.services
         if (!sl.awaitStartupReady()) return@withContext Result.retry()
         if (sl.garminDirect.address == null) return@withContext Result.success()
+        // Stejná brána jako ImportWorker: nezletilý čekající na souhlas zákonného zástupce = žádná práce s daty.
+        if (runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(false)) return@withContext Result.success()
         runCatchingCancellable { sl.garminDirect.sync() }
             .onFailure { e -> app.pulse4.domain.PLog.w("GarminBleSyncWorker", e) { "garmin ble sync failed" } }
         Result.success()
@@ -169,6 +171,26 @@ class GarminBleSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWor
                 PeriodicWorkRequestBuilder<GarminBleSyncWorker>(INTERVAL_HOURS, TimeUnit.HOURS)
                     .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
                     .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 5, TimeUnit.MINUTES).build(),
+            )
+        }
+    }
+}
+
+/** Smaže diagnostický ZIP po sdílení (soubor obsahuje rozšifrovaná zdravotní data). Nepotřebuje klíče ani databázi. */
+class DiagnosticsCleanupWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        app.pulse4.android.diagnostics.DiagnosticsRetention.purge(java.io.File(applicationContext.cacheDir, "diagnostics"), System.currentTimeMillis())
+        Result.success()
+    }
+
+    companion object {
+        private const val NAME = "diagnostics-cleanup"
+
+        fun schedule(ctx: Context) {
+            WorkManager.getInstance(ctx).enqueueUniqueWork(
+                NAME, ExistingWorkPolicy.REPLACE,
+                OneTimeWorkRequestBuilder<DiagnosticsCleanupWorker>()
+                    .setInitialDelay(app.pulse4.android.diagnostics.DiagnosticsRetention.TTL_MS + 60_000, TimeUnit.MILLISECONDS).build(),
             )
         }
     }

@@ -171,6 +171,9 @@ class FakeGarminWatch(
         send(FileTransferData(0, crc, t.offset.toLong(), chunk).toMessage())
     }
 
+    /** Test odolnosti: hodinky posílají nevyžádané zprávy (např. zaplavení schránky). */
+    fun pushUnsolicited(msg: GfdiMessage, times: Int = 1) = repeat(times) { send(msg) }
+
     private fun send(msg: GfdiMessage) {
         for (p in MultiLink.split(gfdiHandle, GfdiCodec.toWire(msg), maxWriteSize)) notifications.trySend(p)
     }

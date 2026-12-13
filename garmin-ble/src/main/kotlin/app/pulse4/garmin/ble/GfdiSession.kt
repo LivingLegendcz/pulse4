@@ -68,8 +68,9 @@ class GfdiSession(
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val writeMutex = Mutex()
-    private val mgmt = Channel<MlMgmt>(Channel.UNLIMITED)
-    private val inbox = Channel<GfdiMessage>(Channel.UNLIMITED)
+    // Horní meze: hodinky (nebo útočník vydávající se za ně) nesmí nekonečným proudem zpráv vyčerpat paměť.
+    private val mgmt = Channel<MlMgmt>(MAX_MGMT)
+    private val inbox = Channel<GfdiMessage>(MAX_INBOX)
     private val stash = ArrayDeque<GfdiMessage>()
     private val assembler = CobsFrameAssembler()
     private var dispatchJob: Job? = null
@@ -168,7 +169,8 @@ class GfdiSession(
         return withTimeoutOrNull(timeoutMs) {
             var found: GfdiMessage? = null
             while (found == null) {
-                val m = inbox.receiveCatching().getOrNull() ?: throw GarminProtocolException("Spojení s hodinkami bylo ukončeno")
+                val r = inbox.receiveCatching()
+                val m = r.getOrNull() ?: throw (r.exceptionOrNull() as? GarminProtocolException ?: GarminProtocolException("Spojení s hodinkami bylo ukončeno"))
                 if (predicate(m)) {
                     found = m
                 } else {
@@ -197,7 +199,7 @@ class GfdiSession(
                         gfdiHandle = m.handle
                         assembler.reset()
                     }
-                    mgmt.trySend(m)
+                    if (!mgmt.trySend(m).isSuccess) recorder.note("Zahozena zpráva správy kanálů (plná fronta)")
                 } else if (handle == gfdiHandle) {
                     for (frame in assembler.push(packet.copyOfRange(1, packet.size))) onFrame(frame)
                 } else {
@@ -226,7 +228,7 @@ class GfdiSession(
                 send(GfdiResponse.ack(GfdiId.SYNCHRONIZATION).toMessage())
                 val req = SynchronizationRequest.parse(msg)
                 if (req.wantsSync) syncRequested = true
-                inbox.trySend(msg)
+                toInbox(msg)
             }
             // Funkce, které pulse4 neposkytuje: zdvořile odmítnout, aby hodinky nečekaly do vypršení.
             GfdiId.AUTH_NEGOTIATION, GfdiId.PROTOBUF_REQUEST, GfdiId.WEATHER_REQUEST,
@@ -235,12 +237,22 @@ class GfdiSession(
             // Nastavení a informační zprávy hodinek stačí potvrdit.
             GfdiId.DEVICE_SETTINGS, GfdiId.FIT_DEFINITION, GfdiId.FIT_DATA, GfdiId.SYSTEM_EVENT ->
                 send(GfdiResponse.ack(msg.id).toMessage())
-            else -> inbox.trySend(msg)
+            else -> toInbox(msg)
         }
     }
 
-    private companion object {
-        const val RELAXED_MS = 3_000L
-        const val MAX_STASH = 256
+    /** Přeplnění schránky = hodinky posílají víc, než protokol dovoluje (přenos souborů čeká na potvrzení). Relaci ukončit. */
+    private fun toInbox(msg: GfdiMessage) {
+        if (inbox.trySend(msg).isSuccess) return
+        recorder.note("Schránka zpráv přeplněna (${MAX_INBOX}), relace se ukončuje")
+        inbox.close(GarminProtocolException("Hodinky poslaly příliš mnoho nevyžádaných zpráv ($MAX_INBOX)"))
+    }
+
+    companion object {
+        /** Nejvýš tolik nezpracovaných zpráv GFDI smí čekat ve schránce. */
+        const val MAX_INBOX = 512
+        private const val RELAXED_MS = 3_000L
+        private const val MAX_STASH = 256
+        private const val MAX_MGMT = 64
     }
 }

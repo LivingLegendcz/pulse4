@@ -72,8 +72,50 @@ class BtSnoopTest {
         assertTrue(out.contains("RegisterRequest"))
     }
 
+    private fun Snoop.encryptionChange(enabled: Boolean, status: Int = 0) =
+        record(true, byteArrayOf(0x04, 0x08, 0x04, status.toByte(), 0x40, 0x00, if (enabled) 1 else 0))
+
+    @Test fun `security report confirms encryption before first garmin packet`() {
+        val s = Snoop()
+        s.encryptionChange(true)
+        s.att(false, 0x52, 0x0e, MultiLink.encode(MlMgmt.RegisterRequest(7, MlService.GFDI.code)))
+        val bytes = s.bytes()
+        val events = BtSnoopReader.securityEvents(bytes)
+        assertEquals(listOf(true), events.map { it.encrypted })
+        assertEquals(0x40, events.single().connHandle)
+        assertTrue(CaptureDecoder.securityReport(events, BtSnoopReader.read(bytes)).contains("ANO"))
+    }
+
+    @Test fun `security report flags data sent before encryption or failed encryption`() {
+        val early = Snoop()
+        early.att(false, 0x52, 0x0e, MultiLink.encode(MlMgmt.RegisterRequest(7, MlService.GFDI.code)))
+        early.encryptionChange(true)
+        val b1 = early.bytes()
+        assertTrue(CaptureDecoder.securityReport(BtSnoopReader.securityEvents(b1), BtSnoopReader.read(b1)).contains("NE – první paket"))
+
+        val failed = Snoop()
+        failed.encryptionChange(true, status = 0x06) // PIN or Key Missing
+        val b2 = failed.bytes()
+        assertTrue(CaptureDecoder.securityReport(BtSnoopReader.securityEvents(b2), emptyList()).contains("nezapnulo"))
+        assertTrue(CaptureDecoder.securityReport(emptyList(), emptyList()).contains("nelze ověřit"))
+    }
+
     @Test fun `rejects non btsnoop input`() {
         assertFailsWith<GarminProtocolException> { BtSnoopReader.read(ByteArray(20)) }
         assertEquals(false, BtSnoopReader.isBtSnoop("1 TX 00".toByteArray()))
+    }
+}
+
+class BoundedLogWriterTest {
+    @Test fun `stops at limit and notes truncation once`() {
+        val w = app.pulse4.garmin.ble.tools.BoundedLogWriter(maxChars = 100)
+        val rec = app.pulse4.garmin.ble.tools.GfdiLogRecorder(w) { 1L }
+        repeat(50) { rec.rx(ByteArray(8)) }
+        val text = w.toString()
+        assertTrue(w.truncated)
+        assertTrue(text.length < 200, "délka ${text.length}")
+        assertEquals(1, Regex("záznam zkrácen").findAll(text).count())
+        // Co se vešlo, jde dál normálně rozebrat.
+        assertTrue(app.pulse4.garmin.ble.tools.GfdiLogRecorder.parse(text).isNotEmpty())
     }
 }

@@ -8,6 +8,7 @@ import androidx.core.content.FileProvider
 import app.pulse4.android.BuildConfig
 import app.pulse4.android.ble.BlePermissions
 import app.pulse4.android.diagnostics.DiagnosticsLog
+import app.pulse4.android.diagnostics.DiagnosticsRetention
 import app.pulse4.garmin.ble.tools.DiagnosticBundle
 import java.io.File
 import java.time.Instant
@@ -42,15 +43,17 @@ class DiagnosticsService(private val context: Context, private val sl: ServiceLo
         )
     }
 
-    /** Vytvoří balíček a vrátí soubor; starší balíčky v cache smaže. */
+    /** Vytvoří balíček a vrátí soubor; starší balíčky v cache smaže a naplánuje smazání i tohoto. */
     fun build(selection: DiagnosticsSelection, nowMs: Long = System.currentTimeMillis()): Pair<File, DiagnosticBundle.Summary> {
-        outDir.listFiles().orEmpty().forEach { it.delete() }
+        DiagnosticsRetention.purge(outDir, nowMs, ttlMs = 0)
         val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
-        val file = File(outDir, "pulse4-diagnostika-$stamp.zip")
+        val file = File(outDir, "${DiagnosticsRetention.PREFIX}$stamp.zip")
+        app.pulse4.android.work.DiagnosticsCleanupWorker.schedule(context)
         val entries = ArrayList<DiagnosticBundle.Entry>()
         if (selection.deviceInfo) entries += DiagnosticBundle.Entry("info/zarizeni.txt") { deviceInfo(nowMs).toByteArray() }
         if (selection.bleTraffic) {
-            sl.garminDirect.trafficLogs().forEach { f -> entries += DiagnosticBundle.Entry("ble/${f.name}") { f.readBytes() } }
+            // Záznamy jsou v telefonu zapečetěné; do balíčku jdou rozšifrované (DiagnosticBundle k nim přidá dekódovaný výpis).
+            sl.garminDirect.trafficLogs().forEach { f -> entries += DiagnosticBundle.Entry("ble/${f.name.removeSuffix(".enc")}") { sl.garminDirect.openLog(f) } }
             sl.garminDirect.ledgerFile().takeIf { it.exists() }?.let { f -> entries += DiagnosticBundle.Entry("ble/stazene-soubory.txt") { f.readBytes() } }
         }
         if (selection.rawFit) {
@@ -72,6 +75,14 @@ class DiagnosticsService(private val context: Context, private val sl: ServiceLo
             .putExtra(Intent.EXTRA_SUBJECT, "pulse4 diagnostika")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
+
+    /** Okamžitě smaže balíček (po uložení nebo zrušeném uložení). */
+    fun discard(file: File) {
+        file.delete()
+    }
+
+    /** Smaže prošlé balíčky (start aplikace, plánovaný úklid). */
+    fun purgeExpired(nowMs: Long = System.currentTimeMillis()) = DiagnosticsRetention.purge(outDir, nowMs)
 
     /** Smaže vše diagnostické: záznamy provozu, log aplikace a vytvořené balíčky. Naměřená data zůstávají. */
     fun clearAll() {

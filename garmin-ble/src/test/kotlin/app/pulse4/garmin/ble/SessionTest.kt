@@ -106,6 +106,18 @@ class SessionTest {
         assertEquals(2, r.files.downloaded)
     }
 
+    @Test fun `flood of unsolicited messages ends the session instead of growing memory`() = runTest {
+        val w = watch()
+        val s = GfdiSession(w, GfdiSessionConfig(clientId = 7, zone = zone))
+        s.start(backgroundScope)
+        s.connect()
+        // Neznámá zpráva bez čekající odpovědi jde do schránky; víc než MAX_INBOX = ukončení relace.
+        w.pushUnsolicited(GfdiMessage(5999, ByteArray(4)), GfdiSession.MAX_INBOX + 50)
+        val e = assertFailsWith<GarminProtocolException> { s.expect(timeoutMs = 5_000) { it.id == GfdiId.DOWNLOAD_REQUEST } }
+        assertTrue(e.message!!.contains("příliš mnoho"), e.message)
+        s.stop()
+    }
+
     @Test fun `disconnect during handshake surfaces as protocol error`() = runTest {
         val w = watch()
         val s = GfdiSession(w, GfdiSessionConfig(clientId = 5, zone = zone, handshakeTimeoutMs = 1000))

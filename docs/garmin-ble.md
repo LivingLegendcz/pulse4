@@ -38,6 +38,24 @@ Body Battery v FIT souborech není ve veřejném FIT profilu, proto se zatím ne
 - Podmínky Garminu zpětnou analýzu zakazují; EU softwarová směrnice (čl. 6) ji povoluje pro interoperabilitu. Kód je
   napsaný načisto, bez převzetí kódu jiných projektů (viz provenance). Není to právní rada.
 
+## Zabezpečení
+
+- **Jen spárované a šifrované spojení.** Synchronizace začne až po dokončeném párování (bond). Pokud chybí, aplikace
+  o párování požádá a počká na výsledek (90 s). Ve stavu „páruje se“ nebo bez bondu skončí chybou. Bond se ověřuje
+  před spojením, po průzkumu služeb (před první výměnou dat) a hlídá se po celou dobu: zrušené párování spojení
+  okamžitě ukončí. Android aplikaci neřekne přímo, jestli je linka zašifrovaná. Spoléháme na to, že spojení
+  s bondem Android šifruje uloženým klíčem. **Neověřeno na skutečných hodinkách:** ověří to rozbor HCI snoop logu
+  (`capture.sh stop` / `decodeCapture` vypíše řádek „# Šifrování: ANO/NE…“ podle událostí Encryption Change
+  před prvním paketem Garmin služby).
+- **Záznamy provozu se šifrují.** Záznam vzniká jen v paměti (limit ~8 MB) a na disk se uloží zapečetěný klíčem
+  z Keystore jako ostatní data (`.gfdilog.enc`). Starší nešifrované záznamy se při prvním čtení zapečetí.
+- **Diagnostický ZIP** (rozšifrovaná data) se v telefonu maže hned po uložení, po sdílení do 15 minut a prošlé
+  balíčky při každém startu aplikace.
+- **Souhlas zákonného zástupce.** Nezletilý čekající na souhlas nesynchronizuje (worker ani ruční spuštění),
+  stejně jako ostatní zdroje.
+- **Horní meze.** Fronta notifikací Bluetooth (2048), schránka zpráv GFDI (512), rámec COBS (64 KB), soubor (16 MB),
+  adresář (1 MB). Zahlcení ukončí spojení místo růstu paměti.
+
 ## Architektura
 
 ```

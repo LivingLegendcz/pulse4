@@ -10,7 +10,10 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothStatusCodes
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
@@ -23,6 +26,23 @@ import kotlinx.coroutines.withTimeout
 
 /** Chyba Bluetooth spojení (odpojení, odmítnutá operace, vypršení času). */
 class BleException(message: String) : RuntimeException(message)
+
+/**
+ * Pravidlo zabezpečení spojení s hodinkami: zdravotní data se vyměňují jen se zařízením, jehož párování (bond)
+ * je dokončené. Bond znamená uložený klíč LTK, kterým Android spojení šifruje. Dokud bond není hotový (stav
+ * BONDING) nebo neexistuje (NONE), linka může být nešifrovaná a synchronizace musí skončit.
+ */
+object BondPolicy {
+    fun violation(bondState: Int): BleException? = when (bondState) {
+        BluetoothDevice.BOND_BONDED -> null
+        BluetoothDevice.BOND_BONDING -> BleException("Párování s hodinkami ještě není dokončené (potvrďte kód na hodinkách)")
+        else -> BleException("Hodinky nejsou spárované s telefonem; spojení by nebylo šifrované")
+    }
+
+    fun require(bondState: Int) {
+        violation(bondState)?.let { throw it }
+    }
+}
 
 object BlePermissions {
     /** Android 12+: BLUETOOTH_CONNECT je runtime oprávnění. Skenování dělá CompanionDeviceManager, BLUETOOTH_SCAN ani poloha netřeba. */
@@ -46,7 +66,10 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
     @Volatile private var pending: CompletableDeferred<Any?>? = null
     private val connected = CompletableDeferred<Unit>()
 
-    val notifications = Channel<Pair<UUID, ByteArray>>(Channel.UNLIMITED)
+    /** Omezená fronta: zahlcení notifikacemi spojení ukončí místo neomezeného růstu paměti. */
+    val notifications = Channel<Pair<UUID, ByteArray>>(MAX_PENDING_NOTIFICATIONS)
+
+    private var bondWatcher: BroadcastReceiver? = null
 
     @Volatile var mtu: Int = DEFAULT_MTU
         private set
@@ -60,11 +83,7 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
                 isConnected = true
                 connected.complete(Unit)
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS) {
-                isConnected = false
-                val err = BleException("Spojení ukončeno (stav $status)")
-                connected.completeExceptionally(err)
-                pending?.completeExceptionally(err)
-                notifications.close()
+                fail(BleException("Spojení ukončeno (stav $status)"))
             }
         }
 
@@ -90,19 +109,37 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
         }
 
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
-            notifications.trySend(c.uuid to value)
+            notify(c.uuid, value)
         }
 
         @Deprecated("Android 12 a starší")
         @Suppress("DEPRECATION")
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) notifications.trySend(c.uuid to (c.value?.copyOf() ?: ByteArray(0)))
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) notify(c.uuid, c.value?.copyOf() ?: ByteArray(0))
         }
     }
 
+    private fun notify(uuid: UUID, value: ByteArray) {
+        if (!notifications.trySend(uuid to value).isSuccess && !notifications.isClosedForSend) {
+            fail(BleException("Zařízení posílá data rychleji, než je lze zpracovat; spojení ukončeno"))
+            runCatchingCancellable { gatt?.disconnect() }
+        }
+    }
+
+    private fun fail(err: BleException) {
+        isConnected = false
+        connected.completeExceptionally(err)
+        pending?.completeExceptionally(err)
+        notifications.close(err)
+    }
+
     @Suppress("ThrowsCount")
-    suspend fun connect(timeoutMs: Long = CONNECT_TIMEOUT_MS) {
+    suspend fun connect(timeoutMs: Long = CONNECT_TIMEOUT_MS, requireBond: Boolean = false) {
         if (!BlePermissions.granted(context)) throw BleException("Chybí oprávnění „Zařízení v okolí“ (BLUETOOTH_CONNECT)")
+        if (requireBond) {
+            BondPolicy.require(device.bondState)
+            watchBondLoss()
+        }
         gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
             ?: throw BleException("Nelze otevřít GATT spojení")
         try {
@@ -174,10 +211,58 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
 
     fun hasService(uuid: UUID): Boolean = gatt?.getService(uuid) != null
 
-    /** Párování (bond). Garmin hodinky ho vyžadují pro šifrované spojení; zobrazí kód na hodinkách. Stav ověřit záznamem. */
-    fun ensureBond(): Boolean = device.bondState == BluetoothDevice.BOND_BONDED || device.createBond()
+    /** Aktuální stav párování ověřený pravidlem [BondPolicy]; volat před výměnou dat. */
+    fun requireBonded() = BondPolicy.require(device.bondState)
+
+    /**
+     * Zajistí dokončený bond: pokud chybí, vyžádá párování (hodinky zobrazí kód) a počká na výsledek.
+     * Skončí [BleException], když uživatel párování odmítne, vyprší čas, nebo systém párování nedokončí.
+     */
+    @Suppress("ThrowsCount")
+    suspend fun awaitBond(timeoutMs: Long = BOND_TIMEOUT_MS) {
+        if (device.bondState == BluetoothDevice.BOND_BONDED) return
+        val result = CompletableDeferred<Int>()
+        val receiver = bondReceiver { state -> if (state == BluetoothDevice.BOND_BONDED || state == BluetoothDevice.BOND_NONE) result.complete(state) }
+        ContextCompat.registerReceiver(context, receiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+        try {
+            // Stav se mohl změnit mezi první kontrolou a registrací přijímače.
+            if (device.bondState == BluetoothDevice.BOND_BONDED) return
+            if (device.bondState != BluetoothDevice.BOND_BONDING && !device.createBond()) throw BleException("Systém odmítl zahájit párování")
+            val state = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { result.await() }
+                ?: throw BleException("Párování nebylo dokončeno do ${timeoutMs / MS_PER_S} s")
+            BondPolicy.require(state)
+        } finally {
+            runCatchingCancellable { context.unregisterReceiver(receiver) }
+        }
+    }
+
+    /** Zrušení bondu během spojení (uživatel hodinky odebral) = okamžitý konec, data dál neproudí. */
+    private fun watchBondLoss() {
+        val receiver = bondReceiver { state ->
+            if (state != BluetoothDevice.BOND_BONDED) {
+                fail(BleException("Párování s hodinkami bylo zrušeno během spojení"))
+                runCatchingCancellable { gatt?.disconnect() }
+            }
+        }
+        ContextCompat.registerReceiver(context, receiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+        bondWatcher = receiver
+    }
+
+    private fun bondReceiver(onState: (Int) -> Unit) = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, intent: Intent) {
+            val d: BluetoothDevice? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+            }
+            if (d?.address.equals(device.address, ignoreCase = true)) onState(intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR))
+        }
+    }
 
     fun close() {
+        bondWatcher?.let { r -> runCatchingCancellable { context.unregisterReceiver(r) } }
+        bondWatcher = null
         isConnected = false
         runCatchingCancellable { gatt?.disconnect() }
         runCatchingCancellable { gatt?.close() }
@@ -205,6 +290,9 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
         const val DEFAULT_MTU = 23
         const val CONNECT_TIMEOUT_MS = 20_000L
         const val OP_TIMEOUT_MS = 10_000L
+        const val BOND_TIMEOUT_MS = 90_000L
+        /** Při MTU 247 je to přes 0,5 MB nezpracovaných dat; běžná synchronizace čeká na potvrzení každé části. */
+        const val MAX_PENDING_NOTIFICATIONS = 2048
         private const val MS_PER_S = 1000
     }
 }

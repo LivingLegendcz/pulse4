@@ -29,6 +29,15 @@ interface ReceiverStore {
     fun putGroup(group: Group)
 
     /**
+     * Authenticated author of the stored copy of [groupId] when it came from a peer; `null` when unknown or written
+     * locally. Lets a removal by a current admin win over a copy that the removed identity wrote (audit 2026-12 (2)).
+     */
+    fun groupAuthor(groupId: String): String? = null
+
+    /** Stores [group] as received from [author]. Implementations that can keep the author override this. */
+    fun putGroup(group: Group, author: String) = putGroup(group)
+
+    /**
      * Je výjimka přechodná (DB zamčená/plná, I/O)? Taková zpráva se nesmí odmítnout ani potvrdit: odesílatel ji
      * zopakuje a propagation schránka ji nesmí smazat. Výchozí implementace pozná typické chyby úložiště podle typu.
      */
@@ -254,7 +263,11 @@ object BuiltInHandlers {
             }
             // Audit 2026-12: an identity listed in admins but no longer a member (removed) has no authority.
             if (CircleAdminPolicy.hasAuthority(existing, env.author)) {
-                if (g.version <= existing.version) return@KindHandler HandlerResult.Stale
+                if (g.version <= existing.version &&
+                    !CircleAdminPolicy.removalSupersedes(existing, store.groupAuthor(g.id), g, env.author)
+                ) {
+                    return@KindHandler HandlerResult.Stale
+                }
             } else {
                 val handover = existing.pendingAdminHandover
                 val validHandover = handover != null &&
@@ -264,6 +277,8 @@ object BuiltInHandlers {
                     env.author in existing.members
                 if (!validHandover) return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
                 if (g.version <= existing.version) return@KindHandler HandlerResult.Stale
+                // The handover result is exactly one step on the stored copy (audit 2026-12 (2): no version jump).
+                if (g.version != existing.version + 1) return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
                 val expectedKeep = CircleAdminPolicy.acceptHandover(existing, env.author, nowMs, removeInitiator = false)
                 val expectedRemove = CircleAdminPolicy.acceptHandover(existing, env.author, nowMs, removeInitiator = true)
                 val matchesKeep = expectedKeep != null && g == expectedKeep.copy(version = g.version)
@@ -277,7 +292,7 @@ object BuiltInHandlers {
             if (!CircleAdminPolicy.hasAuthority(g, env.author)) return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
             if (env.recipient !in g.members) return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
         }
-        store.putGroup(g)
+        store.putGroup(g, env.author)
         HandlerResult.Applied
     }
 

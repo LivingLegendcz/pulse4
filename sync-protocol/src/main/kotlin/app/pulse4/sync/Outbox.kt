@@ -326,10 +326,14 @@ class OutboxManager(
     /** Odvolání před odesláním: zruší se čekající položky grantu. Vrací počet těch, které už opustily telefon. */
     data class CancelResult(val cancelled: Int, val alreadyLeft: Int)
 
+    /** Open items plus parked permanent failures: both can still reach the recipient (the latter after a requeue). */
+    private fun cancellable(): List<OutboxItem> =
+        store.openItems() + store.all().filter { it.state == DeliveryState.FAILED_PERMANENT }
+
     fun cancelForGrant(grantId: String): CancelResult = synchronized(this) {
         var c = 0; var left = 0
         val cancelledIds = mutableListOf<String>()
-        store.openItems().filter { grantId in it.effectiveGrantRefs }.forEach {
+        cancellable().filter { grantId in it.effectiveGrantRefs }.forEach {
             when (it.state) {
                 DeliveryState.QUEUED -> {
                     store.update(it.copy(state = DeliveryState.CANCELLED))
@@ -345,6 +349,13 @@ class OutboxManager(
                     cancelledIds += it.eventId
                     left++
                 }
+                DeliveryState.FAILED_PERMANENT -> {
+                    // Audit 2026-12 (2): a parked permanent failure would be put back to QUEUED by
+                    // requeuePermanentFailures and delivered to a revoked grant or removed contact.
+                    store.update(it.copy(state = DeliveryState.CANCELLED))
+                    inFlightLocalFastTrackUntil.remove(it.eventId)
+                    cancelledIds += it.eventId
+                }
                 else -> Unit
             }
         }
@@ -356,7 +367,7 @@ class OutboxManager(
     fun cancelForRecipient(recipient: String): CancelResult = synchronized(this) {
         var c = 0; var left = 0
         val cancelledIds = mutableListOf<String>()
-        store.openItems().filter { it.recipient == recipient }.forEach {
+        cancellable().filter { it.recipient == recipient }.forEach {
             when (it.state) {
                 DeliveryState.QUEUED -> {
                     store.update(it.copy(state = DeliveryState.CANCELLED))
@@ -369,6 +380,13 @@ class OutboxManager(
                     inFlightLocalFastTrackUntil.remove(it.eventId)
                     cancelledIds += it.eventId
                     left++
+                }
+                DeliveryState.FAILED_PERMANENT -> {
+                    // Audit 2026-12 (2): a parked permanent failure would be put back to QUEUED by
+                    // requeuePermanentFailures and delivered to a revoked grant or removed contact.
+                    store.update(it.copy(state = DeliveryState.CANCELLED))
+                    inFlightLocalFastTrackUntil.remove(it.eventId)
+                    cancelledIds += it.eventId
                 }
                 else -> Unit
             }

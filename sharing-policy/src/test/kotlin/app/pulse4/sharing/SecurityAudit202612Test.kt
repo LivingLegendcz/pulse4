@@ -147,4 +147,25 @@ class SecurityAudit202612Test {
         assertFalse(CircleAdminPolicy.hasAuthority(g.copy(members = setOf("a", "c")), "b"))
         assertTrue(CircleAdminPolicy.hasAuthority(g, "b"))
     }
+
+    // ---- second audit: an owner who is no longer a member shares nothing through the circle (X-5d66f20b01) ----
+
+    @Test
+    fun `circle grant reaches nobody once its owner left or was removed`() {
+        val g = Group("c", "Kruh", "a", "a", setOf("a", "b", "c"), 4, admins = setOf("a"))
+        val grant = ShareGrant("g", "b", setOf("a", "c"), setOf(Field.SLEEP_DURATION), scope = TimeScope.continuousFrom(java.time.LocalDate.of(2026, 1, 1)), groupId = "c", createdAtMs = 0)
+        assertEquals(setOf("a", "c"), MembershipPolicy.effectiveRecipients(grant, g))
+        assertTrue(MembershipPolicy.effectiveRecipients(grant, CircleAdminPolicy.withoutMember(g, "b")).isEmpty())
+    }
+
+    @Test
+    fun `removal by a current admin supersedes only a copy written by the removed identity`() {
+        val stored = Group("c", "Kruh", "a", "a", setOf("a", "b", "c"), 50_000, admins = setOf("a", "b"))
+        val removal = stored.copy(members = setOf("a", "c"), admins = setOf("a"), version = 6)
+        assertTrue(CircleAdminPolicy.removalSupersedes(stored, "b", removal, "a"))
+        assertFalse(CircleAdminPolicy.removalSupersedes(stored, null, removal, "a"))
+        assertFalse(CircleAdminPolicy.removalSupersedes(stored, "a", removal, "a"))
+        assertFalse(CircleAdminPolicy.removalSupersedes(stored, "b", stored.copy(name = "x", version = 6), "a"))
+        assertFalse(CircleAdminPolicy.removalSupersedes(stored, "b", removal, "c"))
+    }
 }

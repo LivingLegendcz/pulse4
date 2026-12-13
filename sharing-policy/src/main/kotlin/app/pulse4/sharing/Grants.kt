@@ -146,6 +146,21 @@ object CircleAdminPolicy {
      */
     const val MAX_VERSION_STEP: Long = 100_000L
 
+    /**
+     * Audit 2026-12 (2): may a membership update from [author] at a version not above the stored one still replace
+     * the stored copy? Yes when the stored copy was written by [storedAuthor], [author] is a current admin of it, and
+     * the update removes [storedAuthor] from the circle. A removed admin can otherwise race its own removal with a
+     * large version step and make the honest admin's removal (and every later +1 update) stale on that device.
+     * The rule only ever removes an identity, so a reordered legitimate update fails safe.
+     */
+    fun removalSupersedes(stored: Group, storedAuthor: String?, incoming: Group, author: String): Boolean {
+        if (storedAuthor.isNullOrBlank() || storedAuthor == author) return false
+        if (incoming.id != stored.id || incoming.version > stored.version) return false
+        if (stored.version - incoming.version > MAX_VERSION_STEP) return false
+        if (!hasAuthority(stored, author) || !hasAuthority(incoming, author)) return false
+        return storedAuthor in stored.members && storedAuthor !in incoming.members && storedAuthor !in incoming.effectiveAdmins
+    }
+
     fun promoteAdmin(group: Group, actorId: String, targetMemberId: String): Group? {
         if (group.dissolved) return null
         val currentAdmins = group.effectiveAdmins
@@ -278,6 +293,9 @@ object MembershipPolicy {
         val base = grant.recipients - grant.ownerId
         if (grant.groupId != null) {
             if (group == null || group.id != grant.groupId || group.dissolved) return emptySet()
+            // Audit 2026-12 (2): an owner who left or was removed from the circle shares nothing through it
+            // (covers every path that drops self from members: leave, handover with removal, admin removal).
+            if (grant.ownerId !in group.members) return emptySet()
             return base.intersect(group.members)
         }
         return base

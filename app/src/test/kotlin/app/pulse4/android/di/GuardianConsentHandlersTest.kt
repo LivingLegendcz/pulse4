@@ -468,6 +468,26 @@ class GuardianConsentHandlersTest {
         assertTrue(child.share.effectiveGrants(now + day7 + 31).isEmpty())
     }
 
+    @Test
+    fun `7b a late approval does not restore a recipient the child removed while the request was pending`() {
+        val child = Party("child", 1); val guardian = Party("guardian", 2)
+        link(child, guardian)
+        pendingReq(child.share.saveGrantWithPolicy(grant(child, "g1").copy(recipients = setOf("coach", "coach2"))))
+        approveAll(child, guardian, now + 10)
+        val widened = child.share.grants().single().copy(fields = setOf(Field.SLEEP_DURATION, Field.WEIGHT))
+        val req = pendingReq(child.share.saveGrantWithPolicy(widened))
+        deliver(child, guardian, now + 20)
+        // while the guardian has not decided yet, the child removes coach2
+        val narrowed = child.share.grants().single().copy(recipients = setOf("coach"))
+        assertTrue(child.share.saveGrantWithPolicy(narrowed).isSuccess)
+        assertEquals(ConsentStatus.SUPERSEDED.name, child.db.guardianConsents().get(req.requestId)!!.status)
+        guardian.share.pendingGuardianInboxNow().forEach { guardian.share.decideConsent(it.requestId, true, now + 30) }
+        deliver(guardian, child, now + 31)
+        val g = child.share.grants().single()
+        assertEquals(setOf("coach"), g.recipients)
+        assertEquals(setOf(Field.SLEEP_DURATION), g.fields)
+    }
+
     // ---------------------------------------------------------------- 8. migration / backup
 
     private fun legacyLink(child: String, parent: String, consentTs: Long? = 5_000L) = FamilyLink(

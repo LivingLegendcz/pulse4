@@ -2230,7 +2230,9 @@ internal fun buildAdminHandoverHandlers(
                 return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
             }
             if (g.version <= existing.version) return@KindHandler HandlerResult.Stale
-            if (g.version - existing.version > CircleAdminPolicy.MAX_VERSION_STEP ||
+            // Audit 2026-12 (2): a handover request is exactly one step on the stored copy (no version jump that
+            // would make a pending removal of the initiator stale).
+            if (g.version != existing.version + 1 ||
                 g != existing.copy(pendingAdminHandover = g.pendingAdminHandover, version = g.version)
             ) {
                 return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
@@ -2251,7 +2253,7 @@ internal fun buildAdminHandoverHandlers(
             c.parkCircleInvite(env.recipient, env.author, g, payload, nowMs)
             return@KindHandler HandlerResult.Applied
         }
-        store.putGroup(g)
+        store.putGroup(g, env.author)
         if (handover.targetMemberId == env.recipient) {
             data.pendingRequests().upsert(
                 PendingRequestRow(
@@ -2279,8 +2281,9 @@ internal fun buildAdminHandoverHandlers(
         }
         val existing = store.group(g.id)
         if (existing != null) {
-            if (g.version - existing.version > CircleAdminPolicy.MAX_VERSION_STEP) {
-                return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
+            // Audit 2026-12 (2): a handover result is exactly one step on the stored copy (no version jump).
+            if (g.version > existing.version && g.version != existing.version + 1) {
+                return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
             }
             if (CircleAdminPolicy.hasAuthority(existing, env.author)) {
                 if (g.version <= existing.version) return@KindHandler HandlerResult.Stale
@@ -2323,7 +2326,7 @@ internal fun buildAdminHandoverHandlers(
             c.parkCircleInvite(env.recipient, env.author, g, payload, nowMs)
             return@KindHandler HandlerResult.Applied
         }
-        store.putGroup(g)
+        store.putGroup(g, env.author)
         data.pendingRequests().get("handover-${g.id}")?.let { req ->
             data.pendingRequests().upsert(req.copy(status = "ACCEPTED", json = payload))
         }
@@ -2479,8 +2482,17 @@ class ShareService internal constructor(
         }
     }
 
-    private fun saveGrantDirect(g: ShareGrant) =
+    private fun saveGrantDirect(g: ShareGrant) {
+        val previous = data.grants().get(g.id)?.let {
+            runCatchingCancellable { json.decodeFromString(ShareGrant.serializer(), it.json) }.getOrNull()
+        }
         data.grants().upsert(GrantRow(g.id, !g.active, json.encodeToString(ShareGrant.serializer(), g)))
+        // Audit 2026-12 (2): a direct change (narrowing, member removal, contact delete, revoke) makes any pending
+        // guardian request for this grant outdated; a late approval must not write the old proposal over it.
+        if (previous != null && (previous.terms() != g.terms() || previous.active != g.active || previous.groupId != g.groupId)) {
+            consent.onGrantChangedDirectly(g)
+        }
+    }
 
     fun saveGroup(g: Group) = data.grants().upsertGroup(GroupRow(g.id, g.version, json.encodeToString(Group.serializer(), g)))
 
@@ -2853,7 +2865,13 @@ class ShareService internal constructor(
         val updated = CircleAdminPolicy.leaveCircle(group, self)
             ?: return Result.failure(IllegalStateException("Kruh nelze opustit."))
         saveGroup(updated)
-        broadcastMembershipUpdate(updated, System.currentTimeMillis(), extraRecipients = prevMembers - updated.members - self)
+        val nowMs = System.currentTimeMillis()
+        // Audit 2026-12 (2): leaving ends the user's own sharing with the circle (as leaveCircleForced and
+        // dissolveCircle do); otherwise projections keep flowing to the remaining members.
+        for (g in grants().filter { it.active && it.ownerId == self && it.groupId == groupId }) {
+            revoke(g.id, nowMs)
+        }
+        broadcastMembershipUpdate(updated, nowMs, extraRecipients = prevMembers - updated.members - self)
         return Result.success(updated)
     }
 
@@ -2882,6 +2900,8 @@ class ShareService internal constructor(
             app.pulse4.sync.DeliveryState.QUEUED.name,
             app.pulse4.sync.DeliveryState.HANDED_TO_TRANSPORT.name,
             app.pulse4.sync.DeliveryState.STORED_IN_PROPAGATION.name,
+            // Audit 2026-12 (2): a parked permanent failure would be requeued and delivered to the removed member.
+            app.pulse4.sync.DeliveryState.FAILED_PERMANENT.name,
         )
         val cancelledEventIds = mutableListOf<String>()
         synchronized(outbox) {

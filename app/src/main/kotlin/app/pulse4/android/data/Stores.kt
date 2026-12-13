@@ -56,6 +56,26 @@ class RoomReceiverStore(private val db: AppDatabase) : ReceiverStore {
 
     override fun putGroup(group: Group) =
         db.grants().upsertGroup(GroupRow(group.id, group.version, Wire.json.encodeToString(Group.serializer(), group)))
+
+    // The author is kept as an extra key of the stored JSON; Group decoders ignore unknown keys, and a local save
+    // (which re-encodes the Group) drops it, so only a copy written by a peer carries one.
+    override fun groupAuthor(groupId: String): String? =
+        db.grants().group(groupId)?.let { row ->
+            runCatchingCancellable {
+                (Wire.json.parseToJsonElement(row.json) as? kotlinx.serialization.json.JsonObject)
+                    ?.get(GROUP_AUTHOR_KEY)?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+            }.getOrNull()
+        }
+
+    override fun putGroup(group: Group, author: String) {
+        val base = Wire.json.encodeToJsonElement(Group.serializer(), group) as kotlinx.serialization.json.JsonObject
+        val withAuthor = kotlinx.serialization.json.JsonObject(base + (GROUP_AUTHOR_KEY to kotlinx.serialization.json.JsonPrimitive(author)))
+        db.grants().upsertGroup(GroupRow(group.id, group.version, withAuthor.toString()))
+    }
+
+    private companion object {
+        const val GROUP_AUTHOR_KEY = "_receivedFrom"
+    }
 }
 
 class RoomOutboxStore(private val db: AppDatabase) : OutboxStore {

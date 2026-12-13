@@ -56,6 +56,9 @@ internal fun buildGuardianConsentHandlers(shareService: ShareService): Map<Strin
                 override fun putGroup(group: Group) {
                     captured = group
                 }
+                override fun putGroup(group: Group, author: String) {
+                    captured = group
+                }
             }
             val result = BuiltInHandlers.membershipUpdate.handle(env, payload, capturing, nowMs)
             val g = captured
@@ -63,7 +66,7 @@ internal fun buildGuardianConsentHandlers(shareService: ShareService): Map<Strin
                 if (env.recipient in g.members && !c.isMembershipAllowed(env.recipient, g.id, nowMs, g)) {
                     c.parkCircleInvite(env.recipient, env.author, g, payload, nowMs)
                 } else {
-                    store.putGroup(g)
+                    store.putGroup(g, env.author)
                 }
             }
             result

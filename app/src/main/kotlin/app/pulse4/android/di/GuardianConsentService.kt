@@ -461,6 +461,18 @@ internal class GuardianConsentService(
     private fun childSubjectItems(subject: ConsentSubject, subjectId: String) =
         items(ConsentRole.CHILD_OUT).filter { it.subject == subject && it.subjectId == subjectId }
 
+    /**
+     * The grant was changed without a guardian decision (narrowed or revoked). Pending SHARE_GRANT requests whose
+     * proposal no longer matches it are superseded, so a later approval cannot restore what the child removed.
+     */
+    fun onGrantChangedDirectly(grant: ShareGrant) {
+        val outdated = childSubjectItems(ConsentSubject.SHARE_GRANT, grant.id).filter {
+            it.status == ConsentStatus.PENDING &&
+                (!grant.active || it.request.terms != grant.terms() || it.request.groupId != grant.groupId)
+        }
+        if (outdated.isNotEmpty()) supersedePending(outdated)
+    }
+
     private fun supersedePending(rows: List<ConsentItem>) {
         rows.forEach { setStatus(it.requestId, ConsentStatus.SUPERSEDED) }
         cancelQueuedRequestMessages(rows.map { it.requestId }.toSet())

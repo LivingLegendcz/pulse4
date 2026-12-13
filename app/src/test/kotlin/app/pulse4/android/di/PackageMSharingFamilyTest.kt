@@ -153,6 +153,73 @@ class PackageMSharingFamilyTest {
         assertEquals(5L, stored.version)
     }
 
+    // ---------------------------------------------------------------- audit 2026-12 (3)
+
+    private fun projectionRow(db: AppDatabase, from: String, to: String, grantId: String, eventId: String, state: DeliveryState) {
+        val msg = MessageBuilder(from) { eventId }.build(
+            recipient = to, kind = Kinds.PROJECTION_UPSERT, objectType = "daily", objectId = eventId,
+            objectVersion = 1L, payload = "{}", nowMs = 1_000L,
+        )
+        db.outbox().insert(
+            OutboxRow(
+                eventId = eventId, recipient = to, kind = Kinds.PROJECTION_UPSERT, objectType = "daily",
+                objectId = eventId, objectVersion = 1L, grantId = grantId, wire = Wire.encode(msg),
+                createdAtMs = 1_000L, state = state.name, attempts = 0, nextAttemptAtMs = 0L, lastError = null,
+            ),
+        )
+    }
+
+    @Test
+    fun `audit3 a removal received from a remote admin cancels this member's queue to the removed member`() {
+        val admin = "aa11aa11aa11aa11aa11aa11aa11aa11"
+        val me = "bb22bb22bb22bb22bb22bb22bb22bb22"
+        val removed = "cc33cc33cc33cc33cc33cc33cc33cc33"
+        val db = newDb()
+        val group = Group("grp-r", "Rodina", admin, admin, setOf(admin, me, removed), 5L, admins = setOf(admin))
+        db.grants().upsertGroup(GroupRow(group.id, group.version, Wire.json.encodeToString(Group.serializer(), group)))
+        val grant = ShareGrant(
+            id = "g-circle", ownerId = me, recipients = setOf(admin, removed), fields = setOf(Field.SLEEP_DURATION),
+            scope = TimeScope.continuousFrom(LocalDate.of(2026, 1, 1)), groupId = group.id, createdAtMs = 1_000L,
+        )
+        db.grants().upsert(app.pulse4.android.data.GrantRow(grant.id, false, Wire.json.encodeToString(ShareGrant.serializer(), grant)))
+        projectionRow(db, me, removed, grant.id, "ev-r-queued", DeliveryState.QUEUED)
+        projectionRow(db, me, removed, grant.id, "ev-r-failed", DeliveryState.FAILED_PERMANENT)
+        projectionRow(db, me, admin, grant.id, "ev-a-queued", DeliveryState.QUEUED)
+        db.contacts().upsert(ContactRow(admin, "Admin", "pub", "fp", verifiedAtMs = 1_000L))
+        val settings = Settings(db).also { it.ageProfileManager.declare(app.pulse4.sharing.AgeState.ADULT, 1L) }
+        val share = ShareService(
+            data = RoomPulseDataAccess(db),
+            settings = RealShareSettingsAccess(settings),
+            outbox = OutboxManager(RoomOutboxStore(db)),
+            sentLedger = RoomSentLedger(db),
+            recordSent = { r, k, v, h -> RoomSentLedger(db).record(r, k, v, h) },
+            selfIdProvider = { me },
+        )
+        val receiver = Receiver(
+            selfId = me,
+            store = RoomReceiverStore(db),
+            handlers = BuiltInHandlers.all() + buildGuardianConsentHandlers(share),
+            ackSink = { _, _ -> },
+            builder = MessageBuilder(me),
+        )
+        fun update(g: Group, at: Long) = receiver.receive(
+            admin,
+            Wire.encode(MessageBuilder(admin).build(me, Kinds.MEMBERSHIP_UPDATE, "group", g.id, g.version, Wire.json.encodeToString(Group.serializer(), g), at)),
+            at,
+        )
+        val withoutRemoved = group.copy(members = setOf(admin, me), version = 6L)
+        assertTrue(update(withoutRemoved, 2_000L) is Outcome.Applied)
+        val states = db.outbox().all().associate { it.eventId to it.state }
+        assertEquals(DeliveryState.CANCELLED.name, states["ev-r-queued"])
+        assertEquals(DeliveryState.CANCELLED.name, states["ev-r-failed"])
+        assertEquals(DeliveryState.QUEUED.name, states["ev-a-queued"])
+        assertEquals(setOf(admin), share.grants().single().recipients)
+
+        // and when this device itself is removed, its own circle grant is revoked
+        assertTrue(update(withoutRemoved.copy(members = setOf(admin), version = 7L), 3_000L) is Outcome.Applied)
+        assertTrue(!share.grants().single().active)
+    }
+
     // ---------------------------------------------------------------- R4-6
 
     @Test

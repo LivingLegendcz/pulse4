@@ -2327,6 +2327,7 @@ internal fun buildAdminHandoverHandlers(
             return@KindHandler HandlerResult.Applied
         }
         store.putGroup(g, env.author)
+        shareService.pruneAfterReceivedGroupChange(existing, g, nowMs)
         data.pendingRequests().get("handover-${g.id}")?.let { req ->
             data.pendingRequests().upsert(req.copy(status = "ACCEPTED", json = payload))
         }
@@ -2830,6 +2831,8 @@ class ShareService internal constructor(
         val updated = CircleAdminPolicy.acceptHandover(group, self, nowMs, removeInitiator = true)
             ?: return Result.failure(IllegalStateException("Žádost o předání správy není platná nebo vypršela."))
         saveGroup(updated)
+        // Audit 2026-12 (3): the initiator leaves the circle; nothing queued for it under our circle grants stays.
+        pruneAfterReceivedGroupChange(group, updated, nowMs)
         val payload = json.encodeToString(Group.serializer(), updated)
         data.pendingRequests().get("handover-${group.id}")?.let { req ->
             data.pendingRequests().upsert(req.copy(status = "ACCEPTED", json = payload))
@@ -2895,28 +2898,7 @@ class ShareService internal constructor(
         val self = selfIdProvider()
         val updated = CircleAdminPolicy.withoutMember(group, memberId)
         val groupGrants = grants().filter { it.groupId == group.id }
-        val groupGrantIds = groupGrants.mapTo(HashSet()) { it.id }
-        val cancellableStates = setOf(
-            app.pulse4.sync.DeliveryState.QUEUED.name,
-            app.pulse4.sync.DeliveryState.HANDED_TO_TRANSPORT.name,
-            app.pulse4.sync.DeliveryState.STORED_IN_PROPAGATION.name,
-            // Audit 2026-12 (2): a parked permanent failure would be requeued and delivered to the removed member.
-            app.pulse4.sync.DeliveryState.FAILED_PERMANENT.name,
-        )
-        val cancelledEventIds = mutableListOf<String>()
-        synchronized(outbox) {
-            data.outbox().all()
-                .filter {
-                    it.recipient == memberId &&
-                        it.state in cancellableStates &&
-                        parseGrantRefs(it.grantId).any { gid -> gid in groupGrantIds }
-                }
-                .forEach { row ->
-                    data.outbox().update(row.copy(state = app.pulse4.sync.DeliveryState.CANCELLED.name))
-                    cancelledEventIds += row.eventId
-                }
-        }
-        cancelledEventIds.forEach { id -> onCancelDepositCache(id, memberId) }
+        cancelQueuedToRecipients(setOf(memberId), groupGrants.mapTo(HashSet()) { it.id })
         for (g in groupGrants) {
             if (g.ownerId == self && memberId in g.recipients) {
                 // Zúžení příjemců (odebrání člena) nesmí selhat na politice spolupodpisu nezletilého (RE-7).
@@ -2926,6 +2908,57 @@ class ShareService internal constructor(
         saveGroup(updated)
         broadcastMembershipUpdate(updated, System.currentTimeMillis(), extraRecipients = setOf(memberId))
         return updated
+    }
+
+    /**
+     * Cancels this device's queued (open or parked FAILED_PERMANENT) items to [recipients] that carry one of
+     * [grantIds]. A parked permanent failure would otherwise be requeued and delivered (audit 2026-12 (2)).
+     */
+    private fun cancelQueuedToRecipients(recipients: Set<String>, grantIds: Set<String>) {
+        if (recipients.isEmpty() || grantIds.isEmpty()) return
+        val cancellableStates = setOf(
+            app.pulse4.sync.DeliveryState.QUEUED.name,
+            app.pulse4.sync.DeliveryState.HANDED_TO_TRANSPORT.name,
+            app.pulse4.sync.DeliveryState.STORED_IN_PROPAGATION.name,
+            app.pulse4.sync.DeliveryState.FAILED_PERMANENT.name,
+        )
+        val cancelled = mutableListOf<Pair<String, String>>()
+        synchronized(outbox) {
+            data.outbox().all()
+                .filter {
+                    it.recipient in recipients &&
+                        it.state in cancellableStates &&
+                        parseGrantRefs(it.grantId).any { gid -> gid in grantIds }
+                }
+                .forEach { row ->
+                    data.outbox().update(row.copy(state = app.pulse4.sync.DeliveryState.CANCELLED.name))
+                    cancelled += row.eventId to row.recipient
+                }
+        }
+        cancelled.forEach { (id, recipient) -> onCancelDepositCache(id, recipient) }
+    }
+
+    /**
+     * Audit 2026-12 (3): a circle update received from a peer (membership update, handover accept) that drops
+     * identities gets the same cleanup on this device as a local [removeMemberFromGroup]: queued items of the own
+     * circle grants to the dropped members are cancelled and the members leave the grants' recipients. When this
+     * device itself was dropped, its own circle grants are revoked (deferred: runs inside the receive transaction).
+     */
+    internal fun pruneAfterReceivedGroupChange(previous: Group?, updated: Group, nowMs: Long) {
+        if (previous == null || previous.id != updated.id) return
+        val self = selfIdProvider()
+        val dropped = if (updated.dissolved) previous.members else previous.members - updated.members
+        if (dropped.isEmpty()) return
+        val ownGroupGrants = grants().filter { it.groupId == updated.id && it.ownerId == self }
+        if (ownGroupGrants.isEmpty()) return
+        if (self in dropped || updated.dissolved) {
+            ownGroupGrants.filter { it.active }.forEach { deferRevoke(it.id, nowMs, RevocationReason.OWNER) }
+            return
+        }
+        cancelQueuedToRecipients(dropped, ownGroupGrants.mapTo(HashSet()) { it.id })
+        for (g in ownGroupGrants) {
+            if (g.active && g.recipients.any { it in dropped }) saveGrantDirect(g.copy(recipients = g.recipients - dropped))
+        }
     }
 
     /** Uloží kruh a ihned rozešle aktualizaci členství všem členům (a případným odebraným) + spustí synchronizaci. */

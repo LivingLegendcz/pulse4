@@ -674,6 +674,23 @@ class GuardianConsentHandlersTest {
     }
 
     @Test
+    fun `9b a second guardian verified after the clock was set back never becomes the founder`() {
+        val child = Party("child", 1); val g1 = Party("g1", 2); val g2 = Party("g2", 3)
+        link(child, g1)
+        addSecond(child, g1, g2, now + 100)
+        deliver(child, g1, now + 150)
+        val add = g1.share.pendingGuardianInboxNow().single { it.subject == ConsentSubject.GUARDIAN_ADD }
+        g1.share.decideConsent(add.requestId, true, now + 300)
+        // the child set its clock back before the approval of the second guardian arrives
+        deliver(g1, child, now - 3_600_000)
+        val links = child.share.familyLinks().filter { it.status == FamilyLinkStatus.VERIFIED }
+        val first = links.single { it.parentId == g1.id }; val second = links.single { it.parentId == g2.id }
+        assertTrue(second.verifiedAtMs!! > first.verifiedAtMs!!, "${second.verifiedAtMs} vs ${first.verifiedAtMs}")
+        // without any GUARDIAN_ADD record only the founder qualifies, and that is still g1
+        assertEquals(setOf(g1.id), GuardianConsentPolicy.verifiedGuardians(child.id, links, emptyList()))
+    }
+
+    @Test
     fun `9 either guardian can approve, the first valid decision wins and the other can revoke it`() {
         val (child, g1, g2) = twoGuardians()
         val req = pendingReq(child.share.saveGrantWithPolicy(grant(child, "g1")))
@@ -879,6 +896,8 @@ class GuardianConsentHandlersTest {
         assertTrue(guardian.share.decideConsent(req.requestId, true, now + 5).isSuccess)
         deliver(guardian, child, now + 6)
         assertEquals(setOf("c1"), child.share.groups().keys)
+        // audit 2026-12 (3): the approved copy keeps its inviting peer as author (removal-wins rule applies)
+        assertEquals(admin.id, RoomReceiverStore(child.db).groupAuthor("c1"))
         assertEquals(ConsentUiState.APPROVED, child.share.consent.circleStates(listOf("c1"), child.id, now + 7)["c1"])
 
         // a grant to the circle: needs its own approval, then flows

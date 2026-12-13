@@ -98,6 +98,19 @@ internal class GuardianConsentService(
 
     // ------------------------------------------------------------------ loading
 
+    /**
+     * Audit 2026-12 (3): the verification time of [link]. The founding guardian is the earliest verified link, so a
+     * later link must never sort before an existing one, even when the device clock was set back: the stamp is at
+     * least one past every other verified guardian link of the same child.
+     */
+    private fun verifiedStamp(link: FamilyLink, nowMs: Long): Long {
+        val latest = links()
+            .filter { it.id != link.id && GuardianConsentPolicy.isGuardianLink(it, link.childId) }
+            .mapNotNull { it.verifiedAtMs }
+            .maxOrNull()
+        return if (latest != null && nowMs <= latest) latest + 1 else nowMs
+    }
+
     fun links(): List<FamilyLink> =
         data.familyLinks().allNow().mapNotNull { runCatchingCancellable { json.decodeFromString(FamilyLink.serializer(), it.json) }.getOrNull() }
 
@@ -918,7 +931,9 @@ internal class GuardianConsentService(
             }
             val local = data.grants().group(circleId)?.let { runCatchingCancellable { json.decodeFromString(Group.serializer(), it.json) }.getOrNull() }
             if (self in g.members && (local == null || g.version > local.version)) {
-                data.grants().upsertGroup(GroupRow(g.id, g.version, json.encodeToString(Group.serializer(), g)))
+                // Audit 2026-12 (3): keep the inviting peer as the author of this copy, as the receive path does,
+                // so a current admin's later removal of that inviter can supersede it (CircleAdminPolicy.removalSupersedes).
+                data.grants().upsertGroup(app.pulse4.android.data.groupRowWithAuthor(g, inviteRow.fromId))
             }
             data.pendingRequests().upsert(inviteRow.copy(status = "ACCEPTED"))
             snapRow?.let { data.pendingRequests().upsert(it.copy(status = "ACCEPTED")) }
@@ -1064,7 +1079,7 @@ internal class GuardianConsentService(
                 continue
             }
             if (childAcceptCheck(self, accepted) != ConsentCheck.OK) continue
-            val verified = current.copy(status = FamilyLinkStatus.VERIFIED, verifiedAtMs = nowMs, version = maxOf(accepted.version, current.version + 1))
+            val verified = current.copy(status = FamilyLinkStatus.VERIFIED, verifiedAtMs = verifiedStamp(current, nowMs), version = maxOf(accepted.version, current.version + 1))
             putLink(verified)
             markChildLinkVerified(self, verified, nowMs)
             data.pendingRequests().upsert(marker.copy(status = "DONE"))
@@ -1113,7 +1128,9 @@ internal class GuardianConsentService(
         val row = data.familyLinks().get(linkId) ?: return null
         val link = runCatchingCancellable { json.decodeFromString(FamilyLink.serializer(), row.json) }.getOrNull() ?: return null
         val self = selfIdProvider()
-        val updated = runCatchingCancellable { FamilyLinkPolicy.respond(link, self, accept, nowMs) }.getOrNull() ?: return null
+        val updated = runCatchingCancellable { FamilyLinkPolicy.respond(link, self, accept, nowMs) }.getOrNull()
+            ?.let { if (it.verifiedAtMs != null) it.copy(verifiedAtMs = verifiedStamp(it, nowMs)) else it }
+            ?: return null
         return data.inTransaction {
             if (accept && self == link.childId && link.childAgeProfile == AgeProfile.MINOR) {
                 // The child accepts a guardian link: the first guardian needs nothing, a further one needs GUARDIAN_ADD.
@@ -1207,7 +1224,7 @@ internal class GuardianConsentService(
             data.pendingRequests().get(markerId(ex.id))?.let { data.pendingRequests().upsert(it.copy(status = "CANCELLED")) }
             return applied
         }
-        val verified = ex.copy(status = FamilyLinkStatus.VERIFIED, verifiedAtMs = nowMs, version = link.version)
+        val verified = ex.copy(status = FamilyLinkStatus.VERIFIED, verifiedAtMs = verifiedStamp(ex, nowMs), version = link.version)
         if (self == ex.childId) {
             // Child-initiated link accepted by the parent: the child verifies it only when policy allows.
             when (childAcceptCheck(self, verified)) {

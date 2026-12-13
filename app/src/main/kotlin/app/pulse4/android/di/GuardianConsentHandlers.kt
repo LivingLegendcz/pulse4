@@ -1,5 +1,6 @@
 package app.pulse4.android.di
 
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.ConsentVerdict
 import app.pulse4.sharing.Group
@@ -48,8 +49,13 @@ internal fun buildGuardianConsentHandlers(shareService: ShareService): Map<Strin
         // A non-ADULT device never becomes a circle member without a guardian approval: the base handler still
         // validates authority, but a group that would include this device is parked as an invitation instead.
         Kinds.MEMBERSHIP_UPDATE to KindHandler { env, payload, store, nowMs ->
+            val previous = runCatchingCancellable { store.group(env.objectId) }.getOrNull()
             if (c.age.state == AgeState.ADULT) {
-                return@KindHandler BuiltInHandlers.membershipUpdate.handle(env, payload, store, nowMs)
+                val adultResult = BuiltInHandlers.membershipUpdate.handle(env, payload, store, nowMs)
+                if (adultResult == HandlerResult.Applied) {
+                    store.group(env.objectId)?.let { shareService.pruneAfterReceivedGroupChange(previous, it, nowMs) }
+                }
+                return@KindHandler adultResult
             }
             var captured: Group? = null
             val capturing = object : ReceiverStore by store {
@@ -67,6 +73,7 @@ internal fun buildGuardianConsentHandlers(shareService: ShareService): Map<Strin
                     c.parkCircleInvite(env.recipient, env.author, g, payload, nowMs)
                 } else {
                     store.putGroup(g, env.author)
+                    shareService.pruneAfterReceivedGroupChange(previous, g, nowMs)
                 }
             }
             result

@@ -68,13 +68,7 @@ class RoomReceiverStore(private val db: AppDatabase) : ReceiverStore {
         }
 
     override fun putGroup(group: Group, author: String) {
-        val base = Wire.json.encodeToJsonElement(Group.serializer(), group) as kotlinx.serialization.json.JsonObject
-        val withAuthor = kotlinx.serialization.json.JsonObject(base + (GROUP_AUTHOR_KEY to kotlinx.serialization.json.JsonPrimitive(author)))
-        db.grants().upsertGroup(GroupRow(group.id, group.version, withAuthor.toString()))
-    }
-
-    private companion object {
-        const val GROUP_AUTHOR_KEY = "_receivedFrom"
+        db.grants().upsertGroup(groupRowWithAuthor(group, author))
     }
 }
 
@@ -155,4 +149,14 @@ class RoomPlanStore(
             .mapNotNull { it.planRight(planId) }
             .maxByOrNull { it.ordinal }
     }
+}
+
+/** Key of the peer author kept in a stored circle's JSON (see [RoomReceiverStore.groupAuthor]). */
+internal const val GROUP_AUTHOR_KEY = "_receivedFrom"
+
+/** A circle row that records [author] as the authenticated peer who wrote this copy (audit 2026-12 (2)/(3)). */
+internal fun groupRowWithAuthor(group: Group, author: String): GroupRow {
+    val base = Wire.json.encodeToJsonElement(Group.serializer(), group) as kotlinx.serialization.json.JsonObject
+    val withAuthor = kotlinx.serialization.json.JsonObject(base + (GROUP_AUTHOR_KEY to kotlinx.serialization.json.JsonPrimitive(author)))
+    return GroupRow(group.id, group.version, withAuthor.toString())
 }

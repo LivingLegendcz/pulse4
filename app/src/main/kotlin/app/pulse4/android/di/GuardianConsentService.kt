@@ -169,12 +169,19 @@ internal class GuardianConsentService(
     fun verifiedGuardianIds(self: String): Set<String> =
         GuardianConsentPolicy.verifiedGuardians(self, links(), verifiedChildRecords(self))
 
-    fun isMembershipAllowed(self: String, circleId: String, nowMs: Long): Boolean {
+    /**
+     * With [group] (an incoming update of the circle), the approval must also cover that group's name and every
+     * one of its admins; otherwise the update needs a new guardian approval (audit 2026-12).
+     */
+    fun isMembershipAllowed(self: String, circleId: String, nowMs: Long, group: Group? = null): Boolean {
         val state = age.state
         if (state == AgeState.ADULT) return true
         if (state == AgeState.UNKNOWN && circleId in age.grandfatheredCircleIds()) return true
-        return GuardianConsentPolicy.isMembershipAllowed(self, circleId, state, links(), verifiedChildRecords(self), nowMs)
+        return GuardianConsentPolicy.isMembershipAllowed(self, circleId, state, links(), verifiedChildRecords(self), nowMs, group)
     }
+
+    /** All stored CHILD_OUT records, verified or not; used only for decisions that narrow access. */
+    private fun rawChildRecords(): List<ConsentRecord> = items(ConsentRole.CHILD_OUT).map { it.record() }
 
     /** Own, active grants that may flow right now (age rule + signature-verified guardian approvals + circle approval). */
     fun effectiveGrants(all: List<ShareGrant>, self: String, nowMs: Long): List<ShareGrant> {
@@ -488,15 +495,36 @@ internal class GuardianConsentService(
         }
     }
 
-    fun requestCircleMembership(circle: Group, action: MembershipAction, nowMs: Long): Result<GuardianConsentRequest> {
+    /**
+     * [inviterId] is the authenticated author of a parked invitation (JOIN). It must be an admin of [circle], the
+     * guardian is shown it as the circle's admin, and an invitation that names this device as an admin is refused
+     * (audit 2026-12: a stranger's invite could otherwise appear as "the child creates their own circle").
+     */
+    fun requestCircleMembership(
+        circle: Group,
+        action: MembershipAction,
+        nowMs: Long,
+        inviterId: String? = null,
+    ): Result<GuardianConsentRequest> {
         val self = selfIdProvider()
         when (age.state) {
             AgeState.ADULT -> return Result.failure(IllegalStateException("Souhlas zákonného zástupce se nevyžaduje."))
             AgeState.UNKNOWN -> return Result.failure(AgeNotConfirmedException())
             AgeState.MINOR -> Unit
         }
-        val admin = circle.adminId.ifBlank { circle.effectiveAdmins.firstOrNull().orEmpty() }
+        val admin = if (inviterId != null) {
+            if (inviterId == self || inviterId !in circle.effectiveAdmins || inviterId !in circle.members) {
+                return Result.failure(IllegalArgumentException("Pozvánku neposlal správce kruhu."))
+            }
+            if (self in circle.effectiveAdmins || circle.adminId == self) {
+                return Result.failure(IllegalArgumentException("Pozvánka nesmí dělat z pozvaného správce kruhu."))
+            }
+            inviterId
+        } else {
+            circle.adminId.ifBlank { circle.effectiveAdmins.firstOrNull().orEmpty() }
+        }
         if (admin.isBlank()) return Result.failure(IllegalArgumentException("Kruh nemá správce."))
+        val coAdmins = circle.effectiveAdmins - admin
         return data.inTransaction {
             expireStale(nowMs)
             val records = verifiedChildRecords(self)
@@ -512,7 +540,9 @@ internal class GuardianConsentService(
             supersedePending(pending)
             val req = GuardianConsentPolicy.newMembershipRequest(
                 newId(), newNonce(), guardians, self, circle.id, circle.name, admin, action, nextVersion(same), nowMs,
-                displayNames = resolveDisplayNames(listOf(admin)),
+                displayNames = resolveDisplayNames(listOf(admin) + coAdmins.sorted()),
+                coAdminIds = coAdmins,
+                inviterId = inviterId,
             )
             // Uložíme neměnný snapshot Group navázaný na requestId (ochrana proti TOCTOU změně pozvánky; Audit H-5).
             data.pendingRequests().upsert(
@@ -627,8 +657,12 @@ internal class GuardianConsentService(
         }
         val link = links().first { it.parentId == self && GuardianConsentPolicy.isGuardianLink(it, author) }
         // a newer version of the same subject supersedes older still-pending rows
+        // Audit 2026-12: only the same child's rows (subject ids are not unique across children).
         items(ConsentRole.GUARDIAN_IN)
-            .filter { it.status == ConsentStatus.PENDING && it.subject == req.subject && it.subjectId == req.subjectId }
+            .filter {
+                it.status == ConsentStatus.PENDING && it.subject == req.subject && it.subjectId == req.subjectId &&
+                    it.request.childId == req.childId
+            }
             .forEach { setStatus(it.requestId, ConsentStatus.SUPERSEDED) }
         val sanitizedReq = if (req.displayNames.isEmpty()) req else req.copy(displayNames = mergeDisplayNames(req.displayNames))
         putRow(sanitizedReq, ConsentRole.GUARDIAN_IN, ConsentStatus.PENDING, nowMs, peerId = author, linkId = link.id)
@@ -658,7 +692,10 @@ internal class GuardianConsentService(
             if (!check.ok) return failure(check)
             val mergedNames = mergeDisplayNames(rec.request.displayNames, sync.displayNames)
             val req = if (mergedNames == rec.request.displayNames) rec.request else rec.request.copy(displayNames = mergedNames)
-            val existing = item(req.requestId)?.takeIf { it.role == ConsentRole.GUARDIAN_IN }
+            val stored = item(req.requestId)
+            // Audit 2026-12: a child may only sync its own rows; never overwrite another child's (or an own) row.
+            if (stored != null && (stored.role != ConsentRole.GUARDIAN_IN || stored.request.childId != author)) continue
+            val existing = stored
             if (existing != null) {
                 // Never resurrect an already REVOKED consent back to APPROVED/REJECTED.
                 if (existing.status == ConsentStatus.REVOKED && rec.status != ConsentStatus.REVOKED) continue
@@ -801,6 +838,7 @@ internal class GuardianConsentService(
         val records = verifiedChildRecords(self)
         val check = GuardianConsentPolicy.verifyDecision(
             self, author, dec, rowItem?.proposedGrant, records, links(), nowMs, verifierFor,
+            narrowingRecords = rawChildRecords(),
         )
         when (check) {
             ConsentCheck.OK -> Unit
@@ -854,14 +892,20 @@ internal class GuardianConsentService(
             // Preferujeme neměnný snapshot uložený při podání žádosti a striktně ověříme název i správce (Audit H-5).
             val rawGroupJson = snapRow?.json ?: inviteRow.json
             val g = runCatchingCancellable { json.decodeFromString(Group.serializer(), rawGroupJson) }.getOrNull()
-            val expectedName = item.request.subjectName
             val expectedAdmin = item.request.circleAdminId
             val matchesApprovedTerms = g != null &&
-                g.id == circleId &&
-                (expectedName == null || g.name == expectedName) &&
+                GuardianConsentPolicy.matchesApprovedCircle(item.request, g) &&
                 (expectedAdmin == null || expectedAdmin in g.effectiveAdmins)
+            if (!matchesApprovedTerms || g == null) {
+                // Audit 2026-12: an approval whose circle does not match what the guardian saw must not stay
+                // APPROVED (it would otherwise authorise any later update of the same circle id).
+                setStatus(item.requestId, ConsentStatus.SUPERSEDED)
+                data.pendingRequests().upsert(inviteRow.copy(status = "CANCELLED"))
+                snapRow?.let { data.pendingRequests().upsert(it.copy(status = "CANCELLED")) }
+                return
+            }
             val local = data.grants().group(circleId)?.let { runCatchingCancellable { json.decodeFromString(Group.serializer(), it.json) }.getOrNull() }
-            if (matchesApprovedTerms && g != null && self in g.members && (local == null || g.version > local.version)) {
+            if (self in g.members && (local == null || g.version > local.version)) {
                 data.grants().upsertGroup(GroupRow(g.id, g.version, json.encodeToString(Group.serializer(), g)))
             }
             data.pendingRequests().upsert(inviteRow.copy(status = "ACCEPTED"))
@@ -886,6 +930,10 @@ internal class GuardianConsentService(
 
     /** Parks a membership update that would make a non-approved child a member (instead of storing the circle). */
     fun parkCircleInvite(self: String, author: String, group: Group, payload: String, nowMs: Long) {
+        // Audit 2026-12: an invitation must come from a member-admin and must not name the invited child as an
+        // admin (that made a stranger's circle look like the child's own one to the guardian).
+        if (self in group.effectiveAdmins || group.adminId == self) return
+        if (author !in group.effectiveAdmins || author !in group.members) return
         val id = inviteId(group.id)
         val prev = data.pendingRequests().get(id)
         // Během čekání na rozhodnutí rodiče nepřepisujeme zaparkovanou pozvánku novější verzí (Audit H-5).
@@ -903,7 +951,9 @@ internal class GuardianConsentService(
         val rev = runCatchingCancellable { json.decodeFromString(GuardianRevocation.serializer(), payload) }.getOrNull()
             ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.INVALID_PAYLOAD)
         val records = verifiedChildRecords(self)
-        val check = GuardianConsentPolicy.verifyRevocation(self, author, rev, records, links(), verifierFor)
+        val check = GuardianConsentPolicy.verifyRevocation(
+            self, author, rev, records, links(), verifierFor, narrowingRecords = rawChildRecords(),
+        )
         when (check) {
             ConsentCheck.OK -> Unit
             ConsentCheck.NOT_APPROVED -> return stale
@@ -1256,7 +1306,9 @@ internal class GuardianConsentService(
 
     private fun applyChildLinkRemovalFallout(self: String, removed: FamilyLink, nowMs: Long) {
         val all = links().map { if (it.id == removed.id) removed else it }
-        val records = verifiedChildRecords(self)
+        // Raw records: an approval whose signer contact is currently absent must be revoked too (audit 2026-12),
+        // otherwise it becomes effective again once that contact is re-added.
+        val records = rawChildRecords()
         val affected = FamilyLinkPolicy.consentsAffectedByLinkRemoval(removed, all, records)
         val raw = items(ConsentRole.CHILD_OUT).associateBy { it.requestId }
         for (rec in affected) {

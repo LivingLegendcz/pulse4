@@ -249,7 +249,11 @@ object BuiltInHandlers {
         }
         val existing = store.group(g.id)
         if (existing != null) {
-            if (env.author in existing.effectiveAdmins) {
+            if (g.version - existing.version > CircleAdminPolicy.MAX_VERSION_STEP) {
+                return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
+            }
+            // Audit 2026-12: an identity listed in admins but no longer a member (removed) has no authority.
+            if (CircleAdminPolicy.hasAuthority(existing, env.author)) {
                 if (g.version <= existing.version) return@KindHandler HandlerResult.Stale
             } else {
                 val handover = existing.pendingAdminHandover
@@ -269,7 +273,8 @@ object BuiltInHandlers {
                 }
             }
         } else {
-            if (env.author !in g.effectiveAdmins) return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+            if (g.version > CircleAdminPolicy.MAX_VERSION_STEP) return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
+            if (!CircleAdminPolicy.hasAuthority(g, env.author)) return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
             if (env.recipient !in g.members) return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
         }
         store.putGroup(g)

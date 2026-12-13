@@ -15,6 +15,9 @@ object TrackCodec {
     /** Malé trasy se nekomprimují (režie gzipu a Base64 by převážila). */
     internal const val MIN_COMPRESS_CHARS = 2_048
 
+    /** Upper bound on a decoded track (a multi-day GPS track is a few MB of JSON). */
+    internal const val MAX_DECODED_BYTES = 64 * 1024 * 1024
+
     fun encode(json: String): String {
         if (json.length < MIN_COMPRESS_CHARS || json.startsWith(PREFIX)) return json
         val bos = ByteArrayOutputStream(json.length / 4)
@@ -26,6 +29,17 @@ object TrackCodec {
     fun decode(stored: String): String {
         if (!stored.startsWith(PREFIX)) return stored
         val bytes = Base64.getDecoder().decode(stored.substring(PREFIX.length))
-        return GZIPInputStream(bytes.inputStream()).use { it.readBytes() }.toString(Charsets.UTF_8)
+        // Audit 2026-12: bounded inflate, so a crafted "gz1:" value cannot expand without limit.
+        return GZIPInputStream(bytes.inputStream()).use { input ->
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(16 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                out.write(buf, 0, n)
+                require(out.size() <= MAX_DECODED_BYTES) { "Komprimovaná trasa je po rozbalení příliš velká." }
+            }
+            out.toByteArray()
+        }.toString(Charsets.UTF_8)
     }
 }

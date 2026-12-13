@@ -2224,12 +2224,21 @@ internal fun buildAdminHandoverHandlers(
         }
         val existing = store.group(g.id)
         if (existing != null) {
-            if (env.author !in existing.effectiveAdmins) {
+            // Audit 2026-12: only a current member-admin may start a handover, and the request may change nothing
+            // but the handover itself (no smuggled member/admin/name changes).
+            if (!CircleAdminPolicy.hasAuthority(existing, env.author)) {
                 return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
             }
             if (g.version <= existing.version) return@KindHandler HandlerResult.Stale
+            if (g.version - existing.version > CircleAdminPolicy.MAX_VERSION_STEP ||
+                g != existing.copy(pendingAdminHandover = g.pendingAdminHandover, version = g.version)
+            ) {
+                return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+            }
         } else {
-            if (env.author !in g.effectiveAdmins || env.recipient !in g.members) {
+            if (!CircleAdminPolicy.hasAuthority(g, env.author) || env.recipient !in g.members ||
+                g.version > CircleAdminPolicy.MAX_VERSION_STEP
+            ) {
                 return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
             }
         }
@@ -2237,7 +2246,7 @@ internal fun buildAdminHandoverHandlers(
         val c = shareService.consent
         if (c.age.state != app.pulse4.sharing.AgeState.ADULT &&
             env.recipient in g.members &&
-            !c.isMembershipAllowed(env.recipient, g.id, nowMs)
+            !c.isMembershipAllowed(env.recipient, g.id, nowMs, g)
         ) {
             c.parkCircleInvite(env.recipient, env.author, g, payload, nowMs)
             return@KindHandler HandlerResult.Applied
@@ -2270,8 +2279,19 @@ internal fun buildAdminHandoverHandlers(
         }
         val existing = store.group(g.id)
         if (existing != null) {
-            if (env.author in existing.effectiveAdmins) {
+            if (g.version - existing.version > CircleAdminPolicy.MAX_VERSION_STEP) {
+                return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
+            }
+            if (CircleAdminPolicy.hasAuthority(existing, env.author)) {
                 if (g.version <= existing.version) return@KindHandler HandlerResult.Stale
+                // An admin-side ACCEPT may only record the handover result (Audit 2026-12).
+                val handover = existing.pendingAdminHandover
+                    ?: return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+                val keep = CircleAdminPolicy.acceptHandover(existing, handover.targetMemberId, nowMs, removeInitiator = false)
+                val remove = CircleAdminPolicy.acceptHandover(existing, handover.targetMemberId, nowMs, removeInitiator = true)
+                if ((keep == null || g != keep.copy(version = g.version)) && (remove == null || g != remove.copy(version = g.version))) {
+                    return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+                }
             } else {
                 val handover = existing.pendingAdminHandover
                 val validHandover = handover != null &&
@@ -2289,14 +2309,16 @@ internal fun buildAdminHandoverHandlers(
                     return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
                 }
             }
-        } else if (env.author !in g.effectiveAdmins || env.recipient !in g.members) {
+        } else if (!CircleAdminPolicy.hasAuthority(g, env.author) || env.recipient !in g.members ||
+            g.version > CircleAdminPolicy.MAX_VERSION_STEP
+        ) {
             return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
         }
         // Audit H-2: stejná ne-ADULT brána jako u MEMBERSHIP_UPDATE.
         val c = shareService.consent
         if (c.age.state != app.pulse4.sharing.AgeState.ADULT &&
             env.recipient in g.members &&
-            !c.isMembershipAllowed(env.recipient, g.id, nowMs)
+            !c.isMembershipAllowed(env.recipient, g.id, nowMs, g)
         ) {
             c.parkCircleInvite(env.recipient, env.author, g, payload, nowMs)
             return@KindHandler HandlerResult.Applied
@@ -2704,8 +2726,9 @@ class ShareService internal constructor(
         circle: Group,
         action: MembershipAction,
         nowMs: Long = System.currentTimeMillis(),
+        inviterId: String? = null,
     ): Result<GuardianConsentRequest> =
-        consent.requestCircleMembership(circle, action, nowMs).also { if (it.isSuccess) scheduleUrgentShare() }
+        consent.requestCircleMembership(circle, action, nowMs, inviterId).also { if (it.isSuccess) scheduleUrgentShare() }
 
     /** Child: asks an existing guardian to approve [newParentContact] as another guardian. */
     fun requestGuardianAdd(newParentContact: ContactRow, nowMs: Long = System.currentTimeMillis()): Result<GuardianConsentRequest> =
@@ -2852,11 +2875,7 @@ class ShareService internal constructor(
     /** Odebere člena ze skupiny, zruší jeho čekající položky v outboxu, vyřadí ho z vlastních grantů a rozešle aktualizaci členství. */
     fun removeMemberFromGroup(group: Group, memberId: String): Group {
         val self = selfIdProvider()
-        val updated = group.copy(
-            members = group.members - memberId,
-            admins = if (memberId in group.admins) group.admins - memberId else group.admins,
-            version = group.version + 1,
-        )
+        val updated = CircleAdminPolicy.withoutMember(group, memberId)
         val groupGrants = grants().filter { it.groupId == group.id }
         val groupGrantIds = groupGrants.mapTo(HashSet()) { it.id }
         val cancellableStates = setOf(
@@ -2973,8 +2992,9 @@ class ShareService internal constructor(
         val earliestGrantFrom = activeGrants.mapNotNull { it.scope.from?.let { f -> runCatchingCancellable { LocalDate.parse(f) }.getOrNull() } }.minOrNull()
         val from = earliestGrantFrom ?: today.minusDays(60)
         // Řadíme od nejnovějších dní, aby dnešek a včerejšek měly vždy přednost před starší historií.
+        // Audit 2026-12: one provider row with a non-ISO date must not stop all sharing.
         val dates = data.observations().datesWithData(from.toString(), today.toString())
-            .map(LocalDate::parse)
+            .mapNotNull { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() }
             .sortedDescending()
         val allObservations = data.observations().forRange(from.toString(), today.toString()).map { it.toDomain() }
         // Nejdřív nahradit prošlé nepotvrzené souhrny čerstvým snapshotem.
@@ -3287,8 +3307,9 @@ class ShareService internal constructor(
 
             var updatedGroups = 0
             for (g in groups().values) {
-                if (identity in g.members && g.adminId == self) {
-                    val updated = g.copy(members = g.members - identity, version = g.version + 1)
+                // Audit 2026-12: drop the identity from admins and any handover too, and act as any co-admin.
+                if ((identity in g.members || identity in g.effectiveAdmins) && CircleAdminPolicy.hasAuthority(g, self)) {
+                    val updated = CircleAdminPolicy.withoutMember(g, identity)
                     saveGroup(updated)
                     broadcastMembershipUpdate(updated, nowMs, selfOverride = self)
                     updatedGroups++

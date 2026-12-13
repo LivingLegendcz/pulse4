@@ -653,6 +653,40 @@ private fun PendingRequestsTab(
         val senderName = contacts.firstOrNull { it.identity == req.fromId }?.displayName ?: req.fromId.take(12)
         val profileLabel = if (link?.childAgeProfile == AgeProfile.MINOR) "Dítě / nezletilý" else "Dospělý člen"
         val childInitiated = link != null && req.fromId == link.childId
+        // Audit 2026-12: accepting a parent-initiated MINOR link makes THIS device a locked minor under the sender.
+        val receiverBecomesMinor = link != null && !childInitiated &&
+            link.childAgeProfile == AgeProfile.MINOR && link.childId == req.toId && link.parentId == req.fromId
+        val confirmMinor = remember(req.id) { mutableStateOf(false) }
+        val acceptLink: () -> Unit = {
+            scope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    sl.shareService.respondFamilyLink(req.id, accept = true)
+                }
+                onNotice(
+                    if (res != null) "Rodinné propojení s '$senderName' potvrzeno."
+                    else "Žádost se nepodařilo potvrdit."
+                )
+            }
+        }
+        if (confirmMinor.value) {
+            AlertDialog(
+                onDismissRequest = { confirmMinor.value = false },
+                title = { Text("Stát se nezletilým pod dohledem?") },
+                text = {
+                    Text(
+                        "$senderName se stane vaším rodičem (zákonným zástupcem). Váš profil se přepne na nezletilý a uzamkne: " +
+                            "každé nové sdílení a vstup do kruhu bude schvalovat $senderName. Vazbu ani nezletilý profil " +
+                            "nemůžete sami zrušit, to může jen $senderName. Potvrďte jen tehdy, pokud je to opravdu váš rodič."
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { confirmMinor.value = false; acceptLink() }) {
+                        Text("Ano, je to můj rodič", color = Color(0xFFF43F5E), fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = { TextButton(onClick = { confirmMinor.value = false }) { Text("Zpět") } },
+            )
+        }
 
         Card(
             shape = RoundedCornerShape(18.dp),
@@ -680,7 +714,11 @@ private fun PendingRequestsTab(
                     color = Color(0xFFCBD5E1)
                 )
                 Text(
-                    if (childInitiated) {
+                    if (link == null) {
+                        "Žádost nelze přečíst, potvrdit ji proto nejde."
+                    } else if (receiverBecomesMinor) {
+                        "Pozor: potvrzením se $senderName stane vaším rodičem a váš profil se uzamkne jako nezletilý. Zrušit to může jen $senderName."
+                    } else if (childInitiated) {
                         "Potvrdíte-li, stanete se rodičem (zákonným zástupcem) tohoto dítěte: budete schvalovat jeho sdílení a kruhy. " +
                             "Potvrzujte jen dítě, které opravdu znáte. Sami se můžete kdykoli odebrat; jiného rodiče odebrat nelze."
                     } else {
@@ -692,17 +730,8 @@ private fun PendingRequestsTab(
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        onClick = {
-                            scope.launch {
-                                val res = withContext(Dispatchers.IO) {
-                                    sl.shareService.respondFamilyLink(req.id, accept = true)
-                                }
-                                onNotice(
-                                    if (res != null) "Rodinné propojení s '$senderName' potvrzeno."
-                                    else "Žádost se nepodařilo potvrdit."
-                                )
-                            }
-                        },
+                        onClick = { if (receiverBecomesMinor) confirmMinor.value = true else acceptLink() },
+                        enabled = link != null,
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
                         modifier = Modifier.weight(1f)
                     ) {

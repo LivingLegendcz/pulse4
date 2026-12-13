@@ -33,11 +33,13 @@ class BootReceiver : BroadcastReceiver() {
     companion object {
         private const val TAG = "BootReceiver"
 
-        /** Samsung a většina výrobců posílá BOOT_COMPLETED; QUICKBOOT_POWERON posílají některé starší ROM (HTC, Xiaomi). */
+        /**
+         * Jen akce chráněné systémem. QUICKBOOT_POWERON chráněná není (mohla ji poslat libovolná aplikace, audit
+         * 2026-12) a dnešní ROM posílají i BOOT_COMPLETED; WorkManager si naplánovanou práci stejně drží sám.
+         */
         val HANDLED_ACTIONS = setOf(
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
-            "android.intent.action.QUICKBOOT_POWERON",
         )
     }
 }

@@ -37,19 +37,32 @@ object ConsentDiff {
     ): Description = when (request.subject) {
         ConsentSubject.SHARE_GRANT -> describeGrant(request, nameOf, planNameOf)
         ConsentSubject.CIRCLE_MEMBERSHIP -> describeCircle(request, nameOf)
-        ConsentSubject.GUARDIAN_ADD -> describeGuardianAdd(request)
+        ConsentSubject.GUARDIAN_ADD -> describeGuardianAdd(request, nameOf)
     }
 
-    private fun describeGuardianAdd(r: GuardianConsentRequest): Description {
+    /** Short, groupable key fingerprint ("ab12 cd34 ef56 7890") of a hex digest; empty when there is none. */
+    fun keyFingerprint(digestHex: String?): String =
+        digestHex.orEmpty().lowercase().filter { it in '0'..'9' || it in 'a'..'f' }.take(16).chunked(4).joinToString(" ")
+
+    /**
+     * Audit 2026-12: the name the child typed is not an identity. The guardian also sees how the new parent's id
+     * resolves in the guardian's OWN contacts and the key fingerprint, to compare with the person in real life.
+     */
+    private fun describeGuardianAdd(r: GuardianConsentRequest, nameOf: (String) -> String): Description {
         val name = r.subjectName.orEmpty().ifBlank { "neznámý kontakt" }
+        val resolved = nameOf(r.subjectId)
+        val fingerprint = keyFingerprint(r.subjectKeyDigest)
         return Description(
             title = Labels.consentSubject(r.subject),
             headline = "Dítě chce přidat dalšího rodiče: $name.",
             firstApproval = true,
-            lines = listOf(
-                Line(Kind.ADDED, "Nový rodič", name),
-                Line(Kind.INFO, "Důsledek", "Nový rodič bude moci stejně jako vy schvalovat žádosti dítěte. Rodiče jsou si rovni a nemohou se navzájem odebrat."),
-            ),
+            lines = buildList {
+                add(Line(Kind.ADDED, "Nový rodič (jméno od dítěte)", name))
+                add(Line(Kind.INFO, "Ve vašich kontaktech", resolved))
+                if (fingerprint.isNotEmpty()) add(Line(Kind.INFO, "Otisk klíče", fingerprint))
+                add(Line(Kind.INFO, "Ověření", "Otisk klíče si s druhým rodičem porovnejte osobně nebo telefonem. Neschvalujte, pokud ho neznáte."))
+                add(Line(Kind.INFO, "Důsledek", "Nový rodič bude moci stejně jako vy schvalovat žádosti dítěte. Rodiče jsou si rovni a nemohou se navzájem odebrat."))
+            },
         )
     }
 
@@ -60,6 +73,9 @@ object ConsentDiff {
         val lines = buildList {
             add(Line(Kind.ADDED, if (create) "Nový kruh" else "Vstup do kruhu", circle))
             if (admin != null) add(Line(Kind.INFO, "Správce kruhu", admin))
+            // Audit 2026-12: every admin the approval covers, and who actually sent the invitation.
+            if (r.circleCoAdminIds.isNotEmpty()) add(Line(Kind.INFO, "Další správci", names(r.circleCoAdminIds, nameOf)))
+            r.inviterId?.let { add(Line(Kind.INFO, "Pozvánku poslal", nameOf(it))) }
             add(Line(Kind.INFO, "Důsledek", "Členové kruhu uvidí dítě mezi členy. Metriky se do kruhu nesdílejí, dokud je zvlášť neschválíte."))
         }
         return Description(

@@ -85,7 +85,18 @@ data class GuardianConsentRequest(
     val expiresAtMs: Long,
     /** Nepovinné čitelné názvy identit z pohledu dítěte (příjemci, správce kruhu, druhý rodič); mimo kanonický podpis. */
     val displayNames: Map<String, String> = emptyMap(),
+    /**
+     * CIRCLE_MEMBERSHIP: every other admin of the circle besides [circleAdminId] at request time. Signed (when
+     * non-empty), shown to the guardian, and the stored circle may never have an admin outside
+     * [approvedCircleAdmins] (audit 2026-12: co-admins used to gain power over a minor's circle unseen).
+     */
+    val circleCoAdminIds: Set<String> = emptySet(),
+    /** CIRCLE_MEMBERSHIP JOIN: the authenticated author of the invitation; signed when present. */
+    val inviterId: String? = null,
 ) {
+    /** The admins a CIRCLE_MEMBERSHIP approval covers. */
+    val approvedCircleAdmins: Set<String> get() = setOfNotNull(circleAdminId) + circleCoAdminIds
+
     /** Permission id = `subjectId#permissionVersion`. */
     val permissionId: String get() = "$subjectId#$permissionVersion"
 
@@ -93,13 +104,17 @@ data class GuardianConsentRequest(
     val wellFormed: Boolean
         get() = guardianIds.isNotEmpty() && childId !in guardianIds && displayNames.size <= 64 && when (subject) {
             ConsentSubject.SHARE_GRANT ->
-                terms != null && subjectName == null && circleAdminId == null && action == null && subjectKeyDigest == null
+                terms != null && subjectName == null && circleAdminId == null && action == null && subjectKeyDigest == null &&
+                    circleCoAdminIds.isEmpty() && inviterId == null
             ConsentSubject.CIRCLE_MEMBERSHIP ->
                 terms == null && baseline == null && groupId == null &&
-                    subjectName != null && circleAdminId != null && action != null && subjectKeyDigest == null
+                    subjectName != null && circleAdminId != null && action != null && subjectKeyDigest == null &&
+                    circleCoAdminIds.size <= 64 && circleAdminId !in circleCoAdminIds && childId !in circleCoAdminIds &&
+                    inviterId != childId
             ConsentSubject.GUARDIAN_ADD ->
                 terms == null && baseline == null && groupId == null && circleAdminId == null && action == null &&
-                    subjectName != null && subjectKeyDigest != null && subjectId !in guardianIds && subjectId != childId
+                    subjectName != null && subjectKeyDigest != null && subjectId !in guardianIds && subjectId != childId &&
+                    circleCoAdminIds.isEmpty() && inviterId == null
         }
 }
 
@@ -237,6 +252,9 @@ object ConsentCanonical {
                 line("permissionVersion", r.permissionVersion.toString())
                 line("circleName", esc(requireNotNull(r.subjectName) { "membership request without name" }))
                 line("circleAdminId", esc(requireNotNull(r.circleAdminId) { "membership request without admin" }))
+                // Optional lines only when set, so requests signed before they existed keep their digest.
+                if (r.circleCoAdminIds.isNotEmpty()) line("circleCoAdminIds", r.circleCoAdminIds.sorted().joinToString(",", transform = ::esc))
+                r.inviterId?.let { line("inviterId", esc(it)) }
                 line("action", requireNotNull(r.action) { "membership request without action" }.name)
             }
             ConsentSubject.GUARDIAN_ADD -> {
@@ -437,9 +455,13 @@ object GuardianConsentPolicy {
         nowMs: Long,
         ttlMs: Long = DEFAULT_REQUEST_TTL_MS,
         displayNames: Map<String, String> = emptyMap(),
+        coAdminIds: Set<String> = emptySet(),
+        inviterId: String? = null,
     ): GuardianConsentRequest {
         checkAddressees(guardianIds, childId, ttlMs)
         return GuardianConsentRequest(
+            circleCoAdminIds = coAdminIds - circleAdminId,
+            inviterId = inviterId,
             requestId = requestId,
             nonce = nonce,
             guardianIds = guardianIds,
@@ -609,6 +631,7 @@ object GuardianConsentPolicy {
         links: List<FamilyLink>,
         now: Long,
         verifierFor: SignatureVerifierResolver,
+        narrowingRecords: List<ConsentRecord> = records,
     ): ConsentCheck {
         if (decision.schema != SCHEMA) return ConsentCheck.UNSUPPORTED_SCHEMA
         if (envelopeAuthor != decision.guardianId) return ConsentCheck.AUTHOR_MISMATCH
@@ -617,8 +640,11 @@ object GuardianConsentPolicy {
         val req = stored.request
         if (req.childId != selfId || decision.childId != selfId) return ConsentCheck.ID_MISMATCH
         if (!req.wellFormed) return ConsentCheck.MALFORMED
+        // A REJECTED decision only narrows: guardian standing then comes from the structurally intact records
+        // (narrowingRecords), so a co-guardian whose GUARDIAN_ADD signer's key is gone keeps it (audit 2026-12).
+        val standing = if (decision.verdict == ConsentVerdict.REJECTED) narrowingRecords else records
         if (decision.guardianId !in req.guardianIds ||
-            decision.guardianId !in verifiedGuardians(selfId, links, records)
+            decision.guardianId !in verifiedGuardians(selfId, links, standing)
         ) {
             return ConsentCheck.NOT_A_GUARDIAN
         }
@@ -653,16 +679,20 @@ object GuardianConsentPolicy {
         records: List<ConsentRecord>,
         links: List<FamilyLink>,
         verifierFor: SignatureVerifierResolver,
+        narrowingRecords: List<ConsentRecord> = records,
     ): ConsentCheck {
         if (revocation.schema != SCHEMA) return ConsentCheck.UNSUPPORTED_SCHEMA
         if (envelopeAuthor != revocation.guardianId) return ConsentCheck.AUTHOR_MISMATCH
-        val stored = records.firstOrNull { it.request.requestId == revocation.requestId }
+        // A revocation only narrows access: it is looked up and guardian standing is decided among all stored
+        // records (narrowingRecords), not only those whose approval can be re-verified right now. Otherwise an
+        // approval whose signer contact was deleted could not be revoked and came back once re-added (audit 2026-12).
+        val stored = narrowingRecords.firstOrNull { it.request.requestId == revocation.requestId }
             ?: return ConsentCheck.UNKNOWN_REQUEST
         val req = stored.request
         if (req.childId != selfId || revocation.childId != selfId || revocation.permissionId != req.permissionId) {
             return ConsentCheck.ID_MISMATCH
         }
-        if (revocation.guardianId !in verifiedGuardians(selfId, links, records)) return ConsentCheck.NOT_A_GUARDIAN
+        if (revocation.guardianId !in verifiedGuardians(selfId, links, narrowingRecords)) return ConsentCheck.NOT_A_GUARDIAN
         if (req.subject == ConsentSubject.GUARDIAN_ADD) return ConsentCheck.REVOCATION_NOT_ALLOWED
         // Povolíme přechod PENDING -> REVOKED (Audit H-4): pokud dorazí revokace rodiče A dříve než
         // opožděné APPROVED rodiče B, revokace vyhraje a pozdější APPROVED selže na NOT_PENDING.
@@ -746,10 +776,26 @@ object GuardianConsentPolicy {
         links: List<FamilyLink>,
         approvals: List<ConsentRecord>,
         now: Long,
+        group: Group? = null,
     ): Boolean {
         if (ageState == AgeState.ADULT) return true
-        latestApprovedRequest(approvals, ConsentSubject.CIRCLE_MEMBERSHIP, circleId, childId) ?: return false
+        val req = latestApprovedRequest(approvals, ConsentSubject.CIRCLE_MEMBERSHIP, circleId, childId) ?: return false
+        if (group != null && !matchesApprovedCircle(req, group)) return false
         return verifiedGuardians(childId, links, approvals).isNotEmpty()
+    }
+
+    /**
+     * Does [group] still match what the guardian approved in [req]: same circle, same name, and no admin the
+     * guardian was not shown (audit 2026-12: an approval used to be bound to the circle id only, so a later
+     * update could swap the admin or rename the circle without a new approval). A dissolved circle always
+     * matches: it grants nothing.
+     */
+    fun matchesApprovedCircle(req: GuardianConsentRequest, group: Group): Boolean {
+        if (req.subject != ConsentSubject.CIRCLE_MEMBERSHIP || group.id != req.subjectId) return false
+        if (group.dissolved) return true
+        return group.name == req.subjectName &&
+            group.effectiveAdmins.isNotEmpty() &&
+            req.approvedCircleAdmins.containsAll(group.effectiveAdmins)
     }
 
     /**

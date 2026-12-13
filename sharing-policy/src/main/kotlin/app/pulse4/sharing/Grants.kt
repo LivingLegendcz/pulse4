@@ -117,6 +117,35 @@ data class Group(
 }
 
 object CircleAdminPolicy {
+    /**
+     * [group] without [memberId]: removed from members and admins, any handover by or to it dropped, and the
+     * legacy [Group.adminId] moved to a remaining admin. A removed identity keeps no admin power anywhere (audit
+     * 2026-12: a contact deleted from members but left in `admins` could re-add itself on other devices).
+     */
+    fun withoutMember(group: Group, memberId: String): Group {
+        val remainingAdmins = group.effectiveAdmins - memberId
+        val nextAdminId = if (group.adminId == memberId) remainingAdmins.firstOrNull().orEmpty() else group.adminId
+        return group.copy(
+            members = group.members - memberId,
+            admins = if (group.admins.isNotEmpty()) group.admins - memberId else group.admins,
+            adminId = nextAdminId,
+            pendingAdminHandover = group.pendingAdminHandover?.takeUnless {
+                it.initiatedBy == memberId || it.targetMemberId == memberId
+            },
+            version = group.version + 1,
+        )
+    }
+
+    /** Admin power on a stored group: listed as admin AND still a member (a removed identity has none). */
+    fun hasAuthority(group: Group, identity: String): Boolean =
+        identity in group.effectiveAdmins && identity in group.members
+
+    /**
+     * Upper bound on how far one membership message may move a circle's version. Honest peers bump it by one per
+     * change; an unbounded jump (e.g. to `Long.MAX_VALUE - 1`) would make every later legitimate update stale.
+     */
+    const val MAX_VERSION_STEP: Long = 100_000L
+
     fun promoteAdmin(group: Group, actorId: String, targetMemberId: String): Group? {
         if (group.dissolved) return null
         val currentAdmins = group.effectiveAdmins

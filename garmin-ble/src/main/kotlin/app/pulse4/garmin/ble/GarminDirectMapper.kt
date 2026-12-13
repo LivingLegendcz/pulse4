@@ -48,6 +48,7 @@ object GarminDirectMapper {
         for ((type, series) in listOf(
             MetricType.HEART_RATE to health.heartRate,
             MetricType.STRESS to health.stress,
+            MetricType.BODY_BATTERY to health.bodyBattery,
             MetricType.RESPIRATION to health.respiration,
             MetricType.SPO2 to health.spo2,
         )) {

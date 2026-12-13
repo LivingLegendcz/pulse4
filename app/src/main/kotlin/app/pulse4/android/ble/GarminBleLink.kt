@@ -11,7 +11,12 @@ import kotlinx.coroutines.launch
  * [GattLink] nad skutečnými Garmin hodinkami: služba V2 (multi-link), notifikace z RX charakteristiky,
  * zápisy bez odpovědi do TX charakteristiky. Velikost zápisu se odvozuje z vyjednaného MTU.
  */
-class GarminBleLink private constructor(private val client: BleGattClient, scope: CoroutineScope) : GattLink {
+class GarminBleLink private constructor(
+    private val client: BleGattClient,
+    private val rxUuid: java.util.UUID,
+    private val txUuid: java.util.UUID,
+    scope: CoroutineScope,
+) : GattLink {
     private val rx = Channel<ByteArray>(RX_BUFFER) // omezeno; zdroj (BleGattClient) má vlastní horní mez
 
     override val incoming: ReceiveChannel<ByteArray> get() = rx
@@ -21,7 +26,7 @@ class GarminBleLink private constructor(private val client: BleGattClient, scope
     init {
         scope.launch {
             try {
-                for ((uuid, value) in client.notifications) if (uuid == GarminGatt.RX_NOTIFY_V2) rx.send(value)
+                for ((uuid, value) in client.notifications) if (uuid == rxUuid) rx.send(value)
                 rx.close()
             } catch (e: BleException) {
                 rx.close(e)
@@ -29,7 +34,7 @@ class GarminBleLink private constructor(private val client: BleGattClient, scope
         }
     }
 
-    override suspend fun write(packet: ByteArray) = client.write(GarminGatt.SERVICE_V2, GarminGatt.TX_WRITE_V2, packet, noResponse = true)
+    override suspend fun write(packet: ByteArray) = client.write(GarminGatt.SERVICE_V2, txUuid, packet, noResponse = true)
 
     companion object {
         private const val RX_BUFFER = 256
@@ -39,6 +44,7 @@ class GarminBleLink private constructor(private val client: BleGattClient, scope
 
         /**
          * Připojí se jen k hodinkám s dokončeným párováním (šifrovaný bond), ověří transport a zapne notifikace.
+         * Vybere první dostupný pár charakteristik V2 (2810/2820, případně 2811/2821 nebo 2812/2822).
          * Bond se kontroluje před spojením, po průzkumu služeb (před první výměnou dat) a hlídá se po celou dobu.
          */
         suspend fun open(client: BleGattClient, scope: CoroutineScope): GarminBleLink {
@@ -51,9 +57,12 @@ class GarminBleLink private constructor(private val client: BleGattClient, scope
                     throw BleException("Tyto hodinky používají starší Garmin protokol, který pulse4 zatím neumí")
                 GarminGatt.Transport.NOT_GARMIN -> throw BleException("Zařízení nenabízí Garmin službu (je spárované s Garmin Connect?)")
             }
+            val (rxChar, txChar) = GarminGatt.V2_PAIRS.firstOrNull { (r, t) ->
+                client.hasCharacteristic(GarminGatt.SERVICE_V2, r) && client.hasCharacteristic(GarminGatt.SERVICE_V2, t)
+            } ?: throw BleException("Garmin služba V2 neobsahuje žádný známý pár RX/TX charakteristik")
             client.requestMtu(WANTED_MTU)
-            client.enableNotifications(GarminGatt.SERVICE_V2, GarminGatt.RX_NOTIFY_V2, GarminGatt.CCCD)
-            return GarminBleLink(client, scope)
+            client.enableNotifications(GarminGatt.SERVICE_V2, rxChar, GarminGatt.CCCD)
+            return GarminBleLink(client, rxChar, txChar, scope)
         }
     }
 }

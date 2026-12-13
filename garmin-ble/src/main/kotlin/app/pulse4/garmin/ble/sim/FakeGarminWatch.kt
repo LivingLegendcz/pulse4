@@ -21,6 +21,8 @@ import app.pulse4.garmin.ble.LeReader
 import app.pulse4.garmin.ble.LeWriter
 import app.pulse4.garmin.ble.MlMgmt
 import app.pulse4.garmin.ble.MlService
+import app.pulse4.garmin.ble.MlrChannel
+import app.pulse4.garmin.ble.MlrHeader
 import app.pulse4.garmin.ble.MultiLink
 import app.pulse4.garmin.ble.SystemEvent
 import kotlinx.coroutines.channels.Channel
@@ -45,6 +47,10 @@ class FakeGarminWatch(
     private val corruptChunkOnce: Int? = null,
     /** Hodinky po SYNC_READY samy ohlásí nová data a požádají o čas, jako skutečné hodinky po připojení. */
     private val announceSync: Boolean = true,
+    /** Použít spolehlivý transport MLR (Fenix 7, Forerunner 955, Venu 2S). */
+    private val reliableTransport: Boolean = false,
+    /** Poslat po konfiguraci AUTH_NEGOTIATION (5101) a vyžadovat ACK (0, 0). */
+    private val requireAuthNegotiation: Boolean = false,
 ) : GattLink {
     data class SimFile(val dataType: Int, val subType: Int, val fileNumber: Int, val garminDate: Long, val bytes: ByteArray)
 
@@ -52,6 +58,7 @@ class FakeGarminWatch(
     override val incoming: ReceiveChannel<ByteArray> get() = notifications
 
     private val assembler = CobsFrameAssembler()
+    private var mlr: MlrChannel? = null
     private var transfer: Transfer? = null
     private var chunksSent = 0
     private var corrupted = false
@@ -59,6 +66,8 @@ class FakeGarminWatch(
     /** Co telefon poslal (pro aserce v testech). */
     val received = ArrayList<GfdiMessage>()
     var hostAckedDeviceInfo = false
+        private set
+    var hostAckedAuthNegotiation = false
         private set
     var closedAll = false
         private set
@@ -77,11 +86,18 @@ class FakeGarminWatch(
 
     override suspend fun write(packet: ByteArray) {
         if (packet.isEmpty()) return
-        val handle = packet[0].toInt() and 0xFF
-        if (handle == MultiLink.MGMT_HANDLE) {
-            onMgmt(MultiLink.decodeMgmt(packet))
-        } else if (handle == gfdiHandle) {
-            for (frame in assembler.push(packet.copyOfRange(1, packet.size))) onMessage(GfdiCodec.decode(frame))
+        val b0 = packet[0].toInt() and 0xFF
+        val ch = mlr
+        when {
+            b0 == MultiLink.MGMT_HANDLE -> onMgmt(MultiLink.decodeMgmt(packet))
+            ch != null && MlrHeader.isReliable(packet) -> {
+                val res = ch.onIncoming(packet)
+                if (res.needsAck) notifyRaw(ch.prepareAck())
+                if (!res.outOfOrder && res.payload.isNotEmpty()) {
+                    for (frame in assembler.push(res.payload)) onMessage(GfdiCodec.decode(frame))
+                }
+            }
+            b0 == gfdiHandle -> for (frame in assembler.push(packet.copyOfRange(1, packet.size))) onMessage(GfdiCodec.decode(frame))
         }
     }
 
@@ -89,14 +105,20 @@ class FakeGarminWatch(
         when (m) {
             is MlMgmt.CloseAllRequest -> {
                 closedAll = true
+                mlr = null
                 notifyRaw(MultiLink.encode(MlMgmt.CloseAllResponse(m.clientId, 0)))
             }
             is MlMgmt.RegisterRequest -> {
                 val ok = m.service == MlService.GFDI.code
-                notifyRaw(MultiLink.encode(MlMgmt.RegisterResponse(m.clientId, m.service, if (ok) 0 else 1, if (ok) gfdiHandle else 0, 0)))
+                val reliableFlag = if (ok && reliableTransport) 1 else 0
+                if (ok && reliableTransport) mlr = MlrChannel(gfdiHandle)
+                notifyRaw(MultiLink.encode(MlMgmt.RegisterResponse(m.clientId, m.service, if (ok) 0 else 1, if (ok) gfdiHandle else 0, reliableFlag)))
                 if (ok) {
                     send(device.toMessage())
                     send(Configuration(ByteArray(15) { 0x7F }).toMessage())
+                    if (requireAuthNegotiation) {
+                        send(GfdiMessage(GfdiId.AUTH_NEGOTIATION, byteArrayOf(0, 1)))
+                    }
                 }
             }
             else -> Unit
@@ -141,6 +163,7 @@ class FakeGarminWatch(
     private fun onResponse(r: GfdiResponse) {
         when (r.requestId) {
             GfdiId.DEVICE_INFORMATION -> hostAckedDeviceInfo = r.ack
+            GfdiId.AUTH_NEGOTIATION -> hostAckedAuthNegotiation = r.ack && r.extra.contentEquals(byteArrayOf(0, 0))
             GfdiId.FILE_TRANSFER_DATA -> {
                 val t = transfer ?: return
                 val rd = LeReader(r.extra)
@@ -175,7 +198,14 @@ class FakeGarminWatch(
     fun pushUnsolicited(msg: GfdiMessage, times: Int = 1) = repeat(times) { send(msg) }
 
     private fun send(msg: GfdiMessage) {
-        for (p in MultiLink.split(gfdiHandle, GfdiCodec.toWire(msg), maxWriteSize)) notifications.trySend(p)
+        val wire = GfdiCodec.toWire(msg)
+        val ch = mlr
+        val packets = if (ch != null) {
+            ch.prepareData(wire, maxWriteSize, 0L)
+        } else {
+            MultiLink.split(gfdiHandle, wire, maxWriteSize)
+        }
+        for (p in packets) notifications.trySend(p)
     }
 
     private fun notifyRaw(p: ByteArray) {

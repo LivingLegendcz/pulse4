@@ -51,6 +51,8 @@ data class FitHealth(
     val stepSamples: List<StepSample> = emptyList(),
     val restingHeartRate: List<TimedValue> = emptyList(),
     val stress: List<TimedValue> = emptyList(),
+    /** Body Battery (0–100) z nezdokumentovaných polí Garminu (stress_level pole 3, record pole 143). */
+    val bodyBattery: List<TimedValue> = emptyList(),
     val respiration: List<TimedValue> = emptyList(),
     val spo2: List<TimedValue> = emptyList(),
     val sleep: List<SleepSegment> = emptyList(),
@@ -61,8 +63,8 @@ data class FitHealth(
 ) {
     val isEmpty: Boolean
         get() = heartRate.isEmpty() && stepSamples.isEmpty() && restingHeartRate.isEmpty() && stress.isEmpty() &&
-            respiration.isEmpty() && spo2.isEmpty() && sleep.isEmpty() && sleepAssessment == null &&
-            hrvSamples.isEmpty() && hrvSummary == null
+            bodyBattery.isEmpty() && respiration.isEmpty() && spo2.isEmpty() && sleep.isEmpty() &&
+            sleepAssessment == null && hrvSamples.isEmpty() && hrvSummary == null
 }
 
 data class StepSample(val tMs: Long, val activityType: Int, val cumulativeSteps: Long)
@@ -78,6 +80,10 @@ object FitHealthImporter {
     private const val MAX_SLEEP_GAP_MS = 30 * 60_000L
     private const val TS16_MASK = 0xFFFF
     private const val VALID_STRESS_MAX = 100
+    private const val BODY_BATTERY_MAX = 100.0
+    /** Nezdokumentované pole Body Battery v Garmin `stress_level` (mesg 227, pole 3) a `record` (mesg 20, pole 143). */
+    private const val BODY_BATTERY_STRESS_FIELD = 3
+    private const val BODY_BATTERY_RECORD_FIELD = 143
 
     private class LimitExceeded : RuntimeException()
 
@@ -109,6 +115,7 @@ object FitHealthImporter {
         val steps = ArrayList<StepSample>()
         val rhr = ArrayList<TimedValue>()
         val stress = ArrayList<TimedValue>()
+        val bodyBattery = ArrayList<TimedValue>()
         val resp = ArrayList<TimedValue>()
         val spo2 = ArrayList<TimedValue>()
         val sleepLevels = ArrayList<Pair<Long, SleepStage>>()
@@ -132,8 +139,14 @@ object FitHealthImporter {
                 MesgNum.MONITORING -> onMonitoring(MonitoringMesg(m))
                 MesgNum.MONITORING_HR_DATA -> onRestingHr(MonitoringHrDataMesg(m))
                 MesgNum.STRESS_LEVEL -> StressLevelMesg(m).let { s ->
+                    val tsMs = s.stressLevelTime?.date?.time
                     // Záporné hodnoty a hodnoty nad 100 jsou v hodinkách značky „neměřeno / pohyb“.
-                    add(stress, s.stressLevelTime?.date?.time, s.stressLevelValue?.toDouble()) { it in 0.0..VALID_STRESS_MAX.toDouble() }
+                    add(stress, tsMs, s.stressLevelValue?.toDouble()) { it in 0.0..VALID_STRESS_MAX.toDouble() }
+                    add(bodyBattery, tsMs, m.getFieldLongValue(BODY_BATTERY_STRESS_FIELD)?.toDouble()) { it in 0.0..BODY_BATTERY_MAX }
+                }
+                MesgNum.RECORD -> {
+                    val ts = m.getFieldLongValue(253)?.takeIf { it in 1..0xFFFF_FFFEL }?.let(::fitToMs)
+                    add(bodyBattery, ts, m.getFieldLongValue(BODY_BATTERY_RECORD_FIELD)?.toDouble()) { it in 0.0..BODY_BATTERY_MAX }
                 }
                 MesgNum.RESPIRATION_RATE -> RespirationRateMesg(m).let { r ->
                     add(resp, r.timestamp?.date?.time, r.respirationRate?.toDouble()) { it.isFinite() && it > 0 }
@@ -226,6 +239,7 @@ object FitHealthImporter {
             stepSamples = steps.sortedBy { it.tMs },
             restingHeartRate = rhr.sortedBy { it.tMs },
             stress = stress.sortedBy { it.tMs },
+            bodyBattery = bodyBattery.sortedBy { it.tMs },
             respiration = resp.sortedBy { it.tMs },
             spo2 = spo2.sortedBy { it.tMs },
             sleep = segments(),

@@ -164,12 +164,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
 
     private fun sink(nowMs: Long) = object : GarminDataSink {
         override suspend fun rawFile(entry: DirectoryEntry, bytes: ByteArray) {
-            // Surový FIT šifrovaně s horní mezí retence: po opravě parseru jde nedávné soubory přepočítat,
-            // ale adresář neroste donekonečna.
-            val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-            val fitDir = File(dir, "fit").apply { mkdirs() }
-            File(fitDir, "$hash.fit.enc").writeBytes(sl.vault.seal(bytes))
-            pruneFits(fitDir)
+            saveRawFit(bytes)
         }
 
         override suspend fun activityFit(entry: DirectoryEntry, bytes: ByteArray) {
@@ -190,6 +185,14 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         if (r.files.downloaded == 0 && r.files.failed.isEmpty()) append("nic nového") else append("${r.files.downloaded} souborů, ${r.observations} měření, ${r.activities} aktivit")
         if (r.files.failed.isNotEmpty()) append(", ${r.files.failed.size} souborů selhalo")
         if (r.unparsedFiles.isNotEmpty()) append(", ${r.unparsedFiles.size} nerozpoznáno")
+    }
+
+    /** Uloží surový FIT šifrovaně s omezenou retencí (používá BLE i USB-C MTP import). */
+    fun saveRawFit(bytes: ByteArray) {
+        val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        val fitDir = File(dir, "fit").apply { mkdirs() }
+        File(fitDir, "$hash.fit.enc").writeBytes(sl.vault.seal(bytes))
+        pruneFits(fitDir)
     }
 
     private fun pruneLogs() {

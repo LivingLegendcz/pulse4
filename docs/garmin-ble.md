@@ -9,22 +9,26 @@ potvrdit záznamem provozu (viz níže). Seznam všech protokolových konstant a
 
 - Spárování hodinek přes systémový `CompanionDeviceManager` (bez oprávnění k poloze a bez skenování v aplikaci),
   oprávnění „Zařízení v okolí“ (`BLUETOOTH_CONNECT`) na Androidu 12+.
-- Spojení přes GATT službu Garmin V2 (multi-link), registraci GFDI, handshake (informace o zařízení, konfigurace,
-  systémové události), odpovědi na žádosti hodinek o čas.
+- Spojení přes GATT službu Garmin V2 (multi-link s fallbackem párů `2810/2820`, `2811/2821`, `2812/2822`),
+  automatické přepnutí na spolehlivý transport **MLR (Multi-Link Reliable)** při `reliable != 0`, registraci GFDI,
+  handshake (informace o zařízení, konfigurace, `AUTH_NEGOTIATION`, systémové události), odpovědi na žádosti hodinek o čas.
+- Přímé čtení přes **USB-C kabel (Android MTP)** v *Nastavení → Zdroje dat → Garmin přes USB-C kabel*: čte nové `.fit`
+  soubory ze složek `GARMIN/{Activity,Monitor,Sleep,HRVStatus,Metrics,Weight}` bez odpárování od Garmin Connect.
 - Výpis adresáře souborů v hodinkách a stažení nových FIT souborů po částech s průběžnou kontrolou CRC, opakováním
   poškozené části a evidencí stažených souborů (soubor se zapíše do evidence až po uložení dat).
 - Rozpoznání obsahu FIT souborů podle zpráv (ne podle nezdokumentovaných čísel podtypů):
   - **aktivity** → stávající import FIT (`ImportService.importFit`), stejně jako ruční import,
-  - **monitoring** → tep (15min průměry), kroky (denní součet z kumulativních čítačů), klidový tep, stres, dech, SpO2,
+  - **monitoring** → tep (15min průměry), kroky (denní součet z kumulativních čítačů), klidový tep, stres, **Body Battery** (nezdokumentovaná pole Garminu `stress_level` f3 a `record` f143), dech, SpO2,
   - **spánek** → délka, fáze (hluboký, lehký, REM, bdění), počet probuzení, skóre spánku,
   - **HRV** → noční průměr (souhrn z hodinek, jinak průměr pětiminutových hodnot).
+- Inspekce FIT souborů (`FitInspector` / `fit/inspekce.txt` v diagnostickém ZIPu i `./gradlew :garmin-ble:inspectFit -Pfit=...`)
+  pro rychlé ověření nezdokumentovaných polí na konkrétním firmwaru (Fenix 7, Forerunner 955, Venu 2S).
 - Uložení jako `MetricObservation` s `Provider.GARMIN_DIRECT`, deterministická ID (opakovaná synchronizace přepisuje,
   neduplikuje), kroky se slučují pravidlem „vyšší denní stav vyhrává“.
-- Surové FIT soubory se ukládají šifrovaně (`noBackupFilesDir/garmin-ble/fit/*.fit.enc`) pro pozdější přepočet.
+- Surové FIT soubory se ukládají šifrovaně (`noBackupFilesDir/garmin-ble/fit/*.fit.enc`, omezeno na 60 souborů / 32 MB) pro pozdější přepočet.
 - Synchronizace na pozadí přes WorkManager každé 2 hodiny (plán přežije restart telefonu), ruční synchronizace v kartě.
 - Hodinky se nemění: soubory se po stažení **neoznačují** jako archivované (`FileSyncOptions.archiveAfterDownload = false`).
-
-Body Battery v FIT souborech není ve veřejném FIT profilu, proto se zatím nečte.
+- V release buildu je experimentální BLE karta i záložka Diagnostika skrytá za přepínač v *Nastavení → Jednotky & Mapy → O aplikaci*. USB-C MTP je dostupné přímo ve *Zdrojích dat*.
 
 ## Omezení, která je potřeba vědět
 

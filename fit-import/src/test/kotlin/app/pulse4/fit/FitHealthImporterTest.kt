@@ -2,6 +2,7 @@ package app.pulse4.fit
 
 import com.garmin.fit.ActivityType
 import com.garmin.fit.DateTime
+import com.garmin.fit.Field
 import com.garmin.fit.File
 import com.garmin.fit.FileEncoder
 import com.garmin.fit.FileIdMesg
@@ -9,13 +10,16 @@ import com.garmin.fit.Fit
 import com.garmin.fit.Manufacturer
 import com.garmin.fit.Mesg
 import com.garmin.fit.MonitoringMesg
+import com.garmin.fit.RecordMesg
 import com.garmin.fit.RespirationRateMesg
 import com.garmin.fit.SleepLevel
 import com.garmin.fit.SleepLevelMesg
 import com.garmin.fit.Spo2DataMesg
+import com.garmin.fit.StressLevelMesg
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class FitHealthImporterTest {
@@ -95,5 +99,28 @@ class FitHealthImporterTest {
         assertIs<FitHealthResult.Invalid>(FitHealthImporter.parse(ByteArray(100) { 7 }))
         val ok = build(File.MONITORING_B, MonitoringMesg().apply { timestamp = DateTime(t0); heartRate = 60 })
         assertIs<FitHealthResult.Invalid>(FitHealthImporter.parse(ok.copyOf(ok.size - 3)))
+    }
+
+    private fun unknownUint8Field(num: Int, value: Int): Field =
+        object : Field("unknown", num, Fit.BASE_TYPE_UINT8, 1.0, 0.0, "", false, com.garmin.fit.Profile.Type.UINT8) {}
+            .apply { setValue(value) }
+
+    @Test fun `body battery from stress_level field 3 and record field 143 is parsed and inspected`() {
+        val stress = StressLevelMesg().apply {
+            stressLevelTime = DateTime(t0)
+            stressLevelValue = 28
+            addField(unknownUint8Field(3, 74))
+        }
+        val rec = RecordMesg().apply {
+            timestamp = DateTime(t0 + 60)
+            addField(unknownUint8Field(143, 71))
+        }
+        val bytes = build(File.MONITORING_B, stress, rec)
+        val h = assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(bytes)).health
+        assertEquals(listOf(74.0, 71.0), h.bodyBattery.map { it.value })
+        val report = assertNotNull(FitInspector.inspect(bytes))
+        val text = report.format()
+        assertTrue(text.contains("f3:1x [74..74]"), text)
+        assertTrue(text.contains("f143:1x [71..71]"), text)
     }
 }

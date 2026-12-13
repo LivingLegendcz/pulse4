@@ -2792,6 +2792,10 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
 
                 HealthConnectCard(sl)
 
+                Spacer(Modifier.height(12.dp))
+
+                GarminUsbMtpCard(sl)
+
                 val showExperimentalSources by sl.settings.experimentalToolsEnabledFlow.collectAsStateWithLifecycle()
                 val garminBlePaired by io(Unit) { sl.garminDirect.address != null }
                 if (app.pulse4.android.BuildConfig.DEBUG || showExperimentalSources || garminBlePaired == true) {

@@ -245,3 +245,38 @@ data class SetFileFlags(val fileIndex: Int, val flags: Int) {
         const val ARCHIVE = 0x10
     }
 }
+
+/**
+ * Vyjednání ověření (`AUTH_NEGOTIATION`, 5101) na moderních hodinkách (Fenix 7, Forerunner 955, Venu 2S…).
+ * Po dokončeném BLE párování (bondu) běžné modely přijmou standardní `RESPONSE ACK` s payloadem `0x00, 0x00`.
+ */
+object AuthNegotiation {
+    fun ackResponse(): GfdiMessage = GfdiResponse.ack(GfdiId.AUTH_NEGOTIATION, byteArrayOf(0, 0)).toMessage()
+}
+
+/**
+ * Rámec `PROTOBUF_REQUEST (5043)` / `PROTOBUF_RESPONSE (5044)`:
+ * `requestId u16 | dataOffset u32 | totalLength u32 | protobufBytes`.
+ */
+data class ProtobufPacket(val requestId: Int, val dataOffset: Long, val totalLength: Long, val payload: ByteArray) {
+    fun toMessage(messageId: Int = GfdiId.PROTOBUF_REQUEST): GfdiMessage = GfdiMessage(
+        messageId,
+        LeWriter().u16(requestId).u32(dataOffset).u32(totalLength).bytes(payload).toByteArray(),
+    )
+
+    override fun equals(other: Any?): Boolean =
+        other is ProtobufPacket && other.requestId == requestId && other.dataOffset == dataOffset &&
+            other.totalLength == totalLength && other.payload.contentEquals(payload)
+
+    override fun hashCode(): Int = (requestId * 31 + dataOffset.hashCode()) * 31 + payload.contentHashCode()
+
+    companion object {
+        const val HEADER_BYTES = 10
+
+        fun parseOrNull(msg: GfdiMessage): ProtobufPacket? {
+            if (msg.payload.size < HEADER_BYTES) return null
+            val r = msg.reader()
+            return ProtobufPacket(r.u16(), r.u32(), r.u32(), r.rest())
+        }
+    }
+}

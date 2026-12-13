@@ -15,11 +15,24 @@ import java.util.UUID
 object GarminGatt {
     val SERVICE_V2: UUID = UUID.fromString("6a4e2800-667b-11e3-949a-0800200c9a66")
 
-    /** Notifikace hodinky → telefon. Garmin nabízí víc párů (2810/2820, 2811/2821, ...), používáme první. */
+    /** Notifikace hodinky → telefon. Garmin nabízí víc párů (2810/2820, 2811/2821, 2812/2822). */
     val RX_NOTIFY_V2: UUID = UUID.fromString("6a4e2810-667b-11e3-949a-0800200c9a66")
 
     /** Zápis telefon → hodinky (write without response). */
     val TX_WRITE_V2: UUID = UUID.fromString("6a4e2820-667b-11e3-949a-0800200c9a66")
+
+    val RX_NOTIFY_V2_ALT1: UUID = UUID.fromString("6a4e2811-667b-11e3-949a-0800200c9a66")
+    val TX_WRITE_V2_ALT1: UUID = UUID.fromString("6a4e2821-667b-11e3-949a-0800200c9a66")
+
+    val RX_NOTIFY_V2_ALT2: UUID = UUID.fromString("6a4e2812-667b-11e3-949a-0800200c9a66")
+    val TX_WRITE_V2_ALT2: UUID = UUID.fromString("6a4e2822-667b-11e3-949a-0800200c9a66")
+
+    /** Páry (RX notifikace, TX zápis) ve službě V2 v pořadí přednosti. */
+    val V2_PAIRS: List<Pair<UUID, UUID>> = listOf(
+        RX_NOTIFY_V2 to TX_WRITE_V2,
+        RX_NOTIFY_V2_ALT1 to TX_WRITE_V2_ALT1,
+        RX_NOTIFY_V2_ALT2 to TX_WRITE_V2_ALT2,
+    )
 
     /** Starší transport (bez ML). Jen pro rozpoznání v průzkumu GATT. */
     val SERVICE_V1: UUID = UUID.fromString("6a4e2401-667b-11e3-949a-0800200c9a66")

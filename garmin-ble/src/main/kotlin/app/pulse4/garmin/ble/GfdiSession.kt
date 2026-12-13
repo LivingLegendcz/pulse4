@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -45,10 +46,17 @@ data class GfdiSessionConfig(
     val responseTimeoutMs: Long = 15_000,
     /** První spárování: po handshaku se pošlou události dokončení párování a průvodce nastavením. */
     val firstPairing: Boolean = false,
+    /** Odpovědět na AUTH_NEGOTIATION (5101) standardním ACK (0, 0) pro moderní hodinky po BLE bondu. */
+    val acceptAuthNegotiation: Boolean = true,
 )
 
 /** Výsledek navázání relace. */
-data class GfdiConnected(val device: DeviceInformation, val watchConfiguration: Configuration?, val gfdiHandle: Int)
+data class GfdiConnected(
+    val device: DeviceInformation,
+    val watchConfiguration: Configuration?,
+    val gfdiHandle: Int,
+    val reliableTransport: Boolean = false,
+)
 
 /**
  * Relace GFDI nad vrstvou ML. Postup navázání (každý krok je v záznamu provozu, viz [TrafficRecorder]):
@@ -61,6 +69,7 @@ data class GfdiConnected(val device: DeviceInformation, val watchConfiguration: 
  * Zprávy, na které hodinky čekají odpověď a které nesouvisí s přenosem souborů (čas, ověření, protobuf), vyřizuje
  * [dispatch] automaticky. Ostatní jdou do schránky, ze které si je bere [expect].
  */
+@Suppress("TooManyFunctions") // stavový koordinátor relace GFDI nad ML i spolehlivým MLR
 class GfdiSession(
     private val link: GattLink,
     private val config: GfdiSessionConfig,
@@ -74,9 +83,14 @@ class GfdiSession(
     private val stash = ArrayDeque<GfdiMessage>()
     private val assembler = CobsFrameAssembler()
     private var dispatchJob: Job? = null
+    private var retransmitJob: Job? = null
+
+    @Volatile private var mlr: MlrChannel? = null
 
     @Volatile var gfdiHandle: Int = -1
         private set
+
+    val isReliableTransport: Boolean get() = mlr != null
 
     @Volatile var syncRequested: Boolean = false
         private set
@@ -88,9 +102,11 @@ class GfdiSession(
     fun start(scope: CoroutineScope) {
         check(dispatchJob == null) { "Relace už běží" }
         dispatchJob = scope.launch { dispatch() }
+        retransmitJob = scope.launch { retransmitLoop() }
     }
 
     fun stop() {
+        retransmitJob?.cancel()
         dispatchJob?.cancel()
         inbox.close()
         mgmt.close()
@@ -115,9 +131,10 @@ class GfdiSession(
         }
         if (!reg.ok || reg.handle == 0) throw GarminProtocolException("Hodinky odmítly registraci GFDI (stav ${reg.status})")
         if (reg.clientId != config.clientId) recorder.note("Odpověď na registraci pro jiné ID klienta (${reg.clientId})")
-        if (reg.reliable != 0) recorder.note("Hodinky nabízejí spolehlivý režim MLR, používám nespolehlivý ML (neověřeno)")
+        val reliable = reg.reliable != 0
+        if (reliable && mlr == null) mlr = MlrChannel(reg.handle)
         gfdiHandle = reg.handle
-        recorder.note("GFDI handle=${reg.handle}")
+        recorder.note("GFDI handle=${reg.handle} transport=${if (reliable) "MLR" else "ML"}")
 
         val infoMsg = expect(config.handshakeTimeoutMs) { it.id == GfdiId.DEVICE_INFORMATION }
         val info = DeviceInformation.parse(infoMsg)
@@ -135,26 +152,79 @@ class GfdiSession(
         }
         send(SystemEvent.SYNC_READY.toMessage())
         send(SystemEvent.HOST_DID_ENTER_FOREGROUND.toMessage())
-        return GfdiConnected(info, watchConfig, reg.handle)
+        return GfdiConnected(info, watchConfig, reg.handle, reliable)
     }
 
     suspend fun send(msg: GfdiMessage) {
         check(gfdiHandle > 0) { "GFDI kanál není otevřený" }
         val wire = GfdiCodec.toWire(msg)
+        val ch = mlr
+        if (ch == null) {
+            writeMutex.withLock {
+                for (p in MultiLink.split(gfdiHandle, wire, link.maxWriteSize)) {
+                    recorder.tx(p)
+                    link.write(p)
+                }
+            }
+            return
+        }
+        // V MLR respektujeme posuvné okno (6bit seq), aby se pořadová čísla nepřepsala před potvrzením.
+        val chunkMax = (link.maxWriteSize - MlrHeader.HEADER_SIZE).coerceAtLeast(1)
+        var offset = 0
+        while (offset < wire.size) {
+            waitForMlrWindow(ch)
+            val end = minOf(wire.size, offset + chunkMax)
+            val packets = ch.prepareData(wire.copyOfRange(offset, end), link.maxWriteSize, clock())
+            writeMutex.withLock {
+                for (p in packets) {
+                    recorder.tx(p)
+                    link.write(p)
+                }
+            }
+            offset = end
+        }
+    }
+
+    private suspend fun waitForMlrWindow(ch: MlrChannel) {
+        if (!ch.windowFull) return
+        val ok = withTimeoutOrNull(config.responseTimeoutMs) {
+            while (ch.windowFull) delay(MLR_POLL_MS)
+            true
+        }
+        if (ok != true) throw GarminProtocolException("Vypršel čas čekání na uvolnění MLR okna")
+    }
+
+    private suspend fun sendRaw(packet: ByteArray) {
         writeMutex.withLock {
-            for (p in MultiLink.split(gfdiHandle, wire, link.maxWriteSize)) {
-                recorder.tx(p)
-                link.write(p)
+            recorder.tx(packet)
+            link.write(packet)
+        }
+    }
+
+    private suspend fun retransmitLoop() {
+        var running = true
+        while (running) {
+            delay(MLR_RETRANSMIT_POLL_MS)
+            val ch = mlr
+            if (ch != null && ch.hasUnacked) {
+                val resend = try {
+                    ch.dueRetransmits(clock())
+                } catch (e: GarminProtocolException) {
+                    recorder.note("MLR opakování selhalo: ${e.message}")
+                    inbox.close(e)
+                    running = false
+                    emptyList()
+                }
+                for (p in resend) {
+                    recorder.note("MLR opakuji nepotvrzený paket (${p.size} B)")
+                    sendRaw(p)
+                }
             }
         }
     }
 
     private suspend fun sendMgmt(m: MlMgmt) {
-        val p = MultiLink.encode(m)
-        writeMutex.withLock {
-            recorder.tx(p)
-            link.write(p)
-        }
+        sendRaw(MultiLink.encode(m))
     }
 
     /** Další zpráva splňující podmínku; neodpovídající zprávy zůstanou ve schránce pro pozdější [expect]. */
@@ -189,22 +259,8 @@ class GfdiSession(
         for (packet in link.incoming) {
             recorder.rx(packet)
             if (packet.isEmpty()) continue
-            val handle = packet[0].toInt() and 0xFF
             try {
-                if (handle == MultiLink.MGMT_HANDLE) {
-                    val m = MultiLink.decodeMgmt(packet)
-                    // Handle nastavit hned tady: hodinky posílají DEVICE_INFORMATION ihned za odpovědí na registraci,
-                    // dřív než se probudí connect(), a ty pakety nesmí skončit jako „neznámý handle“.
-                    if (m is MlMgmt.RegisterResponse && m.service == MlService.GFDI.code && m.ok) {
-                        gfdiHandle = m.handle
-                        assembler.reset()
-                    }
-                    if (!mgmt.trySend(m).isSuccess) recorder.note("Zahozena zpráva správy kanálů (plná fronta)")
-                } else if (handle == gfdiHandle) {
-                    for (frame in assembler.push(packet.copyOfRange(1, packet.size))) onFrame(frame)
-                } else {
-                    recorder.note("Paket pro neznámý handle $handle (${packet.size} B)")
-                }
+                routePacket(packet)
             } catch (e: GarminProtocolException) {
                 badFrames++
                 recorder.note("Chybný paket: ${e.message}")
@@ -212,6 +268,41 @@ class GfdiSession(
         }
         inbox.close()
         mgmt.close()
+    }
+
+    private suspend fun routePacket(packet: ByteArray) {
+        val b0 = packet[0].toInt() and 0xFF
+        val ch = mlr
+        when {
+            b0 == MultiLink.MGMT_HANDLE -> onMgmtPacket(packet)
+            ch != null && MlrHeader.isReliable(packet) -> onMlrPacket(ch, packet)
+            b0 == gfdiHandle -> for (frame in assembler.push(packet.copyOfRange(1, packet.size))) onFrame(frame)
+            else -> recorder.note("Paket pro neznámý handle $b0 (${packet.size} B)")
+        }
+    }
+
+    private fun onMgmtPacket(packet: ByteArray) {
+        val m = MultiLink.decodeMgmt(packet)
+        // Handle i MLR nastavit hned tady: hodinky posílají DEVICE_INFORMATION ihned za odpovědí na registraci,
+        // dřív než se probudí connect(), a ty pakety nesmí skončit jako „neznámý handle“.
+        if (m is MlMgmt.RegisterResponse && m.service == MlService.GFDI.code && m.ok) {
+            gfdiHandle = m.handle
+            mlr = if (m.reliable != 0) MlrChannel(m.handle) else null
+            assembler.reset()
+        }
+        if (!mgmt.trySend(m).isSuccess) recorder.note("Zahozena zpráva správy kanálů (plná fronta)")
+    }
+
+    private suspend fun onMlrPacket(ch: MlrChannel, packet: ByteArray) {
+        val res = ch.onIncoming(packet)
+        if (res.needsAck) sendRaw(ch.prepareAck())
+        if (res.outOfOrder) {
+            recorder.note("MLR paket mimo pořadí seq=${res.header.seqNum}, čekám ${ch.nextRcvSeq}")
+            return
+        }
+        if (res.payload.isNotEmpty()) {
+            for (frame in assembler.push(res.payload)) onFrame(frame)
+        }
     }
 
     private suspend fun onFrame(frame: ByteArray) {
@@ -224,6 +315,21 @@ class GfdiSession(
         }
         when (msg.id) {
             GfdiId.CURRENT_TIME_REQUEST -> send(CurrentTimeRequest.parse(msg).response(clock(), config.zone))
+            GfdiId.AUTH_NEGOTIATION -> {
+                recorder.note("AUTH_NEGOTIATION [${msg.payload.size} B] ${msg.payload.toHex()}")
+                if (config.acceptAuthNegotiation) {
+                    send(AuthNegotiation.ackResponse())
+                } else {
+                    send(GfdiResponse.status(msg.id, GfdiStatus.UNSUPPORTED).toMessage())
+                }
+            }
+            GfdiId.PROTOBUF_REQUEST -> {
+                val pb = ProtobufPacket.parseOrNull(msg)
+                val summary = pb?.let { "reqId=${it.requestId} off=${it.dataOffset}/${it.totalLength} ${ProtobufWire.summarize(it.payload)}" }
+                    ?: msg.payload.toHex().take(48)
+                recorder.note("PROTOBUF_REQUEST $summary")
+                send(GfdiResponse.status(msg.id, GfdiStatus.UNSUPPORTED).toMessage())
+            }
             GfdiId.SYNCHRONIZATION -> {
                 send(GfdiResponse.ack(GfdiId.SYNCHRONIZATION).toMessage())
                 val req = SynchronizationRequest.parse(msg)
@@ -231,7 +337,7 @@ class GfdiSession(
                 toInbox(msg)
             }
             // Funkce, které pulse4 neposkytuje: zdvořile odmítnout, aby hodinky nečekaly do vypršení.
-            GfdiId.AUTH_NEGOTIATION, GfdiId.PROTOBUF_REQUEST, GfdiId.WEATHER_REQUEST,
+            GfdiId.WEATHER_REQUEST,
             GfdiId.FIND_MY_PHONE_REQUEST, GfdiId.MUSIC_CONTROL_CAPABILITIES, GfdiId.NOTIFICATION_SUBSCRIPTION,
             -> send(GfdiResponse.status(msg.id, GfdiStatus.UNSUPPORTED).toMessage())
             // Nastavení a informační zprávy hodinek stačí potvrdit.
@@ -254,5 +360,7 @@ class GfdiSession(
         private const val RELAXED_MS = 3_000L
         private const val MAX_STASH = 256
         private const val MAX_MGMT = 64
+        private const val MLR_POLL_MS = 20L
+        private const val MLR_RETRANSMIT_POLL_MS = 250L
     }
 }

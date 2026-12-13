@@ -440,6 +440,8 @@ class ServiceLocator internal constructor(
     val healthConnect by lazy { HealthConnectSource(context, this) }
     /** Přímé čtení Garmin hodinek přes vlastní BLE (bez Garmin Connect a cloudu). */
     val garminDirect by lazy { GarminDirectService(context, this) }
+    /** Přímé čtení Garmin hodinek přes USB-C kabel (Android MTP, bez odpárování Garmin Connect). */
+    val garminUsb by lazy { GarminUsbMtpService(context, this) }
     /** Balíček diagnostiky (záznamy BLE, surové FIT, log aplikace) pro ladění na skutečných hodinkách. */
     val diagnostics by lazy { DiagnosticsService(context, this) }
     val backupService by lazy { BackupService(this) }

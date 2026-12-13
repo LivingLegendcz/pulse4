@@ -214,6 +214,9 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
 
     fun hasService(uuid: UUID): Boolean = gatt?.getService(uuid) != null
 
+    fun hasCharacteristic(service: UUID, characteristic: UUID): Boolean =
+        gatt?.getService(service)?.getCharacteristic(characteristic) != null
+
     /** Aktuální stav párování ověřený pravidlem [BondPolicy]; volat před výměnou dat. */
     fun requireBonded() = BondPolicy.require(device.bondState)
 

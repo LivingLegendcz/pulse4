@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -128,6 +129,60 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
             }
         }
         Text(GarminDirectTexts.DIAGNOSTICS_HINT, style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
+        notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White) }
+    }
+}
+
+@Composable
+internal fun GarminUsbMtpCard(sl: ServiceLocator) {
+    val scope = rememberCoroutineScope()
+    var refresh by remember { mutableIntStateOf(0) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var allHistory by remember { mutableStateOf(false) }
+    val running by sl.garminUsb.running.collectAsState()
+    val status by io(refresh to running) { sl.garminUsb.status() }
+    val s = status ?: return
+
+    SourceCard(title = "Garmin přes USB-C kabel (MTP)", active = s.connectedName != null) {
+        Text(
+            "Připojte hodinky (Fenix 7, Forerunner 955, Venu 2S…) USB-C kabelem přímo k telefonu. " +
+                "Pulse4 načte nové FIT soubory (aktivity, spánek, HRV, tep, stres, Body Battery, kroky) " +
+                "bez odpárování Garmin Connect a bez internetu.",
+            style = MaterialTheme.typography.bodySmall,
+            color = Color(0xFFCBD5E1),
+        )
+        Text(
+            if (s.connectedName != null) {
+                "Připojeno: ${s.connectedName}" + if (s.hasPermission) " (USB povoleno)" else " (čeká na povolení USB)"
+            } else {
+                "Hodinky nejsou připojené přes USB-C."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = if (s.connectedName != null) Color(0xFF10B981) else Color(0xFF94A3B8),
+        )
+        s.lastSyncMs?.let {
+            Text("Naposledy načteno: ${activeFmt.time(it)}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
+        }
+        s.lastResult?.takeIf { it.isNotBlank() }?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !allHistory, onClick = { allHistory = false }, label = { Text("Posledních 30 dní") })
+            FilterChip(selected = allHistory, onClick = { allHistory = true }, label = { Text("Celá paměť") })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = {
+                    scope.launch {
+                        notice = "Čtu FIT soubory z hodinek přes USB-C…"
+                        notice = sl.garminUsb.sync(lastDaysOnly = if (allHistory) null else 30)
+                        refresh++
+                    }
+                },
+                enabled = !running && s.connectedName != null,
+            ) { Text(if (running) "Načítám…" else "Načíst z hodinek") }
+            OutlinedButton(onClick = { refresh++ }, enabled = !running) { Text("Obnovit") }
+        }
         notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White) }
     }
 }

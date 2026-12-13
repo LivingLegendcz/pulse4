@@ -1,6 +1,7 @@
 package app.pulse4.garmin.ble.tools
 
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.fit.FitInspector
 import java.io.OutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -38,6 +39,7 @@ object DiagnosticBundle {
             total += data.size
             count++
         }
+        val fitInspection = StringBuilder()
         for (e in entries) {
             val read = runCatchingCancellable { e.bytes() }
             val data = read.getOrNull()
@@ -47,9 +49,15 @@ object DiagnosticBundle {
                 else -> {
                     put(e.path, data)
                     if (e.path.endsWith(".gfdilog")) put(e.path.removeSuffix(".gfdilog") + ".decoded.txt", decodeLog(data))
+                    if (e.path.endsWith(".fit") && fitInspection.length < MAX_INSPECTION_CHARS) {
+                        FitInspector.inspect(data)?.let { rep ->
+                            fitInspection.append("=== ").append(e.path).append(" ===\n").append(rep.format()).append('\n')
+                        }
+                    }
                 }
             }
         }
+        if (fitInspection.isNotEmpty()) put("fit/inspekce.txt", fitInspection.toString().toByteArray())
         val readme = buildString {
             append(readmeHeader.trimEnd()).append("\n\n")
             append("Souborů: $count, velikost dat: ${total / KB} kB\n")
@@ -71,5 +79,6 @@ object DiagnosticBundle {
     }
 
     const val DEFAULT_MAX_BYTES = 40L shl 20
+    private const val MAX_INSPECTION_CHARS = 512 * 1024
     private const val KB = 1024
 }

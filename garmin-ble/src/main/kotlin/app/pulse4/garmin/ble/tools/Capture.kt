@@ -8,7 +8,10 @@ import app.pulse4.garmin.ble.GarminProtocolException
 import app.pulse4.garmin.ble.GfdiCodec
 import app.pulse4.garmin.ble.GfdiId
 import app.pulse4.garmin.ble.GfdiResponse
+import app.pulse4.garmin.ble.MlrHeader
 import app.pulse4.garmin.ble.MultiLink
+import app.pulse4.garmin.ble.ProtobufPacket
+import app.pulse4.garmin.ble.ProtobufWire
 import app.pulse4.garmin.ble.TrafficRecorder
 import app.pulse4.garmin.ble.hexToBytes
 import app.pulse4.garmin.ble.toHex
@@ -233,16 +236,33 @@ object CaptureDecoder {
             val v = p.value
             if (v.isEmpty()) continue
             val t = Instant.ofEpochMilli(p.tMs)
-            val mlHandle = v[0].toInt() and 0xFF
-            if (mlHandle == MultiLink.MGMT_HANDLE && v.size >= 10) {
+            val b0 = v[0].toInt() and 0xFF
+            if (b0 == MultiLink.MGMT_HANDLE && v.size >= 10) {
                 val m = runCatchingCancellable { MultiLink.decodeMgmt(v) }.getOrNull()
                 out.append("$t ${p.dir} ML  ${m ?: v.toHex()}\n")
                 continue
             }
+            val mlHandle: Int
+            val streamChunk: ByteArray
+            val tag: String
+            if (MlrHeader.isReliable(v)) {
+                val (hdr, body) = MlrHeader.decode(v)
+                mlHandle = hdr.handle
+                if (body.isEmpty()) {
+                    out.append("$t ${p.dir} h$mlHandle MLR-ACK req=${hdr.reqNum}\n")
+                    continue
+                }
+                streamChunk = body
+                tag = "h$mlHandle(MLR s=${hdr.seqNum}/a=${hdr.reqNum})"
+            } else {
+                mlHandle = b0
+                streamChunk = v.copyOfRange(1, v.size)
+                tag = "h$mlHandle"
+            }
             val key = "${p.dir}/${p.attHandle}/$mlHandle"
             val asm = assemblers.getOrPut(key) { CobsFrameAssembler() }
             val frames = try {
-                asm.push(v.copyOfRange(1, v.size))
+                asm.push(streamChunk)
             } catch (e: GarminProtocolException) {
                 stats.badFrames++
                 out.append("$t ${p.dir} !!  ${e.message}\n")
@@ -258,19 +278,23 @@ object CaptureDecoder {
                 }
                 stats.messages++
                 stats.counts.merge(msg.name, 1, Int::plus)
-                val detail = if (msg.id == GfdiId.RESPONSE) {
-                    runCatchingCancellable { GfdiResponse.parse(msg) }.getOrNull()?.let {
-                        "na ${GfdiId.name(it.requestId)} stav=${it.status} ${it.extra.toHex().take(DETAIL_HEX)}"
-                    } ?: msg.payload.toHex()
-                } else {
-                    msg.payload.toHex().take(DETAIL_HEX) + if (msg.payload.size * 2 > DETAIL_HEX) "…" else ""
-                }
-                out.append("$t ${p.dir} h$mlHandle ${msg.name}${msg.sequence?.let { " seq=$it" } ?: ""} [${msg.payload.size} B] $detail\n")
+                val detail = formatDetail(msg)
+                out.append("$t ${p.dir} $tag ${msg.name}${msg.sequence?.let { " seq=$it" } ?: ""} [${msg.payload.size} B] $detail\n")
             }
         }
         out.append("\n# Souhrn: ${stats.packets} paketů, ${stats.messages} zpráv GFDI, ${stats.badFrames} chybných rámců\n")
         stats.counts.forEach { (k, n) -> out.append("#   $k: $n\n") }
         return stats
+    }
+
+    private fun formatDetail(msg: app.pulse4.garmin.ble.GfdiMessage): String = when (msg.id) {
+        GfdiId.RESPONSE -> runCatchingCancellable { GfdiResponse.parse(msg) }.getOrNull()?.let {
+            "na ${GfdiId.name(it.requestId)} stav=${it.status} ${it.extra.toHex().take(DETAIL_HEX)}"
+        } ?: msg.payload.toHex()
+        GfdiId.PROTOBUF_REQUEST, GfdiId.PROTOBUF_RESPONSE -> ProtobufPacket.parseOrNull(msg)?.let { pb ->
+            "reqId=${pb.requestId} off=${pb.dataOffset}/${pb.totalLength} ${ProtobufWire.summarize(pb.payload)}"
+        } ?: msg.payload.toHex().take(DETAIL_HEX)
+        else -> msg.payload.toHex().take(DETAIL_HEX) + if (msg.payload.size * 2 > DETAIL_HEX) "…" else ""
     }
 
     /**
@@ -312,5 +336,23 @@ object CaptureDecoderCli {
         sb.append(CaptureDecoder.securityReport(BtSnoopReader.securityEvents(bytes), packets))
         val outPath = args.getOrNull(1)
         if (outPath != null) java.io.File(outPath).writeText(sb.toString()) else print(sb)
+    }
+}
+
+/** CLI: `./gradlew :garmin-ble:inspectFit -Pfit=/cesta/soubor.fit`. */
+object FitInspectorCli {
+    @JvmStatic
+    fun main(args: Array<String>) {
+        val input = args.firstOrNull() ?: run {
+            System.err.println("Použití: inspectFit -Pfit=<soubor.fit>")
+            return
+        }
+        val bytes = java.io.File(input).readBytes()
+        val report = app.pulse4.fit.FitInspector.inspect(bytes)
+        if (report == null) {
+            System.err.println("Soubor nelze přečíst jako FIT: $input")
+            return
+        }
+        print(report.format())
     }
 }

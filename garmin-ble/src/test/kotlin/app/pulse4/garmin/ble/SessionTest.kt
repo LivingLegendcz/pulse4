@@ -141,4 +141,39 @@ class SessionTest {
         assertTrue(out.contains("RegisterResponse"))
         assertTrue(log.toString().contains("NOTE GFDI handle=1"))
     }
+
+    @Test fun `full sync over MLR with AUTH_NEGOTIATION succeeds and decodes cleanly`() = runTest {
+        val w = FakeGarminWatch(
+            files = listOf(
+                FakeGarminWatch.SimFile(128, 49, 1, FitFixtures.night + 6000, FitFixtures.sleep()),
+                FakeGarminWatch.SimFile(128, 68, 2, FitFixtures.night + 30000, FitFixtures.hrv()),
+                FakeGarminWatch.SimFile(128, 32, 3, FitFixtures.night + 36000, FitFixtures.monitoring()),
+            ),
+            maxWriteSize = 20,
+            chunkSize = 180,
+            device = DeviceInformation(
+                protocolVersion = 150, productNumber = 3906, unitId = 1_122_334_455L, softwareVersion = 1922,
+                maxPacketSize = 375, bluetoothName = "fenix 7", deviceName = "fenix 7", deviceModel = "006-B3906-00",
+            ),
+            reliableTransport = true,
+            requireAuthNegotiation = true,
+        )
+        val log = StringWriter()
+        var t = 1000L
+        val rec = GfdiLogRecorder(log) { t++ }
+        val sink = MemorySink()
+        val r = GarminDirectSync(w, GfdiSessionConfig(clientId = 77, zone = zone), InMemorySyncLedger(), sink, "acc", rec).run()
+        assertEquals(3, r.files.downloaded)
+        assertTrue(r.files.failed.isEmpty())
+        assertTrue(w.hostAckedAuthNegotiation)
+        assertEquals(0, r.badFrames)
+        assertTrue(log.toString().contains("transport=MLR"))
+
+        val packets = GfdiLogRecorder.parse(log.toString())
+        val decoded = StringBuilder()
+        val stats = CaptureDecoder.decode(packets, decoded)
+        assertEquals(0, stats.badFrames)
+        assertTrue(decoded.contains("MLR-ACK"), decoded.toString())
+        assertTrue((stats.counts["AUTH_NEGOTIATION"] ?: 0) == 1)
+    }
 }

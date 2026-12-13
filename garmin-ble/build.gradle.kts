@@ -19,3 +19,12 @@ tasks.register<JavaExec>("decodeCapture") {
     mainClass.set("app.pulse4.garmin.ble.tools.CaptureDecoderCli")
     args = listOfNotNull(project.findProperty("capture")?.toString(), project.findProperty("out")?.toString())
 }
+
+// Inspekce FIT souboru z hodinek: ./gradlew :garmin-ble:inspectFit -Pfit=/cesta/soubor.fit
+tasks.register<JavaExec>("inspectFit") {
+    group = "garmin-ble"
+    description = "Vypíše typy zpráv a nezdokumentovaná pole ve FIT souboru z Garmin hodinek."
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("app.pulse4.garmin.ble.tools.FitInspectorCli")
+    args = listOfNotNull(project.findProperty("fit")?.toString())
+}

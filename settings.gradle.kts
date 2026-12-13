@@ -59,6 +59,7 @@ include(
     ":garmin-ble",
     ":backup",
     ":ui-logic",
+    ":physio",
 )
 
 // Android aplikaci zahrneme pouze,

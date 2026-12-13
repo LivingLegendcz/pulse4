@@ -27,6 +27,7 @@ val jvmModules = listOf(
     ":garmin-ble",
     ":backup",
     ":ui-logic",
+    ":physio",
 )
 
 dependencies {

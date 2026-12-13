@@ -11,6 +11,8 @@ enum class Provider {
     MANUAL,
     /** Garmin hodinky čtené přímo přes vlastní BLE spojení (FIT soubory z hodinek, bez Garmin Connect a cloudu). */
     GARMIN_DIRECT,
+    /** Přímé měření ze zařízení se standardním Bluetooth Heart Rate profilem (hrudní pás, hodinky ve vysílání tepu). */
+    BLE_HEART_RATE,
 }
 
 /** Vnitřní jednotky jsou jednotné; převody se dělají při importu a zobrazení. */
@@ -28,6 +30,8 @@ enum class MetricType(val unit: String) {
     HEART_RATE("bpm"),
     RESTING_HEART_RATE("bpm"),
     HRV("ms"),
+    /** Ranní krátkodobý test HRV (RMSSD vleže z RR intervalů, typicky 2–5 min). Jiná metodika než noční HRV. */
+    HRV_MORNING("ms"),
     STRESS("score"),
     STEPS("count"),
     RESPIRATION("brpm"),

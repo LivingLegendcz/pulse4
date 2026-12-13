@@ -14,6 +14,7 @@ class MainActivityNavWhitelistTest {
         assertTrue(isAllowedNavigationRoute("groups"))
         assertTrue(isAllowedNavigationRoute("sharing_overview"))
         assertTrue(isAllowedNavigationRoute("settings"))
+        assertTrue(isAllowedNavigationRoute("morning_hrv"))
         assertTrue(isAllowedNavigationRoute("today_metric/HRV"))
         assertTrue(isAllowedNavigationRoute("metrics/SLEEP_DURATION"))
     }

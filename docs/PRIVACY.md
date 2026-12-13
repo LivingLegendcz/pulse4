@@ -32,6 +32,7 @@ All of the following is processed on your phone. Nothing in this table is sent t
 | Body composition: weight, body fat, fat-free mass, muscle mass, bone mass, body water, visceral fat, vascular age, pulse-wave velocity, basal metabolic rate, metabolic age | Withings, Health Connect (weight and body fat only), manual entry, CSV import | Weight and body fat only |
 | ECG recordings and derived values (heart rate, QTc, QRS, atrial-fibrillation classification) | Withings | No |
 | Heart rate, resting heart rate, heart-rate variability (HRV), respiration, SpO2 | Garmin, Withings | Heart rate and HRV: yes. Others: no |
+| Morning HRV test (RMSSD, average heart rate, beat count, device name) | Your Bluetooth chest strap or watch in heart-rate broadcast mode | No |
 | Sleep (duration, stages, score, naps) | Garmin | Yes |
 | Body Battery, stress, steps | Garmin | Body Battery: yes. Stress and steps: no |
 | Activities: sport, time, distance, laps, charts and **GPS tracks** | Garmin (including original FIT files), FIT import | Yes, in several detail levels, optionally with a privacy zone that hides the area around a place such as your home |
@@ -79,6 +80,10 @@ Withings receives your requests, your IP address and the usual technical request
 ### 5.3 Health Connect
 
 If you grant permission, the app reads **weight and body fat** from Android Health Connect (including in the background if you grant that separate permission). It does not write anything to Health Connect. Health Connect data stays on your phone and is handled as described in section 4.
+
+### 5.3a Bluetooth heart-rate sensors
+
+For the optional morning HRV test the app connects directly to a chest strap or watch over the standard Bluetooth Heart Rate profile. The device is chosen in Android's own companion-device dialog, so the app needs neither location nor Bluetooth scanning permission. Beat-to-beat intervals are processed only in memory on your phone; only the result (RMSSD, average heart rate, beat count, duration and the device's name) is saved locally. Nothing is sent to the device maker or anyone else.
 
 ### 5.4 Map tile providers
 
@@ -225,6 +230,7 @@ If you write to the contact in section 2, the provider will tell you what it can
 | Internet, network state | Download from Garmin and Withings, map tiles, Reticulum gateways |
 | Wi-Fi state, multicast, local network | Find other Pulse4 phones on the same Wi-Fi |
 | Health Connect read: weight, body fat, background read | Optional import of weight and body fat |
+| Nearby devices (Bluetooth connect; on Android 11 and older the legacy Bluetooth permission) | Optional morning HRV test with a Bluetooth chest strap or watch |
 | Notifications | Sync status and incoming-share notices |
 | Foreground service (remote messaging), run at boot, ignore battery optimisation | Keep the peer-to-peer connection alive so shared data arrives on time. Can be turned off in the app's settings |
 

@@ -232,6 +232,7 @@ dependencies {
     implementation(project(":connector-withings"))
     implementation(project(":garmin-ble"))
     implementation(project(":ui-logic"))
+    implementation(project(":physio"))
 
     // Instalace Baseline Profile i mimo Google Play (sideload, internal testing).
     implementation(libs.profileinstaller)

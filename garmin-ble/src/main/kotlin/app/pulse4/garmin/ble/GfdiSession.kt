@@ -48,6 +48,13 @@ data class GfdiSessionConfig(
     val firstPairing: Boolean = false,
     /** Odpovědět na AUTH_NEGOTIATION (5101) standardním ACK (0, 0) pro moderní hodinky po BLE bondu. */
     val acceptAuthNegotiation: Boolean = true,
+    /**
+     * Poslat na začátku CLOSE_ALL (vyčistí staré kanály klienta). V koexistenčním režimu vedle Garmin Connect
+     * vypnuto, aby se nerušilo cizí spojení.
+     */
+    val sendCloseAll: Boolean = true,
+    /** Poslat po SYNC_READY událost HOST_DID_ENTER_FOREGROUND (v koexistenčním režimu vypnuto). */
+    val sendForegroundEvent: Boolean = true,
 )
 
 /** Výsledek navázání relace. */
@@ -113,24 +120,8 @@ class GfdiSession(
     }
 
     suspend fun connect(): GfdiConnected {
-        withTimeoutOrNull(RELAXED_MS) {
-            sendMgmt(MlMgmt.CloseAllRequest(config.clientId))
-            // Starší firmware na CLOSE_ALL neodpovídá; po krátké pauze pokračujeme registrací.
-            var closed = false
-            while (!closed) closed = mgmt.receive() is MlMgmt.CloseAllResponse
-        } ?: recorder.note("CLOSE_ALL bez odpovědi, pokračuji")
-
-        sendMgmt(MlMgmt.RegisterRequest(config.clientId, MlService.GFDI.code))
-        val reg = withTimeout(config.handshakeTimeoutMs) {
-            var r: MlMgmt.RegisterResponse? = null
-            while (r == null) {
-                val m = mgmt.receive()
-                if (m is MlMgmt.RegisterResponse && m.service == MlService.GFDI.code) r = m
-            }
-            r
-        }
-        if (!reg.ok || reg.handle == 0) throw GarminProtocolException("Hodinky odmítly registraci GFDI (stav ${reg.status})")
-        if (reg.clientId != config.clientId) recorder.note("Odpověď na registraci pro jiné ID klienta (${reg.clientId})")
+        closeOldChannels()
+        val reg = registerGfdiChannel()
         val reliable = reg.reliable != 0
         if (reliable && mlr == null) mlr = MlrChannel(reg.handle)
         gfdiHandle = reg.handle
@@ -151,8 +142,36 @@ class GfdiSession(
             send(SystemEvent.SETUP_WIZARD_COMPLETE.toMessage())
         }
         send(SystemEvent.SYNC_READY.toMessage())
-        send(SystemEvent.HOST_DID_ENTER_FOREGROUND.toMessage())
+        if (config.sendForegroundEvent) send(SystemEvent.HOST_DID_ENTER_FOREGROUND.toMessage())
         return GfdiConnected(info, watchConfig, reg.handle, reliable)
+    }
+
+    private suspend fun closeOldChannels() {
+        if (!config.sendCloseAll) {
+            recorder.note("Koexistenční režim: přeskakuji CLOSE_ALL")
+            return
+        }
+        withTimeoutOrNull(RELAXED_MS) {
+            sendMgmt(MlMgmt.CloseAllRequest(config.clientId))
+            // Starší firmware na CLOSE_ALL neodpovídá; po krátké pauze pokračujeme registrací.
+            var closed = false
+            while (!closed) closed = mgmt.receive() is MlMgmt.CloseAllResponse
+        } ?: recorder.note("CLOSE_ALL bez odpovědi, pokračuji")
+    }
+
+    private suspend fun registerGfdiChannel(): MlMgmt.RegisterResponse {
+        sendMgmt(MlMgmt.RegisterRequest(config.clientId, MlService.GFDI.code))
+        val reg = withTimeout(config.handshakeTimeoutMs) {
+            var r: MlMgmt.RegisterResponse? = null
+            while (r == null) {
+                val m = mgmt.receive()
+                if (m is MlMgmt.RegisterResponse && m.service == MlService.GFDI.code) r = m
+            }
+            r
+        }
+        if (!reg.ok || reg.handle == 0) throw GarminProtocolException("Hodinky odmítly registraci GFDI (stav ${reg.status})")
+        if (reg.clientId != config.clientId) recorder.note("Odpověď na registraci pro jiné ID klienta (${reg.clientId})")
+        return reg
     }
 
     suspend fun send(msg: GfdiMessage) {

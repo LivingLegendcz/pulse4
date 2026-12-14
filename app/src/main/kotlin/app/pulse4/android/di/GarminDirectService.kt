@@ -1,6 +1,7 @@
 package app.pulse4.android.di
 
 import app.pulse4.domain.runCatchingCancellable
+import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import app.pulse4.android.ble.BleException
@@ -36,6 +37,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/** Už spárované Bluetooth zařízení v telefonu (vhodné pro koexistenční režim bez odpárování Garmin Connect). */
+data class BondedWatchCandidate(
+    val address: String,
+    val name: String,
+    val looksLikeGarmin: Boolean,
+)
+
 /** Stav přímého Garmin spojení pro kartu v nastavení. */
 data class GarminDirectStatus(
     val address: String?,
@@ -43,6 +51,7 @@ data class GarminDirectStatus(
     val lastSyncMs: Long?,
     val lastResult: String?,
     val recordTraffic: Boolean,
+    val coexistenceMode: Boolean,
     val running: Boolean,
     val permissionGranted: Boolean,
 )
@@ -74,6 +83,14 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         get() = sl.settings.getRaw(K_RECORD) == "1"
         set(v) = sl.settings.put(K_RECORD, if (v) "1" else "0")
 
+    /**
+     * Koexistenční režim vedle Garmin Connect: používá existující Android bond, záložní GATT pár (`2811/2821`),
+     * neposílá `CLOSE_ALL` ani `PAIR_COMPLETE`/`HOST_DID_ENTER_FOREGROUND`.
+     */
+    var coexistenceMode: Boolean
+        get() = sl.settings.getRaw(K_COEXISTENCE) == "1"
+        set(v) = sl.settings.put(K_COEXISTENCE, if (v) "1" else "0")
+
     /** Stabilní 64bitové ID klienta pro vrstvu ML (umožní hodinkám po výpadku zavřít staré kanály). */
     private val clientId: Long
         get() = sl.settings.getRaw(K_CLIENT)?.toLongOrNull() ?: SecureRandom().nextLong().also { sl.settings.put(K_CLIENT, it.toString()) }
@@ -84,15 +101,42 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         lastSyncMs = sl.settings.getRaw(K_LAST_SYNC)?.toLongOrNull(),
         lastResult = sl.settings.getRaw(K_LAST_RESULT),
         recordTraffic = recordTraffic,
+        coexistenceMode = coexistenceMode,
         running = _running.value,
         permissionGranted = BlePermissions.granted(context),
     )
 
+    /** Seznam už spárovaných BT zařízení v systému (nevyžaduje sken ani odpárování od Garmin Connect). */
+    @SuppressLint("MissingPermission")
+    fun bondedCandidates(): List<BondedWatchCandidate> {
+        if (!BlePermissions.granted(context)) return emptyList()
+        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return emptyList()
+        return runCatchingCancellable { adapter.bondedDevices.orEmpty() }.getOrDefault(emptySet())
+            .map { d ->
+                val name = runCatchingCancellable { d.name }.getOrNull().orEmpty().ifBlank { d.address }
+                val lower = name.lowercase(java.util.Locale.ROOT)
+                val isGarmin = GARMIN_NAME_HINTS.any { it in lower }
+                BondedWatchCandidate(d.address, name, isGarmin)
+            }
+            .sortedWith(compareByDescending<BondedWatchCandidate> { it.looksLikeGarmin }.thenBy { it.name.lowercase(java.util.Locale.ROOT) })
+    }
+
     fun remember(address: String, name: String?) {
         this.address = address
         deviceName = name
+        coexistenceMode = false
         sl.settings.put(K_FIRST_PAIRING, "1")
         // První synchronizace jen za posledních 14 dní, ať se nestahuje celá paměť hodinek.
+        sl.settings.put(K_NOT_BEFORE, (System.currentTimeMillis() - FIRST_SYNC_WINDOW_MS).toString())
+        app.pulse4.android.work.GarminBleSyncWorker.schedule(context, enabled = true)
+    }
+
+    /** Vybere hodinky, které už jsou spárované v Androidu (vedle Garmin Connect), v koexistenčním režimu. */
+    fun rememberBonded(address: String, name: String?) {
+        this.address = address
+        deviceName = name
+        coexistenceMode = true
+        sl.settings.put(K_FIRST_PAIRING, "0")
         sl.settings.put(K_NOT_BEFORE, (System.currentTimeMillis() - FIRST_SYNC_WINDOW_MS).toString())
         app.pulse4.android.work.GarminBleSyncWorker.schedule(context, enabled = true)
     }
@@ -143,9 +187,17 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         try {
             // Data se vyměňují jen po dokončeném párování (šifrovaný bond); jinak synchronizace skončí chybou.
             client.awaitBond()
-            val link = GarminBleLink.open(client, this)
-            val first = sl.settings.getRaw(K_FIRST_PAIRING) == "1"
-            val config = GfdiSessionConfig(clientId = clientId, zone = ZoneId.of(sl.settings.zoneId), firstPairing = first)
+            val coexist = coexistenceMode
+            val link = GarminBleLink.open(client, this, preferSecondaryPair = coexist)
+            recorder.note("GATT pár: ${link.pairLabel}, koexistence=$coexist")
+            val first = !coexist && sl.settings.getRaw(K_FIRST_PAIRING) == "1"
+            val config = GfdiSessionConfig(
+                clientId = clientId,
+                zone = ZoneId.of(sl.settings.zoneId),
+                firstPairing = first,
+                sendCloseAll = !coexist,
+                sendForegroundEvent = !coexist,
+            )
             val options = FileSyncOptions(notBeforeMs = sl.settings.getRaw(K_NOT_BEFORE)?.toLongOrNull())
             val result = GarminDirectSync(link, config, FileLedger(File(dir, "synced.txt")), sink(nowMs), sl.settings.accountId, recorder).run(options)
             sl.settings.put(K_FIRST_PAIRING, "0")
@@ -249,7 +301,11 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         private const val K_ADDRESS = "garminBle.address"
         private const val K_NAME = "garminBle.name"
         private const val K_RECORD = "garminBle.recordTraffic"
+        private const val K_COEXISTENCE = "garminBle.coexistence"
         private const val K_CLIENT = "garminBle.clientId"
+        private val GARMIN_NAME_HINTS = listOf(
+            "garmin", "fenix", "fēnix", "forerunner", "venu", "epix", "instinct", "edge", "marq", "vivo", "tactix", "enduro", "descent", "hrm",
+        )
         private const val K_LAST_SYNC = "garminBle.lastSyncMs"
         private const val K_LAST_RESULT = "garminBle.lastResult"
         private const val K_FIRST_PAIRING = "garminBle.firstPairing"

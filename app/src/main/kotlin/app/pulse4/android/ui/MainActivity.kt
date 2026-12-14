@@ -197,6 +197,10 @@ class MainActivity : ComponentActivity() {
 
     /** Povolená navigace z notifikací a intentů. */
     private fun handleCallback(intent: android.content.Intent?) {
+        if (intent?.action == android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED) {
+            navRequestFlow.value = "settings_sources"
+            return
+        }
         intent?.getStringExtra("navigate_to")?.let { route ->
             if (isAllowedNavigationRoute(route)) {
                 navRequestFlow.value = route
@@ -237,7 +241,7 @@ internal fun resolveRootContent(hasRecoveryIssue: Boolean, migrationsCompleted: 
 }
 
 private val ALLOWED_STATIC_ROUTES = setOf(
-    "today", "metrics", "activities", "training", "groups", "sharing_overview", "settings", "morning_hrv"
+    "today", "metrics", "activities", "training", "groups", "sharing_overview", "settings", "settings_sources", "morning_hrv"
 )
 
 internal fun isAllowedNavigationRoute(route: String): Boolean {
@@ -658,6 +662,13 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
             composable("settings") {
                 SettingsHubScreen(
                     sl = sl,
+                    onOpenSharingOverview = { nav.navigate("sharing_overview") }
+                )
+            }
+            composable("settings_sources") {
+                SettingsHubScreen(
+                    sl = sl,
+                    initialTab = 2,
                     onOpenSharingOverview = { nav.navigate("sharing_overview") }
                 )
             }

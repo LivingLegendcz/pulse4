@@ -55,6 +55,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+                android:resource="@xml/garmin_usb_filter" />
         </activity>
         <!-- Health Connect vyžaduje obrazovku s vysvětlením oprávnění (Android 13: rationale intent, 14+: alias níže). -->
         <activity

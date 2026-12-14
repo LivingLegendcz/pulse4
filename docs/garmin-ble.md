@@ -28,6 +28,12 @@ potvrdit záznamem provozu (viz níže). Seznam všech protokolových konstant a
 - Surové FIT soubory se ukládají šifrovaně (`noBackupFilesDir/garmin-ble/fit/*.fit.enc`, omezeno na 60 souborů / 32 MB) pro pozdější přepočet.
 - Synchronizace na pozadí přes WorkManager každé 2 hodiny (plán přežije restart telefonu), ruční synchronizace v kartě.
 - Hodinky se nemění: soubory se po stažení **neoznačují** jako archivované (`FileSyncOptions.archiveAfterDownload = false`).
+- **Koexistenční režim vedle Garmin Connect (experimentální):** v kartě *Garmin přímo z hodinek* lze vybrat už spárované hodinky
+  z Android Bluetooth (bez odpárování z Garmin Connect). Pulse4 pak zkusí záložní GATT pár (`2811/2821` / `2812/2822`),
+  neposílá `CLOSE_ALL`, `PAIR_COMPLETE` ani `HOST_DID_ENTER_FOREGROUND` a soubory nearchivuje. Pokud firmware druhý GFDI
+  kanál odmítne nebo odpojí Garmin Connect, lze přepnout na samostatné párování nebo použít USB-C MTP.
+- **USB-C MTP s automatickým otevřením:** po připojení hodinek Garmin (USB VID `0x091E`) kabelem k telefonu Android nabídne
+  otevření Pulse4 přímo na záložce *Nastavení → Zdroje dat*.
 - V release buildu je experimentální BLE karta i záložka Diagnostika skrytá za přepínač v *Nastavení → Jednotky & Mapy → O aplikaci*. USB-C MTP je dostupné přímo ve *Zdrojích dat*.
 
 ## Omezení, která je potřeba vědět

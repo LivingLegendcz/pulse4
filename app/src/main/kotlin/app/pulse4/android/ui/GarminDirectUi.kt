@@ -8,19 +8,23 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -29,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -36,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pulse4.android.ble.BlePermissions
 import app.pulse4.android.ble.CompanionPairing
+import app.pulse4.android.di.BondedWatchCandidate
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.garmin.ble.GarminGatt
 import kotlinx.coroutines.Dispatchers
@@ -45,25 +51,26 @@ import kotlinx.coroutines.withContext
 /** Texty karet (čisté konstanty kvůli testům a lokalizaci). */
 internal object GarminDirectTexts {
     const val TITLE = "Garmin přímo z hodinek (experimentální)"
-    const val INTRO = "Pulse4 čte data přímo z hodinek přes Bluetooth, bez Garmin Connect a bez cloudu: tep, kroky, stres, " +
+    const val INTRO = "Pulse4 čte data přímo z hodinek přes Bluetooth, bez cloudu: tep, kroky, stres, Body Battery, " +
         "dech, SpO2, spánek, HRV a aktivity (FIT soubory z hodinek)."
-    const val WARNING = "Hodinky udrží jen jedno spojení s telefonem. Před spárováním je odeberte z aplikace Garmin Connect " +
-        "(Zařízení → Odebrat) a v nastavení Bluetooth telefonu. Garmin Connect pak nedostává data a hodinky nedostanou " +
-        "aktualizace firmwaru ani satelitní data pro rychlejší GPS. Protokol není oficiálně popsaný a pro váš model zatím " +
-        "nebyl ověřen: pokud synchronizace selže, zapněte záznam provozu a pošlete ho vývojáři."
+    const val WARNING = "Koexistenční režim zkouší číst z už spárovaných hodinek vedle Garmin Connect (přes záložní GATT pár 2811/2821, " +
+        "bez CLOSE_ALL). Pokud firmware druhý GFDI kanál odmítne nebo odpojí Garmin Connect, zbývá samostatné párování " +
+        "(po odebrání z Garmin Connect) nebo USB-C kabel výše. Při problému zapněte záznam v Diagnostice."
     const val DIAGNOSTICS_HINT = "Pokud synchronizace nefunguje: Nastavení → Diagnostika → zapnout záznam Bluetooth provozu, synchronizovat a poslat balíček."
 }
 
 @SuppressLint("MissingPermission") // jméno zařízení se čte jen po udělení BLUETOOTH_CONNECT (BlePermissions.granted)
 private fun BluetoothDevice.labelOrNull(ctx: android.content.Context): String? = if (BlePermissions.granted(ctx)) runCatchingCancellable { name }.getOrNull() else null
 
-/** Karta v Nastavení → Zdroje dat: spárování, ruční synchronizace, záznam provozu a uložení posledního záznamu. */
+/** Karta v Nastavení → Zdroje dat: koexistenční výběr už spárovaných hodinek, samostatné párování a synchronizace. */
 @Composable
 internal fun GarminDirectCard(sl: ServiceLocator) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var bondedDialog by remember { mutableStateOf<List<BondedWatchCandidate>?>(null) }
+    var pendingAction by remember { mutableStateOf<String?>(null) }
     val running by sl.garminDirect.running.collectAsState()
     val status by io(refresh to running) { sl.garminDirect.status() }
 
@@ -75,6 +82,17 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
         }
     }
 
+    fun openBondedPicker() {
+        scope.launch {
+            val list = withContext(Dispatchers.IO) { sl.garminDirect.bondedCandidates() }
+            if (list.isEmpty()) {
+                notice = "V systému nejsou žádná spárovaná Bluetooth zařízení (nebo chybí oprávnění)."
+            } else {
+                bondedDialog = list
+            }
+        }
+    }
+
     val chooser = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
         val device = if (res.resultCode == Activity.RESULT_OK) CompanionPairing.deviceFrom(res.data) else null
         if (device == null) {
@@ -82,7 +100,7 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
         } else {
             scope.launch {
                 withContext(Dispatchers.IO) { sl.garminDirect.remember(device.address, device.labelOrNull(ctx)) }
-                notice = "Hodinky spárovány. Na hodinkách potvrďte párovací kód, pokud se zobrazí."
+                notice = "Hodinky spárovány samostatně. Na hodinkách potvrďte párovací kód, pokud se zobrazí."
                 refresh++
                 syncNow()
             }
@@ -96,8 +114,56 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
     )
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        if (granted.values.all { it }) startPairing() else notice = "Bez oprávnění „Zařízení v okolí“ se k hodinkám nelze připojit."
+        val act = pendingAction
+        pendingAction = null
+        if (granted.values.all { it }) {
+            if (act == "bonded") openBondedPicker() else startPairing()
+        } else {
+            notice = "Bez oprávnění „Zařízení v okolí“ se k hodinkám nelze připojit."
+        }
         refresh++
+    }
+
+    bondedDialog?.let { candidates ->
+        AlertDialog(
+            onDismissRequest = { bondedDialog = null },
+            title = { Text("Vybrat už spárované hodinky") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "Vyberte hodinky, které už jsou spárované s Garmin Connect. Pulse4 použije koexistenční režim (záložní GATT pár 2811/2821, bez CLOSE_ALL).",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    candidates.forEach { c ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    bondedDialog = null
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) { sl.garminDirect.rememberBonded(c.address, c.name) }
+                                        notice = "Vybráno: ${c.name} (koexistence vedle Garmin Connect)."
+                                        refresh++
+                                        syncNow()
+                                    }
+                                }
+                                .padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(c.name, fontWeight = if (c.looksLikeGarmin) FontWeight.Bold else FontWeight.Normal)
+                                Text(c.address, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                            }
+                            if (c.looksLikeGarmin) {
+                                Text("Garmin", style = MaterialTheme.typography.labelSmall, color = Color(0xFF10B981))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { bondedDialog = null }) { Text("Zavřít") } },
+        )
     }
 
     val s = status ?: return
@@ -105,11 +171,40 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
         Text(GarminDirectTexts.INTRO, style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
         Text(GarminDirectTexts.WARNING, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFBBF24))
         if (s.address == null) {
-            Button(onClick = {
-                if (BlePermissions.granted(ctx)) startPairing() else permission.launch(BlePermissions.runtime)
-            }) { Text("Spárovat hodinky") }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    if (BlePermissions.granted(ctx)) openBondedPicker() else { pendingAction = "bonded"; permission.launch(BlePermissions.runtime) }
+                }) { Text("Vybrat už spárované (vedle Garmin Connect)") }
+                OutlinedButton(onClick = {
+                    if (BlePermissions.granted(ctx)) startPairing() else { pendingAction = "pair"; permission.launch(BlePermissions.runtime) }
+                }) { Text("Spárovat samostatně (bez Garmin Connect)") }
+            }
         } else {
             Text("Hodinky: ${s.name ?: s.address}", style = MaterialTheme.typography.bodySmall, color = Color.White)
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text("Koexistenční režim (vedle Garmin Connect)", style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
+                    Text(
+                        if (s.coexistenceMode) "Záložní GATT pár 2811/2821, bez CLOSE_ALL" else "Samostatný režim (pár 2810/2820, s CLOSE_ALL)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF94A3B8),
+                    )
+                }
+                Switch(
+                    checked = s.coexistenceMode,
+                    enabled = !running,
+                    onCheckedChange = { on ->
+                        scope.launch {
+                            withContext(Dispatchers.IO) { sl.garminDirect.coexistenceMode = on }
+                            refresh++
+                        }
+                    },
+                )
+            }
             s.lastSyncMs?.let { Text("Naposledy synchronizováno: ${activeFmt.time(it)}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8)) }
             s.lastResult?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8)) }
             if (!s.permissionGranted) {
@@ -121,8 +216,8 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
                     scope.launch {
                         val addr = s.address
                         withContext(Dispatchers.IO) { sl.garminDirect.forget() }
-                        CompanionPairing.disassociate(ctx, addr)
-                        notice = "Hodinky zapomenuty. Data zůstávají v Pulse4."
+                        if (!s.coexistenceMode) CompanionPairing.disassociate(ctx, addr)
+                        notice = "Hodinky odebrány z Pulse4. Data zůstávají."
                         refresh++
                     }
                 }, enabled = !running) { Text("Zapomenout") }

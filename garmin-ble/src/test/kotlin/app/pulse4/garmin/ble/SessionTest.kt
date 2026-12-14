@@ -176,4 +176,31 @@ class SessionTest {
         assertTrue(decoded.contains("MLR-ACK"), decoded.toString())
         assertTrue((stats.counts["AUTH_NEGOTIATION"] ?: 0) == 1)
     }
+
+    @Test fun `coexistence mode skips CLOSE_ALL and HOST_DID_ENTER_FOREGROUND while syncing over MLR`() = runTest {
+        val w = FakeGarminWatch(
+            files = listOf(
+                FakeGarminWatch.SimFile(128, 32, 1, FitFixtures.night + 36000, FitFixtures.monitoring()),
+            ),
+            maxWriteSize = 20,
+            chunkSize = 180,
+            reliableTransport = true,
+            requireAuthNegotiation = true,
+        )
+        val cfg = GfdiSessionConfig(
+            clientId = 999,
+            zone = zone,
+            firstPairing = false,
+            sendCloseAll = false,
+            sendForegroundEvent = false,
+        )
+        val r = GarminDirectSync(w, cfg, InMemorySyncLedger(), MemorySink(), "acc").run()
+        assertEquals(1, r.files.downloaded)
+        assertTrue(!w.closedAll, "Koexistenční režim nesmí posílat CLOSE_ALL")
+        assertTrue(w.hostAckedAuthNegotiation)
+        assertTrue(
+            w.received.none { it.id == GfdiId.SYSTEM_EVENT && it.payload[0].toInt() == SystemEvent.HOST_DID_ENTER_FOREGROUND.code },
+            "Koexistenční režim nesmí posílat HOST_DID_ENTER_FOREGROUND",
+        )
+    }
 }

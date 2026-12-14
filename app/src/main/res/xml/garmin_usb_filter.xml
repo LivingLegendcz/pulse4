@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Garmin International, Inc. (0x091E = 2334 desítkově; Android USB filtr vyžaduje desítkové ID). -->
+    <usb-device vendor-id="2334" />
+</resources>

@@ -31,6 +31,7 @@ object Labels {
         DeliveryState.SUPERSEDED -> "Nahrazeno novější verzí"
         DeliveryState.EXPIRED_NEEDS_SNAPSHOT -> "Vypršelo / odmítnuto – pošle se nový snapshot"
         DeliveryState.FAILED_PERMANENT -> "Neodesláno – odmítnuto uzlem (zkusí se znovu po změně uzlu, na Wi-Fi nebo ručním syncu)"
+        DeliveryState.REJECTED_BY_PEER -> "Odmítnuto aplikací příjemce – stejná zpráva se znovu neposílá"
     }
 
     /** Čitelný důvod chyby doručení (kódy z transportní vrstvy přeloží, ostatní nechá). */
@@ -40,6 +41,10 @@ object Labels {
                 (reason.substringAfter(':', "").trim().takeIf { it.isNotEmpty() }?.let { " ($it)" } ?: "")
         reason.startsWith(app.pulse4.sync.TransportResult.REJECTED_BY_NODE) ->
             "propagation uzel zprávu odmítl (limit velikosti, politika uzlu nebo stamp)"
+        reason == app.pulse4.sync.RejectReason.UNKNOWN_SCHEMA.name ->
+            "aplikace příjemce této zprávě nerozumí (nejspíš starší verze aplikace)"
+        reason == app.pulse4.sync.RejectReason.INVALID_PAYLOAD.name ->
+            "aplikace příjemce obsah zprávy nepřijala"
         else -> reason
     }
 

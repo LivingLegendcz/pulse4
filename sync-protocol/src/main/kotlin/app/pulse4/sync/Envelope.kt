@@ -14,9 +14,24 @@ data class ProtocolLimits(
     val maxAttachmentBytes: Long = 25L * 1024 * 1024,
     val maxQueueBytes: Long = 100L * 1024 * 1024,
     val unackedSummaryTtlMs: Long = 7L * 24 * 3600 * 1000,
-    val storedPropagationRetryMs: Long = 6L * 3600 * 1000,
+    /**
+     * Zprávu, jejíž uložení propagation uzel potvrdil, uzel drží až do vypršení ([NODE_MESSAGE_EXPIRY_MS]) a stejnou
+     * zprávu podruhé nepřijme. Opakovat vklad dřív proto nic nedoručí, jen stojí data a baterii; výjimkou je změna uzlu
+     * ([OutboxManager.redepositStored]).
+     */
+    val storedPropagationRetryMs: Long = NODE_MESSAGE_EXPIRY_MS,
     val storedPropagationTtlMs: Long = 14L * 24 * 3600 * 1000,
-)
+    /**
+     * Řídicí zprávy (odebrání, změna členství, zrušení vazby) pro příjemce, který si je nevyzvedl, se po této době
+     * přestanou držet ve frontě. Odebrání pak znovu vytvoří plánovač, až se příjemce ozve.
+     */
+    val controlTtlMs: Long = NODE_MESSAGE_EXPIRY_MS,
+) {
+    companion object {
+        /** Výchozí doba, po kterou LXMF propagation uzel drží nevyzvednutou zprávu (`LXMRouter.MESSAGE_EXPIRY`). */
+        const val NODE_MESSAGE_EXPIRY_MS: Long = 30L * 24 * 3600 * 1000
+    }
+}
 
 object Kinds {
     const val PROJECTION_UPSERT = "projection.upsert"
@@ -41,6 +56,12 @@ object Kinds {
 
     /** Novější souhrn může nahradit starší nedoručený; revize plánů a odvolání se nikdy neslučují. */
     val supersedable = setOf(PROJECTION_UPSERT)
+
+    /**
+     * Řídicí zprávy: nenesou data ke sdílení, ale říkají protistraně, aby něco odebrala nebo přestala používat.
+     * Úklid po odebrání kontaktu je nesmí zrušit a mají vlastní dobu platnosti ([ProtocolLimits.controlTtlMs]).
+     */
+    val control = setOf(PROJECTION_REMOVE, MEMBERSHIP_UPDATE, FAMILY_LINK_REVOKE)
 }
 
 /**

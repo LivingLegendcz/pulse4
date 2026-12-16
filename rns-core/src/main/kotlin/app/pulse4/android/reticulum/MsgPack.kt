@@ -135,8 +135,8 @@ object MsgPack {
 
     /** uint64 nad Long.MAX_VALUE (dekodér je vrací jako BigInteger), aby zpětné zabalení dalo stejné bajty. */
     private fun writeBigInteger(out: ByteArrayOutputStream, v: java.math.BigInteger) {
-        if (v.bitLength() <= 63) return writeLong(out, v.toLong())
-        require(v.signum() > 0 && v.bitLength() <= 64) { "MsgPack: celé číslo mimo rozsah uint64/int64" }
+        if (v.bitLength() < Long.SIZE_BITS) return writeLong(out, v.toLong())
+        require(v.signum() > 0 && v.bitLength() <= Long.SIZE_BITS) { "MsgPack: celé číslo mimo rozsah uint64/int64" }
         out.write(0xCF)
         writeInt64(out, v.toLong())
     }

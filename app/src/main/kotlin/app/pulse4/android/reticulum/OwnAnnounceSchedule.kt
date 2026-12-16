@@ -54,15 +54,20 @@ internal class OwnAnnounceSchedule(
      */
     @Synchronized
     fun isDue(nowMs: Long): Boolean {
-        if (lastAnnounceMs == 0L) return false // úvodní announce ještě neodešel; posílá ho navázání spojení
-        val sinceLast = nowMs - lastAnnounceMs
-        if (sinceLast >= intervalMs) return true
-        if (sinceLast < unansweredMinGapMs) return false
+        // lastAnnounceMs == 0: úvodní announce ještě neodešel; posílá ho navázání spojení.
+        val sinceLast = if (lastAnnounceMs == 0L) -1L else nowMs - lastAnnounceMs
+        return when {
+            sinceLast >= intervalMs -> true
+            sinceLast < unansweredMinGapMs -> false
+            else -> consumeUnansweredPathRequests(nowMs)
+        }
+    }
+
+    private fun consumeUnansweredPathRequests(nowMs: Long): Boolean {
         val unanswered = pendingPathRequests.filterValues { nowMs - it >= unansweredAfterMs }.keys.toList()
-        if (unanswered.isEmpty()) return false
         alreadyTriggered += unanswered
         unanswered.forEach { pendingPathRequests.remove(it) }
-        return true
+        return unanswered.isNotEmpty()
     }
 
     companion object {

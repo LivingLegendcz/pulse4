@@ -18,7 +18,7 @@ class BackupPassphraseRepeatTest {
         assertTrue("enabled = pass.isNotEmpty(),\n            onClick = onRestore," in card)
         for (values in listOf("values", "values-en")) {
             val strings = file("src/main/res/$values/strings_ui2.xml").readText()
-            assertTrue("name=\"ui2_backup_passphrase_repeat_label\"" in strings && "name=\"ui2_backup_passphrase_mismatch\"" in strings, values)
+            assertTrue("""name="ui2_backup_passphrase_repeat_label">""" in strings && """name="ui2_backup_passphrase_mismatch">""" in strings, values)
         }
     }
 }

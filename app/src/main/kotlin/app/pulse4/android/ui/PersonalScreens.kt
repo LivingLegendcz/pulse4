@@ -1747,6 +1747,7 @@ fun EcgLeadStripCanvas(
     }
 }
 
+@Suppress("CyclomaticComplexMethod") // plochý when přes typy metrik; internal kvůli testu, záznam v baseline platil pro private
 internal fun formatMetricValue(type: MetricType, v: Double): String {
     val cfg = getMetricUiConfig(type)
     return when (type) {

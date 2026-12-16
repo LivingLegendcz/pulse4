@@ -49,7 +49,7 @@ class PluralResourcesTest {
     @Test
     fun `no count is glued to a fixed plural form in the app code`() {
         val glued = Regex(
-            "\\$\\{?[A-Za-z_][A-Za-z0-9_.()]*\\}? (záznamů|aktivit|členů|sekcí|příjemců|kroků|změn|žádostí|bodů|metrik|oblastí|souborů|polí|úseků|úseky|dní|dny|aktivity|záznamy)\\b",
+            """\$\{?[A-Za-z_][A-Za-z0-9_.()]*\}? (záznamů|aktivit|členů|sekcí|příjemců|kroků|změn|žádostí|bodů|metrik|oblastí|souborů|polí|úseků|úseky|dní|dny|aktivity|záznamy)\b""",
         )
         // Počty, které jsou konstanty ≥ 5 nebo po nichž stojí 2. pád množného čísla pro každé n ≥ 2.
         val allowed = listOf(

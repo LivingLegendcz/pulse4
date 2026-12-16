@@ -30,7 +30,7 @@ class DatesAndUnitsAppTest {
         assertEquals(
             listOf(metrics7, metrics30),
             listOf(activities7, activities30),
-            "calendar days covered by \"7 dní\" / \"30 dní\": Metrics = [$metrics7, $metrics30], Activities = [$activities7, $activities30]",
+            """calendar days covered by "7 dní" / "30 dní": Metrics = [$metrics7, $metrics30], Activities = [$activities7, $activities30]""",
         )
         assertEquals(listOf(7, 30), listOf(activities7, activities30))
         // The other filters keep their meaning.

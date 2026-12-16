@@ -567,6 +567,7 @@ fun MorningHrvTodayEntry(sl: ServiceLocator, dateKey: String, revision: Any?, on
  * Tlačítka pod přijatým výsledkem (H2-V02): výsledek je po vyhodnocení už uložený, takže „Smazat“ místo „Uložit“;
  * po smazání nebo chybě zápisu jde uložit znovu.
  */
+@Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
 private fun ResultSaveRow(status: MorningHrvResultKeeper.Status, onSave: () -> Unit, onDelete: () -> Unit, onDone: () -> Unit) {
     when (status) {
@@ -593,6 +594,7 @@ private fun ResultSaveRow(status: MorningHrvResultKeeper.Status, onSave: () -> U
 }
 
 /** Potvrzení odchodu z běžícího měření (gesto zpět i tlačítko „Zpět“). */
+@Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
 private fun LeaveMeasurementDialog(onKeepMeasuring: () -> Unit, onCancelAndLeave: () -> Unit) {
     AlertDialog(

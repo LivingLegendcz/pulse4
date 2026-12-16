@@ -145,8 +145,8 @@ interface OutboxDao {
 private const val NEWEST_SHARED_DAY_SQL =
     "SELECT MAX(d) FROM (" +
         "SELECT objectId AS d FROM received_object WHERE author = :a AND objectType = 'daily' " +
-        "UNION ALL SELECT substr(payload, instr(payload, '\"localDate\":\"') + 13, 10) AS d FROM received_object " +
-        "WHERE author = :a AND objectType = 'activity' AND instr(payload, '\"localDate\":\"') > 0) " +
+        """UNION ALL SELECT substr(payload, instr(payload, '"localDate":"') + 13, 10) AS d FROM received_object """ +
+        """WHERE author = :a AND objectType = 'activity' AND instr(payload, '"localDate":"') > 0) """ +
         "WHERE d GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'"
 
 @Dao

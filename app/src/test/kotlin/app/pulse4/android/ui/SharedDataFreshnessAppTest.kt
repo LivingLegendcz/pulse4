@@ -122,7 +122,7 @@ class SharedDataFreshnessAppTest {
         // Another author's data and rows that carry no ISO day do not count.
         db.inbox().putObject(ReceivedRow("other", "daily", "2026-03-20", 1L, "{}"))
         db.inbox().putObject(ReceivedRow("coach", "daily", "summary-v1", 1L, "{}"))
-        db.inbox().putObject(ReceivedRow("coach", "activity", "broken", 1L, "{\"localDate\":\"soon\"}"))
+        db.inbox().putObject(ReceivedRow("coach", "activity", "broken", 1L, """{"localDate":"soon"}"""))
         assertEquals("2026-03-19", db.inbox().newestSharedDay("coach"))
 
         // Removing all shared data brings the pill back to "Zatím nic nesdílí".

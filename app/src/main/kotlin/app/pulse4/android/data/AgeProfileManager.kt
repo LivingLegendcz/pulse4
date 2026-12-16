@@ -8,6 +8,7 @@ import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.FamilyLink
 import app.pulse4.sharing.GuardianAgeRelease
 import app.pulse4.sharing.LegacyCircleApproval
+import app.pulse4.sharing.MinorityEndPolicy
 import app.pulse4.sharing.ConsentRecord
 import app.pulse4.sharing.ReleaseOutcome
 import app.pulse4.sharing.SignatureVerifierResolver
@@ -81,6 +82,15 @@ class AgeProfileManager(
             put(KEY_RELEASE_NONCES, Wire.json.encodeToString(ListSerializer(String.serializer()), (usedNonces() + release.nonce).toList()))
         }
         outcome
+    }
+
+    /**
+     * Review B-05: the child's phone ends the supervision by the stored birth date, after the guardians had the
+     * objection period ([app.pulse4.sharing.MinorityEndPolicy.canSelfRelease] decides). `null` unless MINOR.
+     */
+    fun releaseByBirthDate(nowMs: Long): AgeProfileRecord? = synchronized(lock) {
+        if (read().state != AgeState.MINOR) return@synchronized null
+        MinorityEndPolicy.releasedRecord(nowMs).also(::write)
     }
 
     /** Migration only: store a record when none exists yet. Returns false when a v2 record is already present. */

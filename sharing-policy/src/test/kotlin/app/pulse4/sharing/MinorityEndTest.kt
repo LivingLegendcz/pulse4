@@ -3,6 +3,7 @@ package app.pulse4.sharing
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -14,7 +15,7 @@ class MinorityEndTest {
     private val day = 24L * 3600 * 1000
     private val guardians = setOf(Fx.GUARDIAN)
 
-    private fun claimed(realtime: Long = 0L) = MinorityEndPolicy.claim(Fx.CHILD, birth, t0, realtime)
+    private fun claimed(realtime: Long = 0L) = MinorityEndPolicy.claim(Fx.CHILD, birth, birthday18, t0, realtime)
 
     private fun waited(state: MajorityState, days: Int): MajorityState {
         var s = state
@@ -29,7 +30,19 @@ class MinorityEndTest {
         assertFalse(MinorityEndPolicy.canClaim(AgeState.MINOR, null, birthday18, null), "no birth date, no claim")
         assertFalse(MinorityEndPolicy.canClaim(AgeState.ADULT, birth, birthday18, null))
         assertFalse(MinorityEndPolicy.canClaim(AgeState.MINOR, birth, birthday18, claimed()))
-        assertEquals("2026-03-15", claimed().claim.majorityDate)
+        assertTrue(MinorityEndPolicy.canClaim(AgeState.MINOR, birth, birthday18, null, AgeSource.DECLARED))
+        assertFalse(
+            MinorityEndPolicy.canClaim(AgeState.MINOR, birth, birthday18, null, AgeSource.LINK_ACCEPTED),
+            "an adult who accepted a guardian link chose the supervision",
+        )
+        assertEquals(LocalDate.of(2026, 3, 15), MinorityEndPolicy.majorityDate(birth))
+    }
+
+    @Test
+    fun `the claim sent to the guardians carries no date`() {
+        val wire = Projector.json.encodeToString(MajorityClaim.serializer(), claimed().claim)
+        assertFalse("2008" in wire || "03-15" in wire, wire)
+        assertFailsWith<IllegalArgumentException> { MinorityEndPolicy.claim(Fx.CHILD, birth, birthday18.minusDays(1), t0, 0L) }
     }
 
     @Test
@@ -63,16 +76,11 @@ class MinorityEndTest {
     }
 
     @Test
-    fun `a guardian follows the child's release only when it did not object and its own date agrees`() {
+    fun `a guardian follows the child's release only when it did not object`() {
         val released = claimed().claim.copy(status = MajorityStatus.RELEASED)
-        assertTrue(MinorityEndPolicy.guardianAcceptsRelease(released, Fx.CHILD, objected = false, guardianToday = birthday18.plusDays(30)))
-        assertFalse(MinorityEndPolicy.guardianAcceptsRelease(released, Fx.CHILD, objected = true, guardianToday = birthday18.plusDays(30)))
-        assertFalse(MinorityEndPolicy.guardianAcceptsRelease(released, Fx.STRANGER, objected = false, guardianToday = birthday18.plusDays(30)))
-        assertFalse(
-            MinorityEndPolicy.guardianAcceptsRelease(released, Fx.CHILD, objected = false, guardianToday = birthday18.minusDays(1)),
-            "the guardian's calendar says the child is not 18 yet",
-        )
-        val inconsistent = released.copy(majorityDate = "2020-01-01")
-        assertFalse(MinorityEndPolicy.guardianAcceptsRelease(inconsistent, Fx.CHILD, objected = false, guardianToday = birthday18.plusDays(30)))
+        assertTrue(MinorityEndPolicy.guardianAcceptsRelease(released, Fx.CHILD, objected = false))
+        assertFalse(MinorityEndPolicy.guardianAcceptsRelease(released, Fx.CHILD, objected = true))
+        assertFalse(MinorityEndPolicy.guardianAcceptsRelease(released, Fx.STRANGER, objected = false))
+        assertFalse(MinorityEndPolicy.guardianAcceptsRelease(claimed().claim, Fx.CHILD, objected = false), "only a release")
     }
 }

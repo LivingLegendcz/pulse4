@@ -158,7 +158,8 @@ internal class IdentityRemap(private val db: AppDatabase) {
         private val FAMILY_REQUEST_KINDS = setOf("GUARDIAN_LINK_AWAITING_ADD", "FAMILY_LINK")
         const val CHILD_RECIPIENT_KEY = "childRecipientIdentity"
         const val WITHINGS_CHILD_PREFIX = "family.child_withings_uid."
-        val JSON_SETTING_KEYS = listOf("share.recipientSilence", "share.snapshotServed", "consent.pendingRevokes")
+        val JSON_SETTING_KEYS = listOf("share.recipientSilence", "share.snapshotServed", "consent.pendingRevokes") +
+            FamilyContinuityService.REMAPPED_KEYS
         const val LEGACY_CIRCLE_BINDINGS_KEY = "consent.legacyCircleBindings"
         const val AGE_PROFILE_KEY = "ageProfile.v2"
         const val PLANNER_STATE_KEY = "share.planner.state"

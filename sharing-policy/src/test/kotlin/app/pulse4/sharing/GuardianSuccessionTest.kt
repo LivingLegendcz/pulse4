@@ -117,13 +117,17 @@ class GuardianSuccessionTest {
     }
 
     @Test
-    fun `only a guardian can be replaced and only by somebody new`() {
-        val links = listOf(Fx.founderLink, Fx.secondLink)
+    fun `only a guardian can be replaced and never by a guardian removed before`() {
+        val removed = Fx.link(id = "gone", parent = "removed-guardian", status = FamilyLinkStatus.REVOKED, verifiedAtMs = 1L)
+        val links = listOf(Fx.founderLink, Fx.secondLink, removed)
         fun check(old: String, new: String, age: AgeState = AgeState.MINOR, waiting: List<GuardianSuccession> = emptyList()) =
             GuardianSuccessionPolicy.canStart(age, Fx.CHILD, old, new, links, waiting)
         assertEquals(SuccessionCheck.NOT_A_GUARDIAN, check(Fx.STRANGER, "x"))
-        assertEquals(SuccessionCheck.INVALID_SUCCESSOR, check(Fx.GUARDIAN, Fx.GUARDIAN2), "an existing guardian is no new phone")
+        assertEquals(SuccessionCheck.OK, check(Fx.GUARDIAN, Fx.GUARDIAN2), "a dead identity can be retired into a guardian added earlier")
         assertEquals(SuccessionCheck.INVALID_SUCCESSOR, check(Fx.GUARDIAN, Fx.CHILD))
+        assertEquals(SuccessionCheck.INVALID_SUCCESSOR, check(Fx.GUARDIAN, Fx.GUARDIAN))
+        assertEquals(SuccessionCheck.PREVIOUSLY_REMOVED, check(Fx.GUARDIAN, "removed-guardian"), "the ordinary path decides about a removed guardian")
+        assertEquals(SuccessionCheck.NOT_A_GUARDIAN, check("removed-guardian", "x"))
         assertEquals(SuccessionCheck.NOT_A_MINOR, check(Fx.GUARDIAN, "x", AgeState.ADULT))
         assertEquals(SuccessionCheck.ALREADY_WAITING, check(Fx.GUARDIAN, "y", waiting = listOf(succession())))
         assertEquals(SuccessionCheck.OK, check(Fx.GUARDIAN, "y"))

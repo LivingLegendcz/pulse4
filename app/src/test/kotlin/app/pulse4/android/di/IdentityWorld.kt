@@ -114,6 +114,18 @@ internal abstract class IdentityWorld {
             signWithOwnKey = { keys.sign(it) },
             secrets = secrets,
             dropContactKey = { droppedKeys += it },
+            familyMaintenance = { self, nowMs -> family.maintenance(self, nowMs) },
+        )
+
+        /** `SystemClock.elapsedRealtime()` of this phone; tests move it together with the wall clock. */
+        var realtimeMs = 0L
+        val family: FamilyContinuityService = FamilyContinuityService(
+            db = db,
+            settings = settings,
+            share = share,
+            identity = identity,
+            selfId = { id },
+            realtime = { realtimeMs },
         )
         var receiver: Receiver = receiver()
             private set
@@ -122,7 +134,7 @@ internal abstract class IdentityWorld {
             selfId = id,
             store = RoomReceiverStore(db),
             handlers = BuiltInHandlers.all() + buildGuardianConsentHandlers(share) +
-                buildAdminHandoverHandlers(RoomPulseDataAccess(db), share) + buildIdentityHandlers { identity },
+                buildAdminHandoverHandlers(RoomPulseDataAccess(db), share) + buildIdentityHandlers({ identity }, { family }),
             ackSink = AckSink { from, ack -> outbox.onAck(from, ack) },
             builder = MessageBuilder(id),
         )

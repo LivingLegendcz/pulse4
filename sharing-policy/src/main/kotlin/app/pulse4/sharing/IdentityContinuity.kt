@@ -155,6 +155,7 @@ typealias KeySignatureVerifier = (publicKeyB64: String, bytes: ByteArray, signat
 object IdentityRotationPolicy {
     /** A record may be dated this far ahead of the receiving phone's clock. */
     const val MAX_CLOCK_SKEW_MS: Long = 24L * 3600 * 1000
+    private const val MAX_SIGNATURE_HEX = 1024
     private val HEX = Regex("^[0-9a-f]+$")
 
     /** The record before signing; both keys then sign [IdentityRotationCanonical.bytes] of it. */
@@ -194,7 +195,7 @@ object IdentityRotationPolicy {
         return RotationCheck.OK
     }
 
-    private fun isSignature(hex: String) = hex.length in 2..1024 && hex.length % 2 == 0 && HEX.matches(hex)
+    private fun isSignature(hex: String) = hex.length in 2..MAX_SIGNATURE_HEX && hex.length % 2 == 0 && HEX.matches(hex)
 
     /** SHA-256 hex of the decoded public key, the digest a `GUARDIAN_ADD` request carries for the new guardian. */
     fun keyDigest(publicKeyB64: String): String =

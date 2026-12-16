@@ -425,7 +425,7 @@ class ServiceLocator internal constructor(
             },
         ) {
             (
-            planHandlers.handlers() + buildGuardianConsentHandlers(shareService) + buildIdentityHandlers { identity } + buildFamilyAndWeightHandlers(
+            planHandlers.handlers() + buildGuardianConsentHandlers(shareService) + buildIdentityHandlers({ identity }, { familyContinuity }) + buildFamilyAndWeightHandlers(
                 data = RoomPulseDataAccess(db),
                 settings = RealShareSettingsAccess(settings),
                 onSnapshotRequest = { childId, nowMs ->
@@ -484,7 +484,7 @@ class ServiceLocator internal constructor(
 
     /** Review I-01 / G-01 / B-05: rotace vlastního klíče, nová identita kontaktu a převzetí identity jiným telefonem. */
     internal val identitySecrets: IdentitySecrets by lazy { SecretStoreIdentitySecrets(secrets) { context.filesDir } }
-    internal val identity by lazy {
+    internal val identity: IdentityService by lazy {
         IdentityService(
             db = db,
             settings = settings,
@@ -495,6 +495,18 @@ class ServiceLocator internal constructor(
             signWithOwnKey = { bridge.signDetached(it) },
             secrets = identitySecrets,
             dropContactKey = { id -> runCatchingCancellable { bridge.removeContact(id) } },
+            onUrgent = { shareService.scheduleUrgentShare() },
+            familyMaintenance = { self, nowMs -> familyContinuity.maintenance(self, nowMs) },
+        )
+    }
+    internal val familyContinuity: FamilyContinuityService by lazy {
+        FamilyContinuityService(
+            db = db,
+            settings = settings,
+            share = shareService,
+            identity = identity,
+            selfId = { bridge.ensureStarted().deliveryHash },
+            realtime = { android.os.SystemClock.elapsedRealtime() },
             onUrgent = { shareService.scheduleUrgentShare() },
         )
     }
@@ -2537,6 +2549,7 @@ class ShareService internal constructor(
         applyOwnCircleChange = { change, nowMs -> applyApprovedCircleChange(change, nowMs) },
         onChildLinkEnded = onChildLinkEnded,
         retiredKey = { id -> app.pulse4.android.data.IdentityAliasStore.load(settings::getRaw).retiredKey(id) },
+        waitingSuccessor = { id -> FamilyContinuityService.isWaitingSuccessor(settings::getRaw, id) },
     )
 
     fun grants(): List<ShareGrant> = data.grants().allNow().map { json.decodeFromString(ShareGrant.serializer(), it.json) }

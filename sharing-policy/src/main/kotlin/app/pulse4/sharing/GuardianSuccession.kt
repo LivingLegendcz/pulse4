@@ -65,6 +65,8 @@ data class GuardianSuccession(
     val newGuardianName: String,
     /** The child's family link to the new identity, created with the succession. */
     val newLinkId: String,
+    /** Public key of the old identity, kept so that what it signed stays verifiable after its contact moved. */
+    val oldGuardianKeyB64: String = "",
     val startedAtMs: Long,
     /** Length of the veto period; counted with [elapsed], not by the wall clock. */
     val vetoWindowMs: Long,
@@ -93,8 +95,14 @@ enum class SuccessionCheck {
     /** The replaced identity is not a guardian of this child. */
     NOT_A_GUARDIAN,
 
-    /** The new identity is the child, the old guardian, or already one of the child's guardians. */
+    /** The new identity is the child or the old guardian. */
     INVALID_SUCCESSOR,
+
+    /**
+     * The new identity was a guardian of this child and its link was removed. Coming back is the ordinary
+     * `GUARDIAN_ADD` path with its own checks; a succession never brings a removed guardian back.
+     */
+    PREVIOUSLY_REMOVED,
 
     /** Another succession of the same guardian is waiting. */
     ALREADY_WAITING,
@@ -105,14 +113,18 @@ enum class SuccessionCheck {
 
 @Suppress("TooManyFunctions")
 object GuardianSuccessionPolicy {
-    /** N days in which the old key can veto (owner decision: one week). */
+    /** N days in which the old key can veto: one week (chosen value, owner to confirm). */
     const val VETO_WINDOW_MS: Long = 7L * 24 * 3600 * 1000
 
     /** Guardians whose link is VERIFIED (qualified or not); the succession replaces any of them. */
     private fun guardianLinkParents(childId: String, links: List<FamilyLink>): Set<String> =
         links.filter { GuardianConsentPolicy.isGuardianLink(it, childId) }.mapTo(LinkedHashSet()) { it.parentId }
 
-    /** May the child start replacing [oldGuardianId] by [newGuardianId]? */
+    /**
+     * May the child start replacing [oldGuardianId] by [newGuardianId]? The new identity may already be a guardian:
+     * then the succession only retires the old link (a phone replaced earlier by an ordinary `GUARDIAN_ADD` left a
+     * dead identity behind that still took a slot).
+     */
     @Suppress("LongParameterList", "ReturnCount")
     fun canStart(
         ageState: AgeState,
@@ -125,9 +137,11 @@ object GuardianSuccessionPolicy {
         if (ageState != AgeState.MINOR) return SuccessionCheck.NOT_A_MINOR
         val guardians = guardianLinkParents(childId, links)
         if (oldGuardianId !in guardians) return SuccessionCheck.NOT_A_GUARDIAN
-        if (newGuardianId == childId || newGuardianId == oldGuardianId || newGuardianId in guardians) {
-            return SuccessionCheck.INVALID_SUCCESSOR
+        if (newGuardianId == childId || newGuardianId == oldGuardianId) return SuccessionCheck.INVALID_SUCCESSOR
+        val removedBefore = links.any {
+            it.childId == childId && it.parentId == newGuardianId && it.status == FamilyLinkStatus.REVOKED && it.verifiedAtMs != null
         }
+        if (removedBefore && newGuardianId !in guardians) return SuccessionCheck.PREVIOUSLY_REMOVED
         if (successions.any { it.status == SuccessionStatus.WAITING && it.oldGuardianId == oldGuardianId }) {
             return SuccessionCheck.ALREADY_WAITING
         }
@@ -144,10 +158,12 @@ object GuardianSuccessionPolicy {
         newLinkId: String,
         nowMs: Long,
         realtimeMs: Long,
+        oldGuardianKeyB64: String = "",
     ): GuardianSuccession = GuardianSuccession(
         id = id, childId = childId, oldGuardianId = oldGuardianId, oldGuardianName = oldGuardianName,
-        newGuardianId = newGuardianId, newGuardianName = newGuardianName, newLinkId = newLinkId, startedAtMs = nowMs,
-        vetoWindowMs = VETO_WINDOW_MS, elapsed = ElapsedTallyPolicy.start(nowMs, realtimeMs),
+        newGuardianId = newGuardianId, newGuardianName = newGuardianName, newLinkId = newLinkId,
+        oldGuardianKeyB64 = oldGuardianKeyB64, startedAtMs = nowMs, vetoWindowMs = VETO_WINDOW_MS,
+        elapsed = ElapsedTallyPolicy.start(nowMs, realtimeMs),
     )
 
     /** Samples the clocks of a waiting succession. */
@@ -209,6 +225,7 @@ object GuardianSuccessionPolicy {
 object SecondGuardianPrompt {
     const val SNOOZE_MS: Long = 30L * 24 * 3600 * 1000
 
+    @Suppress("ReturnCount")
     fun shouldShow(
         ageState: AgeState,
         childId: String,
@@ -229,15 +246,15 @@ enum class MajorityStatus { CLAIMED, RELEASED }
 
 /**
  * Child → guardians: by the birth date entered on the child's phone the child is of age. With [status] CLAIMED the
- * guardians have [objectionWindowMs] to object; with RELEASED the child ended the supervision itself.
+ * guardians have [objectionWindowMs] to object; with RELEASED the child's phone ended the supervision itself.
+ *
+ * The birth date itself never leaves the phone (privacy policy, section 8): the claim says only "of age by the stored
+ * date". The guardians know the child's age and object when the claim is wrong.
  */
 @Serializable
 data class MajorityClaim(
     val schema: Int = 1,
     val childId: String,
-    /** ISO date as stored in `age.birthDate`. */
-    val birthDate: String,
-    val majorityDate: String,
     val claimedAtMs: Long,
     val objectionWindowMs: Long,
     val status: MajorityStatus = MajorityStatus.CLAIMED,
@@ -263,24 +280,29 @@ data class MajorityState(
 object MinorityEndPolicy {
     const val ADULT_AGE_YEARS = 18L
 
-    /** Owner decision: guardians get 30 days to object before the child's phone ends the supervision itself. */
+    /** Guardians get 30 days to object before the child's phone ends the supervision itself (chosen value, owner to confirm). */
     const val OBJECTION_WINDOW_MS: Long = 30L * 24 * 3600 * 1000
 
     fun majorityDate(birthDate: LocalDate): LocalDate = birthDate.plusYears(ADULT_AGE_YEARS)
 
     fun isOfAge(birthDate: LocalDate, today: LocalDate): Boolean = !today.isBefore(majorityDate(birthDate))
 
-    /** May the child's phone announce majority now (a MINOR, with a birth date, of age today, nothing claimed yet)? */
-    fun canClaim(ageState: AgeState, birthDate: LocalDate?, today: LocalDate, existing: MajorityState?): Boolean =
-        ageState == AgeState.MINOR && birthDate != null && isOfAge(birthDate, today) && existing == null
+    /**
+     * May the child's phone announce majority now (a MINOR, with a birth date, of age today, nothing claimed yet)?
+     * An adult who accepted a guardian link on purpose ([AgeSource.LINK_ACCEPTED], review B-14) was of age already;
+     * the birth date does not end what that person chose.
+     */
+    fun canClaim(ageState: AgeState, birthDate: LocalDate?, today: LocalDate, existing: MajorityState?, source: AgeSource? = null): Boolean =
+        ageState == AgeState.MINOR && source != AgeSource.LINK_ACCEPTED && birthDate != null && isOfAge(birthDate, today) && existing == null
 
-    fun claim(childId: String, birthDate: LocalDate, nowMs: Long, realtimeMs: Long): MajorityState = MajorityState(
-        claim = MajorityClaim(
-            childId = childId, birthDate = birthDate.toString(), majorityDate = majorityDate(birthDate).toString(),
-            claimedAtMs = nowMs, objectionWindowMs = OBJECTION_WINDOW_MS,
-        ),
-        elapsed = ElapsedTallyPolicy.start(nowMs, realtimeMs),
-    )
+    /** The claim the child's phone sends; [birthDate] is only checked, it is not part of the claim. */
+    fun claim(childId: String, birthDate: LocalDate, today: LocalDate, nowMs: Long, realtimeMs: Long): MajorityState {
+        require(isOfAge(birthDate, today)) { "Not of age yet" }
+        return MajorityState(
+            claim = MajorityClaim(childId = childId, claimedAtMs = nowMs, objectionWindowMs = OBJECTION_WINDOW_MS),
+            elapsed = ElapsedTallyPolicy.start(nowMs, realtimeMs),
+        )
+    }
 
     fun tick(state: MajorityState, wallMs: Long, realtimeMs: Long): MajorityState =
         state.copy(elapsed = ElapsedTallyPolicy.advance(state.elapsed, wallMs, realtimeMs))
@@ -292,6 +314,7 @@ object MinorityEndPolicy {
      * objection period passed on the phone's own count. With no verified guardian left nobody can object, so the
      * birth date alone decides.
      */
+    @Suppress("ReturnCount")
     fun canSelfRelease(state: MajorityState?, ageState: AgeState, birthDate: LocalDate?, today: LocalDate, guardians: Set<String>): Boolean {
         if (ageState != AgeState.MINOR || birthDate == null || !isOfAge(birthDate, today)) return false
         if (guardians.isEmpty()) return true
@@ -305,14 +328,12 @@ object MinorityEndPolicy {
             objection.childId == state.claim.childId && objection.claimedAtMs == state.claim.claimedAtMs
 
     /**
-     * Guardian: does the child's RELEASED notice hold? The guardian did not object, and by the guardian's own date the
-     * child is of age according to the birth date it announced.
+     * Guardian: does the child's RELEASED notice hold? It comes from the child itself and this guardian did not object
+     * to the claim. The guardian's phone cannot check the date (it never sees it); the guardian could object for
+     * [OBJECTION_WINDOW_MS] after the claim, and any guardian can still release earlier with a signed release.
      */
-    fun guardianAcceptsRelease(claim: MajorityClaim, author: String, objected: Boolean, guardianToday: LocalDate): Boolean {
-        if (claim.status != MajorityStatus.RELEASED || claim.childId != author || objected) return false
-        val birth = runCatching { LocalDate.parse(claim.birthDate) }.getOrNull() ?: return false
-        return claim.majorityDate == majorityDate(birth).toString() && isOfAge(birth, guardianToday)
-    }
+    fun guardianAcceptsRelease(claim: MajorityClaim, author: String, objected: Boolean): Boolean =
+        claim.status == MajorityStatus.RELEASED && claim.childId == author && !objected
 
     /** The age record after the child's phone ended the supervision by birth date. */
     fun releasedRecord(nowMs: Long): AgeProfileRecord = AgeProfileRecord(AgeState.ADULT, AgeSource.BIRTH_DATE_MAJORITY, nowMs)

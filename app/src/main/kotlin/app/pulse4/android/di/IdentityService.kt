@@ -1,6 +1,7 @@
 package app.pulse4.android.di
 
 import app.pulse4.android.data.AppDatabase
+import app.pulse4.android.data.ContactRow
 import app.pulse4.android.data.GuardianConsentRow
 import app.pulse4.android.data.IdentityAliasStore
 import app.pulse4.android.data.Settings
@@ -539,6 +540,37 @@ internal class IdentityService(
             share.scheduleShare()
             if (supervised.isEmpty()) InPersonOutcome.MERGED else InPersonOutcome.MERGED_CHILD_LINK_ENDED
         }
+
+    /**
+     * Review B-05: the end of a guardian succession on this (the child's) phone. [oldId] is replaced by [newContact]
+     * in every relationship like an in-person confirmation, and [retire] ends the old guardian link, in one transaction
+     * between [before] and [after] of the caller. The old key is kept as retired first, so the approvals it signed
+     * stay verifiable throughout. Called from the share run (the planner's lock is held), never from a receive.
+     */
+    @Suppress("LongParameterList")
+    internal fun applyGuardianSuccession(
+        self: String,
+        oldId: String,
+        oldKeyB64: String,
+        newContact: ContactRow,
+        nowMs: Long,
+        before: () -> Unit,
+        retire: () -> Unit,
+        after: () -> Unit,
+    ) = synchronized(lock) {
+        val change = IdentityChange(oldId, newContact.identity, oldKeyB64.takeIf { it.isNotBlank() }, newContact.publicKeyB64)
+        db.runInTransaction {
+            before()
+            if (oldKeyB64.isNotBlank()) {
+                addAlias(IdentityAlias(oldId, newContact.identity, oldKeyB64, IdentityChangeKind.GUARDIAN_SUCCESSION, nowMs))
+            }
+            val report = IdentityRemap(db).apply(change, RemapScope.IN_PERSON, self, nowMs)
+            retire()
+            settings.invalidate(report.settingKeys)
+            afterRemap(self, change, report, IdentityChangeKind.GUARDIAN_SUCCESSION, nowMs)
+            after()
+        }
+    }
 
     // ------------------------------------------------------------------ maintenance
 

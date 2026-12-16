@@ -14,6 +14,7 @@ import app.pulse4.android.data.Settings
 import app.pulse4.android.security.SecretStore
 import app.pulse4.domain.PLog
 import app.pulse4.sync.E2eeEnvelope
+import app.pulse4.sync.TransportReasons
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
@@ -440,6 +441,29 @@ class ReticulumBridge internal constructor(
         /** Nevyužitý link k propagačnímu uzlu se po této době zavře (jinak keepalive budí telefon každých ≤10 s). */
         internal const val PROPAGATION_LINK_IDLE_MS = 2L * 60_000L
 
+        /** Jak dlouho odeslání čeká na přímý link ke kontaktu, když není nastavená schránka (jiná cesta není). */
+        internal const val DIRECT_LINK_WAIT_MS = 6_000L
+
+        /** Se schránkou dostane přímý link jen krátký náskok; nestihne-li to, zpráva jde do schránky. */
+        internal const val DIRECT_LINK_HEAD_START_MS = 1_500L
+
+        /**
+         * Strop „syrového“ paketu pro příjemce se starší verzí aplikace (neumí RNS Link). Víc výchozí TCP rozhraní
+         * referenčních uzlů nepřepošle (HW_MTU 16 384 B) a ani pod stropem není doručení zaručené, proto se takový
+         * paket nikdy nehlásí jako předaný.
+         */
+        internal const val LEGACY_DIRECT_MAX_BYTES = 16_384
+
+        /** Hlavička HEADER_2 „syrového“ paketu: flags + hops + transport ID + destinace + context. */
+        private const val LEGACY_DIRECT_HEADER_BYTES = 35
+        private const val HEADER_1_CONTEXT_INDEX = 18
+        private const val HEADER_2_CONTEXT_INDEX = 34
+        private const val DIRECT_LINK_TICK_MS = 500L
+        private const val CONTACT_REACHABLE_MIN_INTERVAL_MS = 30_000L
+
+        /** Odklad fronty příjemce, ke kterému teď nevede žádná cesta (brána ani Wi-Fi nejsou k dispozici). */
+        internal const val RECIPIENT_UNREACHABLE_RETRY_MS = 5L * 60_000L
+
         /** Čekání před dalším pokusem o gateway; [failures] = počet po sobě jdoucích neúspěchů (0 = žádný). */
         internal fun gatewayBackoffMs(failures: Int): Long =
             GATEWAY_BACKOFF_MS[(failures - 1).coerceIn(0, GATEWAY_BACKOFF_MS.lastIndex)]
@@ -579,6 +603,8 @@ class ReticulumBridge internal constructor(
         defaultNetworkCallback?.let { cb -> runCatchingCancellable { cm?.unregisterNetworkCallback(cb) } }
         defaultNetworkCallback = null
 
+        // Protistrany přímých linků se o konci dozvědí, dokud spojení s bránou ještě žije.
+        directLinks.closeAll(sendClose = true)
         tcpJob?.cancel()
         gatewayGeneration.incrementAndGet()
         tcpJob = null
@@ -1346,6 +1372,7 @@ class ReticulumBridge internal constructor(
         }
         clearLinkTracking(emitFailures = true, failureReason = "LINK_CLOSED")
         clearResourceCoordinator(emitFailures = true, failureReason = "LINK_CLOSED")
+        directLinks.closeAll(sendClose = false)
         synchronized(getRequestLock) {
             pendingGetResponse?.cancel(false)
             pendingGetResponse = null
@@ -1406,6 +1433,9 @@ class ReticulumBridge internal constructor(
                 }
                 routingState.recordDiscoveredDestination(destLower, parsed.publicKey64, parsed.linkCost)
                 parsed.ratchetPub32?.let { rememberPeerRatchet(destLower, parsed.publicKey64, it) }
+                if (registeredContacts.containsKey(destLower)) {
+                    onContactAnnounce(destLower, packet, headerType, dispatchResourceAsync)
+                }
                 if (destLower == propLower) {
                     // Audit M-7: odmítnout starší / přehrátý PN announce (monotónní 5B timestamp z randomHash).
                     val prevTs = lastPnAnnounceTimestampSec
@@ -1468,6 +1498,13 @@ class ReticulumBridge internal constructor(
             destHex = bytesToHex(destBytes)
             contextByte = packet[18]
             payload = packet.copyOfRange(19, packet.size)
+        }
+
+        if (isDirectLinkPacket(packetType, destHex)) {
+            dispatchDirectLinkWork(dispatchResourceAsync) {
+                directLinks.handlePacket(packet, packetType, destHex, contextByte, payload)
+            }
+            return
         }
 
         if (packetType == RnsPacketType.PROOF) { // PROOF (0x03: LRPROOF nebo packet proof)
@@ -2022,39 +2059,226 @@ class ReticulumBridge internal constructor(
         return activeSession.takeIf { it.state == RnsLinkSession.State.ACTIVE }
     }
 
-    private fun sendOverGateway(destHashHex: String, payloadBytes: ByteArray): Boolean {
-        val writer = tcpWriter ?: return false
-        val s = tcpSocket ?: return false
-        if (!s.isConnected || s.isClosed) return false
+    // --- Přímé doručení kontaktu přes RNS Link na jeho lxmf.delivery destinaci (LXMF DIRECT; revize C-V01) ---
 
-        return try {
-            requestPathIfNeeded(destHashHex)
-            val destBytes = hexToBytes(destHashHex)
-            if (destBytes.size != 16) return false
-            val tId = gatewayTransportId
-            val hops = 0x00.toByte()
-            val context = 0x00.toByte()
+    /** Jen pro testy: posun času přímých linků (vypršení handshake bez skutečného čekání). */
+    @Volatile
+    internal var directLinkClockForTest: (() -> Long)? = null
+    private val directLinks = DirectLinkManager(DirectLinkEnv()) { directLinkClockForTest?.invoke() ?: System.currentTimeMillis() }
+    private val directLinkTickerLock = Any()
+    private var directLinkTickerJob: Job? = null
+    private val contactReachableAtMs = ConcurrentHashMap<String, Long>()
 
-            val rawPacket = if (tId != null) {
-                // HEADER_2 (bit 6=1), TRANSPORT (bit 4=1), SINGLE dest (bits 2..3=0), DATA (bits 0..1=0) -> 0x50
-                val flags = 0x50.toByte()
-                byteArrayOf(flags, hops) + tId + destBytes + byteArrayOf(context) + payloadBytes
+    /**
+     * Kontakt je právě dosažitelný přímo přes internetový uzel (navázal se link, nebo přišel jeho čerstvý announce).
+     * Bez vlastního posluchače se použije [onLocalPeerDiscovered]: fronta pro kontakt se má zkusit hned.
+     */
+    var onContactReachable: ((String) -> Unit)? = null
+
+    /** Kontakty, se kterými je právě navázaný přímý link přes internetový uzel. */
+    fun directlyLinkedPeers(): Set<String> = directLinks.linkedPeers()
+
+    /**
+     * Začne navazovat přímé linky k příjemcům [recipients] (neblokuje). Fronta pak na všechny čeká souběžně a ne
+     * postupně na každý zvlášť.
+     */
+    fun warmUpDirectLinks(recipients: Collection<String>) {
+        if (!isGatewayOnline || currentNetworkMode() == NetworkMode.LOCAL_ONLY) return
+        for (recipient in recipients) {
+            val primary = legacyToPrimaryContact[recipient] ?: recipient
+            if (registeredContacts.containsKey(primary)) directLinks.warmUp(primary)
+        }
+    }
+
+    private fun propagationConfigured(): Boolean = currentPropagationNode().trim().length == 32
+
+    @Suppress("TooManyFunctions") // implementace portu DirectLinkManager.Env
+    private inner class DirectLinkEnv : DirectLinkManager.Env {
+        override fun sendPacket(raw: ByteArray): Boolean = sendRawRnsPacket(raw)
+        override fun ownDeliveryHash(): String? = info?.deliveryHash
+        override fun ownPublicKey64(): ByteArray? = info?.publicKeyB64?.let(::decodePub64)
+        override fun ownSigningKey(): Ed25519PrivateKeyParameters? = ed25519PrivKey
+        override fun contactPublicKey(peerHash: String): ByteArray? = registeredContacts[peerHash]?.let(::decodePub64)
+
+        override fun contactHashOf(pub64: ByteArray): String? =
+            derivePrimaryDeliveryHash(Base64.getEncoder().encodeToString(pub64))
+                .takeIf { contactPublicKey(it)?.contentEquals(pub64) == true }
+
+        override fun gatewayTransportId(): ByteArray? = routingState.gatewayTransportId
+        override fun linkCostFor(peerHash: String): Double = routingState.linkCostFor(peerHash)
+
+        override fun requestPath(peerHash: String) {
+            requestPathIfNeeded(peerHash, force = true)
+        }
+
+        override fun onPayload(peerHash: String, data: ByteArray) = handleDirectLinkPayload(peerHash, data)
+        override fun onPeerLinked(peerHash: String, inbound: Boolean) = notifyContactReachable(peerHash)
+
+        override fun onLinkUnanswered(peerHash: String) {
+            // Bez schránky zbývá pro starší verzi aplikace u příjemce nepotvrzený paket: zkusit frontu hned.
+            if (!propagationConfigured()) notifyContactReachable(peerHash)
+        }
+
+        override fun onLinksChanged() = ensureDirectLinkTicker()
+    }
+
+    private fun decodePub64(publicKeyB64: String): ByteArray? =
+        runCatchingCancellable { Base64.getDecoder().decode(publicKeyB64) }.getOrNull()?.takeIf { it.size == 64 }
+
+    private fun isDirectLinkPacket(packetType: Int, destHex: String): Boolean = when (packetType) {
+        RnsPacketType.LINKREQUEST ->
+            currentNetworkMode() != NetworkMode.LOCAL_ONLY && destHex.equals(info?.deliveryHash, ignoreCase = true)
+        RnsPacketType.PROOF, RnsPacketType.DATA -> directLinks.ownsLink(destHex)
+        else -> false
+    }
+
+    /** Práce přímých linků běží ve stejné sekvenční frontě jako RNS Resource rámce (pořadí paketů zůstává). */
+    private fun dispatchDirectLinkWork(async: Boolean, work: () -> Unit) {
+        val guarded = {
+            try {
+                work()
+            } catch (t: Throwable) {
+                PLog.e("PulseSync", t) { "Chyba zpracování paketu přímého linku" }
+            }
+        }
+        if (async) launchOnResourceDispatcher(guarded) else runOnResourceDispatcher { guarded() }
+    }
+
+    /**
+     * Ověřený announce registrovaného kontaktu slouží přímým linkům jen jako informace o cestě. Pravost protistrany
+     * link ověřuje sám proti klíči kontaktu z párování, takže na stáří ani původu announce tady nezáleží.
+     */
+    private fun onContactAnnounce(destLower: String, packet: ByteArray, headerType: Int, async: Boolean) {
+        val primary = legacyToPrimaryContact[destLower] ?: destLower
+        val contextIndex = if (headerType == RnsHeaderType.HEADER_2) HEADER_2_CONTEXT_INDEX else HEADER_1_CONTEXT_INDEX
+        val live = packet.getOrNull(contextIndex) != RnsContext.PATH_RESPONSE
+        val hops = packet[1].toInt() and 0xFF
+        dispatchDirectLinkWork(async) { directLinks.onContactAnnounced(primary, hops, live) }
+        if (live) notifyContactReachable(primary)
+    }
+
+    private fun notifyContactReachable(peerHash: String) {
+        val now = System.currentTimeMillis()
+        val last = contactReachableAtMs[peerHash]
+        if (last != null && now - last < CONTACT_REACHABLE_MIN_INTERVAL_MS) return
+        contactReachableAtMs[peerHash] = now
+        val callback = onContactReachable ?: onLocalPeerDiscovered ?: return
+        scope.launch(Dispatchers.IO) { runCatchingCancellable { callback(peerHash) } }
+    }
+
+    private fun ensureDirectLinkTicker() {
+        synchronized(directLinkTickerLock) {
+            if (directLinkTickerJob?.isActive == true) return
+            directLinkTickerJob = scope.launch {
+                while (isActive) {
+                    delay(DIRECT_LINK_TICK_MS)
+                    runCatchingCancellable { directLinks.tick() }
+                    val idle = synchronized(directLinkTickerLock) {
+                        (!directLinks.hasLinks()).also { if (it) directLinkTickerJob = null }
+                    }
+                    if (idle) break
+                }
+            }
+        }
+    }
+
+    /** LXMF zpráva přijatá po přímém linku od kontaktu [peerHash], který se na linku prokázal. */
+    private fun handleDirectLinkPayload(peerHash: String, data: ByteArray) {
+        val selfHash = info?.deliveryHash
+        val peerEdPub32 = registeredContacts[peerHash]?.let { decodeContactPubKey64(it) }?.second?.encoded
+        val message = peerEdPub32?.let { LxmfCodec.unpack(data, it) }?.takeIf { it.signatureValid }
+        if (selfHash == null || message == null) {
+            PLog.w("PulseSync") { "Zpráva z přímého linku od $peerHash nemá platný LXMF podpis kontaktu, zahazuji" }
+            return
+        }
+        processIncomingEncryptedEnvelope(String(message.content, Charsets.UTF_8), selfHash)
+    }
+
+    /**
+     * Doručení přes internetový uzel. Pořadí: přímý link ke kontaktu (doručení prokazuje příjemce), schránka, a jen
+     * pro příjemce se starší verzí aplikace nepotvrzený paket omezené velikosti.
+     * @return `true`, když byl výsledek ohlášen, nebo ho ohlásí probíhající přenos.
+     */
+    private fun sendOverInternet(destHash: String, payload: ByteArray, propagated: Boolean, eventId: String): Boolean {
+        if (!isGatewayOnline) return false
+        val primary = legacyToPrimaryContact[destHash] ?: destHash
+        val mailbox = propagated && propagationConfigured()
+        val linked = directLinks.hasUsableLink(primary) || (!mailbox && directLinks.awaitLink(primary, DIRECT_LINK_WAIT_MS))
+        val handled = (linked && deliverOverDirectLink(primary, destHash, payload, propagated, eventId)) ||
+            depositToMailbox(destHash, payload, propagated, eventId) ||
+            sendLegacyDirect(primary, payload, eventId)
+        if (!handled) {
+            val reason = if (mailbox) TransportReasons.MAILBOX_UNAVAILABLE else TransportReasons.RECIPIENT_OFFLINE
+            emitEvent(BridgeEvent.Delivery(eventId, "FAILED", reason))
+        }
+        return true
+    }
+
+    private fun deliverOverDirectLink(primary: String, destHash: String, payload: ByteArray, propagated: Boolean, eventId: String): Boolean {
+        val selfInfo = info
+        val edPriv = ed25519PrivKey
+        if (selfInfo == null || edPriv == null) return false
+        val lxmf = LxmfCodec.pack(destinationHash = primary, sourceHash = selfInfo.deliveryHash, edPriv = edPriv, content = payload)
+        return directLinks.deliver(primary, eventId, lxmf) { delivered, reason ->
+            if (delivered) {
+                // Příjemce přijetí prokázal (packet proof / RESOURCE_PRF); potvrzení aplikací přijde jako ACK.
+                emitEvent(BridgeEvent.Delivery(eventId, "HANDED", null))
             } else {
-                // Fallback direct HEADER_1
-                val flags = 0x00.toByte()
-                byteArrayOf(flags, hops) + destBytes + byteArrayOf(context) + payloadBytes
+                // Link spadl nebo příjemce nepotvrdil: zkusit schránku, jinak ohlásit přechodné selhání.
+                scope.launch(Dispatchers.IO) {
+                    val stored = runCatchingCancellable { depositToMailbox(destHash, payload, propagated, eventId) }.getOrDefault(false)
+                    if (!stored) emitEvent(BridgeEvent.Delivery(eventId, "FAILED", reason ?: TransportReasons.DIRECT_LINK_CLOSED))
+                }
             }
+        }
+    }
 
-            val framed = byteArrayOf(HDLC_FLAG) + hdlcEscape(rawPacket) + byteArrayOf(HDLC_FLAG)
-            synchronized(writer) {
-                writer.write(framed)
-                writer.flush()
+    /**
+     * Uloží zprávu do schránky (LXMF propagation uzel).
+     * @return `true`, když byl výsledek ohlášen (HANDED a později STORED, nebo FAILED s důvodem).
+     */
+    private fun depositToMailbox(destHash: String, payload: ByteArray, propagated: Boolean, eventId: String): Boolean {
+        if (!propagated || !propagationConfigured() || !isGatewayOnline) return false
+        return when (sendViaLxmfPropagationDetailed(destHash, payload, eventId)) {
+            DepositAttemptResult.SKIPPED -> false
+            DepositAttemptResult.FAILED_EMITTED -> true
+            DepositAttemptResult.STARTED -> {
+                // STORED se emituje až po obdržení RNS PROOF paketu od uzlu; zápis na TCP je vždy jen HANDED.
+                // R4-8: uzel mohl deposit odmítnout (RCL) dřív, než jsme se sem dostali – pak HANDED neemitovat.
+                if (failedDuringSend.remove(eventId) != null) {
+                    PLog.i("PulseSync") { "LXMF deposit $eventId selhal před HANDED, HANDED se neemituje" }
+                } else {
+                    emitEvent(BridgeEvent.Delivery(eventId, "HANDED", null))
+                }
+                true
             }
-            PLog.i("PulseSync") { "Odeslán RNS paket ${rawPacket.size}B pro $destHashHex přes internet uzel (routed=${tId != null})" }
-            true
-        } catch (e: Exception) {
-            PLog.w("PulseSync") { "Selhalo odeslání RNS paketu přes uzel: ${e.message}" }
-            false
+        }
+    }
+
+    /**
+     * Příjemce se starší verzí aplikace RNS Link neumí: zbývá původní „syrový“ paket. Příjemce ho nepotvrzuje a
+     * uzly větší rámce bez hlášení zahazují, proto má pevný strop a nikdy se nehlásí jako předaný (HANDED).
+     */
+    private fun sendLegacyDirect(primary: String, payload: ByteArray, eventId: String): Boolean {
+        val reason = when {
+            !directLinks.legacyFallbackAllowed(primary) -> null
+            payload.size > LEGACY_DIRECT_MAX_BYTES - LEGACY_DIRECT_HEADER_BYTES -> TransportReasons.DIRECT_TOO_LARGE
+            sendLegacyRawPacket(primary, payload) -> TransportReasons.DIRECT_UNCONFIRMED
+            else -> null
+        }
+        if (reason != null) emitEvent(BridgeEvent.Delivery(eventId, "FAILED", reason))
+        return reason != null
+    }
+
+    /** „Syrový“ RNS DATA paket na destinaci kontaktu; jen se známým transport ID brány (jinak ho uzel nepřepošle). */
+    private fun sendLegacyRawPacket(destHashHex: String, payloadBytes: ByteArray): Boolean {
+        val destBytes = runCatchingCancellable { hexToBytes(destHashHex) }.getOrNull()?.takeIf { it.size == 16 }
+        val tId = gatewayTransportId
+        if (destBytes == null || tId == null) return false
+        // HEADER_2 (bit 6=1), TRANSPORT (bit 4=1), SINGLE dest (bits 2..3=0), DATA (bits 0..1=0) -> 0x50
+        val rawPacket = byteArrayOf(0x50.toByte(), 0x00) + tId + destBytes + byteArrayOf(RnsContext.NONE) + payloadBytes
+        return sendRawRnsPacket(rawPacket).also { sent ->
+            if (sent) PLog.i("PulseSync") { "Odeslán nepotvrzený RNS paket ${rawPacket.size}B pro $destHashHex (starší verze aplikace u příjemce)" }
         }
     }
 
@@ -2296,13 +2520,22 @@ class ReticulumBridge internal constructor(
         lanServiceToPeer.entries.removeIf { it.value == primary }
         lanPairKeys.remove(primary)?.fill(0)
         if (peerRatchets.remove(primary) != null) persistPeerRatchets()
+        directLinks.closePeer(primary)
     }
 
     /**
      * Rychlá zkouška dostupnosti kontaktu ("test call") před odesláním dávky z fronty.
      * Ověří buď lokální Wi-Fi peer (TCP connect), nebo dostupnost RNS brány / LXMF propagace.
      */
-    fun probeRecipient(destHash: String, usePropagation: Boolean, timeoutMs: Int = 1200): Boolean {
+    fun probeRecipient(destHash: String, usePropagation: Boolean, timeoutMs: Int = 1200): Boolean =
+        probeRecipientDetailed(destHash, usePropagation, timeoutMs).reachable
+
+    /**
+     * Jako [probeRecipient], navíc říká, co s frontou nedostupného příjemce: odložit ([RecipientProbe.retryAfterMs]
+     * > 0), nebo jen tentokrát přeskočit (příjemce není online a schránka není nastavená; fronta se zkusí hned, jak
+     * se příjemce ozve).
+     */
+    fun probeRecipientDetailed(destHash: String, usePropagation: Boolean, timeoutMs: Int = 1200): RecipientProbe {
         val localEndpoint = localPeerMap[destHash]
         if (localEndpoint != null) {
             val reachable = runCatchingCancellable {
@@ -2313,15 +2546,26 @@ class ReticulumBridge internal constructor(
                 }
                 true
             }.getOrDefault(false)
-            if (reachable) return true
+            if (reachable) return RecipientProbe(reachable = true)
             localPeerMap.remove(destHash, localEndpoint)
         }
-        if (currentNetworkMode() == NetworkMode.LOCAL_ONLY) return false
-        if (isGatewayOnline) {
-            requestPathIfNeeded(destHash)
+        return probeOverInternet(destHash, usePropagation)
+    }
+
+    private fun probeOverInternet(destHash: String, usePropagation: Boolean): RecipientProbe {
+        if (currentNetworkMode() == NetworkMode.LOCAL_ONLY || !isGatewayOnline) {
+            return RecipientProbe(reachable = false, retryAfterMs = RECIPIENT_UNREACHABLE_RETRY_MS)
         }
-        val propReady = usePropagation && currentPropagationNode().trim().length == 32
-        return isGatewayOnline && (propReady || registeredContacts.containsKey(destHash))
+        requestPathIfNeeded(destHash)
+        val propReady = usePropagation && propagationConfigured()
+        val primary = legacyToPrimaryContact[destHash] ?: destHash
+        val isContact = registeredContacts.containsKey(primary)
+        // Přímý link ke kontaktu; se schránkou má jen krátký náskok, bez ní je to jediná cesta.
+        val direct = isContact && (
+            directLinks.awaitLink(primary, if (propReady) DIRECT_LINK_HEAD_START_MS else DIRECT_LINK_WAIT_MS) ||
+                directLinks.legacyFallbackAllowed(primary)
+            )
+        return RecipientProbe(reachable = direct || propReady, retryAfterMs = if (isContact) 0L else RECIPIENT_UNREACHABLE_RETRY_MS)
     }
 
     /**
@@ -2350,29 +2594,11 @@ class ReticulumBridge internal constructor(
             }
         }
 
-        // 2. Přenos přes Reticulum (RNS) TCP uzel v internetu (přímý RNS paket + volitelně LXMF Propagation)
-        if (currentNetworkMode() != NetworkMode.LOCAL_ONLY) {
-            val payloadBytes = jsonPayload.toByteArray(Charsets.UTF_8)
-            val propHash = currentPropagationNode().trim()
-            val propResult = if (propagated && propHash.length == 32 && isGatewayOnline) {
-                sendViaLxmfPropagationDetailed(destHash, payloadBytes, eventId)
-            } else {
-                DepositAttemptResult.SKIPPED
-            }
-            if (propResult == DepositAttemptResult.FAILED_EMITTED) {
-                return
-            }
-            val rnsDelivered = sendOverGateway(destHash, payloadBytes)
-            // STORED se emituje až po obdržení RNS PROOF paketu od uzlu; zápis na TCP je vždy jen HANDED.
-            if (propResult == DepositAttemptResult.STARTED || rnsDelivered) {
-                // R4-8: uzel mohl deposit odmítnout (RCL) dřív, než jsme se sem dostali – pak HANDED neemitovat.
-                if (failedDuringSend.remove(eventId) != null && !rnsDelivered) {
-                    PLog.i("PulseSync") { "LXMF deposit $eventId selhal před HANDED, HANDED se neemituje" }
-                    return
-                }
-                emitEvent(BridgeEvent.Delivery(eventId, "HANDED", null))
-                return
-            }
+        // 2. Přenos přes Reticulum (RNS) TCP uzel v internetu: přímý RNS Link ke kontaktu, jinak LXMF schránka.
+        if (currentNetworkMode() != NetworkMode.LOCAL_ONLY &&
+            sendOverInternet(destHash, jsonPayload.toByteArray(Charsets.UTF_8), propagated, eventId)
+        ) {
+            return
         }
 
         emitEvent(BridgeEvent.Delivery(eventId, "FAILED", "Žádná dostupná transportní cesta"))

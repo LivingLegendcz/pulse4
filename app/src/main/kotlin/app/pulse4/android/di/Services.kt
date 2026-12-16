@@ -486,6 +486,9 @@ class ServiceLocator internal constructor(
             localPeersCount = bridge.localPeerHashes().size,
             hasActiveGrants = shareService.hasEffectiveSharingGrants(nowMs),
             propagationConfigured = settings.propagationNode.isNotBlank(),
+            tooLargeForDirect = allRows.count {
+                it.state == app.pulse4.sync.DeliveryState.QUEUED.name && it.lastError == app.pulse4.sync.TransportReasons.DIRECT_TOO_LARGE
+            },
         )
     }
 }
@@ -503,6 +506,8 @@ data class CircleSyncSummary(
     val localPeersCount: Int,
     val hasActiveGrants: Boolean,
     val propagationConfigured: Boolean,
+    /** Čekající zprávy, které jsou bez schránky a bez potvrzeného přímého spojení příliš velké (revize C-V01). */
+    val tooLargeForDirect: Int = 0,
 )
 
 /** Import z oficiálního Garmin Personal API (a záložně z přihlášené relace Garmin Connect) a ruční import FIT. */

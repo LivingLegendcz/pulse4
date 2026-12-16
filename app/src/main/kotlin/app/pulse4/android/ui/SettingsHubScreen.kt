@@ -4334,7 +4334,7 @@ internal fun formatCircleSyncFeedback(
             " (na místní Wi-Fi nebyl nalezen žádný spárovaný telefon)"
         mode != NetworkMode.LOCAL_ONLY && !res.gatewayOnline && res.localPeersCount == 0 ->
             " (uzel je OFFLINE a na místní Wi-Fi nikdo není — zkontrolujte připojení)"
-        else -> ""
+        else -> directDeliveryHint(res, mode)
     }
 
     if (parts.isNotEmpty()) {

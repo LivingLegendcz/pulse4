@@ -316,7 +316,7 @@
     <string name="ui_pripojit_zdroj">Připojit zdroj</string>
     <string name="ui_pripojovaci_uzel">PŘIPOJOVACÍ UZEL</string>
     <string name="ui_pripojovaci_uzel_2">Připojovací uzel</string>
-    <string name="ui_pripojte_garmin_withings_nebo_health_connect">Připojte Garmin, Withings nebo Health Connect a Pulse4 začne zobrazovat váš spánek, tep a aktivity.</string>
+    <string name="ui_pripojte_garmin_withings_nebo_health_connect">Připojte Garmin nebo Withings a Pulse4 začne zobrazovat váš spánek, tep a aktivity. Health Connect doplní váhu a tělesný tuk z dalších aplikací.</string>
     <string name="ui_pripravuji_data">Připravuji data…</string>
     <string name="ui_priradit_vahu">Přiřadit váhu</string>
     <string name="ui_pro_prime_stahovani_metrik_aktivit_a">Pro přímé stahování metrik, aktivit a zápis tréninků do hodinek.</string>

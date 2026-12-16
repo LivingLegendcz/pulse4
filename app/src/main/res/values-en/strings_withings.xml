@@ -3,4 +3,10 @@
 <resources>
     <string name="withings_history_pending">awaiting your decision</string>
     <string name="withings_history_not_counted">not counted</string>
+    <string name="hc_intro">Reads weight and body fat written to Health Connect by any app (Withings, Samsung Health, your scale\'s app…), even without a Withings account in Pulse4.</string>
+    <string name="hc_origins_title">Apps writing to Health Connect</string>
+    <string name="hc_origins_hint">Measurements from all apps count. Switch off the ones you do not want in your charts, for example a second copy of the same weigh-in. The data stays stored and you can change this at any time.</string>
+    <string name="hc_origin_records">measurements: %1$d</string>
+    <string name="hc_no_records">Health Connect has no weight or body fat yet. Check that your scale\'s app is allowed to write to Health Connect.</string>
+    <string name="hc_skipped_invalid">Records skipped for an implausible value: %1$d.</string>
 </resources>

@@ -960,6 +960,7 @@ fun TodayScreen(
                 syncMessageIsError = false
                 syncMessage = "Withings spojení obnoveno (${profile.displayName})."
                 app.pulse4.android.work.Scheduler.importNow(ctx)
+                app.pulse4.android.work.HealthConnectManualSync.start(sl)
             }
         )
     }
@@ -1164,6 +1165,7 @@ fun TodayScreen(
                                 syncMessageIsError = false
                                 syncMessage = null
                                 app.pulse4.android.work.Scheduler.importNow(ctx)
+                                app.pulse4.android.work.HealthConnectManualSync.start(sl)
                             }
                             .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center

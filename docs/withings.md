@@ -152,6 +152,26 @@ všechny podporované typy. Beztuková hmota není svalová hmota. Viz
 [datové typy Androidu](https://developer.android.com/health-and-fitness/health-connect/data-types) a
 [export Withings do Health Connect](https://support.withings.com/hc/en-us/articles/27322856325905-Partner-Apps-Health-Connect-Exporting-Withings-data-into-Health-Connect).
 
+### Health Connect: stav implementace
+
+Karta **Nastavení → Zdroje dat → Health Connect** čte váhu a tělesný tuk (`HealthConnectSource`, pravidla
+v `connector-withings/HealthConnect.kt`).
+
+- **Zdroje:** načítají se záznamy **všech aplikací**, které do Health Connect zapisují (ne jen aplikace Withings –
+  typický uživatel této cesty má jinou váhu). Karta ukazuje aplikace, od kterých jsou načtená měření, a každou lze
+  vypnout. Vypnutí je vratné: řádky zůstávají uložené, jen se nezapočítají do trendu, posledních hodnot ani sdílení
+  (`Weighings.View.hiddenOrigins`, nastavení `hcHiddenOrigins`).
+- **Duplicity:** totéž vážení zapsané dvěma aplikacemi je jedno vážení (zdrojem v Health Connect je aplikace,
+  která záznam zapsala); dvě vážení téže aplikace po sobě zůstávají dvěma.
+- **Čtení:** první čtení pokrývá 30 dní (limit Health Connect bez oprávnění k historii, které Pulse4 nežádá),
+  další běhy čtou změny podle tokenu. Když token vyprší (30 dní bez čtení) nebo ho Health Connect odmítne, čte se
+  znovu **od posledního úspěšného čtení** s týdenním přesahem, nejméně 30 dní zpět. Chybějící záznamy se označí jako
+  smazané jen tam, kam čtení prokazatelně sahalo. Přechodná chyba čtení token nemění, takže se nic nepřeskočí.
+- **Rozhodnutí uživatele:** vážení označené jako „Cizí“ se nevrátí úpravou záznamu ani novým čtením okna
+  (stejný filtr jako u Withings a CSV).
+- **Ruční synchronizace:** tlačítko Sync čte Health Connect v popředí, takže funguje i bez oprávnění ke čtení
+  na pozadí a bez sítě.
+
 ## Historický návrh: OAuth (nahrazen výše uvedeným směrem)
 
 Následující části popisují dosavadní implementaci a původní plán. Registrace developer aplikace,
@@ -164,7 +184,7 @@ zabudování společného secretu a callback doména nejsou úkoly pro novou web
 | Kde je `client_secret` | **V aplikaci** (vloží se při buildu z `local.properties`, mimo git). Pro rodinu a známé je to přijatelné riziko, viz níže. |
 | Obnova (rotace) tokenů | **V aplikaci**, žádný server. |
 | Návrat z přihlášení | Statická stránka na vlastní doméně (`https://<doména>/withings/callback`). |
-| Health Connect | **Nepoužíváme**: uživatelé data do Health Connect neposílají. Kód zůstává, v UI není. |
+| Health Connect | Původně: nepoužíváme. **Dnes** volitelná doplňková cesta s kartou v Nastavení → Zdroje dat (jen váha a tělesný tuk, ze všech aplikací), viz „Health Connect: stav implementace“. |
 | CSV a ruční zápis | Zůstávají jako záložní cesty bez připojení. |
 
 > **Stav implementace:** UI pro OAuth, výměna kódu, rotace tokenů, dětský profil a P2P přeposílání jsou hotové.

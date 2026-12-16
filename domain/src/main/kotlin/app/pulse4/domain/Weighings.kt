@@ -86,6 +86,11 @@ object Weighings {
         val rejected: Set<String> = emptySet(),
         /** Je připojen Withings: syntetické záložní váhy z historie Garminu se pak nepoužijí nikdy. */
         val withingsConnected: Boolean = false,
+        /**
+         * Aplikace (data origin), jejichž záznamy z Health Connect uživatel nechce započítat. Výchozí stav je
+         * prázdný: započítává se vše, co v Health Connect je. Skrytí je vratné – řádky zůstávají uložené.
+         */
+        val hiddenOrigins: Set<String> = emptySet(),
     )
 
     /** Všechny řádky jednoho vážení: váhy (ze všech zdrojů, které je nesou) a jejich sourozenci. */
@@ -135,7 +140,7 @@ object Weighings {
 
     /** Roztřídí řádky podle vlastníkova pohledu. [rows] musí obsahovat i váhy (včetně smazaných) daného období. */
     fun classify(rows: List<MetricObservation>, view: View): Classified {
-        val owned = rows.filter { isOwned(it, view.activeWithingsAccount) }
+        val owned = rows.filter { isOwned(it, view) }
         val hasRealWeights = view.withingsConnected ||
             owned.any { it.type == MetricType.WEIGHT && !it.deleted && !isSynthetic(it) }
         val usable = if (hasRealWeights) owned.filterNot { it.type == MetricType.WEIGHT && isSynthetic(it) } else owned
@@ -157,14 +162,14 @@ object Weighings {
 
         val anchorByGroup = HashMap<String, MetricObservation>()
         for (a in anchors) groupKeyOfId(a.id)?.let { anchorByGroup[it] = a }
-        val anchorsBySource = anchors.groupBy { it.provider to it.accountId }
+        val anchorsBySource = anchors.groupBy(::sourceKey)
             .mapValues { (_, list) -> list.sortedBy { it.startUtcMs } }
 
         fun anchorFor(row: MetricObservation): MetricObservation? {
             if (row.type == MetricType.WEIGHT) return anchorById[row.id]
             groupKeyOfId(row.id)?.let { anchorByGroup[it] }?.let { return it }
             if (row.type !in BODY_TYPES) return null
-            return nearestAnchor(anchorsBySource[row.provider to row.accountId].orEmpty(), row.startUtcMs)
+            return nearestAnchor(anchorsBySource[sourceKey(row)].orEmpty(), row.startUtcMs)
         }
 
         val anchorOfRow = HashMap<String, MetricObservation>()
@@ -201,14 +206,21 @@ object Weighings {
             .first()
     }
 
-    private fun isOwned(obs: MetricObservation, activeWithingsAccount: String?): Boolean =
-        obs.provider != Provider.WITHINGS_API ||
-            activeWithingsAccount == null ||
-            obs.accountId == activeWithingsAccount ||
-            obs.accountId == CSV_ACCOUNT ||
-            isFamilyPush(obs)
+    private fun isOwned(obs: MetricObservation, view: View): Boolean = when (obs.provider) {
+        Provider.WITHINGS_API ->
+            view.activeWithingsAccount == null ||
+                obs.accountId == view.activeWithingsAccount ||
+                obs.accountId == CSV_ACCOUNT ||
+                isFamilyPush(obs)
+        Provider.HEALTH_CONNECT -> obs.origin == null || obs.origin !in view.hiddenOrigins
+        else -> true
+    }
 
     private fun isSynthetic(obs: MetricObservation): Boolean = obs.id.startsWith(SYNTHETIC_WEIGHT_PREFIX)
+
+    /** Klíč zdroje ve shodě s [DuplicateLinker.sameSource]. */
+    private fun sourceKey(obs: MetricObservation): Triple<Provider, String, String?> =
+        Triple(obs.provider, obs.accountId, if (obs.provider == Provider.HEALTH_CONNECT) obs.origin else null)
 
     private fun clusterStatus(members: List<MetricObservation>, view: View): Status {
         if (members.any { it.id in view.rejected }) return Status.HIDDEN
@@ -259,7 +271,7 @@ object Weighings {
         private fun rank(provider: Provider): Int =
             view.preference.indexOf(provider).let { if (it < 0) Int.MAX_VALUE else it }
 
-        /** Stav řádku; `null` = řádek vlastníkovi nepatří (jiný profil Withings, syntetická záloha). */
+        /** Stav řádku; `null` = řádek se vlastníkovi nepočítá (jiný profil Withings, skrytá aplikace, syntetická záloha). */
         fun status(observationId: String): Status? = statusOfRow[observationId]
 
         /**
@@ -308,7 +320,7 @@ object Weighings {
             val group = groupKeyOfId(anchor.id)
             return rows.filter { r ->
                 r.id == anchor.id ||
-                    (anchorOfRow[r.id]?.id == anchor.id && r.provider == anchor.provider && r.accountId == anchor.accountId) ||
+                    (anchorOfRow[r.id]?.id == anchor.id && DuplicateLinker.sameSource(r, anchor)) ||
                     (group != null && groupKeyOfId(r.id) == group)
             }
         }

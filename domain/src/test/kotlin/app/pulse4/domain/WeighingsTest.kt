@@ -279,4 +279,43 @@ class WeighingsTest {
         assertEquals(listOf(80.0, 62.0), all.map { it.value })
         assertEquals(listOf(Quality.OK, Quality.SUSPECT), all.map { it.quality })
     }
+
+    private fun healthConnect(id: String, type: MetricType, value: Double, atMs: Long, origin: String) =
+        other(id, Provider.HEALTH_CONNECT, "healthconnect", type, value, atMs).copy(origin = origin)
+
+    @Test fun `Health Connect records of an app the user switched off are not part of the view`() {
+        val rows = listOf(
+            healthConnect("hc-scale", MetricType.WEIGHT, 72.4, t0, origin = "com.example.scale"),
+            healthConnect("hc-scale-fat", MetricType.BODY_FAT, 18.5, t0, origin = "com.example.scale"),
+            healthConnect("hc-other", MetricType.WEIGHT, 55.0, t0 + hour, origin = "com.example.other"),
+            healthConnect("hc-other-fat", MetricType.BODY_FAT, 30.0, t0 + hour, origin = "com.example.other"),
+        )
+
+        val all = Weighings.classify(rows, view())
+        assertEquals(listOf(72.4, 55.0), all.effective(MetricType.WEIGHT).map { it.value })
+
+        val hidden = Weighings.classify(rows, view().copy(hiddenOrigins = setOf("com.example.other")))
+        assertEquals(listOf(72.4), hidden.effective(MetricType.WEIGHT).map { it.value })
+        assertEquals(listOf(18.5), hidden.effective(MetricType.BODY_FAT).map { it.value })
+        assertNull(hidden.status("hc-other"), "a hidden app's row is neither shown nor waiting for a decision")
+        assertTrue(hidden.pending().isEmpty())
+    }
+
+    @Test fun `one weighing written to Health Connect by two apps is a duplicate but two weighings of one app are not`() {
+        val rows = listOf(
+            healthConnect("hc-scale", MetricType.WEIGHT, 72.4, t0, origin = "com.example.scale"),
+            healthConnect("hc-scale-fat", MetricType.BODY_FAT, 18.5, t0, origin = "com.example.scale"),
+            healthConnect("hc-mirror", MetricType.WEIGHT, 72.4, t0 + 20_000L, origin = "com.example.mirror"),
+            healthConnect("hc-mirror-fat", MetricType.BODY_FAT, 18.5, t0 + 20_000L, origin = "com.example.mirror"),
+            healthConnect("hc-scale-again", MetricType.WEIGHT, 72.5, t0 + 120_000L, origin = "com.example.scale"),
+        )
+        val c = Weighings.classify(rows, view())
+
+        assertEquals(listOf(72.4, 72.5), c.effective(MetricType.WEIGHT).map { it.value })
+        assertEquals(listOf(18.5), c.effective(MetricType.BODY_FAT).map { it.value })
+        // „Cizí“ na jedné kopii vyřadí vážení z obou aplikací, včetně tuku.
+        val weighing = c.weighingOf("hc-mirror")!!
+        assertEquals(setOf("hc-scale", "hc-mirror"), weighing.anchors.map { it.id }.toSet())
+        assertEquals(setOf("hc-scale", "hc-scale-fat", "hc-mirror", "hc-mirror-fat"), weighing.rows.map { it.id }.toSet())
+    }
 }

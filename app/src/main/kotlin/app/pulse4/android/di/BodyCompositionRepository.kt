@@ -50,6 +50,7 @@ class BodyCompositionRepository internal constructor(
         confirmed = settings.confirmedWeighings.toHashSet(),
         rejected = db().exclusions().allIds().toHashSet(),
         withingsConnected = withingsConnected(),
+        hiddenOrigins = settings.healthConnectHiddenOrigins,
     )
 
     /** Vyřazení pro import: platí pro celou skupinu měření, ne jen pro jeden řádek. */

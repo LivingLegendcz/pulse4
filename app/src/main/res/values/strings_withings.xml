@@ -3,4 +3,10 @@
 <resources>
     <string name="withings_history_pending">čeká na rozhodnutí</string>
     <string name="withings_history_not_counted">nezapočítáno</string>
+    <string name="hc_intro">Načte váhu a tělesný tuk, které do Health Connect zapsala kterákoli aplikace (Withings, Samsung Health, aplikace vaší váhy…), i bez účtu Withings v Pulse4.</string>
+    <string name="hc_origins_title">Aplikace, které do Health Connect zapisují</string>
+    <string name="hc_origins_hint">Započítávají se měření ze všech aplikací. Vypněte ty, které ve svých grafech nechcete, například druhou kopii téhož vážení. Data zůstávají uložená a volbu lze kdykoli vrátit.</string>
+    <string name="hc_origin_records">měření: %1$d</string>
+    <string name="hc_no_records">V Health Connect zatím není žádná váha ani tělesný tuk. Zkontrolujte, že aplikace vaší váhy má v Health Connect povolený zápis.</string>
+    <string name="hc_skipped_invalid">Přeskočené záznamy s nesmyslnou hodnotou: %1$d.</string>
 </resources>

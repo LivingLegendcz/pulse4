@@ -315,7 +315,7 @@
     <string name="ui_pripojit_zdroj">Connect source</string>
     <string name="ui_pripojovaci_uzel">CONNECTION NODE</string>
     <string name="ui_pripojovaci_uzel_2">Connection node</string>
-    <string name="ui_pripojte_garmin_withings_nebo_health_connect">Connect Garmin, Withings or Health Connect and Pulse4 will start showing your sleep, heart rate and activities.</string>
+    <string name="ui_pripojte_garmin_withings_nebo_health_connect">Connect Garmin or Withings and Pulse4 will start showing your sleep, heart rate and activities. Health Connect adds weight and body fat from other apps.</string>
     <string name="ui_pripravuji_data">Preparing data…</string>
     <string name="ui_priradit_vahu">Assign weight</string>
     <string name="ui_pro_prime_stahovani_metrik_aktivit_a">For direct download of metrics and activities and writing workouts to the watch.</string>

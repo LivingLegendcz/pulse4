@@ -12,7 +12,9 @@ import app.pulse4.android.work.Scheduler
 import app.pulse4.domain.PLog
 import app.pulse4.ui.ForegroundCatchUp
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -61,6 +63,8 @@ class Pulse4App : Application() {
 
         services.onStorageReady = {
             PulseSyncService.syncState(this)
+            // Po obnově úložiště může být databáze nová a při poškozeném klíči se sledování při startu ani nespustilo.
+            watchLiveDeliveryState()
             onStorageReady()
         }
         appScope.launch {
@@ -81,16 +85,21 @@ class Pulse4App : Application() {
     /**
      * Žádná služba v popředí se při startu procesu nespouští (revize I-04 / G-08). Volitelné živé doručování se
      * uvádí do souladu s nastavením jen z popředí: při otevření aplikace ([onAppForeground]) a tady při změně
-     * přepínače, režimu sítě nebo při prvním kontaktu.
+     * přepínače, režimu sítě nebo při prvním kontaktu. Opakované volání předchozí sledování nahradí.
      */
     private fun watchLiveDeliveryState() {
-        appScope.launch {
+        val watch = appScope.launch(start = CoroutineStart.LAZY) {
             if (!services.awaitStartupReady()) return@launch
             runCatchingCancellable {
                 LiveDelivery.stateFlow(services).drop(1).collect { PulseSyncService.syncState(this@Pulse4App) }
             }.onFailure { e -> PLog.w("Pulse4App", e) { "Live delivery state watch failed" } }
         }
+        // Sledování čte kontakty z databáze platné při svém spuštění: po obnově úložiště (G-10) ho nahradí nové.
+        liveDeliveryWatch.getAndSet(watch)?.cancel()
+        watch.start()
     }
+
+    private val liveDeliveryWatch = java.util.concurrent.atomic.AtomicReference<Job?>(null)
 
     /**
      * G-10: práce, která potřebuje čitelné úložiště (transport, most, odložené migrace, keepalive).

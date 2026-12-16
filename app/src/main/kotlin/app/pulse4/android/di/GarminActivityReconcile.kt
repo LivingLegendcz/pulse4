@@ -128,10 +128,11 @@ internal object GarminActivityReconcile {
      * seznamu (bez FIT); co seznam nenese (kola, zóny z FIT, poznámky, štítky uživatele), zůstává z uloženého záznamu.
      */
     fun refreshed(existing: ActivityRow, fresh: Activity, sportKnown: Boolean = fresh.sport != Sport.OTHER): ActivityRow? {
-        if (sameSummary(existing, fresh, sportKnown)) return null
-        val stored = decode(existing) ?: return null
-        val merged = overlay(stored, fresh.copy(id = stored.id, provider = stored.provider, accountId = stored.accountId, externalId = stored.externalId), sportKnown)
-        return if (merged == stored) null else merged.toRow(json.encodeToString(Activity.serializer(), merged))
+        val stored = if (sameSummary(existing, fresh, sportKnown)) null else decode(existing)
+        val merged = stored?.let {
+            overlay(it, fresh.copy(id = it.id, provider = it.provider, accountId = it.accountId, externalId = it.externalId), sportKnown)
+        }
+        return merged?.takeIf { it != stored }?.let { it.toRow(json.encodeToString(Activity.serializer(), it)) }
     }
 
     /** Rychlá kontrola na sloupcích řádku, aby se při každé synchronizaci nedekódoval JSON všech aktivit okna. */
@@ -189,8 +190,9 @@ internal object GarminActivityReconcile {
      * [completeFromMs] je začátek úseku, který seznam pokrývá celý. Vrací smazaná id.
      */
     fun removeMissing(store: ActivityImportStore, fetchedIds: Set<String>, completeFromMs: Long, nowMs: Long): List<String> {
-        if (fetchedIds.isEmpty()) return emptyList()
-        val local = store.between(completeFromMs + EDGE_MARGIN_MS, nowMs).filter { CLOUD_ID.matches(it.id) }
+        val local = if (fetchedIds.isEmpty()) emptyList() else {
+            store.between(completeFromMs + EDGE_MARGIN_MS, nowMs).filter { CLOUD_ID.matches(it.id) }
+        }
         val missing = local.filter { it.id !in fetchedIds }
         // Seznam, který nezná žádnou z místních aktivit, patří nejspíš jinému účtu; o tom rozhoduje uživatel (H2-V03).
         val foreignList = local.size >= SUSPICIOUS_FROM && missing.size == local.size

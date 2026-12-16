@@ -12,6 +12,7 @@ import app.pulse4.android.R
  * Dotaz po přihlášení k jinému účtu Garmin Connect (H2-V03): data předchozího účtu ponechat, nebo odstranit.
  * Nejde zavřít bez volby; synchronizaci nového účtu z nastavení spustí až rozhodnutí.
  */
+@Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
 internal fun GarminAccountChangeDialog(busy: Boolean, onKeep: () -> Unit, onRemove: () -> Unit) {
     AlertDialog(

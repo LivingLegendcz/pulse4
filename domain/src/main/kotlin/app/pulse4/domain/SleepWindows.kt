@@ -24,7 +24,8 @@ object SleepWindows {
         for (row in sorted) {
             val end = row.endUtcMs
             val current = best
-            if (current != null && end != null && current.endUtcMs != null && row.startUtcMs < clusterEnd) {
+            // clusterEnd je MIN_VALUE, dokud rozpracovaná skupina nemá konec, takže s bodovým řádkem se nic nepřekryje.
+            if (current != null && end != null && row.startUtcMs < clusterEnd) {
                 clusterEnd = maxOf(clusterEnd, end)
                 if (PREFERENCE.compare(row, current) > 0) best = row
             } else {

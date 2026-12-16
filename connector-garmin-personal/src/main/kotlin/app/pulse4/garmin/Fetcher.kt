@@ -53,10 +53,12 @@ class GarminPersonalFetcher(
     var skippedItems = 0
         private set
 
-    override fun fetch(area: SyncArea, sinceMs: Long?): Batch {
-        val specs = config.endpoints.filter { it.area == area }
-        if (specs.isEmpty()) return Batch(emptyList(), sinceMs ?: nowMs())
-        val now = nowMs()
+    /** Odkud číst: [since] je kurzor (nebo začátek prvního importu), [rollingFrom] začátek klouzavého okna. */
+    private class Window(val since: Long, private val rollingFrom: Long, private val deepPerDay: Boolean) {
+        fun from(spec: EndpointSpec): Long = if (spec.maxRangeDays > 1 || deepPerDay) rollingFrom else since
+    }
+
+    private fun window(area: SyncArea, sinceMs: Long?, now: Long): Window {
         val since = sinceMs ?: (now - initialDays * DAY)
         // První import se řídí jen `initialDays`; klouzavé okno platí až pro další běhy (kurzor už existuje).
         val rollingFrom = if (sinceMs == null) since else minOf(since, now - rollingDays.coerceAtLeast(0) * DAY)
@@ -65,6 +67,15 @@ class GarminPersonalFetcher(
         val lastSuccessMs = sinceMs?.plus(overlapMs(area))
         val deepPerDay = perDayDeepEveryMs <= 0L || lastSuccessMs == null ||
             Math.floorDiv(lastSuccessMs, perDayDeepEveryMs) != Math.floorDiv(now, perDayDeepEveryMs)
+        return Window(since, rollingFrom, deepPerDay)
+    }
+
+    override fun fetch(area: SyncArea, sinceMs: Long?): Batch {
+        val specs = config.endpoints.filter { it.area == area }
+        if (specs.isEmpty()) return Batch(emptyList(), sinceMs ?: nowMs())
+        val now = nowMs()
+        val window = window(area, sinceMs, now)
+        val since = window.since
         val all = ArrayList<MetricObservation>()
         val responseCache = HashMap<String, HttpResponse>()
         val warnings = ArrayList<String>()
@@ -80,8 +91,7 @@ class GarminPersonalFetcher(
             var metricError: ProviderError? = null
             for (spec in chain) {
                 try {
-                    val from = if (spec.maxRangeDays > 1 || deepPerDay) rollingFrom else since
-                    val r = fetchSpec(spec, from, now, responseCache)
+                    val r = fetchSpec(spec, window.from(spec), now, responseCache)
                     if (r.isNotEmpty()) {
                         items = if (items.isEmpty()) {
                             r

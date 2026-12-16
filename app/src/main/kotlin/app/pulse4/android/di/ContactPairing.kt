@@ -85,10 +85,15 @@ class ContactPairingService(
         val me = self()
         if (pub == me.pub) return PairingOutcome.OwnCode
         val address = registerKey(pub)
-        if (claimedAddress != null && !Pairing.addressMatches(claimedAddress, address)) {
+        return if (claimedAddress != null && !Pairing.addressMatches(claimedAddress, address)) {
             if (contacts.get(address) == null) unregisterKey(address)
-            return PairingOutcome.AddressMismatch
+            PairingOutcome.AddressMismatch
+        } else {
+            store(me, pub, address, name, nowMs)
         }
+    }
+
+    private fun store(me: PairingSelf, pub: String, address: String, name: String, nowMs: Long): PairingOutcome {
         contacts.upsert(ContactRow(address, name, pub, Pairing.fingerprint(pub), nowMs))
         update { it.paired(address) }
         sendWaitingNow(address, nowMs)

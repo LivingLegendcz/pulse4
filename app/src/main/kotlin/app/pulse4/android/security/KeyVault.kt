@@ -148,7 +148,7 @@ class KeyVault internal constructor(
     internal fun noteStorageHealthy() = ledger.clear()
 
     private fun hasSealedFiles(): Boolean {
-        if (File(noBackupDir, DB_KEY_NAME).exists()) return true
+        if (File(noBackupDir, DB_KEY_NAME).exists() || File(noBackupDir, SealedFiles.KEY_NAME).exists()) return true
         val secretsDir = File(noBackupDir, "secrets")
         return secretsDir.listFiles()?.any { it.isFile && !it.name.endsWith(".tmp") } == true
     }

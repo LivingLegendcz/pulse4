@@ -128,6 +128,9 @@ class ServiceLocator internal constructor(
         }
     }
     val secrets by lazy { SecretStore(context, vault) }
+
+    /** G-V04: velké soubory (FIT, záznamy BLE) šifruje klíč v paměti; Keystore jen pečetí tento klíč. */
+    val sealedFiles by lazy { app.pulse4.android.security.SealedFiles(context.noBackupFilesDir, vault) }
     val recoveryIssue: StateFlow<CorruptedSecretIssue?> get() = SecretRecoveryState.issue
     private val dbHolder = ReopenableDatabase { dbOverride ?: dbOpener?.invoke(vault) ?: AppDatabase.open(context, vault) }
     val db: AppDatabase get() = dbHolder.get()
@@ -1992,7 +1995,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 },
                 sealFit = { hash, fit ->
                     val dir = File(context.noBackupFilesDir, "fit").apply { mkdirs() }
-                    File(dir, "$hash.fit.enc").writeBytes(sl.vault.seal(fit))
+                    File(dir, "$hash.fit.enc").writeBytes(sl.sealedFiles.seal(fit))
                 },
                 throttleMs = 80L,
             )
@@ -2054,7 +2057,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         val firstLeg = legPairs.firstOrNull()?.second
         for (f in files) {
             val ok = runCatchingCancellable {
-                val bytes = sl.vault.open(f.readBytes())
+                val bytes = sl.sealedFiles.open(f.readBytes())
                 FitImporter.parse(bytes) as? FitResult.Ok
             }.getOrNull() ?: continue
             if (ok.sessions.size < 2) continue
@@ -2091,7 +2094,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             zoneId = sl.settings.zoneId,
             sealFit = { hash, rawFit ->
                 val dir = File(context.noBackupFilesDir, "fit").apply { mkdirs() }
-                File(dir, "$hash.fit.enc").writeBytes(sl.vault.seal(rawFit))
+                File(dir, "$hash.fit.enc").writeBytes(sl.sealedFiles.seal(rawFit))
             },
         )
     }
@@ -2111,7 +2114,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
         val dir = File(context.noBackupFilesDir, "fit").apply { mkdirs() }
         // Příloha mimo databázi: autentizované šifrování přes Keystore.
-        File(dir, "$hash.fit.enc").writeBytes(sl.vault.seal(bytes))
+        File(dir, "$hash.fit.enc").writeBytes(sl.sealedFiles.seal(bytes))
         return when (val r = FitImporter.parse(bytes)) {
             is FitResult.Invalid -> FitImportResult.Rejected(r.reason)
             is FitResult.Ok -> importParsedFitSessions(
@@ -4243,7 +4246,7 @@ object ServiceMigrations {
         db = sl.db,
         settings = sl.settings,
         fitDir = File(sl.context.noBackupFilesDir, "fit"),
-        decryptFit = { sl.vault.open(it) },
+        decryptFit = { sl.sealedFiles.open(it) },
         batchSize = batchSize,
         yieldBetweenBatchesMs = yieldBetweenBatchesMs,
         onProgress = onProgress,

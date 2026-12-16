@@ -827,7 +827,7 @@ class WithingsService internal constructor(
         sl.db.runInTransaction {
             sl.db.observations().upsert(app.pulse4.domain.ImportFilter.apply(r.items, ex).map { it.toRow() })
             // Tytéž řádky uložené starší verzí pod ID odvozeným z okamžiku: nahrazeny, aby nevznikly dvojice.
-            r.supersededIds.chunked(500).forEach { sl.db.observations().markDeleted(it) }
+            r.supersededIds.chunked(SQL_ID_CHUNK).forEach { sl.db.observations().markDeleted(it) }
         }
         return r
     }
@@ -1225,6 +1225,8 @@ class WithingsService internal constructor(
                 runCatchingCancellable { Wire.json.decodeFromString(WithingsWebSession.serializer(), it) }.getOrNull()
             }
         const val FAMILY_WEIGHT_PUSH_KIND = "family.weight.push"
+        /** Počet ID v jednom dotazu `IN (…)` (limit proměnných SQLite). */
+        private const val SQL_ID_CHUNK = 500
         private const val CHILD_WEB_UID_KEY_PREFIX = "family.child_withings_uid."
         private const val KEY_CHILD_BINDING_MIGRATION = "migration.child_withings_uid_v1"
 

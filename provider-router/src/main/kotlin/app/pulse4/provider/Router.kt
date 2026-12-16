@@ -108,6 +108,10 @@ class RetryPolicy(
     fun attemptOf(delayMs: Long): Int {
         if (delayMs <= baseMs) return 1
         val doublings = (ln(delayMs.toDouble() / baseMs) / ln(2.0)).roundToInt()
-        return doublings.coerceIn(0, 20) + 1
+        return doublings.coerceIn(0, MAX_DOUBLINGS) + 1
+    }
+
+    private companion object {
+        const val MAX_DOUBLINGS = 20
     }
 }

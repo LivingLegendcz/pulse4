@@ -450,15 +450,19 @@ class WithingsWebClient(
             if (env.status != 0) throw ProviderError.Server(env.status)
             val body = env.body ?: break
             out += parseHeartSeries(body)
-            val more = (body["more"]?.jsonPrimitive?.intOrNull ?: 0) != 0 ||
-                (body["more"]?.jsonPrimitive?.booleanOrNull == true)
-            val nextOffset = body["offset"]?.jsonPrimitive?.longOrNull ?: 0L
-            if (!more) break
+            val nextOffset = nextHeartPageOffset(body) ?: break
             // Server hlásí další stránku, ale neposunul offset, nebo stránek je nesmyslně mnoho: seznam není úplný.
             if (nextOffset <= offset || ++guard > HEART_LIST_MAX_PAGES) throw ProviderError.Server(0)
             offset = nextOffset
         } while (true)
         out
+    }
+
+    /** Offset další stránky seznamu EKG, nebo `null`, když server další stránku nehlásí. */
+    private fun nextHeartPageOffset(body: JsonObject): Long? {
+        val more = (body["more"]?.jsonPrimitive?.intOrNull ?: 0) != 0 ||
+            (body["more"]?.jsonPrimitive?.booleanOrNull == true)
+        return if (more) body["offset"]?.jsonPrimitive?.longOrNull ?: 0L else null
     }
 
     private fun parseHeartSeries(body: JsonObject): List<WithingsEcgSummary> {

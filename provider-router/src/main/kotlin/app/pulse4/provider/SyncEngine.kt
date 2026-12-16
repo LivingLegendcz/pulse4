@@ -135,10 +135,10 @@ class SyncEngine(
 
     /** Kolikátým pokusem v řadě byl limit služby z minulého běhu; 0, když minulý běh limitem neskončil. */
     private fun rateLimitStreak(st: AreaState): Int {
-        val until = st.retryNotBeforeMs ?: return 0
-        val attemptedAt = st.lastAttemptMs ?: return 0
-        if (st.lastError != ProviderError.RATE_LIMITED_CODE || until <= attemptedAt) return 0
-        return policy.attemptOf(until - attemptedAt)
+        val until = st.retryNotBeforeMs
+        val attemptedAt = st.lastAttemptMs
+        val limited = st.lastError == ProviderError.RATE_LIMITED_CODE && until != null && attemptedAt != null
+        return if (limited && until > attemptedAt) policy.attemptOf(until - attemptedAt) else 0
     }
 
     private fun fail(area: SyncArea, prev: AreaState, nowMs: Long, e: ProviderError, a: RetryAction, retryAt: Long? = null): AreaResult {

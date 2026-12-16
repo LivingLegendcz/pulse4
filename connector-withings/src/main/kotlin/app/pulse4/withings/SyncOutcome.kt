@@ -72,14 +72,22 @@ object WithingsSyncOutcomes {
         is AreaResult.Deferred -> waiting(area.lastError, result.untilMs)
         // Běh uvnitř čekací doby po minulém selhání: nic se nevolalo, důvod i čas jsou ve stavu oblasti.
         AreaResult.Skipped -> waiting(area.lastError, area.retryNotBeforeMs)
-        is AreaResult.NeedsUser -> when (result.action) {
+        is AreaResult.NeedsUser -> needsUser(result.action, renewal, nowMs)
+        is AreaResult.Failed -> failed(result.error, area, renewal, nowMs)
+        null -> notRun(renewal, importRunning)
+    }
+
+    private fun needsUser(action: RetryAction, renewal: WithingsRenewalState, nowMs: Long): WithingsSyncOutcome =
+        when (action) {
             RetryAction.ShowNetworkUnavailable -> WithingsSyncOutcome.Offline
             RetryAction.ShowForbidden -> WithingsSyncOutcome.AccessDenied
             RetryAction.ShowNotConfigured -> WithingsSyncOutcome.NotConnected
             RetryAction.NeedNewApiKey, RetryAction.PauseForMfa, RetryAction.RefreshTokenOnce,
             is RetryAction.WaitAndRetry -> session(renewal, nowMs)
         }
-        is AreaResult.Failed -> when (result.error) {
+
+    private fun failed(error: ProviderError, area: AreaState, renewal: WithingsRenewalState, nowMs: Long): WithingsSyncOutcome =
+        when (error) {
             is ProviderError.Unauthorized, is ProviderError.MfaRequired -> session(renewal, nowMs)
             is ProviderError.Network -> WithingsSyncOutcome.Offline
             is ProviderError.RateLimited -> WithingsSyncOutcome.RateLimited(area.retryNotBeforeMs)
@@ -87,33 +95,31 @@ object WithingsSyncOutcomes {
             is ProviderError.Forbidden -> WithingsSyncOutcome.AccessDenied
             is ProviderError.NotConfigured -> WithingsSyncOutcome.NotConnected
         }
-        null -> when {
-            importRunning -> WithingsSyncOutcome.AlreadyRunning
-            // Trvalá pauza obnovy import vůbec nepustí; uživatel má vidět proč.
-            !renewal.pausedMessage.isNullOrBlank() -> WithingsSyncOutcome.LoginRequired(renewal.pausedMessage)
-            else -> WithingsSyncOutcome.NotStarted
-        }
+
+    private fun notRun(renewal: WithingsRenewalState, importRunning: Boolean): WithingsSyncOutcome = when {
+        importRunning -> WithingsSyncOutcome.AlreadyRunning
+        // Trvalá pauza obnovy import vůbec nepustí; uživatel má vidět proč.
+        !renewal.pausedMessage.isNullOrBlank() -> WithingsSyncOutcome.LoginRequired(renewal.pausedMessage)
+        else -> WithingsSyncOutcome.NotStarted
     }
 
     private fun waiting(lastError: String?, retryAtMs: Long?): WithingsSyncOutcome =
         if (lastError == ProviderError.RATE_LIMITED_CODE) WithingsSyncOutcome.RateLimited(retryAtMs)
         else WithingsSyncOutcome.ServerTrouble(retryAtMs)
 
-    private fun session(renewal: WithingsRenewalState, nowMs: Long): WithingsSyncOutcome {
-        if (!renewal.pausedMessage.isNullOrBlank()) return WithingsSyncOutcome.LoginRequired(renewal.pausedMessage)
-        if (nowMs < renewal.reauthCooldownUntilMs) {
-            return WithingsSyncOutcome.SessionRenewing(
-                minutesUntil(renewal.reauthCooldownUntilMs, nowMs), WithingsSyncOutcome.RenewalWait.PROTECTIVE_PAUSE,
-            )
-        }
-        if (nowMs < renewal.passwordCooldownUntilMs) {
-            return WithingsSyncOutcome.SessionRenewing(
-                minutesUntil(renewal.passwordCooldownUntilMs, nowMs), WithingsSyncOutcome.RenewalWait.PASSWORD_SPACING,
-            )
-        }
-        return WithingsSyncOutcome.SessionExpired
+    private fun session(renewal: WithingsRenewalState, nowMs: Long): WithingsSyncOutcome = when {
+        !renewal.pausedMessage.isNullOrBlank() -> WithingsSyncOutcome.LoginRequired(renewal.pausedMessage)
+        nowMs < renewal.reauthCooldownUntilMs -> WithingsSyncOutcome.SessionRenewing(
+            minutesUntil(renewal.reauthCooldownUntilMs, nowMs), WithingsSyncOutcome.RenewalWait.PROTECTIVE_PAUSE,
+        )
+        nowMs < renewal.passwordCooldownUntilMs -> WithingsSyncOutcome.SessionRenewing(
+            minutesUntil(renewal.passwordCooldownUntilMs, nowMs), WithingsSyncOutcome.RenewalWait.PASSWORD_SPACING,
+        )
+        else -> WithingsSyncOutcome.SessionExpired
     }
 
+    private const val MINUTE_MS = 60_000L
+
     /** Zbývající minuty zaokrouhlené nahoru („ještě 1 min“ i pro pár vteřin). */
-    private fun minutesUntil(untilMs: Long, nowMs: Long): Long = ((untilMs - nowMs) + 59_999L) / 60_000L
+    private fun minutesUntil(untilMs: Long, nowMs: Long): Long = ((untilMs - nowMs) + MINUTE_MS - 1) / MINUTE_MS
 }

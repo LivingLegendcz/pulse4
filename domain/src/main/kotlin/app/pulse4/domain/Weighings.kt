@@ -57,8 +57,8 @@ object Weighings {
      */
     val DEFAULT_PREFERENCE: List<Provider> = listOf(Provider.WITHINGS_API, Provider.MANUAL, Provider.GARMIN_PERSONAL)
 
-    private const val SYNTHETIC_WEIGHT_PREFIX = "garmin-hist-weight-"
-    private const val CSV_ACCOUNT = "withings-csv"
+    internal const val SYNTHETIC_WEIGHT_PREFIX = "garmin-hist-weight-"
+    internal const val CSV_ACCOUNT = "withings-csv"
     private val WITHINGS_GROUP_ID = Regex("""^(WITHINGS_API\|[^|]+\|id:\d+):\d+$""")
 
     enum class Status {
@@ -140,16 +140,12 @@ object Weighings {
 
     /** Roztřídí řádky podle vlastníkova pohledu. [rows] musí obsahovat i váhy (včetně smazaných) daného období. */
     fun classify(rows: List<MetricObservation>, view: View): Classified {
-        val owned = rows.filter { isOwned(it, view) }
-        val hasRealWeights = view.withingsConnected ||
-            owned.any { it.type == MetricType.WEIGHT && !it.deleted && !isSynthetic(it) }
-        val usable = if (hasRealWeights) owned.filterNot { it.type == MetricType.WEIGHT && isSynthetic(it) } else owned
-        val anchors = usable.filter { it.type == MetricType.WEIGHT }
+        val usable = usableRows(rows, view)
+        val anchors = AnchorIndex(usable.filter { it.type == MetricType.WEIGHT })
 
-        val anchorById = anchors.associateBy { it.id }
         // Smazané váhy do shluků patří také: vyřazené vážení musí skrýt i svou kopii z jiného zdroje.
-        val clusters = DuplicateLinker.cluster(anchors.map { if (it.deleted) it.copy(deleted = false) else it })
-            .map { c -> c.members.mapNotNull { anchorById[it.id] } }
+        val clusters = DuplicateLinker.cluster(anchors.all.map { if (it.deleted) it.copy(deleted = false) else it })
+            .map { c -> c.members.mapNotNull { anchors.byId[it.id] } }
         val clusterOfAnchor = HashMap<String, List<MetricObservation>>()
         val statusOfCluster = HashMap<String, Status>()
         for (members in clusters) {
@@ -160,32 +156,12 @@ object Weighings {
             }
         }
 
-        val anchorByGroup = HashMap<String, MetricObservation>()
-        for (a in anchors) groupKeyOfId(a.id)?.let { anchorByGroup[it] = a }
-        val anchorsBySource = anchors.groupBy(::sourceKey)
-            .mapValues { (_, list) -> list.sortedBy { it.startUtcMs } }
-
-        fun anchorFor(row: MetricObservation): MetricObservation? {
-            if (row.type == MetricType.WEIGHT) return anchorById[row.id]
-            groupKeyOfId(row.id)?.let { anchorByGroup[it] }?.let { return it }
-            if (row.type !in BODY_TYPES) return null
-            return nearestAnchor(anchorsBySource[sourceKey(row)].orEmpty(), row.startUtcMs)
-        }
-
         val anchorOfRow = HashMap<String, MetricObservation>()
         val statusOfRow = HashMap<String, Status>()
         for (row in usable) {
-            val anchor = anchorFor(row)
+            val anchor = anchors.anchorFor(row)
             if (anchor != null) anchorOfRow[row.id] = anchor
-            statusOfRow[row.id] = when {
-                row.deleted -> Status.HIDDEN
-                anchor == null -> if (row.quality == Quality.SUSPECT) Status.PENDING else Status.SHOWN
-                anchor.deleted -> Status.HIDDEN
-                else -> {
-                    val weighing = statusOfCluster[anchor.id] ?: Status.SHOWN
-                    if (weighing == Status.SHOWN && isImplausible(row)) Status.HIDDEN else weighing
-                }
-            }
+            statusOfRow[row.id] = rowStatus(row, anchor, statusOfCluster)
         }
         return Classified(view, usable, statusOfRow, anchorOfRow, clusters, clusterOfAnchor)
     }
@@ -204,59 +180,6 @@ object Weighings {
                     .thenByDescending { it.startUtcMs },
             )
             .first()
-    }
-
-    private fun isOwned(obs: MetricObservation, view: View): Boolean = when (obs.provider) {
-        Provider.WITHINGS_API ->
-            view.activeWithingsAccount == null ||
-                obs.accountId == view.activeWithingsAccount ||
-                obs.accountId == CSV_ACCOUNT ||
-                isFamilyPush(obs)
-        Provider.HEALTH_CONNECT -> obs.origin == null || obs.origin !in view.hiddenOrigins
-        else -> true
-    }
-
-    private fun isSynthetic(obs: MetricObservation): Boolean = obs.id.startsWith(SYNTHETIC_WEIGHT_PREFIX)
-
-    /** Klíč zdroje ve shodě s [DuplicateLinker.sameSource]. */
-    private fun sourceKey(obs: MetricObservation): Triple<Provider, String, String?> =
-        Triple(obs.provider, obs.accountId, if (obs.provider == Provider.HEALTH_CONNECT) obs.origin else null)
-
-    private fun clusterStatus(members: List<MetricObservation>, view: View): Status {
-        if (members.any { it.id in view.rejected }) return Status.HIDDEN
-        val live = members.filter { !it.deleted }
-        if (live.isEmpty()) return Status.HIDDEN
-        if (members.any { weighingKey(it) in view.confirmed }) return Status.SHOWN
-        val ambiguous = live.any { it.quality == Quality.SUSPECT }
-        val range = view.weightRangeKg
-        val outOfRange = range != null && live.any { it.value !in range } && live.none(::isExplicitlyMine)
-        return if (ambiguous || outOfRange) Status.PENDING else Status.SHOWN
-    }
-
-    /** Nejbližší váha téhož zdroje do [LINK_WINDOW_MS]; při stejné vzdálenosti má přednost nesmazaná. */
-    private fun nearestAnchor(sorted: List<MetricObservation>, atMs: Long): MetricObservation? {
-        if (sorted.isEmpty()) return null
-        var lo = 0
-        var hi = sorted.size
-        while (lo < hi) {
-            val mid = (lo + hi) ushr 1
-            if (sorted[mid].startUtcMs < atMs - LINK_WINDOW_MS) lo = mid + 1 else hi = mid
-        }
-        var best: MetricObservation? = null
-        var i = lo
-        while (i < sorted.size && sorted[i].startUtcMs <= atMs + LINK_WINDOW_MS) {
-            val candidate = sorted[i]
-            val current = best
-            if (current == null) {
-                best = candidate
-            } else {
-                val dc = abs(candidate.startUtcMs - atMs)
-                val db = abs(current.startUtcMs - atMs)
-                if (dc < db || (dc == db && current.deleted && !candidate.deleted)) best = candidate
-            }
-            i++
-        }
-        return best
     }
 
     /** Výsledek [classify]: odpovídá na všechny otázky obrazovek nad stejným roztříděním. */
@@ -299,9 +222,12 @@ object Weighings {
             }.sortedByDescending { it.startUtcMs }
 
         /** Celé vážení, ke kterému [observationId] patří; `null`, když řádek mezi roztříděnými není. */
-        fun weighingOf(observationId: String): Weighing? {
-            val row = rows.firstOrNull { it.id == observationId } ?: return null
-            val anchor = anchorOfRow[row.id] ?: return Weighing(emptyList(), listOf(row))
+        fun weighingOf(observationId: String): Weighing? =
+            rows.firstOrNull { it.id == observationId }?.let { row ->
+                anchorOfRow[row.id]?.let(::weighingAround) ?: Weighing(emptyList(), listOf(row))
+            }
+
+        private fun weighingAround(anchor: MetricObservation): Weighing {
             val anchors = clusterOfAnchor[anchor.id] ?: listOf(anchor)
             val anchorIds = anchors.mapTo(HashSet()) { it.id }
             val groups = anchors.mapNotNullTo(HashSet()) { groupKeyOfId(it.id) }
@@ -315,8 +241,8 @@ object Weighings {
 
         /** Řádky vážení pocházející ze stejného zdroje jako [observationId] (to, co se přeposílá dítěti). */
         fun sameSourceRowsOf(observationId: String): List<MetricObservation> {
-            val row = rows.firstOrNull { it.id == observationId } ?: return emptyList()
-            val anchor = anchorOfRow[row.id] ?: return listOf(row)
+            val row = rows.firstOrNull { it.id == observationId }
+            val anchor = row?.let { anchorOfRow[it.id] } ?: return listOfNotNull(row)
             val group = groupKeyOfId(anchor.id)
             return rows.filter { r ->
                 r.id == anchor.id ||
@@ -325,4 +251,95 @@ object Weighings {
             }
         }
     }
+}
+
+/** Řádky, které se vlastníkovi počítají: jeho profil, neskryté aplikace, bez syntetické zálohy vedle skutečných vah. */
+private fun usableRows(rows: List<MetricObservation>, view: Weighings.View): List<MetricObservation> {
+    val owned = rows.filter { isOwned(it, view) }
+    val hasRealWeights = view.withingsConnected ||
+        owned.any { it.type == MetricType.WEIGHT && !it.deleted && !isSynthetic(it) }
+    return if (hasRealWeights) owned.filterNot { it.type == MetricType.WEIGHT && isSynthetic(it) } else owned
+}
+
+/** Váhy (kotvy vážení) dohledatelné podle ID, skupiny zdroje a času v rámci téhož zdroje. */
+private class AnchorIndex(val all: List<MetricObservation>) {
+    val byId: Map<String, MetricObservation> = all.associateBy { it.id }
+    private val byGroup = HashMap<String, MetricObservation>().also { map ->
+        for (a in all) Weighings.groupKeyOfId(a.id)?.let { map[it] = a }
+    }
+    private val bySource = all.groupBy(::sourceKey).mapValues { (_, list) -> list.sortedBy { it.startUtcMs } }
+
+    fun anchorFor(row: MetricObservation): MetricObservation? =
+        if (row.type == MetricType.WEIGHT) {
+            byId[row.id]
+        } else {
+            Weighings.groupKeyOfId(row.id)?.let { byGroup[it] }
+                ?: bySource[sourceKey(row)].orEmpty().takeIf { row.type in Weighings.BODY_TYPES }
+                    ?.let { nearestAnchor(it, row.startUtcMs) }
+        }
+}
+
+private fun rowStatus(
+    row: MetricObservation,
+    anchor: MetricObservation?,
+    statusOfCluster: Map<String, Weighings.Status>,
+): Weighings.Status = when {
+    row.deleted -> Weighings.Status.HIDDEN
+    anchor == null -> if (row.quality == Quality.SUSPECT) Weighings.Status.PENDING else Weighings.Status.SHOWN
+    anchor.deleted -> Weighings.Status.HIDDEN
+    else -> {
+        val weighing = statusOfCluster[anchor.id] ?: Weighings.Status.SHOWN
+        if (weighing == Weighings.Status.SHOWN && Weighings.isImplausible(row)) Weighings.Status.HIDDEN else weighing
+    }
+}
+
+private fun isOwned(obs: MetricObservation, view: Weighings.View): Boolean = when (obs.provider) {
+    Provider.WITHINGS_API ->
+        view.activeWithingsAccount == null || obs.accountId in setOf(view.activeWithingsAccount, Weighings.CSV_ACCOUNT) ||
+            Weighings.isFamilyPush(obs)
+    Provider.HEALTH_CONNECT -> obs.origin == null || obs.origin !in view.hiddenOrigins
+    else -> true
+}
+
+private fun isSynthetic(obs: MetricObservation): Boolean = obs.id.startsWith(Weighings.SYNTHETIC_WEIGHT_PREFIX)
+
+/** Klíč zdroje ve shodě s [DuplicateLinker.sameSource]. */
+private fun sourceKey(obs: MetricObservation): Triple<Provider, String, String?> =
+    Triple(obs.provider, obs.accountId, if (obs.provider == Provider.HEALTH_CONNECT) obs.origin else null)
+
+private fun clusterStatus(members: List<MetricObservation>, view: Weighings.View): Weighings.Status {
+    val live = members.filter { !it.deleted }
+    val range = view.weightRangeKg
+    val outOfRange = range != null && live.any { it.value !in range } && live.none(Weighings::isExplicitlyMine)
+    return when {
+        live.isEmpty() || members.any { it.id in view.rejected } -> Weighings.Status.HIDDEN
+        members.any { Weighings.weighingKey(it) in view.confirmed } -> Weighings.Status.SHOWN
+        outOfRange || live.any { it.quality == Quality.SUSPECT } -> Weighings.Status.PENDING
+        else -> Weighings.Status.SHOWN
+    }
+}
+
+/** Nejbližší váha téhož zdroje do [Weighings.LINK_WINDOW_MS]; při stejné vzdálenosti má přednost nesmazaná. */
+private fun nearestAnchor(sorted: List<MetricObservation>, atMs: Long): MetricObservation? {
+    var lo = 0
+    var hi = sorted.size
+    while (lo < hi) {
+        val mid = (lo + hi) ushr 1
+        if (sorted[mid].startUtcMs < atMs - Weighings.LINK_WINDOW_MS) lo = mid + 1 else hi = mid
+    }
+    var best: MetricObservation? = null
+    var i = lo
+    while (i < sorted.size && sorted[i].startUtcMs <= atMs + Weighings.LINK_WINDOW_MS) {
+        val current = best
+        if (current == null || isCloser(sorted[i], current, atMs)) best = sorted[i]
+        i++
+    }
+    return best
+}
+
+private fun isCloser(candidate: MetricObservation, current: MetricObservation, atMs: Long): Boolean {
+    val dc = abs(candidate.startUtcMs - atMs)
+    val db = abs(current.startUtcMs - atMs)
+    val liveInsteadOfDeleted = current.deleted && !candidate.deleted
+    return dc < db || (dc == db && liveInsteadOfDeleted)
 }

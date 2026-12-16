@@ -13,11 +13,8 @@ object HistoryList {
         counted: (T) -> Boolean,
         value: (T) -> Double,
     ): Double? {
-        val current = items.getOrNull(index)?.takeIf(counted) ?: return null
-        for (i in index + 1 until items.size) {
-            val older = items[i]
-            if (counted(older)) return value(current) - value(older)
-        }
-        return null
+        val current = items.getOrNull(index)?.takeIf(counted)
+        val older = if (current == null) null else items.drop(index + 1).firstOrNull(counted)
+        return if (current != null && older != null) value(current) - value(older) else null
     }
 }

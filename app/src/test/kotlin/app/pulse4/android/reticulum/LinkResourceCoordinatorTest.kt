@@ -327,7 +327,7 @@ class LinkResourceCoordinatorTest {
         assertEquals(0, coord.activeOutboundCount())
         assertEquals(1, failures.size)
         assertEquals("evt-rcl-1", failures.first().eventId)
-        assertEquals("REJECTED_BY_NODE", failures.first().reason)
+        assertEquals("TRANSFER_CANCELLED_BY_RECEIVER", failures.first().reason)
 
         // Now verify clear() emits FAILED for in-flight outbound + inbound responses
         assertNotNull(coord.startOutbound(link, Random(8).nextBytes(2048), "evt-clear-1") { true })

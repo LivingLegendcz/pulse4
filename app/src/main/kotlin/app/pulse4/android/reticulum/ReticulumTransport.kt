@@ -125,10 +125,19 @@ class ReticulumTransport(
         val info = bridge.ensureStarted()
         val usePropagation = settings.propagationNode.isNotBlank()
         ensureContactsRegistered()
+        // C-V02, C-05: počkat na rozdělané spojení s uzlem a prověřit spojení, po kterém dlouho nic nepřišlo.
+        runCatchingCancellable { bridge.awaitGatewayReady(minOf(windowMs / 2, GATEWAY_READY_WAIT_MS), isCancelled) }
         val preLocalPeers = if (forceGateway) emptySet() else bridge.localPeerHashes()
+        val preDue = outbox.due(nowMs, localPeers = preLocalPeers)
+        // C-V04: jen místní Wi-Fi a příjemce bez známé adresy -> spustit další kolo hledání.
+        runCatchingCancellable { bridge.discoverLocalPeersFor(preDue.mapTo(LinkedHashSet()) { it.recipient }) }
+        // Přímé linky ke všem příjemcům mimo Wi-Fi se začnou navazovat hned a souběžně (bez čekání, mimo pumpLock).
+        runCatchingCancellable { bridge.warmUpDirectLinks(preDue.mapTo(LinkedHashSet()) { it.recipient } - preLocalPeers) }
         if (usePropagation) {
             // NEW-5: Run stamp PoW outside pumpLock so incoming message processing is not blocked
-            for (item in outbox.due(nowMs, localPeers = preLocalPeers)) {
+            for (item in preDue) {
+                // C-V05: zrušený běh (worker zastaven) už další stampy nepočítá.
+                if (isCancelled()) break
                 if (item.recipient !in preLocalPeers) {
                     runCatchingCancellable {
                         bridge.preparePropagationDeposit(item.recipient, item.wire.toString(Charsets.UTF_8), item.eventId)
@@ -160,16 +169,17 @@ class ReticulumTransport(
 
             val localPeers = if (forceGateway) emptySet() else bridge.localPeerHashes()
             val unreachableRecipients = HashSet<String>()
-            val probedRecipients = HashMap<String, Boolean>()
+            val probedRecipients = HashMap<String, RecipientProbe>()
             for (item in outbox.due(nowMs, localPeers = localPeers)) {
                 if (isCancelled()) break
                 if (item.recipient in unreachableRecipients) continue
-                val isReachable = probedRecipients.getOrPut(item.recipient) {
-                    bridge.probeRecipient(item.recipient, usePropagation)
+                val probe = probedRecipients.getOrPut(item.recipient) {
+                    bridge.probeRecipientDetailed(item.recipient, usePropagation)
                 }
-                if (!isReachable) {
+                if (!probe.reachable) {
                     unreachableRecipients += item.recipient
-                    outbox.deferRecipient(item.recipient, nowMs, 5 * 60_000L)
+                    // Příjemce, který jen není online (bez schránky), se neodkládá: fronta se zkusí, jakmile se ozve.
+                    if (probe.retryAfterMs > 0L) outbox.deferRecipient(item.recipient, nowMs, probe.retryAfterMs)
                     continue
                 }
                 try {
@@ -265,5 +275,8 @@ class ReticulumTransport(
     companion object {
         /** Jak dlouho zůstávají potvrzené / trvale neúspěšné položky v outboxu pro přehled v UI. */
         internal const val FINISHED_RETENTION_MS = 7L * 24 * 3600 * 1000
+
+        /** Nejdelší čekání pumpu na rozdělané spojení s internetovým uzlem (C-V02). */
+        internal const val GATEWAY_READY_WAIT_MS = 8_000L
     }
 }

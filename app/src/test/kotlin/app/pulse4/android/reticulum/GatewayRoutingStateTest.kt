@@ -63,11 +63,31 @@ class GatewayRoutingStateTest {
         // After cooldown -> allowed again
         assertNotNull(state.buildPathRequestIfNeeded(recipientHex, isGatewayOnline = true, nowMs = 62_000L))
 
-        // Once destination is discovered -> suppressed unless force=true
+        // Once destination is discovered (and the gateway's transport id is known) -> suppressed unless force=true
+        state.updateGatewayTransportId(ByteArray(16) { 0x11 })
         state.recordDiscoveredDestination(recipientHex, ByteArray(64) { 0x42 })
         assertTrue(state.hasDiscoveredDestination(recipientHex))
         assertNull(state.buildPathRequestIfNeeded(recipientHex, isGatewayOnline = true, nowMs = 120_000L))
         assertNotNull(state.buildPathRequestIfNeeded(recipientHex, isGatewayOnline = true, force = true, nowMs = 120_000L))
+    }
+
+    @Test
+    fun networkChangeKeepsTheTransportIdAndAMissingIdReopensPathRequestsForKnownDestinations() {
+        val state = GatewayRoutingState(pathRequestCooldownMs = 60_000L)
+        val dest = "0123456789abcdef0123456789abcdef"
+        val tid = ByteArray(16) { (it + 1).toByte() }
+        state.updateGatewayTransportId(tid)
+        state.recordDiscoveredDestination(dest, ByteArray(64))
+        state.markPathRequested(dest, nowMs = 1_000L)
+
+        // A default-network change does not end the TCP session: the id stays, cooldowns are lifted.
+        state.onNetworkChanged()
+        assertEquals(tid.toList(), state.gatewayTransportId?.toList())
+        assertNull(state.buildPathRequestIfNeeded(dest, isGatewayOnline = true, nowMs = 2_000L))
+
+        // A new session starts without the id: the known destination is asked for again (the answer carries the id).
+        state.onConnectionChanged()
+        assertNotNull(state.buildPathRequestIfNeeded(dest, isGatewayOnline = true, nowMs = 3_000L))
     }
 
     @Test

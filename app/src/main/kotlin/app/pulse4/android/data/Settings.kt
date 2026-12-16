@@ -15,7 +15,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import java.util.concurrent.ConcurrentHashMap
 
-enum class NetworkMode { AUTO, LOCAL_ONLY, MANUAL }
+/**
+ * Způsob připojení ke kruhům. `OWN_NODE` = jen uzel, který si uživatel vybral (bez ohlašování a hledání na místní
+ * Wi-Fi); `MANUAL` = síť vypnutá, odesílá se jen ruční synchronizací (v UI se nenabízí). Uložené hodnoty viz
+ * [NetworkModeStorage].
+ */
+enum class NetworkMode { AUTO, LOCAL_ONLY, MANUAL, OWN_NODE }
 
 /**
  * Nastavení v databázi (bez tajemství). Výchozí gateway je přednastavena, ale host i port jsou změnitelné;
@@ -142,7 +147,7 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     private fun refreshFlowsFromCache() {
         _unitSystemFlow.value = runCatchingCancellable { UnitSystem.valueOf(get("unitSystem", UnitSystem.METRIC.name)) }.getOrDefault(UnitSystem.METRIC)
         readMapChoice()
-        _networkModeFlow.value = runCatchingCancellable { NetworkMode.valueOf(get("networkMode", NetworkMode.AUTO.name)) }.getOrDefault(NetworkMode.AUTO)
+        _networkModeFlow.value = NetworkModeStorage.parse(get("networkMode", NetworkMode.AUTO.name))
         _liveDeliveryEnabledFlow.value = get(KEY_LIVE_DELIVERY, "false").toBoolean()
         _showChartPointsFlow.value = get("showChartPoints", "true").toBoolean()
         _showAllTodayWidgetsFlow.value = get("showAllTodayWidgets", "true").toBoolean()
@@ -255,9 +260,9 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         }
 
     var networkMode: NetworkMode
-        get() = runCatchingCancellable { NetworkMode.valueOf(get("networkMode", NetworkMode.AUTO.name)) }.getOrDefault(NetworkMode.AUTO).also { _networkModeFlow.value = it }
+        get() = NetworkModeStorage.parse(get("networkMode", NetworkMode.AUTO.name)).also { _networkModeFlow.value = it }
         set(v) {
-            put("networkMode", v.name)
+            put("networkMode", NetworkModeStorage.token(v))
             _networkModeFlow.value = v
         }
     /**

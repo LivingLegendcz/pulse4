@@ -101,4 +101,27 @@ class OutboxPermanentFailureTest {
         assertEquals(DeliveryState.CANCELLED, store.find(mBob.envelope.eventId)!!.state)
         assertEquals(DeliveryState.QUEUED, store.find(mAlice.envelope.eventId)!!.state)
     }
+
+    @Test
+    fun `one send counts as one attempt whether the node confirms storage or not`() {
+        val store = InMemoryOutboxStore()
+        val ob = OutboxManager(store)
+        val m = josef.build("bob", Kinds.PROJECTION_UPSERT, "activity", "garmin-3", 1, "{}", 0)
+        ob.enqueue(item(m))
+        val id = m.envelope.eventId
+
+        // Usual order: handed to the transport, then the node proves it stored the message.
+        ob.onTransportResult(id, TransportResult.Handed, nowMs = 1_000L)
+        ob.onTransportResult(id, TransportResult.StoredInPropagation, nowMs = 1_100L)
+        assertEquals(1, store.find(id)!!.attempts)
+        assertEquals(DeliveryState.STORED_IN_PROPAGATION, store.find(id)!!.state)
+
+        // The proof arrived first, so the transport reports only STORED for the retry.
+        ob.onTransportResult(id, TransportResult.StoredInPropagation, nowMs = 2_000L)
+        assertEquals(2, store.find(id)!!.attempts)
+
+        // A transient transfer cancellation by the receiver keeps the item queued.
+        ob.onTransportResult(id, TransportResult.fromBridge("FAILED", TransportReasons.TRANSFER_CANCELLED), nowMs = 3_000L)
+        assertEquals(DeliveryState.QUEUED, store.find(id)!!.state)
+    }
 }

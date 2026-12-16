@@ -42,8 +42,14 @@ object Status {
 
     class OutboxLine(val title: String, val state: String, val detail: String?)
 
-    fun outboxLine(kind: String, objectKey: String, recipient: String, state: DeliveryState, attempts: Int, lastError: String?) =
-        OutboxLine("$kind · $objectKey → ${recipient.take(8)}", Labels.delivery(state), if (attempts > 0 || lastError != null) "pokusů $attempts" + (lastError?.let { " · ${Labels.deliveryError(it)}" } ?: "") else null)
+    fun outboxLine(kind: String, objectKey: String, recipient: String, state: DeliveryState, attempts: Int, lastError: String?): OutboxLine {
+        // Chyba dřívějšího pokusu už neplatí, jakmile zpráva odešla (předáno síti / ve schránce / potvrzeno).
+        val error = lastError?.takeIf { state !in DELIVERED_STATES }
+        val detail = if (attempts > 0 || error != null) "pokusů $attempts" + (error?.let { " · ${Labels.deliveryError(it)}" } ?: "") else null
+        return OutboxLine("$kind · $objectKey → ${recipient.take(8)}", Labels.delivery(state), detail)
+    }
+
+    private val DELIVERED_STATES = setOf(DeliveryState.HANDED_TO_TRANSPORT, DeliveryState.STORED_IN_PROPAGATION, DeliveryState.ACKED)
 
     /** Počty ve frontě pro diagnostiku (bez obsahu zpráv). */
     fun queueSummary(states: List<DeliveryState>) =

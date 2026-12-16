@@ -46,6 +46,7 @@ object MsgPack {
             is Boolean -> out.write(if (value) 0xC3 else 0xC2)
             is Int -> writeLong(out, value.toLong())
             is Long -> writeLong(out, value)
+            is java.math.BigInteger -> writeBigInteger(out, value)
             is Float -> writeDouble(out, value.toDouble())
             is Double -> writeDouble(out, value)
             is ByteArray -> writeBin(out, value)
@@ -106,6 +107,12 @@ object MsgPack {
                 out.write(0xCE)
                 writeInt32(out, v.toInt())
             }
+            // C-09: kladná čísla nad uint32 balí referenční umsgpack jako uint64 (0xCF), ne int64 (0xD3).
+            // Na bajtech záleží: přes msgpack(payload) se počítá hash a podpis LXMF zprávy.
+            v > 0xFFFFFFFFL -> {
+                out.write(0xCF)
+                writeInt64(out, v)
+            }
             v in -128..-33 -> {
                 out.write(0xD0)
                 out.write(v.toInt() and 0xFF)
@@ -124,6 +131,14 @@ object MsgPack {
                 writeInt64(out, v)
             }
         }
+    }
+
+    /** uint64 nad Long.MAX_VALUE (dekodér je vrací jako BigInteger), aby zpětné zabalení dalo stejné bajty. */
+    private fun writeBigInteger(out: ByteArrayOutputStream, v: java.math.BigInteger) {
+        if (v.bitLength() < Long.SIZE_BITS) return writeLong(out, v.toLong())
+        require(v.signum() > 0 && v.bitLength() <= Long.SIZE_BITS) { "MsgPack: celé číslo mimo rozsah uint64/int64" }
+        out.write(0xCF)
+        writeInt64(out, v.toLong())
     }
 
     private fun writeDouble(out: ByteArrayOutputStream, v: Double) {
@@ -208,7 +223,12 @@ object MsgPack {
                 0xCC -> { require(buf.remaining() >= 1); (buf.get().toInt() and 0xFF).toLong() }
                 0xCD -> readUInt16(buf).toLong()
                 0xCE -> { require(buf.remaining() >= 4); buf.int.toLong() and 0xFFFFFFFFL }
-                0xCF -> { require(buf.remaining() >= 8); buf.long }
+                0xCF -> {
+                    require(buf.remaining() >= 8)
+                    // C-09: uint64 nad Long.MAX_VALUE nesmí vyjít jako záporné číslo.
+                    val raw = buf.long
+                    if (raw >= 0) raw else java.math.BigInteger(java.lang.Long.toUnsignedString(raw))
+                }
                 0xD0 -> { require(buf.remaining() >= 1); buf.get().toLong() }
                 0xD1 -> { require(buf.remaining() >= 2); buf.short.toLong() }
                 0xD2 -> { require(buf.remaining() >= 4); buf.int.toLong() }

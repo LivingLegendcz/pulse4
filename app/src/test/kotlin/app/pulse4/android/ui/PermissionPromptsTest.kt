@@ -48,4 +48,10 @@ class PermissionPromptsTest {
         assertNull(next(sdk = 37, notifGranted = true, mode = NetworkMode.MANUAL))
         assertEquals(PermissionPrompt.LOCAL_NETWORK, next(sdk = 37, notifGranted = true, mode = NetworkMode.LOCAL_ONLY))
     }
+
+    @Test
+    fun ownNodeModeDoesNotAskForTheLocalNetworkItDoesNotUse() {
+        assertNull(next(sdk = 37, notifGranted = true, mode = NetworkMode.OWN_NODE))
+        assertEquals(PermissionPrompt.LOCAL_NETWORK, next(sdk = 37, notifGranted = true, mode = NetworkMode.AUTO))
+    }
 }

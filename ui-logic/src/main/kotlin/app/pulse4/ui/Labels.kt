@@ -40,7 +40,7 @@ object Labels {
                 (reason.substringAfter(':', "").trim().takeIf { it.isNotEmpty() }?.let { " ($it)" } ?: "")
         reason.startsWith(app.pulse4.sync.TransportResult.REJECTED_BY_NODE) ->
             "propagation uzel zprávu odmítl (limit velikosti, politika uzlu nebo stamp)"
-        else -> reason
+        else -> TransportReasonLabels.describe(reason) ?: reason
     }
 
     fun area(s: AreaStatus) = when (s) {

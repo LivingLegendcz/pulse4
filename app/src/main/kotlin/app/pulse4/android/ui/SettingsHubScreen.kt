@@ -3441,9 +3441,9 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                             "Data nikdy neopustí vaši domácí Wi-Fi síť. Funguje zcela bez internetu."
                         ),
                         Triple(
-                            NetworkMode.MANUAL,
+                            NetworkMode.OWN_NODE,
                             "Vlastní vybraný uzel",
-                            "Připojení pouze k uzlu, který si ručně vyberete nebo přidáte."
+                            "Připojení pouze k uzlu, který si ručně vyberete nebo přidáte. Na místní Wi-Fi se aplikace neohlašuje ani nehledá další telefony."
                         )
                     )
 
@@ -3463,7 +3463,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                     scope.launch(Dispatchers.IO) {
                                         sl.settings.networkMode = m
                                         runCatchingCancellable { sl.bridge.applyPropagationNode() }
-                                        feedback = "Nastaven režim spojení: $title"
+                                        feedback = connectionModeFeedback(title, m, sl.settings.gatewayHost)
                                         tick++
                                     }
                                 }
@@ -3558,12 +3558,17 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
 
         if (!advancedMode) {
             // ─── BĚŽNÝ REŽIM ───
-            val activeNodeText = if (mode == NetworkMode.LOCAL_ONLY || host.isBlank()) {
+            // H2-07: vlastní uzel bez vybraného uzlu není „místní Wi-Fi“ (ta se v tom režimu nepoužívá).
+            val ownNodeMissing = mode == NetworkMode.OWN_NODE && host.isBlank()
+            val activeNodeText = if (ownNodeMissing) {
+                stringResource(R.string.ui_net_zadny_uzel_neni_vybran)
+            } else if (mode == NetworkMode.LOCAL_ONLY || host.isBlank()) {
                 "Pouze místní Wi-Fi"
             } else {
                 "$host:$port"
             }
             val statusBadge = when {
+                ownNodeMissing -> stringResource(R.string.ui_net_bez_uzlu)
                 mode == NetworkMode.LOCAL_ONLY || host.isBlank() -> "Lokální Wi-Fi"
                 sl.bridge.isGatewayOnline -> "Připojeno"
                 else -> "Nepřipojeno"
@@ -3919,6 +3924,8 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                                         sl.settings.gatewayHost = nHost
                                                         sl.settings.gatewayPort = nPort
                                                         sl.settings.rnsOnboardingCompleted = true
+                                                        // H2-07: vybraný uzel se musí opravdu použít (jako při přidání nového).
+                                                        sl.settings.networkMode = modeAfterChoosingNode(sl.settings.networkMode)
                                                         runCatchingCancellable { sl.bridge.applyPropagationNode() }
                                                         feedback = "Přepnuto na uzel $nHost:$nPort"
                                                         tick++
@@ -3941,7 +3948,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                                             sl.settings.gatewayPort = np.getOrNull(1)?.toIntOrNull() ?: 4242
                                                         } else {
                                                             sl.settings.gatewayHost = ""
-                                                            sl.settings.networkMode = NetworkMode.LOCAL_ONLY
+                                                            sl.settings.networkMode = modeAfterRemovingLastNode(sl.settings.networkMode)
                                                         }
                                                         runCatchingCancellable { sl.bridge.applyPropagationNode() }
                                                     }
@@ -4257,9 +4264,10 @@ internal fun formatCircleSyncFeedback(
     val offlineHint = when {
         mode == NetworkMode.LOCAL_ONLY && res.localPeersCount == 0 && res.pendingLocal > 0 ->
             " (na místní Wi-Fi nebyl nalezen žádný spárovaný telefon)"
+        mode == NetworkMode.OWN_NODE && !res.gatewayOnline -> ownNodeOfflineHint(res)
         mode != NetworkMode.LOCAL_ONLY && !res.gatewayOnline && res.localPeersCount == 0 ->
             " (uzel je OFFLINE a na místní Wi-Fi nikdo není — zkontrolujte připojení)"
-        else -> ""
+        else -> directDeliveryHint(res, mode)
     }
 
     if (parts.isNotEmpty()) {

@@ -258,7 +258,8 @@ class OutboxManager(
                 store.update(it.copy(state = DeliveryState.HANDED_TO_TRANSPORT, attempts = attempts, nextAttemptAtMs = retryAt))
             }
             TransportResult.StoredInPropagation -> {
-                val attempts = it.attempts + 1
+                // C-02: STORED po HANDED je výsledek téhož odeslání, ne další pokus.
+                val attempts = if (it.state == DeliveryState.HANDED_TO_TRANSPORT) it.attempts else it.attempts + 1
                 val retryAt = nowMs + limits.storedPropagationRetryMs
                 store.update(it.copy(state = DeliveryState.STORED_IN_PROPAGATION, attempts = attempts, nextAttemptAtMs = retryAt))
             }

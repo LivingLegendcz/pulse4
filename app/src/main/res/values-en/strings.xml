@@ -51,7 +51,6 @@
     <string name="ui_delka_pracovniho_useku">Work segment length</string>
     <string name="ui_diagnostika_withings">Withings diagnostics</string>
     <string name="ui_directory_rns_recipes">directory.rns.recipes ↗</string>
-    <string name="ui_dite_do_18_let">Child (under 18)</string>
     <string name="ui_dite_nezletily">Child / minor</string>
     <string name="ui_dlouhodoby_glykogenovy_strop">Long-term glycogen ceiling</string>
     <string name="ui_dlouhy_beh_vytrvalost">Long run / Endurance</string>
@@ -61,7 +60,6 @@
     <string name="ui_do_kg">To kg</string>
     <string name="ui_do_kruhu_muzete_vstoupit_nebo_ho">You can join or create a circle only after a parent consents. Until then, other members do not see you in the circle and nothing is shared there.</string>
     <string name="ui_dopad_body_battery">Body Battery impact</string>
-    <string name="ui_dospely_18">Adult (18+)</string>
     <string name="ui_dospely_clen">Adult member</string>
     <string name="ui_dynamika_data">Dynamics &amp; Data</string>
     <string name="ui_e_mail">Email</string>
@@ -120,7 +118,6 @@
     <string name="ui_kartograficky_engine_aktivit">ACTIVITY MAP ENGINE</string>
     <string name="ui_kazdy_rodic_muze_odebrat_jen_sam">Each parent can only remove themselves; the other parent cannot be removed.</string>
     <string name="ui_kde_ziskat">Where to get it?</string>
-    <string name="ui_kdo_bude_aplikaci_pouzivat">Who will use the app?</string>
     <string name="ui_kdyz_je_vypnuto_zobrazuji_se_jen">When off, only the cards of the selected pillar are shown.</string>
     <string name="ui_klepnete_na_qr_parovani_pro_zobrazeni">Tap \'QR pairing\' to show your cryptographic QR code or scan a friend\'s code.</string>
     <string name="ui_klepni_znovu_pro_zruseni">Tap again to cancel</string>
@@ -563,6 +560,5 @@
     <string name="ui_zrusit_vyrez">Clear selection ✕</string>
     <string name="ui_zrusit_zadost">Cancel request</string>
     <string name="ui_zvolena_soustava_okamzite_prepocita_vzdalenosti_tempo">The selected system immediately converts distances, pace, elevation and body weight across the whole app.</string>
-    <string name="ui_zvolil_a_jsem_spatne_jsem_dospely">I chose wrong, I am an adult</string>
     <string name="ui_zvolte_mapovy_podklad_pro_vykreslovani_gps">Choose the map layer for drawing GPS routes in activity detail and overlay comparison. An online background is downloaded directly from the chosen provider, who then sees the phone\'s IP address and the map area. Without a background nothing is downloaded.</string>
 </resources>

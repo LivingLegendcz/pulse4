@@ -52,7 +52,6 @@
     <string name="ui_delka_pracovniho_useku">Délka pracovního úseku</string>
     <string name="ui_diagnostika_withings">Diagnostika Withings</string>
     <string name="ui_directory_rns_recipes">directory.rns.recipes ↗</string>
-    <string name="ui_dite_do_18_let">Dítě (do 18 let)</string>
     <string name="ui_dite_nezletily">Dítě / nezletilý</string>
     <string name="ui_dlouhodoby_glykogenovy_strop">Dlouhodobý glykogenový strop</string>
     <string name="ui_dlouhy_beh_vytrvalost">Dlouhý běh / Vytrvalost</string>
@@ -62,7 +61,6 @@
     <string name="ui_do_kg">Do kg</string>
     <string name="ui_do_kruhu_muzete_vstoupit_nebo_ho">Do kruhu můžete vstoupit nebo ho založit až po souhlasu rodiče. Dokud nesouhlasí, ostatní členové vás v kruhu neuvidí a nic se tam nesdílí.</string>
     <string name="ui_dopad_body_battery">Dopad Body Battery</string>
-    <string name="ui_dospely_18">Dospělý (18+)</string>
     <string name="ui_dospely_clen">Dospělý člen</string>
     <string name="ui_dynamika_data">Dynamika &amp; Data</string>
     <string name="ui_e_mail">E-mail</string>
@@ -121,7 +119,6 @@
     <string name="ui_kartograficky_engine_aktivit">KARTOGRAFICKÝ ENGINE AKTIVIT</string>
     <string name="ui_kazdy_rodic_muze_odebrat_jen_sam">Každý rodič může odebrat jen sám sebe; druhého rodiče odebrat nelze.</string>
     <string name="ui_kde_ziskat">Kde získat?</string>
-    <string name="ui_kdo_bude_aplikaci_pouzivat">Kdo bude aplikaci používat?</string>
     <string name="ui_kdyz_je_vypnuto_zobrazuji_se_jen">Když je vypnuto, zobrazují se jen karty vybraného pilíře.</string>
     <string name="ui_klepnete_na_qr_parovani_pro_zobrazeni">Klepněte na \'QR párování\' pro zobrazení vašeho kryptografického QR kódu nebo načtení kódu přítele.</string>
     <string name="ui_klepni_znovu_pro_zruseni">Klepni znovu pro zrušení</string>
@@ -564,6 +561,5 @@
     <string name="ui_zrusit_vyrez">Zrušit výřez ✕</string>
     <string name="ui_zrusit_zadost">Zrušit žádost</string>
     <string name="ui_zvolena_soustava_okamzite_prepocita_vzdalenosti_tempo">Zvolená soustava okamžitě přepočítá vzdálenosti, tempo, převýšení i tělesnou hmotnost napříč celou aplikací.</string>
-    <string name="ui_zvolil_a_jsem_spatne_jsem_dospely">Zvolil(a) jsem špatně, jsem dospělý</string>
     <string name="ui_zvolte_mapovy_podklad_pro_vykreslovani_gps">Zvolte mapový podklad pro vykreslování GPS tras v detailu a překryvném porovnání aktivit. Online podklad se stahuje přímo od zvoleného poskytovatele, který při tom uvidí IP adresu telefonu a oblast mapy. Bez podkladu se nestahuje nic.</string>
 </resources>

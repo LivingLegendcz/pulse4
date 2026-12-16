@@ -56,7 +56,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pulse4.android.data.ContactRow
@@ -302,74 +301,13 @@ private fun NoticeText(text: String?) {
 // First run: "Kdo bude aplikaci používat?"
 // ---------------------------------------------------------------------------------------------------------------------
 
+/**
+ * Neutrální zjištění věku (Google Play Families): volné zadání data narození, nic předvyplněného a žádné
+ * vysvětlování, co z odpovědi plyne. Datum se jen přepočte na stávající stav ADULT/MINOR.
+ */
 @Composable
 internal fun FirstRunAgeScreen(sl: ServiceLocator) {
-    val scope = rememberCoroutineScope()
-    var error by remember { mutableStateOf<String?>(null) }
-    Column(
-        Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(Icons.Outlined.FamilyRestroom, contentDescription = null, tint = Teal, modifier = Modifier.size(44.dp))
-        Spacer(Modifier.height(14.dp))
-        Text(stringResource(R.string.ui_kdo_bude_aplikaci_pouzivat),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.ExtraBold,
-            color = Color.White,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(10.dp))
-        Text(
-            "Pulse4 umí sdílet zdravotní údaje s lidmi, které si vyberete. Pro děti do 18 let proto platí zvláštní pravidla: " +
-                "každé sdílení a každý vstup do kruhu musí schválit rodič nebo zákonný zástupce na svém zařízení.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = Soft,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(24.dp))
-        Button(
-            onClick = {
-                scope.launch {
-                    val ok = withContext(Dispatchers.IO) {
-                        // Příznak uvítání předem, aby ho Root viděl hned po změně stavu věku.
-                        sl.settings.markWelcomePending(true)
-                        sl.shareService.declareAge(AgeState.ADULT).also { if (!it) sl.settings.markWelcomePending(false) }
-                    }
-                    if (!ok) error = "Volbu se nepodařilo uložit."
-                }
-            },
-            colors = ButtonDefaults.buttonColors(containerColor = Teal, contentColor = Color(0xFF04201C)),
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(stringResource(R.string.ui_dospely_18), fontWeight = FontWeight.Bold) }
-        Spacer(Modifier.height(10.dp))
-        OutlinedButton(
-            onClick = {
-                scope.launch {
-                    val ok = withContext(Dispatchers.IO) {
-                        // Příznak uvítání předem, aby ho Root viděl hned po změně stavu věku.
-                        sl.settings.markWelcomePending(true)
-                        sl.shareService.declareAge(AgeState.MINOR).also { if (!it) sl.settings.markWelcomePending(false) }
-                    }
-                    if (!ok) error = "Volbu se nepodařilo uložit."
-                }
-            },
-            border = BorderStroke(1.dp, Teal.copy(alpha = 0.7f)),
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(stringResource(R.string.ui_dite_do_18_let), fontWeight = FontWeight.Bold, color = Teal) }
-        Spacer(Modifier.height(16.dp))
-        Text(
-            "Dospělý potvrzuje, že mu je alespoň 18 let. Dítě si hned přidá rodiče; do té doby je aplikace zamčená. " +
-                "Zpět na dospělého může dítě přejít jen s podpisem rodiče (nebo hned při omylu, dokud rodič vazbu nepotvrdil).",
-            style = MaterialTheme.typography.labelSmall,
-            color = Muted,
-            textAlign = TextAlign.Center,
-        )
-        error?.let {
-            Spacer(Modifier.height(8.dp))
-            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        }
-    }
+    BirthDateEntryScreen(sl, correction = false)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -378,26 +316,25 @@ internal fun FirstRunAgeScreen(sl: ServiceLocator) {
 
 @Composable
 internal fun ChildGateScreen(sl: ServiceLocator) {
-    val scope = rememberCoroutineScope()
     var notice by remember { mutableStateOf<String?>(null) }
-    var confirmAdult by remember { mutableStateOf(false) }
+    var correcting by remember { mutableStateOf(false) }
     val links = rememberFamilyLinks(sl)
     val everVerified by io(links) { sl.settings.ageProfileManager.guardianLinkEverVerified() }
+    val corrections by io(links to correcting) { sl.settings.birthDateCorrections() }
+    val correctionRejected = stringResource(R.string.play_birth_correct_rejected)
 
-    if (confirmAdult) {
-        ConfirmDialog(
-            title = "Jste dospělý?",
-            text = "Potvrzujete, že vám je alespoň 18 let a volbu „Dítě“ jste zvolil(a) omylem. Aplikace se odemkne bez rodiče.",
-            confirmLabel = "Ano, jsem dospělý",
-            onConfirm = {
-                confirmAdult = false
-                scope.launch {
-                    val ok = withContext(Dispatchers.IO) { sl.shareService.declareAge(AgeState.ADULT) }
-                    if (!ok) notice = "Změnu nelze provést: rodinná vazba už byla jednou potvrzena. Uvolnit vás může jen rodič."
-                }
+    // Oprava překlepu v datu narození: stejné neutrální zadání jako při prvním spuštění, žádné „jsem dospělý".
+    if (correcting) {
+        BirthDateEntryScreen(
+            sl = sl,
+            correction = true,
+            onCancel = { correcting = false },
+            onDone = { outcome ->
+                correcting = false
+                if (outcome == BirthDateOutcome.REJECTED) notice = correctionRejected
             },
-            onDismiss = { confirmAdult = false },
         )
+        return
     }
 
     Column(
@@ -423,12 +360,7 @@ internal fun ChildGateScreen(sl: ServiceLocator) {
         Spacer(Modifier.height(12.dp))
         ParentLinksPanel(sl = sl, gated = true)
         NoticeText(notice)
-        if (everVerified == false) {
-            Spacer(Modifier.height(18.dp))
-            TextButton(onClick = { confirmAdult = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.ui_zvolil_a_jsem_spatne_jsem_dospely), color = Muted)
-            }
-        }
+        BirthDateCorrectionEntry(everVerified, corrections) { correcting = true }
     }
 }
 

@@ -63,4 +63,24 @@
     <string name="play_map_custom_hint">Enter the https address of a MapLibre style (style.json) or a tile template such as https://…/{z}/{x}/{y}.png. You are responsible for the provider\'s terms (key, attribution, limits). The provider sees the phone\'s IP address and the map area.</string>
     <string name="play_map_custom_invalid">The address must start with https://. Until it is valid, the route is drawn without a map and nothing is downloaded.</string>
     <string name="play_map_custom_saved">Custom map source saved.</string>
+
+    <!-- Neutral age entry and minor mode (I-V03, Google Play Families) -->
+    <string name="play_birth_title">Date of birth</string>
+    <string name="play_birth_body">Enter your date of birth. It stays on this phone only.</string>
+    <string name="play_birth_day">Day</string>
+    <string name="play_birth_month">Month</string>
+    <string name="play_birth_year">Year</string>
+    <string name="play_birth_invalid">That date is not valid. Check the day, month and year.</string>
+    <string name="play_birth_continue">Continue</string>
+    <string name="play_birth_back">Back</string>
+    <string name="play_birth_save_failed">The date could not be saved. Try again.</string>
+    <string name="play_birth_confirm_title">Is the date correct?</string>
+    <string name="play_birth_confirm_body">Date of birth: %1$s</string>
+    <string name="play_birth_confirm_yes">Yes, save</string>
+    <string name="play_birth_confirm_edit">Edit</string>
+    <string name="play_birth_correct">Correct the date of birth</string>
+    <string name="play_birth_correct_used">The date of birth has already been corrected once. Only a parent or legal guardian can unlock the app now.</string>
+    <string name="play_birth_correct_rejected">The date can no longer be changed: a family link has been confirmed, or the correction has already been used. Only a parent can release you.</string>
+    <string name="play_pairing_no_scanner">In the mode for minors, codes are not scanned with the camera. Show your code on the My QR code tab to the adult so they can scan it, and paste their code here as text.</string>
+    <string name="play_node_qr_no_scanner">In the mode for minors, codes are not scanned with the camera. Paste the node configuration as text.</string>
 </resources>

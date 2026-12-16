@@ -63,4 +63,24 @@
     <string name="play_map_custom_hint">Zadejte https adresu stylu MapLibre (style.json) nebo šablonu dlaždic ve tvaru https://…/{z}/{x}/{y}.png. Za podmínky poskytovatele (klíč, atribuce, limity) odpovídáte vy. Poskytovatel uvidí IP adresu telefonu a oblast mapy.</string>
     <string name="play_map_custom_invalid">Adresa musí začínat https://. Dokud není platná, kreslí se trasa bez mapy a nic se nestahuje.</string>
     <string name="play_map_custom_saved">Vlastní zdroj mapy uložen.</string>
+
+    <!-- Neutralni zadani veku a rezim nezletileho (I-V03, Google Play Families) -->
+    <string name="play_birth_title">Datum narození</string>
+    <string name="play_birth_body">Zadejte své datum narození. Zůstane jen v tomto telefonu.</string>
+    <string name="play_birth_day">Den</string>
+    <string name="play_birth_month">Měsíc</string>
+    <string name="play_birth_year">Rok</string>
+    <string name="play_birth_invalid">Takové datum neplatí. Zkontrolujte den, měsíc a rok.</string>
+    <string name="play_birth_continue">Pokračovat</string>
+    <string name="play_birth_back">Zpět</string>
+    <string name="play_birth_save_failed">Datum se nepodařilo uložit. Zkuste to znovu.</string>
+    <string name="play_birth_confirm_title">Je datum správně?</string>
+    <string name="play_birth_confirm_body">Datum narození: %1$s</string>
+    <string name="play_birth_confirm_yes">Ano, uložit</string>
+    <string name="play_birth_confirm_edit">Upravit</string>
+    <string name="play_birth_correct">Opravit datum narození</string>
+    <string name="play_birth_correct_used">Datum narození už bylo jednou opraveno. Aplikaci teď může odemknout jen rodič nebo zákonný zástupce.</string>
+    <string name="play_birth_correct_rejected">Datum už změnit nejde: rodinná vazba byla potvrzena, nebo už byla oprava využita. Uvolnit vás může jen rodič.</string>
+    <string name="play_pairing_no_scanner">V režimu pro nezletilé se kódy neskenují fotoaparátem. Ukažte svůj kód na kartě Můj QR kód dospělému, aby si ho naskenoval, a jeho kód sem vložte jako text.</string>
+    <string name="play_node_qr_no_scanner">V režimu pro nezletilé se kódy neskenují fotoaparátem. Konfiguraci uzlu vložte jako text.</string>
 </resources>

@@ -77,10 +77,13 @@ internal class FabricatedCleanupFitIndex private constructor(
             // Nečitelný index (poškozený soubor, jiný klíč) se jen postaví znovu.
             PLog.w(TAG, e) { "Unreadable FIT index; rebuilding it" }
             null
-        } ?: return emptyMap()
-        val stored = runCatchingCancellable { Wire.json.decodeFromString(Stored.serializer(), bytes.decodeToString()) }
-            .getOrNull()?.takeIf { it.v == FORMAT_VERSION } ?: return emptyMap()
-        return stored.files.mapValues { (_, sessions) -> sessions.map { FitSessionIndex(sport = it.sport, startMs = it.startMs) } }
+        }
+        val stored = bytes?.let { raw ->
+            runCatchingCancellable { Wire.json.decodeFromString(Stored.serializer(), raw.decodeToString()) }.getOrNull()
+        }
+        return stored?.takeIf { it.v == FORMAT_VERSION }?.files
+            ?.mapValues { (_, sessions) -> sessions.map { FitSessionIndex(sport = it.sport, startMs = it.startMs) } }
+            .orEmpty()
     }
 
     /** Uložení je jen zkratka pro příští běh: když selže, úklid pokračuje a příští běh soubory přečte znovu. */

@@ -19,6 +19,8 @@ class CrashRecorderTest {
         }
     }
 
+    private fun row(vararg fields: String) = fields.joinToString("\t")
+
     @Test
     fun `a crash is recorded without the exception text and only the last five are kept`() = withDir { dir ->
         val file = File(dir, CrashRecorder.FILE_NAME)
@@ -38,7 +40,8 @@ class CrashRecorderTest {
 
     @Test
     fun `broken lines are skipped`() = withDir { dir ->
-        File(dir, CrashRecorder.FILE_NAME).writeText("garbage\n12\tx\tsummary\n5\t21\t\n9\t21\tjava.lang.Error\n")
+        val lines = listOf("garbage", row("12", "x", "summary"), row("5", "21", ""), row("9", "21", "java.lang.Error"))
+        File(dir, CrashRecorder.FILE_NAME).writeText(lines.joinToString("\n", postfix = "\n"))
         assertEquals(listOf(9L), CrashRecorder.records(dir).map { it.atMs })
     }
 

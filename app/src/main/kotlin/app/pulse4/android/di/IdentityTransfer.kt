@@ -210,6 +210,20 @@ internal class IdentityTransfer(
          * under its own fresh identity between the restore and the restart are cancelled; the moved identity's own
          * queue goes out from here.
          */
+        /**
+         * A backup kept for a lost phone is older than what that phone sent and received since. The next share run
+         * treats every contact as paired anew: it compares again all that this identity shares with them and asks
+         * each of them to send again what they share with it (`snapshot.request`), so that data delivered to the lost
+         * phone after the backup reaches this one too.
+         */
+        private fun resyncWithContacts(settings: Settings) {
+            val key = SharePlanner.STATE_KEY
+            val planner = settings.getRaw(key)?.takeIf { it.isNotBlank() }
+                ?.let { runCatchingCancellable { Wire.json.decodeFromString(SharePlannerState.serializer(), it) }.getOrNull() }
+            val reset = (planner ?: SharePlannerState()).copy(fingerprint = "", contacts = emptyMap())
+            settings.put(key, Wire.json.encodeToString(SharePlannerState.serializer(), reset))
+        }
+
         fun completePendingTakeover(db: AppDatabase, settings: Settings, secrets: IdentitySecrets, nowMs: Long): Boolean {
             val state = loadTakeover(settings::getRaw)
             val seed = secrets.takeoverSeed()
@@ -229,6 +243,7 @@ internal class IdentityTransfer(
                     val author = Wire.decode(row.wire)?.envelope?.author
                     if (author != state.identityId) db.outbox().update(row.copy(state = DeliveryState.CANCELLED.name))
                 }
+                if (state.recovered) resyncWithContacts(settings)
                 settings.put(
                     KEY_TAKEOVER,
                     Wire.json.encodeToString(TakeoverState.serializer(), state.copy(phase = TakeoverPhase.DONE, takenOverAtMs = nowMs)),

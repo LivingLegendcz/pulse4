@@ -55,6 +55,7 @@ internal class IdentityTakeoverFlowTest : IdentityWorld() {
         bob.share.saveAndBroadcastGroup(Group("c1", "Run", bob.id, bob.id, setOf(bob.id, ana.id), 1L, admins = setOf(bob.id)))
         val earlier = bob.outbox.due(now + 1).first { it.recipient == ana.id }
         assertTrue(deliver(bob, ana, now + 1).all { it is Outcome.Applied })
+        assertEquals(0, ana.share.planAndEnqueue(now + 2), "nothing to share yet; the planner knows Bob from now on")
 
         val blob = ana.moveOut(now + 10)
         assertTrue(IdentityTransfer.suspended(ana.settings::getRaw), "the old phone stops the moment the backup is written")
@@ -75,6 +76,8 @@ internal class IdentityTakeoverFlowTest : IdentityWorld() {
         assertEquals(false, next.transfer.takeover()?.recovered)
 
         assertEquals("Bob", next.db.contacts().get(bob.id)?.displayName)
+        next.share.planAndEnqueue(now + 23)
+        assertTrue(next.outbox.due(now + 23).none { it.kind == Kinds.SNAPSHOT_REQUEST }, "a moved identity has nothing to catch up on")
         assertEquals(setOf(bob.id), next.share.grants().single { it.id == "g-ana" }.recipients)
         assertEquals(setOf(bob.id, ana.id), next.share.groups().getValue("c1").members)
         assertEquals(AgeState.ADULT, next.share.ageState())
@@ -143,6 +146,10 @@ internal class IdentityTakeoverFlowTest : IdentityWorld() {
         assertTrue(next.restart(now + 22))
         assertEquals(ana.id, next.id)
         assertEquals(RotationBlock.NONE, next.identity.rotationBlock(), "the key the old phone may still hold can be changed at once")
+
+        // The backup is older than what the lost phone received since: every contact is asked to send it all again.
+        next.share.planAndEnqueue(now + 23)
+        assertTrue(next.outbox.due(now + 24).any { it.recipient == bob.id && it.kind == Kinds.SNAPSHOT_REQUEST })
     }
 
     @Test

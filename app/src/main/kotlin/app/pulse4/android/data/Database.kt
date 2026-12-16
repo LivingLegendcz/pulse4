@@ -34,6 +34,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun pendingRequests(): PendingRequestDao
     abstract fun guardianConsents(): GuardianConsentDao
     abstract fun deliveredKeys(): DeliveredKeyDao
+    abstract fun backup(): BackupDao
 
     companion object {
         /**

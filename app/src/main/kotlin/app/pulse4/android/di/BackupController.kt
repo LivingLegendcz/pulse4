@@ -1,0 +1,381 @@
+package app.pulse4.android.di
+
+import android.content.ContentResolver
+import android.net.Uri
+import android.provider.DocumentsContract
+import app.pulse4.backup.BackupArchive
+import app.pulse4.backup.BackupException
+import app.pulse4.backup.WrittenArchive
+import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.runCatchingLogged
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** Krok zálohy nebo obnovy, který právě běží. */
+enum class BackupStep { PREPARING, SAVING, RESTORING }
+
+/** Proč se akce nepovedla; text pro uživatele k tomu vybírá karta zálohy. */
+enum class BackupProblem {
+    /** Zálohu se nepodařilo vytvořit (chyba dat, plné úložiště). */
+    EXPORT_FAILED,
+
+    /** Připravená záloha už v telefonu není; dokument vytvořený dialogem byl smazán, aby nezůstal prázdný soubor. */
+    PREPARED_MISSING,
+
+    /** Do vybraného umístění nejde zapsat; nedopsaný dokument byl smazán. */
+    WRITE_FAILED,
+
+    /** Zapsaný soubor se liší od připravené zálohy; byl smazán. */
+    COPY_MISMATCH,
+
+    /** Soubor je zapsaný, ale nejde zpětně přečíst, takže ho nelze ověřit. */
+    NOT_VERIFIED,
+
+    /** Chybí heslo (pole je prázdné, například po obnovení aplikace systémem). */
+    PASSPHRASE_MISSING,
+
+    /** Vybraný soubor nejde přečíst. */
+    READ_FAILED,
+
+    /** Špatné heslo, poškozený nebo cizí archiv, nebo archiv z novější verze aplikace. */
+    BAD_ARCHIVE,
+
+    /** Obnova selhala z jiného důvodu; do databáze se nic nezapsalo. */
+    RESTORE_FAILED,
+
+    /** V telefonu chybí systémový dialog pro výběr souboru. */
+    PICKER_UNAVAILABLE,
+}
+
+/** Výsledek poslední akce; karta ho ukazuje, dokud uživatel nezačne další. */
+sealed interface BackupOutcome {
+    data class Saved(val bytes: Long) : BackupOutcome
+    data class Restored(val summary: RestoreSummary) : BackupOutcome
+    data class Failed(val problem: BackupProblem, val detail: String? = null) : BackupOutcome
+}
+
+/** Záloha zapsaná a ověřená v soukromé mezipaměti, která čeká, až uživatel vybere umístění. */
+data class PreparedBackup(val path: String, val bytes: Long, val offered: Boolean)
+
+data class BackupUiState(
+    val step: BackupStep? = null,
+    val prepared: PreparedBackup? = null,
+    val outcome: BackupOutcome? = null,
+) {
+    val busy: Boolean get() = step != null
+}
+
+/** Dokument, který uživatel vybral v systémovém dialogu; adresa je text jeho Uri. */
+internal interface BackupDocuments {
+    /** `null`, když poskytovatel proud nevydal. */
+    fun openForWrite(document: String): OutputStream?
+    fun openForRead(document: String): InputStream?
+
+    /** Smaže dokument; `false`, když to poskytovatel neumí nebo mazání selhalo. */
+    fun delete(document: String): Boolean
+}
+
+/**
+ * Záloha a obnova mimo životní cyklus obrazovky (G-V02). Stav dřív žil v `remember` uvnitř karty: když systém
+ * aktivitu při otevřeném dialogu znovu vytvořil, zůstal po „Uložit“ prázdný soubor bez hlášky a obnova hlásila
+ * špatné heslo. Teď:
+ * - záloha se nejdřív celá zapíše a ověří v soukromé mezipaměti ([BackupWorkFiles]); karta si přes znovuvytvoření
+ *   aktivity i procesu drží jen cestu k ní,
+ * - kopie do vybraného dokumentu běží v rozsahu aplikace, zapsaný dokument se přečte zpět a porovná otiskem
+ *   (velikost + SHA-256) a úspěch se hlásí až potom; každá chyba je vidět a nedopsaný dokument se smaže,
+ * - běží vždy jen jedna akce, další ťuknutí se ignoruje,
+ * - obnova si dokument nejdřív zkopíruje, aby transakce databáze nečekala na pomalého poskytovatele.
+ */
+class BackupController internal constructor(
+    private val service: BackupService,
+    documents: BackupDocuments,
+    workDir: File,
+    private val scope: CoroutineScope,
+    nowMs: () -> Long = System::currentTimeMillis,
+) {
+    constructor(sl: ServiceLocator) : this(
+        service = sl.backupService,
+        documents = ResolverBackupDocuments(sl.context.contentResolver),
+        workDir = File(sl.context.cacheDir, WORK_DIR),
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    )
+
+    private val files = BackupWorkFiles(workDir, nowMs)
+    private val transfer = BackupTransfer(service, documents, files)
+    private val _state = MutableStateFlow(BackupUiState())
+    val state: StateFlow<BackupUiState> = _state.asStateFlow()
+
+    init {
+        scope.launch { files.sweep(STALE_AFTER_MS) }
+    }
+
+    /** Vytvoří zálohu v soukromé mezipaměti. Heslo po použití přepíše. Když už něco běží, neudělá nic. */
+    fun prepare(passphrase: CharArray): Job? = launchStep(BackupStep.PREPARING, passphrase, { it.prepared == null }) {
+        files.sweep(0)
+        runCatchingLogged(TAG, "backup export") { files.create { file -> service.exportTo(file, passphrase) } }.fold(
+            onSuccess = { BackupUiState(prepared = it) },
+            onFailure = { BackupUiState(outcome = BackupOutcome.Failed(BackupProblem.EXPORT_FAILED, describeFailure(it))) },
+        )
+    }
+
+    /** Karta otevřela dialog „kam uložit“: podruhé se sám neotevře, dál už jen tlačítkem. */
+    fun pickerOffered() = _state.update { it.copy(prepared = it.prepared?.copy(offered = true)) }
+
+    /** Systémový dialog se nepodařilo otevřít. */
+    fun pickerUnavailable() = _state.update {
+        if (it.busy) it else it.copy(outcome = BackupOutcome.Failed(BackupProblem.PICKER_UNAVAILABLE))
+    }
+
+    /**
+     * Výsledek dialogu „kam uložit“. [savedPath] je cesta připravené zálohy, kterou si karta drží i přes znovuvytvoření
+     * procesu; [document] je `null`, když uživatel dialog zavřel (připravená záloha pak zůstává k dispozici).
+     */
+    fun locationPicked(savedPath: String?, document: String?): Job? = if (document == null) {
+        scope.launch { reoffer(savedPath) }
+    } else {
+        launchStep(BackupStep.SAVING, null, { true }) { before ->
+            transfer.save(before.prepared ?: savedPath?.let(files::find), document)
+        }
+    }
+
+    /** Zahodí připravenou zálohu. */
+    fun discard(): Job = scope.launch {
+        val before = _state.getAndUpdate { if (it.busy) it else BackupUiState() }
+        if (!before.busy) before.prepared?.let { files.file(it.path)?.delete() }
+    }
+
+    /**
+     * Obnoví data z dokumentu, který uživatel vybral ([document] je `null`, když dialog zavřel). Heslo po použití
+     * přepíše. Prázdné heslo není „špatné heslo“: uživatel ho má jen zadat znovu.
+     */
+    fun restore(document: String?, passphrase: CharArray): Job? = when {
+        document == null -> null.also { passphrase.fill(WIPED) }
+        passphrase.isEmpty() -> null.also {
+            _state.update { if (it.busy) it else it.copy(outcome = BackupOutcome.Failed(BackupProblem.PASSPHRASE_MISSING)) }
+        }
+        else -> launchStep(BackupStep.RESTORING, passphrase, { it.prepared == null }) {
+            BackupUiState(outcome = transfer.restore(document, passphrase))
+        }
+    }
+
+    private fun reoffer(savedPath: String?) {
+        val found = savedPath?.let(files::find) ?: return
+        _state.update { if (it.busy || it.prepared != null) it else it.copy(prepared = found) }
+    }
+
+    private fun launchStep(
+        step: BackupStep,
+        secret: CharArray?,
+        allowed: (BackupUiState) -> Boolean,
+        work: (BackupUiState) -> BackupUiState,
+    ): Job? {
+        val before = begin(step, allowed)
+        if (before == null) secret?.fill(WIPED)
+        return before?.let {
+            scope.launch {
+                try {
+                    _state.value = work(before)
+                } finally {
+                    secret?.fill(WIPED)
+                    // Ani neočekávaná chyba nesmí nechat kartu natrvalo „pracující“.
+                    _state.update { if (it.busy) before else it }
+                }
+            }
+        }
+    }
+
+    /** Přepne do běžícího kroku, jen když nic neběží a [allowed] souhlasí; vrací stav před přepnutím. */
+    private fun begin(step: BackupStep, allowed: (BackupUiState) -> Boolean): BackupUiState? {
+        var before: BackupUiState
+        var free: Boolean
+        do {
+            before = _state.value
+            free = !before.busy && allowed(before)
+        } while (free && !_state.compareAndSet(before, before.copy(step = step, outcome = null)))
+        return before.takeIf { free }
+    }
+
+    private companion object {
+        const val TAG = "BackupController"
+        const val WORK_DIR = "backup"
+        const val WIPED = '\u0000'
+        const val STALE_AFTER_MS = 24L * 60 * 60 * 1000
+    }
+}
+
+/** Krátký technický důvod chyby pro uživatele (hlášky archivu jsou česky, systémové tak, jak je systém vydal). */
+internal fun describeFailure(error: Throwable): String =
+    (error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName).take(MAX_FAILURE_DETAIL_CHARS)
+
+private const val MAX_FAILURE_DETAIL_CHARS = 200
+
+/** Blokující práce zálohy: kopie do dokumentu s ověřením a obnova z dokumentu. Volá se jen z [BackupController]. */
+internal class BackupTransfer(
+    private val service: BackupService,
+    private val documents: BackupDocuments,
+    private val files: BackupWorkFiles,
+) {
+    /** Zkopíruje připravenou zálohu do [document] a ověří ji. Při neúspěchu připravená záloha zůstává pro další pokus. */
+    fun save(prepared: PreparedBackup?, document: String): BackupUiState {
+        val file = prepared?.let { files.file(it.path) }
+        val failure = if (file == null) SaveFailure(BackupProblem.PREPARED_MISSING) else copyAndVerify(file, document)
+        if (failure != null) discardUnusable(document, failure) else file?.delete()
+        return when (failure) {
+            null -> BackupUiState(outcome = BackupOutcome.Saved(prepared?.bytes ?: 0))
+            else -> BackupUiState(
+                prepared = prepared?.takeIf { file != null }?.copy(offered = true),
+                outcome = BackupOutcome.Failed(failure.problem, failure.detail),
+            )
+        }
+    }
+
+    private class SaveFailure(val problem: BackupProblem, val detail: String? = null, val documentWritten: Boolean = false)
+
+    private fun copyAndVerify(file: File, document: String): SaveFailure? {
+        var opened = false
+        val written = runCatchingLogged(TAG, "backup copy") {
+            val expected = file.inputStream().use(BackupArchive::fingerprint)
+            val out = documents.openForWrite(document) ?: throw IOException("Poskytovatel úložiště soubor neotevřel")
+            opened = true
+            out.use { target ->
+                file.inputStream().use { it.copyTo(target, BackupArchive.CHUNK_BYTES) }
+                target.flush()
+                // U místního souboru vynutí zápis na disk; roura ke cloudovému poskytovateli to neumí.
+                runCatchingCancellable { (target as? FileOutputStream)?.fd?.sync() }
+            }
+            expected
+        }
+        val expected = written.getOrNull()
+            ?: return SaveFailure(BackupProblem.WRITE_FAILED, written.exceptionOrNull()?.let(::describeFailure), opened)
+        // Úspěch se hlásí až podle toho, co v dokumentu opravdu je: velikost a SHA-256 celého souboru.
+        val actual = runCatchingLogged(TAG, "backup read-back") {
+            documents.openForRead(document)?.use(BackupArchive::fingerprint)
+        }.getOrNull()
+        return when {
+            actual == null -> SaveFailure(BackupProblem.NOT_VERIFIED, documentWritten = true)
+            !actual.matches(expected) -> SaveFailure(BackupProblem.COPY_MISMATCH, documentWritten = true)
+            else -> null
+        }
+    }
+
+    /**
+     * Po nepovedeném uložení nesmí zůstat prázdný nebo neúplný soubor se správným jménem. Dokument, do kterého se
+     * nezačalo zapisovat a který není prázdný, je ale starší soubor uživatele (zvolil přepsání): ten se nemaže.
+     * Soubor, který jen nejde zpětně přečíst, může být v pořádku, proto také zůstává.
+     */
+    private fun discardUnusable(document: String, failure: SaveFailure) {
+        if (failure.problem == BackupProblem.NOT_VERIFIED) return
+        runCatchingLogged(TAG, "delete unfinished backup document") {
+            val unusable = failure.documentWritten || documents.openForRead(document)?.use { it.read() < 0 } == true
+            if (unusable) documents.delete(document)
+        }
+    }
+
+    /** Zkopíruje dokument do mezipaměti a obnoví z kopie; celá obnova je jedna transakce ([BackupService.restore]). */
+    fun restore(document: String, passphrase: CharArray): BackupOutcome {
+        val copy = files.scratch()
+        try {
+            val read = runCatchingLogged(TAG, "backup read") {
+                val input = documents.openForRead(document) ?: throw IOException("Poskytovatel úložiště soubor neotevřel")
+                input.use { source -> copy.outputStream().use { source.copyTo(it, BackupArchive.CHUNK_BYTES) } }
+            }
+            return read.fold(
+                onSuccess = { restoreFile(copy, passphrase) },
+                onFailure = { BackupOutcome.Failed(BackupProblem.READ_FAILED, describeFailure(it)) },
+            )
+        } finally {
+            copy.delete()
+        }
+    }
+
+    private fun restoreFile(file: File, passphrase: CharArray): BackupOutcome =
+        runCatchingLogged(TAG, "backup restore") { file.inputStream().use { service.restore(it, passphrase) } }.fold(
+            onSuccess = { BackupOutcome.Restored(it) },
+            onFailure = {
+                val problem = if (it is BackupException) BackupProblem.BAD_ARCHIVE else BackupProblem.RESTORE_FAILED
+                BackupOutcome.Failed(problem, describeFailure(it))
+            },
+        )
+
+    private companion object {
+        const val TAG = "BackupController"
+    }
+}
+
+/**
+ * Soubory zálohy v soukromé mezipaměti aplikace. Připravená záloha (šifrovaná heslem uživatele) tu čeká na výběr
+ * umístění; pracovní kopie slouží obnově. Hotové jméno dostane jen úplný a ověřený archiv.
+ */
+internal class BackupWorkFiles(private val dir: File, private val nowMs: () -> Long) {
+    /** Zapíše zálohu do dočasného souboru a teprve ověřenou ji přejmenuje. */
+    fun create(write: (File) -> WrittenArchive): PreparedBackup {
+        dir.mkdirs()
+        val id = UUID.randomUUID().toString()
+        val unfinished = File(dir, PENDING_PREFIX + id + UNFINISHED_SUFFIX)
+        try {
+            write(unfinished)
+            val ready = File(dir, PENDING_PREFIX + id + READY_SUFFIX)
+            if (!unfinished.renameTo(ready)) throw IOException("Připravenou zálohu se nepodařilo uložit do mezipaměti")
+            return PreparedBackup(ready.path, ready.length(), offered = false)
+        } finally {
+            unfinished.delete()
+        }
+    }
+
+    /** Soubor připravené zálohy; jen když leží v pracovní složce, má hotové jméno a existuje. */
+    fun file(path: String): File? {
+        val file = File(path)
+        val ours = file.name.startsWith(PENDING_PREFIX) && file.name.endsWith(READY_SUFFIX) &&
+            file.parentFile?.canonicalFile == dir.canonicalFile
+        return file.takeIf { ours && it.isFile }
+    }
+
+    /** Připravená záloha nalezená podle uložené cesty (po znovuvytvoření procesu); dialog pro ni už jednou byl otevřen. */
+    fun find(path: String): PreparedBackup? = file(path)?.let { PreparedBackup(it.path, it.length(), offered = true) }
+
+    /** Nový soubor pro pracovní kopii obnovovaného dokumentu. */
+    fun scratch(): File {
+        dir.mkdirs()
+        return File(dir, RESTORE_PREFIX + UUID.randomUUID() + UNFINISHED_SUFFIX)
+    }
+
+    /** Smaže soubory starší než [maxAgeMs]; `0` smaže všechny. */
+    fun sweep(maxAgeMs: Long) {
+        val limit = nowMs() - maxAgeMs
+        dir.listFiles()?.filter { maxAgeMs == 0L || it.lastModified() < limit }?.forEach { it.delete() }
+    }
+
+    private companion object {
+        const val PENDING_PREFIX = "pending-"
+        const val RESTORE_PREFIX = "restore-"
+        const val READY_SUFFIX = ".p4bk"
+        const val UNFINISHED_SUFFIX = ".tmp"
+    }
+}
+
+/** Dokumenty přes Storage Access Framework. */
+internal class ResolverBackupDocuments(private val resolver: ContentResolver) : BackupDocuments {
+    override fun openForWrite(document: String): OutputStream? {
+        val uri = Uri.parse(document)
+        // „wt“ zkrátí i existující soubor; poskytovatel, který tento režim nezná, dostane výchozí „w“.
+        return runCatchingCancellable { resolver.openOutputStream(uri, "wt") }.getOrElse { resolver.openOutputStream(uri, "w") }
+    }
+
+    override fun openForRead(document: String): InputStream? = resolver.openInputStream(Uri.parse(document))
+
+    override fun delete(document: String): Boolean = DocumentsContract.deleteDocument(resolver, Uri.parse(document))
+}

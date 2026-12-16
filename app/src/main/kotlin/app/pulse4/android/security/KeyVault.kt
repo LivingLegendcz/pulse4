@@ -6,17 +6,14 @@ import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
-import android.security.keystore.UserNotAuthenticatedException
 import app.pulse4.domain.PLog
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
-import java.security.KeyStoreException
 import java.security.ProviderException
 import java.security.SecureRandom
-import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -42,6 +39,9 @@ class TransientKeystoreException(
 enum class CriticalSecretKind {
     DB_KEY,
     RETICULUM_IDENTITY,
+
+    /** Klíče jsou v pořádku, ale databázi nejde otevřít (poškozený soubor, plné úložiště, nepovedená migrace; G-11). */
+    DB_UNREADABLE,
 }
 
 data class CorruptedSecretIssue(
@@ -49,25 +49,15 @@ data class CorruptedSecretIssue(
     val secretName: String,
     val error: String,
     val recoverable: Boolean = false,
+    /** V kolika různých startech procesu se toto selhání objevilo, včetně současného (viz [RecoveryPolicy]). */
+    val failedStarts: Int = 1,
+    /** Krátký technický důvod (jen u nečitelné databáze: například plné úložiště nebo chybějící migrace). */
+    val detail: String? = null,
 )
 
-internal fun isRecoverableKeystoreFailure(error: Throwable): Boolean {
-    var cur: Throwable? = error
-    var depth = 0
-    while (cur != null && depth < 12) {
-        if (cur is UserNotAuthenticatedException ||
-            cur is ProviderException ||
-            cur is KeyStoreException ||
-            cur is IOException
-        ) {
-            return true
-        }
-        if (cur is AEADBadTagException) return false
-        cur = cur.cause
-        depth++
-    }
-    return false
-}
+/** `true` = selhání se má nejdřív zkoušet znovu; `false` = výslovný důkaz poškození (viz [classifyKeystoreFailure]). */
+internal fun isRecoverableKeystoreFailure(error: Throwable): Boolean =
+    classifyKeystoreFailure(error) == KeystoreFailureKind.TRANSIENT
 
 /** Procesní stav obnovy při selhání kritického tajemství nebo dočasném výpadku Keystore (NEW-11, R3-8). */
 object SecretRecoveryState {
@@ -79,6 +69,8 @@ object SecretRecoveryState {
         secretName: String,
         error: Throwable,
         recoverable: Boolean = isRecoverableKeystoreFailure(error),
+        failedStarts: Int = 1,
+        detail: String? = null,
     ) {
         val prev = _issue.value
         val shouldReplace = prev == null ||
@@ -90,6 +82,8 @@ object SecretRecoveryState {
                 secretName = secretName,
                 error = error::class.simpleName ?: if (recoverable) "TransientKeystoreFailure" else "CorruptedSecret",
                 recoverable = recoverable,
+                failedStarts = failedStarts,
+                detail = detail,
             )
         }
     }
@@ -132,20 +126,29 @@ class KeyVault internal constructor(
     )
 
     private val alias = "pulse4.master.v1"
+    private val ledger = RecoveryLedger(File(noBackupDir, RecoveryLedger.FILE_NAME))
+
+    /** Prodleva před jediným tichým opakováním přechodné chyby Keystore (G-05); test ji zkracuje. */
+    internal var transientRetryDelayMs = TRANSIENT_RETRY_DELAY_MS
 
     val recoveryIssue: StateFlow<CorruptedSecretIssue?> get() = recoveryState.issue
 
+    /** Nahlásí selhání kritického úložiště a zapíše ho do evidence startů, podle které se smí nabídnout mazání. */
     internal fun reportCriticalFailure(
         kind: CriticalSecretKind,
         secretName: String,
         error: Throwable,
         recoverable: Boolean = isRecoverableKeystoreFailure(error),
+        detail: String? = null,
     ) {
-        recoveryState.report(kind, secretName, error, recoverable = recoverable)
+        recoveryState.report(kind, secretName, error, recoverable, ledger.recordFailure(kind.name), detail)
     }
 
+    /** Tajemství i databáze jsou čitelné: evidence selhání se nuluje. */
+    internal fun noteStorageHealthy() = ledger.clear()
+
     private fun hasSealedFiles(): Boolean {
-        if (File(noBackupDir, DB_KEY_NAME).exists()) return true
+        if (File(noBackupDir, DB_KEY_NAME).exists() || File(noBackupDir, SealedFiles.KEY_NAME).exists()) return true
         val secretsDir = File(noBackupDir, "secrets")
         return secretsDir.listFiles()?.any { it.isFile && !it.name.endsWith(".tmp") } == true
     }
@@ -156,7 +159,7 @@ class KeyVault internal constructor(
             private fun masterKey(): SecretKey {
                 val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
                 (ks.getKey(alias, null) as? SecretKey)?.let { return it }
-                check(!hasSealedFiles()) { "Hlavní klíč v Keystore chybí, ale existují zapečetěné soubory" }
+                if (hasSealedFiles()) throw MasterKeyMissingException("Hlavní klíč v Keystore chybí, ale existují zapečetěné soubory")
                 fun spec(strongBox: Boolean) = KeyGenParameterSpec.Builder(
                     alias,
                     KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
@@ -180,7 +183,7 @@ class KeyVault internal constructor(
             }
 
             override fun open(sealed: ByteArray): ByteArray {
-                require(sealed.size > 12 + 16) { "Poškozený zapečetěný blok" }
+                if (sealed.size <= 12 + 16) throw DamagedSealedBlobException("Poškozený zapečetěný blok")
                 val c = Cipher.getInstance("AES/GCM/NoPadding")
                 c.init(Cipher.DECRYPT_MODE, masterKey(), GCMParameterSpec(128, sealed, 0, 12))
                 return c.doFinal(sealed, 12, sealed.size - 12)
@@ -196,9 +199,20 @@ class KeyVault internal constructor(
     private val sealer: SecretSealer get() = sealerOverride ?: androidSealer
 
     /** Formát: `[12 B IV][ciphertext+tag]`. */
-    fun seal(plain: ByteArray): ByteArray = sealer.seal(plain)
+    fun seal(plain: ByteArray): ByteArray = withOneRetry { sealer.seal(plain) }
 
-    fun open(sealed: ByteArray): ByteArray = sealer.open(sealed)
+    fun open(sealed: ByteArray): ByteArray = withOneRetry { sealer.open(sealed) }
+
+    /**
+     * Jedno tiché opakování po krátké prodlevě (stejně jako Tink): přechodná chyba Keystore (zaneprázdněný hardware,
+     * ztracené spojení se službou) se tak k uživateli vůbec nedostane. Výslovné poškození se neopakuje.
+     */
+    private inline fun <T> withOneRetry(operation: () -> T): T = runCatchingCancellable(operation).getOrElse { e ->
+        if (e is Error || classifyKeystoreFailure(e) != KeystoreFailureKind.TRANSIENT) throw e
+        PLog.w("KeyVault") { "Keystore operation failed (${e.javaClass.simpleName}); retrying once" }
+        Thread.sleep(transientRetryDelayMs)
+        operation()
+    }
 
     /** Heslo SQLCipher databáze: 32 náhodných bajtů, uložených zapečetěně mimo zálohy. */
     fun databasePassphrase(): ByteArray {
@@ -209,7 +223,7 @@ class KeyVault internal constructor(
             } catch (e: Throwable) {
                 if (e is Error) throw e
                 val recoverable = isRecoverableKeystoreFailure(e)
-                recoveryState.report(CriticalSecretKind.DB_KEY, DB_KEY_NAME, e, recoverable = recoverable)
+                reportCriticalFailure(CriticalSecretKind.DB_KEY, DB_KEY_NAME, e, recoverable = recoverable)
                 if (recoverable) {
                     PLog.w("KeyVault", e) { "Přechodná chyba Keystore pro $DB_KEY_NAME (lze zkusit znovu)" }
                     throw TransientKeystoreException(DB_KEY_NAME, "Úložiště klíčů je dočasně nedostupné ($DB_KEY_NAME).", e)
@@ -217,6 +231,13 @@ class KeyVault internal constructor(
                 PLog.e("KeyVault", e) { "Kritické tajemství $DB_KEY_NAME selhalo při dešifrování" }
                 throw CorruptedSecretException(DB_KEY_NAME, "Klíč databáze ($DB_KEY_NAME) nelze dešifrovat.", e)
             }
+        }
+        // G-11: databázi bez jejího klíče nový klíč neotevře; tiché vytvoření by jen skrylo, že data nejdou číst.
+        if (dbPathProvider()?.let { it.isFile && it.length() > 0 } == true) {
+            val missing = MasterKeyMissingException("Soubor $DB_KEY_NAME chybí, ale databáze existuje")
+            reportCriticalFailure(CriticalSecretKind.DB_KEY, DB_KEY_NAME, missing, recoverable = false)
+            PLog.e("KeyVault") { "$DB_KEY_NAME chybí vedle existující databáze" }
+            throw CorruptedSecretException(DB_KEY_NAME, "Klíč databáze ($DB_KEY_NAME) chybí.", missing)
         }
         val pass = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val sealed = seal(pass)
@@ -232,12 +253,15 @@ class KeyVault internal constructor(
 
     /**
      * Ověří čitelnost existujících kritických tajemství (`db.key`, `reticulum.identity`) bez vytváření nových.
-     * Při poškození nebo dočasném výpadku Keystore zaznamená stav obnovy do [recoveryIssue] a vrátí jej.
+     * Při poškození nebo dočasném výpadku Keystore zaznamená stav obnovy do [recoveryIssue] a vrátí jej; `null`
+     * znamená, že všechna tajemství jdou číst. Dříve nahlášený stav sám nemaže: to dělá až [retryCriticalSecrets]
+     * nebo dokončený start úložiště, aby UI nepřešlo na úvodní obrazovku dřív, než je znám výsledek (G-V01).
      */
     fun probeCriticalSecrets(secrets: SecretStore): CorruptedSecretIssue? {
         var sawFailure = false
         val dbKeyFile = File(noBackupDir, DB_KEY_NAME)
-        if (dbKeyFile.exists()) {
+        // Chybějící db.key vedle existující databáze ohlásí databasePassphrase() jako DB_KEY (G-11).
+        if (dbKeyFile.exists() || dbPathProvider()?.let { it.isFile && it.length() > 0 } == true) {
             runCatchingCancellable { databasePassphrase().fill(0) }.onFailure { sawFailure = true }
         }
         if (secrets.has(SecretStore.RETICULUM_IDENTITY)) {
@@ -246,62 +270,57 @@ class KeyVault internal constructor(
         if (secrets.has(SecretStore.RETICULUM_IDENTITY_ED25519)) {
             runCatchingCancellable { secrets.get(SecretStore.RETICULUM_IDENTITY_ED25519)?.fill(0) }.onFailure { sawFailure = true }
         }
-        if (!sawFailure && recoveryState.issue.value?.recoverable == true) {
-            recoveryState.clear()
-        }
-        return recoveryState.issue.value
-    }
-
-    /** Vyčistí předchozí stav chyby a znovu ověří čitelnost kritických tajemství („Zkusit znovu“). */
-    fun retryCriticalSecrets(secrets: SecretStore): CorruptedSecretIssue? {
-        recoveryState.clear()
-        return probeCriticalSecrets(secrets)
+        return if (sawFailure) recoveryState.issue.value else null
     }
 
     /**
-     * Bezpečně vymaže výhradně poškozené kritické tajemství před obnovou ze zálohy nebo vytvořením nového.
-     * Přechodná chyba Keystore ani poškození ne-identitního tajemství nikdy nemažou identitu ani ostatní secrety (R3-8).
+     * „Zkusit znovu“: nejdřív ověří čitelnost kritických tajemství a stav chyby smaže až po úspěchu (G-V01).
+     * Stav „databázi nejde otevřít“ nemaže; ten zruší až úspěšné otevření databáze.
+     */
+    fun retryCriticalSecrets(secrets: SecretStore): CorruptedSecretIssue? {
+        val issue = probeCriticalSecrets(secrets)
+        if (issue == null && recoveryState.issue.value?.kind != CriticalSecretKind.DB_UNREADABLE) recoveryState.clear()
+        return issue ?: recoveryState.issue.value
+    }
+
+    /**
+     * Vymaže výhradně to, co obnova nahrazuje: poškozenou identitu, nebo databázi i s jejím klíčem. Smaže něco až
+     * tehdy, když se selhání opakovalo v dalších startech procesu ([RecoveryPolicy]); jinak vrátí `false`, protože
+     * jediné selhání Keystore není důkaz poškození (G-05). Co se maže, určuje jen druh selhání: selhání klíče
+     * databáze nebo databáze samotné nikdy nemaže identitu ani ostatní tajemství a naopak (R3-8).
+     *
+     * Databáze se maže dřív než její klíč (G-11): po pádu uprostřed zůstane klíč bez databáze, což další start
+     * zvládne, nikdy databáze bez klíče. [clearIssue] = `false` nechá stav obnovy nastavený, dokud volající nezná
+     * výsledek celé obnovy (G-V01).
      */
     fun resetCorruptedForRecovery(
         secrets: SecretStore,
         issue: CorruptedSecretIssue? = recoveryState.issue.value,
-        resetDatabaseToo: Boolean = issue?.kind == CriticalSecretKind.DB_KEY,
-        resetIdentityToo: Boolean = issue?.kind == CriticalSecretKind.RETICULUM_IDENTITY,
-    ) {
-        if (issue?.recoverable == true) {
-            PLog.w("KeyVault") { "Odmítnuto mazání při přechodné chybě Keystore (${issue.secretName})" }
-            return
+        clearIssue: Boolean = true,
+    ): Boolean {
+        if (issue == null || ledger.failedStarts(issue.kind.name) < RecoveryPolicy.startsNeeded(issue.recoverable)) {
+            PLog.w("KeyVault") { "Odmítnuto mazání: selhání ${issue?.secretName} se zatím neopakovalo v dalším startu aplikace" }
+            return false
         }
-        val shouldResetIdentity = resetIdentityToo || issue?.kind == CriticalSecretKind.RETICULUM_IDENTITY
-        if (shouldResetIdentity) {
-            val targetName = issue?.secretName
-            if (targetName == null || targetName == SecretStore.RETICULUM_IDENTITY) {
-                secrets.delete(SecretStore.RETICULUM_IDENTITY)
-                File(noBackupDir, "secrets/${SecretStore.RETICULUM_IDENTITY}.tmp").delete()
-            }
-            if (targetName == null || targetName == SecretStore.RETICULUM_IDENTITY_ED25519) {
-                secrets.delete(SecretStore.RETICULUM_IDENTITY_ED25519)
-                File(noBackupDir, "secrets/${SecretStore.RETICULUM_IDENTITY_ED25519}.tmp").delete()
-            }
-        }
-
-        secrets.evictAll()
-        val shouldResetDb = resetDatabaseToo || issue?.kind == CriticalSecretKind.DB_KEY
-        if (shouldResetDb) {
+        if (issue.kind == CriticalSecretKind.RETICULUM_IDENTITY) {
+            // Maže se jen ten soubor identity, který selhal.
+            secrets.delete(issue.secretName)
+            File(noBackupDir, "secrets/${issue.secretName}.tmp").delete()
+            secrets.evictAll()
+        } else {
+            secrets.evictAll()
+            dbPathProvider()?.let { dbFile -> DB_FILE_SUFFIXES.forEach { File(dbFile.absolutePath + it).delete() } }
             File(noBackupDir, DB_KEY_NAME).delete()
             File(noBackupDir, "$DB_KEY_NAME.tmp").delete()
-            dbPathProvider()?.let { dbFile ->
-                dbFile.delete()
-                File("${dbFile.absolutePath}-wal").delete()
-                File("${dbFile.absolutePath}-shm").delete()
-                File("${dbFile.absolutePath}-journal").delete()
-            }
         }
-        recoveryState.clear()
+        if (clearIssue) recoveryState.clear()
+        return true
     }
 
     companion object {
         const val DB_KEY_NAME = "db.key"
+        private const val TRANSIENT_RETRY_DELAY_MS = 80L
+        private val DB_FILE_SUFFIXES = listOf("", "-wal", "-shm", "-journal")
     }
 }
 

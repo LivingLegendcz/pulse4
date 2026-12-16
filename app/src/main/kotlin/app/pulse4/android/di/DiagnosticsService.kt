@@ -59,7 +59,7 @@ class DiagnosticsService(private val context: Context, private val sl: ServiceLo
         if (selection.rawFit) {
             // FIT jsou v telefonu zapečetěné klíčem z Keystore; do balíčku jdou rozšifrované, aby šly otevřít.
             sl.garminDirect.sealedFits().take(MAX_FITS).forEach { f ->
-                entries += DiagnosticBundle.Entry("fit/${f.name.removeSuffix(".enc")}") { sl.vault.open(f.readBytes()) }
+                entries += DiagnosticBundle.Entry("fit/${f.name.removeSuffix(".enc")}") { sl.sealedFiles.open(f.readBytes()) }
             }
         }
         if (selection.appLog) DiagnosticsLog.files(context).forEach { f -> entries += DiagnosticBundle.Entry("app/${f.name}") { f.readBytes() } }

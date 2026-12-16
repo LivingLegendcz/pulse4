@@ -444,7 +444,7 @@
     <string name="ui_udrzovani_anaerobni_baze_1_02_9">Maintaining anaerobic base (1.0–2.9)</string>
     <string name="ui_ukazkove_komunitni_uzly">Example community nodes:</string>
     <string name="ui_ulozen">SAVED</string>
-    <string name="ui_ulozi_vsechna_vase_namerena_zdravotni_data">Saves all your measured health data, activities, training plans and circles into one encrypted file on the phone (e.g. before moving to a new phone).</string>
+    <string name="ui_ulozi_vsechna_vase_namerena_zdravotni_data">Saves your measured health data (including deleted and excluded measurements), activities with tracks, training plans and selected settings such as privacy zones into one encrypted file (e.g. before moving to a new phone). Your identity, contacts, sharing, circles and account sign-ins are not included: you set them up again on the new phone.</string>
     <string name="ui_uloziste_klicu_je_docasne_nedostupne">Key storage is temporarily unavailable</string>
     <string name="ui_ulozit">Save</string>
     <string name="ui_ulozit_a_pouzit_server">Save and use server</string>

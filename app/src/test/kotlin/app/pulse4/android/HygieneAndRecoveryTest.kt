@@ -12,6 +12,7 @@ import app.pulse4.android.security.CorruptedSecretException
 import app.pulse4.android.security.CriticalSecretKind
 import app.pulse4.android.security.KeyVault
 import app.pulse4.android.security.OperationalStateStore
+import app.pulse4.android.security.ProcessStart
 import app.pulse4.android.security.SecretRecoveryState
 import app.pulse4.android.security.SecretSealer
 import app.pulse4.android.security.SecretStore
@@ -50,6 +51,13 @@ class HygieneAndRecoveryTest {
 
     private fun newTempDir(): File = Files.createTempDirectory("pulse4-pkg-g-").toFile().also { tempDirs += it }
 
+    /** G-05: the same failure seen again in a new process start; only then may anything be deleted. */
+    private fun failAgainAfterRestart(fail: () -> Unit) {
+        ProcessStart.renewForTest()
+        SecretRecoveryState.clear()
+        fail()
+    }
+
     private class MapOperationalStore : OperationalStateStore {
         private val data = LinkedHashMap<String, String>()
         override fun getString(key: String): String? = data[key]
@@ -75,13 +83,15 @@ class HygieneAndRecoveryTest {
     @Test
     fun `NEW-11 corrupted db key records DB_KEY recovery issue and throws CorruptedSecretException`() {
         val dir = newTempDir()
-        val dbFile = File(dir, "pulse4.db").apply { writeText("encrypted-db") }
+        val dbFile = File(dir, "pulse4.db")
         val sealer = FakeSealer(failOpen = false)
         val vault = KeyVault(dir, { dbFile }, sealer)
         val secrets = SecretStore(dir, vault, MapOperationalStore())
 
         // Seed valid db.key
         val initialPass = vault.databasePassphrase()
+        // G-11: the database appears after its key; a database without a key is reported, never given a new key
+        dbFile.writeText("encrypted-db")
         assertEquals(32, initialPass.size)
         assertNull(vault.probeCriticalSecrets(secrets))
 
@@ -96,9 +106,16 @@ class HygieneAndRecoveryTest {
         // Probe must report without throwing unhandled
         assertEquals(issue, vault.probeCriticalSecrets(secrets))
 
-        // Recovery reset clears issue and lets a fresh db.key be created
+        // G-05: a single failure is not proof of damage, nothing is deleted yet
+        assertFalse(vault.resetCorruptedForRecovery(secrets, issue))
+        assertTrue(dbFile.exists())
+        assertTrue(File(dir, KeyVault.DB_KEY_NAME).exists())
+        assertNotNull(vault.recoveryIssue.value)
+
+        // The failure repeats in the next process start: recovery reset clears issue and lets a fresh db.key be created
+        failAgainAfterRestart { assertFailsWith<CorruptedSecretException> { vault.databasePassphrase() } }
         sealer.failOpen = false
-        vault.resetCorruptedForRecovery(secrets, issue, resetDatabaseToo = true)
+        assertTrue(vault.resetCorruptedForRecovery(secrets, vault.recoveryIssue.value))
         assertNull(vault.recoveryIssue.value)
         assertFalse(dbFile.exists())
         assertEquals(32, vault.databasePassphrase().size)
@@ -126,9 +143,14 @@ class HygieneAndRecoveryTest {
         assertEquals(CriticalSecretKind.RETICULUM_IDENTITY, issue.kind)
         assertEquals(SecretStore.RETICULUM_IDENTITY, issue.secretName)
 
-        // Reset allows fresh identity creation
+        // G-05: not after a single failure
+        assertFalse(vault.resetCorruptedForRecovery(secrets, issue))
+        assertTrue(secrets.has(SecretStore.RETICULUM_IDENTITY))
+
+        // Repeated in the next process start: reset allows fresh identity creation
+        failAgainAfterRestart { assertFailsWith<CorruptedSecretException> { secrets.getString(SecretStore.RETICULUM_IDENTITY) } }
         sealer.failOpen = false
-        vault.resetCorruptedForRecovery(secrets, issue)
+        assertTrue(vault.resetCorruptedForRecovery(secrets, vault.recoveryIssue.value))
         assertNull(vault.recoveryIssue.value)
         assertNull(secrets.getString(SecretStore.RETICULUM_IDENTITY))
     }
@@ -216,12 +238,13 @@ class HygieneAndRecoveryTest {
     @Test
     fun `R3-8 transient Keystore failures offer retry only and recover without deleting identity or db`() {
         val dir = newTempDir()
-        val dbFile = File(dir, "pulse4.db").apply { writeText("encrypted-db") }
+        val dbFile = File(dir, "pulse4.db")
         val sealer = FakeSealer()
         val vault = KeyVault(dir, { dbFile }, sealer)
         val secrets = SecretStore(dir, vault, MapOperationalStore())
 
         val pass = vault.databasePassphrase()
+        dbFile.writeText("encrypted-db")
         secrets.putString(SecretStore.RETICULUM_IDENTITY, "ed25519-priv-b64")
         secrets.putString(SecretStore.GARMIN_API_KEY, "api-key-123")
 
@@ -238,7 +261,7 @@ class HygieneAndRecoveryTest {
         assertFalse(actions.allowBackupRestore)
 
         // resetCorruptedForRecovery refuses to delete anything for a recoverable issue
-        vault.resetCorruptedForRecovery(secrets, transientIssue, resetDatabaseToo = true, resetIdentityToo = true)
+        assertFalse(vault.resetCorruptedForRecovery(secrets, transientIssue))
         assertTrue(dbFile.exists())
         assertTrue(secrets.has(SecretStore.RETICULUM_IDENTITY))
 
@@ -264,12 +287,13 @@ class HygieneAndRecoveryTest {
     @Test
     fun `R3-8 AEADBadTagException reset deletes only the corrupted secret and never wipes identity for db key corruption`() {
         val dir = newTempDir()
-        val dbFile = File(dir, "pulse4.db").apply { writeText("encrypted-db") }
+        val dbFile = File(dir, "pulse4.db")
         val sealer = FakeSealer()
         val vault = KeyVault(dir, { dbFile }, sealer)
         val secrets = SecretStore(dir, vault, MapOperationalStore())
 
         vault.databasePassphrase()
+        dbFile.writeText("encrypted-db")
         secrets.putString(SecretStore.RETICULUM_IDENTITY, "ed25519-priv-b64")
         secrets.putString(SecretStore.GARMIN_API_KEY, "api-key-123")
 
@@ -277,6 +301,9 @@ class HygieneAndRecoveryTest {
         File(dir, KeyVault.DB_KEY_NAME).writeBytes(ByteArray(32) { 7 })
         sealer.customError = { AEADBadTagException("Corrupted db.key") }
         assertFailsWith<CorruptedSecretException> { vault.databasePassphrase() }
+        // G-05: the first failure offers only the retry; the destructive options come after a repeat in the next start
+        assertTrue(resolveRecoveryActions(vault.recoveryIssue.value!!).showRetryOnly)
+        failAgainAfterRestart { assertFailsWith<CorruptedSecretException> { vault.databasePassphrase() } }
         val dbIssue = vault.recoveryIssue.value!!
         assertFalse(dbIssue.recoverable)
         assertEquals(CriticalSecretKind.DB_KEY, dbIssue.kind)
@@ -286,7 +313,7 @@ class HygieneAndRecoveryTest {
         assertTrue(dbActions.allowDatabaseReset)
 
         // Resetting db.key MUST preserve RETICULUM_IDENTITY and GARMIN_API_KEY
-        vault.resetCorruptedForRecovery(secrets, dbIssue)
+        assertTrue(vault.resetCorruptedForRecovery(secrets, dbIssue))
         sealer.customError = null
         assertFalse(dbFile.exists())
         assertEquals("ed25519-priv-b64", secrets.getString(SecretStore.RETICULUM_IDENTITY))
@@ -296,11 +323,15 @@ class HygieneAndRecoveryTest {
         val freshDbPass = vault.databasePassphrase()
         sealer.customError = { AEADBadTagException("Corrupted identity") }
         assertFailsWith<CorruptedSecretException> { secrets.getString(SecretStore.RETICULUM_IDENTITY) }
+        assertFalse(resolveRecoveryActions(vault.recoveryIssue.value!!).allowIdentityReset)
+        failAgainAfterRestart { assertFailsWith<CorruptedSecretException> { secrets.getString(SecretStore.RETICULUM_IDENTITY) } }
         val idIssue = vault.recoveryIssue.value!!
         assertFalse(idIssue.recoverable)
         assertTrue(resolveRecoveryActions(idIssue).allowIdentityReset)
+        // G-06: the backup holds no identity, so a backup restore is never offered for an identity failure
+        assertFalse(resolveRecoveryActions(idIssue).allowBackupRestore)
 
-        vault.resetCorruptedForRecovery(secrets, idIssue)
+        assertTrue(vault.resetCorruptedForRecovery(secrets, idIssue))
         sealer.customError = null
         assertNull(secrets.getString(SecretStore.RETICULUM_IDENTITY))
         assertEquals(freshDbPass.toList(), vault.databasePassphrase().toList())

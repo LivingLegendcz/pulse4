@@ -56,7 +56,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -316,33 +315,18 @@ private data class Dest(val route: String, val label: String, val icon: androidx
 private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate: () -> Unit = {}) {
     val recoveryIssue by sl.recoveryIssue.collectAsStateWithLifecycle()
     val migrationsCompleted by sl.migrationsCompleted.collectAsStateWithLifecycle()
-    val recoveryScope = rememberCoroutineScope()
     val issue = recoveryIssue
+    // Po dokončené obnově znovu nahřát formátování (jednotky, pásmo), které start activity bez úložiště přeskočil.
+    androidx.compose.runtime.LaunchedEffect(issue == null) {
+        if (issue == null) kotlinx.coroutines.withContext(Dispatchers.IO) { runActivityStartup(sl) }
+    }
     if (resolveRootContent(issue != null, migrationsCompleted) == RootContent.SPLASH) {
         StartupSplash()
         return
     }
     if (issue != null) {
-        SecretRecoveryOverlay(
-            issue = issue,
-            sl = sl,
-            onRecovered = {
-                recoveryScope.launch(Dispatchers.IO) {
-                    runCatchingCancellable {
-                        sl.runMigrationsAfterRecovery()
-                        val u = sl.settings.unitSystem
-                        val z = runCatchingCancellable { ZoneId.of(sl.settings.zoneId) }.getOrDefault(ZoneId.systemDefault())
-                        val updatedFmt = Fmt(z, units = u)
-                        activeFmt = updatedFmt
-                        activeFmtFlow.value = updatedFmt
-                        sl.transport
-                        sl.bridge.ensureStarted()
-                    }.onFailure { e ->
-                        PLog.e("MainActivity", e) { "Post-recovery startup failed" }
-                    }
-                }
-            },
-        )
+        // G-V01: akce obnovy běží v rozsahu aplikace (sl.recovery), ne v korutině této obrazovky.
+        SecretRecoveryOverlay(issue = issue, sl = sl)
         return
     }
 

@@ -209,7 +209,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
             result
         } finally {
             client.close()
-            writer?.let { w -> runCatchingCancellable { File(logDir, "garmin-$nowMs$LOG_SUFFIX").writeBytes(sl.vault.seal(w.toString().toByteArray())) } }
+            writer?.let { w -> runCatchingCancellable { File(logDir, "garmin-$nowMs$LOG_SUFFIX").writeBytes(sl.sealedFiles.seal(w.toString().toByteArray())) } }
             pruneLogs()
         }
     }
@@ -243,7 +243,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
     fun saveRawFit(bytes: ByteArray) {
         val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
         val fitDir = File(dir, "fit").apply { mkdirs() }
-        File(fitDir, "$hash.fit.enc").writeBytes(sl.vault.seal(bytes))
+        File(fitDir, "$hash.fit.enc").writeBytes(sl.sealedFiles.seal(bytes))
         pruneFits(fitDir)
     }
 
@@ -267,13 +267,13 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
     }
 
     /** Rozšifruje záznam provozu (jen pro export, na výslovnou žádost uživatele). */
-    fun openLog(file: File): ByteArray = sl.vault.open(file.readBytes())
+    fun openLog(file: File): ByteArray = sl.sealedFiles.open(file.readBytes())
 
     /** Záznamy z dřívější verze byly v čistém textu: zapečetit a originál smazat. */
     private fun sealLegacyLogs() {
         logDir.listFiles().orEmpty().filter { it.name.endsWith(".gfdilog") }.forEach { f ->
             runCatchingCancellable {
-                File(logDir, f.name + ".enc").writeBytes(sl.vault.seal(f.readBytes()))
+                File(logDir, f.name + ".enc").writeBytes(sl.sealedFiles.seal(f.readBytes()))
                 f.delete()
             }
         }

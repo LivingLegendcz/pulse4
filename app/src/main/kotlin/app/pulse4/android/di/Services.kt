@@ -128,8 +128,12 @@ class ServiceLocator internal constructor(
         }
     }
     val secrets by lazy { SecretStore(context, vault) }
+
+    /** G-V04: velké soubory (FIT, záznamy BLE) šifruje klíč v paměti; Keystore jen pečetí tento klíč. */
+    val sealedFiles by lazy { app.pulse4.android.security.SealedFiles(context.noBackupFilesDir, vault) }
     val recoveryIssue: StateFlow<CorruptedSecretIssue?> get() = SecretRecoveryState.issue
-    val db: AppDatabase by lazy { dbOverride ?: dbOpener?.invoke(vault) ?: AppDatabase.open(context, vault) }
+    private val dbHolder = ReopenableDatabase { dbOverride ?: dbOpener?.invoke(vault) ?: AppDatabase.open(context, vault) }
+    val db: AppDatabase get() = dbHolder.get()
     val settings by lazy { Settings { db } }
 
     private val _gatewayHealth = MutableStateFlow(GatewayHealth())
@@ -139,6 +143,9 @@ class ServiceLocator internal constructor(
     private val migrationMutex = Mutex()
     private val migrationDone = CompletableDeferred<Unit>()
     internal var migrationRunner: (ServiceLocator) -> Unit = { ServiceMigrations.runOnce(it) }
+
+    /** G-10: práce, která čeká na čitelné úložiště; nastavuje ji Pulse4App a volá se i po úspěšné obnově. */
+    internal var onStorageReady: () -> Unit = {}
     private val _migrationsCompleted = MutableStateFlow(false)
 
     /** R4-1: počet neúspěšných pokusů o odloženou migraci v tomto procesu (limit [MAX_MIGRATION_FAILURES]). */
@@ -201,7 +208,7 @@ class ServiceLocator internal constructor(
         // KeyVault / SecretStore už stav obvykle nahlásily; pro jistotu ho doplníme, ať UI vždy ukáže overlay.
         if (recoveryIssue.value == null) {
             val kind = if (secretName == KeyVault.DB_KEY_NAME) CriticalSecretKind.DB_KEY else CriticalSecretKind.RETICULUM_IDENTITY
-            SecretRecoveryState.report(kind, secretName, e, recoverable = e is TransientKeystoreException)
+            vault.reportCriticalFailure(kind, secretName, e, recoverable = e is TransientKeystoreException)
         }
         PLog.e("ServiceLocator", e) { "Critical secret unavailable during startup ($secretName); showing recovery" }
     }
@@ -209,7 +216,12 @@ class ServiceLocator internal constructor(
     private suspend fun awaitMigrationsUnsafe() {
         if (migrationDone.isCompleted) {
             // R4-1: s nevyřešeným poškozením klíče na DB vůbec nesaháme (otevření by znovu selhalo).
-            if (recoveryIssue.value != null) return
+            if (recoveryIssue.value != null) {
+                // G-05: stav obnovy se čas od času ověří i bez uživatele, jinak by na pozadí trval do konce procesu.
+                // Ne z migrace samotné: ta už drží migrationMutex a nový pokus by na něj čekal navždy.
+                if (inMigration.get() != true) recovery.retryInBackgroundIfDue()
+                return
+            }
             withContext(Dispatchers.IO) {
                 if (ServiceMigrations.needsDeferredMigration(this@ServiceLocator) &&
                     ServiceMigrations.hasSelfIdentity(secrets)
@@ -223,7 +235,7 @@ class ServiceLocator internal constructor(
             migrationMutex.withLock {
                 if (!migrationDone.isCompleted) {
                     try {
-                        if (vault.probeCriticalSecrets(secrets) == null) {
+                        if (vault.probeCriticalSecrets(secrets) == null && recovery.databaseReadable()) {
                             // R4-3: db a settings se inicializují zde (IO), nikdy poprvé z kompozice.
                             db
                             settings
@@ -267,7 +279,7 @@ class ServiceLocator internal constructor(
     private suspend fun runDeferredMigrationAttemptLocked() {
         if (!ServiceMigrations.needsDeferredMigration(this)) return
         if (migrationFailures.get() >= MAX_MIGRATION_FAILURES) return
-        if (vault.probeCriticalSecrets(secrets) != null) return
+        if (vault.probeCriticalSecrets(secrets) != null || recoveryIssue.value != null) return
         val failed = try {
             runMigrationLocked()
             settings.reloadFromDb()
@@ -285,21 +297,33 @@ class ServiceLocator internal constructor(
     }
 
     suspend fun runMigrationsAfterRecovery() {
-        withContext(Dispatchers.IO) {
-            migrationMutex.withLock {
-                // Uživatel klíč obnovil: nový proces obnovy dostane opět plný počet pokusů.
-                migrationFailures.set(0)
-                try {
-                    if (vault.probeCriticalSecrets(secrets) == null) {
-                        runMigrationLocked()
-                        settings.warmUp()
-                    }
-                } finally {
-                    _migrationsCompleted.value = true
+        retryStorageStartup()
+    }
+
+    /**
+     * Znovu projde start úložiště (G-V01, G-11): ověří kritická tajemství, otevře databázi a doběhne startovní migraci.
+     * UI uvolní a stav obnovy smaže až po úspěchu a v tomto pořadí, takže obrazovka obnovy přejde rovnou do aplikace
+     * a neúspěch na ní zůstane vidět. Vrací `true`, když je aplikace připravená.
+     */
+    internal suspend fun retryStorageStartup(): Boolean = withContext(Dispatchers.IO) {
+        migrationMutex.withLock {
+            // Uživatel klíč obnovil: nový proces obnovy dostane opět plný počet pokusů.
+            migrationFailures.set(0)
+            val readable = vault.probeCriticalSecrets(secrets) == null && recovery.databaseReadable()
+            if (readable) {
+                app.pulse4.domain.runCatchingLogged("ServiceLocator", "migration after recovery") {
+                    runMigrationLocked()
+                    settings.warmUp()
                 }
+                _migrationsCompleted.value = true
+                SecretRecoveryState.clear()
             }
+            readable
         }
     }
+
+    /** Zavře databázi před jejím nahrazením při obnově; další přístup otevře novou instanci. */
+    internal fun closeDatabaseForRecovery() = dbHolder.close()
 
     suspend fun runDeferredMigrationsIfNeeded() {
         withContext(Dispatchers.IO) {
@@ -445,6 +469,8 @@ class ServiceLocator internal constructor(
     /** Balíček diagnostiky (záznamy BLE, surové FIT, log aplikace) pro ladění na skutečných hodinkách. */
     val diagnostics by lazy { DiagnosticsService(context, this) }
     val backupService by lazy { BackupService(this) }
+    val backupController by lazy { BackupController(this) }
+    val recovery by lazy { RecoveryCoordinator(this) }
 
     /**
      * Okamžitá ruční synchronizace s kruhem: naplánuje změny (volitelně vynutí znovuodeslání všech aktivně
@@ -1969,7 +1995,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 },
                 sealFit = { hash, fit ->
                     val dir = File(context.noBackupFilesDir, "fit").apply { mkdirs() }
-                    File(dir, "$hash.fit.enc").writeBytes(sl.vault.seal(fit))
+                    File(dir, "$hash.fit.enc").writeBytes(sl.sealedFiles.seal(fit))
                 },
                 throttleMs = 80L,
             )
@@ -2031,7 +2057,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         val firstLeg = legPairs.firstOrNull()?.second
         for (f in files) {
             val ok = runCatchingCancellable {
-                val bytes = sl.vault.open(f.readBytes())
+                val bytes = sl.sealedFiles.open(f.readBytes())
                 FitImporter.parse(bytes) as? FitResult.Ok
             }.getOrNull() ?: continue
             if (ok.sessions.size < 2) continue
@@ -2068,7 +2094,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             zoneId = sl.settings.zoneId,
             sealFit = { hash, rawFit ->
                 val dir = File(context.noBackupFilesDir, "fit").apply { mkdirs() }
-                File(dir, "$hash.fit.enc").writeBytes(sl.vault.seal(rawFit))
+                File(dir, "$hash.fit.enc").writeBytes(sl.sealedFiles.seal(rawFit))
             },
         )
     }
@@ -2088,7 +2114,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
         val dir = File(context.noBackupFilesDir, "fit").apply { mkdirs() }
         // Příloha mimo databázi: autentizované šifrování přes Keystore.
-        File(dir, "$hash.fit.enc").writeBytes(sl.vault.seal(bytes))
+        File(dir, "$hash.fit.enc").writeBytes(sl.sealedFiles.seal(bytes))
         return when (val r = FitImporter.parse(bytes)) {
             is FitResult.Invalid -> FitImportResult.Rejected(r.reason)
             is FitResult.Ok -> importParsedFitSessions(
@@ -3615,8 +3641,19 @@ object ServiceMigrations {
     private const val KEY_R3_5_REEMIT_V1 = "migration.r3_5_reemit_v1"
     private const val KEY_GUARDIAN_CONSENT_V1 = "migration.guardian_consent_v1"
     private const val KEY_FABRICATED_CLEANUP_V1 = "migration.fabricated_activity_cleanup_v1"
-    private const val KEY_FABRICATED_CLEANUP_V2 = "migration.fabricated_activity_cleanup_v2"
+    internal const val KEY_FABRICATED_CLEANUP_V2 = "migration.fabricated_activity_cleanup_v2"
     private const val KEY_FABRICATED_CLEANUP_FAILURES = "migration.fabricated_activity_cleanup_failures"
+
+    /** G-07: id poslední aktivity z dokončené dávky; další běh pokračuje za ní místo od začátku. */
+    private const val KEY_FABRICATED_CLEANUP_CURSOR = "migration.fabricated_activity_cleanup_cursor"
+
+    /** G-07: úklid byl po opakovaných chybách vzdán (hodnota = kurzor, kde skončil); není to totéž co „hotovo“. */
+    internal const val KEY_FABRICATED_CLEANUP_ABANDONED = "migration.fabricated_activity_cleanup_abandoned"
+
+    /** Ostatní klíče stavu úklidu; obnova starší zálohy je smaže spolu s [KEY_FABRICATED_CLEANUP_V2], aby úklid proběhl znovu. */
+    internal val FABRICATED_CLEANUP_STATE_KEYS = listOf(
+        KEY_FABRICATED_CLEANUP_V1, KEY_FABRICATED_CLEANUP_FAILURES, KEY_FABRICATED_CLEANUP_CURSOR, KEY_FABRICATED_CLEANUP_ABANDONED,
+    )
     private const val MAX_CLEANUP_FAILURES = 3
     private const val CLEANUP_WORK_NAME = "fabricated-activity-cleanup"
     private const val CLEANUP_INITIAL_DELAY_MS = 3L * 60_000L
@@ -4212,14 +4249,16 @@ object ServiceMigrations {
         sl: ServiceLocator,
         batchSize: Int = 25,
         yieldBetweenBatchesMs: Long = 0L,
+        isActive: () -> Boolean = { true },
         onProgress: (processed: Int, total: Int) -> Unit = { _, _ -> },
     ): Int = migrateLegacyFabricatedActivities(
         db = sl.db,
         settings = sl.settings,
         fitDir = File(sl.context.noBackupFilesDir, "fit"),
-        decryptFit = { sl.vault.open(it) },
+        decryptFit = { sl.sealedFiles.open(it) },
         batchSize = batchSize,
         yieldBetweenBatchesMs = yieldBetweenBatchesMs,
+        isActive = isActive,
         onProgress = onProgress,
     )
 
@@ -4235,10 +4274,14 @@ object ServiceMigrations {
         decryptFit: (ByteArray) -> ByteArray,
         batchSize: Int = 25,
         yieldBetweenBatchesMs: Long = 0L,
+        isActive: () -> Boolean = { true },
         onProgress: (processed: Int, total: Int) -> Unit = { _, _ -> },
     ): Int = synchronized(fabricatedCleanupLock) {
         if (settings.getRaw(KEY_FABRICATED_CLEANUP_V2) != null) return@synchronized 0
-        val allIds = db.activities().allIds()
+        // G-07: pevné pořadí a uložený kurzor; přerušený běh (limit úlohy, konec procesu) naváže, kde skončil.
+        val allIds = db.activities().allIds().sorted()
+        val cursor = settings.getRaw(KEY_FABRICATED_CLEANUP_CURSOR)
+        val pendingIds = if (cursor == null) allIds else allIds.filter { it > cursor }
         if (allIds.isEmpty()) {
             settings.put(KEY_FABRICATED_CLEANUP_V1, "1")
             settings.put(KEY_FABRICATED_CLEANUP_V2, "1")
@@ -4251,7 +4294,7 @@ object ServiceMigrations {
         }
         // R3-2: Lehký index pouze (startTime + sport) ze SessionMesg bez držení TrackPointů v paměti.
         val unindexedByStartMs = HashMap<Long, MutableList<UnindexedFitEntry>>()
-        if (allIds.any { it.startsWith("garmin-") } && fitDir.isDirectory) {
+        if (pendingIds.any { it.startsWith("garmin-") } && fitDir.isDirectory) {
             val extraFitFiles = fitDir.listFiles { f ->
                 f.isFile && f.name.endsWith(".fit.enc") && f.name.removeSuffix(".fit.enc") !in referencedFitHashes
             }.orEmpty()
@@ -4307,9 +4350,11 @@ object ServiceMigrations {
         }
 
         var cleanedCount = 0
-        var processed = 0
+        var processed = allIds.size - pendingIds.size
         val effectiveBatchSize = batchSize.coerceAtLeast(1)
-        for (batchIds in allIds.chunked(effectiveBatchSize)) {
+        for (batchIds in pendingIds.chunked(effectiveBatchSize)) {
+            // G-07: zastavená úloha skončí mezi dávkami; hotové dávky drží kurzor.
+            if (!isActive()) throw CancellationException("Fabricated activity cleanup stopped")
             val updatedActivities = ArrayList<ActivityRow>()
             val updatedTracks = ArrayList<TrackRow>()
 
@@ -4336,13 +4381,13 @@ object ServiceMigrations {
                 }
             }
 
-            if (updatedActivities.isNotEmpty() || updatedTracks.isNotEmpty()) {
-                db.runInTransaction {
-                    updatedActivities.forEach { db.activities().upsert(it) }
-                    updatedTracks.forEach { db.activities().upsertTrack(it) }
-                }
-                cleanedCount += updatedActivities.size + updatedTracks.size
-            }
+            // Kurzor se ukládá ve stejné transakci jako dávka.
+            runMigrationStep(db, settings, "fabricatedCleanupBatch") {
+                updatedActivities.forEach { db.activities().upsert(it) }
+                updatedTracks.forEach { db.activities().upsertTrack(it) }
+                settings.put(KEY_FABRICATED_CLEANUP_CURSOR, batchIds.last())
+            }.also { committed -> check(committed) { "Fabricated activity cleanup batch was not written" } }
+            cleanedCount += updatedActivities.size + updatedTracks.size
             processed += batchIds.size
             onProgress(processed, allIds.size)
             // Let foreground work (Keystore decrypts, DB reads of the UI) interleave between batches.
@@ -4355,42 +4400,33 @@ object ServiceMigrations {
         return@synchronized cleanedCount
     }
 
+    /**
+     * Spustí úklid a počítá jen skutečné chyby (G-07). Dřív se čítač zvedal před každým během, takže i běh ukončený
+     * limitem úlohy nebo koncem procesu byl „selhání“ a po třech se úklid zapsal jako hotový, přestože zbytek nikdy
+     * neproběhl. Teď přerušený běh naváže podle kurzoru a vzdaný úklid se zapíše zvlášť ([KEY_FABRICATED_CLEANUP_ABANDONED]),
+     * ne jako „hotovo“. Vrací `false`, když byl úklid vzdán.
+     */
     internal fun runFabricatedCleanupWithRetryCap(
         settings: Settings,
         maxFailures: Int = MAX_CLEANUP_FAILURES,
         runCleanup: () -> Unit,
     ): Boolean {
-        if (settings.getRaw(KEY_FABRICATED_CLEANUP_V2) != null) return true
-        val previousFailures = settings.getRaw(KEY_FABRICATED_CLEANUP_FAILURES)?.toIntOrNull() ?: 0
-        if (previousFailures >= maxFailures) {
-            PLog.w("FabricatedActivityCleanupWorker") {
-                "Giving up fabricated activity cleanup after $previousFailures failed runs"
-            }
-            settings.put(KEY_FABRICATED_CLEANUP_V1, "1")
-            settings.put(KEY_FABRICATED_CLEANUP_V2, "1")
-            return false
-        }
-        settings.put(KEY_FABRICATED_CLEANUP_FAILURES, (previousFailures + 1).toString())
+        val closed = settings.getRaw(KEY_FABRICATED_CLEANUP_V2) != null
+        if (closed || settings.getRaw(KEY_FABRICATED_CLEANUP_ABANDONED) != null) return closed
         return try {
             runCleanup()
             true
         } catch (t: Throwable) {
-            if (t is CancellationException) {
-                runCatchingCancellable { settings.put(KEY_FABRICATED_CLEANUP_FAILURES, previousFailures.toString()) }
-                throw t
+            if (t is CancellationException) throw t
+            val failures = (settings.getRaw(KEY_FABRICATED_CLEANUP_FAILURES)?.toIntOrNull() ?: 0) + 1
+            PLog.w("FabricatedActivityCleanupWorker", t) { "Batched activity cleanup failed (attempt $failures/$maxFailures)" }
+            runCatchingCancellable { settings.put(KEY_FABRICATED_CLEANUP_FAILURES, failures.toString()) }
+            if (failures < maxFailures) throw t
+            PLog.w("FabricatedActivityCleanupWorker") { "Giving up fabricated activity cleanup after $failures failed runs" }
+            runCatchingCancellable {
+                settings.put(KEY_FABRICATED_CLEANUP_ABANDONED, settings.getRaw(KEY_FABRICATED_CLEANUP_CURSOR) ?: "-")
             }
-            PLog.w("FabricatedActivityCleanupWorker", t) {
-                "Batched activity cleanup failed (attempt ${previousFailures + 1}/$maxFailures)"
-            }
-            if (previousFailures + 1 >= maxFailures) {
-                runCatchingCancellable {
-                    settings.put(KEY_FABRICATED_CLEANUP_V1, "1")
-                    settings.put(KEY_FABRICATED_CLEANUP_V2, "1")
-                }
-                false
-            } else {
-                throw t
-            }
+            false
         }
     }
 
@@ -4422,6 +4458,22 @@ object ServiceMigrations {
             false
         }
 
+    /**
+     * G-12: kroky, které hledají rodinné vazby podle vlastního LXMF id, běží až po dokončeném přemapování identit.
+     * Dřív běžely i po jeho selhání: vazbu pod starým id nenašly, dítě s ověřeným opatrovníkem zapsaly natrvalo jako
+     * dospělého a nastavily si příznak „hotovo“. Teď se bez přemapování odloží na další pokus. Vrací `false` při odkladu.
+     */
+    internal fun runIdentityDependentSteps(db: AppDatabase, settings: Settings, selfLxmf: String): Boolean {
+        val remapped = settings.getRaw(KEY_IDENTITY_V1) != null
+        if (remapped) {
+            runMigrationStep(db, settings, "acceptWeight") { migrateAcceptWeightDefaultIfVerified(db, settings, selfLxmf) }
+            runMigrationStep(db, settings, "guardianConsent") { migrateGuardianConsent(db, settings, selfLxmf) }
+        } else {
+            PLog.w("ServiceMigrations") { "Identity remap not finished; weight and consent steps wait for the next attempt" }
+        }
+        return remapped
+    }
+
     fun runOnce(sl: ServiceLocator) {
         synchronized(identityMigrationLock) {
             runCatchingCancellable {
@@ -4439,12 +4491,7 @@ object ServiceMigrations {
                         if (needsIdentity) {
                             runMigrationStep(sl.db, sl.settings, "identity") { migrateLegacyPulseIdentities(sl.db, sl.settings, selfPubB64) }
                         }
-                        if (needsWeight) {
-                            runMigrationStep(sl.db, sl.settings, "acceptWeight") { migrateAcceptWeightDefaultIfVerified(sl.db, sl.settings, selfLxmf) }
-                        }
-                        if (needsConsent) {
-                            runMigrationStep(sl.db, sl.settings, "guardianConsent") { migrateGuardianConsent(sl.db, sl.settings, selfLxmf) }
-                        }
+                        if (needsWeight || needsConsent) runIdentityDependentSteps(sl.db, sl.settings, selfLxmf)
                         if (needsReemit) {
                             runMigrationStep(sl.db, sl.settings, "reemit") {
                                 reemitPendingControlMessages(
@@ -4461,7 +4508,7 @@ object ServiceMigrations {
                 PLog.w("ServiceMigrations", e) { "Identity/weight migration skipped or failed" }
             }
         }
-        if (sl.settings.getRaw(KEY_FABRICATED_CLEANUP_V2) == null) {
+        if (sl.settings.getRaw(KEY_FABRICATED_CLEANUP_V2) == null && sl.settings.getRaw(KEY_FABRICATED_CLEANUP_ABANDONED) == null) {
             scheduleFabricatedActivityCleanup(sl.context)
         }
     }
@@ -4483,6 +4530,7 @@ class FabricatedActivityCleanupWorker(
                     sl,
                     batchSize = 25,
                     yieldBetweenBatchesMs = ServiceMigrations.CLEANUP_BATCH_YIELD_MS,
+                    isActive = { !isStopped },
                 ) { processed, total ->
                     setProgressAsync(androidx.work.workDataOf("processed" to processed, "total" to total))
                     updateNotification(nm, processed, total)

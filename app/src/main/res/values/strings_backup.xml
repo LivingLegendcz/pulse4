@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texty zálohy, obnovy a obnovy úložiště klíčů. Angličtina je ve values-en/strings_backup.xml. -->
+<resources>
+    <string name="backup_passphrase_label">Heslo zálohy (nová záloha alespoň %1$d znaků)</string>
+    <string name="backup_step_preparing">Připravuji zálohu…</string>
+    <string name="backup_step_saving">Ukládám zálohu a ověřuji zapsaný soubor…</string>
+    <string name="backup_step_restoring">Obnovuji data ze zálohy…</string>
+    <string name="backup_prepared">Záloha je připravená (%1$s). Vyberte, kam ji uložit.</string>
+    <string name="backup_choose_location">Vybrat umístění</string>
+    <string name="backup_discard">Zahodit</string>
+    <string name="backup_saved">Záloha je uložená a zapsaný soubor je ověřený (%1$s).</string>
+    <string name="backup_restored">Obnovených záznamů: %1$d.</string>
+    <string name="backup_restored_nothing">Záloha neobsahuje nic, co by v telefonu chybělo.</string>
+    <string name="backup_restored_present">V telefonu už bylo: %1$d.</string>
+    <string name="backup_restored_skipped">Přeskočeno položek, které tato verze aplikace neumí přečíst: %1$d.</string>
+    <string name="backup_detail">Podrobnosti: %1$s</string>
+    <string name="backup_problem_export_failed">Zálohu se nepodařilo vytvořit.</string>
+    <string name="backup_problem_prepared_missing">Připravená záloha už v telefonu není, soubor se proto neuložil. Vytvořte zálohu znovu.</string>
+    <string name="backup_problem_write_failed">Do vybraného umístění se zálohu nepodařilo zapsat. Vyberte jiné umístění.</string>
+    <string name="backup_problem_copy_mismatch">Zapsaný soubor se liší od zálohy, proto byl smazán. Vyberte jiné umístění.</string>
+    <string name="backup_problem_not_verified">Soubor je zapsaný, ale nepodařilo se ho zpětně přečíst a ověřit. Uložte zálohu raději ještě jinam.</string>
+    <string name="backup_problem_passphrase_missing">Zadejte heslo zálohy a vyberte soubor znovu.</string>
+    <string name="backup_problem_read_failed">Vybraný soubor se nepodařilo přečíst.</string>
+    <string name="backup_problem_bad_archive">Zálohu nelze obnovit. Do telefonu se nic nezapsalo.</string>
+    <string name="backup_problem_restore_failed">Obnova selhala. Do telefonu se nic nezapsalo.</string>
+    <string name="backup_problem_picker_unavailable">V telefonu chybí systémový dialog pro výběr souboru.</string>
+    <string name="recovery_checking">Ověřuji…</string>
+    <string name="recovery_transient_text">Úložiště klíčů Androidu dočasně neodpovědělo (%1$s: %2$s). Žádná data nebyla smazána. Zkuste to za chvíli znovu.</string>
+    <string name="recovery_db_key_text">Klíč databáze se nepodařilo dešifrovat (%1$s: %2$s). Žádná data nebyla smazána.</string>
+    <string name="recovery_identity_text">Soukromou identitu Reticulum se nepodařilo dešifrovat (%1$s: %2$s). Vaše data v telefonu zůstávají.</string>
+    <string name="recovery_db_unreadable_title">Databázi se nepodařilo otevřít</string>
+    <string name="recovery_db_unreadable_text">Databázi se nepodařilo otevřít (%1$s). Příčinou může být plné úložiště, poškozený soubor nebo chyba po aktualizaci aplikace. Žádná data nebyla smazána.</string>
+    <string name="recovery_wait_hint">Zavřete aplikaci a otevřete ji znovu, případně restartujte telefon. Pokud chyba potrvá i potom, nabídne aplikace další možnosti.</string>
+    <string name="recovery_db_options_hint">Chyba trvá i po novém spuštění aplikace. Databázi lze nahradit novou a doplnit ji ze zálohy .p4bk. Identita a párování zůstanou.</string>
+    <string name="recovery_identity_options_hint">Chyba trvá i po novém spuštění aplikace. Záloha .p4bk identitu neobsahuje, proto ji z ní obnovit nejde. Nová identita zruší párování s kontakty a sdílení; data v telefonu zůstanou.</string>
+    <string name="recovery_restore_into_new_db">Nová databáze a obnova ze zálohy</string>
+    <string name="recovery_restore_confirm_title">Nahradit databázi a obnovit ze zálohy?</string>
+    <string name="recovery_restore_confirm_text">Záloha se nejdřív celá ověří. Potom se nečitelná databáze v telefonu smaže, vytvoří se nová a doplní se ze zálohy. Identita a párování zůstanou.</string>
+    <string name="recovery_choose_backup">Vybrat soubor zálohy</string>
+    <string name="recovery_new_db_confirm_title">Vytvořit novou databázi?</string>
+    <string name="recovery_new_db_confirm_text">Nečitelná databáze se smaže a vytvoří se nová, prázdná. Síťová identita a ostatní nepoškozená tajemství zůstanou. Pokud potíže začaly po aktualizaci aplikace, zvažte nejdřív počkat na další aktualizaci.</string>
+    <string name="recovery_new_db_confirm">Vytvořit novou databázi</string>
+    <string name="recovery_new_identity_confirm_title">Vytvořit novou identitu?</string>
+    <string name="recovery_new_identity_confirm_text">Vytvoření nové identity zruší stávající párování s kontakty a sdílení; zařízení bude nutné spárovat znovu.</string>
+    <string name="recovery_new_identity_confirm">Vytvořit novou identitu</string>
+    <string name="recovery_continue_without_restore">Pokračovat bez obnovy</string>
+    <string name="recovery_step_restoring">Ověřuji zálohu a obnovuji data…</string>
+    <string name="recovery_step_resetting">Připravuji nové úložiště…</string>
+    <string name="recovery_problem_still_failing">Stále se to nedaří. Zkuste to za chvíli znovu.</string>
+    <string name="recovery_problem_not_allowed">Tuto akci zatím nelze provést: chyba se musí zopakovat i po novém spuštění aplikace.</string>
+    <string name="recovery_problem_backup_unreadable">Soubor zálohy se nepodařilo přečíst. Nic se nesmazalo.</string>
+    <string name="recovery_problem_backup_rejected">Zálohu se nepodařilo otevřít. Nic se nesmazalo.</string>
+    <string name="recovery_problem_restore_failed">Nová databáze je připravená, ale obnova ze zálohy selhala. Vyberte jinou zálohu, nebo pokračujte bez obnovy; zálohu lze obnovit i později v Nastavení.</string>
+    <string name="recovery_problem_reset_failed">Nové úložiště se nepodařilo připravit.</string>
+</resources>

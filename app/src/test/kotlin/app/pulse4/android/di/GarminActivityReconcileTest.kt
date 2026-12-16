@@ -257,4 +257,31 @@ class GarminActivityReconcileTest {
         assertTrue(!GarminActivityReconcile.pageReachesBeyondWindow(inside, nowMs))
         assertTrue(GarminActivityReconcile.pageReachesBeyondWindow(inside + cloud(3, start = nowMs - 31 * day), nowMs))
     }
+
+    // ---------- F-12 ----------
+
+    @Test
+    fun rowing_paddling_and_yoga_are_other_activities_not_swimming_or_strength() {
+        for (key in listOf("rowing_v2", "indoor_rowing", "kayaking_v2", "stand_up_paddleboarding_v2", "yoga", "breathwork", "mobility", "elliptical")) {
+            assertEquals(Sport.OTHER, GarminActivityTypes.sportOf(key, null), key)
+        }
+        assertEquals(Sport.SWIMMING, GarminActivityTypes.sportOf("lap_swimming", null))
+        assertEquals(Sport.STRENGTH, GarminActivityTypes.sportOf("strength_training", null))
+        assertEquals(Sport.RUNNING, GarminActivityTypes.sportOf("some_new_run_type", 1))
+        assertNull(GarminActivityTypes.sportOf("some_new_type", null))
+    }
+
+    @Test
+    fun a_rowing_session_stored_as_swimming_is_corrected_by_the_next_sync() {
+        val store = InMemoryActivityStore()
+        sync(store, listOf(cloud(5, name = "Veslování", typeKey = "indoor_rowing")), initial = true)
+        assertEquals(Sport.OTHER.name, store.activities.getValue("garmin-5").sport)
+        val asBefore = act(store, "garmin-5").copy(sport = Sport.SWIMMING)
+        store.upsert(store.activities.getValue("garmin-5").copy(sport = Sport.SWIMMING.name, json = Wire.json.encodeToString(Activity.serializer(), asBefore)))
+
+        sync(store, listOf(cloud(5, name = "Veslování", typeKey = "indoor_rowing")))
+
+        assertEquals(Sport.OTHER, act(store, "garmin-5").sport)
+        assertEquals(Sport.OTHER.name, store.activities.getValue("garmin-5").sport)
+    }
 }

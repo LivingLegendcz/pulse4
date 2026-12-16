@@ -208,7 +208,7 @@ object FitImporter {
                     ?: sessPoints.firstOrNull()?.first?.tMs
                     ?: sessStrength.firstOrNull()?.startUtcMs
                     ?: return null
-                val baseSport = s?.sport?.let(::mapSport) ?: Sport.OTHER
+                val baseSport = s?.sport?.let { mapSport(it, s.subSport) } ?: Sport.OTHER
                 val mappedSport = if (baseSport == Sport.OTHER && sessStrength.isNotEmpty()) Sport.STRENGTH else baseSport
                 val cadMult = if (isFootSport(mappedSport)) 2.0 else 1.0
 
@@ -217,7 +217,7 @@ object FitImporter {
                     if (scaledCad != pt.cadence) pt.copy(cadence = scaledCad) else pt
                 }
                 val scaledLaps = sessLaps.map { (lapMesg, lap) ->
-                    val lapSport = lapMesg.sport?.let(::mapSport) ?: mappedSport
+                    val lapSport = lapMesg.sport?.let { mapSport(it, lapMesg.subSport) } ?: mappedSport
                     val lapCadMult = if (isFootSport(lapSport)) 2.0 else 1.0
                     val scaledAvgCad = lapMesg.avgCadence?.let { it.toDouble() * lapCadMult }
                     if (scaledAvgCad != lap.avgCadence) lap.copy(avgCadence = scaledAvgCad) else lap
@@ -331,7 +331,7 @@ object FitImporter {
             broadcaster.addListener(com.garmin.fit.SessionMesgListener { m: SessionMesg ->
                 if (sessions.size >= MAX_SESSIONS) throw FitLimitExceededException("Příliš mnoho relací")
                 val startMs = m.startTime?.date?.time ?: return@SessionMesgListener
-                val sport = m.sport?.let(::mapSport) ?: Sport.OTHER
+                val sport = m.sport?.let { mapSport(it, m.subSport) } ?: Sport.OTHER
                 sessions += FitSessionIndex(sport = sport, startMs = startMs)
             })
             broadcaster.run(ByteArrayInputStream(bytes))
@@ -345,6 +345,21 @@ object FitImporter {
             emptyList()
         }
     }
+
+    /**
+     * Sport pro přehledy. Jóga, dechová cvičení, eliptický trenažér apod. nejsou silový trénink a veslování není
+     * plavání: stejně jako v cestě přes Garmin Connect (typeKey) spadají do „Ostatní“ (F-12).
+     */
+    internal fun mapSport(s: com.garmin.fit.Sport, sub: com.garmin.fit.SubSport? = null): Sport = when {
+        sub in NOT_STRENGTH -> Sport.OTHER
+        else -> mapSport(s)
+    }
+
+    private val NOT_STRENGTH = setOf(
+        com.garmin.fit.SubSport.YOGA, com.garmin.fit.SubSport.PILATES, com.garmin.fit.SubSport.BREATHING,
+        com.garmin.fit.SubSport.FLEXIBILITY_TRAINING, com.garmin.fit.SubSport.ELLIPTICAL,
+        com.garmin.fit.SubSport.STAIR_CLIMBING, com.garmin.fit.SubSport.INDOOR_ROWING,
+    )
 
     private fun mapSport(s: com.garmin.fit.Sport): Sport = when (s) {
         com.garmin.fit.Sport.RUNNING -> Sport.RUNNING

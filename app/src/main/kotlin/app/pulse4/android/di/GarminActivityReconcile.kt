@@ -127,15 +127,15 @@ internal object GarminActivityReconcile {
      * Řádek s čerstvým souhrnem z cloudu, nebo null, když se nic nezměnilo. [fresh] je aktivita sestavená jen ze
      * seznamu (bez FIT); co seznam nenese (kola, zóny z FIT, poznámky, štítky uživatele), zůstává z uloženého záznamu.
      */
-    fun refreshed(existing: ActivityRow, fresh: Activity): ActivityRow? {
-        if (sameSummary(existing, fresh)) return null
+    fun refreshed(existing: ActivityRow, fresh: Activity, sportKnown: Boolean = fresh.sport != Sport.OTHER): ActivityRow? {
+        if (sameSummary(existing, fresh, sportKnown)) return null
         val stored = decode(existing) ?: return null
-        val merged = overlay(stored, fresh.copy(id = stored.id, provider = stored.provider, accountId = stored.accountId, externalId = stored.externalId))
+        val merged = overlay(stored, fresh.copy(id = stored.id, provider = stored.provider, accountId = stored.accountId, externalId = stored.externalId), sportKnown)
         return if (merged == stored) null else merged.toRow(json.encodeToString(Activity.serializer(), merged))
     }
 
     /** Rychlá kontrola na sloupcích řádku, aby se při každé synchronizaci nedekódoval JSON všech aktivit okna. */
-    private fun sameSummary(row: ActivityRow, fresh: Activity): Boolean {
+    private fun sameSummary(row: ActivityRow, fresh: Activity, sportKnown: Boolean): Boolean {
         val pairs = listOf(
             fresh.title to row.title,
             fresh.distanceM to row.distanceM,
@@ -148,15 +148,16 @@ internal object GarminActivityReconcile {
             fresh.anaerobicTrainingEffect to row.anaerobicTe,
             fresh.trainingLoad to row.trainingLoad,
         )
-        val sportSame = fresh.sport == Sport.OTHER || fresh.sport.name == row.sport
+        val sportSame = !sportKnown || fresh.sport.name == row.sport
         return sportSame && pairs.all { (new, old) -> new == null || new == old }
     }
 
     /**
      * Hodnoty z [fresh] přepíšou [existing] jen tam, kde je [fresh] opravdu nese (ne null, ne prázdný seznam).
-     * Sport OTHER z cloudu znamená „typ neznáme“ a určený sport nepřepíše; začátek se mění jen při rozdílu nad toleranci.
+     * Typ, který tabulka typů Garminu nezná ([sportKnown] = false), určený sport nepřepíše; začátek se mění jen při
+     * rozdílu nad toleranci.
      */
-    fun overlay(existing: Activity, fresh: Activity): Activity {
+    fun overlay(existing: Activity, fresh: Activity, sportKnown: Boolean = fresh.sport != Sport.OTHER): Activity {
         val old = json.encodeToJsonElement(Activity.serializer(), existing).jsonObject
         val new = json.encodeToJsonElement(Activity.serializer(), fresh).jsonObject
         val out = LinkedHashMap<String, JsonElement>(old)
@@ -166,7 +167,7 @@ internal object GarminActivityReconcile {
         }
         val merged = json.decodeFromJsonElement(Activity.serializer(), JsonObject(out))
         return merged.copy(
-            sport = if (fresh.sport == Sport.OTHER) existing.sport else fresh.sport,
+            sport = if (sportKnown) fresh.sport else existing.sport,
             startUtcMs = if (abs(fresh.startUtcMs - existing.startUtcMs) <= TWIN_TOLERANCE_MS) existing.startUtcMs else fresh.startUtcMs,
             totalTimeS = if (fresh.totalTimeS > 0.0) fresh.totalTimeS else existing.totalTimeS,
         )

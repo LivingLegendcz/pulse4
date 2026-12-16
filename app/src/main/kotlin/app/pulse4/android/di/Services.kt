@@ -688,29 +688,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             val activityTypeObj = obj?.get("activityType") as? kotlinx.serialization.json.JsonObject
             val typeKey = activityTypeObj?.get("typeKey")?.let { tk -> (tk as? kotlinx.serialization.json.JsonPrimitive)?.content }
             val parentTypeId = activityTypeObj?.get("parentTypeId")?.let { pt -> (pt as? kotlinx.serialization.json.JsonPrimitive)?.doubleOrNull?.toInt() }
-            val sportFromObj = when (typeKey?.lowercase()) {
-                "running", "trail_running", "treadmill_running", "track_running",
-                "street_running", "ultra_run", "virtual_run", "indoor_running", "obstacle_run" -> app.pulse4.domain.Sport.RUNNING
-                "cycling", "road_biking", "gravel_cycling", "mountain_biking", "indoor_cycling",
-                "virtual_ride", "cyclocross", "e_bike_mountain", "e_bike_fitness", "bmx",
-                "recumbent_cycling", "track_cycling" -> app.pulse4.domain.Sport.CYCLING
-                "swimming", "lap_swimming", "open_water_swimming", "pool_swimming",
-                "stand_up_paddleboarding_v2", "kayaking_v2", "rowing_v2", "indoor_rowing" -> app.pulse4.domain.Sport.SWIMMING
-                "walking", "casual_walking", "speed_walking", "indoor_walking" -> app.pulse4.domain.Sport.WALKING
-                "hiking", "mountaineering", "rock_climbing", "bouldering",
-                "snowshoe_ws", "backcountry_skiing_snowboarding_ws" -> app.pulse4.domain.Sport.HIKING
-                "strength_training", "fitness_equipment", "hiit", "indoor_cardio",
-                "cardio_training", "elliptical", "stair_climbing", "yoga", "pilates",
-                "breathwork", "mobility" -> app.pulse4.domain.Sport.STRENGTH
-                else -> when (parentTypeId) {
-                    1 -> app.pulse4.domain.Sport.RUNNING
-                    2 -> app.pulse4.domain.Sport.CYCLING
-                    3 -> app.pulse4.domain.Sport.HIKING
-                    26 -> app.pulse4.domain.Sport.SWIMMING
-                    29 -> app.pulse4.domain.Sport.STRENGTH
-                    else -> null
-                }
-            }
+            val sportFromObj = GarminActivityTypes.sportOf(typeKey, parentTypeId)
             val sport = sportFromObj ?: parsed?.sport ?: app.pulse4.domain.Sport.OTHER
             val startMs = parsed?.startMs ?: runCatchingCancellable {
                 val s = str("startTimeGMT")
@@ -1462,7 +1440,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 } else {
                     // D-09: úprava v Garmin Connect (název, typ, vzdálenost) se promítne do uloženého záznamu.
                     val fresh = buildActivityFromGarminAndFit(actKey, Provider.GARMIN_PERSONAL, actId, obj, null, nowMs, accountId, zoneId)
-                    GarminActivityReconcile.refreshed(existingGarmin, fresh)?.let(store::upsert)
+                    GarminActivityReconcile.refreshed(existingGarmin, fresh, GarminActivityTypes.isKnown(obj))?.let(store::upsert)
                     imported++
                 }
             }

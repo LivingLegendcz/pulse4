@@ -12,6 +12,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
+import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -24,7 +25,7 @@ import kotlinx.coroutines.withContext
 private val Context.services get() = (applicationContext as Pulse4App).services
 
 /**
- * Import (Garmin, Withings, Health Connect) a údržba relací. Potřebuje internet. Výsledek (včetně chyb po oblastech) se ukládá do `area_state`;
+ * Import (Garmin, Withings) a údržba relací. Potřebuje internet; Health Connect čte [HealthConnectWorker] bez sítě. Výsledek (včetně chyb po oblastech) se ukládá do `area_state`;
  * úloha sama vždy skončí úspěšně, aby periodický plán nezanikl a stav byl čitelný v UI, ne ve frontě workeru.
  *
  * Importy běží jen tady, nikdy ve službě v popředí (revize I-04 / G-08): jsou odložitelné. Android je ve spánku
@@ -48,11 +49,30 @@ class ImportWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             true
         } else {
             // Worker často sám startuje proces, takže se neuplatňuje ochranná lhůta po startu.
-            runner.tick(processStartMs = null, toleranceMs = AutoSyncPlanner.WORKER_TOLERANCE_MS)
+            runner.tick(processStartMs = null, toleranceMs = AutoSyncPlanner.WORKER_TOLERANCE_MS, tasks = AutoSyncRunner.NETWORK_TASKS)
                 .ran.any { it != SyncTask.WITHINGS_KEEPALIVE }
         }
         // Po úspěšném importu zkusit hned odeslat nové projekce, ať nečekají na další interval.
         if (importRan && applicationContext.services.settings.networkMode != NetworkMode.MANUAL) Scheduler.shareNow(applicationContext)
+        Result.success()
+    }
+}
+
+/**
+ * Health Connect je úložiště v telefonu: čtení nepotřebuje síť, a proto má vlastní periodickou úlohu bez podmínky
+ * připojení. Dřív běželo jen v [ImportWorker], takže telefon bez internetu (letadlo, chata, jen místní Wi-Fi)
+ * nenačetl nic. Kadenci a zapnutí hlídá [AutoSyncPlanner]; bez oprávnění ke čtení na pozadí se čtení přeskočí.
+ */
+class HealthConnectWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val sl = applicationContext.services
+        if (!sl.awaitStartupReady()) return@withContext Result.retry()
+        // Stejná brána jako ImportWorker: nezletilý čekající na souhlas zákonného zástupce = žádná práce s daty.
+        if (runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(true)) return@withContext Result.success()
+        val ran = AutoSyncRunner.forServices(sl)
+            .tick(processStartMs = null, toleranceMs = AutoSyncPlanner.WORKER_TOLERANCE_MS, tasks = AutoSyncRunner.LOCAL_TASKS).ran
+        // Nová data z Health Connect sdílet hned; místní síť bez internetu je pro sdílení platná cesta.
+        if (ran.isNotEmpty() && sl.settings.networkMode != NetworkMode.MANUAL) Scheduler.shareNow(applicationContext)
         Result.success()
     }
 }
@@ -92,6 +112,7 @@ class ShareWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
 object Scheduler {
     private const val IMPORT = "import"
     private const val SHARE = "share"
+    private const val HEALTH_CONNECT = "health-connect"
 
     /**
      * Dvě periodické úlohy (import a sdílení) po 15 minutách. Je to nejkratší interval WorkManageru a jen přání:
@@ -99,18 +120,24 @@ object Scheduler {
      */
     fun schedulePeriodic(ctx: Context) {
         val wm = WorkManager.getInstance(ctx)
-        wm.enqueueUniquePeriodicWork(
-            IMPORT, ExistingPeriodicWorkPolicy.KEEP,
-            PeriodicWorkRequestBuilder<ImportWorker>(15, TimeUnit.MINUTES)
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES).build(),
-        )
+        wm.enqueueUniquePeriodicWork(IMPORT, ExistingPeriodicWorkPolicy.KEEP, periodicImportRequest())
         wm.enqueueUniquePeriodicWork(
             SHARE, ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<ShareWorker>(15, TimeUnit.MINUTES)
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES).build(),
         )
+        wm.enqueueUniquePeriodicWork(HEALTH_CONNECT, ExistingPeriodicWorkPolicy.KEEP, periodicHealthConnectRequest())
     }
+
+    internal fun periodicImportRequest(): PeriodicWorkRequest =
+        PeriodicWorkRequestBuilder<ImportWorker>(15, TimeUnit.MINUTES)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES).build()
+
+    /** Bez podmínky sítě: Health Connect je v telefonu. Interval stejný jako výchozí kadence plánovače. */
+    internal fun periodicHealthConnectRequest(): PeriodicWorkRequest =
+        PeriodicWorkRequestBuilder<HealthConnectWorker>(AutoSyncPlanner.HEALTH_CONNECT_INTERVAL_MIN.toLong(), TimeUnit.MINUTES)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES).build()
 
     /**
      * Spěšná úloha jen tam, kde nevyžaduje službu v popředí: od Androidu 12 ji systém spustí hned i ve spánku

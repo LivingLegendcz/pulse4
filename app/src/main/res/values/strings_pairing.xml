@@ -77,4 +77,10 @@
         <item quantity="many">%d žádosti čeká na vaše rozhodnutí.</item>
         <item quantity="other">%d žádostí čeká na vaše rozhodnutí.</item>
     </plurals>
+
+    <!-- Dvojí klepnutí a mezery v průchodech (H2-12) -->
+    <string name="family_request_waiting_for_them">Vaše žádost tomuto kontaktu už čeká na potvrzení. Můžete ji poslat znovu; nová vazba nevznikne.</string>
+    <string name="family_request_waiting_for_me">Tento kontakt vám už žádost o rodinné propojení poslal. Potvrďte ji na kartě Čekající žádosti.</string>
+    <string name="family_request_linked">S tímto kontaktem už rodinné propojení máte.</string>
+    <string name="family_request_resent">Žádost o rodinné propojení byla odeslána znovu. Nová vazba nevznikla.</string>
 </resources>

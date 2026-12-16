@@ -2710,8 +2710,13 @@ class ShareService internal constructor(
         childId: String,
         childAgeProfile: AgeProfile = AgeProfile.MINOR,
         nowMs: Long = System.currentTimeMillis(),
-    ): FamilyLink {
+    ): FamilyLink = synchronized(planLock) {
         val self = selfIdProvider()
+        // H2-12: dvojí klepnutí ani pozdější „Odeslat žádost“ nezakládá další vazbu; vlastní čekající žádost jde znovu.
+        FamilyLinkPolicy.openLinkBetween(familyLinks(), self, childId)?.let { open ->
+            if (open.status == FamilyLinkStatus.PENDING && open.initiator == self) consent.emitFamilyLinkRequest(self, open, nowMs)
+            return@synchronized open
+        }
         val link = FamilyLinkPolicy.createRequest(
             id = java.util.UUID.randomUUID().toString(),
             parentId = self,
@@ -2722,7 +2727,7 @@ class ShareService internal constructor(
         val linkJson = json.encodeToString(FamilyLink.serializer(), link)
         data.familyLinks().upsert(FamilyLinkRow(link.id, link.parentId, link.childId, link.status.name, link.version, linkJson))
         consent.emitFamilyLinkRequest(self, link, nowMs)
-        return link
+        link
     }
 
     /**

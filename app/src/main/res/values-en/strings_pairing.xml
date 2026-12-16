@@ -75,4 +75,10 @@
         <item quantity="one">%d request is waiting for your decision.</item>
         <item quantity="other">%d requests are waiting for your decision.</item>
     </plurals>
+
+    <!-- Double taps and gaps in flows (H2-12) -->
+    <string name="family_request_waiting_for_them">Your request to this contact is already waiting for confirmation. You can send it again; no new link is created.</string>
+    <string name="family_request_waiting_for_me">This contact has already sent you a family link request. Confirm it in Waiting requests.</string>
+    <string name="family_request_linked">You already have a family link with this contact.</string>
+    <string name="family_request_resent">The family link request was sent again. No new link was created.</string>
 </resources>

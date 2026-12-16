@@ -2889,6 +2889,8 @@ private fun CreateGroupModalDialog(
     var members by remember { mutableStateOf(setOf<String>()) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     val isMinorAccount by sl.settings.isMinorFlow.collectAsStateWithLifecycle()
+    // H2-12: dvojí klepnutí nezaloží dva kruhy (a nepošle rodiči dvě žádosti).
+    var creating by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2948,8 +2950,10 @@ private fun CreateGroupModalDialog(
         },
         confirmButton = {
             Button(
-                enabled = name.isNotBlank(),
+                enabled = name.isNotBlank() && !creating,
                 onClick = {
+                    if (creating) return@Button
+                    creating = true
                     val groupName = name.trim()
                     scope.launch {
                         try {
@@ -2966,6 +2970,7 @@ private fun CreateGroupModalDialog(
                             onCreated(newId)
                         } catch (e: Exception) {
                             errorMsg = "Chyba: ${e.message}"
+                            creating = false
                         }
                     }
                 }
@@ -2996,6 +3001,12 @@ private fun AddFamilyLinkModalDialog(
     var selectedProfile by remember { mutableStateOf(AgeProfile.MINOR) }
     var confirmationMessage by remember { mutableStateOf<String?>(null) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    // H2-12: jedna žádost na kontakt; dvojí klepnutí ani pozdější odeslání nezakládá další vazbu.
+    var sending by remember { mutableStateOf(false) }
+    val parentRequest = rememberParentRequest(sl, selectedContact?.identity)
+    val requestState = parentRequest?.state
+    val lockedProfile = parentRequest?.lockedProfile
+    val resentText = stringResource(R.string.family_request_resent)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -3049,13 +3060,15 @@ private fun AddFamilyLinkModalDialog(
                     Text(stringResource(R.string.ui_t_2_vekovy_profil_uctu), style = MaterialTheme.typography.labelMedium, color = Color.White)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(
-                            selected = selectedProfile == AgeProfile.MINOR,
+                            selected = (lockedProfile ?: selectedProfile) == AgeProfile.MINOR,
                             onClick = { selectedProfile = AgeProfile.MINOR },
+                            enabled = lockedProfile == null,
                             label = { Text(stringResource(R.string.ui_dite_nezletily)) }
                         )
                         FilterChip(
-                            selected = selectedProfile == AgeProfile.ADULT,
+                            selected = (lockedProfile ?: selectedProfile) == AgeProfile.ADULT,
                             onClick = { selectedProfile = AgeProfile.ADULT },
+                            enabled = lockedProfile == null,
                             label = { Text(stringResource(R.string.ui_dospely_clen)) }
                         )
                     }
@@ -3064,6 +3077,7 @@ private fun AddFamilyLinkModalDialog(
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFF94A3B8)
                     )
+                    ParentRequestNotice(requestState)
                 }
                 errorMsg?.let {
                     Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
@@ -3076,24 +3090,29 @@ private fun AddFamilyLinkModalDialog(
                     Text(stringResource(R.string.ui_hotovo), fontWeight = FontWeight.Bold)
                 }
             } else if (contacts.isNotEmpty()) {
+                val again = requestState == app.pulse4.sharing.ParentRequestState.WAITING_FOR_THEM
                 Button(
-                    enabled = selectedContact != null,
+                    enabled = selectedContact != null && !sending && requestState.canSend,
                     onClick = {
                         val contact = selectedContact ?: return@Button
+                        if (sending) return@Button
+                        sending = true
                         scope.launch {
                             try {
                                 withContext(Dispatchers.IO) {
                                     sl.shareService.sendFamilyLinkRequest(contact.identity, selectedProfile)
                                 }
-                                confirmationMessage =
+                                confirmationMessage = if (again) resentText else
                                     "Žádost o rodinné propojení odeslána. Po potvrzení nevznikne automatické sdílení zdravotních dat — oprávnění se nastavují zvlášť."
                             } catch (e: Exception) {
                                 errorMsg = "Chyba: ${e.message}"
+                            } finally {
+                                sending = false
                             }
                         }
                     }
                 ) {
-                    Text(stringResource(R.string.ui_odeslat_zadost), fontWeight = FontWeight.Bold)
+                    Text(stringResource(if (again) R.string.ui_odeslat_znovu else R.string.ui_odeslat_zadost), fontWeight = FontWeight.Bold)
                 }
             }
         },

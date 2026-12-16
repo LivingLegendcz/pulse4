@@ -29,6 +29,21 @@ data class FamilyLink(
     val counterparty: String get() = if (initiator == parentId) childId else parentId
 }
 
+/** H2-12: stav žádosti rodiče o propojení se stejným dítětem nebo členem rodiny. */
+enum class ParentRequestState {
+    /** Žádná vazba: žádost se pošle. */
+    NEW,
+
+    /** Moje žádost čeká na druhou stranu: „Odeslat žádost“ ji pošle znovu, novou vazbu nezakládá. */
+    WAITING_FOR_THEM,
+
+    /** Druhá strana mi už žádost poslala: potvrzuje se v „Čekajících žádostech“. */
+    WAITING_FOR_ME,
+
+    /** Propojení už platí. */
+    LINKED,
+}
+
 /**
  * Politika rodinných vazeb: potvrzení rodinné vazby nikdy nevytváří `ShareGrant` a u nezletilých
  * vyžaduje aktivace sdílení ověřený podepsaný souhlas zákonného zástupce ([GuardianConsentPolicy]).
@@ -69,6 +84,27 @@ object FamilyLinkPolicy {
             initiatorId = childId,
         )
     }
+
+    /**
+     * H2-12: vazba mezi [parentId] a [childId], která už platí nebo čeká (žádost poslal kterýkoli z nich), nebo `null`.
+     * Rodič, který znovu klepne na „Odeslat žádost“, nezakládá další vazbu se stejným dítětem.
+     */
+    fun openLinkBetween(links: Collection<FamilyLink>, parentId: String, childId: String): FamilyLink? =
+        links.filter { it.parentId == parentId && it.childId == childId && it.status in OPEN_STATES }
+            .maxWithOrNull(compareBy<FamilyLink> { it.status == FamilyLinkStatus.VERIFIED }.thenBy { it.createdAtMs })
+
+    /** H2-12: co znamená „Odeslat žádost“ rodiče [parentId] vůči [childId], když už mezi nimi nějaká vazba je. */
+    fun parentRequestState(links: Collection<FamilyLink>, parentId: String, childId: String): ParentRequestState {
+        val open = openLinkBetween(links, parentId, childId)
+        return when {
+            open == null -> ParentRequestState.NEW
+            open.status == FamilyLinkStatus.VERIFIED -> ParentRequestState.LINKED
+            open.initiator == parentId -> ParentRequestState.WAITING_FOR_THEM
+            else -> ParentRequestState.WAITING_FOR_ME
+        }
+    }
+
+    private val OPEN_STATES = setOf(FamilyLinkStatus.PENDING, FamilyLinkStatus.VERIFIED)
 
     /**
      * Receiver side of a family link request: normalizes the wire [payload] using the authenticated

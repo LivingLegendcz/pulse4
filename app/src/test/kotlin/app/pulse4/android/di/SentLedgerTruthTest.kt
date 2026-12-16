@@ -70,7 +70,7 @@ class SentLedgerTruthTest {
         assertEquals(2, alice.share.planAndEnqueue(now))
         alice.ackAllTo("carol", now) // Bob je offline: jeho zpráva zůstává ve frontě
 
-        val without = alice.share.removeMemberFromGroup(group, "bob")
+        val without = alice.share.removeMemberFromGroup(group, "bob").getOrThrow()
         val cancelled = alice.rowsTo("bob").filter { it.kind == Kinds.PROJECTION_UPSERT }
         assertTrue(cancelled.isNotEmpty() && cancelled.all { it.state == DeliveryState.CANCELLED.name }, "Bob's message never left the phone")
 

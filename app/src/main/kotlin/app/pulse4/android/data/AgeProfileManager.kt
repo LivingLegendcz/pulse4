@@ -7,6 +7,7 @@ import app.pulse4.sharing.AgeSource
 import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.FamilyLink
 import app.pulse4.sharing.GuardianAgeRelease
+import app.pulse4.sharing.LegacyCircleApproval
 import app.pulse4.sharing.ConsentRecord
 import app.pulse4.sharing.ReleaseOutcome
 import app.pulse4.sharing.SignatureVerifierResolver
@@ -110,6 +111,21 @@ class AgeProfileManager(
         put(KEY_GRANDFATHERED_CIRCLES, Wire.json.encodeToString(ListSerializer(String.serializer()), ids.sorted()))
     }
 
+    /**
+     * Review B-V01: circles whose approval was signed before approvals were bound to the circle's admins, with the
+     * name and admins the stored copy had when the binding arrived. `null` until the one-time record was made.
+     */
+    fun legacyCircleBindings(): List<LegacyCircleApproval>? =
+        getRaw(KEY_LEGACY_CIRCLE_BINDINGS)?.takeIf { it.isNotBlank() }?.let {
+            runCatchingCancellable {
+                Wire.json.decodeFromString(ListSerializer(LegacyCircleApproval.serializer()), it)
+            }.getOrNull().orEmpty()
+        }
+
+    fun setLegacyCircleBindings(bindings: List<LegacyCircleApproval>) {
+        put(KEY_LEGACY_CIRCLE_BINDINGS, Wire.json.encodeToString(ListSerializer(LegacyCircleApproval.serializer()), bindings))
+    }
+
     private fun usedNonces(): Set<String> =
         getRaw(KEY_RELEASE_NONCES)?.let {
             runCatchingCancellable { Wire.json.decodeFromString(ListSerializer(String.serializer()), it).toSet() }.getOrNull()
@@ -128,6 +144,7 @@ class AgeProfileManager(
         const val KEY_AGE_V2 = "ageProfile.v2"
         const val KEY_GRANDFATHERED = "consent.grandfatheredGrantIds"
         const val KEY_GRANDFATHERED_CIRCLES = "consent.grandfatheredCircleIds"
+        const val KEY_LEGACY_CIRCLE_BINDINGS = "consent.legacyCircleBindings"
         const val KEY_EVER_VERIFIED = "consent.guardianLinkEverVerified"
         const val KEY_RELEASE_NONCES = "consent.ageReleaseNonces"
         /** Legacy key: read-only, only the one-time migration reads it. */

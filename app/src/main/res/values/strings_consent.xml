@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="consent_circle_invite_from">Pozvánka od %1$s</string>
+    <string name="consent_circle_change_waits">Kruh se změnil (nový správce nebo název). Dokud rodič změnu neschválí, platí pro vás kruh v původní podobě.</string>
+    <string name="consent_circle_left_by_guardian">Rodič vaše členství zrušil. Zpět se dostanete jen novou pozvánkou od správce kruhu.</string>
+    <string name="consent_circle_request_sent">Žádost o souhlas rodiče byla odeslána.</string>
+    <string name="consent_circle_request_failed">Žádost se nepodařilo odeslat.</string>
+    <string name="consent_handover_expired">Nabídka předání správy vypršela. Pokud chcete správu předat, nabídněte ji znovu.</string>
+    <string name="consent_member_invited">Pozván – čeká na souhlas rodiče</string>
+    <string name="consent_adult_links_title">Rodinné vazby mezi dospělými</string>
+    <string name="consent_adult_links_note">Vazba bez dohledu: dospělý člen rodiny, nebo bývalé dítě po uvolnění na dospělého. Zrušit ji může kterákoli strana a na sdílení se tím nic nemění.</string>
+    <string name="consent_adult_link_end">Zrušit vazbu</string>
+    <string name="consent_adult_link_ended">Vazba byla zrušena.</string>
+    <string name="consent_adult_link_end_failed">Vazbu se nepodařilo zrušit.</string>
+    <string name="consent_become_minor_text">%1$s se stane vaším rodičem (zákonným zástupcem). Váš profil se přepne na nezletilý a uzamkne: každé sdílení a každý kruh bude schvalovat %1$s. Platí to i pro to, co už sdílíte: vaše dosavadní sdílení a kruhy se pozastaví a aplikace o jejich schválení rodiče hned požádá. Vazbu ani nezletilý profil nemůžete sami zrušit, to může jen %1$s. Potvrďte jen tehdy, pokud je to opravdu váš rodič.</string>
+    <string name="consent_request_refused_hint">Telefon rodiče žádost odmítl. Zkontrolujte datum a čas v obou telefonech.</string>
+    <string name="consent_ask_guardian_again">Požádat znovu</string>
+</resources>

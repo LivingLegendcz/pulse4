@@ -65,6 +65,10 @@ data class CircleInvite(val group: app.pulse4.sharing.Group, val fromId: String)
 class ConsentPendingException(val request: GuardianConsentRequest) :
     IllegalStateException("Žádost odeslána rodiči ke schválení. Sdílení se změní až po jeho souhlasu.")
 
+/** The circle change was NOT made; the guardian was asked and it is made when the approval arrives (review B-01). */
+class CircleChangePendingException(val request: GuardianConsentRequest) :
+    IllegalStateException("Žádost odeslána rodiči ke schválení. Změna kruhu se provede až po jeho souhlasu.")
+
 /** UNKNOWN age: new or widened sharing is blocked until the age is confirmed. */
 class AgeNotConfirmedException :
     IllegalStateException("Nejdřív potvrďte svůj věk. Do té doby nelze sdílení rozšiřovat.")

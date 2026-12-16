@@ -54,6 +54,12 @@ object Kinds {
     const val GUARDIAN_CONSENT_SYNC = "guardian.consent.sync"
     const val GUARDIAN_AGE_RELEASE = "guardian.age.release"
 
+    /** Child -> its guardians: the release was applied, supervision is over (review B-02). */
+    const val GUARDIAN_AGE_RELEASED = "guardian.age.released"
+
+    /** Member -> admins of a circle: the invitation waits for a guardian, is accepted, or is declined (review B-08). */
+    const val MEMBERSHIP_RESPONSE = "membership.response"
+
     /** Novější souhrn může nahradit starší nedoručený; revize plánů a odvolání se nikdy neslučují. */
     val supersedable = setOf(PROJECTION_UPSERT)
 

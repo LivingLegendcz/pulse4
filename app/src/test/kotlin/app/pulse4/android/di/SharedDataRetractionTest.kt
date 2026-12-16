@@ -166,7 +166,7 @@ class SharedDataRetractionTest {
         alice.ackAllTo("bob", now)
         alice.ackAllTo("carol", now)
 
-        alice.share.removeMemberFromGroup(group, "bob")
+        alice.share.removeMemberFromGroup(group, "bob").getOrThrow()
         alice.share.planAndEnqueue(now + 60_000)
 
         val toBob = alice.rowsTo("bob", day.toString())
@@ -199,7 +199,7 @@ class SharedDataRetractionTest {
         bob.outbox.onAck("carol", app.pulse4.sync.Ack(delivered.eventId, app.pulse4.sync.Ack.Status.ACCEPTED), now)
 
         // Správkyně Carol odebere; Bobův telefon změnu členství přijme a použije.
-        alice.share.removeMemberFromGroup(group, "carol")
+        alice.share.removeMemberFromGroup(group, "carol").getOrThrow()
         assertTrue(exchange(alice, bob, now + 1_000).any { it is Outcome.Applied })
         assertTrue("carol" !in bob.share.groups().getValue("grp").members)
         bob.share.planAndEnqueue(now + 60_000)

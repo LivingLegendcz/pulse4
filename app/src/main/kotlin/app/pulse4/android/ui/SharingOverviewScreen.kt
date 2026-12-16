@@ -124,7 +124,8 @@ fun SharingOverviewScreen(
         pendingRows.filter { it.status == "PENDING" && it.kind == "FAMILY_LINK_REQUEST" }
     }
     val pendingHandoverGroups = remember(decodedGroups, meId) {
-        decodedGroups.filter { !it.dissolved && it.pendingAdminHandover?.targetMemberId == meId }
+        // Review B-12: an expired offer cannot be accepted any more, so it is neither shown nor counted.
+        decodedGroups.filter { app.pulse4.sharing.CircleAdminPolicy.openHandoverFor(it, meId, System.currentTimeMillis()) != null }
     }
     val awaitingConsentGrants = remember(myActiveGrants, groupsById) {
         myActiveGrants.mapNotNull { g ->
@@ -675,9 +676,7 @@ private fun PendingRequestsTab(
                 title = { Text("Stát se nezletilým pod dohledem?") },
                 text = {
                     Text(
-                        "$senderName se stane vaším rodičem (zákonným zástupcem). Váš profil se přepne na nezletilý a uzamkne: " +
-                            "každé nové sdílení a vstup do kruhu bude schvalovat $senderName. Vazbu ani nezletilý profil " +
-                            "nemůžete sami zrušit, to může jen $senderName. Potvrďte jen tehdy, pokud je to opravdu váš rodič."
+                        stringResource(R.string.consent_become_minor_text, senderName)
                     )
                 },
                 confirmButton = {

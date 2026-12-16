@@ -913,8 +913,8 @@ class GuardianConsentHandlersTest {
         assertFalse(child.share.groups().getValue("c1").members.contains(child.id))
         assertTrue(child.share.effectiveGrants(now + 33).isEmpty())
         assertFalse(child.share.grants().single { it.id == "gc" }.active)
-        // the circle's members learn that the child left
-        assertTrue(child.outbox.due(now + 40).any { it.kind == Kinds.MEMBERSHIP_UPDATE && it.recipient == admin.id })
+        // the circle's admin learns that the child left (a plain member cannot change the circle, it answers the admin)
+        assertTrue(child.outbox.due(now + 40).any { it.kind == Kinds.MEMBERSHIP_RESPONSE && it.recipient == admin.id })
     }
 
     @Test
@@ -981,7 +981,8 @@ class GuardianConsentHandlersTest {
         assertEquals(setOf(admin.id), stored.effectiveAdmins)
         assertEquals("Fotbal", stored.name)
         assertEquals(admin.id, RoomReceiverStore(child.db).groupAuthor("c1"))
-        assertEquals(ConsentUiState.APPROVED, child.share.consent.circleStates(listOf("c1"), child.id, now + 6)["c1"])
+        // the child stays a member of the circle as approved; the UI shows that a change waits for the guardian
+        assertEquals(ConsentUiState.NEEDS_APPROVAL, child.share.consent.circleStates(listOf("c1"), child.id, now + 6)["c1"])
     }
 
     @Test

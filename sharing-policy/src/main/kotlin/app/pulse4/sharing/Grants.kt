@@ -124,7 +124,16 @@ data class Group(
     val admins: Set<String> = emptySet(),
     val pendingAdminHandover: AdminHandover? = null,
     val dissolved: Boolean = false,
+    /**
+     * Members that are listed in [members] but have not confirmed their membership yet (a minor waiting for the
+     * guardian's approval). They keep a seat in [members] so that older peers, which ignore this field, keep
+     * working; newer peers share nothing with them until their device sends a signed accept.
+     */
+    val invited: Set<String> = emptySet(),
 ) {
+    /** Members that confirmed their membership (everyone except [invited]). */
+    val activeMembers: Set<String> get() = if (invited.isEmpty()) members else members - invited
+
     val effectiveAdmins: Set<String>
         get() = when {
             dissolved -> emptySet()
@@ -134,6 +143,7 @@ data class Group(
         }
 }
 
+@Suppress("TooManyFunctions")
 object CircleAdminPolicy {
     /**
      * [group] without [memberId]: removed from members and admins, any handover by or to it dropped, and the
@@ -150,6 +160,70 @@ object CircleAdminPolicy {
             pendingAdminHandover = group.pendingAdminHandover?.takeUnless {
                 it.initiatedBy == memberId || it.targetMemberId == memberId
             },
+            invited = group.invited - memberId,
+            version = group.version + 1,
+        )
+    }
+
+    /**
+     * [group] with [memberId] added by the admin [actorId]; `null` when the actor has no authority, the circle is
+     * dissolved or the member is already listed. A member the admin knows to be waiting for a guardian is added as
+     * [Group.invited] ([asInvited]).
+     */
+    @Suppress("ComplexCondition")
+    fun addMember(group: Group, actorId: String, memberId: String, asInvited: Boolean = false): Group? {
+        if (group.dissolved || !hasAuthority(group, actorId) || memberId.isBlank() || memberId in group.members) return null
+        return group.copy(
+            members = group.members + memberId,
+            invited = if (asInvited) group.invited + memberId else group.invited,
+            version = group.version + 1,
+        )
+    }
+
+    /**
+     * [group] without [memberId], removed by the admin [actorId]; `null` when the actor has no authority (a
+     * non-admin member can change nothing: the other devices would reject the update), the circle is dissolved,
+     * the target is not a member, or the actor targets itself (leaving is [leaveCircle]).
+     */
+    @Suppress("ComplexCondition")
+    fun removeMember(group: Group, actorId: String, memberId: String): Group? {
+        if (group.dissolved || !hasAuthority(group, actorId) || memberId == actorId || memberId !in group.members) return null
+        return withoutMember(group, memberId)
+    }
+
+    /** The handover offer of [group] that [targetId] can still accept at [nowMs]; `null` when none or expired. */
+    fun openHandoverFor(group: Group, targetId: String, nowMs: Long): AdminHandover? =
+        group.pendingAdminHandover?.takeIf {
+            !group.dissolved && it.targetMemberId == targetId && nowMs <= it.expiresAtMs &&
+                it.initiatedBy in group.effectiveAdmins && targetId in group.members
+        }
+
+    /** [group] without a handover offer that has expired (an admin's next edit cleans it up). */
+    fun withoutExpiredHandover(group: Group, nowMs: Long): Group =
+        if (isHandoverExpired(group, nowMs)) group.copy(pendingAdminHandover = null) else group
+
+    /** Is the handover offer of [group] past its expiry (shown to the initiator as "offer expired")? */
+    fun isHandoverExpired(group: Group, nowMs: Long): Boolean =
+        group.pendingAdminHandover?.let { nowMs > it.expiresAtMs } ?: false
+
+    /**
+     * [group] after [actorId] was made to leave by its guardian. A plain member is just dropped. An admin leaves
+     * like [leaveCircle]; a sole admin with other members hands the circle to a successor first (the first
+     * confirmed member in list order) instead of dissolving it for everyone. Only when nobody else is left the
+     * circle is dissolved.
+     */
+    @Suppress("ReturnCount")
+    fun forcedLeave(group: Group, actorId: String): Group? {
+        if (group.dissolved || actorId !in group.members) return null
+        leaveCircle(group, actorId)?.let { return it }
+        val others = group.members - actorId
+        val successor = (others - group.invited).firstOrNull() ?: others.firstOrNull() ?: return dissolveCircle(group, actorId)
+        return group.copy(
+            adminId = successor,
+            members = others,
+            admins = setOf(successor),
+            pendingAdminHandover = null,
+            invited = group.invited - actorId - successor,
             version = group.version + 1,
         )
     }
@@ -186,7 +260,7 @@ object CircleAdminPolicy {
     fun promoteAdmin(group: Group, actorId: String, targetMemberId: String): Group? {
         if (group.dissolved) return null
         val currentAdmins = group.effectiveAdmins
-        if (actorId !in currentAdmins || targetMemberId !in group.members) return null
+        if (actorId !in currentAdmins || targetMemberId !in group.members || targetMemberId in group.invited) return null
         return group.copy(
             admins = currentAdmins + targetMemberId,
             version = group.version + 1,
@@ -220,6 +294,7 @@ object CircleAdminPolicy {
     ): Group? {
         if (group.dissolved) return null
         if (actorId !in group.effectiveAdmins || targetMemberId !in group.members || targetMemberId == actorId) return null
+        if (targetMemberId in group.invited) return null
         return group.copy(
             pendingAdminHandover = AdminHandover(
                 targetMemberId = targetMemberId,
@@ -252,6 +327,7 @@ object CircleAdminPolicy {
             admins = newAdmins,
             members = newMembers,
             pendingAdminHandover = null,
+            invited = (group.invited intersect newMembers) - newAdmins,
             version = group.version + 1,
         )
     }
@@ -272,6 +348,7 @@ object CircleAdminPolicy {
                 admins = emptySet(),
                 pendingAdminHandover = null,
                 dissolved = true,
+                invited = emptySet(),
                 version = group.version + 1,
             )
         }
@@ -285,6 +362,7 @@ object CircleAdminPolicy {
             members = remainingMembers,
             admins = remainingAdmins,
             pendingAdminHandover = nextHandover,
+            invited = group.invited - actorId,
             version = group.version + 1,
         )
     }
@@ -296,6 +374,7 @@ object CircleAdminPolicy {
             admins = emptySet(),
             pendingAdminHandover = null,
             dissolved = true,
+            invited = emptySet(),
             version = group.version + 1,
         )
     }
@@ -307,7 +386,7 @@ object MembershipPolicy {
      * Vrací členy, kterým grant zatím nic neposílá a kteří čekají na jeho potvrzení.
      */
     fun awaitingConsent(grant: ShareGrant, group: Group): Set<String> =
-        group.members - grant.recipients - grant.ownerId
+        group.activeMembers - grant.recipients - grant.ownerId
 
     /** Skutečný seznam příjemců: potvrzení ∩ aktuální členové (odebraný člen přestane dostávat data). */
     fun effectiveRecipients(grant: ShareGrant, group: Group?): Set<String> {
@@ -318,7 +397,8 @@ object MembershipPolicy {
             // Audit 2026-12 (2): an owner who left or was removed from the circle shares nothing through it
             // (covers every path that drops self from members: leave, handover with removal, admin removal).
             if (grant.ownerId !in group.members) return emptySet()
-            return base.intersect(group.members)
+            // An invited member (a minor whose guardian has not approved yet) gets nothing until it accepts.
+            return base.intersect(group.activeMembers)
         }
         return base
     }

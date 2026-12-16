@@ -457,7 +457,18 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
                     }
                 }
                 ParentLinkPhase.WAITING_FOR_EXISTING_GUARDIAN ->
-                    TextButton(onClick = { cancelTarget = link }) { Text(stringResource(R.string.ui_zrusit_zadost), color = Rose) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // Review B-06: the request to the existing guardian can be sent again (it expired or was refused).
+                        TextButton(onClick = {
+                            scope.launch {
+                                val res = withContext(Dispatchers.IO) {
+                                    contacts.firstOrNull { it.identity == link.parentId }?.let { sl.shareService.requestGuardianAdd(it) }
+                                }
+                                say(res?.fold({ "Žádost byla odeslána znovu." }, { it.message ?: "Žádost se nepodařilo odeslat." }) ?: "Kontakt nenalezen.")
+                            }
+                        }) { Text(stringResource(R.string.consent_ask_guardian_again)) }
+                        TextButton(onClick = { cancelTarget = link }) { Text(stringResource(R.string.ui_zrusit_zadost), color = Rose) }
+                    }
                 ParentLinkPhase.INVITED_BY_PARENT -> {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                         Button(
@@ -581,6 +592,10 @@ internal fun ChildRequestsSection(sl: ServiceLocator, groupId: String? = null, o
     }.groupBy { it.subject to it.subjectId }.values.map { rows -> rows.maxBy { it.createdAtMs } }
         .sortedByDescending { it.createdAtMs }.take(5)
     if (waiting.isEmpty() && failed.isEmpty()) return
+    // Review B-09: a request the guardian's phone refused gets a hint instead of waiting without a word.
+    val refused by produceState(emptySet<String>(), items) {
+        value = withContext(Dispatchers.IO) { runCatchingCancellable { sl.shareService.consentRequestsRefused() }.getOrDefault(emptySet()) }
+    }
 
     PanelCard(Sky.copy(alpha = 0.4f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -608,6 +623,9 @@ internal fun ChildRequestsSection(sl: ServiceLocator, groupId: String? = null, o
                 ConsentStateChip(state)
             }
             DiffLines(d.lines)
+            if (state == ConsentUiState.WAITING && item.requestId in refused) {
+                Text(stringResource(R.string.consent_request_refused_hint), style = MaterialTheme.typography.labelSmall, color = Amber)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (state == ConsentUiState.WAITING) {
                     TextButton(onClick = {
@@ -672,9 +690,15 @@ internal fun CircleConsentSection(sl: ServiceLocator, onNotice: (String) -> Unit
     val invites by produceState(emptyList<CircleInvite>(), pendingRows) {
         value = withContext(Dispatchers.IO) { runCatchingCancellable { sl.shareService.circleInvites() }.getOrDefault(emptyList()) }
     }
-    val rows = groups.map { it to null as String? } + invites.map { it.group to it.fromId as String? }
-    if (rows.isEmpty()) return
     val me = selfId ?: return
+    // Review B-01: one row per circle; a circle whose change waits for the guardian is asked about by its newest copy.
+    val rows = app.pulse4.ui.CircleConsentRows.build(
+        me, groups, invites.map { app.pulse4.ui.CircleConsentRows.Waiting(it.group, it.fromId) },
+        states.filterValues { it == ConsentUiState.REVOKED }.keys,
+    )
+    if (rows.isEmpty()) return
+    val sentText = stringResource(R.string.consent_circle_request_sent)
+    val failedText = stringResource(R.string.consent_circle_request_failed)
 
     PanelCard(Amber.copy(alpha = 0.4f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -686,35 +710,52 @@ internal fun CircleConsentSection(sl: ServiceLocator, onNotice: (String) -> Unit
             style = MaterialTheme.typography.labelSmall,
             color = Muted,
         )
-        rows.forEach { (group, inviteFrom) ->
-            val state = states[group.id]
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(group.name, fontWeight = FontWeight.Bold, color = Color.White)
-                    if (inviteFrom != null) {
-                        Text("Pozvánka od ${nameOf(inviteFrom)}", style = MaterialTheme.typography.labelSmall, color = Muted)
+        rows.forEach { row ->
+            CircleConsentRow(row, states[row.group.id], me, nameOf) { action ->
+                scope.launch {
+                    val res = withContext(Dispatchers.IO) {
+                        sl.shareService.requestCircleMembership(row.group, action, inviterId = row.inviterId)
                     }
+                    onNotice(res.fold({ sentText }, { it.message ?: failedText }))
                 }
-                ConsentStateChip(state)
             }
-            val needs = state == ConsentUiState.NEEDS_APPROVAL || state == ConsentUiState.REJECTED ||
-                state == ConsentUiState.EXPIRED || state == ConsentUiState.REVOKED
-            if (needs) {
-                // Audit 2026-12: a parked invitation is always a JOIN, shown with its authenticated sender; "creates
-                // own circle" only for a circle this device founded and still administers.
-                val action = if (inviteFrom == null && group.ownerId == me && me in group.effectiveAdmins) {
-                    MembershipAction.CREATE
-                } else {
-                    MembershipAction.JOIN
-                }
-                TextButton(onClick = {
-                    scope.launch {
-                        val res = withContext(Dispatchers.IO) { sl.shareService.requestCircleMembership(group, action, inviterId = inviteFrom) }
-                        onNotice(res.fold({ "Žádost o souhlas rodiče byla odeslána." }, { it.message ?: "Žádost se nepodařilo odeslat." }))
-                    }
-                }) { Text(stringResource(R.string.ui_pozadat_rodice_o_souhlas), color = Sky, fontWeight = FontWeight.Bold) }
+        }
+    }
+}
+
+/** One circle of [CircleConsentSection]: name, what waits, state chip and the request button. */
+@Suppress("FunctionNaming")
+@Composable
+private fun CircleConsentRow(
+    row: app.pulse4.ui.CircleConsentRows.Row,
+    state: ConsentUiState?,
+    me: String,
+    nameOf: (String) -> String,
+    onAsk: (MembershipAction) -> Unit,
+) {
+    val group = row.group
+    Spacer(Modifier.height(8.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(group.name, fontWeight = FontWeight.Bold, color = Color.White)
+            val note = when (row.kind) {
+                app.pulse4.ui.CircleConsentRows.Kind.INVITATION ->
+                    row.inviterId?.let { stringResource(R.string.consent_circle_invite_from, nameOf(it)) }
+                app.pulse4.ui.CircleConsentRows.Kind.CHANGE_WAITING -> stringResource(R.string.consent_circle_change_waits)
+                app.pulse4.ui.CircleConsentRows.Kind.LEFT -> stringResource(R.string.consent_circle_left_by_guardian)
+                app.pulse4.ui.CircleConsentRows.Kind.MEMBER -> null
             }
+            if (note != null) Text(note, style = MaterialTheme.typography.labelSmall, color = Muted)
+        }
+        ConsentStateChip(state)
+    }
+    val needs = state in setOf(ConsentUiState.NEEDS_APPROVAL, ConsentUiState.REJECTED, ConsentUiState.EXPIRED, ConsentUiState.REVOKED)
+    if (needs && row.canAsk) {
+        // Audit 2026-12: a parked invitation is always a JOIN, shown with its authenticated sender; "creates
+        // own circle" only for a circle this device founded and still administers.
+        val own = row.inviterId == null && group.ownerId == me && me in group.effectiveAdmins
+        TextButton(onClick = { onAsk(if (own) MembershipAction.CREATE else MembershipAction.JOIN) }) {
+            Text(stringResource(R.string.ui_pozadat_rodice_o_souhlas), color = Sky, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -1083,6 +1124,9 @@ internal fun FamilySettingsSection(sl: ServiceLocator) {
                 )
             }
         }
+
+        // Review B-V08: links between adults are listed too, and either side can end them.
+        AdultFamilyLinksSection(sl, selfId, links, nameResolver(rememberContacts(sl))) { notice = it }
 
         notice?.let {
             Spacer(Modifier.height(8.dp))

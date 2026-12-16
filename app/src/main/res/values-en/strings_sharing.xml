@@ -8,4 +8,31 @@
         <item quantity="one">%d day</item>
         <item quantity="other">%d days</item>
     </plurals>
+    <plurals name="sharing_unpaired_members">
+        <item quantity="one">You are not paired with %d circle member</item>
+        <item quantity="other">You are not paired with %d circle members</item>
+    </plurals>
+    <string name="sharing_unpaired_members_explanation">Your data is not sent to these members until you pair with them via QR code. Circle membership alone does not give a verified key.</string>
+    <string name="sharing_pair_now">Pair</string>
+    <string name="sharing_silent_title">%1$s has been silent for a long time</string>
+    <string name="sharing_silent_explanation">The recipient\'s app has not fetched any message for %1$s, so new messages for them are no longer created. When they return, everything missing is sent automatically.</string>
+    <string name="sharing_silent_retry">Try again</string>
+    <string name="sharing_silent_wait">Keep waiting</string>
+    <string name="sharing_silent_retry_done">Messages for the recipient will be created and sent again.</string>
+    <string name="sharing_silent_wait_done">All right, we will ask again in 30 days.</string>
+    <string name="sharing_erase_title">Delete all my data</string>
+    <string name="sharing_erase_intro">Revokes all your shares, leaves your circles and asks the recipients\' apps to remove what they have from you. Then deletes the data on this phone. If you only uninstall the app, recipients keep your data.</string>
+    <string name="sharing_erase_start">Start deleting…</string>
+    <string name="sharing_erase_confirm_steps">Your shares will be revoked (%1$d), you will leave circles (%2$d) and circles where you are the only admin will be dissolved (%3$d).</string>
+    <string name="sharing_erase_confirm_backup">To keep your data, create an encrypted backup above first.</string>
+    <string name="sharing_erase_confirm_irreversible">Revoking cannot be undone. The app cannot remove data that recipients have saved elsewhere in the meantime.</string>
+    <string name="sharing_erase_confirm_button">Revoke and leave</string>
+    <string name="sharing_erase_progress">Removal requests: %1$d of %2$d confirmed, %3$d on the way, %4$d waiting on the phone.</string>
+    <string name="sharing_erase_waiting">Some requests have not left the phone yet. Keep the app connected; after deletion they would never be sent.</string>
+    <string name="sharing_erase_ready">All requests have left the phone. You can delete the local data now.</string>
+    <string name="sharing_erase_wipe">Delete data on this phone</string>
+    <string name="sharing_erase_keep_data">Keep my data</string>
+    <string name="sharing_erase_wipe_early">Some removal requests have not been sent yet. If you continue, those recipients will not get them and will keep your data.</string>
+    <string name="sharing_erase_wipe_adult">Everything the app holds on this phone is deleted: data, source accounts, contacts, keys and your network identity. The app closes and starts from scratch.</string>
+    <string name="sharing_erase_wipe_minor">Your health data, activities and received data are deleted. A minor\'s account keeps its contacts, family link and age setting; only a guardian can end those.</string>
 </resources>

@@ -374,6 +374,7 @@ private fun OutgoingGrantsTab(
     val scope = rememberCoroutineScope()
     // Child: requests that wait for a guardian (their grants do not exist yet) and the delivered-data note.
     ChildRequestsSection(sl = sl, onNotice = onNotice)
+    SilentRecipientsCard(sl, nameOf = { id -> contacts.firstOrNull { it.identity == id }?.displayName ?: id.take(10) }, onNotice = onNotice)
 
     if (grants.isEmpty()) {
         EmptyStateCard(

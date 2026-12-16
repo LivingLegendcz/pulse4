@@ -296,10 +296,10 @@ class OutboxDeliveryStateTest {
     @Test
     fun `a full queue never drops a removal request`() {
         val store = InMemoryOutboxStore()
-        val big = josef.build("bob", Kinds.PROJECTION_UPSERT, "daily", "2026-10-21", 1, "{\"x\":\"${"a".repeat(300)}\"}", 0)
+        val big = josef.build("bob", Kinds.PROJECTION_UPSERT, "daily", "2026-10-21", 1, """{"x":"${"a".repeat(300)}"}""", 0)
         val ob = OutboxManager(store, ProtocolLimits(maxQueueBytes = item(big).sizeBytes + 10L))
         assertTrue(ob.enqueue(item(big, at = 0)) is EnqueueResult.Queued)
-        val next = josef.build("bob", Kinds.PROJECTION_UPSERT, "daily", "2026-10-22", 1, "{\"x\":\"${"a".repeat(300)}\"}", 0)
+        val next = josef.build("bob", Kinds.PROJECTION_UPSERT, "daily", "2026-10-22", 1, """{"x":"${"a".repeat(300)}"}""", 0)
         assertEquals(EnqueueResult.OverQuota, ob.enqueue(item(next, at = 0)))
 
         val remove = josef.build("bob", Kinds.PROJECTION_REMOVE, "daily", "2026-10-20", 2, "{}", 0)

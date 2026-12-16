@@ -16,13 +16,11 @@ data class RevealedHistory(val recipient: String, val from: LocalDate, val to: L
  */
 object HistoryDisclosure {
     fun revealed(scope: TimeScope?, recipients: Collection<String>, today: LocalDate): List<RevealedHistory> {
-        if (scope == null || recipients.isEmpty()) return emptyList()
-        val from = scope.from?.let { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() } ?: return emptyList()
+        val from = scope?.from?.let { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() }
         val yesterday = today.minusDays(1)
-        val end = scope.to?.takeIf { scope.kind == TimeScope.Kind.ONCE }
+        val end = scope?.to?.takeIf { scope.kind == TimeScope.Kind.ONCE }
             ?.let { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() }
         val to = if (end != null && end.isBefore(yesterday)) end else yesterday
-        if (from.isAfter(to)) return emptyList()
-        return recipients.sorted().map { RevealedHistory(it, from, to) }
+        return if (from == null || from.isAfter(to)) emptyList() else recipients.sorted().map { RevealedHistory(it, from, to) }
     }
 }

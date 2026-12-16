@@ -200,8 +200,9 @@ object ActivityProjector {
         var afterHidden = false
         var open: MutableList<RoutePoint>? = null
         for (p in track) {
-            val la = p.lat ?: continue
-            val lo = p.lon ?: continue
+            val la = p.lat
+            val lo = p.lon
+            if (la == null || lo == null) continue
             if (zones.any { it.contains(la, lo) }) {
                 afterHidden = true
                 open = null
@@ -233,7 +234,7 @@ object ActivityProjector {
         for (i in 1 until segment.size) {
             along[i] = along[i - 1] + Geo.haversineM(segment[i - 1].lat, segment[i - 1].lon, segment[i].lat, segment[i].lon)
         }
-        val total = along.lastOrNull() ?: return emptyList()
+        val total = along.lastOrNull() ?: 0.0
         return segment.filterIndexed { i, _ ->
             (fromStartM <= 0.0 || along[i] >= fromStartM) && (fromEndM <= 0.0 || total - along[i] >= fromEndM)
         }

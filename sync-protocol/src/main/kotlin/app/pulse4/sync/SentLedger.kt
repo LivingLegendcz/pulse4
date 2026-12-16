@@ -43,12 +43,10 @@ object SentMarkers {
 
     /** Dvojice (do kdy se neposílá, otisk odmítnutého obsahu), nebo `null`, když [marker] není odklad. */
     fun parseRetryAfter(marker: String): Pair<Long, String>? {
-        if (!marker.startsWith(RETRY_AFTER_PREFIX)) return null
-        val rest = marker.substring(RETRY_AFTER_PREFIX.length)
-        val sep = rest.indexOf(':')
-        if (sep <= 0) return null
-        val until = rest.substring(0, sep).toLongOrNull() ?: return null
-        return until to rest.substring(sep + 1)
+        val rest = marker.takeIf { it.startsWith(RETRY_AFTER_PREFIX) }?.substring(RETRY_AFTER_PREFIX.length)
+        val sep = rest?.indexOf(':') ?: -1
+        val until = if (rest != null && sep > 0) rest.substring(0, sep).toLongOrNull() else null
+        return if (rest != null && until != null) until to rest.substring(sep + 1) else null
     }
 
     /**
@@ -117,18 +115,22 @@ object LedgerReconciler {
     ): Decision {
         // Bez záznamu, nebo jen se záznamem o odložení (verze 0): příjemci se ještě nikdy nic nezařadilo.
         if (last == null || last.version <= 0L) return if (desiredHash == null) Decision.Skip else Decision.Upsert(1)
-        val next = last.version + 1
-        val settled = last.ackedVersion >= last.version || inFlight
-        if (desiredHash == null) {
+        // V klidu: poslední zařazená verze je potvrzená nebo na cestě, anebo se ztracené znovu vytvářet nemá.
+        val quiet = last.ackedVersion >= last.version || inFlight || !mayResendLost
+        val keep = if (desiredHash == null) {
             // Příjemce nemá mít nic. Odebrání se posílá vždy, když u něj podle evidence může být jakákoli verze.
-            if (last.contentHash != SentMarkers.REMOVED) return Decision.Remove(next)
-            return if (settled || !mayResendLost) Decision.Skip else Decision.Remove(next)
+            last.contentHash == SentMarkers.REMOVED && quiet
+        } else if (last.contentHash == desiredHash) {
+            quiet
+        } else {
+            val rejected = SentMarkers.parseRetryAfter(last.contentHash)
+            rejected != null && rejected.second == desiredHash && nowMs < rejected.first
         }
-        if (last.contentHash == desiredHash) {
-            return if (settled || !mayResendLost) Decision.Skip else Decision.Upsert(next)
+        val next = last.version + 1
+        return when {
+            keep -> Decision.Skip
+            desiredHash == null -> Decision.Remove(next)
+            else -> Decision.Upsert(next)
         }
-        val rejected = SentMarkers.parseRetryAfter(last.contentHash)
-        if (rejected != null && rejected.second == desiredHash && nowMs < rejected.first) return Decision.Skip
-        return Decision.Upsert(next)
     }
 }

@@ -2393,6 +2393,7 @@ private fun GroupBranchMembersAndSharingSection(
 
         Spacer(Modifier.height(12.dp))
 
+        UnpairedMembersBanner(sl, groupId, refreshKey = currentGroup?.members to contacts.size, onOpenPairing = onOpenPairing)
         // 2. Členové tohoto kruhu + role Správce/Člen + možnost přidat/odebrat člena
         Card(
             shape = RoundedCornerShape(20.dp),

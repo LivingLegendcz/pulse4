@@ -373,27 +373,35 @@ class OutboxManager(
         store.inTransaction { synchronized(this) { onAckLocked(from, ack, nowMs) } }
 
     private fun onAckLocked(from: String, ack: Ack, nowMs: Long): Boolean {
-        val it = store.find(ack.refEventId) ?: return false
-        if (it.recipient != from) return false
-        if (it.state == DeliveryState.ACKED) return true
-        return when (ack.status) {
-            Ack.Status.ACCEPTED, Ack.Status.DUPLICATE, Ack.Status.STALE -> {
-                store.update(it.copy(state = DeliveryState.ACKED))
-                store.onPeerOutcome(it, if (ack.status == Ack.Status.STALE) PeerOutcome.STALE else PeerOutcome.CONFIRMED, nowMs)
-                if (it.kind == Kinds.PROJECTION_REMOVE) {
-                    store.openItems().filter { old ->
-                        old.state in open &&
-                            old.kind == Kinds.PROJECTION_UPSERT &&
-                            old.recipient == it.recipient &&
-                            old.objectKey == it.objectKey &&
-                            replaces(it, old)
-                    }.forEach { old ->
-                        store.update(old.copy(state = DeliveryState.SUPERSEDED))
-                    }
-                }
-                true
+        val it = store.find(ack.refEventId)?.takeIf { it.recipient == from } ?: return false
+        if (it.state != DeliveryState.ACKED) {
+            when (ack.status) {
+                Ack.Status.ACCEPTED, Ack.Status.DUPLICATE, Ack.Status.STALE -> onDelivered(it, ack.status, nowMs)
+                Ack.Status.REJECTED, Ack.Status.NEED_SNAPSHOT -> onRefused(it, ack, nowMs)
             }
-            Ack.Status.REJECTED if ack.reason == RejectReason.NOT_PERMITTED.name -> {
+        }
+        return true
+    }
+
+    private fun onDelivered(it: OutboxItem, status: Ack.Status, nowMs: Long) {
+        store.update(it.copy(state = DeliveryState.ACKED))
+        store.onPeerOutcome(it, if (status == Ack.Status.STALE) PeerOutcome.STALE else PeerOutcome.CONFIRMED, nowMs)
+        if (it.kind != Kinds.PROJECTION_REMOVE) return
+        store.openItems().filter { old ->
+            old.state in open &&
+                old.kind == Kinds.PROJECTION_UPSERT &&
+                old.recipient == it.recipient &&
+                old.objectKey == it.objectKey &&
+                replaces(it, old)
+        }.forEach { old ->
+            store.update(old.copy(state = DeliveryState.SUPERSEDED))
+        }
+    }
+
+    private fun onRefused(it: OutboxItem, ack: Ack, nowMs: Long) {
+        val rejected = ack.status == Ack.Status.REJECTED
+        when {
+            rejected && ack.reason == RejectReason.NOT_PERMITTED.name -> {
                 // Oprávnění bylo odepřeno (např. příjemce vypnul příjem): ponecháme položku CANCELLED
                 // a pro family.weight.push nemažeme contentHash (resync vyvolá až SNAPSHOT_REQUEST, R3-4).
                 store.update(it.copy(state = DeliveryState.CANCELLED, lastError = ack.reason))
@@ -401,18 +409,16 @@ class OutboxManager(
                     store.onPeerOutcome(it, PeerOutcome.NOT_PERMITTED, nowMs)
                     onPermissionDenied?.invoke(it.recipient, it.objectKey)
                 }
-                true
             }
             // Odmítnutí, které se opakováním nezmění (starší aplikace nezná schéma, obsah je neplatný): konečný stav.
             // Nový snapshot by příjemce odmítl stejně, a to při každém běhu plánovače znovu.
-            Ack.Status.REJECTED if ack.reason in DETERMINISTIC_REJECTIONS -> {
+            rejected && ack.reason in DETERMINISTIC_REJECTIONS -> {
                 store.update(it.copy(state = DeliveryState.REJECTED_BY_PEER, lastError = ack.reason))
                 store.onPeerOutcome(it, PeerOutcome.REJECTED, nowMs)
-                true
             }
             // Odmítnutí (jiný důvod) a mezera nejsou doručení: položka se zastaví s chybou, aplikace vygeneruje snapshot.
             // Žádost o snapshot se poznamená přímo u položky, aby přežila ukončení procesu mezi ACK a dalším plánováním.
-            Ack.Status.REJECTED, Ack.Status.NEED_SNAPSHOT -> {
+            else -> {
                 store.update(
                     it.copy(
                         state = DeliveryState.EXPIRED_NEEDS_SNAPSHOT,
@@ -422,7 +428,6 @@ class OutboxManager(
                 )
                 pendingSnapshotResets += (it.recipient to it.objectKey)
                 store.onPeerOutcome(it, PeerOutcome.NEEDS_SNAPSHOT, nowMs)
-                true
             }
         }
     }
@@ -531,31 +536,14 @@ class OutboxManager(
     fun expireStale(nowMs: Long): List<Pair<String, String>> = store.inTransaction { synchronized(this) { expireStaleLocked(nowMs) } }
 
     private fun expireStaleLocked(nowMs: Long): List<Pair<String, String>> {
-        val out = mutableListOf<Pair<String, String>>()
-        // Žádosti o snapshot z ACK přijatých v minulém běhu procesu: stav je uložený u položky, ne jen v paměti.
-        val persisted = if (snapshotResetsLoaded && pendingSnapshotResets.isEmpty()) emptyList() else store.snapshotResetsPending()
-        snapshotResetsLoaded = true
-        for (it in persisted) {
-            out += it.recipient to it.objectKey
-            store.update(it.copy(nextAttemptAtMs = 0L))
-        }
-        if (pendingSnapshotResets.isNotEmpty()) {
-            out += pendingSnapshotResets
-            pendingSnapshotResets.clear()
-        }
+        val out = takeSnapshotResets()
         for (it in store.openItems()) {
             val age = nowMs - it.createdAtMs
+            val summaryTtl = if (it.kind in Kinds.supersedable) summaryTtlMs(it.state) else null
             when {
-                it.kind in Kinds.supersedable -> {
-                    val ttl = when (it.state) {
-                        DeliveryState.QUEUED, DeliveryState.HANDED_TO_TRANSPORT -> limits.unackedSummaryTtlMs
-                        DeliveryState.STORED_IN_PROPAGATION -> limits.storedPropagationTtlMs
-                        else -> continue
-                    }
-                    if (age > ttl) {
-                        store.update(it.copy(state = DeliveryState.EXPIRED_NEEDS_SNAPSHOT))
-                        out += it.recipient to it.objectKey
-                    }
+                summaryTtl != null && age > summaryTtl -> {
+                    store.update(it.copy(state = DeliveryState.EXPIRED_NEEDS_SNAPSHOT))
+                    out += it.recipient to it.objectKey
                 }
                 // Řídicí zprávy a žádosti pro příjemce, který si je nevyzvedl: po vypršení se už nedrží ve frontě. Klíč se
                 // nevrací jako žádost o snapshot; odebrání znovu vytvoří plánovač z evidence, až bude příjemce k zastižení.
@@ -567,6 +555,27 @@ class OutboxManager(
             }
         }
         return out.distinct()
+    }
+
+    /** Žádosti o snapshot z přijatých ACK, včetně těch z minulého běhu procesu (stav je uložený u položky). */
+    private fun takeSnapshotResets(): MutableList<Pair<String, String>> {
+        val out = mutableListOf<Pair<String, String>>()
+        val persisted = if (snapshotResetsLoaded && pendingSnapshotResets.isEmpty()) emptyList() else store.snapshotResetsPending()
+        snapshotResetsLoaded = true
+        for (it in persisted) {
+            out += it.recipient to it.objectKey
+            store.update(it.copy(nextAttemptAtMs = 0L))
+        }
+        out += pendingSnapshotResets
+        pendingSnapshotResets.clear()
+        return out
+    }
+
+    /** Po jaké době se nepotvrzený souhrn v daném stavu nahradí snapshotem; `null` = nevyprší. */
+    private fun summaryTtlMs(state: DeliveryState): Long? = when (state) {
+        DeliveryState.QUEUED, DeliveryState.HANDED_TO_TRANSPORT -> limits.unackedSummaryTtlMs
+        DeliveryState.STORED_IN_PROPAGATION -> limits.storedPropagationTtlMs
+        else -> null
     }
 
     companion object {

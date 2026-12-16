@@ -559,7 +559,7 @@
     <string name="ui_zobrazit_vsechny_karty">Zobrazit všechny karty</string>
     <string name="ui_zpet">Zpět</string>
     <string name="ui_zpet_na_aktivity">← Zpět na aktivity</string>
-    <string name="ui_zrusi_se_aktivni_sdileni_pro_tento">Zruší se aktivní sdílení pro tento kontakt, vymažou se jeho přijatá data a klíč se odebere z ověřených uzlů. Později ho můžete kdykoli znovu spárovat přes QR kód.</string>
+    <string name="ui_zrusi_se_aktivni_sdileni_pro_tento">Zruší se aktivní sdílení pro tento kontakt i případná rodinná vazba s ním, vymažou se jeho přijatá data a jeho aplikace dostane žádost, aby odebrala, co má od vás. Klíč se odebere z ověřených uzlů, jakmile tyto žádosti potvrdí (nejpozději za 14 dní). Později ho můžete kdykoli znovu spárovat přes QR kód.</string>
     <string name="ui_zrusit">Zrušit</string>
     <string name="ui_zrusit_kruh">Zrušit kruh</string>
     <string name="ui_zrusit_moji_vazbu">Zrušit moji vazbu</string>

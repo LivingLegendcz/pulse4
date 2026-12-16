@@ -10,4 +10,33 @@
         <item quantity="many">%d dne</item>
         <item quantity="other">%d dní</item>
     </plurals>
+    <plurals name="sharing_unpaired_members">
+        <item quantity="one">%d člena kruhu nemáte spárovaného</item>
+        <item quantity="few">%d členy kruhu nemáte spárované</item>
+        <item quantity="many">%d člena kruhu nemáte spárovaného</item>
+        <item quantity="other">%d členů kruhu nemáte spárovaných</item>
+    </plurals>
+    <string name="sharing_unpaired_members_explanation">Těmto členům se vaše data neposílají, dokud se s nimi nespárujete přes QR kód. Členství v kruhu samo ověřený klíč nedává.</string>
+    <string name="sharing_pair_now">Spárovat</string>
+    <string name="sharing_silent_title">%1$s se dlouho neozývá</string>
+    <string name="sharing_silent_explanation">Aplikace příjemce si už %1$s nevyzvedla žádnou zprávu. Nové zprávy se pro něj proto přestaly vytvářet. Až se ozve, vše chybějící se doplní samo.</string>
+    <string name="sharing_silent_retry">Zkusit znovu</string>
+    <string name="sharing_silent_wait">Čekat dál</string>
+    <string name="sharing_silent_retry_done">Zprávy pro příjemce se vytvoří a odešlou znovu.</string>
+    <string name="sharing_silent_wait_done">Dobře, zeptáme se znovu za 30 dní.</string>
+    <string name="sharing_erase_title">Smazat všechna moje data</string>
+    <string name="sharing_erase_intro">Odvolá všechna vaše sdílení, opustí kruhy a požádá aplikace příjemců, aby odebraly, co od vás mají. Potom smaže data v tomto telefonu. Pokud aplikaci jen odinstalujete, příjemcům vaše data zůstanou.</string>
+    <string name="sharing_erase_start">Začít mazání…</string>
+    <string name="sharing_erase_confirm_steps">Odvolají se vaše sdílení (%1$d), opustíte kruhy (%2$d) a kruhy, kde jste jediný správce, se rozpustí (%3$d).</string>
+    <string name="sharing_erase_confirm_backup">Chcete-li si data ponechat, vytvořte si nejdřív šifrovanou zálohu výše.</string>
+    <string name="sharing_erase_confirm_irreversible">Odvolání sdílení nejde vzít zpět. Data, která si příjemci mezitím uložili jinam, aplikace odebrat neumí.</string>
+    <string name="sharing_erase_confirm_button">Odvolat a opustit</string>
+    <string name="sharing_erase_progress">Žádosti o odebrání: potvrzeno %1$d z %2$d, na cestě %3$d, čeká v telefonu %4$d.</string>
+    <string name="sharing_erase_waiting">Některé žádosti ještě neopustily telefon. Nechte aplikaci připojenou; po smazání by už neodešly.</string>
+    <string name="sharing_erase_ready">Všechny žádosti opustily telefon. Místní data teď můžete smazat.</string>
+    <string name="sharing_erase_wipe">Smazat data v telefonu</string>
+    <string name="sharing_erase_keep_data">Data si nechat</string>
+    <string name="sharing_erase_wipe_early">Některé žádosti o odebrání ještě neodešly. Když budete pokračovat, tito příjemci je nedostanou a vaše data jim zůstanou.</string>
+    <string name="sharing_erase_wipe_adult">Smaže se vše, co aplikace v telefonu má: data, účty zdrojů, kontakty, klíče i vaše identita v síti. Aplikace se ukončí a začne znovu od začátku.</string>
+    <string name="sharing_erase_wipe_minor">Smažou se vaše zdravotní data, aktivity a přijatá data. Účet nezletilého si ponechá kontakty, rodinnou vazbu a nastavení věku; ty může zrušit jen zákonný zástupce.</string>
 </resources>

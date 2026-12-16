@@ -558,7 +558,7 @@
     <string name="ui_zobrazit_vsechny_karty">Show all cards</string>
     <string name="ui_zpet">Back</string>
     <string name="ui_zpet_na_aktivity">← Back to activities</string>
-    <string name="ui_zrusi_se_aktivni_sdileni_pro_tento">Active sharing with this contact will be cancelled, their received data deleted and the key removed from verified nodes. You can pair them again via QR code at any time.</string>
+    <string name="ui_zrusi_se_aktivni_sdileni_pro_tento">Active sharing with this contact and any family link with them will end, their received data will be deleted and their app will be asked to remove what it has from you. The key is removed from verified nodes once those requests are confirmed (after 14 days at the latest). You can pair them again via QR code at any time.</string>
     <string name="ui_zrusit">Cancel</string>
     <string name="ui_zrusit_kruh">Dissolve circle</string>
     <string name="ui_zrusit_moji_vazbu">Remove my link</string>

@@ -182,8 +182,8 @@ class ShareBuilder(private val selfId: String, private val builder: MessageBuild
         if (fieldsBySources.size == 1) {
             val (sourcesGroup, fieldsGroup) = fieldsBySources.entries.single()
             val merged = primaryGrant.copy(fields = fieldsGroup, sources = sourcesGroup)
-            val projection = Projector.project(merged, assembleDay(date, dayObservations, merged), nowMs) ?: return null
-            return DayProjection(projection, merged.id, contributingIds)
+            return Projector.project(merged, assembleDay(date, dayObservations, merged), nowMs)
+                ?.let { DayProjection(it, merged.id, contributingIds) }
         }
         val combinedFields = LinkedHashMap<Field, JsonElement>()
         var maxMeasuredAt: Long? = null
@@ -196,7 +196,6 @@ class ShareBuilder(private val selfId: String, private val builder: MessageBuild
                 maxMeasuredAt = ts
             }
         }
-        if (combinedFields.isEmpty()) return null
         val orderedFields = LinkedHashMap<Field, JsonElement>()
         for (f in Field.entries) {
             combinedFields[f]?.let { orderedFields[f] = it }
@@ -209,7 +208,7 @@ class ShareBuilder(private val selfId: String, private val builder: MessageBuild
             measuredAtUtcMs = maxMeasuredAt,
             producedAtMs = nowMs,
         )
-        return DayProjection(projection, primaryGrant.id, contributingIds)
+        return DayProjection(projection, primaryGrant.id, contributingIds).takeIf { combinedFields.isNotEmpty() }
     }
 
     /** Jediné místo, kde plánovač sestavuje den vlastníka pro grant (zdrojový filtr a výběr hodnot řeší sestavovač). */

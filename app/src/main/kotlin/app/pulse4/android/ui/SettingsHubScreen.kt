@@ -4724,6 +4724,7 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
                 }
             )
         }
+        DataErasureCard(sl)
     }
 }
 

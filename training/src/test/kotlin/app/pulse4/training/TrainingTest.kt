@@ -166,9 +166,9 @@ class PlanTest {
         val msg = eva.build("josef", Kinds.PLAN_PROPOSAL, "plan", "p1", 1, Wire.json.encodeToString(ChangeProposal.serializer(), p), 10)
         assertIs<Outcome.Applied>(rx.receive("eva", Wire.encode(msg), 10))
         assertEquals(2, st.head("p1")!!.revision)
-        val note = handlers.drainNotifications().single()
-        assertEquals("eva", note.toIdentity); assertEquals(ProposalStatus.ACCEPTED, note.decision.status)
-        assertEquals(emptyList(), handlers.drainNotifications())
+        // Odpověď autorovi se odvodí z uloženého stavu (PlanPublication), handler nic neodesílá.
+        assertEquals(ProposalStatus.ACCEPTED, st.proposal("c1")!!.second)
+        assertEquals("c1", st.head("p1")!!.proposalId)
 
         // mallory pošle návrh podepsaný jako eva v obsahu, ale sám je odesílatel
         val forged = MessageBuilder("mallory") { "e2" }.build("josef", Kinds.PLAN_PROPOSAL, "plan", "p1", 1, Wire.json.encodeToString(ChangeProposal.serializer(), prop("c9", "eva", 2, PlanOp.Remove("a"))), 11)

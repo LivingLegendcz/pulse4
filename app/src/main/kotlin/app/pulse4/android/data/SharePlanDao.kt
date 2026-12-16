@@ -33,13 +33,18 @@ interface SharePlanDao {
     @Query("SELECT * FROM sent_projection WHERE objectKey LIKE 'daily/%' OR objectKey LIKE 'activity/%'")
     fun shared(): List<SentRow>
 
+    /** Evidence kopií sdílených plánů a odpovědí na návrhy (A-02); plánovač ji porovnává celou při každém běhu. */
+    @Query("SELECT * FROM sent_projection WHERE objectKey LIKE 'plan/%' OR objectKey LIKE 'decision/%'")
+    fun planLedger(): List<SentRow>
+
     /**
      * Příjemce o svou kopii mohl přijít: vše, co u něj podle evidence může být, se označí k opětovnému porovnání.
      * Odebrání (potvrzené `''` i čekající `'pending:'`) zůstávají, jak jsou.
      */
     @Query(
         "UPDATE sent_projection SET contentHash = :marker WHERE recipient = :recipient " +
-            "AND contentHash NOT IN ('', 'pending:') AND (objectKey LIKE 'daily/%' OR objectKey LIKE 'activity/%')",
+            "AND contentHash NOT IN ('', 'pending:') AND (objectKey LIKE 'daily/%' OR objectKey LIKE 'activity/%' " +
+            "OR objectKey LIKE 'plan/%' OR objectKey LIKE 'decision/%')",
     )
     fun markRecipient(recipient: String, marker: String): Int
 

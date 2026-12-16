@@ -209,6 +209,8 @@ interface PlanDao {
     @Query("SELECT * FROM proposal WHERE id = :id") fun proposal(id: String): ProposalRow?
     @Query("SELECT * FROM proposal") fun allProposalsNow(): List<ProposalRow>
     @Query("SELECT * FROM proposal WHERE status IN ('PENDING','CONFLICT') ORDER BY id") fun openProposals(): Flow<List<ProposalRow>>
+    @Query("SELECT DISTINCT planId FROM plan_revision ORDER BY planId") fun planIds(): List<String>
+    @Query("SELECT * FROM proposal WHERE planId = :planId ORDER BY id") fun proposalsFor(planId: String): List<ProposalRow>
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun putExport(row: ExportRow)
     @Query("SELECT * FROM export_record WHERE planId = :planId") fun exports(planId: String): List<ExportRow>
     @Query("SELECT * FROM export_record") fun exportsFlow(): Flow<List<ExportRow>>

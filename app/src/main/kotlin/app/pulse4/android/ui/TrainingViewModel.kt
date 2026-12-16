@@ -122,7 +122,8 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
             withContext(Dispatchers.IO) {
                 val now = System.currentTimeMillis()
                 sl.planService.decide(proposalId, accept, now, sl.bridge.ensureStarted().deliveryHash)
-                if (accept) sl.shareService.flushPlanNotifications(now)
+                // Odpověď autorovi i nová verze pro diváky vzniknou ze stavu plánu (A-02).
+                sl.shareService.flushPlanNotifications(now)
             }
             reload()
         }

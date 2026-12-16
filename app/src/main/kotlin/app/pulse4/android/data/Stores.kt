@@ -145,15 +145,16 @@ class RoomSentLedger(private val db: AppDatabase) : SentLedger {
 }
 
 /**
- * Promítnutí odpovědi příjemce do evidence odeslaného. Týká se jen sdílených projekcí a jen řádku, který popisuje
- * právě tu verzi, na kterou příjemce odpověděl, a ještě čeká na potvrzení.
+ * Promítnutí odpovědi příjemce do evidence odeslaného. Týká se jen sdílených projekcí a kopií plánů a jen řádku,
+ * který popisuje právě tu verzi, na kterou příjemce odpověděl, a ještě čeká na potvrzení.
  */
 internal object SentLedgerOutcomes {
     /** Jak dlouho se příjemci znovu nenabízí obsah, který jeho aplikace odmítla z důvodu, jenž se opakováním nezmění. */
     const val REJECTED_RETRY_MS: Long = 7L * 24 * 3600 * 1000
 
     fun apply(dao: InboxDao, item: OutboxItem, outcome: PeerOutcome, nowMs: Long) {
-        if (item.kind != Kinds.PROJECTION_UPSERT && item.kind != Kinds.PROJECTION_REMOVE) return
+        // Kopie plánu a odpovědi na návrhy vede plánovač ve stejné evidenci jako projekce (A-02).
+        if (item.kind !in Kinds.supersedable && item.kind != Kinds.PROJECTION_REMOVE) return
         val row = dao.sent(item.recipient, item.objectKey) ?: return
         // Značka „novější verze odložena“ se zachovává: odpověď se týká verze, která je na cestě.
         val stored = SentMarkers.withoutDeferral(row.contentHash)
@@ -195,8 +196,19 @@ class RoomPlanStore(
     override fun saveProposal(p: ChangeProposal, status: ProposalStatus) =
         db.plans().putProposal(ProposalRow(p.id, p.planId, status.name, json.encodeToString(ChangeProposal.serializer(), p)))
 
-    override fun proposal(id: String): Pair<ChangeProposal, ProposalStatus>? =
-        db.plans().proposal(id)?.let { json.decodeFromString(ChangeProposal.serializer(), it.json) to ProposalStatus.valueOf(it.status) }
+    override fun proposal(id: String): Pair<ChangeProposal, ProposalStatus>? = db.plans().proposal(id)?.let(::decodeProposal)
+
+    override fun proposals(planId: String): List<Pair<ChangeProposal, ProposalStatus>> =
+        db.plans().proposalsFor(planId).mapNotNull(::decodeProposal)
+
+    override fun planIds(): List<String> = db.plans().planIds()
+
+    /** Návrh v plánu vlastníka; vlastní odeslané návrhy (stav `OUTGOING`) a nečitelné řádky sem nepatří. */
+    private fun decodeProposal(row: ProposalRow): Pair<ChangeProposal, ProposalStatus>? {
+        val status = ProposalStatus.entries.firstOrNull { it.name == row.status }
+        val p = status?.let { runCatchingCancellable { json.decodeFromString(ChangeProposal.serializer(), row.json) }.getOrNull() }
+        return if (p != null && status != null) p to status else null
+    }
 
     override fun rightOf(planId: String, authorId: String): PlanRight? {
         val ownerId = head(planId)?.ownerId

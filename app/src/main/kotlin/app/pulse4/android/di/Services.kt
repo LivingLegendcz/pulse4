@@ -2219,6 +2219,9 @@ internal interface PulseDataAccess {
     fun shareChanges(): app.pulse4.android.data.ShareChangeLog? = null
     fun sharePlan(): app.pulse4.android.data.SharePlanDao? = null
 
+    /** Tréninkové plány vlastníka pro kopie u diváků a odpovědi na návrhy (A-02); `null` (paměťové fakes) = žádné. */
+    fun planStore(): app.pulse4.training.PlanStore? = null
+
     /** ID měření, která uživatel vyřadil („Cizí“); paměťové fakes nemusejí nic vracet. */
     fun excludedIds(): Set<String> = emptySet()
 
@@ -2243,6 +2246,7 @@ internal class RoomPulseDataAccess(private val db: AppDatabase) : PulseDataAcces
     private val shareChangeLog = app.pulse4.android.data.ShareChangeLog(db)
     override fun shareChanges() = shareChangeLog
     override fun sharePlan() = db.sharePlan()
+    override fun planStore() = app.pulse4.android.data.RoomPlanStore(db)
     override fun excludedIds(): Set<String> = db.exclusions().allIds().toHashSet()
 }
 
@@ -2433,7 +2437,6 @@ class ShareService internal constructor(
     private val runMigrations: () -> Unit = {},
     private val onScheduleShare: () -> Unit = {},
     private val onUrgentShare: () -> Unit = onScheduleShare,
-    private val drainPlanNotifications: () -> List<app.pulse4.training.PlanNotification> = { emptyList() },
     /** Detached Ed25519 signature with the own identity key (guardian decisions / revocations / releases). */
     private val signDetached: (ByteArray) -> ByteArray = { error("No signing key available") },
     private val onCancelDepositCache: (eventId: String, recipient: String) -> Unit = { _, _ -> },
@@ -2482,7 +2485,6 @@ class ShareService internal constructor(
                 sl.triggerImmediatePump()
             }
         },
-        drainPlanNotifications = { sl.planHandlers.drainNotifications() },
         signDetached = { sl.bridge.signDetached(it) },
         onCancelDepositCache = { evId, r -> runCatchingCancellable { sl.bridge.purgeDepositCache(evId, r) } },
         onRemoveContact = { id ->
@@ -3203,40 +3205,17 @@ class ShareService internal constructor(
     }
 
     /**
-     * Po zpracování návrhů plánů odešle rozhodnutí navrhovateli a nové revize všem, kdo mají k plánu právo.
-     * Běží po commitu transakce příjmu (handler nic neodesílá).
+     * Kopie sdílených plánů a odpovědi na návrhy (A-02) po přijetí zpráv nebo po úpravě plánu: stav plánů se porovná
+     * s evidencí odeslaného a rozdíl se zařadí ([SharePlanner.runPlans]). Nic se nebere z paměti procesu, takže
+     * odpověď na návrh ani nová verze plánu se neztratí, ani když aplikace mezitím skončí. Vrací počet zařazených zpráv.
      */
     fun flushPlanNotifications(nowMs: Long): Int {
-        val notes = drainPlanNotifications()
-        if (notes.isEmpty()) return 0
-        val self = selfIdProvider()
-        val b = MessageBuilder(self)
-        var n = 0
-        fun put(msg: app.pulse4.sync.WireMessage) {
-            val e = msg.envelope
-            if (outbox.enqueue(OutboxItem(e.eventId, e.recipient, e.kind, e.objectType, e.objectId, e.objectVersion, null, Wire.encode(msg), nowMs)) is EnqueueResult.Queued) n++
+        val queued = synchronized(planLock) {
+            runMigrations()
+            sharePlanner.runPlans(selfIdProvider(), nowMs, effectiveGrants(nowMs), groups())
         }
-        for (note in notes) {
-            // Verze rozhodnutí roste s „vyřízeností“, aby starší stav nepřepsal novější.
-            val rank = when (note.decision.status) {
-                app.pulse4.training.ProposalStatus.PENDING -> 1L
-                app.pulse4.training.ProposalStatus.CONFLICT -> 2L
-                else -> 3L
-            }
-            put(b.build(note.toIdentity, Kinds.PLAN_DECISION, "decision", note.decision.proposalId, rank,
-                json.encodeToString(app.pulse4.training.ProposalDecision.serializer(), note.decision), nowMs))
-            note.revision?.let { rev ->
-                val allGroups = groups()
-                // Audit H-3: neposílat PlanRevision bezpodmínečně note.toIdentity – jen příjemcům s efektivním právem k plánu.
-                val viewers = effectiveGrants(nowMs)
-                    .filter { it.active && it.planRight(rev.planId) != null }
-                    .flatMap { app.pulse4.sharing.MembershipPolicy.effectiveRecipients(it, it.groupId?.let(allGroups::get)) }
-                    .toSet()
-                for (v in viewers) put(b.build(v, Kinds.PLAN_REVISION, "plan", rev.planId, rev.revision,
-                    json.encodeToString(app.pulse4.training.PlanRevision.serializer(), rev), nowMs))
-            }
-        }
-        return n
+        if (queued > 0) scheduleShare()
+        return queued
     }
 
     private val deliveredKeysSerializer = kotlinx.serialization.builtins.MapSerializer(
@@ -3525,6 +3504,9 @@ class ShareService internal constructor(
                             }
                             app.pulse4.sharing.Projector.project(other, date, dayObs, nowMs) != null
                         }
+                        // Kopie plánu: kryje ji jiný grant, který příjemci k plánu dává nějaké právo (A-02).
+                        objectKey.startsWith(app.pulse4.training.PlanPublication.PLAN_KEY_PREFIX) ->
+                            other.planRight(objectKey.removePrefix(app.pulse4.training.PlanPublication.PLAN_KEY_PREFIX)) != null
                         objectKey.startsWith("activity/") -> {
                             val actId = objectKey.removePrefix("activity/")
                             val actAndTrack = actCache.getOrPut(actId) {

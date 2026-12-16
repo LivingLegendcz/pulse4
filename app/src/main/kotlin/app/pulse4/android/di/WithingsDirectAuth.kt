@@ -3,6 +3,7 @@ package app.pulse4.android.di
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.android.net.readStringBounded
 import app.pulse4.domain.PLog
+import app.pulse4.provider.ProviderError
 import app.pulse4.sync.Wire
 import app.pulse4.withings.WITHINGS_WEB_APPLIVER
 import app.pulse4.withings.WithingsUserProfile
@@ -67,6 +68,15 @@ sealed interface WithingsLoginResult {
     data class Error(
         val message: String,
         val kind: WithingsAuthFailureKind = WithingsAuthFailureKind.OTHER,
+        /**
+         * account.withings.com už přihlášení přijal (cookies, heslo nebo kód) a selhal až navazující dotaz na profily
+         * na scalews. Taková chyba neříká nic o přihlašovacích údajích ani o uložené relaci.
+         */
+        val loginAccepted: Boolean = false,
+        /**
+         * Druh chyby je jen odhad z hlášky, kterou neznáme. Nesmí vést k nevratnému kroku (smazání uloženého hesla).
+         */
+        val guessed: Boolean = false,
     ) : WithingsLoginResult
 }
 
@@ -410,6 +420,9 @@ class WithingsDirectAuth(
                         PLog.i("WithingsDirectAuth") { "trySilentSsoRefresh: SSO redirect succeeded" }
                         val fin = finishLogin(flow)
                         if (fin is WithingsLoginResult.Ok) return fin
+                        // Přihlašovací server cookies přijal: výpadek nebo limit scalews není neúspěšné obnovení
+                        // a druhá přihlašovací adresa by na něm nic nezměnila.
+                        if (fin is WithingsLoginResult.Error && fin.loginAccepted) return fin
                     }
                     // If /new_workflow/login already answered HTTP 200 on the login page (or 429/5xx),
                     // /connection/login only 302-redirects back to the exact same /new_workflow/login page.
@@ -621,6 +634,8 @@ class WithingsDirectAuth(
                     if (shouldAbort()) return abortedResult(flow, "before_finish")
                     val fin = finishLogin(flow)
                     if (fin is WithingsLoginResult.Ok) return fin
+                    // Přihlášení už platí, jen scalews neodpovídá: heslo se kvůli tomu neposílá.
+                    if (fin is WithingsLoginResult.Error && fin.loginAccepted) return fin
                 }
             }
             if (shouldAbort()) return abortedResult(flow, "before_password_page")
@@ -644,16 +659,16 @@ class WithingsDirectAuth(
             if (isLoggedInUrl(passGetUrl)) {
                 return finishLogin(flow)
             }
-            if (passGetCode == 429 || RATE_LIMIT_PATTERNS.any { passGetHtml.lowercase().contains(it) }) {
-                return WithingsLoginResult.Error(
-                    "Withings dočasně zablokoval přihlášení kvůli příliš mnoha pokusům. Počkejte prosím a přihlaste se později ručně.",
-                    WithingsAuthFailureKind.RATE_LIMITED,
-                )
-            }
             if (passGetCode >= 500) {
                 return WithingsLoginResult.Error(
                     "Server Withings je dočasně nedostupný (HTTP $passGetCode).",
                     WithingsAuthFailureKind.NETWORK,
+                )
+            }
+            if (passGetCode == 429 || RATE_LIMIT_PATTERNS.any { passGetHtml.lowercase().contains(it) }) {
+                return WithingsLoginResult.Error(
+                    "Withings dočasně zablokoval přihlášení kvůli příliš mnoha pokusům. Počkejte prosím a přihlaste se později ručně.",
+                    WithingsAuthFailureKind.RATE_LIMITED,
                 )
             }
             val hiddenPass = parseHiddenInputs(passGetHtml)
@@ -769,6 +784,14 @@ class WithingsDirectAuth(
             email: String,
         ): WithingsLoginResult {
             val lower = bodyText.lowercase()
+            // Stav HTTP rozhoduje dřív než text stránky: chybová stránka serveru (5xx) může nést viditelnou hlášku
+            // i slova jako „try again later“, a přesto neříká nic o hesle ani o zámku účtu.
+            if (statusCode >= 500) {
+                return WithingsLoginResult.Error(
+                    "Server Withings je dočasně nedostupný (HTTP $statusCode).",
+                    WithingsAuthFailureKind.NETWORK,
+                )
+            }
             if (statusCode == 429 || RATE_LIMIT_PATTERNS.any { lower.contains(it) }) {
                 return WithingsLoginResult.Error(
                     "Withings dočasně zablokoval přihlášení kvůli příliš mnoha pokusům. Počkejte prosím a přihlaste se později ručně.",
@@ -776,12 +799,13 @@ class WithingsDirectAuth(
                 )
             }
 
-            if (INVALID_CREDENTIALS_PATTERNS.any { lower.contains(it) } ||
-                (finalUrl.contains("password_check", ignoreCase = true) && hasVisibleAlert(bodyText))
-            ) {
+            val knownRejection = INVALID_CREDENTIALS_PATTERNS.any { lower.contains(it) }
+            if (knownRejection || (finalUrl.contains("password_check", ignoreCase = true) && hasVisibleAlert(bodyText))) {
                 return WithingsLoginResult.Error(
-                    "Withings heslo odmítl. Zkontrolujte heslo; pokud k účtu žádné nemáte (přihlášení přes Google / Apple), založte si ho na account.withings.com přes „Zapomenuté heslo“.",
+                    "Withings přihlášení heslem nepřijal. Zkontrolujte heslo; pokud k účtu žádné nemáte (přihlášení přes Google / Apple), založte si ho na account.withings.com přes „Zapomenuté heslo“.",
                     WithingsAuthFailureKind.INVALID_CREDENTIALS,
+                    // Neznámá hláška na stránce s heslem: člověk se má podívat, ale uložené heslo se kvůli ní nemaže.
+                    guessed = !knownRejection,
                 )
             }
 
@@ -798,17 +822,34 @@ class WithingsDirectAuth(
                 )
             }
 
-            if (statusCode >= 500) {
-                return WithingsLoginResult.Error(
-                    "Server Withings je dočasně nedostupný (HTTP $statusCode).",
-                    WithingsAuthFailureKind.NETWORK,
-                )
-            }
-
             return WithingsLoginResult.Error(
                 "Přihlášení heslem se nezdařilo. Zkontrolujte e-mail a heslo k účtu Withings.",
                 WithingsAuthFailureKind.OTHER,
             )
+        }
+
+        /**
+         * Chyba dotazu na profily PO přijatém přihlášení. Výpadek, nečitelná odpověď nebo limit scalews není selhání
+         * přihlášení: uložená relace i přihlašovací údaje mohou být v pořádku, proto se vrací jako síťová chyba /
+         * limit a ne jako nezařazené selhání, které by se počítalo do ručního přihlášení.
+         */
+        internal fun classifyProfileListFailure(e: ProviderError): WithingsLoginResult.Error = when (e) {
+            is ProviderError.RateLimited -> WithingsLoginResult.Error(
+                "Withings přihlášení přijal, ale dočasně omezil počet požadavků. Zkuste to prosím později.",
+                WithingsAuthFailureKind.RATE_LIMITED,
+                loginAccepted = true,
+            )
+            is ProviderError.Network -> WithingsLoginResult.Error(
+                "Nepodařilo se spojit se serverem Withings. Zkontrolujte připojení a zkuste to znovu.",
+                WithingsAuthFailureKind.NETWORK,
+                loginAccepted = true,
+            )
+            is ProviderError.Server, is ProviderError.Timeout -> WithingsLoginResult.Error(
+                "Withings přihlášení přijal, ale jeho server s daty teď neodpovídá. Zkuste to prosím za chvíli znovu.",
+                WithingsAuthFailureKind.NETWORK,
+                loginAccepted = true,
+            )
+            else -> WithingsLoginResult.Error("Chyba při načtení profilů účtu Withings.", WithingsAuthFailureKind.OTHER)
         }
     }
 
@@ -952,10 +993,19 @@ class WithingsDirectAuth(
                 )
                 WithingsLoginResult.Ok(session, profiles)
             }
+        } catch (e: ProviderError) {
+            // getUsersList hlásí výpadek, limit i chybu serveru jako ProviderError, ne jako IOException.
+            traceException(flow, e)
+            PLog.w("WithingsDirectAuth", e) { "finishLogin: profile list failed (${e.errorCode})" }
+            classifyProfileListFailure(e)
         } catch (e: IOException) {
             traceException(flow, e)
             PLog.w("WithingsDirectAuth", e) { "finishLogin network exception" }
-            WithingsLoginResult.Error("Nepodařilo se spojit se serverem Withings. Zkontrolujte připojení a zkuste to znovu.", WithingsAuthFailureKind.NETWORK)
+            WithingsLoginResult.Error(
+                "Nepodařilo se spojit se serverem Withings. Zkontrolujte připojení a zkuste to znovu.",
+                WithingsAuthFailureKind.NETWORK,
+                loginAccepted = true,
+            )
         } catch (e: Exception) {
             traceException(flow, e)
             PLog.e("WithingsDirectAuth", e) { "finishLogin exception" }

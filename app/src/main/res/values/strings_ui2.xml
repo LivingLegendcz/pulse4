@@ -14,6 +14,18 @@
     <!-- Záloha: heslo nové zálohy se píše dvakrát (zbytek dávky 2). -->
     <string name="ui2_backup_passphrase_repeat_label">Heslo znovu (pro novou zálohu)</string>
     <string name="ui2_backup_passphrase_mismatch">Hesla se neshodují.</string>
+    <!-- Ranní HRV: výsledek se ukládá sám, odchod z běžícího měření se potvrzuje (H2-V02). -->
+    <string name="ui2_hrv_saved_auto">Uloženo automaticky</string>
+    <string name="ui2_hrv_saving">Ukládám…</string>
+    <string name="ui2_hrv_save_failed">Uložení se nepovedlo.</string>
+    <string name="ui2_hrv_deleted">Měření je smazané.</string>
+    <string name="ui2_hrv_delete">Smazat</string>
+    <string name="ui2_hrv_save_again">Uložit znovu</string>
+    <string name="ui2_hrv_done">Hotovo</string>
+    <string name="ui2_hrv_leave_title">Ukončit měření?</string>
+    <string name="ui2_hrv_leave_text">Měření ještě běží. Když obrazovku opustíte, měření se zruší a nic se neuloží.</string>
+    <string name="ui2_hrv_leave_keep">Pokračovat v měření</string>
+    <string name="ui2_hrv_leave_cancel">Zrušit měření a odejít</string>
     <!-- Počty v UI: české tvary po číslovce (H2-09). -->
     <plurals name="ui2_members">
         <item quantity="one">%d člen</item>

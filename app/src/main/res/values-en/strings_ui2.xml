@@ -14,6 +14,18 @@
     <!-- Backup: the passphrase of a new backup is typed twice. -->
     <string name="ui2_backup_passphrase_repeat_label">Repeat passphrase (for a new backup)</string>
     <string name="ui2_backup_passphrase_mismatch">The passphrases do not match.</string>
+    <!-- Morning HRV: the result is saved automatically, leaving a running measurement asks first. -->
+    <string name="ui2_hrv_saved_auto">Saved automatically</string>
+    <string name="ui2_hrv_saving">Saving…</string>
+    <string name="ui2_hrv_save_failed">Saving failed.</string>
+    <string name="ui2_hrv_deleted">The measurement was deleted.</string>
+    <string name="ui2_hrv_delete">Delete</string>
+    <string name="ui2_hrv_save_again">Save again</string>
+    <string name="ui2_hrv_done">Done</string>
+    <string name="ui2_hrv_leave_title">Stop the measurement?</string>
+    <string name="ui2_hrv_leave_text">The measurement is still running. If you leave this screen, it is cancelled and nothing is saved.</string>
+    <string name="ui2_hrv_leave_keep">Keep measuring</string>
+    <string name="ui2_hrv_leave_cancel">Cancel and leave</string>
     <!-- Counts in the UI (H2-09). -->
     <plurals name="ui2_members">
         <item quantity="one">%d member</item>

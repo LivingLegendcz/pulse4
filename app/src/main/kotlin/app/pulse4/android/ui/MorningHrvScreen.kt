@@ -26,6 +26,8 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -39,11 +41,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,10 +61,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.pulse4.android.R
 import app.pulse4.android.ble.HeartRateDevicePicker
 import app.pulse4.android.ble.HrConnectionState
+import app.pulse4.android.ble.MorningHrvResultKeeper
 import app.pulse4.android.ble.MorningHrvViewModel
 import app.pulse4.android.ble.PickedHrDevice
 import app.pulse4.android.data.toDomain
-import app.pulse4.android.data.toRow
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
@@ -82,9 +83,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private val CardBg = Color(0xFF131722)
 private val CardBorder = Color(0xFF232A3B)
@@ -103,7 +101,6 @@ private const val HISTORY_DAYS = 60
 @Composable
 fun MorningHrvScreen(sl: ServiceLocator, onBack: () -> Unit) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     val vm: MorningHrvViewModel = viewModel()
     val client = vm.client
     val controller = vm.controller
@@ -119,12 +116,27 @@ fun MorningHrvScreen(sl: ServiceLocator, onBack: () -> Unit) {
         )
     }
     var durationMs by remember { mutableLongStateOf(sl.settings.morningHrvDurationMs) }
-    var anyDevice by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var savedId by remember { mutableStateOf<String?>(null) }
-    var refreshTick by remember { mutableIntStateOf(0) }
+    var anyDevice by rememberSaveable { mutableStateOf(false) }
+    var message by rememberSaveable { mutableStateOf<String?>(null) }
+    // Uložení výsledku drží ViewModel: přijaté měření se uloží samo a stav přežije otočení (H2-V02).
+    val resultState by vm.result.state.collectAsStateWithLifecycle()
+    val today by rememberToday(sl)
 
     val running = snapshot?.phase.let { it != null && it != MorningHrvPhase.FINISHED }
+    // Zpět (gesto i tlačítko) za běhu měření se nejdřív zeptá: odchod z obrazovky měření zruší (H2-V02).
+    var confirmLeave by rememberSaveable { mutableStateOf(false) }
+    val leave: () -> Unit = { if (running) confirmLeave = true else onBack() }
+    BackHandler(enabled = running) { confirmLeave = true }
+    if (confirmLeave) {
+        LeaveMeasurementDialog(
+            onKeepMeasuring = { confirmLeave = false },
+            onCancelAndLeave = {
+                confirmLeave = false
+                controller.cancel()
+                onBack()
+            },
+        )
+    }
     // Displej během měření nezhasíná (jinak by systém mohl omezit aplikaci a spojení).
     val view = LocalView.current
     DisposableEffect(running) {
@@ -155,16 +167,14 @@ fun MorningHrvScreen(sl: ServiceLocator, onBack: () -> Unit) {
             return
         }
         message = null
-        savedId = null
-        controller.start(d, MorningHrvConfig(measureMs = durationMs))
+        vm.start(d, MorningHrvConfig(measureMs = durationMs))
     }
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startMeasurement() else message = "Bez oprávnění „Zařízení v okolí“ se nelze k pásu připojit."
     }
 
-    val history by io(listOf(refreshTick, zoneIdStr)) {
-        val today = LocalDate.now(zone)
+    val history by io(listOf(zoneIdStr, today, resultState)) {
         sl.db.observations()
             .forTypeInRange(MetricType.HRV_MORNING.name, today.minusDays(HISTORY_DAYS.toLong()).toString(), today.toString())
             .map { it.toDomain() }
@@ -178,7 +188,7 @@ fun MorningHrvScreen(sl: ServiceLocator, onBack: () -> Unit) {
             .padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) {
+            TextButton(onClick = leave) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Zpět", tint = Accent, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("Zpět", fontWeight = FontWeight.Bold, color = Accent)
@@ -243,24 +253,14 @@ fun MorningHrvScreen(sl: ServiceLocator, onBack: () -> Unit) {
                 outcome = snap.outcome,
                 history = history.orEmpty(),
                 zone = zone,
-                saved = savedId != null,
-                onSave = { accepted ->
-                    scope.launch {
-                        val localDate = Instant.ofEpochMilli(accepted.startUtcMs).atZone(zone).toLocalDate().toString()
-                        val obs = MorningHrvRecord.observation(accepted, device?.name, zone.id, localDate)
-                        withContext(Dispatchers.IO) { sl.db.observations().upsert(listOf(obs.toRow())) }
-                        savedId = obs.id
-                        refreshTick++
-                    }
-                },
-                onAgain = {
-                    controller.reset()
-                    savedId = null
-                },
+                saveStatus = resultState.status,
+                onSave = { vm.saveResultAgain() },
+                onDelete = { vm.deleteResult() },
+                onAgain = { controller.reset() },
             )
         }
 
-        HistoryCard(history.orEmpty(), zone)
+        HistoryCard(history.orEmpty(), zone, today)
     }
 }
 
@@ -383,8 +383,9 @@ private fun ResultCard(
     outcome: MorningHrvOutcome?,
     history: List<MetricObservation>,
     zone: ZoneId,
-    saved: Boolean,
-    onSave: (MorningHrvOutcome.Accepted) -> Unit,
+    saveStatus: MorningHrvResultKeeper.Status,
+    onSave: () -> Unit,
+    onDelete: () -> Unit,
     onAgain: () -> Unit,
 ) = PanelCard {
     when (outcome) {
@@ -414,18 +415,7 @@ private fun ResultCard(
                 Quality.SUSPECT -> WarningLine(stringResource(R.string.physio_hrv_saved_suspect))
             }
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (saved) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = Good, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Uloženo", color = Good, fontWeight = FontWeight.Bold)
-                    }
-                } else {
-                    Button(onClick = { onSave(outcome) }) { Text("Uložit") }
-                }
-                OutlinedButton(onClick = onAgain) { Text(if (saved) "Hotovo" else "Zahodit") }
-            }
+            ResultSaveRow(saveStatus, onSave = onSave, onDelete = onDelete, onDone = onAgain)
         }
         is MorningHrvOutcome.Rejected -> {
             Text("Měření nelze vyhodnotit", fontWeight = FontWeight.Bold, color = Color.White)
@@ -470,11 +460,10 @@ private fun TrendLine(trend: MorningHrvTrend.Evaluation) {
 }
 
 @Composable
-private fun HistoryCard(history: List<MetricObservation>, zone: ZoneId) {
+private fun HistoryCard(history: List<MetricObservation>, zone: ZoneId, today: LocalDate) {
     if (history.isEmpty()) return
     PanelCard {
         Text("Poslední ranní měření", fontWeight = FontWeight.Bold, color = Color.White)
-        val today = LocalDate.now(zone)
         TrendLine(MorningHrvTrend.evaluate(MorningHrvTrend.dailyValues(history, zone), today))
         Spacer(Modifier.height(6.dp))
         history.sortedByDescending { it.startUtcMs }.take(14).forEach { o ->
@@ -572,4 +561,45 @@ fun MorningHrvTodayEntry(sl: ServiceLocator, dateKey: String, revision: Any?, on
             }
         }
     }
+}
+
+/**
+ * Tlačítka pod přijatým výsledkem (H2-V02): výsledek je po vyhodnocení už uložený, takže „Smazat“ místo „Uložit“;
+ * po smazání nebo chybě zápisu jde uložit znovu.
+ */
+@Composable
+private fun ResultSaveRow(status: MorningHrvResultKeeper.Status, onSave: () -> Unit, onDelete: () -> Unit, onDone: () -> Unit) {
+    when (status) {
+        MorningHrvResultKeeper.Status.SAVED -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = Good, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(stringResource(R.string.ui2_hrv_saved_auto), color = Good, fontWeight = FontWeight.Bold)
+        }
+        MorningHrvResultKeeper.Status.DELETED -> Text(stringResource(R.string.ui2_hrv_deleted), color = Muted)
+        MorningHrvResultKeeper.Status.FAILED -> Text(stringResource(R.string.ui2_hrv_save_failed), color = Bad)
+        MorningHrvResultKeeper.Status.SAVING, MorningHrvResultKeeper.Status.NONE ->
+            Text(stringResource(R.string.ui2_hrv_saving), color = Muted)
+    }
+    Spacer(Modifier.height(6.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        when (status) {
+            MorningHrvResultKeeper.Status.SAVED -> OutlinedButton(onClick = onDelete) { Text(stringResource(R.string.ui2_hrv_delete)) }
+            MorningHrvResultKeeper.Status.DELETED -> OutlinedButton(onClick = onSave) { Text(stringResource(R.string.ui2_hrv_save_again)) }
+            MorningHrvResultKeeper.Status.FAILED -> Button(onClick = onSave) { Text(stringResource(R.string.ui2_hrv_save_again)) }
+            MorningHrvResultKeeper.Status.SAVING, MorningHrvResultKeeper.Status.NONE -> Unit
+        }
+        Button(onClick = onDone, enabled = status != MorningHrvResultKeeper.Status.SAVING) { Text(stringResource(R.string.ui2_hrv_done)) }
+    }
+}
+
+/** Potvrzení odchodu z běžícího měření (gesto zpět i tlačítko „Zpět“). */
+@Composable
+private fun LeaveMeasurementDialog(onKeepMeasuring: () -> Unit, onCancelAndLeave: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onKeepMeasuring,
+        title = { Text(stringResource(R.string.ui2_hrv_leave_title)) },
+        text = { Text(stringResource(R.string.ui2_hrv_leave_text)) },
+        confirmButton = { Button(onClick = onKeepMeasuring) { Text(stringResource(R.string.ui2_hrv_leave_keep)) } },
+        dismissButton = { TextButton(onClick = onCancelAndLeave) { Text(stringResource(R.string.ui2_hrv_leave_cancel)) } },
+    )
 }

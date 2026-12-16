@@ -882,6 +882,10 @@ class ExtendedGarminApi internal constructor(
         return tokens.accessToken
     }
 
+    /** E-mail přihlášeného účtu (jen pro otisk účtu, H2-V03); null, když nikdo přihlášený není. */
+    fun accountEmail(): String? =
+        secretStorage.getString(SecretStore.GARMIN_EXT_TOKENS)?.let(::parseTokens)?.email
+
     private fun saveTokens(t: GarminExtTokens) {
         secretStorage.putString(SecretStore.GARMIN_EXT_TOKENS, json.encodeToString(t))
     }

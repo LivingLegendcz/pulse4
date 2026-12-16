@@ -6,4 +6,9 @@
     <string name="garmin_direct_sleep_without_stages">The watch does not send sleep stages, sleep duration is an estimate.</string>
     <string name="garmin_direct_sleep_unreadable">The sleep file from the watch has no sleep stages, sleep cannot be determined from it.</string>
     <string name="zone_follows_phone">Follows phone: %1$s</string>
+    <string name="garmin_account_changed_title">Different Garmin account</string>
+    <string name="garmin_account_changed_text">You signed in to a different Garmin Connect account than last time. You can keep the data downloaded from the previous account (it will be mixed with the new account) or remove it. Measurements read directly from the watch and manual imports stay in both cases.</string>
+    <string name="garmin_account_changed_keep">Keep</string>
+    <string name="garmin_account_changed_remove">Remove previous account data</string>
+    <string name="garmin_account_changed_done">Done, the Garmin account is synchronised.</string>
 </resources>

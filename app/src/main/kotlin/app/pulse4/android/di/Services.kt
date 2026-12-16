@@ -1939,7 +1939,10 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             val (imported, latestTimestampMs) = syncGarminActivityElements(
                 allActivityElements = allActivityElements,
                 isInitialSync = isInitialSync,
-                completeWindowFromMs = if (windowComplete) nowMs - GarminActivityReconcile.WINDOW_MS else null,
+                // H2-V03: aktivity z doby před přepojením účtu mohou patřit ponechanému předchozímu účtu, ty se nemažou.
+                completeWindowFromMs = if (windowComplete) {
+                    maxOf(nowMs - GarminActivityReconcile.WINDOW_MS, GarminAccountGuard.of(sl).deleteFloorMs ?: 0L)
+                } else null,
                 nowMs = nowMs,
                 store = roomActivityImportStore(),
                 accountId = sl.settings.accountId,

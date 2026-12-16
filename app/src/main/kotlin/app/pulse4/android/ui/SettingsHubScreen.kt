@@ -1571,6 +1571,29 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
     val savedGarminKey by io(tick) { sl.secrets.getString(SecretStore.GARMIN_API_KEY) }
     val hasGarminKey = !savedGarminKey.isNullOrBlank()
     val garminLoggedInFromStore by io(tick) { sl.secrets.getString(SecretStore.GARMIN_EXT_TOKENS) != null }
+    // H2-V03: přihlášení k jinému účtu Garmin – nejdřív rozhodnutí o datech předchozího účtu, pak synchronizace.
+    val garminAccountChangePending by io(tick) {
+        val guard = app.pulse4.android.di.GarminAccountGuard.of(sl)
+        guard.rememberCurrent(sl.garminExt.accountEmail())
+        guard.pending
+    }
+    if (garminAccountChangePending == true) {
+        val doneText = stringResource(R.string.garmin_account_changed_done)
+        fun decide(remove: Boolean) {
+            scope.launch {
+                syncing = true
+                withContext(Dispatchers.IO) {
+                    val guard = app.pulse4.android.di.GarminAccountGuard.of(sl)
+                    if (remove) guard.removePrevious() else guard.keepPrevious()
+                    runCatchingCancellable { sl.importService.runAll(System.currentTimeMillis()) }
+                }
+                notice = doneText
+                syncing = false
+                tick++
+            }
+        }
+        GarminAccountChangeDialog(busy = syncing, onKeep = { decide(remove = false) }, onRemove = { decide(remove = true) })
+    }
     var garminLoggedInImmediate by remember { mutableStateOf<Boolean?>(null) }
     val garminLoggedIn = garminLoggedInImmediate ?: garminLoggedInFromStore
     var expandGarminSync by rememberSaveable { mutableStateOf(false) }
@@ -1886,7 +1909,17 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                         needMfa = false
                                         editingGarminLogin = false
                                         garminLoggedInImmediate = true
+                                        val otherAccount = withContext(Dispatchers.IO) {
+                                            app.pulse4.android.di.GarminAccountGuard.of(sl)
+                                                .onLogin(sl.garminExt.accountEmail() ?: email, System.currentTimeMillis())
+                                        }
                                         tick++
+                                        if (otherAccount) {
+                                            // Synchronizaci spustí až volba v dialogu (ponechat / odstranit data předchozího účtu).
+                                            notice = null
+                                            syncing = false
+                                            return@launch
+                                        }
                                         notice = "Přihlášeno do Garmin Connect ($email). Probíhá synchronizace dat…"
                                         val syncRes = withContext(Dispatchers.IO) {
                                             runCatchingCancellable { sl.importService.runAll(System.currentTimeMillis()) }.getOrNull()

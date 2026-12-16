@@ -6,4 +6,9 @@
     <string name="garmin_direct_sleep_without_stages">Hodinky neposílají fáze spánku, délka spánku je odhad.</string>
     <string name="garmin_direct_sleep_unreadable">Soubor spánku z hodinek neobsahuje fáze spánku, spánek z něj určit nejde.</string>
     <string name="zone_follows_phone">Podle telefonu: %1$s</string>
+    <string name="garmin_account_changed_title">Jiný účet Garmin</string>
+    <string name="garmin_account_changed_text">Přihlásili jste se k jinému účtu Garmin Connect než minule. Data stažená z předchozího účtu můžete ponechat (smíchají se s novým účtem), nebo odstranit. Měření přímo z hodinek a ruční importy zůstanou v obou případech.</string>
+    <string name="garmin_account_changed_keep">Ponechat</string>
+    <string name="garmin_account_changed_remove">Odstranit data předchozího účtu</string>
+    <string name="garmin_account_changed_done">Hotovo, účet Garmin je synchronizovaný.</string>
 </resources>

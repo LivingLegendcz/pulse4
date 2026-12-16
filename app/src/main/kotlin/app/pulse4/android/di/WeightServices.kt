@@ -1255,6 +1255,31 @@ class WithingsService internal constructor(
 
         /** Otisk v evidenci odeslaného pro měření, které bylo u dítěte odvoláno (další odvolání se už neposílá). */
         internal const val RETRACTED_HASH = "retracted"
+
+        /** Původ přeposlaného měření: z účtu Withings rodiče, nebo ručně zadané rodičem (ne data Withings). */
+        internal fun familyOrigin(provider: Provider, selfId: String): String =
+            if (provider == Provider.MANUAL) "$MANUAL_FAMILY_ORIGIN_PREFIX$selfId" else "withings-family:$selfId"
+
+        internal const val MANUAL_FAMILY_ORIGIN_PREFIX = "manual-family:"
+
+        /**
+         * Váha dítěte, kterou rodič ručně zapsal v Nastavení. Je to ruční údaj ([Provider.MANUAL], účet ručních
+         * hodnot), ne měření Withings: dřív nesla `WITHINGS_API` / `withings-family`, i když ji nikdo nevážil na
+         * váze Withings. Příjemce ji tak jako tak uloží jako vlastní zdroj „od rodiče“.
+         */
+        internal fun manualChildWeight(kg: Double, nowMs: Long, zoneId: String, localDate: String): app.pulse4.domain.MetricObservation =
+            app.pulse4.domain.MetricObservation(
+                id = "manual-child-weight-$nowMs",
+                provider = Provider.MANUAL,
+                accountId = app.pulse4.domain.Weighings.MANUAL_ACCOUNT,
+                externalId = null,
+                type = MetricType.WEIGHT,
+                startUtcMs = nowMs,
+                endUtcMs = nowMs,
+                value = kg,
+                zoneId = zoneId,
+                localDate = localDate,
+            )
         private val WITHINGS_GROUP_IN_ID = Regex("""\|id:(\d+):""")
 
         /**
@@ -1323,7 +1348,7 @@ class WithingsService internal constructor(
                 if (obs.type !in CHILD_ACCEPTED_TYPES || !isValidChildBodyComposition(obs.type, obs.value)) continue
                 val cleanObs = obs.copy(
                     deleted = false,
-                    origin = "withings-family:$selfId"
+                    origin = familyOrigin(obs.provider, selfId),
                 )
                 val payload = Wire.json.encodeToString(app.pulse4.domain.MetricObservation.serializer(), cleanObs)
                 val hash = Wire.sha256Hex(payload.toByteArray())

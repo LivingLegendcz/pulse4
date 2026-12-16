@@ -658,17 +658,9 @@ class ReticulumBridge internal constructor(
         defaultNetworkCallback?.let { cb -> runCatchingCancellable { cm?.unregisterNetworkCallback(cb) } }
         defaultNetworkCallback = null
 
-        // Protistrany přímých linků se o konci dozvědí, dokud spojení s bránou ještě žije.
+        // Protistrany přímých linků i propagační uzel se o konci dozvědí, dokud spojení s bránou ještě žije
+        // (LINKCLOSE po zavření socketu by se už neodeslal a uzel by link držel do vypršení).
         directLinks.closeAll(sendClose = true)
-        tcpJob?.cancel()
-        gatewayGeneration.incrementAndGet()
-        tcpJob = null
-        runCatchingCancellable { tcpSocket?.close() }
-        tcpSocket = null
-        tcpWriter = null
-        isGatewayOnline = false
-        _gatewayHealth.value = GatewayHealth(state = GatewayHealthState.UNCONFIGURED)
-
         propagationKeepaliveJob?.cancel()
         propagationKeepaliveJob = null
         synchronized(propagationLinkLock) {
@@ -679,6 +671,15 @@ class ReticulumBridge internal constructor(
             propagationLink = null
             propagationLinkConnecting = false
         }
+        tcpJob?.cancel()
+        gatewayGeneration.incrementAndGet()
+        tcpJob = null
+        runCatchingCancellable { tcpSocket?.close() }
+        tcpSocket = null
+        tcpWriter = null
+        isGatewayOnline = false
+        _gatewayHealth.value = GatewayHealth(state = GatewayHealthState.UNCONFIGURED)
+
         clearLinkTracking(emitFailures = false)
         clearResourceCoordinator(emitFailures = false)
         synchronized(getRequestLock) {

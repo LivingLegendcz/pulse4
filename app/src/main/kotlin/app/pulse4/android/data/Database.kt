@@ -36,6 +36,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun deliveredKeys(): DeliveredKeyDao
     abstract fun backup(): BackupDao
     abstract fun sharePlan(): SharePlanDao
+    abstract fun identity(): IdentityDao
 
     companion object {
         /**

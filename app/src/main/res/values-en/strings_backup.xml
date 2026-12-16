@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Backup, restore and key-storage recovery texts. Czech is in values/strings_backup.xml. -->
+<resources>
+    <string name="backup_passphrase_label">Backup passphrase (at least %1$d characters for a new backup)</string>
+    <string name="backup_step_preparing">Preparing the backup…</string>
+    <string name="backup_step_saving">Saving the backup and verifying the written file…</string>
+    <string name="backup_step_restoring">Restoring data from the backup…</string>
+    <string name="backup_prepared">The backup is ready (%1$s). Choose where to save it.</string>
+    <string name="backup_choose_location">Choose location</string>
+    <string name="backup_discard">Discard</string>
+    <string name="backup_saved">The backup is saved and the written file is verified (%1$s).</string>
+    <string name="backup_restored">Records restored: %1$d.</string>
+    <string name="backup_restored_nothing">The backup contains nothing that is missing on this phone.</string>
+    <string name="backup_restored_present">Already on the phone: %1$d.</string>
+    <string name="backup_restored_skipped">Skipped items this app version cannot read: %1$d.</string>
+    <string name="backup_detail">Details: %1$s</string>
+    <string name="backup_problem_export_failed">The backup could not be created.</string>
+    <string name="backup_problem_prepared_missing">The prepared backup is no longer on the phone, so no file was saved. Create the backup again.</string>
+    <string name="backup_problem_write_failed">The backup could not be written to the chosen location. Choose another location.</string>
+    <string name="backup_problem_copy_mismatch">The written file differs from the backup, so it was deleted. Choose another location.</string>
+    <string name="backup_problem_not_verified">The file was written but could not be read back and verified. Save the backup to another location as well.</string>
+    <string name="backup_problem_passphrase_missing">Enter the backup passphrase and choose the file again.</string>
+    <string name="backup_problem_read_failed">The chosen file could not be read.</string>
+    <string name="backup_problem_bad_archive">The backup cannot be restored. Nothing was written to the phone.</string>
+    <string name="backup_problem_restore_failed">The restore failed. Nothing was written to the phone.</string>
+    <string name="backup_problem_picker_unavailable">The system file picker is not available on this phone.</string>
+</resources>

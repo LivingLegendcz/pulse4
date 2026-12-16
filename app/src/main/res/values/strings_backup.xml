@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texty zálohy, obnovy a obnovy úložiště klíčů. Angličtina je ve values-en/strings_backup.xml. -->
+<resources>
+    <string name="backup_passphrase_label">Heslo zálohy (nová záloha alespoň %1$d znaků)</string>
+    <string name="backup_step_preparing">Připravuji zálohu…</string>
+    <string name="backup_step_saving">Ukládám zálohu a ověřuji zapsaný soubor…</string>
+    <string name="backup_step_restoring">Obnovuji data ze zálohy…</string>
+    <string name="backup_prepared">Záloha je připravená (%1$s). Vyberte, kam ji uložit.</string>
+    <string name="backup_choose_location">Vybrat umístění</string>
+    <string name="backup_discard">Zahodit</string>
+    <string name="backup_saved">Záloha je uložená a zapsaný soubor je ověřený (%1$s).</string>
+    <string name="backup_restored">Obnovených záznamů: %1$d.</string>
+    <string name="backup_restored_nothing">Záloha neobsahuje nic, co by v telefonu chybělo.</string>
+    <string name="backup_restored_present">V telefonu už bylo: %1$d.</string>
+    <string name="backup_restored_skipped">Přeskočeno položek, které tato verze aplikace neumí přečíst: %1$d.</string>
+    <string name="backup_detail">Podrobnosti: %1$s</string>
+    <string name="backup_problem_export_failed">Zálohu se nepodařilo vytvořit.</string>
+    <string name="backup_problem_prepared_missing">Připravená záloha už v telefonu není, soubor se proto neuložil. Vytvořte zálohu znovu.</string>
+    <string name="backup_problem_write_failed">Do vybraného umístění se zálohu nepodařilo zapsat. Vyberte jiné umístění.</string>
+    <string name="backup_problem_copy_mismatch">Zapsaný soubor se liší od zálohy, proto byl smazán. Vyberte jiné umístění.</string>
+    <string name="backup_problem_not_verified">Soubor je zapsaný, ale nepodařilo se ho zpětně přečíst a ověřit. Uložte zálohu raději ještě jinam.</string>
+    <string name="backup_problem_passphrase_missing">Zadejte heslo zálohy a vyberte soubor znovu.</string>
+    <string name="backup_problem_read_failed">Vybraný soubor se nepodařilo přečíst.</string>
+    <string name="backup_problem_bad_archive">Zálohu nelze obnovit. Do telefonu se nic nezapsalo.</string>
+    <string name="backup_problem_restore_failed">Obnova selhala. Do telefonu se nic nezapsalo.</string>
+    <string name="backup_problem_picker_unavailable">V telefonu chybí systémový dialog pro výběr souboru.</string>
+</resources>

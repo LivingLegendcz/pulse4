@@ -445,6 +445,7 @@ class ServiceLocator internal constructor(
     /** Balíček diagnostiky (záznamy BLE, surové FIT, log aplikace) pro ladění na skutečných hodinkách. */
     val diagnostics by lazy { DiagnosticsService(context, this) }
     val backupService by lazy { BackupService(this) }
+    val backupController by lazy { BackupController(this) }
 
     /**
      * Okamžitá ruční synchronizace s kruhem: naplánuje změny (volitelně vynutí znovuodeslání všech aktivně

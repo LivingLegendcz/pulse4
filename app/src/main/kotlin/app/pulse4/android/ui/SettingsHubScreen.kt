@@ -89,7 +89,6 @@ import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.reticulum.LoginResult
 import app.pulse4.android.security.SecretStore
 import app.pulse4.android.work.Scheduler
-import app.pulse4.backup.BackupException
 import app.pulse4.provider.ProviderError
 import app.pulse4.provider.SyncArea
 import app.pulse4.sharing.Category
@@ -4358,42 +4357,13 @@ internal fun filterEligibleChildContacts(
 @Composable
 private fun PrivacyAndBackupSection(sl: ServiceLocator) {
     val scope = rememberCoroutineScope()
-    val ctx = LocalContext.current
     var tick by remember { mutableStateOf(0) }
     val zones by io(tick) { sl.settings.privacyZones }
     var lat by remember { mutableStateOf("") }
     var lon by remember { mutableStateOf("") }
     var radius by remember { mutableStateOf("200") }
     var showManualZoneCoords by remember { mutableStateOf(false) }
-    var pass by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
-    var pendingBackup by remember { mutableStateOf<ByteArray?>(null) }
-
-    val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri: Uri? ->
-        val data = pendingBackup
-        if (uri != null && data != null) {
-            scope.launch(Dispatchers.IO) {
-                ctx.contentResolver.openOutputStream(uri)?.use { it.write(data) }
-                msg = "Šifrovaná záloha byla úspěšně uložena do souboru."
-                pendingBackup = null
-            }
-        }
-    }
-
-    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch(Dispatchers.IO) {
-            msg = try {
-                val bytes = ctx.contentResolver.openInputStream(uri)?.use { readStreamBounded(it, 64 * 1024 * 1024) } ?: error("nelze číst")
-                val n = sl.backupService.restore(sl.backupService.open(bytes, pass.toCharArray())).restored
-                "Obnoveno $n záznamů ze zálohy."
-            } catch (e: BackupException) {
-                "Chyba hesla nebo poškozená záloha: ${e.message}"
-            } catch (e: Exception) {
-                "Obnova selhala: ${e.message}"
-            }
-        }
-    }
 
     Column(
         Modifier
@@ -4402,74 +4372,7 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
             .padding(14.dp)
     ) {
         // 1. Šifrovaná záloha a obnova dat
-        Card(
-            shape = RoundedCornerShape(22.dp),
-            border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.40f)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF0A101B)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Box(Modifier.fillMaxWidth()) {
-                ArtworkImage(
-                    res = R.drawable.img_sport_tactical_hero,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize(),
-                    alpha = 0.24f
-                )
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color(0xD9080E18), Color(0xF20A101B))
-                            )
-                        )
-                        .padding(16.dp)
-                ) {
-                    Text(stringResource(R.string.ui_sifrovany_trezor_zaloha_dat_p4bk),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFFF59E0B),
-                        letterSpacing = 0.8.sp
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(stringResource(R.string.ui_ulozi_vsechna_vase_namerena_zdravotni_data),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFCBD5E1)
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    SecureWindowEffect()
-                    OutlinedTextField(
-                        value = pass,
-                        onValueChange = { pass = it },
-                        label = { Text("Heslo zálohy (nová záloha min. ${app.pulse4.backup.BackupCodec.MIN_PASSPHRASE_CHARS} znaků)") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            enabled = pass.length >= app.pulse4.backup.BackupCodec.MIN_PASSPHRASE_CHARS,
-                            onClick = {
-                                scope.launch(Dispatchers.IO) {
-                                    pendingBackup = sl.backupService.export(pass.toCharArray())
-                                    create.launch("pulse4-zaloha.p4bk")
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) { Text(stringResource(R.string.ui_ulozit_zalohu), maxLines = 1, softWrap = false) }
-                        OutlinedButton(
-                            // Obnova musí jít i se starší zálohou s kratším heslem (dřívější minimum 8 znaků).
-                            enabled = pass.isNotEmpty(),
-                            onClick = { open.launch(arrayOf("*/*")) },
-                            modifier = Modifier.weight(1f)
-                        ) { Text(stringResource(R.string.ui_obnovit_ze_souboru), maxLines = 1, softWrap = false) }
-                    }
-                }
-            }
-        }
+        BackupCard(sl)
 
         Spacer(Modifier.height(14.dp))
 

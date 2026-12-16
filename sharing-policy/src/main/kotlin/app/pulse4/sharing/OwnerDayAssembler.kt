@@ -15,6 +15,15 @@ import kotlinx.serialization.json.put
 
 /** Z pozorování jednoho místního dne sestaví hodnoty polí. Pole bez dat se vynechá, nikdy se nenahradí nulou. */
 object OwnerDayAssembler {
+    /** Pořadí zdrojů spánku: když den hlásí víc zdrojů, sečte se jen ten první z tohoto seznamu. */
+    private val SLEEP_PROVIDER_ORDER = listOf(
+        Provider.GARMIN_PERSONAL,
+        Provider.GARMIN_EXTENDED, Provider.GARMIN_DIRECT,
+        Provider.WITHINGS_API,
+        Provider.HEALTH_CONNECT,
+        Provider.MANUAL,
+    )
+
     /**
      * Váha a tělesný tuk jdou přes stejný výběr jako trend: jedno měření na shluk duplicit napříč zdroji a bez nejednoznačných
      * (podezřelých) měření. [weightPreference] je priorita zdrojů, výchozí je stejná jako u vlastníkova trendu.
@@ -35,15 +44,8 @@ object OwnerDayAssembler {
         val values = LinkedHashMap<Field, JsonElement>()
         val fieldTimestamps = LinkedHashMap<Field, Long>()
 
-        val sleepProviderOrder = listOf(
-            Provider.GARMIN_PERSONAL,
-            Provider.GARMIN_EXTENDED, Provider.GARMIN_DIRECT,
-            Provider.WITHINGS_API,
-            Provider.HEALTH_CONNECT,
-            Provider.MANUAL,
-        )
         // Překrývající se okna téhož zdroje jsou tatáž noc uložená dvakrát: do součtu jde jen jedno z nich.
-        val sleepDur = SleepWindows.distinctNights(selectPreferredProvider(of(MetricType.SLEEP_DURATION), sleepProviderOrder))
+        val sleepDur = SleepWindows.distinctNights(selectPreferredProvider(of(MetricType.SLEEP_DURATION), SLEEP_PROVIDER_ORDER))
         if (sleepDur.isNotEmpty()) {
             values[Field.SLEEP_DURATION] = JsonPrimitive(sleepDur.sumOf { it.value })
             fieldTimestamps[Field.SLEEP_DURATION] = sleepDur.maxOf(::tsOf)

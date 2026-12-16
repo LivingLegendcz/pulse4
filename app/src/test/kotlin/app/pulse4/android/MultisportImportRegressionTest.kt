@@ -392,7 +392,7 @@ class MultisportImportRegressionTest {
                 override fun confirm(id: String) {}
                 override fun datesWithData(from: String, to: String) = emptyList<String>()
                 override fun deleteSyntheticHistory() {}
-                override fun deleteLegacyGarminSleepForDates(dates: List<String>) {}
+                override fun idsInWriteOrder(types: List<String>): List<String> = emptyList()
                 override fun purgeDeletedBefore(beforeUtcMs: Long) = 0
             }
             private val actDao = object : ActivityDao {

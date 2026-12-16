@@ -1706,6 +1706,8 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         }
         // Obnova RHR/kroků/stresu po 0.2.x: sloučení duplicit starých a stabilních klíčů + znovustažení historie.
         GarminDailyMetrics.restoreOnce(sl.db, garminStates, settings::getRaw, settings::put)
+        // Jedna noc = jeden řádek: sloučení nocí uložených dvakrát (Garmin posunul začátek) a znovustažení okna.
+        GarminDailyMetrics.collapseNightsOnce(sl.db, garminStates, settings::getRaw, settings::put)
         if (settings.getRaw("migration.multisport_repair_v1") != "true") {
             runCatchingCancellable {
                 repairLegacyMultisportActivities(
@@ -1747,16 +1749,8 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             val excluded = sl.db.exclusions().allIds().toHashSet()
             val allowed = batch.items.filter { it.id !in excluded }
             sl.db.runInTransaction {
-                if (area == SyncArea.SLEEP) {
-                    val dates = allowed.mapNotNull { it.localDate }.distinct()
-                    if (dates.isNotEmpty()) {
-                        sl.db.observations().deleteLegacyGarminSleepForDates(dates)
-                    }
-                }
-                if (allowed.isNotEmpty()) {
-                    GarminDailyMetrics.supersedeNonCanonical(sl.db, allowed)
-                    sl.db.observations().upsert(allowed.map { it.toRow() })
-                }
+                // Denní i noční souhrny: jeden řádek na (metrika, den); řádky téhož dne se starým klíčem se nahradí.
+                GarminDailyMetrics.storeBatch(sl.db, allowed)
             }
         }, garminStates)
         val res = engine.singleFlight(settings.accountId) {

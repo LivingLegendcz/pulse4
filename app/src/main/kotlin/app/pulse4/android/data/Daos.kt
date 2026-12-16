@@ -30,7 +30,8 @@ interface ObservationDao {
     @Query("UPDATE observation SET quality = 'OK' WHERE id = :id") fun confirm(id: String)
     @Query("SELECT DISTINCT localDate FROM observation WHERE deleted = 0 AND localDate IS NOT NULL AND localDate BETWEEN :from AND :to") fun datesWithData(from: String, to: String): List<String>
     @Query("DELETE FROM observation WHERE id LIKE 'garmin-hist-%'") fun deleteSyntheticHistory()
-    @Query("DELETE FROM observation WHERE provider = 'GARMIN_PERSONAL' AND type = 'SLEEP_DURATION' AND id NOT LIKE '%SLEEP_DURATION%' AND localDate IN (:dates)") fun deleteLegacyGarminSleepForDates(dates: List<String>)
+    /** ID řádků daných typů v pořadí posledního zápisu: `REPLACE` přidělí řádku při každém zápisu nové `rowid`. */
+    @Query("SELECT id FROM observation WHERE type IN (:types) ORDER BY rowid") fun idsInWriteOrder(types: List<String>): List<String>
     /** Fyzicky odstraní soft-smazaná pozorování starší než [beforeUtcMs] (slouží jen jako tombstony re-importu v posledních ~2 letech). */
     @Query("DELETE FROM observation WHERE deleted = 1 AND startUtcMs < :beforeUtcMs") fun purgeDeletedBefore(beforeUtcMs: Long): Int
 }

@@ -123,7 +123,7 @@ class PackageBEProductionTest {
             override fun datesWithData(from: String, to: String) =
                 obsList.values.filter { !it.deleted && it.localDate != null && it.localDate in from..to }.mapNotNull { it.localDate }.distinct()
             override fun deleteSyntheticHistory() {}
-            override fun deleteLegacyGarminSleepForDates(dates: List<String>) {}
+            override fun idsInWriteOrder(types: List<String>): List<String> = emptyList()
             override fun purgeDeletedBefore(beforeUtcMs: Long) = 0
         }
 

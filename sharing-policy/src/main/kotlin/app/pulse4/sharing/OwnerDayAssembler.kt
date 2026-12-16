@@ -3,6 +3,7 @@ package app.pulse4.sharing
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
+import app.pulse4.domain.SleepWindows
 import app.pulse4.domain.TrendSelector
 import java.time.LocalDate
 import kotlinx.serialization.json.JsonArray
@@ -38,7 +39,8 @@ object OwnerDayAssembler {
             Provider.HEALTH_CONNECT,
             Provider.MANUAL,
         )
-        val sleepDur = selectPreferredProvider(of(MetricType.SLEEP_DURATION), sleepProviderOrder)
+        // Překrývající se okna téhož zdroje jsou tatáž noc uložená dvakrát: do součtu jde jen jedno z nich.
+        val sleepDur = SleepWindows.distinctNights(selectPreferredProvider(of(MetricType.SLEEP_DURATION), sleepProviderOrder))
         if (sleepDur.isNotEmpty()) {
             values[Field.SLEEP_DURATION] = JsonPrimitive(sleepDur.sumOf { it.value })
             fieldTimestamps[Field.SLEEP_DURATION] = sleepDur.maxOf(::tsOf)

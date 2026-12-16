@@ -63,7 +63,7 @@ object BlePermissions {
 class BleGattClient(private val context: Context, private val device: BluetoothDevice) {
     private var gatt: BluetoothGatt? = null
     private val opMutex = Mutex()
-    @Volatile private var pending: CompletableDeferred<Any?>? = null
+    private val pending = GattOpSlot()
     private val connected = CompletableDeferred<Unit>()
 
     /** Omezená fronta: zahlcení notifikacemi spojení ukončí místo neomezeného růstu paměti. */
@@ -88,25 +88,34 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
             }
         }
 
-        override fun onServicesDiscovered(g: BluetoothGatt, status: Int) { pending?.complete(status) }
-
-        override fun onMtuChanged(g: BluetoothGatt, newMtu: Int, status: Int) {
-            if (status == BluetoothGatt.GATT_SUCCESS) mtu = newMtu
-            pending?.complete(status)
+        override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
+            pending.complete(GattOpKind.DISCOVER_SERVICES, null, status)
         }
 
-        override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) { pending?.complete(status) }
+        override fun onMtuChanged(g: BluetoothGatt, newMtu: Int, status: Int) {
+            // MTU platí, i když o ni nikdo nežádal (Android 14+ ji po připojení vyjedná sám); operaci dokončí jen žádost.
+            if (status == BluetoothGatt.GATT_SUCCESS) mtu = newMtu
+            pending.complete(GattOpKind.REQUEST_MTU, null, status)
+        }
 
-        override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) { pending?.complete(status) }
+        override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) {
+            pending.complete(GattOpKind.WRITE_DESCRIPTOR, d.characteristic?.uuid, status)
+        }
+
+        override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
+            pending.complete(GattOpKind.WRITE_CHARACTERISTIC, c.uuid, status)
+        }
 
         override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
-            pending?.complete(if (status == BluetoothGatt.GATT_SUCCESS) value else null)
+            pending.complete(GattOpKind.READ_CHARACTERISTIC, c.uuid, if (status == BluetoothGatt.GATT_SUCCESS) value else null)
         }
 
         @Deprecated("Android 12 a starší")
         @Suppress("DEPRECATION")
         override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) pending?.complete(if (status == BluetoothGatt.GATT_SUCCESS) c.value else null)
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                pending.complete(GattOpKind.READ_CHARACTERISTIC, c.uuid, if (status == BluetoothGatt.GATT_SUCCESS) c.value else null)
+            }
         }
 
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
@@ -131,7 +140,7 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
         closed = true
         isConnected = false
         connected.completeExceptionally(err)
-        pending?.completeExceptionally(err)
+        pending.fail(err)
         notifications.close(err)
     }
 
@@ -155,7 +164,7 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
 
     suspend fun discoverServices(): List<UUID> {
         val g = requireGatt()
-        val status = op { g.discoverServices() } as Int
+        val status = op(GattOpKind.DISCOVER_SERVICES) { g.discoverServices() } as Int
         if (status != BluetoothGatt.GATT_SUCCESS) throw BleException("Průzkum služeb selhal (stav $status)")
         return g.services.map { it.uuid }
     }
@@ -163,7 +172,7 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
     /** Vyšší MTU = méně paketů při stahování souborů. Odmítnutí není chyba, zůstane výchozí 23. */
     suspend fun requestMtu(wanted: Int): Int {
         val g = requireGatt()
-        runCatchingCancellable { op { g.requestMtu(wanted) } }
+        runCatchingCancellable { op(GattOpKind.REQUEST_MTU) { g.requestMtu(wanted) } }
         return mtu
     }
 
@@ -174,7 +183,7 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
         if (!g.setCharacteristicNotification(c, true)) throw BleException("Nelze zapnout notifikace pro $characteristic")
         val d = c.getDescriptor(cccd) ?: throw BleException("Charakteristika $characteristic nemá CCCD")
         val value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-        val status = op {
+        val status = op(GattOpKind.WRITE_DESCRIPTOR, characteristic) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 g.writeDescriptor(d, value) == BluetoothStatusCodes.SUCCESS
             } else {
@@ -191,7 +200,7 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
         val g = requireGatt()
         val c = characteristic(service, characteristic)
         val type = if (noResponse) BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-        val status = op {
+        val status = op(GattOpKind.WRITE_CHARACTERISTIC, characteristic) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 g.writeCharacteristic(c, value, type) == BluetoothStatusCodes.SUCCESS
             } else {
@@ -209,7 +218,7 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
     suspend fun read(service: UUID, characteristic: UUID): ByteArray? {
         val g = requireGatt()
         val c = characteristic(service, characteristic)
-        return op { g.readCharacteristic(c) } as? ByteArray
+        return op(GattOpKind.READ_CHARACTERISTIC, characteristic) { g.readCharacteristic(c) } as? ByteArray
     }
 
     fun hasService(uuid: UUID): Boolean = gatt?.getService(uuid) != null
@@ -289,17 +298,18 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
     private fun characteristic(service: UUID, characteristic: UUID): BluetoothGattCharacteristic =
         requireGatt().getService(service)?.getCharacteristic(characteristic) ?: throw BleException("Chybí charakteristika $characteristic")
 
-    private suspend fun op(start: () -> Boolean): Any? = opMutex.withLock {
-        val d = CompletableDeferred<Any?>()
-        pending = d
+    private suspend fun op(kind: GattOpKind, target: UUID? = null, start: () -> Boolean): Any? = opMutex.withLock {
+        val d = pending.begin(kind, target)
         try {
+            // Po odpojení by operace jen čekala na vypršení; odpojení během čekání ji ukončí přes pending.fail().
+            if (closed) throw BleException("Spojení ukončeno")
             if (!start()) throw BleException("Bluetooth operaci odmítl systém")
             // Vypršení je chyba spojení, ne zrušení korutiny: jinak by synchronizace skončila mlčky bez hlášení.
             val done = kotlinx.coroutines.withTimeoutOrNull(OP_TIMEOUT_MS) { listOf(d.await()) }
                 ?: throw BleException("Zařízení neodpovědělo na Bluetooth operaci (${OP_TIMEOUT_MS / MS_PER_S} s)")
             done.single()
         } finally {
-            pending = null
+            pending.end(d)
         }
     }
 

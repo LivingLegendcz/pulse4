@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.map
 
 /**
  * Změny všeho, z čeho se skládají čekající žádosti (žádosti a souhlasy v databázi, kruhy, sdílení, kontakty, žádosti
- * o spárování). Hodnota se mění s každou změnou; sama nic nepočítá.
+ * o spárování, návrhy změn plánu). Hodnota se mění s každou změnou; sama nic nepočítá.
  */
 private fun requestInputs(sl: ServiceLocator): Flow<List<Any?>> = combine(
     listOf<Flow<Any?>>(
@@ -41,6 +41,8 @@ private fun requestInputs(sl: ServiceLocator): Flow<List<Any?>> = combine(
         sl.db.grants().all(),
         sl.db.contacts().all(),
         sl.contactPairing.requests,
+        // Návrhy změn vlastního plánu (zdroj druhu PLAN_PROPOSAL se registruje u plánů).
+        sl.db.plans().openProposals(),
     ),
 ) { it.toList() }
 

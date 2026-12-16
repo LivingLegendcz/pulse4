@@ -83,4 +83,24 @@
     <string name="play_birth_correct_rejected">The date can no longer be changed: a family link has been confirmed, or the correction has already been used. Only a parent can release you.</string>
     <string name="play_pairing_no_scanner">In the mode for minors, codes are not scanned with the camera. Show your code on the My QR code tab to the adult so they can scan it, and paste their code here as text.</string>
     <string name="play_node_qr_no_scanner">In the mode for minors, codes are not scanned with the camera. Paste the node configuration as text.</string>
+
+    <!-- Privacy policy and the not-a-medical-device statement (I-V02, I-10) -->
+    <string name="play_privacy_policy">Privacy policy</string>
+    <string name="play_privacy_policy_url">https://github.com/LivingLegendcz/pulse4/blob/main/docs/PRIVACY.md</string>
+    <string name="play_not_medical_device_title">For fitness and wellness, not a medical device</string>
+    <string name="play_not_medical_device_body">Pulse4 is not a medical device and does not diagnose, treat, cure, or prevent any medical condition, and it does not replace a doctor. It shows data from your watch and scale as the devices measured and classified it. If you have health concerns, see a doctor.</string>
+
+    <!-- Diagnostics bundle: explicit consent before it is created (I-06) -->
+    <string name="play_diag_consent_title">Before you create the bundle</string>
+    <string name="play_diag_consent_contents">The bundle will contain:</string>
+    <string name="play_diag_consent_ble">• Bluetooth traffic recordings with the watch (decrypted; they include transferred health data)</string>
+    <string name="play_diag_consent_fit">• raw FIT files from the watch: heart rate, sleep, HRV and activities including GPS tracks</string>
+    <string name="play_diag_consent_log">• the app log (e-mails, tokens and passwords are masked)</string>
+    <string name="play_diag_consent_device">• details of the app, the phone and the watch</string>
+    <string name="play_diag_consent_nothing">Nothing is selected.</string>
+    <string name="play_diag_consent_controller">The bundle stays on the phone until you save or send it yourself. If you send it to the developer, the developer becomes the controller of this data: it is used only to resolve your report, is not passed to anyone, and is deleted no later than 30 days after receipt. You can ask for earlier deletion at any time through the contact in the privacy policy; that also withdraws your consent.</string>
+    <string name="play_diag_consent_check">I agree that the developer may process this data, including data about my health, to resolve my report.</string>
+    <string name="play_diag_consent_continue">Create the bundle</string>
+    <string name="play_diag_consent_cancel">Cancel</string>
+    <string name="play_diag_consent_note">The user\'s consent to the processing of the data in this bundle, including health data, to resolve a report (GDPR Art. 9(2)(a)): given in the app on %1$s. Deletion within 30 days of receipt; the consent can be withdrawn at any time through the contact in the privacy policy.</string>
 </resources>

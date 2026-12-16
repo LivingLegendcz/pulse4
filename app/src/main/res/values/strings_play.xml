@@ -83,4 +83,24 @@
     <string name="play_birth_correct_rejected">Datum už změnit nejde: rodinná vazba byla potvrzena, nebo už byla oprava využita. Uvolnit vás může jen rodič.</string>
     <string name="play_pairing_no_scanner">V režimu pro nezletilé se kódy neskenují fotoaparátem. Ukažte svůj kód na kartě Můj QR kód dospělému, aby si ho naskenoval, a jeho kód sem vložte jako text.</string>
     <string name="play_node_qr_no_scanner">V režimu pro nezletilé se kódy neskenují fotoaparátem. Konfiguraci uzlu vložte jako text.</string>
+
+    <!-- Zasady ochrany soukromi a prohlaseni, ze nejde o zdravotnicky prostredek (I-V02, I-10) -->
+    <string name="play_privacy_policy">Zásady ochrany soukromí</string>
+    <string name="play_privacy_policy_url">https://github.com/LivingLegendcz/pulse4/blob/main/docs/PRIVACY.cs.md</string>
+    <string name="play_not_medical_device_title">Pro kondici a pohodu, ne zdravotnický prostředek</string>
+    <string name="play_not_medical_device_body">Pulse4 není zdravotnický prostředek: nestanovuje diagnózu, neléčí žádné onemocnění ani mu nepředchází a nenahrazuje lékaře. Údaje z hodinek a vah ukazuje tak, jak je naměřila a vyhodnotila zařízení. Při zdravotních potížích se obraťte na lékaře.</string>
+
+    <!-- Diagnosticky balicek: vyslovny souhlas pred vytvorenim (I-06) -->
+    <string name="play_diag_consent_title">Než balíček vytvoříte</string>
+    <string name="play_diag_consent_contents">Balíček bude obsahovat:</string>
+    <string name="play_diag_consent_ble">• záznamy Bluetooth provozu s hodinkami (rozšifrované; jsou v nich i přenášené zdravotní údaje)</string>
+    <string name="play_diag_consent_fit">• surové soubory FIT z hodinek: tep, spánek, HRV a aktivity včetně GPS tras</string>
+    <string name="play_diag_consent_log">• log aplikace (e-maily, tokeny a hesla jsou maskované)</string>
+    <string name="play_diag_consent_device">• údaje o aplikaci, telefonu a hodinkách</string>
+    <string name="play_diag_consent_nothing">Nic není vybráno.</string>
+    <string name="play_diag_consent_controller">Balíček zůstane v telefonu, dokud ho sami neuložíte nebo nepošlete. Když ho pošlete vývojáři, stane se správcem těchto údajů: použije je jen k vyřešení vašeho hlášení, nikomu je nepředá a smaže je nejpozději do 30 dnů od přijetí. O dřívější smazání můžete požádat kdykoli na kontaktu v zásadách ochrany soukromí; souhlas tím odvoláte.</string>
+    <string name="play_diag_consent_check">Souhlasím, aby vývojář tyto údaje, včetně údajů o mém zdraví, zpracoval pro vyřešení mého hlášení.</string>
+    <string name="play_diag_consent_continue">Vytvořit balíček</string>
+    <string name="play_diag_consent_cancel">Zrušit</string>
+    <string name="play_diag_consent_note">Souhlas uživatele se zpracováním údajů v tomto balíčku, včetně údajů o zdraví, pro vyřešení hlášení (GDPR čl. 9 odst. 2 písm. a): udělen v aplikaci %1$s. Smazání do 30 dnů od přijetí; souhlas lze kdykoli odvolat na kontaktu v zásadách ochrany soukromí.</string>
 </resources>

@@ -249,6 +249,7 @@ class HealthConnectRationaleActivity : ComponentActivity() {
                     HealthConnectRationaleTexts.PARAGRAPHS.forEach {
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFCBD5E1))
                     }
+                    PrivacyPolicyLink()
                     Button(onClick = { finish() }) { Text("Rozumím") }
                 }
             }

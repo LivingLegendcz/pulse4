@@ -15,10 +15,13 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
-/** Co přiložit do balíčku. Výchozí: vše, co pomůže ladit hodinky. */
+/**
+ * Co přiložit do balíčku. Surové FIT soubory (tep, spánek, HRV, aktivity s GPS trasami) nejsou ve výchozím
+ * výběru: přikládají se, jen když je uživatel sám zaškrtne, typicky na žádost vývojáře.
+ */
 data class DiagnosticsSelection(
     val bleTraffic: Boolean = true,
-    val rawFit: Boolean = true,
+    val rawFit: Boolean = false,
     val appLog: Boolean = true,
     val deviceInfo: Boolean = true,
 )
@@ -43,13 +46,21 @@ class DiagnosticsService(private val context: Context, private val sl: ServiceLo
         )
     }
 
-    /** Vytvoří balíček a vrátí soubor; starší balíčky v cache smaže a naplánuje smazání i tohoto. */
-    fun build(selection: DiagnosticsSelection, nowMs: Long = System.currentTimeMillis()): Pair<File, DiagnosticBundle.Summary> {
+    /**
+     * Vytvoří balíček a vrátí soubor; starší balíčky v cache smaže a naplánuje smazání i tohoto.
+     * [consentNote] je znění souhlasu, který uživatel před vytvořením potvrdil; jde do balíčku jako doklad.
+     */
+    fun build(
+        selection: DiagnosticsSelection,
+        nowMs: Long = System.currentTimeMillis(),
+        consentNote: String? = null,
+    ): Pair<File, DiagnosticBundle.Summary> {
         DiagnosticsRetention.purge(outDir, nowMs, ttlMs = 0)
         val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
         val file = File(outDir, "${DiagnosticsRetention.PREFIX}$stamp.zip")
         app.pulse4.android.work.DiagnosticsCleanupWorker.schedule(context)
         val entries = ArrayList<DiagnosticBundle.Entry>()
+        if (!consentNote.isNullOrBlank()) entries += DiagnosticBundle.Entry("info/souhlas.txt") { consentNote.toByteArray() }
         if (selection.deviceInfo) entries += DiagnosticBundle.Entry("info/zarizeni.txt") { deviceInfo(nowMs).toByteArray() }
         if (selection.bleTraffic) {
             // Záznamy jsou v telefonu zapečetěné; do balíčku jdou rozšifrované (DiagnosticBundle k nim přidá dekódovaný výpis).
@@ -119,7 +130,11 @@ class DiagnosticsService(private val context: Context, private val sl: ServiceLo
             OBSAHUJE ZDRAVOTNÍ ÚDAJE (tep, spánek, HRV, aktivity včetně GPS) a údaje o telefonu a hodinkách.
             Posílejte jen vývojáři, kterému důvěřujete, a nikam to veřejně nenahrávejte.
 
-            info/   údaje o aplikaci, telefonu a hodinkách (bez Bluetooth adresy)
+            Vývojář, kterému balíček pošlete, se stává správcem těchto údajů. Použije je jen k vyřešení vašeho
+            hlášení, nikomu je nepředá a smaže je nejpozději do 30 dnů od přijetí. O dřívější smazání můžete
+            požádat kdykoli na kontaktu v zásadách ochrany soukromí (Nastavení → O aplikaci).
+
+            info/   souhlas uživatele a údaje o aplikaci, telefonu a hodinkách (bez Bluetooth adresy)
             ble/    záznamy Bluetooth provozu (.gfdilog) a jejich dekódovaný výpis (.decoded.txt)
             fit/    surové FIT soubory stažené z hodinek
             app/    log aplikace (jen pokud byl v Nastavení → Diagnostika zapnutý)

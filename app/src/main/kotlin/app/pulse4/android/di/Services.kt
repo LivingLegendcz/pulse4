@@ -3697,10 +3697,8 @@ object ServiceMigrations {
             val linkRow = db.familyLinks().get(env.objectId)
             if (linkRow != null && linkRow.version == env.objectVersion) linkRow.json else mapJsonHashes(fallbackPayload)
         }
-        Kinds.PLAN_REVISION -> {
-            db.plans().revisions(env.objectId).firstOrNull { it.revision == env.objectVersion }?.json
-                ?: mapJsonHashes(fallbackPayload)
-        }
+        // PLAN_REVISION nese kopii plánu pro konkrétního diváka (jeho právo, případné zkrácení; A-02), ne uloženou
+        // revizi: přepíší se jen ID v ní (větev else).
         Kinds.PLAN_PROPOSAL -> {
             db.plans().proposal(env.objectId)?.json ?: mapJsonHashes(fallbackPayload)
         }

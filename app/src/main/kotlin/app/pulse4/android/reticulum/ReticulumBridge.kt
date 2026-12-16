@@ -461,6 +461,15 @@ class ReticulumBridge internal constructor(
         private const val HEADER_1_CONTEXT_INDEX = 18
         private const val HEADER_2_CONTEXT_INDEX = 34
         private const val DIRECT_LINK_TICK_MS = 500L
+
+        /**
+         * Limit jedné odpovědi `/get` v KB, který klient hlásí uzlu (C-07). Jako `LXMRouter.DELIVERY_LIMIT`: musí
+         * pokrýt největší zprávu aplikace (~175 KB), nesmí se odvozovat z limitu uzlu pro synchronizaci mezi uzly.
+         */
+        internal const val INBOX_TRANSFER_LIMIT_KB = 1000
+
+        /** Jak dlouho smí jedno volání [syncInbox] stahovat další dávky (C-08). */
+        internal const val INBOX_SYNC_BUDGET_MS = 20_000L
         private const val CONTACT_REACHABLE_MIN_INTERVAL_MS = 30_000L
 
         /** Odklad fronty příjemce, ke kterému teď nevede žádná cesta (brána ani Wi-Fi nejsou k dispozici). */
@@ -2880,7 +2889,13 @@ class ReticulumBridge internal constructor(
 
     private fun awaitGetResponse(link: RnsLinkSession, reqData: List<Any?>, timeoutMs: Long = 15_000L): GetResponse? {
         val future = CompletableFuture<GetResponse>()
-        val (reqId, reqPkt) = link.buildRequestPacket(LxmfCodec.MESSAGE_GET_PATH, reqData) ?: return null
+        val request = link.buildRequestPacket(LxmfCodec.MESSAGE_GET_PATH, reqData)
+        if (request == null) {
+            // C-01: požadavek se nevešel do MDU linku (nebo link není aktivní); dřív se to dělo potichu.
+            PLog.w("PulseSync") { "LXMF /get požadavek nejde odeslat (MDU linku ${link.mdu}B, stav ${link.state})" }
+            return null
+        }
+        val (reqId, reqPkt) = request
         synchronized(getRequestLock) {
             pendingGetResponse?.cancel(false)
             pendingGetResponse = future
@@ -2985,97 +3000,112 @@ class ReticulumBridge internal constructor(
         }
     }
 
-    /** Vyzvedne čekající zašifrované zprávy z LXMF propagation uzlu přes aktivní RNS Link (dvoufázový /get + purge). */
-    fun syncInbox(onEnvelope: ((BridgeEvent.Message) -> Boolean)? = null) {
+    /**
+     * Vyzvedne čekající zašifrované zprávy z LXMF propagation uzlu přes aktivní RNS Link (dvoufázový /get + purge).
+     *
+     * Po jednom výpisu (fáze 1) stahuje po dávkách, dokud něco zbývá a stačí [budgetMs] (C-08); každá dávka se
+     * ořízne na MDU linku (C-01) a stažené zprávy se na uzlu mažou hned v dalším kole, ne až při příštím pumpu.
+     */
+    fun syncInbox(budgetMs: Long = INBOX_SYNC_BUDGET_MS, onEnvelope: ((BridgeEvent.Message) -> Boolean)? = null) {
         if (currentNetworkMode() == NetworkMode.LOCAL_ONLY) return
         val propHash = currentPropagationNode().trim()
         if (propHash.length != 32 || !isGatewayOnline) return
         val now = System.currentTimeMillis()
         if (now < propagationThrottledUntilMs) return
-        val selfInfo = info ?: return
-        val xPriv = x25519PrivKey ?: return
-        val selfIdBytes = hexToBytes(selfInfo.identityHash)
+        if (info == null) return
         val link = ensurePropagationLink() ?: return
         sendIdentifyOnLink(link, force = false)
 
         // Fáze 1: [null, null] -> seznam dostupných transient ID
         val phase1 = executeGetWithErrorHandling(link, LxmfCodec.buildGetMessagesRequest(null, null)) ?: return
         val availableIds = phase1.items.mapNotNull { it as? ByteArray }
-        val wants = synchronized(downloadedTransientIds) {
-            availableIds.filter { bytesToHex(it) !in downloadedTransientIds }.take(32)
+        val queue = ArrayDeque(
+            synchronized(downloadedTransientIds) { availableIds.filter { bytesToHex(it) !in downloadedTransientIds } },
+        )
+        // Zprávy, které uzel v odpovědi vynechal (nevešly se do limitu odpovědi): zkusí se znovu po ostatních.
+        val skipped = ArrayList<ByteArray>()
+        var progressInPass = false
+        val deadline = now + budgetMs
+        while (true) {
+            if (System.currentTimeMillis() >= deadline) {
+                // Čas vypršel: už jen smazat na uzlu, co je stažené; zbytek počká na další pump.
+                queue.clear()
+                skipped.clear()
+            }
+            if (queue.isEmpty() && progressInPass) {
+                queue.addAll(skipped)
+                skipped.clear()
+                progressInPass = false
+            }
+            val haves = synchronized(pendingPurgeIds) { pendingPurgeIds.map { hexToBytes(it) } }
+            // Fáze 2: [wants, haves, limit] -> stažení nových zpráv (limit v KB dle LXMRouter.py:1746) a purge zpracovaných
+            val batch = LxmfInboxBatch.plan(queue, haves, INBOX_TRANSFER_LIMIT_KB, link.mdu)
+            if (batch.isEmpty) return
+            val phase2 = executeGetWithErrorHandling(link, batch.requestData(INBOX_TRANSFER_LIMIT_KB)) ?: return
+            // N-4: purge IDs only after Phase 2 succeeds without error
+            if (batch.haves.isNotEmpty()) {
+                synchronized(pendingPurgeIds) {
+                    batch.haves.forEach { pendingPurgeIds.remove(bytesToHex(it)) }
+                }
+            }
+            repeat(batch.wants.size) { queue.removeFirst() }
+            val returned = HashSet<String>()
+            for (item in phase2.items) {
+                val storedBytes = item as? ByteArray ?: continue
+                val tidHex = bytesToHex(LxmfStamper.transientId(storedBytes))
+                returned += tidHex
+                if (processInboxMessage(storedBytes, onEnvelope)) markInboxMessageForPurge(tidHex)
+            }
+            batch.wants.filterTo(skipped) { bytesToHex(it) !in returned }
+            if (returned.isNotEmpty()) progressInPass = true
         }
-        val haves = synchronized(pendingPurgeIds) {
-            pendingPurgeIds.map { hexToBytes(it) }
-        }
-        if (wants.isEmpty() && haves.isEmpty()) return
+    }
 
-        // Fáze 2: [wants, haves, limit] -> stažení nových zpráv (limit v KB dle LXMRouter.py:1746) a purge již zpracovaných
-        val nodeLimitKb = propagationNodeInfo?.perTransferLimitKb?.takeIf { it > 0.0 } ?: 256.0
-        val transferLimitKb = kotlin.math.floor(minOf(nodeLimitKb, 2048.0).coerceAtLeast(32.0)).toInt()
-        val phase2 = executeGetWithErrorHandling(
-            link = link,
-            reqData = LxmfCodec.buildGetMessagesRequest(wants, haves, transferLimitKb),
-        ) ?: return
-        // N-4: purge IDs only after Phase 2 succeeds without error
-        if (haves.isNotEmpty()) {
-            synchronized(pendingPurgeIds) {
-                haves.forEach { pendingPurgeIds.remove(bytesToHex(it)) }
+    private fun markInboxMessageForPurge(tidHex: String) {
+        synchronized(downloadedTransientIds) {
+            downloadedTransientIds.add(tidHex)
+            if (downloadedTransientIds.size > 1024) {
+                downloadedTransientIds.iterator().let { it.next(); it.remove() }
             }
         }
-        fun markForPurge(tidHex: String) {
-            synchronized(downloadedTransientIds) {
-                downloadedTransientIds.add(tidHex)
-                if (downloadedTransientIds.size > 1024) {
-                    downloadedTransientIds.iterator().let { it.next(); it.remove() }
-                }
-            }
-            synchronized(pendingPurgeIds) {
-                pendingPurgeIds.add(tidHex)
-                if (pendingPurgeIds.size > 1024) {
-                    pendingPurgeIds.iterator().let { it.next(); it.remove() }
-                }
+        synchronized(pendingPurgeIds) {
+            pendingPurgeIds.add(tidHex)
+            if (pendingPurgeIds.size > 1024) {
+                pendingPurgeIds.iterator().let { it.next(); it.remove() }
             }
         }
-        for (item in phase2.items) {
-            val storedBytes = item as? ByteArray ?: continue
-            val tidHex = bytesToHex(LxmfStamper.transientId(storedBytes))
-            // Audit H-7: trvale nezpracovatelné zprávy (chyba dešifrování/podpisu, neznámý kontakt)
-            // zařadit do downloadedTransientIds + pendingPurgeIds, aby nemohly natrvalo zablokovat schránku.
-            val lxmfWire = LxmfCodec.unpackPropagationMessage(
-                storedBytes,
-                xPriv,
-                selfIdBytes,
-                ratchetPrivs = ownRatchets.map { it.privateKey },
-            )
-            if (lxmfWire == null) {
-                markForPurge(tidHex)
-                continue
-            }
-            val msg = LxmfCodec.unpack(lxmfWire)
-            if (msg == null) {
-                markForPurge(tidHex)
-                continue
-            }
-            val senderPub = registeredContacts[msg.sourceHash]?.let { decodeContactPubKey64(it) }
-            val verified = senderPub?.let { LxmfCodec.unpack(lxmfWire, it.second.encoded)?.signatureValid } ?: false
-            if (senderPub == null || !verified) {
-                markForPurge(tidHex)
-                continue
-            }
-            val body = String(msg.content, Charsets.UTF_8)
-            val decoded = decodeIncomingEncryptedEnvelope(body, selfInfo.deliveryHash)
-            if (decoded == null) {
-                markForPurge(tidHex)
-                continue
-            }
-            val accepted = if (onEnvelope != null) {
-                onEnvelope(decoded)
-            } else {
+    }
+
+    /**
+     * Zpracuje jednu zprávu staženou ze schránky.
+     * @return `true`, když se má na uzlu smazat: byla přijata, nebo je trvale nezpracovatelná (audit H-7: chyba
+     * dešifrování/podpisu či neznámý kontakt nesmí schránku natrvalo zablokovat). `false` = zkusit příště znovu.
+     */
+    private fun processInboxMessage(storedBytes: ByteArray, onEnvelope: ((BridgeEvent.Message) -> Boolean)?): Boolean {
+        val selfInfo = info
+        val xPriv = x25519PrivKey
+        if (selfInfo == null || xPriv == null) return false
+        val lxmfWire = LxmfCodec.unpackPropagationMessage(
+            storedBytes,
+            xPriv,
+            hexToBytes(selfInfo.identityHash),
+            ratchetPrivs = ownRatchets.map { it.privateKey },
+        )
+        val msg = lxmfWire?.let { LxmfCodec.unpack(it) }
+        val senderPub = msg?.let { m -> registeredContacts[m.sourceHash]?.let { decodeContactPubKey64(it) } }
+        val verified = lxmfWire != null && senderPub != null &&
+            LxmfCodec.unpack(lxmfWire, senderPub.second.encoded)?.signatureValid == true
+        val decoded = if (verified && msg != null) {
+            decodeIncomingEncryptedEnvelope(String(msg.content, Charsets.UTF_8), selfInfo.deliveryHash)
+        } else {
+            null
+        }
+        return when {
+            decoded == null -> true
+            onEnvelope != null -> onEnvelope(decoded)
+            else -> {
                 emitEvent(decoded)
                 true
-            }
-            if (accepted) {
-                markForPurge(tidHex)
             }
         }
     }

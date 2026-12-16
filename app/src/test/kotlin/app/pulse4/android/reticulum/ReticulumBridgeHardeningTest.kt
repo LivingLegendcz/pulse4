@@ -164,9 +164,9 @@ class ReticulumBridgeHardeningTest {
         // N-4: NO_IDENTITY triggered re-identify + retry of phase 1
         assertEquals(2, phase1Attempts)
         assertTrue(sentContexts.count { it == RnsContext.LINKIDENTIFY } >= 2)
-        // N-3: Phase 2 limit must be in KB (256), NOT 256*1024 bytes!
+        // N-3: Phase 2 limit must be in KB, NOT bytes; C-07: the client's own limit, not the node's per-message limit (256).
         assertEquals(1, capturedPhase2Args.size)
-        assertEquals(256, (capturedPhase2Args.first()[2] as Number).toInt())
+        assertEquals(ReticulumBridge.INBOX_TRANSFER_LIMIT_KB, (capturedPhase2Args.first()[2] as Number).toInt())
         // N-4: NO_ACCESS surfaced in propagationStatus and pendingPurgeIds NOT discarded on phase 2 error
         assertEquals(PropagationAccessState.NO_ACCESS, bridge.propagationStatus.value.state)
         assertTrue(tidHex in bridge.pendingPurgeIdsSnapshotForTest())

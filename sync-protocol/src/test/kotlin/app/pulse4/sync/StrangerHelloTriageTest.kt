@@ -100,6 +100,28 @@ class StrangerHelloTriageTest {
     }
 
     @Test
+    fun `a hello the transport could read but the receiver refused is offered for pairing only when it is genuine`() {
+        val alice = Phone("Alice")
+        val bob = Phone("Bob")
+        val mallory = Phone("Mallory")
+        fun known(sender: Phone, item: OutboxItem, nowMs: Long = now) =
+            ContactHello.fromKnownSender(sender.address, item.wire.toString(Charsets.UTF_8), setOf(bob.address), nowMs, ::addressOf)
+
+        // Bob's transport knows Alice's key (a key passed on by a circle admin) but Alice is not Bob's contact.
+        assertEquals(StrangerMessage.Hello(alice.address, alice.pub, "Alice"), known(alice, alice.hello(bob, now)))
+
+        // Mallory's own hello carrying Alice's key, a hello for another phone, an expired one or another kind: nothing.
+        assertNull(known(mallory, ContactHello.message(mallory.address, alice.pub, "Alice", bob.address, now)))
+        assertNull(known(alice, alice.hello(Phone("Carol"), now)))
+        assertNull(known(alice, alice.hello(bob, now), nowMs = now + ContactHello.TTL_MS + 1))
+        val request = MessageBuilder(alice.address).build(bob.address, Kinds.FAMILY_LINK_REQUEST, "family_link", "l-1", 1, "{}", now)
+        assertNull(
+            ContactHello.fromKnownSender(alice.address, Wire.encode(request).toString(Charsets.UTF_8), setOf(bob.address), now, ::addressOf),
+        )
+        assertNull(ContactHello.fromKnownSender("not-an-address", "{}", setOf(bob.address), now, ::addressOf))
+    }
+
+    @Test
     fun `a hello with a broken key or an empty name is not a valid hello`() {
         assertNull(ContactHello.parse(Wire.json.encodeToString(ContactHelloPayload(pub = "AAAA", name = "X"))))
         val pub = Phone("P").pub

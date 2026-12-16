@@ -14,6 +14,7 @@ import app.pulse4.sync.MessageBuilder
 import app.pulse4.sync.Outcome
 import app.pulse4.sync.OutboxManager
 import app.pulse4.sync.Receiver
+import app.pulse4.sync.RejectReason
 import app.pulse4.sync.TransportResult
 import app.pulse4.sync.Wire
 import app.pulse4.sync.WireMessage
@@ -36,6 +37,11 @@ class ReticulumTransport(
     private val beforePump: () -> Unit = {},
     /** Runs after a received message committed (e.g. completing guardian revocations queued by handlers). */
     private val afterReceive: (Outcome) -> Unit = {},
+    /**
+     * H2-01: the bridge could read the message (it knows the sender's key) but the receiver refused it because the
+     * sender is not a contact; gets the authenticated sender and the message (a contact hello becomes a pairing request).
+     */
+    private val onNotAContact: (source: String, content: String) -> Unit = { _, _ -> },
     private val extraHandlers: () -> Map<String, KindHandler>,
 ) {
     private var receiver: Receiver? = null
@@ -102,6 +108,9 @@ class ReticulumTransport(
                 if (outcome is Outcome.Applied) runCatchingCancellable { afterReceive(outcome) }
                 PLog.i("Pulse4Sync") { "OUTCOME: $outcome" }
                 for (listener in pumpListeners) runCatchingCancellable { listener(outcome) }
+                if ((outcome as? Outcome.Rejected)?.reason == RejectReason.UNKNOWN_CONTACT) {
+                    runCatchingCancellable { onNotAContact(ev.source, ev.content) }
+                }
                 // ACK až po commitu transakce; ztracené ACK vyvolá opakování, které se znovu potvrdí.
                 outcome.ack?.let { ack ->
                     if (deferredAcks != null) {

@@ -97,6 +97,26 @@ object ContactHello {
         }
     }
 
+    /**
+     * Pozdrav, který transport přečetl a ověřil, protože klíč odesílatele [sender] zná (klíč člena kruhu předaný
+     * správcem, kontakt v úklidu po odebrání), ale příjemce ho nepřijal, protože odesílatel není kontakt. Platný
+     * pozdrav pro tento telefon ([selfIds]) s klíčem, ze kterého je adresa [sender] odvozená, se nabídne ke spárování
+     * stejně jako od neznámého; cokoli jiného je `null`.
+     */
+    fun fromKnownSender(
+        sender: String,
+        content: String,
+        selfIds: Set<String>,
+        nowMs: Long,
+        addressOf: (pubB64: String) -> String,
+    ): StrangerMessage.Hello? {
+        val address = sender.lowercase().takeIf(ADDRESS::matches) ?: return null
+        val recipient = Wire.decode(content.toByteArray(Charsets.UTF_8))?.envelope?.recipient
+        return helloOf(sender, content, nowMs, addressOf)
+            ?.takeIf { recipient in selfIds }
+            ?.let { StrangerMessage.Hello(address, it.pub, it.name) }
+    }
+
     private fun namedKindOf(content: String): String? =
         Wire.decode(content.toByteArray(Charsets.UTF_8))?.envelope?.kind?.takeIf { it in NAMED_KINDS }
 

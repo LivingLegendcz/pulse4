@@ -430,6 +430,7 @@ class ServiceLocator internal constructor(
                 }.getOrDefault(false)
                 if (hasUrgent) shareService.scheduleUrgentShare()
             },
+            onNotAContact = { source, content -> contactPairing.onRefusedHello(source, content) },
         ) {
             (
             planHandlers.handlers() + buildGuardianConsentHandlers(shareService) + buildFamilyAndWeightHandlers(

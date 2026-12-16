@@ -3,6 +3,7 @@ package app.pulse4.android.di
 import app.pulse4.android.data.ContactDao
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.data.Settings
+import app.pulse4.android.reticulum.ReticulumBridge
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sync.ContactHello
 import app.pulse4.sync.HandlerResult
@@ -64,6 +65,8 @@ class ContactPairingService(
     private val forgetDeposit: (eventId: String, recipient: String) -> Unit = { _, _ -> },
     /** Nová nebo změněná žádost či stopa; místo pro upozornění (H2-03). */
     private val onRequestChanged: (PairingRequests.Change, PairingRequest) -> Unit = { _, _ -> },
+    /** Adresa (lxmf.delivery) odvozená z veřejného klíče, bez registrace v transportu. */
+    private val addressOf: (pubB64: String) -> String = { ReticulumBridge.derivePrimaryDeliveryHash(it) },
 ) {
     private val lock = Any()
     private val state: MutableStateFlow<PairingRequests> by lazy {
@@ -130,6 +133,15 @@ class ContactPairingService(
             change to next.requests.firstOrNull { it.address == msg.address }
         }
         if (change != PairingRequests.Change.IGNORED && entry != null) runCatchingCancellable { onRequestChanged(change, entry) }
+    }
+
+    /**
+     * Z transportu: zprávu přečetl (klíč odesílatele [source] zná, třeba klíč člena kruhu předaný správcem nebo kontakt
+     * v úklidu po odebrání), příjemce ji ale odmítl, protože odesílatel není kontakt. Pozdrav se ukáže jako žádost
+     * o spárování s otiskem jako od neznámého; nic se nepřijme samo a ostatní zprávy se zahodí jako dřív.
+     */
+    fun onRefusedHello(source: String, content: String, nowMs: Long = System.currentTimeMillis()) {
+        ContactHello.fromKnownSender(source, content, setOf(self().id), nowMs, addressOf)?.let { onUnknownSender(it, nowMs) }
     }
 
     /** Obsluha pozdravu od známého kontaktu: druhá strana nás spárovala. */

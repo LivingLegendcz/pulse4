@@ -121,6 +121,7 @@ class PairingBothWaysTest {
                 pairing.afterReceive()
                 notifier.reconcile()
             },
+            onNotAContact = { source, content -> pairing.onRefusedHello(source, content, now) },
         ) {
             buildGuardianConsentHandlers(share) + pairing.handlers()
         }
@@ -321,6 +322,29 @@ class PairingBothWaysTest {
 
         assertIs<PairingOutcome.Saved>(parent.scan(child))
         assertTrue(parent.pairing.requests.value.declined.isEmpty(), "pairing by QR code lifts the decline")
+    }
+
+    @Test
+    fun `a hello from a phone whose key is known but which is not a contact becomes a pairing request`() {
+        val (parent, child) = parentAndChild()
+        // The parent's transport knows the child's key without a contact: a key passed on by a circle admin, or a
+        // removed contact still being cleaned up. The receiver refuses the hello, but the parent must still see it.
+        parent.bridge.addContact(child.pub)
+        assertIs<PairingOutcome.Saved>(child.scan(parent))
+        child.onSameWifiAs(parent)
+        child.pump(now + 2)
+        assertEquals(1, parent.processIncoming(), "the parent's transport reads the hello")
+
+        val request = parent.pairing.requests.value.pending.singleOrNull()
+        assertNotNull(request, "the hello must show up as a pairing request; requests=${parent.pairing.requests.value}")
+        assertEquals(child.id, request.address)
+        assertEquals(Pairing.fingerprint(child.pub), request.fingerprint)
+        assertNull(parent.db.contacts().get(child.id), "a pairing request must never add the contact by itself")
+        assertEquals(RequestKind.PAIRING, parent.notices.visible.values.singleOrNull()?.kind)
+
+        assertIs<PairingOutcome.Saved>(parent.pairing.accept(child.id))
+        assertNotNull(parent.db.contacts().get(child.id))
+        assertTrue(parent.pairing.requests.value.requests.isEmpty())
     }
 
     @Test

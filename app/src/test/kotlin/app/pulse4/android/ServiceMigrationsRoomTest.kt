@@ -723,7 +723,8 @@ class ServiceMigrationsRoomTest {
             }
         }
 
-        // Verify 3-failure retry cap gives up and persists V2 flag so worker never loops forever
+        // Verify 3-failure retry cap gives up so the worker never loops forever; G-07: "abandoned" is stored
+        // separately and is never recorded as "done"
         withTempDb { _, db ->
             val settings = Settings(db)
             var attempts = 0
@@ -747,7 +748,7 @@ class ServiceMigrationsRoomTest {
             assertEquals("2", settings.getRaw("migration.fabricated_activity_cleanup_failures"))
             assertNull(settings.getRaw("migration.fabricated_activity_cleanup_v2"))
 
-            // Failure 3 -> gives up cleanly (returns false), counter = 3, V2 flag SET
+            // Failure 3 -> gives up cleanly (returns false), counter = 3, abandoned flag SET, "done" flag unset
             val ok = ServiceMigrations.runFabricatedCleanupWithRetryCap(settings, maxFailures = 3) {
                 attempts++
                 throw OutOfMemoryError("boom 3")
@@ -755,10 +756,11 @@ class ServiceMigrationsRoomTest {
             assertFalse(ok)
             assertEquals(3, attempts)
             assertEquals("3", settings.getRaw("migration.fabricated_activity_cleanup_failures"))
-            assertEquals("1", settings.getRaw("migration.fabricated_activity_cleanup_v2"))
+            assertNull(settings.getRaw("migration.fabricated_activity_cleanup_v2"))
+            assertNotNull(settings.getRaw("migration.fabricated_activity_cleanup_abandoned"))
 
-            // Subsequent run skips immediately
-            assertTrue(
+            // Subsequent run skips immediately and still reports "not completed"
+            assertFalse(
                 ServiceMigrations.runFabricatedCleanupWithRetryCap(settings, maxFailures = 3) {
                     attempts++
                 }

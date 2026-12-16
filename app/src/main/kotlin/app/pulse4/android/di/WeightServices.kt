@@ -902,8 +902,8 @@ class WithingsService internal constructor(
     }
 
     /**
-     * Stáhne vážení z připojeného dětského profilu ve Withings a také zkontroluje dětská vážení
-     * zachycená v dětském váhovém pásmu (`childWeightMinKg..childWeightMaxKg`) a odešle je přes P2P do telefonu dítěte.
+     * Stáhne vážení z připojeného dětského profilu ve Withings a také vážení tohoto profilu uložená v DB
+     * a odešle je přes P2P do telefonu dítěte.
      */
     fun syncAndForwardChildWeights(nowMs: Long): Int {
         val childRecipient = sl.settings.childRecipientIdentity
@@ -938,11 +938,10 @@ class WithingsService internal constructor(
             }
         }
 
-        // 2. Pokud je zapnuté automatické přeposílání dětského váhového pásma z Withings (např. 12–45 kg):
+        // 2. Vážení navázaného dětského profilu uložená v DB. Profil určuje účet, ne váhové pásmo: dřívější pevné
+        //    pásmo 12–45 kg bez nastavení v UI zahazovalo vážení starších dětí (H2-11), zbývá jen kontrola věrohodnosti.
         val childWebUid = boundUid
-        if (sl.settings.childWeightAutoForward) {
-            val cMin = sl.settings.childWeightMinKg
-            val cMax = sl.settings.childWeightMaxKg
+        run {
             val today = LocalDate.now(ZoneId.of(sl.settings.zoneId))
             val recent = sl.db.observations()
                 .ofTypesIncludingDeleted(listOf(MetricType.WEIGHT.name), today.minusDays(30).toString(), today.toString())
@@ -951,7 +950,7 @@ class WithingsService internal constructor(
                     !it.deleted &&
                         it.provider == Provider.WITHINGS_API &&
                         it.accountId == childWebUid &&
-                        it.value in cMin..cMax
+                        isValidChildBodyComposition(it.type, it.value)
                 }
             recent.forEach { obs ->
                 toForward += obs
@@ -1016,20 +1015,16 @@ class WithingsService internal constructor(
             .map { it.toDomain() }
         val tombstonedIds = dbRows.filter { it.deleted && it.id !in excludedIds }.mapTo(HashSet()) { it.id }
 
-        if (sl.settings.childWeightAutoForward) {
-            val cMin = sl.settings.childWeightMinKg
-            val cMax = sl.settings.childWeightMaxKg
-            dbRows
-                .filter {
-                    it.type == MetricType.WEIGHT &&
-                        it.id !in tombstonedIds &&
-                        it.startUtcMs >= cutoffMs &&
-                        it.provider == Provider.WITHINGS_API &&
-                        it.accountId == childWebUid &&
-                        it.value in cMin..cMax
-                }
-                .forEach { collected[it.id] = it.copy(deleted = false) }
-        }
+        dbRows
+            .filter {
+                it.type == MetricType.WEIGHT &&
+                    it.id !in tombstonedIds &&
+                    it.startUtcMs >= cutoffMs &&
+                    it.provider == Provider.WITHINGS_API &&
+                    it.accountId == childWebUid &&
+                    isValidChildBodyComposition(it.type, it.value)
+            }
+            .forEach { collected[it.id] = it.copy(deleted = false) }
 
         // Záložní obnova z předchozích položek outboxu (např. po restartu aplikace v offline režimu)
         runCatchingCancellable {

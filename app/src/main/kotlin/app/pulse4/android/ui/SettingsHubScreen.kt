@@ -1540,19 +1540,29 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
             minKg = sl.settings.weightFilterMinKg,
             maxKg = sl.settings.weightFilterMaxKg,
             childRecipientIdentity = sl.settings.childRecipientIdentity,
-            childAutoForward = sl.settings.childWeightAutoForward,
-            childMinKg = sl.settings.childWeightMinKg,
-            childMaxKg = sl.settings.childWeightMaxKg,
             acceptFromParent = sl.settings.acceptWeightFromParent,
             childWithingsUserId = sl.withings.childUserId()
         )
     }
-    val keyExpires by io(tick + states.size) {
-        val raw = sl.secrets.getString(SecretStore.GARMIN_API_KEY_EXPIRES)?.toLongOrNull()
-        if (raw != null && raw <= System.currentTimeMillis() + 2L * 86_400_000L) {
-            sl.secrets.delete(SecretStore.GARMIN_API_KEY_EXPIRES)
-            null
-        } else raw
+    // Datum vypršení klíče zadává uživatel podle portálu Garminu; API sděluje jen platnost access tokenu (H2-11).
+    val keyExpires by io(tick + states.size) { sl.secrets.getString(SecretStore.GARMIN_API_KEY_EXPIRES)?.toLongOrNull() }
+    val keyExpiryZone = rememberSettingsZone(sl)
+    val keyExpiryToday by rememberToday(sl)
+    val pickKeyExpiry: () -> Unit = {
+        val initial = keyExpires?.let { Status.keyExpiryDate(it, keyExpiryZone) } ?: keyExpiryToday
+        android.app.DatePickerDialog(
+            ctx,
+            { _, year, month, dayOfMonth ->
+                val expiresAt = Status.keyExpiryEndOf(LocalDate.of(year, month + 1, dayOfMonth), keyExpiryZone)
+                scope.launch(Dispatchers.IO) {
+                    sl.secrets.putString(SecretStore.GARMIN_API_KEY_EXPIRES, expiresAt.toString())
+                    tick++
+                }
+            },
+            initial.year,
+            initial.monthValue - 1,
+            initial.dayOfMonth,
+        ).show()
     }
     val savedGarminKey by io(tick) { sl.secrets.getString(SecretStore.GARMIN_API_KEY) }
     val hasGarminKey = !savedGarminKey.isNullOrBlank()
@@ -1927,7 +1937,8 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             listOf(
                                 "Přihlaste se na Garmin Developer Portal.",
                                 "V sekci Personal API vygenerujte klíč (začíná GCDC_).",
-                                "Vložte ho sem a klikněte na Uložit a synchronizovat."
+                                "Vložte ho sem a klikněte na Uložit a synchronizovat.",
+                                stringResource(R.string.ui2_garmin_key_expiry_help),
                             )
                         ) {
                             OutlinedButton(
@@ -1956,7 +1967,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                 )
                                 Status.keyExpiry(keyExpires, System.currentTimeMillis())?.let { exp ->
                                     Text(
-                                        "Platnost z API: ${exp.text}",
+                                        stringResource(R.string.ui2_garmin_key_validity, exp.text),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (exp.warn) MaterialTheme.colorScheme.error else Color(0xFF10B981)
@@ -1965,6 +1976,12 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF10B981)
                                 )
+                                TextButton(onClick = pickKeyExpiry, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp)) {
+                                    Text(
+                                        stringResource(if (keyExpires == null) R.string.ui2_garmin_key_expiry_set else R.string.ui2_garmin_key_expiry_change),
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                }
                             }
                             Box(
                                 modifier = Modifier
@@ -2059,7 +2076,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                                 }
                                             } else {
                                                 sl.secrets.putString(SecretStore.GARMIN_API_KEY, trimmed)
-                                                // Smažeme případnou umělou expiraci – nastaví se pouze tehdy, když ji vrátí samo API
+                                                // Datum vypršení patřilo předchozímu klíči; u nového ho uživatel zadá znovu.
                                                 sl.secrets.delete(SecretStore.GARMIN_API_KEY_EXPIRES)
                                                 apiKey = ""
                                                 editingGarminKey = false
@@ -4581,9 +4598,6 @@ private data class WithingsSettingsSnapshot(
     val minKg: Double,
     val maxKg: Double,
     val childRecipientIdentity: String,
-    val childAutoForward: Boolean,
-    val childMinKg: Double,
-    val childMaxKg: Double,
     val acceptFromParent: Boolean,
     val childWithingsUserId: String?,
 )

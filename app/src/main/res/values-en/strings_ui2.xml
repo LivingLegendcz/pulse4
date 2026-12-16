@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Garmin: the user enters the personal API key expiry date (H2-11). -->
+    <string name="ui2_garmin_key_validity">Key validity: %1$s</string>
+    <string name="ui2_garmin_key_expiry_set">Enter key expiry date</string>
+    <string name="ui2_garmin_key_expiry_change">Change expiry date</string>
+    <string name="ui2_garmin_key_expiry_help">You can find the key expiry date on the portal; the API does not report it. Enter it for the saved key and the app warns you a week in advance.</string>
+</resources>

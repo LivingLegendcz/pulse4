@@ -2,7 +2,11 @@ package app.pulse4.android.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.pulse4.android.di.ServiceLocator
 import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.LocalDate
@@ -27,3 +31,17 @@ internal fun rememberCurrentDate(zone: ZoneId): State<LocalDate> = produceState(
         delay(minOf(millisUntilNextMidnight(ZonedDateTime.now(zone)), 3_600_000L))
     }
 }
+
+/** Pásmo z Nastavení jako stav: obrazovky se po jeho změně přepočítají bez restartu (H1-13). */
+@Composable
+internal fun rememberSettingsZone(sl: ServiceLocator): ZoneId {
+    val zoneId by sl.settings.zoneIdFlow.collectAsStateWithLifecycle()
+    return remember(zoneId) { runCatching { ZoneId.of(zoneId) }.getOrDefault(ZoneId.systemDefault()) }
+}
+
+/**
+ * Dnešek v pásmu z Nastavení, který se přepne o půlnoci i po změně pásma (H1-13). Obrazovky dřív počítaly
+ * `LocalDate.now()` jednou při vstupu, takže po půlnoci nebo po návratu z pozadí ukazovaly včerejšek.
+ */
+@Composable
+internal fun rememberToday(sl: ServiceLocator): State<LocalDate> = rememberCurrentDate(rememberSettingsZone(sl))

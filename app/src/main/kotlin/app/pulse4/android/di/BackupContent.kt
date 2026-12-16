@@ -107,9 +107,8 @@ internal object BackupContent {
      */
     val preferenceKeys: List<String> = listOf(
         "displayName", PRIVACY_ZONES, "unitSystem", "showChartPoints", "showAllTodayWidgets", "todayWidgetOrder",
-        "metricsFilterState", "weightFilterEnabled", "weightFilterMinKg", "weightFilterMaxKg", "weightPref",
-        CONFIRMED_WEIGHINGS, "body3dGenderOverride", "hcHiddenOrigins", "childWeightAutoForward", "childWeightMinKg",
-        "childWeightMaxKg", "ble.hr.morningDurationMs", ZONE_MODE, FIXED_ZONE,
+        "metricsFilterState", "weightFilterEnabled", "weightFilterMinKg", "weightFilterMaxKg",
+        CONFIRMED_WEIGHINGS, "body3dGenderOverride", "hcHiddenOrigins", "ble.hr.morningDurationMs", ZONE_MODE, FIXED_ZONE,
     ) + SyncProvider.entries.map { "sync.${it.key}.intervalMin" }
 
     const val PRIVACY_ZONES = "privacyZones"

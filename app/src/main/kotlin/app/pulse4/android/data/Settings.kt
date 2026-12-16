@@ -419,10 +419,6 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     // --- Přeposílání dětské váhy z Withingsu rodiče přímo do telefonu dítěte přes P2P ---
     /** Identita (deliveryHash) spárovaného kontaktu dítěte, kterému rodič přeposílá dětskou váhu z Withingsu. */
     var childRecipientIdentity: String get() = get("childRecipientIdentity", ""); set(v) = put("childRecipientIdentity", v.trim())
-    /** Automaticky přeposílat vážení z připojeného dětského profilu ve Withings (nebo z dětského váhového pásma) dítěti přes P2P. */
-    var childWeightAutoForward: Boolean get() = get("childWeightAutoForward", "true").toBoolean(); set(v) = put("childWeightAutoForward", v.toString())
-    var childWeightMinKg: Double get() = get("childWeightMinKg", "12.0").toDoubleOrNull() ?: 12.0; set(v) = put("childWeightMinKg", v.toString())
-    var childWeightMaxKg: Double get() = get("childWeightMaxKg", "45.0").toDoubleOrNull() ?: 45.0; set(v) = put("childWeightMaxKg", v.toString())
     /** Na telefonu dítěte: přijímat vlastní váhu přeposlanou z účtu Withings rodiče přímo do mých osobních metrik. */
     var acceptWeightFromParent: Boolean get() = get("acceptWeightFromParent", "false").toBoolean(); set(v) = put("acceptWeightFromParent", v.toString())
 
@@ -432,8 +428,6 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     /** Verze pravidel importu z Health Connect, se kterou proběhlo poslední čtení; při zvýšení se okno jednou načte znovu. */
     var healthConnectImportVersion: Int get() = get("hcImportVersion", "0").toIntOrNull() ?: 0; set(v) = put("hcImportVersion", v.toString())
     var healthConnectToken: String? get() = getRaw("hcToken"); set(v) = put("hcToken", v ?: "")
-    /** Pořadí zdrojů pro trend váhy (první vyhrává u duplicit). */
-    var weightPreference: List<String> get() = get("weightPref", "WITHINGS_API,MANUAL,GARMIN_PERSONAL").split(','); set(v) = put("weightPref", v.joinToString(","))
 
     /** Uživatelem definované pořadí widgetů na obrazovce Dnes. */
     var todayWidgetOrder: List<String>

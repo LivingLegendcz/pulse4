@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Garmin: datum vypršení osobního API klíče zadává uživatel (H2-11). -->
+    <string name="ui2_garmin_key_validity">Platnost klíče: %1$s</string>
+    <string name="ui2_garmin_key_expiry_set">Zadat datum vypršení klíče</string>
+    <string name="ui2_garmin_key_expiry_change">Změnit datum vypršení</string>
+    <string name="ui2_garmin_key_expiry_help">Datum vypršení klíče najdete na portálu, API ho nesděluje. Zadejte ho u uloženého klíče a aplikace vás týden předem upozorní.</string>
+</resources>

@@ -6,6 +6,9 @@ import app.pulse4.provider.AreaStatus
 import app.pulse4.provider.Freshness
 import app.pulse4.provider.SyncArea
 import app.pulse4.sync.DeliveryState
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 class AreaRow(val label: String, val status: AreaStatus, val lastSuccessMs: Long?, val lastAttemptMs: Long?, val error: String?)
 
@@ -27,7 +30,10 @@ object Status {
         return SyncOverview(garmin, ov.allFresh, ov.lastSuccessMs, sources)
     }
 
-    /** Platnost osobního API klíče: uživatel musí vidět blížící se expiraci; počty dní v českých tvarech (H2-09). */
+    /**
+     * Platnost osobního API klíče: uživatel musí vidět blížící se expiraci. Datum vypršení zadává uživatel podle
+     * portálu Garminu (API ho nesděluje, výměna klíče vrací jen access token s platností do 24 h, H2-11).
+     */
     class KeyExpiry(val text: String, val warn: Boolean)
 
     fun keyExpiry(expiresAtMs: Long?, nowMs: Long): KeyExpiry? {
@@ -40,6 +46,12 @@ object Status {
             else -> KeyExpiry("Klíč vyprší za ${CzechPlural.days(days)}", false)
         }
     }
+
+    /** Klíč s datem vypršení [date] (podle portálu Garminu) platí ještě celý ten den v pásmu [zone]. */
+    fun keyExpiryEndOf(date: LocalDate, zone: ZoneId): Long = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1
+
+    /** Den vypršení pro výběr data: opak [keyExpiryEndOf]. */
+    fun keyExpiryDate(expiresAtMs: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(expiresAtMs).atZone(zone).toLocalDate()
 
     private const val DAY_MS = 86_400_000L
     private const val KEY_WARN_DAYS = 7

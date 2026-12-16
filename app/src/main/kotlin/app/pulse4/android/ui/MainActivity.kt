@@ -707,7 +707,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
             composable("settings/{tab}") { backStack ->
                 SettingsHubScreen(
                     sl = sl,
-                    initialTab = backStack.arguments?.getString("tab")?.toIntOrNull()?.coerceIn(0, 5) ?: 0,
+                    initialTab = app.pulse4.ui.SettingsTabs.fromRoute(backStack.arguments?.getString("tab")),
                     onOpenSharingOverview = { nav.navigate("sharing_overview") }
                 )
             }

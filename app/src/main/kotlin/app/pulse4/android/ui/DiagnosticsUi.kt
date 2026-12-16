@@ -57,6 +57,9 @@ internal object DiagnosticsTexts {
     fun kb(bytes: Long): String = if (bytes < 1024 * 1024) "${bytes / 1024} kB" else "%.1f MB".format(bytes / 1024.0 / 1024.0)
 }
 
+/** Co uživatel s hotovým balíčkem udělá. */
+internal enum class DiagnosticsAction { SHARE, SAVE }
+
 /** Nastavení → Diagnostika: zapnutí záznamů, výběr obsahu, vytvoření balíčku, uložení / sdílení a smazání. */
 @Composable
 internal fun DiagnosticsSection(sl: ServiceLocator) {

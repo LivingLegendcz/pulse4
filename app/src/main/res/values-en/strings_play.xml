@@ -103,4 +103,8 @@
     <string name="play_diag_consent_continue">Create the bundle</string>
     <string name="play_diag_consent_cancel">Cancel</string>
     <string name="play_diag_consent_note">The user\'s consent to the processing of the data in this bundle, including health data, to resolve a report (GDPR Art. 9(2)(a)): given in the app on %1$s. Deletion within 30 days of receipt; the consent can be withdrawn at any time through the contact in the privacy policy.</string>
+    <string name="play_support_report_copy">Copy status report</string>
+    <string name="play_support_report_copied">The status report is on the clipboard.</string>
+    <string name="play_support_report_note">Version, last sync errors and app exits. No health data or credentials. Nothing is sent; you send the report yourself.</string>
+    <string name="play_support_report_failing">Sync reports an error: %1$s</string>
 </resources>

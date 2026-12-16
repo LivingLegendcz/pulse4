@@ -237,6 +237,7 @@ Aplikace umí vyexportovat **šifrovaný záložní soubor**, který si sami vyt
 - **Vydané sestavení** (verze z Google Play) protokoluje na minimum: informační a ladicí zprávy jsou potlačeny, varování a chyby se zbavují e-mailových adres, tokenů, cookies, identifikátorů relace, hesel a názvů hostitelů s porty, zkracují se a nemají výpisy zásobníku. Logy zůstávají v telefonu v systémovém logu Androidu a aplikace je nikam neposílá. Samostatný log aplikace, který je vypnutý, dokud ho nezapnete, opustí telefon jen jako součást diagnostického balíčku, který pošlete sami (oddíl 5.8).
 - **Ladicí sestavení (debug)** (vývojářské verze, které se nedistribuují přes Google Play) protokolují podrobněji bez tohoto čištění a obsahují přijímač vývojářských příkazů. Ladicí sestavení s reálnými daty nepoužívejte v telefonu, který sdílíte s ostatními.
 - Diagnostická obrazovka přihlášení Withings ukazuje očištěný záznam posledních pokusů o přihlášení (nejvýše 30 záznamů). Je uložen lokálně a ven se dostane, jen když stisknete tlačítko kopírovat.
+- Nastavení, O aplikaci umí zkopírovat do schránky **zprávu o stavu**: verzi aplikace, čas a kód chyby poslední synchronizace každé oblasti dat a důvody posledních ukončení aplikace, jak je eviduje Android. Neobsahuje měření ani přihlašovací údaje a aplikace ji nikam neposílá; vložíte a pošlete ji sami, pokud chcete.
 
 ## 11. Uchovávání a mazání
 

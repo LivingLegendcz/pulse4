@@ -23,9 +23,6 @@ import androidx.compose.ui.unit.dp
 import app.pulse4.android.R
 import app.pulse4.android.di.DiagnosticsSelection
 
-/** Co uživatel s hotovým balíčkem udělá. */
-internal enum class DiagnosticsAction { SHARE, SAVE }
-
 /** Řádky „balíček bude obsahovat" podle výběru; prázdný seznam = nic vybráno, není co vytvářet. */
 internal fun diagnosticsContentLines(selection: DiagnosticsSelection): List<Int> = buildList {
     if (selection.bleTraffic) add(R.string.play_diag_consent_ble)

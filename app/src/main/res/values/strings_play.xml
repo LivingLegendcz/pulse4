@@ -103,4 +103,8 @@
     <string name="play_diag_consent_continue">Vytvořit balíček</string>
     <string name="play_diag_consent_cancel">Zrušit</string>
     <string name="play_diag_consent_note">Souhlas uživatele se zpracováním údajů v tomto balíčku, včetně údajů o zdraví, pro vyřešení hlášení (GDPR čl. 9 odst. 2 písm. a): udělen v aplikaci %1$s. Smazání do 30 dnů od přijetí; souhlas lze kdykoli odvolat na kontaktu v zásadách ochrany soukromí.</string>
+    <string name="play_support_report_copy">Zkopírovat zprávu o stavu</string>
+    <string name="play_support_report_copied">Zpráva o stavu je ve schránce.</string>
+    <string name="play_support_report_note">Verze, poslední chyby synchronizace a ukončení aplikace. Bez zdravotních a přihlašovacích údajů. Nic se neodesílá, zprávu pošlete sami.</string>
+    <string name="play_support_report_failing">Synchronizace hlásí chybu: %1$s</string>
 </resources>

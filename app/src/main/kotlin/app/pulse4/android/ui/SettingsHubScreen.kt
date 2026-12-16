@@ -846,6 +846,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                 LabeledRow("Cílová platforma", "Android 15+ (API ${android.os.Build.VERSION.SDK_INT})")
                 LabeledRow("Typ buildu", if (app.pulse4.android.BuildConfig.DEBUG) "Debug (vývojový)" else "Release (Google Play)")
                 AboutLegalNotes()
+                SupportReportRow(sl) { feedback = it }
 
                 Spacer(Modifier.height(10.dp))
                 val experimentalTools by sl.settings.experimentalToolsEnabledFlow.collectAsStateWithLifecycle()

@@ -327,6 +327,25 @@ class CircleMergeTest {
     }
 
     @Test
+    fun `a member that came back after a removal is told apart from one that never left`() {
+        val removed = CircleAdminPolicy.removeMember(v4, "alice", "carol")!!
+        val back = CircleAdminPolicy.addMember(removed, "alice", "carol")!!
+        // The device saw the removal, then the return; or only the copy after the return.
+        assertEquals(setOf("carol"), MembershipPolicy.returnedMembers(removed, back, "bob"))
+        assertEquals(setOf("carol"), MembershipPolicy.returnedMembers(v4, back, "bob"))
+        // Nothing to send again: the removal itself, a new member, a copy that changes nothing for carol.
+        assertEquals(emptySet(), MembershipPolicy.returnedMembers(v4, removed, "bob"))
+        assertEquals(emptySet(), MembershipPolicy.returnedMembers(v4, CircleAdminPolicy.addMember(v4, "alice", "dave")!!, "bob"))
+        assertEquals(emptySet(), MembershipPolicy.returnedMembers(back, back.copy(name = "Kruh 2", version = back.version + 1), "bob"))
+        // An invited member counts once it takes part.
+        val invited = CircleAdminPolicy.addMember(removed, "alice", "carol", asInvited = true)!!
+        assertEquals(emptySet(), MembershipPolicy.returnedMembers(removed, invited, "bob"))
+        assertEquals(setOf("carol"), MembershipPolicy.returnedMembers(invited, invited.copy(invited = emptySet()), "bob"))
+        // The member that came back sends everything again to every other member.
+        assertEquals(setOf("alice", "bob", "mallory"), MembershipPolicy.returnedMembers(removed, back, "carol"))
+    }
+
+    @Test
     fun `an expired handover offer is not open any more`() {
         val offered = CircleAdminPolicy.initiateHandover(v4, "alice", "carol", 1_000, ttlMs = 500)!!
         assertNotNull(CircleAdminPolicy.openHandoverFor(offered, "carol", 1_500))

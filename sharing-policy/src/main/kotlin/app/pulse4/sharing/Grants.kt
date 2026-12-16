@@ -478,4 +478,21 @@ object MembershipPolicy {
      */
     fun unpairedMembers(group: Group, selfId: String, pairedIds: Set<String>): List<String> =
         if (group.dissolved) emptyList() else (group.members - selfId).filter { it !in pairedIds }.sorted()
+
+    /**
+     * Review A-04 (a member added back): the members of [updated] that came back after a removal this device had not
+     * seen in [previous], so may have lost what this device shared with them while they were out (a phone drops what
+     * a member it no longer shares a circle with sent it). When [selfId] itself came back: every other member, who may
+     * have dropped what this device shared. The removal counts of the history ([Group.removals]) show a return even
+     * when the removal itself never reached this device.
+     */
+    fun returnedMembers(previous: Group, updated: Group, selfId: String): Set<String> {
+        if (updated.dissolved || previous.id != updated.id) return emptySet()
+        val active = updated.activeMembers
+        fun cameBack(id: String): Boolean {
+            val removals = updated.removals[id] ?: 0
+            return id in active && removals > 0 && (id !in previous.activeMembers || removals > (previous.removals[id] ?: 0))
+        }
+        return if (cameBack(selfId)) active - selfId else active.filterTo(HashSet()) { it != selfId && cameBack(it) }
+    }
 }

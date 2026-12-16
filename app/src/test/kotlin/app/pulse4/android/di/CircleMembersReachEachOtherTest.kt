@@ -297,6 +297,40 @@ class CircleMembersReachEachOtherTest {
         assertTrue(me.share.circleKeys.vouchable(group, me.id).isEmpty(), "a plain member passes nothing on")
     }
 
+    @Test
+    fun `a member added back after its phone dropped what the others shared gets it again`() {
+        val (admin, me, carl) = circleOfThree()
+        val day = shareSleepToCircle(me)
+        me.pump(now)
+        admin.processIncoming(); carl.processIncoming()
+        me.processIncoming()
+        assertEquals(listOf(day), carl.receivedDailyFrom(me), "precondition: Carl got Me's day")
+
+        // The admin removes Carl. Me is away and takes the update only later.
+        admin.share.removeMemberFromGroup(admin.share.groups().getValue(GROUP_ID), carl.id).getOrThrow()
+        admin.pump(now + 1)
+        carl.processIncoming()
+        // Two weeks later Carl's phone drops Me's key and what Me shared with it (they share no circle any more).
+        val day15 = 15 * 24 * hour
+        carl.share.planAndEnqueue(now + 2)
+        carl.share.planAndEnqueue(now + 2 + day15)
+        assertEquals(emptyList(), carl.receivedDailyFrom(me), "precondition: Carl's phone dropped Me's data with Me's key")
+
+        // The admin adds Carl back; Me takes the removal and the return together and keeps sharing with Carl.
+        val back = now + 3 + day15
+        admin.share.addMemberToGroup(GROUP_ID, carl.id).getOrThrow()
+        admin.pump(back)
+        carl.processIncoming(); me.processIncoming()
+        val narrowed = me.share.grants().single { it.id == "grant-sleep-${me.name}" }
+        me.share.saveGrantWithPolicy(narrowed.copy(recipients = narrowed.recipients + carl.id)).getOrThrow()
+        me.share.planAndEnqueue(back + 1)
+        carl.pump(back + 1)
+        me.pump(back + 1)
+        carl.processIncoming()
+
+        assertEquals(listOf(day), carl.receivedDailyFrom(me), "Carl is a member again; Me's outbox for Carl: ${me.outboxSummary(carl.id)}")
+    }
+
     private companion object {
         const val GROUP_ID = "circle-runners"
     }

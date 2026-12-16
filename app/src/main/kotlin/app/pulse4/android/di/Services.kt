@@ -2521,7 +2521,10 @@ class ShareService internal constructor(
         selfIdProvider = selfIdProvider,
         sign = signDetached,
         revokeGrantHook = { grantId, nowMs, reason -> deferRevoke(grantId, nowMs, reason) },
-        onGroupReplaced = { previous, updated, nowMs -> pruneAfterReceivedGroupChange(previous, updated, nowMs) },
+        onGroupReplaced = { previous, updated, nowMs ->
+            pruneAfterReceivedGroupChange(previous, updated, nowMs)
+            resendToReturnedMembers(previous, updated)
+        },
         broadcastMembership = { group, nowMs, extra, self -> broadcastMembershipUpdate(group, nowMs, extra, selfOverride = self) },
         applyOwnCircleChange = { change, nowMs -> applyApprovedCircleChange(change, nowMs) },
         onChildLinkEnded = onChildLinkEnded,
@@ -3029,6 +3032,7 @@ class ShareService internal constructor(
             ?: return Result.failure(IllegalStateException("Člena může do kruhu přidat jen správce kruhu."))
         consent.circles.ownChangeBlock(self, current, updated, null, System.currentTimeMillis())?.let { return Result.failure(it) }
         saveAndBroadcastGroup(updated)
+        resendToReturnedMembers(current, updated)
         return Result.success(updated)
     }
 
@@ -3066,6 +3070,19 @@ class ShareService internal constructor(
                 }
         }
         cancelled.forEach { (id, recipient) -> onCancelDepositCache(id, recipient) }
+    }
+
+    /**
+     * Review A-04 (a member added back): a member that came back to a circle after a removal may have dropped what
+     * this device shared with it while it was out ([app.pulse4.sharing.MembershipPolicy.returnedMembers]). Its sent
+     * ledger is compared again, as after a new pairing, so that it gets the shared history back instead of a gap.
+     */
+    internal fun resendToReturnedMembers(previous: Group?, updated: Group) {
+        if (previous == null) return
+        val back = app.pulse4.sharing.MembershipPolicy.returnedMembers(previous, updated, selfIdProvider())
+        if (back.isEmpty()) return
+        back.forEach { sharePlanner.resetRecipient(it) }
+        scheduleShare()
     }
 
     /**

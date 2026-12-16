@@ -441,6 +441,8 @@ class ServiceLocator internal constructor(
             bridge.onEventReceived = { ev -> t.processEvent(ev) }
             bridge.onLocalPeerDiscovered = { peerHash ->
                 val requeued = outbox.requeuePermanentFailures(System.currentTimeMillis(), recipient = peerHash)
+                // Odložení „příjemce nedostupný“ končí, jakmile se ozval; jinak by ho shareNow v due() nenašel.
+                outbox.resumeRecipient(peerHash, System.currentTimeMillis())
                 if (settings.networkMode != app.pulse4.android.data.NetworkMode.MANUAL &&
                     (requeued > 0 || outbox.hasPendingFor(peerHash))
                 ) {

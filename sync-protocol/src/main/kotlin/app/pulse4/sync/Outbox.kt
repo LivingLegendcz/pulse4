@@ -194,6 +194,25 @@ class OutboxManager(
     }
 
     /**
+     * Příjemce se právě ozval (objevil se v místní síti, poslal čerstvý announce, navázal link): odložení po jeho
+     * nedostupnosti ([deferRecipient], 5 min) a backoff jeho čekajících položek končí a fronta se zkusí hned.
+     * Položka, která je právě na cestě ([markAttempt]), se znovu neposílá, aby nevznikl duplikát v letu.
+     */
+    fun resumeRecipient(recipient: String, nowMs: Long): Int = synchronized(this) {
+        var count = 0
+        store.openItems().filter {
+            it.recipient == recipient &&
+                (it.state == DeliveryState.QUEUED || it.state == DeliveryState.HANDED_TO_TRANSPORT) &&
+                it.nextAttemptAtMs > nowMs &&
+                (inFlightLocalFastTrackUntil[it.eventId] ?: 0L) <= nowMs
+        }.forEach {
+            store.update(it.copy(nextAttemptAtMs = nowMs))
+            count++
+        }
+        count
+    }
+
+    /**
      * Ruční synchronizace: okamžitě zruší backoff a dočasné odložení u čekajících položek v telefonu,
      * aby se fronta při stisku tlačítka „Synchronizovat s kruhem hned teď“ skutečně pokusila odeslat.
      */

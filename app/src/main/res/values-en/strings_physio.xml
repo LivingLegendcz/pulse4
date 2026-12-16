@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Physiology calculations and their display (morning HRV, readiness, metric status, activities). Czech is in values/. -->
+<resources>
+    <string name="physio_hrv_trend_within">7-day average is within your personal band</string>
+    <string name="physio_hrv_trend_above">7-day average is above your personal band</string>
+    <string name="physio_hrv_trend_below">7-day average is below your personal band</string>
+    <string name="physio_hrv_trend_need_history">Your personal band will be available after %1$d days of measurements (%2$d so far)</string>
+    <string name="physio_hrv_trend_need_recent">The trend is evaluated with at least %1$d measurements in the last 7 days (%2$d so far)</string>
+    <string name="physio_hrv_band_label">Personal band (%1$d days)</string>
+    <string name="physio_hrv_advice_week">Your 7-day average is below your band. If you do not feel fresh, consider an easier day.</string>
+    <string name="physio_hrv_advice_two_days">Today and yesterday the value was well below your average. Consider an easier day.</string>
+    <string name="physio_hrv_saved_estimated">It will be saved as “approximate”. It counts in the trend only when there is no better measurement that day.</string>
+    <string name="physio_hrv_saved_suspect">It will be saved as “suspect” and left out of the 7-day average and the personal band.</string>
+    <string name="physio_hrv_artifacts_and_dropouts">Artifacts and dropouts</string>
+</resources>

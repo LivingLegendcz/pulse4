@@ -279,7 +279,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "Ranní HRV",
         unit = "ms",
         color = MetricPalette.of(type),
-        explanation = "Krátký ranní test vleže (2–5 min) z RR intervalů hrudního pásu nebo hodinek ve vysílání tepu. RMSSD se hodnotí vůči osobnímu 30dennímu pásmu; s noční HRV z hodinek ho přímo nesrovnávejte."
+        explanation = "Krátký ranní test vleže (2–5 min) z RR intervalů hrudního pásu nebo hodinek ve vysílání tepu. Hodnotí se 7denní průměr RMSSD vůči osobnímu pásmu z posledních 60 dní, jedno ráno je jen orientační; s noční HRV z hodinek ho přímo nesrovnávejte."
     )
     MetricType.RESTING_HEART_RATE, MetricType.HEART_RATE -> MetricUiConfig(
         icon = PulseIcons.HeartRate,

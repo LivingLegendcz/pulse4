@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texty k fyziologickým výpočtům a jejich zobrazení (ranní HRV, připravenost, stav metrik, aktivity). Angličtina je ve values-en/. -->
+<resources>
+    <string name="physio_hrv_trend_within">7denní průměr je v osobním pásmu</string>
+    <string name="physio_hrv_trend_above">7denní průměr je nad osobním pásmem</string>
+    <string name="physio_hrv_trend_below">7denní průměr je pod osobním pásmem</string>
+    <string name="physio_hrv_trend_need_history">Osobní pásmo bude k dispozici po %1$d dnech měření (zatím %2$d)</string>
+    <string name="physio_hrv_trend_need_recent">Trend se vyhodnotí při aspoň %1$d měřeních za posledních 7 dní (zatím %2$d)</string>
+    <string name="physio_hrv_band_label">Osobní pásmo (%1$d dní)</string>
+    <string name="physio_hrv_advice_week">7denní průměr je pod vaším pásmem. Pokud se necítíte svěží, zvažte lehčí den.</string>
+    <string name="physio_hrv_advice_two_days">Dnes i včera byla hodnota výrazně pod vaším průměrem. Zvažte lehčí den.</string>
+    <string name="physio_hrv_saved_estimated">Uloží se s příznakem „orientační“. Do trendu se počítá, jen když ten den není lepší měření.</string>
+    <string name="physio_hrv_saved_suspect">Uloží se s příznakem „podezřelé“ a do 7denního průměru ani osobního pásma se nepočítá.</string>
+    <string name="physio_hrv_artifacts_and_dropouts">Artefakty a výpadky</string>
+</resources>

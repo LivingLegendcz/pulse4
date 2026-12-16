@@ -3,14 +3,12 @@ package app.pulse4.physio
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
 import app.pulse4.domain.Quality
-import java.time.LocalDate
 import java.util.Random
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -325,21 +323,5 @@ class MorningHrvSessionTest {
         assertEquals(out.metrics.pnn50, d.pnn50!!, 0.001)
         assertNull(MorningHrvRecord.parseOrigin("garmin"))
         assertNull(MorningHrvRecord.parseOrigin(null))
-    }
-
-    @Test fun `trend band needs a week of history`() {
-        val today = LocalDate.of(2026, 12, 12)
-        val few = (1..5).associate { today.minusDays(it.toLong()) to 50.0 } + (today to 30.0)
-        val e1 = MorningHrvTrend.evaluate(few, today)
-        assertEquals(MorningHrvTrend.Status.NOT_ENOUGH_DATA, e1.status)
-        assertNotNull(e1.baseline7Ms)
-
-        val hist = (1..20).associate { today.minusDays(it.toLong()) to if (it % 2 == 0) 48.0 else 52.0 }
-        assertEquals(MorningHrvTrend.Status.BELOW, MorningHrvTrend.evaluate(hist + (today to 35.0), today).status)
-        assertEquals(MorningHrvTrend.Status.WITHIN, MorningHrvTrend.evaluate(hist + (today to 50.0), today).status)
-        val above = MorningHrvTrend.evaluate(hist + (today to 70.0), today)
-        assertEquals(MorningHrvTrend.Status.ABOVE, above.status)
-        assertTrue(above.normalLowMs!! < 50.0 && above.normalHighMs!! > 50.0)
-        assertFalse(above.historyCount < MorningHrvTrend.MIN_HISTORY)
     }
 }

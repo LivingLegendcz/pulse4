@@ -99,7 +99,7 @@ class ContactPairingService(
     private fun store(me: PairingSelf, pub: String, address: String, name: String, nowMs: Long): PairingOutcome {
         contacts.upsert(ContactRow(address, name, pub, Pairing.fingerprint(pub), nowMs))
         update { it.paired(address) }
-        sendWaitingNow(address, nowMs)
+        outbox.sendWaitingNow(address, nowMs, forgetDeposit)
         outbox.enqueue(ContactHello.message(me.id, me.pub, me.name, address, nowMs))
         runCatchingCancellable { onQueued() }
         return PairingOutcome.Saved(address, name)
@@ -153,7 +153,7 @@ class ContactPairingService(
                 HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
             } else {
                 // V transakci příjmu: co pro protistranu čeká (i to, co uzel smazal, dokud nás neznala), jde hned znovu.
-                sendWaitingNow(env.author, nowMs)
+                outbox.sendWaitingNow(env.author, nowMs, forgetDeposit)
                 pairedBack += env.author
                 HandlerResult.Applied
             }
@@ -167,12 +167,6 @@ class ContactPairingService(
         pairedBack.removeAll(addresses.toSet())
         update { addresses.fold(it) { acc, a -> acc.paired(a) } }
         runCatchingCancellable { onQueued() }
-    }
-
-    /** Co pro protistranu čeká v telefonu nebo leží na uzlu, jde hned znovu (bez prodlevy z dob, kdy nás neznala). */
-    private fun sendWaitingNow(address: String, nowMs: Long) {
-        outbox.resetBackoffFor(address, nowMs)
-        outbox.redepositStored(nowMs, address) { forgetDeposit(it.eventId, it.recipient) }
     }
 
     private fun update(change: (PairingRequests) -> PairingRequests) = synchronized(lock) {
@@ -191,4 +185,10 @@ class ContactPairingService(
         const val MAX_RECORDS_PER_MINUTE = 20
         private const val RATE_WINDOW_MS = 60_000L
     }
+}
+
+/** Co pro protistranu čeká v telefonu nebo leží na uzlu, jde hned znovu (bez prodlevy z dob, kdy nás neznala). */
+private fun OutboxManager.sendWaitingNow(address: String, nowMs: Long, forgetDeposit: (eventId: String, recipient: String) -> Unit) {
+    resetBackoffFor(address, nowMs)
+    redepositStored(nowMs, address) { forgetDeposit(it.eventId, it.recipient) }
 }

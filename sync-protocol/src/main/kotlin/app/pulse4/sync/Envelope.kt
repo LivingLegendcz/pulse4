@@ -60,8 +60,12 @@ object Kinds {
     /** Member -> admins of a circle: the invitation waits for a guardian, is accepted, or is declined (review B-08). */
     const val MEMBERSHIP_RESPONSE = "membership.response"
 
-    /** Novější souhrn může nahradit starší nedoručený; revize plánů a odvolání se nikdy neslučují. */
-    val supersedable = setOf(PROJECTION_UPSERT)
+    /**
+     * Zprávy nesoucí celý stav objektu: novější verze nahradí starší nedoručenou a nepotvrzená po lhůtě vypršení
+     * se vytvoří znovu z aktuálního stavu. Kopie plánu a odpověď na návrh jsou také úplný stav (A-02); návrhy plánu
+     * a odvolání se nikdy neslučují.
+     */
+    val supersedable = setOf(PROJECTION_UPSERT, PLAN_REVISION, PLAN_DECISION)
 
     /**
      * Řídicí zprávy: nenesou data ke sdílení, ale říkají protistraně, aby něco odebrala nebo přestala používat.

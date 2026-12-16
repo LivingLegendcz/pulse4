@@ -258,8 +258,8 @@ class OutboxDeliveryStateTest {
         val day = 24L * 3600 * 1000
         val rm = josef.build("gone", Kinds.PROJECTION_REMOVE, "daily", "2026-10-20", 2, "{}", 0)
         val membership = josef.build("gone", Kinds.MEMBERSHIP_UPDATE, "group", "g1", 3, "{}", 0)
-        val revision = josef.build("gone", Kinds.PLAN_REVISION, "plan", "p1", 1, "{}", 0)
-        listOf(rm, membership, revision).forEach {
+        val proposal = josef.build("gone", Kinds.PLAN_PROPOSAL, "proposal", "c1", 1, "{}", 0)
+        listOf(rm, membership, proposal).forEach {
             ob.enqueue(item(it, at = 0))
             ob.onTransportResult(it.envelope.eventId, TransportResult.StoredInPropagation, 1_000L)
         }
@@ -271,7 +271,7 @@ class OutboxDeliveryStateTest {
         assertEquals(DeliveryState.EXPIRED_NEEDS_SNAPSHOT, store.find(rm.envelope.eventId)!!.state)
         assertEquals(OutboxManager.CONTROL_TTL_EXPIRED, store.find(rm.envelope.eventId)!!.lastError)
         assertEquals(DeliveryState.EXPIRED_NEEDS_SNAPSHOT, store.find(membership.envelope.eventId)!!.state)
-        assertEquals(DeliveryState.STORED_IN_PROPAGATION, store.find(revision.envelope.eventId)!!.state, "plan revisions keep waiting")
+        assertEquals(DeliveryState.STORED_IN_PROPAGATION, store.find(proposal.envelope.eventId)!!.state, "plan proposals keep waiting")
     }
 
     @Test

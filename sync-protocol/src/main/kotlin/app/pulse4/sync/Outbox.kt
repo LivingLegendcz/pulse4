@@ -272,11 +272,12 @@ class OutboxManager(
         !isProjectionMutation(newer) || !isProjectionMutation(older) -> false
         older.objectVersion < newer.objectVersion -> true
         older.objectVersion > newer.objectVersion -> false
-        else -> newer.kind == Kinds.PROJECTION_REMOVE && older.kind == Kinds.PROJECTION_UPSERT
+        else -> newer.kind == Kinds.PROJECTION_REMOVE && older.kind in Kinds.supersedable
     }
 
+    /** Nová verze stavu objektu (projekce, kopie plánu, odpověď na návrh) nebo jeho odebrání. */
     private fun isProjectionMutation(item: OutboxItem): Boolean =
-        item.kind == Kinds.PROJECTION_UPSERT || item.kind == Kinds.PROJECTION_REMOVE
+        item.kind in Kinds.supersedable || item.kind == Kinds.PROJECTION_REMOVE
 
     /**
      * Jakmile novější verze objektu opustí telefon, starší otevřené verze téhož objektu už nemá smysl držet ani
@@ -312,7 +313,7 @@ class OutboxManager(
                 it.recipient in localPeers &&
                 (inFlightLocalFastTrackUntil[it.eventId] ?: 0L) <= nowMs
             val isStoredRetry = it.state == DeliveryState.STORED_IN_PROPAGATION && it.nextAttemptAtMs <= nowMs
-            val maskedByNewerRemove = it.kind == Kinds.PROJECTION_UPSERT &&
+            val maskedByNewerRemove = it.kind in Kinds.supersedable &&
                 newestOpenRemoveVersion[it.recipient to it.objectKey]?.let { rmVersion -> it.objectVersion <= rmVersion } == true
             !maskedByNewerRemove &&
                 (it.state == DeliveryState.QUEUED || it.state == DeliveryState.HANDED_TO_TRANSPORT || isLocalFastTrack || isStoredRetry) &&
@@ -390,7 +391,7 @@ class OutboxManager(
         if (it.kind != Kinds.PROJECTION_REMOVE) return
         store.openItems().filter { old ->
             old.state in open &&
-                old.kind == Kinds.PROJECTION_UPSERT &&
+                old.kind in Kinds.supersedable &&
                 old.recipient == it.recipient &&
                 old.objectKey == it.objectKey &&
                 replaces(it, old)
@@ -531,8 +532,8 @@ class OutboxManager(
     }
 
     /**
-     * Nepotvrzený souhrn starší než TTL se nahradí aktuálním snapshotem. Revize plánů a odvolání zůstávají
-     * čekat. Vrací klíče objektů, pro které má aplikace vygenerovat nový snapshot.
+     * Nepotvrzený souhrn (a kopie plánu či odpověď na návrh) starší než TTL se nahradí aktuálním snapshotem. Návrhy
+     * plánů a odvolání zůstávají čekat. Vrací klíče objektů, pro které má aplikace vygenerovat nový snapshot.
      */
     fun expireStale(nowMs: Long): List<Pair<String, String>> = store.inTransaction { synchronized(this) { expireStaleLocked(nowMs) } }
 

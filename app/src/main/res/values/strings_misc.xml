@@ -27,4 +27,6 @@
     <string name="misc_hrzones_estimated_age">Hodinky zóny nedodaly. Odhad z maximálního tepu podle věku (%d tepů/min); přesnější hodnotu zadáte v Nastavení.</string>
     <string name="misc_map_hr_relative_low">Nižší tep</string>
     <string name="misc_map_hr_relative_high">Vyšší tep</string>
+    <!-- Zprava o stavu: vzdana jednorazova udrzba dat (G-07) -->
+    <string name="misc_support_report_maintenance_abandoned">Jednorázová úprava starších aktivit se nepodařila ani po několika pokusech. Zpráva o stavu pomůže najít příčinu.</string>
 </resources>

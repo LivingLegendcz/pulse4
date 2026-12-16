@@ -47,5 +47,21 @@ class SupportReportTest {
         assertTrue("žádné v evidenci systému" in report)
         val areas = listOf(AreaSyncStatus("A", null, null, "Network"), AreaSyncStatus("B", now, now, null), AreaSyncStatus("C", null, null, " "))
         assertEquals(listOf("A"), SupportReport.failing(areas).map { it.area })
+        assertFalse("Údržba dat" in report, "no maintenance section without maintenance tasks")
+    }
+
+    @Test
+    fun `abandoned maintenance is listed separately from finished maintenance`() {
+        val maintenance = listOf(
+            MaintenanceStatus("activity-cleanup", MaintenanceStatus.State.ABANDONED, failures = 3),
+            MaintenanceStatus("index-rebuild", MaintenanceStatus.State.PENDING, failures = 1),
+            MaintenanceStatus("old-step", MaintenanceStatus.State.DONE),
+        )
+        val report = SupportReport.build("0.2.15", 20, 36, now, emptyList(), emptyList(), maintenance)
+        assertTrue("Údržba dat:" in report, report)
+        assertTrue("- activity-cleanup: vzdáno, chyby: 3" in report, report)
+        assertTrue("- index-rebuild: probíhá, chyby: 1" in report, report)
+        assertTrue("- old-step: hotovo" in report, report)
+        assertEquals(listOf("activity-cleanup"), SupportReport.abandoned(maintenance).map { it.task })
     }
 }

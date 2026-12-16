@@ -27,4 +27,6 @@
     <string name="misc_hrzones_estimated_age">The watch provided no zones. Estimated from the age-based maximum heart rate (%d bpm); you can set a more accurate value in Settings.</string>
     <string name="misc_map_hr_relative_low">Lower HR</string>
     <string name="misc_map_hr_relative_high">Higher HR</string>
+    <!-- Status report: one-off data maintenance given up (G-07) -->
+    <string name="misc_support_report_maintenance_abandoned">A one-off clean-up of older activities failed several times. The status report helps find the cause.</string>
 </resources>

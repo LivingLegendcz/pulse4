@@ -22,7 +22,7 @@ Play counts data as **collected** when the app, or a library in it, sends it off
 | Peer-to-peer shares, plans, guardian consent | contacts and circles the user chose | the granted fields, activity tracks, plans, consent messages | user creates a share grant; off by default; a minor needs a guardian's approval | 5.5, 6, 8 | end-to-end encrypted: exempt |
 | Diagnostics ZIP | whoever the user sends it to (meant for the developer) | device and app info, decrypted watch Bluetooth log, app log, optionally raw FIT files (health data, GPS tracks) | user builds and shares it after a consent dialog | 5.8 | owner decides (conservative answer listed) |
 | Encrypted backup file | a location the user picks in the system file picker | an archive encrypted with the user's passphrase | user exports a backup | 9 | user-initiated transfer: exempt |
-| Google code scanner (ML Kit) | Google | device information, package name and version, per-installation identifier, performance figures, error codes | an adult scans a pairing code; not offered to minors | 5.6 | declare |
+| QR code scanner (camera) | stays on the phone | nothing: camera frames are decoded in memory (CameraX, ZXing) and discarded | user taps the scanner to pair a contact or add a Reticulum node; camera permission asked then | 5.6, 13 | on device: not collected |
 | Google Play in-app update | Google Play | device metadata, app version | app start | 5.6 | owner decides (conservative answer listed) |
 | Health Connect, Bluetooth watch and heart-rate strap | stays on the phone | nothing | user connects the source | 5.1, 5.3, 5.3a | on device: not collected |
 | Links opened in the browser | the linked website, in the user's browser | nothing from the app; the browser makes the request | user taps a link (privacy policy, map copyright, Garmin developer page, Reticulum directories, Health Connect in Play) | - | on device: not collected |
@@ -35,18 +35,18 @@ Play counts data as **collected** when the app, or a library in it, sends it off
 |---|---|---|---|---|---|---|
 | Personal info: Email address | yes | exempt (user-initiated) | yes | App functionality | Garmin Connect sign-in (unofficial) and workout export; Withings web sign-in (unofficial) | owner decides; conservative answer shown |
 | Location: Approximate location | yes | exempt (prominent disclosure and consent); conservative answer: yes | yes | App functionality | Online map tiles | declare |
-| Device or other IDs | yes | yes (Reticulum gateway and propagation node); no (Google code scanner (ML Kit)) | yes | App functionality, Analytics | Reticulum gateway and propagation node; Google code scanner (ML Kit) | declare |
+| Device or other IDs | yes | yes | yes | App functionality | Reticulum gateway and propagation node | declare |
 | Health and fitness: Health info | yes | no | yes | App functionality | Diagnostics ZIP | owner decides; conservative answer shown |
 | Health and fitness: Fitness info | yes | no | yes | App functionality | Diagnostics ZIP | owner decides; conservative answer shown |
 | Location: Precise location | yes | no | yes | App functionality | Diagnostics ZIP | owner decides; conservative answer shown |
-| App info and performance: Diagnostics | yes | no | no | App functionality, Analytics | Diagnostics ZIP; Google code scanner (ML Kit); Google Play in-app update | declare |
+| App info and performance: Diagnostics | yes | no | no | App functionality | Diagnostics ZIP; Google Play in-app update | owner decides; conservative answer shown |
 <!-- END GENERATED: data-safety-answers -->
 
 Notes on the "owner decides" rows:
 
 - **Email address** (Garmin and Withings sign-in). The e-mail goes only to the vendor whose account the user is signing in to. Declaring it as collected (optional, app functionality) is the conservative answer; relying on the user-initiated exemption and not declaring it is the alternative.
 - **Health info, Fitness info, Precise location** (diagnostics ZIP). The package leaves the phone only through the system share sheet or the file picker, after a consent dialog. That is a user-initiated transfer, so the form allows leaving these out. Declaring them as optional collection is the conservative answer and matches the privacy policy, where the provider is the controller of a package it receives.
-- **Play in-app update.** It is Google Play's own traffic. The conservative answer adds only "Diagnostics", which the code scanner row already declares.
+- **Play in-app update.** It is Google Play's own traffic. Declaring "Diagnostics" (app functionality) for it is the conservative answer; leaving it out relies on it being Google Play's own processing. QR codes are read by the app itself (CameraX and ZXing, on the phone only) and add nothing to these answers.
 - Everything else under "Health and fitness", "Personal info" (name), "Messages", "Photos", "Files", "Contacts", "Financial info", "Web browsing" and "App activity": **not collected**. Health data is either on the device or end-to-end encrypted between users.
 
 ### 1.3 General questions
@@ -112,16 +112,16 @@ Owner decision: the app stays usable by children from 6 with a parent's involvem
 
 - **Neutral age screen.** At first start the app asks for the date of birth: three empty fields for day, month and year, nothing preset, no "adult/child" buttons and no text announcing what a given answer leads to. The date is confirmed once and then stored only on the phone. The app derives adult (18+) or minor from it. A mistyped date can be corrected once, through the same neutral entry, and only until a guardian has accepted the family link. There is no one-tap "I am an adult" bypass.
 - **Adult action before a child exchanges personal information.** This is the core of the design. A minor's phone is locked until a guardian accepts a family link on the guardian's own device. After that, every circle the child wants to join and every new or widened data share is a separate request that a guardian approves or rejects on their own phone. The approval is a signed message that the child's phone verifies; without it the child's phone sends neither circle messages nor shared data. Narrowing or stopping sharing needs no approval. Any guardian can revoke an approval later.
-- **No data from children to third-party SDKs.** In minor mode the Google code scanner (ML Kit, which reports per-installation identifiers and usage metrics to Google) is not offered: the child shows its own pairing code for the adult to scan, or pastes a code as text. There is no analytics, crash-reporting or advertising SDK in the app.
+- **No data from children to third-party SDKs.** QR codes are read by the app itself with Android's CameraX library and the open-source ZXing library, on the phone only and the same way for every user: camera frames are decoded in memory and discarded, and nothing reports usage to anyone. The Google code scanner (ML Kit) is no longer part of the app. There is no analytics, crash-reporting or advertising SDK in the app.
 - **No third-party map requests by default.** Routes are drawn on an offline canvas. In minor mode the app does not offer online maps; a map source can only be chosen deliberately in settings.
-- **No location, camera, microphone or contacts permission.**
+- **No location, microphone or contacts permission.** The camera permission is requested only when the user taps the QR scanner (pairing a contact, adding a Reticulum node); without it the code can be pasted as text.
 - **Privacy policy** covers children in section 8, in plain language.
 
 ### 4.3 Open risks for the Families review
 
 1. **Unofficial Garmin and Withings connectors remain available to minors** once a guardian has unlocked the app (owner decision I-05: no change now). They send the account e-mail and password to the vendor from the child's phone, and the vendors have their own age rules. A reviewer may object. Mitigation available later: require a guardian's approval before a minor connects a vendor account, or hide the unofficial routes in minor mode.
 2. **Google Play in-app update** runs for every user, including minors. It is Google Play's own component; no alternative exists for Play-distributed apps.
-3. **Pairing without a scanner on the child's phone.** The child cannot scan the guardian's code, so the guardian's code has to be pasted as text unless pairing by a single scan (the adult scans the child's code and both sides are paired) is in place. That one-scan pairing is part of another fix in the same review (H2-01); test the whole first-run path of a minor on two phones before declaring a child age band.
+3. **Pairing on the child's phone.** The child's phone scans codes with the same local scanner as an adult's phone (camera permission, no third-party SDK). Test the whole first-run path of a minor on two phones before declaring a child age band.
 4. **Self-declared age.** The date of birth is not verified, and clearing the app's data resets the question (privacy policy, section 8, "Limits").
 5. **The whole app is blocked for a minor until a guardian accepts.** A child without a guardian's phone sees only the waiting screen. Whether review accepts this is unknown; a three-band age model (under 15, 15–17, adult) was deferred.
 6. **Custom map source and custom Reticulum gateway** can be entered in settings in minor mode too. They are deliberate, typed-in choices, not defaults.

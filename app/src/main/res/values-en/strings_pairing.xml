@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Contact pairing, QR scanner and request notifications (review, batch 2). Czech is in values/. -->
+<resources>
+    <!-- QR scanner: CameraX + ZXing on the phone only, the same for adults and minors -->
+    <string name="pairing_scan_rationale">The camera is only used to read the code. The image is processed on this phone, never stored and never sent anywhere.</string>
+    <string name="pairing_scan_permission_title">Camera access</string>
+    <string name="pairing_scan_permission_body">Pulse4 needs the camera to read the QR code. The image is processed only on this phone, never stored and never sent anywhere. You can paste the code as text instead.</string>
+    <string name="pairing_scan_permission_allow">Allow camera</string>
+    <string name="pairing_scan_permission_denied">Without camera access, paste the code as text below.</string>
+    <string name="pairing_scan_permission_blocked">Camera access is turned off in the system settings. Turn it on there, or paste the code as text below.</string>
+    <string name="pairing_scan_open_settings">Open app settings</string>
+    <string name="pairing_scan_hint">Point the camera at the QR code</string>
+    <string name="pairing_scan_no_camera">The camera could not be started. Close the scanner and paste the code as text.</string>
+    <string name="pairing_scan_close">Close scanner</string>
+    <string name="pairing_scan_torch_on">Turn on the light</string>
+    <string name="pairing_scan_torch_off">Turn off the light</string>
+    <string name="pairing_scan_wrong_contact_code">This is not a Pulse4 pairing code. Point the camera at the code on the My QR code tab of the other phone.</string>
+    <string name="pairing_scan_wrong_node_code">This is not a usable Reticulum node configuration.</string>
+</resources>

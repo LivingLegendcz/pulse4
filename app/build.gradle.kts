@@ -279,9 +279,15 @@ dependencies {
     // MapLibre.
     implementation(libs.maplibre.android)
 
-    // QR generovani a skenovani.
+    // QR: tvorba a čtení jen v telefonu (ZXing), obraz z kamery přes CameraX; bez Google Play služeb a ML Kitu.
     implementation(libs.zxing.core)
-    implementation(libs.play.code.scanner)
+    implementation(libs.camera.core)
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view) {
+        // PreviewView z AppCompat nic nepoužívá (třídy ani prostředky camera-view 1.5.3); závislost je jen historická.
+        exclude(group = "androidx.appcompat")
+    }
     implementation(libs.play.app.update)
 
     // Testy.

@@ -34,6 +34,11 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
+    <!-- Čtení QR kódu (párování kontaktu, konfigurace uzlu) jen v telefonu: CameraX + ZXing, snímky se neukládají
+         ani neodesílají. Oprávnění se žádá až po klepnutí na čtečku; bez kamery jde kód vložit jako text. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 
     <queries><package android:name="com.google.android.apps.healthdata" /></queries>
 

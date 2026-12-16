@@ -58,7 +58,7 @@ Dva telefony (A a B), ideálně jeden s Androidem 14 nebo novějším. Stačí i
 - [ ] Čistá instalace: první obrazovka se ptá na datum narození, pole jsou prázdná, text neříká, co která odpověď znamená. Neplatné datum neprojde.
 - [ ] Datum narození dospělého: aplikace se otevře normálně.
 - [ ] Datum narození dítěte: aplikace čeká na rodiče. Na čekací obrazovce není žádné „jsem dospělý“; jde jen jednou opravit datum narození, a po přijetí vazby rodičem už ne.
-- [ ] Telefon dítěte nenabízí skener Google při párování ani při nastavení uzlu; ukáže vlastní kód a jde vložit text. Celou cestu dítěte od instalace po první schválené sdílení projděte na dvou telefonech.
+- [ ] Čtečka QR kódů (párování i konfigurace uzlu) je stejná u dospělého i dítěte: o kameru požádá až po klepnutí, při odmítnutí nabídne vložení textu (a po trvalém odmítnutí odkaz do nastavení), světlo jde zapnout, po zavření nebo odchodu z aplikace kamera zhasne. Celou cestu dítěte od instalace po první schválené sdílení projděte na dvou telefonech.
 - [ ] Rodič schválí okruh a sdílení; odvolání schválení sdílení zastaví.
 
 ### Mapy a diagnostika

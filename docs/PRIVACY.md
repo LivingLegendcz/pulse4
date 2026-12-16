@@ -13,7 +13,7 @@ Pulse4 is a privacy-first Android app that gathers your fitness and health data 
 - Your health and fitness data is stored **only on your phone**, in an encrypted database. The developer cannot see it and has no copy of it. The one exception is a diagnostics package that you decide to send yourself (section 5.8).
 - The app talks directly from your phone to **Garmin** and **Withings** (with your own account) to download your data. It contacts **map tile servers** only if you choose an online map background; by default routes are drawn without a map and without any network request. These third parties see the technical data described in section 5.
 - Sharing with family or friends ("circles") is **optional, off by default and peer to peer**. Messages are end-to-end encrypted. Only the contacts and data fields you choose receive anything.
-- The app contains **no advertising, analytics, crash-reporting or tracking components of its own** and never sells data. Two Google components (the QR code scanner and the Play update check) send technical data to Google (section 5.6).
+- The app contains **no advertising, analytics, crash-reporting or tracking components of its own** and never sells data. One Google component (the Play update check) sends technical data to Google (section 5.6). QR codes are read by the app itself, only on the phone.
 - For children, sharing and joining circles require **approval from a parent's device** (section 8).
 - Once data has been delivered to someone else's phone, the app **cannot guarantee it can be taken back** (section 7).
 
@@ -145,14 +145,15 @@ You can run the app in **local-only** mode (no gateway connection) or in **own n
 
 ### 5.6 Google Play and Google Play services
 
-The app is distributed through Google Play. Google processes information about the installation, updates and (if you opted in on your device) usage and diagnostics under its own policies; the Pulse4 provider receives only the aggregate statistics that Google Play Console provides to developers. The app uses two Google components, and both send technical data to Google:
+The app is distributed through Google Play. Google processes information about the installation, updates and (if you opted in on your device) usage and diagnostics under its own policies; the Pulse4 provider receives only the aggregate statistics that Google Play Console provides to developers. The app uses one Google component, and it sends technical data to Google:
 
-- **Google code scanner** (Google Play services, part of Google's ML Kit) to scan pairing QR codes. It does not need camera permission for the app and the scanned image stays on the phone. According to Google's disclosure, ML Kit sends Google usage metrics for diagnostics and usage analytics: device information (manufacturer, model, OS version), the app's package name and version, a per-installation identifier, performance figures and error codes. **The scanner is not offered on a phone set up for a child**; there the pairing code is shown for the adult to scan, or pasted as text.
 - **Google Play in-app update** to check for and install new versions of the app. According to Google, it sends device metadata and the app version to Google Play. The check runs when the app is started.
+
+**QR codes are not read by a Google component.** To scan a pairing code or a Reticulum node configuration, the app uses the phone's camera through Android's CameraX library and decodes the code itself with the open-source ZXing library. Camera frames are processed only in the phone's memory and discarded straight away; nothing is stored or sent to anyone, and the scanner contains no analytics. The camera permission is requested only when you tap the scanner (section 13); without it you can paste the code as text. The scanner works the same way for adults and children.
 
 ### 5.7 What the app does not do
 
-- It has no advertising, no analytics of its own, no crash-reporting service (no Firebase, Crashlytics or similar) and no "phone home" to the provider. The only analytics-type data flow is Google's own metrics for the code scanner (section 5.6).
+- It has no advertising, no analytics of its own, no crash-reporting service (no Firebase, Crashlytics or similar) and no "phone home" to the provider. None of its data flows is used for analytics (section 5.6).
 - It does not sell, rent or trade data.
 - It does not use your location and does not request location permission.
 - It does not link data from different services into a profile held anywhere outside your phone.
@@ -197,7 +198,7 @@ Pulse4 is designed so that it can also be used by children from 6 years of age w
 
 **Child.** The app marks this phone as belonging to a child immediately. The first required step is to **add a parent**: the child pairs with the parent's phone (by QR code) and sends a family-link request. **Until the parent has accepted this request on the parent's device, the app is blocked.** In that state the child can only pair, send or resend the request, cancel it, or correct a mistyped date of birth (once, and only until a parent has accepted the link, see below). The child cannot sign in to Garmin or Withings, see metrics or join circles.
 
-**What is different on a child's phone.** The Google code scanner is not offered: the child shows its own code for the adult to scan, or pastes a code as text. Routes are drawn without an online map unless a map source is deliberately chosen in settings. Exchanging any personal data with other people (circles and sharing) always needs a prior action by an adult, as described below.
+**What is different on a child's phone.** Routes are drawn without an online map unless a map source is deliberately chosen in settings. Exchanging any personal data with other people (circles and sharing) always needs a prior action by an adult, as described below. The QR code scanner is the same as on an adult's phone: it runs only on the phone and sends nothing anywhere (section 5.6).
 
 **More than one parent or guardian.** A child can be linked to more than one parent or guardian (for example both parents; the app sets a small upper limit). The app unlocks as soon as **one** guardian has accepted the link. Adding a further guardian later needs two things: the new guardian accepts the child's link request, **and** an existing guardian approves adding that person with a signed approval. This prevents a child from appointing a "guardian" of their own to approve things. Every request for approval is sent to **all** linked guardians. **Any one** of them can approve or reject it. The first valid decision counts, and the other guardians then see that it has already been decided and by whom.
 
@@ -277,13 +278,14 @@ If you write to the contact in section 2, the provider will tell you what it can
 | Wi-Fi state, multicast, local network | Find and reach other Pulse4 phones on the same Wi-Fi |
 | Health Connect read: weight, body fat, background read | Optional import of weight and body fat |
 | Nearby devices (Bluetooth connect; on Android 11 and older the legacy Bluetooth permission) | Optional morning HRV test with a Bluetooth chest strap or watch, and optional experimental direct Garmin BLE sync |
+| Camera | Only while the QR scanner is open (pairing a contact, adding a Reticulum node); it is requested the first time you tap the scanner. The image is decoded on the phone and discarded at once; nothing is stored or sent. Without it you can paste the code as text |
 | Notifications | Sync status, incoming-share notices and the notification of a running foreground service |
 | Foreground service (special use) | Only if you turn on "live delivery": keeps the peer-to-peer connection open so that shared data arrives without waiting for the next scheduled job. Off by default; the notification has a "Turn off" button |
 | Foreground service (connected device) | Only while a Bluetooth session you started is running: a manual watch sync or the morning HRV test |
 | Run at boot | Re-plan the scheduled background jobs after a restart, and restart live delivery if you had it on |
 | Wake lock | Finish a short exchange step while the phone is asleep (live delivery only, at most about a minute at a time) |
 
-Location, camera, microphone, contacts and storage-wide permissions are **not** requested. The app does **not** ask to be exempted from battery optimisation.
+Location, microphone, contacts and storage-wide permissions are **not** requested. The app does **not** ask to be exempted from battery optimisation.
 
 ## 14. Security
 

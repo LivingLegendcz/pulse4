@@ -10,6 +10,8 @@ dependencies {
     api(project(":sync-protocol"))
     api(project(":provider-router"))
     api(project(":training"))
+    // Místní čtení a tvorba QR kódů (párování, konfigurace uzlu); knihovnu už používá aplikace.
+    implementation(libs.zxing.core)
 }
 
 // PrivacyDocsConsistencyTest čte dokumenty a zdrojáky ostatních modulů; bez těchto vstupů by Gradle test

@@ -62,11 +62,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.pulse4.android.data.NetworkMode
 import app.pulse4.android.di.ServiceLocator
+import app.pulse4.android.ui.qr.QrScanButton
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
 import app.pulse4.sync.RnsNodeConfig
 import app.pulse4.sync.RnsNodeQr
 import app.pulse4.sync.RnsTransportType
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -567,13 +567,11 @@ fun RnsQrImportDialog(
     onImported: (RnsNodeConfig) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var rawText by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var previewConfig by remember { mutableStateOf<RnsNodeConfig?>(null) }
     var saving by remember { mutableStateOf(false) }
-    val scannerAllowed = rememberGoogleScannerAllowed(sl)
 
     fun validateRaw(input: String) {
         val result = RnsNodeQr.decodeAndValidate(input.trim())
@@ -603,25 +601,15 @@ fun RnsQrImportDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (!scannerAllowed) NoScannerHint(R.string.play_node_qr_no_scanner)
-                if (scannerAllowed) Button(
-                    onClick = {
-                        GmsBarcodeScanning.getClient(ctx).startScan()
-                            .addOnSuccessListener { barcode ->
-                                val scanned = barcode.rawValue.orEmpty()
-                                rawText = scanned
-                                validateRaw(scanned)
-                            }
-                            .addOnFailureListener {
-                                errorMsg = "Kamera není dostupná nebo skenování bylo zrušeno. Vložte prosím text konfigurace níže."
-                            }
+                QrScanButton(
+                    // Konfigurace uzlu (i neplatná: důvod pak ukáže náhled níže); jiný QR čtečku nezavře.
+                    accepts = { RnsNodeQr.CONFIG_TYPE in it },
+                    rejectedHint = stringResource(R.string.pairing_scan_wrong_node_code),
+                    onScanned = { scanned ->
+                        rawText = scanned
+                        validateRaw(scanned)
                     },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.ui_naskenovat_qr_kod_kamerou))
-                }
+                )
 
                 OutlinedTextField(
                     value = rawText,

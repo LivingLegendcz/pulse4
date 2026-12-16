@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texty k parovani kontaktu, ctecce QR kodu a upozornenim na zadosti (revize, davka 2). Anglictina je ve values-en/. -->
+<resources>
+    <!-- Ctecka QR kodu: CameraX + ZXing jen v telefonu, stejna pro dospele i nezletile -->
+    <string name="pairing_scan_rationale">Kamera slouží jen ke čtení kódu. Obraz se zpracuje v telefonu, neukládá se a nikam se neposílá.</string>
+    <string name="pairing_scan_permission_title">Přístup ke kameře</string>
+    <string name="pairing_scan_permission_body">Ke čtení QR kódu potřebuje Pulse4 kameru. Obraz se zpracuje jen v tomto telefonu, neukládá se a nikam se neposílá. Kód můžete místo toho vložit jako text.</string>
+    <string name="pairing_scan_permission_allow">Povolit kameru</string>
+    <string name="pairing_scan_permission_denied">Bez přístupu ke kameře vložte kód jako text níže.</string>
+    <string name="pairing_scan_permission_blocked">Přístup ke kameře je v nastavení systému vypnutý. Zapněte ho tam, nebo vložte kód jako text níže.</string>
+    <string name="pairing_scan_open_settings">Otevřít nastavení aplikace</string>
+    <string name="pairing_scan_hint">Namiřte kameru na QR kód</string>
+    <string name="pairing_scan_no_camera">Kameru se nepodařilo spustit. Zavřete čtečku a vložte kód jako text.</string>
+    <string name="pairing_scan_close">Zavřít čtečku</string>
+    <string name="pairing_scan_torch_on">Zapnout světlo</string>
+    <string name="pairing_scan_torch_off">Vypnout světlo</string>
+    <string name="pairing_scan_wrong_contact_code">Tohle není párovací kód Pulse4. Namiřte kameru na kód z karty Můj QR kód na druhém telefonu.</string>
+    <string name="pairing_scan_wrong_node_code">Tohle není použitelná konfigurace uzlu Reticulum.</string>
+</resources>

@@ -81,8 +81,6 @@
     <string name="play_birth_correct">Opravit datum narození</string>
     <string name="play_birth_correct_used">Datum narození už bylo jednou opraveno. Aplikaci teď může odemknout jen rodič nebo zákonný zástupce.</string>
     <string name="play_birth_correct_rejected">Datum už změnit nejde: rodinná vazba byla potvrzena, nebo už byla oprava využita. Uvolnit vás může jen rodič.</string>
-    <string name="play_pairing_no_scanner">V režimu pro nezletilé se kódy neskenují fotoaparátem. Ukažte svůj kód na kartě Můj QR kód dospělému, aby si ho naskenoval, a jeho kód sem vložte jako text.</string>
-    <string name="play_node_qr_no_scanner">V režimu pro nezletilé se kódy neskenují fotoaparátem. Konfiguraci uzlu vložte jako text.</string>
 
     <!-- Zasady ochrany soukromi a prohlaseni, ze nejde o zdravotnicky prostredek (I-V02, I-10) -->
     <string name="play_privacy_policy">Zásady ochrany soukromí</string>

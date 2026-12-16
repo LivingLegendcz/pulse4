@@ -39,14 +39,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.android.R
 import app.pulse4.android.data.Settings
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.sharing.AgeState
 import app.pulse4.ui.BirthDateInput
 import app.pulse4.ui.BirthDatePolicy
-import app.pulse4.ui.MinorModePolicy
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -273,19 +271,6 @@ internal fun BirthDateCorrectionEntry(everVerified: Boolean?, correctionsUsed: I
             modifier = Modifier.fillMaxWidth(),
         )
     }
-}
-
-/** Google code scanner se spouští jen u potvrzeně dospělého (viz [MinorModePolicy]). */
-@Composable
-internal fun rememberGoogleScannerAllowed(sl: ServiceLocator): Boolean {
-    val ageState by sl.settings.ageStateFlow.collectAsStateWithLifecycle()
-    return MinorModePolicy.googleScannerAllowed(ageState)
-}
-
-/** Náhrada tlačítka skeneru v režimu nezletilého: kód se ukáže dospělému nebo vloží jako text. */
-@Composable
-internal fun NoScannerHint(text: Int) {
-    Text(stringResource(text), style = MaterialTheme.typography.bodySmall, color = EntrySoft)
 }
 
 private const val DAY_MONTH_DIGITS = 2

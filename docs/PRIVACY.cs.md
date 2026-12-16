@@ -13,7 +13,7 @@ Pulse4 je Android aplikace s důrazem na soukromí, která na jednom místě sb�
 - Vaše zdravotní a sportovní údaje jsou uložené **jen ve vašem telefonu**, v šifrované databázi. Vývojář je nevidí a nemá z nich žádnou kopii. Jedinou výjimkou je diagnostický balíček, který se rozhodnete poslat sami (oddíl 5.8).
 - Aplikace komunikuje přímo z telefonu s **Garminem** a **Withings** (s vaším vlastním účtem), aby stáhla vaše data. Se servery **mapových dlaždic** komunikuje, jen když si zvolíte online mapový podklad; ve výchozím stavu se trasy kreslí bez mapy a bez síťového požadavku. Tyto třetí strany vidí technické údaje popsané v oddílu 5.
 - Sdílení s rodinou nebo přáteli („okruhy“) je **dobrovolné, ve výchozím stavu vypnuté a probíhá přímo mezi telefony (P2P)**. Zprávy jsou šifrované end-to-end. Cokoli dostanou jen ty kontakty a jen ta datová pole, která vyberete.
-- Aplikace **neobsahuje žádné vlastní reklamní, analytické, crash-reportovací ani sledovací komponenty** a data nikdy neprodává. Dvě komponenty Googlu (skener QR kódů a kontrola aktualizací přes Google Play) posílají Googlu technické údaje (oddíl 5.6).
+- Aplikace **neobsahuje žádné vlastní reklamní, analytické, crash-reportovací ani sledovací komponenty** a data nikdy neprodává. Jedna komponenta Googlu (kontrola aktualizací přes Google Play) posílá Googlu technické údaje (oddíl 5.6). QR kódy čte aplikace sama, jen v telefonu.
 - U dětí vyžaduje sdílení i vstup do okruhů **schválení z telefonu rodiče** (oddíl 8).
 - Co už bylo doručeno do cizího telefonu, **nelze s jistotou vzít zpět** (oddíl 7).
 
@@ -145,14 +145,15 @@ Aplikaci můžete provozovat v režimu **jen místní síť** (bez připojení k
 
 ### 5.6 Google Play a služby Google Play
 
-Aplikace se distribuuje přes Google Play. Google zpracovává informace o instalaci, aktualizacích a (pokud jste to na zařízení povolili) o používání a diagnostice podle vlastních zásad; poskytovatel Pulse4 dostává jen souhrnné statistiky, které Google Play Console poskytuje vývojářům. Aplikace používá dvě komponenty Googlu a obě posílají Googlu technické údaje:
+Aplikace se distribuuje přes Google Play. Google zpracovává informace o instalaci, aktualizacích a (pokud jste to na zařízení povolili) o používání a diagnostice podle vlastních zásad; poskytovatel Pulse4 dostává jen souhrnné statistiky, které Google Play Console poskytuje vývojářům. Aplikace používá jednu komponentu Googlu a ta posílá Googlu technické údaje:
 
-- **Skener kódů Google** (služby Google Play, součást Google ML Kit) ke skenování párovacích QR kódů. Pro aplikaci nevyžaduje oprávnění k fotoaparátu a snímaný obraz zůstává v telefonu. Podle informací Googlu posílá ML Kit Googlu metriky používání pro diagnostiku a analýzu používání: informace o zařízení (výrobce, model, verze systému), název balíčku a verzi aplikace, identifikátor instalace, údaje o výkonu a kódy chyb. **V telefonu nastaveném pro dítě se skener nenabízí**; párovací kód se tam ukáže dospělému k naskenování nebo se vloží jako text.
 - **Aktualizace v aplikaci Google Play** ke kontrole a instalaci nových verzí. Podle Googlu posílá do Google Play metadata zařízení a verzi aplikace. Kontrola proběhne při spuštění aplikace.
+
+**QR kódy nečte žádná komponenta Googlu.** Ke skenování párovacího kódu nebo konfigurace uzlu Reticulum používá aplikace fotoaparát telefonu přes knihovnu Androidu CameraX a kód přečte sama open-source knihovnou ZXing. Snímky z fotoaparátu se zpracují jen v paměti telefonu a hned se zahodí; nic se neukládá ani nikomu neposílá a čtečka neobsahuje žádnou analytiku. O oprávnění k fotoaparátu aplikace požádá až ve chvíli, kdy na čtečku klepnete (oddíl 13); bez něj můžete kód vložit jako text. Čtečka funguje stejně pro dospělé i pro děti.
 
 ### 5.7 Co aplikace nedělá
 
-- Nemá reklamy, vlastní analytiku ani službu pro hlášení pádů (žádný Firebase, Crashlytics ani podobné) a nic nehlásí poskytovateli. Jediným tokem analytického typu jsou vlastní metriky Googlu u skeneru kódů (oddíl 5.6).
+- Nemá reklamy, vlastní analytiku ani službu pro hlášení pádů (žádný Firebase, Crashlytics ani podobné) a nic nehlásí poskytovateli. Žádný z jejích datových toků neslouží k analytice (oddíl 5.6).
 - Data neprodává, nepronajímá ani s nimi neobchoduje.
 - Nepoužívá vaši polohu a nežádá o oprávnění k poloze.
 - Nespojuje data z různých služeb do profilu uloženého kdekoli mimo váš telefon.
@@ -197,7 +198,7 @@ Pulse4 je navržen tak, aby ho mohly s účastí rodiče používat i děti od 6
 
 **Dítě.** Aplikace tento telefon okamžitě označí jako dětský. Prvním povinným krokem je **přidat rodiče**: dítě se spáruje s telefonem rodiče (přes QR kód) a odešle žádost o rodinnou vazbu. **Dokud rodič žádost na svém zařízení nepřijme, je aplikace zablokovaná.** V tomto stavu může dítě jen párovat, odeslat nebo znovu odeslat žádost, případně ji zrušit, nebo opravit chybně zadané datum narození (jednou a jen dokud rodič vazbu nepřijme, viz níže). Dítě se nemůže přihlásit ke Garminu ani Withings, vidět metriky ani vstupovat do okruhů.
 
-**Co je v telefonu dítěte jinak.** Skener kódů Google se nenabízí: dítě ukáže vlastní kód dospělému k naskenování, nebo kód vloží jako text. Trasy se kreslí bez online mapy, dokud si mapový zdroj někdo záměrně nezvolí v nastavení. Výměna jakýchkoli osobních údajů s jinými lidmi (okruhy a sdílení) vždy vyžaduje předchozí úkon dospělého, jak je popsáno níže.
+**Co je v telefonu dítěte jinak.** Trasy se kreslí bez online mapy, dokud si mapový zdroj někdo záměrně nezvolí v nastavení. Výměna jakýchkoli osobních údajů s jinými lidmi (okruhy a sdílení) vždy vyžaduje předchozí úkon dospělého, jak je popsáno níže. Čtečka QR kódů je stejná jako v telefonu dospělého: běží jen v telefonu a nic nikam neposílá (oddíl 5.6).
 
 **Více rodičů nebo zákonných zástupců.** K dítěti může být připojeno více rodičů či zástupců (například oba rodiče; aplikace stanoví nevelký horní limit). Aplikace se odemkne, jakmile žádost přijme **jeden** zástupce. Přidání dalšího zástupce později vyžaduje dvě věci: nový zástupce přijme žádost dítěte **a** stávající zástupce přidání této osoby schválí podepsaným schválením. Tím se brání tomu, aby si dítě samo jmenovalo „zástupce“, který by mu věci schvaloval. Každá žádost o schválení se posílá **všem** připojeným zástupcům. **Kterýkoli jeden** z nich ji může schválit nebo zamítnout. Platí první platné rozhodnutí; ostatní zástupci pak vidí, že už bylo rozhodnuto, a kým.
 
@@ -277,13 +278,14 @@ Napíšete-li na kontakt z oddílu 2, poskytovatel vám sdělí, co může a nem
 | Stav Wi-Fi, multicast, místní síť | Hledání dalších telefonů s Pulse4 ve stejné Wi-Fi a spojení s nimi |
 | Čtení Health Connect: váha, tělesný tuk, čtení na pozadí | Volitelný import váhy a tělesného tuku |
 | Zařízení v okolí (připojení Bluetooth; na Androidu 11 a starším klasické oprávnění Bluetooth) | Volitelný ranní test HRV s Bluetooth hrudním pásem nebo hodinkami a volitelná experimentální přímá BLE synchronizace Garmin |
+| Fotoaparát | Jen když je otevřená čtečka QR kódů (párování kontaktu, přidání uzlu Reticulum); aplikace o něj požádá při prvním klepnutí na čtečku. Obraz se přečte v telefonu a hned zahodí; nic se neukládá ani neodesílá. Bez oprávnění můžete kód vložit jako text |
 | Oznámení | Stav synchronizace, upozornění na příchozí sdílení a oznámení běžící služby v popředí |
 | Služba v popředí (zvláštní použití) | Jen když zapnete „živé doručování“: drží otevřené P2P spojení, aby sdílená data dorazila bez čekání na další plánovanou úlohu. Ve výchozím stavu vypnuto; oznámení má tlačítko „Vypnout“ |
 | Služba v popředí (připojené zařízení) | Jen po dobu relace Bluetooth, kterou jste spustili: ruční synchronizace hodinek nebo ranní test HRV |
 | Spuštění po startu | Znovu naplánuje úlohy na pozadí po restartu a obnoví živé doručování, pokud jste ho měli zapnuté |
 | Wake lock | Dokončení krátkého kroku výměny, když telefon spí (jen živé doručování, nejvýše asi minutu) |
 
-O polohu, fotoaparát, mikrofon, kontakty a celoplošný přístup k úložišti se **nežádá**. Aplikace **nežádá** ani o výjimku z optimalizace baterie.
+O polohu, mikrofon, kontakty a celoplošný přístup k úložišti se **nežádá**. Aplikace **nežádá** ani o výjimku z optimalizace baterie.
 
 ## 14. Zabezpečení
 

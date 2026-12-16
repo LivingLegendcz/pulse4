@@ -56,7 +56,6 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.QrCode
-import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Scale
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
@@ -102,6 +101,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pulse4.android.R
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
+import app.pulse4.android.ui.qr.QrScanButton
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.data.ReceivedRow
 import app.pulse4.android.data.effectiveMovingTimeS
@@ -131,9 +131,8 @@ import app.pulse4.ui.Aggregation
 import app.pulse4.ui.ChartKey
 import app.pulse4.ui.GrantEditor
 import app.pulse4.ui.Labels
+import app.pulse4.ui.QrEncoder
 import androidx.compose.ui.graphics.FilterQuality
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.qrcode.QRCodeWriter
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -155,22 +154,23 @@ internal fun filterTopLevelGroupActivities(
 }
 
 /**
- * QR kód jako bitmapa s jedním pixelem na modul (typicky ~40–80 px, s okrajem 4 moduly).
+ * QR kód jako bitmapa s jedním pixelem na modul (typicky ~40–80 px, s okrajem 2 moduly; bílý podklad kolem
+ * obrázku doplní zbytek tichého okraje). Text se kóduje v UTF-8 ([QrEncoder]), takže jméno s diakritikou
+ * přečte druhý telefon beze změny.
  *
  * Vykresluje se přes `Image(filterQuality = FilterQuality.None)`, takže se zvětší bez rozmazání
  * na libovolnou velikost a hustotu displeje (ostrý i na xxxhdpi / tabletu), a místo ~350 tis.
  * volání `setPixel` se celá bitmapa naplní jedním `setPixels`.
  */
 fun qrBitmap(text: String): Bitmap {
-    val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0)
-    val w = m.width
-    val h = m.height
-    val pixels = IntArray(w * h)
-    for (y in 0 until h) {
-        val row = y * w
-        for (x in 0 until w) pixels[row + x] = if (m[x, y]) AColor.BLACK else AColor.WHITE
+    val m = QrEncoder.encode(text)
+    val n = m.size
+    val pixels = IntArray(n * n)
+    for (y in 0 until n) {
+        val row = y * n
+        for (x in 0 until n) pixels[row + x] = if (m.dark(x, y)) AColor.BLACK else AColor.WHITE
     }
-    return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setPixels(pixels, 0, w, 0, 0, w, h) }
+    return Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888).also { it.setPixels(pixels, 0, n, 0, 0, n, n) }
 }
 
 /**
@@ -2677,7 +2677,6 @@ internal fun PairingModalDialog(
     var pending by remember { mutableStateOf<PairingResult.Ok?>(null) }
     var verified by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
-    val scannerAllowed = rememberGoogleScannerAllowed(sl)
 
     val mine by io(Unit) {
         val info = sl.bridge.ensureStarted()
@@ -2755,25 +2754,18 @@ internal fun PairingModalDialog(
                         }
                     }
                 } else {
-                    if (!scannerAllowed) NoScannerHint(R.string.play_pairing_no_scanner)
-                    if (scannerAllowed) Button(
-                        onClick = {
-                            com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(ctx).startScan()
-                                .addOnSuccessListener { b ->
-                                    paste = b.rawValue.orEmpty()
-                                    when (val r = Pairing.parse(paste)) {
-                                        is PairingResult.Invalid -> msg = "Neplatný kód: ${r.reason}"
-                                        is PairingResult.Ok -> { pending = r; verified = false; msg = null }
-                                    }
-                                }
-                                .addOnFailureListener { msg = "Kamera není dostupná, vložte prosím text kódu níže." }
+                    QrScanButton(
+                        // Párovací kód Pulse4 (i ve formátu, který tato verze nezná); jiný QR čtečku nezavře.
+                        accepts = { Pairing.parse(it) is PairingResult.Ok || "\"pub\"" in it },
+                        rejectedHint = stringResource(R.string.pairing_scan_wrong_contact_code),
+                        onScanned = { scanned ->
+                            paste = scanned
+                            when (val r = Pairing.parse(scanned)) {
+                                is PairingResult.Invalid -> msg = "Neplatný kód: ${r.reason}"
+                                is PairingResult.Ok -> { pending = r; verified = false; msg = null }
+                            }
                         },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.ui_naskenovat_qr_kod_kamerou), fontWeight = FontWeight.Bold)
-                    }
+                    )
 
                     OutlinedTextField(
                         value = paste,

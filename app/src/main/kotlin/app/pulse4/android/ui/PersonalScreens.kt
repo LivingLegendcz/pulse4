@@ -3608,10 +3608,8 @@ fun DedicatedMetricDetailScreen(
                                     trackColor = Color(0xFF1E293B)
                                 )
                                 Spacer(Modifier.height(4.dp))
-                                val estKm = latestVal * 0.00076
-                                val estKcal = (latestVal * 0.04).toInt()
                                 Text(
-                                    "Denní cíl 10 000 kroků: ${(pct * 100).toInt()} % · odhad ${fmt.km(estKm * 1000.0)} · ~$estKcal kcal",
+                                    "Denní cíl 10 000 kroků: ${(pct * 100).toInt()} %",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFFE2E8F0)
                                 )
@@ -3629,10 +3627,10 @@ fun DedicatedMetricDetailScreen(
                             } else if (type == MetricType.STRESS) {
                                 Spacer(Modifier.height(8.dp))
                                 val stressZone = when {
-                                    latestVal <= 25 -> "0–25: Klid a regenerace (převaha parasympatiku)"
-                                    latestVal <= 50 -> "26–50: Nízký fyziologický stres"
-                                    latestVal <= 75 -> "51–75: Střední zátěž organismu"
-                                    else -> "76–100: Vysoký stres / vyčerpání"
+                                    latestVal <= 25 -> "Pásmo Garminu 0–25: klidový stav"
+                                    latestVal <= 50 -> "Pásmo Garminu 26–50: nízký stres"
+                                    latestVal <= 75 -> "Pásmo Garminu 51–75: střední stres"
+                                    else -> "Pásmo Garminu 76–100: vysoký stres"
                                 }
                                 Text(stressZone, style = MaterialTheme.typography.labelSmall, color = Color(0xFFE2E8F0))
                             }

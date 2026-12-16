@@ -129,6 +129,9 @@ internal abstract class IdentityWorld {
 
         /** What this phone would have shown as a system notification. */
         val notices = mutableListOf<Pair<FamilyNoticeKind, String>>()
+
+        /** The waiting periods for new successions and majority claims (a debug build can shorten them). */
+        var windows = FamilyWindows()
         val family: FamilyContinuityService = FamilyContinuityService(
             db = db,
             settings = settings,
@@ -137,6 +140,7 @@ internal abstract class IdentityWorld {
             selfId = { id },
             realtime = { realtimeMs },
             onIncoming = { kind, other -> notices += kind to other },
+            windows = { windows },
         )
         var receiver: Receiver = receiver()
             private set

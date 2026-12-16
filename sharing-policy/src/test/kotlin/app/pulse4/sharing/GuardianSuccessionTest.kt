@@ -2,6 +2,7 @@ package app.pulse4.sharing
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -61,6 +62,25 @@ class GuardianSuccessionTest {
         assertFalse(GuardianSuccessionPolicy.mayVeto(s, "guardian-new-phone", links))
         assertFalse(GuardianSuccessionPolicy.mayVeto(s, Fx.STRANGER, links))
         assertFalse(GuardianSuccessionPolicy.mayVeto(s.copy(status = SuccessionStatus.COMPLETED), Fx.GUARDIAN, links))
+    }
+
+    @Test
+    fun `a shorter veto period passed for a manual test is the one the phone counts`() {
+        val links = listOf(Fx.founderLink)
+        assertEquals(GuardianSuccessionPolicy.VETO_WINDOW_MS, succession().vetoWindowMs, "the policy value by default")
+        val short = GuardianSuccessionPolicy.start(
+            "s2", Fx.CHILD, Fx.GUARDIAN, "Mum", "guardian-new-phone", "Mum (new phone)", "fl-new", t0, 1_000L,
+            vetoWindowMs = 120_000L,
+        )
+        assertEquals(t0 + 120_000L, short.vetoUntilEstimateMs)
+        val early = GuardianSuccessionPolicy.tick(short, t0 + 60_000L, 61_000L)
+        assertFalse(GuardianSuccessionPolicy.canComplete(early, links, newLinkAccepted = true))
+        val done = GuardianSuccessionPolicy.tick(early, t0 + 120_000L, 121_000L)
+        assertEquals(0L, GuardianSuccessionPolicy.remainingMs(done))
+        assertTrue(GuardianSuccessionPolicy.canComplete(done, links, newLinkAccepted = true))
+        assertFailsWith<IllegalArgumentException> {
+            GuardianSuccessionPolicy.start("s3", Fx.CHILD, Fx.GUARDIAN, "", "n", "", "fl", t0, 0L, vetoWindowMs = 0L)
+        }
     }
 
     @Test

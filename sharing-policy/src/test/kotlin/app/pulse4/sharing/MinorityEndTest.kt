@@ -59,6 +59,18 @@ class MinorityEndTest {
     }
 
     @Test
+    fun `a shorter objection period passed for a manual test is the one the phone counts`() {
+        assertEquals(MinorityEndPolicy.OBJECTION_WINDOW_MS, claimed().claim.objectionWindowMs, "the policy value by default")
+        val short = MinorityEndPolicy.claim(Fx.CHILD, birth, birthday18, t0, 0L, objectionWindowMs = 180_000L)
+        assertEquals(180_000L, short.claim.objectionWindowMs, "the guardians see the period that applies")
+        val early = MinorityEndPolicy.tick(short, t0 + 120_000L, 120_000L)
+        assertFalse(MinorityEndPolicy.canSelfRelease(early, AgeState.MINOR, birth, birthday18, guardians))
+        val done = MinorityEndPolicy.tick(early, t0 + 180_000L, 180_000L)
+        assertTrue(MinorityEndPolicy.canSelfRelease(done, AgeState.MINOR, birth, birthday18, guardians))
+        assertFailsWith<IllegalArgumentException> { MinorityEndPolicy.claim(Fx.CHILD, birth, birthday18, t0, 0L, objectionWindowMs = -1L) }
+    }
+
+    @Test
     fun `an objection of a guardian keeps the supervision, one of anybody else is ignored`() {
         val s = claimed()
         val objection = MajorityObjection(childId = Fx.CHILD, claimedAtMs = t0, objectedAtMs = t0 + day)

@@ -521,6 +521,7 @@ class ServiceLocator internal constructor(
             selfId = { bridge.ensureStarted().deliveryHash },
             realtime = { android.os.SystemClock.elapsedRealtime() },
             onUrgent = { shareService.scheduleUrgentShare() },
+            windows = { FamilyWindows.of(app.pulse4.android.BuildConfig.DEBUG, settings::getRaw) },
         )
     }
 

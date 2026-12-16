@@ -226,6 +226,52 @@ internal class GuardianSuccessionFlowTest : IdentityWorld() {
     }
 
     @Test
+    fun `only a debug build shortens the waiting periods`() {
+        val raw = mapOf(FamilyWindows.DEBUG_KEY to "180000")
+        assertEquals(FamilyWindows(), FamilyWindows.of(debug = false, getRaw = raw::get), "a release build ignores the key")
+        assertEquals(FamilyWindows(vetoMs = 180_000L, objectionMs = 180_000L), FamilyWindows.of(debug = true, getRaw = raw::get))
+        listOf(null, "", " ", "0", "-5", "abc").forEach { v ->
+            assertEquals(FamilyWindows(), FamilyWindows.of(debug = true) { v }, "value '$v'")
+        }
+    }
+
+    @Test
+    fun `with debug periods of three minutes a succession and the end of minority finish on real phones within minutes`() {
+        val minute = 60_000L
+        val child = Phone("Kid", 1)
+        val mom = Phone("Mom", 2)
+        val momNew = Phone("Mom new phone", 3)
+        link(child, mom, now)
+        child.knows(momNew); momNew.knows(child)
+        child.windows = FamilyWindows.of(debug = true) { if (it == FamilyWindows.DEBUG_KEY) "${3 * minute}" else null }
+
+        val s = child.family.startSuccession(mom.id, momNew.id, now + 200).getOrThrow()
+        assertEquals(3 * minute, s.vetoWindowMs)
+        deliver(child, momNew, now + 201)
+        assertEquals(3 * minute, momNew.family.successionNotices().single().succession.vetoWindowMs, "the notice shows the period that applies")
+        assertNotNull(momNew.share.respondFamilyLink(s.newLinkId, true, now + 202))
+        assertTrue(deliver(momNew, child, now + 203).all { it is Outcome.Applied })
+        child.realtimeMs += 2 * minute
+        run(child, now + 200 + 2 * minute)
+        assertEquals(SuccessionStatus.WAITING, child.family.successions().single().status)
+        child.realtimeMs += minute
+        var t = now + 200 + 3 * minute
+        run(child, t)
+        assertEquals(SuccessionStatus.COMPLETED, child.family.successions().single().status)
+        assertEquals(setOf(momNew.id), child.share.verifiedGuardianIds())
+
+        child.settings.put(KEY_BIRTH_DATE, Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).toLocalDate().minusYears(18).toString())
+        run(child, t + 1)
+        assertEquals(3 * minute, child.family.majority()?.claim?.objectionWindowMs)
+        assertTrue(deliver(child, momNew, t + 2).any { it is Outcome.Applied })
+        assertEquals(3 * minute, momNew.family.majorityNotices().single().claim.objectionWindowMs, "the guardian sees the right deadline")
+        child.realtimeMs += 3 * minute
+        t += 3 * minute + 1
+        run(child, t)
+        assertEquals(AgeState.ADULT, child.share.ageState())
+    }
+
+    @Test
     fun `with no guardian the birth date alone ends minority and a minor is reminded to add a second guardian`() {
         val lonely = Phone("Lonely", 1)
         assertTrue(lonely.share.declareAge(AgeState.MINOR, now))

@@ -159,12 +159,17 @@ object GuardianSuccessionPolicy {
         nowMs: Long,
         realtimeMs: Long,
         oldGuardianKeyB64: String = "",
-    ): GuardianSuccession = GuardianSuccession(
-        id = id, childId = childId, oldGuardianId = oldGuardianId, oldGuardianName = oldGuardianName,
-        newGuardianId = newGuardianId, newGuardianName = newGuardianName, newLinkId = newLinkId,
-        oldGuardianKeyB64 = oldGuardianKeyB64, startedAtMs = nowMs, vetoWindowMs = VETO_WINDOW_MS,
-        elapsed = ElapsedTallyPolicy.start(nowMs, realtimeMs),
-    )
+        /** [VETO_WINDOW_MS]; only a debug build passes a shorter one, for a manual test on real phones. */
+        vetoWindowMs: Long = VETO_WINDOW_MS,
+    ): GuardianSuccession {
+        require(vetoWindowMs > 0) { "The veto period must be positive" }
+        return GuardianSuccession(
+            id = id, childId = childId, oldGuardianId = oldGuardianId, oldGuardianName = oldGuardianName,
+            newGuardianId = newGuardianId, newGuardianName = newGuardianName, newLinkId = newLinkId,
+            oldGuardianKeyB64 = oldGuardianKeyB64, startedAtMs = nowMs, vetoWindowMs = vetoWindowMs,
+            elapsed = ElapsedTallyPolicy.start(nowMs, realtimeMs),
+        )
+    }
 
     /** Samples the clocks of a waiting succession. */
     fun tick(s: GuardianSuccession, wallMs: Long, realtimeMs: Long): GuardianSuccession {
@@ -295,11 +300,22 @@ object MinorityEndPolicy {
     fun canClaim(ageState: AgeState, birthDate: LocalDate?, today: LocalDate, existing: MajorityState?, source: AgeSource? = null): Boolean =
         ageState == AgeState.MINOR && source != AgeSource.LINK_ACCEPTED && birthDate != null && isOfAge(birthDate, today) && existing == null
 
-    /** The claim the child's phone sends; [birthDate] is only checked, it is not part of the claim. */
-    fun claim(childId: String, birthDate: LocalDate, today: LocalDate, nowMs: Long, realtimeMs: Long): MajorityState {
+    /**
+     * The claim the child's phone sends; [birthDate] is only checked, it is not part of the claim. [objectionWindowMs] is
+     * [OBJECTION_WINDOW_MS]; only a debug build passes a shorter one, for a manual test on real phones.
+     */
+    fun claim(
+        childId: String,
+        birthDate: LocalDate,
+        today: LocalDate,
+        nowMs: Long,
+        realtimeMs: Long,
+        objectionWindowMs: Long = OBJECTION_WINDOW_MS,
+    ): MajorityState {
         require(isOfAge(birthDate, today)) { "Not of age yet" }
+        require(objectionWindowMs > 0) { "The objection period must be positive" }
         return MajorityState(
-            claim = MajorityClaim(childId = childId, claimedAtMs = nowMs, objectionWindowMs = OBJECTION_WINDOW_MS),
+            claim = MajorityClaim(childId = childId, claimedAtMs = nowMs, objectionWindowMs = objectionWindowMs),
             elapsed = ElapsedTallyPolicy.start(nowMs, realtimeMs),
         )
     }

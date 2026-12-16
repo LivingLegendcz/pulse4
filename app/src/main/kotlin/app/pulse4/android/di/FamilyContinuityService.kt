@@ -79,6 +79,26 @@ internal enum class FamilyNoticeKind {
 internal class SuccessionRefusedException(val check: SuccessionCheck) : IllegalStateException(check.name)
 
 /**
+ * The waiting periods of a guardian succession and of the end of minority. A release build always uses the policy
+ * values; a debug build can shorten both for a manual test on real phones (the debug command `family_window_minutes`
+ * writes [DEBUG_KEY]). Only new successions and claims take the shorter period; the waiting ones keep theirs.
+ */
+internal data class FamilyWindows(
+    val vetoMs: Long = GuardianSuccessionPolicy.VETO_WINDOW_MS,
+    val objectionMs: Long = MinorityEndPolicy.OBJECTION_WINDOW_MS,
+) {
+    companion object {
+        /** Debug builds only: one waiting period in milliseconds for both; blank or missing means the policy values. */
+        const val DEBUG_KEY = "debug.familyWindowMs"
+
+        fun of(debug: Boolean, getRaw: (String) -> String?): FamilyWindows {
+            val override = if (debug) getRaw(DEBUG_KEY)?.trim()?.toLongOrNull()?.takeIf { it > 0 } else null
+            return override?.let { FamilyWindows(vetoMs = it, objectionMs = it) } ?: FamilyWindows()
+        }
+    }
+}
+
+/**
  * Review B-05: what keeps a minor's family working when a guardian's phone is gone and when the minor comes of age.
  *
  * - Guardian succession (child's phone): a guardian's new identity, paired in person through the ordinary contact
@@ -111,6 +131,8 @@ internal class FamilyContinuityService(
      * receiver's transaction after the state is saved: it may post a notification, nothing else.
      */
     private val onIncoming: (FamilyNoticeKind, String) -> Unit = { _, _ -> },
+    /** The waiting periods for new successions and claims; the policy values except in a debug build. */
+    private val windows: () -> FamilyWindows = { FamilyWindows() },
 ) {
     private val json = Wire.json
     private val consent get() = share.consent
@@ -159,7 +181,7 @@ internal class FamilyContinuityService(
                 val s = GuardianSuccessionPolicy.start(
                     id = newId(), childId = self, oldGuardianId = oldGuardianId, oldGuardianName = oldContact?.displayName.orEmpty(),
                     newGuardianId = newGuardianId, newGuardianName = newContact.displayName, newLinkId = linkId, nowMs = nowMs,
-                    realtimeMs = realtime(), oldGuardianKeyB64 = oldContact?.publicKeyB64.orEmpty(),
+                    realtimeMs = realtime(), oldGuardianKeyB64 = oldContact?.publicKeyB64.orEmpty(), vetoWindowMs = windows().vetoMs,
                 )
                 saveSuccessions(successions() + s)
                 announce(self, s, nowMs)
@@ -357,7 +379,7 @@ internal class FamilyContinuityService(
         val all = successionNotices()
         val existing = s?.let { n -> all.firstOrNull { it.succession.id == n.id } }
         // Once a notice is known, only the end of a waiting succession changes it.
-        val settled = existing != null && (existing.succession.status != SuccessionStatus.WAITING || s?.status == SuccessionStatus.WAITING)
+        val settled = existing != null && (existing.succession.status != SuccessionStatus.WAITING || s.status == SuccessionStatus.WAITING)
         return when {
             s == null -> HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
             s.childId != author || !concernsMe(self, s) -> HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
@@ -443,7 +465,7 @@ internal class FamilyContinuityService(
                     changed = true
                 }
                 MinorityEndPolicy.canClaim(record.state, birth, today, state, record.source) -> {
-                    val claimed = MinorityEndPolicy.claim(self, birth, today, nowMs, rt)
+                    val claimed = MinorityEndPolicy.claim(self, birth, today, nowMs, rt, windows().objectionMs)
                     saveMajority(claimed)
                     val payload = json.encodeToString(MajorityClaim.serializer(), claimed.claim)
                     guardians.forEach { g ->

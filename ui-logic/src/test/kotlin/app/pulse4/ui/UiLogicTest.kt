@@ -284,7 +284,9 @@ class SharingViewTest {
         assertEquals(listOf("7 h 30 min", "30–90", "80,14 kg"), v.rows.map { it.second })
         assertNull(ProjectionView.parse("{nonsense", F))
         assertEquals("—", ProjectionView.value(Field.SLEEP_DURATION, JsonPrimitive("x"), F))
-        assertEquals("3 bodů", ProjectionView.value(Field.HR_SERIES, kotlinx.serialization.json.JsonArray(List(3) { JsonPrimitive(it) }), F))
+        // H2-09: český tvar po číslovce (2–4 „body“, 5+ „bodů“).
+        assertEquals("3 body", ProjectionView.value(Field.HR_SERIES, kotlinx.serialization.json.JsonArray(List(3) { JsonPrimitive(it) }), F))
+        assertEquals("5 bodů", ProjectionView.value(Field.HR_SERIES, kotlinx.serialization.json.JsonArray(List(5) { JsonPrimitive(it) }), F))
     }
 }
 

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts for moving and recovering an identity, key change, guardian succession and the end of minority (review G-01,
+     I-01, B-05). Czech is in values/strings_identity.xml. -->
+<resources>
+    <string name="identity_backup_problem_handover_refused">The identity cannot go into a backup right now. No backup was made.</string>
+    <string name="identity_backup_problem_takeover_refused">This phone cannot take over the identity of the backup. Nothing was written to the phone.</string>
+    <string name="identity_backup_problem_needs_confirmation">The old phone kept using this identity after the backup was made. It can be taken over once you confirm that you no longer have the old phone.</string>
+    <string name="identity_backup_problem_no_identity">The selected backup carries no identity, only data. Restore it without taking over an identity.</string>
+</resources>

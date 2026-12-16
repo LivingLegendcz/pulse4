@@ -101,6 +101,18 @@ interface IdentityDao {
     )
     fun openOutboxAfter(after: String, limit: Int): List<OutboxRow>
 
+    @Query("SELECT * FROM receipt WHERE eventId > :after ORDER BY eventId LIMIT :limit")
+    fun receiptsAfter(after: String, limit: Int): List<ReceiptRow>
+
+    @Query("SELECT * FROM setting WHERE substr(`key`, 1, length(:prefix)) = :prefix ORDER BY `key`")
+    fun settingsWithPrefix(prefix: String): List<SettingRow>
+
+    @Query("DELETE FROM setting WHERE `key` = :key")
+    fun deleteSetting(key: String): Int
+
+    @Query("DELETE FROM setting WHERE substr(`key`, 1, length(:prefix)) = :prefix")
+    fun deleteSettingsWithPrefix(prefix: String): Int
+
     // ---- obnova identity (nikdy nepřepíše místní řádek)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE) fun insertContact(row: ContactRow): Long
@@ -115,4 +127,5 @@ interface IdentityDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) fun insertSent(row: SentRow): Long
     @Insert(onConflict = OnConflictStrategy.IGNORE) fun insertDeliveredKey(row: DeliveredKeyRow): Long
     @Insert(onConflict = OnConflictStrategy.IGNORE) fun insertOutbox(row: OutboxRow): Long
+    @Insert(onConflict = OnConflictStrategy.IGNORE) fun insertReceipt(row: ReceiptRow): Long
 }

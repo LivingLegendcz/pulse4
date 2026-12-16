@@ -56,6 +56,11 @@ internal interface IdentitySecrets {
 
     /** Makes [seed] the identity in use and drops what was bound to the previous key (ratchets, stamp, deposits). */
     fun replaceIdentity(seed: ByteArray)
+
+    /** Review G-01: the seed of an identity taken over from a backup, until the next start puts it in use. */
+    fun takeoverSeed(): ByteArray?
+    fun putTakeoverSeed(seed: ByteArray)
+    fun deleteTakeoverSeed()
 }
 
 internal class SecretStoreIdentitySecrets(
@@ -69,6 +74,10 @@ internal class SecretStoreIdentitySecrets(
     override fun putPendingSeed(seed: ByteArray) = secrets.put(PENDING_SEED, seed)
     override fun deletePendingSeed() = secrets.delete(PENDING_SEED)
 
+    override fun takeoverSeed(): ByteArray? = secrets.get(TAKEOVER_SEED)
+    override fun putTakeoverSeed(seed: ByteArray) = secrets.put(TAKEOVER_SEED, seed)
+    override fun deleteTakeoverSeed() = secrets.delete(TAKEOVER_SEED)
+
     override fun replaceIdentity(seed: ByteArray) {
         secrets.putString(SecretStore.RETICULUM_IDENTITY, Base64.getEncoder().encodeToString(seed))
         // Ratchets and the announce stamp belong to the old destination; deposits were packed and signed by the old key.
@@ -79,6 +88,7 @@ internal class SecretStoreIdentitySecrets(
 
     companion object {
         const val PENDING_SEED = "identity.rotation.next"
+        const val TAKEOVER_SEED = "identity.takeover.next"
         const val DEPOSIT_CACHE_DIR = "rns_deposit_cache"
     }
 }
@@ -576,6 +586,8 @@ internal class IdentityService(
 
     /** From the share run: notices to contacts paired since the start, the follow-up after the switch, B-05 timers. */
     fun maintenance(self: String, nowMs: Long) {
+        // Review G-01: nothing is due while the identity is away (handed over, or a takeover waits for the restart).
+        if (IdentityTransfer.suspended(settings::getRaw)) return
         synchronized(lock) {
             val state = ownRotation()
             when {

@@ -86,7 +86,8 @@ internal class GuardianSuccessionFlowTest : IdentityWorld() {
         assertTrue(momNew.share.consent.items(ConsentRole.GUARDIAN_IN).any { it.status == app.pulse4.sharing.ConsentStatus.APPROVED })
         assertEquals(SuccessionStatus.COMPLETED, momNew.family.successionNotices().single().succession.status)
         child.knows(mom)
-        assertTrue(child.share.saveGrantWithPolicy(grant(child, "g-coach-2", setOf(coach.id))).isFailure)
+        // The request is dated on the test clock, a week ahead: one dated by the wall clock would expire before the answer.
+        assertTrue(child.share.consent.requestGuardianConsent(grant(child, "g-coach-2", setOf(coach.id)), t + 3).isSuccess)
         val asked = child.outbox.due(t + 3).filter { it.kind == Kinds.GUARDIAN_CONSENT_REQUEST }
         assertEquals(setOf(momNew.id), asked.map { it.recipient }.toSet())
         approveAll(child, momNew, t + 4)

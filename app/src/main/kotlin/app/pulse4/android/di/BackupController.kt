@@ -59,17 +59,30 @@ enum class BackupProblem {
 
     /** V telefonu chybí systémový dialog pro výběr souboru. */
     PICKER_UNAVAILABLE,
+
+    /** Review G-01: identitu teď nejde přibalit (probíhá změna klíče, převzetí, nebo už byla předána); důvod v detailu. */
+    HANDOVER_REFUSED,
+
+    /** Review G-01: tento telefon identitu ze zálohy převzít nemůže (už má vlastní kontakty, vazby nebo sdílení); důvod v detailu. */
+    TAKEOVER_REFUSED,
+
+    /** Review G-01: starý telefon identitu dál používal; převzít ji jde, až uživatel potvrdí, že starý telefon už není. */
+    TAKEOVER_NEEDS_CONFIRMATION,
+
+    /** Review G-01: vybraná záloha identitu nenese. */
+    NO_IDENTITY_IN_BACKUP,
 }
 
 /** Výsledek poslední akce; karta ho ukazuje, dokud uživatel nezačne další. */
 sealed interface BackupOutcome {
-    data class Saved(val bytes: Long) : BackupOutcome
+    /** [identity]: co záloha nese z identity; po [IdentityExport.MOVE] ji tento telefon už nepoužívá (review G-01). */
+    data class Saved(val bytes: Long, val identity: IdentityExport = IdentityExport.NONE) : BackupOutcome
     data class Restored(val summary: RestoreSummary) : BackupOutcome
     data class Failed(val problem: BackupProblem, val detail: String? = null) : BackupOutcome
 }
 
 /** Záloha zapsaná a ověřená v soukromé mezipaměti, která čeká, až uživatel vybere umístění. */
-data class PreparedBackup(val path: String, val bytes: Long, val offered: Boolean)
+data class PreparedBackup(val path: String, val bytes: Long, val offered: Boolean, val identity: IdentityExport = IdentityExport.NONE)
 
 data class BackupUiState(
     val step: BackupStep? = null,
@@ -105,13 +118,16 @@ class BackupController internal constructor(
     documents: BackupDocuments,
     workDir: File,
     private val scope: CoroutineScope,
-    nowMs: () -> Long = System::currentTimeMillis,
+    private val nowMs: () -> Long = System::currentTimeMillis,
+    /** Review G-01: the phone stops using its identity when a backup carries it away. */
+    private val handover: IdentityHandoverControl? = null,
 ) {
     constructor(sl: ServiceLocator) : this(
         service = sl.backupService,
         documents = ResolverBackupDocuments(sl.context.contentResolver),
         workDir = File(sl.context.cacheDir, WORK_DIR),
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        handover = sl.identityTransfer,
     )
 
     private val files = BackupWorkFiles(workDir, nowMs)
@@ -123,13 +139,34 @@ class BackupController internal constructor(
         scope.launch { files.sweep(STALE_AFTER_MS) }
     }
 
-    /** Vytvoří zálohu v soukromé mezipaměti. Heslo po použití přepíše. Když už něco běží, neudělá nic. */
-    fun prepare(passphrase: CharArray): Job? = launchStep(BackupStep.PREPARING, passphrase, { it.prepared == null }) {
-        files.sweep(0)
-        runCatchingLogged(TAG, "backup export") { files.create { file -> service.exportTo(file, passphrase) } }.fold(
-            onSuccess = { BackupUiState(prepared = it) },
-            onFailure = { BackupUiState(outcome = BackupOutcome.Failed(BackupProblem.EXPORT_FAILED, describeFailure(it))) },
-        )
+    /**
+     * Vytvoří zálohu v soukromé mezipaměti. Heslo po použití přepíše. Když už něco běží, neudělá nic.
+     *
+     * Review G-01: [identity] přibalí identitu. Při [IdentityExport.MOVE] ji telefon přestane používat ještě před
+     * zápisem (záloha tak zachytí konečný stav a dva telefony nikdy nemluví za jednu identitu); když se záloha
+     * nepovede nebo ji uživatel zahodí, identita se tu zase používá. [IdentityExport.RECOVERY] telefon nezastaví,
+     * obnova pak chce potvrzení, že starý telefon už není ([IdentityTakeover.OLD_PHONE_GONE]).
+     */
+    fun prepare(passphrase: CharArray, identity: IdentityExport = IdentityExport.NONE): Job? =
+        launchStep(BackupStep.PREPARING, passphrase, { it.prepared == null }) {
+            files.sweep(0)
+            val refused = if (identity == IdentityExport.NONE) null else handoverRefusal()
+            if (refused != null) return@launchStep BackupUiState(outcome = BackupOutcome.Failed(BackupProblem.HANDOVER_REFUSED, refused.name))
+            val moving = identity == IdentityExport.MOVE
+            if (moving) handover?.freeze(nowMs())
+            runCatchingLogged(TAG, "backup export") { files.create { file -> service.exportTo(file, passphrase, identity) } }.fold(
+                onSuccess = { BackupUiState(prepared = it.copy(identity = identity)) },
+                onFailure = {
+                    if (moving) handover?.resume()
+                    BackupUiState(outcome = BackupOutcome.Failed(BackupProblem.EXPORT_FAILED, describeFailure(it)))
+                },
+            )
+        }
+
+    /** Why the identity cannot go into a backup now; `null` when it can. */
+    private fun handoverRefusal(): HandoverCheck? {
+        val control = handover ?: return HandoverCheck.NO_IDENTITY
+        return control.handoverCheck().takeIf { it != HandoverCheck.OK }
     }
 
     /** Karta otevřela dialog „kam uložit“: podruhé se sám neotevře, dál už jen tlačítkem. */
@@ -152,23 +189,26 @@ class BackupController internal constructor(
         }
     }
 
-    /** Zahodí připravenou zálohu. */
+    /** Zahodí připravenou zálohu. Identita, kterou nesla, se tu zase používá: záloha telefon neopustila. */
     fun discard(): Job = scope.launch {
         val before = _state.getAndUpdate { if (it.busy) it else BackupUiState() }
-        if (!before.busy) before.prepared?.let { files.file(it.path)?.delete() }
+        if (!before.busy) {
+            before.prepared?.let { files.file(it.path)?.delete() }
+            if (before.prepared?.identity == IdentityExport.MOVE) handover?.resume()
+        }
     }
 
     /**
      * Obnoví data z dokumentu, který uživatel vybral ([document] je `null`, když dialog zavřel). Heslo po použití
      * přepíše. Prázdné heslo není „špatné heslo“: uživatel ho má jen zadat znovu.
      */
-    fun restore(document: String?, passphrase: CharArray): Job? = when {
+    fun restore(document: String?, passphrase: CharArray, takeover: IdentityTakeover = IdentityTakeover.NONE): Job? = when {
         document == null -> null.also { passphrase.fill(WIPED) }
         passphrase.isEmpty() -> null.also {
             _state.update { if (it.busy) it else it.copy(outcome = BackupOutcome.Failed(BackupProblem.PASSPHRASE_MISSING)) }
         }
         else -> launchStep(BackupStep.RESTORING, passphrase, { it.prepared == null }) {
-            BackupUiState(outcome = transfer.restore(document, passphrase))
+            BackupUiState(outcome = transfer.restore(document, passphrase, takeover))
         }
     }
 
@@ -235,7 +275,7 @@ internal class BackupTransfer(
         val failure = if (file == null) SaveFailure(BackupProblem.PREPARED_MISSING) else copyAndVerify(file, document)
         if (failure != null) discardUnusable(document, failure) else file?.delete()
         return when (failure) {
-            null -> BackupUiState(outcome = BackupOutcome.Saved(prepared?.bytes ?: 0))
+            null -> BackupUiState(outcome = BackupOutcome.Saved(prepared?.bytes ?: 0, identity = prepared?.identity ?: IdentityExport.NONE))
             else -> BackupUiState(
                 prepared = prepared?.takeIf { file != null }?.copy(offered = true),
                 outcome = BackupOutcome.Failed(failure.problem, failure.detail),
@@ -286,7 +326,7 @@ internal class BackupTransfer(
     }
 
     /** Zkopíruje dokument do mezipaměti a obnoví z kopie; celá obnova je jedna transakce ([BackupService.restore]). */
-    fun restore(document: String, passphrase: CharArray): BackupOutcome {
+    fun restore(document: String, passphrase: CharArray, takeover: IdentityTakeover = IdentityTakeover.NONE): BackupOutcome {
         val copy = files.scratch()
         try {
             val read = runCatchingLogged(TAG, "backup read") {
@@ -294,7 +334,7 @@ internal class BackupTransfer(
                 input.use { source -> copy.outputStream().use { source.copyTo(it, BackupArchive.CHUNK_BYTES) } }
             }
             return read.fold(
-                onSuccess = { restoreFile(copy, passphrase) },
+                onSuccess = { restoreFile(copy, passphrase, takeover) },
                 onFailure = { BackupOutcome.Failed(BackupProblem.READ_FAILED, describeFailure(it)) },
             )
         } finally {
@@ -302,14 +342,18 @@ internal class BackupTransfer(
         }
     }
 
-    private fun restoreFile(file: File, passphrase: CharArray): BackupOutcome =
-        runCatchingLogged(TAG, "backup restore") { file.inputStream().use { service.restore(it, passphrase) } }.fold(
+    private fun restoreFile(file: File, passphrase: CharArray, takeover: IdentityTakeover): BackupOutcome =
+        runCatchingLogged(TAG, "backup restore") { file.inputStream().use { service.restore(it, passphrase, takeover) } }.fold(
             onSuccess = { BackupOutcome.Restored(it) },
-            onFailure = {
-                val problem = if (it is BackupException) BackupProblem.BAD_ARCHIVE else BackupProblem.RESTORE_FAILED
-                BackupOutcome.Failed(problem, describeFailure(it))
-            },
+            onFailure = { BackupOutcome.Failed(restoreProblem(it), describeFailure(it)) },
         )
+
+    private fun restoreProblem(error: Throwable): BackupProblem = when {
+        error !is IdentityTakeoverRefused -> if (error is BackupException) BackupProblem.BAD_ARCHIVE else BackupProblem.RESTORE_FAILED
+        error.check == null -> BackupProblem.NO_IDENTITY_IN_BACKUP
+        error.check == TakeoverCheck.OLD_PHONE_NOT_CONFIRMED -> BackupProblem.TAKEOVER_NEEDS_CONFIRMATION
+        else -> BackupProblem.TAKEOVER_REFUSED
+    }
 
     private companion object {
         const val TAG = "BackupController"

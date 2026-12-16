@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texty přenosu a obnovy identity, změny klíče, nástupnictví zástupce a konce nezletilosti (review G-01, I-01, B-05).
+     Angličtina je ve values-en/strings_identity.xml. -->
+<resources>
+    <string name="identity_backup_problem_handover_refused">Identitu teď do zálohy přibalit nejde. Záloha nevznikla.</string>
+    <string name="identity_backup_problem_takeover_refused">Tento telefon identitu ze zálohy převzít nemůže. Do telefonu se nic nezapsalo.</string>
+    <string name="identity_backup_problem_needs_confirmation">Starý telefon tuto identitu po vytvoření zálohy dál používal. Převzít ji jde, až potvrdíte, že starý telefon už nemáte.</string>
+    <string name="identity_backup_problem_no_identity">Vybraná záloha identitu nenese, je jen s daty. Obnovte ji bez převzetí identity.</string>
+</resources>

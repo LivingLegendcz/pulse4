@@ -400,7 +400,15 @@ class ServiceLocator internal constructor(
     }
     val sentLedger by lazy { RoomSentLedger(db) }
     val bridge by lazy {
-        ReticulumBridge(context, secrets, settings, beforeStart = { awaitMigrationsBlockingForBridge() }).also { b ->
+        ReticulumBridge(
+            context = context, secrets = secrets, settings = settings,
+            filesDirOverride = null, identitySeedOverride = null, propagationNodeOverride = null,
+            // Review G-01: identita předaná jinému telefonu (nebo čekající na restart, který ji převezme) zůstává mimo síť.
+            networkModeOverride = {
+                if (IdentityTransfer.suspended(settings::getRaw)) app.pulse4.android.data.NetworkMode.MANUAL else settings.networkMode
+            },
+            beforeStart = { awaitMigrationsBlockingForBridge() },
+        ).also { b ->
             gatewayHealthScope.launch {
                 b.gatewayHealth.collect { _gatewayHealth.value = it }
             }
@@ -423,6 +431,7 @@ class ServiceLocator internal constructor(
                 }.getOrDefault(false)
                 if (hasUrgent) shareService.scheduleUrgentShare()
             },
+            suspended = { IdentityTransfer.suspended(settings::getRaw) },
         ) {
             (
             planHandlers.handlers() + buildGuardianConsentHandlers(shareService) + buildIdentityHandlers({ identity }, { familyContinuity }) + buildFamilyAndWeightHandlers(
@@ -496,8 +505,12 @@ class ServiceLocator internal constructor(
             secrets = identitySecrets,
             dropContactKey = { id -> runCatchingCancellable { bridge.removeContact(id) } },
             onUrgent = { shareService.scheduleUrgentShare() },
+            handedOver = { IdentityTransfer.handedOverAtMs(settings::getRaw) != null },
             familyMaintenance = { self, nowMs -> familyContinuity.maintenance(self, nowMs) },
         )
+    }
+    internal val identityTransfer: IdentityTransfer by lazy {
+        IdentityTransfer(db, settings, identitySecrets, stopTransport = { bridge.stop() }, afterResume = { shareService.scheduleShare() })
     }
     internal val familyContinuity: FamilyContinuityService by lazy {
         FamilyContinuityService(
@@ -2484,6 +2497,8 @@ class ShareService internal constructor(
     private val ownerBodyViewVersion: () -> String = { "" },
     /** Review I-01 / B-05: změny identity a nástupnictví zástupce, které čekají na čas nebo na běžící most. */
     private val identityMaintenance: (self: String, nowMs: Long) -> Unit = { _, _ -> },
+    /** Review G-01: identita je předaná jinému telefonu nebo čeká na převzetí; nic se neplánuje ani neodesílá. */
+    private val identitySuspended: () -> Boolean = { false },
 ) {
     constructor(sl: ServiceLocator) : this(
         data = RoomPulseDataAccess(sl.db),
@@ -2524,6 +2539,7 @@ class ShareService internal constructor(
         ownerBodyView = { o, from, to -> sl.bodyComposition.forSharing(o, from, to) },
         ownerBodyViewVersion = { sl.bodyComposition.sharingViewSignature() },
         identityMaintenance = { self, nowMs -> sl.identity.maintenance(self, nowMs) },
+        identitySuspended = { IdentityTransfer.suspended(sl.settings::getRaw) },
     )
 
     fun scheduleShare() = onScheduleShare()
@@ -3188,6 +3204,7 @@ class ShareService internal constructor(
 
     /** Vytvoří projekce změněných dat pro každého skutečného příjemce a zařadí je do outboxu. Vrací počet zařazených. */
     fun planAndEnqueue(nowMs: Long): Int = synchronized(planLock) {
+        if (identitySuspended()) return@synchronized 0
         runMigrations()
         val self = selfIdProvider()
         drainPendingRevokes(nowMs)
@@ -4531,6 +4548,9 @@ object ServiceMigrations {
             // Review I-01: a switch to a rotated identity is carried out before anything reads the identity.
             runCatchingCancellable { IdentityService.completePendingSwitch(sl.db, sl.settings, sl.identitySecrets, System.currentTimeMillis()) }
                 .onFailure { e -> PLog.e("ServiceMigrations", e) { "Identity switch failed; retried at the next start" } }
+            // Review G-01: so is an identity taken over from a backup.
+            runCatchingCancellable { IdentityTransfer.completePendingTakeover(sl.db, sl.settings, sl.identitySecrets, System.currentTimeMillis()) }
+                .onFailure { e -> PLog.e("ServiceMigrations", e) { "Identity takeover failed; retried at the next start" } }
             runCatchingCancellable {
                 val needsIdentity = sl.settings.getRaw(KEY_IDENTITY_V1) == null
                 val needsWeight = sl.settings.getRaw(KEY_ACCEPT_WEIGHT_V1) == null

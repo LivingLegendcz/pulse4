@@ -34,6 +34,7 @@ import kotlin.test.assertTrue
 internal class MemoryIdentitySecrets(seed: ByteArray) : IdentitySecrets {
     var current: ByteArray? = seed
     var pending: ByteArray? = null
+    var takeover: ByteArray? = null
     var failReplaceOnce = false
     var replaced = 0
 
@@ -41,6 +42,9 @@ internal class MemoryIdentitySecrets(seed: ByteArray) : IdentitySecrets {
     override fun pendingSeed() = pending?.copyOf()
     override fun putPendingSeed(seed: ByteArray) { pending = seed.copyOf() }
     override fun deletePendingSeed() { pending = null }
+    override fun takeoverSeed() = takeover?.copyOf()
+    override fun putTakeoverSeed(seed: ByteArray) { takeover = seed.copyOf() }
+    override fun deleteTakeoverSeed() { takeover = null }
     override fun replaceIdentity(seed: ByteArray) {
         if (failReplaceOnce) {
             failReplaceOnce = false
@@ -103,6 +107,7 @@ internal abstract class IdentityWorld {
             selfIdProvider = { id },
             signDetached = { keys.sign(it) },
             identityMaintenance = { self, nowMs -> identity.maintenance(self, nowMs) },
+            identitySuspended = { IdentityTransfer.suspended(settings::getRaw) },
         )
         val identity: IdentityService = IdentityService(
             db = db,
@@ -114,8 +119,10 @@ internal abstract class IdentityWorld {
             signWithOwnKey = { keys.sign(it) },
             secrets = secrets,
             dropContactKey = { droppedKeys += it },
+            handedOver = { IdentityTransfer.handedOverAtMs(settings::getRaw) != null },
             familyMaintenance = { self, nowMs -> family.maintenance(self, nowMs) },
         )
+        val transfer = IdentityTransfer(db, settings, secrets)
 
         /** `SystemClock.elapsedRealtime()` of this phone; tests move it together with the wall clock. */
         var realtimeMs = 0L
@@ -139,13 +146,23 @@ internal abstract class IdentityWorld {
             builder = MessageBuilder(id),
         )
 
-        /** The app starts again: a requested switch is carried out and the phone runs under its identity secret. */
+        /**
+         * The app starts again: a requested switch or a takeover from a backup is carried out (as in
+         * `ServiceMigrations.runOnce`) and the phone runs under its identity secret.
+         */
         fun restart(at: Long): Boolean {
             val switched = IdentityService.completePendingSwitch(db, settings, secrets, at)
+            val takenOver = IdentityTransfer.completePendingTakeover(db, settings, secrets, at)
             keys = IdentityKeys.of(checkNotNull(secrets.seed()))
             receiver = receiver()
-            return switched
+            return switched || takenOver
         }
+
+        /** The backup service of this phone, with its identity secrets (fast key derivation for tests). */
+        fun backups(at: Long) = BackupService(
+            dbProvider = { db }, selfId = { id }, settings = { settings }, iterations = BACKUP_ITERATIONS, nowMs = { at },
+            identitySecrets = { secrets },
+        )
 
         fun contact() = ContactRow(id, name, keys.publicKeyB64, "fp-$name", 1L)
         fun knows(vararg others: Phone) = others.forEach { db.contacts().upsert(it.contact()) }
@@ -160,6 +177,11 @@ internal abstract class IdentityWorld {
         }
 
     protected val today: LocalDate get() = LocalDate.now(ZoneId.systemDefault())
+
+    protected companion object {
+        const val BACKUP_ITERATIONS = 10_000
+        val BACKUP_PASS = "correct horse battery".toCharArray()
+    }
 
     protected fun grant(owner: Phone, id: String, recipients: Set<String>, groupId: String? = null) = ShareGrant(
         id = id, ownerId = owner.id, recipients = recipients, fields = setOf(Field.SLEEP_DURATION),

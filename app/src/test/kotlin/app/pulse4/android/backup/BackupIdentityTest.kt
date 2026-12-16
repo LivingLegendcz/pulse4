@@ -1,0 +1,243 @@
+package app.pulse4.android.backup
+
+import androidx.room.useReaderConnection
+import app.pulse4.android.backup.BackupFixtures.FAST_ITERATIONS
+import app.pulse4.android.backup.BackupFixtures.NOW
+import app.pulse4.android.backup.BackupFixtures.obs
+import app.pulse4.android.data.AppDatabase
+import app.pulse4.android.data.ContactRow
+import app.pulse4.android.data.SettingRow
+import app.pulse4.android.di.BackupContent
+import app.pulse4.android.di.BackupController
+import app.pulse4.android.di.BackupDocuments
+import app.pulse4.android.di.BackupOutcome
+import app.pulse4.android.di.BackupProblem
+import app.pulse4.android.di.BackupService
+import app.pulse4.android.di.HandoverCheck
+import app.pulse4.android.di.IdentityBackupContent
+import app.pulse4.android.di.IdentityExport
+import app.pulse4.android.di.IdentityHandoverControl
+import app.pulse4.android.di.IdentityKeys
+import app.pulse4.android.di.IdentityRemap
+import app.pulse4.android.di.IdentityTakeover
+import app.pulse4.android.di.IdentityTransfer
+import app.pulse4.android.di.MemoryIdentitySecrets
+import app.pulse4.android.withJdbcRoomDb
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.file.Files
+import java.util.Base64
+import kotlin.test.assertNotNull
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Review G-01: what the identity part of a `.p4bk` backup carries, and how the backup card hands the identity over.
+ * The flows between phones are in `IdentityTakeoverFlowTest`.
+ */
+class BackupIdentityTest {
+    private val workDir: File = Files.createTempDirectory("pulse4-backup-identity").toFile()
+    private val documents = MemoryDocuments()
+    private val seed = ByteArray(IdentityKeys.SEED_BYTES) { (it * 3 + 1).toByte() }
+    private val identityId = IdentityKeys.of(seed).id
+
+    @After
+    fun cleanUp() {
+        workDir.deleteRecursively()
+    }
+
+    private fun service(db: AppDatabase, secrets: MemoryIdentitySecrets? = MemoryIdentitySecrets(seed)) = BackupService(
+        dbProvider = { db }, selfId = { secrets?.seed()?.let { IdentityKeys.of(it).id } }, iterations = FAST_ITERATIONS, nowMs = { NOW },
+        identitySecrets = { secrets },
+    )
+
+    private fun controller(db: AppDatabase, handover: IdentityHandoverControl?, secrets: MemoryIdentitySecrets? = MemoryIdentitySecrets(seed)) =
+        BackupController(
+            service = service(db, secrets),
+            documents = documents,
+            workDir = workDir,
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+            nowMs = { NOW },
+            handover = handover,
+        )
+
+    private fun Job?.await() = runBlocking { checkNotNull(this@await) { "akce se nespustila" }.join() }
+
+    private fun pass() = BackupFixtures.pass.copyOf()
+
+    private fun AppDatabase.knows(id: String) = contacts().upsert(ContactRow(id, "Bob", "key", "fp", 1L))
+
+    private fun columns(db: AppDatabase, table: String): Set<String> = runBlocking {
+        db.useReaderConnection { conn ->
+            conn.usePrepared("PRAGMA table_info($table)") { st -> buildSet { while (st.step()) add(st.getText(1)) } }
+        }
+    }
+
+    @Test
+    fun `the identity part carries every identity table with all of its columns`(): Unit = withJdbcRoomDb { db ->
+        val tables = IdentityBackupContent.tables
+        assertEquals(
+            "only device-bound tables stay out of the identity part",
+            setOf("source_record", "area_state"),
+            BackupContent.excludedTables.keys - tables.keys,
+        )
+        assertTrue(BackupContent.excludedTables.keys.containsAll(tables.keys))
+        for ((table, line) in tables) {
+            val fields = (0 until line.elementsCount).map(line::getElementName).toSet()
+            assertEquals("columns of $table", columns(db, table), fields)
+        }
+    }
+
+    @Test
+    fun `identity settings never travel with the data and cover what the identity remap rewrites`() {
+        assertEquals(emptySet<String>(), IdentityBackupContent.settingKeys.toSet() intersect BackupContent.preferenceKeys.toSet())
+        val remapped = IdentityRemap.JSON_SETTING_KEYS + listOf(
+            IdentityRemap.CHILD_RECIPIENT_KEY, IdentityRemap.LEGACY_CIRCLE_BINDINGS_KEY, IdentityRemap.AGE_PROFILE_KEY,
+            IdentityRemap.PLANNER_STATE_KEY,
+        )
+        assertEquals(emptyList<String>(), remapped.filterNot(IdentityBackupContent::isIdentitySetting))
+        assertTrue(IdentityBackupContent.isIdentitySetting(IdentityRemap.WITHINGS_CHILD_PREFIX + "child"))
+        assertFalse("the birth date never leaves the phone", IdentityBackupContent.isIdentitySetting("age.birthDate"))
+        assertFalse(IdentityBackupContent.isIdentitySetting(IdentityTransfer.KEY_HANDED_OVER))
+        assertFalse(IdentityBackupContent.isIdentitySetting(IdentityTransfer.KEY_TAKEOVER))
+    }
+
+    @Test
+    fun `only a backup with the identity carries the key and never the birth date`(): Unit = withJdbcRoomDb { db ->
+        db.observations().upsert(listOf(obs("o1", "WEIGHT", 71.4)))
+        db.knows("bb00bb00bb00bb00bb00bb00bb00bb00")
+        db.settings().put(SettingRow("age.birthDate", "2011-05-04"))
+        db.settings().put(SettingRow(IdentityRemap.WITHINGS_CHILD_PREFIX + "child", "777"))
+        val seedText = Base64.getEncoder().encodeToString(seed)
+        val svc = service(db)
+
+        val dataOnly = svc.open(svc.export(pass()), pass())
+        assertTrue(dataOnly.keys.none(IdentityBackupContent::handles))
+        assertNull(svc.inspect(ByteArrayInputStream(svc.export(pass())), pass()).identity)
+
+        val blob = svc.export(pass(), IdentityExport.RECOVERY)
+        val entries = svc.open(blob, pass())
+        assertTrue(entries.getValue(IdentityBackupContent.BUNDLE).toString(Charsets.UTF_8).contains(seedText))
+        assertTrue(entries.getValue(IdentityBackupContent.SETTINGS).toString(Charsets.UTF_8).contains("777"))
+        assertTrue("the birth date is in no entry", entries.values.none { it.toString(Charsets.UTF_8).contains("2011-05-04") })
+        val info = assertNotNull(svc.inspect(ByteArrayInputStream(blob), pass()).identity)
+        assertEquals(identityId, info.identityId)
+        assertEquals(1, info.contacts)
+        assertFalse(info.handedOver)
+        assertTrue(assertNotNull(svc.inspect(ByteArrayInputStream(svc.export(pass(), IdentityExport.MOVE)), pass()).identity).handedOver)
+    }
+
+    @Test
+    fun `a moving backup stops the identity before it is written and only a discarded one gives it back`(): Unit = withJdbcRoomDb { db ->
+        val handover = FakeHandover()
+        val c = controller(db, handover)
+        c.prepare(pass(), IdentityExport.MOVE).await()
+        assertEquals(listOf("freeze"), handover.calls)
+        assertEquals(IdentityExport.MOVE, assertNotNull(c.state.value.prepared).identity)
+        c.discard().await()
+        assertEquals(listOf("freeze", "resume"), handover.calls)
+
+        c.prepare(pass(), IdentityExport.MOVE).await()
+        val path = assertNotNull(c.state.value.prepared).path
+        c.locationPicked(path, "content://doc/move").await()
+        assertEquals(BackupOutcome.Saved(assertNotNull(documents.content["content://doc/move"]).size.toLong(), IdentityExport.MOVE), c.state.value.outcome)
+        assertEquals("a saved backup keeps the old phone stopped", listOf("freeze", "resume", "freeze"), handover.calls)
+    }
+
+    @Test
+    fun `an export that fails gives the identity back and a recovery backup never stops the phone`(): Unit = withJdbcRoomDb { db ->
+        val handover = FakeHandover()
+        val broken = controller(db, handover, secrets = MemoryIdentitySecrets(seed).apply { current = null })
+        broken.prepare(pass(), IdentityExport.MOVE).await()
+        assertEquals(BackupProblem.EXPORT_FAILED, (broken.state.value.outcome as BackupOutcome.Failed).problem)
+        assertEquals(listOf("freeze", "resume"), handover.calls)
+
+        val recovery = FakeHandover()
+        val c = controller(db, recovery)
+        c.prepare(pass(), IdentityExport.RECOVERY).await()
+        assertEquals(IdentityExport.RECOVERY, assertNotNull(c.state.value.prepared).identity)
+        c.discard().await()
+        assertEquals(emptyList<String>(), recovery.calls)
+    }
+
+    @Test
+    fun `the identity is not packed when the phone cannot hand it over`(): Unit = withJdbcRoomDb { db ->
+        val handover = FakeHandover(HandoverCheck.ROTATION_IN_PROGRESS)
+        val c = controller(db, handover)
+        c.prepare(pass(), IdentityExport.MOVE).await()
+        assertEquals(BackupOutcome.Failed(BackupProblem.HANDOVER_REFUSED, "ROTATION_IN_PROGRESS"), c.state.value.outcome)
+        assertNull(c.state.value.prepared)
+        assertEquals(emptyList<String>(), handover.calls)
+
+        val none = controller(db, handover = null)
+        none.prepare(pass(), IdentityExport.RECOVERY).await()
+        assertEquals(BackupOutcome.Failed(BackupProblem.HANDOVER_REFUSED, "NO_IDENTITY"), none.state.value.outcome)
+    }
+
+    @Test
+    fun `a restore says why the identity was not taken over and writes nothing`(): Unit = withJdbcRoomDb { source ->
+        source.knows("bb00bb00bb00bb00bb00bb00bb00bb00")
+        documents.content["recovery"] = service(source).export(pass(), IdentityExport.RECOVERY)
+        documents.content["data"] = service(source).export(pass())
+
+        withJdbcRoomDb { target ->
+            val secrets = MemoryIdentitySecrets(ByteArray(IdentityKeys.SEED_BYTES) { 9 })
+            val c = controller(target, FakeHandover(), secrets)
+            c.restore("recovery", pass(), IdentityTakeover.MOVED).await()
+            assertEquals(BackupProblem.TAKEOVER_NEEDS_CONFIRMATION, (c.state.value.outcome as BackupOutcome.Failed).problem)
+            c.restore("data", pass(), IdentityTakeover.OLD_PHONE_GONE).await()
+            assertEquals(BackupProblem.NO_IDENTITY_IN_BACKUP, (c.state.value.outcome as BackupOutcome.Failed).problem)
+            assertEquals(0, target.identity().contactCount())
+
+            c.restore("recovery", pass(), IdentityTakeover.OLD_PHONE_GONE).await()
+            val restored = c.state.value.outcome as BackupOutcome.Restored
+            assertEquals(identityId, restored.summary.identityTakenOver)
+            assertNotNull(secrets.takeover)
+        }
+        withJdbcRoomDb { busy ->
+            busy.knows("cc00cc00cc00cc00cc00cc00cc00cc00")
+            val c = controller(busy, FakeHandover(), MemoryIdentitySecrets(ByteArray(IdentityKeys.SEED_BYTES) { 8 }))
+            c.restore("recovery", pass(), IdentityTakeover.OLD_PHONE_GONE).await()
+            assertEquals(BackupOutcome.Failed(BackupProblem.TAKEOVER_REFUSED, "NOT_CLEAN"), c.state.value.outcome)
+        }
+    }
+
+    private class FakeHandover(private val check: HandoverCheck = HandoverCheck.OK) : IdentityHandoverControl {
+        val calls = mutableListOf<String>()
+        override fun handoverCheck() = check
+        override fun freeze(nowMs: Long) {
+            calls += "freeze"
+        }
+
+        override fun resume() {
+            calls += "resume"
+        }
+    }
+
+    private class MemoryDocuments : BackupDocuments {
+        val content = HashMap<String, ByteArray>()
+
+        override fun openForWrite(document: String): OutputStream = object : ByteArrayOutputStream() {
+            override fun close() {
+                super.close()
+                content[document] = toByteArray()
+            }
+        }
+
+        override fun openForRead(document: String): InputStream? = content[document]?.let(::ByteArrayInputStream)
+
+        override fun delete(document: String): Boolean = content.remove(document) != null
+    }
+}

@@ -168,7 +168,9 @@ import app.pulse4.ui.Axis
 import app.pulse4.ui.Channel
 import app.pulse4.ui.ChartInfoTexts
 import app.pulse4.ui.ChartKey
+import app.pulse4.ui.MetricDirection
 import app.pulse4.ui.MetricSeries
+import app.pulse4.ui.MetricStatuses
 import app.pulse4.ui.TodayCards
 import app.pulse4.ui.UnitSystem
 import java.time.LocalDate
@@ -287,7 +289,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = if (type == MetricType.HEART_RATE) "Tep" else "Klidový tep",
         unit = "bpm",
         color = MetricPalette.of(type),
-        explanation = "Klidová srdeční frekvence měřená ve spánku. Trvalé snížení značí růst aerobní kondice; vzestup o více než 5 bpm může signalizovat začínající nemoc, únavu či alkohol."
+        explanation = "Klidová srdeční frekvence tak, jak ji určil zdroj (u Garminu nejnižší klidový průměr dne). Dlouhodobý pokles obvykle provází růst aerobní kondice; výrazný vzestup proti vašemu pásmu může souviset s únavou, nemocí či alkoholem."
     )
     MetricType.SLEEP_DURATION, MetricType.SLEEP_SCORE,
     MetricType.SLEEP_DEEP, MetricType.SLEEP_LIGHT, MetricType.SLEEP_REM,
@@ -346,7 +348,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "Váha",
         unit = fmt.weightUnit(),
         color = MetricPalette.of(type),
-        explanation = "Dlouhodobý trend tělesné hmotnosti sloučený ze všech připojených vah (Withings, Health Connect, Garmin), očištěný od krátkodobých výkyvů vody."
+        explanation = "Dlouhodobý trend tělesné hmotnosti sloučený ze všech připojených vah (Withings, Health Connect, Garmin). Jednotlivá vážení se nevyhlazují, krátkodobé výkyvy vody jsou v grafu vidět."
     )
     MetricType.BODY_FAT -> MetricUiConfig(
         icon = PulseIcons.BodyFat,
@@ -362,7 +364,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "Svaly",
         unit = fmt.weightUnit(),
         color = MetricPalette.of(type),
-        explanation = "Hmotnost kosterního a hladkého svalstva v těle. Zásadní ukazatel silové kondice, regenerace a bazální rychlosti metabolismu."
+        explanation = "Svalová hmota podle Withings (odhad z bioimpedance: beztuková hmota bez kostí). Vhodná ke sledování vlastního dlouhodobého trendu."
     )
     MetricType.BODY_WATER -> MetricUiConfig(
         icon = PulseIcons.BodyWater,
@@ -394,7 +396,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "Viscerální tuk",
         unit = "index",
         color = MetricPalette.of(type),
-        explanation = "Tuk obklopující vnitřní orgány v dutině břišní. Hodnoty 1–9 značí zdravou úroveň, 10–14 zvýšenou a 15+ vysoké kardiovaskulární riziko."
+        explanation = "Tuk obklopující vnitřní orgány v dutině břišní. Withings jej udává jako index 0–20 a hodnoty 0–5 včetně označuje za normální, vyšší za vysoké. Jde o odhad z bioimpedance, ne o lékařskou diagnózu."
     )
     MetricType.VASCULAR_AGE -> MetricUiConfig(
         icon = PulseIcons.VascularAge,
@@ -450,7 +452,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "ECG",
         unit = "ms",
         color = MetricPalette.of(type),
-        explanation = "Orientační jednosvodový záznam elektrické aktivity srdce z elektrod váhy Withings Body Scan nebo hodinek ScanWatch. Sleduje rytmus, může upozornit na podezření na fibrilaci síní (AFib) a měří korigovaný interval QTc (obvykle 350–450 ms). Nevylučuje arytmie ani srdeční onemocnění a nenahrazuje lékařské vyšetření."
+        explanation = "Orientační jednosvodový záznam elektrické aktivity srdce z elektrod váhy Withings Body Scan nebo hodinek ScanWatch. Sleduje rytmus, může upozornit na podezření na fibrilaci síní (AFib) a měří korigovaný interval QTc. Aplikace ukazuje klasifikaci a hodnoty přístroje a sama je neposuzuje. Nevylučuje arytmie ani srdeční onemocnění a nenahrazuje lékařské vyšetření."
     )
     else -> MetricUiConfig(
         icon = Icons.Outlined.Timeline,
@@ -912,7 +914,7 @@ fun TodayScreen(
                 seriesByType = seriesMap,
                 todaySleepScore = todaySleepScore,
                 latestWeightObs = latestWeightObs,
-                latestEcgObs = latestEcgObs,
+                latestEcgObs = DashboardEcg.recent(latestEcgObs, today),
                 garminLastSyncMs = garminLastSyncMs,
                 withingsLastSyncMs = withingsLastSyncMs,
                 latestByType = latestMap,
@@ -1622,20 +1624,20 @@ fun MetricInfoPopupDialog(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             when (type.name) {
-                                "ECG", "ECG_HR", "ECG_QTC", "ECG_QRS", "ECG_AFIB" -> "Klasifikace přístroje Withings (AFib nezjištěna / AFib detekována / Neprůkazný záznam). Orientační prahy QTc: >450 ms (muži) / >460 ms (ženy). Není lékařská diagnóza."
-                                "VISCERAL_FAT" -> "Index viscerálního tuku (bioimpedance Withings Body Scan): 0,0–2,9 (nízká úroveň), 3,0–6,9 (zvýšená), 7,0+ (vysoká úroveň dle výrobce Withings). Není lékařská diagnóza."
+                                "ECG", "ECG_HR", "ECG_QTC", "ECG_QRS", "ECG_AFIB" -> "Klasifikace přístroje Withings (AFib nezjištěna / AFib detekována / Neprůkazný záznam). Hodnoty QTc a QRS jsou zobrazeny tak, jak je přístroj změřil; aplikace je neposuzuje. Není lékařská diagnóza, výsledek případně proberte s lékařem."
+                                "VISCERAL_FAT" -> "Index viscerálního tuku 0–20 (bioimpedance Withings). Zařazení výrobce: 0–5 včetně normální, nad 5 vysoký. Není lékařská diagnóza."
                                 else -> when (type) {
-                                MetricType.HRV -> "rMSSD v milisekundách. Hodnoceno vůči vašemu osobnímu 7dennímu a 28dennímu pásmu (vyvážený / nevyvážený stav)."
-                                MetricType.RESTING_HEART_RATE -> "Klidový tep v bpm zaznamenaný během nejhlubší fáze spánku. Stabilní či klesající trend značí dobrou kardio kondici."
+                                MetricType.HRV -> "rMSSD v milisekundách. Stav se hodnotí vůči vašemu osobnímu pásmu z posledních 60 dní; v grafu je vyznačeno běžné rozmezí (P25–P75) zobrazeného období."
+                                MetricType.RESTING_HEART_RATE -> "Klidový tep v bpm tak, jak jej určil zdroj (Garmin: nejnižší klidový průměr dne; jiné zdroje se mohou lišit). Sledujte hlavně vlastní trend."
                                 MetricType.SLEEP_DURATION -> "Doporučené rozmezí pro dospělého sportovce je 7 až 9 hodin kvalitního spánku za noc."
                                 MetricType.BODY_BATTERY -> "Skóre 0–100, hodnota dne je denní maximum. Pásma Garminu: 76–100 vysoká rezerva, 51–75 střední, 26–50 nízká, 0–25 velmi nízká."
                                 MetricType.STRESS -> "Skóre 0–100 z variability tepu. 0–25 klid/regenerace, 26–50 nízký stres, 51–75 střední, 76–100 vysoký stres."
-                                MetricType.BODY_FAT -> "Podíl tuku v těle (%). U sportovců muži obvykle 10–18 %, ženy 18–25 %."
-                                MetricType.MUSCLE_MASS -> "Kosterní a hladká svalová hmota. Zásadní je udržovat či zvyšovat poměr svalů vůči celkové hmotnosti."
+                                MetricType.BODY_FAT -> "Podíl tuku v těle (%), odhad z bioimpedance váhy. Mezi dny kolísá s hydratací; sledujte hlavně vlastní dlouhodobý trend."
+                                MetricType.MUSCLE_MASS -> "Svalová hmota podle Withings (odhad z bioimpedance: beztuková hmota bez kostí). Sledujte hlavně vlastní dlouhodobý trend."
                                 MetricType.BODY_WATER -> "Celková tělesná voda. Zdravé referenční rozmezí je přibližně 50–65 % tělesné hmotnosti."
                                 MetricType.BONE_MASS -> "Minerální kostní hmota. Obvykle 2,5–4,0 kg u dospělého člověka."
                                 MetricType.VASCULAR_AGE -> "Cévní věk odvozený z rychlosti pulzní vlny (PWV). Ideální stav je cévní věk nižší nebo rovný chronologickému věku."
-                                MetricType.PULSE_WAVE_VELOCITY -> "Rychlost šíření pulzní vlny v m/s. Hodnoty pod 7–8 m/s značí vysokou elasticitu a zdraví tepen."
+                                MetricType.PULSE_WAVE_VELOCITY -> "Rychlost šíření pulzní vlny v m/s. S věkem přirozeně roste a Withings ji hodnotí vůči věku; nižší hodnota znamená pružnější tepny. Sledujte hlavně vlastní trend."
                                 MetricType.BMR -> "Klidový energetický výdej v kcal bez započtení fyzické aktivity. Závisí přímo na množství svalové tkáně."
                                 MetricType.SPO2 -> "Nasycení krve kyslíkem v %. Normální hodnoty jsou 95–100 %."
                                 else -> "Jednotka: ${cfg.unit.ifBlank { "bezrozměrná" }}. Sledováno v kontextu dlouhodobých trendů a osobního optima."
@@ -3530,20 +3532,7 @@ fun DedicatedMetricDetailScreen(
                     formatMetricValue(type, latestVal)
                 }
 
-                val (statusText, statusColor) = if (usual == null) {
-                    "Sběr osobního pásma" to Color(0xFF94A3B8)
-                } else when (type) {
-                    MetricType.RESTING_HEART_RATE, MetricType.STRESS -> when {
-                        latestVal < usual.low -> "Nízké / Odpočinek" to Color(0xFF10B981)
-                        latestVal > usual.high -> "Zvýšené nad normál" to Color(0xFFEF4444)
-                        else -> "V obvyklém pásmu" to Color(0xFF10B981)
-                    }
-                    else -> when {
-                        latestVal < usual.low -> "Pod obvyklým pásmem" to Color(0xFFF59E0B)
-                        latestVal > usual.high -> "Nadstandardní hodnota" to Color(0xFF10B981)
-                        else -> "V osobním pásmu" to Color(0xFF10B981)
-                    }
-                }
+                val (statusText, statusColor) = metricStatusChip(rememberMetricStatus(sl, type, latestObs, refreshTick))
 
                 val dedArt = getMetricArtworkRes(type)
                 val dedMotif = getMetricMotifKind(type)
@@ -3793,6 +3782,7 @@ fun LazyMetricHistoryListCard(
     onRefreshRequested: (() -> Unit)? = null,
 ) {
     val cfg = getMetricUiConfig(type)
+    val statusBand = rememberPersonalBand(sl, type, refreshTick)
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val pageSize = 8
@@ -4175,18 +4165,7 @@ fun LazyMetricHistoryListCard(
                                         formatMetricValue(obs.type, obs.value)
                                     }
 
-                                    val bandDotColor = if (usual == null) {
-                                        cfg.color
-                                    } else when (type) {
-                                        MetricType.RESTING_HEART_RATE, MetricType.STRESS -> when {
-                                            obs.value <= usual.high -> Color(0xFF10B981)
-                                            else -> Color(0xFFEF4444)
-                                        }
-                                        else -> when {
-                                            obs.value >= usual.low -> Color(0xFF10B981)
-                                            else -> Color(0xFFF59E0B)
-                                        }
-                                    }
+                                    val bandDotColor = metricDotColor(type, obs.value, statusBand, cfg.color)
 
                                     Row(
                                         Modifier
@@ -5757,22 +5736,9 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                     formatMetricValue(type, latestValue)
                 }
 
-                val (statusText, statusColor) = if (usual == null) {
-                    "Sběr pásma (${series.values.filterNotNull().size}/7 dní)" to Color(0xFF94A3B8)
-                } else when (type) {
-                    MetricType.RESTING_HEART_RATE, MetricType.STRESS -> when {
-                        latestValue < usual.low -> "Optimální klid" to Color(0xFF10B981)
-                        latestValue > usual.high -> "Zvýšené nad normál" to Color(0xFFEF4444)
-                        else -> "V osobním pásmu" to Color(0xFF10B981)
-                    }
-                    else -> when {
-                        latestValue < usual.low -> "Pod osobním pásmem" to Color(0xFFF59E0B)
-                        latestValue > usual.high -> "Nadstandardní hodnota" to Color(0xFF10B981)
-                        else -> "V osobním pásmu" to Color(0xFF10B981)
-                    }
-                }
+                val (statusText, statusColor) = metricStatusChip(rememberMetricStatus(sl, type, latestObs))
 
-                val (deltaText, deltaColor) = if (usual != null) {
+                val (deltaText, deltaColor) = if (usual != null && MetricStatuses.direction(type) != MetricDirection.CATEGORICAL) {
                     val diff = latestValue - usual.median
                     val text = when (type) {
                         MetricType.SLEEP_DURATION -> {
@@ -5799,12 +5765,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                             "$sign${fmt.number(diff, 0)} ${cfg.unit} vs medián"
                         }
                     }
-                    val col = if (type == MetricType.RESTING_HEART_RATE || type == MetricType.STRESS) {
-                        if (diff <= 0) Color(0xFF10B981) else Color(0xFFEF4444)
-                    } else {
-                        if (diff >= 0) Color(0xFF10B981) else Color(0xFFF59E0B)
-                    }
-                    text to col
+                    text to metricDeltaColor(type, diff)
                 } else null to Color.Transparent
 
                 val finite = series.values.filterNotNull()

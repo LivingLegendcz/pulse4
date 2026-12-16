@@ -18,4 +18,8 @@
     <string name="physio_bb_band_very_low">Garmin band 0–25: very low reserve.</string>
     <string name="physio_bb_day_peak">Day maximum, usually the charge after sleep.</string>
     <string name="physio_bb_day_min_latest">Day minimum %1$s · at the last sync %2$s.</string>
+    <string name="physio_status_within">Within your usual range</string>
+    <string name="physio_status_above">Above your usual range</string>
+    <string name="physio_status_below">Below your usual range</string>
+    <string name="physio_status_collecting">Collecting your usual range (at least %1$d days)</string>
 </resources>

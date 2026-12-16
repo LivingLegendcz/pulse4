@@ -401,20 +401,19 @@ object OuraScoreCalculator {
         } == true
         val bodyRating: OuraRating? = when {
             !hasBodyData && latestEcgObs == null -> OuraRating.NO_DATA
-            afibDetected -> OuraRating.ATTENTION
-            pwvVal != null && pwvVal > 10.0 -> OuraRating.ATTENTION
+            // Klasifikaci EKG ani PWV aplikace sama nehodnotí (žádný stav „pozor“): neutrální štítek s odkazem na lékaře.
+            afibDetected -> OuraRating.NO_DATA
             wKg != null && weightUsual != null -> {
                 if (wKg in (weightUsual.low - 1.0)..(weightUsual.high + 1.0)) OuraRating.GOOD else OuraRating.FAIR
             }
             else -> null
         }
         val bodyRatingLabel: String? = when {
-            afibDetected -> "Upozornění (AFib)"
-            pwvVal != null && pwvVal > 10.0 -> "Zvýšená PWV"
+            afibDetected -> "EKG: proberte s lékařem"
             else -> null
         }
         val bodyDeltaLabel = buildList {
-            if (afibDetected) add("EKG: podezření na AFib")
+            if (afibDetected) add("EKG: přístroj hlásí možnou AFib")
             if (wKg != null) add(fmt.weightUnit())
             if (bodyFatVal != null) add("tuk ${fmt.number(bodyFatVal, 1)} %")
             if (pwvVal != null) add("PWV ${fmt.number(pwvVal, 1)} m/s")
@@ -436,7 +435,7 @@ object OuraScoreCalculator {
             else -> "Zatím nejsou naměřená data hmotnosti, tuku ani cév."
         }
         val bodyNarrative = if (afibDetected) {
-            "Poslední záznam EKG upozorňuje na možnou fibrilaci síní (AFib) – nejde o lékařskou diagnózu, zvažte konzultaci s lékařem. $baseBodyNarrative"
+            "Poslední záznam EKG přístroj Withings označil jako možnou fibrilaci síní (AFib). Aplikace záznam nehodnotí a nejde o lékařskou diagnózu; výsledek proberte s lékařem. $baseBodyNarrative"
         } else {
             baseBodyNarrative
         }

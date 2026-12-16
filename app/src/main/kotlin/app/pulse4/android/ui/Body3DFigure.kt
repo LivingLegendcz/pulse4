@@ -1,5 +1,6 @@
 package app.pulse4.android.ui
 
+import app.pulse4.ui.VisceralFatScale
 import app.pulse4.android.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.AnimatedVisibility
@@ -612,11 +613,7 @@ fun InteractiveBody3DFigure(
                     }
                 }
                 if (snapVisceral != null) {
-                    val vfColor = when {
-                        snapVisceral < 3.0 -> SagePrimaryDark
-                        snapVisceral < 4.5 -> SandTertiaryDark
-                        else -> MetricPalette.VisceralFat
-                    }
+                    val vfColor = if (VisceralFatScale.isNormal(snapVisceral)) SagePrimaryDark else MetricPalette.VisceralFat
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = MineralSurfaceDark.copy(alpha = 0.85f),
@@ -1199,11 +1196,7 @@ private fun DrawScope.drawVisceralCore(
 ) {
     val pulse = 1.0f + sin(pulsePhase) * 0.07f
     val r = (radius * pulse).coerceAtLeast(10f)
-    val coreColor = when {
-        visceralFat < 3.0 -> MetricPalette.FatFreeMass
-        visceralFat < 4.5 -> MetricPalette.Fat
-        else -> MetricPalette.VisceralFat
-    }
+    val coreColor = if (VisceralFatScale.isNormal(visceralFat)) MetricPalette.FatFreeMass else MetricPalette.VisceralFat
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(
@@ -1468,20 +1461,12 @@ fun InteractiveWholeBody3DFigure(
                 )
             }
             snap.visceralFat?.let { vf ->
-                val vfColor = when {
-                    vf < 3.0 -> SagePrimaryDark
-                    vf < 4.5 -> SandTertiaryDark
-                    else -> MetricPalette.VisceralFat
-                }
+                val vfColor = if (VisceralFatScale.isNormal(vf)) SagePrimaryDark else MetricPalette.VisceralFat
                 add(
                     WholeBodyPillData(
                         label = "Viscerální",
                         primary = fmt.number(vf, 1),
-                        secondary = when {
-                            vf < 3.0 -> "optimální"
-                            vf < 4.5 -> "zvýšený"
-                            else -> "vysoký"
-                        },
+                        secondary = if (VisceralFatScale.isNormal(vf)) "normální (0–5)" else "vysoký (nad 5)",
                         color = vfColor,
                     ),
                 )

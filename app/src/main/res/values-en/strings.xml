@@ -133,7 +133,7 @@
     <string name="ui_kopirovat">Copy</string>
     <string name="ui_kopirovat_muj_parovaci_kod">Copy my pairing code</string>
     <string name="ui_korelacni_sceny_vice_metrik_najednou">CORRELATION SCENES (SEVERAL METRICS AT ONCE)</string>
-    <string name="ui_korigovany_interval_qtc_norma_350450_ms">Corrected QTc interval (normal 350–450 ms)</string>
+    <string name="ui_korigovany_interval_qtc_norma_350450_ms">Corrected QTc interval (value from the device)</string>
     <string name="ui_kosti">Bone</string>
     <string name="ui_kotlin_kotlinx_coroutines_kotlinx_serialization_androidx">• Kotlin, kotlinx.coroutines, kotlinx.serialization, AndroidX (Compose, Room, WorkManager, Security, Health Connect), OkHttp, ZXing, Apache Commons Compress — Apache License 2.0</string>
     <string name="ui_krivky_z1z5">Curves &amp; Z1–Z5</string>

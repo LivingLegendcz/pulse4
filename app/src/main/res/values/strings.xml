@@ -134,7 +134,7 @@
     <string name="ui_kopirovat">Kopírovat</string>
     <string name="ui_kopirovat_muj_parovaci_kod">Kopírovat můj párovací kód</string>
     <string name="ui_korelacni_sceny_vice_metrik_najednou">KORELAČNÍ SCÉNY (VÍCE METRIK NAJEDNOU)</string>
-    <string name="ui_korigovany_interval_qtc_norma_350450_ms">Korigovaný interval QTc (norma 350–450 ms)</string>
+    <string name="ui_korigovany_interval_qtc_norma_350450_ms">Korigovaný interval QTc (hodnota z přístroje)</string>
     <string name="ui_kosti">Kosti</string>
     <string name="ui_kotlin_kotlinx_coroutines_kotlinx_serialization_androidx">• Kotlin, kotlinx.coroutines, kotlinx.serialization, AndroidX (Compose, Room, WorkManager, Security, Health Connect), OkHttp, ZXing, Apache Commons Compress — Apache License 2.0</string>
     <string name="ui_krivky_z1z5">Křivky &amp; Z1–Z5</string>

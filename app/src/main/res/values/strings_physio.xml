@@ -18,4 +18,8 @@
     <string name="physio_bb_band_very_low">Pásmo Garminu 0–25: velmi nízká rezerva.</string>
     <string name="physio_bb_day_peak">Denní maximum, obvykle nabití po spánku.</string>
     <string name="physio_bb_day_min_latest">Minimum dne %1$s · při poslední synchronizaci %2$s.</string>
+    <string name="physio_status_within">V obvyklém pásmu</string>
+    <string name="physio_status_above">Nad obvyklým pásmem</string>
+    <string name="physio_status_below">Pod obvyklým pásmem</string>
+    <string name="physio_status_collecting">Sběr osobního pásma (aspoň %1$d dní)</string>
 </resources>

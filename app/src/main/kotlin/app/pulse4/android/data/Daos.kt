@@ -213,6 +213,10 @@ interface PlanDao {
     /** Revize plánu starší než [below]; každá nese celý plán, proto se drží jen posledních několik ([app.pulse4.training.PlanHistory]). */
     @Query("DELETE FROM plan_revision WHERE planId = :planId AND revision < :below") fun pruneRevisions(planId: String, below: Long): Int
     @Query("SELECT * FROM proposal WHERE planId = :planId ORDER BY id") fun proposalsFor(planId: String): List<ProposalRow>
+    /** Vlastní návrhy odeslané do cizích plánů (stav `OUTGOING`, viz [app.pulse4.android.di.PlanCollaboration]). */
+    @Query("SELECT * FROM proposal WHERE status = 'OUTGOING' ORDER BY id") fun outgoingProposals(): Flow<List<ProposalRow>>
+    @Query("SELECT * FROM proposal WHERE status = 'OUTGOING' ORDER BY id") fun outgoingProposalsNow(): List<ProposalRow>
+    @Query("DELETE FROM proposal WHERE id = :id") fun deleteProposal(id: String): Int
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun putExport(row: ExportRow)
     @Query("SELECT * FROM export_record WHERE planId = :planId") fun exports(planId: String): List<ExportRow>
     @Query("SELECT * FROM export_record") fun exportsFlow(): Flow<List<ExportRow>>

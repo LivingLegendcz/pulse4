@@ -7,6 +7,7 @@ import app.pulse4.sharing.Field
 import app.pulse4.sharing.PlanRight
 import app.pulse4.sharing.ShareGrant
 import app.pulse4.sharing.TimeScope
+import app.pulse4.sharing.isPlanOnly
 import java.time.LocalDate
 
 /**
@@ -257,10 +258,13 @@ object GrantEditor {
         return merged
     }
 
-    /** S2: Pracuje výhradně s přímými granty (`groupId == null`). */
+    /**
+     * S2: Pracuje výhradně s přímými granty (`groupId == null`). Sdílení tréninkového plánu ([isPlanOnly]) sem nepatří:
+     * globální profil by ho jinak sloučil se sdílením dat a při uložení odvolal.
+     */
     fun directGrants(activeGrants: List<ShareGrant>, ownerId: String? = null): List<ShareGrant> =
         activeGrants.filter { g ->
-            g.active && g.groupId == null && (ownerId == null || g.ownerId == ownerId)
+            g.active && g.groupId == null && !g.isPlanOnly && (ownerId == null || g.ownerId == ownerId)
         }
 
     /**

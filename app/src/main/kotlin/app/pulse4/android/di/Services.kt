@@ -3615,8 +3615,11 @@ object ServiceMigrations {
     private const val KEY_R3_5_REEMIT_V1 = "migration.r3_5_reemit_v1"
     private const val KEY_GUARDIAN_CONSENT_V1 = "migration.guardian_consent_v1"
     private const val KEY_FABRICATED_CLEANUP_V1 = "migration.fabricated_activity_cleanup_v1"
-    private const val KEY_FABRICATED_CLEANUP_V2 = "migration.fabricated_activity_cleanup_v2"
+    internal const val KEY_FABRICATED_CLEANUP_V2 = "migration.fabricated_activity_cleanup_v2"
     private const val KEY_FABRICATED_CLEANUP_FAILURES = "migration.fabricated_activity_cleanup_failures"
+
+    /** Ostatní klíče stavu úklidu; obnova starší zálohy je smaže spolu s [KEY_FABRICATED_CLEANUP_V2], aby úklid proběhl znovu. */
+    internal val FABRICATED_CLEANUP_STATE_KEYS = listOf(KEY_FABRICATED_CLEANUP_V1, KEY_FABRICATED_CLEANUP_FAILURES)
     private const val MAX_CLEANUP_FAILURES = 3
     private const val CLEANUP_WORK_NAME = "fabricated-activity-cleanup"
     private const val CLEANUP_INITIAL_DELAY_MS = 3L * 60_000L

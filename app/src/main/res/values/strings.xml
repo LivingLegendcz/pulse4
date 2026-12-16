@@ -445,7 +445,7 @@
     <string name="ui_udrzovani_anaerobni_baze_1_02_9">Udržování anaerobní báze (1.0–2.9)</string>
     <string name="ui_ukazkove_komunitni_uzly">Ukázkové komunitní uzly:</string>
     <string name="ui_ulozen">ULOŽEN</string>
-    <string name="ui_ulozi_vsechna_vase_namerena_zdravotni_data">Uloží všechna vaše naměřená zdravotní data, aktivity, tréninkové plány a kruhy do jednoho zašifrovaného souboru v telefonu (např. před přechodem na nový telefon).</string>
+    <string name="ui_ulozi_vsechna_vase_namerena_zdravotni_data">Uloží vaše naměřená zdravotní data (včetně smazaných a vyloučených měření), aktivity s trasami, tréninkové plány a vybraná nastavení, například zóny soukromí, do jednoho zašifrovaného souboru (např. před přechodem na nový telefon). Identita, kontakty, sdílení, kruhy ani přihlášení k účtům se nepřenášejí: na novém telefonu je nastavíte znovu.</string>
     <string name="ui_uloziste_klicu_je_docasne_nedostupne">Úložiště klíčů je dočasně nedostupné</string>
     <string name="ui_ulozit">Uložit</string>
     <string name="ui_ulozit_a_pouzit_server">Uložit a použít server</string>

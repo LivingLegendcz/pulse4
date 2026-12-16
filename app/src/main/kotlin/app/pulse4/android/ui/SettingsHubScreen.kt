@@ -4385,7 +4385,7 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
         scope.launch(Dispatchers.IO) {
             msg = try {
                 val bytes = ctx.contentResolver.openInputStream(uri)?.use { readStreamBounded(it, 64 * 1024 * 1024) } ?: error("nelze číst")
-                val n = sl.backupService.restore(sl.backupService.open(bytes, pass.toCharArray()))
+                val n = sl.backupService.restore(sl.backupService.open(bytes, pass.toCharArray())).restored
                 "Obnoveno $n záznamů ze zálohy."
             } catch (e: BackupException) {
                 "Chyba hesla nebo poškozená záloha: ${e.message}"

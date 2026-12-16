@@ -46,7 +46,6 @@ import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.security.CorruptedSecretIssue
 import app.pulse4.android.security.CriticalSecretKind
 import app.pulse4.android.ui.theme.MineralOnSurfaceVariantDark
-import app.pulse4.backup.BackupCodec
 import app.pulse4.backup.BackupException
 import app.pulse4.domain.PLog
 import kotlinx.coroutines.Dispatchers
@@ -103,7 +102,7 @@ fun SecretRecoveryOverlay(
                     val bytes = ctx.contentResolver.openInputStream(uri)?.use { readStreamBounded(it, 64 * 1024 * 1024) }
                         ?: error("Nelze přečíst soubor zálohy")
                     // Nejprve ověříme a dešifrujeme zálohu, než smažeme poškozený klíč / databázi.
-                    val entries = BackupCodec.open(bytes, pass.toCharArray())
+                    val entries = sl.backupService.open(bytes, pass.toCharArray())
                     sl.vault.resetCorruptedForRecovery(
                         secrets = sl.secrets,
                         issue = issue,

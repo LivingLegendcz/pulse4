@@ -203,7 +203,8 @@ Pulse4 je navržen tak, aby ho mohly s účastí rodiče používat i děti od 6
 
 **Rodič schvaluje každý krok zvlášť.** Po přijetí vazby:
 
-- Každý **okruh, do kterého chce dítě vstoupit nebo ho vytvořit**, je samostatná žádost, kterou rodič schválí nebo zamítne. Rodič vidí název okruhu a jeho správce a o co se žádá.
+- Každý **okruh, do kterého chce dítě vstoupit nebo ho vytvořit**, je samostatná žádost, kterou rodič schválí nebo zamítne. Rodič vidí název okruhu, jeho správce a členy a o co se žádá. Členy, které správce přidá později, rodič znovu neschvaluje; telefon dítěte mu ale pošle, kdo přibyl (jméno a identifikátor člena), a rodič pak může schválení okruhu odvolat.
+- Rodič schvaluje, co dítě **sdílí s ostatními** a do kterých okruhů vstoupí. Data, která dítěti posílají jiní (spárované kontakty a členové schváleného okruhu), samostatně neschvaluje.
 - Každé **nové nebo rozšířené sdílení dat** (nový příjemce, další datová pole, další práva k plánům, širší časový rozsah nebo nový zdroj dat) je samostatná žádost, kterou rodič schválí nebo zamítne. Rodič vidí příjemce, pole a rozsah v porovnání s tím, co bylo schváleno dříve.
 - Telefon dítěte neodešle zprávy o členství v okruhu ani nezahájí sdílení, dokud nedorazí schválení.
 - **Zúžení nebo vypnutí sdílení schválení nikdy nevyžaduje.**

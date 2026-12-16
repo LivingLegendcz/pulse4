@@ -2524,6 +2524,7 @@ class ShareService internal constructor(
         onGroupReplaced = { previous, updated, nowMs ->
             pruneAfterReceivedGroupChange(previous, updated, nowMs)
             resendToReturnedMembers(previous, updated)
+            guardianNotices.onCircleChanged(selfIdProvider(), previous, updated, nowMs)
         },
         broadcastMembership = { group, nowMs, extra, self -> broadcastMembershipUpdate(group, nowMs, extra, selfOverride = self) },
         applyOwnCircleChange = { change, nowMs -> applyApprovedCircleChange(change, nowMs) },
@@ -3033,6 +3034,7 @@ class ShareService internal constructor(
         consent.circles.ownChangeBlock(self, current, updated, null, System.currentTimeMillis())?.let { return Result.failure(it) }
         saveAndBroadcastGroup(updated)
         resendToReturnedMembers(current, updated)
+        guardianNotices.onCircleChanged(self, current, updated, System.currentTimeMillis())
         return Result.success(updated)
     }
 
@@ -3212,6 +3214,11 @@ class ShareService internal constructor(
         editBase = { consent.circles.editBase(it) }, save = { g, base -> consent.circles.saveLocal(g, base) },
         broadcast = { g, nowMs -> broadcastMembershipUpdate(g, nowMs) },
     )
+
+    /** Review B-08: a child's phone tells its guardians who joined an approved circle; the guardian's phone keeps it. */
+    internal val guardianNotices: CircleGuardianNotices = CircleGuardianNotices(consent, data) { id ->
+        data.contacts().get(id)?.displayName ?: circleKeys.byIdentity()[id]?.name?.ifBlank { null }
+    }
 
     /** Příjemci, kteří se dlouho neozvali a pro které se proto nové zprávy nevytvářejí (obrazovka sdílení se na ně ptá). */
     fun silentRecipients(nowMs: Long = System.currentTimeMillis()): List<SilentRecipient> = sharePlanner.silentRecipients(nowMs)

@@ -60,6 +60,12 @@ object Kinds {
     /** Member -> admins of a circle: the invitation waits for a guardian, is accepted, or is declined (review B-08). */
     const val MEMBERSHIP_RESPONSE = "membership.response"
 
+    /**
+     * Child -> its guardians: members joined a circle the guardian approved, which needs no new approval (review
+     * B-08). Releases up to 0.2.15 do not know it and reject it for good (`UNKNOWN_SCHEMA`).
+     */
+    const val CIRCLE_MEMBERS_NOTICE = "circle.members.notice"
+
     /** Novější souhrn může nahradit starší nedoručený; revize plánů a odvolání se nikdy neslučují. */
     val supersedable = setOf(PROJECTION_UPSERT)
 

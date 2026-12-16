@@ -32,4 +32,14 @@
     <string name="circles_coadmin_prompt_title">Jste jediný správce kruhu</string>
     <string name="circles_coadmin_prompt_text">Když přijdete o telefon, nebude kruh mít kdo spravovat, dokud ho po 44 dnech nepřevezme jiný člen. Jmenujte raději spolusprávce: v seznamu členů zvolte u člena „Jmenovat správcem“.</string>
     <string name="circles_coadmin_prompt_dismiss">Teď ne</string>
+    <!-- Review B-08: rodič se dozví, kdo přibyl do kruhu, který schválil. -->
+    <string name="circles_guardian_notice_title">Noví členové v kruhu „%1$s“</string>
+    <string name="circles_guardian_notice_text">Správce kruhu přidal: %1$s. Přidání členů nové schválení nevyžaduje. Pokud s ním nesouhlasíte, odvolejte níže schválení kruhu.</string>
+    <plurals name="circles_guardian_notice_count">
+        <item quantity="one">V kruhu je teď %d člen.</item>
+        <item quantity="few">V kruhu jsou teď %d členové.</item>
+        <item quantity="many">V kruhu je teď %d člena.</item>
+        <item quantity="other">V kruhu je teď %d členů.</item>
+    </plurals>
+    <string name="circles_guardian_notice_dismiss">Beru na vědomí</string>
 </resources>

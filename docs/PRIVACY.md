@@ -203,7 +203,8 @@ Pulse4 is designed so that it can also be used by children from 6 years of age w
 
 **Parent approves each step separately.** After the link is accepted:
 
-- Every **circle the child wants to join or create** is a separate request that the parent approves or rejects. The parent sees the circle's name and admin and what is being asked.
+- Every **circle the child wants to join or create** is a separate request that the parent approves or rejects. The parent sees the circle's name, its admins and members, and what is being asked. Members an admin adds later need no new approval, but the child's phone tells the parent who joined (the member's name and identifier), and the parent can then revoke the circle's approval.
+- The parent approves what the child **shares with others** and which circles it joins. Data that others send to the child (paired contacts and members of an approved circle) is not approved separately.
 - Every **new or widened data sharing** (new recipient, additional data fields, additional plan rights, a wider time scope or a new data source) is a separate request that the parent approves or rejects. The parent sees the recipients, the fields and the scope, compared with what was approved before.
 - The child's phone does not send circle-membership messages or start the sharing until the approval has arrived.
 - **Narrowing or switching off sharing never needs approval.**

@@ -26,6 +26,14 @@
     <string name="circles_succession_claimed_mine">You take over the circle on %1$s unless an admin keeps the role by then.</string>
     <string name="circles_succession_claimed_other">%1$s takes over the circle on %2$s unless an admin keeps the role by then.</string>
     <string name="circles_coadmin_prompt_title">You are the only admin of this circle</string>
-    <string name="circles_coadmin_prompt_text">If you lose your phone, nobody can run the circle until another member takes it over after 44 days. Better name a co-admin: in the member list, choose "Make admin" for a member.</string>
+    <string name="circles_coadmin_prompt_text">If you lose your phone, nobody can run the circle until another member takes it over after 44 days. Better name a co-admin: in the member list, choose “Make admin” for a member.</string>
     <string name="circles_coadmin_prompt_dismiss">Not now</string>
+    <!-- Review B-08: the guardian learns who joined a circle it approved. -->
+    <string name="circles_guardian_notice_title">New members in the circle “%1$s”</string>
+    <string name="circles_guardian_notice_text">The circle\'s admin added: %1$s. Adding members needs no new approval. If you do not agree, revoke the circle\'s approval below.</string>
+    <plurals name="circles_guardian_notice_count">
+        <item quantity="one">The circle now has %d member.</item>
+        <item quantity="other">The circle now has %d members.</item>
+    </plurals>
+    <string name="circles_guardian_notice_dismiss">Got it</string>
 </resources>

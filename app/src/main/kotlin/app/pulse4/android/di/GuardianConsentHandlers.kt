@@ -66,5 +66,9 @@ internal fun buildGuardianConsentHandlers(shareService: ShareService): Map<Strin
         Kinds.MEMBERSHIP_RESPONSE to KindHandler { env, payload, store, nowMs ->
             c.circles.onResponse(env.recipient, env.author, payload, store, nowMs)
         },
+        // Review B-08: a child says who joined a circle its guardian approved.
+        Kinds.CIRCLE_MEMBERS_NOTICE to KindHandler { env, payload, _, nowMs ->
+            shareService.guardianNotices.onNotice(env.recipient, env.author, payload, nowMs)
+        },
     )
 }

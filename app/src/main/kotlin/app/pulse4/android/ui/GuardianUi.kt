@@ -1014,6 +1014,8 @@ internal fun MyChildrenSection(sl: ServiceLocator, onNotice: (String) -> Unit = 
                 Text(nameOf(link.childId), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
             }
             Spacer(Modifier.height(6.dp))
+            // Review B-08: who joined an approved circle later (no new approval needed; the approval can be revoked below).
+            CircleMembersNoticeCards(sl, link.childId, contacts)
             if (approved.isEmpty()) {
                 Text(stringResource(R.string.ui_zatim_nemate_schvalene_zadne_sdileni_tohoto), style = MaterialTheme.typography.bodySmall, color = Muted)
             }

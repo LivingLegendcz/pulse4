@@ -304,4 +304,11 @@ object MembershipPolicy {
         }
         return base
     }
+
+    /**
+     * Členové kruhu, se kterými tento telefon není spárovaný. Šifrování i příjem jsou vázané na spárovaný kontakt,
+     * takže takovému členovi nejde nic poslat a jeho data se nepřijmou, dokud se oba nespárují.
+     */
+    fun unpairedMembers(group: Group, selfId: String, pairedIds: Set<String>): List<String> =
+        if (group.dissolved) emptyList() else (group.members - selfId).filter { it !in pairedIds }.sorted()
 }

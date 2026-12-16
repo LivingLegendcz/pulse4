@@ -81,9 +81,19 @@ interface OutboxStore {
         (openItems() + all().filter { it.state == DeliveryState.FAILED_PERMANENT })
             .map { InFlight(it.recipient, it.objectKey, it.objectVersion, it.kind, it.state) }
 
+    /** Otevřené položky jednoho objektu u jednoho příjemce; Room implementace je čte cíleným dotazem. */
+    fun openFor(recipient: String, objectKey: String): List<OutboxItem> =
+        openItems().filter { it.recipient == recipient && it.objectKey == objectKey }
+
     /** Položky, u kterých příjemce požádal o snapshot a aplikace se to ještě nedozvěděla ([OutboxManager.expireStale]). */
     fun snapshotResetsPending(): List<OutboxItem> =
         all().filter { it.state == DeliveryState.EXPIRED_NEEDS_SNAPSHOT && it.nextAttemptAtMs == OutboxManager.SNAPSHOT_RESET_PENDING }
+
+    /**
+     * Zapisuje úložiště odpovědi příjemce do evidence odeslaného ([onPeerOutcome])? Jen pak smí plánovač vést
+     * zařazené verze jako „čeká na potvrzení“; jinak by je po potvrzení nikdo neuzavřel a posílaly by se stále znovu.
+     */
+    val tracksPeerOutcomes: Boolean get() = false
 
     /**
      * Příjemce na [item] odpověděl. Volá se ve stejné transakci jako změna stavu položky, aby úložiště mohlo
@@ -276,9 +286,8 @@ class OutboxManager(
     private fun retireOlderVersions(newer: OutboxItem) {
         if (!isProjectionMutation(newer)) return
         val retired = mutableListOf<String>()
-        store.openItems().filter { old ->
-            old.eventId != newer.eventId && old.state in open &&
-                old.recipient == newer.recipient && old.objectKey == newer.objectKey && replaces(newer, old)
+        store.openFor(newer.recipient, newer.objectKey).filter { old ->
+            old.eventId != newer.eventId && old.state in open && replaces(newer, old)
         }.forEach { old ->
             store.update(old.copy(state = DeliveryState.SUPERSEDED))
             inFlightLocalFastTrackUntil.remove(old.eventId)
@@ -421,6 +430,9 @@ class OutboxManager(
     /** Verze objektů, které jsou ještě na cestě (otevřené položky a odložená trvalá selhání). */
     fun inFlight(): List<InFlight> = synchronized(this) { store.inFlight() }
 
+    /** Viz [OutboxStore.tracksPeerOutcomes]. */
+    val tracksPeerOutcomes: Boolean get() = store.tracksPeerOutcomes
+
     /**
      * Po změně propagation uzlu: položky uložené na původním uzlu se nabídnou k odeslání hned, protože nový uzel
      * je nemá. Jinak se uložená položka znovu nenahrává ([ProtocolLimits.storedPropagationRetryMs]).
@@ -545,9 +557,9 @@ class OutboxManager(
                         out += it.recipient to it.objectKey
                     }
                 }
-                // Řídicí zprávy pro příjemce, který si je nevyzvedl: po vypršení se už nedrží ve frontě. Klíč se nevrací
-                // jako žádost o snapshot; odebrání znovu vytvoří plánovač z evidence, až bude příjemce k zastižení.
-                it.kind in Kinds.control && age > limits.controlTtlMs -> {
+                // Řídicí zprávy a žádosti pro příjemce, který si je nevyzvedl: po vypršení se už nedrží ve frontě. Klíč se
+                // nevrací jako žádost o snapshot; odebrání znovu vytvoří plánovač z evidence, až bude příjemce k zastižení.
+                (it.kind in Kinds.control || it.kind == Kinds.SNAPSHOT_REQUEST) && age > limits.controlTtlMs -> {
                     store.update(it.copy(state = DeliveryState.EXPIRED_NEEDS_SNAPSHOT, lastError = CONTROL_TTL_EXPIRED))
                     inFlightLocalFastTrackUntil.remove(it.eventId)
                     runCatchingCancellable { onItemCancelled?.invoke(it.eventId) }

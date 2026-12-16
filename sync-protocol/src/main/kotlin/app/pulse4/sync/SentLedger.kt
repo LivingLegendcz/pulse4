@@ -51,8 +51,45 @@ object SentMarkers {
         return until to rest.substring(sep + 1)
     }
 
-    /** Může příjemce podle evidence ještě nějakou verzi objektu držet? */
-    fun mayHoldCopy(record: SentRecord): Boolean = record.contentHash != REMOVED || record.ackedVersion < record.version
+    /**
+     * Uložená podoba v jednom sloupci: dokud příjemce zařazenou verzi nepotvrdil, stojí před otiskem tento prefix
+     * (odebrání čekající na potvrzení je tedy samotný prefix). Hodnota bez prefixu je potvrzená; tak se čtou
+     * i všechny záznamy z doby před zavedením potvrzení, takže se po aktualizaci nic neposílá znovu.
+     */
+    const val PENDING_PREFIX = "pending:"
+
+    /** Zápis pro právě zařazenou verzi s obsahem [contentHash] ([REMOVED] pro odebrání). */
+    fun pending(contentHash: String): String = PENDING_PREFIX + contentHash
+
+    /**
+     * Novější verze se má poslat, ale kvůli limitu zpráv na příjemce se zatím nezařadila. Prefix stojí před dosavadní
+     * uloženou hodnotou a na význam záznamu nemá vliv; jen říká plánovači, že se k objektu má vrátit, až bude mít
+     * příjemce volno. U objektu, který se ještě nikdy neposlal, je to záznam s verzí 0.
+     */
+    const val DEFERRED_PREFIX = "deferred:"
+
+    fun deferred(stored: String): String = if (isDeferred(stored)) stored else DEFERRED_PREFIX + stored
+    fun isDeferred(stored: String): Boolean = stored.startsWith(DEFERRED_PREFIX)
+    fun withoutDeferral(stored: String): String = stored.removePrefix(DEFERRED_PREFIX)
+
+    /** Uložená hodnota → záznam evidence (otisk bez prefixů a potvrzená verze). */
+    fun decode(version: Long, stored: String): SentRecord {
+        val value = withoutDeferral(stored)
+        return if (value.startsWith(PENDING_PREFIX)) {
+            SentRecord(version, value.substring(PENDING_PREFIX.length), ackedVersion = version - 1)
+        } else {
+            SentRecord(version, value, ackedVersion = version)
+        }
+    }
+
+    /** Je uložená hodnota v klidu (potvrzený obsah nebo potvrzené odebrání), takže se k ní plánovač nemusí vracet? */
+    fun isSettled(stored: String): Boolean = stored.length == SETTLED_HASH_LENGTH || stored.isEmpty()
+
+    private const val SETTLED_HASH_LENGTH = 64
+
+    /** Může příjemce podle evidence ještě nějakou verzi objektu držet? Verze 0 znamená, že se nikdy nic nezařadilo. */
+    fun mayHoldCopy(record: SentRecord): Boolean =
+        record.version > 0 && (record.contentHash != REMOVED || record.ackedVersion < record.version)
 }
 
 /**
@@ -78,7 +115,8 @@ object LedgerReconciler {
         nowMs: Long,
         mayResendLost: Boolean = true,
     ): Decision {
-        if (last == null) return if (desiredHash == null) Decision.Skip else Decision.Upsert(1)
+        // Bez záznamu, nebo jen se záznamem o odložení (verze 0): příjemci se ještě nikdy nic nezařadilo.
+        if (last == null || last.version <= 0L) return if (desiredHash == null) Decision.Skip else Decision.Upsert(1)
         val next = last.version + 1
         val settled = last.ackedVersion >= last.version || inFlight
         if (desiredHash == null) {

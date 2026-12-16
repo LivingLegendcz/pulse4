@@ -73,9 +73,38 @@ class LedgerReconcilerTest {
     }
 
     @Test
+    fun `the stored form marks an unconfirmed version and reads older rows as confirmed`() {
+        assertEquals(SentRecord(4, h, ackedVersion = 3), SentMarkers.decode(4, SentMarkers.pending(h)))
+        assertEquals(SentRecord(4, SentMarkers.REMOVED, ackedVersion = 3), SentMarkers.decode(4, SentMarkers.pending(SentMarkers.REMOVED)))
+        assertEquals(SentRecord(4, h, ackedVersion = 4), SentMarkers.decode(4, h), "rows written before confirmations were tracked")
+        assertEquals(SentRecord(4, SentMarkers.REMOVED, ackedVersion = 4), SentMarkers.decode(4, ""))
+        assertEquals(Decision.Upsert(5), decide(h, SentMarkers.decode(4, SentMarkers.pending(h))))
+        assertEquals(Decision.Skip, decide(h, SentMarkers.decode(4, h)))
+    }
+
+    @Test
     fun `a recipient may hold a copy unless the removal is confirmed`() {
         assertTrue(SentMarkers.mayHoldCopy(SentRecord(1, h)))
         assertTrue(SentMarkers.mayHoldCopy(SentRecord(2, SentMarkers.REMOVED, ackedVersion = 1)))
         assertFalse(SentMarkers.mayHoldCopy(SentRecord(2, SentMarkers.REMOVED, ackedVersion = 2)))
+    }
+
+    @Test
+    fun `a deferral note does not change what the row says`() {
+        val stored = SentMarkers.deferred(SentMarkers.pending(h))
+        assertTrue(SentMarkers.isDeferred(stored))
+        assertEquals(stored, SentMarkers.deferred(stored), "deferring twice keeps one prefix")
+        assertEquals(SentMarkers.decode(4, SentMarkers.pending(h)), SentMarkers.decode(4, stored))
+        assertEquals(SentMarkers.decode(4, h), SentMarkers.decode(4, SentMarkers.deferred(h)))
+        assertFalse(SentMarkers.isSettled(SentMarkers.deferred(h)), "the planner must come back to it")
+        assertTrue(SentMarkers.isSettled(h) && SentMarkers.isSettled(SentMarkers.REMOVED))
+    }
+
+    @Test
+    fun `an object that was only deferred counts as never sent`() {
+        val neverSent = SentMarkers.decode(0, SentMarkers.DEFERRED_PREFIX)
+        assertFalse(SentMarkers.mayHoldCopy(neverSent))
+        assertEquals(Decision.Upsert(1), decide(h, neverSent))
+        assertEquals(Decision.Skip, decide(null, neverSent), "nothing left the phone, so there is nothing to remove")
     }
 }

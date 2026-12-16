@@ -31,6 +31,11 @@ data class PlannedSend(
 class PlanContext(
     /** Lze příjemci vůbec něco poslat (máme jeho klíč)? Bez klíče se pro něj neplánuje nic. */
     val canSendTo: (recipient: String) -> Boolean = { true },
+    /**
+     * Smí příjemce dostávat data? Odebraný kontakt, po kterém se ještě uklízí, má klíč, ale data už ne: plánují se
+     * pro něj jen odebrání.
+     */
+    val mayReceiveData: (recipient: String) -> Boolean = canSendTo,
     /** Je verze objektu ještě ve frontě nebo na cestě? */
     val inFlight: (recipient: String, objectKey: String, version: Long) -> Boolean = { _, _, _ -> false },
     /** Smí se pro příjemce znovu vytvořit zpráva, která se ztratila? (Ne, když se příjemce dlouho neozval.) */
@@ -63,7 +68,7 @@ class ShareBuilder(private val selfId: String, private val builder: MessageBuild
             val byRecipient = sortedMapOf<String, MutableList<ShareGrant>>()
             for (g in activeGrants) {
                 for (r in MembershipPolicy.effectiveRecipients(g, g.groupId?.let(groups::get))) {
-                    if (context.canSendTo(r)) byRecipient.getOrPut(r) { mutableListOf() } += g
+                    if (context.mayReceiveData(r)) byRecipient.getOrPut(r) { mutableListOf() } += g
                 }
             }
             grantsByRecipient = byRecipient

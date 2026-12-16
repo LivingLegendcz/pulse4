@@ -1895,22 +1895,31 @@ fun WeightCompositionStackedAreaChart(
     fun fmtVal(v: Double): String = String.format(java.util.Locale.getDefault(), "%.${decimals}f", v)
     fun fmtDetail(v: Double): String = String.format(java.util.Locale.getDefault(), "%.2f", v)
 
+    // Svaly a tuk jen ze dnů s rozborem (H1-07): žádné dopočítané plochy, starší hodnota v legendě se dnem měření.
+    val compositionDays = remember(weightValues, muscleValues, fatValues) {
+        app.pulse4.ui.BodyCompositionDays.compositionDays(weightValues, muscleValues, fatValues)
+    }
     val latestIdx = weightValues.indexOfLast { it != null && it.isFinite() }.takeIf { it >= 0 }
     val activeIdx = selectedIndex ?: latestIdx
     val curW = activeIdx?.let { weightValues.getOrNull(it) }
-    val curM = activeIdx?.let { muscleValues.getOrNull(it) } ?: muscleValues.lastOrNull { it != null && it.isFinite() }
-    val curF = activeIdx?.let { fatValues.getOrNull(it) } ?: fatValues.lastOrNull { it != null && it.isFinite() }
+    val curMc = activeIdx?.let { app.pulse4.ui.BodyCompositionDays.onOrBefore(muscleValues, it) }
+    val curFc = activeIdx?.let { app.pulse4.ui.BodyCompositionDays.onOrBefore(fatValues, it) }
+    val curM = curMc?.value
+    val curF = curFc?.value
+    fun carriedNote(c: app.pulse4.ui.BodyCompositionDays.Carried?): String =
+        if (c != null && activeIdx != null && c.carriedFor(activeIdx)) " · naposledy ${xLabels.getOrNull(c.measuredIdx) ?: "dříve"}" else ""
     val curDate = activeIdx?.let { xLabels.getOrNull(it) }
 
     val prevIdx = activeIdx?.let { cur ->
         (cur - 1 downTo 0).firstOrNull { weightValues.getOrNull(it)?.isFinite() == true }
     }
     val prevW = prevIdx?.let { weightValues.getOrNull(it) }
-    val prevM = prevIdx?.let { muscleValues.getOrNull(it) }
-    val prevF = prevIdx?.let { fatValues.getOrNull(it) }
+    // Změna svalů a tuku jen mezi dvěma skutečnými rozbory.
+    val prevComp = activeIdx?.let { cur -> compositionDays.lastOrNull { it < cur } }
+    val measuredToday = activeIdx != null && activeIdx in compositionDays
     val diffW = if (curW != null && prevW != null) curW - prevW else null
-    val diffM = if (curM != null && prevM != null) curM - prevM else null
-    val diffF = if (curF != null && prevF != null) curF - prevF else null
+    val diffM = if (measuredToday && curM != null) prevComp?.let { muscleValues.getOrNull(it) }?.let { curM - it } else null
+    val diffF = if (measuredToday && curF != null) prevComp?.let { fatValues.getOrNull(it) }?.let { curF - it } else null
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -1981,7 +1990,7 @@ fun WeightCompositionStackedAreaChart(
                 if (curM != null) {
                     val dStr = diffM?.let { " (${formatDeltaMetric(it, unit)})" } ?: ""
                     Text(
-                        "■ Svaly ${fmtDetail(curM)} $unit$dStr",
+                        "■ Svaly ${fmtDetail(curM)} $unit$dStr${carriedNote(curMc)}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = muscleColor,
@@ -1992,7 +2001,7 @@ fun WeightCompositionStackedAreaChart(
                 if (curF != null) {
                     val dStr = diffF?.let { " (${formatDeltaMetric(it, unit)})" } ?: ""
                     Text(
-                        "■ Tuk ${fmtDetail(curF)} $unit$dStr",
+                        "■ Tuk ${fmtDetail(curF)} $unit$dStr${carriedNote(curFc)}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = fatColor,
@@ -2094,8 +2103,7 @@ fun WeightCompositionStackedAreaChart(
                         drawRect(bandColor, Offset(0f, top), Size(size.width, (bottom - top).coerceAtLeast(2f)))
                     }
 
-                    val fallbackM = muscleValues.lastOrNull { it != null && it.isFinite() } ?: (rawMaxW * 0.72)
-                    val fallbackF = fatValues.lastOrNull { it != null && it.isFinite() } ?: (rawMaxW * 0.23)
+                    val compositionSet = compositionDays.toHashSet()
 
                     data class StackedPoint(
                         val idx: Int,
@@ -2108,12 +2116,15 @@ fun WeightCompositionStackedAreaChart(
                     val pts = mutableListOf<StackedPoint>()
                     weightValues.forEachIndexed { i, wVal ->
                         if (wVal != null && wVal.isFinite() && wVal > 0.0) {
-                            val mVal = (muscleValues.getOrNull(i)?.takeIf { it.isFinite() && it > 0.0 } ?: fallbackM)
-                                .coerceAtMost(wVal * 0.92)
-                            val fVal = (fatValues.getOrNull(i)?.takeIf { it.isFinite() && it > 0.0 } ?: fallbackF)
-                                .coerceAtMost((wVal - mVal).coerceAtLeast(0.0))
-
                             val wy = y(wVal)
+                            if (i !in compositionSet) {
+                                // Den bez rozboru: jen bod váhy, vrstvy svalů a tuku se nedopočítávají.
+                                pts.add(StackedPoint(i, x(i), wy, wy, wy))
+                                return@forEachIndexed
+                            }
+                            val mVal = muscleValues[i]!!.coerceAtMost(wVal * 0.92)
+                            val fVal = fatValues[i]!!.coerceAtMost((wVal - mVal).coerceAtLeast(0.0))
+
                             val (mTopY, fTopY) = if (absoluteZeroScale) {
                                 // Absolutní skládaná plocha na ose Y (0 -> Svaly -> Svaly+Tuk -> Váha)
                                 y(mVal) to y(mVal + fVal)
@@ -2132,9 +2143,10 @@ fun WeightCompositionStackedAreaChart(
                         }
                     }
 
-                    if (pts.size == 1) {
-                        val p = pts[0]
-                        val barW = (size.width * 0.35f).coerceAtLeast(40f)
+                    val compPts = pts.filter { it.idx in compositionSet }
+                    if (compPts.size == 1) {
+                        val p = compPts[0]
+                        val barW = (size.width * (if (pts.size == 1) 0.35f else 0.06f)).coerceAtLeast(if (pts.size == 1) 40f else 10f)
                         val leftX = (p.xPos - barW / 2f).coerceAtLeast(0f)
                         // Svaly (modrá)
                         drawRect(
@@ -2149,43 +2161,47 @@ fun WeightCompositionStackedAreaChart(
                             size = Size(barW, (p.muscleTopY - p.fatTopY).coerceAtLeast(2f))
                         )
                         drawCircle(weightColor, radius = 6f, center = Offset(p.xPos, p.weightY))
-                    } else if (pts.size >= 2) {
-                        // 1. Skládaná vrstva: SVALY (od spodu grafu po muscleTopY)
+                    }
+                    if (pts.size == 1 && compPts.isEmpty()) {
+                        drawCircle(weightColor, radius = 6f, center = Offset(pts[0].xPos, pts[0].weightY))
+                    }
+                    if (compPts.size >= 2) {
+                        // 1. Skládaná vrstva: SVALY (od spodu grafu po muscleTopY), jen přes dny s rozborem
                         val muscleFill = Path().apply {
-                            moveTo(pts.first().xPos, bottomY)
-                            lineTo(pts.first().xPos, pts.first().muscleTopY)
-                            for (i in 1 until pts.size) {
-                                val prev = pts[i - 1]
-                                val curr = pts[i]
+                            moveTo(compPts.first().xPos, bottomY)
+                            lineTo(compPts.first().xPos, compPts.first().muscleTopY)
+                            for (i in 1 until compPts.size) {
+                                val prev = compPts[i - 1]
+                                val curr = compPts[i]
                                 val midX = (prev.xPos + curr.xPos) * 0.5f
                                 cubicTo(midX, prev.muscleTopY, midX, curr.muscleTopY, curr.xPos, curr.muscleTopY)
                             }
-                            lineTo(pts.last().xPos, bottomY)
+                            lineTo(compPts.last().xPos, bottomY)
                             close()
                         }
                         drawPath(
                             muscleFill,
                             brush = Brush.verticalGradient(
                                 colors = listOf(muscleColor.copy(alpha = 0.48f), muscleColor.copy(alpha = 0.18f)),
-                                startY = pts.minOf { it.muscleTopY },
+                                startY = compPts.minOf { it.muscleTopY },
                                 endY = bottomY
                             )
                         )
 
                         // 2. Skládaná vrstva: TUK (od muscleTopY nahoru po fatTopY)
                         val fatFill = Path().apply {
-                            moveTo(pts.first().xPos, pts.first().muscleTopY)
-                            lineTo(pts.first().xPos, pts.first().fatTopY)
-                            for (i in 1 until pts.size) {
-                                val prev = pts[i - 1]
-                                val curr = pts[i]
+                            moveTo(compPts.first().xPos, compPts.first().muscleTopY)
+                            lineTo(compPts.first().xPos, compPts.first().fatTopY)
+                            for (i in 1 until compPts.size) {
+                                val prev = compPts[i - 1]
+                                val curr = compPts[i]
                                 val midX = (prev.xPos + curr.xPos) * 0.5f
                                 cubicTo(midX, prev.fatTopY, midX, curr.fatTopY, curr.xPos, curr.fatTopY)
                             }
-                            lineTo(pts.last().xPos, pts.last().muscleTopY)
-                            for (i in pts.lastIndex downTo 1) {
-                                val curr = pts[i]
-                                val prev = pts[i - 1]
+                            lineTo(compPts.last().xPos, compPts.last().muscleTopY)
+                            for (i in compPts.lastIndex downTo 1) {
+                                val curr = compPts[i]
+                                val prev = compPts[i - 1]
                                 val midX = (prev.xPos + curr.xPos) * 0.5f
                                 cubicTo(midX, curr.muscleTopY, midX, prev.muscleTopY, prev.xPos, prev.muscleTopY)
                             }
@@ -2195,11 +2211,13 @@ fun WeightCompositionStackedAreaChart(
                             fatFill,
                             brush = Brush.verticalGradient(
                                 colors = listOf(fatColor.copy(alpha = 0.50f), fatColor.copy(alpha = 0.24f)),
-                                startY = pts.minOf { it.fatTopY },
-                                endY = pts.maxOf { it.muscleTopY }
+                                startY = compPts.minOf { it.fatTopY },
+                                endY = compPts.maxOf { it.muscleTopY }
                             )
                         )
-
+                    }
+                    if (pts.size >= 2 && compPts.size == pts.size) {
+                        // Pás nad tukem až po váhu má smysl jen tam, kde má každý den rozbor.
                         // 3. Zbývající pás pod celkovou váhou (Kosti + Ostatní)
                         val weightCapFill = Path().apply {
                             moveTo(pts.first().xPos, pts.first().fatTopY)
@@ -2221,12 +2239,14 @@ fun WeightCompositionStackedAreaChart(
                         }
                         drawPath(weightCapFill, color = weightColor.copy(alpha = 0.22f))
 
+                    }
+                    if (compPts.size >= 2) {
                         // Hraniční křivky pro Svaly, Tuk a Celkovou váhu
                         val muscleStroke = Path().apply {
-                            moveTo(pts.first().xPos, pts.first().muscleTopY)
-                            for (i in 1 until pts.size) {
-                                val prev = pts[i - 1]
-                                val curr = pts[i]
+                            moveTo(compPts.first().xPos, compPts.first().muscleTopY)
+                            for (i in 1 until compPts.size) {
+                                val prev = compPts[i - 1]
+                                val curr = compPts[i]
                                 val midX = (prev.xPos + curr.xPos) * 0.5f
                                 cubicTo(midX, prev.muscleTopY, midX, curr.muscleTopY, curr.xPos, curr.muscleTopY)
                             }
@@ -2238,10 +2258,10 @@ fun WeightCompositionStackedAreaChart(
                         )
 
                         val fatStroke = Path().apply {
-                            moveTo(pts.first().xPos, pts.first().fatTopY)
-                            for (i in 1 until pts.size) {
-                                val prev = pts[i - 1]
-                                val curr = pts[i]
+                            moveTo(compPts.first().xPos, compPts.first().fatTopY)
+                            for (i in 1 until compPts.size) {
+                                val prev = compPts[i - 1]
+                                val curr = compPts[i]
                                 val midX = (prev.xPos + curr.xPos) * 0.5f
                                 cubicTo(midX, prev.fatTopY, midX, curr.fatTopY, curr.xPos, curr.fatTopY)
                             }
@@ -2258,6 +2278,8 @@ fun WeightCompositionStackedAreaChart(
                             )
                         )
 
+                    }
+                    if (pts.size >= 2) {
                         val weightStroke = Path().apply {
                             moveTo(pts.first().xPos, pts.first().weightY)
                             for (i in 1 until pts.size) {
@@ -2287,13 +2309,13 @@ fun WeightCompositionStackedAreaChart(
                                 drawCircle(Color(0xFF070C15), radius = wRing, center = wCenter)
                                 drawCircle(weightColor, radius = wDot, center = wCenter)
                                 drawCircle(Color.White.copy(alpha = 0.95f), radius = wCore, center = wCenter)
-                                if (fatValues.getOrNull(pt.idx)?.isFinite() == true) {
+                                if (pt.idx in compositionSet) {
                                     val fCenter = Offset(dotX, pt.fatTopY)
                                     drawCircle(Color(0xFF070C15), radius = sRing, center = fCenter)
                                     drawCircle(fatColor, radius = sDot, center = fCenter)
                                     drawCircle(Color.White.copy(alpha = 0.90f), radius = sCore, center = fCenter)
                                 }
-                                if (muscleValues.getOrNull(pt.idx)?.isFinite() == true) {
+                                if (pt.idx in compositionSet) {
                                     val mCenter = Offset(dotX, pt.muscleTopY)
                                     drawCircle(Color(0xFF070C15), radius = sRing, center = mCenter)
                                     drawCircle(muscleColor, radius = sDot, center = mCenter)

@@ -1,8 +1,10 @@
 package app.pulse4.ui
 
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 import java.util.Locale
 
 enum class UnitSystem { METRIC, IMPERIAL }
@@ -14,10 +16,23 @@ class Fmt(
     val units: UnitSystem = UnitSystem.METRIC,
 ) {
     private val dt = DateTimeFormatter.ofPattern("d. M. HH:mm").withZone(zone)
+    private val dm = DateTimeFormatter.ofPattern("d. M.")
 
     val isImperial: Boolean get() = units == UnitSystem.IMPERIAL
 
     fun time(ms: Long?): String = ms?.let { dt.format(Instant.ofEpochMilli(it)) } ?: "—"
+
+    /** Den a měsíc („12. 3.“) z data nebo z ISO řetězce; nečitelný řetězec se vrátí beze změny. */
+    fun dayMonth(date: LocalDate): String = dm.format(date)
+
+    fun dayMonth(iso: String?): String {
+        if (iso == null) return "—"
+        return try {
+            dayMonth(LocalDate.parse(iso))
+        } catch (_: DateTimeParseException) {
+            iso
+        }
+    }
 
     fun duration(s: Double): String { val t = s.toLong().coerceAtLeast(0); return String.format(locale, "%d:%02d:%02d", t / 3600, t % 3600 / 60, t % 60) }
 

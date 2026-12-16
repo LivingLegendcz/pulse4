@@ -1510,11 +1510,7 @@ fun TodayScreen(
                                 val sign = if (diff >= 0) "+" else ""
                                 "$sign${fmt.number(diff, 1)} ${cfg.unit} vs medián"
                             }
-                            else -> {
-                                val diff = currentNumeric - usual.median
-                                val sign = if (diff >= 0) "+" else ""
-                                "$sign${fmt.number(diff, 0)} ${cfg.unit} vs medián"
-                            }
+                            else -> app.pulse4.ui.MetricDelta.vsMedian(mType, currentNumeric - usual.median, cfg.unit, fmt)
                         }
                     } else null
 
@@ -1748,7 +1744,7 @@ fun EcgLeadStripCanvas(
     }
 }
 
-private fun formatMetricValue(type: MetricType, v: Double): String {
+internal fun formatMetricValue(type: MetricType, v: Double): String {
     val cfg = getMetricUiConfig(type)
     return when (type) {
         MetricType.SLEEP_DURATION -> fmt.sleep(v)
@@ -2135,30 +2131,36 @@ fun SegmentalBodyCompositionSection(
         val segSnaps = parseSegmentalSnapshots(muscleRows + fatRows + weightRows)
             .filter { isDateInMetricsWindow(it.dateLabel, today, windowDays) }
 
-        // Whole-body daily timeline for standard scales (restricted strictly to the Metrics window)
-        val latestFatFallback = fatRows.lastOrNull()?.value
-        val latestMuscleFallback = muscleRows.lastOrNull()?.value
-        val latestWaterFallback = waterRows.lastOrNull()?.value
-        val latestBoneFallback = boneRows.lastOrNull()?.value
+        // Whole-body daily timeline for standard scales (restricted strictly to the Metrics window). Složky bez rozboru
+        // v den vážení se berou z posledního dřívějšího měření a nesou jeho den; nikdy z pozdějšího (H1-07).
         val latestVfFallback = visceralRows.lastOrNull()?.value
         val wholeSnaps = if (segSnaps.isEmpty()) {
-            weightRows
+            val weighDays = weightRows
                 .filter { it.localDate != null && it.value in 25.0..260.0 }
                 .groupBy { it.localDate!! }
                 .toSortedMap()
-                .entries
-                .map { (date, rows) ->
-                    val wKg = rows.last().value
-                    WholeBody3DSnapshot(
-                        dateLabel = date,
-                        weightKg = wKg,
-                        fatPct = fatMap[date] ?: latestFatFallback,
-                        muscleKg = muscleMap[date] ?: latestMuscleFallback,
-                        waterKg = waterMap[date] ?: latestWaterFallback,
-                        boneKg = boneMap[date] ?: latestBoneFallback,
-                        visceralFat = vMap[date] ?: latestVfFallback,
-                    )
-                }
+            val days = weighDays.keys.toList()
+            val fatC = app.pulse4.ui.BodyCompositionDays.carryForward(days, fatMap)
+            val muscleC = app.pulse4.ui.BodyCompositionDays.carryForward(days, muscleMap)
+            val waterC = app.pulse4.ui.BodyCompositionDays.carryForward(days, waterMap)
+            val boneC = app.pulse4.ui.BodyCompositionDays.carryForward(days, boneMap)
+            val vfC = app.pulse4.ui.BodyCompositionDays.carryForward(days, vMap)
+            days.mapIndexed { i, date ->
+                WholeBody3DSnapshot(
+                    dateLabel = date,
+                    weightKg = weighDays.getValue(date).last().value,
+                    fatPct = fatC[i]?.value,
+                    muscleKg = muscleC[i]?.value,
+                    waterPct = waterC[i]?.value,
+                    boneKg = boneC[i]?.value,
+                    visceralFat = vfC[i]?.value,
+                    fatOn = fatC[i]?.measuredOn,
+                    muscleOn = muscleC[i]?.measuredOn,
+                    waterOn = waterC[i]?.measuredOn,
+                    boneOn = boneC[i]?.measuredOn,
+                    visceralOn = vfC[i]?.measuredOn,
+                )
+            }
         } else {
             emptyList()
         }
@@ -3643,11 +3645,9 @@ fun DedicatedMetricDetailScreen(
 
                 Spacer(Modifier.height(10.dp))
 
-                // Statistiky 2x2
+                // Statistiky 2x2: formát a přesnost jako hodnota metriky, prázdné období „—“ (H1-10).
                 val finite = series.values.filterNotNull()
-                val avgV = if (finite.isNotEmpty()) finite.average() else 0.0
-                val minV = finite.minOrNull() ?: 0.0
-                val maxV = finite.maxOrNull() ?: 0.0
+                val periodStats = app.pulse4.ui.PeriodStats.of(series.values) { formatMetricValue(type, it) }
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
@@ -3658,16 +3658,16 @@ fun DedicatedMetricDetailScreen(
                         Text("STATISTIKA OBDOBÍ (${daysCount} DNÍ)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = cfg.color)
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth()) {
-                            StatBox("Průměr období", "${fmt.number(avgV, 0)} ${cfg.unit}", Modifier.weight(1f))
-                            StatBox("Medián období", usual?.let { "${fmt.number(it.median, 0)} ${cfg.unit}" } ?: "—", Modifier.weight(1f))
+                            StatBox("Průměr období", periodStats.average, Modifier.weight(1f))
+                            StatBox("Medián období", usual?.let { formatMetricValue(type, it.median) } ?: "—", Modifier.weight(1f))
                         }
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth()) {
-                            StatBox("Rozpětí Min – Max", "${fmt.number(minV, 0)} – ${fmt.number(maxV, 0)} ${cfg.unit}", Modifier.weight(1f))
+                            StatBox("Rozpětí Min – Max", periodStats.range, Modifier.weight(1f))
                             StatBox(
                                 if (type == MetricType.STEPS) "Celkem za období" else "Obvyklé pásmo P25–P75",
-                                if (type == MetricType.STEPS) "${fmt.number(finite.sum(), 0)} kroků"
-                                else usual?.let { "${fmt.number(it.low, 0)} – ${fmt.number(it.high, 0)} ${cfg.unit}" } ?: "—",
+                                if (type == MetricType.STEPS) formatMetricValue(type, finite.sum())
+                                else usual?.let { "${formatMetricValue(type, it.low)} – ${formatMetricValue(type, it.high)}" } ?: "—",
                                 Modifier.weight(1f)
                             )
                         }
@@ -5220,66 +5220,30 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
             }
 
             // REŽIM VÍCE VYBRANÝCH METRIK NAJEDNOU (Korelační porovnání s fotografickým pozadím)
-            val multiSeries = entries.map { entry ->
+            val multiConverted = entries.map { entry ->
+                entry to app.pulse4.ui.MultiMetricChart.convert(
+                    type = entry.type,
+                    dates = entry.series.dates,
+                    values = entry.series.values,
+                    normalize = normalizeMultiChart,
+                    percentBody = bodyUnitMode == BodyUnitMode.PERCENT,
+                    weightsByDate = bundle.weightsByDate,
+                    refWeightKg = bundle.refWeightKg,
+                    fmt = fmt,
+                    nativeUnit = getMetricUiConfig(entry.type).unit,
+                )
+            }
+            val multiSeries = multiConverted.map { (entry, conv) ->
                 val c = getMetricUiConfig(entry.type)
-                val rawConverted = when (entry.type) {
-                    MetricType.SLEEP_DURATION -> entry.series.values.map { it?.div(3600.0) }
-                    MetricType.WEIGHT -> entry.series.values.map { it?.let(fmt::convertWeight) }
-                    MetricType.MUSCLE_MASS, MetricType.BONE_MASS, MetricType.FAT_FREE_MASS -> {
-                        val rw = bundle.refWeightKg
-                        if (bodyUnitMode == BodyUnitMode.PERCENT && !normalizeMultiChart && rw != null) {
-                            entry.series.values.map { v -> v?.let { (it / rw) * 100.0 } }
-                        } else {
-                            entry.series.values.map { it?.let(fmt::convertWeight) }
-                        }
-                    }
-                    MetricType.BODY_FAT -> {
-                        if (!normalizeMultiChart && bodyUnitMode == BodyUnitMode.KG) {
-                            entry.series.dates.zip(entry.series.values).map { (d, v) ->
-                                val w = bundle.weightsByDate[d.toString()] ?: bundle.refWeightKg
-                                if (v != null && w != null) fmt.convertWeight(w * (v / 100.0)) else null
-                            }
-                        } else {
-                            entry.series.values
-                        }
-                    }
-                    MetricType.BODY_WATER -> {
-                        if (!normalizeMultiChart && bodyUnitMode == BodyUnitMode.KG) {
-                            entry.series.dates.zip(entry.series.values).map { (d, v) ->
-                                val w = bundle.weightsByDate[d.toString()] ?: bundle.refWeightKg
-                                if (v != null && w != null) fmt.convertWeight(w * (v / 100.0)) else null
-                            }
-                        } else {
-                            entry.series.values
-                        }
-                    }
-                    else -> entry.series.values
-                }
-                val finite = rawConverted.filterNotNull()
-                val minV = finite.minOrNull() ?: 0.0
-                val maxV = finite.maxOrNull() ?: 1.0
-                val span = (maxV - minV).takeIf { it > 1e-6 } ?: 1.0
-                val displayVals = if (normalizeMultiChart && finite.size >= 2) {
-                    rawConverted.map { v -> v?.let { ((it - minV) / span) * 100.0 } }
-                } else {
-                    rawConverted
-                }
-                val seriesUnit = if (normalizeMultiChart) "%"
-                else when (entry.type) {
-                    MetricType.BODY_FAT, MetricType.BODY_WATER -> if (bodyUnitMode == BodyUnitMode.KG) fmt.weightUnit() else "%"
-                    MetricType.MUSCLE_MASS, MetricType.BONE_MASS, MetricType.FAT_FREE_MASS -> if (bodyUnitMode == BodyUnitMode.KG) fmt.weightUnit() else "%"
-                    MetricType.WEIGHT -> fmt.weightUnit()
-                    MetricType.SLEEP_DURATION -> "h"
-                    else -> c.unit
-                }
                 SeriesItem(
                     id = entry.type.name,
                     label = c.shortLabel,
                     color = seriesStyles[entry.type]?.color ?: c.color,
-                    values = displayVals,
-                    unit = seriesUnit,
+                    values = conv.values,
+                    unit = conv.unit,
                 )
             }
+            val tooFewForRelative = multiConverted.filter { it.second.tooFewForRelative }.map { getMetricUiConfig(it.first.type).shortLabel }
 
             MultiSeriesLineChart(
                 series = multiSeries,
@@ -5293,6 +5257,14 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                 },
                 infoKey = if (normalizeMultiChart) ChartKey.METRICS_CORRELATION_NORMALIZED else ChartKey.METRICS_CORRELATION
             )
+            if (tooFewForRelative.isNotEmpty()) {
+                Text(
+                    stringResource(R.string.ui2_relative_needs_two_points, tooFewForRelative.joinToString(", ")),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF94A3B8),
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
 
             if (hasBodyComp) {
                 Spacer(Modifier.height(8.dp))
@@ -5327,7 +5299,9 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
             val wEntry = entries.firstOrNull { it.type == MetricType.WEIGHT }
             val mEntry = entries.firstOrNull { it.type == MetricType.MUSCLE_MASS }
             val fEntry = entries.firstOrNull { it.type == MetricType.BODY_FAT }
-            val isBodyCompTriple = wEntry != null && mEntry != null && fEntry != null
+            // Bez rozboru svalů a tuku (běžná váha, Garmin, ruční zápis) se skládaný graf neukazuje (H1-07).
+            val isBodyCompTriple = wEntry != null && mEntry != null && fEntry != null &&
+                mEntry.series.hasData && fEntry.series.hasData
 
             if (isBodyCompTriple) {
                 val fatKgValues = fEntry!!.series.dates.zip(fEntry.series.values).map { (d, f) ->
@@ -5789,10 +5763,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                 "$sign${fmt.number(diff, 1)} % vs medián"
                             }
                         }
-                        else -> {
-                            val sign = if (diff >= 0) "+" else ""
-                            "$sign${fmt.number(diff, 0)} ${cfg.unit} vs medián"
-                        }
+                        else -> app.pulse4.ui.MetricDelta.vsMedian(type, diff, cfg.unit, fmt)
                     }
                     text to metricDeltaColor(type, diff)
                 } else null to Color.Transparent

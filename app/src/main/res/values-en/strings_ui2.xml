@@ -5,6 +5,8 @@
     <string name="ui2_garmin_key_expiry_set">Enter key expiry date</string>
     <string name="ui2_garmin_key_expiry_change">Change expiry date</string>
     <string name="ui2_garmin_key_expiry_help">You can find the key expiry date on the portal; the API does not report it. Enter it for the saved key and the app warns you a week in advance.</string>
+    <!-- Metriky: porovnání více metrik (H1-08). -->
+    <string name="ui2_relative_needs_two_points">A relative trend needs at least two measurements in the period, so it is not drawn: %1$s.</string>
     <!-- Counts in the UI (H2-09). -->
     <plurals name="ui2_members">
         <item quantity="one">%d member</item>

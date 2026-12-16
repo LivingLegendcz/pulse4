@@ -299,6 +299,7 @@ object BuiltInHandlers {
      * Review B-03: an update that carries its author's change ([CircleWire.OP_KEY]) is merged into the stored copy
      * ([CircleMerge]) instead of replacing it, so concurrent edits of two admins converge and a removal is never
      * undone by a copy built before it. An update without one (an older release) is taken by version as before.
+     * Review B-08 (rest): a plain member may send one change, its own departure ([CircleOp.isLeaveOf]).
      */
     val membershipUpdate = KindHandler { env, payload, store, nowMs ->
         val decoded = runCatchingCancellable { json.decodeFromString<Group>(payload) }.getOrNull()
@@ -342,6 +343,12 @@ object BuiltInHandlers {
                 ) {
                     return@KindHandler HandlerResult.Stale
                 }
+            } else if (op != null && op.isLeaveOf(env.author)) {
+                // Review B-08 (rest): a plain member that leaves tells everybody, not only the admins. Only its own
+                // departure is taken, as this device's own change (an admin sends it on to members on older releases).
+                if (env.author !in existing.members) return@KindHandler HandlerResult.Stale
+                store.putGroup(CircleAdminPolicy.withoutMember(existing, env.author))
+                return@KindHandler HandlerResult.Applied
             } else {
                 val handover = existing.pendingAdminHandover
                 val validHandover = handover != null &&

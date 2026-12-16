@@ -270,6 +270,26 @@ class CircleConcurrentEditTest {
     }
 
     @Test
+    fun `a plain member that leaves is dropped on every device and nothing else of its copy is taken`() {
+        val carol = Device("carol", setOf("alice", "bob", "mallory")).apply { store.putGroup(v4, "alice") }
+        // mallory's copy is older than carol's in one respect: she never saw bob become admin
+        val malloryBase = v4.copy(admins = setOf("alice"))
+        val left = CircleAdminPolicy.leaveCircle(malloryBase, "mallory")!!
+        assertIs<Outcome.Applied>(carol.receive("mallory", malloryBase, left, 100))
+        assertFalse("mallory" in carol.group.members)
+        assertEquals(setOf("alice", "bob"), carol.group.effectiveAdmins, "only the departure is taken")
+        assertEquals(mapOf("mallory" to 1), carol.group.removals)
+        assertEquals(5L, carol.group.version)
+        assertEquals(null, carol.store.groupAuthor("c1"), "the result is carol's own combination, an admin sends it on")
+        // the same leave again, or one that also changes something else, is not taken
+        assertIs<Outcome.Stale>(carol.receive("mallory", malloryBase, left, 101))
+        val sneaky = left.copy(members = left.members - "carol")
+        val out = Device("bob", setOf("alice", "carol", "mallory")).apply { store.putGroup(v4, "alice") }
+            .receive("mallory", malloryBase, sneaky, 102)
+        assertEquals(RejectReason.NOT_PERMITTED, assertIs<Outcome.Rejected>(out).reason)
+    }
+
+    @Test
     fun `an author without authority on the stored copy is refused whatever change it sends`() {
         val carol = Device("carol", setOf("alice", "bob", "mallory")).apply { store.putGroup(v4, "alice") }
         val byMember = v4.copy(members = v4.members - "carol", version = 5)

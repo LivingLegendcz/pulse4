@@ -121,4 +121,25 @@ class CircleMembershipProtocolTest : ConsentWorld() {
         assertEquals(setOf(admin.id, other.id), admin.group("c1")!!.members)
         assertEquals(setOf(admin.id, other.id), other.group("c1")!!.members)
     }
+
+    @Test
+    fun `a member who leaves is dropped by the other members even while the admin is away`() {
+        val admin = adult("admin", 3); val member = adult("member", 4); val other = adult("other", 5)
+        everyoneKnows(admin, member, other)
+        admin.share.saveAndBroadcastGroup(
+            Group("c1", "Fotbal", admin.id, admin.id, setOf(admin.id, member.id, other.id), 1L, admins = setOf(admin.id)),
+        )
+        settle(now, admin, member, other)
+        member.share.leaveCircle("c1").getOrThrow()
+        // the admin's phone is off: the other member takes the leave from the member itself (review B-08, rest)
+        settle(now + 10, member, other)
+        assertEquals(setOf(admin.id, other.id), other.group("c1")!!.members)
+        // the admin comes back: one circle everywhere, and nothing keeps bouncing
+        settle(now + 20, admin, member, other)
+        assertEquals(setOf(admin.id, other.id), admin.group("c1")!!.members)
+        assertTrue(app.pulse4.sharing.CircleMerge.sameCircle(admin.group("c1")!!, other.group("c1")!!))
+        for (p in listOf(admin, member, other)) {
+            assertTrue(p.outbox.due(now + 60).none { it.kind == Kinds.MEMBERSHIP_UPDATE }, "${p.id} keeps sending")
+        }
+    }
 }

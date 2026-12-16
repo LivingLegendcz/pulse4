@@ -36,6 +36,14 @@ data class CircleOp(
         get() = addedMembers.isEmpty() && removedMembers.isEmpty() && promoted.isEmpty() && demoted.isEmpty() &&
             invited.isEmpty() && confirmed.isEmpty() && name == null && adminId == null && handover == null && !dissolved
 
+    /**
+     * The change of a member that leaves by itself: its own departure and nothing else (a handover offer to it ends
+     * with it). Other devices take it from a plain member too (review B-08, rest).
+     */
+    fun isLeaveOf(identity: String): Boolean =
+        removedMembers == setOf(identity) && addedMembers.isEmpty() && promoted.isEmpty() && demoted.isEmpty() &&
+            invited.isEmpty() && confirmed.isEmpty() && name == null && adminId == null && !dissolved && handover?.offer == null
+
     /** Size limits of an op taken from the wire. */
     val wellFormed: Boolean
         get() = baseVersion >= 0L && baseDigest.length <= MAX_DIGEST_LEN &&

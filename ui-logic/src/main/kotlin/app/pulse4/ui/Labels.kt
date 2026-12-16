@@ -236,7 +236,7 @@ object Labels {
 
     fun result(r: AreaResult?) = when (r) {
         null -> "Nespuštěno"
-        is AreaResult.Success -> "Staženo ${r.saved} záznamů"
+        is AreaResult.Success -> "${CzechPlural.word(r.saved, "Stažen", "Staženy", "Staženo")} ${CzechPlural.records(r.saved)}"
         is AreaResult.Deferred -> "Odloženo (limit služby)"
         is AreaResult.NeedsUser -> action(r.action)
         is AreaResult.Failed -> error(r.error)

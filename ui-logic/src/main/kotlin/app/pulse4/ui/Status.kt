@@ -27,18 +27,22 @@ object Status {
         return SyncOverview(garmin, ov.allFresh, ov.lastSuccessMs, sources)
     }
 
-    /** Platnost osobního API klíče (30/90/180/365 dní): uživatel musí vidět blížící se expiraci. */
+    /** Platnost osobního API klíče: uživatel musí vidět blížící se expiraci; počty dní v českých tvarech (H2-09). */
     class KeyExpiry(val text: String, val warn: Boolean)
 
     fun keyExpiry(expiresAtMs: Long?, nowMs: Long): KeyExpiry? {
         if (expiresAtMs == null) return null
-        val days = Math.floorDiv(expiresAtMs - nowMs, 86_400_000L)
+        val days = Math.floorDiv(expiresAtMs - nowMs, DAY_MS)
         return when {
             expiresAtMs <= nowMs -> KeyExpiry("Klíč vypršel – vytvořte nový.", true)
-            days < 7 -> KeyExpiry("Klíč vyprší za ${days} dní – brzy vytvořte nový.", true)
-            else -> KeyExpiry("Klíč vyprší za $days dní", false)
+            days < 1 -> KeyExpiry("Klíč vyprší do 24 hodin – vytvořte nový.", true)
+            days < KEY_WARN_DAYS -> KeyExpiry("Klíč vyprší za ${CzechPlural.days(days)} – brzy vytvořte nový.", true)
+            else -> KeyExpiry("Klíč vyprší za ${CzechPlural.days(days)}", false)
         }
     }
+
+    private const val DAY_MS = 86_400_000L
+    private const val KEY_WARN_DAYS = 7
 
     class OutboxLine(val title: String, val state: String, val detail: String?)
 

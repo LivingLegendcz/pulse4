@@ -1731,25 +1731,8 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
         when (sub) {
             // ───────────────────────── GARMIN ─────────────────────────
             0 -> {
-                fun summarizeGarminSync(res: Map<SyncArea, app.pulse4.provider.AreaResult>?): String {
-                    if (res == null) return "Synchronizace již probíhá."
-                    val okAreas = res.values.filterIsInstance<app.pulse4.provider.AreaResult.Success>()
-                    val failedAreas = res.entries.mapNotNull { (a, r) ->
-                        when (r) {
-                            is app.pulse4.provider.AreaResult.Failed -> "${a.name}: ${Labels.error(r.error)}"
-                            is app.pulse4.provider.AreaResult.NeedsUser -> "${a.name}: vyžaduje přihlášení/klíč"
-                            else -> null
-                        }
-                    }
-                    val totalSaved = okAreas.sumOf { it.saved }
-                    return if (okAreas.isNotEmpty() && failedAreas.isEmpty()) {
-                        "Garmin synchronizován (${okAreas.size} oblastí, uloženo $totalSaved záznamů)."
-                    } else if (okAreas.isNotEmpty()) {
-                        "Garmin částečně synchronizován (${okAreas.size}/${res.size} oblastí, $totalSaved záznamů). Chyby: ${failedAreas.joinToString(", ")}"
-                    } else {
-                        "Synchronizace Garmin selhala (${failedAreas.joinToString(", ")}). Zkontrolujte klíč nebo přihlášení."
-                    }
-                }
+                fun summarizeGarminSync(res: Map<SyncArea, app.pulse4.provider.AreaResult>?): String =
+                    app.pulse4.ui.GarminSyncSummary.summarize(res, fmt)
 
                 AccountCard("Přihlášení Garmin Connect", if (garminLoggedIn == true) "Přihlášeno" else null) {
                     Text(stringResource(R.string.ui_pro_prime_stahovani_metrik_aktivit_a),
@@ -3210,7 +3193,7 @@ private fun SyncIntervalCard(provider: SyncProvider, sl: ServiceLocator) {
                 when {
                     current == null -> "Načítám…"
                     current == SyncSchedule.OFF -> "Automatické stahování dat z $name je vypnuté. Tlačítko „Synchronizovat“ funguje dál."
-                    else -> "Data z $name se na pozadí stahují zhruba každých ${SyncSchedule.label(current)} " +
+                    else -> "Data z $name se na pozadí stahují zhruba ${SyncSchedule.every(current)} " +
                         "(výchozí: ${SyncSchedule.label(provider.defaultMinutes)}). Je to nejkratší odstup, ne záruka: když telefon spí " +
                         "nebo aplikaci dlouho neotevřete, Android práci na pozadí odkládá i o hodiny. Otevření aplikace data dožene."
                 },

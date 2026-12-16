@@ -7976,8 +7976,10 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
     val dist = if (range != null) summary.distanceM else (act.distanceM ?: summary.distanceM)
     val durationS = if (range != null && track.isNotEmpty()) summary.timeS else (if (movingOnly) act.movingTimeS else act.totalTimeS)
     val pace = if (range != null) summary.paceSPerKm else (if (dist != null && dist > 0) (durationS / (dist / 1000.0)) else null)
-    val ascent = if (range != null && track.isNotEmpty()) summary.ascentM else (act.ascentM ?: summary.ascentM)
-    val descent = dom?.descentM ?: summary.descentM
+    // Sdílená aktivita: jen souhrn odesílatele, ze zředěných sdílených grafů se stoupání nepočítá.
+    val climb = app.pulse4.ui.ActivityClimb.of(act.isShared, range != null, track.isNotEmpty(), summary.ascentM, summary.descentM, act.ascentM, dom?.descentM)
+    val ascent = climb.ascentM
+    val descent = climb.descentM
 
     val stravaEffort = act.relativeEffort
     val stravaBestEfforts = act.bestEfforts
@@ -8250,13 +8252,13 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                 }
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        "+${fmt.elevation(ascent)}",
+                                        app.pulse4.ui.ActivityClimb.up(ascent, fmt),
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color(0xFFFBBF24)
                                     )
                                     Text(
-                                        "Stoupání (-${fmt.elevation(descent)})",
+                                        "Stoupání (${app.pulse4.ui.ActivityClimb.down(descent, fmt)})",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color(0xFF94A3B8)
                                     )
@@ -9109,7 +9111,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         LabeledRow("Čas úseku", fmt.duration(summary.timeS))
                                         LabeledRow("Vzdálenost úseku", fmt.km(summary.distanceM))
                                         LabeledRow("Tempo úseku", fmt.pace(summary.paceSPerKm))
-                                        LabeledRow("Převýšení", "+${fmt.elevation(summary.ascentM)} / -${fmt.elevation(summary.descentM)}")
+                                        LabeledRow("Převýšení", "${app.pulse4.ui.ActivityClimb.up(ascent, fmt)} / ${app.pulse4.ui.ActivityClimb.down(descent, fmt)}")
                                     }
                                 }
                             }
@@ -9977,8 +9979,8 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                 }
                                 LabeledRow("Čas v pohybu", fmt.duration(act.movingTimeS))
                                 LabeledRow("Celkový uplynulý čas", fmt.duration(act.totalTimeS))
-                                LabeledRow("Celkové stoupání", "+${fmt.elevation(ascent)}")
-                                LabeledRow("Celkové klesání", "-${fmt.elevation(descent)}")
+                                LabeledRow("Celkové stoupání", app.pulse4.ui.ActivityClimb.up(ascent, fmt))
+                                LabeledRow("Celkové klesání", app.pulse4.ui.ActivityClimb.down(descent, fmt))
                                 dom?.minElevationM?.let { LabeledRow("Minimální nadmořská výška", fmt.elevation(it)) }
                                 dom?.maxElevationM?.let { LabeledRow("Maximální nadmořská výška", fmt.elevation(it)) }
                                 dom?.avgElevationM?.let { LabeledRow("Průměrná nadmořská výška", fmt.elevation(it)) }
@@ -10266,7 +10268,7 @@ fun ActivityCompareScreen(
                 })
                 CompareRow("Prům. tep", items.map { it.avgHeartRate?.let { hr -> "$hr bpm" } ?: "—" })
                 CompareRow("Max. tep", items.map { it.maxHeartRate?.let { hr -> "$hr bpm" } ?: "—" })
-                CompareRow("Stoupání", items.map { "+${fmt.elevation(it.ascentM ?: 0.0)}" })
+                CompareRow("Stoupání", items.map { app.pulse4.ui.ActivityClimb.up(it.ascentM, fmt) })
                 CompareRow("Kalorie", items.map { it.domainActivity?.caloriesKcal?.let { c -> "${c.toInt()} kcal" } ?: "—" })
                 CompareRow("Prům. výkon", items.map { it.domainActivity?.avgPowerW?.let { w -> "${w.toInt()} W" } ?: "—" })
                 CompareRow("Kadence", items.map { it.domainActivity?.avgCadence?.let { c -> "${c.toInt()} spm" } ?: "—" })

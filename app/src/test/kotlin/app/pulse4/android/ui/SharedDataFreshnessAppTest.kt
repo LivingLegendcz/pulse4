@@ -130,6 +130,42 @@ class SharedDataFreshnessAppTest {
         assertNull(db.inbox().newestSharedDay("coach"))
     }
 
+    /**
+     * Sdílená aktivita: stoupání v detailu je souhrn odesílatele (skutečný loader), ze zředěných sdílených grafů se
+     * nepočítá ani pro výběr úseku; chybějící stoupání ve srovnání je pomlčka, ne „+0 m“ (ActivityClimb).
+     */
+    @Test
+    fun sharedActivityDetailTakesTheClimbFromTheSenderSummary() = withJdbcRoomDb { db ->
+        val grant = ShareGrant(
+            id = "g", ownerId = "coach", recipients = setOf("me"),
+            fields = GrantEditor.defaultFieldsFor(Category.ACTIVITY) + app.pulse4.sharing.Field.ACT_CHARTS,
+            scope = TimeScope.from(LocalDate.of(2025, 1, 1)), createdAtMs = 1L,
+        )
+        val start = at(today.minusDays(1), 17)
+        val track = (0..3600).map { s ->
+            val phase = s % 30
+            app.pulse4.domain.TrackPoint(tMs = start + s * 1000L, elevationM = 300.0 + if (phase < 15) phase * 0.4 else (30 - phase) * 0.4)
+        }
+        val p = assertNotNull(ActivityProjector.project(grant, run("coach-run", today.minusDays(1)).copy(ascentM = 384.0), track, emptyList(), emptyList()))
+        db.inbox().putObject(ReceivedRow("coach", "activity", "coach-run", 1L, Wire.json.encodeToString(ActivityProjection.serializer(), p)))
+        val ctx = object : android.content.ContextWrapper(null) {
+            override fun getApplicationContext(): android.content.Context = this
+        }
+        val loaded = assertNotNull(loadUnifiedActivity(app.pulse4.android.di.ServiceLocator(ctx, dbOverride = db), "shared:coach:coach-run"))
+        assertTrue(loaded.isShared && loaded.track.isNotEmpty())
+        assertEquals(384.0, loaded.ascentM)
+
+        val detail = source("PersonalScreens.kt")
+        assertTrue(
+            detail.contains(
+                "app.pulse4.ui.ActivityClimb.of(act.isShared, range != null, track.isNotEmpty(), summary.ascentM, summary.descentM, act.ascentM, dom?.descentM)",
+            ),
+        )
+        assertFalse(detail.contains("val descent = dom?.descentM ?: summary.descentM"))
+        assertFalse(detail.contains("fmt.elevation(it.ascentM ?: 0.0)"))
+        assertFalse(detail.contains("\"+${'$'}{fmt.elevation(summary.ascentM)} / -${'$'}{fmt.elevation(summary.descentM)}\""))
+    }
+
     @Test
     fun incomingTabAndCircleLeaderboardShowTheDayOfTheData() {
         val overview = source("SharingOverviewScreen.kt")

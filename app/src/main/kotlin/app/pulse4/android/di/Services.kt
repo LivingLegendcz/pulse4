@@ -2451,6 +2451,8 @@ class ShareService internal constructor(
         from: String,
         to: String,
     ) -> List<app.pulse4.domain.MetricObservation> = { o, _, _ -> o },
+    /** Otisk nastavení, ze kterých [ownerBodyView] vychází; po jeho změně plánovač porovná všechny dny znovu. */
+    private val ownerBodyViewVersion: () -> String = { "" },
 ) {
     constructor(sl: ServiceLocator) : this(
         data = RoomPulseDataAccess(sl.db),
@@ -2489,6 +2491,7 @@ class ShareService internal constructor(
         onDropContactKey = { id -> runCatchingCancellable { sl.bridge.removeContact(id) } },
         onChildLinkEnded = { id -> runCatchingCancellable { sl.withings.removeChild(id) } },
         ownerBodyView = { o, from, to -> sl.bodyComposition.forSharing(o, from, to) },
+        ownerBodyViewVersion = { sl.bodyComposition.sharingViewSignature() },
     )
 
     fun scheduleShare() = onScheduleShare()
@@ -3161,7 +3164,7 @@ class ShareService internal constructor(
         sharePlanner.run(self, nowMs, effectiveGrants(nowMs), groups())
     }
 
-    private val sharePlanner = SharePlanner(data, settings, outbox, recordSent, ownerBodyView) { grantId, recipient, key ->
+    private val sharePlanner = SharePlanner(data, settings, outbox, recordSent, ownerBodyView, ownerBodyViewVersion) { grantId, recipient, key ->
         recordDeliveredKey(grantId, recipient, key)
     }
     private val contactCleanup = ContactRemovalCleanup(data, settings, outbox, onDropContactKey)

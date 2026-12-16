@@ -87,6 +87,11 @@ internal class SharePlanner(
      */
     private val ownerBodyView: (observations: List<MetricObservation>, from: String, to: String) -> List<MetricObservation> =
         { o, _, _ -> o },
+    /**
+     * Otisk nastavení, podle kterých [ownerBodyView] rozhoduje a jejichž změna se nepropíše do měření (váhový filtr,
+     * skrytá aplikace, jiný profil). Evidence změn takovou změnu nevidí, proto je součástí otisku plánovače.
+     */
+    private val ownerBodyViewVersion: () -> String = { "" },
     private val recordDeliveredKey: (grantId: String, recipient: String, objectKey: String) -> Unit,
 ) {
     private val json = Wire.json
@@ -629,7 +634,9 @@ internal class SharePlanner(
             }
             append(reachable.sorted().joinToString(",")).append('\n')
             // Návrat dlouho tichého příjemce = porovnat vše, co mu mezitím nevzniklo.
-            append(reachable.filter { liveness.isDormant(it) }.sorted().joinToString(","))
+            append(reachable.filter { liveness.isDormant(it) }.sorted().joinToString(",")).append('\n')
+            // Vlastník změnil, která vážení počítá za svá: dny se stejnými řádky mají jiný obsah.
+            append(ownerBodyViewVersion())
         }
         return Wire.sha256Hex(text.toByteArray())
     }
@@ -662,8 +669,12 @@ internal class SharePlanner(
         const val SNAPSHOT_OBJECT_ID = "all"
         const val SNAPSHOT_MIN_INTERVAL_MS: Long = 6L * 3600 * 1000
 
-        /** Zvyšte při změně toho, jak se z dat skládá sdílený obsah: další běh pak porovná vše. */
-        private const val LOGIC_VERSION = 1
+        /**
+         * Zvyšte při změně toho, jak se z dat skládá sdílený obsah: další běh pak porovná vše.
+         *
+         * 2: váha a složení těla jdou přes vlastníkův pohled, projekce aktivity nese nejlepší úseky a GAP.
+         */
+        private const val LOGIC_VERSION = 2
 
         const val MAX_PENDING_PER_RECIPIENT = 25
         private const val DEFAULT_WINDOW_DAYS = 60L

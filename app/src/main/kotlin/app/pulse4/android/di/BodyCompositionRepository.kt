@@ -147,6 +147,20 @@ class BodyCompositionRepository internal constructor(
     }
 
     /**
+     * Otisk nastavení, ze kterých [forSharing] vychází a jejichž změna se nepropíše do uložených měření: aktivní
+     * profil Withings, ochranný váhový filtr a skryté aplikace Health Connect. Plánovač sdílení ho má ve svém otisku,
+     * takže po takové změně porovná všechny dny znovu a příjemci dostanou opravu nebo odebrání.
+     *
+     * Rozhodnutí „Moje“ / „Cizí“ sem nepatří: vždy zapisují do dotčených měření, a jejich den se proto přepočítá sám.
+     */
+    fun sharingViewSignature(): String = listOf(
+        activeWithingsAccount().orEmpty(),
+        withingsConnected().toString(),
+        if (settings.weightFilterEnabled) "${settings.weightFilterMinKg}..${settings.weightFilterMaxKg}" else "",
+        settings.healthConnectHiddenOrigins.sorted().joinToString(","),
+    ).joinToString("|")
+
+    /**
      * „Moje“: potvrdí celé vážení (váhu i její sourozence ze všech zdrojů). Rozhodnutí se uloží, takže ho další
      * synchronizace nevrátí a platí i pro váhu mimo ochranný filtr.
      */

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- České texty integrace Garmin (opravy z revize návrhu a logiky). Angličtina je ve values-en/strings_garmin.xml. -->
+<resources>
+    <string name="garmin_export_device_sync_hint">Trénink je v kalendáři Garmin Connect. Do hodinek se přenese při jejich příští synchronizaci s Garmin Connect.</string>
+    <string name="garmin_export_recheck">Ověřit stav v Garmin Connect a pokračovat</string>
+</resources>

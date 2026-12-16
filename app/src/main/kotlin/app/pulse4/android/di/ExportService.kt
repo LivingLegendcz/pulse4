@@ -1,30 +1,64 @@
 package app.pulse4.android.di
 
 import app.pulse4.android.data.ExportRow
+import app.pulse4.android.data.PlanDao
+import app.pulse4.domain.PLog
+import app.pulse4.provider.ProviderError
 import app.pulse4.sync.Wire
 import app.pulse4.training.ExportOutcome
 import app.pulse4.training.ExportRecord
 import app.pulse4.training.ExportRunner
+import app.pulse4.training.GarminWorkoutApi
 import app.pulse4.training.Workout
 import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Export tréninku do Garminu: fronta kroků s vlastním stavem. Zapisuje do účtu vlastníka tohoto telefonu –
  * právo upravovat plán neznamená právo přihlásit se do cizího Garminu. Nejednoznačný timeout zastaví další mutace.
+ *
+ * Záznam se ukládá před prvním vzdáleným voláním a po každém kroku ([ExportRunner] dostává [store] jako `save`),
+ * takže po pádu procesu uprostřed exportu zůstane v databázi značka i ID tréninku a další pokus nezaloží druhý.
+ * Exporty běží po jednom: druhé klepnutí počká a naváže na uložený záznam prvního.
  */
-class ExportService(private val sl: ServiceLocator) {
+class ExportService internal constructor(
+    private val plans: () -> PlanDao,
+    private val api: () -> GarminWorkoutApi,
+    private val ensureSession: () -> Boolean,
+) {
+    constructor(sl: ServiceLocator) : this({ sl.db.plans() }, { sl.garminExt }, { sl.garminExt.ensureSession() })
+
     private val json = Wire.json
+    private val lock = Any()
 
     fun records(planId: String): List<ExportRecord> =
-        sl.db.plans().exports(planId).map { json.decodeFromString(ExportRecord.serializer(), it.json) }
+        plans().exports(planId).map { json.decodeFromString(ExportRecord.serializer(), it.json) }
 
-    fun run(planId: String, revision: Long, scheduledWorkoutId: String, date: String, w: Workout, forceOverwrite: Boolean = false): ExportOutcome {
+    private fun store(r: ExportRecord) {
+        plans().putExport(ExportRow(r.exportId, r.planId, r.scheduledWorkoutId, json.encodeToString(ExportRecord.serializer(), r)))
+    }
+
+    fun run(
+        planId: String,
+        revision: Long,
+        scheduledWorkoutId: String,
+        date: String,
+        w: Workout,
+        forceOverwrite: Boolean = false,
+    ): ExportOutcome = synchronized(lock) {
         val existing = records(planId).firstOrNull { it.scheduledWorkoutId == scheduledWorkoutId }
         val rec = existing ?: ExportRecord(UUID.randomUUID().toString(), planId, revision, scheduledWorkoutId, date)
-        if (!sl.garminExt.ensureSession()) throw app.pulse4.provider.ProviderError.Unauthorized()
-        val out = ExportRunner(sl.garminExt).run(rec.copy(revision = revision, date = date), w, forceOverwrite)
-        val r = out.record
-        sl.db.plans().putExport(ExportRow(r.exportId, r.planId, r.scheduledWorkoutId, json.encodeToString(ExportRecord.serializer(), r)))
-        return out
+        if (!ensureSession()) throw ProviderError.Unauthorized()
+        var last = rec.copy(revision = revision, date = date)
+        try {
+            ExportRunner(api(), save = { last = it; store(it) }).run(last, w, forceOverwrite)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+            // Runner ukládá poslední stav i po nečekané chybě konektoru; sem se dostane jen selhání samotného zápisu
+            // do databáze. Volajícímu vrátíme poslední známý stav místo pádu.
+            PLog.w("ExportService", e) { "Export record could not be stored" }
+            ExportOutcome.Failed(last.copy(message = "Stav exportu se nepodařilo uložit; zkuste to znovu"))
+        }
     }
 }

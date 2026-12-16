@@ -55,6 +55,10 @@ class Pulse4App : Application() {
             }
         }
 
+        services.onStorageReady = {
+            PulseSyncService.syncState(this)
+            onStorageReady()
+        }
         appScope.launch {
             // Dvě jedinečné periodické úlohy (import a sdílení); opakované volání je idempotentní.
             runCatchingCancellable { Scheduler.schedulePeriodic(this@Pulse4App) }
@@ -64,6 +68,19 @@ class Pulse4App : Application() {
                 PLog.e("Pulse4App") { "Critical secret corrupted; deferring background startup until recovery" }
                 return@launch
             }
+            onStorageReady()
+        }
+
+        // Trvalá služba na pozadí (pokud je zapnutá v Nastavení)
+        PulseSyncService.syncState(this)
+    }
+
+    /**
+     * G-10: práce, která potřebuje čitelné úložiště (transport, most, odložené migrace, keepalive).
+     * Volá se po startu procesu a znovu po úspěšné obnově úložiště klíčů, která dřív nechala pozadí vypnuté.
+     */
+    internal fun onStorageReady() {
+        appScope.launch {
             // Withings heslo (volitelně zapamatované uživatelem) zůstává šifrované v SecretStore (Keystore);
             // maže se pouze při odpojení účtu nebo při odmítnutí heslem.
             // Inicializace P2P transportu a mostu (nejprve transport zaregistruje kontakty pro dešifrování příchozích zpráv)
@@ -90,9 +107,6 @@ class Pulse4App : Application() {
             }
             runCatchingCancellable { services.withings.renewSession() }
         }
-
-        // Trvalá služba na pozadí (pokud je zapnutá v Nastavení)
-        PulseSyncService.syncState(this)
     }
 
     private val startedElapsedMs = android.os.SystemClock.elapsedRealtime()

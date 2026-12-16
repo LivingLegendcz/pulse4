@@ -129,7 +129,8 @@ class ServiceLocator internal constructor(
     }
     val secrets by lazy { SecretStore(context, vault) }
     val recoveryIssue: StateFlow<CorruptedSecretIssue?> get() = SecretRecoveryState.issue
-    val db: AppDatabase by lazy { dbOverride ?: dbOpener?.invoke(vault) ?: AppDatabase.open(context, vault) }
+    private val dbHolder = ReopenableDatabase { dbOverride ?: dbOpener?.invoke(vault) ?: AppDatabase.open(context, vault) }
+    val db: AppDatabase get() = dbHolder.get()
     val settings by lazy { Settings { db } }
 
     private val _gatewayHealth = MutableStateFlow(GatewayHealth())
@@ -139,6 +140,9 @@ class ServiceLocator internal constructor(
     private val migrationMutex = Mutex()
     private val migrationDone = CompletableDeferred<Unit>()
     internal var migrationRunner: (ServiceLocator) -> Unit = { ServiceMigrations.runOnce(it) }
+
+    /** G-10: práce, která čeká na čitelné úložiště; nastavuje ji Pulse4App a volá se i po úspěšné obnově. */
+    internal var onStorageReady: () -> Unit = {}
     private val _migrationsCompleted = MutableStateFlow(false)
 
     /** R4-1: počet neúspěšných pokusů o odloženou migraci v tomto procesu (limit [MAX_MIGRATION_FAILURES]). */
@@ -201,7 +205,7 @@ class ServiceLocator internal constructor(
         // KeyVault / SecretStore už stav obvykle nahlásily; pro jistotu ho doplníme, ať UI vždy ukáže overlay.
         if (recoveryIssue.value == null) {
             val kind = if (secretName == KeyVault.DB_KEY_NAME) CriticalSecretKind.DB_KEY else CriticalSecretKind.RETICULUM_IDENTITY
-            SecretRecoveryState.report(kind, secretName, e, recoverable = e is TransientKeystoreException)
+            vault.reportCriticalFailure(kind, secretName, e, recoverable = e is TransientKeystoreException)
         }
         PLog.e("ServiceLocator", e) { "Critical secret unavailable during startup ($secretName); showing recovery" }
     }
@@ -209,7 +213,12 @@ class ServiceLocator internal constructor(
     private suspend fun awaitMigrationsUnsafe() {
         if (migrationDone.isCompleted) {
             // R4-1: s nevyřešeným poškozením klíče na DB vůbec nesaháme (otevření by znovu selhalo).
-            if (recoveryIssue.value != null) return
+            if (recoveryIssue.value != null) {
+                // G-05: stav obnovy se čas od času ověří i bez uživatele, jinak by na pozadí trval do konce procesu.
+                // Ne z migrace samotné: ta už drží migrationMutex a nový pokus by na něj čekal navždy.
+                if (inMigration.get() != true) recovery.retryInBackgroundIfDue()
+                return
+            }
             withContext(Dispatchers.IO) {
                 if (ServiceMigrations.needsDeferredMigration(this@ServiceLocator) &&
                     ServiceMigrations.hasSelfIdentity(secrets)
@@ -223,7 +232,7 @@ class ServiceLocator internal constructor(
             migrationMutex.withLock {
                 if (!migrationDone.isCompleted) {
                     try {
-                        if (vault.probeCriticalSecrets(secrets) == null) {
+                        if (vault.probeCriticalSecrets(secrets) == null && recovery.databaseReadable()) {
                             // R4-3: db a settings se inicializují zde (IO), nikdy poprvé z kompozice.
                             db
                             settings
@@ -267,7 +276,7 @@ class ServiceLocator internal constructor(
     private suspend fun runDeferredMigrationAttemptLocked() {
         if (!ServiceMigrations.needsDeferredMigration(this)) return
         if (migrationFailures.get() >= MAX_MIGRATION_FAILURES) return
-        if (vault.probeCriticalSecrets(secrets) != null) return
+        if (vault.probeCriticalSecrets(secrets) != null || recoveryIssue.value != null) return
         val failed = try {
             runMigrationLocked()
             settings.reloadFromDb()
@@ -285,21 +294,33 @@ class ServiceLocator internal constructor(
     }
 
     suspend fun runMigrationsAfterRecovery() {
-        withContext(Dispatchers.IO) {
-            migrationMutex.withLock {
-                // Uživatel klíč obnovil: nový proces obnovy dostane opět plný počet pokusů.
-                migrationFailures.set(0)
-                try {
-                    if (vault.probeCriticalSecrets(secrets) == null) {
-                        runMigrationLocked()
-                        settings.warmUp()
-                    }
-                } finally {
-                    _migrationsCompleted.value = true
+        retryStorageStartup()
+    }
+
+    /**
+     * Znovu projde start úložiště (G-V01, G-11): ověří kritická tajemství, otevře databázi a doběhne startovní migraci.
+     * UI uvolní a stav obnovy smaže až po úspěchu a v tomto pořadí, takže obrazovka obnovy přejde rovnou do aplikace
+     * a neúspěch na ní zůstane vidět. Vrací `true`, když je aplikace připravená.
+     */
+    internal suspend fun retryStorageStartup(): Boolean = withContext(Dispatchers.IO) {
+        migrationMutex.withLock {
+            // Uživatel klíč obnovil: nový proces obnovy dostane opět plný počet pokusů.
+            migrationFailures.set(0)
+            val readable = vault.probeCriticalSecrets(secrets) == null && recovery.databaseReadable()
+            if (readable) {
+                app.pulse4.domain.runCatchingLogged("ServiceLocator", "migration after recovery") {
+                    runMigrationLocked()
+                    settings.warmUp()
                 }
+                _migrationsCompleted.value = true
+                SecretRecoveryState.clear()
             }
+            readable
         }
     }
+
+    /** Zavře databázi před jejím nahrazením při obnově; další přístup otevře novou instanci. */
+    internal fun closeDatabaseForRecovery() = dbHolder.close()
 
     suspend fun runDeferredMigrationsIfNeeded() {
         withContext(Dispatchers.IO) {
@@ -446,6 +467,7 @@ class ServiceLocator internal constructor(
     val diagnostics by lazy { DiagnosticsService(context, this) }
     val backupService by lazy { BackupService(this) }
     val backupController by lazy { BackupController(this) }
+    val recovery by lazy { RecoveryCoordinator(this) }
 
     /**
      * Okamžitá ruční synchronizace s kruhem: naplánuje změny (volitelně vynutí znovuodeslání všech aktivně

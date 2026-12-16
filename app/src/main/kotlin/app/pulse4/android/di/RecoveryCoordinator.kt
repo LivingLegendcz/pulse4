@@ -1,0 +1,256 @@
+package app.pulse4.android.di
+
+import app.pulse4.android.data.AppDatabase
+import app.pulse4.android.security.CorruptedSecretException
+import app.pulse4.android.security.CorruptedSecretIssue
+import app.pulse4.android.security.CriticalSecretKind
+import app.pulse4.android.security.RecoveryPolicy
+import app.pulse4.android.security.TransientKeystoreException
+import app.pulse4.backup.BackupArchive
+import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.runCatchingLogged
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/**
+ * Líně otevíraná databáze, kterou jde zavřít a otevřít znovu. Obnova, která nečitelnou databázi nahrazuje novou,
+ * potřebuje novou instanci Room; obyčejné `by lazy` by dál vracelo tu starou nad smazaným souborem.
+ */
+internal class ReopenableDatabase(private val open: () -> AppDatabase) {
+    @Volatile
+    private var instance: AppDatabase? = null
+
+    fun get(): AppDatabase = instance ?: synchronized(this) { instance ?: open().also { instance = it } }
+
+    /** Zavře otevřenou instanci (pokud nějaká je); další [get] otevře novou. */
+    fun close() = synchronized(this) {
+        instance?.let { db -> runCatchingLogged("ReopenableDatabase", "close database") { db.close() } }
+        instance = null
+    }
+}
+
+/** Krok obnovy, který právě běží. */
+enum class RecoveryStep { RETRYING, RESTORING, RESETTING }
+
+/** Proč se akce na obrazovce obnovy nepovedla; text k tomu vybírá obrazovka. */
+enum class RecoveryProblem {
+    /** „Zkusit znovu“ nepomohlo. */
+    STILL_FAILING,
+
+    /** Mazání ještě není dovoleno (selhání se neopakovalo v dalším startu), nebo pro tento druh selhání nedává smysl. */
+    NOT_ALLOWED,
+    PASSPHRASE_MISSING,
+
+    /** Soubor zálohy nejde přečíst; nic se nesmazalo. */
+    BACKUP_UNREADABLE,
+
+    /** Špatné heslo, poškozený nebo cizí archiv; nic se nesmazalo. */
+    BACKUP_REJECTED,
+
+    /** Databáze už je nová, ale obnova ze zálohy selhala. */
+    RESTORE_FAILED,
+
+    /** Nové úložiště se nepodařilo připravit. */
+    RESET_FAILED,
+}
+
+data class RecoveryUiState(
+    val step: RecoveryStep? = null,
+    val problem: RecoveryProblem? = null,
+    val detail: String? = null,
+    /** Nečitelná databáze už byla nahrazena novou (obnova ze zálohy potom selhala); znovu se nemaže. */
+    val databaseReplaced: Boolean = false,
+) {
+    val busy: Boolean get() = step != null
+}
+
+private class Failure(val problem: RecoveryProblem, val detail: String? = null)
+
+private fun RecoveryUiState.failed(failure: Failure) = copy(step = null, problem = failure.problem, detail = failure.detail)
+
+/** Zkopíruje zálohu do soukromého souboru a celou ji ověří (heslo, celistvost, verze); nic přitom nemění. */
+private fun verifyBackup(sl: ServiceLocator, documents: BackupDocuments, copy: File, document: String, passphrase: CharArray): Failure? {
+    val read = runCatchingLogged(RECOVERY_TAG, "read backup document") {
+        val input = documents.openForRead(document) ?: throw IOException("Poskytovatel úložiště soubor neotevřel")
+        input.use { source -> copy.outputStream().use { source.copyTo(it, BackupArchive.CHUNK_BYTES) } }
+    }
+    return read.exceptionOrNull()?.let { Failure(RecoveryProblem.BACKUP_UNREADABLE, describeFailure(it)) }
+        ?: runCatchingLogged(RECOVERY_TAG, "verify backup") { copy.inputStream().use { sl.backupService.inspect(it, passphrase) } }
+            .exceptionOrNull()?.let { Failure(RecoveryProblem.BACKUP_REJECTED, describeFailure(it)) }
+}
+
+private const val RECOVERY_TAG = "Recovery"
+
+/**
+ * Akce obrazovky obnovy v rozsahu aplikace (G-V01). Dřív běžely v korutině obrazovky a stav chyby se mazal dřív,
+ * než byl znám výsledek: obrazovka zmizela, její korutina se zrušila a aplikace zůstala na „Připravuji data…“.
+ * Teď se stav chyby maže až po dokončeném startu úložiště ([ServiceLocator.retryStorageStartup]), neúspěch zůstává
+ * vidět a po úspěchu se spustí i práce, která na úložiště čekala (G-10).
+ *
+ * Nic se nemaže, dokud se selhání neopakovalo v dalších startech procesu ([RecoveryPolicy], G-05), a záloha se
+ * celá ověří dřív, než se nečitelná databáze nahradí novou. Identitu ze zálohy obnovit nejde, proto se pro ni
+ * obnova ze zálohy nenabízí ani neprovede (G-06).
+ */
+class RecoveryCoordinator internal constructor(
+    private val sl: ServiceLocator,
+    private val scope: CoroutineScope,
+    private val documents: () -> BackupDocuments,
+    private val workDir: () -> File,
+) {
+    constructor(sl: ServiceLocator) : this(
+        sl = sl,
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        documents = { ResolverBackupDocuments(sl.context.contentResolver) },
+        workDir = { File(sl.context.cacheDir, "backup") },
+    )
+
+    private val _state = MutableStateFlow(RecoveryUiState())
+    val state: StateFlow<RecoveryUiState> = _state.asStateFlow()
+
+    /** Čas (uplynulý od startu zařízení) pro omezení pokusů na pozadí; test ho nahrazuje. */
+    internal var elapsedMs: () -> Long = { android.os.SystemClock.elapsedRealtime() }
+    private var lastBackgroundRetryMs: Long? = null
+
+    /** „Zkusit znovu“ (a „Pokračovat bez obnovy“): je k dispozici vždy a nic nemaže. */
+    fun retry(): Job? = launchStep(RecoveryStep.RETRYING, null) { before -> finish(before, RecoveryProblem.STILL_FAILING) }
+
+    /** Nová identita, nebo nová databáze, podle druhu selhání. Jen po opakovaném selhání v dalších startech. */
+    fun createNew(): Job? = launchStep(RecoveryStep.RESETTING, null) { before ->
+        val issue = sl.recoveryIssue.value
+        val alreadyNew = issue == null || (before.databaseReplaced && issue.kind != CriticalSecretKind.RETICULUM_IDENTITY)
+        when {
+            alreadyNew -> finish(before, RecoveryProblem.RESET_FAILED)
+            issue != null && replaceDamaged(issue) ->
+                finish(before.copy(databaseReplaced = issue.kind != CriticalSecretKind.RETICULUM_IDENTITY), RecoveryProblem.RESET_FAILED)
+            else -> before.failed(Failure(RecoveryProblem.NOT_ALLOWED))
+        }
+    }
+
+    /**
+     * Nahradí nečitelnou databázi novou a doplní ji ze zálohy; identita zůstává. [document] je `null`, když uživatel
+     * dialog zavřel. Heslo po použití přepíše.
+     */
+    fun restoreBackup(document: String?, passphrase: CharArray): Job? = when {
+        document == null -> null.also { passphrase.fill(WIPED) }
+        passphrase.isEmpty() -> null.also {
+            _state.update { if (it.busy) it else it.copy(problem = RecoveryProblem.PASSPHRASE_MISSING, detail = null) }
+        }
+        else -> launchStep(RecoveryStep.RESTORING, passphrase) { before -> restoreInto(before, document, passphrase) }
+    }
+
+    /**
+     * G-05: stav obnovy se ověří i bez uživatele (nejvýš jednou za [BACKGROUND_RETRY_MS]), jinak by proces spuštěný
+     * na pozadí při krátkém výpadku Keystore zůstal bez synchronizace až do svého konce.
+     */
+    internal suspend fun retryInBackgroundIfDue() {
+        val current = _state.value
+        val now = elapsedMs()
+        val due = synchronized(this) {
+            val last = lastBackgroundRetryMs
+            val free = !current.busy && !current.databaseReplaced && (last == null || now - last >= BACKGROUND_RETRY_MS)
+            if (free) lastBackgroundRetryMs = now
+            free
+        }
+        if (due) completeStartup()
+    }
+
+    /**
+     * Otevře databázi a přečte z ní jeden řádek (G-11). Když to nejde z jiného důvodu než kvůli klíči, nahlásí stav
+     * „databázi nejde otevřít“ a vrátí `false`; dřív taková chyba pustila UI do aplikace, která padala při prvním
+     * dotazu. Úspěch znamená čitelná tajemství i databázi, proto nuluje evidenci selhání.
+     */
+    internal fun databaseReadable(): Boolean {
+        val failure = runCatchingCancellable { sl.db.settings().get(PROBE_KEY) }.exceptionOrNull()
+        when (failure) {
+            null -> sl.vault.noteStorageHealthy()
+            // Selhání klíče už nahlásil KeyVault; Error se nikdy nepolyká.
+            is CorruptedSecretException, is TransientKeystoreException, is Error -> throw failure
+            else -> sl.vault.reportCriticalFailure(
+                CriticalSecretKind.DB_UNREADABLE, DATABASE_NAME, failure, recoverable = true, detail = describeFailure(failure),
+            )
+        }
+        return failure == null
+    }
+
+    private suspend fun restoreInto(before: RecoveryUiState, document: String, passphrase: CharArray): RecoveryUiState {
+        val issue = sl.recoveryIssue.value
+        val allowed = issue != null && issue.kind != CriticalSecretKind.RETICULUM_IDENTITY &&
+            (before.databaseReplaced || RecoveryPolicy.destructiveAllowed(issue))
+        val copy = BackupWorkFiles(workDir(), System::currentTimeMillis).scratch()
+        try {
+            // Záloha se celá ověří (heslo, celistvost, verze) dřív, než se cokoli smaže.
+            val refused = if (allowed) verifyBackup(sl, documents(), copy, document, passphrase) else Failure(RecoveryProblem.NOT_ALLOWED)
+            return when {
+                refused != null -> before.failed(refused)
+                issue != null && (before.databaseReplaced || replaceDamaged(issue)) ->
+                    restoreVerified(before.copy(databaseReplaced = true), copy, passphrase)
+                else -> before.failed(Failure(RecoveryProblem.NOT_ALLOWED))
+            }
+        } finally {
+            copy.delete()
+        }
+    }
+
+    private suspend fun restoreVerified(replaced: RecoveryUiState, copy: File, passphrase: CharArray): RecoveryUiState =
+        runCatchingLogged(TAG, "restore backup") { copy.inputStream().use { sl.backupService.restore(it, passphrase) } }.fold(
+            onSuccess = { finish(replaced, RecoveryProblem.RESET_FAILED) },
+            onFailure = { replaced.failed(Failure(RecoveryProblem.RESTORE_FAILED, describeFailure(it))) },
+        )
+
+    /** Smaže to, co selhalo (identitu, nebo databázi s klíčem); stav obnovy nechá nastavený do výsledku. */
+    private fun replaceDamaged(issue: CorruptedSecretIssue): Boolean {
+        val allowed = RecoveryPolicy.destructiveAllowed(issue)
+        if (allowed && issue.kind != CriticalSecretKind.RETICULUM_IDENTITY) sl.closeDatabaseForRecovery()
+        return allowed && sl.vault.resetCorruptedForRecovery(sl.secrets, issue, clearIssue = false)
+    }
+
+    private suspend fun finish(before: RecoveryUiState, problem: RecoveryProblem): RecoveryUiState =
+        if (completeStartup()) {
+            RecoveryUiState()
+        } else {
+            before.failed(Failure(problem, sl.recoveryIssue.value?.let { it.detail ?: it.error }))
+        }
+
+    /** Dokončí start úložiště; po úspěchu spustí práci, která na čitelné úložiště čekala (G-10). */
+    private suspend fun completeStartup(): Boolean {
+        val ready = runCatchingLogged(TAG, "storage startup") { sl.retryStorageStartup() }.getOrDefault(false)
+        if (ready) runCatchingLogged(TAG, "storage ready hook") { sl.onStorageReady() }
+        return ready
+    }
+
+    private fun launchStep(step: RecoveryStep, secret: CharArray?, work: suspend (RecoveryUiState) -> RecoveryUiState): Job? {
+        var before: RecoveryUiState
+        do {
+            before = _state.value
+        } while (!before.busy && !_state.compareAndSet(before, before.copy(step = step, problem = null, detail = null)))
+        val started = before.takeIf { !it.busy }
+        if (started == null) secret?.fill(WIPED)
+        return started?.let {
+            scope.launch {
+                try {
+                    _state.value = work(started)
+                } finally {
+                    secret?.fill(WIPED)
+                    _state.update { if (it.busy) started else it }
+                }
+            }
+        }
+    }
+
+    private companion object {
+        const val TAG = RECOVERY_TAG
+        const val WIPED = '\u0000'
+        const val PROBE_KEY = "recovery.probe"
+        const val DATABASE_NAME = "pulse4.db"
+        const val BACKGROUND_RETRY_MS = 60_000L
+    }
+}

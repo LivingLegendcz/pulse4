@@ -1605,9 +1605,8 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
             notice = withContext(Dispatchers.IO) {
                 val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: return@withContext "Soubor nelze přečíst."
-                val r = sl.withings.importCsv(bytes)
-                "Naimportováno ${r.items.size} měření" +
-                    if (r.errors.isNotEmpty()) " (přeskočeno ${r.errors.size})" else ""
+                // Vážení a hodnoty opravdu uložené po vyřazeních a důvody přeskočených řádků (H1-V11).
+                sl.withings.importCsv(bytes).summary()
             }
             tick++
         }

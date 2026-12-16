@@ -820,16 +820,17 @@ class WithingsService internal constructor(
         }
     }
 
-    /** CSV export z aplikace Withings – nouzová a referenční cesta. Vrací počet přijatých záznamů a chyby po řádcích. */
-    fun importCsv(bytes: ByteArray): CsvImportResult {
+    /** CSV export z aplikace Withings – nouzová a referenční cesta. Vrací přečtené i opravdu uložené řádky a chyby po řádcích. */
+    fun importCsv(bytes: ByteArray): CsvImportOutcome {
         val r = WithingsCsv.parse(bytes, sl.settings.zoneId)
         val ex = sl.bodyComposition.importExclusions()
+        val stored = app.pulse4.domain.ImportFilter.apply(r.items, ex)
         sl.db.runInTransaction {
-            sl.db.observations().upsert(app.pulse4.domain.ImportFilter.apply(r.items, ex).map { it.toRow() })
+            sl.db.observations().upsert(stored.map { it.toRow() })
             // Tytéž řádky uložené starší verzí pod ID odvozeným z okamžiku: nahrazeny, aby nevznikly dvojice.
             r.supersededIds.chunked(SQL_ID_CHUNK).forEach { sl.db.observations().markDeleted(it) }
         }
-        return r
+        return CsvImportOutcome(r, stored)
     }
 
     /**
@@ -1347,4 +1348,22 @@ class WithingsService internal constructor(
             return queued
         }
     }
+}
+
+/**
+ * Výsledek importu CSV (H1-V11): co parser přečetl ([parsed]) a co se po uživatelových vyřazeních uložilo ([stored];
+ * vyřazené řádky v něm jsou se `deleted = true`, do trendu nevstoupí).
+ */
+class CsvImportOutcome(val parsed: CsvImportResult, val stored: List<app.pulse4.domain.MetricObservation>) {
+    val counts: app.pulse4.ui.CsvImportSummary.Counts
+        get() = app.pulse4.ui.CsvImportSummary.Counts(
+            storedWeighings = stored.count { !it.deleted && it.type == MetricType.WEIGHT },
+            storedValues = stored.count { !it.deleted },
+            excludedWeighings = stored.count { it.deleted && it.type == MetricType.WEIGHT },
+            excludedValues = stored.count { it.deleted },
+        )
+
+    /** Zpráva pro uživatele: uložená vážení a hodnoty, vynechaná cizí vážení, první chybné řádky s čísly. */
+    fun summary(): String =
+        app.pulse4.ui.CsvImportSummary.text(counts, parsed.errors.map { app.pulse4.ui.CsvImportSummary.RowError(it.line, it.reason) })
 }

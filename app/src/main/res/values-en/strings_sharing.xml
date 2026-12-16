@@ -23,7 +23,7 @@
     <string name="sharing_erase_title">Delete all my data</string>
     <string name="sharing_erase_intro">Revokes all your shares, leaves your circles and asks the recipients\' apps to remove what they have from you. Then deletes the data on this phone. If you only uninstall the app, recipients keep your data.</string>
     <string name="sharing_erase_start">Start deleting…</string>
-    <string name="sharing_erase_confirm_steps">Your shares will be revoked (%1$d), you will leave circles (%2$d) and circles where you are the only admin will be dissolved (%3$d).</string>
+    <string name="sharing_erase_confirm_steps">Your shares will be revoked (%1$d), you will leave circles (%2$d) and circles where you are the only admin will be handed to another member (%3$d).</string>
     <string name="sharing_erase_confirm_backup">To keep your data, create an encrypted backup above first.</string>
     <string name="sharing_erase_confirm_irreversible">Revoking cannot be undone. The app cannot remove data that recipients have saved elsewhere in the meantime.</string>
     <string name="sharing_erase_confirm_button">Revoke and leave</string>

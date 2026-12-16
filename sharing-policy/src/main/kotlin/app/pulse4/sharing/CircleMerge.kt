@@ -30,11 +30,16 @@ data class CircleOp(
     /** `null` = the handover offer was not touched. */
     val handover: HandoverChange? = null,
     val dissolved: Boolean = false,
+    /** `null` = the succession claim was not touched (review B-13). */
+    val claim: ClaimChange? = null,
+    /** The claim on which its claimant took the circle over (review B-13). */
+    val takeover: AdminClaim? = null,
 ) {
     /** A change that changes nothing (sent with a re-broadcast of an unchanged copy). */
     val isEmpty: Boolean
         get() = addedMembers.isEmpty() && removedMembers.isEmpty() && promoted.isEmpty() && demoted.isEmpty() &&
-            invited.isEmpty() && confirmed.isEmpty() && name == null && adminId == null && handover == null && !dissolved
+            invited.isEmpty() && confirmed.isEmpty() && name == null && adminId == null && handover == null && !dissolved &&
+            claim == null && takeover == null
 
     /**
      * The change of a member that leaves by itself: its own departure and nothing else (a handover offer to it ends
@@ -42,7 +47,8 @@ data class CircleOp(
      */
     fun isLeaveOf(identity: String): Boolean =
         removedMembers == setOf(identity) && addedMembers.isEmpty() && promoted.isEmpty() && demoted.isEmpty() &&
-            invited.isEmpty() && confirmed.isEmpty() && name == null && adminId == null && !dissolved && handover?.offer == null
+            invited.isEmpty() && confirmed.isEmpty() && name == null && adminId == null && !dissolved && handover?.offer == null &&
+            claim?.claim == null && takeover == null
 
     /** Size limits of an op taken from the wire. */
     val wellFormed: Boolean
@@ -105,8 +111,12 @@ object CircleMerge {
                 ",${h.initiatedAtMs},${h.expiresAtMs}",
             g.dissolved.toString(),
         )
-        // A copy without a history keeps the digest it had before the history was counted.
-        val history = listOfNotNull(counts("removed=", g.removals), counts("demoted=", g.demotions))
+        // A copy without a history or a claim keeps the digest it had before they were counted.
+        val claim = g.adminClaim?.let { c ->
+            "claim=" + listOf(c.claimantId, c.keptBy.orEmpty()).joinToString(",") { ConsentCanonical.esc(it) } +
+                ",${c.claimedAtMs},${c.effectiveAtMs}"
+        }
+        val history = listOfNotNull(counts("removed=", g.removals), counts("demoted=", g.demotions), claim)
         return ConsentCanonical.sha256Hex((parts + history).joinToString("\n").toByteArray(Charsets.UTF_8))
     }
 
@@ -122,7 +132,7 @@ object CircleMerge {
         a.id == b.id && a.dissolved == b.dissolved && (
             a.dissolved || a.name == b.name && a.members == b.members && a.effectiveAdmins == b.effectiveAdmins &&
                 a.adminId == b.adminId && a.invited == b.invited && a.pendingAdminHandover == b.pendingAdminHandover &&
-                a.removals == b.removals && a.demotions == b.demotions
+                a.removals == b.removals && a.demotions == b.demotions && a.adminClaim == b.adminClaim
             )
 
     /** "This is my copy, nothing changed": sent with a copy that is only repeated. A device that is behind takes it. */
@@ -148,6 +158,11 @@ object CircleMerge {
                 null
             },
             dissolved = updated.dissolved && !base.dissolved,
+            claim = if (updated.adminClaim != base.adminClaim) ClaimChange(updated.adminClaim) else null,
+            takeover = base.adminClaim?.takeIf { c ->
+                c.keptBy == null && updated.adminClaim == null && c.claimantId !in base.effectiveAdmins &&
+                    c.claimantId in updated.effectiveAdmins
+            },
         )
     }
 
@@ -178,10 +193,13 @@ object CircleMerge {
             else -> maxOf(kept, offered.offer, HANDOVER_ORDER)
         }
         val handover = candidate?.takeIf { it.initiatedBy in after && it.targetMemberId in members && it.targetMemberId !in invited }
+        // Review B-13: a claim lasts while its claimant is a member and no admin.
+        val claim = CircleSuccessionCheck.resolve(stored.adminClaim, op.claim)?.takeIf { it.claimantId in members && it.claimantId !in after }
         return roles.copy(
             name = op.name ?: stored.name,
             pendingAdminHandover = handover,
             invited = invited - after,
+            adminClaim = claim,
         )
     }
 
@@ -213,8 +231,9 @@ object CircleMerge {
         )
     }
 
-    private fun asDissolved(g: Group) =
-        g.copy(members = emptySet(), admins = emptySet(), pendingAdminHandover = null, dissolved = true, invited = emptySet())
+    private fun asDissolved(g: Group) = g.copy(
+        members = emptySet(), admins = emptySet(), pendingAdminHandover = null, dissolved = true, invited = emptySet(), adminClaim = null,
+    )
 
     /**
      * What a device that stores [stored] keeps after an authentic update [incoming] with its change [op].

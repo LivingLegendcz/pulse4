@@ -2954,16 +2954,18 @@ class ShareService internal constructor(
         return Result.success(updated)
     }
 
-    fun leaveCircle(groupId: String): Result<Group> {
+    fun leaveCircle(groupId: String, handOver: Boolean = false): Result<Group> {
         val group = consent.circles.editBase(groupId) ?: return Result.failure(IllegalArgumentException("Kruh nenalezen."))
         val self = selfIdProvider()
-        if (!CircleAdminPolicy.canLeaveDirectly(group, self)) {
+        // Review B-13: with [handOver] (erasing all data) the last admin hands the circle to a member instead.
+        val successor = if (handOver) succession.successorFor(group, self) else null
+        if (successor == null && !CircleAdminPolicy.canLeaveDirectly(group, self)) {
             return Result.failure(
                 IllegalStateException("Jste poslední správce kruhu. Před odchodem musíte nejprve předat roli správce jinému členovi.")
             )
         }
         val prevMembers = group.members
-        val updated = CircleAdminPolicy.leaveCircle(group, self)
+        val updated = successor?.let { CircleAdminPolicy.leaveWithSuccessor(group, self, it) } ?: CircleAdminPolicy.leaveCircle(group, self)
             ?: return Result.failure(IllegalStateException("Kruh nelze opustit."))
         val nowMs = System.currentTimeMillis()
         consent.circles.saveOwnExit(self, group, updated, nowMs)
@@ -3173,6 +3175,7 @@ class ShareService internal constructor(
         consent.maintenance(self, nowMs)
         contactCleanup.finishDue(nowMs)
         circleKeys.maintain(self, groups(), nowMs) { g -> broadcastMembershipUpdate(g, nowMs, selfOverride = self) }
+        succession.maintain(self, groups().values, nowMs)
         // Send-time enforcement: only grants that are effective (age rule + signature-verified guardian approval).
         // Porovnání s evidencí odeslaného, limity na příjemce i odebírání řeší plánovač (SharePlanning.kt).
         sharePlanner.run(self, nowMs, effectiveGrants(nowMs), groups())
@@ -3185,6 +3188,13 @@ class ShareService internal constructor(
 
     /** Review H2-V01: keys of circle members that an admin passed on, so that members need not pair with each other. */
     internal val circleKeys = CircleKeyring(data, settings, dropTransportKey = onDropContactKey)
+
+    /** Review B-13: a member takes over a circle whose admins went silent; a sole admin is asked to name a co-admin. */
+    internal val succession = CircleSuccessionService(
+        data, settings, isAdult = { consent.age.state == app.pulse4.sharing.AgeState.ADULT },
+        editBase = { consent.circles.editBase(it) }, save = { g, base -> consent.circles.saveLocal(g, base) },
+        broadcast = { g, nowMs -> broadcastMembershipUpdate(g, nowMs) },
+    )
 
     /** Příjemci, kteří se dlouho neozvali a pro které se proto nové zprávy nevytvářejí (obrazovka sdílení se na ně ptá). */
     fun silentRecipients(nowMs: Long = System.currentTimeMillis()): List<SilentRecipient> = sharePlanner.silentRecipients(nowMs)

@@ -143,6 +143,8 @@ data class Group(
      * undone by a copy from before it. Older peers ignore the field.
      */
     val demotions: Map<String, Int> = emptyMap(),
+    /** A member's claim to take over the circle after its admins went silent (review B-13, [CircleSuccession]). */
+    val adminClaim: AdminClaim? = null,
 ) {
     /** Members that confirmed their membership (everyone except [invited]). */
     val activeMembers: Set<String> get() = if (invited.isEmpty()) members else members - invited
@@ -253,12 +255,23 @@ object CircleAdminPolicy {
         leaveCircle(group, actorId)?.let { return it }
         val others = group.members - actorId
         val successor = (others - group.invited).firstOrNull() ?: others.firstOrNull() ?: return dissolveCircle(group, actorId)
+        return leaveWithSuccessor(group, actorId, successor)
+    }
+
+    /**
+     * [group] after [actorId] left and handed its admin role to the member [successorId] (review B-10; used by the
+     * in-app erasure of a sole admin too, review B-13): the circle goes on instead of being dissolved for everybody.
+     */
+    @Suppress("ComplexCondition")
+    fun leaveWithSuccessor(group: Group, actorId: String, successorId: String): Group? {
+        if (group.dissolved || actorId !in group.members || successorId == actorId || successorId !in group.members) return null
+        val admins = group.effectiveAdmins - actorId + successorId
         return group.copy(
-            adminId = successor,
-            members = others,
-            admins = setOf(successor),
+            adminId = if (group.adminId in admins) group.adminId else successorId,
+            members = group.members - actorId,
+            admins = admins,
             pendingAdminHandover = null,
-            invited = group.invited - actorId - successor,
+            invited = group.invited - actorId - successorId,
             version = group.version + 1,
             removals = group.removalsAfterRemoving(setOf(actorId)),
             demotions = group.demotionsAfterLosing(setOf(actorId)),

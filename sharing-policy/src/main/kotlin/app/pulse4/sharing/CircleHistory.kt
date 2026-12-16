@@ -23,7 +23,9 @@ object CircleHistory {
      */
     fun join(a: Group, b: Group): Group = when {
         a.id != b.id || a.dissolved -> a
-        b.dissolved -> a.copy(members = emptySet(), admins = emptySet(), pendingAdminHandover = null, dissolved = true, invited = emptySet())
+        b.dissolved -> a.copy(
+            members = emptySet(), admins = emptySet(), pendingAdminHandover = null, dissolved = true, invited = emptySet(), adminClaim = null,
+        )
         else -> joinLive(a, b)
     }
 
@@ -47,6 +49,7 @@ object CircleHistory {
             },
             removals = removals,
             demotions = demotions,
+            adminClaim = a.adminClaim?.takeIf { it.claimantId in members && it.claimantId !in admins },
         )
     }
 

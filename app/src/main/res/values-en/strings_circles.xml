@@ -7,4 +7,25 @@
         <item quantity="one">%2$s is not paired with you yet and will not get the data for now.</item>
         <item quantity="other">%2$s are not paired with you yet and will not get the data for now.</item>
     </plurals>
+    <!-- Review B-13: taking over a circle whose admins went silent, and the prompt to name a co-admin. -->
+    <string name="circles_succession_silent_title">The admins of this circle have been silent for a long time</string>
+    <plurals name="circles_succession_silent_days">
+        <item quantity="one">None of the admins has been in touch for %d day.</item>
+        <item quantity="other">None of the admins has been in touch for %d days.</item>
+    </plurals>
+    <string name="circles_succession_silent_text">If they lost their phones, you can take over the circle. The admins will have 14 days to keep their role; after that you become the only admin and they stay members.</string>
+    <string name="circles_succession_claim_button">Take over the circle</string>
+    <string name="circles_succession_confirm_title">Take over the circle?</string>
+    <string name="circles_succession_confirm_text">All members of the circle get your request. If no admin keeps the role within 14 days, you become the only admin. The current admins stay members. Members with an older version of the app see the new admin only after they update.</string>
+    <string name="circles_succession_cancel">Cancel</string>
+    <string name="circles_succession_claim_sent">Your request to take over the circle was sent to its members.</string>
+    <string name="circles_succession_claimed_admin_title">%1$s wants to take over the circle</string>
+    <string name="circles_succession_claimed_admin_text">%1$s has not heard from the admins of this circle for a long time. Unless you keep your role, %1$s becomes the only admin on %2$s and you stay a member.</string>
+    <string name="circles_succession_keep_button">Stay admin</string>
+    <string name="circles_succession_kept">You stay admin; the request to take over has ended.</string>
+    <string name="circles_succession_claimed_mine">You take over the circle on %1$s unless an admin keeps the role by then.</string>
+    <string name="circles_succession_claimed_other">%1$s takes over the circle on %2$s unless an admin keeps the role by then.</string>
+    <string name="circles_coadmin_prompt_title">You are the only admin of this circle</string>
+    <string name="circles_coadmin_prompt_text">If you lose your phone, nobody can run the circle until another member takes it over after 44 days. Better name a co-admin: in the member list, choose "Make admin" for a member.</string>
+    <string name="circles_coadmin_prompt_dismiss">Not now</string>
 </resources>

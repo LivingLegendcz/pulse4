@@ -4,6 +4,9 @@ import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.CircleAdminPolicy
 import app.pulse4.sharing.CircleHistory
 import app.pulse4.sharing.CircleMerge
+import app.pulse4.sharing.CircleOp
+import app.pulse4.sharing.CircleSuccession
+import app.pulse4.sharing.CircleSuccessionCheck
 import app.pulse4.sharing.Group
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -41,6 +44,12 @@ interface ReceiverStore {
      * after it left, nothing otherwise.
      */
     fun kindsFromCircleMember(identity: String, selfId: String): Set<String> = emptySet()
+
+    /**
+     * Review B-13: when this device last took a message from any of [identities] (`null` = never or unknown). A
+     * takeover of a circle that this device never saw claimed is taken only when its admins were silent here too.
+     */
+    fun lastHeardFrom(identities: Set<String>): Long? = null
     fun receiptHash(eventId: String): String?
     fun recordReceipt(eventId: String, contentHash: String, author: String, appliedAtMs: Long)
 
@@ -343,13 +352,9 @@ object BuiltInHandlers {
                 ) {
                     return@KindHandler HandlerResult.Stale
                 }
-            } else if (op != null && op.isLeaveOf(env.author)) {
-                // Review B-08 (rest): a plain member that leaves tells everybody, not only the admins. Only its own
-                // departure is taken, as this device's own change (an admin sends it on to members on older releases).
-                if (env.author !in existing.members) return@KindHandler HandlerResult.Stale
-                store.putGroup(CircleAdminPolicy.withoutMember(existing, env.author))
-                return@KindHandler HandlerResult.Applied
             } else {
+                // Reviews B-08 and B-13: what a plain member may change by itself (leave, claim, take over).
+                if (op != null) plainMemberChange(existing, env.author, op, store, nowMs)?.let { return@KindHandler it }
                 val handover = existing.pendingAdminHandover
                 val validHandover = handover != null &&
                     handover.targetMemberId == env.author &&
@@ -377,6 +382,34 @@ object BuiltInHandlers {
         // A copy taken by version (older release, handover result) never forgets a removal or demotion this device knows of.
         store.putGroup(CircleHistory.carry(g, existing), env.author)
         HandlerResult.Applied
+    }
+
+    /**
+     * A membership change of [author], who has no authority on [existing], that other devices still take: its own
+     * departure (review B-08, rest), a claim of a circle whose admins went silent, and the takeover after the claim
+     * (review B-13, [CircleSuccession]). The result is this device's own combination (stored without a peer as its
+     * author), so an admin that is still there sends it on. `null` = none of these.
+     */
+    @Suppress("ReturnCount")
+    private fun plainMemberChange(existing: Group, author: String, op: CircleOp, store: ReceiverStore, nowMs: Long): HandlerResult? {
+        if (op.isLeaveOf(author)) {
+            if (author !in existing.members) return HandlerResult.Stale
+            store.putGroup(CircleAdminPolicy.withoutMember(existing, author))
+            return HandlerResult.Applied
+        }
+        val claim = CircleSuccessionCheck.claimIn(op, author)
+        val basis = CircleSuccessionCheck.takeoverIn(op, author)
+        val result = when {
+            claim != null -> CircleSuccessionCheck.acceptClaim(existing, claim, author, nowMs)
+            basis != null -> {
+                val heard = store.lastHeardFrom(CircleSuccession.admins(existing))
+                CircleSuccessionCheck.acceptTakeover(existing, basis, author, heard, nowMs)
+            }
+            else -> return null
+        } ?: return HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+        if (result == existing) return HandlerResult.Stale
+        store.putGroup(result)
+        return HandlerResult.Applied
     }
 
     fun all(): Map<String, KindHandler> = mapOf(

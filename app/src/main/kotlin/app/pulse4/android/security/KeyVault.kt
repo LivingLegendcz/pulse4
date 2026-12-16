@@ -42,6 +42,14 @@ enum class CriticalSecretKind {
 
     /** Klíče jsou v pořádku, ale databázi nejde otevřít (poškozený soubor, plné úložiště, nepovedená migrace; G-11). */
     DB_UNREADABLE,
+
+    /**
+     * Hlavní klíč v Keystore chybí, přestože jím zapečetěné soubory existují (smazaná pověření, obnova telefonu bez
+     * Keystore): nejde přečíst nic z toho, co zapečetil (klíč databáze, identita, klíč souborů). Dřív se hlásilo jako
+     * poškozený klíč databáze a „nová databáze“ skončila znovu na chybějícím klíči, protože ostatní zapečetěné
+     * soubory zůstaly a nový hlavní klíč se proto nesměl vytvořit.
+     */
+    MASTER_KEY_LOST,
 }
 
 data class CorruptedSecretIssue(
@@ -73,9 +81,13 @@ object SecretRecoveryState {
         detail: String? = null,
     ) {
         val prev = _issue.value
+        // Ztracený hlavní klíč je příčinou všech ostatních selhání téhož startu, proto má přednost a nic ho nepřepíše.
         val shouldReplace = prev == null ||
-            (!recoverable && prev.recoverable) ||
-            (recoverable == prev.recoverable && kind == CriticalSecretKind.DB_KEY && prev.kind != CriticalSecretKind.DB_KEY)
+            (kind == CriticalSecretKind.MASTER_KEY_LOST && prev.kind != CriticalSecretKind.MASTER_KEY_LOST) ||
+            prev.kind != CriticalSecretKind.MASTER_KEY_LOST && (
+                (!recoverable && prev.recoverable) ||
+                    (recoverable == prev.recoverable && kind == CriticalSecretKind.DB_KEY && prev.kind != CriticalSecretKind.DB_KEY)
+                )
         if (shouldReplace) {
             _issue.value = CorruptedSecretIssue(
                 kind = kind,
@@ -141,7 +153,9 @@ class KeyVault internal constructor(
         recoverable: Boolean = isRecoverableKeystoreFailure(error),
         detail: String? = null,
     ) {
-        recoveryState.report(kind, secretName, error, recoverable, ledger.recordFailure(kind.name), detail)
+        // Chybějící hlavní klíč se hlásí jako vlastní druh: obnova musí smazat všechno, co zapečetil (viz MASTER_KEY_LOST).
+        val effective = if (kind != CriticalSecretKind.DB_UNREADABLE && isMasterKeyLoss(error)) CriticalSecretKind.MASTER_KEY_LOST else kind
+        recoveryState.report(effective, secretName, error, recoverable, ledger.recordFailure(effective.name), detail)
     }
 
     /** Tajemství i databáze jsou čitelné: evidence selhání se nuluje. */
@@ -234,7 +248,7 @@ class KeyVault internal constructor(
         }
         // G-11: databázi bez jejího klíče nový klíč neotevře; tiché vytvoření by jen skrylo, že data nejdou číst.
         if (dbPathProvider()?.let { it.isFile && it.length() > 0 } == true) {
-            val missing = MasterKeyMissingException("Soubor $DB_KEY_NAME chybí, ale databáze existuje")
+            val missing = SealedKeyFileMissingException("Soubor $DB_KEY_NAME chybí, ale databáze existuje")
             reportCriticalFailure(CriticalSecretKind.DB_KEY, DB_KEY_NAME, missing, recoverable = false)
             PLog.e("KeyVault") { "$DB_KEY_NAME chybí vedle existující databáze" }
             throw CorruptedSecretException(DB_KEY_NAME, "Klíč databáze ($DB_KEY_NAME) chybí.", missing)
@@ -307,6 +321,11 @@ class KeyVault internal constructor(
             secrets.delete(issue.secretName)
             File(noBackupDir, "secrets/${issue.secretName}.tmp").delete()
             secrets.evictAll()
+        } else if (issue.kind == CriticalSecretKind.MASTER_KEY_LOST) {
+            // Bez hlavního klíče nejde přečíst nic, co zapečetil; dokud něco z toho zůstane, nový klíč nevznikne.
+            secrets.evictAll()
+            dbPathProvider()?.let { dbFile -> DB_FILE_SUFFIXES.forEach { File(dbFile.absolutePath + it).delete() } }
+            deleteEverythingSealedByLostKey()
         } else {
             secrets.evictAll()
             dbPathProvider()?.let { dbFile -> DB_FILE_SUFFIXES.forEach { File(dbFile.absolutePath + it).delete() } }
@@ -317,8 +336,25 @@ class KeyVault internal constructor(
         return true
     }
 
+    /**
+     * Ztráta hlavního klíče: chyba nese [MasterKeyMissingException] z otevření klíče (alias v Keystore neexistuje,
+     * zapečetěné soubory ano). Nehádá se podle [SecretSealer.hasMasterKey]: ten při přechodné chybě Keystore vrací
+     * `false` a přechodná chyba nesmí vést k mazání.
+     */
+    private fun isMasterKeyLoss(error: Throwable): Boolean =
+        generateSequence(error) { it.cause }.take(MAX_CAUSES).any { it is MasterKeyMissingException }
+
+    /** Klíč databáze, klíč souborů, všechna tajemství a soubory zapečetěné klíčem souborů (`*.enc`). */
+    private fun deleteEverythingSealedByLostKey() {
+        listOf(DB_KEY_NAME, "$DB_KEY_NAME.tmp", SealedFiles.KEY_NAME, "${SealedFiles.KEY_NAME}.tmp").forEach { File(noBackupDir, it).delete() }
+        File(noBackupDir, "secrets").listFiles()?.forEach { if (it.isFile) it.delete() }
+        noBackupDir.walkBottomUp().filter { it.isFile && it.name.endsWith(SEALED_FILE_SUFFIX) }.forEach { it.delete() }
+    }
+
     companion object {
         const val DB_KEY_NAME = "db.key"
+        private const val MAX_CAUSES = 12
+        private const val SEALED_FILE_SUFFIX = ".enc"
         private const val TRANSIENT_RETRY_DELAY_MS = 80L
         private val DB_FILE_SUFFIXES = listOf("", "-wal", "-shm", "-journal")
     }

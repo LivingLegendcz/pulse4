@@ -133,7 +133,11 @@ fun SecretRecoveryOverlay(issue: CorruptedSecretIssue, sl: ServiceLocator) {
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = RecoveryDanger),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        val label = if (actions.allowIdentityReset) R.string.ui_vytvorit_novou_identitu_ztrata_parovani else R.string.ui_vytvorit_novou_databazi_zachova_identitu
+                        val label = when {
+                            actions.allowIdentityReset -> R.string.ui_vytvorit_novou_identitu_ztrata_parovani
+                            issue.kind == CriticalSecretKind.MASTER_KEY_LOST -> R.string.misc_recovery_master_key_start_over
+                            else -> R.string.ui_vytvorit_novou_databazi_zachova_identitu
+                        }
                         Text(stringResource(label))
                     }
                 }
@@ -143,7 +147,8 @@ fun SecretRecoveryOverlay(issue: CorruptedSecretIssue, sl: ServiceLocator) {
     }
 
     confirm?.takeIf { !actions.showRetryOnly }?.let { pending ->
-        RecoveryConfirmDialog(pending, identity = actions.allowIdentityReset, onDismiss = { confirm = null }) {
+        val masterKeyLost = issue.kind == CriticalSecretKind.MASTER_KEY_LOST
+        RecoveryConfirmDialog(pending, identity = actions.allowIdentityReset, masterKeyLost = masterKeyLost, onDismiss = { confirm = null }) {
             confirm = null
             if (pending == RecoveryConfirm.RESTORE) pickBackup() else recovery.createNew()
         }
@@ -152,13 +157,16 @@ fun SecretRecoveryOverlay(issue: CorruptedSecretIssue, sl: ServiceLocator) {
 
 @Composable
 private fun RecoveryExplanation(issue: CorruptedSecretIssue, actions: SecretRecoveryActions) {
+    val masterKeyLost = issue.kind == CriticalSecretKind.MASTER_KEY_LOST
     val title = when {
         issue.kind == CriticalSecretKind.DB_UNREADABLE -> R.string.recovery_db_unreadable_title
+        masterKeyLost -> R.string.misc_recovery_master_key_title
         issue.recoverable -> R.string.ui_uloziste_klicu_je_docasne_nedostupne
         else -> R.string.ui_obnova_poskozeneho_sifrovaciho_klice
     }
     val text = when {
         issue.kind == CriticalSecretKind.DB_UNREADABLE -> stringResource(R.string.recovery_db_unreadable_text, issue.detail ?: issue.error)
+        masterKeyLost -> stringResource(R.string.misc_recovery_master_key_text)
         issue.recoverable -> stringResource(R.string.recovery_transient_text, issue.secretName, issue.error)
         issue.kind == CriticalSecretKind.DB_KEY -> stringResource(R.string.recovery_db_key_text, issue.secretName, issue.error)
         else -> stringResource(R.string.recovery_identity_text, issue.secretName, issue.error)
@@ -166,6 +174,7 @@ private fun RecoveryExplanation(issue: CorruptedSecretIssue, actions: SecretReco
     val hint = when {
         actions.showRetryOnly -> R.string.recovery_wait_hint
         actions.allowIdentityReset -> R.string.recovery_identity_options_hint
+        masterKeyLost -> R.string.misc_recovery_master_key_options_hint
         else -> R.string.recovery_db_options_hint
     }
     Text(stringResource(title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -224,10 +233,20 @@ internal fun recoveryProblemText(problem: RecoveryProblem): Int = when (problem)
 }
 
 @Composable
-private fun RecoveryConfirmDialog(pending: RecoveryConfirm, identity: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+private fun RecoveryConfirmDialog(
+    pending: RecoveryConfirm,
+    identity: Boolean,
+    masterKeyLost: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
     val (title, text, action) = when {
+        pending == RecoveryConfirm.RESTORE && masterKeyLost ->
+            Triple(R.string.recovery_restore_confirm_title, R.string.misc_recovery_master_key_restore_confirm_text, R.string.recovery_choose_backup)
         pending == RecoveryConfirm.RESTORE ->
             Triple(R.string.recovery_restore_confirm_title, R.string.recovery_restore_confirm_text, R.string.recovery_choose_backup)
+        masterKeyLost ->
+            Triple(R.string.misc_recovery_master_key_start_over_title, R.string.misc_recovery_master_key_start_over_text, R.string.recovery_new_db_confirm)
         identity ->
             Triple(R.string.recovery_new_identity_confirm_title, R.string.recovery_new_identity_confirm_text, R.string.recovery_new_identity_confirm)
         else -> Triple(R.string.recovery_new_db_confirm_title, R.string.recovery_new_db_confirm_text, R.string.recovery_new_db_confirm)

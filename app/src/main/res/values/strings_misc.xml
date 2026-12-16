@@ -4,4 +4,12 @@
     <!-- Vekova brana: chyba cteni neni "vek nezadan" -->
     <string name="misc_age_state_unreadable_title">Nastavení věku teď nejde načíst</string>
     <string name="misc_age_state_unreadable_text">Aplikace to zkouší znovu sama. Do té doby zůstává zamčená, aby se nezměnilo nastavení dohledu.</string>
+    <!-- Obnova po ztrate hlavniho klice v Keystore -->
+    <string name="misc_recovery_master_key_title">Klíč aplikace v telefonu chybí</string>
+    <string name="misc_recovery_master_key_text">Úložiště klíčů telefonu už nemá klíč, kterým aplikace zamkla svá data (stává se po smazání pověření nebo obnově telefonu). Databázi, síťovou identitu ani uložené přístupy proto nejde přečíst. Zatím nebylo nic smazáno.</string>
+    <string name="misc_recovery_master_key_options_hint">Chyba trvá i po novém spuštění aplikace. Můžete začít znovu a doplnit data ze zálohy .p4bk. Síťová identita bude nová: kontakty a kruhy je potřeba znovu spárovat a připojení ke Garminu a Withings znovu přihlásit.</string>
+    <string name="misc_recovery_master_key_start_over">Začít znovu (nová databáze i identita)</string>
+    <string name="misc_recovery_master_key_start_over_title">Začít znovu?</string>
+    <string name="misc_recovery_master_key_start_over_text">Smaže se všechno, co zamkl ztracený klíč: databáze, síťová identita, uložené přístupy a zašifrované kopie souborů z hodinek. Aplikace pak začne s novými klíči a novou identitou. Data, která jste sdíleli s kontakty, zůstanou u nich.</string>
+    <string name="misc_recovery_master_key_restore_confirm_text">Záloha se nejdřív celá ověří. Potom se smaže všechno, co zamkl ztracený klíč, vytvoří se nové klíče a data se doplní ze zálohy. Síťová identita bude nová: kontakty je potřeba znovu spárovat.</string>
 </resources>

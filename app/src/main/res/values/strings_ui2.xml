@@ -7,6 +7,10 @@
     <string name="ui2_garmin_key_expiry_help">Datum vypršení klíče najdete na portálu, API ho nesděluje. Zadejte ho u uloženého klíče a aplikace vás týden předem upozorní.</string>
     <!-- Metriky: porovnání více metrik (H1-08). -->
     <string name="ui2_relative_needs_two_points">Relativní průběh potřebuje v období aspoň dvě měření, proto se nekreslí: %1$s.</string>
+    <!-- Metriky: ruční zápis váhy v jednotkách uživatele (H1-11). -->
+    <string name="ui2_manual_weight_label">Hmotnost v %1$s (např. %2$s)</string>
+    <string name="ui2_manual_weight_out_of_range">Zadejte hmotnost od %1$s do %2$s.</string>
+    <string name="ui2_manual_weight_not_number">Zadejte číslo, například %1$s.</string>
     <!-- Počty v UI: české tvary po číslovce (H2-09). -->
     <plurals name="ui2_members">
         <item quantity="one">%d člen</item>

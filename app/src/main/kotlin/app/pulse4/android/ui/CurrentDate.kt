@@ -5,7 +5,10 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import app.pulse4.android.di.ServiceLocator
 import kotlinx.coroutines.delay
 import java.time.Duration
@@ -22,13 +25,21 @@ internal fun millisUntilNextMidnight(now: ZonedDateTime): Long {
 /**
  * Dnešní datum, které se samo přepne o půlnoci. `remember { LocalDate.now() }` si „dnes“ pamatoval, dokud
  * obrazovka žila, takže po půlnoci filtr „Dnes“ ukazoval včerejšek (audit C-21).
+ *
+ * Kontrola běží jen při obrazovce v popředí a znovu se provede při každém návratu do popředí (H1-13): `delay`
+ * v uspaném telefonu neběží, takže samotný časovač by po noci v kapse „dnes“ opravil až s hodinovým zpožděním.
  */
 @Composable
-internal fun rememberCurrentDate(zone: ZoneId): State<LocalDate> = produceState(LocalDate.now(zone), zone) {
-    while (true) {
-        value = LocalDate.now(zone)
-        // Nejvýš po hodině znovu ověřit (změna času / pásma, uspání zařízení), jinak přesně o půlnoci.
-        delay(minOf(millisUntilNextMidnight(ZonedDateTime.now(zone)), 3_600_000L))
+internal fun rememberCurrentDate(zone: ZoneId): State<LocalDate> {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    return produceState(LocalDate.now(zone), zone, lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                value = LocalDate.now(zone)
+                // Nejvýš po hodině znovu ověřit (změna času / pásma), jinak přesně o půlnoci.
+                delay(minOf(millisUntilNextMidnight(ZonedDateTime.now(zone)), 3_600_000L))
+            }
+        }
     }
 }
 

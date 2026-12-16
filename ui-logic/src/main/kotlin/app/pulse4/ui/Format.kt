@@ -1,26 +1,86 @@
 package app.pulse4.ui
 
+import java.time.Clock
+import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.util.Locale
 
 enum class UnitSystem { METRIC, IMPERIAL }
 
-/** Formátování pro české UI. Pásmo, jazyk a soustava jednotek jsou parametry, aby bylo chování deterministické a testovatelné. */
+/**
+ * Formátování pro české UI. Pásmo, jazyk, soustava jednotek a hodiny (kvůli „letos“ u dat) jsou parametry, aby bylo
+ * chování deterministické a testovatelné.
+ */
 class Fmt(
-    zone: ZoneId = ZoneId.systemDefault(),
+    private val zone: ZoneId = ZoneId.systemDefault(),
     private val locale: Locale = Locale.forLanguageTag("cs-CZ"),
     val units: UnitSystem = UnitSystem.METRIC,
+    private val clock: Clock = Clock.systemUTC(),
 ) {
-    private val dt = DateTimeFormatter.ofPattern("d. M. HH:mm").withZone(zone)
+    private val dt = DateTimeFormatter.ofPattern("d. M. HH:mm")
+    private val dtYear = DateTimeFormatter.ofPattern("d. M. yyyy HH:mm")
     private val dm = DateTimeFormatter.ofPattern("d. M.")
+    private val dmYear = DateTimeFormatter.ofPattern("d. M. yyyy")
+    private val hm = DateTimeFormatter.ofPattern("HH:mm")
 
     val isImperial: Boolean get() = units == UnitSystem.IMPERIAL
 
-    fun time(ms: Long?): String = ms?.let { dt.format(Instant.ofEpochMilli(it)) } ?: "—"
+    /** Datum a čas v pásmu formátovače; rok se přidá, jen když to není letošek („19. 3. 2025 17:00“). */
+    fun time(ms: Long?): String = time(ms, null)
+
+    /**
+     * Datum a čas položky v jejím vlastním pásmu [zoneId] (H1-V09): noc nebo aktivita z cesty se ukáže v místním čase,
+     * kdy proběhla, ne posunutá do dnešního pásma. Neznámé nebo chybějící pásmo = pásmo formátovače.
+     */
+    fun time(ms: Long?, zoneId: String?): String {
+        if (ms == null) return "—"
+        val at = Instant.ofEpochMilli(ms).atZone(zoneOf(zoneId))
+        return if (at.year == currentYear()) dt.format(at) else dtYear.format(at)
+    }
+
+    /**
+     * Čas položky v jejím pásmu; když přesný čas chybí (sdílená aktivita bez přesného času), aspoň její den
+     * („19. 3.“), nikdy surové ISO datum.
+     */
+    fun timeOrDate(ms: Long?, zoneId: String?, localDate: String?): String =
+        if (ms != null) time(ms, zoneId) else date(localDate)
+
+    /** Jen hodiny a minuty („23:10“) v pásmu položky [zoneId]. */
+    fun hourMinute(ms: Long?, zoneId: String? = null): String =
+        ms?.let { hm.format(Instant.ofEpochMilli(it).atZone(zoneOf(zoneId))) } ?: "—"
+
+    /** Datum bez času („19. 3.“, z jiného roku „19. 3. 2025“) – pro denní hodnoty a položky bez přesného času. */
+    fun date(date: LocalDate): String = if (date.year == currentYear()) dm.format(date) else dmYear.format(date)
+
+    /** Den okamžiku [ms] v pásmu položky [zoneId] jako [date]. */
+    fun dateOf(ms: Long?, zoneId: String? = null): String =
+        ms?.let { date(Instant.ofEpochMilli(it).atZone(zoneOf(zoneId)).toLocalDate()) } ?: "—"
+
+    /** [date] z ISO řetězce; `null` je pomlčka, nečitelný řetězec se vrátí beze změny. */
+    fun date(iso: String?): String {
+        if (iso == null) return "—"
+        return try {
+            date(LocalDate.parse(iso))
+        } catch (_: DateTimeParseException) {
+            iso
+        }
+    }
+
+    private fun currentYear(): Int = ZonedDateTime.now(clock.withZone(zone)).year
+
+    private fun zoneOf(id: String?): ZoneId {
+        if (id.isNullOrBlank()) return zone
+        return try {
+            ZoneId.of(id)
+        } catch (_: DateTimeException) {
+            zone
+        }
+    }
 
     /** Den a měsíc („12. 3.“) z data nebo z ISO řetězce; nečitelný řetězec se vrátí beze změny. */
     fun dayMonth(date: LocalDate): String = dm.format(date)
@@ -64,13 +124,37 @@ class Fmt(
         else "${number(it, decimals)} kg"
     } ?: "—"
 
+    /** Rychlost z m/s v jednotkách uživatele: „28,4 km/h“ nebo „17,6 mph“ (H1-14). */
+    fun speed(mps: Double?, decimals: Int = 1): String = mps?.takeIf { it.isFinite() && it >= 0 }?.let {
+        "${number(convertSpeed(it), decimals)} ${speedUnit()}"
+    } ?: "—"
+
+    /** Délka kroku: „1,12 m“ nebo „3,67 ft“. */
+    fun stride(m: Double?): String = m?.takeIf { it.isFinite() && it >= 0 }?.let {
+        "${number(convertStride(it), 2)} ${strideUnit()}"
+    } ?: "—"
+
+    /** Rozdíl tempa se znaménkem („-12 s/km“, „+19 s/mi“); záporný = rychlejší. */
+    fun paceDelta(secPerKm: Double): String {
+        val v = kotlin.math.round(if (isImperial) secPerKm * MI_KM else secPerKm).toInt()
+        val sign = if (v < 0) "-" else "+"
+        return "$sign${kotlin.math.abs(v)} s/${distanceUnit()}"
+    }
+
     fun weightUnit(): String = if (isImperial) "lb" else "kg"
     fun distanceUnit(): String = if (isImperial) "mi" else "km"
     fun elevationUnit(): String = if (isImperial) "ft" else "m"
+    fun speedUnit(): String = if (isImperial) "mph" else "km/h"
+    fun strideUnit(): String = if (isImperial) "ft" else "m"
 
     fun convertWeight(kg: Double): Double = if (isImperial) kg * 2.20462 else kg
     fun convertElevation(m: Double): Double = if (isImperial) m * 3.28084 else m
     fun convertDistanceKm(m: Double): Double = if (isImperial) m / 1609.344 else m / 1000.0
+    fun convertSpeed(mps: Double): Double = if (isImperial) mps * MPS_TO_MPH else mps * MPS_TO_KMH
+    fun convertStride(m: Double): Double = if (isImperial) m * 3.28084 else m
+
+    /** Hmotnost zadaná v jednotkách uživatele převedená zpět na kg (ruční zápis, H1-11). */
+    fun weightToKg(displayValue: Double): Double = if (isImperial) displayValue / 2.20462 else displayValue
 
     fun number(v: Double, decimals: Int = 0): String = String.format(locale, "%.${decimals}f", v)
 
@@ -87,5 +171,10 @@ class Fmt(
         }
     }
 
-    companion object { val default = Fmt() }
+    companion object {
+        val default = Fmt()
+        private const val MI_KM = 1.609344
+        private const val MPS_TO_KMH = 3.6
+        private const val MPS_TO_MPH = 3600.0 / 1609.344
+    }
 }

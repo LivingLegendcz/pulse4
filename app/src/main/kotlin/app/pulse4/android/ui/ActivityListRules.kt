@@ -1,0 +1,25 @@
+package app.pulse4.android.ui
+
+import app.pulse4.ui.DayWindow
+import java.time.LocalDate
+
+/**
+ * Filtr data v seznamu Aktivit. „7 dní“ a „30 dní“ jsou posledních 7 / 30 kalendářních dnů včetně dneška, stejné
+ * okno jako na Metrikách (H1-12); dřív `minusDays(7)` bralo 8 dnů.
+ */
+internal fun activityDateMatches(
+    filter: ActivityDateFilter,
+    localDate: String?,
+    today: LocalDate,
+    customDate: LocalDate?,
+): Boolean {
+    val d = DayWindow.parse(localDate)
+    return when (filter) {
+        ActivityDateFilter.ALL -> true
+        ActivityDateFilter.LAST_7D -> DayWindow.containsLastDays(d, today, 7)
+        ActivityDateFilter.LAST_30D -> DayWindow.containsLastDays(d, today, 30)
+        ActivityDateFilter.THIS_MONTH -> d != null && d.year == today.year && d.monthValue == today.monthValue
+        ActivityDateFilter.THIS_YEAR -> d != null && d.year == today.year
+        ActivityDateFilter.CUSTOM_DATE -> customDate != null && d == customDate
+    }
+}

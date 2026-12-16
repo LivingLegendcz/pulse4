@@ -1347,8 +1347,10 @@ private fun GroupMetricsComparisonSection(
         else -> ""
     }
 
-    val myDataByDate by io(Triple(activeField, windowDays, units)) {
-        val today = LocalDate.now(ZoneId.of(sl.settings.zoneId))
+    // Stejný „dnes“ jako ostatní obrazovky (pásmo z Nastavení, přepnutí o půlnoci), H1-13.
+    val groupToday by rememberToday(sl)
+    val myDataByDate by io(listOf(activeField, windowDays, units, groupToday)) {
+        val today = groupToday
         val obs = if (metricTypeForField == MetricType.WEIGHT) {
             runCatchingCancellable { sl.withings.trend(MetricType.WEIGHT, windowDays) }.getOrDefault(emptyList())
         } else {
@@ -1360,7 +1362,7 @@ private fun GroupMetricsComparisonSection(
     }
 
     val datesAxis = myDataByDate?.first ?: (0 until windowDays).map {
-        LocalDate.now().minusDays((windowDays - 1 - it).toLong()).toString()
+        groupToday.minusDays((windowDays - 1 - it).toLong()).toString()
     }
     val myMap = myDataByDate?.second.orEmpty()
 
@@ -1723,7 +1725,8 @@ private fun GroupSharedActivitiesSection(
                         maxHeartRate = row.maxHeartRate,
                         caloriesKcal = row.caloriesKcal,
                         aerobicTe = row.aerobicTe,
-                        trainingLoad = row.trainingLoad
+                        trainingLoad = row.trainingLoad,
+                        zoneId = row.zoneId,
                     )
                 } else {
                     val a = row.json?.let { js -> runCatchingCancellable { Wire.json.decodeFromString(Activity.serializer(), js) }.getOrNull() } ?: return@mapNotNull null
@@ -1743,7 +1746,8 @@ private fun GroupSharedActivitiesSection(
                         maxHeartRate = a.maxHeartRate,
                         caloriesKcal = a.caloriesKcal,
                         aerobicTe = a.aerobicTrainingEffect,
-                        trainingLoad = a.trainingLoad
+                        trainingLoad = a.trainingLoad,
+                        zoneId = a.zoneId,
                     )
                 }
             }

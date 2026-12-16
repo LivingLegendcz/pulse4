@@ -100,7 +100,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val navRequestFlow = MutableStateFlow<String?>(null)
-private val activeFmtFlow = MutableStateFlow(activeFmt)
 private val playUpdateDownloadedFlow = MutableStateFlow(false)
 
 class MainActivity : ComponentActivity() {
@@ -254,9 +253,8 @@ class MainActivity : ComponentActivity() {
 internal fun refreshActiveFmt(sl: app.pulse4.android.di.ServiceLocator) {
     val u = sl.settings.unitSystem
     val z = runCatchingCancellable { ZoneId.of(sl.settings.refreshZone()) }.getOrDefault(ZoneId.systemDefault())
-    val updatedFmt = Fmt(z, units = u)
-    activeFmt = updatedFmt
-    activeFmtFlow.value = updatedFmt
+    // Setter aktualizuje snapshot stav i activeFmtFlow (Common.kt), takže se překreslí i obrazovky mimo Root.
+    activeFmt = Fmt(z, units = u)
 }
 
 /**

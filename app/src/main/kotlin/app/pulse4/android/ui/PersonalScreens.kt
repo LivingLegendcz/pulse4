@@ -537,7 +537,8 @@ internal fun todayWidgetMetricType(key: String): MetricType = when (key) {
 private fun formatShortLocalDate(localDate: String?): String? {
     if (localDate.isNullOrBlank()) return null
     val d = runCatchingCancellable { LocalDate.parse(localDate) }.getOrNull() ?: return localDate.takeLast(5)
-    return "${d.dayOfMonth}. ${d.monthValue}."
+    // Rok jen mimo letošek (H1-V09).
+    return fmt.date(d)
 }
 
 object ScreenMemoryCache {
@@ -784,17 +785,14 @@ fun TodayScreen(
     val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
     val zoneIdStr by sl.settings.zoneIdFlow.collectAsStateWithLifecycle()
     val recentActs by remember(sl) { sl.db.activities().recentSummaries(30) }.collectAsStateWithLifecycle(initialValue = emptyList())
-    var currentDateKey by remember(zoneIdStr) {
-        mutableStateOf(LocalDate.now(runCatchingCancellable { ZoneId.of(zoneIdStr) }.getOrDefault(ZoneId.systemDefault())).toString())
-    }
+    // Jeden „dnes“ pro celou aplikaci: přepne se o půlnoci i po návratu do popředí a po změně pásma (H1-13).
+    val currentDateKey = rememberToday(sl).value.toString()
     var resumeTick by remember { mutableStateOf(0) }
     var syncDoneTick by remember { mutableStateOf(0) }
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, zoneIdStr) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                val z = runCatchingCancellable { ZoneId.of(zoneIdStr) }.getOrDefault(ZoneId.systemDefault())
-                currentDateKey = LocalDate.now(z).toString()
                 resumeTick++
             }
         }
@@ -855,7 +853,7 @@ fun TodayScreen(
             kotlinx.coroutines.delay(DASHBOARD_REFRESH_DEBOUNCE_MS)
         }
         val result = withContext(Dispatchers.IO) {
-            val today = LocalDate.now(runCatchingCancellable { ZoneId.of(zoneIdStr) }.getOrDefault(ZoneId.systemDefault()))
+            val today = LocalDate.parse(currentDateKey)
             val obsToday = sl.db.observations().forDate(today.toString()).map { it.toDomain() }
             val maxDays = maxOf(bgWindowDays, 30)
             val rangeFrom = today.minusDays((maxDays - 1).toLong()).toString()
@@ -990,10 +988,11 @@ fun TodayScreen(
         )
     }
 
-    val todayActivities = remember(recentActs, today, sl.settings.zoneId) {
-        val z = runCatchingCancellable { ZoneId.of(sl.settings.zoneId) }.getOrDefault(ZoneId.systemDefault())
+    // Den aktivity = den startu v pásmu, kde byla zaznamenána, stejně jako v seznamu Aktivit (H1-13, DayWindow).
+    val todayActivities = remember(recentActs, today, zoneIdStr) {
+        val z = runCatchingCancellable { ZoneId.of(zoneIdStr) }.getOrDefault(ZoneId.systemDefault())
         filterTopLevelActivities(recentActs).filter { act ->
-            java.time.Instant.ofEpochMilli(act.startUtcMs).atZone(z).toLocalDate() == today
+            app.pulse4.ui.DayWindow.activityDay(act.startUtcMs, act.zoneId, z) == today
         }
     }
 
@@ -1532,6 +1531,10 @@ fun TodayScreen(
                         motifKind = atmo.motifKind,
                         heroTopColor = atmo.heroTopColor,
                         lastSyncMs = syncMs,
+                        measuredLabel = (reading as? Reading.Value)?.let { r ->
+                            val day = if (todayReading != null) today.toString() else latestObs?.localDate
+                            app.pulse4.ui.MeasuredAt.label(mType, r.measuredAtUtcMs, day, latestObs?.zoneId, fmt)
+                        },
                         windowLabel = "${bgWindowDays}d",
                         deltaLabel = deltaLabel,
                         statusLabel = statusBadge,
@@ -1866,12 +1869,8 @@ internal val HealthGreen = Color(0xFF10B981)
 internal val HealthAmber = Color(0xFFF59E0B)
 internal val HealthRed = Color(0xFFEF4444)
 
-internal fun isDateInMetricsWindow(dateLabel: String?, today: LocalDate, daysCount: Int): Boolean {
-    val parsed = dateLabel?.let { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() } ?: return false
-    val clampedDays = daysCount.coerceAtLeast(1)
-    val from = today.minusDays((clampedDays - 1).toLong())
-    return !parsed.isBefore(from) && !parsed.isAfter(today)
-}
+internal fun isDateInMetricsWindow(dateLabel: String?, today: LocalDate, daysCount: Int): Boolean =
+    app.pulse4.ui.DayWindow.containsLastDays(app.pulse4.ui.DayWindow.parse(dateLabel), today, daysCount)
 
 internal fun metricsPeriodLabel(daysCount: Int): String = when {
     daysCount >= 365 -> "1 rok"
@@ -2108,9 +2107,10 @@ fun SegmentalBodyCompositionSection(
         val latestVisceralFat: Double?,
     )
 
-    val segBundle by io(daysCount) {
+    val segToday by rememberToday(sl)
+    val segBundle by io(listOf(daysCount, segToday)) {
         val windowDays = daysCount.coerceAtLeast(1)
-        val today = LocalDate.now(ZoneId.of(sl.settings.zoneId))
+        val today = segToday
         fun inWindow(obs: app.pulse4.domain.MetricObservation): Boolean =
             isDateInMetricsWindow(obs.localDate, today, windowDays)
 
@@ -2676,16 +2676,17 @@ fun DedicatedMetricDetailScreen(
     val scope = rememberCoroutineScope()
     val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
     val zoneIdStr by sl.settings.zoneIdFlow.collectAsStateWithLifecycle()
-    val detailObsFrom = remember(daysCount, zoneIdStr) {
-        val z = runCatchingCancellable { ZoneId.of(zoneIdStr) }.getOrDefault(ZoneId.systemDefault())
-        LocalDate.now(z).minusDays(daysCount.toLong()).toString()
+    // Stejný „dnes“ jako Dnes a Metriky; detail otevřený přes půlnoc se sám posune (H1-13).
+    val detailToday by rememberToday(sl)
+    val detailObsFrom = remember(daysCount, detailToday) {
+        detailToday.minusDays(daysCount.toLong()).toString()
     }
     val obsRevision by remember(sl, detailObsFrom) { sl.db.observations().observeRevisionSince(detailObsFrom) }.collectAsStateWithLifecycle(initialValue = null)
     val cfg = getMetricUiConfig(type)
 
-    val dataBundle by io(listOf(type, daysCount, units, refreshTick, obsRevision, zoneIdStr)) {
+    val dataBundle by io(listOf(type, daysCount, units, refreshTick, obsRevision, zoneIdStr, detailToday)) {
         val zone = ZoneId.of(sl.settings.zoneId)
-        val today = LocalDate.now(zone)
+        val today = detailToday
         val fromDate = today.minusDays((daysCount - 1).toLong()).toString()
         val toDate = today.toString()
         val (seriesType, primaryRows) = if (type == MetricType.ECG) {
@@ -2841,7 +2842,7 @@ fun DedicatedMetricDetailScreen(
 
         if (type == MetricType.HRV || type == MetricType.HRV_MORNING) {
             Spacer(Modifier.height(8.dp))
-            MorningHrvTodayEntry(sl, dateKey = LocalDate.now(ZoneId.of(sl.settings.zoneId)).toString(), revision = obsRevision, onClick = onOpenMorningHrv)
+            MorningHrvTodayEntry(sl, dateKey = detailToday.toString(), revision = obsRevision, onClick = onOpenMorningHrv)
         }
 
         Spacer(Modifier.height(8.dp))
@@ -2990,7 +2991,7 @@ fun DedicatedMetricDetailScreen(
                         ) {
                             Column {
                                 Text(stringResource(R.string.ui_vysledek_elektrokardiogramu_ecg), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFF43F5E))
-                                Text("Měřeno ${fmt.time(latestObs.startUtcMs)}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
+                                Text("Měřeno ${fmt.time(latestObs.startUtcMs, latestObs.zoneId)}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
                             }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -3092,7 +3093,6 @@ fun DedicatedMetricDetailScreen(
                 LazyMetricHistoryListCard(
                     sl = sl,
                     type = type,
-                    zone = b.zone,
                     usual = series.usual,
                     refWeightKg = b.refWeightKg,
                     bodyUnitMode = bodyUnitMode,
@@ -3104,11 +3104,9 @@ fun DedicatedMetricDetailScreen(
                 val latestHours = latestObs.value / 3600.0
                 val latestScore = b.sleepScoresByDate[latestObs.localDate ?: ""]
                     ?: b.sleepScoreSeries?.values?.lastOrNull { it != null }
-                val sleepStartStr = java.time.Instant.ofEpochMilli(latestObs.startUtcMs).atZone(b.zone)
-                    .toLocalTime().toString().take(5)
-                val sleepEndStr = latestObs.endUtcMs?.let {
-                    java.time.Instant.ofEpochMilli(it).atZone(b.zone).toLocalTime().toString().take(5)
-                } ?: "—"
+                // Čas usnutí a probuzení v pásmu, kde se spalo, ne v dnešním (H1-V09).
+                val sleepStartStr = fmt.hourMinute(latestObs.startUtcMs, latestObs.zoneId)
+                val sleepEndStr = latestObs.endUtcMs?.let { fmt.hourMinute(it, latestObs.zoneId) } ?: "—"
 
                 val (scoreQualifier, qualifierColor) = when {
                     latestScore == null -> "Měřeno" to Color(0xFF94A3B8)
@@ -3129,7 +3127,7 @@ fun DedicatedMetricDetailScreen(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column {
                                 Text(stringResource(R.string.ui_posledni_zaznamenany_spanek), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFBAE6FD))
-                                Text("Noc ${latestObs.localDate ?: fmt.time(latestObs.startUtcMs)}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
+                                Text("Noc ${latestObs.localDate?.let(fmt::date) ?: fmt.time(latestObs.startUtcMs, latestObs.zoneId)}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
                             }
                             Text(
                                 scoreQualifier,
@@ -3309,7 +3307,6 @@ fun DedicatedMetricDetailScreen(
                 LazyMetricHistoryListCard(
                     sl = sl,
                     type = type,
-                    zone = b.zone,
                     usual = series.usual,
                     sleepScoresByDate = b.sleepScoresByDate,
                     sleepDetailsByDate = b.sleepDetailsByDate,
@@ -3318,8 +3315,9 @@ fun DedicatedMetricDetailScreen(
             }
 
             MetricType.WEIGHT -> {
-                var manualWeightInput by remember { mutableStateOf("") }
+                var manualWeightInput by rememberSaveable { mutableStateOf("") }
                 var weightSavedMsg by remember { mutableStateOf<String?>(null) }
+                var weightInputError by remember { mutableStateOf<String?>(null) }
                 val latestBf = b.bodyFatSeries?.values?.lastOrNull { it != null }
                 val finiteW = series.values.filterNotNull()
                 val firstW = finiteW.firstOrNull()
@@ -3338,7 +3336,7 @@ fun DedicatedMetricDetailScreen(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
                             Column {
                                 Text(fmt.weight(latestObs.value), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
-                                Text("Měřeno ${fmt.time(latestObs.startUtcMs)} · zdroj: ${latestObs.provider.name}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                Text("Měřeno ${fmt.time(latestObs.startUtcMs, latestObs.zoneId)} · zdroj: ${latestObs.provider.name}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                             }
                             if (latestBf != null) {
                                 Column(horizontalAlignment = Alignment.End) {
@@ -3377,19 +3375,40 @@ fun DedicatedMetricDetailScreen(
                         }
                         Spacer(Modifier.height(6.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            // Zápis v jednotkách, které aplikace ukazuje (kg / lb); ukládá se vždy kg (H1-11).
+                            val weightExample = app.pulse4.ui.ManualWeightEntry.example(fmt)
+                            val notNumberText = stringResource(R.string.ui2_manual_weight_not_number, weightExample)
+                            val outOfRangeTemplate = stringResource(R.string.ui2_manual_weight_out_of_range)
+                            val inputError = weightInputError
                             OutlinedTextField(
                                 value = manualWeightInput,
-                                onValueChange = { manualWeightInput = it },
-                                label = { Text(stringResource(R.string.ui_hmotnost_v_kg_napr_75_2)) },
+                                onValueChange = { manualWeightInput = it; weightInputError = null },
+                                label = { Text(stringResource(R.string.ui2_manual_weight_label, fmt.weightUnit(), weightExample)) },
+                                isError = inputError != null,
+                                supportingText = if (inputError != null) { { Text(inputError) } } else null,
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal
+                                ),
+                                singleLine = true,
                                 modifier = Modifier.weight(1.5f)
                             )
                             Button(
                                 onClick = {
-                                    val kg = manualWeightInput.replace(',', '.').toDoubleOrNull()
-                                    if (kg != null && kg in 5.0..250.0) {
-                                        scope.launch {
+                                    when (val parsed = app.pulse4.ui.ManualWeightEntry.parse(manualWeightInput, fmt)) {
+                                        app.pulse4.ui.ManualWeightEntry.Parsed.Empty -> Unit
+                                        app.pulse4.ui.ManualWeightEntry.Parsed.NotANumber -> weightInputError = notNumberText
+                                        is app.pulse4.ui.ManualWeightEntry.Parsed.OutOfRange ->
+                                            weightInputError = String.format(java.util.Locale.ROOT, outOfRangeTemplate, parsed.min, parsed.max)
+                                        is app.pulse4.ui.ManualWeightEntry.Parsed.Ok -> scope.launch {
+                                            val kg = parsed.kg
                                             withContext(Dispatchers.IO) {
                                                 val now = System.currentTimeMillis()
+                                                val zoneId = sl.settings.zoneId
+                                                // Den z okamžiku uložení, ne z „dneška“ načteného bundlu (přes půlnoc by padl na včerejšek).
+                                                val day = app.pulse4.ui.ManualWeightEntry.localDate(
+                                                    now,
+                                                    runCatchingCancellable { ZoneId.of(zoneId) }.getOrDefault(ZoneId.systemDefault()),
+                                                )
                                                 val obs = app.pulse4.domain.MetricObservation(
                                                     id = "manual-weight-$now",
                                                     provider = Provider.MANUAL,
@@ -3399,12 +3418,13 @@ fun DedicatedMetricDetailScreen(
                                                     startUtcMs = now,
                                                     endUtcMs = now,
                                                     value = kg,
-                                                    zoneId = sl.settings.zoneId,
-                                                    localDate = b.today.toString()
+                                                    zoneId = zoneId,
+                                                    localDate = day.toString()
                                                 )
                                                 sl.db.observations().upsert(listOf(obs.toRow()))
                                             }
                                             manualWeightInput = ""
+                                            weightInputError = null
                                             weightSavedMsg = "Váha ${fmt.weight(kg)} uložena."
                                             refreshTick++
                                         }
@@ -3461,7 +3481,7 @@ fun DedicatedMetricDetailScreen(
                                 ) {
                                     Column(Modifier.weight(1f)) {
                                         Text(
-                                            "${fmt.weight(sObs.value)} · ${sObs.localDate ?: fmt.time(sObs.startUtcMs)}",
+                                            "${fmt.weight(sObs.value)} · ${sObs.localDate?.let(fmt::date) ?: fmt.time(sObs.startUtcMs, sObs.zoneId)}",
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.Bold,
                                             color = Color(0xFFF59E0B)
@@ -3509,7 +3529,6 @@ fun DedicatedMetricDetailScreen(
                 LazyMetricHistoryListCard(
                     sl = sl,
                     type = type,
-                    zone = b.zone,
                     usual = series.usual,
                     refWeightKg = b.refWeightKg,
                     bodyUnitMode = bodyUnitMode,
@@ -3580,7 +3599,8 @@ fun DedicatedMetricDetailScreen(
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Column {
                                     Text(cfg.title.uppercase(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFCBD5E1))
-                                    Text("Měřeno ${fmt.time(latestObs.startUtcMs)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFE2E8F0))
+                                    // Denní souhrn (kroky, stres, BB, klidový tep) nemá čas měření, jen den (H1-V09).
+                                    Text(app.pulse4.ui.MeasuredAt.label(type, latestObs.startUtcMs, latestObs.localDate, latestObs.zoneId, fmt), style = MaterialTheme.typography.labelSmall, color = Color(0xFFE2E8F0))
                                 }
                                 Text(
                                     statusText,
@@ -3732,7 +3752,6 @@ fun DedicatedMetricDetailScreen(
                 LazyMetricHistoryListCard(
                     sl = sl,
                     type = type,
-                    zone = b.zone,
                     usual = usual,
                     refWeightKg = b.refWeightKg,
                     weightsByDate = b.weightsByDate,
@@ -3773,7 +3792,6 @@ fun DedicatedMetricDetailScreen(
 fun LazyMetricHistoryListCard(
     sl: ServiceLocator,
     type: MetricType,
-    zone: ZoneId = ZoneId.of(sl.settings.zoneId),
     usual: app.pulse4.analytics.Baseline.UsualRange? = null,
     refWeightKg: Double? = null,
     weightsByDate: Map<String, Double> = emptyMap(),
@@ -4069,10 +4087,8 @@ fun LazyMetricHistoryListCard(
                         ) {
                             when (type) {
                                 MetricType.SLEEP_DURATION -> {
-                                    val st = java.time.Instant.ofEpochMilli(obs.startUtcMs).atZone(zone).toLocalTime().toString().take(5)
-                                    val en = obs.endUtcMs?.let {
-                                        java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalTime().toString().take(5)
-                                    } ?: "—"
+                                    val st = fmt.hourMinute(obs.startUtcMs, obs.zoneId)
+                                    val en = obs.endUtcMs?.let { fmt.hourMinute(it, obs.zoneId) } ?: "—"
                                     val sc = sleepScoresByDate[obs.localDate ?: ""]
                                     val det = sleepDetailsByDate[obs.localDate ?: ""]
                                     val awakeText = det?.awakeCount?.let { " · Probuzení: ${it}×" }.orEmpty()
@@ -4085,7 +4101,7 @@ fun LazyMetricHistoryListCard(
                                     ) {
                                         Column {
                                             Text(
-                                                obs.localDate ?: fmt.time(obs.startUtcMs),
+                                                obs.localDate?.let(fmt::date) ?: fmt.time(obs.startUtcMs, obs.zoneId),
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 fontWeight = FontWeight.Bold,
                                                 color = Color.White
@@ -4152,7 +4168,7 @@ fun LazyMetricHistoryListCard(
                                                 }
                                             }
                                             Text(
-                                                "${obs.localDate ?: fmt.time(obs.startUtcMs)} · ${obs.provider.name}" +
+                                                "${obs.localDate?.let(fmt::date) ?: fmt.time(obs.startUtcMs, obs.zoneId)} · ${obs.provider.name}" +
                                                     notCountedLabel?.let { " · $it" }.orEmpty(),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = Color(0xFF94A3B8)
@@ -4213,7 +4229,7 @@ fun LazyMetricHistoryListCard(
                                             Spacer(Modifier.width(9.dp))
                                             Column {
                                                 Text(
-                                                    obs.localDate ?: fmt.time(obs.startUtcMs),
+                                                    obs.localDate?.let(fmt::date) ?: fmt.time(obs.startUtcMs, obs.zoneId),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = Color.White
@@ -4358,8 +4374,7 @@ internal fun metricsRangeQueryTypes(selected: List<MetricType>): List<MetricType
     (selected.filter { it !in WithingsService.BODY_COMPOSITION_TYPES } + MetricType.WEIGHT).distinct()
 
 /** Loads the Metrics bundle (runs on IO). Each Withings trend is computed at most once per bundle. */
-private fun loadMetricsBundle(sl: ServiceLocator, selectedTypes: List<MetricType>, daysCount: Int): MetricsScreenBundle {
-    val today = LocalDate.now(ZoneId.of(sl.settings.zoneId))
+private fun loadMetricsBundle(sl: ServiceLocator, selectedTypes: List<MetricType>, daysCount: Int, today: LocalDate): MetricsScreenBundle {
     val from = today.minusDays((daysCount - 1).toLong()).toString()
     val rangeObs = metricsRangeQueryTypes(selectedTypes)
         .flatMap { t -> sl.db.observations().forTypeInRange(t.name, from, today.toString()) }
@@ -4585,10 +4600,8 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
     // Stale-while-revalidate: the last bundle for the same selection is shown instantly on tab entry and refreshed
     // in the background; a failed load becomes a visible "retry" state instead of an endless spinner.
     var bundleRetry by remember { mutableStateOf(0) }
-    val metricsZoneId by sl.settings.zoneIdFlow.collectAsStateWithLifecycle()
-    val metricsToday = remember(metricsZoneId) {
-        LocalDate.now(runCatchingCancellable { ZoneId.of(metricsZoneId) }.getOrDefault(ZoneId.systemDefault())).toString()
-    }
+    // Den se přepne o půlnoci i bez nových dat (H1-13); bundle se pak načte pro nové okno.
+    val metricsToday = rememberToday(sl).value.toString()
     val metricsObsFrom = remember(metricsToday, daysCount) {
         LocalDate.parse(metricsToday).minusDays(maxOf(daysCount, 90).toLong()).toString()
     }
@@ -4603,7 +4616,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
         today = metricsToday,
     )
     val bundleState by ioCached(bundleKey, metricsBundleCache, bundleRetry) {
-        loadMetricsBundle(sl, bundleKey.types, daysCount)
+        loadMetricsBundle(sl, bundleKey.types, daysCount, LocalDate.parse(bundleKey.today))
     }
     val multiBundle: MetricsScreenBundle? = bundleState.valueOrNull()
 
@@ -5878,7 +5891,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                     Spacer(Modifier.width(10.dp))
                                     Column {
                                         Text(cfg.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = Color.White)
-                                        Text("Měření z ${fmt.time(latestObs.startUtcMs)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
+                                        Text(app.pulse4.ui.MeasuredAt.label(type, latestObs.startUtcMs, latestObs.localDate, latestObs.zoneId, fmt), style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
                                     }
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -6373,6 +6386,8 @@ data class UnifiedActivityItem(
     val trainingLoad: Double? = null,
     val avgPowerW: Double? = null,
     val avgCadence: Double? = null,
+    /** Pásmo, ve kterém aktivita proběhla; čas v seznamu se ukazuje v něm (H1-V09). */
+    val zoneId: String? = null,
 )
 
 enum class ActivityDateFilter(val label: String) {
@@ -6437,8 +6452,8 @@ fun ActivitiesScreen(
     var dateMenuExpanded by remember { mutableStateOf(false) }
     var selectedForCompare by remember { mutableStateOf(setOf<String>()) }
 
-    val todayZone = remember { ZoneId.of(sl.settings.zoneId) }
-    val today by rememberCurrentDate(todayZone)
+    // Pásmo z Nastavení jako stav: po jeho změně se „dnes“ i filtry přepočítají (H1-13).
+    val today by rememberToday(sl)
     val showDatePicker = {
         val initial = customDate ?: today
         android.app.DatePickerDialog(
@@ -6504,7 +6519,8 @@ fun ActivitiesScreen(
                     anaerobicTe = row.anaerobicTe,
                     trainingLoad = row.trainingLoad,
                     avgPowerW = row.avgPowerW,
-                    avgCadence = row.avgCadence
+                    avgCadence = row.avgCadence,
+                    zoneId = row.zoneId,
                 )
             }
             val shared = filterTopLevelReceivedActivities(sharedRows).mapNotNull { r ->
@@ -6531,7 +6547,8 @@ fun ActivitiesScreen(
         }
     }
 
-    val filtered = remember(unifiedList, sportsFilter, sourcesFilter, dateFilter, customDate) {
+    // Klíčem je i „dnes“: po půlnoci se filtry 7/30 dní, měsíc a rok posunou (H1-13).
+    val filtered = remember(unifiedList, sportsFilter, sourcesFilter, dateFilter, customDate, today) {
         unifiedList.filter { item ->
             val matchSport = sportsFilter.isEmpty() || item.sport in sportsFilter
             val matchSource = when {
@@ -6540,29 +6557,7 @@ fun ActivitiesScreen(
                 "SHARED" in sourcesFilter -> item.isShared
                 else -> true
             }
-            val matchDate = when (dateFilter) {
-                ActivityDateFilter.ALL -> true
-                ActivityDateFilter.LAST_7D -> {
-                    val d = runCatchingCancellable { LocalDate.parse(item.localDate) }.getOrNull()
-                    d != null && !d.isBefore(today.minusDays(7))
-                }
-                ActivityDateFilter.LAST_30D -> {
-                    val d = runCatchingCancellable { LocalDate.parse(item.localDate) }.getOrNull()
-                    d != null && !d.isBefore(today.minusDays(30))
-                }
-                ActivityDateFilter.THIS_MONTH -> {
-                    val d = runCatchingCancellable { LocalDate.parse(item.localDate) }.getOrNull()
-                    d != null && d.year == today.year && d.monthValue == today.monthValue
-                }
-                ActivityDateFilter.THIS_YEAR -> {
-                    val d = runCatchingCancellable { LocalDate.parse(item.localDate) }.getOrNull()
-                    d != null && d.year == today.year
-                }
-                ActivityDateFilter.CUSTOM_DATE -> {
-                    val d = runCatchingCancellable { LocalDate.parse(item.localDate) }.getOrNull()
-                    customDate != null && d == customDate
-                }
-            }
+            val matchDate = activityDateMatches(dateFilter, item.localDate, today, customDate)
             matchSport && matchSource && matchDate
         }
     }
@@ -7360,7 +7355,7 @@ internal fun ActivityCardItem(
     val atmo = a.sport.atmosphere(a.title)
     val dist = a.distanceM
     val paceSPerKm = if (dist != null && dist > 0 && a.movingTimeS != null) (a.movingTimeS / (dist / 1000.0)) else null
-    val speedKmh = if (dist != null && dist > 0 && a.movingTimeS != null && a.movingTimeS > 0) (dist / a.movingTimeS) * 3.6 else null
+    val speedMps = if (dist != null && dist > 0 && a.movingTimeS != null && a.movingTimeS > 0) dist / a.movingTimeS else null
 
     Card(
         shape = RoundedCornerShape(24.dp),
@@ -7476,7 +7471,7 @@ internal fun ActivityCardItem(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            a.startUtcMs?.let(fmt::time) ?: a.localDate,
+                            fmt.timeOrDate(a.startUtcMs, a.zoneId, a.localDate),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFFE2E8F0),
                             fontWeight = FontWeight.SemiBold
@@ -7605,7 +7600,7 @@ internal fun ActivityCardItem(
                                 }
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        speedKmh?.let { "${fmt.number(it, 1)} km/h" } ?: "—",
+                                        fmt.speed(speedMps),
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = atmo.primaryColor
@@ -7729,20 +7724,8 @@ private fun TelemetryPillBadge(text: String, color: Color) {
 }
 
 
-private fun Channel.unitLabel(): String = when (this) {
-    Channel.HEART_RATE -> "bpm"
-    Channel.SPEED -> "m/s"
-    Channel.ELEVATION -> fmt.elevationUnit()
-    Channel.CADENCE -> "spm"
-    Channel.POWER -> "W"
-    Channel.STRIDE_LENGTH -> "m"
-    Channel.GROUND_CONTACT_TIME -> "ms"
-    Channel.GROUND_CONTACT_BALANCE -> "%"
-    Channel.VERTICAL_OSCILLATION -> "cm"
-    Channel.VERTICAL_RATIO -> "%"
-    Channel.STAMINA -> "%"
-    Channel.PERFORMANCE_CONDITION -> ""
-}
+/** Jednotka kanálu podle soustavy uživatele; hodnoty grafu převádí [app.pulse4.ui.ActivityChannelUnits.convert] (H1-14). */
+private fun Channel.unitLabel(): String = app.pulse4.ui.ActivityChannelUnits.unit(this, fmt)
 
 private fun Channel.color(): Color = when (this) {
     Channel.HEART_RATE -> Color(0xFFFF5252)
@@ -8001,7 +7984,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
     val realPace = if (act.distanceM != null && act.movingTimeS > 0.0) act.movingTimeS / (act.distanceM / 1000.0) else null
 
     val detailAtmo = act.sport.atmosphere(act.title)
-    val speedKmh = if (dist != null && dist > 0 && durationS > 0) (dist / durationS) * 3.6 else null
+    val speedMps = if (dist != null && dist > 0 && durationS > 0) dist / durationS else null
     val aeValHero = dom?.aerobicTrainingEffect ?: act.sharedProjection?.aerobicTrainingEffect
     val anValHero = dom?.anaerobicTrainingEffect ?: act.sharedProjection?.anaerobicTrainingEffect
 
@@ -8141,7 +8124,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     Text(
                         buildString {
                             if (dom?.locationName != null) append("${dom.locationName} · ")
-                            append("${act.startUtcMs?.let(fmt::time) ?: act.localDate} · ${act.ownerName}")
+                            append("${fmt.timeOrDate(act.startUtcMs, act.domainActivity?.zoneId, act.localDate)} · ${act.ownerName}")
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = Color(0xFFCBD5E1)
@@ -8221,7 +8204,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                 }
                                 Column(Modifier.weight(1f)) {
                                     val thirdValue = when (act.sport) {
-                                        Sport.CYCLING -> speedKmh?.let { "${fmt.number(it, 1)} km/h" } ?: fmt.pace(pace)
+                                        Sport.CYCLING -> speedMps?.let { fmt.speed(it) } ?: fmt.pace(pace)
                                         Sport.STRENGTH -> dom?.avgPowerW?.let { "${it.toInt()} W" } ?: (dom?.trainingLoad?.let { "TL ${it.toInt()}" } ?: "—")
                                         else -> fmt.pace(pace)
                                     }
@@ -8909,13 +8892,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                             Channel.HEART_RATE -> "Průměr ${fmt.number(avgVal, 0)} bpm · Max ${fmt.number(maxVal, 0)} bpm"
                                             Channel.SPEED -> {
                                                 val avgPace = if (avgVal > 0.2) 1000.0 / avgVal else null
-                                                val maxKmh = maxVal * 3.6
-                                                "Prům. ${fmt.pace(avgPace)} · Max ${fmt.number(maxKmh, 1)} km/h"
+                                                "Prům. ${fmt.pace(avgPace)} · Max ${fmt.speed(maxVal)}"
                                             }
                                             Channel.ELEVATION -> "Min ${fmt.elevation(minVal)} · Max ${fmt.elevation(maxVal)}"
                                             Channel.CADENCE -> "Průměr ${fmt.number(avgVal, 0)} spm · Max ${fmt.number(maxVal, 0)} spm"
                                             Channel.POWER -> "Průměr ${fmt.number(avgVal, 0)} W · Max ${fmt.number(maxVal, 0)} W"
-                                            Channel.STRIDE_LENGTH -> "Průměr ${fmt.number(avgVal, 2)} m · Max ${fmt.number(maxVal, 2)} m"
+                                            Channel.STRIDE_LENGTH -> "Průměr ${fmt.stride(avgVal)} · Max ${fmt.stride(maxVal)}"
                                             Channel.GROUND_CONTACT_TIME -> "Průměr ${fmt.number(avgVal, 0)} ms · Min ${fmt.number(minVal, 0)} ms"
                                             Channel.GROUND_CONTACT_BALANCE -> "Průměr ${fmt.number(avgVal, 1)} % L / ${fmt.number(100.0 - avgVal, 1)} % P"
                                             Channel.VERTICAL_OSCILLATION -> "Průměr ${fmt.number(avgVal, 1)} cm · Max ${fmt.number(maxVal, 1)} cm"
@@ -8980,7 +8962,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                                 } else null
                                             }
                                             LineChart(
-                                                values = chChart.values,
+                                                values = app.pulse4.ui.ActivityChannelUnits.convert(ch, chChart.values, fmt),
                                                 cursor = cursor,
                                                 color = ch.color(),
                                                 isScatter = ch.isScatter(),
@@ -9079,7 +9061,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                 } else null
                             }
                             LineChart(
-                                chart.values,
+                                app.pulse4.ui.ActivityChannelUnits.convert(channel, chart.values, fmt),
                                 cursor = cursor,
                                 range = range,
                                 selectMode = select,
@@ -9753,7 +9735,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         Text(stringResource(R.string.ui_delka_kroku), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8), fontSize = 9.5.sp)
                                         Spacer(Modifier.height(3.dp))
                                         Text(
-                                            effStrideM?.let { "${fmt.number(it, 2)} m" } ?: "—",
+                                            fmt.stride(effStrideM),
                                             style = MaterialTheme.typography.titleLarge,
                                             fontWeight = FontWeight.Black,
                                             color = Color.White
@@ -9987,10 +9969,10 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                 dom?.avgGradeAdjustedSpeedMps?.takeIf { it > 0.2 }?.let { gapSpd ->
                                     LabeledRow("Tempo upravené o sklon (GAP)", fmt.pace(1000.0 / gapSpd))
                                 }
-                                dom?.avgSpeedMps?.let { LabeledRow("Průměrná rychlost", "${fmt.number(it * 3.6, 1)} km/h") }
+                                dom?.avgSpeedMps?.let { LabeledRow("Průměrná rychlost", fmt.speed(it)) }
                                 dom?.maxSpeedMps?.let {
                                     val bestPace = if (it > 0.3) 1000.0 / it else null
-                                    LabeledRow("Maximální rychlost / Nejlepší tempo", "${fmt.number(it * 3.6, 1)} km/h (${fmt.pace(bestPace)})")
+                                    LabeledRow("Maximální rychlost / Nejlepší tempo", "${fmt.speed(it)} (${fmt.pace(bestPace)})")
                                 }
                                 LabeledRow("Čas v pohybu", fmt.duration(act.movingTimeS))
                                 LabeledRow("Celkový uplynulý čas", fmt.duration(act.totalTimeS))
@@ -10239,7 +10221,7 @@ fun ActivityCompareScreen(
                                 )
                             }
                             Text(
-                                act.startUtcMs?.let(fmt::time) ?: act.localDate,
+                                fmt.timeOrDate(act.startUtcMs, act.domainActivity?.zoneId, act.localDate),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFF64748B),
                                 maxLines = 1,
@@ -10330,10 +10312,10 @@ fun ActivityCompareScreen(
             items.mapIndexed { idx, act ->
                 val v = ActivityView(act.track)
                 val raw = if (v.hasChannel(channel)) v.chart(channel, Axis.TIME, buckets = 100).values else emptyList()
-                val converted = if (channel == Channel.ELEVATION) raw.map { it?.let(fmt::convertElevation) } else raw
+                val converted = app.pulse4.ui.ActivityChannelUnits.convert(channel, raw, fmt)
                 SeriesItem(
                     id = act.key,
-                    label = "${act.title.take(10)} (${act.localDate.takeLast(5)})",
+                    label = "${act.title.take(10)} (${fmt.date(act.localDate)})",
                     color = palette[idx % palette.size],
                     values = converted,
                     unit = unitForChannel

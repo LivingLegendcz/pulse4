@@ -115,9 +115,21 @@ fun <K : Any, V : Any> ioCached(
     value = loadWithCache(key, cache, block = block)
 }
 
-/** Formátování reagující na zvolenou soustavu jednotek (Metrické / Imperiální). */
-@Volatile
-var activeFmt: Fmt = Fmt.default
+/**
+ * Formátování reagující na zvolenou soustavu jednotek (Metrické / Imperiální) a pásmo. Hodnota je snapshot stav:
+ * obrazovka, která [fmt] čte, se po změně jednotek nebo pásma sama překreslí, ať formátovač nastaví kdokoli
+ * (Nastavení, změna pásma telefonu). [activeFmtFlow] nese totéž pro sběr mimo kompozici.
+ */
+private val activeFmtState = mutableStateOf(Fmt.default)
+private val activeFmtMutableFlow = kotlinx.coroutines.flow.MutableStateFlow(Fmt.default)
+val activeFmtFlow: kotlinx.coroutines.flow.StateFlow<Fmt> get() = activeFmtMutableFlow
+
+var activeFmt: Fmt
+    get() = activeFmtState.value
+    set(value) {
+        activeFmtState.value = value
+        activeFmtMutableFlow.value = value
+    }
 
 val fmt: Fmt get() = activeFmt
 
@@ -192,6 +204,8 @@ fun SinglestatCard(
     motifKind: MetricMotifKind? = null,
     heroTopColor: Color? = null,
     lastSyncMs: Long? = null,
+    /** Popisek „kdy“ místo „Měřeno <čas>“, např. „Za den 20. 3.“ u denního souhrnu (H1-V09, MeasuredAt). */
+    measuredLabel: String? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {},
 ) {
@@ -488,7 +502,7 @@ fun SinglestatCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "Měřeno ${fmt.time(reading.measuredAtUtcMs)}",
+                                measuredLabel ?: "Měřeno ${fmt.time(reading.measuredAtUtcMs)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFFCBD5E1)
                             )

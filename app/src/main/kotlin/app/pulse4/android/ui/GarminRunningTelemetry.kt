@@ -171,7 +171,7 @@ fun getTelemetryTopicContent(topic: TelemetryTopic): TelemetryInfoContent = when
     TelemetryTopic.GAP -> TelemetryInfoContent(
         title = "GAP (Tempo upravené o sklon)",
         subtitle = "Rovinatý ekvivalent tempa dle Minettiho biomechanického modelu",
-        description = "Běh do kopce vyžaduje více energie na překonání gravitace, zatímco běh z kopce energii šetří (do určitého sklonu). GAP přepočítává každou sekundu na tempo, jakým byste běželi po absolutní rovině při stejném energetickém výdeji.\n\nVyužívá Minettiho vědecký polynom: cost = 155.4·g⁵ - 30.4·g⁴ - 32.8·g³ + 43.4·g² + 13.5·g + 3.6.",
+        description = "Běh do kopce stojí více energie, běh z mírného kopce méně. GAP je tempo, jakým byste při stejné energetické náročnosti běželi po rovině.\n\nU aktivit z Garminu se zobrazuje hodnota hodinek. Jinak ji aplikace odhaduje: sklon bere z výšky vyhlazené přes 40 m trasy a náročnost z rovnice Minetti et al. 2002: C = 155,4·i⁵ − 30,4·i⁴ − 43,3·i³ + 46,3·i² + 19,5·i + 3,6 (i je sklon, platí do ±45 %). Rovnice platí pro běh, proto se GAP u jiných sportů nezobrazuje.",
         benchmark = "• Do kopce: GAP je výrazně rychlejší než reálné tempo (např. reál 6:00/km v kopci odpovídá rovině 4:45/km)\n• Z kopce: GAP je pomalejší než reálné tempo",
         howToUse = "V kopcovitém terénu se řiďte GAPem nebo tepem, nikoliv reálným tempem, abyste nepřepálili úvod."
     )
@@ -1438,6 +1438,7 @@ fun GapCard(
     gapPaceSPerKm: Double?,
     ascentM: Double?,
     modifier: Modifier = Modifier,
+    fromDevice: Boolean = false,
 ) {
     if (realPaceSPerKm == null || gapPaceSPerKm == null) return
 
@@ -1555,7 +1556,8 @@ fun GapCard(
                 Spacer(Modifier.height(8.dp))
                 val ascStr = ascentM?.let { "+%.0f m".format(it) } ?: "převýšení"
                 Text(
-                    "Minettiho model energetického výdeje: Pohyb v terénu ($ascStr) stál tělo stejný energetický výdej, jako byste po rovině drželi tempo ${fmtP(gapPaceSPerKm)}.",
+                    if (fromDevice) stringResource(R.string.physio_gap_note_device, fmtP(gapPaceSPerKm))
+                    else stringResource(R.string.physio_gap_note_model, ascStr, fmtP(gapPaceSPerKm)),
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFFCBD5E1)
                 )

@@ -53,6 +53,10 @@ data class ActivityProjection(
     val aerobicTrainingEffect: Double? = null,
     val anaerobicTrainingEffect: Double? = null,
     val trainingEffectLabel: String? = null,
+    /** Nejlepší úseky a GAP spočítané vlastníkem; starší verze je neposílají (`null`) a neznámá pole ignorují. */
+    val bestEfforts: List<SharedBestEffort>? = null,
+    val gapPaceSPerKm: Double? = null,
+    val gapFromDevice: Boolean? = null,
     /** Důvod, proč se něco z požadovaného neodeslalo (zobrazí se v náhledu). */
     val omitted: List<String> = emptyList(),
 )
@@ -97,6 +101,7 @@ object ActivityProjector {
         val route = if (wantsRoute) sanitizedRoute(track, zones) else null
         val outLaps = if (wantsRoute) laps.map { sanitizeLap(it, zones, exactTime, activity.startUtcMs) } else null
         val charts = if (wantsCharts) charts(track, chartBuckets) else null
+        val insights = ActivityShareInsights.of(activity, track, wantsSummary)
 
         return ActivityProjection(
             activityId = activity.id,
@@ -115,6 +120,9 @@ object ActivityProjector {
             aerobicTrainingEffect = activity.aerobicTrainingEffect.takeIf { wantsSummary },
             anaerobicTrainingEffect = activity.anaerobicTrainingEffect.takeIf { wantsSummary },
             trainingEffectLabel = activity.trainingEffectLabel.takeIf { wantsSummary },
+            bestEfforts = ActivityShareInsights.efforts(insights),
+            gapPaceSPerKm = insights.gapPaceSPerKm,
+            gapFromDevice = insights.gapFromDevice.takeIf { insights.gapPaceSPerKm != null },
             omitted = omitted,
         )
     }

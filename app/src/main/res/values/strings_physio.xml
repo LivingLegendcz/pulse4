@@ -22,4 +22,6 @@
     <string name="physio_status_above">Nad obvyklým pásmem</string>
     <string name="physio_status_below">Pod obvyklým pásmem</string>
     <string name="physio_status_collecting">Sběr osobního pásma (aspoň %1$d dní)</string>
+    <string name="physio_gap_note_device">Hodnota z hodinek Garmin: tempo po rovině se stejnou náročností je %1$s.</string>
+    <string name="physio_gap_note_model">Odhad podle rovnice Minetti (2002) ze sklonu trasy (%1$s): stejnou energetickou náročnost by po rovině mělo tempo %2$s.</string>
 </resources>

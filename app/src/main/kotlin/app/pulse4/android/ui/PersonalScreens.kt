@@ -162,6 +162,8 @@ import app.pulse4.domain.Sport
 import app.pulse4.domain.TrackPoint
 import app.pulse4.provider.SyncArea
 import app.pulse4.sharing.ActivityProjection
+import app.pulse4.sharing.receivedBestEfforts
+import app.pulse4.sharing.receivedGapPaceSPerKm
 import app.pulse4.sync.Wire
 import app.pulse4.ui.ActivityView
 import app.pulse4.ui.Axis
@@ -7785,6 +7787,7 @@ data class LoadedActivityDetail(
     val relativeEffort: Int? = null,
     val bestEfforts: List<app.pulse4.analytics.BestEffort> = emptyList(),
     val gapPaceSPerKm: Double? = null,
+    val gapFromDevice: Boolean = false,
 )
 
 fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? {
@@ -7799,39 +7802,9 @@ fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? 
         val sp = runCatchingCancellable { Sport.valueOf(p.sport) }.getOrDefault(Sport.OTHER)
         val cName = sl.db.contacts().allNow().firstOrNull { it.identity == author }?.displayName ?: author.take(8)
 
+        // Trasa se ze sdílených dat neskládá: každá řada grafu má vlastní časy a sdílená trasa žádné (F-05/H1-01).
         val hrPts = p.charts?.firstOrNull { it.name == "heartRate" }?.points.orEmpty()
-        val spdPts = p.charts?.firstOrNull { it.name == "speed" }?.points.orEmpty()
-        val elePts = p.charts?.firstOrNull { it.name == "elevation" }?.points.orEmpty()
-        val cadPts = p.charts?.firstOrNull { it.name == "cadence" }?.points.orEmpty()
-        val pwrPts = p.charts?.firstOrNull { it.name == "power" }?.points.orEmpty()
-        val routePts = p.route.orEmpty()
-        val maxLen = listOf(hrPts.size, spdPts.size, elePts.size, routePts.size).maxOrNull() ?: 0
-        val reconstructed = if (maxLen > 0) {
-            (0 until maxLen).map { i ->
-                val tMs = hrPts.getOrNull(i)?.first ?: spdPts.getOrNull(i)?.first ?: (i * 1000L)
-                val rp = if (routePts.isNotEmpty()) routePts.getOrNull((i * routePts.size) / maxLen) else null
-                TrackPoint(
-                    tMs = tMs,
-                    lat = rp?.lat,
-                    lon = rp?.lon,
-                    elevationM = elePts.getOrNull(i)?.second,
-                    heartRate = hrPts.getOrNull(i)?.second?.toInt(),
-                    speedMps = spdPts.getOrNull(i)?.second,
-                    cadence = cadPts.getOrNull(i)?.second?.toInt(),
-                    powerW = pwrPts.getOrNull(i)?.second?.toInt(),
-                    distanceM = null
-                )
-            }
-        } else emptyList()
-
-        val enrichedReconstructed = app.pulse4.analytics.RunningDynamicsModel.enrichTrack(
-            track = reconstructed,
-            sport = sp,
-            avgCadence = cadPts.map { it.second }.average().takeIf { it.isFinite() },
-            aerobicTE = p.aerobicTrainingEffect,
-            anaerobicTE = p.anaerobicTrainingEffect,
-            maxHr = null // D1: Nepředávat max HR aktivity jako max HR uživatele
-        )
+        val sharedTrack = app.pulse4.ui.SharedActivityTrack.fromCharts(p.charts)
 
         val sharedHrZones = emptyList<Double>() // D1: Bez uživatelského max HR nepočítat zóny z max HR aktivity
 
@@ -7839,8 +7812,9 @@ fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? 
             hrZonesTimesS = sharedHrZones,
             totalTimeS = p.totalTimeS ?: p.movingTimeS ?: 0.0
         )
-        val be = app.pulse4.analytics.RunningDynamicsModel.findBestEfforts(enrichedReconstructed)
-        val gp = app.pulse4.analytics.RunningDynamicsModel.computeAverageGapPaceSPerKm(enrichedReconstructed)
+        // Nejlepší úseky a GAP jen ty, které spočítal a poslal vlastník z úplné trasy.
+        val be = p.receivedBestEfforts()
+        val gp = p.receivedGapPaceSPerKm()
 
         return LoadedActivityDetail(
             key = key,
@@ -7856,11 +7830,12 @@ fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? 
             ascentM = p.ascentM,
             avgHeartRate = p.avgHeartRate,
             maxHeartRate = hrPts.maxOfOrNull { it.second.toInt() },
-            track = enrichedReconstructed,
+            track = sharedTrack,
             sharedProjection = p,
             relativeEffort = eff,
             bestEfforts = be,
-            gapPaceSPerKm = gp
+            gapPaceSPerKm = gp,
+            gapFromDevice = gp != null && p.gapFromDevice == true,
         )
     } else {
         val row = sl.db.activities().get(key)
@@ -7903,8 +7878,7 @@ fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? 
             hrZonesTimesS = a.hrZoneTimesS ?: emptyList(),
             totalTimeS = a.totalTimeS
         )
-        val be = app.pulse4.analytics.RunningDynamicsModel.findBestEfforts(enrichedLocal)
-        val gp = app.pulse4.analytics.RunningDynamicsModel.computeAverageGapPaceSPerKm(enrichedLocal)
+        val insights = app.pulse4.analytics.RunInsights.of(a.sport, enrichedLocal, a.avgGradeAdjustedSpeedMps)
 
         return LoadedActivityDetail(
             key = key,
@@ -7923,8 +7897,9 @@ fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? 
             track = enrichedLocal,
             domainActivity = a,
             relativeEffort = eff,
-            bestEfforts = be,
-            gapPaceSPerKm = gp
+            bestEfforts = insights.bestEfforts,
+            gapPaceSPerKm = insights.gapPaceSPerKm,
+            gapFromDevice = insights.gapFromDevice,
         )
     }
 }
@@ -8523,7 +8498,8 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
 
                     if (pts.size >= 2) {
                         val cursorCoord = trackCursor?.let { route.getOrNull(it) }
-                        val highlightPts = trackRange?.let { rng ->
+                        // Sdílená trasa nenese časy: výběr v grafu na ni nejde promítnout.
+                        val highlightPts = trackRange?.takeIf { !act.isShared }?.let { rng ->
                             route.subList(rng.first.coerceIn(0, route.size), (rng.last + 1).coerceIn(0, route.size)).filterNotNull()
                         }.orEmpty()
 
@@ -8542,7 +8518,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                     highlightSegment = highlightPts
                                 )
                             } else {
-                                RouteCanvas(route, cursor = trackCursor, range = trackRange)
+                                RouteCanvas(route, cursor = trackCursor, range = trackRange?.takeIf { !act.isShared })
                             }
                         }
 
@@ -8706,7 +8682,8 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                 GapCard(
                     realPaceSPerKm = realPace,
                     gapPaceSPerKm = gapPace,
-                    ascentM = act.ascentM
+                    ascentM = act.ascentM,
+                    fromDevice = act.gapFromDevice,
                 )
                 Spacer(Modifier.height(12.dp))
             }

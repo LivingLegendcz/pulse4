@@ -22,4 +22,6 @@
     <string name="physio_status_above">Above your usual range</string>
     <string name="physio_status_below">Below your usual range</string>
     <string name="physio_status_collecting">Collecting your usual range (at least %1$d days)</string>
+    <string name="physio_gap_note_device">Value from the Garmin watch: the flat pace with the same effort is %1$s.</string>
+    <string name="physio_gap_note_model">Estimate from the Minetti (2002) equation and the route gradient (%1$s): a flat pace of %2$s has the same energy cost.</string>
 </resources>

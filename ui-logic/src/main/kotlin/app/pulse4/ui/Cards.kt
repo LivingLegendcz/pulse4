@@ -8,13 +8,16 @@ import app.pulse4.domain.Reading
 import app.pulse4.provider.SyncArea
 import java.time.LocalDate
 
-/** Jak se z více vzorků dne udělá jedna hodnota. Kroky a spánek se sčítají; průměr by byl chyba. */
-enum class Agg { SUM, LAST, AVG }
+/**
+ * Jak se z více vzorků dne udělá jedna hodnota. Kroky a spánek se sčítají; průměr by byl chyba. Body Battery je denní
+ * maximum (obvykle ranní nabití po spánku): poslední vzorek by závisel na hodině synchronizace.
+ */
+enum class Agg { SUM, LAST, AVG, MAX }
 
 object Aggregation {
     fun of(t: MetricType): Agg = when (t) {
         MetricType.STEPS, MetricType.SLEEP_DURATION -> Agg.SUM
-        MetricType.BODY_BATTERY,
+        MetricType.BODY_BATTERY -> Agg.MAX
         MetricType.RESTING_HEART_RATE,
         MetricType.WEIGHT,
         MetricType.BODY_FAT,
@@ -64,6 +67,7 @@ object Aggregation {
             }
             Agg.LAST -> s.last().value
             Agg.AVG -> s.map { it.value }.average()
+            Agg.MAX -> s.maxOf { it.value }
         }
     }
 }
@@ -76,7 +80,7 @@ object TodayCards {
 
     private val specs = listOf(
         Spec("sleep", "Spánek", MetricType.SLEEP_DURATION, SyncArea.SLEEP) { f, v -> f.sleep(v) },
-        Spec("bb", "Body Battery (poslední vzorek)", MetricType.BODY_BATTERY, SyncArea.BODY_BATTERY) { f, v -> f.number(v) },
+        Spec("bb", "Body Battery (denní maximum)", MetricType.BODY_BATTERY, SyncArea.BODY_BATTERY) { f, v -> f.number(v) },
         Spec("rhr", "Klidový tep", MetricType.RESTING_HEART_RATE, SyncArea.HEART_RATE) { f, v -> f.number(v) + " bpm" },
         Spec("hrv", "HRV", MetricType.HRV, SyncArea.HRV) { f, v -> f.number(v) + " ms" },
         Spec("stress", "Stres", MetricType.STRESS, SyncArea.STEPS_STRESS) { f, v -> f.number(v) },

@@ -123,7 +123,7 @@ class CardsTest {
         assertEquals("0", (c.reading as Reading.Value).value)
     }
 
-    @Test fun `steps and sleep add up, body battery is the last sample, deleted samples are ignored`() {
+    @Test fun `steps and sleep add up, body battery is the day maximum, deleted samples are ignored`() {
         val day = listOf(
             obs(MetricType.STEPS, 3000.0, 1), obs(MetricType.STEPS, 4500.0, 2),
             obs(MetricType.SLEEP_DURATION, 20_000.0, 1), obs(MetricType.SLEEP_DURATION, 3_000.0, 2),
@@ -133,7 +133,7 @@ class CardsTest {
         val m = TodayCards.build(day, SyncArea.entries.associateWith { 9L }, F)
             .mapNotNull { c -> (c.reading as? Reading.Value)?.let { c.key to it.value } }.toMap()
         assertEquals("7500", m.getValue("steps")); assertEquals("6 h 23 min", m.getValue("sleep"))
-        assertEquals("40", m.getValue("bb")); assertEquals("50 ms", m.getValue("hrv"))
+        assertEquals("90", m.getValue("bb")); assertEquals("50 ms", m.getValue("hrv"))
         assertFalse("stress" in m, "bez měření není hodnota")
     }
 

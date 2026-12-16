@@ -12,4 +12,10 @@
     <string name="physio_hrv_saved_estimated">It will be saved as “approximate”. It counts in the trend only when there is no better measurement that day.</string>
     <string name="physio_hrv_saved_suspect">It will be saved as “suspect” and left out of the 7-day average and the personal band.</string>
     <string name="physio_hrv_artifacts_and_dropouts">Artifacts and dropouts</string>
+    <string name="physio_bb_band_high">Garmin band 76–100: high reserve.</string>
+    <string name="physio_bb_band_medium">Garmin band 51–75: medium reserve.</string>
+    <string name="physio_bb_band_low">Garmin band 26–50: low reserve.</string>
+    <string name="physio_bb_band_very_low">Garmin band 0–25: very low reserve.</string>
+    <string name="physio_bb_day_peak">Day maximum, usually the charge after sleep.</string>
+    <string name="physio_bb_day_min_latest">Day minimum %1$s · at the last sync %2$s.</string>
 </resources>

@@ -322,7 +322,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "B.Battery",
         unit = "/ 100",
         color = MetricPalette.of(type),
-        explanation = "Komplexní energetické skóre Garminu (0–100) kalkulované z HRV, spánku, stresu a denních aktivit. Ranní hodnota 75+ značí plně dobité baterie."
+        explanation = "Energetické skóre Garminu (0–100) počítané z HRV, stresu, spánku a aktivity. Jako hodnota dne se ukládá denní maximum, obvykle nabití po nočním spánku; graf i obvyklé pásmo tedy srovnávají rána, ne zbytek energie před usnutím."
     )
     MetricType.STRESS -> MetricUiConfig(
         icon = PulseIcons.Stress,
@@ -552,6 +552,8 @@ data class TodayDashboardBundle(
     val withingsLastSyncMs: Long?,
     val latestByType: Map<MetricType, app.pulse4.domain.MetricObservation> = emptyMap(),
     val syncByArea: Map<SyncArea, Long?> = emptyMap(),
+    /** Vstupy skóre připravenosti za pevné okno; nezávisí na přepínači délky grafů. */
+    val readiness: app.pulse4.analytics.Readiness.Inputs = app.pulse4.analytics.Readiness.Inputs.NONE,
 )
 
 @Composable
@@ -563,7 +565,7 @@ private fun WidgetOrderReorderDialog(
 ) {
     val widgetMeta = mapOf(
         "sleep" to ("Spánek" to "Doba spánku a noční skóre regenerace"),
-        "bb" to ("Body Battery" to "Aktuální tělesná energie a průběh nabití"),
+        "bb" to ("Body Battery" to "Denní maximum tělesné energie (nabití po spánku)"),
         "hrv" to ("HRV Status" to "Noční variabilita tepu rMSSD"),
         "rhr" to ("Klidový tep" to "Klidová tepová frekvence (RHR)"),
         "stress" to ("Stresová zátěž" to "Reakce autonomního nervového systému"),
@@ -915,6 +917,7 @@ fun TodayScreen(
                 withingsLastSyncMs = withingsLastSyncMs,
                 latestByType = latestMap,
                 syncByArea = success,
+                readiness = loadReadinessInputs(sl, today),
             )
         }
         ScreenMemoryCache.todayDashboard = result
@@ -983,14 +986,15 @@ fun TodayScreen(
         }
     }
 
-    val ouraPillarStates = remember(seriesByType, sleepScore, loaded.latestWeightObs, loaded.latestEcgObs, todayActivities) {
+    val ouraPillarStates = remember(seriesByType, sleepScore, loaded.latestWeightObs, loaded.latestEcgObs, todayActivities, loaded.readiness) {
         OuraScoreCalculator.calculate(
             seriesByType = seriesByType,
             todaySleepScore = sleepScore,
             latestWeightObs = loaded.latestWeightObs,
             latestEcgObs = loaded.latestEcgObs,
             fmt = fmt,
-            todayActivities = todayActivities
+            todayActivities = todayActivities,
+            readiness = loaded.readiness,
         )
     }
 
@@ -1624,7 +1628,7 @@ fun MetricInfoPopupDialog(
                                 MetricType.HRV -> "rMSSD v milisekundách. Hodnoceno vůči vašemu osobnímu 7dennímu a 28dennímu pásmu (vyvážený / nevyvážený stav)."
                                 MetricType.RESTING_HEART_RATE -> "Klidový tep v bpm zaznamenaný během nejhlubší fáze spánku. Stabilní či klesající trend značí dobrou kardio kondici."
                                 MetricType.SLEEP_DURATION -> "Doporučené rozmezí pro dospělého sportovce je 7 až 9 hodin kvalitního spánku za noc."
-                                MetricType.BODY_BATTERY -> "Skóre 0–100. Ranní hodnota 70–100 = plná regenerace, 25–50 = lehká únava, <25 = vyčerpání organismu."
+                                MetricType.BODY_BATTERY -> "Skóre 0–100, hodnota dne je denní maximum. Pásma Garminu: 76–100 vysoká rezerva, 51–75 střední, 26–50 nízká, 0–25 velmi nízká."
                                 MetricType.STRESS -> "Skóre 0–100 z variability tepu. 0–25 klid/regenerace, 26–50 nízký stres, 51–75 střední, 76–100 vysoký stres."
                                 MetricType.BODY_FAT -> "Podíl tuku v těle (%). U sportovců muži obvykle 10–18 %, ženy 18–25 %."
                                 MetricType.MUSCLE_MASS -> "Kosterní a hladká svalová hmota. Zásadní je udržovat či zvyšovat poměr svalů vůči celkové hmotnosti."
@@ -3630,12 +3634,7 @@ fun DedicatedMetricDetailScreen(
                                     trackColor = Color(0xFF1E293B)
                                 )
                                 Spacer(Modifier.height(4.dp))
-                                val readiness = when {
-                                    latestVal >= 75 -> "Vysoká energetická rezerva – ideální den pro intenzivní trénink."
-                                    latestVal >= 50 -> "Střední nabití – vhodné pro udržovací trénink."
-                                    else -> "Nízká rezerva – doporučen klidový režim nebo lehká regenerace."
-                                }
-                                Text(readiness, style = MaterialTheme.typography.labelSmall, color = Color(0xFFE2E8F0))
+                                BodyBatteryDayNote(latestObs, fmt)
                             } else if (type == MetricType.STRESS) {
                                 Spacer(Modifier.height(8.dp))
                                 val stressZone = when {

@@ -80,7 +80,7 @@ object ResponseMapper {
             out += MetricObservation(
                 id = key, provider = Provider.GARMIN_PERSONAL, accountId = accountId, externalId = ext,
                 type = spec.metric, startUtcMs = start, endUtcMs = end, value = value * spec.scale,
-                zoneId = zone, localDate = local,
+                zoneId = zone, localDate = local, origin = GarminOrigin.of(spec, item),
             )
         }
         return MapResult(out, skipped)

@@ -23,6 +23,12 @@ data class EndpointSpec(
     val timePath: String,
     val endTimePath: String? = null,
     val valuePath: String,
+    /**
+     * Doplňující čísla téže položky (název → cesta), která se uloží vedle hodnoty do `origin` pozorování, viz
+     * [GarminOrigin]. Body Battery: hodnotou dne je `maxValue` (nabití po spánku), vedle ní denní minimum a stav při
+     * poslední synchronizaci; ten jediný se během dne mění, proto nesmí být denní hodnotou.
+     */
+    val originPaths: Map<String, String> = emptyMap(),
     val timeFormat: TimeFormat = TimeFormat.EPOCH_S,
     /** Násobek pro převod do vnitřní jednotky ([MetricType.unit]). */
     val scale: Double = 1.0,

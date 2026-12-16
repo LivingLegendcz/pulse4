@@ -77,6 +77,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.pulse4.analytics.Readiness
 import app.pulse4.android.R
 import app.pulse4.android.data.ActivitySummaryRow
 import app.pulse4.android.data.ContactRow
@@ -295,124 +296,18 @@ object OuraScoreCalculator {
         latestEcgObs: MetricObservation?,
         fmt: Fmt,
         todayActivities: List<ActivitySummaryRow> = emptyList(),
+        readiness: Readiness.Inputs = Readiness.Inputs.NONE,
     ): Map<OuraPillar, OuraPillarState> {
-        val hrvSeries = seriesByType[MetricType.HRV]
         val sleepSeries = seriesByType[MetricType.SLEEP_DURATION]
-        val bbSeries = seriesByType[MetricType.BODY_BATTERY]
-        val rhrSeries = seriesByType[MetricType.RESTING_HEART_RATE]
         val stepsSeries = seriesByType[MetricType.STEPS]
-        val stressSeries = seriesByType[MetricType.STRESS]
 
-        val todayHrv = hrvSeries?.values?.lastOrNull()
-        val usualHrv = hrvSeries?.usual?.median
         val todaySleepS = sleepSeries?.values?.lastOrNull()
         val usualSleepS = sleepSeries?.usual?.median
-        val todayBb = bbSeries?.values?.lastOrNull()
-        val todayRhr = rhrSeries?.values?.lastOrNull()
-        val usualRhr = rhrSeries?.usual?.median
         val todaySteps = stepsSeries?.values?.lastOrNull()
-        val todayStress = stressSeries?.values?.lastOrNull()
 
-        // 1. PŘIPRAVENOST (UX-1: žádné vymyšlené defaulty; počítá se z reálných denních metrik)
-        val hasReadinessData = todayHrv != null || todayRhr != null || todayBb != null || todaySleepScore != null
-        val hrvDelta = if (todayHrv != null && usualHrv != null) todayHrv - usualHrv else null
-        val rhrDelta = if (todayRhr != null && usualRhr != null) usualRhr - todayRhr else null
-
-        val readinessScore: Int? = if (!hasReadinessData) null else {
-            var pts = 78.0
-            if (hrvDelta != null) pts += (hrvDelta * 1.5).coerceIn(-18.0, 15.0)
-            if (rhrDelta != null) pts += (rhrDelta * 1.2).coerceIn(-10.0, 10.0)
-            if (todayBb != null) pts += ((todayBb - 60.0) * 0.15).coerceIn(-10.0, 10.0)
-            if (todaySleepScore != null) pts += ((todaySleepScore - 75.0) * 0.15).coerceIn(-10.0, 10.0)
-            if (todayStress != null) {
-                pts += when {
-                    todayStress <= 25.0 -> 3.0
-                    todayStress > 50.0 -> -((todayStress - 50.0) * 0.25).coerceAtMost(8.0)
-                    else -> 0.0
-                }
-            }
-            pts.toInt().coerceIn(25, 99)
-        }
-        val readinessRating = when {
-            readinessScore == null -> OuraRating.NO_DATA
-            readinessScore >= 85 -> OuraRating.OPTIMAL
-            readinessScore >= 70 -> OuraRating.GOOD
-            readinessScore >= 55 -> OuraRating.FAIR
-            else -> OuraRating.ATTENTION
-        }
-
-        val readinessContributors = buildList {
-            if (todayHrv != null) {
-                add(
-                    OuraContributor(
-                        name = "HRV rovnováha",
-                        value = "${todayHrv.toInt()} ms",
-                        rating = when {
-                            hrvDelta == null -> OuraRating.GOOD
-                            hrvDelta >= 2.0 -> OuraRating.OPTIMAL
-                            hrvDelta >= -3.0 -> OuraRating.GOOD
-                            else -> OuraRating.FAIR
-                        },
-                        progress = (todayHrv / 90.0).toFloat().coerceIn(0.1f, 1.0f),
-                        metricType = MetricType.HRV,
-                        note = hrvDelta?.let { if (it >= 0) "+${it.toInt()} ms vs medián" else "${it.toInt()} ms vs medián" } ?: "Poslední měření"
-                    )
-                )
-            }
-            if (todayRhr != null) {
-                add(
-                    OuraContributor(
-                        name = "Klidový tep",
-                        value = "${todayRhr.toInt()} bpm",
-                        rating = if (rhrDelta != null && rhrDelta >= 0) OuraRating.OPTIMAL else OuraRating.GOOD,
-                        progress = (1.0f - ((todayRhr - 40.0) / 45.0).toFloat()).coerceIn(0.2f, 1.0f),
-                        metricType = MetricType.RESTING_HEART_RATE,
-                        note = usualRhr?.let { "Základna ${it.toInt()} bpm" } ?: "Poslední měření"
-                    )
-                )
-            }
-            if (todayBb != null) {
-                add(
-                    OuraContributor(
-                        name = "Body Battery",
-                        value = "${todayBb.toInt()}/100",
-                        rating = if (todayBb >= 75) OuraRating.OPTIMAL else OuraRating.GOOD,
-                        progress = (todayBb / 100.0).toFloat().coerceIn(0.1f, 1.0f),
-                        metricType = MetricType.BODY_BATTERY,
-                        note = "Garmin energetická rezerva"
-                    )
-                )
-            }
-        }
-
-        val readinessDeltaLabel = when {
-            !hasReadinessData -> "Připojte Garmin"
-            todayHrv != null && todayRhr != null -> "HRV ${todayHrv.toInt()} ms · ${todayRhr.toInt()} bpm"
-            todayHrv != null -> "HRV ${todayHrv.toInt()} ms"
-            todayRhr != null -> "Tep ${todayRhr.toInt()} bpm"
-            todayBb != null -> "Body Battery ${todayBb.toInt()}"
-            else -> "Z dnešních metrik"
-        }
-
-        val readinessInputs = buildList {
-            if (todayHrv != null) add("HRV ${todayHrv.toInt()} ms")
-            if (todayRhr != null) add("klidový tep ${todayRhr.toInt()} bpm")
-            if (todaySleepScore != null) add("spánek ${todaySleepScore.toInt()}")
-            if (todayBb != null) add("Body Battery ${todayBb.toInt()}")
-            if (todayStress != null) add("stres ${todayStress.toInt()}")
-        }
-        val readinessNarrative = when (readinessRating) {
-            OuraRating.NO_DATA -> "Zatím chybí dnešní data HRV, tepu nebo spánku."
-            OuraRating.OPTIMAL -> "Výborná regenerace pro dnešní den."
-            OuraRating.GOOD -> "Dobrý stav pro běžnou denní zátěž."
-            OuraRating.FAIR -> "Částečné zotavení – zvažte lehčí zátěž."
-            OuraRating.ATTENTION -> "Zvýšená únava – vhodný je odpočinek."
-        }
-        val readinessCalcHint = if (readinessInputs.isNotEmpty()) {
-            "Výpočet z dnešních dat: ${readinessInputs.joinToString(", ")}."
-        } else {
-            "Počítá se z nočního HRV, klidového tepu, spánku, Body Battery a stresu."
-        }
+        // 1. PŘIPRAVENOST: odchylky od vlastní základny za pevné okno ([readiness]), nikdy z řad kreslených grafů,
+        // jejichž délku si uživatel přepíná. Bez základny žádné číslo.
+        val readinessState = ReadinessPillar.state(readiness, fmt)
 
         // 2. SPÁNEK
         val sleepScoreVal: Int? = when {
@@ -548,15 +443,7 @@ object OuraScoreCalculator {
         val bodyCalcHint = "Zobrazuje přímo poslední naměřenou hmotnost bez dopočítaného skóre."
 
         return mapOf(
-            OuraPillar.READINESS to OuraPillarState(
-                pillar = OuraPillar.READINESS,
-                score = readinessScore,
-                rating = readinessRating,
-                deltaLabel = readinessDeltaLabel,
-                narrative = readinessNarrative,
-                contributors = readinessContributors,
-                calculationHint = readinessCalcHint,
-            ),
+            OuraPillar.READINESS to readinessState,
             OuraPillar.SLEEP to OuraPillarState(
                 pillar = OuraPillar.SLEEP,
                 score = sleepScoreVal,

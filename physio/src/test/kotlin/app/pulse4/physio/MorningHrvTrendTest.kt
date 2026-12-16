@@ -35,20 +35,14 @@ class MorningHrvTrendTest {
             val value = exp(ln(60.0) + 0.08 * rnd.nextGaussian())
             if (rnd.nextDouble() < measuredShare) daily[start.plusDays(d.toLong())] = value
         }
-        var evaluated = 0
-        var below = 0
-        var above = 0
-        var advice = 0
-        for (d in 30 until 400) {
-            val day = start.plusDays(d.toLong())
-            if (day !in daily) continue
-            val e = MorningHrvTrend.evaluate(daily.filterKeys { !it.isAfter(day) }, day)
-            if (e.status == MorningHrvTrend.Status.NOT_ENOUGH_DATA) continue
-            evaluated++
-            if (e.status == MorningHrvTrend.Status.BELOW) below++
-            if (e.status == MorningHrvTrend.Status.ABOVE) above++
-            if (e.adviseEasierDay) advice++
-        }
+        val evaluations = (30 until 400).map { start.plusDays(it.toLong()) }
+            .filter { it in daily }
+            .map { day -> MorningHrvTrend.evaluate(daily.filterKeys { !it.isAfter(day) }, day) }
+            .filter { it.status != MorningHrvTrend.Status.NOT_ENOUGH_DATA }
+        val evaluated = evaluations.size
+        val below = evaluations.count { it.status == MorningHrvTrend.Status.BELOW }
+        val above = evaluations.count { it.status == MorningHrvTrend.Status.ABOVE }
+        val advice = evaluations.count { it.adviseEasierDay }
         return Shares(below.toDouble() / evaluated, above.toDouble() / evaluated, advice.toDouble() / evaluated, evaluated)
     }
 

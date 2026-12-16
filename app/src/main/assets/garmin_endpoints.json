@@ -183,7 +183,11 @@
       "itemsPath": "data",
       "timePath": "wellnessChronology.startTimestampGmt",
       "endTimePath": "wellnessChronology.endTimestampGmt",
-      "valuePath": "bodyBattery.latestValue",
+      "valuePath": "bodyBattery.maxValue",
+      "originPaths": {
+        "min": "bodyBattery.minValue",
+        "latest": "bodyBattery.latestValue"
+      },
       "timeFormat": "ISO_INSTANT",
       "scale": 1.0,
       "localDatePath": "calendarDate",

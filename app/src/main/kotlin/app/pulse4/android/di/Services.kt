@@ -1698,6 +1698,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             }
         }
         val garminStates = RoomAreaStateStore(sl.db)
+        BodyBatteryHistory.refreshOnce(garminStates, settings::getRaw, settings::put, nowMs)
         if (settings.getRaw("migration.bb_dedup_v1") != "true") {
             runCatchingCancellable {
                 deduplicateBodyBatteryRows(sl.db)

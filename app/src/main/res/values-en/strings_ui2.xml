@@ -11,6 +11,9 @@
     <string name="ui2_manual_weight_label">Weight in %1$s (e.g. %2$s)</string>
     <string name="ui2_manual_weight_out_of_range">Enter a weight between %1$s and %2$s.</string>
     <string name="ui2_manual_weight_not_number">Enter a number, for example %1$s.</string>
+    <!-- Backup: the passphrase of a new backup is typed twice. -->
+    <string name="ui2_backup_passphrase_repeat_label">Repeat passphrase (for a new backup)</string>
+    <string name="ui2_backup_passphrase_mismatch">The passphrases do not match.</string>
     <!-- Counts in the UI (H2-09). -->
     <plurals name="ui2_members">
         <item quantity="one">%d member</item>

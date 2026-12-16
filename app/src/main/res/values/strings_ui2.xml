@@ -11,6 +11,9 @@
     <string name="ui2_manual_weight_label">Hmotnost v %1$s (např. %2$s)</string>
     <string name="ui2_manual_weight_out_of_range">Zadejte hmotnost od %1$s do %2$s.</string>
     <string name="ui2_manual_weight_not_number">Zadejte číslo, například %1$s.</string>
+    <!-- Záloha: heslo nové zálohy se píše dvakrát (zbytek dávky 2). -->
+    <string name="ui2_backup_passphrase_repeat_label">Heslo znovu (pro novou zálohu)</string>
+    <string name="ui2_backup_passphrase_mismatch">Hesla se neshodují.</string>
     <!-- Počty v UI: české tvary po číslovce (H2-09). -->
     <plurals name="ui2_members">
         <item quantity="one">%d člen</item>

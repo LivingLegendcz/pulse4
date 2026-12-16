@@ -40,7 +40,11 @@ data class GfdiSessionConfig(
     /** Náhodné 64bitové ID klienta pro ML; stejné ID mezi spojeními umožní hodinkám zavřít staré kanály. */
     val clientId: Long,
     val host: HostInformation = HostInformation(),
-    val zone: ZoneId = ZoneId.systemDefault(),
+    /**
+     * Pásmo pro odpověď na dotaz hodinek na čas. `null` (výchozí, tak to používá aplikace) = pásmo telefonu
+     * v okamžiku dotazu, takže hodinky po přeletu dostanou čas, který ukazuje telefon. Pevná hodnota je pro testy.
+     */
+    val zone: ZoneId? = null,
     val handshakeTimeoutMs: Long = 20_000,
     val responseTimeoutMs: Long = 15_000,
     /** První spárování: po handshaku se pošlou události dokončení párování a průvodce nastavením. */
@@ -58,7 +62,10 @@ data class GfdiSessionConfig(
     val hostCapabilities: HostCapabilities = HostCapabilities.SYNC_AND_TIME,
     /** Požádat při registraci o spolehlivý transport (MLR). Hodinky ho mohou zapnout i samy. */
     val requestReliableTransport: Boolean = false,
-)
+) {
+    /** Pásmo, podle kterého se hodinkám odpovídá na dotaz na čas: pevné z [zone], jinak aktuální pásmo telefonu. */
+    fun watchZone(): ZoneId = zone ?: ZoneId.systemDefault()
+}
 
 /** Výsledek navázání relace. */
 data class GfdiConnected(
@@ -359,7 +366,7 @@ class GfdiSession(
             return
         }
         when (msg.id) {
-            GfdiId.CURRENT_TIME_REQUEST -> send(CurrentTimeRequest.parse(msg).response(clock(), config.zone))
+            GfdiId.CURRENT_TIME_REQUEST -> send(CurrentTimeRequest.parse(msg).response(clock(), config.watchZone()))
             GfdiId.AUTH_NEGOTIATION -> {
                 recorder.note("AUTH_NEGOTIATION [${msg.payload.size} B] ${msg.payload.toHex()}")
                 if (config.acceptAuthNegotiation) {

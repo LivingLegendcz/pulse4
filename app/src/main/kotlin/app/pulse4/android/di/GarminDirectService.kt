@@ -22,7 +22,6 @@ import app.pulse4.garmin.ble.tools.GfdiLogRecorder
 import java.io.File
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -192,13 +191,12 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
             val first = !coexist && sl.settings.getRaw(K_FIRST_PAIRING) == "1"
             val config = GfdiSessionConfig(
                 clientId = clientId,
-                zone = ZoneId.of(sl.settings.zoneId),
                 firstPairing = first,
                 sendCloseAll = !coexist,
                 sendForegroundEvent = !coexist,
             )
             val options = FileSyncOptions(notBeforeMs = sl.settings.getRaw(K_NOT_BEFORE)?.toLongOrNull())
-            val result = GarminDirectSync(link, config, FileLedger(File(dir, "synced.txt")), sink(nowMs), sl.settings.accountId, recorder).run(options)
+            val result = GarminDirectSync(link, config, FileLedger(File(dir, "synced.txt")), sink(nowMs), sl.settings.accountId, recorder, dataZoneId = sl.settings.zoneId).run(options)
             sl.settings.put(K_FIRST_PAIRING, "0")
             sl.settings.put(K_LAST_SYNC, nowMs.toString())
             if (deviceName == null) deviceName = result.device.deviceName.ifBlank { result.device.deviceModel }

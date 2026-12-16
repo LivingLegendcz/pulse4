@@ -197,7 +197,7 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         _showAllTodayWidgetsFlow.value = get("showAllTodayWidgets", "true").toBoolean()
         _experimentalToolsEnabledFlow.value = get("ui.experimentalTools", "false").toBoolean()
         refreshAgeFlows()
-        _zoneIdFlow.value = get("zoneId", java.time.ZoneId.systemDefault().id)
+        refreshZone()
     }
 
     private val _unitSystemFlow = MutableStateFlow(UnitSystem.METRIC)
@@ -288,12 +288,38 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     /** Délka ranního měření HRV v ms. */
     var morningHrvDurationMs: Long get() = getRaw("ble.hr.morningDurationMs")?.toLongOrNull() ?: 180_000L; set(v) = put("ble.hr.morningDurationMs", v.toString())
     var accountId: String get() = get("accountId", "garmin-main"); set(v) = put("accountId", v)
-    var zoneId: String
-        get() = get("zoneId", java.time.ZoneId.systemDefault().id).also { _zoneIdFlow.value = it }
+    /**
+     * Režim časového pásma (G-04). Starší instalace bez uloženého režimu: pásmo shodné s telefonem nebo žádné =
+     * [ZoneMode.FOLLOW_PHONE], jiné = [ZoneMode.FIXED]; odvozený režim se uloží, aby se po cestě nezměnil.
+     */
+    var zoneMode: ZoneMode
+        get() = ZoneModes.parse(getRaw(ZoneModes.KEY))
+            ?: ZoneModes.inferLegacy(getRaw("zoneId"), java.time.ZoneId.systemDefault().id).also { put(ZoneModes.KEY, it.name) }
         set(v) {
-            put("zoneId", v)
-            _zoneIdFlow.value = v
+            put(ZoneModes.KEY, v.name)
+            refreshZone()
         }
+
+    /**
+     * Pásmo, ve kterém aplikace počítá dny. V režimu [ZoneMode.FOLLOW_PHONE] vždy aktuální pásmo telefonu;
+     * zápis pásma telefonu v tomto režimu režim nemění (uložení profilu pásmo „nezmrazí“), jiné pásmo ho zafixuje.
+     */
+    var zoneId: String
+        get() = ZoneModes.effective(zoneMode, getRaw("zoneId"), java.time.ZoneId.systemDefault().id).also { _zoneIdFlow.value = it }
+        set(v) {
+            if (zoneMode == ZoneMode.FOLLOW_PHONE && v == java.time.ZoneId.systemDefault().id) return
+            fixZone(v)
+        }
+
+    /** Výslovná volba pevného pásma (výběr ze seznamu), i když je shodné s pásmem telefonu. */
+    fun fixZone(id: String) {
+        put("zoneId", id)
+        put(ZoneModes.KEY, ZoneMode.FIXED.name)
+        _zoneIdFlow.value = id
+    }
+
+    /** Znovu vyhodnotí účinné pásmo (po změně pásma telefonu) a vrátí ho. */
+    fun refreshZone(): String = zoneId
 
     var networkMode: NetworkMode
         get() = runCatchingCancellable { NetworkMode.valueOf(get("networkMode", NetworkMode.AUTO.name)) }.getOrDefault(NetworkMode.AUTO).also { _networkModeFlow.value = it }

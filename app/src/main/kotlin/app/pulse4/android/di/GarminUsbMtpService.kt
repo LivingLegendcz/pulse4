@@ -155,7 +155,7 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
                     failed++
                     continue
                 }
-                val outcome = GarminWatchFiles.ingestFit(ref, bytes, sl.settings.accountId, sl.settings.zoneId, origin, sink)
+                val outcome = GarminWatchFiles.ingestFit(ref, bytes, sl.settings.accountId, sl.settings.zoneId, origin, sink, watchZoneId = java.time.ZoneId.systemDefault().id)
                 if (outcome.error != null) {
                     failed++
                 } else {

@@ -5,4 +5,5 @@
     <string name="garmin_export_recheck">Check the state in Garmin Connect and continue</string>
     <string name="garmin_direct_sleep_without_stages">The watch does not send sleep stages, sleep duration is an estimate.</string>
     <string name="garmin_direct_sleep_unreadable">The sleep file from the watch has no sleep stages, sleep cannot be determined from it.</string>
+    <string name="zone_follows_phone">Follows phone: %1$s</string>
 </resources>

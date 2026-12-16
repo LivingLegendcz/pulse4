@@ -45,9 +45,9 @@ class GarminDirectSync(
     private val clock: () -> Long = System::currentTimeMillis,
     /**
      * Pásmo, ve kterém pulse4 dělí měření do dní (pásmo analýzy z nastavení). Hodinkám se neposílá: jejich čas se
-     * řídí telefonem ([GfdiSessionConfig.zone]), a podle něj se také počítá den kroků.
+     * řídí telefonem ([GfdiSessionConfig.watchZone]), a podle něj se také počítá den kroků.
      */
-    private val dataZoneId: String = config.zone.id,
+    private val dataZoneId: String = config.watchZone().id,
 ) {
     suspend fun run(options: FileSyncOptions = FileSyncOptions()): GarminDirectResult = coroutineScope {
         val session = GfdiSession(link, config, recorder, clock)
@@ -68,7 +68,7 @@ class GarminDirectSync(
                             sink.activityFit(file.entry, file.bytes)
                             activities++
                         }
-                        val items = GarminDirectMapper.map(parsed.health, accountId, dataZoneId, origin, watchZoneId = config.zone.id)
+                        val items = GarminDirectMapper.map(parsed.health, accountId, dataZoneId, origin, watchZoneId = config.watchZone().id)
                         if (items.isNotEmpty()) sink.observations(items)
                         obsCount += items.size
                         sleepKinds += parsed.health.sleepContent

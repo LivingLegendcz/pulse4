@@ -115,6 +115,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var zoneWatcher: PhoneZoneWatcher? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -137,6 +139,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+        zoneWatcher = PhoneZoneWatcher.register(this) { refreshActiveFmt(sl) }
         handleCallback(intent)
         // Pulse4App.onCreate službu synchronizuje už při startu procesu; z activity jen při
         // novém spuštění (ne při otočení obrazovky), kdy je aplikace jistě v popředí.
@@ -161,6 +164,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        zoneWatcher?.unregister(this)
+        zoneWatcher = null
         runCatchingCancellable { appUpdateManager.unregisterListener(installStateListener) }
         super.onDestroy()
     }
@@ -209,6 +214,15 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Přepočítá formátování časů podle účinného pásma a jednotek (start, obnova, změna pásma telefonu). */
+internal fun refreshActiveFmt(sl: app.pulse4.android.di.ServiceLocator) {
+    val u = sl.settings.unitSystem
+    val z = runCatchingCancellable { ZoneId.of(sl.settings.refreshZone()) }.getOrDefault(ZoneId.systemDefault())
+    val updatedFmt = Fmt(z, units = u)
+    activeFmt = updatedFmt
+    activeFmtFlow.value = updatedFmt
+}
+
 /**
  * Startovní práce activity mimo hlavní vlákno (R4-1): počká na migraci a nahřeje formátování.
  * Nikdy nevyhazuje výjimku; při poškozeném / nedostupném klíči jen nechá [ServiceLocator.recoveryIssue] nastavené.
@@ -216,11 +230,7 @@ class MainActivity : ComponentActivity() {
 internal suspend fun runActivityStartup(sl: app.pulse4.android.di.ServiceLocator) {
     if (!sl.awaitStartupReady()) return
     runCatchingCancellable {
-        val u = sl.settings.unitSystem
-        val z = runCatchingCancellable { ZoneId.of(sl.settings.zoneId) }.getOrDefault(ZoneId.systemDefault())
-        val updatedFmt = Fmt(z, units = u)
-        activeFmt = updatedFmt
-        activeFmtFlow.value = updatedFmt
+        refreshActiveFmt(sl)
     }.onFailure { e ->
         if (e is kotlinx.coroutines.CancellationException) throw e
         PLog.e("MainActivity", e) { "Startup warmup failed" }

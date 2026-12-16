@@ -115,4 +115,18 @@ class MessagesTest {
         assertEquals("DEVICE_INFORMATION", GfdiId.name(5024))
         assertEquals("UNKNOWN_4999", GfdiId.name(4999))
     }
+
+    @Test fun `watch clock follows the phone zone at the moment of the request unless a zone is pinned`() {
+        val original = java.util.TimeZone.getDefault()
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/Prague"))
+            val config = GfdiSessionConfig(clientId = 1)
+            assertEquals("Europe/Prague", config.watchZone().id)
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/New_York"))
+            assertEquals("America/New_York", config.watchZone().id)
+            assertEquals("Asia/Tokyo", GfdiSessionConfig(clientId = 1, zone = ZoneId.of("Asia/Tokyo")).watchZone().id)
+        } finally {
+            java.util.TimeZone.setDefault(original)
+        }
+    }
 }

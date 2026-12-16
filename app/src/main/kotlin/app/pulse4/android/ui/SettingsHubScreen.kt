@@ -365,6 +365,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
     val profileData by io(tick) {
         Triple(sl.settings.displayName, sl.settings.zoneId, sl.settings.mapStyleUrl)
     }
+    val followsPhoneZone by io(tick) { sl.settings.zoneMode == app.pulse4.android.data.ZoneMode.FOLLOW_PHONE }
 
     var displayName by remember(profileData) { mutableStateOf(profileData?.first ?: "Já") }
     var zoneId by remember(profileData) { mutableStateOf(profileData?.second ?: ZoneId.systemDefault().id) }
@@ -701,7 +702,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                             val sysZone = ZoneId.systemDefault().id
                             zoneId = sysZone
                             scope.launch(Dispatchers.IO) {
-                                sl.settings.zoneId = sysZone
+                                sl.settings.zoneMode = app.pulse4.android.data.ZoneMode.FOLLOW_PHONE
                                 activeFmt = Fmt(ZoneId.of(sysZone), units = sl.settings.unitSystem)
                                 feedback = "Nastaveno pásmo podle telefonu: $sysZone"
                                 tick++
@@ -727,7 +728,8 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val currentLabel = allZones.firstOrNull { it.first == zoneId }?.second ?: zoneId
+                            val zoneLabel = allZones.firstOrNull { it.first == zoneId }?.second ?: zoneId
+                            val currentLabel = if (followsPhoneZone == true) stringResource(R.string.zone_follows_phone, zoneLabel) else zoneLabel
                             Text(
                                 currentLabel,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -776,7 +778,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                                     scope.launch(Dispatchers.IO) {
                                         val validZone = runCatchingCancellable { ZoneId.of(id) }.getOrNull()
                                         if (validZone != null) {
-                                            sl.settings.zoneId = validZone.id
+                                            sl.settings.fixZone(validZone.id)
                                             activeFmt = Fmt(validZone, units = sl.settings.unitSystem)
                                             feedback = "Časové pásmo změněno na: ${validZone.id}"
                                             tick++
@@ -792,9 +794,9 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                 Button(
                     onClick = {
                         scope.launch(Dispatchers.IO) {
-                            val validZone = runCatchingCancellable { ZoneId.of(zoneId.trim()) }.getOrNull() ?: ZoneId.systemDefault()
+                            // G-04: pásmo ukládá výběr výše; uložení jména ho nesmí zafixovat na hodnotu zobrazenou v poli.
+                            val validZone = runCatchingCancellable { ZoneId.of(sl.settings.zoneId) }.getOrNull() ?: ZoneId.systemDefault()
                             sl.settings.displayName = displayName.trim().ifBlank { "Já" }
-                            sl.settings.zoneId = validZone.id
                             activeFmt = Fmt(validZone, units = sl.settings.unitSystem)
                             feedback = "Jméno profilu ('${sl.settings.displayName}') a časové pásmo (${validZone.id}) uloženo."
                             tick++

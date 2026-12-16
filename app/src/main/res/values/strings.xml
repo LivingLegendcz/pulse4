@@ -421,7 +421,7 @@
     <string name="ui_t_5_km_rekord">5 KM REKORD</string>
     <string name="ui_t_5_spicka">+5 Špička</string>
     <string name="ui_t_5_unava">-5 Únava</string>
-    <string name="ui_tato_vazeni_vaha_withings_oznacila_jako">Tato vážení váha Withings označila jako nejednoznačná (attrib) nebo vybočují z vašeho váhového filtru (např. na váhu stouplo dítě). Do vašeho grafu se nezapočítávají, dokud o nich nerozhodnete:</string>
+    <string name="ui_tato_vazeni_vaha_withings_oznacila_jako">Tato vážení váha Withings označila jako nejednoznačná nebo vybočují z vašeho váhového filtru (např. na váhu stouplo dítě). Celé vážení – váha i tuk, svaly a další hodnoty – se nezapočítává do vašich grafů ani do sdílení, dokud o něm nerozhodnete:</string>
     <string name="ui_ted_ne">Teď ne</string>
     <string name="ui_telesna_hmotnost_slozeni_tela">TĚLESNÁ HMOTNOST &amp; SLOŽENÍ TĚLA</string>
     <string name="ui_telesny_tuk">Tělesný tuk</string>

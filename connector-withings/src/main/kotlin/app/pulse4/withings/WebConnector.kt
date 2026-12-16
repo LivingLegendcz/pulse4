@@ -5,6 +5,7 @@ import app.pulse4.domain.Activity
 import app.pulse4.domain.EcgAfibClassification
 import app.pulse4.domain.ImportFilter
 import app.pulse4.domain.ImportKey
+import app.pulse4.domain.MeasurementConfirmations
 import app.pulse4.domain.MeasurementExclusions
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
@@ -12,6 +13,7 @@ import app.pulse4.domain.Provider
 import app.pulse4.domain.Quality
 import app.pulse4.domain.Reconcile
 import app.pulse4.domain.TimeRules
+import app.pulse4.domain.Weighings
 import app.pulse4.provider.AreaFetcher
 import app.pulse4.provider.Batch
 import app.pulse4.provider.HttpGateway
@@ -793,7 +795,7 @@ object WithingsWebMapper {
                 val start = g.date * 1000L
                 val segSuffix = buildSegmentalOriginSuffix(g.measures)
                 val baseOrigin = g.deviceId?.let { "withings:web:$it" } ?: "withings:web"
-                val effectiveQuality = if (type == MetricType.BODY_WATER && normValue !in 25.0..85.0) {
+                val effectiveQuality = if (type == MetricType.BODY_WATER && normValue !in Weighings.BODY_WATER_PLAUSIBLE_PCT) {
                     Quality.SUSPECT
                 } else {
                     quality
@@ -893,7 +895,7 @@ object WithingsWebMapper {
  * - Čte časové okno `[fromMs, nowMs]` (s překryvem z `SyncEngine`),
  * - Při inkrementální synchronizaci čte také `lastupdate` pro zachycení zpětných oprav a explicitně smazaných skupin (`deleted`),
  * - Generuje tombstony pro záznamy, které v okně zmizely nebo mají příznak `deleted`,
- * - Aplikuje uživatelská vyloučení (`MeasurementExclusions`),
+ * - Aplikuje uživatelská vyloučení (`MeasurementExclusions`) a potvrzení „Moje“ (`MeasurementConfirmations`),
  * - Při 401 se pokusí prodloužit webovou relaci přes `session?action=extend`.
  */
 class WithingsWebFetcher(
@@ -903,6 +905,7 @@ class WithingsWebFetcher(
     private val defaultZone: String,
     private val existingIds: (Long, Long) -> Set<String>,
     private val exclusions: MeasurementExclusions = MeasurementExclusions { false },
+    private val confirmations: MeasurementConfirmations = MeasurementConfirmations { false },
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val initialDays: Int = 730, // 2 roky historie při prvním importu
     private val initialWatchDays: Int = 90,
@@ -1038,7 +1041,7 @@ class WithingsWebFetcher(
         } else emptyList()
 
         val allTombstones = (windowTombstones + explicitDeletedTombstones).distinct()
-        val finalItems = ImportFilter.apply(mergedById.values.toList(), exclusions)
+        val finalItems = ImportFilter.apply(mergedById.values.toList(), exclusions, confirmations)
 
         return Batch(finalItems, now, allTombstones)
     }

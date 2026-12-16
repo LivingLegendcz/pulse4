@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Withings, Health Connect and weigh-in texts (English). Czech is in values/strings_withings.xml. -->
+<resources>
+    <string name="withings_history_pending">awaiting your decision</string>
+    <string name="withings_history_not_counted">not counted</string>
+</resources>

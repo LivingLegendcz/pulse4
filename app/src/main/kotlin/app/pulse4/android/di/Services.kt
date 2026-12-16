@@ -437,6 +437,15 @@ class ServiceLocator internal constructor(
     val shareService by lazy { ShareService(this) }
     val exportService by lazy { ExportService(this) }
     val withings by lazy { WithingsService(context, this) }
+    /** Vlastníkův pohled na váhu a složení těla – jediný zdroj pro obrazovky i sdílení. */
+    val bodyComposition by lazy {
+        BodyCompositionRepository(
+            db = { db },
+            settings = settings,
+            activeWithingsAccount = { WithingsService.storedWebSession(secrets)?.primaryUserId?.takeIf { it > 0 }?.toString() },
+            withingsConnected = { WithingsService.storedWebSession(secrets)?.isConnected() == true },
+        )
+    }
     val healthConnect by lazy { HealthConnectSource(context, this) }
     /** Přímé čtení Garmin hodinek přes vlastní BLE (bez Garmin Connect a cloudu). */
     val garminDirect by lazy { GarminDirectService(context, this) }
@@ -2415,6 +2424,15 @@ class ShareService internal constructor(
     private val signDetached: (ByteArray) -> ByteArray = { error("No signing key available") },
     private val onCancelDepositCache: (eventId: String, recipient: String) -> Unit = { _, _ -> },
     private val onRemoveContact: (identity: String) -> Unit = {},
+    /**
+     * Vlastníkův pohled na váhu a složení těla (aktivní profil, ochranný filtr, vyřazená a nerozhodnutá vážení)
+     * pro dny `from..to`: sdílí se jen to, co vlastník vidí ve svých grafech.
+     */
+    private val ownerBodyView: (
+        observations: List<app.pulse4.domain.MetricObservation>,
+        from: String,
+        to: String,
+    ) -> List<app.pulse4.domain.MetricObservation> = { o, _, _ -> o },
 ) {
     constructor(sl: ServiceLocator) : this(
         data = RoomPulseDataAccess(sl.db),
@@ -2451,6 +2469,7 @@ class ShareService internal constructor(
             runCatchingCancellable { sl.withings.removeChild(id) }
             runCatchingCancellable { sl.bridge.removeContact(id) }
         },
+        ownerBodyView = { o, from, to -> sl.bodyComposition.forSharing(o, from, to) },
     )
 
     fun scheduleShare() = onScheduleShare()
@@ -3075,7 +3094,11 @@ class ShareService internal constructor(
         val dates = data.observations().datesWithData(from.toString(), today.toString())
             .mapNotNull { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() }
             .sortedDescending()
-        val allObservations = data.observations().forRange(from.toString(), today.toString()).map { it.toDomain() }
+        val allObservations = ownerBodyView(
+            data.observations().forRange(from.toString(), today.toString()).map { it.toDomain() },
+            from.toString(),
+            today.toString(),
+        )
         // Nejdřív nahradit prošlé nepotvrzené souhrny čerstvým snapshotem.
         outbox.expireStale(nowMs).forEach { (recipient, key) -> recordSent(recipient, key, (sentLedger.last(recipient, key)?.version ?: 0), "expired") }
 
@@ -3501,7 +3524,11 @@ class ShareService internal constructor(
                             val date = runCatchingCancellable { LocalDate.parse(objectKey.removePrefix("daily/")) }.getOrNull()
                                 ?: return@any false
                             val dayObs = dayObsCache.getOrPut(date) {
-                                data.observations().forDate(date.toString()).map { it.toDomain() }
+                                ownerBodyView(
+                                    data.observations().forDate(date.toString()).map { it.toDomain() },
+                                    date.toString(),
+                                    date.toString(),
+                                )
                             }
                             app.pulse4.sharing.Projector.project(other, date, dayObs, nowMs) != null
                         }

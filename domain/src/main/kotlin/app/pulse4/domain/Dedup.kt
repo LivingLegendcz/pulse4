@@ -87,8 +87,23 @@ object DuplicateLinker {
 fun interface MeasurementExclusions { fun isExcluded(observationId: String): Boolean }
 
 object ImportFilter {
-    fun apply(items: List<MetricObservation>, ex: MeasurementExclusions): List<MetricObservation> =
-        items.map { if (ex.isExcluded(it.id)) it.copy(deleted = true) else it }
+    /**
+     * Uživatelova rozhodnutí při importu: vyřazená měření zůstanou smazaná a vážení potvrzená jako „Moje“
+     * se nevracejí mezi nejednoznačná (zdroj je při každém čtení znovu označí jako nejednoznačná).
+     */
+    fun apply(
+        items: List<MetricObservation>,
+        ex: MeasurementExclusions,
+        confirmed: MeasurementConfirmations = MeasurementConfirmations { false },
+    ): List<MetricObservation> =
+        items.map {
+            when {
+                ex.isExcluded(it.id) -> it.copy(deleted = true)
+                it.quality == Quality.SUSPECT && !Weighings.isImplausible(it) &&
+                    confirmed.isConfirmed(Weighings.weighingKey(it)) -> it.copy(quality = Quality.OK)
+                else -> it
+            }
+        }
 }
 
 object TrendSelector {

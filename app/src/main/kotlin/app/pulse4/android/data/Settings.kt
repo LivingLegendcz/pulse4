@@ -396,6 +396,10 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     var weightFilterEnabled: Boolean get() = get("weightFilterEnabled", "true").toBoolean(); set(v) = put("weightFilterEnabled", v.toString())
     var weightFilterMinKg: Double get() = get("weightFilterMinKg", "45.0").toDoubleOrNull() ?: 45.0; set(v) = put("weightFilterMinKg", v.toString())
     var weightFilterMaxKg: Double get() = get("weightFilterMaxKg", "130.0").toDoubleOrNull() ?: 130.0; set(v) = put("weightFilterMaxKg", v.toString())
+    /** Vážení, která uživatel potvrdil jako svá („Moje“): klíče vážení, nejnovější na konci. Další synchronizace je nevrací mezi nejednoznačná. */
+    var confirmedWeighings: List<String>
+        get() = get("confirmedWeighings", "").split('\n').filter { it.isNotBlank() }
+        set(v) = put("confirmedWeighings", v.joinToString("\n"))
 
     // --- Přeposílání dětské váhy z Withingsu rodiče přímo do telefonu dítěte přes P2P ---
     /** Identita (deliveryHash) spárovaného kontaktu dítěte, kterému rodič přeposílá dětskou váhu z Withingsu. */

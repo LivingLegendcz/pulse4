@@ -3,16 +3,13 @@ package app.pulse4.android.di
 import app.pulse4.domain.runCatchingCancellable
 import android.content.Context
 import app.pulse4.android.data.AreaStateRow
-import app.pulse4.android.data.ExcludedRow
 import app.pulse4.android.data.RoomAreaStateStore
 import app.pulse4.android.data.toDomain
 import app.pulse4.android.data.toRow
 import app.pulse4.android.net.OkHttpGateway
-import app.pulse4.domain.MeasurementExclusions
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.PLog
 import app.pulse4.domain.Provider
-import app.pulse4.domain.TrendSelector
 import app.pulse4.provider.AreaResult
 import app.pulse4.provider.ProviderError
 import app.pulse4.provider.SyncArea
@@ -79,10 +76,7 @@ class WithingsService internal constructor(
         }
     }
 
-    fun loadWebSession(): WithingsWebSession? =
-        sl.secrets.getString(WEB_SESSION_KEY)?.let {
-            runCatchingCancellable { Wire.json.decodeFromString(WithingsWebSession.serializer(), it) }.getOrNull()
-        }
+    fun loadWebSession(): WithingsWebSession? = storedWebSession(sl.secrets)
 
     fun saveWebSession(s: WithingsWebSession) {
         sl.secrets.putString(WEB_SESSION_KEY, Wire.json.encodeToString(WithingsWebSession.serializer(), s))
@@ -665,7 +659,8 @@ class WithingsService internal constructor(
                 if (activeUserId != null) db.observations().idsInForAccount(Provider.WITHINGS_API.name, activeUserId, f, t).toSet()
                 else db.observations().idsIn(Provider.WITHINGS_API.name, f, t).toSet()
             },
-            exclusions = MeasurementExclusions { db.exclusions().count(it) > 0 },
+            exclusions = sl.bodyComposition.importExclusions(),
+            confirmations = sl.bodyComposition.importConfirmations(),
             nowMs = { nowMs },
             config = WithingsWebConfig(),
             existingHeartRates = {
@@ -823,123 +818,60 @@ class WithingsService internal constructor(
     /** CSV export z aplikace Withings – nouzová a referenční cesta. Vrací počet přijatých záznamů a chyby po řádcích. */
     fun importCsv(bytes: ByteArray): CsvImportResult {
         val r = WithingsCsv.parse(bytes, sl.settings.zoneId)
-        val ex = MeasurementExclusions { sl.db.exclusions().count(it) > 0 }
+        val ex = sl.bodyComposition.importExclusions()
         sl.db.runInTransaction { sl.db.observations().upsert(app.pulse4.domain.ImportFilter.apply(r.items, ex).map { it.toRow() }) }
         return r
     }
 
-    /** Označí měření za chybné (cizí osoba): zdroj zůstane, ale do trendu nevstoupí ani po opakovaném importu. */
-    fun markWrong(observationId: String, nowMs: Long) = sl.db.runInTransaction {
-        sl.db.exclusions().put(ExcludedRow(observationId, nowMs)); sl.db.observations().markDeleted(listOf(observationId))
-    }
+    /**
+     * Označí celé vážení za chybné (cizí osoba): váhu, její tuk, svaly, vodu … i kopie z jiných zdrojů. Zdroj
+     * zůstane, ale do trendu ani sdílení nevstoupí ani po opakovaném importu.
+     */
+    fun markWrong(observationId: String, nowMs: Long) = sl.bodyComposition.reject(observationId, nowMs)
 
-    /** Potvrdí podezřelé měření (nejednoznačná osoba), čímž vstoupí do trendu. */
-    fun confirm(observationId: String) = sl.db.observations().confirm(observationId)
+    /** Potvrdí celé vážení jako vlastní („Moje“). Rozhodnutí je trvalé – další synchronizace ho nevrátí. */
+    fun confirm(observationId: String) = sl.bodyComposition.confirm(observationId)
 
-    /** Body trendu váhy/tuku: jedno měření na shluk duplicit podle zvolené priority zdrojů a ochranného filtru rodinných/dětských vážení. */
-    fun trend(type: MetricType, days: Int = 365, includeSuspect: Boolean = false): List<app.pulse4.domain.MetricObservation> {
-        val today = LocalDate.now(ZoneId.of(sl.settings.zoneId))
-        val activeWithingsUid = loadWebSession()?.primaryUserId?.takeIf { it > 0 }?.toString()
-        val allRows = sl.db.observations()
-            .ofTypesIncludingDeleted(listOf(type.name), today.minusDays(days.toLong()).toString(), today.toString())
-            .map { it.toDomain() }
-            .filter { obs ->
-                obs.provider != Provider.WITHINGS_API ||
-                    activeWithingsUid == null ||
-                    obs.accountId == activeWithingsUid ||
-                    obs.accountId == "withings-csv"
-            }
-        val hasRealWeights = type != MetricType.WEIGHT || isConnected() || allRows.any { !it.deleted && !it.id.startsWith("garmin-hist-weight-") }
-        val rawRows = if (type == MetricType.WEIGHT && hasRealWeights) {
-            allRows.filterNot { it.id.startsWith("garmin-hist-weight-") }
-        } else {
-            allRows
-        }
-        val filterEnabled = sl.settings.weightFilterEnabled
-        val minKg = sl.settings.weightFilterMinKg
-        val maxKg = sl.settings.weightFilterMaxKg
-        val rows = if (type == MetricType.WEIGHT && filterEnabled) {
-            rawRows.map { obs ->
-                if (obs.value !in minKg..maxKg) obs.copy(quality = app.pulse4.domain.Quality.SUSPECT) else obs
-            }
-        } else {
-            rawRows
-        }
-        val pref = sl.settings.weightPreference.mapNotNull { runCatchingCancellable { Provider.valueOf(it) }.getOrNull() }
-        val effectiveIncludeSuspect = includeSuspect || type != MetricType.WEIGHT
-        return TrendSelector.points(rows, pref, effectiveIncludeSuspect).sortedBy { it.startUtcMs }
-    }
+    /**
+     * Efektivní řádky složení těla: jediný zdroj pro Dnes, Metriky, detail metriky i historii (stejná pravidla
+     * používá i sdílení). Bez cizích profilů, bez vyřazených vážení a bez vážení čekajících na rozhodnutí.
+     */
+    fun effectiveBodyRows(
+        types: Collection<MetricType>,
+        days: Int = 365,
+        includeSuspect: Boolean = false,
+    ): Map<MetricType, List<app.pulse4.domain.MetricObservation>> =
+        sl.bodyComposition.effectiveRows(types, days, includeSuspect)
 
-    /** Vrací poslední známou hodnotu pro každou metriku složení těla a ECG z Withings (za zadaný počet dní). */
-    fun latestBodyComposition(days: Int = 730): Map<MetricType, app.pulse4.domain.MetricObservation> {
-        val result = linkedMapOf<MetricType, app.pulse4.domain.MetricObservation>()
-        val activeWithingsUid = loadWebSession()?.primaryUserId?.takeIf { it > 0 }?.toString()
-        val filterEnabled = sl.settings.weightFilterEnabled
-        val minKg = sl.settings.weightFilterMinKg
-        val maxKg = sl.settings.weightFilterMaxKg
-        val pref = sl.settings.weightPreference.mapNotNull { runCatchingCancellable { Provider.valueOf(it) }.getOrNull() }
+    /** Body trendu jednoho typu – viz [effectiveBodyRows]. */
+    fun trend(type: MetricType, days: Int = 365, includeSuspect: Boolean = false): List<app.pulse4.domain.MetricObservation> =
+        effectiveBodyRows(listOf(type), days, includeSuspect)[type].orEmpty()
 
-        for (type in BODY_COMPOSITION_TYPES) {
-            val candidates = sl.db.observations().latestRows(type.name, 10).map { it.toDomain() }
-                .filter { !it.deleted && (it.provider != Provider.WITHINGS_API || activeWithingsUid == null || it.accountId == activeWithingsUid) }
-            val valid = candidates.filter { obs ->
-                if (type == MetricType.WEIGHT && filterEnabled && (minKg != null || maxKg != null)) {
-                    val inRange = obs.value in (minKg ?: Double.MIN_VALUE)..(maxKg ?: Double.MAX_VALUE)
-                    inRange && obs.quality != app.pulse4.domain.Quality.SUSPECT
-                } else {
-                    type != MetricType.WEIGHT || obs.quality != app.pulse4.domain.Quality.SUSPECT
-                }
-            }
-            if (valid.isNotEmpty()) {
-                val zone = runCatchingCancellable { ZoneId.of(sl.settings.zoneId) }.getOrElse { ZoneId.systemDefault() }
-                val best = if (pref.isNotEmpty()) {
-                    valid.sortedWith(
-                        compareByDescending<app.pulse4.domain.MetricObservation> {
-                            java.time.Instant.ofEpochMilli(it.startUtcMs).atZone(zone).toLocalDate()
-                        }.thenByDescending {
-                            pref.indexOf(it.provider).let { idx -> if (idx >= 0) 100 - idx else 0 }
-                        }.thenByDescending { it.startUtcMs }
-                    ).first()
-                } else {
-                    valid.maxByOrNull { it.startUtcMs }
-                }
-                if (best != null) {
-                    result[type] = best
-                    continue
-                }
-            }
+    /** Vrací poslední platnou hodnotu pro každou metriku složení těla a ECG (za zadaný počet dní). */
+    fun latestBodyComposition(days: Int = 730): Map<MetricType, app.pulse4.domain.MetricObservation> =
+        sl.bodyComposition.latest(BODY_COMPOSITION_TYPES, days)
 
-            val pts = trend(type, days = days, includeSuspect = type != MetricType.WEIGHT)
-            if (pts.isNotEmpty()) {
-                result[type] = pts.last()
-            } else {
-                sl.db.observations().latest(type.name)?.toDomain()?.takeIf { obs ->
-                    !obs.deleted && (obs.provider != Provider.WITHINGS_API || activeWithingsUid == null || obs.accountId == activeWithingsUid)
-                }?.let {
-                    result[type] = it
-                }
-            }
-        }
-        return result
-    }
+    /** Poslední platná hodnota jednoho typu (nebo `null`); náhrada za přímé čtení posledního řádku z databáze. */
+    fun latestEffective(type: MetricType, days: Int = 730): app.pulse4.domain.MetricObservation? =
+        sl.bodyComposition.latest(listOf(type), days)[type]
 
-    /** Vrací nejednoznačná měření (attrib z váhy Withings nebo měření mimo váhový filtr profilu, např. dítě/člen rodiny) čekající na rozhodnutí. */
-    fun suspectMeasurements(days: Int = 180): List<app.pulse4.domain.MetricObservation> {
-        val today = LocalDate.now(ZoneId.of(sl.settings.zoneId))
-        val rawRows = sl.db.observations()
-            .ofTypesIncludingDeleted(listOf(MetricType.WEIGHT.name), today.minusDays(days.toLong()).toString(), today.toString())
-            .map { it.toDomain() }
-            .filter { !it.deleted }
-        val filterEnabled = sl.settings.weightFilterEnabled
-        val minKg = sl.settings.weightFilterMinKg
-        val maxKg = sl.settings.weightFilterMaxKg
-        return rawRows.mapNotNull { obs ->
-            val outOfBounds = filterEnabled && obs.value !in minKg..maxKg
-            if (obs.quality == app.pulse4.domain.Quality.SUSPECT || outOfBounds) {
-                obs.copy(quality = app.pulse4.domain.Quality.SUSPECT)
-            } else null
-        }.sortedByDescending { it.startUtcMs }
-    }
+    /** Poslední platné hodnoty více typů najednou (jedno načtení). */
+    fun latestEffective(types: Collection<MetricType>, days: Int = 730): Map<MetricType, app.pulse4.domain.MetricObservation> =
+        sl.bodyComposition.latest(types, days)
+
+    /** Referenční váha a poslední složení těla pro přepočty kg ↔ % (stejné pro Metriky i detail metriky). */
+    fun bodyReference(days: Int): BodyReference = sl.bodyComposition.reference(days)
+
+    /** Stav řádků historie (započítáno / čeká na rozhodnutí / nezapočítáno); cizí řádky ve výsledku chybí. */
+    fun weighingStatuses(rows: List<app.pulse4.domain.MetricObservation>): Map<String, app.pulse4.domain.Weighings.Status> =
+        sl.bodyComposition.statuses(rows)
+
+    /**
+     * Vážení čekající na rozhodnutí: nejednoznačná osoba podle váhy Withings nebo váha mimo ochranný filtr
+     * (např. dítě / člen rodiny). Jedno vážení = jedna položka, i když přišlo z více zdrojů.
+     */
+    fun suspectMeasurements(days: Int = 180): List<app.pulse4.domain.MetricObservation> =
+        sl.bodyComposition.pendingWeighings(days)
 
     /**
      * Přepošle jedno konkrétní měření váhy (např. ze seznamu nejednoznačných měření na váze rodiče nebo zadanou váhu dítěte)
@@ -949,8 +881,10 @@ class WithingsService internal constructor(
     fun forwardSingleWeightToChild(obs: app.pulse4.domain.MetricObservation, nowMs: Long, excludeFromParent: Boolean = true): Boolean {
         val childId = sl.settings.childRecipientIdentity
         if (childId.isBlank()) return false
-        val confirmedObs = obs.copy(quality = app.pulse4.domain.Quality.OK)
-        val count = forwardToChild(listOf(confirmedObs), childId, nowMs)
+        // Dítěti patří celé vážení (váha i tuk, svaly, voda … ze stejné skupiny), ne jen řádek váhy.
+        val weighing = (sl.bodyComposition.sameSourceRows(obs.id) + obs).distinctBy { it.id }
+        val confirmed = weighing.map { it.copy(quality = app.pulse4.domain.Quality.OK) }
+        val count = forwardToChild(confirmed, childId, nowMs)
         if (excludeFromParent) {
             markWrong(obs.id, nowMs)
         }
@@ -1251,6 +1185,12 @@ class WithingsService internal constructor(
             "Synchronizace Withings na pozadí se stále nedokončila. Zkuste to prosím za chvíli znovu."
 
         const val WEB_SESSION_KEY = "withings.web.session"
+
+        /** Uložená webová relace Withings (nebo `null`); čte ji i vlastníkův pohled na složení těla. */
+        internal fun storedWebSession(secrets: app.pulse4.android.security.SecretStore): WithingsWebSession? =
+            secrets.getString(WEB_SESSION_KEY)?.let {
+                runCatchingCancellable { Wire.json.decodeFromString(WithingsWebSession.serializer(), it) }.getOrNull()
+            }
         const val FAMILY_WEIGHT_PUSH_KIND = "family.weight.push"
         private const val CHILD_WEB_UID_KEY_PREFIX = "family.child_withings_uid."
         private const val KEY_CHILD_BINDING_MIGRATION = "migration.child_withings_uid_v1"

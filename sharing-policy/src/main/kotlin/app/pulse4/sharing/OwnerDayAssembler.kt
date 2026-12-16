@@ -4,6 +4,7 @@ import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
 import app.pulse4.domain.TrendSelector
+import app.pulse4.domain.Weighings
 import java.time.LocalDate
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -15,12 +16,14 @@ import kotlinx.serialization.json.put
 object OwnerDayAssembler {
     /**
      * Váha a tělesný tuk jdou přes stejný výběr jako trend: jedno měření na shluk duplicit napříč zdroji a bez nejednoznačných
-     * (podezřelých) měření, takže se sdílí totéž, co vidí vlastník v trendu. [weightPreference] je priorita zdrojů.
+     * (podezřelých) měření. [weightPreference] je priorita zdrojů, výchozí je stejná jako u vlastníkova trendu.
+     * Volající předává řádky už omezené na vlastníkův pohled (aktivní profil, ochranný váhový filtr, vyřazená a
+     * nerozhodnutá vážení – viz `Weighings`), takže se sdílí totéž, co vlastník vidí ve svých grafech.
      */
     fun assemble(
         date: LocalDate,
         observations: List<MetricObservation>,
-        weightPreference: List<Provider> = listOf(Provider.WITHINGS_API, Provider.HEALTH_CONNECT, Provider.MANUAL, Provider.GARMIN_PERSONAL),
+        weightPreference: List<Provider> = Weighings.DEFAULT_PREFERENCE,
     ): OwnerDay {
         val live = observations.filter { !it.deleted && it.localDate == date.toString() }
         val body = setOf(MetricType.WEIGHT, MetricType.BODY_FAT)
@@ -103,7 +106,7 @@ object OwnerDayAssembler {
         date: LocalDate,
         observations: List<MetricObservation>,
         grant: ShareGrant,
-        weightPreference: List<Provider> = listOf(Provider.WITHINGS_API, Provider.HEALTH_CONNECT, Provider.MANUAL, Provider.GARMIN_PERSONAL),
+        weightPreference: List<Provider> = Weighings.DEFAULT_PREFERENCE,
     ): OwnerDay = assemble(date, observations.filter { grant.allowsProvider(it.provider) }, weightPreference)
 
     private fun series(o: List<MetricObservation>) = JsonArray(o.map { JsonArray(listOf(JsonPrimitive(it.startUtcMs), JsonPrimitive(it.value))) })

@@ -420,7 +420,7 @@
     <string name="ui_t_5_km_rekord">5 KM RECORD</string>
     <string name="ui_t_5_spicka">+5 Peak</string>
     <string name="ui_t_5_unava">-5 Fatigue</string>
-    <string name="ui_tato_vazeni_vaha_withings_oznacila_jako">Withings marked these weigh-ins as ambiguous (attrib) or they fall outside your weight filter (e.g. a child stepped on the scale). They are not counted in your chart until you decide:</string>
+    <string name="ui_tato_vazeni_vaha_withings_oznacila_jako">Withings marked these weigh-ins as ambiguous, or they fall outside your weight filter (e.g. a child stepped on the scale). The whole weigh-in – weight, body fat, muscle and the other values – stays out of your charts and out of sharing until you decide:</string>
     <string name="ui_ted_ne">Not now</string>
     <string name="ui_telesna_hmotnost_slozeni_tela">BODY WEIGHT &amp; BODY COMPOSITION</string>
     <string name="ui_telesny_tuk">Body fat</string>

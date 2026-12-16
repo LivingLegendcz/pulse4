@@ -402,7 +402,14 @@ object GuardianConsentPolicy {
         if (link.parentId in existing) return ConsentCheck.OK
         if (existing.size >= MAX_GUARDIANS) return ConsentCheck.TOO_MANY_GUARDIANS
         val approved = latestApprovedRequest(records, ConsentSubject.GUARDIAN_ADD, link.parentId, childId)
-        return if (approved != null) ConsentCheck.OK else ConsentCheck.GUARDIAN_ADD_MISSING
+            ?: return ConsentCheck.GUARDIAN_ADD_MISSING
+        // Audit 2026-12 (5): a newer rejection of the same parent wins over an older approval.
+        val rejectedLater = records.any {
+            it.request.subject == ConsentSubject.GUARDIAN_ADD && it.request.subjectId == link.parentId &&
+                it.request.childId == childId && it.status == ConsentStatus.REJECTED &&
+                it.request.permissionVersion > approved.permissionVersion
+        }
+        return if (rejectedLater) ConsentCheck.GUARDIAN_ADD_MISSING else ConsentCheck.OK
     }
 
     private fun checkAddressees(guardianIds: Set<String>, childId: String, ttlMs: Long) {

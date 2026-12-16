@@ -943,10 +943,14 @@ class ReticulumBridge internal constructor(
         }
     }
 
-    private class PeerRatchet(val pub32: ByteArray, val receivedSec: Long)
+    /**
+     * [announceSec] je 5B časová značka announce (RNS random hash), ze kterého ratchet pochází; 0 = neznámá (starý
+     * záznam). Audit 2026-12 (5): starší announce už uložený ratchet nepřepíše.
+     */
+    private class PeerRatchet(val pub32: ByteArray, val receivedSec: Long, val announceSec: Long = 0L)
 
     @Serializable
-    private data class StoredPeerRatchet(val dest: String, val pub: String, val at: Long)
+    private data class StoredPeerRatchet(val dest: String, val pub: String, val at: Long, val ts: Long = 0L)
 
     private fun nowSec(): Long = System.currentTimeMillis() / 1000L
 
@@ -988,14 +992,22 @@ class ReticulumBridge internal constructor(
     }
 
     /** Uloží ratchet z ověřeného announce kontaktu; announce ověřil podpis i hash destinace. */
-    private fun rememberPeerRatchet(destLower: String, pubKey64: ByteArray, ratchetPub32: ByteArray) {
+    private fun rememberPeerRatchet(destLower: String, pubKey64: ByteArray, ratchetPub32: ByteArray, announceSec: Long) {
         val known = registeredContacts[destLower] ?: return
         val knownPub = runCatchingCancellable { Base64.getDecoder().decode(known) }.getOrNull() ?: return
         if (!knownPub.contentEquals(pubKey64)) return
-        val prev = peerRatchets[destLower]
-        if (prev != null && prev.pub32.contentEquals(ratchetPub32)) return
-        peerRatchets[destLower] = PeerRatchet(ratchetPub32.copyOf(), nowSec())
-        persistPeerRatchets()
+        val now = nowSec()
+        val update = synchronized(peerRatchets) {
+            val prev = peerRatchets[destLower]
+            when (val decision = RnsRatchets.peerRatchetUpdate(prev?.pub32, prev?.announceSec ?: 0L, ratchetPub32, announceSec, now)) {
+                null -> false
+                else -> {
+                    peerRatchets[destLower] = PeerRatchet(ratchetPub32.copyOf(), decision, announceSec.coerceAtLeast(0L))
+                    true
+                }
+            }
+        }
+        if (update) persistPeerRatchets()
     }
 
     /** Ratchet kontaktu, pokud je dost čerstvý; jinak null a šifruje se na statický klíč identity. */
@@ -1012,7 +1024,7 @@ class ReticulumBridge internal constructor(
         runCatchingCancellable {
             json.decodeFromString<List<StoredPeerRatchet>>(f.readText()).forEach { r ->
                 val pub = Base64.getDecoder().decode(r.pub)
-                if (pub.size == 32 && r.dest.length == 32) peerRatchets.putIfAbsent(r.dest, PeerRatchet(pub, r.at))
+                if (pub.size == 32 && r.dest.length == 32) peerRatchets.putIfAbsent(r.dest, PeerRatchet(pub, r.at, r.ts))
             }
         }
     }
@@ -1020,7 +1032,7 @@ class ReticulumBridge internal constructor(
     private fun persistPeerRatchets() {
         val f = peerRatchetFile() ?: return
         val list = peerRatchets.entries.map { (dest, r) ->
-            StoredPeerRatchet(dest, Base64.getEncoder().encodeToString(r.pub32), r.receivedSec)
+            StoredPeerRatchet(dest, Base64.getEncoder().encodeToString(r.pub32), r.receivedSec, r.announceSec)
         }
         runCatchingCancellable {
             val tmp = java.io.File(f.parentFile, "${f.name}.tmp")
@@ -1405,7 +1417,7 @@ class ReticulumBridge internal constructor(
                     }
                 }
                 routingState.recordDiscoveredDestination(destLower, parsed.publicKey64, parsed.linkCost)
-                parsed.ratchetPub32?.let { rememberPeerRatchet(destLower, parsed.publicKey64, it) }
+                parsed.ratchetPub32?.let { rememberPeerRatchet(destLower, parsed.publicKey64, it, parsed.announceTimestampSec) }
                 if (destLower == propLower) {
                     // Audit M-7: odmítnout starší / přehrátý PN announce (monotónní 5B timestamp z randomHash).
                     val prevTs = lastPnAnnounceTimestampSec

@@ -558,6 +558,33 @@ object GuardianConsentPolicy {
         return scopeCovers(approved.scope, candidate.scope)
     }
 
+    /**
+     * The part of [current] that [wanted] keeps: common recipients, fields, sources and plan rights (the lower
+     * right), within the scope of [current]. It never shares more than [current], so it needs no new approval
+     * (review B-V02: the narrowing half of an edit that also widens). `null` when nothing is left in common.
+     */
+    fun commonPart(current: ShareGrant, wanted: ShareGrant): ShareGrant? {
+        val recipients = current.recipients intersect wanted.recipients
+        val fields = current.fields intersect wanted.fields
+        val rights = current.planRights.mapNotNull { (plan, right) ->
+            wanted.planRights[plan]?.let { plan to if (it.ordinal < right.ordinal) it else right }
+        }.toMap()
+        val sources = when {
+            wanted.sources == null -> current.sources
+            current.sources == null -> wanted.sources
+            else -> current.sources intersect wanted.sources
+        }
+        val empty = recipients.isEmpty() || (fields.isEmpty() && rights.isEmpty()) || (sources != null && sources.isEmpty())
+        return if (empty) {
+            null
+        } else {
+            current.copy(
+                recipients = recipients, fields = fields, planRights = rights, sources = sources,
+                scope = if (scopeCovers(current.scope, wanted.scope)) wanted.scope else current.scope,
+            )
+        }
+    }
+
     private fun sourcesCovered(outer: Set<Provider>?, inner: Set<Provider>?): Boolean =
         outer == null || (inner != null && outer.containsAll(inner))
 

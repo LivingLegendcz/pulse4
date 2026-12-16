@@ -39,6 +39,8 @@ import app.pulse4.sync.OutboxItem
 import app.pulse4.sync.OutboxManager
 import app.pulse4.sync.Wire
 import java.security.SecureRandom
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -1056,6 +1058,8 @@ internal class GuardianConsentService(
                     return stale
                 }
                 data.grants().upsert(app.pulse4.android.data.GrantRow(proposed.id, !proposed.active, json.encodeToString(ShareGrant.serializer(), proposed)))
+                // Review B-V02: the approved profile replaces the other grants it was made from.
+                replacedOnApproval(item.requestId).forEach { revokeGrantHook(it, nowMs, RevocationReason.OWNER) }
             }
             ConsentSubject.CIRCLE_MEMBERSHIP -> circles.onApproved(self, item, nowMs)
             ConsentSubject.GUARDIAN_ADD -> newlyVerifiedGuardians = finalizeAwaitingLinksReturningGuardians(self, nowMs)
@@ -1063,6 +1067,26 @@ internal class GuardianConsentService(
         val otherGuardians = verifiedGuardianIds(self) - author - newlyVerifiedGuardians
         emitConsentSync(self, otherGuardians, listOf(ConsentRecord(item.request, ConsentStatus.APPROVED, dec)), nowMs)
         return applied
+    }
+
+    /** Review B-V02: grants that the grant asked for in [requestId] replaces; revoked when the approval arrives. */
+    fun replaceOnApproval(requestId: String, grantIds: List<String>) {
+        if (grantIds.isEmpty()) return
+        data.pendingRequests().upsert(
+            PendingRequestRow(
+                id = "grant-replace-$requestId", kind = "GRANT_REPLACE", fromId = selfIdProvider(), toId = requestId,
+                status = "PENDING", createdAtMs = System.currentTimeMillis(),
+                json = json.encodeToString(ListSerializer(String.serializer()), grantIds),
+            ),
+        )
+    }
+
+    private fun replacedOnApproval(requestId: String): List<String> {
+        val row = data.pendingRequests().get("grant-replace-$requestId")?.takeIf { it.status == "PENDING" } ?: return emptyList()
+        data.pendingRequests().upsert(row.copy(status = "ACCEPTED"))
+        return runCatchingCancellable {
+            json.decodeFromString(ListSerializer(String.serializer()), row.json)
+        }.getOrDefault(emptyList())
     }
 
     internal fun circleSnapshotId(requestId: String) = "circle-invite-snap-$requestId"

@@ -2565,7 +2565,9 @@ class ShareService internal constructor(
                 ageProfile.setGrandfatheredGrantIds(ageProfile.grandfatheredGrantIds() + newGrant.id)
             }
         }
-        if (!(activatable(self, toSave, nowMs) || narrowing)) return failWithConsent(newGrant, nowMs)
+        if (!(activatable(self, toSave, nowMs) || narrowing)) {
+            return requestProfileChange(newGrant, existingDirectGrants.filter { it.active && it.groupId == newGrant.groupId }, nowMs)
+        }
         saveGrantDirect(toSave)
         existingDirectGrants.forEach { old ->
             if (old.id != toSave.id) {
@@ -2574,6 +2576,27 @@ class ShareService internal constructor(
         }
         planAndEnqueue(nowMs)
         return Result.success(toSave)
+    }
+
+    /**
+     * Review B-V02: a minor's profile edit that needs the guardian. The edit used to become a request for a brand-new
+     * grant: the old grant stayed active after the approval (a category switched off kept flowing and the editor
+     * locked on two grants), and the guardian saw a first share, not a change. Now the edit is split: what it takes
+     * away is saved at once under the surviving grant id, and the rest is asked for as the next version of that same
+     * grant. Other old grants the new profile replaces are narrowed now and revoked when the approval arrives.
+     */
+    private fun requestProfileChange(newGrant: ShareGrant, old: List<ShareGrant>, nowMs: Long): Result<ShareGrant?> {
+        val kept = old.sortedBy { it.id }.mapNotNull { g -> GuardianConsentPolicy.commonPart(g, newGrant)?.let { g to it } }
+        // nothing in common with an old grant: that sharing ends now
+        old.filter { g -> kept.none { it.first.id == g.id } }.forEach { revoke(it.id, nowMs) }
+        kept.filter { (g, common) -> common != g }.forEach { (_, common) -> saveGrantDirect(common) }
+        val survivor = kept.firstOrNull()?.first ?: return failWithConsent<ShareGrant?>(newGrant, nowMs)
+        val proposal = newGrant.copy(id = survivor.id, createdAtMs = survivor.createdAtMs)
+        return failWithConsent<ShareGrant?>(proposal, nowMs).also { res ->
+            (res.exceptionOrNull() as? ConsentPendingException)?.let { pending ->
+                consent.replaceOnApproval(pending.request.requestId, kept.drop(1).map { it.first.id })
+            }
+        }
     }
 
     /** Dítě po zapnutí příjmu váhy od rodiče požádá ověřené rodiče o znovuposlání 30denního okna (RE-5). */

@@ -88,6 +88,7 @@ class IdentityRemapTest {
         db.settings().put(SettingRow("childRecipientIdentity", old))
         db.settings().put(SettingRow("share.recipientSilence", """{"$old":{"since":1}}"""))
         db.settings().put(SettingRow("family.child_withings_uid.$old", "w-123"))
+        db.settings().put(SettingRow("share.planner.state", """{"fingerprint":"f","contacts":{"$old":100,"$other":50}}"""))
         db.settings().put(
             SettingRow("ageProfile.v2", Wire.json.encodeToString(AgeProfileRecord.serializer(), AgeProfileRecord(AgeState.MINOR, AgeSource.LINK_ACCEPTED, 1L, old))),
         )
@@ -131,7 +132,8 @@ class IdentityRemapTest {
         assertEquals(new, decoded.envelope.recipient)
         assertEquals(Wire.hashOf(decoded.payload), decoded.envelope.contentHash)
         assertTrue(decoded.payload.contains(new) && !decoded.payload.contains(old))
-        assertEquals(DeliveryState.CANCELLED.name, db.outbox().find("e-proj")!!.state, "the planner sends projections again")
+        val projection = db.outbox().find("e-proj")!!
+        assertEquals(new to DeliveryState.QUEUED.name, projection.recipient to projection.state, "shared data on its way follows the identity")
         assertEquals(old, db.outbox().find("e-signed")!!.recipient, "a signed payload is never rewritten")
         assertEquals(other, db.outbox().find("e-bob")!!.recipient)
         assertTrue(Wire.decode(db.outbox().find("e-bob")!!.wire)!!.payload.contains(new))
@@ -144,10 +146,13 @@ class IdentityRemapTest {
         assertNull(db.inbox().tombstoneVersion(old, "activity", "a1"))
         assertNotNull(db.inbox().receiptHashBy(ReceiptKey.of(new, "ev1"), new))
 
-        // The ledger follows and is marked for resending; the delivered keys follow.
+        // The ledger and the delivered keys follow as they are: the rotated identity still holds what was sent to it,
+        // and the planner does not mistake the new id for a new pairing.
         val sent = db.inbox().sent(new, "daily/2026-01-01")!!
         assertEquals(6L, sent.version)
-        assertEquals(SentMarkers.RESET, sent.contentHash)
+        assertEquals("hash-6", sent.contentHash)
+        assertTrue(db.settings().get("share.planner.state")!!.contains("\"$new\":100"))
+        assertTrue("share.planner.state" in report.settingKeys)
         assertEquals(listOf(new), db.deliveredKeys().forGrant("g-anna").map { it.recipient })
 
         assertEquals(new, db.settings().get("childRecipientIdentity"))
@@ -179,6 +184,10 @@ class IdentityRemapTest {
         val mine = Wire.json.decodeFromString(Group.serializer(), db.grants().group("c-mine")!!.json)
         assertEquals(setOf(self, new, other), mine.members)
         assertEquals("w-123", db.settings().get("family.child_withings_uid.$old"))
+        // A new phone lost what was shared with the old one: everything is compared and sent again.
+        assertEquals(SentMarkers.RESET, db.inbox().sent(new, "daily/2026-01-01")!!.contentHash)
+        assertEquals(DeliveryState.CANCELLED.name, db.outbox().find("e-proj")!!.state, "the planner sends projections again")
+        assertTrue(db.settings().get("share.planner.state")!!.contains("\"$old\":100"), "the new id counts as a new pairing")
     }
 
     @Test

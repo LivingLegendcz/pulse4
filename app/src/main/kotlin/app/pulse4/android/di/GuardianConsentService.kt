@@ -89,6 +89,11 @@ internal class GuardianConsentService(
     applyOwnCircleChange: (change: OwnCircleChange, nowMs: Long) -> Unit = { _, _ -> },
     /** Review B-V05: a verified link in which this device is the parent ended; what hangs on it is cleaned up. */
     private val onChildLinkEnded: (childId: String) -> Unit = {},
+    /**
+     * Review I-01 / B-05: the public key an id had before it was replaced ([app.pulse4.android.data.IdentityAliasStore]).
+     * What that key signed while it was in use stays verifiable after its contact row moved to the new id.
+     */
+    private val retiredKey: (id: String) -> String? = { null },
     private val newId: () -> String = { UUID.randomUUID().toString() },
     private val newNonce: () -> String = { ByteArray(16).also { SecureRandom().nextBytes(it) }.let(::bytesToHex) },
 ) {
@@ -108,7 +113,11 @@ internal class GuardianConsentService(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean = size > 512
     }
 
-    val verifierFor: SignatureVerifierResolver = contactVerifierResolver { data.contacts().get(it) }
+    val verifierFor: SignatureVerifierResolver = contactVerifierResolver(::signerKey)
+
+    /** The contact row of a signer, or the key of a retired id (review I-01: never instead of a live contact). */
+    private fun signerKey(id: String): ContactRow? =
+        data.contacts().get(id) ?: retiredKey(id)?.let { ContactRow(id, "", it, "", 0L) }
 
     /** Everything that stores, parks or sends a circle on this device. */
     val circles = CircleConsentGate(this, data, CircleHooks(onGroupReplaced, broadcastMembership, applyOwnCircleChange))
@@ -174,7 +183,7 @@ internal class GuardianConsentService(
             val rec = item.record()
             if (rec.status != ConsentStatus.APPROVED) return@mapNotNull rec
             val signer = rec.decision?.guardianId
-            val keyFp = signer?.let { data.contacts().get(it)?.publicKeyB64 }.orEmpty()
+            val keyFp = signer?.let { signerKey(it)?.publicKeyB64 }.orEmpty()
             // SHA-256 klíč + omezená LRU cache místo 32-bit hashCode() (Audit M-10).
             val cacheKey = ConsentCanonical.sha256Hex(
                 buildString {

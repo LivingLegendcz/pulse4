@@ -425,7 +425,7 @@ class ServiceLocator internal constructor(
             },
         ) {
             (
-            planHandlers.handlers() + buildGuardianConsentHandlers(shareService) + buildFamilyAndWeightHandlers(
+            planHandlers.handlers() + buildGuardianConsentHandlers(shareService) + buildIdentityHandlers { identity } + buildFamilyAndWeightHandlers(
                 data = RoomPulseDataAccess(db),
                 settings = RealShareSettingsAccess(settings),
                 onSnapshotRequest = { childId, nowMs ->
@@ -481,6 +481,23 @@ class ServiceLocator internal constructor(
     val backupService by lazy { BackupService(this) }
     val backupController by lazy { BackupController(this) }
     val recovery by lazy { RecoveryCoordinator(this) }
+
+    /** Review I-01 / G-01 / B-05: rotace vlastního klíče, nová identita kontaktu a převzetí identity jiným telefonem. */
+    internal val identitySecrets: IdentitySecrets by lazy { SecretStoreIdentitySecrets(secrets) { context.filesDir } }
+    internal val identity by lazy {
+        IdentityService(
+            db = db,
+            settings = settings,
+            share = shareService,
+            outbox = outbox,
+            selfId = { bridge.ensureStarted().deliveryHash },
+            selfPublicKey = { bridge.ensureStarted().publicKeyB64 },
+            signWithOwnKey = { bridge.signDetached(it) },
+            secrets = identitySecrets,
+            dropContactKey = { id -> runCatchingCancellable { bridge.removeContact(id) } },
+            onUrgent = { shareService.scheduleUrgentShare() },
+        )
+    }
 
     /**
      * Okamžitá ruční synchronizace s kruhem: naplánuje změny (volitelně vynutí znovuodeslání všech aktivně
@@ -2453,6 +2470,8 @@ class ShareService internal constructor(
     ) -> List<app.pulse4.domain.MetricObservation> = { o, _, _ -> o },
     /** Otisk nastavení, ze kterých [ownerBodyView] vychází; po jeho změně plánovač porovná všechny dny znovu. */
     private val ownerBodyViewVersion: () -> String = { "" },
+    /** Review I-01 / B-05: změny identity a nástupnictví zástupce, které čekají na čas nebo na běžící most. */
+    private val identityMaintenance: (self: String, nowMs: Long) -> Unit = { _, _ -> },
 ) {
     constructor(sl: ServiceLocator) : this(
         data = RoomPulseDataAccess(sl.db),
@@ -2492,6 +2511,7 @@ class ShareService internal constructor(
         onChildLinkEnded = { id -> runCatchingCancellable { sl.withings.removeChild(id) } },
         ownerBodyView = { o, from, to -> sl.bodyComposition.forSharing(o, from, to) },
         ownerBodyViewVersion = { sl.bodyComposition.sharingViewSignature() },
+        identityMaintenance = { self, nowMs -> sl.identity.maintenance(self, nowMs) },
     )
 
     fun scheduleShare() = onScheduleShare()
@@ -2516,6 +2536,7 @@ class ShareService internal constructor(
         broadcastMembership = { group, nowMs, extra, self -> broadcastMembershipUpdate(group, nowMs, extra, selfOverride = self) },
         applyOwnCircleChange = { change, nowMs -> applyApprovedCircleChange(change, nowMs) },
         onChildLinkEnded = onChildLinkEnded,
+        retiredKey = { id -> app.pulse4.android.data.IdentityAliasStore.load(settings::getRaw).retiredKey(id) },
     )
 
     fun grants(): List<ShareGrant> = data.grants().allNow().map { json.decodeFromString(ShareGrant.serializer(), it.json) }
@@ -3157,6 +3178,7 @@ class ShareService internal constructor(
         runMigrations()
         val self = selfIdProvider()
         drainPendingRevokes(nowMs)
+        runCatchingCancellable { identityMaintenance(self, nowMs) }.onFailure { e -> PLog.w("ShareService", e) { "Identity maintenance failed" } }
         consent.maintenance(self, nowMs)
         contactCleanup.finishDue(nowMs)
         // Send-time enforcement: only grants that are effective (age rule + signature-verified guardian approval).
@@ -4493,6 +4515,9 @@ object ServiceMigrations {
 
     fun runOnce(sl: ServiceLocator) {
         synchronized(identityMigrationLock) {
+            // Review I-01: a switch to a rotated identity is carried out before anything reads the identity.
+            runCatchingCancellable { IdentityService.completePendingSwitch(sl.db, sl.settings, sl.identitySecrets, System.currentTimeMillis()) }
+                .onFailure { e -> PLog.e("ServiceMigrations", e) { "Identity switch failed; retried at the next start" } }
             runCatchingCancellable {
                 val needsIdentity = sl.settings.getRaw(KEY_IDENTITY_V1) == null
                 val needsWeight = sl.settings.getRaw(KEY_ACCEPT_WEIGHT_V1) == null

@@ -49,10 +49,13 @@ internal enum class GroupRemap {
 
 /** What happens to the evidence of what was sent to the old id. */
 internal enum class LedgerRemap {
-    /** Moved to the new id and marked for resending: the new identity may have lost its copy. */
+    /** Moved to the new id and marked for resending: the new identity may have lost its copy (a new phone). */
     MOVE_AND_RESET,
 
-    /** Moved as it is (the new identity holds what the old one held). */
+    /**
+     * Moved as it is: the new identity holds what the old one held (a key rotated on the same phone). The planner's
+     * record of when the contact was paired moves too, so the planner does not take the new id for a new pairing.
+     */
     MOVE,
 }
 
@@ -66,7 +69,7 @@ internal data class RemapScope(
 ) {
     companion object {
         /** A verified signed rotation of a contact: everything moves, both sides apply the same change. */
-        val SIGNED = RemapScope()
+        val SIGNED = RemapScope(ledger = LedgerRemap.MOVE)
 
         /** This device's own rotation: everything moves, nothing needs to be sent again. */
         val OWN = RemapScope(ledger = LedgerRemap.MOVE, ownIdentity = true)
@@ -76,12 +79,20 @@ internal data class RemapScope(
     }
 }
 
-/** Counts per table, and the circles this device administers that changed (to be broadcast by the caller). */
+/** A circle this device administers, before and after the remap (the caller broadcasts it with a higher version). */
+internal data class AdministeredChange(val before: Group, val after: Group)
+
+/**
+ * Counts per table, the circles this device administers that changed, the grants that changed and the settings keys
+ * written directly in the database (the caller drops them from the [app.pulse4.android.data.Settings] cache).
+ */
 internal data class RemapReport(
     val counts: Map<String, Int>,
-    val administeredGroups: List<Group>,
+    val administered: List<AdministeredChange>,
     val changedGrantIds: Set<String>,
+    val settingKeys: Set<String> = emptySet(),
 ) {
+    val administeredGroups: List<Group> get() = administered.map { it.after }
     val total: Int get() = counts.values.sum()
 }
 
@@ -106,8 +117,8 @@ internal data class RemapReport(
  * - `receipt`: author and the author-scoped receipt key.
  * - `delivered_key`, `sent_projection`: recipient; with [LedgerRemap.MOVE_AND_RESET] shared rows are marked RESET.
  * - `setting`: `childRecipientIdentity`, `share.recipientSilence`, `share.snapshotServed`, `consent.pendingRevokes`,
- *   `consent.legacyCircleBindings` (with groups), `ageProfile.v2` guardian lock and `family.child_withings_uid.<id>`
- *   (with family links).
+ *   `consent.legacyCircleBindings` (with groups), `share.planner.state` (with [LedgerRemap.MOVE]), `ageProfile.v2`
+ *   guardian lock and `family.child_withings_uid.<id>` (with family links).
  * - `guardian_consent`: never rewritten; the caller records an [app.pulse4.sharing.IdentityAlias] with the old key.
  *
  * Further steps (e.g. new circle tables) are added to [STEPS]; each gets the same [Ctx].
@@ -120,8 +131,9 @@ internal class IdentityRemap(private val db: AppDatabase) {
         val selfId: String,
         val nowMs: Long,
     ) {
-        val administered = ArrayList<Group>()
+        val administered = ArrayList<AdministeredChange>()
         val changedGrants = LinkedHashSet<String>()
+        val settingKeys = LinkedHashSet<String>()
         fun json(raw: String): String = JsonIds.remap(raw, change.replacements)
     }
 
@@ -135,7 +147,7 @@ internal class IdentityRemap(private val db: AppDatabase) {
         db.runInTransaction {
             for ((name, step) in STEPS) counts[name] = step.run(ctx)
         }
-        return RemapReport(counts, ctx.administered.toList(), ctx.changedGrants.toSet())
+        return RemapReport(counts, ctx.administered.toList(), ctx.changedGrants.toSet(), ctx.settingKeys.toSet())
     }
 
     internal companion object {
@@ -149,6 +161,7 @@ internal class IdentityRemap(private val db: AppDatabase) {
         val JSON_SETTING_KEYS = listOf("share.recipientSilence", "share.snapshotServed", "consent.pendingRevokes")
         const val LEGACY_CIRCLE_BINDINGS_KEY = "consent.legacyCircleBindings"
         const val AGE_PROFILE_KEY = "ageProfile.v2"
+        const val PLANNER_STATE_KEY = "share.planner.state"
 
         fun isSigned(kind: String): Boolean = SIGNED_PREFIXES.any { kind.startsWith(it) }
 
@@ -202,15 +215,19 @@ internal class IdentityRemap(private val db: AppDatabase) {
             for (row in c.db.grants().groupsNow()) {
                 val json = c.json(row.json)
                 if (json == row.json) continue
-                val group = runCatchingCancellable { Wire.json.decodeFromString(Group.serializer(), json) }.getOrNull() ?: continue
+                val group = decodeGroup(json) ?: continue
                 val selfAdmin = c.selfId in group.effectiveAdmins || (c.scope.ownIdentity && c.change.newId in group.effectiveAdmins)
                 if (c.scope.groups == GroupRemap.ADMINISTERED && !selfAdmin) continue
                 c.db.grants().upsertGroup(row.copy(json = json))
-                if (selfAdmin && !group.dissolved) c.administered += group
+                val before = decodeGroup(row.json)
+                if (selfAdmin && !group.dissolved && before != null) c.administered += AdministeredChange(before, group)
                 n++
             }
             return n
         }
+
+        private fun decodeGroup(json: String): Group? =
+            runCatchingCancellable { Wire.json.decodeFromString(Group.serializer(), json) }.getOrNull()
 
         private fun familyLinks(c: Ctx): Int {
             if (!c.scope.familyLinks) return 0
@@ -360,9 +377,11 @@ internal class IdentityRemap(private val db: AppDatabase) {
         private fun settings(c: Ctx): Int {
             val s = c.db.settings()
             var n = 0
-            fun write(key: String, value: String) { s.put(SettingRow(key, value)); n++ }
+            fun write(key: String, value: String) { s.put(SettingRow(key, value)); c.settingKeys += key; n++ }
             if (s.get(CHILD_RECIPIENT_KEY) == c.change.oldId) write(CHILD_RECIPIENT_KEY, c.change.newId)
-            val jsonKeys = JSON_SETTING_KEYS + if (c.scope.groups == GroupRemap.ALL) listOf(LEGACY_CIRCLE_BINDINGS_KEY) else emptyList()
+            val jsonKeys = JSON_SETTING_KEYS +
+                (if (c.scope.groups == GroupRemap.ALL) listOf(LEGACY_CIRCLE_BINDINGS_KEY) else emptyList()) +
+                (if (c.scope.ledger == LedgerRemap.MOVE) listOf(PLANNER_STATE_KEY) else emptyList())
             for (key in jsonKeys) {
                 val raw = s.get(key) ?: continue
                 val json = c.json(raw)
@@ -378,6 +397,7 @@ internal class IdentityRemap(private val db: AppDatabase) {
                 s.get(WITHINGS_CHILD_PREFIX + c.change.oldId)?.let { uid ->
                     write(WITHINGS_CHILD_PREFIX + c.change.newId, uid)
                     c.db.backup().deleteSettings(listOf(WITHINGS_CHILD_PREFIX + c.change.oldId))
+                    c.settingKeys += WITHINGS_CHILD_PREFIX + c.change.oldId
                 }
             }
             return n

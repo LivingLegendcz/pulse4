@@ -106,6 +106,9 @@ internal class GuardianConsentService(
     /** Everything that stores, parks or sends a circle on this device. */
     val circles = CircleConsentGate(this, data, CircleHooks(onGroupReplaced, broadcastMembership, applyOwnCircleChange))
 
+    /** What an age release changes on both sides besides the age itself (review B-02). */
+    val ageRelease = AgeReleaseEffects(this, sign)
+
     // ------------------------------------------------------------------ loading
 
     /**
@@ -1074,6 +1077,8 @@ internal class GuardianConsentService(
     fun onRevocation(self: String, author: String, payload: String, nowMs: Long): app.pulse4.sync.HandlerResult {
         val rev = runCatchingCancellable { json.decodeFromString(GuardianRevocation.serializer(), payload) }.getOrNull()
             ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.INVALID_PAYLOAD)
+        // Review B-02: nobody revokes an adult's sharing. After the age release a former guardian has no power left.
+        if (age.state == AgeState.ADULT) return stale
         val records = verifiedChildRecords(self)
         val check = GuardianConsentPolicy.verifyRevocation(
             self, author, rev, records, links(), verifierFor, narrowingRecords = rawChildRecords(),
@@ -1100,7 +1105,7 @@ internal class GuardianConsentService(
         val rel = runCatchingCancellable { json.decodeFromString(GuardianAgeRelease.serializer(), payload) }.getOrNull()
             ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.INVALID_PAYLOAD)
         return when (val out = age.applyRelease(self, author, rel, links(), verifiedChildRecords(self), nowMs, verifierFor)) {
-            is app.pulse4.sharing.ReleaseOutcome.Released -> applied
+            is app.pulse4.sharing.ReleaseOutcome.Released -> applied.also { ageRelease.afterRelease(self, rel, nowMs) }
             is app.pulse4.sharing.ReleaseOutcome.Rejected -> when (out.reason) {
                 app.pulse4.sharing.ReleaseRejection.NOT_MINOR, app.pulse4.sharing.ReleaseRejection.NONCE_REUSED -> stale
                 app.pulse4.sharing.ReleaseRejection.EXPIRED ->
@@ -1129,7 +1134,7 @@ internal class GuardianConsentService(
 
     // ------------------------------------------------------------------ family links
 
-    private fun putLink(link: FamilyLink) =
+    internal fun putLink(link: FamilyLink) =
         data.familyLinks().upsert(
             FamilyLinkRow(link.id, link.parentId, link.childId, link.status.name, link.version, json.encodeToString(FamilyLink.serializer(), link)),
         )
@@ -1348,7 +1353,9 @@ internal class GuardianConsentService(
         if (self != link.parentId && self != link.childId) return Result.failure(IllegalStateException("Vazbu může odebrat jen jedna ze stran."))
         if (link.status == FamilyLinkStatus.REVOKED) return Result.success(link)
         if (link.status == FamilyLinkStatus.REJECTED) return Result.failure(IllegalStateException("Odmítnutou vazbu nelze odebrat."))
-        if (!FamilyLinkPolicy.canRemove(link, self)) {
+        // Review B-V08: the rule "only the parent ends a verified link" protects a minor's guardian links. An adult
+        // device ends any of its links.
+        if (!FamilyLinkPolicy.canRemove(link, self) && age.state != AgeState.ADULT) {
             return Result.failure(IllegalStateException("Potvrzenou vazbu na rodiče může odebrat jen rodič. Dítě může zrušit jen žádost, kterou rodič ještě nepřijal."))
         }
         return Result.success(data.inTransaction { removeLinkLocally(self, link, nowMs, notifyCounterparty = true) })
@@ -1415,7 +1422,8 @@ internal class GuardianConsentService(
         data.pendingRequests().get(markerId(link.id))?.let { data.pendingRequests().upsert(it.copy(status = "CANCELLED")) }
         if (notifyCounterparty) emitLinkRevoke(self, removed.counterpartyOf(self), removed, nowMs)
         if (self == removed.childId) {
-            if (wasVerified) applyChildLinkRemovalFallout(self, removed, nowMs)
+            // Review B-02: for an adult the end of a link is bookkeeping; none of its sharing depends on a guardian.
+            if (wasVerified && age.state != AgeState.ADULT) applyChildLinkRemovalFallout(self, removed, nowMs)
             cancelQueuedRequestMessages(emptySet(), recipient = removed.parentId)
         } else {
             // guardian side: its own undecided rows for this child are void

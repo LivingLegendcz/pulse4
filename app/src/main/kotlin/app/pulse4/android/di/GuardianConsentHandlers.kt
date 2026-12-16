@@ -33,6 +33,10 @@ internal fun buildGuardianConsentHandlers(shareService: ShareService): Map<Strin
         Kinds.GUARDIAN_AGE_RELEASE to KindHandler { env, payload, _, nowMs ->
             c.onAgeRelease(env.recipient, env.author, payload, nowMs)
         },
+        // Review B-02: the released child tells its former guardians; their supervision ends on their phones too.
+        Kinds.GUARDIAN_AGE_RELEASED to KindHandler { env, payload, _, _ ->
+            c.ageRelease.onReleasedNotice(env.recipient, env.author, payload)
+        },
         Kinds.FAMILY_LINK_REQUEST to KindHandler { env, payload, _, nowMs ->
             c.onFamilyLinkRequest(env.recipient, env.author, payload, nowMs)
         },

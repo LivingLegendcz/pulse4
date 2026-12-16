@@ -1175,6 +1175,9 @@ internal fun FamilySettingsSection(sl: ServiceLocator) {
             }
         }
 
+        // Review B-V08: links between adults are listed too, and either side can end them.
+        AdultFamilyLinksSection(sl, selfId, links, nameResolver(rememberContacts(sl))) { notice = it }
+
         notice?.let {
             Spacer(Modifier.height(8.dp))
             Card(

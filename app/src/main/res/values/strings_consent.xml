@@ -7,4 +7,9 @@
     <string name="consent_circle_request_failed">Žádost se nepodařilo odeslat.</string>
     <string name="consent_handover_expired">Nabídka předání správy vypršela. Pokud chcete správu předat, nabídněte ji znovu.</string>
     <string name="consent_member_invited">Pozván – čeká na souhlas rodiče</string>
+    <string name="consent_adult_links_title">Rodinné vazby mezi dospělými</string>
+    <string name="consent_adult_links_note">Vazba bez dohledu: dospělý člen rodiny, nebo bývalé dítě po uvolnění na dospělého. Zrušit ji může kterákoli strana a na sdílení se tím nic nemění.</string>
+    <string name="consent_adult_link_end">Zrušit vazbu</string>
+    <string name="consent_adult_link_ended">Vazba byla zrušena.</string>
+    <string name="consent_adult_link_end_failed">Vazbu se nepodařilo zrušit.</string>
 </resources>

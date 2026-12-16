@@ -12,7 +12,7 @@ potvrdit záznamem provozu (viz níže). Seznam všech protokolových konstant a
 - Spojení přes GATT službu Garmin V2 (multi-link s fallbackem párů `2810/2820` až `2814/2824`),
   automatické přepnutí na spolehlivý transport **MLR (Multi-Link Reliable)** při `reliable != 0`, registraci GFDI,
   handshake (informace o zařízení, konfigurace, `AUTH_NEGOTIATION`, systémové události), odpovědi na žádosti hodinek o čas.
-- Přímé čtení přes **USB-C kabel (Android MTP)** v *Nastavení → Zdroje dat → Garmin přes USB-C kabel*: čte nové `.fit`
+- Přímé čtení přes **USB-C kabel (Android MTP)** v *Nastavení → Zdroje dat → Garmin → Garmin přes USB-C kabel*: čte nové `.fit`
   soubory ze složek `GARMIN/{Activity,Monitor,Sleep,HRVStatus,Metrics,Weight}` bez odpárování od Garmin Connect.
 - Výpis adresáře souborů v hodinkách a stažení nových FIT souborů po částech s průběžnou kontrolou CRC, opakováním
   poškozené části a evidencí stažených souborů (soubor se zapíše do evidence až po uložení dat).
@@ -98,7 +98,7 @@ Pokud zapnutí snoop logu přes adb na daném telefonu nejde, zapněte ho ručn�
 
 1. Odebrat hodinky z Garmin Connect a z Bluetooth nastavení telefonu.
 2. V pulse4: Nastavení → Diagnostika → zapnout „Zaznamenávat Bluetooth provoz s hodinkami“ (volitelně i „Zaznamenávat log aplikace“).
-3. Nastavení → Zdroje dat → „Garmin přímo z hodinek“ → Spárovat hodinky → Synchronizovat.
+3. Nastavení → Zdroje dat → Garmin → „Garmin přímo z hodinek“ → Spárovat hodinky → Synchronizovat.
 4. Po synchronizaci (úspěšné i neúspěšné): Nastavení → Diagnostika → vybrat, co přibalit
    (provoz BLE, stažené FIT soubory, log aplikace, informace o telefonu/hodinkách) → „Sdílet ZIP“ nebo „Uložit ZIP“.
    Nic se neodesílá automaticky; ZIP vzniká jen na vyžádání a odchází jen tam, kam ho uživatel sám pošle.

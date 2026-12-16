@@ -16,6 +16,8 @@ interface ObservationDao {
     @Query("SELECT * FROM observation WHERE deleted = 0 AND type = :type ORDER BY startUtcMs DESC LIMIT :limit") fun latestRows(type: String, limit: Int): List<ObservationRow>
     @Query("SELECT * FROM observation WHERE deleted = 0 AND type = :type ORDER BY startUtcMs DESC LIMIT :limit OFFSET :offset") fun pagedForType(type: String, limit: Int, offset: Int): List<ObservationRow>
     @Query("SELECT COUNT(*) FROM observation WHERE deleted = 0 AND type = :type") fun countForType(type: String): Int
+    /** Je v telefonu aspoň jedno vlastní měření (z jakéhokoli zdroje)? Pro výzvu „Připojit zdroj“ (H2-12). */
+    @Query("SELECT EXISTS(SELECT 1 FROM observation WHERE deleted = 0)") fun anyFlow(): Flow<Boolean>
     @Query("SELECT * FROM observation WHERE deleted = 0 AND type = :type AND localDate BETWEEN :from AND :to ORDER BY startUtcMs") fun series(type: String, from: String, to: String): Flow<List<ObservationRow>>
     /** Lehký reaktivní otisk změn v tabulce observation od data :from (mění se při každém vložení, aktualizaci hodnoty/času, potvrzení či smazání). */
     @Query("SELECT COUNT(*) || '|' || COALESCE(SUM(value), 0) || '|' || COALESCE(MAX(startUtcMs), 0) || '|' || COALESCE(MAX(endUtcMs), 0) || '|' || COALESCE(SUM(CASE WHEN quality = 'OK' THEN 1 ELSE 0 END), 0) FROM observation WHERE deleted = 0 AND localDate >= :from")
@@ -83,6 +85,7 @@ interface ActivityDao {
 
     fun track(id: String): TrackRow? = trackStored(id)?.let { it.copy(json = TrackCodec.decode(it.json)) }
     @Query("SELECT COUNT(*) FROM activity") fun count(): Int
+    @Query("SELECT EXISTS(SELECT 1 FROM activity)") fun anyFlow(): Flow<Boolean>
     @Query("SELECT * FROM activity WHERE startUtcMs BETWEEN :fromMs AND :toMs") fun between(fromMs: Long, toMs: Long): List<ActivityRow>
     @Query("DELETE FROM activity WHERE id = :id") fun delete(id: String)
     @Query("DELETE FROM track WHERE activityId = :id") fun deleteTrack(id: String)

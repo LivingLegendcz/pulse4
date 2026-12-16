@@ -83,4 +83,6 @@
     <string name="family_request_waiting_for_me">Tento kontakt vám už žádost o rodinné propojení poslal. Potvrďte ji na kartě Čekající žádosti.</string>
     <string name="family_request_linked">S tímto kontaktem už rodinné propojení máte.</string>
     <string name="family_request_resent">Žádost o rodinné propojení byla odeslána znovu. Nová vazba nevznikla.</string>
+    <string name="garmin_logout_title">Odhlásit z Garmin Connect?</string>
+    <string name="garmin_logout_text">Pulse4 přestane stahovat data z účtu Garmin Connect. Už stažená data zůstanou. Pro další stahování se budete muset znovu přihlásit e-mailem a heslem Garmin.</string>
 </resources>

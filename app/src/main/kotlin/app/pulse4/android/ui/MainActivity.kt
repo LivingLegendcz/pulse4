@@ -406,7 +406,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
     // Uvítání po první volbě věku: připojit zdroj dat a sdílení, obojí přeskočitelné (bod 35).
     var welcomePending by remember { mutableStateOf(sl.settings.isWelcomePending()) }
     if (welcomePending) {
-        WelcomeSetupScreen(onFinish = { route ->
+        WelcomeSetupScreen(sl.settings, onFinish = { route ->
             sl.settings.markWelcomePending(false)
             welcomePending = false
             if (route != null) navRequestFlow.value = route
@@ -616,8 +616,11 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
             val areaStatesFlow = remember { sl.db.areaStates().all() }
             val areaStatesNow by areaStatesFlow.collectAsStateWithLifecycle(initialValue = null)
             var sourceBannerHidden by remember { mutableStateOf(sl.settings.getRaw(KEY_SOURCE_BANNER_HIDDEN) == "true") }
-            val neverSynced = areaStatesNow?.none { it.lastSuccessMs != null } == true
-            if (entry?.destination?.route == "today" && neverSynced && !sourceBannerHidden) {
+            // H2-12: data z hodinek přes Bluetooth, ze zálohy, z importu nebo zadaná ručně výzvu také umlčí.
+            val anySourceSynced = areaStatesNow?.any { it.lastSuccessMs != null }
+            val hasOwnData = rememberHasOwnData(sl)
+            val onToday = entry?.destination?.route == "today"
+            if (app.pulse4.ui.ConnectSourcePrompt.show(onToday, sourceBannerHidden, anySourceSynced, hasOwnData)) {
                 ConnectSourceBanner(
                     onConnect = { nav.navigate(ROUTE_SETTINGS_SOURCES) { launchSingleTop = true } },
                     onDismiss = {
@@ -626,6 +629,8 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                     },
                 )
             }
+            // H2-12: kdo v uvítání šel rovnou připojit zdroj, uvidí krok „Sdílení s blízkými“ po návratu na Dnes.
+            WelcomeSharingReminder(sl.settings, entry?.destination?.route) { nav.navigate("groups") { launchSingleTop = true } }
             // The default NavHost transition is a 700 ms cross-fade during which both destinations are composed;
             // tab switches should feel instant, so every transition is disabled.
             NavHost(

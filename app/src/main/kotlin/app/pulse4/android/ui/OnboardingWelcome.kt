@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -25,8 +26,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,7 +37,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.android.data.Settings
+import app.pulse4.android.di.ServiceLocator
+import app.pulse4.ui.WelcomeSharingStep
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 
 /** Nastaví se po volbě věku při prvním spuštění; stávající uživatelé uvítání neuvidí. */
 internal const val KEY_WELCOME_PENDING = "onboarding.welcome.pending"
@@ -45,16 +54,27 @@ internal const val ROUTE_SETTINGS_SOURCES = "settings/2"
 /** Uživatel skryl výzvu „Připojit zdroj“ na obrazovce Dnes. */
 internal const val KEY_SOURCE_BANNER_HIDDEN = "onboarding.sourceBanner.hidden"
 
+/** H2-12: z uvítání odešel rovnou připojit zdroj; krok „Sdílení s blízkými“ ho čeká po návratu na Dnes. */
+internal const val KEY_WELCOME_SHARING_PENDING = "onboarding.welcome.sharing"
+
+private const val SHARING_TITLE = "Sdílení s blízkými"
+private const val SHARING_BODY = "Vybrané údaje můžete sdílet s rodinou nebo trenérem v kruzích. " +
+    "Data jdou šifrovaně přímo mezi vašimi zařízeními, bez centrálního serveru. " +
+    "Nic se nesdílí, dokud to sami nepovolíte."
+private const val SHARING_PRIMARY = "Nastavit sdílení"
+private const val SHARING_SKIP = "Přeskočit"
+
 internal fun Settings.isWelcomePending(): Boolean = getRaw(KEY_WELCOME_PENDING) == "true"
 
 internal fun Settings.markWelcomePending(pending: Boolean) = put(KEY_WELCOME_PENDING, pending.toString())
 
 /**
  * Uvítání po volbě věku (bod 35 analýzy): 1) připojit zdroj dat, 2) sdílení s blízkými.
- * Oba kroky jdou přeskočit. [onFinish] dostane route, kam pokračovat, nebo null.
+ * Oba kroky jdou přeskočit. [onFinish] dostane route, kam pokračovat, nebo null. Kdo v kroku 1 odejde připojit zdroj,
+ * dostane krok 2 později ([WelcomeSharingReminder], H2-12).
  */
 @Composable
-internal fun WelcomeSetupScreen(onFinish: (String?) -> Unit) {
+internal fun WelcomeSetupScreen(settings: Settings, onFinish: (String?) -> Unit) {
     var step by rememberSaveable { mutableStateOf(0) }
     Column(
         Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -74,24 +94,56 @@ internal fun WelcomeSetupScreen(onFinish: (String?) -> Unit) {
                 body = "Pulse4 zobrazuje spánek, tep, kroky, váhu a aktivity z vašich zařízení. " +
                     "Připojte Garmin, Withings nebo Health Connect, aby se na obrazovce Dnes objevila data.",
                 primary = "Připojit zdroj dat",
-                onPrimary = { onFinish(ROUTE_SETTINGS_SOURCES) },
+                onPrimary = {
+                    settings.put(KEY_WELCOME_SHARING_PENDING, WelcomeSharingStep.WAITING)
+                    onFinish(ROUTE_SETTINGS_SOURCES)
+                },
                 secondary = "Později",
                 onSecondary = { step = 1 },
             )
         } else {
             WelcomeStep(
                 icon = { Icon(Icons.Outlined.Group, contentDescription = null, modifier = Modifier.size(44.dp)) },
-                title = "Sdílení s blízkými",
-                body = "Vybrané údaje můžete sdílet s rodinou nebo trenérem v kruzích. " +
-                    "Data jdou šifrovaně přímo mezi vašimi zařízeními, bez centrálního serveru. " +
-                    "Nic se nesdílí, dokud to sami nepovolíte.",
-                primary = "Nastavit sdílení",
+                title = SHARING_TITLE,
+                body = SHARING_BODY,
+                primary = SHARING_PRIMARY,
                 onPrimary = { onFinish("groups") },
-                secondary = "Přeskočit",
+                secondary = SHARING_SKIP,
                 onSecondary = { onFinish(null) },
             )
         }
     }
+}
+
+/**
+ * H2-12: krok 2 uvítání pro toho, kdo v kroku 1 odešel rovnou připojit zdroj dat (dřív se už neukázal). Ukáže se
+ * jednou, po návratu z nastavení zdrojů na Dnes ([route] je vzor aktuální cesty); obě volby ho uzavřou.
+ */
+@Composable
+internal fun WelcomeSharingReminder(settings: Settings, route: String?, onSetUp: () -> Unit) {
+    var state by remember { mutableStateOf(settings.getRaw(KEY_WELCOME_SHARING_PENDING)) }
+    LaunchedEffect(route, state) {
+        val next = WelcomeSharingStep.afterRoute(state, route)
+        if (next != state && next != null) {
+            state = next
+            settings.put(KEY_WELCOME_SHARING_PENDING, next)
+        }
+    }
+    if (!WelcomeSharingStep.show(state, route)) return
+    fun close() {
+        state = WelcomeSharingStep.DONE
+        settings.put(KEY_WELCOME_SHARING_PENDING, WelcomeSharingStep.DONE)
+    }
+    AlertDialog(
+        onDismissRequest = { close() },
+        icon = { Icon(Icons.Outlined.Group, contentDescription = null) },
+        title = { Text(SHARING_TITLE, textAlign = TextAlign.Center) },
+        text = { Text(SHARING_BODY) },
+        confirmButton = {
+            Button(onClick = { close(); onSetUp() }) { Text(SHARING_PRIMARY, fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = { TextButton(onClick = { close() }) { Text(SHARING_SKIP) } },
+    )
 }
 
 @Composable
@@ -140,4 +192,16 @@ internal fun ConnectSourceBanner(onConnect: () -> Unit, onDismiss: () -> Unit) {
             }
         }
     }
+}
+
+/**
+ * H2-12: má telefon vlastní data? Hodinky přes Bluetooth, obnova ze zálohy, import souboru ani ruční zápis stav
+ * synchronizace nezapisují, výzva „Připojit zdroj“ se proto řídí i tím, co v databázi opravdu je. `null` při načítání.
+ */
+@Composable
+internal fun rememberHasOwnData(sl: ServiceLocator): Boolean? {
+    val any by remember(sl) {
+        sl.db.observations().anyFlow().combine(sl.db.activities().anyFlow()) { obs, acts -> obs || acts }.flowOn(Dispatchers.IO)
+    }.collectAsStateWithLifecycle<Boolean?>(null)
+    return any
 }

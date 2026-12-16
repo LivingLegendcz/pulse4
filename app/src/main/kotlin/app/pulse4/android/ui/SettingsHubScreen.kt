@@ -1641,7 +1641,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val withingsFailed = wState is app.pulse4.android.di.WithingsUiState.Failed
             listOf(
-                Triple(R.drawable.img_motif_heart_pulse, "Garmin Connect", garminOk),
+                Triple(R.drawable.img_motif_heart_pulse, "Garmin", garminOk),
                 Triple(R.drawable.img_motif_body_silhouette, "Withings & Váha", wConnected && !withingsFailed)
             ).forEachIndexed { i, (bgRes, label, ok) ->
                 val selected = sub == i
@@ -1808,16 +1808,22 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             ) { Text(stringResource(R.string.ui_prepojit_ucet), maxLines = 1, softWrap = false) }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            // H2-12: odhlášení jako odebrání klíče nebo odpojení Withings potvrzuje uživatel.
+                            val logoutTitle = stringResource(R.string.garmin_logout_title)
+                            val logoutText = stringResource(R.string.garmin_logout_text)
+                            val logoutLabel = stringResource(R.string.ui_odhlasit)
                             TextButton(onClick = {
-                                garminLoggedInImmediate = false
-                                editingGarminLogin = false
-                                scope.launch(Dispatchers.IO) {
-                                    sl.garminExt.logout()
-                                    sl.importService.clearUnconfiguredGarminErrors()
-                                    tick++
+                                confirm.ask(logoutTitle, logoutText, logoutLabel) {
+                                    garminLoggedInImmediate = false
+                                    editingGarminLogin = false
+                                    scope.launch(Dispatchers.IO) {
+                                        sl.garminExt.logout()
+                                        sl.importService.clearUnconfiguredGarminErrors()
+                                        tick++
+                                    }
+                                    notice = "Odhlášeno z Garmin Connect."
                                 }
-                                notice = "Odhlášeno z Garmin Connect."
-                            }) { Text(stringResource(R.string.ui_odhlasit), color = MaterialTheme.colorScheme.error) }
+                            }) { Text(logoutLabel, color = MaterialTheme.colorScheme.error) }
                         }
                     } else {
                         OutlinedTextField(
@@ -2100,6 +2106,16 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             }
                         }
                     }
+                }
+
+                // H2-12: hodinky přes USB a Bluetooth patří ke Garminu (dřív byly pod „Withings & Váha“).
+                Spacer(Modifier.height(12.dp))
+                GarminUsbMtpCard(sl)
+                val showExperimentalSources by sl.settings.experimentalToolsEnabledFlow.collectAsStateWithLifecycle()
+                val garminBlePaired by io(Unit) { sl.garminDirect.address != null }
+                if (app.pulse4.android.BuildConfig.DEBUG || showExperimentalSources || garminBlePaired == true) {
+                    Spacer(Modifier.height(12.dp))
+                    GarminDirectCard(sl)
                 }
             }
 
@@ -2804,17 +2820,6 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                 Spacer(Modifier.height(12.dp))
 
                 HealthConnectCard(sl)
-
-                Spacer(Modifier.height(12.dp))
-
-                GarminUsbMtpCard(sl)
-
-                val showExperimentalSources by sl.settings.experimentalToolsEnabledFlow.collectAsStateWithLifecycle()
-                val garminBlePaired by io(Unit) { sl.garminDirect.address != null }
-                if (app.pulse4.android.BuildConfig.DEBUG || showExperimentalSources || garminBlePaired == true) {
-                    Spacer(Modifier.height(12.dp))
-                    GarminDirectCard(sl)
-                }
 
                 Spacer(Modifier.height(12.dp))
 

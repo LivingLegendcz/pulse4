@@ -81,4 +81,6 @@
     <string name="family_request_waiting_for_me">This contact has already sent you a family link request. Confirm it in Waiting requests.</string>
     <string name="family_request_linked">You already have a family link with this contact.</string>
     <string name="family_request_resent">The family link request was sent again. No new link was created.</string>
+    <string name="garmin_logout_title">Sign out of Garmin Connect?</string>
+    <string name="garmin_logout_text">Pulse4 stops downloading data from the Garmin Connect account. Data already downloaded stays. To download again you will have to sign in with your Garmin email and password.</string>
 </resources>

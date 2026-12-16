@@ -110,6 +110,7 @@ class PackageBEProductionTest {
                 obsList.values.filter { !it.deleted && it.type == type }.sortedByDescending { it.startUtcMs }.take(limit)
             override fun pagedForType(type: String, limit: Int, offset: Int) = emptyList<ObservationRow>()
             override fun countForType(type: String) = obsList.values.count { !it.deleted && it.type == type }
+            override fun anyFlow(): Flow<Boolean> = emptyFlow()
             override fun series(type: String, from: String, to: String): Flow<List<ObservationRow>> = emptyFlow()
             override fun observeRevisionSince(from: String): Flow<String> = emptyFlow()
             override fun markDeleted(ids: List<String>) { ids.forEach { id -> obsList[id]?.let { obsList[id] = it.copy(deleted = true) } } }
@@ -151,6 +152,7 @@ class PackageBEProductionTest {
             override fun allIds() = actMap.values.sortedByDescending { it.startUtcMs }.map { it.id }
             override fun track(id: String) = trackMap[id]
             override fun count() = actMap.size
+            override fun anyFlow(): Flow<Boolean> = emptyFlow()
             override fun deleteAll() { actMap.clear() }
             override fun deleteAllTracks() { trackMap.clear() }
             override fun between(fromMs: Long, toMs: Long) = actMap.values.filter { it.startUtcMs in fromMs..toMs }

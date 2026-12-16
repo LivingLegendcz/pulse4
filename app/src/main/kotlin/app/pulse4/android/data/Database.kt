@@ -136,7 +136,9 @@ abstract class AppDatabase : RoomDatabase() {
 
         fun open(context: Context, vault: KeyVault): AppDatabase {
             System.loadLibrary("sqlcipher")
-            // Heslo předáváme jako bajty; SupportOpenHelperFactory je po otevření vynuluje podle `clearPassphrase`.
+            // Heslo předáváme jako bajty. SupportOpenHelperFactory (sqlcipher-android 4.x) si pole drží po celou
+            // dobu běhu procesu, protože ho potřebuje k opětovnému otevření; nenuluje ho. Klíč je tedy v paměti
+            // procesu, dokud aplikace běží (přijaté zbytkové riziko; na disku je jen zapečetěný Keystore klíčem).
             val factory = SupportOpenHelperFactory(vault.databasePassphrase())
             val builder = Room.databaseBuilder(context, AppDatabase::class.java, "pulse4.db")
                 .openHelperFactory(factory)

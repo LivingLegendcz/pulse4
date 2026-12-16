@@ -25,11 +25,15 @@ Konfigurace je v [`.github/workflows/android-build.yml`](../.github/workflows/an
 
 ### Ověřovací a bezpečnostní kroky
 1. **`verify` job:**
-   * `./gradlew test :app:assembleDebug :app:lintDebug` (unit testy všech 12 modulů + debug APK + Android Lint).
+   * `./gradlew test :app:assembleDebug :app:lintDebug detekt koverXmlReport koverHtmlReport` (unit testy všech 14 JVM modulů a modulu `:app`, debug APK, Android Lint, detekt a pokrytí Kover včetně `:app`).
 2. **`publish` job** (pouze pokud `verify` projde a tag je `vX.Y.Z` s názvem `Pulse4 X.Y.Z`):
    * **Google Play Version Guard:** přes OIDC (Workload Identity Federation, bez statických JSON klíčů) ověří nejvyšší nahraný `versionCode` v Google Play a zamítne duplicitní/nižší číslo.
    * **Podpis a ověření AAB:** obnoví upload keystore ze GitHub Secrets do `$RUNNER_TEMP`, sestaví `:app:bundleRelease`, ověří podpis přes `jarsigner -verify` a existenci `mapping.txt`.
    * **Publikace:** nahraje podepsaný `.aab` a `mapping.txt` na track `internal`.
+
+### Vydání bez CI a kontrola před vydáním
+* Když CI není k dispozici (například vyčerpané minuty), postupuje se podle [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md): lokální `bundleRelease`, podpis, ruční nahrání a ruční regresní kontrola.
+* Texty a odpovědi pro formuláře Play Console (Bezpečnost údajů, služby v popředí, zdravotní aplikace, Families) a text záznamu v obchodě jsou v [`PLAY_DECLARATIONS.md`](PLAY_DECLARATIONS.md). Co aplikace dělá na pozadí, popisuje [`BACKGROUND_WORK.md`](BACKGROUND_WORK.md).
 
 ---
 
@@ -43,10 +47,12 @@ Veškerá komunikace probíhá přímo mezi telefonem a servery Withings (`accou
 * **Trvalý šifrovaný Cookie Vault ([`WithingsDirectAuth.kt`](../app/src/main/kotlin/app/pulse4/android/di/WithingsDirectAuth.kt)):**
   * Kompletní cookies (včetně dlouhodobých důvěryhodných cookies zařízení a SSO) se ukládají do `SecretStore` (`withings.web.cookiejar`, šifrováno Android Keystore).
   * Při obnově se maže pouze expirovaný `session_key` a dočasné workflow cookies; důvěryhodné cookies zůstávají zachovány.
-* **2stupňové tiché obnovení v `renewSession()` ([`WeightServices.kt`](../app/src/main/kotlin/app/pulse4/android/di/WeightServices.kt), [`WithingsSessionCoordinator.kt`](../app/src/main/kotlin/app/pulse4/android/di/WithingsSessionCoordinator.kt)):**
+* **Vícestupňové tiché obnovení v `renewSession()` ([`WeightServices.kt`](../app/src/main/kotlin/app/pulse4/android/di/WeightServices.kt), [`WithingsSessionCoordinator.kt`](../app/src/main/kotlin/app/pulse4/android/di/WithingsSessionCoordinator.kt)):**
   1. `webClient.extendSession(...)` (rychlé prodloužení přes `scalews.withings.com`).
   2. `directAuth.trySilentSsoRefresh()` (tiché SSO přes dlouhodobé cookies na `account.withings.com` – bez odesílání hesla).
-  * `loginPassword(...)` se na pozadí **nikdy** nevolá a heslo se neukládá ani při 2FA (`resumeDirectMfa`). Při selhání SSO se auto-obnova pozastaví (circuit-breaker), dokud se uživatel nepřihlásí ručně.
+  3. Jen když si uživatel zapnul „Pamatovat heslo pro automatické obnovení“ (**ve výchozím stavu vypnuto**): `loginPassword(..., background = true)` se zapamatovaným heslem z `WithingsPasswordVault`, na pozadí nejvýše přibližně jednou za 6 hodin. Heslo tedy v tomto případě odchází na `account.withings.com` i bez otevřené aplikace; zásady ochrany soukromí to uvádějí v oddílu 5.2.
+  * Bez zapamatovaného hesla se `loginPassword(...)` na pozadí nevolá. Heslo se neukládá při 2FA (`resumeDirectMfa`). Při selhání obnovy se auto-obnova pozastaví (circuit-breaker), dokud se uživatel nepřihlásí ručně.
+  * Udržování relace běží v úloze WorkManageru (`ImportWorker`), ne ve službě v popředí; ve spánku telefonu se odkládá (viz [`BACKGROUND_WORK.md`](BACKGROUND_WORK.md)).
   * Tombstoning (`idsInForAccount`) je omezen jen na aktivní `accountId` a vynechává CSV a rodinné váhy.
   * Celý proces je chráněn zámkem `renewLock` a napojen i do `WithingsWebFetcher.refreshSession()`.
 
@@ -68,5 +74,5 @@ Veškerá komunikace probíhá přímo mezi telefonem a servery Withings (`accou
 
 ## 4. Zobrazení verze v aplikaci
 
-* **Nastavení ([`SettingsHubScreen.kt`](../app/src/main/kotlin/app/pulse4/android/ui/SettingsHubScreen.kt)):** verze v hlavičce konzole (`vX.Y.Z`) a karta *O aplikaci · Sestavení* (po klepnutí zkopíruje diagnostiku do schránky).
+* **Nastavení ([`SettingsHubScreen.kt`](../app/src/main/kotlin/app/pulse4/android/ui/SettingsHubScreen.kt)):** verze v hlavičce konzole (`vX.Y.Z`) a karta *O aplikaci · Sestavení* (po klepnutí zkopíruje diagnostiku do schránky). Karta obsahuje také upozornění, že aplikace není zdravotnický prostředek, a odkaz na zásady ochrany soukromí.
 * **Hlavní obrazovka ([`PersonalScreens.kt`](../app/src/main/kotlin/app/pulse4/android/ui/PersonalScreens.kt)):** decentní patička `Pulse4 vX.Y.Z (versionCode)` na konci obrazovky *Dnes*.

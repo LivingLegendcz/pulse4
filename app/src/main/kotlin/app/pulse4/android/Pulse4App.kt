@@ -5,12 +5,16 @@ import android.app.Application
 import android.os.StrictMode
 import android.util.Log
 import app.pulse4.android.di.ServiceLocator
+import app.pulse4.android.work.ExchangeLoop
+import app.pulse4.android.work.LiveDelivery
 import app.pulse4.android.work.PulseSyncService
 import app.pulse4.android.work.Scheduler
 import app.pulse4.domain.PLog
+import app.pulse4.ui.ForegroundCatchUp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 class Pulse4App : Application() {
@@ -71,8 +75,21 @@ class Pulse4App : Application() {
             onStorageReady()
         }
 
-        // Trvalá služba na pozadí (pokud je zapnutá v Nastavení)
-        PulseSyncService.syncState(this)
+        watchLiveDeliveryState()
+    }
+
+    /**
+     * Žádná služba v popředí se při startu procesu nespouští (revize I-04 / G-08). Volitelné živé doručování se
+     * uvádí do souladu s nastavením jen z popředí: při otevření aplikace ([onAppForeground]) a tady při změně
+     * přepínače, režimu sítě nebo při prvním kontaktu.
+     */
+    private fun watchLiveDeliveryState() {
+        appScope.launch {
+            if (!services.awaitStartupReady()) return@launch
+            runCatchingCancellable {
+                LiveDelivery.stateFlow(services).drop(1).collect { PulseSyncService.syncState(this@Pulse4App) }
+            }.onFailure { e -> PLog.w("Pulse4App", e) { "Live delivery state watch failed" } }
+        }
     }
 
     /**
@@ -111,6 +128,45 @@ class Pulse4App : Application() {
 
     private val startedElapsedMs = android.os.SystemClock.elapsedRealtime()
     private val lastForegroundRenewElapsedMs = java.util.concurrent.atomic.AtomicLong(0L)
+    private val lastCatchUpElapsedMs = java.util.concurrent.atomic.AtomicLong(0L)
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** Počet viditelných oken aplikace; jen na hlavním vlákně. */
+    private var visibleUi = 0
+    private val releaseUiHost = Runnable { if (visibleUi == 0) ExchangeLoop.release(ExchangeLoop.Host.UI) }
+
+    /**
+     * Dokud se uživatel na aplikaci dívá, vyměňuje data s kontakty smyčka přímo v procesu (rychlá odezva na
+     * souhlas rodiče i nová data). Bez viditelného UI ji zastupuje WorkManager, případně živé doručování.
+     */
+    fun onUiVisible() {
+        visibleUi++
+        mainHandler.removeCallbacks(releaseUiHost)
+        ExchangeLoop.acquire(ExchangeLoop.Host.UI, this)
+    }
+
+    fun onUiHidden() {
+        visibleUi = (visibleUi - 1).coerceAtLeast(0)
+        // Krátký dojezd: otočení obrazovky smyčku nerestartuje a změna těsně před odchodem se stihne odeslat.
+        if (visibleUi == 0) mainHandler.postDelayed(releaseUiHost, UI_HOST_LINGER_MS)
+    }
+
+    /**
+     * Po spánku telefonu mohl Android importy na pozadí odložit o hodiny (G-09). Otevření aplikace je proto
+     * dožene jednorázovou úlohou: ne během startu UI a nejvýš jednou za [ForegroundCatchUp.DEBOUNCE_MS].
+     */
+    private fun catchUpInForeground() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val last = lastCatchUpElapsedMs.get()
+        val delayMs = ForegroundCatchUp.delayMs(now, startedElapsedMs, last.takeIf { it != 0L }) ?: return
+        if (!lastCatchUpElapsedMs.compareAndSet(last, now)) return
+        appScope.launch {
+            kotlinx.coroutines.delay(delayMs)
+            if (!services.awaitStartupReady()) return@launch
+            if (runCatchingCancellable { services.shareService.isAppGatedForGuardian() }.getOrDefault(false)) return@launch
+            runCatchingCancellable { Scheduler.catchUpNow(this@Pulse4App) }
+        }
+    }
 
     /**
      * Called whenever the UI comes to the foreground. Silently renews the Withings session (extend, SSO, stored
@@ -118,6 +174,9 @@ class Pulse4App : Application() {
      * launch is covered by the delayed startup keepalive, and the coordinator applies its own cooldowns.
      */
     fun onAppForeground() {
+        // Živé doručování, které Android mezitím ukončil, se smí vrátit jen z popředí.
+        PulseSyncService.syncState(this)
+        catchUpInForeground()
         syncHealthConnectInForeground()
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - startedElapsedMs < KEEPALIVE_DELAY_MS) return
@@ -158,5 +217,6 @@ class Pulse4App : Application() {
         const val HC_FOREGROUND_DEBOUNCE_MS = 15L * 60_000L
         const val KEEPALIVE_DELAY_MS = 45_000L
         const val FOREGROUND_RENEW_DEBOUNCE_MS = 5L * 60_000L
+        const val UI_HOST_LINGER_MS = 3_000L
     }
 }

@@ -1,298 +1,206 @@
 package app.pulse4.android.work
 
-import app.pulse4.domain.runCatchingCancellable
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.IBinder
-import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import app.pulse4.android.Pulse4App
 import app.pulse4.android.R
-import app.pulse4.android.data.NetworkMode
-import app.pulse4.android.reticulum.GatewayHealthState
-import app.pulse4.android.ui.MainActivity
+import app.pulse4.android.di.ServiceLocator
 import app.pulse4.domain.PLog
+import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.ui.LiveDeliveryState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
- * Úsporná trvalá služba na pozadí (styl Threema / Meshtastic):
- * - Po startu telefonu udržuje Reticulum TCP/Wi-Fi spojení (push-driven přes onEventReceived, bez zbytečného pollingu).
- * - Podle nastavených intervalů (jen při dostupné síti) tiše dotáhne data z Garminu a Withings (+ Health Connect)
- *   a udržuje relaci Withings při životě.
- * - Používá tichou notifikaci s nejnižší prioritou (IMPORTANCE_MIN), aby uživatele nerušila.
+ * Volitelné „živé doručování“: služba v popředí typu `specialUse`, která drží proces a spojení se sítí Reticulum při
+ * životě i se zavřenou aplikací, aby data od kontaktů a žádosti o souhlas přicházely průběžně.
+ *
+ * Co služba NEDĚLÁ (revize I-04 / G-08): nespouští importy z Garminu, Withings ani Health Connect a není obecným
+ * plánovačem. Ty jsou odložitelné a běží ve WorkManageru ([ImportWorker]). Služba je ve výchozím stavu vypnutá,
+ * má viditelné oznámení s tlačítkem „Vypnout“ a běží jen, dokud je s kým si data vyměňovat
+ * ([app.pulse4.ui.LiveDeliveryPolicy]). Vlastní výměnu provádí [ExchangeLoop], služba je jen jeho hostitel.
+ *
+ * Když Android službu ukončí, z pozadí se sama nevrací (Android 12+ to nedovoluje): obnoví ji další otevření
+ * aplikace nebo start telefonu.
  */
 class PulseSyncService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val wakeSignal = Channel<Unit>(Channel.CONFLATED)
-    private var loopJob: Job? = null
-    private var lastNotifText: String = ""
+    private var watchJob: Job? = null
+
+    private val notifications by lazy { LiveDeliveryNotifications(this) }
+    private val wakePoker by lazy { WakePoker(this) }
+    private val hostLock = Any()
+    private var released = false
+
+    /** Počet přijatých požadavků na start; čte a mění se jen na hlavním vlákně. */
+    private var startGeneration = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
-        ensureChannel()
+        notifications.ensureChannel()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val sl = (applicationContext as Pulse4App).services
+        // Vždy nejdřív do popředí: po startForegroundService to Android vyžaduje do několika sekund.
         val promoted = try {
-            promoteToForeground("Reticulum připraveno na pozadí")
+            promoteToForeground(getString(R.string.play_live_status_starting))
             true
-        } catch (e: Exception) {
-            PLog.e(TAG, e) { "startForeground failed; falling back to WorkManager" }
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            // Start z pozadí (restart služby systémem na Androidu 12+) nebo odebrané oprávnění: neběžet potají.
+            PLog.w(TAG, e) { "startForeground not allowed; live delivery resumes when the app is opened" }
             stopSelf()
-            Scheduler.schedulePeriodic(applicationContext)
             false
         }
         if (!promoted) return START_NOT_STICKY
-
-        lastHeartbeatAtMs.set(System.currentTimeMillis())
-
-        if (intent?.action == ACTION_SYNC_NOW) {
-            wakeSignal.trySend(Unit)
-        }
-
-        if (loopJob?.isActive == true) {
-            return START_STICKY
-        }
-
-        loopJob = scope.launch {
-            // R4-1: výjimka z migrace / Keystoru nesmí potichu zabít loopJob. Bez připraveného úložiště
-            // službu ukončíme a necháme práci na WorkManageru (worker vrací retry, dokud se klíč neobnoví).
-            if (!sl.awaitStartupReady()) {
-                PLog.w(TAG) { "Storage not ready (recovery pending); stopping service, WorkManager will retry" }
-                runCatchingCancellable { Scheduler.schedulePeriodic(applicationContext) }
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
-                return@launch
-            }
-            val bgEnabled = runCatchingCancellable { sl.settings.backgroundServiceEnabled }.getOrElse { e ->
-                PLog.w(TAG, e) { "Cannot read settings in PulseSyncService; stopping service" }
-                false
-            }
-            if (!bgEnabled) {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
-                return@launch
-            }
-
-            runCatchingCancellable {
-                sl.transport
-                sl.bridge.ensureStarted()
-            }.onFailure {
-                PLog.w(TAG, it) { "Bridge start failed in PulseSyncService" }
-            }
-
-            while (isActive) {
-                val stillEnabled = runCatchingCancellable { sl.settings.backgroundServiceEnabled }.getOrDefault(false)
-                if (!stillEnabled) {
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
-                    break
-                }
-
-                val now = System.currentTimeMillis()
-                lastHeartbeatAtMs.set(now)
-                val online = hasActiveNetwork()
-
-                // 1. Automatická práce podle plánovače: import každého poskytovatele podle jeho intervalu
-                // (Garmin 15 min, Withings 1 h, nastavitelné) a keepalive relace Withings na vlastní frekvenci.
-                // Časy posledního importu jsou perzistentní, takže restart procesu / otevření aplikace nespustí
-                // okamžitý sync; po startu procesu platí ochranná lhůta jen pro importy (AutoImportPolicy),
-                // keepalive jí vázán není.
-                var nextWakeMs: Long? = null
-                var tickRan = false
-                // MINOR without a verified guardian: the whole app is gated, no Garmin / Withings work (transport below still runs).
-                if (online && !runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(false)) {
-                    val result = runCatchingCancellable {
-                        AutoSyncRunner.forServices(sl).tick(processStartMs = AppProcess.startedAtMs, toleranceMs = 0L)
-                    }.onFailure { PLog.w(TAG, it) { "Auto sync tick failed" } }.getOrNull()
-                    nextWakeMs = result?.nextWakeMs
-                    tickRan = result != null
-                }
-
-                // 2. RNS / LXMF výměna: naplánovat případné nové projekce a odeslat čekající položky.
-                if (sl.settings.networkMode != NetworkMode.MANUAL) {
-                    runCatchingCancellable {
-                        sl.bridge.ensureStarted()
-                        val enqueued = sl.shareService.planAndEnqueue(now)
-                        val hasDue = enqueued > 0 || sl.outbox.due(now, localPeers = sl.bridge.localPeerHashes()).isNotEmpty()
-                        val hasPropagation = sl.settings.propagationNode.isNotBlank()
-                        if (hasDue || hasPropagation) {
-                            sl.transport.pump(now, windowMs = if (hasDue) 10_000L else 3_000L)
-                            sl.shareService.flushPlanNotifications(System.currentTimeMillis())
-                        }
-                    }.onFailure {
-                        PLog.w(TAG, it) { "Background sync tick failed" }
-                    }
-                }
-
-                updateNotification(statusText(sl))
-
-                // Úsporné čekání: probudí se buď okamžitě na požadavek (ACTION_SYNC_NOW), nebo nejdéle za 10 minut
-                // (RNS). Když je nějaký import / keepalive naplánován dřív, probudí se služba přesně v ten čas.
-                val sleepMs = if (tickRan && nextWakeMs != null) {
-                    nextWakeMs.coerceIn(MIN_WAKE_DELAY_MS, IDLE_TICK_DELAY_MS)
-                } else {
-                    IDLE_TICK_DELAY_MS
-                }
-                withTimeoutOrNull(sleepMs) {
-                    wakeSignal.receive()
-                }
-            }
-        }
-
+        startGeneration++
+        if (intent?.action == ACTION_SYNC_NOW) ExchangeLoop.signal()
+        if (watchJob?.isActive != true) launchWatch()
         return START_STICKY
     }
 
+    /**
+     * Sleduje, zda má služba dál běžet, a podle stavu sítě přepisuje text oznámení. O ukončení se rozhoduje na
+     * hlavním vlákně stejně jako v [onStartCommand]: přišel-li mezitím nový požadavek na start, služba se
+     * neukončí a stav se vyhodnotí znovu (rychlé vypnutí a zapnutí v Nastavení).
+     */
+    private fun launchWatch() {
+        val generation = startGeneration
+        val sl = (applicationContext as Pulse4App).services
+        watchJob = scope.launch {
+            val stillWanted = watch(sl)
+            withContext(Dispatchers.Main.immediate) {
+                if (generation != startGeneration) {
+                    launchWatch()
+                } else {
+                    if (!stillWanted) LiveDelivery.mark(applicationContext, on = false)
+                    stopNow()
+                }
+            }
+        }
+    }
+
+    /** Skončí, až služba běžet nemá (`false`), nebo když sledování selže (`true`: přání uživatele se nemění). */
+    private suspend fun watch(sl: ServiceLocator): Boolean {
+        // R4-1: bez připraveného úložiště (obnova klíče) služba neběží; práci drží WorkManager.
+        if (!sl.awaitStartupReady()) {
+            PLog.w(TAG) { "Storage not ready (recovery pending); stopping live delivery" }
+            return true
+        }
+        return runCatchingCancellable {
+            LiveDelivery.migrateLegacyOnce(applicationContext, sl)
+            combine(LiveDelivery.stateFlow(sl), sl.settings.networkModeFlow, sl.gatewayHealth) { state, mode, gw ->
+                Triple(state, mode, gw)
+            }.takeWhile { (state, _, _) -> state == LiveDeliveryState.RUNNING }.collect { (_, mode, gw) ->
+                host()
+                notifications.update(NOTIFICATION_ID, notifications.statusText(mode, gw))
+            }
+            // Tok skončil: uživatel službu vypnul, přešel na ruční režim sítě nebo odebral poslední kontakt.
+            false
+        }.onFailure { PLog.w(TAG, it) { "Live delivery watch failed; stopping" } }.getOrDefault(true)
+    }
+
+    /** Přihlásí službu jako hostitele smyčky výměny; opakované volání nic nemění. */
+    private fun host() {
+        synchronized(hostLock) {
+            if (released || ExchangeLoop.isHostActive(ExchangeLoop.Host.LIVE_SERVICE)) return
+            LiveDelivery.mark(applicationContext, on = true)
+            ExchangeLoop.acquire(ExchangeLoop.Host.LIVE_SERVICE, applicationContext)
+            LiveDeliveryAlarm.schedule(applicationContext)
+            wakePoker.register()
+        }
+    }
+
+    /** Odhlásí hostitele a uklidí budík i přijímač. Po zavolání už se služba hostitelem znovu nestane. */
+    private fun unhost() {
+        synchronized(hostLock) {
+            released = true
+            ExchangeLoop.release(ExchangeLoop.Host.LIVE_SERVICE)
+            LiveDeliveryAlarm.cancel(applicationContext)
+            wakePoker.unregister()
+        }
+    }
+
+    private fun stopNow() {
+        unhost()
+        runCatchingCancellable { stopForeground(STOP_FOREGROUND_REMOVE) }
+        stopSelf()
+    }
+
     override fun onDestroy() {
-        lastHeartbeatAtMs.set(0L)
-        wakeSignal.close()
-        loopJob?.cancel()
+        unhost()
+        watchJob?.cancel()
         scope.cancel()
         super.onDestroy()
     }
 
-    private fun hasActiveNetwork(): Boolean {
-        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
-        val net = cm.activeNetwork ?: return false
-        val caps = cm.getNetworkCapabilities(net) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-    }
-
-    private fun statusText(sl: app.pulse4.android.di.ServiceLocator): String {
-        if (sl.settings.networkMode == NetworkMode.MANUAL) {
-            return "Ruční režim sítě"
-        }
-        val gw = sl.gatewayHealth.value
-        return when {
-            sl.settings.networkMode == NetworkMode.LOCAL_ONLY -> "Lokální Wi-Fi P2P připraveno"
-            gw.state == GatewayHealthState.ONLINE -> "Připojeno (${gw.host}) • zprávy aktivní"
-            gw.state == GatewayHealthState.UNREACHABLE -> "Uzel nedostupný • čeká na síť"
-            else -> "Reticulum aktivní na pozadí"
-        }
-    }
-
     private fun promoteToForeground(text: String) {
-        val notif = buildNotification(text)
-        lastNotifText = text
+        val notif = notifications.build(text)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NOTIFICATION_ID,
-                notif,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING,
-            )
+            startForeground(NOTIFICATION_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
             startForeground(NOTIFICATION_ID, notif)
         }
     }
 
-    private fun updateNotification(text: String) {
-        if (text == lastNotifText) return
-        lastNotifText = text
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        nm.notify(NOTIFICATION_ID, buildNotification(text))
-    }
-
-    private fun buildNotification(text: String): Notification {
-        val openIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pi = PendingIntent.getActivity(
-            this,
-            0,
-            openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Pulse4")
-            .setContentText(text)
-            .setOngoing(true)
-            .setSilent(true)
-            .setShowWhen(false)
-            .setPriority(NotificationCompat.PRIORITY_MIN)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .setContentIntent(pi)
-            .build()
-    }
-
-    private fun ensureChannel() {
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        if (nm.getNotificationChannel(CHANNEL_ID) != null) return
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            "Synchronizace na pozadí",
-            NotificationManager.IMPORTANCE_MIN,
-        ).apply {
-            description = "Tichá služba pro příjem zpráv přes Reticulum a průběžnou synchronizaci dat."
-            setShowBadge(false)
-            lockscreenVisibility = Notification.VISIBILITY_SECRET
-        }
-        nm.createNotificationChannel(channel)
-    }
-
     companion object {
         private const val TAG = "PulseSyncService"
-        private const val CHANNEL_ID = "pulse4_background_sync_min"
         private const val NOTIFICATION_ID = 4109
-        private const val MIN_WAKE_DELAY_MS = 5_000L
-        private const val IDLE_TICK_DELAY_MS = 10L * 60_000L
-        private const val HEARTBEAT_FRESH_MS = 20L * 60_000L
-        private val lastHeartbeatAtMs = java.util.concurrent.atomic.AtomicLong(0L)
         const val ACTION_SYNC_NOW = "app.pulse4.android.action.SYNC_NOW"
 
-        fun hasFreshHeartbeat(nowMs: Long): Boolean {
-            val ts = lastHeartbeatAtMs.get()
-            return ts > 0L && nowMs - ts in 0L..HEARTBEAT_FRESH_MS
-        }
+        private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val syncMutex = Mutex()
+
+        /** `true`, dokud v tomto procesu tiká smyčka výměny (viditelné UI nebo živé doručování). */
+        fun hasFreshHeartbeat(nowMs: Long): Boolean = ExchangeLoop.hasFreshHeartbeat(nowMs)
 
         /**
-         * Bezpečně spustí nebo zastaví službu podle nastavení uživatele (`backgroundServiceEnabled`).
-         * Čtení nastavení probíhá na IO vlákně, aby neblokovalo UI.
+         * Uvede službu do souladu s nastavením: spustí ji, když má živé doručování běžet, jinak ji nechá skončit.
+         * Volá se jen ve chvílích, kdy je aplikace v popředí (otevření aplikace, přepínač v Nastavení); start
+         * z pozadí Android 12+ odmítne, což se jen zaloguje. Čtení nastavení běží mimo hlavní vlákno.
          */
         fun syncState(context: Context, triggerSyncNow: Boolean = false) {
             val appCtx = context.applicationContext
-            CoroutineScope(Dispatchers.IO).launch {
+            syncScope.launch {
                 val services = (appCtx as Pulse4App).services
                 // R4-3: nastavení (a tím DB) se poprvé otevírá jen v awaitMigrations, ne souběžně s ní.
                 // R4-1: s poškozeným klíčem službu nespouštíme (obnova běží v UI).
                 if (!services.awaitStartupReady()) return@launch
-                val enabled = runCatchingCancellable {
-                    services.settings.backgroundServiceEnabled
-                }.getOrDefault(true)
-                val intent = Intent(appCtx, PulseSyncService::class.java).apply {
-                    if (triggerSyncNow) action = ACTION_SYNC_NOW
-                }
-                if (enabled) {
-                    runCatchingCancellable {
-                        ContextCompat.startForegroundService(appCtx, intent)
-                    }.onFailure {
-                        PLog.w(TAG, it) { "Nelze spustit ForegroundService z aktuálního kontextu" }
+                syncMutex.withLock {
+                    runCatchingCancellable { LiveDelivery.migrateLegacyOnce(appCtx, services) }
+                        .onFailure { PLog.w(TAG, it) { "Legacy background service migration failed" } }
+                    val shouldRun = runCatchingCancellable {
+                        LiveDelivery.state(services) == LiveDeliveryState.RUNNING
+                    }.getOrDefault(false)
+                    LiveDelivery.mark(appCtx, shouldRun)
+                    val running = ExchangeLoop.isHostActive(ExchangeLoop.Host.LIVE_SERVICE)
+                    val intent = Intent(appCtx, PulseSyncService::class.java)
+                    if (shouldRun && !running) {
+                        runCatchingCancellable { ContextCompat.startForegroundService(appCtx, intent) }
+                            .onFailure { PLog.w(TAG, it) { "Live delivery cannot start from the current state" } }
+                    } else if (!shouldRun && running) {
+                        // Běžící služba už je v popředí, takže ji lze bezpečně zastavit zvenku; právě startovaná
+                        // služba se ukončí sama, jakmile si stav přečte (stopService před startForeground by spadl).
+                        runCatchingCancellable { appCtx.stopService(intent) }
                     }
-                } else {
-                    runCatchingCancellable { appCtx.stopService(intent) }
                 }
+                if (triggerSyncNow) ExchangeLoop.signal()
             }
         }
     }

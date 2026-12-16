@@ -28,9 +28,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import android.content.Intent
+import app.pulse4.android.R
 import app.pulse4.android.di.DiagnosticsSelection
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.diagnostics.DiagnosticsLog
@@ -46,12 +48,17 @@ internal object DiagnosticsTexts {
     const val PRIVACY = "Záznamy a balíček obsahují zdravotní údaje (tep, spánek, HRV, aktivity včetně GPS) a údaje o telefonu " +
         "a hodinkách. Vše zůstává jen v tomto telefonu. Nic se neodesílá samo: balíček opustí telefon, jen když ho sami " +
         "uložíte nebo pošlete. Kopie balíčku v telefonu se maže hned po uložení, po sdílení do 15 minut. " +
-        "Posílejte ho jen vývojáři, kterému důvěřujete."
+        "Před vytvořením uvidíte, co přesně v balíčku bude, a potvrdíte souhlas. Vývojář údaje použije jen k vyřešení " +
+        "vašeho hlášení a smaže je do 30 dnů od přijetí. Posílejte ho jen vývojáři, kterému důvěřujete."
+    const val RAW_FIT = "Surové FIT soubory z hodinek: zdravotní údaje a GPS trasy; přiložte, jen když o ně vývojář požádá"
     const val RECORD_BLE = "Zaznamenávat Bluetooth provoz s hodinkami"
     const val RECORD_APP = "Zaznamenávat log aplikace (e-maily, tokeny a hesla se maskují)"
 
     fun kb(bytes: Long): String = if (bytes < 1024 * 1024) "${bytes / 1024} kB" else "%.1f MB".format(bytes / 1024.0 / 1024.0)
 }
+
+/** Co uživatel s hotovým balíčkem udělá. */
+internal enum class DiagnosticsAction { SHARE, SAVE }
 
 /** Nastavení → Diagnostika: zapnutí záznamů, výběr obsahu, vytvoření balíčku, uložení / sdílení a smazání. */
 @Composable
@@ -63,6 +70,8 @@ internal fun DiagnosticsSection(sl: ServiceLocator) {
     var busy by remember { mutableStateOf(false) }
     var selection by remember { mutableStateOf(DiagnosticsSelection()) }
     var bundle by remember { mutableStateOf<File?>(null) }
+    var pendingAction by remember { mutableStateOf<DiagnosticsAction?>(null) }
+    val consentNote = stringResource(R.string.play_diag_consent_note, java.time.LocalDate.now().toString())
     val snapshot by io(refresh) { sl.diagnostics.inventory() to sl.garminDirect.recordTraffic }
 
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
@@ -90,7 +99,7 @@ internal fun DiagnosticsSection(sl: ServiceLocator) {
     fun build(then: (File) -> Unit) {
         busy = true
         scope.launch {
-            val r = withContext(Dispatchers.IO) { runCatchingCancellable { sl.diagnostics.build(selection) } }
+            val r = withContext(Dispatchers.IO) { runCatchingCancellable { sl.diagnostics.build(selection, consentNote = consentNote) } }
             busy = false
             r.onSuccess { (file, summary) ->
                 bundle = file
@@ -99,6 +108,24 @@ internal fun DiagnosticsSection(sl: ServiceLocator) {
                 then(file)
             }.onFailure { notice = "Vytvoření balíčku selhalo: ${it.message ?: it.javaClass.simpleName}" }
         }
+    }
+
+    // Balíček vznikne až po výslovném souhlasu s jeho obsahem a s tím, co s ním udělá příjemce.
+    pendingAction?.let { action ->
+        DiagnosticsConsentDialog(
+            selection = selection,
+            onConfirm = {
+                pendingAction = null
+                when (action) {
+                    DiagnosticsAction.SHARE -> build { f ->
+                        runCatchingCancellable { ctx.startActivity(Intent.createChooser(sl.diagnostics.shareIntent(f), "Sdílet diagnostiku")) }
+                            .onFailure { notice = "Sdílení není dostupné, použijte Uložit." }
+                    }
+                    DiagnosticsAction.SAVE -> build { f -> save.launch(f.name) }
+                }
+            },
+            onDismiss = { pendingAction = null },
+        )
     }
 
     val (inv, recordBle) = snapshot ?: return
@@ -127,19 +154,15 @@ internal fun DiagnosticsSection(sl: ServiceLocator) {
 
             Text("Co přiložit do balíčku:", style = MaterialTheme.typography.bodySmall, color = Color.White)
             CheckRow("Záznamy Bluetooth provozu (${inv.trafficLogs})", selection.bleTraffic) { selection = selection.copy(bleTraffic = it) }
-            CheckRow("Surové FIT soubory z hodinek (${inv.rawFits}, ${DiagnosticsTexts.kb(inv.rawFitBytes)})", selection.rawFit) { selection = selection.copy(rawFit = it) }
+            CheckRow("${DiagnosticsTexts.RAW_FIT} (${inv.rawFits}, ${DiagnosticsTexts.kb(inv.rawFitBytes)})", selection.rawFit) { selection = selection.copy(rawFit = it) }
             CheckRow("Log aplikace (${DiagnosticsTexts.kb(inv.appLogBytes)})", selection.appLog) { selection = selection.copy(appLog = it) }
             CheckRow("Údaje o aplikaci, telefonu a hodinkách", selection.deviceInfo) { selection = selection.copy(deviceInfo = it) }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = {
-                    build { f ->
-                        runCatchingCancellable { ctx.startActivity(Intent.createChooser(sl.diagnostics.shareIntent(f), "Sdílet diagnostiku")) }
-                            .onFailure { notice = "Sdílení není dostupné, použijte Uložit." }
-                    }
-                }, enabled = !busy) { Text(if (busy) "Připravuji…" else "Sdílet ZIP") }
-                OutlinedButton(onClick = { build { f -> save.launch(f.name) } }, enabled = !busy) { Text("Uložit ZIP") }
+                Button(onClick = { pendingAction = DiagnosticsAction.SHARE }, enabled = !busy) { Text(if (busy) "Připravuji…" else "Sdílet ZIP") }
+                OutlinedButton(onClick = { pendingAction = DiagnosticsAction.SAVE }, enabled = !busy) { Text("Uložit ZIP") }
             }
+            PrivacyPolicyLink()
             OutlinedButton(onClick = {
                 scope.launch {
                     withContext(Dispatchers.IO) { sl.diagnostics.clearAll() }

@@ -23,6 +23,8 @@
 
 Pulse4 est une application Android open source conçue pour unifier les métriques corporelles, les activités sportives et les signaux de récupération issus des écosystèmes **Garmin** et **Withings**. Fondée sur le principe de **Zero Cloud Dependency**, elle élimine tout serveur central, suivi ou abonnement payant. Toutes les données sensibles, bases de données chiffrées (SQLCipher) et identifiants résident exclusivement sur l'appareil de l'utilisateur.
 
+> **Pas un dispositif médical.** Pulse4 est une application de bien-être et de forme physique. Ce n'est pas un dispositif médical et elle ne diagnostique, ne traite, ne guérit ni ne prévient aucune maladie. L'application n'a pas de serveur propre ; pour télécharger les données, elle se connecte directement depuis le téléphone à vos propres comptes Garmin et Withings. Voir la [politique de confidentialité](docs/PRIVACY.md).
+
 Le partage décentralisé d'informations choisies entre membres d'une famille ou sportifs s'effectue via le réseau maillé chiffré pair-à-pair **Reticulum Mesh / LXMF**.
 
 ---

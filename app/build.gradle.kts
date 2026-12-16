@@ -12,6 +12,8 @@ plugins {
     alias(libs.plugins.ksp)
     // Baseline Profile: AOT kompilace kriticke cesty (start, hlavni taby) uz pri instalaci.
     alias(libs.plugins.baselineprofile)
+    // Pokrytí testy i pro modul aplikace (I-09); souhrnný report skládá kořenový build.
+    alias(libs.plugins.kover)
 }
 
 android {

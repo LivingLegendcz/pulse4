@@ -8,26 +8,27 @@ import androidx.core.content.ContextCompat
 import app.pulse4.domain.PLog
 
 /**
- * Po startu telefonu nebo aktualizaci aplikace obnoví periodický WorkManager
- * a spustí trvalou službu na pozadí (pokud ji uživatel nevypnul v Nastavení).
+ * Po startu telefonu nebo aktualizaci aplikace obnoví periodický WorkManager (importy a sdílení).
  *
- * Službu startuje přímo v [onReceive], dokud platí výjimka Androidu pro start foreground služby po BOOT_COMPLETED.
- * Dřívější cesta přes [PulseSyncService.syncState] nejdřív asynchronně čekala na migraci / úložiště; to mohlo trvat
- * déle, než výjimka platí (nebo než systém proces receiveru ukončil), a služba se po restartu telefonu nespustila.
- * Vypnutí v Nastavení respektuje sama služba: po načtení úložiště se v takovém případě hned ukončí.
+ * Služba v popředí se tu spouští jen tehdy, když si uživatel sám zapnul živé doručování (revize I-04 / G-08);
+ * ve výchozím stavu se po startu telefonu nespustí nic. Rozhoduje se podle stopy [LiveDelivery.isMarked], která je
+ * čitelná synchronně: služba se musí spustit přímo v [onReceive], dokud platí výjimka Androidu pro start služby
+ * po BOOT_COMPLETED, a čekání na šifrované úložiště by ji mohlo propást. Přesný stav si služba ověří sama, jakmile
+ * je úložiště připravené, a případně se hned ukončí.
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        val action = intent?.action ?: return
-        if (action !in HANDLED_ACTIONS) return
+        val action = intent?.action
+        if (action == null || action !in HANDLED_ACTIONS) return
         val appCtx = context.applicationContext
         runCatchingCancellable { Scheduler.schedulePeriodic(appCtx) }
-        val started = runCatchingCancellable {
-            ContextCompat.startForegroundService(appCtx, Intent(appCtx, PulseSyncService::class.java))
-        }.onFailure {
-            PLog.w(TAG, it) { "Start služby po $action selhal; zkusím syncState" }
-        }.isSuccess
-        if (!started) PulseSyncService.syncState(appCtx)
+        if (LiveDelivery.isMarked(appCtx)) {
+            runCatchingCancellable {
+                ContextCompat.startForegroundService(appCtx, Intent(appCtx, PulseSyncService::class.java))
+            }.onFailure {
+                PLog.w(TAG, it) { "Live delivery start after $action failed; it resumes when the app is opened" }
+            }
+        }
     }
 
     companion object {

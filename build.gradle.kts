@@ -32,6 +32,26 @@ val jvmModules = listOf(
 
 dependencies {
     jvmModules.forEach { kover(project(it)) }
+    // Modul aplikace (I-09): orchestrace, služby a UI logika, dosud mimo měření.
+    kover(project(":app"))
+}
+
+kover {
+    reports {
+        filters {
+            excludes {
+                // Generovaný kód, který by jen zkresloval procenta: prostředky, Room, KSP a Compose.
+                classes(
+                    "app.pulse4.android.R",
+                    "app.pulse4.android.R$*",
+                    "app.pulse4.android.BuildConfig",
+                    "*_Impl",
+                    "*_Impl$*",
+                    "*ComposableSingletons$*",
+                )
+            }
+        }
+    }
 }
 
 subprojects {

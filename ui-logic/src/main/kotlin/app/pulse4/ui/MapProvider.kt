@@ -1,0 +1,255 @@
+package app.pulse4.ui
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+
+/**
+ * Mapový podklad pod trasou. Vestavěné jsou jen zdroje, jejichž podmínky dovolují použití bez účtu
+ * a klíče (se zřetelnou atribucí přímo v mapě); k nim vlastní zdroj uživatele a vykreslení bez mapy.
+ *
+ * Do nastavení se ukládá [storedName], ne název konstanty: CyclOSM se historicky ukládal jako
+ * `CARTO_VOYAGER` a starší verze aplikace ho tak pořád čtou. Dlaždice Esri (dříve `CARTO_DARK`
+ * a `ESRI_SATELLITE`) aplikace už nenabízí, viz [fromStored].
+ */
+enum class MapProvider(
+    val storedName: String,
+    val title: String,
+    val shortLabel: String,
+    val subtitle: String,
+    /** Text atribuce, jak ho poskytovatel požaduje. Mapa ho kreslí sama, volající ho nemůže vynechat. */
+    val attribution: String,
+    /** Stránka s licencí poskytovatele; otevře se klepnutím na atribuci v mapě. */
+    val attributionUrl: String? = null,
+    val tileUrls: List<String> = emptyList(),
+) {
+    OFFLINE_CANVAS(
+        storedName = "OFFLINE_CANVAS",
+        title = "Bez mapového podkladu (Offline plátno)",
+        shortLabel = "Offline",
+        subtitle = "Pouze čistá vektorová křivka trasy bez stahování dlaždic ze sítě",
+        attribution = "Offline vektorové vykreslení",
+    ),
+    OSM_STANDARD(
+        storedName = "OSM_STANDARD",
+        title = "OpenStreetMap (Klasická)",
+        shortLabel = "OSM",
+        subtitle = "Podrobná celosvětová mapa ulic, stezek a bodů zájmu",
+        attribution = "© OpenStreetMap contributors",
+        attributionUrl = "https://www.openstreetmap.org/copyright",
+        tileUrls = listOf("https://tile.openstreetmap.org/{z}/{x}/{y}.png"),
+    ),
+    OPENTOPOMAP(
+        storedName = "OPENTOPOMAP",
+        title = "OpenTopoMap (Turistická & vrstevnice)",
+        shortLabel = "Topo",
+        subtitle = "Topografická mapa s vrstevnicemi, výškopisem a turistickými cestami",
+        attribution = "© OpenStreetMap contributors, SRTM | © OpenTopoMap (CC-BY-SA)",
+        attributionUrl = "https://opentopomap.org/about",
+        tileUrls = listOf(
+            "https://a.tile.opentopomap.org/{z}/{x}/{y}.png",
+            "https://b.tile.opentopomap.org/{z}/{x}/{y}.png",
+            "https://c.tile.opentopomap.org/{z}/{x}/{y}.png",
+        ),
+    ),
+    CYCLOSM(
+        storedName = "CARTO_VOYAGER",
+        title = "CyclOSM (Sportovní & Cyklo/Běh)",
+        shortLabel = "CyclOSM",
+        subtitle = "Sportovní mapa se zvýrazněním stezek, cyklotras a terénu",
+        attribution = "© OpenStreetMap contributors | CyclOSM, OpenStreetMap France",
+        attributionUrl = "https://www.cyclosm.org",
+        tileUrls = listOf(
+            "https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png",
+            "https://b.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png",
+        ),
+    ),
+    CUSTOM_URL(
+        storedName = "CUSTOM_URL",
+        title = "Vlastní zdroj mapy",
+        shortLabel = "Vlastní",
+        subtitle = "Vlastní styl MapLibre (style.json) nebo šablona dlaždic zadaná níže; " +
+            "za dodržení podmínek poskytovatele odpovídáte vy",
+        attribution = "Vlastní zdroj dlaždic",
+    ),
+    ;
+
+    /** Stahuje podklad z internetu: poskytovatel při tom vidí IP adresu telefonu a oblast mapy. */
+    val online: Boolean get() = this != OFFLINE_CANVAS
+
+    companion object {
+        /** Bez volby uživatele se nic nestahuje: trasa se kreslí bez mapy. */
+        val DEFAULT = OFFLINE_CANVAS
+
+        /** Uložené názvy zdrojů, které aplikace přestala nabízet (dlaždice Esri bez účtu a klíče). */
+        private val RETIRED = setOf("CARTO_DARK", "ESRI_SATELLITE")
+
+        /**
+         * Přečte uloženou volbu. Chybějící nebo neznámá hodnota znamená „ještě nezvoleno"; vyřazený
+         * zdroj se nenahrazuje jiným online zdrojem, uživatel si vybere znovu.
+         */
+        fun fromStored(raw: String?): StoredMapChoice {
+            val name = raw?.trim().orEmpty()
+            val known = entries.firstOrNull { it.storedName == name || it.name == name }
+            return when {
+                known != null -> StoredMapChoice(known, chosen = true)
+                name in RETIRED -> StoredMapChoice(DEFAULT, chosen = false, retired = true)
+                else -> StoredMapChoice.NOT_CHOSEN
+            }
+        }
+
+        /**
+         * Rychlý přepínač u mapy: vestavěné zdroje; vlastní zdroj jen když je právě zvolený. Nezletilému
+         * přepínač online zdroje nenabízí (jen ten, který už má zapnutý v nastavení, aby šel vypnout).
+         */
+        fun quickChoices(current: MapProvider, minor: Boolean): List<MapProvider> =
+            entries.filter { it == current || it == OFFLINE_CANVAS || (!minor && it != CUSTOM_URL) }
+    }
+}
+
+/**
+ * Uložená volba podkladu. [chosen] je false, dokud uživatel sám nevybral; [retired] říká, že měl
+ * zvolený zdroj, který aplikace už nenabízí.
+ */
+data class StoredMapChoice(
+    val provider: MapProvider,
+    val chosen: Boolean,
+    val retired: Boolean = false,
+) {
+    companion object {
+        val NOT_CHOSEN = StoredMapChoice(MapProvider.DEFAULT, chosen = false)
+    }
+}
+
+/** Vlastní zdroj mapy zadaný uživatelem. */
+sealed interface CustomMapSource {
+    /** Text atribuce, který k adrese uživatel připsal (prázdný = neuveden). */
+    val attribution: String
+
+    /** Jméno serveru, ze kterého se stahuje. */
+    val host: String
+
+    /** Hotový styl MapLibre (style.json); atribuci si mapa bere i ze stylu. */
+    data class StyleJson(
+        val url: String,
+        override val host: String,
+        override val attribution: String,
+    ) : CustomMapSource
+
+    /** Šablona rastrových dlaždic; [tileUrls] mají rozepsané subdomény. */
+    data class RasterTiles(
+        val tileUrls: List<String>,
+        override val host: String,
+        override val attribution: String,
+    ) : CustomMapSource
+}
+
+/** Pravidla pro zdroje map: co se smí stáhnout, kdy se na podklad ptát a jak vypadá atribuce. */
+object MapSourcePolicy {
+    private const val SCHEME = "https://"
+    private val TEMPLATE_PARTS = listOf("{z}", "{x}", "{y}")
+    private val SUBDOMAINS = listOf("a", "b", "c")
+    private const val SUBDOMAIN = "{s}"
+    private const val RETINA = "{r}"
+    private val TAG = Regex("<[^>]*>")
+    private val SPACES = Regex("\\s+")
+    private val ENTITIES = listOf("&copy;" to "©", "&nbsp;" to " ", "&quot;" to "\"", "&#39;" to "'", "&amp;" to "&")
+    private const val STYLE_SPEC_VERSION = 8
+    private const val RASTER_SOURCE = "raster-tiles"
+    private const val TILE_SIZE = 256
+    private const val MAX_ZOOM = 19
+
+    /**
+     * Na podklad se ptáme jen dospělého, který ještě nevolil. Nezletilému (ani dokud věk neznáme)
+     * se online podklad sám nenabízí: zůstává vykreslení bez mapy, dokud si ho nezmění v nastavení.
+     */
+    fun shouldAskForSource(choice: StoredMapChoice, minor: Boolean): Boolean = !choice.chosen && !minor
+
+    /**
+     * Uložená hodnota vlastního zdroje je `adresa` nebo `adresa text atribuce` (adresa neobsahuje mezery).
+     * Vrací dvojici (adresa, atribuce).
+     */
+    fun splitCustom(stored: String?): Pair<String, String> {
+        val value = stored?.trim().orEmpty()
+        val cut = value.indexOfFirst { it.isWhitespace() }
+        return if (cut < 0) value to "" else value.substring(0, cut) to value.substring(cut).trim()
+    }
+
+    /** Opak [splitCustom]; z adresy vyhodí mezery, aby první mezera zůstala oddělovačem. */
+    fun joinCustom(url: String, attribution: String): String {
+        val cleanUrl = url.filterNot { it.isWhitespace() }
+        val cleanAttribution = attribution.replace(SPACES, " ").trim()
+        return if (cleanAttribution.isEmpty() || cleanUrl.isEmpty()) cleanUrl else "$cleanUrl $cleanAttribution"
+    }
+
+    /**
+     * Vlastní zdroj z uložené hodnoty, nebo null, když není použitelný (prázdná nebo ne-https adresa).
+     * Null znamená vykreslení bez mapy; žádný náhradní server se nepoužije.
+     */
+    fun custom(stored: String?): CustomMapSource? {
+        val (url, attribution) = splitCustom(stored)
+        val host = if (url.startsWith(SCHEME, ignoreCase = true)) hostOf(url) else null
+        return when {
+            host == null -> null
+            TEMPLATE_PARTS.all { it in url } -> CustomMapSource.RasterTiles(expandTemplate(url), host, attribution)
+            else -> CustomMapSource.StyleJson(url, host, attribution)
+        }
+    }
+
+    private fun hostOf(url: String): String? {
+        val authority = url.substring(SCHEME.length).substringBefore('/').substringBefore('?')
+        val host = authority.substringAfterLast('@').substringBefore(':').replace("$SUBDOMAIN.", "")
+        return host.takeIf { h -> h.isNotEmpty() && h.none { it == '{' || it == '}' } }
+    }
+
+    /** Zápis šablon běžný u poskytovatelů (Leaflet): `{s}` jsou subdomény a–c, `{r}` přípona pro retinu. */
+    private fun expandTemplate(url: String): List<String> {
+        val base = url.replace(RETINA, "")
+        return if (SUBDOMAIN in base) SUBDOMAINS.map { base.replace(SUBDOMAIN, it) } else listOf(base)
+    }
+
+    /** Atribuce ze stylu bývá HTML s odkazy; do popisku v mapě patří jen čitelný text. */
+    fun plainAttribution(html: String?): String {
+        val noTags = html.orEmpty().replace(TAG, " ")
+        val decoded = ENTITIES.fold(noTags) { text, (entity, char) -> text.replace(entity, char) }
+        return decoded.replace(SPACES, " ").trim()
+    }
+
+    /**
+     * Text atribuce vlastního zdroje: co uvedl uživatel, jinak co hlásí načtený styl.
+     * Null = nic z toho není; mapa pak ukáže aspoň jméno serveru.
+     */
+    fun customAttribution(source: CustomMapSource?, styleAttributions: List<String>): String? {
+        val own = source?.attribution.orEmpty()
+        if (own.isNotBlank()) return own
+        val fromStyle = styleAttributions.map(::plainAttribution).filter { it.isNotEmpty() }.distinct()
+        return fromStyle.joinToString(" | ").takeIf { it.isNotEmpty() }
+    }
+
+    /** Styl MapLibre pro rastrové dlaždice; atribuce je i ve zdroji, aby ji znala sama mapa. */
+    fun rasterStyleJson(tileUrls: List<String>, attribution: String?): String = buildJsonObject {
+        put("version", STYLE_SPEC_VERSION)
+        putJsonObject("sources") {
+            putJsonObject(RASTER_SOURCE) {
+                put("type", "raster")
+                put("tiles", JsonArray(tileUrls.map(::JsonPrimitive)))
+                put("tileSize", TILE_SIZE)
+                put("minzoom", 0)
+                put("maxzoom", MAX_ZOOM)
+                if (!attribution.isNullOrBlank()) put("attribution", attribution)
+            }
+        }
+        putJsonArray("layers") {
+            add(
+                buildJsonObject {
+                    put("id", "background-layer")
+                    put("type", "raster")
+                    put("source", RASTER_SOURCE)
+                },
+            )
+        }
+    }.toString()
+}

@@ -367,7 +367,6 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
 
     var displayName by remember(profileData) { mutableStateOf(profileData?.first ?: "Já") }
     var zoneId by remember(profileData) { mutableStateOf(profileData?.second ?: ZoneId.systemDefault().id) }
-    var customMapUrl by remember(profileData) { mutableStateOf(profileData?.third ?: "") }
     var feedback by remember { mutableStateOf<String?>(null) }
 
     Column(
@@ -606,24 +605,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                     )
 
                     if (currentMapProvider == MapProvider.CUSTOM_URL) {
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = customMapUrl,
-                            onValueChange = { customMapUrl = it },
-                            label = { Text(stringResource(R.string.ui_vlastni_url_stylu_mapy_style_json)) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Button(
-                            onClick = {
-                                scope.launch(Dispatchers.IO) {
-                                    sl.settings.mapStyleUrl = customMapUrl.trim()
-                                    feedback = "Vlastní URL mapového stylu uložena."
-                                    tick++
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text(stringResource(R.string.ui_ulozit_vlastni_url_mapy)) }
+                        CustomMapSourceEditor(sl) { feedback = it }
                     }
                 }
             }
@@ -862,6 +844,8 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                 LabeledRow("Kód sestavení (build)", "${app.pulse4.android.BuildConfig.VERSION_CODE}")
                 LabeledRow("Cílová platforma", "Android 15+ (API ${android.os.Build.VERSION.SDK_INT})")
                 LabeledRow("Typ buildu", if (app.pulse4.android.BuildConfig.DEBUG) "Debug (vývojový)" else "Release (Google Play)")
+                AboutLegalNotes()
+                SupportReportRow(sl) { feedback = it }
 
                 Spacer(Modifier.height(10.dp))
                 val experimentalTools by sl.settings.experimentalToolsEnabledFlow.collectAsStateWithLifecycle()
@@ -3197,7 +3181,8 @@ private fun SyncIntervalCard(provider: SyncProvider, sl: ServiceLocator) {
                     current == null -> "Načítám…"
                     current == SyncSchedule.OFF -> "Automatické stahování dat z $name je vypnuté. Tlačítko „Synchronizovat“ funguje dál."
                     else -> "Data z $name se na pozadí stahují zhruba každých ${SyncSchedule.label(current)} " +
-                        "(výchozí: ${SyncSchedule.label(provider.defaultMinutes)}). Android nespouští práci na pozadí přesně na čas."
+                        "(výchozí: ${SyncSchedule.label(provider.defaultMinutes)}). Je to nejkratší odstup, ne záruka: když telefon spí " +
+                        "nebo aplikaci dlouho neotevřete, Android práci na pozadí odkládá i o hodiny. Otevření aplikace data dožene."
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = Color(0xFF94A3B8)
@@ -3334,7 +3319,6 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
             sl.settings.savedGatewayNodes.joinToString(","),
             sl.settings.rnsOnboardingCompleted.toString(),
             sl.settings.rnsAdvancedMode.toString(),
-            sl.settings.backgroundServiceEnabled.toString()
         )
     }
     val myInfo by io(tick) {
@@ -3567,66 +3551,8 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
             }
         }
 
-        val bgEnabled = netData?.getOrNull(7)?.toBooleanStrictOrNull() ?: true
-        val pm = ctx.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
-        val ignoringBattery = pm?.isIgnoringBatteryOptimizations(ctx.packageName) ?: true
-        Card(
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, Color(0xFF1E293B)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111827)),
-            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
-        ) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(stringResource(R.string.ui_trvaly_beh_na_pozadi),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        Text(stringResource(R.string.ui_nabehne_po_startu_telefonu_jako_threema),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF94A3B8)
-                        )
-                    }
-                    Switch(
-                        checked = bgEnabled,
-                        onCheckedChange = { checked ->
-                            scope.launch(Dispatchers.IO) {
-                                sl.settings.backgroundServiceEnabled = checked
-                                app.pulse4.android.work.PulseSyncService.syncState(ctx)
-                                feedback = if (checked) {
-                                    "Trvalý běh na pozadí zapnut."
-                                } else {
-                                    "Trvalý běh na pozadí vypnut (synchronizace jen přes WorkManager)."
-                                }
-                                tick++
-                            }
-                        }
-                    )
-                }
-                if (bgEnabled && !ignoringBattery) {
-                    OutlinedButton(
-                        onClick = {
-                            runCatchingCancellable {
-                                val intent = android.content.Intent(
-                                    android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                                    android.net.Uri.parse("package:${ctx.packageName}")
-                                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                ctx.startActivity(intent)
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(stringResource(R.string.ui_vypnout_omezeni_baterie_pro_spolehlivy_beh))
-                    }
-                }
-            }
-        }
+        // Práce na pozadí, volitelné živé doručování a uspávání nepoužívané aplikace (revize I-04, G-08, G-09, G-V03).
+        BackgroundWorkCard(sl) { feedback = it }
 
         Spacer(Modifier.height(14.dp))
 

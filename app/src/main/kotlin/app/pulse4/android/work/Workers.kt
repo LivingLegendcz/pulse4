@@ -2,15 +2,16 @@ package app.pulse4.android.work
 
 import app.pulse4.domain.runCatchingCancellable
 import android.content.Context
-import android.content.Intent
-import androidx.core.content.ContextCompat
+import android.os.Build
 import androidx.work.BackoffPolicy
 import androidx.work.CoroutineWorker
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -23,20 +24,17 @@ import kotlinx.coroutines.withContext
 private val Context.services get() = (applicationContext as Pulse4App).services
 
 /**
- * Periodický import (Garmin, Withings, Health Connect) a údržba relací. Potřebuje internet. Výsledek (včetně chyb po oblastech) se ukládá do `area_state`;
+ * Import (Garmin, Withings, Health Connect) a údržba relací. Potřebuje internet. Výsledek (včetně chyb po oblastech) se ukládá do `area_state`;
  * úloha sama vždy skončí úspěšně, aby periodický plán nezanikl a stav byl čitelný v UI, ne ve frontě workeru.
+ *
+ * Importy běží jen tady, nikdy ve službě v popředí (revize I-04 / G-08): jsou odložitelné. Android je ve spánku
+ * telefonu nebo u málo používané aplikace odkládá i o hodiny (G-09); zmeškané dožene [Scheduler.catchUpNow]
+ * při otevření aplikace.
  */
 class ImportWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val sl = applicationContext.services
         val isManual = inputData.getBoolean(ShareWorker.KEY_MANUAL, false)
-        // Pokud běží nepřetržitá služba na pozadí s čerstvým heartbeatom, periodický WorkManager import neduplikujeme.
-        if (PulseSyncService.hasFreshHeartbeat(System.currentTimeMillis()) && !isManual) {
-            return@withContext Result.success()
-        }
-        // Samoopravení: služba je zapnutá, ale neběží (systém / Samsung ji ukončil). Zkusit ji vrátit; když to Android
-        // z pozadí nedovolí, syncState chybu jen zaloguje a import proběhne tady ve workeru.
-        if (!isManual) PulseSyncService.syncState(applicationContext)
         // R4-1: poškozený nebo zamčený klíč nesmí shodit worker; zkusí se znovu podle backoffu.
         if (!sl.awaitStartupReady()) return@withContext Result.retry()
         // A MINOR waiting for a guardian is gated: no provider work (the ShareWorker still pumps the transport).
@@ -71,6 +69,8 @@ class ShareWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
         val isManual = inputData.getBoolean(KEY_MANUAL, false)
         if (sl.settings.networkMode == NetworkMode.MANUAL && !isManual) return@withContext Result.success()
         val now = System.currentTimeMillis()
+        // Tiká-li v procesu smyčka výměny (viditelné UI nebo živé doručování), dělá totéž; nezdvojovat.
+        if (!isManual && ExchangeLoop.hasFreshHeartbeat(now)) return@withContext Result.success()
         runCatchingCancellable {
             sl.shareService.planAndEnqueue(now)
             if (isManual) {
@@ -93,6 +93,10 @@ object Scheduler {
     private const val IMPORT = "import"
     private const val SHARE = "share"
 
+    /**
+     * Dvě periodické úlohy (import a sdílení) po 15 minutách. Je to nejkratší interval WorkManageru a jen přání:
+     * ve spánku telefonu (Doze) a u málo používané aplikace je Android odkládá i o hodiny (G-09).
+     */
     fun schedulePeriodic(ctx: Context) {
         val wm = WorkManager.getInstance(ctx)
         wm.enqueueUniquePeriodicWork(
@@ -108,7 +112,23 @@ object Scheduler {
         )
     }
 
-    /** Ruční požadavek se spojí s již běžící úlohou (KEEP), nevytvoří druhý souběžný import. */
+    /**
+     * Spěšná úloha jen tam, kde nevyžaduje službu v popředí: od Androidu 12 ji systém spustí hned i ve spánku
+     * telefonu (v rámci kvóty, jinak jako běžnou úlohu). Na starších verzích by ji WorkManager spouštěl právě
+     * jako službu v popředí, proto tam zůstává běžná. Jen pro krátkou práci: spěšné úloze systém zaručuje
+     * jen pár minut běhu, běžné deset.
+     */
+    private fun OneTimeWorkRequest.Builder.expeditedWhereFree(): OneTimeWorkRequest.Builder =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+        } else {
+            this
+        }
+
+    /**
+     * Ruční požadavek se spojí s již běžící úlohou (KEEP), nevytvoří druhý souběžný import. Záměrně běžná úloha:
+     * ruční import může být dlouhý (první stažení historie) a aplikace je při něm v popředí, takže začne hned.
+     */
     fun importNow(ctx: Context) = WorkManager.getInstance(ctx).enqueueUniqueWork(
         "$IMPORT-now", ExistingWorkPolicy.KEEP,
         OneTimeWorkRequestBuilder<ImportWorker>()
@@ -116,27 +136,39 @@ object Scheduler {
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build(),
     )
 
+    /**
+     * Dohnání při otevření aplikace: provede jen importy, které jsou podle svých intervalů splatné
+     * (po spánku telefonu mohly být hodiny odložené). Nejde o ruční synchronizaci, intervaly platí dál.
+     */
+    fun catchUpNow(ctx: Context) = WorkManager.getInstance(ctx).enqueueUniqueWork(
+        "$IMPORT-catchup", ExistingWorkPolicy.KEEP,
+        OneTimeWorkRequestBuilder<ImportWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .expeditedWhereFree().build(),
+    )
+
+    /**
+     * Nová data k odeslání. Běží-li v procesu smyčka výměny (viditelné UI nebo živé doručování), obslouží
+     * požadavek sama a hned; jinak ho převezme jednorázová úloha WorkManageru. Ruční požadavek jde vždy přes
+     * úlohu, protože navíc obnovuje položky po neúspěšných pokusech.
+     */
     fun shareNow(ctx: Context, manual: Boolean = false): androidx.work.Operation? {
         val appCtx = ctx.applicationContext
-        val bgEnabled = runCatchingCancellable { appCtx.services.settings.backgroundServiceEnabled }.getOrDefault(false)
-        if (bgEnabled && !manual) {
-            val started = runCatchingCancellable {
-                val intent = Intent(appCtx, PulseSyncService::class.java).apply {
-                    action = PulseSyncService.ACTION_SYNC_NOW
-                }
-                ContextCompat.startForegroundService(appCtx, intent)
-                true
-            }.getOrDefault(false)
-            if (started) return null
-        }
-        if (manual) {
-            PulseSyncService.syncState(appCtx, triggerSyncNow = true)
-        }
-        return WorkManager.getInstance(appCtx).enqueueUniqueWork(
-            "$SHARE-now", ExistingWorkPolicy.APPEND_OR_REPLACE,
-            OneTimeWorkRequestBuilder<ShareWorker>().setInputData(androidx.work.workDataOf(ShareWorker.KEY_MANUAL to manual)).build(),
-        )
+        if (!manual && ExchangeLoop.signal()) return null
+        return enqueueShare(appCtx, manual, expedited = manual)
     }
+
+    /**
+     * [expedited] jen pro požadavky, na které uživatel čeká (ruční synchronizace, změna těsně před odchodem
+     * z aplikace). Odeslání po importu na pozadí spěšné není a kvótu spěšných úloh nespotřebovává.
+     */
+    internal fun enqueueShare(appCtx: Context, manual: Boolean, expedited: Boolean): androidx.work.Operation =
+        WorkManager.getInstance(appCtx).enqueueUniqueWork(
+            "$SHARE-now", ExistingWorkPolicy.APPEND_OR_REPLACE,
+            OneTimeWorkRequestBuilder<ShareWorker>()
+                .setInputData(androidx.work.workDataOf(ShareWorker.KEY_MANUAL to manual))
+                .let { if (expedited) it.expeditedWhereFree() else it }.build(),
+        )
 }
 
 /**

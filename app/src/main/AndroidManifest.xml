@@ -12,12 +12,16 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- Android 17+ (target SDK 37+): runtime oprávnění pro přístup do místní sítě, i pro nativní/Python sockety. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
-    <!-- Trvalý běh na pozadí po startu telefonu (styl Threema / Meshtastic). -->
+    <!-- Importy a sdílení běží ve WorkManageru (plán se obnovuje po startu telefonu). Služba v popředí jen pro:
+         volitelné živé doručování (specialUse, výchozí vypnuto) a uživatelem spuštěné spojení s hodinkami
+         nebo hrudním pásem (connectedDevice). Bez žádosti o výjimku z optimalizace baterie. Viz docs/PLAY_DECLARATIONS.md. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Krátký wakelock jen pro krok živého doručování ve spánku telefonu a po dobu spojení s hodinkami / pásem. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Health Connect: čtení váhy a tělesného tuku (včetně volitelného čtení na pozadí, pokud ho uživatel udělí). -->
     <uses-permission android:name="android.permission.health.READ_WEIGHT" />
     <uses-permission android:name="android.permission.health.READ_BODY_FAT" />
@@ -85,7 +89,22 @@
             android:name=".work.PulseSyncService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="remoteMessaging" />
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Opt-in live delivery: keeps a peer-to-peer (Reticulum) link open so that end-to-end encrypted data shared by family members and guardian consent requests arrive without delay. Off by default; the user turns it on in Settings and can turn it off from the notification. It does not run cloud imports." />
+        </service>
+        <!-- Uživatelem spuštěná synchronizace hodinek a ranní měření HRV přes Bluetooth, jen po dobu spojení. -->
+        <service
+            android:name=".work.BleSessionService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+        <!-- Budík živého doručování ve spánku telefonu a tlačítko „Vypnout“ v jeho oznámení. -->
+        <receiver
+            android:name=".work.LiveDeliveryReceiver"
+            android:enabled="true"
+            android:exported="false" />
 
         <receiver
             android:name=".work.BootReceiver"

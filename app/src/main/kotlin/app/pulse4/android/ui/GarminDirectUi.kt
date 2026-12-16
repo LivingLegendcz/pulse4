@@ -77,7 +77,8 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
     fun syncNow() {
         scope.launch {
             notice = "Připojuji se k hodinkám…"
-            notice = sl.garminDirect.sync()
+            // Pod službou v popředí (connectedDevice): synchronizace doběhne i po odchodu z obrazovky (revize I-04).
+            notice = app.pulse4.android.work.BleSessions.runWatchSync(ctx)
             refresh++
         }
     }

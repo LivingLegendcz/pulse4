@@ -2658,6 +2658,7 @@ internal fun PairingModalDialog(
     var pending by remember { mutableStateOf<PairingResult.Ok?>(null) }
     var verified by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
+    val scannerAllowed = rememberGoogleScannerAllowed(sl)
 
     val mine by io(Unit) {
         val info = sl.bridge.ensureStarted()
@@ -2735,7 +2736,8 @@ internal fun PairingModalDialog(
                         }
                     }
                 } else {
-                    Button(
+                    if (!scannerAllowed) NoScannerHint(R.string.play_pairing_no_scanner)
+                    if (scannerAllowed) Button(
                         onClick = {
                             com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(ctx).startScan()
                                 .addOnSuccessListener { b ->

@@ -8527,14 +8527,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        listOf(
-                            MapProvider.CARTO_DARK,
-                            MapProvider.OSM_STANDARD,
-                            MapProvider.OPENTOPOMAP,
-                            MapProvider.CARTO_VOYAGER,
-                            MapProvider.ESRI_SATELLITE,
-                            MapProvider.OFFLINE_CANVAS
-                        ).forEach { mp ->
+                        MapProvider.quickChoices(mapProvider, sl.settings.isMinorFlow.value).forEach { mp ->
                             val isSelected = mapProvider == mp
                             androidx.compose.material3.Surface(
                                 shape = RoundedCornerShape(50),
@@ -8562,6 +8555,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     }
 
                     if (pts.size >= 2) {
+                        MapSourceNotice(sl, Modifier.padding(bottom = 10.dp))
                         val cursorCoord = trackCursor?.let { route.getOrNull(it) }
                         val highlightPts = trackRange?.let { rng ->
                             route.subList(rng.first.coerceIn(0, route.size), (rng.last + 1).coerceIn(0, route.size)).filterNotNull()
@@ -8616,15 +8610,6 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                     )
                                 }
                             }
-                            Spacer(Modifier.width(12.dp))
-                            Text(
-                                mapProvider.attribution,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF64748B),
-                                fontSize = 9.5.sp,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                                modifier = Modifier.weight(1f)
-                            )
                         }
                     } else {
                         androidx.compose.material3.Surface(

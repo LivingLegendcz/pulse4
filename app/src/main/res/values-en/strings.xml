@@ -51,7 +51,6 @@
     <string name="ui_delka_pracovniho_useku">Work segment length</string>
     <string name="ui_diagnostika_withings">Withings diagnostics</string>
     <string name="ui_directory_rns_recipes">directory.rns.recipes ↗</string>
-    <string name="ui_dite_do_18_let">Child (under 18)</string>
     <string name="ui_dite_nezletily">Child / minor</string>
     <string name="ui_dlouhodoby_glykogenovy_strop">Long-term glycogen ceiling</string>
     <string name="ui_dlouhy_beh_vytrvalost">Long run / Endurance</string>
@@ -61,7 +60,6 @@
     <string name="ui_do_kg">To kg</string>
     <string name="ui_do_kruhu_muzete_vstoupit_nebo_ho">You can join or create a circle only after a parent consents. Until then, other members do not see you in the circle and nothing is shared there.</string>
     <string name="ui_dopad_body_battery">Body Battery impact</string>
-    <string name="ui_dospely_18">Adult (18+)</string>
     <string name="ui_dospely_clen">Adult member</string>
     <string name="ui_dynamika_data">Dynamics &amp; Data</string>
     <string name="ui_e_mail">Email</string>
@@ -120,7 +118,6 @@
     <string name="ui_kartograficky_engine_aktivit">ACTIVITY MAP ENGINE</string>
     <string name="ui_kazdy_rodic_muze_odebrat_jen_sam">Each parent can only remove themselves; the other parent cannot be removed.</string>
     <string name="ui_kde_ziskat">Where to get it?</string>
-    <string name="ui_kdo_bude_aplikaci_pouzivat">Who will use the app?</string>
     <string name="ui_kdyz_je_vypnuto_zobrazuji_se_jen">When off, only the cards of the selected pillar are shown.</string>
     <string name="ui_klepnete_na_qr_parovani_pro_zobrazeni">Tap \'QR pairing\' to show your cryptographic QR code or scan a friend\'s code.</string>
     <string name="ui_klepni_znovu_pro_zruseni">Tap again to cancel</string>
@@ -150,7 +147,7 @@
     <string name="ui_laktatovy_prah">Lactate threshold</string>
     <string name="ui_licence_a_treti_strany">Licenses and third parties</string>
     <string name="ui_maplibre_native_android_bsd_2_clause">• MapLibre Native Android — BSD 2-Clause License</string>
-    <string name="ui_mapove_dlazdice_openstreetmap_contributors_cyclosm_opentopomap">• Map tiles: © OpenStreetMap contributors, CyclOSM, OpenTopoMap (SRTM), Esri / HERE / Garmin.</string>
+    <string name="ui_mapove_dlazdice_openstreetmap_contributors_cyclosm_opentopomap">• Map tiles (only if you choose an online background): © OpenStreetMap contributors, CyclOSM (OpenStreetMap France), OpenTopoMap (SRTM, CC-BY-SA).</string>
     <string name="ui_mate_vice_samostatnych_primych_opravneni_s">You have several separate direct permissions with different recipients, fields or sources. The global profile cannot merge them without unintentionally extending sharing. Edit them one by one in the Sharing overview.</string>
     <string name="ui_maximalni">MAXIMUM</string>
     <string name="ui_mechanicky_vykon_garmin_power_metrics">MECHANICAL POWER · GARMIN POWER METRICS</string>
@@ -169,7 +166,6 @@
     <string name="ui_na_nodu_ceka_na_vyzvednuti">On the node (waiting for pickup):</string>
     <string name="ui_na_uctu_withings_neni_zadny_detsky">There is no child profile on the Withings account. Connect Withings and a child profile first.</string>
     <string name="ui_na_withings_uctu_zatim_neni_zadny">There is no child profile on the Withings account yet.</string>
-    <string name="ui_nabehne_po_startu_telefonu_jako_threema">Starts after the phone boots (like Threema / Meshtastic), keeps Reticulum running and syncs data and messages continuously.</string>
     <string name="ui_nabidka_prevzeti_spravy_kruhu">Offer to take over circle management</string>
     <string name="ui_nacist_qr_kod">Scan QR code</string>
     <string name="ui_nacist_qr_kod_uzlu">Scan node QR code</string>
@@ -305,7 +301,7 @@
     <string name="ui_pridat_krok_treninku">Add workout step</string>
     <string name="ui_pridat_novy_uzel_do_seznamu">Add a new node to the list:</string>
     <string name="ui_pridat_zadane_misto">Add entered place</string>
-    <string name="ui_prihlaseni_k_withings_se_udrzuje_samostatne">The Withings sign-in is kept alive separately every 30 minutes and when the app opens, regardless of this option.</string>
+    <string name="ui_prihlaseni_k_withings_se_udrzuje_samostatne">The Withings sign-in is kept alive separately: about every 30 minutes, unless Android is postponing background work, and when the app opens. It does not depend on this option.</string>
     <string name="ui_prihlasit_se_heslem">Sign in with password</string>
     <string name="ui_prihlasit_znovu">Sign in again</string>
     <string name="ui_prijemci_globalniho_sdileni">Global sharing recipients:</string>
@@ -434,7 +430,6 @@
     <string name="ui_tep_tempo_vyska_kadence_vykon_a">Heart rate, pace, elevation, cadence, power and zone spectrum</string>
     <string name="ui_treninkova_architektura">Training Architecture</string>
     <string name="ui_treninkova_zatez">Training load</string>
-    <string name="ui_trvaly_beh_na_pozadi">Keep running in background</string>
     <string name="ui_tuk">Fat</string>
     <string name="ui_tyto_uzly_provozuje_komunita_reticulum_pulse4">These nodes are run by the Reticulum community. Pulse4 does not guarantee their availability and never picks a node automatically.</string>
     <string name="ui_ucet_withings">Withings account</string>
@@ -474,7 +469,7 @@
     <string name="ui_verejne_uzly">Public nodes</string>
     <string name="ui_vertikalni_oscilace">VERTICAL OSCILLATION</string>
     <string name="ui_veskera_fyziologicka_telemetrie_srdecni_tep_vykon">All physiological telemetry (heart rate, power, cadence, calories and training effect) is available in the cards below and in the Charts &amp; Zones tab.</string>
-    <string name="ui_vlastni_url_stylu_mapy_style_json">Custom map style URL (style.json)</string>
+    <string name="ui_vlastni_url_stylu_mapy_style_json">Style address (style.json) or tile template</string>
     <string name="ui_vlozit_text_konfigurace">Paste configuration text</string>
     <string name="ui_volne">Easy</string>
     <string name="ui_vsechna_prima_globalni_opravneni_budou_odvolana">All direct global permissions will be revoked; data not shared by another grant will be deleted at the recipients.</string>
@@ -495,7 +490,6 @@
     <string name="ui_vymazat">Clear</string>
     <string name="ui_vymazat_filtry">Clear filters ✕</string>
     <string name="ui_vyplnit_e_mail_z_uctu_v">Fill in email from phone accounts</string>
-    <string name="ui_vypnout_omezeni_baterie_pro_spolehlivy_beh">Disable battery restrictions for reliable running</string>
     <string name="ui_vypnout_vse">Turn all off</string>
     <string name="ui_vyrizeno_druhym_rodicem">Handled by the other parent</string>
     <string name="ui_vysledek_elektrokardiogramu_ecg">ELECTROCARDIOGRAM (ECG) RESULT</string>
@@ -566,6 +560,5 @@
     <string name="ui_zrusit_vyrez">Clear selection ✕</string>
     <string name="ui_zrusit_zadost">Cancel request</string>
     <string name="ui_zvolena_soustava_okamzite_prepocita_vzdalenosti_tempo">The selected system immediately converts distances, pace, elevation and body weight across the whole app.</string>
-    <string name="ui_zvolil_a_jsem_spatne_jsem_dospely">I chose wrong, I am an adult</string>
-    <string name="ui_zvolte_mapovy_podklad_pro_vykreslovani_gps">Choose the map layer for drawing GPS routes in activity detail and overlay comparison.</string>
+    <string name="ui_zvolte_mapovy_podklad_pro_vykreslovani_gps">Choose the map layer for drawing GPS routes in activity detail and overlay comparison. An online background is downloaded directly from the chosen provider, who then sees the phone\'s IP address and the map area. Without a background nothing is downloaded.</string>
 </resources>

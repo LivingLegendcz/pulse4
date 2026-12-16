@@ -21,7 +21,9 @@
 
 </div>
 
-Pulse4 is an open-source, private Android application designed to unify body metrics, workouts, and autonomic recovery signals from the **Garmin** and **Withings** ecosystems. Built around the core principle of **Zero Cloud Dependency**, it eliminates central servers, accounts, tracking, and subscription fees. All sensitive health observations, encrypted databases (Room with SQLCipher), and credentials reside strictly on the user's phone.
+Pulse4 is an open-source, private Android application designed to unify body metrics, workouts, and autonomic recovery signals from the **Garmin** and **Withings** ecosystems. It has **no server of its own**: no Pulse4 accounts, tracking, or subscription fees. Health observations live in an encrypted database (Room with SQLCipher) on the user's phone. To download your data the app signs in to your own Garmin and Withings accounts directly from the phone, so those vendors' clouds see your sign-in; the credentials and sessions it keeps are stored only on the phone. Details are in the [privacy policy](docs/PRIVACY.md).
+
+> **Not a medical device.** Pulse4 is a wellness and fitness app. It is not a medical device and does not diagnose, treat, cure, or prevent any medical condition. ECG and other values come from your own devices and are shown for information only.
 
 Voluntary sharing of selected biometrics and workouts between family members or training groups is handled in a decentralized fashion using the cryptographic **Reticulum Mesh / LXMF** network.
 

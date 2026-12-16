@@ -2,17 +2,19 @@
 
 *Czech version: [PRIVACY.cs.md](PRIVACY.cs.md)*
 
-*Status: draft for publication. Last updated: 20 November 2026. Describes the app as of version 0.2.3, plus the child and parental-approval features described in section 8, which are marked as in development.*
+*Status: draft for publication (the provider details in section 2 are still to be filled in). Last updated: 16 December 2026. Describes the app as of version 0.2.15.*
 
-Pulse4 is a privacy-first Android app that gathers your fitness and health data from Garmin, Withings and Health Connect in one place. It has **no server of its own, no user accounts, no advertising and no analytics**. This policy explains what the app does with your data, in plain terms and without promising more than the code does.
+Pulse4 is a privacy-first Android app that gathers your fitness and health data from Garmin, Withings and Health Connect in one place. It has **no server of its own, no user accounts, no advertising and no analytics of its own**. This policy explains what the app does with your data, in plain terms and without promising more than the code does.
+
+**Pulse4 is a wellness and fitness app. It is not a medical device and does not diagnose, treat, cure or prevent any medical condition.** Values such as ECG results come from your own devices and are shown for your information only. If you are worried about your health, talk to a doctor.
 
 ## 1. In short
 
-- Your health and fitness data is stored **only on your phone**, in an encrypted database. The developer cannot see it and has no copy of it.
-- The app talks directly from your phone to **Garmin** and **Withings** (with your own account) to download your data, and to **map tile servers** when you open a route map. These third parties see the technical data described in section 5.
+- Your health and fitness data is stored **only on your phone**, in an encrypted database. The developer cannot see it and has no copy of it. The one exception is a diagnostics package that you decide to send yourself (section 5.8).
+- The app talks directly from your phone to **Garmin** and **Withings** (with your own account) to download your data. It contacts **map tile servers** only if you choose an online map background; by default routes are drawn without a map and without any network request. These third parties see the technical data described in section 5.
 - Sharing with family or friends ("circles") is **optional, off by default and peer to peer**. Messages are end-to-end encrypted. Only the contacts and data fields you choose receive anything.
-- The app contains **no advertising, analytics, crash-reporting or tracking components** and never sells data.
-- For children, sharing and joining circles require **approval from a parent's device** (section 8, in development).
+- The app contains **no advertising, analytics, crash-reporting or tracking components of its own** and never sells data. Two Google components (the QR code scanner and the Play update check) send technical data to Google (section 5.6).
+- For children, sharing and joining circles require **approval from a parent's device** (section 8).
 - Once data has been delivered to someone else's phone, the app **cannot guarantee it can be taken back** (section 7).
 
 ## 2. Who provides the app and how to contact us
@@ -21,19 +23,19 @@ Provider: **[PROVIDER NAME AND POSTAL ADDRESS]**
 
 Contact for privacy questions: **pepe.kocourek@gmail.com**
 
-Because Pulse4 has no backend, the provider does not receive, store or process your health data and cannot look up, change or delete it for you. Questions about how the app works, or about this policy, can be sent to the contact above.
+Because Pulse4 has no backend, the provider does not receive, store or process your health data and cannot look up, change or delete it for you. The only exception is a **diagnostics package** that you choose to create and send to the provider yourself; for that package the provider is the controller of the data (section 5.8). Questions about how the app works, or about this policy, can be sent to the contact above.
 
 ## 3. What data the app handles
 
-All of the following is processed on your phone. Nothing in this table is sent to the provider.
+All of the following is processed on your phone. Nothing in this table is sent to the provider, unless you put it into a diagnostics package yourself (section 5.8).
 
 | Data | Where it comes from | Can it be shared with circle members? |
 |---|---|---|
 | Body composition: weight, body fat, fat-free mass, muscle mass, bone mass, body water, visceral fat, vascular age, pulse-wave velocity, basal metabolic rate, metabolic age | Withings, Health Connect (weight and body fat only), manual entry, CSV import | Weight and body fat only |
 | ECG recordings and derived values (heart rate, QTc, QRS, atrial-fibrillation classification) | Withings | No |
-| Heart rate, resting heart rate, heart-rate variability (HRV), respiration, SpO2 | Garmin, Withings | Heart rate and HRV: yes. Others: no |
+| Heart rate, resting heart rate, heart-rate variability (HRV), respiration, SpO2 | Garmin, Withings | **Resting heart rate: yes** (it is what the field "Heart rate: resting heart rate" sends), heart-rate series: yes, HRV: yes. Respiration and SpO2: no |
 | Morning HRV test (RMSSD, average heart rate, beat count, device name) | Your Bluetooth chest strap or watch in heart-rate broadcast mode | No |
-| Sleep (duration, stages, score, naps) | Garmin | Yes |
+| Sleep (duration, stages, score, naps) | Garmin | Duration and score: yes. **Sleep stages and naps are not sent in this version**, even though the sharing screen lists a "Sleep: stages" field |
 | Body Battery, stress, steps | Garmin | Body Battery: yes. Stress and steps: no |
 | Activities: sport, time, distance, laps, charts and **GPS tracks** | Garmin (including original FIT files), FIT import | Yes, in several detail levels, optionally with a privacy zone that hides the area around a place such as your home |
 | Training plans and workouts | Created in the app | Yes, with a view, copy, propose or edit right |
@@ -41,12 +43,37 @@ All of the following is processed on your phone. Nothing in this table is sent t
 | Your display name, your contacts (display name, public key, address) and your circle memberships | Entered by you, exchanged by QR code | Display name is shared with contacts you pair with |
 | Sharing settings, family links, guardian approvals (section 8) | Created in the app | Exchanged with the other party where needed |
 | Garmin and Withings credentials and sessions | Entered by you | Never |
+| Date of birth entered at first start (section 8) | Entered by you | Never. It stays on this phone and is not part of the backup |
+
+The complete list of fields that a share can contain is generated from the app's code:
+
+<!-- BEGIN GENERATED: share-fields -->
+| Field in the sharing screen | Sent in this version? |
+|---|---|
+| Sleep: duration | yes |
+| Sleep: score | yes |
+| Sleep: stages | **no** (the field currently sends nothing) |
+| Body Battery: last value | yes |
+| Body Battery: min/max | yes |
+| Body Battery: series | yes |
+| Heart rate: resting heart rate | yes |
+| Heart rate: detailed series | yes |
+| HRV: daily summary | yes |
+| HRV: detailed series | yes |
+| Activity: summary | yes, according to the chosen activity detail level |
+| Activity: selected charts | yes, according to the chosen activity detail level |
+| Activity: route | yes, according to the chosen activity detail level |
+| Activity: full record | yes, according to the chosen activity detail level |
+| Activity: exact time | yes, according to the chosen activity detail level |
+| Weight (off by default) | yes |
+| Body fat (off by default) | yes |
+<!-- END GENERATED: share-fields -->
 
 The app does **not** request location permission and does not read your phone's location. The GPS tracks come from your Garmin activities. The Android location permissions that the map library would normally add are explicitly removed in the app manifest.
 
 ## 4. Where data is stored and how it is protected
 
-- **Database.** Health data, settings, contacts and sharing records live in a local database encrypted with SQLCipher (AES-256). The database key is 32 random bytes generated on your phone and sealed with a key held in the **Android Keystore** (hardware-backed where your phone supports it).
+- **Database.** Health data, settings, contacts and sharing records live in a local database encrypted with SQLCipher (AES-256). The database key is 32 random bytes generated on your phone and sealed with a key held in the **Android Keystore** (hardware-backed where your phone supports it). While the app is running, the opened database key is held in the app's memory.
 - **Secrets.** Garmin tokens or API key, the Withings session (cookies, e-mail, family profile list), the optional remembered Withings password and your private Reticulum identity key are kept in a separate store that is also sealed with an Android Keystore key. They are never written to the database, the backup file or the logs.
 - **Original activity files.** Downloaded Garmin FIT files are stored on the phone as individually encrypted files (sealed with the Keystore key).
 - **Not in Android backups.** The app sets `allowBackup=false`, disables full-backup content and excludes all files, databases and preferences from both cloud backup and device-to-device transfer. Your data is therefore not copied to Google Drive or transferred to a new phone by Android. Moving to a new phone requires the app's own encrypted backup (section 9).
@@ -69,10 +96,10 @@ If you pair the watch directly (experimental "Garmin directly from the watch" fe
 
 ### 5.2 Withings
 
-If you connect Withings, the app contacts Withings servers directly (`account.withings.com`, `scalews.withings.com`, `app.withings.com`; and `wbsapi.withings.net` if you use the optional OAuth route with your own developer credentials) to download measurements, including body composition, heart rate and ECG, and the list of profiles on your account.
+If you connect Withings, the app contacts Withings servers directly (`account.withings.com`, `scalews.withings.com`, `app.withings.com`) to download measurements, including body composition, heart rate and ECG, and the list of profiles on your account.
 
 - You sign in with a Withings e-mail code or e-mail and password. The app keeps the resulting session cookies and your e-mail in the Keystore-sealed store.
-- If "Remember password for automatic renewal" is on (it is on by default), the password is also kept in the Keystore-sealed store on the phone and used only to re-establish the session when it expires (at most about once per 6 hours in the background). You can turn this off in the login dialog; the password is deleted when you disconnect or when Withings rejects it.
+- "Remember password for automatic renewal" is **off by default**. If you turn it on in the login dialog, the password is also kept in the Keystore-sealed store on the phone and used only to re-establish the session when it expires. This also happens in the background, without the app being open, at most about once per 6 hours. The password is deleted when you disconnect, when you turn the option off, or when Withings rejects it.
 - A Withings account can hold family profiles. For a child profile, a parent can connect a second session and, if the parent turns it on, the app forwards that child's weight to the child's own Pulse4 over the encrypted peer-to-peer channel (section 6).
 
 Withings receives your requests, your IP address and the usual technical request data. Withings' privacy policy applies to what Withings does with it. The Withings connection by e-mail sign-in imitates Withings' web sign-in and is not an officially supported integration. Pulse4 is not affiliated with or endorsed by Withings.
@@ -87,46 +114,59 @@ For the optional morning HRV test the app connects directly to a chest strap or 
 
 ### 5.4 Map tile providers
 
-When you open a route map, the map library downloads map tiles over the internet. The tile server sees your **IP address**, the technical request data and **which tiles you request, which reveals the approximate area you are looking at**. It does not receive your exact GPS track, which is drawn on the phone. The provider depends on the map style selected in settings:
+**By default the app draws routes on a plain canvas and contacts no map server.** Online maps are a choice: the first time an adult opens a route with GPS data, the app explains what a map server learns and lets you pick a source or stay without a map. On a phone set up for a child the offline canvas stays the default and no such offer is shown; a map source can only be chosen deliberately in settings.
 
-| Map style in the app | Tile server contacted |
+If you choose an online map, the map library downloads map tiles over the internet. The tile server sees your **IP address**, the technical request data and **which tiles you request, which reveals the approximate area of your routes (often the area where you live)**. It does not receive your exact GPS track, which is drawn on the phone.
+
+| Map source in the app | Tile server contacted |
 |---|---|
-| Dark Canvas (**the default**) | Esri / ArcGIS Online (`services.arcgisonline.com`) |
-| Esri World Imagery (satellite) | Esri / ArcGIS Online (`server.arcgisonline.com`) |
+| No map background (offline canvas, **the default**) | None. The route is drawn without any network request |
 | OpenStreetMap | OpenStreetMap tile servers (`tile.openstreetmap.org`) |
 | OpenTopoMap | OpenTopoMap (`*.tile.opentopomap.org`) |
 | CyclOSM | CyclOSM (`*.tile-cyclosm.openstreetmap.fr`) |
-| Custom MapLibre URL | The server you enter. If you leave the field empty, tiles come from CARTO (`a.basemaps.cartocdn.com`) |
-| No map background (offline canvas) | None. The route is drawn without any network request |
+| Custom source | The server whose address you enter (a MapLibre style or a tile address). If the field is empty, the route is drawn without a map |
 
-Each provider has its own privacy policy. If you do not want any map requests, choose "No map background".
+The name of the map source and its copyright notice are shown inside every map. Each provider has its own privacy policy. Earlier versions offered Esri and CARTO backgrounds; they were removed, and a phone that had one of them selected returns to the offline canvas until you choose again.
 
 ### 5.5 Reticulum / LXMF peer-to-peer network
 
 Sharing between Pulse4 users uses the Reticulum network and its LXMF messaging layer. There is no central Pulse4 server. How this works in practice:
 
 - **Your address.** Your phone creates a long-term cryptographic identity. Your network address is derived from its public key; it contains no phone number or e-mail. When connected to a gateway, the app publishes an announcement containing this address and your public key, with empty application data (your name is not included). People you pair with by QR code also receive your display name.
-- **Nearby (same Wi-Fi).** If networking is not set to manual, the app advertises itself on the local network (service type `_pulse4._tcp`, containing your pseudonymous address) and discovers other Pulse4 phones there. Other devices on the same Wi-Fi network can see that advertisement. Messages exchanged this way are the same end-to-end encrypted messages as below.
-- **Gateway (optional).** To reach contacts who are not on the same Wi-Fi, you can connect to a Reticulum gateway node (a TCP connection). **No gateway is preconfigured.** The first-run guide offers a short list of public nodes (currently Dublin Connect by the Reticulum project and BetweenTheBorders), lets you type your own host, scan a configuration QR code, or continue with local Wi-Fi only. Gateways are run by third parties, not by the Pulse4 provider.
+- **Nearby (same Wi-Fi).** While its network layer is running, the app opens a listening port on the local network, **even if you have no contacts yet**. Unless networking is set to manual, it also advertises itself on the local network (service type `_pulse4._tcp`) and discovers other Pulse4 phones there. The advertised service name is random, changes with every session and does not contain your address or name. Other devices on the same Wi-Fi network can see that a Pulse4 phone is present. Messages exchanged this way are the same end-to-end encrypted messages as below.
+- **Gateway (optional).** To reach contacts who are not on the same Wi-Fi, you can connect to a Reticulum gateway node (a plain TCP connection; message contents are encrypted by the protocol, addresses in packet headers are not). **No gateway is preconfigured.** The first-run guide offers a short list of public nodes (currently Dublin Connect by the Reticulum project and BetweenTheBorders), lets you type your own host, scan a configuration QR code, or continue with local Wi-Fi only. Gateways are run by third parties, not by the Pulse4 provider.
 - **Propagation node (optional).** To deliver messages while the recipient is offline, you can enter an LXMF propagation node (a mailbox). **None is preconfigured.** Messages are stored there until the recipient collects them. The app gives up on a stored message after about 14 days; the node operator's own retention rules apply to the copy on the node.
 - **What a gateway or propagation node can see.** Your IP address, when and how often you connect, the pseudonymous destination address of each message, the approximate size and the timing. They can also see the announcements (address and public key) that pass through them. **They cannot read the contents.** Message contents are encrypted end to end (E2EE v3: per-message ephemeral X25519 key agreement and AES-256-GCM, with the sender, recipient and signature hidden inside the ciphertext and messages padded to blocks of 256 bytes), and the Reticulum/LXMF layer adds its own encryption to the recipient. A relay can infer patterns, for example that two addresses communicate regularly. Anyone who knows which address belongs to which person can draw the same conclusion.
 - **Recipients.** Your contact receives exactly the fields you have granted, in a newly built sanitised form (not a copy of your records). Activity routes can hide a privacy zone; precise start time is a separate option.
 
 You can run the app in **local-only** mode (no gateway connection) or fully manual mode.
 
+**In the background.** Imports and sharing run as short scheduled jobs that Android may delay. No permanent background service runs by default. If you turn on "live delivery", the app keeps a connection open through a foreground service with a visible notification that has a "Turn off" button.
+
 ### 5.6 Google Play and Google Play services
 
-The app is distributed through Google Play. Google processes information about the installation, updates and (if you opted in on your device) usage and diagnostics under its own policies; the Pulse4 provider receives only the aggregate statistics that Google Play Console provides to developers. The app uses two Google components:
+The app is distributed through Google Play. Google processes information about the installation, updates and (if you opted in on your device) usage and diagnostics under its own policies; the Pulse4 provider receives only the aggregate statistics that Google Play Console provides to developers. The app uses two Google components, and both send technical data to Google:
 
-- **Google code scanner** (Google Play services) to scan pairing QR codes. It is a system component and does not require camera permission for the app.
-- **Google Play in-app update** to check for and install new versions of the app.
+- **Google code scanner** (Google Play services, part of Google's ML Kit) to scan pairing QR codes. It does not need camera permission for the app and the scanned image stays on the phone. According to Google's disclosure, ML Kit sends Google usage metrics for diagnostics and usage analytics: device information (manufacturer, model, OS version), the app's package name and version, a per-installation identifier, performance figures and error codes. **The scanner is not offered on a phone set up for a child**; there the pairing code is shown for the adult to scan, or pasted as text.
+- **Google Play in-app update** to check for and install new versions of the app. According to Google, it sends device metadata and the app version to Google Play. The check runs when the app is started.
 
 ### 5.7 What the app does not do
 
-- It has no advertising, no analytics, no crash-reporting service (no Firebase, Crashlytics or similar) and no "phone home" to the provider.
+- It has no advertising, no analytics of its own, no crash-reporting service (no Firebase, Crashlytics or similar) and no "phone home" to the provider. The only analytics-type data flow is Google's own metrics for the code scanner (section 5.6).
 - It does not sell, rent or trade data.
 - It does not use your location and does not request location permission.
 - It does not link data from different services into a profile held anywhere outside your phone.
+
+### 5.8 Diagnostics you send to us
+
+The diagnostics screen (used mainly for the experimental direct Garmin watch connection) can build a ZIP package for the developer. **Nothing is sent automatically.** The package is created only when you ask for it, and it leaves the phone only when you share or save it yourself, after a consent dialog that lists its contents.
+
+- **What it can contain** (you choose the parts): device and app information (phone model, Android version, app version), the decrypted record of Bluetooth communication with your watch, a list of files received from the watch, the app log if you had turned it on, and, **only if you tick it, original FIT files from your watch (up to 60)**. FIT files and the Bluetooth record contain health data (heart rate, sleep, HRV, stress) and activities **including GPS tracks**, which can reveal where you live. The package also contains a short note recording your consent.
+- **Who receives it.** Whoever you send it to. If you send it to the provider (contact in section 2), the provider becomes the controller of the personal data in it.
+- **Purpose and legal basis.** Finding and fixing faults in the app. The legal basis is your **explicit consent** (GDPR Article 6(1)(a) and, for health data, Article 9(2)(a)), given in the consent dialog. Sending diagnostics is voluntary and the app works without it.
+- **Retention.** The provider deletes a received package once the fault is resolved, and **no later than 30 days after receiving it**. It is not passed on to anyone else and is not used for any other purpose.
+- **Withdrawal and deletion.** You can withdraw consent and ask for deletion at any time by writing to the contact in section 2; the package is then deleted without delay.
+- **On your phone.** The unencrypted copy prepared for sharing is deleted from the app's cache right after saving, or within about 15 minutes after sharing, and again at every start of the app. A copy you saved yourself, or one kept by the app you shared it with (for example your e-mail), is yours to delete.
 
 ## 6. Sharing with family and circles
 
@@ -151,11 +191,13 @@ When you stop sharing, remove someone from a circle, or (for a child) a parent w
 
 Pulse4 is designed so that it can also be used by children from 6 years of age with a parent's involvement. These are the rules the app applies.
 
-**Age question.** When the app is first opened after installation, it asks whether the user is a child (under 18) or an adult. This is a **self-declaration**. The app cannot verify age and no information about it is sent to the provider. Phones that already had the app before this feature was added are **not** asked: they are treated as adult automatically, unless the phone already had a verified link to a parent or had been set up as a child, in which case it stays a child phone. The question is only shown on a new installation.
+**Date of birth.** When the app is first opened after installation, it asks for the user's **date of birth** (day, month and year, typed in; nothing is pre-filled). From it the app works out only whether the user is an adult (18 or older) or a child. This is a **self-declaration**. The app cannot verify it. **The date of birth is stored only on this phone**, is not included in the backup and is never sent to the provider or to other users. Phones that already had the app before this feature was added are **not** asked: they are treated as adult automatically, unless the phone already had a verified link to a parent or had been set up as a child, in which case it stays a child phone. The question is only shown on a new installation.
 
 **Adult.** The app works normally.
 
-**Child.** The app marks this phone as belonging to a child immediately. The first required step is to **add a parent**: the child pairs with the parent's phone (by QR code) and sends a family-link request. **Until the parent has accepted this request on the parent's device, the app is blocked.** In that state the child can only pair, send or resend the request, cancel it, or change the answer back to adult (possible only until a parent has accepted the link, see below). The child cannot sign in to Garmin or Withings, see metrics or join circles.
+**Child.** The app marks this phone as belonging to a child immediately. The first required step is to **add a parent**: the child pairs with the parent's phone (by QR code) and sends a family-link request. **Until the parent has accepted this request on the parent's device, the app is blocked.** In that state the child can only pair, send or resend the request, cancel it, or correct a mistyped date of birth (once, and only until a parent has accepted the link, see below). The child cannot sign in to Garmin or Withings, see metrics or join circles.
+
+**What is different on a child's phone.** The Google code scanner is not offered: the child shows its own code for the adult to scan, or pastes a code as text. Routes are drawn without an online map unless a map source is deliberately chosen in settings. Exchanging any personal data with other people (circles and sharing) always needs a prior action by an adult, as described below.
 
 **More than one parent or guardian.** A child can be linked to more than one parent or guardian (for example both parents; the app sets a small upper limit). The app unlocks as soon as **one** guardian has accepted the link. Adding a further guardian later needs two things: the new guardian accepts the child's link request, **and** an existing guardian approves adding that person with a signed approval. This prevents a child from appointing a "guardian" of their own to approve things. Every request for approval is sent to **all** linked guardians. **Any one** of them can approve or reject it. The first valid decision counts, and the other guardians then see that it has already been decided and by whom.
 
@@ -168,14 +210,14 @@ Pulse4 is designed so that it can also be used by children from 6 years of age w
 
 **How approval is checked.** An approval is a digitally signed message created on the parent's phone with the parent's private key. The child's phone verifies the signature against the parent's public key (the one it received when the link was set up), checks that the approval answers one of its own outstanding requests, has not expired and has not been used before, and that it matches exactly what was requested. Each approval can be used once and has an expiry time. The approval is sent over the same end-to-end encrypted channel.
 
-**A parent can withdraw at any time.** Any linked guardian can revoke a specific data-sharing approval or a circle approval (the child's phone then leaves that circle and revokes its sharing to it), including approvals that another guardian gave. The approval that added another guardian cannot be revoked by a guardian. A guardian leaves the family only by removing their own family link; no guardian can remove another guardian's link. Approvals belong to the family: they stay valid when one guardian leaves, as long as at least one guardian remains linked. The revocation is signed and is applied on the child's phone as soon as it is received. When the **last** guardian link is removed, all approvals are revoked and the app returns to the blocked "waiting for parent" state. A child cannot remove a family link to a parent once the parent has accepted it: a link can be removed only by the parent of that link (each parent only their own), because otherwise a child with two parents could drop the stricter one. A child can only cancel its own request that the parent has not yet accepted, and reject an incoming request. A child can change the answer back to adult on this phone only until a parent has accepted the link. After that, returning to adult is possible only with a signed release from a linked guardian.
+**A parent can withdraw at any time.** Any linked guardian can revoke a specific data-sharing approval or a circle approval (the child's phone then leaves that circle and revokes its sharing to it), including approvals that another guardian gave. The approval that added another guardian cannot be revoked by a guardian. A guardian leaves the family only by removing their own family link; no guardian can remove another guardian's link. Approvals belong to the family: they stay valid when one guardian leaves, as long as at least one guardian remains linked. The revocation is signed and is applied on the child's phone as soon as it is received. When the **last** guardian link is removed, all approvals are revoked and the app returns to the blocked "waiting for parent" state. A child cannot remove a family link to a parent once the parent has accepted it: a link can be removed only by the parent of that link (each parent only their own), because otherwise a child with two parents could drop the stricter one. A child can only cancel its own request that the parent has not yet accepted, and reject an incoming request. A mistyped date of birth can be corrected on this phone once, and only until a parent has accepted the link; the correction opens the same neutral date entry again. After that, returning to adult is possible only with a signed release from a linked guardian.
 
-**What is stored and where.** The age declaration, the family link and the approvals are stored **only on the phone, in the encrypted database**. They are **not included in the app's backup** and are not sent to the provider. They are visible to the other parties in the link only to the extent needed for it to work (for example each guardian sees the child's requests, and the decisions and approvals of the other guardians).
+**What is stored and where.** The date of birth, the resulting age declaration, the family link and the approvals are stored **only on the phone, in the encrypted database**. They are **not included in the app's backup** and are not sent to the provider. They are visible to the other parties in the link only to the extent needed for it to work (for example each guardian sees the child's requests, and the decisions and approvals of the other guardians).
 
 **Limits you should know about.**
 
 - Enforcement happens **on the devices**. There is no server that can verify or enforce it. Someone with full control of a phone (for example a rooted phone or a modified app) can bypass it.
-- **Clearing the app's data or reinstalling resets the age question.** A child who does this and answers "adult" removes the restrictions on that phone. Parents should keep that in mind.
+- **Clearing the app's data or reinstalling resets the date-of-birth question.** A child who does this and enters an adult's date of birth removes the restrictions on that phone. Parents should keep that in mind.
 - The app cannot tell whether the person who accepts the family link really is the child's parent or legal guardian. Parents should pair in person with their own child. Any single linked guardian can approve, so every guardian should be someone you trust.
 - Data **already delivered** to other phones cannot always be recalled (section 7).
 - If you have a child profile on Withings or Garmin, those services have their own age rules and terms. Parents are responsible for choosing whether to connect them.
@@ -185,27 +227,29 @@ Pulse4 is designed so that it can also be used by children from 6 years of age w
 The app can export an **encrypted backup file** that you create and save yourself using Android's file picker, to any location you choose.
 
 - It contains: your measurements (observations), your activities, GPS tracks and training plans.
-- It does **not** contain: Garmin or Withings tokens, passwords, your Reticulum private identity, your contacts, sharing grants, family links, guardian approvals or the age declaration.
-- It is encrypted (AES-256-GCM) with a key derived from a passphrase you choose (at least 8 characters) using PBKDF2. If you lose the passphrase, the file cannot be opened. The provider cannot help recover it.
+- It does **not** contain: Garmin or Withings tokens, passwords, your Reticulum private identity, your contacts, sharing grants, family links, guardian approvals, the date of birth or the age declaration.
+- It is encrypted (AES-256-GCM) with a key derived from a passphrase you choose (at least 12 characters) using PBKDF2. If you lose the passphrase, the file cannot be opened. The provider cannot help recover it.
 - Restoring on a new phone creates a new network identity: contacts and sharing have to be set up again, and a child has to go through the parent pairing again.
 - If you save the file in a cloud-synced folder, that provider will hold the (encrypted) file.
 
 ## 10. Logging
 
-- **Release builds** (the version from Google Play) keep logging to a minimum: informational and debug messages are suppressed, warning and error messages are cleaned of e-mail addresses, tokens, cookies, session identifiers, passwords and host names with ports, shortened, and stripped of stack traces. Logs stay on the phone in Android's system log and are not sent anywhere by the app.
+- **Release builds** (the version from Google Play) keep logging to a minimum: informational and debug messages are suppressed, warning and error messages are cleaned of e-mail addresses, tokens, cookies, session identifiers, passwords and host names with ports, shortened, and stripped of stack traces. Logs stay on the phone in Android's system log and are not sent anywhere by the app. The separate in-app log, which is off unless you turn it on, leaves the phone only as part of a diagnostics package you send yourself (section 5.8).
 - **Debug builds** (developer builds that are not distributed through Google Play) log more verbosely without this cleaning and include a developer command receiver. Do not use debug builds with real data on a phone you share with others.
 - The Withings login diagnostic screen shows a redacted record of recent sign-in attempts (up to 30 entries). It is stored locally and is copied out only if you press the copy button.
+- Settings, About can copy a **status report** to the clipboard: app version, the time and error code of the last sync per data area, and the reasons Android recorded for recent app exits. It contains no measurements or credentials and the app does not send it anywhere; you paste and send it yourself if you want to.
 
 ## 11. Retention and deletion
 
-The provider holds no data about you, so retention is under your control.
+The provider holds no data about you, except a diagnostics package you sent (section 5.8), so retention is under your control.
 
 | What you do | What happens |
 |---|---|
 | **Disconnect Garmin or Withings** in the app | The related tokens, sessions and remembered password are deleted from the phone. Already downloaded measurements stay in the app. |
 | **Remove a child profile / revoke sharing / leave a circle** | Forwarding or sharing stops. See section 7 for what cannot be recalled. |
-| **Clear the app's storage** in Android settings, or **uninstall** the app | The database, secrets, original activity files, settings, identity key, age declaration and approvals are deleted from the phone. Data already delivered to other phones, and data at Garmin, Withings, relays and map providers, is not affected. |
+| **Clear the app's storage** in Android settings, or **uninstall** the app | The database, secrets, original activity files, settings, identity key, date of birth, age declaration and approvals are deleted from the phone. Data already delivered to other phones, and data at Garmin, Withings, relays and map providers, is not affected. |
 | **Delete the backup file** | You delete it yourself where you saved it. The app cannot reach it afterwards. |
+| **Send a diagnostics package to the provider** | The provider deletes it once the fault is resolved, at the latest 30 days after receiving it, or earlier at your request (section 5.8). |
 
 Data sent to a propagation node is kept by that node under its operator's rules. The app stops retrying undelivered messages after a limited time (about 7 days for superseded summaries and 14 days for messages stored on a propagation node).
 
@@ -221,20 +265,25 @@ Depending on where you live, you may have rights over personal data, such as acc
 - **Third parties.** For data held by Garmin, Withings, map providers, relay operators or the people you shared with, exercise your rights with them.
 - **Parents and children.** A parent can withdraw individual approvals at any time and leave the family by removing their own link; a child cannot remove a link the parent has accepted (section 8).
 
-If you write to the contact in section 2, the provider will tell you what it can and cannot do. It cannot look up data that it does not have.
+For a diagnostics package you sent to the provider (section 5.8) you can exercise all of these rights directly with the provider, including withdrawing consent and having the package deleted.
+
+If you write to the contact in section 2, the provider will tell you what it can and cannot do. Apart from such a package, it cannot look up data that it does not have.
 
 ## 13. Permissions the app uses
 
 | Permission | Why |
 |---|---|
-| Internet, network state | Download from Garmin and Withings, map tiles, Reticulum gateways |
-| Wi-Fi state, multicast, local network | Find other Pulse4 phones on the same Wi-Fi |
+| Internet, network state | Download from Garmin and Withings, map tiles (only if you choose an online map), Reticulum gateways |
+| Wi-Fi state, multicast, local network | Find and reach other Pulse4 phones on the same Wi-Fi |
 | Health Connect read: weight, body fat, background read | Optional import of weight and body fat |
 | Nearby devices (Bluetooth connect; on Android 11 and older the legacy Bluetooth permission) | Optional morning HRV test with a Bluetooth chest strap or watch, and optional experimental direct Garmin BLE sync |
-| Notifications | Sync status and incoming-share notices |
-| Foreground service (remote messaging), run at boot, ignore battery optimisation | Keep the peer-to-peer connection alive so shared data arrives on time. Can be turned off in the app's settings |
+| Notifications | Sync status, incoming-share notices and the notification of a running foreground service |
+| Foreground service (special use) | Only if you turn on "live delivery": keeps the peer-to-peer connection open so that shared data arrives without waiting for the next scheduled job. Off by default; the notification has a "Turn off" button |
+| Foreground service (connected device) | Only while a Bluetooth session you started is running: a manual watch sync or the morning HRV test |
+| Run at boot | Re-plan the scheduled background jobs after a restart, and restart live delivery if you had it on |
+| Wake lock | Finish a short exchange step while the phone is asleep (live delivery only, at most about a minute at a time) |
 
-Location, camera, microphone, contacts and storage-wide permissions are **not** requested.
+Location, camera, microphone, contacts and storage-wide permissions are **not** requested. The app does **not** ask to be exempted from battery optimisation.
 
 ## 14. Security
 
@@ -246,14 +295,15 @@ When the app changes in a way that affects your data, this policy will be update
 
 ## 16. Third-party names
 
-Garmin, Withings, Google, Esri, OpenStreetMap, OpenTopoMap, CyclOSM, CARTO and Reticulum are the property of their respective owners. Pulse4 is an independent project and is not affiliated with or endorsed by them.
+Garmin, Withings, Google, OpenStreetMap, OpenTopoMap, CyclOSM and Reticulum are the property of their respective owners. Pulse4 is an independent project and is not affiliated with or endorsed by them.
 
 ---
 
 ## Deployment notes (not part of the policy)
 
-- Google Play requires a **public, non-editable URL** for the privacy policy, reachable without sign-in, and the same policy must also be linked inside the app. Publish this file (and the Czech version) via **GitHub Pages**, or use the repository file view as the URL. A stable, rendered page is preferable to a raw Markdown view.
+- Google Play requires a **public, non-editable URL** for the privacy policy, reachable without sign-in, and the same policy must also be linked inside the app. The app links to the repository file view of this file (string `play_privacy_policy_url`; the link is in Settings, About, in the diagnostics screen and on the Health Connect rationale screen). If the policy moves to **GitHub Pages** or another address, change that string in both languages and the URL in Play Console together.
 - Before publishing, replace the placeholder `[PROVIDER NAME AND POSTAL ADDRESS]`.
-- Section 8 describes a feature in development. Do not publish it as current behaviour until the release containing it ships, and re-verify every statement against the shipped code.
+- The header names the app version the policy describes. `PrivacyDocsConsistencyTest` fails when it differs from `versionName` in `app/build.gradle.kts`: re-read the policy against the code before raising it. The same test keeps the generated field table in section 3 in step with the code (`PULSE4_UPDATE_DOCS=1 ./gradlew :ui-logic:test --tests "*PrivacyDocsConsistencyTest*"` rewrites it).
+- Section 5.8 promises deletion of received diagnostics within 30 days. Whoever receives such packages must actually do this.
 - Items that still need verification against official sources are listed in [PRIVACY_OPEN_ITEMS.md](PRIVACY_OPEN_ITEMS.md). Do not describe this policy as compliant with any law or store policy until they are resolved.
-- Keep the Play Console "Data safety" answers consistent with this document.
+- Keep the Play Console "Data safety" answers consistent with this document. The proposed answers are in [PLAY_DECLARATIONS.md](PLAY_DECLARATIONS.md), together with the Health apps, Families and foreground-service declarations and the store-listing text.

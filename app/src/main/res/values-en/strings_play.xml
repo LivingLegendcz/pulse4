@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English twin of values/strings_play.xml (Google Play review fixes: background work, maps, age, privacy). -->
+<resources>
+    <!-- Live delivery: foreground service (I-04, G-08, G-09) -->
+    <string name="play_live_channel_name">Live delivery</string>
+    <string name="play_live_channel_description">Notification of the service that keeps the connection to your contacts open when you turn live delivery on.</string>
+    <string name="play_live_notification_title">Live delivery is on</string>
+    <string name="play_live_status_starting">Connecting…</string>
+    <string name="play_live_status_local">Connected over local Wi-Fi</string>
+    <string name="play_live_status_online">Connected to node %1$s</string>
+    <string name="play_live_status_unreachable">Node unreachable, waiting for the network</string>
+    <string name="play_live_status_running">Waiting for data from contacts</string>
+    <string name="play_live_action_stop">Turn off</string>
+
+    <!-- Watch and chest strap connection: connectedDevice service (I-04) -->
+    <string name="play_ble_channel_name">Watch and chest strap connection</string>
+    <string name="play_ble_channel_description">Shown while a watch sync or a morning measurement that you started is running.</string>
+    <string name="play_ble_session_title">Pulse4 is connected to a device</string>
+    <string name="play_ble_session_watch">Syncing data from the watch</string>
+    <string name="play_ble_session_hrv">Morning HRV measurement in progress</string>
+    <string name="play_ble_session_action_cancel">Stop</string>
+    <string name="play_ble_session_cancelled">Sync cancelled.</string>
+
+    <!-- Background work card in Settings -->
+    <string name="play_bg_title">Background work</string>
+    <string name="play_bg_body">Data from connected sources is loaded and shared with contacts in the background about every 15 minutes. While the phone sleeps, or when you have not opened the app for a while, Android postpones this work, sometimes by several hours. Opening the app catches up at once.</string>
+    <string name="play_live_switch_title">Live delivery</string>
+    <string name="play_live_switch_body">Keeps the connection to your contacts open while the app is closed, so data and consent requests arrive continuously; about every 15 minutes while the phone sleeps. It runs as a service with a visible notification, where you can turn it off at any time. It uses more battery. It does not speed up loading data from sources.</string>
+    <string name="play_live_state_running">Live delivery is running. If Android stops it, it resumes the next time you open the app.</string>
+    <string name="play_live_state_manual">Paused: nothing is exchanged automatically in manual network mode.</string>
+    <string name="play_live_state_no_contact">It starts when you add your first contact.</string>
+    <string name="play_live_feedback_on">Live delivery turned on.</string>
+    <string name="play_live_feedback_off">Live delivery turned off.</string>
+    <string name="play_live_notifications_hidden">The service notification is hidden because notifications are not allowed for Pulse4. You can then turn the service off only here.</string>
+    <string name="play_live_allow_notifications">Allow notifications</string>
+
+    <!-- Unused app hibernation (G-V03) -->
+    <string name="play_unused_title">Unused app hibernation</string>
+    <string name="play_unused_enabled">If you do not open Pulse4 for a few months, Android removes its permissions and stops its background work. Data then stops loading and sharing until you open the app again.</string>
+    <string name="play_unused_disabled">Android will not hibernate this app, even if you do not open it for a long time.</string>
+    <string name="play_unused_hint">In the app settings, turn off the switch for unused apps. Depending on the Android version it is called “Pause app activity if unused” or “Manage app if unused”.</string>
+    <string name="play_unused_open_settings">Open app settings</string>
+    <string name="play_prompt_unused_title">Let Pulse4 work even when you do not open it?</string>
+
+    <!-- One-time notice after the upgrade from the always-on service (I-04) -->
+    <string name="play_prompt_legacy_title">Background work has changed</string>
+    <string name="play_prompt_legacy_body">Pulse4 no longer runs permanently in the background. Data from sources still loads by itself, and sharing with contacts happens about every 15 minutes, less often while the phone sleeps, and always when you open the app.\n\nIf you want data from contacts and consent requests to arrive continuously while the app is closed, turn on live delivery. It runs as a service with a visible notification, and you can turn it off at any time in the notification or in Settings.</string>
+    <string name="play_prompt_legacy_enable">Turn on live delivery</string>
+    <string name="play_prompt_legacy_keep_off">Keep it off</string>
+
+    <!-- Notifications are requested only where the app really shows them -->
+    <string name="play_prompt_notifications_title">Allow notifications?</string>
+    <string name="play_prompt_notifications_body">Live delivery runs as a service with a notification. Without the notification permission Android hides it, and you can then turn the service off only in Settings.</string>
+</resources>

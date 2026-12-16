@@ -170,7 +170,6 @@
     <string name="ui_na_nodu_ceka_na_vyzvednuti">Na nodu (čeká na vyzvednutí):</string>
     <string name="ui_na_uctu_withings_neni_zadny_detsky">Na účtu Withings není žádný dětský profil. Nejdřív připojte Withings a dětský profil.</string>
     <string name="ui_na_withings_uctu_zatim_neni_zadny">Na Withings účtu zatím není žádný dětský profil.</string>
-    <string name="ui_nabehne_po_startu_telefonu_jako_threema">Naběhne po startu telefonu (jako Threema / Meshtastic), udržuje Reticulum a průběžně synchronizuje data i zprávy.</string>
     <string name="ui_nabidka_prevzeti_spravy_kruhu">Nabídka převzetí správy kruhu</string>
     <string name="ui_nacist_qr_kod">Načíst QR kód</string>
     <string name="ui_nacist_qr_kod_uzlu">Načíst QR kód uzlu</string>
@@ -306,7 +305,7 @@
     <string name="ui_pridat_krok_treninku">Přidat krok tréninku</string>
     <string name="ui_pridat_novy_uzel_do_seznamu">Přidat nový uzel do seznamu:</string>
     <string name="ui_pridat_zadane_misto">Přidat zadané místo</string>
-    <string name="ui_prihlaseni_k_withings_se_udrzuje_samostatne">Přihlášení k Withings se udržuje samostatně každých 30 minut a při otevření aplikace, bez ohledu na tuto volbu.</string>
+    <string name="ui_prihlaseni_k_withings_se_udrzuje_samostatne">Přihlášení k Withings se udržuje samostatně: asi každých 30 minut, pokud Android práci na pozadí právě neodkládá, a při otevření aplikace. Na této volbě to nezávisí.</string>
     <string name="ui_prihlasit_se_heslem">Přihlásit se heslem</string>
     <string name="ui_prihlasit_znovu">Přihlásit znovu</string>
     <string name="ui_prijemci_globalniho_sdileni">Příjemci globálního sdílení:</string>
@@ -435,7 +434,6 @@
     <string name="ui_tep_tempo_vyska_kadence_vykon_a">Tep, tempo, výška, kadence, výkon a spektrum zón</string>
     <string name="ui_treninkova_architektura">Tréninková Architektura</string>
     <string name="ui_treninkova_zatez">Tréninková zátěž</string>
-    <string name="ui_trvaly_beh_na_pozadi">Trvalý běh na pozadí</string>
     <string name="ui_tuk">Tuk</string>
     <string name="ui_tyto_uzly_provozuje_komunita_reticulum_pulse4">Tyto uzly provozuje komunita Reticulum. Pulse4 za jejich dostupnost neručí a žádný uzel nevybírá automaticky.</string>
     <string name="ui_ucet_withings">Účet Withings</string>
@@ -496,7 +494,6 @@
     <string name="ui_vymazat">Vymazat</string>
     <string name="ui_vymazat_filtry">Vymazat filtry ✕</string>
     <string name="ui_vyplnit_e_mail_z_uctu_v">Vyplnit e-mail z účtů v telefonu</string>
-    <string name="ui_vypnout_omezeni_baterie_pro_spolehlivy_beh">Vypnout omezení baterie pro spolehlivý běh</string>
     <string name="ui_vypnout_vse">Vypnout vše</string>
     <string name="ui_vyrizeno_druhym_rodicem">Vyřízeno druhým rodičem</string>
     <string name="ui_vysledek_elektrokardiogramu_ecg">VÝSLEDEK ELEKTROKARDIOGRAMU (ECG)</string>

@@ -169,7 +169,6 @@
     <string name="ui_na_nodu_ceka_na_vyzvednuti">On the node (waiting for pickup):</string>
     <string name="ui_na_uctu_withings_neni_zadny_detsky">There is no child profile on the Withings account. Connect Withings and a child profile first.</string>
     <string name="ui_na_withings_uctu_zatim_neni_zadny">There is no child profile on the Withings account yet.</string>
-    <string name="ui_nabehne_po_startu_telefonu_jako_threema">Starts after the phone boots (like Threema / Meshtastic), keeps Reticulum running and syncs data and messages continuously.</string>
     <string name="ui_nabidka_prevzeti_spravy_kruhu">Offer to take over circle management</string>
     <string name="ui_nacist_qr_kod">Scan QR code</string>
     <string name="ui_nacist_qr_kod_uzlu">Scan node QR code</string>
@@ -305,7 +304,7 @@
     <string name="ui_pridat_krok_treninku">Add workout step</string>
     <string name="ui_pridat_novy_uzel_do_seznamu">Add a new node to the list:</string>
     <string name="ui_pridat_zadane_misto">Add entered place</string>
-    <string name="ui_prihlaseni_k_withings_se_udrzuje_samostatne">The Withings sign-in is kept alive separately every 30 minutes and when the app opens, regardless of this option.</string>
+    <string name="ui_prihlaseni_k_withings_se_udrzuje_samostatne">The Withings sign-in is kept alive separately: about every 30 minutes, unless Android is postponing background work, and when the app opens. It does not depend on this option.</string>
     <string name="ui_prihlasit_se_heslem">Sign in with password</string>
     <string name="ui_prihlasit_znovu">Sign in again</string>
     <string name="ui_prijemci_globalniho_sdileni">Global sharing recipients:</string>
@@ -434,7 +433,6 @@
     <string name="ui_tep_tempo_vyska_kadence_vykon_a">Heart rate, pace, elevation, cadence, power and zone spectrum</string>
     <string name="ui_treninkova_architektura">Training Architecture</string>
     <string name="ui_treninkova_zatez">Training load</string>
-    <string name="ui_trvaly_beh_na_pozadi">Keep running in background</string>
     <string name="ui_tuk">Fat</string>
     <string name="ui_tyto_uzly_provozuje_komunita_reticulum_pulse4">These nodes are run by the Reticulum community. Pulse4 does not guarantee their availability and never picks a node automatically.</string>
     <string name="ui_ucet_withings">Withings account</string>
@@ -495,7 +493,6 @@
     <string name="ui_vymazat">Clear</string>
     <string name="ui_vymazat_filtry">Clear filters ✕</string>
     <string name="ui_vyplnit_e_mail_z_uctu_v">Fill in email from phone accounts</string>
-    <string name="ui_vypnout_omezeni_baterie_pro_spolehlivy_beh">Disable battery restrictions for reliable running</string>
     <string name="ui_vypnout_vse">Turn all off</string>
     <string name="ui_vyrizeno_druhym_rodicem">Handled by the other parent</string>
     <string name="ui_vysledek_elektrokardiogramu_ecg">ELECTROCARDIOGRAM (ECG) RESULT</string>

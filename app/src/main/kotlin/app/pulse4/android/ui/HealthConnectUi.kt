@@ -68,7 +68,7 @@ internal object HealthConnectTexts {
 
     fun backgroundLine(enabled: Boolean, background: Boolean): String = when {
         !enabled -> "Vypnuto."
-        background -> "Synchronizuje se i na pozadí (asi jednou za hodinu)."
+        background -> "Synchronizuje se i na pozadí, asi jednou za hodinu; když telefon spí, Android to odkládá."
         else -> "Synchronizuje se při otevření aplikace. Pro synchronizaci na pozadí povolte v Health Connect „Přístup na pozadí“."
     }
 }

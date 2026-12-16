@@ -192,7 +192,7 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         _unitSystemFlow.value = runCatchingCancellable { UnitSystem.valueOf(get("unitSystem", UnitSystem.METRIC.name)) }.getOrDefault(UnitSystem.METRIC)
         _mapProviderFlow.value = runCatchingCancellable { MapProvider.valueOf(get("mapProvider", MapProvider.CARTO_DARK.name)) }.getOrDefault(MapProvider.CARTO_DARK)
         _networkModeFlow.value = runCatchingCancellable { NetworkMode.valueOf(get("networkMode", NetworkMode.AUTO.name)) }.getOrDefault(NetworkMode.AUTO)
-        _backgroundServiceEnabledFlow.value = get("backgroundServiceEnabled", "true").toBoolean()
+        _liveDeliveryEnabledFlow.value = get(KEY_LIVE_DELIVERY, "false").toBoolean()
         _showChartPointsFlow.value = get("showChartPoints", "true").toBoolean()
         _showAllTodayWidgetsFlow.value = get("showAllTodayWidgets", "true").toBoolean()
         _experimentalToolsEnabledFlow.value = get("ui.experimentalTools", "false").toBoolean()
@@ -209,8 +209,8 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     private val _networkModeFlow = MutableStateFlow(NetworkMode.AUTO)
     val networkModeFlow: StateFlow<NetworkMode> get() = _networkModeFlow
 
-    private val _backgroundServiceEnabledFlow = MutableStateFlow(true)
-    val backgroundServiceEnabledFlow: StateFlow<Boolean> get() = _backgroundServiceEnabledFlow
+    private val _liveDeliveryEnabledFlow = MutableStateFlow(false)
+    val liveDeliveryEnabledFlow: StateFlow<Boolean> get() = _liveDeliveryEnabledFlow
 
     private val _showChartPointsFlow = MutableStateFlow(true)
     val showChartPointsFlow: StateFlow<Boolean> get() = _showChartPointsFlow
@@ -301,13 +301,21 @@ class Settings(private val dbProvider: () -> AppDatabase) {
             put("networkMode", v.name)
             _networkModeFlow.value = v
         }
-    /** Trvalý běh služby na pozadí (po startu telefonu) pro okamžitý příjem zpráv a synchronizaci dat. */
-    var backgroundServiceEnabled: Boolean
-        get() = get("backgroundServiceEnabled", "true").toBoolean().also { _backgroundServiceEnabledFlow.value = it }
+    /**
+     * Živé doručování: volitelná služba v popředí (specialUse), která drží spojení s Reticulem i se zavřenou aplikací.
+     * Výchozí stav je vypnuto; importy a běžné sdílení plánuje WorkManager (revize I-04).
+     */
+    var liveDeliveryEnabled: Boolean
+        get() = get(KEY_LIVE_DELIVERY, "false").toBoolean().also { _liveDeliveryEnabledFlow.value = it }
         set(v) {
-            put("backgroundServiceEnabled", v.toString())
-            _backgroundServiceEnabledFlow.value = v
+            put(KEY_LIVE_DELIVERY, v.toString())
+            _liveDeliveryEnabledFlow.value = v
         }
+    /**
+     * Původní přepínač trvalé služby (výchozí zapnuto). Už se nezapisuje; čte ho jen jednorázový převod
+     * v `LiveDelivery.migrateLegacyOnce`. `null` = uživatel na přepínač nikdy nesáhl.
+     */
+    val legacyBackgroundServiceRaw: String? get() = getRaw(KEY_LEGACY_BACKGROUND_SERVICE)
     /**
      * Time of the last (attempted or finished) import run, manual or automatic. Persisted so the automatic
      * schedule does not restart from zero (and sync immediately) every time the process is recreated.
@@ -441,6 +449,8 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     companion object {
         const val GATEWAY_DEFAULT_NAME = "Jihlava WoD Gateway – CZE"
         const val KEY_OWN_PLAN_ID = "training.ownPlanId"
+        const val KEY_LIVE_DELIVERY = "liveDelivery.enabled"
+        const val KEY_LEGACY_BACKGROUND_SERVICE = "backgroundServiceEnabled"
         private const val WRITER_THREAD_NAME = "pulse4-settings-writer"
     }
 }

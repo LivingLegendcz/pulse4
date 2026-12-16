@@ -138,18 +138,24 @@ class MainActivity : ComponentActivity() {
             }
         }
         handleCallback(intent)
-        // Pulse4App.onCreate službu synchronizuje už při startu procesu; z activity jen při
-        // novém spuštění (ne při otočení obrazovky), kdy je aplikace jistě v popředí.
-        if (savedInstanceState == null) {
-            app.pulse4.android.work.PulseSyncService.syncState(this)
-        }
         // Kontrola aktualizace přes Google Play (IPC do Play Store) až po prvním snímku,
         // aby nebrzdila studený start.
         window.decorView.post { if (!isDestroyed) checkPlayInAppUpdate() }
     }
 
+    override fun onStart() {
+        super.onStart()
+        (application as? app.pulse4.android.Pulse4App)?.onUiVisible()
+    }
+
+    override fun onStop() {
+        (application as? app.pulse4.android.Pulse4App)?.onUiHidden()
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
+        // Volitelné živé doručování a dohnání importů se řídí odtud: aplikace je jistě v popředí.
         (application as? app.pulse4.android.Pulse4App)?.onAppForeground()
         runCatchingCancellable {
             appUpdateManager.appUpdateInfo.addOnSuccessListener { info ->
@@ -397,7 +403,8 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
     }
 
     // Oznámení (Android 13+) a místní síť (Android 17+) se žádají jednou, s vysvětlením (bod 34 analýzy).
-    StartupPermissionPrompts(sl.settings, networkMode)
+    // Po nich jednorázová upozornění k práci na pozadí (změna po staré službě, uspávání nepoužívané aplikace).
+    StartupPermissionPrompts(sl.settings, networkMode) { StartupBackgroundNotices(sl) }
 
     val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
     // Společný Snackbar pro celé UI (bod 38); odsazení obsahu ponecháno kvůli menším konfliktům.

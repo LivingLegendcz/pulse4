@@ -13,7 +13,8 @@ class PermissionPromptsTest {
         lanGranted: Boolean = false,
         lanAsked: Boolean = false,
         mode: NetworkMode = NetworkMode.AUTO,
-    ) = nextPermissionPrompt(sdk, notifGranted, notifAsked, lanGranted, lanAsked, mode)
+        notifNeeded: Boolean = true,
+    ) = nextPermissionPrompt(sdk, notifGranted, notifAsked, lanGranted, lanAsked, mode, notifNeeded)
 
     @Test
     fun olderAndroidAsksNothing() {
@@ -25,6 +26,13 @@ class PermissionPromptsTest {
         assertEquals(PermissionPrompt.NOTIFICATIONS, next(sdk = 33))
         assertNull(next(sdk = 33, notifAsked = true))
         assertNull(next(sdk = 33, notifGranted = true))
+    }
+
+    @Test
+    fun notificationsAreNotRequestedWhileNothingShowsThem() {
+        // Live delivery is off by default, so a fresh install is not asked for notifications at all.
+        assertNull(next(sdk = 33, notifNeeded = false))
+        assertEquals(PermissionPrompt.LOCAL_NETWORK, next(sdk = 37, notifNeeded = false))
     }
 
     @Test

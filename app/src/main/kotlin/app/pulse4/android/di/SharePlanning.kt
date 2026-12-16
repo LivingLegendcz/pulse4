@@ -266,20 +266,13 @@ internal class SharePlanner(
             planDays(run, from, days)
             if (!run.queueFull) planActivities(run, from, activities)
         }
-        if (!run.queueFull) planPlans(run, ownGrants)
+        planPlans(run, ownGrants)
         if (run.queueFull) {
             // Fronta je plná: vlastní archiv zůstává, uživatel uvidí stav. Převzaté změny se neuzavřou a příští běh začne znovu.
             return run.queued
         }
         changes?.release(keep = emptySet())
-        settleParked(run) { key ->
-            when {
-                key.startsWith(DAILY) -> plannedDays?.contains(key) ?: true
-                key.startsWith(ACTIVITY) -> plannedActivities?.contains(key) ?: true
-                // Kopie plánů a odpovědi na návrhy se porovnávají v každém běhu celé.
-                else -> true
-            }
-        }
+        settleParked(run) { key -> wasPlanned(key, plannedDays, plannedActivities) }
         saveState(
             SharePlannerState(
                 fingerprint = fingerprint,
@@ -345,6 +338,14 @@ internal class SharePlanner(
             ?: SentRow(recipient, objectKey, 0L, SentMarkers.DEFERRED_PREFIX)
         recordSent(recipient, objectKey, deferred.version, deferred.contentHash)
         run.parked[pair] = deferred
+    }
+
+    /** Prošel objekt [key] tímto během plánování? `null` = prošly všechny objekty toho druhu. */
+    private fun wasPlanned(key: String, plannedDays: Set<String>?, plannedActivities: Set<String>?): Boolean = when {
+        key.startsWith(DAILY) -> plannedDays?.contains(key) ?: true
+        key.startsWith(ACTIVITY) -> plannedActivities?.contains(key) ?: true
+        // Kopie plánů a odpovědi na návrhy se porovnávají v každém běhu celé.
+        else -> true
     }
 
     /**
@@ -539,7 +540,8 @@ internal class SharePlanner(
     // ---- Sdílené tréninkové plány (A-02) ----
 
     private fun planPlans(run: Run, grants: List<ShareGrant>) {
-        val store = data.planStore() ?: return
+        val store = data.planStore()
+        if (store == null || run.queueFull) return
         val ctx = PlanPublisher.Context(
             self = run.self,
             nowMs = run.nowMs,

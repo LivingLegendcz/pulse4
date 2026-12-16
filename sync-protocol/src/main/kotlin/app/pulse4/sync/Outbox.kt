@@ -252,6 +252,47 @@ class OutboxManager(
     }
 
     /**
+     * I-09: příjemce oznámil, že rozumí druhům [supportedKinds] (aktualizoval aplikaci). Jeho zprávy, které dřív odmítl
+     * jako neznámý druh (nebo je aplikace kvůli jeho schopnostem neposlala, [parkUnsupported]), se vrátí do fronty.
+     * Jen ty, které by na propagation uzlu ještě ležely ([PEER_UPGRADE_WAIT_MS]): starší zprávu by příjemce dostal
+     * později, než síť vůbec doručuje.
+     */
+    fun requeueRejectedByPeer(recipient: String, supportedKinds: Set<String>, nowMs: Long): Int = synchronized(this) {
+        var count = 0
+        store.all().filter {
+            it.recipient == recipient && awaitsPeerUpgrade(it) && it.kind in supportedKinds &&
+                nowMs - it.createdAtMs <= PEER_UPGRADE_WAIT_MS
+        }.forEach {
+            inFlightLocalFastTrackUntil.remove(it.eventId)
+            store.update(it.copy(state = DeliveryState.QUEUED, nextAttemptAtMs = 0L, lastError = null))
+            count++
+        }
+        count
+    }
+
+    /**
+     * I-09: zprávy pro příjemce, jehož verze aplikace podle oznámených schopností jejich druh nezná ([supports] vrací
+     * `false`), se neposílají: skončí jako odmítnuté s [RejectReason.UNKNOWN_SCHEMA], stejně jako by je příjemce
+     * odmítl, jen bez cesty po síti. Vrátí je [requeueRejectedByPeer]. `null` (schopnosti neznámé) nic nemění.
+     */
+    fun parkUnsupported(nowMs: Long, supports: (recipient: String, kind: String) -> Boolean?): Int =
+        store.inTransaction {
+            synchronized(this) {
+                var count = 0
+                store.openItems().filter { it.state == DeliveryState.QUEUED && supports(it.recipient, it.kind) == false }.forEach {
+                    inFlightLocalFastTrackUntil.remove(it.eventId)
+                    store.update(it.copy(state = DeliveryState.REJECTED_BY_PEER, lastError = RejectReason.UNKNOWN_SCHEMA.name))
+                    store.onPeerOutcome(it, PeerOutcome.REJECTED, nowMs)
+                    count++
+                }
+                count
+            }
+        }
+
+    /** Položka fronty podle id (např. k čemu patří přijaté potvrzení). */
+    fun find(eventId: String): OutboxItem? = synchronized(this) { store.find(eventId) }
+
+    /**
      * Nahrazení starších verzí a vložení nové položky proběhne v jedné transakci (žádný stav „nahrazeno, ale nové
      * chybí“). Pořadí zámků DB → monitor odpovídá handlerům příjmu, které volají enqueue uvnitř transakce.
      */
@@ -482,9 +523,12 @@ class OutboxManager(
     /** Odvolání před odesláním: zruší se čekající položky grantu. Vrací počet těch, které už opustily telefon. */
     data class CancelResult(val cancelled: Int, val alreadyLeft: Int)
 
-    /** Open items plus parked permanent failures: both can still reach the recipient (the latter after a requeue). */
+    /**
+     * Open items plus parked permanent failures and items waiting for the recipient's update (I-09): all of them can
+     * still reach the recipient after a requeue, so a revoked grant or a removed contact must cancel them too.
+     */
     private fun cancellable(): List<OutboxItem> =
-        store.openItems() + store.all().filter { it.state == DeliveryState.FAILED_PERMANENT }
+        store.openItems() + store.all().filter { it.state == DeliveryState.FAILED_PERMANENT || awaitsPeerUpgrade(it) }
 
     fun cancelForGrant(grantId: String): CancelResult = synchronized(this) {
         var c = 0; var left = 0
@@ -505,7 +549,7 @@ class OutboxManager(
                     cancelledIds += it.eventId
                     left++
                 }
-                DeliveryState.FAILED_PERMANENT -> {
+                DeliveryState.FAILED_PERMANENT, DeliveryState.REJECTED_BY_PEER -> {
                     // Audit 2026-12 (2): a parked permanent failure would be put back to QUEUED by
                     // requeuePermanentFailures and delivered to a revoked grant or removed contact.
                     store.update(it.copy(state = DeliveryState.CANCELLED))
@@ -540,7 +584,7 @@ class OutboxManager(
                     cancelledIds += it.eventId
                     left++
                 }
-                DeliveryState.FAILED_PERMANENT -> {
+                DeliveryState.FAILED_PERMANENT, DeliveryState.REJECTED_BY_PEER -> {
                     // Audit 2026-12 (2): a parked permanent failure would be put back to QUEUED by
                     // requeuePermanentFailures and delivered to a revoked grant or removed contact.
                     store.update(it.copy(state = DeliveryState.CANCELLED))
@@ -572,7 +616,8 @@ class OutboxManager(
                 }
                 // Řídicí zprávy a žádosti pro příjemce, který si je nevyzvedl: po vypršení se už nedrží ve frontě. Klíč se
                 // nevrací jako žádost o snapshot; odebrání znovu vytvoří plánovač z evidence, až bude příjemce k zastižení.
-                (it.kind in Kinds.control || it.kind == Kinds.SNAPSHOT_REQUEST) && age > limits.controlTtlMs -> {
+                (it.kind in Kinds.control || it.kind == Kinds.SNAPSHOT_REQUEST || it.kind == Kinds.CAPABILITIES) &&
+                    age > limits.controlTtlMs -> {
                     store.update(it.copy(state = DeliveryState.EXPIRED_NEEDS_SNAPSHOT, lastError = CONTROL_TTL_EXPIRED))
                     inFlightLocalFastTrackUntil.remove(it.eventId)
                     runCatchingCancellable { onItemCancelled?.invoke(it.eventId) }
@@ -609,6 +654,16 @@ class OutboxManager(
 
         /** `lastError` řídicí zprávy, která vypršela nevyzvednutá. */
         const val CONTROL_TTL_EXPIRED = "CONTROL_TTL_EXPIRED"
+
+        /**
+         * Jak dlouho zpráva odmítnutá jako neznámý druh čeká na aktualizaci aplikace příjemce (I-09): stejně dlouho,
+         * jako by ji držel propagation uzel. Potom se z fronty smaže.
+         */
+        const val PEER_UPGRADE_WAIT_MS: Long = ProtocolLimits.NODE_MESSAGE_EXPIRY_MS
+
+        /** Odmítnutá zpráva, kterou může vrátit do fronty aktualizace aplikace příjemce ([requeueRejectedByPeer]). */
+        fun awaitsPeerUpgrade(item: OutboxItem): Boolean =
+            item.state == DeliveryState.REJECTED_BY_PEER && item.lastError == RejectReason.UNKNOWN_SCHEMA.name
 
         /** Důvody odmítnutí příjemcem, které se opakováním stejné zprávy nezmění. */
         val DETERMINISTIC_REJECTIONS: Set<String> = setOf(

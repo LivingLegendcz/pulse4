@@ -135,8 +135,13 @@ interface OutboxDao {
     @Query("SELECT eventId, recipient FROM outbox WHERE state IN ('CANCELLED','SUPERSEDED','ACKED','FAILED_PERMANENT','REJECTED_BY_PEER')") fun terminalKeys(): List<OutboxKey>
     @Query("SELECT * FROM outbox ORDER BY createdAtMs DESC LIMIT 1000") fun recent(): Flow<List<OutboxRow>>
     @Query("DELETE FROM outbox WHERE state IN ('SUPERSEDED','CANCELLED') AND createdAtMs < :before") fun purge(before: Long)
-    /** Potvrzené a trvale/definitivně neúspěšné položky se drží jen pro přehled v UI; po [before] se mažou (outbox jinak roste donekonečna). */
-    @Query("DELETE FROM outbox WHERE state IN ('ACKED','FAILED_PERMANENT','EXPIRED_NEEDS_SNAPSHOT','REJECTED_BY_PEER') AND createdAtMs < :before") fun purgeFinished(before: Long): Int
+    /**
+     * Potvrzené a trvale/definitivně neúspěšné položky se drží jen pro přehled v UI; po [before] se mažou (outbox jinak
+     * roste donekonečna). Zprávy odmítnuté jako neznámý druh čekají na aktualizaci aplikace příjemce (I-09) déle, ty maže [purgeParked].
+     */
+    @Query("DELETE FROM outbox WHERE state IN ('ACKED','FAILED_PERMANENT','EXPIRED_NEEDS_SNAPSHOT','REJECTED_BY_PEER') AND createdAtMs < :before AND NOT (state = 'REJECTED_BY_PEER' AND lastError IS 'UNKNOWN_SCHEMA')") fun purgeFinished(before: Long): Int
+    /** I-09: zprávy, které na aktualizaci aplikace příjemce čekaly déle, než by je držel propagation uzel. */
+    @Query("DELETE FROM outbox WHERE state = 'REJECTED_BY_PEER' AND lastError IS 'UNKNOWN_SCHEMA' AND createdAtMs < :before") fun purgeParked(before: Long): Int
     @Query("DELETE FROM outbox WHERE state = 'ACKED'") fun deleteAcked(): Int
     @Query("DELETE FROM outbox") fun deleteAll()
 }

@@ -10,6 +10,7 @@ import app.pulse4.sync.AckSink
 import app.pulse4.sync.BuiltInHandlers
 import app.pulse4.sync.DeliveryState
 import app.pulse4.sync.KindHandler
+import app.pulse4.sync.Kinds
 import app.pulse4.sync.MessageBuilder
 import app.pulse4.sync.Outcome
 import app.pulse4.sync.OutboxManager
@@ -48,15 +49,24 @@ class ReticulumTransport(
     @Volatile
     var forceGateway: Boolean = false
 
+    /** Obsluhy příjemce; z jejich klíčů se odvozují schopnosti, které aplikace oznamuje kontaktům (I-09). */
+    private val handlers: Map<String, KindHandler> by lazy {
+        BuiltInHandlers.all() + extraHandlers() + (Kinds.CAPABILITIES to capabilities.handler())
+    }
+
+    /** I-09: výměna podporovaných druhů zpráv s kontakty. */
+    internal val capabilities = PeerCapabilityExchange(settings, db, outbox) { handlers.keys }
+
     @Synchronized
     private fun receiver(selfId: String): Receiver = receiver ?: Receiver(
         selfId = selfId,
         store = RoomReceiverStore(db),
-        handlers = BuiltInHandlers.all() + extraHandlers(),
+        handlers = handlers,
         ackSink = AckSink { from, ack ->
             outbox.onAck(from, ack).also { handled ->
                 if (handled) {
                     bridge.purgeDepositCache(ack.refEventId, from)
+                    runCatchingCancellable { capabilities.onAck(from, ack) }
                 }
             }
         },
@@ -132,6 +142,9 @@ class ReticulumTransport(
         val info = bridge.ensureStarted()
         val usePropagation = settings.propagationNode.isNotBlank()
         ensureContactsRegistered()
+        // I-09: vlastní schopnosti kontaktům, které je ještě nemají; zprávy, jejichž druh příjemce nezná, se neposílají.
+        runCatchingCancellable { capabilities.advertise(info.deliveryHash, nowMs) }
+        runCatchingCancellable { capabilities.parkUnsupported(nowMs) }
         // C-V02, C-05: počkat na rozdělané spojení s uzlem a prověřit spojení, po kterém dlouho nic nepřišlo.
         runCatchingCancellable { bridge.awaitGatewayReady(minOf(windowMs / 2, GATEWAY_READY_WAIT_MS), isCancelled) }
         val preLocalPeers = if (forceGateway) emptySet() else bridge.localPeerHashes()
@@ -168,6 +181,7 @@ class ReticulumTransport(
             // Průběžně vyčisti staré nahrazené / zrušené položky (24 h) a potvrzené / trvale neúspěšné (7 dní).
             runCatchingCancellable { db.outbox().purge(nowMs - 24L * 3600L * 1000L) }
             runCatchingCancellable { db.outbox().purgeFinished(nowMs - FINISHED_RETENTION_MS) }
+            runCatchingCancellable { db.outbox().purgeParked(nowMs - OutboxManager.PEER_UPGRADE_WAIT_MS) }
             // Záznamy přijetí, tombstony, surové odpovědi a staré soft-smazané řádky: nejvýš jednou denně.
             DbMaintenance.runIfDue(db, nowMs)
 

@@ -44,6 +44,9 @@ internal class LanPendingPeers(
     companion object {
         const val DEFAULT_CAPACITY = 32
         const val DEFAULT_TTL_MS = 30L * 60_000L
+
+        /** Nejvýš tolik telefonů z Wi-Fi si most pamatuje s adresou (ochrana před zaplavením sítě ohlášeními). */
+        const val MAX_LAN_PEERS = 128
     }
 }
 

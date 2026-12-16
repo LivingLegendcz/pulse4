@@ -1064,8 +1064,11 @@ class ReticulumBridge internal constructor(
             return
         }
         lanPendingPeers.forget(found.serviceName)
-        if (peerHash == selfHash) return
-        if (!localPeerMap.containsKey(peerHash) && localPeerMap.size >= 128) return
+        val full = !localPeerMap.containsKey(peerHash) && localPeerMap.size >= LanPendingPeers.MAX_LAN_PEERS
+        if (peerHash != selfHash && !full) acceptLanPeer(found, peerHash)
+    }
+
+    private fun acceptLanPeer(found: LanPendingPeers.Endpoint, peerHash: String) {
         val hostPart = if (':' in found.host) "[${found.host}]" else found.host
         val endpoint = "http://$hostPart:${found.port}"
         lanServiceToPeer[found.serviceName] = peerHash

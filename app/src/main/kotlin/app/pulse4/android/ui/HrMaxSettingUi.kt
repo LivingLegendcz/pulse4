@@ -64,6 +64,8 @@ internal fun Settings.hrMaxReference(onDate: LocalDate): HrMaxReference? {
 }
 
 private val HrAccent = Color(0xFFFB7185)
+private val HrCardBackground = Color(0xFF0A101B)
+private val HrMutedText = Color(0xFFCBD5E1)
 
 /** Karta v Nastavení → Obecné: zadání maximálního tepu s kontrolou rozsahu a popisem, odkud hodnota je. */
 @Composable
@@ -79,7 +81,7 @@ internal fun HrMaxSettingCard(sl: ServiceLocator) {
     Card(
         shape = RoundedCornerShape(22.dp),
         border = BorderStroke(1.dp, HrAccent.copy(alpha = 0.35f)),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0A101B)),
+        colors = CardDefaults.cardColors(containerColor = HrCardBackground),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -90,7 +92,7 @@ internal fun HrMaxSettingCard(sl: ServiceLocator) {
                 color = HrAccent,
                 letterSpacing = 0.8.sp,
             )
-            Text(stringResource(R.string.misc_hrmax_explanation), style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
+            Text(stringResource(R.string.misc_hrmax_explanation), style = MaterialTheme.typography.bodySmall, color = HrMutedText)
             Text(hrMaxStatusText(reference), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = Color.White)
             OutlinedTextField(
                 value = text,
@@ -106,28 +108,31 @@ internal fun HrMaxSettingCard(sl: ServiceLocator) {
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(2.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = {
-                        when (val input = HrMax.parse(text)) {
-                            is HrMax.Input.Valid -> sl.settings.setHrMaxUserBpm(input.bpm).also { revision++ }
-                            HrMax.Input.Cleared -> sl.settings.setHrMaxUserBpm(null).also { revision++ }
-                            HrMax.Input.NotANumber, HrMax.Input.OutOfRange -> problem = R.string.misc_hrmax_out_of_range
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                ) { Text(stringResource(R.string.misc_hrmax_save)) }
-                if (stored != null) {
-                    OutlinedButton(
-                        onClick = {
-                            sl.settings.setHrMaxUserBpm(null)
-                            text = ""
-                            revision++
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) { Text(stringResource(R.string.misc_hrmax_use_estimate)) }
-                }
-            }
+            HrMaxActions(
+                canReset = stored != null,
+                onSave = {
+                    when (val input = HrMax.parse(text)) {
+                        is HrMax.Input.Valid -> sl.settings.setHrMaxUserBpm(input.bpm).also { revision++ }
+                        HrMax.Input.Cleared -> sl.settings.setHrMaxUserBpm(null).also { revision++ }
+                        HrMax.Input.NotANumber, HrMax.Input.OutOfRange -> problem = R.string.misc_hrmax_out_of_range
+                    }
+                },
+                onReset = {
+                    sl.settings.setHrMaxUserBpm(null)
+                    text = ""
+                    revision++
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun HrMaxActions(canReset: Boolean, onSave: () -> Unit, onReset: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = onSave, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.misc_hrmax_save)) }
+        if (canReset) {
+            OutlinedButton(onClick = onReset, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.misc_hrmax_use_estimate)) }
         }
     }
 }

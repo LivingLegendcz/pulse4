@@ -28,8 +28,14 @@ data class ResolvedHrZones(val timesS: List<Double>, val estimate: HrMaxReferenc
 internal object ActivityHrZones {
     fun resolve(vendorTimesS: List<Double>?, track: List<TrackPoint>, reference: HrMaxReference?): ResolvedHrZones? {
         val vendor = resolveHrZonesForUi(vendorTimesS.orEmpty())
-        if (vendor.isNotEmpty()) return ResolvedHrZones(vendor, estimate = null)
-        reference ?: return null
+        return when {
+            vendor.isNotEmpty() -> ResolvedHrZones(vendor, estimate = null)
+            reference == null -> null
+            else -> estimated(track, reference)
+        }
+    }
+
+    private fun estimated(track: List<TrackPoint>, reference: HrMaxReference): ResolvedHrZones? {
         val samples = track.mapNotNull { p -> p.heartRate?.let { p.tMs to it.toDouble() } }
         val times = HrZones.timeInZones(samples, HrZones.lowerBoundsBpm(reference.bpm))
         return times.takeIf { it.isNotEmpty() }?.let { ResolvedHrZones(it, estimate = reference) }
@@ -53,7 +59,13 @@ internal object HeartRateMapColors {
     /** Funkce tep → barva pro jednu trasu; [heartRates] jsou všechny tepy trasy (pro relativní škálu). */
     fun scale(heartRates: List<Int>, zoneLowerBounds: List<Int>?): (Int?) -> String {
         val bounds = zoneLowerBounds?.takeIf { it.size == HrZones.COUNT }
-        if (bounds != null) return { hr -> hr?.let { COLORS[HrZones.zoneIndex(it.toDouble(), bounds) ?: 0] } ?: NO_HEART_RATE }
+        return if (bounds != null) zoneScale(bounds) else relativeScale(heartRates)
+    }
+
+    private fun zoneScale(bounds: List<Int>): (Int?) -> String =
+        { hr -> hr?.let { COLORS[HrZones.zoneIndex(it.toDouble(), bounds) ?: 0] } ?: NO_HEART_RATE }
+
+    private fun relativeScale(heartRates: List<Int>): (Int?) -> String {
         val sorted = heartRates.filter { it > 0 }.sorted()
         if (sorted.isEmpty()) return { NO_HEART_RATE }
         val thresholds = QUANTILES.map { q -> sorted[(sorted.size * q).toInt().coerceIn(0, sorted.size - 1)] }
@@ -69,5 +81,8 @@ internal fun HrZonesEstimateNote(estimate: HrMaxReference) {
         HrMaxSource.USER -> stringResource(R.string.misc_hrzones_estimated_user, estimate.bpm)
         HrMaxSource.AGE_ESTIMATE -> stringResource(R.string.misc_hrzones_estimated_age, estimate.bpm)
     }
-    Text(text, style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1), modifier = Modifier.padding(top = 6.dp))
+    Text(text, style = MaterialTheme.typography.bodySmall, color = EstimateNoteColor, modifier = Modifier.padding(top = EstimateNoteTopPadding))
 }
+
+private val EstimateNoteColor = Color(0xFFCBD5E1)
+private val EstimateNoteTopPadding = 6.dp

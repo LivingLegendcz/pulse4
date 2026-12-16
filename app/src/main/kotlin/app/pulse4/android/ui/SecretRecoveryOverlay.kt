@@ -164,13 +164,7 @@ private fun RecoveryExplanation(issue: CorruptedSecretIssue, actions: SecretReco
         issue.recoverable -> R.string.ui_uloziste_klicu_je_docasne_nedostupne
         else -> R.string.ui_obnova_poskozeneho_sifrovaciho_klice
     }
-    val text = when {
-        issue.kind == CriticalSecretKind.DB_UNREADABLE -> stringResource(R.string.recovery_db_unreadable_text, issue.detail ?: issue.error)
-        masterKeyLost -> stringResource(R.string.misc_recovery_master_key_text)
-        issue.recoverable -> stringResource(R.string.recovery_transient_text, issue.secretName, issue.error)
-        issue.kind == CriticalSecretKind.DB_KEY -> stringResource(R.string.recovery_db_key_text, issue.secretName, issue.error)
-        else -> stringResource(R.string.recovery_identity_text, issue.secretName, issue.error)
-    }
+    val text = recoveryText(issue)
     val hint = when {
         actions.showRetryOnly -> R.string.recovery_wait_hint
         actions.allowIdentityReset -> R.string.recovery_identity_options_hint
@@ -180,6 +174,15 @@ private fun RecoveryExplanation(issue: CorruptedSecretIssue, actions: SecretReco
     Text(stringResource(title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MineralOnSurfaceVariantDark)
     Text(stringResource(hint), style = MaterialTheme.typography.bodyMedium, color = MineralOnSurfaceVariantDark)
+}
+
+@Composable
+private fun recoveryText(issue: CorruptedSecretIssue): String = when {
+    issue.kind == CriticalSecretKind.DB_UNREADABLE -> stringResource(R.string.recovery_db_unreadable_text, issue.detail ?: issue.error)
+    issue.kind == CriticalSecretKind.MASTER_KEY_LOST -> stringResource(R.string.misc_recovery_master_key_text)
+    issue.recoverable -> stringResource(R.string.recovery_transient_text, issue.secretName, issue.error)
+    issue.kind == CriticalSecretKind.DB_KEY -> stringResource(R.string.recovery_db_key_text, issue.secretName, issue.error)
+    else -> stringResource(R.string.recovery_identity_text, issue.secretName, issue.error)
 }
 
 @Composable

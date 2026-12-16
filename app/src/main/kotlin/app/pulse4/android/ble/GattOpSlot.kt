@@ -35,12 +35,8 @@ internal class GattOpSlot {
     }
 
     /** @return `true`, když callback dokončil čekající operaci; `false` = nevyžádaný nebo pozdní callback. */
-    fun complete(kind: GattOpKind, target: UUID?, value: Any?): Boolean {
-        val w = waiting ?: return false
-        if (w.kind != kind) return false
-        if (w.target != null && w.target != target) return false
-        return w.result.complete(value)
-    }
+    fun complete(kind: GattOpKind, target: UUID?, value: Any?): Boolean =
+        waiting?.takeIf { it.kind == kind && (it.target == null || it.target == target) }?.result?.complete(value) == true
 
     /** Odpojení: čekající operace skončí chybou. */
     fun fail(error: Throwable) {

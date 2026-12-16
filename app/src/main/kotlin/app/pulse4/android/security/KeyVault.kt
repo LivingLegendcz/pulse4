@@ -325,7 +325,7 @@ class KeyVault internal constructor(
             // Bez hlavního klíče nejde přečíst nic, co zapečetil; dokud něco z toho zůstane, nový klíč nevznikne.
             secrets.evictAll()
             dbPathProvider()?.let { dbFile -> DB_FILE_SUFFIXES.forEach { File(dbFile.absolutePath + it).delete() } }
-            deleteEverythingSealedByLostKey()
+            deleteEverythingSealedByLostKey(noBackupDir)
         } else {
             secrets.evictAll()
             dbPathProvider()?.let { dbFile -> DB_FILE_SUFFIXES.forEach { File(dbFile.absolutePath + it).delete() } }
@@ -336,25 +336,8 @@ class KeyVault internal constructor(
         return true
     }
 
-    /**
-     * Ztráta hlavního klíče: chyba nese [MasterKeyMissingException] z otevření klíče (alias v Keystore neexistuje,
-     * zapečetěné soubory ano). Nehádá se podle [SecretSealer.hasMasterKey]: ten při přechodné chybě Keystore vrací
-     * `false` a přechodná chyba nesmí vést k mazání.
-     */
-    private fun isMasterKeyLoss(error: Throwable): Boolean =
-        generateSequence(error) { it.cause }.take(MAX_CAUSES).any { it is MasterKeyMissingException }
-
-    /** Klíč databáze, klíč souborů, všechna tajemství a soubory zapečetěné klíčem souborů (`*.enc`). */
-    private fun deleteEverythingSealedByLostKey() {
-        listOf(DB_KEY_NAME, "$DB_KEY_NAME.tmp", SealedFiles.KEY_NAME, "${SealedFiles.KEY_NAME}.tmp").forEach { File(noBackupDir, it).delete() }
-        File(noBackupDir, "secrets").listFiles()?.forEach { if (it.isFile) it.delete() }
-        noBackupDir.walkBottomUp().filter { it.isFile && it.name.endsWith(SEALED_FILE_SUFFIX) }.forEach { it.delete() }
-    }
-
     companion object {
         const val DB_KEY_NAME = "db.key"
-        private const val MAX_CAUSES = 12
-        private const val SEALED_FILE_SUFFIX = ".enc"
         private const val TRANSIENT_RETRY_DELAY_MS = 80L
         private val DB_FILE_SUFFIXES = listOf("", "-wal", "-shm", "-journal")
     }
@@ -588,4 +571,23 @@ class SecretStore internal constructor(
             OPERATIONAL_PAUSE_REASON_KEY +
             OPERATIONAL_PAUSE_MESSAGE_KEY
     }
+}
+
+private const val MAX_CAUSES = 12
+private const val SEALED_FILE_SUFFIX = ".enc"
+
+/**
+ * Ztráta hlavního klíče: chyba nese [MasterKeyMissingException] z otevření klíče (alias v Keystore neexistuje,
+ * zapečetěné soubory ano). Nehádá se podle [SecretSealer.hasMasterKey]: ten při přechodné chybě Keystore vrací
+ * `false` a přechodná chyba nesmí vést k mazání.
+ */
+private fun isMasterKeyLoss(error: Throwable): Boolean =
+    generateSequence(error) { it.cause }.take(MAX_CAUSES).any { it is MasterKeyMissingException }
+
+/** Klíč databáze, klíč souborů, všechna tajemství a soubory zapečetěné klíčem souborů (`*.enc`). */
+private fun deleteEverythingSealedByLostKey(noBackupDir: File) {
+    val keyFiles = listOf(KeyVault.DB_KEY_NAME, "${KeyVault.DB_KEY_NAME}.tmp", SealedFiles.KEY_NAME, "${SealedFiles.KEY_NAME}.tmp")
+    keyFiles.forEach { File(noBackupDir, it).delete() }
+    File(noBackupDir, "secrets").listFiles()?.forEach { if (it.isFile) it.delete() }
+    noBackupDir.walkBottomUp().filter { it.isFile && it.name.endsWith(SEALED_FILE_SUFFIX) }.forEach { it.delete() }
 }

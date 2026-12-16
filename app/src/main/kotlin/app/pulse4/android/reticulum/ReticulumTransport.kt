@@ -129,6 +129,8 @@ class ReticulumTransport(
         runCatchingCancellable { bridge.awaitGatewayReady(minOf(windowMs / 2, GATEWAY_READY_WAIT_MS), isCancelled) }
         val preLocalPeers = if (forceGateway) emptySet() else bridge.localPeerHashes()
         val preDue = outbox.due(nowMs, localPeers = preLocalPeers)
+        // C-V04: jen místní Wi-Fi a příjemce bez známé adresy -> spustit další kolo hledání.
+        runCatchingCancellable { bridge.discoverLocalPeersFor(preDue.mapTo(LinkedHashSet()) { it.recipient }) }
         // Přímé linky ke všem příjemcům mimo Wi-Fi se začnou navazovat hned a souběžně (bez čekání, mimo pumpLock).
         runCatchingCancellable { bridge.warmUpDirectLinks(preDue.mapTo(LinkedHashSet()) { it.recipient } - preLocalPeers) }
         if (usePropagation) {

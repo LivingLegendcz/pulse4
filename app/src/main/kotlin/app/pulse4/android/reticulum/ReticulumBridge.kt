@@ -452,6 +452,10 @@ class ReticulumBridge internal constructor(
         private val GATEWAY_BACKOFF_MS = longArrayOf(5_000L, 15_000L, 45_000L, 120_000L, 300_000L)
         private const val NSD_BURST_MS = 15_000L
 
+        /** Nejkratší rozestup dalších kol hledání na Wi-Fi vyvolaných příchozí zprávou nebo čekající frontou (C-V04). */
+        internal const val LAN_DISCOVERY_MIN_INTERVAL_MS = 2L * 60_000L
+        private const val LAN_SEND_ATTEMPTS = 2
+
         /**
          * Ticho na TCP spojení, po kterém se pošle prázdný HDLC rámec (sonda) a čte se dál. Dřív read timeout
          * (120 s) spojení zavřel, takže se v klidu každé ~2 min znovu připojovalo a posílal announce + path requesty.
@@ -881,6 +885,8 @@ class ReticulumBridge internal constructor(
                 return
             }
             val sender = processIncomingEncryptedEnvelope(body, selfHash)
+            // C-V04: kontakt nás na Wi-Fi našel, my jeho adresu neznáme (naše hledání dávno skončilo): hledat znovu.
+            if (sender != null && !localPeerMap.containsKey(sender)) requestLanDiscoveryBurst()
             val ackTag = sender?.let { lanPairKeyFor(it) }?.let { LanPeerAuth.ackTag(it, buf) }
             val resp = if (sender != null && ackTag != null) {
                 "HTTP/1.1 200 OK\r\n$LAN_ACK_HEADER: $ackTag\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
@@ -900,14 +906,16 @@ class ReticulumBridge internal constructor(
 
     /** Publikuje a vyhledává _pulse4._tcp služby v lokální Wi-Fi přes Android NSD (mDNS). */
     @Synchronized
-    private fun startNsd(selfHash: String) {
+    private fun startNsd(selfHash: String, discoveryOnly: Boolean = false) {
         val server = localServerSocket ?: return
         val port = server.localPort
         val nsd = systemService(Context.NSD_SERVICE) as? NsdManager ?: return
         nsdManager = nsd
+        // C-V04: další kolo hledání nesmí znovu registrovat vlastní službu (ostatní by nás na chvíli „ztratili“).
+        val keepRegistration = discoveryOnly && registrationListener != null
 
         discoveryListener?.let { old -> runCatchingCancellable { nsd.stopServiceDiscovery(old) } }
-        registrationListener?.let { old -> runCatchingCancellable { nsd.unregisterService(old) } }
+        if (!keepRegistration) registrationListener?.let { old -> runCatchingCancellable { nsd.unregisterService(old) } }
         synchronized(nsdResolveLock) {
             nsdResolveQueue.clear()
             nsdResolving = false
@@ -921,16 +929,18 @@ class ReticulumBridge internal constructor(
             setPort(port)
         }
 
-        registrationListener = object : NsdManager.RegistrationListener {
-            override fun onServiceRegistered(serviceInfo: NsdServiceInfo) {
-                // NSD může jméno při kolizi upravit; pamatujeme si skutečné, abychom neobjevovali sami sebe.
-                serviceInfo.serviceName?.let { lanServiceName = it }
+        if (!keepRegistration) {
+            registrationListener = object : NsdManager.RegistrationListener {
+                override fun onServiceRegistered(serviceInfo: NsdServiceInfo) {
+                    // NSD může jméno při kolizi upravit; pamatujeme si skutečné, abychom neobjevovali sami sebe.
+                    serviceInfo.serviceName?.let { lanServiceName = it }
+                }
+                override fun onRegistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {}
+                override fun onServiceUnregistered(serviceInfo: NsdServiceInfo) {}
+                override fun onUnregistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {}
             }
-            override fun onRegistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {}
-            override fun onServiceUnregistered(serviceInfo: NsdServiceInfo) {}
-            override fun onUnregistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {}
+            runCatchingCancellable { nsd.registerService(serviceInfo, NsdManager.PROTOCOL_DNS_SD, registrationListener) }
         }
-        runCatchingCancellable { nsd.registerService(serviceInfo, NsdManager.PROTOCOL_DNS_SD, registrationListener) }
 
         discoveryListener = object : NsdManager.DiscoveryListener {
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {}
@@ -971,6 +981,37 @@ class ReticulumBridge internal constructor(
         val nsd = nsdManager ?: return
         discoveryListener?.let { old -> runCatchingCancellable { nsd.stopServiceDiscovery(old) } }
         discoveryListener = null
+    }
+
+    private val lastLanDiscoveryBurstMs = java.util.concurrent.atomic.AtomicLong(0L)
+
+    /**
+     * C-V04: hledání na Wi-Fi běží jen 15 s po startu nebo připojení k síti, takže telefon, který už na síti byl,
+     * později příchozí kontakt nenajde. Tohle spustí další krátké kolo hledání (nejvýš jednou za
+     * [LAN_DISCOVERY_MIN_INTERVAL_MS]); vlastní ohlášení se nemění.
+     * @return `true`, když se kolo hledání spustilo.
+     */
+    internal fun requestLanDiscoveryBurst(nowMs: Long = System.currentTimeMillis()): Boolean {
+        val selfHash = info?.deliveryHash
+        if (selfHash == null || !currentNetworkMode().usesLocalNetwork) return false
+        val last = lastLanDiscoveryBurstMs.get()
+        val due = last == 0L || nowMs - last >= LAN_DISCOVERY_MIN_INTERVAL_MS
+        if (!due || !lastLanDiscoveryBurstMs.compareAndSet(last, nowMs)) return false
+        scope.launch { runCatchingCancellable { startNsd(selfHash, discoveryOnly = true) } }
+        return true
+    }
+
+    /**
+     * C-V04: v režimu jen místní Wi-Fi není jiná cesta. Když fronta čeká na kontakt, jehož adresu na Wi-Fi
+     * neznáme, zkusí ho pump na začátku běhu znovu najít.
+     */
+    fun discoverLocalPeersFor(recipients: Collection<String>): Boolean {
+        if (currentNetworkMode() != NetworkMode.LOCAL_ONLY) return false
+        val missing = recipients.any { r ->
+            val primary = legacyToPrimaryContact[r] ?: r
+            registeredContacts.containsKey(primary) && !localPeerMap.containsKey(primary)
+        }
+        return missing && requestLanDiscoveryBurst()
     }
 
     /** Režim bez místní sítě: přestat se na Wi-Fi ohlašovat i hledat a zapomenout tam nalezené telefony. */
@@ -2651,10 +2692,13 @@ class ReticulumBridge internal constructor(
     /** Registruje kontakt (veřejný klíč z QR) a vrací odvozenou adresu lxmf.delivery */
     fun addContact(publicKeyB64: String): String {
         val (destHex, legacyDestHex) = deriveDeliveryHashes(publicKeyB64)
-        registeredContacts[destHex] = publicKeyB64
+        val previousKey = registeredContacts.put(destHex, publicKeyB64)
         registeredContacts[legacyDestHex] = publicKeyB64
         legacyToPrimaryContact[legacyDestHex] = destHex
-        lanPairKeys.remove(destHex)?.fill(0)
+        // C-V03: registrace běží při každém pumpu i přijaté zprávě. Odvozený klíč pro Wi-Fi se zahodí jen při změně
+        // klíče kontaktu a nikdy se nenuluje: jiné vlákno s ním může právě počítat ACK tag (nulový klíč = neplatný
+        // ACK a odesílatel by Wi-Fi cestu zahodil).
+        if (previousKey != null && previousKey != publicKeyB64) lanPairKeys.remove(destHex)
         if (isGatewayOnline && currentNetworkMode() != NetworkMode.LOCAL_ONLY) {
             requestPathIfNeeded(destHex)
         }
@@ -2670,7 +2714,7 @@ class ReticulumBridge internal constructor(
         }
         localPeerMap.remove(primary)
         lanServiceToPeer.entries.removeIf { it.value == primary }
-        lanPairKeys.remove(primary)?.fill(0)
+        lanPairKeys.remove(primary)
         if (peerRatchets.remove(primary) != null) persistPeerRatchets()
         directLinks.closePeer(primary)
     }
@@ -2768,11 +2812,18 @@ class ReticulumBridge internal constructor(
             val host = uri.host ?: return false
             val port = if (uri.port > 0) uri.port else 80
             val bodyBytes = jsonPayload.toByteArray(Charsets.UTF_8)
-            val (status, headers, _) = lanHttpPost(host, port, "/pulse4/sync", bodyBytes) ?: return false
-            if (status != 200 && status != 204) return false
             // Bezpečnostní audit M2: doručení se počítá jen s ACK tagem, který umí spočítat jen skutečný kontakt.
             val key = lanPairKeyFor(destHash) ?: return false
-            val ok = LanPeerAuth.tagsEqual(LanPeerAuth.ackTag(key, bodyBytes), headers[LAN_ACK_HEADER.lowercase()])
+            // C-V03: jeden neplatný ACK ještě není důvod Wi-Fi cestu zahodit; zkusit jednou znovu (příjemce
+            // opakovanou zprávu pozná jako duplikát).
+            var ok = false
+            var attempt = 0
+            while (!ok && attempt < LAN_SEND_ATTEMPTS) {
+                attempt++
+                val (status, headers, _) = lanHttpPost(host, port, "/pulse4/sync", bodyBytes) ?: return false
+                if (status != 200 && status != 204) return false
+                ok = LanPeerAuth.tagsEqual(LanPeerAuth.ackTag(key, bodyBytes), headers[LAN_ACK_HEADER.lowercase()])
+            }
             if (!ok) PLog.w("PulseSync") { "LAN peer nepotvrdil doručení platným ACK, pokračuji přes bránu" }
             ok
         }.onFailure { e ->

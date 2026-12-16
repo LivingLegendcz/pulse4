@@ -36,9 +36,13 @@ object HrMax {
 
     fun parse(text: String): Input {
         val trimmed = text.trim()
-        if (trimmed.isEmpty()) return Input.Cleared
-        val bpm = trimmed.toIntOrNull() ?: return Input.NotANumber
-        return if (bpm in MIN_BPM..MAX_BPM) Input.Valid(bpm) else Input.OutOfRange
+        val bpm = trimmed.toIntOrNull()
+        return when {
+            trimmed.isEmpty() -> Input.Cleared
+            bpm == null -> Input.NotANumber
+            bpm in MIN_BPM..MAX_BPM -> Input.Valid(bpm)
+            else -> Input.OutOfRange
+        }
     }
 
     /** Tanaka, Monahan & Seals (2001): 208 − 0,7 × věk. Jen odhad s rozptylem kolem ±10 tepů/min. */

@@ -368,7 +368,6 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
 
     var displayName by remember(profileData) { mutableStateOf(profileData?.first ?: "Já") }
     var zoneId by remember(profileData) { mutableStateOf(profileData?.second ?: ZoneId.systemDefault().id) }
-    var customMapUrl by remember(profileData) { mutableStateOf(profileData?.third ?: "") }
     var feedback by remember { mutableStateOf<String?>(null) }
 
     Column(
@@ -607,24 +606,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                     )
 
                     if (currentMapProvider == MapProvider.CUSTOM_URL) {
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = customMapUrl,
-                            onValueChange = { customMapUrl = it },
-                            label = { Text(stringResource(R.string.ui_vlastni_url_stylu_mapy_style_json)) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Button(
-                            onClick = {
-                                scope.launch(Dispatchers.IO) {
-                                    sl.settings.mapStyleUrl = customMapUrl.trim()
-                                    feedback = "Vlastní URL mapového stylu uložena."
-                                    tick++
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text(stringResource(R.string.ui_ulozit_vlastni_url_mapy)) }
+                        CustomMapSourceEditor(sl) { feedback = it }
                     }
                 }
             }

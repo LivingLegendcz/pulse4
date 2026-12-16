@@ -4,6 +4,7 @@ import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.PrivacyZone
 import app.pulse4.sync.Wire
+import app.pulse4.ui.StoredMapChoice
 import app.pulse4.ui.SyncProvider
 import app.pulse4.ui.SyncSchedule
 import app.pulse4.ui.UnitSystem
@@ -15,56 +16,6 @@ import kotlinx.serialization.builtins.ListSerializer
 import java.util.concurrent.ConcurrentHashMap
 
 enum class NetworkMode { AUTO, LOCAL_ONLY, MANUAL }
-
-/**
- * Mapový podklad. Názvy enum konstant (`CARTO_DARK`, `CARTO_VOYAGER`) jsou zachovány
- * kvůli zpětné kompatibilitě s již uloženým nastavením uživatelů v databázi (`mapProvider`),
- * i když dlaždice dnes obsluhuje Esri Dark Canvas resp. CyclOSM (viz [attribution]).
- */
-enum class MapProvider(val title: String, val shortLabel: String, val subtitle: String, val attribution: String) {
-    CARTO_DARK(
-        title = "Dark Canvas (Tmavá sportovní)",
-        shortLabel = "Tmavá",
-        subtitle = "Kontrastní tmavý mapový podklad ideální pro čitelnost GPS trasy",
-        attribution = "Tiles © Esri, HERE, Garmin, OpenStreetMap contributors"
-    ),
-    OSM_STANDARD(
-        title = "OpenStreetMap (Klasická)",
-        shortLabel = "OSM",
-        subtitle = "Podrobná celosvětová mapa ulic, stezek a bodů zájmu",
-        attribution = "© OpenStreetMap contributors"
-    ),
-    OPENTOPOMAP(
-        title = "OpenTopoMap (Turistická & vrstevnice)",
-        shortLabel = "Topo",
-        subtitle = "Topografická mapa s vrstevnicemi, výškopisem a turistickými cestami",
-        attribution = "© OpenStreetMap contributors, SRTM | © OpenTopoMap"
-    ),
-    CARTO_VOYAGER(
-        title = "CyclOSM (Sportovní & Cyklo/Běh)",
-        shortLabel = "CyclOSM",
-        subtitle = "Sportovní mapa se zvýrazněním stezek, cyklotras a terénu",
-        attribution = "© OpenStreetMap contributors, CyclOSM"
-    ),
-    ESRI_SATELLITE(
-        title = "Esri World Imagery (Satelitní)",
-        shortLabel = "Satelit",
-        subtitle = "Letecké a satelitní snímky povrchu",
-        attribution = "Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics"
-    ),
-    CUSTOM_URL(
-        title = "Vlastní MapLibre URL",
-        shortLabel = "Vlastní",
-        subtitle = "Vlastní JSON styl mapy zadaný v poli URL níže",
-        attribution = "Vlastní zdroj dlaždic"
-    ),
-    OFFLINE_CANVAS(
-        title = "Bez mapového podkladu (Offline plátno)",
-        shortLabel = "Offline",
-        subtitle = "Pouze čistá vektorová křivka trasy bez stahování dlaždic ze sítě",
-        attribution = "Offline vektorové vykreslení"
-    )
-}
 
 /**
  * Nastavení v databázi (bez tajemství). Výchozí gateway je přednastavena, ale host i port jsou změnitelné;
@@ -190,7 +141,7 @@ class Settings(private val dbProvider: () -> AppDatabase) {
 
     private fun refreshFlowsFromCache() {
         _unitSystemFlow.value = runCatchingCancellable { UnitSystem.valueOf(get("unitSystem", UnitSystem.METRIC.name)) }.getOrDefault(UnitSystem.METRIC)
-        _mapProviderFlow.value = runCatchingCancellable { MapProvider.valueOf(get("mapProvider", MapProvider.CARTO_DARK.name)) }.getOrDefault(MapProvider.CARTO_DARK)
+        readMapChoice()
         _networkModeFlow.value = runCatchingCancellable { NetworkMode.valueOf(get("networkMode", NetworkMode.AUTO.name)) }.getOrDefault(NetworkMode.AUTO)
         _liveDeliveryEnabledFlow.value = get(KEY_LIVE_DELIVERY, "false").toBoolean()
         _showChartPointsFlow.value = get("showChartPoints", "true").toBoolean()
@@ -203,8 +154,16 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     private val _unitSystemFlow = MutableStateFlow(UnitSystem.METRIC)
     val unitSystemFlow: StateFlow<UnitSystem> get() = _unitSystemFlow
 
-    private val _mapProviderFlow = MutableStateFlow(MapProvider.CARTO_DARK)
+    private val _mapProviderFlow = MutableStateFlow(MapProvider.DEFAULT)
     val mapProviderFlow: StateFlow<MapProvider> get() = _mapProviderFlow
+
+    private val _mapChoiceFlow = MutableStateFlow(StoredMapChoice.NOT_CHOSEN)
+    /** Uložená volba podkladu včetně toho, zda uživatel už volil; bez volby se nic nestahuje (offline plátno). */
+    val mapChoiceFlow: StateFlow<StoredMapChoice> get() = _mapChoiceFlow
+
+    private fun readMapChoice(): StoredMapChoice =
+        runCatchingCancellable { MapProvider.fromStored(getRaw("mapProvider")) }.getOrDefault(StoredMapChoice.NOT_CHOSEN)
+            .also { _mapChoiceFlow.value = it; _mapProviderFlow.value = it.provider }
 
     private val _networkModeFlow = MutableStateFlow(NetworkMode.AUTO)
     val networkModeFlow: StateFlow<NetworkMode> get() = _networkModeFlow
@@ -250,10 +209,10 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         }
 
     var mapProvider: MapProvider
-        get() = runCatchingCancellable { MapProvider.valueOf(get("mapProvider", MapProvider.CARTO_DARK.name)) }.getOrDefault(MapProvider.CARTO_DARK).also { _mapProviderFlow.value = it }
+        get() = readMapChoice().provider
         set(v) {
-            put("mapProvider", v.name)
-            _mapProviderFlow.value = v
+            put("mapProvider", v.storedName)
+            readMapChoice()
         }
 
     var showChartPoints: Boolean
@@ -385,7 +344,10 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     /** Hash LXMF propagation destination; prázdné = bez schránky (jen přímá výměna). */
     var propagationNode: String get() = get("propagationNode", ""); set(v) = put("propagationNode", v.trim().lowercase())
 
-    /** Prázdné = bez online map (jen trasa na plátně). Zdroj dlaždic a jeho licence/atribuce je volba uživatele. */
+    /**
+     * Vlastní zdroj mapy: adresa stylu nebo šablona dlaždic, volitelně s textem atribuce za mezerou
+     * (viz `MapSourcePolicy.custom`). Prázdné nebo ne-https = jen trasa na plátně, nic se nestahuje.
+     */
     var mapStyleUrl: String get() = get("mapStyleUrl", ""); set(v) = put("mapStyleUrl", v.trim())
 
     var privacyZones: List<PrivacyZone>

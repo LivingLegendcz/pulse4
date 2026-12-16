@@ -51,4 +51,16 @@
     <!-- Notifications are requested only where the app really shows them -->
     <string name="play_prompt_notifications_title">Allow notifications?</string>
     <string name="play_prompt_notifications_body">Live delivery runs as a service with a notification. Without the notification permission Android hides it, and you can then turn the service off only in Settings.</string>
+
+    <!-- Map background: attribution inside the map, source choice and custom source (I-V01) -->
+    <string name="play_map_attribution_custom">Custom source: %1$s</string>
+    <string name="play_map_attribution_open">Open the map background licence</string>
+    <string name="play_map_notice_title">A map under the route is optional</string>
+    <string name="play_map_notice_retired">The Esri background you had selected is no longer offered: its terms require your own Esri account.</string>
+    <string name="play_map_notice_body">The route is now drawn without a map and nothing is downloaded. If you pick a background in the switch above the map (OSM, Topo or CyclOSM), map tiles start downloading from the internet directly from its provider. The provider then sees the phone\'s IP address and the area you are viewing. You can change the choice at any time here or in Settings.</string>
+    <string name="play_map_notice_stay_offline">Stay without a map</string>
+    <string name="play_map_custom_attribution_label">Attribution text (e.g. © Provider)</string>
+    <string name="play_map_custom_hint">Enter the https address of a MapLibre style (style.json) or a tile template such as https://…/{z}/{x}/{y}.png. You are responsible for the provider\'s terms (key, attribution, limits). The provider sees the phone\'s IP address and the map area.</string>
+    <string name="play_map_custom_invalid">The address must start with https://. Until it is valid, the route is drawn without a map and nothing is downloaded.</string>
+    <string name="play_map_custom_saved">Custom map source saved.</string>
 </resources>

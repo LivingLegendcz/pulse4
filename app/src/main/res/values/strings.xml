@@ -151,7 +151,7 @@
     <string name="ui_laktatovy_prah">Laktátový práh</string>
     <string name="ui_licence_a_treti_strany">Licence a třetí strany</string>
     <string name="ui_maplibre_native_android_bsd_2_clause">• MapLibre Native Android — BSD 2-Clause License</string>
-    <string name="ui_mapove_dlazdice_openstreetmap_contributors_cyclosm_opentopomap">• Mapové dlaždice: © OpenStreetMap contributors, CyclOSM, OpenTopoMap (SRTM), Esri / HERE / Garmin.</string>
+    <string name="ui_mapove_dlazdice_openstreetmap_contributors_cyclosm_opentopomap">• Mapové dlaždice (jen když si online podklad zvolíte): © OpenStreetMap contributors, CyclOSM (OpenStreetMap France), OpenTopoMap (SRTM, CC-BY-SA).</string>
     <string name="ui_mate_vice_samostatnych_primych_opravneni_s">Máte více samostatných přímých oprávnění s různými příjemci, poli nebo zdroji. Globální profil je nemůže sloučit, aby nedošlo k nechtěnému rozšíření sdílení. Upravte je jednotlivě v Přehledu sdílení.</string>
     <string name="ui_maximalni">MAXIMÁLNÍ</string>
     <string name="ui_mechanicky_vykon_garmin_power_metrics">MECHANICKÝ VÝKON · GARMIN POWER METRICS</string>
@@ -473,7 +473,7 @@
     <string name="ui_verejne_uzly">Veřejné uzly</string>
     <string name="ui_vertikalni_oscilace">VERTIKÁLNÍ OSCILACE</string>
     <string name="ui_veskera_fyziologicka_telemetrie_srdecni_tep_vykon">Veškerá fyziologická telemetrie (srdeční tep, výkon, kadence, kalorie a tréninkový efekt) je plně dostupná v kartách níže a v záložce Grafy &amp; Zóny.</string>
-    <string name="ui_vlastni_url_stylu_mapy_style_json">Vlastní URL stylu mapy (style.json)</string>
+    <string name="ui_vlastni_url_stylu_mapy_style_json">Adresa stylu (style.json) nebo šablona dlaždic</string>
     <string name="ui_vlozit_text_konfigurace">Vložit text konfigurace</string>
     <string name="ui_volne">Volné</string>
     <string name="ui_vsechna_prima_globalni_opravneni_budou_odvolana">Všechna přímá globální oprávnění budou odvolána; data, která nesdílí jiný grant, budou u příjemců smazána.</string>
@@ -565,5 +565,5 @@
     <string name="ui_zrusit_zadost">Zrušit žádost</string>
     <string name="ui_zvolena_soustava_okamzite_prepocita_vzdalenosti_tempo">Zvolená soustava okamžitě přepočítá vzdálenosti, tempo, převýšení i tělesnou hmotnost napříč celou aplikací.</string>
     <string name="ui_zvolil_a_jsem_spatne_jsem_dospely">Zvolil(a) jsem špatně, jsem dospělý</string>
-    <string name="ui_zvolte_mapovy_podklad_pro_vykreslovani_gps">Zvolte mapový podklad pro vykreslování GPS tras v detailu a překryvném porovnání aktivit.</string>
+    <string name="ui_zvolte_mapovy_podklad_pro_vykreslovani_gps">Zvolte mapový podklad pro vykreslování GPS tras v detailu a překryvném porovnání aktivit. Online podklad se stahuje přímo od zvoleného poskytovatele, který při tom uvidí IP adresu telefonu a oblast mapy. Bez podkladu se nestahuje nic.</string>
 </resources>

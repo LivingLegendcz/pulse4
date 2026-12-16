@@ -51,4 +51,16 @@
     <!-- Oznameni se zadaji jen tam, kde je aplikace opravdu ukazuje -->
     <string name="play_prompt_notifications_title">Povolit oznámení?</string>
     <string name="play_prompt_notifications_body">Živé doručování běží jako služba s oznámením. Bez povolených oznámení ho Android skryje a službu pak vypnete jen v Nastavení.</string>
+
+    <!-- Mapovy podklad: atribuce v mape, volba zdroje a vlastni zdroj (I-V01) -->
+    <string name="play_map_attribution_custom">Vlastní zdroj: %1$s</string>
+    <string name="play_map_attribution_open">Otevřít licenci mapového podkladu</string>
+    <string name="play_map_notice_title">Mapa pod trasou je volitelná</string>
+    <string name="play_map_notice_retired">Podklad Esri, který jste měli zvolený, aplikace už nenabízí: jeho podmínky vyžadují vlastní účet u Esri.</string>
+    <string name="play_map_notice_body">Trasa se teď kreslí bez mapy a nic se nestahuje. Když v přepínači nad mapou zvolíte podklad (OSM, Topo nebo CyclOSM), začnou se mapové dlaždice stahovat z internetu přímo od jeho poskytovatele. Ten při tom uvidí IP adresu telefonu a oblast, kterou si prohlížíte. Volbu změníte kdykoli tady nebo v Nastavení.</string>
+    <string name="play_map_notice_stay_offline">Zůstat bez mapy</string>
+    <string name="play_map_custom_attribution_label">Text atribuce (např. © Poskytovatel)</string>
+    <string name="play_map_custom_hint">Zadejte https adresu stylu MapLibre (style.json) nebo šablonu dlaždic ve tvaru https://…/{z}/{x}/{y}.png. Za podmínky poskytovatele (klíč, atribuce, limity) odpovídáte vy. Poskytovatel uvidí IP adresu telefonu a oblast mapy.</string>
+    <string name="play_map_custom_invalid">Adresa musí začínat https://. Dokud není platná, kreslí se trasa bez mapy a nic se nestahuje.</string>
+    <string name="play_map_custom_saved">Vlastní zdroj mapy uložen.</string>
 </resources>

@@ -346,4 +346,54 @@ class GatewayClientSessionTest {
             dir.deleteRecursively()
         }
     }
+
+    private fun FakeGateway.announceCount(): Int = packets.count { it.isNotEmpty() && (it[0].toInt() and 0x03) == 0x01 }
+
+    /**
+     * The own announce used to be sent only when the TCP session was established. On a session that lasts for hours
+     * it is repeated: periodically, and earlier when a path request for a contact stayed unanswered.
+     */
+    @Test
+    fun ownAnnounceIsRepeatedDuringALongSessionAndAfterAnUnansweredContactPathRequest() = withJdbcRoomDb { db ->
+        val dir = Files.createTempDirectory("pulse4-gw-reannounce").toFile()
+        val gateway = FakeGateway()
+        var bridge: ReticulumBridge? = null
+        try {
+            gateway.startAccepting()
+            val settings = Settings(db)
+            settings.gatewayHost = "127.0.0.1"
+            settings.gatewayPort = gateway.port
+            val b = newBridge(settings, dir).also { bridge = it }
+            b.ensureStarted()
+            waitUntil(5_000, "initial announce reaches the gateway") { b.isGatewayOnline && gateway.announceCount() >= 1 }
+            Thread.sleep(200)
+            val initial = gateway.announceCount()
+            val t0 = System.currentTimeMillis()
+
+            assertEquals(false, b.reannounceIfDue(t0 + 60_000), "one minute into the session nothing is repeated")
+            assertEquals(true, b.reannounceIfDue(t0 + OwnAnnounceSchedule.INTERVAL_MS + 1_000))
+            waitUntil(3_000, "periodic re-announce reaches the gateway") { gateway.announceCount() == initial + 1 }
+
+            // A contact whose path request stays unanswered: one early repeat, then quiet again for this contact.
+            val other = ReticulumBridge(
+                context = null, secrets = null, settings = null, filesDirOverride = Files.createTempDirectory("pulse4-gw-peer").toFile(),
+                identitySeedOverride = ByteArray(32) { (it + 77).toByte() }, propagationNodeOverride = null,
+                networkModeOverride = { app.pulse4.android.data.NetworkMode.MANUAL },
+            )
+            val contact = b.addContact(other.ensureStarted().publicKeyB64)
+            other.stop()
+            b.requestPathIfNeeded(contact, force = true)
+            val t1 = t0 + OwnAnnounceSchedule.INTERVAL_MS + 1_000 // time of the last announce
+            assertEquals(false, b.reannounceIfDue(t1 + 60_000), "too soon after the last announce")
+            val t2 = t1 + OwnAnnounceSchedule.UNANSWERED_MIN_GAP_MS + 1_000
+            assertEquals(true, b.reannounceIfDue(t2))
+            waitUntil(3_000, "early re-announce reaches the gateway") { gateway.announceCount() == initial + 2 }
+            b.requestPathIfNeeded(contact, force = true)
+            assertEquals(false, b.reannounceIfDue(t2 + 2 * OwnAnnounceSchedule.UNANSWERED_MIN_GAP_MS))
+        } finally {
+            runCatching { bridge?.stop() }
+            gateway.close()
+            dir.deleteRecursively()
+        }
+    }
 }

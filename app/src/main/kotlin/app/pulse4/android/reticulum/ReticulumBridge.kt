@@ -1317,7 +1317,7 @@ class ReticulumBridge internal constructor(
             while (isGatewayOnline && System.currentTimeMillis() < probeDeadline && !isCancelled()) Thread.sleep(GATEWAY_READY_POLL_MS)
             if (isGatewayOnline) lastGatewayInboundMs = System.currentTimeMillis()
         }
-        if (!isGatewayOnline) networkWakeSignal.trySend(Unit)
+        if (!isGatewayOnline) networkWakeSignal.trySend(Unit) else reannounceIfDue()
         while (!isGatewayOnline && System.currentTimeMillis() < deadline && !isCancelled() &&
             _gatewayHealth.value.state == GatewayHealthState.CONNECTING
         ) {
@@ -1427,6 +1427,7 @@ class ReticulumBridge internal constructor(
                     PLog.i("PulseSync") { "Úspěšně připojeno k Reticulum gateway $host:$port" }
 
                     // Odešli úvodní Announce paket a Path Request pro propagation uzel i registrované kontakty
+                    ownAnnounceSchedule.onConnected()
                     sendRnsAnnounce()
                     val propHash = currentPropagationNode().trim()
                     if (propHash.length == 32) {
@@ -1454,10 +1455,12 @@ class ReticulumBridge internal constructor(
                                 out.write(byteArrayOf(HDLC_FLAG))
                                 out.flush()
                             }
+                            reannounceIfDue()
                             continue
                         }
                         if (read == -1) break
                         lastGatewayInboundMs = System.currentTimeMillis()
+                        reannounceIfDue(lastGatewayInboundMs)
                         for (i in 0 until read) {
                             val b = buf[i]
                             if (b == HDLC_FLAG) {
@@ -1600,6 +1603,7 @@ class ReticulumBridge internal constructor(
                     }
                 }
                 routingState.recordDiscoveredDestination(destLower, parsed.publicKey64, parsed.linkCost)
+                ownAnnounceSchedule.onAnnounceReceived(destLower)
                 if (destLower == propLower) {
                     propagationNodeHops = packet[1].toInt() and 0xFF
                     propagationLinkRetryAtMs = 0L
@@ -1943,7 +1947,10 @@ class ReticulumBridge internal constructor(
             nowMs = nowMs,
         ) ?: return false
         return sendRawRnsPacket(pkt).also { sent ->
-            if (sent) routingState.markPathRequested(destHashHex, nowMs)
+            if (sent) {
+                routingState.markPathRequested(destHashHex, nowMs)
+                if (registeredContacts.containsKey(destHashHex)) ownAnnounceSchedule.onPathRequested(destHashHex, nowMs)
+            }
         }
     }
 
@@ -2590,7 +2597,19 @@ class ReticulumBridge internal constructor(
         return null
     }
 
-    fun sendRnsAnnounce() {
+    private val ownAnnounceSchedule = OwnAnnounceSchedule()
+
+    /**
+     * C-V06: během dlouhého spojení announce zopakovat (pravidelně a po nezodpovězeném dotazu na cestu ke
+     * kontaktu), viz [OwnAnnounceSchedule]. Volá čtecí smyčka spojení s bránou a pump.
+     */
+    internal fun reannounceIfDue(nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (!isGatewayOnline || !ownAnnounceSchedule.isDue(nowMs)) return false
+        sendRnsAnnounce(nowMs)
+        return true
+    }
+
+    fun sendRnsAnnounce(nowMs: Long = System.currentTimeMillis()) {
         val writer = tcpWriter ?: return
         val selfInfo = info ?: return
         try {
@@ -2600,6 +2619,7 @@ class ReticulumBridge internal constructor(
                 writer.write(framed)
                 writer.flush()
             }
+            ownAnnounceSchedule.onAnnounceSent(nowMs)
             PLog.i("PulseSync") { "Odeslán RNS Announce pro ${selfInfo.deliveryHash} (${rawPacket.size}B)" }
         } catch (e: Exception) {
             PLog.w("PulseSync") { "Chyba při odesílání RNS Announce: ${e.message}" }

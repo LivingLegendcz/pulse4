@@ -103,6 +103,8 @@ class BackupRoundTripTest {
 
         BackupContent.preferenceKeys.forEachIndexed { i, key -> db.settings().put(SettingRow(key, "value-$i")) }
         Settings(db).privacyZones = listOf(PrivacyZone(50.0875, 14.4213, 300.0), PrivacyZone(49.19, 16.61, 150.0))
+        // Časové pásmo se zálohuje jen jako výslovná volba pevného pásma.
+        Settings(db).fixZone("Asia/Tokyo")
     }
 
     @Test
@@ -233,6 +235,9 @@ class BackupRoundTripTest {
         withJdbcRoomDb { src ->
             val s = Settings(src)
             s.privacyZones = listOf(PrivacyZone(50.0875, 14.4213, 300.0))
+            // Zóna se ukládá s tajným posunem skryté oblasti; ten se s místem přenáší, aby se mezi telefony nezměnil.
+            val zones = s.privacyZones
+            assertTrue(zones.single().isCloaked)
             s.displayName = "Jana"
             s.weightFilterMinKg = 52.5
             src.plans().putTemplate(TemplateRow("tpl-1", "Intervaly 6x800 m", "{}"))
@@ -241,7 +246,11 @@ class BackupRoundTripTest {
             withJdbcRoomDb { dst ->
                 service(dst).restore(entries)
                 val d = Settings(dst)
-                assertEquals(listOf(PrivacyZone(50.0875, 14.4213, 300.0)), d.privacyZones, "privacyZones (home hiding for shared GPS tracks)")
+                assertEquals(zones, d.privacyZones, "privacyZones (home hiding for shared GPS tracks) včetně tajného posunu")
+                assertEquals(
+                    listOf(PrivacyZone(50.0875, 14.4213, 300.0)),
+                    d.privacyZones.map { it.copy(shiftNorthM = null, shiftEastM = null, radiusScale = null) },
+                )
                 assertEquals("Jana", d.displayName)
                 assertEquals(52.5, d.weightFilterMinKg)
                 assertNotNull(dst.plans().template("tpl-1"), "workout_template; archive entries = ${entries.keys}")
@@ -252,9 +261,17 @@ class BackupRoundTripTest {
     fun `backup never carries age consent tokens device pairing or migration state`(): Unit = withJdbcRoomDb { src ->
         val secretLooking = listOf(
             "ageProfile.v2", "consent.grandfatheredGrantIds", "migration.lxmf_identity_v1", "hcToken", "ble.hr.address",
-            "childRecipientIdentity", "acceptWeightFromParent", "gatewayHost", "zoneId", "mapStyleUrl", "withings.web.session",
+            "childRecipientIdentity", "acceptWeightFromParent", "gatewayHost", "mapStyleUrl", "withings.web.session",
+            // Stav a volby vázané na zařízení, které přibyly s dalšími opravami: věk, živé doručování, síť, mapa,
+            // evidence sdílení a mazání, účet Garmin, kurzory a příznaky.
+            "age.birthDate", "age.birthDateCorrections", "liveDelivery.enabled", "liveDelivery.legacyNotice", "networkMode",
+            "mapProvider", "share.planner.state", "share.pendingContactRemovals", "share.recipientSilence", "erasure.state",
+            "garmin.accountFingerprint", "garmin.accountChangePending", "consent.legacyCircleBindings", "hcImportVersion",
+            "migration.garmin_night_key_v1", "migration.body_battery_day_peak_v1", "perm.unusedApp.asked", "update.declinedVersionCode",
         )
-        secretLooking.forEach { src.settings().put(SettingRow(it, "MUST-NOT-LEAVE-$it")) }
+        // Pásmo, které jen kopíruje telefon, patří k zařízení: klíč je povolený jen pro výslovně zafixované pásmo.
+        val phoneZone = listOf("zoneId")
+        (secretLooking + phoneZone).forEach { src.settings().put(SettingRow(it, "MUST-NOT-LEAVE-$it")) }
         src.settings().put(SettingRow("displayName", "Jana"))
         val svc = service(src, OLD_IDENTITY)
         val entries = svc.open(svc.export(pass), pass)

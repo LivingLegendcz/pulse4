@@ -22,6 +22,6 @@ internal object ZoneModes {
     fun effective(mode: ZoneMode, storedZone: String?, phoneZone: String): String =
         if (mode == ZoneMode.FIXED && isValid(storedZone)) storedZone!! else phoneZone
 
-    private fun isValid(id: String?): Boolean =
+    fun isValid(id: String?): Boolean =
         !id.isNullOrBlank() && app.pulse4.domain.runCatchingCancellable { java.time.ZoneId.of(id) }.isSuccess
 }

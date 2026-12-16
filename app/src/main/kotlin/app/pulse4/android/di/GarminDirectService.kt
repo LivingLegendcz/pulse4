@@ -233,10 +233,10 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
      * kopií souborů (jméno = hash) přeznačí na zdroj „přímo z hodinek“, aby je sdílení „jen Garmin“ nevynechávalo.
      */
     fun relabelOldImportsOnce() {
-        if (sl.settings.getRaw(K_RELABELLED) == "1") return
+        if (sl.settings.getRaw(RELABEL_FLAG) == "1") return
         val hashes = File(dir, "fit").list().orEmpty().map { it.removeSuffix(".fit.enc") }
         sl.importService.relabelWatchImports(hashes)
-        sl.settings.put(K_RELABELLED, "1")
+        sl.settings.put(RELABEL_FLAG, "1")
     }
 
     fun saveRawFit(bytes: ByteArray) {
@@ -307,7 +307,8 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         private const val K_LAST_SYNC = "garminBle.lastSyncMs"
         private const val K_LAST_RESULT = "garminBle.lastResult"
         private const val K_FIRST_PAIRING = "garminBle.firstPairing"
-        private const val K_RELABELLED = "migration.garmin_direct_provider_v1"
+        /** Příznak [relabelOldImportsOnce]; záloha ho eviduje mezi opravami obsahu ([ContentMigration]). */
+        internal const val RELABEL_FLAG = "migration.garmin_direct_provider_v1"
         private const val K_NOT_BEFORE = "garminBle.notBeforeMs"
         private const val K_DEVICE_INFO = "garminBle.deviceInfo"
         private const val FIRST_SYNC_WINDOW_MS = 14L * 24 * 3600_000

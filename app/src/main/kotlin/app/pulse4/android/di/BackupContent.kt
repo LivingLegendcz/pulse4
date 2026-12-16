@@ -6,8 +6,11 @@ import app.pulse4.android.data.ExportRow
 import app.pulse4.android.data.ObservationRow
 import app.pulse4.android.data.PlanRevisionRow
 import app.pulse4.android.data.SettingRow
+import app.pulse4.android.data.ShareChangeLog
 import app.pulse4.android.data.TemplateRow
 import app.pulse4.android.data.TrackRow
+import app.pulse4.android.data.ZoneMode
+import app.pulse4.android.data.ZoneModes
 import app.pulse4.ui.SyncProvider
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.SerialDescriptor
@@ -87,17 +90,40 @@ internal object BackupContent {
     )
 
     /**
+     * Tabulky, které si aplikace zakládá sama mimo schéma Room (test je hledá ve skutečné databázi). Záloha je nenese.
+     */
+    val excludedRawTables: Map<String, String> = mapOf(
+        ShareChangeLog.TABLE to "pracovní evidence změněných dnů a aktivit pro plánovač sdílení; při obnově ji plní triggery nad vkládanými řádky",
+    )
+
+    /**
      * Nastavení, která záloha nese: jen volby uživatele nezávislé na zařízení. Věk, souhlasy, tokeny, spárovaná
-     * zařízení, síťová konfigurace, časové pásmo, mapový podklad, stav migrací a kurzory importu sem nepatří.
+     * zařízení, síťová konfigurace, živé doručování, stav migrací a kurzory importu sem nepatří.
+     *
+     * Časové pásmo se přenáší jen jako výslovná volba ([ZONE_MODE] = pevné pásmo a k němu [FIXED_ZONE]); pásmo,
+     * které jen kopíruje telefon, patří k zařízení a v záloze není (viz [exportable]). Mapový podklad se nepřenáší
+     * záměrně: jeho volba je souhlas s tím, že se právě tento telefon spojí se serverem dlaždic, a adresa vlastního
+     * zdroje může nést klíč k cizí službě.
      */
     val preferenceKeys: List<String> = listOf(
         "displayName", PRIVACY_ZONES, "unitSystem", "showChartPoints", "showAllTodayWidgets", "todayWidgetOrder",
         "metricsFilterState", "weightFilterEnabled", "weightFilterMinKg", "weightFilterMaxKg", "weightPref",
-        "body3dGenderOverride", "hcOrigins", "childWeightAutoForward", "childWeightMinKg", "childWeightMaxKg",
-        "ble.hr.morningDurationMs",
+        CONFIRMED_WEIGHINGS, "body3dGenderOverride", "hcHiddenOrigins", "childWeightAutoForward", "childWeightMinKg",
+        "childWeightMaxKg", "ble.hr.morningDurationMs", ZONE_MODE, FIXED_ZONE,
     ) + SyncProvider.entries.map { "sync.${it.key}.intervalMin" }
 
     const val PRIVACY_ZONES = "privacyZones"
+
+    /** Vážení potvrzená jako „Moje“: seznam rozhodnutí, obnova ho sjednocuje s místním. */
+    const val CONFIRMED_WEIGHINGS = "confirmedWeighings"
+    const val ZONE_MODE = ZoneModes.KEY
+    const val FIXED_ZONE = "zoneId"
+
+    /** Z uložených nastavení jen to, co smí telefon opustit: režim pásma a pásmo jen tehdy, když je uživatel zafixoval. */
+    fun exportable(rows: List<SettingRow>): List<SettingRow> {
+        val zoneIsFixed = rows.any { it.key == ZONE_MODE && it.value == ZoneMode.FIXED.name }
+        return rows.filter { zoneIsFixed || (it.key != ZONE_MODE && it.key != FIXED_ZONE) }
+    }
 
     /** Poslední revize plánu ze zálohy, jejíž jednotky už byly přeneseny do místního plánu s jiným ID. */
     fun importedPlanKey(planId: String) = "training.restoredPlan.$planId"
@@ -107,7 +133,13 @@ internal object BackupContent {
  * Jednorázové opravy uložených dat. Řádky obnovené ze zálohy, která vznikla před opravou, jí musí projít znovu:
  * manifest proto nese opravy, které zdrojová databáze už měla hotové, a obnova u ostatních smaže místní příznak.
  */
-internal enum class ContentMigration(val flag: String, val entry: String, val extraKeys: List<String> = emptyList()) {
+internal enum class ContentMigration(
+    val flag: String,
+    val entry: String,
+    val extraKeys: List<String> = emptyList(),
+    /** Hodnota příznaku po dokončení opravy; `null` = dokončení značí pouhá přítomnost klíče. */
+    val doneValue: String? = "true",
+) {
     BODY_BATTERY_DEDUP("migration.bb_dedup_v1", BackupContent.OBSERVATIONS),
     DAILY_METRICS_DEDUP(GarminDailyMetrics.RESTORE_FLAG, BackupContent.OBSERVATIONS),
     MULTISPORT_REPAIR("migration.multisport_repair_v1", BackupContent.ACTIVITIES),
@@ -116,11 +148,21 @@ internal enum class ContentMigration(val flag: String, val entry: String, val ex
         ServiceMigrations.KEY_FABRICATED_CLEANUP_V2,
         BackupContent.ACTIVITIES,
         ServiceMigrations.FABRICATED_CLEANUP_STATE_KEYS,
+        doneValue = null,
     ),
+
+    /** Noci uložené dvakrát (spánek, noční HRV): záloha z doby před sloučením je přinese znovu. */
+    NIGHT_COLLAPSE(GarminDailyMetrics.NIGHT_COLLAPSE_FLAG, BackupContent.OBSERVATIONS),
+
+    /** Body Battery jako denní maximum: řádky ze starší zálohy nesou ještě poslední hodnotu dne a stáhnou se znovu. */
+    BODY_BATTERY_DAY_PEAK(BodyBatteryHistory.REFRESH_FLAG, BackupContent.OBSERVATIONS),
+
+    /** Aktivity stažené z hodinek a uložené dřív jako ruční import; přeznačení jde jen podle kopií souborů v telefonu. */
+    WATCH_IMPORT_RELABEL(GarminDirectService.RELABEL_FLAG, BackupContent.ACTIVITIES, doneValue = "1"),
     ;
 
-    /** Je oprava ve zdrojové databázi hotová? (Úklid aktivit značí dokončení pouhou přítomností klíče.) */
-    fun isDone(value: String?): Boolean = if (this == FABRICATED_CLEANUP) value != null else value == "true"
+    /** Je oprava ve zdrojové databázi hotová? */
+    fun isDone(value: String?): Boolean = if (doneValue == null) value != null else value == doneValue
 
     val keys: List<String> get() = listOf(flag) + extraKeys
 }

@@ -254,11 +254,18 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     var accountId: String get() = get("accountId", "garmin-main"); set(v) = put("accountId", v)
     /**
      * Režim časového pásma (G-04). Starší instalace bez uloženého režimu: pásmo shodné s telefonem nebo žádné =
-     * [ZoneMode.FOLLOW_PHONE], jiné = [ZoneMode.FIXED]; odvozený režim se uloží, aby se po cestě nezměnil.
+     * [ZoneMode.FOLLOW_PHONE], jiné = [ZoneMode.FIXED]. Režim odvozený z uloženého pásma se uloží, aby se po cestě
+     * nezměnil. Bez uloženého pásma se neukládá nic (odvození je pak vždy „podle telefonu“): uložený režim tak znamená
+     * volbu nebo starší instalaci, a jen kde chybí, smí obnova zálohy doplnit pevné pásmo ze starého telefonu.
      */
     var zoneMode: ZoneMode
-        get() = ZoneModes.parse(getRaw(ZoneModes.KEY))
-            ?: ZoneModes.inferLegacy(getRaw("zoneId"), java.time.ZoneId.systemDefault().id).also { put(ZoneModes.KEY, it.name) }
+        get() {
+            ZoneModes.parse(getRaw(ZoneModes.KEY))?.let { return it }
+            val stored = getRaw("zoneId")
+            val inferred = ZoneModes.inferLegacy(stored, java.time.ZoneId.systemDefault().id)
+            if (!stored.isNullOrBlank()) put(ZoneModes.KEY, inferred.name)
+            return inferred
+        }
         set(v) {
             put(ZoneModes.KEY, v.name)
             refreshZone()
@@ -406,8 +413,8 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     var weightFilterMaxKg: Double get() = get("weightFilterMaxKg", "130.0").toDoubleOrNull() ?: 130.0; set(v) = put("weightFilterMaxKg", v.toString())
     /** Vážení, která uživatel potvrdil jako svá („Moje“): klíče vážení, nejnovější na konci. Další synchronizace je nevrací mezi nejednoznačná. */
     var confirmedWeighings: List<String>
-        get() = get("confirmedWeighings", "").split('\n').filter { it.isNotBlank() }
-        set(v) = put("confirmedWeighings", v.joinToString("\n"))
+        get() = decodeConfirmedWeighings(getRaw("confirmedWeighings"))
+        set(v) = put("confirmedWeighings", encodeConfirmedWeighings(v))
 
     // --- Přeposílání dětské váhy z Withingsu rodiče přímo do telefonu dítěte přes P2P ---
     /** Identita (deliveryHash) spárovaného kontaktu dítěte, kterému rodič přeposílá dětskou váhu z Withingsu. */
@@ -458,5 +465,9 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         const val KEY_LIVE_DELIVERY = "liveDelivery.enabled"
         const val KEY_LEGACY_BACKGROUND_SERVICE = "backgroundServiceEnabled"
         private const val WRITER_THREAD_NAME = "pulse4-settings-writer"
+
+        /** Uložený tvar [confirmedWeighings] (jeden klíč vážení na řádek); obnova zálohy podle něj seznam sjednocuje. */
+        internal fun decodeConfirmedWeighings(raw: String?): List<String> = raw.orEmpty().split('\n').filter { it.isNotBlank() }
+        internal fun encodeConfirmedWeighings(keys: List<String>): String = keys.joinToString("\n")
     }
 }

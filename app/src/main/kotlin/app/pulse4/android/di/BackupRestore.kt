@@ -7,6 +7,8 @@ import app.pulse4.android.data.SettingRow
 import app.pulse4.android.data.Settings
 import app.pulse4.android.data.TrackCodec
 import app.pulse4.android.data.TrackRow
+import app.pulse4.android.data.ZoneMode
+import app.pulse4.android.data.ZoneModes
 import app.pulse4.android.data.toRow
 import app.pulse4.backup.BackupArchive
 import app.pulse4.backup.BackupException
@@ -73,6 +75,7 @@ internal class BackupRestorer(db: AppDatabase, private val selfId: String?, nowM
         if (archiveVersion >= BackupArchive.VERSION && manifest == null) throw BackupException(MISSING_MANIFEST)
         dao.deleteExcludedObservations()
         val adopted = plans.finish(manifest?.owner, selfId)
+        rows.finishZoneChoice()
         rearmContentMigrations()
         return RestoreSummary(
             archiveVersion = archiveVersion,
@@ -197,14 +200,21 @@ internal class RowRestorer(private val db: AppDatabase, private val counts: Rest
     }
 
     fun preference(line: SettingLine) {
-        when {
-            line.key !in BackupContent.preferenceKeys -> counts.skipped++
-            line.key == BackupContent.PRIVACY_ZONES -> mergePrivacyZones(line.value)
+        when (line.key) {
+            !in BackupContent.preferenceKeys -> counts.skipped++
+            BackupContent.PRIVACY_ZONES -> mergePrivacyZones(line.value)
+            BackupContent.CONFIRMED_WEIGHINGS -> mergeConfirmedWeighings(line.value)
+            BackupContent.ZONE_MODE, BackupContent.FIXED_ZONE -> zoneChoice[line.key] = line.value
             else -> count(dao.insertSetting(line.toRow())) { counts.preferences++ }
         }
     }
 
-    /** Zóny soukromí se sjednocují: obnova žádnou místní zónu neodebere a žádnou ze zálohy nevynechá. */
+    /**
+     * Zóny soukromí se sjednocují: obnova žádnou místní zónu neodebere a žádnou ze zálohy nevynechá. Totéž místo
+     * (střed a poloměr) je jedna zóna, i když se liší tajným posunem: platí místní posun, a jen zóna, která ještě
+     * žádný nemá, převezme posun ze zálohy. Posun téhož místa se tak mezi telefony nemění; z tras oříznutých dvěma
+     * různými posuny by šel střed zóny odhadnout přesněji.
+     */
     private fun mergePrivacyZones(backupValue: String) {
         val serializer = ListSerializer(PrivacyZone.serializer())
         val fromBackup = decodeBackupItem(serializer, backupValue)
@@ -213,12 +223,56 @@ internal class RowRestorer(private val db: AppDatabase, private val counts: Rest
             return
         }
         val local = db.settings().get(BackupContent.PRIVACY_ZONES)?.let { decodeBackupItem(serializer, it) }.orEmpty()
-        val merged = local + fromBackup.filter { it !in local }
-        if (merged.size > local.size) {
+        val cloakedInBackup = fromBackup.filter { it.isCloaked }.associateBy { it.place }
+        val localPlaces = local.mapTo(HashSet()) { it.place }
+        val merged = local.map { zone -> if (zone.isCloaked) zone else cloakedInBackup[zone.place] ?: zone } +
+            fromBackup.filter { it.place !in localPlaces }
+        if (merged != local) {
             db.settings().put(SettingRow(BackupContent.PRIVACY_ZONES, json.encodeToString(serializer, merged)))
             counts.preferences++
         } else {
             counts.alreadyPresent++
+        }
+    }
+
+    /** Totéž místo zadané uživatelem, bez ohledu na tajný posun. */
+    private val PrivacyZone.place: List<Double> get() = listOf(lat, lon, radiusM)
+
+    /**
+     * Rozhodnutí „Moje“ nad váženími se sjednocují stejně jako vyloučení: místní zůstávají (jako novější na konci
+     * seznamu) a ze zálohy přibudou ta, která v telefonu chybí. Vážení mezitím v telefonu označené jako cizí zůstává
+     * vyřazené, protože vyloučení má před potvrzením přednost.
+     */
+    private fun mergeConfirmedWeighings(backupValue: String) {
+        val local = Settings.decodeConfirmedWeighings(db.settings().get(BackupContent.CONFIRMED_WEIGHINGS))
+        val known = local.toHashSet()
+        val missing = Settings.decodeConfirmedWeighings(backupValue).filter { known.add(it) }
+        if (missing.isNotEmpty()) {
+            db.settings().put(SettingRow(BackupContent.CONFIRMED_WEIGHINGS, Settings.encodeConfirmedWeighings(missing + local)))
+            counts.preferences++
+        } else {
+            counts.alreadyPresent++
+        }
+    }
+
+    private val zoneChoice = HashMap<String, String>()
+
+    /**
+     * Pevné časové pásmo ze zálohy platí jen jako celek (režim i pásmo) a jen v telefonu, kde si uživatel režim pásma
+     * ještě nezvolil; jinak by obnova proti jeho volbě změnila, do kterých dní se měření dělí.
+     */
+    fun finishZoneChoice() {
+        if (zoneChoice.isEmpty()) return
+        val isFixed = zoneChoice[BackupContent.ZONE_MODE] == ZoneMode.FIXED.name
+        val zone = zoneChoice[BackupContent.FIXED_ZONE]?.takeIf { isFixed && ZoneModes.isValid(it) }
+        when {
+            zone == null -> counts.skipped++
+            db.settings().get(BackupContent.ZONE_MODE) != null -> counts.alreadyPresent++
+            else -> {
+                db.settings().put(SettingRow(BackupContent.FIXED_ZONE, zone))
+                db.settings().put(SettingRow(BackupContent.ZONE_MODE, ZoneMode.FIXED.name))
+                counts.preferences++
+            }
         }
     }
 

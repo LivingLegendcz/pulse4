@@ -162,7 +162,7 @@ internal class BackupExporter(private val db: AppDatabase, private val selfId: S
             pages(ROWS, { dao.exportsAfter(it, ROWS) }, { it.exportId }) { out.line(ExportLine.serializer(), it.toLine()) }
         }
         archive.entry(BackupContent.PREFERENCES) { out ->
-            dao.settings(BackupContent.preferenceKeys).forEach { out.line(SettingLine.serializer(), it.toLine()) }
+            BackupContent.exportable(dao.settings(BackupContent.preferenceKeys)).forEach { out.line(SettingLine.serializer(), it.toLine()) }
         }
     }
 

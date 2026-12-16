@@ -17,9 +17,11 @@ import app.pulse4.android.data.ExcludedRow
 import app.pulse4.android.data.Settings
 import app.pulse4.android.data.SettingRow
 import app.pulse4.android.data.TrackRow
+import app.pulse4.android.data.ZoneMode
 import app.pulse4.android.data.toRow
 import app.pulse4.android.di.BackupContent
 import app.pulse4.android.di.ContentMigration
+import app.pulse4.android.di.SettingLine
 import app.pulse4.android.withJdbcRoomDb
 import app.pulse4.backup.BackupException
 import app.pulse4.domain.Sport
@@ -27,11 +29,13 @@ import app.pulse4.domain.TrackPoint
 import app.pulse4.sharing.PrivacyZone
 import app.pulse4.sync.Wire
 import java.io.ByteArrayInputStream
+import java.util.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.serialization.builtins.ListSerializer
 
 /**
  * Obnova do databáze, ve které už data jsou (Nastavení -> Obnovit ze souboru, obnovovací obrazovka): záloha smí jen
@@ -279,20 +283,166 @@ class BackupRestoreMergeTest {
         val home = PrivacyZone(50.0875, 14.4213, 300.0)
         val work = PrivacyZone(49.19, 16.61, 150.0)
         Settings(src).apply { privacyZones = listOf(home); displayName = "Jana"; weightFilterMinKg = 50.0 }
+        // Zóny se ukládají s tajným posunem skryté oblasti; sjednocení ho nesmí změnit ani jedné.
+        val homeStored = Settings(src).privacyZones.single()
         val blob = service(src).export(pass)
         withJdbcRoomDb { dst ->
             Settings(dst).apply { privacyZones = listOf(work); displayName = "Honza" }
+            val workStored = Settings(dst).privacyZones.single()
             val summary = service(dst).restoreBlob(blob)
             val after = Settings(dst)
-            assertEquals(listOf(work, home), after.privacyZones, "žádná zóna soukromí se obnovou neztratí")
+            assertEquals(listOf(workStored, homeStored), after.privacyZones, "žádná zóna soukromí se obnovou neztratí")
+            assertEquals(listOf(work, home), after.privacyZones.map(::place))
             assertEquals("Honza", after.displayName)
             assertEquals(50.0, after.weightFilterMinKg, "co v telefonu nastavené není, doplní záloha")
             assertEquals(2, summary.preferences)
             // Opakovaná obnova už nic nemění.
             assertEquals(0, service(dst).restoreBlob(blob).preferences)
-            assertEquals(listOf(work, home), Settings(dst).privacyZones)
+            assertEquals(listOf(workStored, homeStored), Settings(dst).privacyZones)
         }
     }
+
+    private fun place(zone: PrivacyZone) = PrivacyZone(zone.lat, zone.lon, zone.radiusM)
+
+    private fun zonesArchive(vararg zones: PrivacyZone): ByteArray {
+        val value = Wire.json.encodeToString(ListSerializer(PrivacyZone.serializer()), zones.toList())
+        val line = BackupContent.json.encodeToString(SettingLine.serializer(), SettingLine(BackupContent.PRIVACY_ZONES, value))
+        return archive(BackupContent.MANIFEST to MANIFEST_V2, BackupContent.PREFERENCES to line)
+    }
+
+    @Test
+    fun `the same place stays one privacy zone and keeps the secret shift this phone already shares with`(): Unit = withJdbcRoomDb { dst ->
+        val home = PrivacyZone(50.0875, 14.4213, 300.0)
+        Settings(dst).privacyZones = listOf(home)
+        val local = Settings(dst).privacyZones.single()
+        val otherShift = home.copy(shiftNorthM = -local.shiftNorthM!!, shiftEastM = -local.shiftEastM!!, radiusScale = 1.4)
+
+        // Starší záloha bez posunu i záloha jiného telefonu s jiným posunem: místo je pořád jedna zóna s místním posunem.
+        assertEquals(0, service(dst).restoreBlob(zonesArchive(home)).preferences)
+        assertEquals(0, service(dst).restoreBlob(zonesArchive(otherShift)).preferences)
+        assertEquals(listOf(local), Settings(dst).privacyZones, "dva posuny téhož místa by prozradily jeho střed přesněji")
+    }
+
+    @Test
+    fun `a zone that has no secret shift yet takes the one from the backup instead of rolling a new one`(): Unit = withJdbcRoomDb { dst ->
+        val home = PrivacyZone(50.0875, 14.4213, 300.0)
+        val work = PrivacyZone(49.19, 16.61, 150.0)
+        // Zóna uložená starší verzí aplikace: bez posunu, dokud ji tato verze poprvé nepřečte.
+        dst.settings().put(SettingRow(BackupContent.PRIVACY_ZONES, Wire.json.encodeToString(ListSerializer(PrivacyZone.serializer()), listOf(home))))
+        val fromOldPhone = listOf(home.copy(shiftNorthM = 120.0, shiftEastM = -60.0, radiusScale = 1.3), work.copy(shiftNorthM = 40.0, shiftEastM = 55.0, radiusScale = 1.5))
+
+        assertEquals(1, service(dst).restoreBlob(zonesArchive(*fromOldPhone.toTypedArray())).preferences)
+        assertEquals(fromOldPhone, Settings(dst).privacyZones, "posun ze starého telefonu platí dál, aby se sdílené trasy ořezávaly stejně")
+    }
+
+    private fun withPhoneZone(id: String, block: () -> Unit) {
+        val original = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone(id))
+            block()
+        } finally {
+            TimeZone.setDefault(original)
+        }
+    }
+
+    private fun fixedZoneBackup(zone: String): ByteArray = withJdbcRoomDb { src ->
+        Settings(src).fixZone(zone)
+        service(src).export(pass)
+    }
+
+    @Test
+    fun `a time zone fixed on the old phone is restored on a new phone that has not chosen one`(): Unit = withPhoneZone("Europe/Prague") {
+        val blob = fixedZoneBackup("Asia/Tokyo")
+        withJdbcRoomDb { dst ->
+            // Nový telefon po prvním spuštění: aplikace už pásmo četla, uživatel ho ale nevolil.
+            val running = Settings(dst)
+            assertEquals("Europe/Prague", running.zoneId)
+            assertEquals(ZoneMode.FOLLOW_PHONE, running.zoneMode)
+
+            assertEquals(1, service(dst).restoreBlob(blob).preferences)
+            running.reloadFromDb()
+            assertEquals(ZoneMode.FIXED, running.zoneMode)
+            assertEquals("Asia/Tokyo", running.zoneId)
+            assertEquals("Asia/Tokyo", running.zoneIdFlow.value, "obrazovky dostanou obnovené pásmo hned")
+            assertEquals("Asia/Tokyo", Settings(dst).zoneId, "i po restartu aplikace")
+        }
+    }
+
+    @Test
+    fun `a zone choice already made on this phone wins over the fixed zone from the backup`(): Unit = withPhoneZone("Europe/Prague") {
+        val blob = fixedZoneBackup("Asia/Tokyo")
+        withJdbcRoomDb { dst ->
+            Settings(dst).zoneMode = ZoneMode.FOLLOW_PHONE
+            val summary = service(dst).restoreBlob(blob)
+            assertEquals(0, summary.preferences)
+            assertEquals(ZoneMode.FOLLOW_PHONE, Settings(dst).zoneMode)
+            assertEquals("Europe/Prague", Settings(dst).zoneId)
+            assertNull(dst.settings().get(BackupContent.FIXED_ZONE), "pásmo ze zálohy se neuloží ani napůl")
+        }
+        withJdbcRoomDb { dst ->
+            Settings(dst).fixZone("Europe/London")
+            service(dst).restoreBlob(blob)
+            assertEquals("Europe/London", Settings(dst).zoneId)
+        }
+        withJdbcRoomDb { dst ->
+            // Starší instalace s uloženým pásmem telefonu: režim „podle telefonu“ je její stav, záloha ho nemění.
+            dst.settings().put(SettingRow(BackupContent.FIXED_ZONE, "Europe/Prague"))
+            assertEquals(ZoneMode.FOLLOW_PHONE, Settings(dst).zoneMode)
+            service(dst).restoreBlob(blob)
+            assertEquals(ZoneMode.FOLLOW_PHONE, Settings(dst).zoneMode)
+            assertEquals("Europe/Prague", Settings(dst).zoneId)
+        }
+    }
+
+    @Test
+    fun `the zone of a phone that follows its own clock never leaves it and an archive cannot fix a zone by halves`(): Unit =
+        withPhoneZone("Europe/Prague") {
+            withJdbcRoomDb { src ->
+                // Starší instalace: pásmo telefonu je uložené, režim se odvodí jako „podle telefonu“.
+                src.settings().put(SettingRow(BackupContent.FIXED_ZONE, "Europe/Prague"))
+                assertEquals(ZoneMode.FOLLOW_PHONE, Settings(src).zoneMode)
+                val svc = service(src)
+                val preferences = String(svc.open(svc.export(pass), pass).getValue(BackupContent.PREFERENCES))
+                assertTrue("Europe/Prague" !in preferences && BackupContent.ZONE_MODE !in preferences, preferences)
+            }
+            fun restored(vararg lines: SettingLine): Pair<Int, Map<String, String>> = withJdbcRoomDb { dst ->
+                val text = lines.joinToString("\n") { BackupContent.json.encodeToString(SettingLine.serializer(), it) }
+                val summary = service(dst).restoreBlob(archive(BackupContent.MANIFEST to MANIFEST_V2, BackupContent.PREFERENCES to text))
+                summary.skipped to allFlags(dst)
+            }
+            // Pásmo bez režimu, režim bez pásma, neplatné pásmo: nic z toho se neuloží.
+            assertEquals(1 to emptyMap(), restored(SettingLine(BackupContent.FIXED_ZONE, "Asia/Tokyo")))
+            assertEquals(1 to emptyMap(), restored(SettingLine(BackupContent.ZONE_MODE, "FIXED")))
+            assertEquals(1 to emptyMap(), restored(SettingLine(BackupContent.ZONE_MODE, "FIXED"), SettingLine(BackupContent.FIXED_ZONE, "Nowhere/Nothing")))
+            assertEquals(1 to emptyMap(), restored(SettingLine(BackupContent.ZONE_MODE, "FOLLOW_PHONE"), SettingLine(BackupContent.FIXED_ZONE, "Asia/Tokyo")))
+        }
+
+    @Test
+    fun `weighings confirmed as mine and hidden Health Connect apps come along and are united with this phone's decisions`(): Unit =
+        withJdbcRoomDb { src ->
+            Settings(src).apply {
+                confirmedWeighings = listOf("wg-old-1", "wg-both")
+                healthConnectHiddenOrigins = setOf("com.example.scale")
+            }
+            val blob = service(src).export(pass)
+            withJdbcRoomDb { fresh ->
+                service(fresh).restoreBlob(blob)
+                assertEquals(listOf("wg-old-1", "wg-both"), Settings(fresh).confirmedWeighings, "jinak by první import vážení vrátil mezi nejednoznačná")
+                assertEquals(setOf("com.example.scale"), Settings(fresh).healthConnectHiddenOrigins)
+            }
+            withJdbcRoomDb { used ->
+                Settings(used).apply {
+                    confirmedWeighings = listOf("wg-both", "wg-new-1")
+                    healthConnectHiddenOrigins = setOf("com.example.other")
+                }
+                val summary = service(used).restoreBlob(blob)
+                // Místní rozhodnutí jsou novější, proto zůstávají na konci seznamu (ten se zkracuje od začátku).
+                assertEquals(listOf("wg-old-1", "wg-both", "wg-new-1"), Settings(used).confirmedWeighings)
+                assertEquals(setOf("com.example.other"), Settings(used).healthConnectHiddenOrigins, "volba v tomto telefonu má přednost")
+                assertEquals(1, summary.preferences)
+                assertEquals(0, service(used).restoreBlob(blob).preferences)
+            }
+        }
 
     @Test
     fun `one-off data repairs run again over rows restored from a backup made before them`(): Unit = withJdbcRoomDb { src ->
@@ -300,7 +450,7 @@ class BackupRestoreMergeTest {
         src.putActivity(activity("garmin-1", sport = Sport.RUNNING))
         val beforeRepairs = service(src).export(pass)
         val legacy = legacyArchive(src)
-        ContentMigration.entries.forEach { m -> src.settings().put(SettingRow(m.flag, if (m == ContentMigration.FABRICATED_CLEANUP) "1" else "true")) }
+        ContentMigration.entries.forEach { m -> src.settings().put(SettingRow(m.flag, m.doneValue ?: "1")) }
         val afterRepairs = service(src).export(pass)
 
         fun restoredFlags(blob: ByteArray): Map<String, String> = withJdbcRoomDb { dst ->

@@ -53,6 +53,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -97,6 +98,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val navRequestFlow = MutableStateFlow<String?>(null)
 private val activeFmtFlow = MutableStateFlow(activeFmt)
@@ -108,7 +110,13 @@ class MainActivity : ComponentActivity() {
     }
     private val updateLauncher = registerForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult(),
-    ) { /* Uživatel potvrdil nebo odložil aktualizaci v Google Play dialogu. */ }
+    ) { result ->
+        // Nepřijatou verzi si aplikace pamatuje už od nabídky (G-V05). Po přijetí nebo chybě záznam maže,
+        // aby se po neúspěšném stažení nabídla znovu.
+        if (result.resultCode != RESULT_CANCELED) {
+            runCatchingCancellable { PlayUpdatePrompt.clear((application as Pulse4App).services.settings) }
+        }
+    }
     private val installStateListener = InstallStateUpdatedListener { state ->
         if (state.installStatus() == InstallStatus.DOWNLOADED) {
             playUpdateDownloadedFlow.value = true
@@ -139,8 +147,9 @@ class MainActivity : ComponentActivity() {
         }
         handleCallback(intent)
         // Kontrola aktualizace přes Google Play (IPC do Play Store) až po prvním snímku,
-        // aby nebrzdila studený start.
-        window.decorView.post { if (!isDestroyed) checkPlayInAppUpdate() }
+        // aby nebrzdila studený start. Dialog se nabízí jen při novém spuštění, ne po otočení obrazovky (G-V05).
+        val freshStart = savedInstanceState == null
+        window.decorView.post { if (!isDestroyed) checkPlayInAppUpdate(freshStart) }
     }
 
     override fun onStart() {
@@ -171,9 +180,11 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private fun checkPlayInAppUpdate() {
+    private fun checkPlayInAppUpdate(freshStart: Boolean) {
         runCatchingCancellable {
             appUpdateManager.registerListener(installStateListener)
+            // Po otočení obrazovky stačí posluchač; stažená aktualizace se zjišťuje i v onResume.
+            if (!freshStart) return
             appUpdateManager.appUpdateInfo.addOnSuccessListener { info ->
                 if (info.installStatus() == InstallStatus.DOWNLOADED) {
                     playUpdateDownloadedFlow.value = true
@@ -183,13 +194,33 @@ class MainActivity : ComponentActivity() {
                     info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE &&
                     info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE)
                 ) {
-                    runCatchingCancellable {
-                        appUpdateManager.startUpdateFlowForResult(
-                            info,
-                            updateLauncher,
-                            AppUpdateOptions.newBuilder(AppUpdateType.FLEXIBLE).build(),
-                        )
-                    }
+                    offerPlayUpdate(info)
+                }
+            }
+        }
+    }
+
+    /** Nabídne aktualizaci, pokud tutéž verzi uživatel v posledních dnech nenechal být. */
+    private fun offerPlayUpdate(info: com.google.android.play.core.appupdate.AppUpdateInfo) {
+        val sl = (application as Pulse4App).services
+        val version = info.availableVersionCode()
+        lifecycleScope.launch {
+            val offer = withContext(Dispatchers.IO) {
+                // Bez připraveného úložiště (obnova klíče) se nabídne bez paměti: aktualizace může být právě oprava.
+                if (!sl.awaitStartupReady()) return@withContext true
+                runCatchingCancellable {
+                    val now = System.currentTimeMillis()
+                    PlayUpdatePrompt.shouldOffer(sl.settings, freshStart = true, availableVersionCode = version, nowMs = now)
+                        .also { if (it) PlayUpdatePrompt.markOffered(sl.settings, version, now) }
+                }.getOrDefault(false)
+            }
+            if (offer && !isDestroyed) {
+                runCatchingCancellable {
+                    appUpdateManager.startUpdateFlowForResult(
+                        info,
+                        updateLauncher,
+                        AppUpdateOptions.newBuilder(AppUpdateType.FLEXIBLE).build(),
+                    )
                 }
             }
         }

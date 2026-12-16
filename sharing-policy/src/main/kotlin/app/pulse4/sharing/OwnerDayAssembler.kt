@@ -56,8 +56,12 @@ object OwnerDayAssembler {
         val bb = of(MetricType.BODY_BATTERY)
         if (bb.isNotEmpty()) {
             val bbMaxTs = bb.maxOf(::tsOf)
-            values[Field.BB_LAST] = JsonPrimitive(bb.last().value)
-            fieldTimestamps[Field.BB_LAST] = tsOf(bb.last())
+            // Denní hodnotou Body Battery je denní maximum, stejně jako ve vlastníkových grafech: z Garmin Connect
+            // přichází jeden řádek s maximem dne, přímo z hodinek řada úseků. Poslední vzorek dne by u obou zdrojů
+            // znamenal něco jiného. Název pole zůstává kvůli starším verzím příjemců.
+            val peak = bb.maxBy { it.value }
+            values[Field.BB_LAST] = JsonPrimitive(peak.value)
+            fieldTimestamps[Field.BB_LAST] = tsOf(peak)
             values[Field.BB_MIN_MAX] = buildJsonObject { put("min", bb.minOf { it.value }); put("max", bb.maxOf { it.value }) }
             fieldTimestamps[Field.BB_MIN_MAX] = bbMaxTs
             values[Field.BB_SERIES] = series(bb)

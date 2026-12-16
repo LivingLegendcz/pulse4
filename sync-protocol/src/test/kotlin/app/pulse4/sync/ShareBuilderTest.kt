@@ -38,7 +38,8 @@ class ShareBuilderTest {
     @Test fun `assembler aggregates per local day and never invents missing fields`() {
         val day = OwnerDayAssembler.assemble(d, observations)
         assertEquals("23000.0", day.values.getValue(Field.SLEEP_DURATION).toString())
-        assertEquals("55.0", day.values.getValue(Field.BB_LAST).toString())
+        // Denní hodnota Body Battery je denní maximum (90), ne poslední vzorek dne (55).
+        assertEquals("90.0", day.values.getValue(Field.BB_LAST).toString())
         assertEquals("""{"min":30.0,"max":90.0}""", day.values.getValue(Field.BB_MIN_MAX).toString())
         assertEquals("50.0", day.values.getValue(Field.HRV_DAILY).toString())
         assertFalse(Field.SLEEP_STAGES in day.values); assertFalse(Field.HR_SERIES in day.values, "smazané měření se nepoužije")

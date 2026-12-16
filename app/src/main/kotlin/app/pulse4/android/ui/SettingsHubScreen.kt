@@ -976,7 +976,7 @@ private fun GlobalSharingSection(
 
     val sectionDefs = listOf(
         Triple(Category.SLEEP, "Spánek" to "Délka spánku, skóre kvality a fáze spánku", R.drawable.img_motif_sleep_night),
-        Triple(Category.BODY_BATTERY, "Body Battery & Regenerace" to "Aktuální stav energie, denní min/max a křivka", R.drawable.img_motif_body_battery),
+        Triple(Category.BODY_BATTERY, "Body Battery & Regenerace" to "Denní maximum energie, denní min/max a křivka", R.drawable.img_motif_body_battery),
         Triple(Category.HEART_RATE, "Kardio & Klidový tep" to "Klidová tepová frekvence a denní průběh", R.drawable.img_motif_heart_pulse),
         Triple(Category.HRV, "Variabilita tepu (HRV)" to "Noční rMSSD průměr a průběh regenerace", R.drawable.img_motif_hrv_autonomic),
         Triple(Category.ACTIVITY, "Aktivity & Trasy" to "Sportovní záznamy, souhrny, křivky a sanitizované GPS trasy", R.drawable.img_alpine_trail_hero),

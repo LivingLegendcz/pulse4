@@ -67,6 +67,28 @@ class FieldCatalogueTest {
     }
 
     @Test
+    fun `body battery is shared as the day maximum whichever Garmin source the day comes from`() {
+        fun bodyBattery(id: String, provider: Provider, hour: Int, value: Double): MetricObservation {
+            val t = dayStart + hour * 3_600_000L
+            return MetricObservation(id, provider, "acc", null, MetricType.BODY_BATTERY, t, t + 3_599_999L, value, zone, date.toString())
+        }
+        // Garmin Connect ukládá jeden řádek s maximem dne; přímo z hodinek přichází řada úseků, poslední bývá nejnižší.
+        val fromConnect = listOf(bodyBattery("day", Provider.GARMIN_PERSONAL, 0, 92.0))
+        val fromWatch = listOf(
+            bodyBattery("h6", Provider.GARMIN_DIRECT, 6, 88.0), bodyBattery("h7", Provider.GARMIN_DIRECT, 7, 91.0),
+            bodyBattery("h14", Provider.GARMIN_DIRECT, 14, 55.0), bodyBattery("h22", Provider.GARMIN_DIRECT, 22, 18.0),
+        )
+        fun shared(rows: List<MetricObservation>) = OwnerDayAssembler.assemble(date, rows).values[Field.BB_LAST]?.toString()
+
+        assertEquals("92.0", shared(fromConnect))
+        assertEquals("91.0", shared(fromWatch), "the evening value is not what the owner sees as the day's Body Battery")
+        assertEquals("92.0", shared(fromWatch + fromConnect), "both sources on one day give the same value as the owner's chart")
+        val watchDay = OwnerDayAssembler.assemble(date, fromWatch)
+        assertEquals("""{"min":18.0,"max":91.0}""", watchDay.values[Field.BB_MIN_MAX].toString())
+        assertEquals(dayStart + 8 * 3_600_000L - 1, watchDay.fieldTimestamps[Field.BB_LAST], "time of the peak, not of the last sample")
+    }
+
+    @Test
     fun `the exact measurement time leaves the phone only with an intraday series`() {
         val day = OwnerDayAssembler.assemble(date, everyMetric)
         val daily = assertNotNull(Projector.project(grant(setOf(Field.HR_DAILY, Field.WEIGHT, Field.SLEEP_DURATION)), day, 5))

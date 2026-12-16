@@ -672,7 +672,8 @@ internal class SharePlanner(
         /**
          * Zvyšte při změně toho, jak se z dat skládá sdílený obsah: další běh pak porovná vše.
          *
-         * 2: váha a složení těla jdou přes vlastníkův pohled, projekce aktivity nese nejlepší úseky a GAP.
+         * 2: váha a složení těla jdou přes vlastníkův pohled, projekce aktivity nese nejlepší úseky a GAP,
+         *    Body Battery se sdílí jako denní maximum.
          */
         private const val LOGIC_VERSION = 2
 

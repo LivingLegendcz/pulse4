@@ -200,7 +200,7 @@ internal object PrivacyDocsCatalog {
     /** Anglické názvy polí pro anglickou verzi zásad; české bere tabulka z [Labels]. */
     val fieldNamesEn: Map<Field, String> = mapOf(
         Field.SLEEP_DURATION to "Sleep: duration", Field.SLEEP_SCORE to "Sleep: score", Field.SLEEP_STAGES to "Sleep: stages",
-        Field.BB_LAST to "Body Battery: last value", Field.BB_MIN_MAX to "Body Battery: min/max", Field.BB_SERIES to "Body Battery: series",
+        Field.BB_LAST to "Body Battery: day maximum", Field.BB_MIN_MAX to "Body Battery: min/max", Field.BB_SERIES to "Body Battery: series",
         Field.HR_DAILY to "Heart rate: resting heart rate", Field.HR_SERIES to "Heart rate: detailed series",
         Field.HRV_DAILY to "HRV: daily summary", Field.HRV_SERIES to "HRV: detailed series",
         Field.ACT_SUMMARY to "Activity: summary", Field.ACT_CHARTS to "Activity: selected charts", Field.ACT_ROUTE to "Activity: route",

@@ -82,7 +82,7 @@ object Labels {
 
     val field: Map<Field, String> = mapOf(
         Field.SLEEP_DURATION to "Spánek: délka", Field.SLEEP_SCORE to "Spánek: skóre", Field.SLEEP_STAGES to "Spánek: fáze",
-        Field.BB_LAST to "Body Battery: poslední hodnota", Field.BB_MIN_MAX to "Body Battery: min/max", Field.BB_SERIES to "Body Battery: průběh",
+        Field.BB_LAST to "Body Battery: denní maximum", Field.BB_MIN_MAX to "Body Battery: min/max", Field.BB_SERIES to "Body Battery: průběh",
         Field.HR_DAILY to "Tep: klidový tep", Field.HR_SERIES to "Tep: detailní řada",
         Field.HRV_DAILY to "HRV: denní souhrn", Field.HRV_SERIES to "HRV: detailní řada",
         Field.ACT_SUMMARY to "Aktivita: souhrn", Field.ACT_CHARTS to "Aktivita: grafy", Field.ACT_ROUTE to "Aktivita: trasa",

@@ -53,7 +53,7 @@ The complete list of fields that a share can contain is generated from the app's
 | Sleep: duration | yes |
 | Sleep: score | yes |
 | Sleep: stages | **no** (the field currently sends nothing) |
-| Body Battery: last value | yes |
+| Body Battery: day maximum | yes |
 | Body Battery: min/max | yes |
 | Body Battery: series | yes |
 | Heart rate: resting heart rate | yes |

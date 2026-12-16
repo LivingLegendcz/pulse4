@@ -53,7 +53,7 @@ Vše níže uvedené se zpracovává ve vašem telefonu. Nic z této tabulky se 
 | Spánek: délka | ano |
 | Spánek: skóre | ano |
 | Spánek: fáze | **ne** (pole zatím nic neposílá) |
-| Body Battery: poslední hodnota | ano |
+| Body Battery: denní maximum | ano |
 | Body Battery: min/max | ano |
 | Body Battery: průběh | ano |
 | Tep: klidový tep | ano |
@@ -61,9 +61,9 @@ Vše níže uvedené se zpracovává ve vašem telefonu. Nic z této tabulky se 
 | HRV: denní souhrn | ano |
 | HRV: detailní řada | ano |
 | Aktivita: souhrn | ano, podle zvolené úrovně detailu aktivit |
-| Aktivita: vybrané grafy | ano, podle zvolené úrovně detailu aktivit |
+| Aktivita: grafy | ano, podle zvolené úrovně detailu aktivit |
 | Aktivita: trasa | ano, podle zvolené úrovně detailu aktivit |
-| Aktivita: úplný záznam | ano, podle zvolené úrovně detailu aktivit |
+| Aktivita: trasa (dříve „úplný záznam“) | ano, podle zvolené úrovně detailu aktivit |
 | Aktivita: přesný čas | ano, podle zvolené úrovně detailu aktivit |
 | Váha (výchozí vypnuto) | ano |
 | Tělesný tuk (výchozí vypnuto) | ano |

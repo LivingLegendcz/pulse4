@@ -15,7 +15,6 @@ import app.pulse4.garmin.ble.GarminDataSink
 import app.pulse4.garmin.ble.GarminDirectResult
 import app.pulse4.garmin.ble.GarminDirectSync
 import app.pulse4.garmin.ble.GfdiSessionConfig
-import app.pulse4.garmin.ble.SyncLedger
 import app.pulse4.garmin.ble.TrafficRecorder
 import app.pulse4.garmin.ble.tools.BoundedLogWriter
 import app.pulse4.garmin.ble.tools.GfdiLogRecorder
@@ -192,7 +191,10 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
                 sendForegroundEvent = !coexist,
             )
             val options = FileSyncOptions(notBeforeMs = sl.settings.getRaw(K_NOT_BEFORE)?.toLongOrNull())
-            val result = GarminDirectSync(link, config, FileLedger(File(dir, "synced.txt")), sink(nowMs), sl.settings.accountId, recorder, dataZoneId = sl.settings.zoneId).run(options)
+            val result = GarminDirectSync(
+                link, config, GarminSyncLedger.forDir(dir), sink(nowMs), sl.settings.accountId, recorder,
+                dataZoneId = sl.settings.zoneId, partials = partialDownloads(),
+            ).run(options)
             sl.settings.put(K_FIRST_PAIRING, "0")
             sl.settings.put(K_LAST_SYNC, nowMs.toString())
             if (deviceName == null) deviceName = result.device.deviceName.ifBlank { result.device.deviceModel }
@@ -278,21 +280,15 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         }
     }
     fun sealedFits(): List<File> = File(dir, "fit").listFiles().orEmpty().filter { it.name.endsWith(".fit.enc") }.sortedByDescending { it.lastModified() }
-    fun ledgerFile(): File = File(dir, "synced.txt")
+    fun ledgerFile(): File = File(dir, GarminSyncLedger.FILE_NAME)
+
+    /** Rozpracovaná stažení (zapečetěná); po přerušení synchronizace se pokračuje od posledního ověřeného místa. */
+    private fun partialDownloads() = GarminPartialDownloads(File(dir, GarminPartialDownloads.DIR_NAME), sl.sealedFiles::seal, sl.sealedFiles::open)
     fun lastDeviceInfo(): String? = sl.settings.getRaw(K_DEVICE_INFO)?.takeIf { it.isNotBlank() }
 
     /** Smaže záznamy provozu (data z hodinek ani evidence stažených se nemažou). */
     fun clearTrafficLogs() {
         logDir.listFiles().orEmpty().forEach { it.delete() }
-    }
-
-    /** Evidence stažených souborů v souboru (jeden klíč na řádek); bez migrace databáze. */
-    private class FileLedger(private val file: File) : SyncLedger {
-        private val keys: MutableSet<String> = if (file.exists()) file.readLines().map { it.substringBefore(' ') }.toMutableSet() else mutableSetOf()
-        override fun isSynced(key: String) = key in keys
-        override fun markSynced(key: String, syncedAtMs: Long) {
-            if (keys.add(key)) file.appendText("$key $syncedAtMs\n")
-        }
     }
 
     companion object {

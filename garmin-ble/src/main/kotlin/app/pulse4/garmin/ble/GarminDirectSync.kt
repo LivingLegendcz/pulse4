@@ -48,6 +48,8 @@ class GarminDirectSync(
      * řídí telefonem ([GfdiSessionConfig.watchZone]), a podle něj se také počítá den kroků.
      */
     private val dataZoneId: String = config.watchZone().id,
+    /** Rozpracovaná stažení: přerušený soubor příště pokračuje od posledního ověřeného místa. */
+    private val partials: PartialDownloadStore = PartialDownloadStore.NONE,
 ) {
     suspend fun run(options: FileSyncOptions = FileSyncOptions()): GarminDirectResult = coroutineScope {
         val session = GfdiSession(link, config, recorder, clock)
@@ -59,7 +61,7 @@ class GarminDirectSync(
             var activities = 0
             val sleepKinds = ArrayList<SleepContent>()
             val unparsed = ArrayList<Pair<DirectoryEntry, String>>()
-            val report = FileSync(session, clock).syncNewFiles(ledger, options) { file ->
+            val report = FileSync(session, clock, partials).syncNewFiles(ledger, options) { file ->
                 sink.rawFile(file.entry, file.bytes)
                 when (val parsed = FitHealthImporter.parse(file.bytes)) {
                     is FitHealthResult.Invalid -> unparsed += file.entry to parsed.reason

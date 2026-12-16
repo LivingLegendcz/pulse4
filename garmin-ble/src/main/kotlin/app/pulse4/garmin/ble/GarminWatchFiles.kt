@@ -69,6 +69,89 @@ object GarminWatchFiles {
         return Selection(todo, already, filtered)
     }
 
+    /** Obsah souborů vybraných k importu (v aplikaci MTP, v testech paměť). Volá se mimo hlavní vlákno. */
+    interface FileReader {
+        /** Prvních [length] bajtů souboru, nebo `null`, když zařízení čtení části souboru neumí. */
+        fun head(ref: WatchFileRef, length: Int): ByteArray?
+
+        /** Celý soubor, nebo `null`, když se ho přečíst nepodařilo. */
+        fun read(ref: WatchFileRef): ByteArray?
+    }
+
+    data class ImportReport(
+        val imported: Int,
+        val failed: Int,
+        /** Soubory, jejichž obsah už přišel jinou cestou (BLE); znovu se nezpracovaly. */
+        val sameContent: Int,
+        val observations: Int,
+        val activities: Int,
+        val sleep: List<SleepContent>,
+    )
+
+    /**
+     * Načte vybrané soubory a každý zpracuje [ingest]. Soubor, jehož obsah už přišel jinou cestou (BLE), se pozná podle
+     * začátku ([FitContentKey]; zařízení bez čtení části souboru podle celého obsahu) a znovu se nezpracuje. Do
+     * evidence jde klíč cesty i klíč obsahu, takže ani BLE pak tentýž soubor znovu nestáhne.
+     */
+    suspend fun importSelected(
+        files: List<WatchFileRef>,
+        reader: FileReader,
+        ledger: SyncLedger,
+        nowMs: Long,
+        ingest: suspend (WatchFileRef, ByteArray) -> IngestOutcome,
+    ): ImportReport {
+        var imported = 0
+        var failed = 0
+        var sameContent = 0
+        var observations = 0
+        var activities = 0
+        val sleep = ArrayList<SleepContent>()
+        for (ref in files) {
+            val outcome = importOne(ref, reader, ledger, nowMs, ingest)
+            when {
+                outcome == null -> sameContent++
+                outcome.error != null -> failed++
+                else -> {
+                    imported++
+                    observations += outcome.observations
+                    if (outcome.activity) activities++
+                    sleep += outcome.sleep
+                }
+            }
+        }
+        return ImportReport(imported, failed, sameContent, observations, activities, sleep)
+    }
+
+    /** @return výsledek zpracování, nebo `null`, když tento obsah už je stažený. */
+    private suspend fun importOne(
+        ref: WatchFileRef,
+        reader: FileReader,
+        ledger: SyncLedger,
+        nowMs: Long,
+        ingest: suspend (WatchFileRef, ByteArray) -> IngestOutcome,
+    ): IngestOutcome? {
+        val headLength = FitContentKey.prefixLength(ref.sizeBytes)
+        val head = reader.head(ref, headLength)?.takeIf { it.size >= headLength }
+        val knownByHead = head != null && ledger.isSynced(FitContentKey.of(ref.sizeBytes, head))
+        val bytes = if (knownByHead) null else reader.read(ref)?.takeIf { it.isNotEmpty() }
+        val contentKey = bytes?.let { FitContentKey.of(it.size.toLong(), it) }
+        return when {
+            knownByHead || (contentKey != null && ledger.isSynced(contentKey)) -> {
+                ledger.markSynced(ref.ledgerKey, nowMs)
+                null
+            }
+            bytes == null || contentKey == null -> IngestOutcome(0, activity = false, error = UNREADABLE)
+            else -> ingest(ref, bytes).also { outcome ->
+                if (outcome.error == null) {
+                    ledger.markSynced(ref.ledgerKey, nowMs)
+                    ledger.markSynced(contentKey, nowMs)
+                }
+            }
+        }
+    }
+
+    private const val UNREADABLE = "soubor se nepodařilo přečíst"
+
     data class IngestOutcome(
         val observations: Int,
         val activity: Boolean,

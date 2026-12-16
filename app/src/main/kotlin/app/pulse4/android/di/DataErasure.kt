@@ -133,6 +133,7 @@ class DataErasure internal constructor(
             File(noBackupDir, "fit"),
             File(noBackupDir, "garmin-ble/fit"),
             File(noBackupDir, "garmin-ble/logs"),
+            File(noBackupDir, "garmin-ble/partial"), // rozpracovaná stažení z hodinek (začátky FIT souborů)
             File(cacheDir, "backup"),
             File(cacheDir, "diagnostics"),
         )

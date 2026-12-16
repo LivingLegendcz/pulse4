@@ -414,7 +414,7 @@ class ReticulumBridgeHardeningTest {
 
         assertEquals(0, bridge.activeOutboundResourceCountForTest())
         val rclEvents = bridge.drainEvents().filterIsInstance<BridgeEvent.Delivery>()
-        assertTrue(rclEvents.any { it.eventId == "evt-rcl-bridge" && it.state == "FAILED" && it.reason == "REJECTED_BY_NODE" })
+        assertTrue(rclEvents.any { it.eventId == "evt-rcl-bridge" && it.state == "FAILED" && it.reason == "TRANSFER_CANCELLED_BY_RECEIVER" })
 
         // Now start another Resource deposit and close link -> clear() must emit FAILED
         assertTrue(bridge.sendViaLxmfPropagationForTest(contactDest, largePayload, "evt-teardown-res"))

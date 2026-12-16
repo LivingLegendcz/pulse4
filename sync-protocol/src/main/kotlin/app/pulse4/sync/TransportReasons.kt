@@ -26,4 +26,11 @@ object TransportReasons {
 
     /** Příjemce po přímém spojení přijetí nepotvrdil včas. */
     const val DIRECT_PROOF_TIMEOUT = "DIRECT_PROOF_TIMEOUT"
+
+    /**
+     * Příjemce přenosu (uzel se schránkou nebo kontakt) rozdělaný přenos zrušil (RESOURCE_RCL): typicky mu
+     * přestaly chodit části (telefon usnul, pomalé nebo ztrátové spojení) nebo se poškodily. Není to odmítnutí
+     * zprávy; teprve opakované zrušení téže zprávy se hlásí jako [TransportResult.REJECTED_BY_NODE].
+     */
+    const val TRANSFER_CANCELLED = "TRANSFER_CANCELLED_BY_RECEIVER"
 }

@@ -18,6 +18,8 @@ object TransportReasonLabels {
             "schránka (propagation uzel) teď není dostupná a příjemce není online; zkusí se znovu"
         TransportReasons.DIRECT_LINK_CLOSED -> "přímé spojení s příjemcem se během přenosu přerušilo; zkusí se znovu"
         TransportReasons.DIRECT_PROOF_TIMEOUT -> "příjemce přijetí včas nepotvrdil; zkusí se znovu"
+        TransportReasons.TRANSFER_CANCELLED ->
+            "přenos se přerušil (pomalé nebo nestabilní spojení); zkusí se znovu"
         else -> null
     }
 }

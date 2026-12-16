@@ -25,6 +25,7 @@ class DeliveryFailureLabelTest {
         assertTrue(tooLarge.contains("schránky"), "names the mailbox node as the way out")
         assertTrue(Labels.deliveryError(TransportReasons.DIRECT_UNCONFIRMED).contains("bez potvrzení"))
         assertTrue(Labels.deliveryError(TransportReasons.RECIPIENT_OFFLINE).contains("není online"))
+        assertTrue(Labels.deliveryError(TransportReasons.TRANSFER_CANCELLED).contains("zkusí se znovu"))
         for (reason in listOf(
             TransportReasons.DIRECT_UNCONFIRMED, TransportReasons.DIRECT_TOO_LARGE, TransportReasons.RECIPIENT_OFFLINE,
             TransportReasons.MAILBOX_UNAVAILABLE, TransportReasons.DIRECT_LINK_CLOSED, TransportReasons.DIRECT_PROOF_TIMEOUT,

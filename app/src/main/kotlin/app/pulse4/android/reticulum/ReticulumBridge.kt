@@ -328,6 +328,10 @@ class ReticulumBridge internal constructor(
 
     /** eventId → FAILED emitovaný během aktuálního pokusu o odeslání (pozdní HANDED se pak neemituje). */
     private val failedDuringSend = ConcurrentHashMap<String, Boolean>()
+    /** C-02: uzel uložení potvrdil (STORED) dřív, než odesílající vlákno došlo k HANDED; ten se pak už nehlásí. */
+    private val storedDuringSend = ConcurrentHashMap<String, Boolean>()
+    /** C-03: kolikrát po sobě příjemce zrušil přenos téže události (RESOURCE_RCL). */
+    private val transferCancelCounts = ConcurrentHashMap<String, Int>()
     @Volatile
     private var propagationLink: RnsLinkSession? = null
     @Volatile
@@ -396,6 +400,11 @@ class ReticulumBridge internal constructor(
         if (ev is BridgeEvent.Delivery && ev.state == "FAILED") {
             if (failedDuringSend.size > 4096) failedDuringSend.clear()
             failedDuringSend[ev.eventId] = true
+        }
+        if (ev is BridgeEvent.Delivery && ev.state == "STORED") {
+            if (storedDuringSend.size > 4096) storedDuringSend.clear()
+            storedDuringSend[ev.eventId] = true
+            transferCancelCounts.remove(ev.eventId)
         }
         val handler = onEventReceived
         if (handler != null) {
@@ -470,6 +479,9 @@ class ReticulumBridge internal constructor(
 
         /** Jak dlouho smí jedno volání [syncInbox] stahovat další dávky (C-08). */
         internal const val INBOX_SYNC_BUDGET_MS = 20_000L
+
+        /** Po kolika zrušeních přenosu téže události příjemcem se to bere jako trvalé odmítnutí (C-03). */
+        internal const val MAX_TRANSFER_CANCELS = 3
         private const val CONTACT_REACHABLE_MIN_INTERVAL_MS = 30_000L
 
         /** Odklad fronty příjemce, ke kterému teď nevede žádná cesta (brána ani Wi-Fi nejsou k dispozici). */
@@ -1556,7 +1568,8 @@ class ReticulumBridge internal constructor(
                     if (pending != null && pending.linkIdHex == link.linkIdHex && link.verifyPacketProof(payload, pending.packetHash32)) {
                         lastPropagationInboundMs = link.lastInboundMs
                         removeActivePacketDeposit(link.linkIdHex, pending.eventId)
-                        removeCachedDepositByKey(pending.cacheKey, pending.eventId)
+                        // C-V05: uložený deposit se nemaže. Opakování po 6 h pošle stejné bajty, které uzel pozná
+                        // jako duplikát; maže se až po aplikačním ACK nebo konečném stavu (purgeDepositCache).
                         emitEvent(BridgeEvent.Delivery(pending.eventId, "STORED", null))
                     }
                 } else if (contextByte == RnsContext.RESOURCE_PRF) {
@@ -1676,7 +1689,6 @@ class ReticulumBridge internal constructor(
         if (graceMs <= 0L) {
             pendingPostProofDeposits.remove(resProof.resourceHashHex)
             if (link.state == RnsLinkSession.State.ACTIVE && propagationLink === link) {
-                if (cacheKey.isNotEmpty()) removeCachedDepositByKey(cacheKey, resProof.eventId)
                 emitEvent(BridgeEvent.Delivery(resProof.eventId, "STORED", null))
             }
         } else {
@@ -1689,9 +1701,6 @@ class ReticulumBridge internal constructor(
                     currentLink.linkIdHex == stillPending.linkIdHex &&
                     currentLink.state == RnsLinkSession.State.ACTIVE
                 ) {
-                    if (stillPending.cacheKey.isNotEmpty()) {
-                        removeCachedDepositByKey(stillPending.cacheKey, stillPending.eventId)
-                    }
                     emitEvent(BridgeEvent.Delivery(stillPending.eventId, "STORED", null))
                 }
             }
@@ -1880,7 +1889,7 @@ class ReticulumBridge internal constructor(
     private fun handleResourceFailure(f: LinkResourceCoordinator.ResourceFailedResult) {
         if (f.eventId != null) {
             pendingPostProofDeposits.entries.removeIf { it.value.eventId == f.eventId }
-            emitEvent(BridgeEvent.Delivery(f.eventId, "FAILED", f.reason))
+            emitEvent(BridgeEvent.Delivery(f.eventId, "FAILED", depositFailureReason(f.eventId, f.reason)))
         }
         if (f.isResponse) {
             synchronized(getRequestLock) {
@@ -1892,6 +1901,20 @@ class ReticulumBridge internal constructor(
                 }
             }
         }
+    }
+
+    /**
+     * C-03: zrušení přenosu příjemcem (RESOURCE_RCL) je přechodné: uzel tak končí i přenos, kterému přestaly
+     * chodit části. Trvalé odmítnutí se z něj stane, až když uzel tutéž zprávu zruší [MAX_TRANSFER_CANCELS]×
+     * po sobě (uzel se skutečným limitem nižším, než ohlašuje).
+     */
+    private fun depositFailureReason(eventId: String, reason: String): String {
+        if (reason != TransportReasons.TRANSFER_CANCELLED) return reason
+        if (transferCancelCounts.size > 4096) transferCancelCounts.clear()
+        val count = transferCancelCounts.merge(eventId, 1, Int::plus) ?: 1
+        if (count < MAX_TRANSFER_CANCELS) return reason
+        transferCancelCounts.remove(eventId)
+        return app.pulse4.sync.TransportResult.REJECTED_BY_NODE
     }
 
     private fun clearResourceCoordinator(emitFailures: Boolean, failureReason: String = "LINK_TEARDOWN") {
@@ -2277,8 +2300,12 @@ class ReticulumBridge internal constructor(
             DepositAttemptResult.STARTED -> {
                 // STORED se emituje až po obdržení RNS PROOF paketu od uzlu; zápis na TCP je vždy jen HANDED.
                 // R4-8: uzel mohl deposit odmítnout (RCL) dřív, než jsme se sem dostali – pak HANDED neemitovat.
+                // C-02: stejně tak když uzel uložení potvrdil dřív (STORED): pozdní HANDED by stav vrátil zpět.
+                val alreadyStored = storedDuringSend.remove(eventId) != null
                 if (failedDuringSend.remove(eventId) != null) {
                     PLog.i("PulseSync") { "LXMF deposit $eventId selhal před HANDED, HANDED se neemituje" }
+                } else if (alreadyStored) {
+                    PLog.i("PulseSync") { "LXMF deposit $eventId potvrzen uzlem před HANDED, HANDED se neemituje" }
                 } else {
                     emitEvent(BridgeEvent.Delivery(eventId, "HANDED", null))
                 }
@@ -2597,6 +2624,7 @@ class ReticulumBridge internal constructor(
     fun send(destHash: String, content: String, propagated: Boolean, eventId: String, forceGateway: Boolean = false) {
         val selfInfo = ensureStarted()
         failedDuringSend.remove(eventId)
+        storedDuringSend.remove(eventId)
         val encryptedEnvelope = encryptPayload(selfInfo.deliveryHash, destHash, content, eventId)
         val jsonPayload = BridgeEnvelopeCrypto.encode(encryptedEnvelope)
 
@@ -2684,6 +2712,7 @@ class ReticulumBridge internal constructor(
     }
 
     fun purgeDepositCache(eventId: String, recipientHash: String? = null) {
+        transferCancelCounts.remove(eventId)
         eventToCacheKeys.remove(eventId)?.forEach { key ->
             removeCachedDepositByKey(key, eventId)
         }

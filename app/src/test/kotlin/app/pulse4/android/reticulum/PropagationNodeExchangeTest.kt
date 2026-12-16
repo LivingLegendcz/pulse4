@@ -221,4 +221,160 @@ class PropagationNodeExchangeTest {
         pn.bridge.syncInbox()
         assertTrue(pn.limitsKb.isNotEmpty() && pn.limitsKb.all { it == 1000 }, "limits: ${pn.limitsKb}")
     }
+
+    /**
+     * A single-packet deposit can be proven by the node before send() reaches emitEvent(HANDED). A late HANDED
+     * would put the outbox item back to HANDED_TO_TRANSPORT (retry in ~1 min instead of 6 h).
+     */
+    @Test
+    fun depositProofThatOvertakesHandedMustLeaveItemStoredInPropagation() {
+        val bridge = newBridge()
+        announcePn(bridge, stampCost = 1)
+        val link = activateLink(bridge, signalledMtu = 32768)
+        val contactDest = bridge.addContact(Base64.getEncoder().encodeToString(peerPub64))
+        bridge.rawPacketSenderOverride = { pkt ->
+            val isDeposit = (pkt[0].toInt() and 0x03) == RnsPacketType.DATA &&
+                pkt.copyOfRange(2, 18).contentEquals(link.linkIdBytes) && pkt[18] == RnsContext.NONE
+            if (isDeposit) {
+                // The PN proves the packet (LXMRouter propagation_packet -> packet.prove()); the TCP reader
+                // thread handles the proof while the sending thread is still inside send().
+                val h = RnsCrypto.packetHash(pkt)
+                bridge.handleIncomingRnsPacketForTest(
+                    link.buildUnencryptedLinkPacket(RnsPacketType.PROOF, RnsContext.NONE, h + sign(h))!!,
+                )
+            }
+            true
+        }
+
+        bridge.send(contactDest, "{\"k\":\"v\"}", propagated = true, eventId = "evt-race")
+
+        val states = bridge.drainEvents().filterIsInstance<BridgeEvent.Delivery>()
+            .filter { it.eventId == "evt-race" }.map { it.state }
+        val (store, outbox) = outboxWith("evt-race", contactDest)
+        val now = 1_000_000_000L
+        states.forEach { outbox.onTransportResult("evt-race", TransportResult.fromBridge(it, null), now) }
+        val item = store.find("evt-race")!!
+        assertEquals(
+            DeliveryState.STORED_IN_PROPAGATION,
+            item.state,
+            "events=$states -> state=${item.state}, attempts=${item.attempts}, next retry in ${(item.nextAttemptAtMs - now) / 1000}s",
+        )
+    }
+
+    /**
+     * The node-side receiver cancels a stalled deposit Resource with RESOURCE_RCL (Resource.py cancel(), receiver
+     * branch; also on CORRUPT). That is a transient failure (LXMF's own client retries), not a refusal.
+     */
+    @Test
+    fun pnSideTransferTimeoutIsNotAPermanentRejection() {
+        val bridge = newBridge()
+        announcePn(bridge, stampCost = 1)
+        val link = activateLink(bridge, signalledMtu = 32768)
+        val contactDest = bridge.addContact(Base64.getEncoder().encodeToString(peerPub64))
+        val advs = mutableListOf<ByteArray>()
+        bridge.rawPacketSenderOverride = { pkt ->
+            if (pkt[18] == RnsContext.RESOURCE_ADV) advs += link.decryptLinkPayload(pkt.copyOfRange(19, pkt.size))!!
+            true // every other packet (the parts) is lost on the way
+        }
+        assertTrue(bridge.sendViaLxmfPropagationForTest(contactDest, Random(7).nextBytes(40_000), "evt-stall"))
+
+        // PN accepts the advertisement, then its watchdog gives up waiting for parts.
+        val (receiver, _) = RnsResourceReceiver.accept(link, advs.single())!!
+        var now = System.currentTimeMillis()
+        var cancelPkt: ByteArray? = null
+        for (i in 0 until 64) {
+            now += 10 * 60_000L
+            val out = receiver.checkTimeout(now)
+            if (receiver.status == RnsResourceStatus.FAILED) {
+                cancelPkt = out.single()
+                break
+            }
+        }
+        val rcl = assertNotNull(cancelPkt)
+        assertEquals(RnsContext.RESOURCE_RCL, rcl[18])
+        bridge.handleIncomingRnsPacketForTest(rcl)
+
+        val failed = bridge.drainEvents().filterIsInstance<BridgeEvent.Delivery>()
+            .first { it.eventId == "evt-stall" && it.state == "FAILED" }
+        val (store, outbox) = outboxWith("evt-stall", contactDest)
+        outbox.onTransportResult("evt-stall", TransportResult.fromBridge(failed.state, failed.reason), now)
+        assertNotEquals(
+            DeliveryState.FAILED_PERMANENT,
+            store.find("evt-stall")!!.state,
+            "receiver-side timeout reported as reason=${failed.reason}",
+        )
+    }
+
+    /** Sends [payload] as a Resource deposit and lets the node cancel it (RESOURCE_RCL); returns the reported reason. */
+    private fun depositCancelledByTheNode(bridge: ReticulumBridge, link: RnsLinkSession, contactDest: String, payload: ByteArray): String? {
+        val advs = mutableListOf<ByteArray>()
+        bridge.rawPacketSenderOverride = { pkt ->
+            if (pkt[18] == RnsContext.RESOURCE_ADV) advs += link.decryptLinkPayload(pkt.copyOfRange(19, pkt.size))!!
+            true
+        }
+        assertTrue(bridge.sendViaLxmfPropagationForTest(contactDest, payload, "evt-refused"))
+        bridge.handleIncomingRnsPacketForTest(RnsResourceReceiver.buildRejectPacket(link, advs.single())!!)
+        return bridge.drainEvents().filterIsInstance<BridgeEvent.Delivery>()
+            .first { it.eventId == "evt-refused" && it.state == "FAILED" }.reason
+    }
+
+    /** A node whose real limit is lower than announced cancels every attempt: that must not loop for ever. */
+    @Test
+    fun nodeThatCancelsTheSameDepositThreeTimesInARowIsTreatedAsRefusingIt() {
+        val bridge = newBridge()
+        announcePn(bridge, stampCost = 1)
+        val link = activateLink(bridge, signalledMtu = 32768)
+        val contactDest = bridge.addContact(Base64.getEncoder().encodeToString(peerPub64))
+        val payload = Random(9).nextBytes(40_000)
+
+        val reasons = List(3) { depositCancelledByTheNode(bridge, link, contactDest, payload) }
+
+        assertEquals(listOf("TRANSFER_CANCELLED_BY_RECEIVER", "TRANSFER_CANCELLED_BY_RECEIVER", TransportResult.REJECTED_BY_NODE), reasons)
+        assertTrue(TransportResult.isPermanentFailure(reasons.last()))
+        assertEquals(false, TransportResult.isPermanentFailure(reasons.first()))
+    }
+
+    /** Captures single-packet deposits and proves them like a node that stored the message. */
+    private fun provingNode(bridge: ReticulumBridge, link: RnsLinkSession, deposits: MutableList<ByteArray>) {
+        bridge.rawPacketSenderOverride = { pkt ->
+            val isDeposit = (pkt[0].toInt() and 0x03) == RnsPacketType.DATA &&
+                pkt.copyOfRange(2, 18).contentEquals(link.linkIdBytes) && pkt[18] == RnsContext.NONE
+            if (isDeposit) {
+                // Deposit envelope = [timestamp, [stored message bytes]]; the node keys its store by those bytes.
+                val envelope = MsgPack.decode(link.decryptLinkPayload(pkt.copyOfRange(19, pkt.size))!!).first as List<*>
+                deposits += (envelope[1] as List<*>).single() as ByteArray
+                val h = RnsCrypto.packetHash(pkt)
+                bridge.handleIncomingRnsPacketForTest(
+                    link.buildUnencryptedLinkPacket(RnsPacketType.PROOF, RnsContext.NONE, h + sign(h))!!,
+                )
+            }
+            true
+        }
+    }
+
+    /**
+     * The 6 h retry of a message the node already stored must deposit the very same bytes (same transient id), so
+     * the node recognises a duplicate instead of keeping one more copy, and no new proof-of-work stamp is computed.
+     */
+    @Test
+    fun retryOfAStoredMessageDepositsTheSameBytesUntilTheRecipientAcknowledges() {
+        val bridge = newBridge()
+        announcePn(bridge, stampCost = 1)
+        val link = activateLink(bridge, signalledMtu = 32768)
+        val contactDest = bridge.addContact(Base64.getEncoder().encodeToString(peerPub64))
+        val deposits = mutableListOf<ByteArray>()
+        provingNode(bridge, link, deposits)
+
+        repeat(3) { bridge.send(contactDest, "{\"k\":\"v\"}", propagated = true, eventId = "evt-retry") }
+
+        assertEquals(3, deposits.size)
+        assertTrue(deposits.all { it.contentEquals(deposits.first()) }, "every retry must carry identical bytes")
+        val states = bridge.drainEvents().filterIsInstance<BridgeEvent.Delivery>().filter { it.eventId == "evt-retry" }.map { it.state }
+        assertEquals(listOf("STORED", "STORED", "STORED"), states)
+
+        // After the application ACK (or a terminal outbox state) the cached deposit goes away.
+        bridge.purgeDepositCache("evt-retry", contactDest)
+        bridge.send(contactDest, "{\"k\":\"v\"}", propagated = true, eventId = "evt-retry")
+        assertEquals(false, deposits.last().contentEquals(deposits.first()))
+    }
 }

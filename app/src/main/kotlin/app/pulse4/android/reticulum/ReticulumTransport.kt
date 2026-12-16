@@ -132,6 +132,8 @@ class ReticulumTransport(
         if (usePropagation) {
             // NEW-5: Run stamp PoW outside pumpLock so incoming message processing is not blocked
             for (item in preDue) {
+                // C-V05: zrušený běh (worker zastaven) už další stampy nepočítá.
+                if (isCancelled()) break
                 if (item.recipient !in preLocalPeers) {
                     runCatchingCancellable {
                         bridge.preparePropagationDeposit(item.recipient, item.wire.toString(Charsets.UTF_8), item.eventId)

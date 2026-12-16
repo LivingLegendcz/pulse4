@@ -89,8 +89,8 @@ class SharingTest {
     @Test fun `route sanitization removes every coordinate inside privacy zone including laps`() {
         val g = grant(setOf(Field.ACT_ROUTE))
         val p = assertNotNull(ActivityProjector.project(g, act, track, laps, listOf(home)))
-        assertEquals(1, p.route!!.size)
-        assertEquals(50.01, p.route[0].lat)
+        // Jediný bod mezi dvěma skrytými úseky padne celý do odřezu za hranicí zóny (viz PrivacyZoneCloakTest).
+        assertTrue(p.route!!.none { home.contains(it.lat, it.lon) })
         assertNull(p.laps!![0].startLat); assertNull(p.laps[0].startLon)
         assertEquals(50.01, p.laps[1].startLat)
         val wire = kotlinx.serialization.json.Json.encodeToString(ActivityProjection.serializer(), p)

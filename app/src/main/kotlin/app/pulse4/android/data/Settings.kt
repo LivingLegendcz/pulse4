@@ -380,9 +380,16 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     /** Prázdné = bez online map (jen trasa na plátně). Zdroj dlaždic a jeho licence/atribuce je volba uživatele. */
     var mapStyleUrl: String get() = get("mapStyleUrl", ""); set(v) = put("mapStyleUrl", v.trim())
 
+    /** Každá zóna má tajný posun středu, zvolený jednou; zónám bez něj (starší verze) se doplní při prvním čtení. */
     var privacyZones: List<PrivacyZone>
-        get() = runCatchingCancellable { Wire.json.decodeFromString(ListSerializer(PrivacyZone.serializer()), get("privacyZones", "[]")) }.getOrDefault(emptyList())
-        set(v) = put("privacyZones", Wire.json.encodeToString(ListSerializer(PrivacyZone.serializer()), v))
+        get() = synchronized(privacyZonesLock) {
+            val stored = runCatchingCancellable { Wire.json.decodeFromString(ListSerializer(PrivacyZone.serializer()), get("privacyZones", "[]")) }.getOrDefault(emptyList())
+            PrivacyZone.cloakAll(stored).also { if (it != stored) put("privacyZones", Wire.json.encodeToString(ListSerializer(PrivacyZone.serializer()), it)) }
+        }
+        set(v) = synchronized(privacyZonesLock) {
+            put("privacyZones", Wire.json.encodeToString(ListSerializer(PrivacyZone.serializer()), PrivacyZone.cloakAll(v)))
+        }
+    private val privacyZonesLock = Any()
 
     // --- Withings ---
     var withingsDirectEnabled: Boolean get() = get("withingsDirect", "true").toBoolean(); set(v) = put("withingsDirect", v.toString())

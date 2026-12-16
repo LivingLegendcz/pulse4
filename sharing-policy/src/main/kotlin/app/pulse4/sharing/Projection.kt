@@ -77,7 +77,11 @@ object Projector {
             for (f in grant.fields) day.values[f]?.let { put(f, it) }
         }
         if (allowed.isEmpty()) return null
-        val permittedMeasuredAt = if (day.fieldTimestamps.isNotEmpty()) {
+        // Přesný čas měření prozrazuje denní režim; k denním hodnotám se nepřidává. Odchází jen s řadou během dne,
+        // kterou vlastník výslovně sdílí a která časy stejně obsahuje.
+        val permittedMeasuredAt = if (allowed.keys.none { it in FieldCatalogue.series }) {
+            null
+        } else if (day.fieldTimestamps.isNotEmpty()) {
             allowed.keys.mapNotNull { day.fieldTimestamps[it] }.maxOrNull()
         } else {
             day.measuredAtUtcMs

@@ -388,7 +388,7 @@
     <string name="ui_stahuji_historii_mereni">Stahuji historii měření…</string>
     <string name="ui_start_trasy">Start trasy</string>
     <string name="ui_stav_autointerface">Stav AutoInterface: </string>
-    <string name="ui_stejne_jako_na_strave_nebo_garminu">Stejně jako na Stravě nebo Garminu: když nasdílíte svůj běh nebo jízdu kamarádům do kruhu, aplikace automaticky ořízne začátek a konec GPS trasy v okruhu např. 200 m kolem vašeho domu, aby nikdo neviděl, kde přesně bydlíte.</string>
+    <string name="ui_stejne_jako_na_strave_nebo_garminu">Stejně jako na Stravě nebo Garminu: když nasdílíte svůj běh nebo jízdu kamarádům do kruhu, aplikace automaticky ořízne začátek a konec GPS trasy v okruhu např. 200 m kolem vašeho domu, aby nikdo neviděl, kde přesně bydlíte. Skrytá oblast je záměrně o něco větší a posunutá, aby z několika tras nešlo dopočítat její střed: skrývá okolí, ne přesný bod.</string>
     <string name="ui_svalova_hmota">Svalová hmota</string>
     <string name="ui_svaly">Svaly</string>
     <string name="ui_svizne">Svižné</string>

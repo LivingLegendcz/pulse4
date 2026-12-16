@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sharing_activity_charts_option">Activity charts (heart rate, pace, elevation; no location)</string>
+    <string name="sharing_reveals_history">%1$s will also see older data: from %2$s until yesterday (%3$s back). The history range is set by the start of the share, not by the day the recipient was added.</string>
+    <string name="sharing_reveals_history_until">%1$s will also see older data: from %2$s to %4$s (%3$s).</string>
+    <string name="sharing_each_new_member">Every new member</string>
+    <plurals name="sharing_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+</resources>

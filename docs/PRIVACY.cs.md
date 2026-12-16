@@ -130,7 +130,7 @@ Aplikace se distribuuje přes Google Play. Google zpracovává informace o insta
 
 ## 6. Sdílení s rodinou a okruhy
 
-- **Ve výchozím stavu vypnuto.** Nic se nesdílí, dokud nevytvoříte oprávnění ke sdílení. Vybíráte příjemce, datová pole (například jen délku spánku, nebo spánek s fázemi), časový rozsah (jednorázově, od data, nebo průběžně od dneška) a u aktivit úroveň detailu, zónu soukromí a zda se zahrne přesný čas startu. Průběžné sdílení nikdy neodhalí historii z doby před jeho vytvořením.
+- **Ve výchozím stavu vypnuto.** Nic se nesdílí, dokud nevytvoříte oprávnění ke sdílení. Vybíráte příjemce, datová pole (například jen délku spánku), časový rozsah (jednorázově, od data, nebo průběžně od dneška) a u aktivit úroveň detailu, zónu soukromí a zda se zahrne přesný čas startu. Nové průběžné sdílení pošle i krátkou nedávnou historii: posledních 7 dní u přímého sdílení a posledních 60 dní v kruhu. Příjemce přidaný do existujícího sdílení později dostane vše od jeho začátku; aplikace tento rozsah dat ukáže před potvrzením.
 - **Okruhy.** Okruh je pojmenovaná skupina se správcem. Členství v okruhu samo nikomu nedává přístup k vašim datům. Ten dává jen oprávnění, které vás uvádí jako příjemce. Zprávy o členství v okruhu se vyměňují mezi telefony členů.
 - **Váha od rodiče k dítěti.** Pokud rodič připojil dětský profil Withings a zapnul přeposílání, váha tohoto dítěte se pošle do telefonu dítěte stejným šifrovaným kanálem. Telefon dítěte ji uloží jen tehdy, když si dítě příjem zapnulo.
 - **Tréninkové plány.** Sdílení plánu umožní příjemci plán zobrazit, kopírovat, navrhovat změny nebo ho upravovat podle práva, které mu dáte.

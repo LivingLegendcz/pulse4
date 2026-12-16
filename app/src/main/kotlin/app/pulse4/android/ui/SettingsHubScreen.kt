@@ -1134,7 +1134,7 @@ private fun GlobalSharingSection(
                     listOf(
                         Field.ACT_ROUTE to "GPS trasa (může odhalit polohu)",
                         Field.ACT_EXACT_TIME to "Přesný čas startu a konce",
-                        Field.ACT_FULL_RECORD to "Úplný FIT záznam (obsahuje přesný čas)",
+                        Field.ACT_CHARTS to stringResource(R.string.sharing_activity_charts_option),
                     ).forEach { (field, label) ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
@@ -1265,6 +1265,9 @@ private fun GlobalSharingSection(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Color(0xFF34D399)
                                     )
+                                }
+                                diff.revealedHistory.forEach { history ->
+                                    Text(revealedHistoryText(contactName(history.recipient), history), style = MaterialTheme.typography.bodySmall, color = Color(0xFFF59E0B))
                                 }
                                 diff.removedByRecipient.forEach { (recipientId, cats) ->
                                     Text(

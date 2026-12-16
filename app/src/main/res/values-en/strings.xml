@@ -387,7 +387,7 @@
     <string name="ui_stahuji_historii_mereni">Downloading measurement history…</string>
     <string name="ui_start_trasy">Route start</string>
     <string name="ui_stav_autointerface">AutoInterface status: </string>
-    <string name="ui_stejne_jako_na_strave_nebo_garminu">Just like on Strava or Garmin: when you share your run or ride with friends in a circle, the app automatically trims the start and end of the GPS route within e.g. 200 m around your home so nobody sees exactly where you live.</string>
+    <string name="ui_stejne_jako_na_strave_nebo_garminu">Just like on Strava or Garmin: when you share your run or ride with friends in a circle, the app automatically trims the start and end of the GPS route within e.g. 200 m around your home so nobody sees exactly where you live. The hidden area is deliberately a little larger and shifted, so that its centre cannot be worked out from several routes: it hides the surroundings, not an exact point.</string>
     <string name="ui_svalova_hmota">Muscle mass</string>
     <string name="ui_svaly">Muscle</string>
     <string name="ui_svizne">Brisk</string>

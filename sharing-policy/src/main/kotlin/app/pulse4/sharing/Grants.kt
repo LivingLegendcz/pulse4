@@ -33,6 +33,21 @@ enum class Field(val category: Category) {
     BODY_FAT(Category.BODY_COMPOSITION),
 }
 
+/**
+ * Která pole katalogu aplikace opravdu umí naplnit. Pole bez výrobce se nesmí nabízet ke sdílení ani ke schválení
+ * zákonným zástupcem: byl by to slib, který aplikace nesplní. Test prochází [Field.entries] a hlídá, že každé pole
+ * je buď zde, nebo ho umí naplnit skladatel dne či aktivity.
+ */
+object FieldCatalogue {
+    /** Fáze spánku se zatím neskládají; původní soubor FIT se nepřikládá (přenos příloh není zapojený). */
+    val withoutProducer: Set<Field> = setOf(Field.SLEEP_STAGES, Field.ACT_FULL_RECORD)
+
+    val grantable: Set<Field> = Field.entries.toSet() - withoutProducer
+
+    /** Pole s časovou řadou během dne; jen s nimi se sdílí i přesný čas měření. */
+    val series: Set<Field> = setOf(Field.BB_SERIES, Field.HR_SERIES, Field.HRV_SERIES)
+}
+
 /** Hotové volby z obrazovky sdílení. */
 object Presets {
     val sleepDurationOnly = setOf(Field.SLEEP_DURATION)
@@ -62,7 +77,10 @@ data class TimeScope(val kind: Kind, val from: String? = null, val to: String? =
     companion object {
         fun once(from: LocalDate, to: LocalDate) = TimeScope(Kind.ONCE, from.toString(), to.toString())
         fun from(date: LocalDate) = TimeScope(Kind.FROM, date.toString())
-        /** Průběžné sdílení začíná dnem vytvoření: nikdy neotevírá starou historii. */
+        /**
+         * Průběžné sdílení od zadaného dne. Editory sem dávají den vytvoření mínus krátkou historii (7 dní u přímého
+         * sdílení, 60 dní v kruhu); kdo je do grantu přidán později, dostane vše od tohoto dne.
+         */
         fun continuousFrom(creationDate: LocalDate) = TimeScope(Kind.CONTINUOUS, creationDate.toString())
     }
 }

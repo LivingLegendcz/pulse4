@@ -854,6 +854,9 @@ private fun PendingRequestsTab(
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF94A3B8)
                 )
+                app.pulse4.ui.HistoryDisclosure.revealed(grant.scope, awaitingIds, java.time.LocalDate.now()).forEach { history ->
+                    Text(revealedHistoryText(contacts.firstOrNull { it.identity == history.recipient }?.displayName ?: history.recipient.take(10), history), style = MaterialTheme.typography.bodySmall, color = Color(0xFFF59E0B))
+                }
                 Spacer(Modifier.height(10.dp))
                 Button(
                     onClick = {
@@ -904,6 +907,9 @@ private fun PendingRequestsTab(
                         "Tento účet má profil nezletilého. Rozšíření sdílení v kruhu '${grp.name}' pro nové členy vyžaduje schválení zákonného zástupce na jeho zařízení. Žádost se odešle a sdílení se rozšíří až po schválení.",
                         style = MaterialTheme.typography.bodySmall
                     )
+                    app.pulse4.ui.HistoryDisclosure.revealed(grant.scope, awaitingIds, java.time.LocalDate.now()).take(1).forEach { history ->
+                        Text(revealedHistoryText(stringResource(R.string.sharing_each_new_member), history), style = MaterialTheme.typography.bodySmall, color = Color(0xFFF59E0B))
+                    }
                 }
             },
             confirmButton = {
@@ -1020,17 +1026,16 @@ private fun EditGrantDialog(
         mutableStateOf(grant.fields.map { it.category }.toSet())
     }
     var activityDetailsModified by remember(grant.id) { mutableStateOf(false) }
-    var includeActRoute by remember(grant.id) { mutableStateOf(Field.ACT_ROUTE in grant.fields) }
+    var includeActRoute by remember(grant.id) { mutableStateOf(Field.ACT_ROUTE in GrantEditor.activityExtrasOf(grant.fields)) }
     var includeActExactTime by remember(grant.id) { mutableStateOf(Field.ACT_EXACT_TIME in grant.fields) }
-    var includeActFullRecord by remember(grant.id) { mutableStateOf(Field.ACT_FULL_RECORD in grant.fields) }
+    var includeActCharts by remember(grant.id) { mutableStateOf(Field.ACT_CHARTS in grant.fields) }
 
     fun buildUpdated(): ShareGrant {
         val explicitAct = if (activityDetailsModified) {
             buildSet<Field> {
-                if (Field.ACT_CHARTS in grant.fields) add(Field.ACT_CHARTS)
                 if (includeActRoute) add(Field.ACT_ROUTE)
                 if (includeActExactTime) add(Field.ACT_EXACT_TIME)
-                if (includeActFullRecord) add(Field.ACT_FULL_RECORD)
+                if (includeActCharts) add(Field.ACT_CHARTS)
             }
         } else {
             null
@@ -1101,8 +1106,8 @@ private fun EditGrantDialog(
                         Text(stringResource(R.string.ui_presny_cas_startu_a_konce), style = MaterialTheme.typography.labelSmall)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = includeActFullRecord, onCheckedChange = { includeActFullRecord = it; activityDetailsModified = true })
-                        Text(stringResource(R.string.ui_uplny_fit_zaznam_obsahuje_presny_cas), style = MaterialTheme.typography.labelSmall)
+                        Checkbox(checked = includeActCharts, onCheckedChange = { includeActCharts = it; activityDetailsModified = true })
+                        Text(stringResource(R.string.sharing_activity_charts_option), style = MaterialTheme.typography.labelSmall)
                     }
                 }
 

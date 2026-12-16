@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sharing_activity_charts_option">Grafy z aktivity (tep, tempo, výška; bez polohy)</string>
+    <string name="sharing_reveals_history">%1$s uvidí i starší data: od %2$s do včerejška (%3$s zpět). Rozsah historie určuje začátek sdílení, ne den přidání příjemce.</string>
+    <string name="sharing_reveals_history_until">%1$s uvidí i starší data: od %2$s do %4$s (%3$s).</string>
+    <string name="sharing_each_new_member">Každý nový člen</string>
+    <plurals name="sharing_days">
+        <item quantity="one">%d den</item>
+        <item quantity="few">%d dny</item>
+        <item quantity="many">%d dne</item>
+        <item quantity="other">%d dní</item>
+    </plurals>
+</resources>

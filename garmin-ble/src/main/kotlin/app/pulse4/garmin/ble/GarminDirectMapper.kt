@@ -5,46 +5,47 @@ import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
 import app.pulse4.domain.Quality
-import app.pulse4.domain.TimeRules
 import app.pulse4.fit.FitHealth
-import app.pulse4.fit.SleepStage
 import app.pulse4.fit.TimedValue
+import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
 
 /**
  * Převod zdravotních dat z FIT souborů hodinek na [MetricObservation] s [Provider.GARMIN_DIRECT].
  *
  * Granularita odpovídá tomu, jak data přicházejí: hodinky dělí monitoring do více souborů a jeden den může být
- * rozložen do několika z nich. Proto se nic, co by se dalo rozbít rozdělením, nepočítá jako denní průměr:
- * - tep, stres, dech a SpO2 se ukládají jako 15minutové průměry (stabilní ID podle začátku okna),
- * - kroky jako denní součet s pravidlem „maximum vyhrává“ (viz [GarminDirectMerge]), protože čítače jsou kumulativní,
- * - klidový tep jako poslední hodnota dne (pole „dnes“; sedmidenní průměr hodinek jen jako odhad, když hodnota dne chybí),
- * - spánek a HRV jako jedna noc (den probuzení), stejně jako u cloudového konektoru.
+ * rozložen do několika z nich. Každý řádek proto nese i to, co je potřeba ke správnému složení s ostatními soubory
+ * (viz [GarminDirectMerge]):
+ * - tep, stres, Body Battery, dech a SpO2 jsou 15minutové průměry se stabilním ID podle začátku okna; časový rozsah
+ *   řádku je jen ta část okna, kterou vzorky souboru pokrývají, aby šly dvě části okna zvážit,
+ * - kroky jsou denní součet ve dni hodinek s pravidlem „maximum vyhrává“, protože čítače jsou kumulativní,
+ * - klidový tep je poslední hodnota dne (pole „dnes“; sedmidenní průměr hodinek jen jako odhad, když hodnota dne chybí),
+ * - spánek a HRV jsou jedna noc (den probuzení), stejně jako u cloudového konektoru; krátký denní spánek je zdřímnutí.
  */
 object GarminDirectMapper {
     const val BUCKET_MS = 15 * 60_000L
+    private const val DEFAULT_CADENCE_MS = 60_000L
+    private const val MIN_CADENCE_MS = 1_000L
 
-    fun map(health: FitHealth, accountId: String, zoneId: String, origin: String?): List<MetricObservation> {
-        val out = ArrayList<MetricObservation>()
-        fun obs(type: MetricType, start: Long, end: Long?, value: Double, stable: List<String>, localDate: String, quality: Quality = Quality.OK) {
-            if (!value.isFinite()) return
-            out += MetricObservation(
-                id = ImportKey.of(Provider.GARMIN_DIRECT, accountId, null, listOf(type.name) + stable),
-                provider = Provider.GARMIN_DIRECT,
-                accountId = accountId,
-                externalId = null,
-                type = type,
-                startUtcMs = start,
-                endUtcMs = end?.coerceAtLeast(start),
-                value = value,
-                zoneId = zoneId,
-                localDate = localDate,
-                quality = quality,
-                origin = origin,
-            )
-        }
-        fun day(ms: Long) = TimeRules.localDate(ms, zoneId).toString()
+    /**
+     * @param zoneId pásmo, ve kterém pulse4 dělí měření do dní (pásmo analýzy z nastavení).
+     * @param watchZoneId pásmo, podle kterého běží hodinky (telefon, který jim nastavuje čas). Používá se jen pro
+     *   kroky: čítače se nulují o půlnoci hodinek. Nese-li soubor vlastní posun místního času, má přednost.
+     */
+    fun map(health: FitHealth, accountId: String, zoneId: String, origin: String?, watchZoneId: String = zoneId): List<MetricObservation> {
+        val rows = GarminDirectRows(accountId, zoneId, origin)
+        mapBuckets(health, rows)
+        mapSteps(health, rows, watchZoneId)
+        mapRestingHeartRate(health, rows)
+        GarminDirectSleep.map(health, rows)
+        mapHrv(health, rows)
+        return rows.out
+    }
 
+    private fun mapBuckets(health: FitHealth, rows: GarminDirectRows) {
         for ((type, series) in listOf(
             MetricType.HEART_RATE to health.heartRate,
             MetricType.STRESS to health.stress,
@@ -52,98 +53,137 @@ object GarminDirectMapper {
             MetricType.RESPIRATION to health.respiration,
             MetricType.SPO2 to health.spo2,
         )) {
+            val cadence = cadenceMs(series)
             for ((bucket, values) in buckets(series)) {
-                val last = values.maxOf { it.tMs }
-                obs(type, bucket, maxOf(last, bucket + BUCKET_MS - 1), values.map { it.value }.average(), listOf(bucket.toString()), day(bucket))
+                // Pokrytí: od prvního vzorku do konce intervalu posledního vzorku, nejdál do konce okna.
+                val first = values.minOf { it.tMs }
+                val covered = minOf(values.maxOf { it.tMs } + cadence, bucket + BUCKET_MS) - 1
+                rows.add(type, first, covered, values.map { it.value }.average(), rows.day(bucket), key = bucket.toString())
             }
         }
-
-        // Kroky: kumulativní čítač na typ aktivity, nuluje se o místní půlnoci → maximum za (den, typ), pak součet.
-        health.stepSamples.groupBy { day(it.tMs) }.forEach { (date, samples) ->
-            val total = samples.groupBy { it.activityType }.values.sumOf { s -> s.maxOf { it.cumulativeSteps } }
-            val start = java.time.LocalDate.parse(date).atStartOfDay(ZoneId.of(zoneId)).toInstant().toEpochMilli()
-            obs(MetricType.STEPS, start, samples.maxOf { it.tMs }, total.toDouble(), listOf(date), date)
-        }
-
-        // Klidový tep: hodnota dne z hodinek. Sedmidenní průměr jen jako odhad pro dny, kdy hodinky hodnotu dne neposlaly.
-        val restingByDay = health.restingHeartRate.groupBy { day(it.tMs) }
-        restingByDay.forEach { (date, values) ->
-            val last = values.maxBy { it.tMs }
-            obs(MetricType.RESTING_HEART_RATE, last.tMs, null, last.value, listOf(date), date)
-        }
-        health.restingHeartRateWeekAverage.groupBy { day(it.tMs) }.filterKeys { it !in restingByDay }.forEach { (date, values) ->
-            val last = values.maxBy { it.tMs }
-            obs(MetricType.RESTING_HEART_RATE, last.tMs, null, last.value, listOf(date), date, Quality.ESTIMATED)
-        }
-
-        mapSleep(health, ::obs, ::day)
-        mapHrv(health, ::obs, ::day)
-        return out
     }
 
-    private fun mapSleep(
-        health: FitHealth,
-        obs: (MetricType, Long, Long?, Double, List<String>, String, Quality) -> Unit,
-        day: (Long) -> String,
-    ) {
-        val segs = health.sleep.filter { it.stage != SleepStage.UNMEASURABLE }
-        val asleep = segs.filter { it.stage != SleepStage.AWAKE }
-        if (asleep.isEmpty()) return
-        // Okno spánku: od prvního usnutí do posledního probuzení; probdělé úseky před a po se nepočítají.
-        val start = asleep.first().startMs
-        val end = asleep.last().endMs
-        val inWindow = segs.filter { it.startMs >= start && it.endMs <= end }
-        fun sum(stage: SleepStage) = inWindow.filter { it.stage == stage }.sumOf { it.durationS }.toDouble()
-        val date = day(end)
-        val stable = listOf(date)
-        val deep = sum(SleepStage.DEEP)
-        val light = sum(SleepStage.LIGHT)
-        val rem = sum(SleepStage.REM)
-        obs(MetricType.SLEEP_DURATION, start, end, deep + light + rem, stable, date, Quality.OK)
-        obs(MetricType.SLEEP_DEEP, start, end, deep, stable, date, Quality.OK)
-        obs(MetricType.SLEEP_LIGHT, start, end, light, stable, date, Quality.OK)
-        obs(MetricType.SLEEP_REM, start, end, rem, stable, date, Quality.OK)
-        obs(MetricType.SLEEP_AWAKE, start, end, sum(SleepStage.AWAKE), stable, date, Quality.OK)
-        val awakenings = health.sleepAssessment?.awakeningsCount
-            ?: inWindow.zipWithNext().count { (a, b) -> a.stage != SleepStage.AWAKE && b.stage == SleepStage.AWAKE }
-        obs(MetricType.SLEEP_AWAKE_COUNT, start, end, awakenings.toDouble(), stable, date,
-            if (health.sleepAssessment?.awakeningsCount != null) Quality.OK else Quality.ESTIMATED)
-        health.sleepAssessment?.overallScore?.let { obs(MetricType.SLEEP_SCORE, start, end, it.toDouble(), stable, date, Quality.OK) }
-    }
-
-    private fun mapHrv(
-        health: FitHealth,
-        obs: (MetricType, Long, Long?, Double, List<String>, String, Quality) -> Unit,
-        day: (Long) -> String,
-    ) {
-        val samples = health.hrvSamples
-        val summary = health.hrvSummary
-        val value = summary?.lastNightAvgMs ?: samples.takeIf { it.isNotEmpty() }?.map { it.value }?.average() ?: return
-        val start = samples.minOfOrNull { it.tMs } ?: summary?.timestampMs ?: return
-        val end = samples.maxOfOrNull { it.tMs } ?: summary?.timestampMs ?: start
-        val date = day(summary?.timestampMs ?: end)
-        obs(MetricType.HRV, start, end, value, listOf(date), date, if (summary?.lastNightAvgMs != null) Quality.OK else Quality.ESTIMATED)
+    /** Obvyklý rozestup vzorků řady (medián); jediný vzorek se počítá jako minuta. */
+    private fun cadenceMs(series: List<TimedValue>): Long {
+        val gaps = series.zipWithNext { a, b -> b.tMs - a.tMs }.filter { it > 0 }.sorted()
+        return (gaps.getOrNull(gaps.size / 2) ?: DEFAULT_CADENCE_MS).coerceIn(MIN_CADENCE_MS, BUCKET_MS)
     }
 
     private fun buckets(series: List<TimedValue>): Map<Long, List<TimedValue>> =
         series.groupBy { it.tMs - Math.floorMod(it.tMs, BUCKET_MS) }.toSortedMap()
-}
 
-/** Slučování s už uloženým pozorováním stejného ID. */
-object GarminDirectMerge {
-    fun merge(existing: MetricObservation?, incoming: MetricObservation): MetricObservation = when {
-        existing == null || existing.deleted -> incoming
-        // Kumulativní kroky: starší (dílčí) soubor nesmí přepsat vyšší denní stav z novějšího souboru.
-        incoming.type == MetricType.STEPS && existing.value > incoming.value ->
-            existing.copy(endUtcMs = maxOf(existing.endUtcMs ?: existing.startUtcMs, incoming.endUtcMs ?: incoming.startUtcMs))
-        incoming.type == MetricType.RESTING_HEART_RATE && !restingHeartRateWins(existing, incoming) -> existing
-        else -> incoming
+    /** Kroky: kumulativní čítač na typ aktivity, nuluje se o půlnoci hodinek → maximum za (den, typ), pak součet. */
+    private fun mapSteps(health: FitHealth, rows: GarminDirectRows, watchZoneId: String) {
+        if (health.stepSamples.isEmpty()) return
+        val zone = stepZone(health, watchZoneId)
+        health.stepSamples.groupBy { Instant.ofEpochMilli(it.tMs).atZone(zone).toLocalDate() }.forEach { (date, samples) ->
+            val total = samples.groupBy { it.activityType }.values.sumOf { s -> s.maxOf { it.cumulativeSteps } }
+            val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
+            rows.add(MetricType.STEPS, start, samples.maxOf { it.tMs }, total.toDouble(), date.toString(), zone = zone.id)
+        }
     }
 
-    /** Hodnota dne (OK) má přednost před odhadem ze sedmidenního průměru; mezi stejně kvalitními vyhrává pozdější záznam. */
-    private fun restingHeartRateWins(existing: MetricObservation, incoming: MetricObservation): Boolean {
-        val existingIsDayValue = existing.quality == Quality.OK
-        val incomingIsDayValue = incoming.quality == Quality.OK
-        return if (existingIsDayValue == incomingIsDayValue) incoming.startUtcMs >= existing.startUtcMs else incomingIsDayValue
+    /**
+     * Pásmo dne hodinek. Posun ze souboru (`monitoring_info`) rozhoduje, když se liší od pásma telefonu (cesta, hodinky
+     * ještě nepřevzaly nové pásmo). Když se shoduje, použije se pásmo telefonu s jeho pravidly letního času, protože
+     * pevný posun ze začátku souboru by den po změně času posunul půlnoc o hodinu.
+     */
+    private fun stepZone(health: FitHealth, watchZoneId: String): ZoneId {
+        val zone = ZoneId.of(watchZoneId)
+        val fileOffset = health.localTimeOffsetS ?: return zone
+        val fileStart = Instant.ofEpochMilli(health.stepSamples.first().tMs)
+        return if (zone.rules.getOffset(fileStart).totalSeconds == fileOffset) zone else ZoneOffset.ofTotalSeconds(fileOffset)
+    }
+
+    /** Klidový tep: hodnota dne z hodinek. Sedmidenní průměr jen jako odhad pro dny, kdy hodinky hodnotu dne neposlaly. */
+    private fun mapRestingHeartRate(health: FitHealth, rows: GarminDirectRows) {
+        val byDay = health.restingHeartRate.groupBy { rows.day(it.tMs) }
+        byDay.forEach { (date, values) ->
+            val last = values.maxBy { it.tMs }
+            rows.add(MetricType.RESTING_HEART_RATE, last.tMs, null, last.value, date)
+        }
+        health.restingHeartRateWeekAverage.groupBy { rows.day(it.tMs) }.filterKeys { it !in byDay }.forEach { (date, values) ->
+            val last = values.maxBy { it.tMs }
+            rows.add(MetricType.RESTING_HEART_RATE, last.tMs, null, last.value, date, Quality.ESTIMATED)
+        }
+    }
+
+    private fun mapHrv(health: FitHealth, rows: GarminDirectRows) {
+        val samples = health.hrvSamples
+        val summary = health.hrvSummary
+        val nightAverage = summary?.lastNightAvgMs
+        val value = nightAverage ?: samples.takeIf { it.isNotEmpty() }?.map { it.value }?.average()
+        val start = samples.minOfOrNull { it.tMs } ?: summary?.timestampMs
+        if (value == null || start == null) return
+        val end = samples.maxOfOrNull { it.tMs } ?: start
+        val date = when {
+            summary != null -> rows.day(summary.timestampMs)
+            // Vzorky noci, která teprve začala (soubor načtený večer, ještě bez souhrnu), patří k následujícímu ránu.
+            rows.startsInEvening(start, end) -> rows.local(end).toLocalDate().plusDays(1).toString()
+            else -> rows.day(end)
+        }
+        rows.add(MetricType.HRV, start, end, value, date, if (nightAverage != null) Quality.OK else Quality.ESTIMATED)
+    }
+}
+
+/** Stabilní ID řádků z hodinek: (typ, klíč), kde klíč je místní den nebo začátek 15minutového okna. */
+internal object GarminDirectIds {
+    fun of(accountId: String, type: MetricType, key: String): String =
+        ImportKey.of(Provider.GARMIN_DIRECT, accountId, null, listOf(type.name, key))
+}
+
+/** Sběr řádků jednoho souboru a pravidla místního času společná pro mapper. */
+internal class GarminDirectRows(private val accountId: String, private val zoneId: String, private val origin: String?) {
+    val out = ArrayList<MetricObservation>()
+    private val zone: ZoneId = ZoneId.of(zoneId)
+
+    fun local(ms: Long): ZonedDateTime = Instant.ofEpochMilli(ms).atZone(zone)
+
+    fun day(ms: Long): String = local(ms).toLocalDate().toString()
+
+    /** Úsek začíná večer a končí ještě týž den: noc, která teprve začala. */
+    fun startsInEvening(startMs: Long, endMs: Long): Boolean {
+        val start = local(startMs)
+        return start.hour >= EVENING_HOUR && start.toLocalDate() == local(endMs).toLocalDate()
+    }
+
+    /** Den noci: den probuzení; noc načtená ještě před půlnocí patří k následujícímu dni. */
+    fun nightDate(startMs: Long, endMs: Long): LocalDate {
+        val wake = local(endMs).toLocalDate()
+        return if (startsInEvening(startMs, endMs)) wake.plusDays(1) else wake
+    }
+
+    @Suppress("LongParameterList") // jeden řádek měření; pojmenované argumenty drží volání čitelná
+    fun add(
+        type: MetricType,
+        start: Long,
+        end: Long?,
+        value: Double,
+        date: String,
+        quality: Quality = Quality.OK,
+        key: String = date,
+        zone: String = zoneId,
+        deleted: Boolean = false,
+    ) {
+        if (!value.isFinite()) return
+        out += MetricObservation(
+            id = GarminDirectIds.of(accountId, type, key),
+            provider = Provider.GARMIN_DIRECT,
+            accountId = accountId,
+            externalId = null,
+            type = type,
+            startUtcMs = start,
+            endUtcMs = end?.coerceAtLeast(start),
+            value = value,
+            zoneId = zone,
+            localDate = date,
+            quality = quality,
+            deleted = deleted,
+            origin = origin,
+        )
+    }
+
+    private companion object {
+        const val EVENING_HOUR = 18
     }
 }

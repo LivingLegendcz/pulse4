@@ -1,0 +1,39 @@
+package app.pulse4.android.di
+
+import android.content.Context
+import app.pulse4.android.R
+import app.pulse4.android.data.AppDatabase
+import app.pulse4.android.data.toDomain
+import app.pulse4.android.data.toRow
+import app.pulse4.domain.MetricObservation
+import app.pulse4.garmin.ble.GarminDirectMerge
+
+/**
+ * Uložení měření přečtených přímo z hodinek (Bluetooth i USB-C). Obě cesty čtou tytéž soubory, proto mají společné
+ * slučování s uloženým stavem: pravidla jsou v [GarminDirectMerge], tady je jen načtení dotčených řádků a zápis.
+ */
+internal object GarminDirectStore {
+    /** SQLite má limit počtu parametrů v IN, proto po dávkách. */
+    private const val ID_BATCH = 500
+
+    fun store(db: AppDatabase, items: List<MetricObservation>) {
+        if (items.isEmpty()) return
+        db.runInTransaction {
+            val existing = GarminDirectMerge.idsToLoad(items).chunked(ID_BATCH)
+                .flatMap { db.observations().byIds(it) }
+                .associateBy({ it.id }, { it.toDomain() })
+            val changed = GarminDirectMerge.mergeAll(existing, items)
+            if (changed.isNotEmpty()) db.observations().upsert(changed.map { it.toRow() })
+        }
+    }
+
+    /**
+     * Poznámka k výsledku synchronizace, když hodinky neposlaly fáze spánku. Bez ní by uživatel viděl jen počet
+     * měření a nedozvěděl se, proč spánek chybí nebo je jen odhadem.
+     */
+    fun sleepNote(context: Context, withoutStages: Int, unreadable: Int): String? = when {
+        withoutStages > 0 -> context.getString(R.string.garmin_direct_sleep_without_stages)
+        unreadable > 0 -> context.getString(R.string.garmin_direct_sleep_unreadable)
+        else -> null
+    }
+}

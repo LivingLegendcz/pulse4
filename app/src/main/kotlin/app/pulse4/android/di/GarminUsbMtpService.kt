@@ -11,14 +11,12 @@ import android.mtp.MtpConstants
 import android.mtp.MtpDevice
 import android.os.Build
 import androidx.core.content.ContextCompat
-import app.pulse4.android.data.toDomain
-import app.pulse4.android.data.toRow
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.PLog
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.fit.SleepContent
 import app.pulse4.garmin.ble.DirectoryEntry
 import app.pulse4.garmin.ble.GarminDataSink
-import app.pulse4.garmin.ble.GarminDirectMerge
 import app.pulse4.garmin.ble.GarminWatchFiles
 import app.pulse4.garmin.ble.SyncLedger
 import java.io.File
@@ -154,6 +152,7 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
             var obsCount = 0
             var activities = 0
             var failed = 0
+            val sleepKinds = ArrayList<SleepContent>()
             for (ref in selection.toImport) {
                 val handle = handleByKey[ref.ledgerKey] ?: continue
                 val bytes = mtp.getObject(handle, ref.sizeBytes.toInt())
@@ -169,6 +168,7 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
                     imported++
                     obsCount += outcome.observations
                     if (outcome.activity) activities++
+                    sleepKinds += outcome.sleep
                 }
             }
             sl.settings.put(K_LAST_SYNC, nowMs.toString())
@@ -180,6 +180,11 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
                     append("$imported souborů, $obsCount měření, $activities aktivit")
                 }
                 if (failed > 0) append(", $failed selhalo")
+                GarminDirectStore.sleepNote(
+                    context,
+                    withoutStages = sleepKinds.count { it == SleepContent.UNSTAGED },
+                    unreadable = sleepKinds.count { it == SleepContent.NO_SLEEP_STAGES },
+                )?.let { append(". ").append(it) }
             }
         } finally {
             runCatchingCancellable { mtp.close() }
@@ -222,12 +227,7 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
             sl.importService.importFit(bytes, nowMs)
         }
 
-        override suspend fun observations(items: List<MetricObservation>) {
-            sl.db.runInTransaction {
-                val existing = items.map { it.id }.chunked(ID_BATCH).flatMap { sl.db.observations().byIds(it) }.associateBy({ it.id }, { it.toDomain() })
-                sl.db.observations().upsert(items.map { GarminDirectMerge.merge(existing[it.id], it).toRow() })
-            }
-        }
+        override suspend fun observations(items: List<MetricObservation>) = GarminDirectStore.store(sl.db, items)
     }
 
     private class FileLedger(private val file: File) : SyncLedger {
@@ -245,7 +245,6 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
         private const val PERMISSION_TIMEOUT_MS = 30_000L
         private const val DEFAULT_WINDOW_DAYS = 30
         private const val DAY_MS = 24L * 3600_000L
-        private const val ID_BATCH = 500
         private const val K_LAST_SYNC = "garminUsb.lastSyncMs"
         private const val K_LAST_RESULT = "garminUsb.lastResult"
     }

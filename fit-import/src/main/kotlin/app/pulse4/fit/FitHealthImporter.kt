@@ -3,6 +3,7 @@
 package app.pulse4.fit
 
 import com.garmin.fit.ActivityType
+import com.garmin.fit.Bool
 import com.garmin.fit.Decode
 import com.garmin.fit.FileIdMesg
 import com.garmin.fit.FitRuntimeException
@@ -13,6 +14,7 @@ import com.garmin.fit.MesgListener
 import com.garmin.fit.MesgNum
 import com.garmin.fit.MonitoringHrDataMesg
 import com.garmin.fit.MonitoringMesg
+import com.garmin.fit.NapEventMesg
 import com.garmin.fit.RespirationRateMesg
 import com.garmin.fit.SleepAssessmentMesg
 import com.garmin.fit.SleepLevel
@@ -26,7 +28,12 @@ data class FitFileInfo(val type: Int?, val manufacturer: Int?, val product: Int?
     val isActivity: Boolean get() = type == com.garmin.fit.File.ACTIVITY.value.toInt()
 }
 
-enum class SleepStage { AWAKE, LIGHT, DEEP, REM, UNMEASURABLE }
+enum class SleepStage {
+    AWAKE, LIGHT, DEEP, REM, UNMEASURABLE;
+
+    /** Fáze, která se počítá do spánku („bdění“ a „neměřitelné“ ne). */
+    val asleep: Boolean get() = this == LIGHT || this == DEEP || this == REM
+}
 
 /** Úsek spánku ve stejné fázi. */
 data class SleepSegment(val startMs: Long, val endMs: Long, val stage: SleepStage) {
@@ -35,6 +42,35 @@ data class SleepSegment(val startMs: Long, val endMs: Long, val stage: SleepStag
 
 /** Hodnocení spánku z hodinek (`sleep_assessment`). Skóre 0–100, `null` = hodinky nehodnotily. */
 data class SleepAssessment(val overallScore: Int?, val awakeningsCount: Int?, val avgStressDuringSleep: Double?)
+
+/**
+ * Spánek z hodinek, které fáze samy nepočítají: soubor nese jen surové vzorky (zpráva 274, mimo veřejný profil)
+ * a úrovně „bdění“ nebo „neměřitelné“. Okno je odhad po vzoru Gadgetbridge (`FitImporter.processRawSleepSamples`):
+ * od času vytvoření souboru, jedna minuta na surový vzorek.
+ */
+data class UnstagedSleep(val startMs: Long, val endMs: Long) {
+    val durationS: Long get() = (endMs - startMs) / 1000
+}
+
+/** Zdřímnutí zapsané hodinkami (`nap_event`, veřejný FIT profil); smazané zdřímnutí hodinky pošlou s příznakem. */
+data class NapEvent(val startMs: Long, val endMs: Long, val deleted: Boolean = false) {
+    val durationS: Long get() = (endMs - startMs) / 1000
+}
+
+/** Co soubor říká o spánku. */
+enum class SleepContent {
+    /** Soubor o spánku nic nenese. */
+    NONE,
+
+    /** Hodinky spočítaly fáze spánku. */
+    STAGED,
+
+    /** Fáze chybí, okno spánku je odhad ze surových vzorků ([UnstagedSleep]). */
+    UNSTAGED,
+
+    /** Soubor nese úrovně, ale žádnou fázi spánku ani surové vzorky: spánek z něj určit nejde. */
+    NO_SLEEP_STAGES,
+}
 
 data class HrvStatusSummary(val timestampMs: Long, val lastNightAvgMs: Double?, val weeklyAvgMs: Double?, val status: String?)
 
@@ -66,11 +102,28 @@ data class FitHealth(
      * Není to hodnota dne: použije se jen jako odhad, když hodinky denní hodnotu neposílají.
      */
     val restingHeartRateWeekAverage: List<TimedValue> = emptyList(),
+    /** Odhad okna spánku bez fází; vyplněný jen když soubor žádnou fázi spánku nenese (viz [UnstagedSleep]). */
+    val unstagedSleep: UnstagedSleep? = null,
+    /**
+     * Posun místního času hodinek proti UTC v sekundách na začátku souboru (`monitoring_info`: `local_timestamp` −
+     * `timestamp`). Podle něj se pozná den hodinek, ve kterém se nulují čítače kroků.
+     */
+    val localTimeOffsetS: Int? = null,
+    val naps: List<NapEvent> = emptyList(),
 ) {
     val isEmpty: Boolean
         get() = heartRate.isEmpty() && stepSamples.isEmpty() && restingHeartRate.isEmpty() && stress.isEmpty() &&
             bodyBattery.isEmpty() && respiration.isEmpty() && spo2.isEmpty() && sleep.isEmpty() &&
-            sleepAssessment == null && hrvSamples.isEmpty() && hrvSummary == null && restingHeartRateWeekAverage.isEmpty()
+            sleepAssessment == null && hrvSamples.isEmpty() && hrvSummary == null && restingHeartRateWeekAverage.isEmpty() &&
+            unstagedSleep == null && naps.isEmpty()
+
+    val sleepContent: SleepContent
+        get() = when {
+            sleep.any { it.stage.asleep } -> SleepContent.STAGED
+            unstagedSleep != null -> SleepContent.UNSTAGED
+            sleep.isNotEmpty() -> SleepContent.NO_SLEEP_STAGES
+            else -> SleepContent.NONE
+        }
 }
 
 data class StepSample(val tMs: Long, val activityType: Int, val cumulativeSteps: Long)
@@ -82,8 +135,26 @@ sealed interface FitHealthResult {
 
 object FitHealthImporter {
     private const val MAX_SAMPLES = 2_000_000
-    private const val SLEEP_TAIL_MS = 60_000L
+    /** Délka fáze, jejíž začátek není znám (první značka, značka po výpadku). */
+    private const val SLEEP_NOMINAL_MS = 60_000L
+    /** Značky nejvýš takhle daleko od sebe znamenají pravidelný záznam (po minutě). */
+    private const val REGULAR_SLEEP_CADENCE_MS = 90_000L
+    /** U pravidelného záznamu je delší mezera výpadek dat, ne trvání fáze. */
     private const val MAX_SLEEP_GAP_MS = 30 * 60_000L
+    /** Pojistka u záznamu jen při změně fáze: jedna nepřerušená fáze delší než 4 h není věrohodná. */
+    private const val MAX_SLEEP_STAGE_MS = 4 * 3_600_000L
+    /** Surový vzorek spánku (zpráva 274) = jedna minuta; stejný předpoklad jako Gadgetbridge. */
+    private const val RAW_SLEEP_SAMPLE_MS = 60_000L
+    private const val SLEEP_DATA_RAW_MESG = 274
+    /** Událost „spánek“ ve zprávě `event` (není ve veřejném profilu); typ 0 = začátek, 1 = konec. */
+    private const val SLEEP_EVENT = 74L
+    private const val EVENT_FIELD = 0
+    private const val EVENT_TYPE_FIELD = 1
+    private const val EVENT_TYPE_START = 0L
+    private const val LOCAL_TIMESTAMP_FIELD = 0
+    private const val MAX_UTC_OFFSET_S = 14 * 3600L
+    private const val MAX_NAP_MS = 12 * 3_600_000L
+    private const val UTC_OFFSET_STEP_S = 900L
     private const val TS16_MASK = 0xFFFF
     private const val VALID_STRESS_MAX = 100
     private const val BODY_BATTERY_MAX = 100.0
@@ -136,6 +207,11 @@ object FitHealthImporter {
         val resp = ArrayList<TimedValue>()
         val spo2 = ArrayList<TimedValue>()
         val sleepLevels = ArrayList<Pair<Long, SleepStage>>()
+        /** Události začátku spánku (ms): dolní mez první fáze. */
+        val sleepStarts = ArrayList<Long>()
+        var rawSleepSamples = 0
+        val naps = ArrayList<NapEvent>()
+        var localOffsetS: Int? = null
         var assessment: SleepAssessment? = null
         val hrv = ArrayList<TimedValue>()
         var hrvSummary: HrvStatusSummary? = null
@@ -151,7 +227,7 @@ object FitHealthImporter {
         override fun onMesg(m: Mesg) {
             when (m.num) {
                 MesgNum.FILE_ID -> onFileId(FileIdMesg(m))
-                MesgNum.MONITORING_INFO -> fileStartRef = fullTimestamp(m) ?: fileStartRef
+                MesgNum.MONITORING_INFO -> onMonitoringInfo(m)
                 MesgNum.MONITORING -> onMonitoring(MonitoringMesg(m))
                 MesgNum.MONITORING_HR_DATA -> onRestingHr(MonitoringHrDataMesg(m))
                 MesgNum.STRESS_LEVEL -> StressLevelMesg(m).let { s ->
@@ -171,6 +247,9 @@ object FitHealthImporter {
                     add(spo2, r.timestamp?.date?.time, r.readingSpo2?.toDouble()) { it in 50.0..100.0 }
                 }
                 MesgNum.SLEEP_LEVEL -> onSleepLevel(SleepLevelMesg(m))
+                MesgNum.EVENT -> onEvent(m)
+                MesgNum.NAP_EVENT -> onNap(NapEventMesg(m))
+                SLEEP_DATA_RAW_MESG -> { guard(); rawSleepSamples++ }
                 MesgNum.SLEEP_ASSESSMENT -> onSleepAssessment(SleepAssessmentMesg(m))
                 MesgNum.HRV_VALUE -> HrvValueMesg(m).let { h ->
                     add(hrv, h.timestamp?.date?.time, h.value?.toDouble()) { it.isFinite() && it > 0 && it < 1000 }
@@ -192,6 +271,30 @@ object FitHealthImporter {
 
         /** Plná časová značka zprávy (pole 253) ve FIT sekundách; neplatné hodnoty jsou `null`. */
         private fun fullTimestamp(m: Mesg): Long? = m.getFieldLongValue(TIMESTAMP_FIELD)?.takeIf { it in 1..0xFFFF_FFFEL }
+
+        private fun onMonitoringInfo(m: Mesg) {
+            val ts = fullTimestamp(m) ?: return
+            fileStartRef = ts
+            // `local_timestamp` je tentýž okamžik v místním čase hodinek; rozdíl je posun pásma (násobek čtvrthodiny).
+            val offset = m.getFieldLongValue(LOCAL_TIMESTAMP_FIELD)?.minus(ts) ?: return
+            if (offset in -MAX_UTC_OFFSET_S..MAX_UTC_OFFSET_S && offset % UTC_OFFSET_STEP_S == 0L) localOffsetS = offset.toInt()
+        }
+
+        private fun onNap(n: NapEventMesg) {
+            val start = n.startTime?.date?.time
+            val end = n.endTime?.date?.time
+            if (start == null || end == null) return
+            if (end - start !in 1..MAX_NAP_MS) return
+            guard()
+            naps += NapEvent(start, end, deleted = n.isDeleted == Bool.TRUE)
+        }
+
+        private fun onEvent(m: Mesg) {
+            if (m.getFieldLongValue(EVENT_FIELD) != SLEEP_EVENT || m.getFieldLongValue(EVENT_TYPE_FIELD) != EVENT_TYPE_START) return
+            val ts = fullTimestamp(m) ?: return
+            guard()
+            sleepStarts += fitToMs(ts)
+        }
 
         /**
          * Klidový tep dne je pole 1 (`current_day_resting_heart_rate`). Pole 0 (`resting_heart_rate`) je podle FIT
@@ -264,7 +367,18 @@ object FitHealthImporter {
             }
         }
 
-        fun result(): FitHealth = FitHealth(
+        fun result(): FitHealth {
+            val sleep = segments()
+            val created = info?.timeCreatedMs
+            val unstaged = if (sleep.none { it.stage.asleep } && rawSleepSamples > 0 && created != null) {
+                UnstagedSleep(created, created + rawSleepSamples * RAW_SLEEP_SAMPLE_MS)
+            } else {
+                null
+            }
+            return health(sleep, unstaged)
+        }
+
+        private fun health(sleep: List<SleepSegment>, unstaged: UnstagedSleep?): FitHealth = FitHealth(
             info = info,
             heartRate = hr.sortedBy { it.tMs },
             stepSamples = steps.sortedBy { it.tMs },
@@ -274,26 +388,44 @@ object FitHealthImporter {
             bodyBattery = bodyBattery.sortedBy { it.tMs },
             respiration = resp.sortedBy { it.tMs },
             spo2 = spo2.sortedBy { it.tMs },
-            sleep = segments(),
+            sleep = sleep,
             sleepAssessment = assessment,
             hrvSamples = hrv.sortedBy { it.tMs },
             hrvSummary = hrvSummary,
+            unstagedSleep = unstaged,
+            localTimeOffsetS = localOffsetS,
+            naps = naps.sortedBy { it.startMs },
         )
 
-        /** Fáze platí od své značky do další; mezera delší než 30 min se nepočítá jako spánek. */
+        /**
+         * Značka úrovně spánku je horní mez: fáze trvá od předchozí značky (nebo od události začátku spánku) do své
+         * značky, stejně jako ji čte Gadgetbridge (`GarminActivitySampleProvider.overlaySleep`). Čtení tak platí pro
+         * hodinky, které zapisují značku každou minutu, i pro ty, které ji zapisují jen při změně fáze.
+         *
+         * Začátek, který určit nejde (první značka bez události, značka po výpadku), se počítá jmenovitou délkou.
+         * Co je výpadek, záleží na rytmu souboru: u minutového záznamu mezera nad 30 min, jinak nad 4 h.
+         */
         private fun segments(): List<SleepSegment> {
             val levels = sleepLevels.sortedBy { it.first }
             if (levels.isEmpty()) return emptyList()
+            val gaps = levels.zipWithNext { a, b -> b.first - a.first }.filter { it > 0 }.sorted()
+            val median = gaps.getOrNull(gaps.size / 2)
+            val regular = median == null || median <= REGULAR_SLEEP_CADENCE_MS
+            val nominal = if (regular && median != null) median else SLEEP_NOMINAL_MS
+            val maxSpan = if (regular) MAX_SLEEP_GAP_MS else MAX_SLEEP_STAGE_MS
+            val starts = sleepStarts.sorted()
             val out = ArrayList<SleepSegment>()
-            for (i in levels.indices) {
-                val (t, stage) = levels[i]
-                val next = levels.getOrNull(i + 1)?.first
-                val end = if (next == null || next - t > MAX_SLEEP_GAP_MS) t + SLEEP_TAIL_MS else next
+            var previous: Long? = null
+            for ((end, stage) in levels) {
+                val event = starts.lastOrNull { it < end }
+                val known = listOfNotNull(previous, event).maxOrNull()?.takeIf { end - it <= maxSpan }
+                val start = known ?: (end - nominal)
+                previous = end
                 val last = out.lastOrNull()
-                if (last != null && last.stage == stage && last.endMs == t) {
-                    out[out.size - 1] = last.copy(endMs = end)
-                } else {
-                    out += SleepSegment(t, end, stage)
+                when {
+                    start >= end -> Unit
+                    last != null && last.stage == stage && last.endMs == start -> out[out.size - 1] = last.copy(endMs = end)
+                    else -> out += SleepSegment(start, end, stage)
                 }
             }
             return out

@@ -43,8 +43,14 @@ Legenda stavu:
 | Datový typ 128 = FIT, podtypy 1–40 = výčet `File` FIT SDK | `FitFileTypes` | FIT SDK (podtypy), obecně známé (128) | standard / hypotéza |
 | Podtypy 41, 44, 49 (spánek), 68 (HRV status) | `FitFileTypes` | obecně známé, nejisté; synchronizace na nich nezávisí | hypotéza |
 | SET_FILE_FLAG, bit archivace 0x10 | `SetFileFlags` | obecně známé; **vypnuto** | hypotéza |
-| Obsah FIT zpráv monitoring, sleep_level, sleep_assessment, hrv_value, hrv_status_summary, stress_level, respiration_rate, spo2_data | `FitHealthImporter` | FIT SDK 21.221 (veřejný profil) | standard |
-| `timestamp_16` dopočet z poslední plné značky | `FitHealthImporter` | FIT SDK, „Compressed timestamps“ | standard |
+| Rozložení polí FIT zpráv monitoring, sleep_level, sleep_assessment, hrv_value, hrv_status_summary, stress_level, respiration_rate, spo2_data, nap_event | `FitHealthImporter` | FIT SDK 21.221 (veřejný profil) | standard |
+| Klidový tep dne = `monitoring_hr_data` pole 1 (`current_day_resting_heart_rate`); pole 0 je sedmidenní průměr | `FitHealthImporter`, `GarminDirectMapper` | FIT SDK 21.221 (popis polí); která pole plní konkrétní firmware a zda čas záznamu značí začátek, nebo konec dne, ověřeno není | standard / hypotéza |
+| Význam času `sleep_level`: značka je konec fáze (horní mez), ne začátek; rytmus zápisu (po minutě, nebo jen při změně fáze) | `FitHealthImporter.segments` | Garmin soubory spánku nedokumentuje; čtení jako horní mez je obecně známé chování, rytmus neznámý (kód zvládá oba) | hypotéza |
+| Událost spánku ve zprávě `event` (událost 74, typ 0 = začátek) jako dolní mez první fáze | `FitHealthImporter.onEvent` | obecně známé; mimo veřejný profil | hypotéza |
+| Hodinky bez výpočtu fází: surové vzorky spánku (zpráva 274), jeden na minutu od `file_id.time_created`; uloží se jen odhad délky | `FitHealthImporter`, `GarminDirectSleep` | obecně známé; mimo veřejný profil | hypotéza |
+| Zdřímnutí: zpráva `nap_event`; ve kterém souboru ji hodinky posílají, ověřeno není. Krátké denní okno `sleep_level` se také ukládá jako zdřímnutí | `FitHealthImporter`, `GarminDirectSleep`, `GarminDirectMerge` | FIT SDK 21.221 (pole); umístění neznámé | standard / hypotéza |
+| `timestamp_16` dopočet od předchozího záznamu monitoringu (před prvním od `monitoring_info`) | `FitHealthImporter` | FIT SDK, „Compressed timestamps“ | standard |
+| Den kroků podle místního času hodinek (`monitoring_info.local_timestamp` − `timestamp`) | `FitHealthImporter`, `GarminDirectMapper` | FIT SDK 21.221 (pole) | standard |
 | Kroky = `cycles` u chůze/běhu, kumulativní za den | `FitHealthImporter`, `GarminDirectMapper` | FIT profil (subpole `steps`); denní nulování = obecně známé | hypotéza |
 | btsnoop formát, HCI ACL, L2CAP, ATT opkódy | `tools/Capture.kt` | RFC 1761, Bluetooth Core Specification | standard |
 

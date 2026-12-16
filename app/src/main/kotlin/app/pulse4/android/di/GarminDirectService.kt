@@ -8,14 +8,11 @@ import app.pulse4.android.ble.BleException
 import app.pulse4.android.ble.BleGattClient
 import app.pulse4.android.ble.BlePermissions
 import app.pulse4.android.ble.GarminBleLink
-import app.pulse4.android.data.toDomain
-import app.pulse4.android.data.toRow
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.PLog
 import app.pulse4.garmin.ble.DirectoryEntry
 import app.pulse4.garmin.ble.FileSyncOptions
 import app.pulse4.garmin.ble.GarminDataSink
-import app.pulse4.garmin.ble.GarminDirectMerge
 import app.pulse4.garmin.ble.GarminDirectResult
 import app.pulse4.garmin.ble.GarminDirectSync
 import app.pulse4.garmin.ble.GarminProtocolException
@@ -223,13 +220,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
             sl.importService.importFit(bytes, nowMs)
         }
 
-        override suspend fun observations(items: List<MetricObservation>) {
-            sl.db.runInTransaction {
-                // SQLite má limit počtu parametrů v IN, proto po dávkách.
-                val existing = items.map { it.id }.chunked(ID_BATCH).flatMap { sl.db.observations().byIds(it) }.associateBy({ it.id }, { it.toDomain() })
-                sl.db.observations().upsert(items.map { GarminDirectMerge.merge(existing[it.id], it).toRow() })
-            }
-        }
+        override suspend fun observations(items: List<MetricObservation>) = GarminDirectStore.store(sl.db, items)
     }
 
     private fun describe(r: GarminDirectResult): String = buildString {
@@ -237,6 +228,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         if (r.files.downloaded == 0 && r.files.failed.isEmpty()) append("nic nového") else append("${r.files.downloaded} souborů, ${r.observations} měření, ${r.activities} aktivit")
         if (r.files.failed.isNotEmpty()) append(", ${r.files.failed.size} souborů selhalo")
         if (r.unparsedFiles.isNotEmpty()) append(", ${r.unparsedFiles.size} nerozpoznáno")
+        GarminDirectStore.sleepNote(context, r.sleepFilesWithoutStages, r.sleepFilesUnreadable)?.let { append(". ").append(it) }
     }
 
     /** Uloží surový FIT šifrovaně s omezenou retencí (používá BLE i USB-C MTP import). */
@@ -317,6 +309,5 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         private const val MAX_STORED_FIT_BYTES = 32L * 1024 * 1024
         private const val LOG_SUFFIX = ".gfdilog.enc"
         const val GUARDIAN_GATED = "Synchronizace čeká na souhlas zákonného zástupce."
-        private const val ID_BATCH = 500
     }
 }

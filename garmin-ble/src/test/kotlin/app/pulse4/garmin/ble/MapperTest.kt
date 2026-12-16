@@ -1,13 +1,16 @@
 package app.pulse4.garmin.ble
 
+import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
 import app.pulse4.domain.Quality
 import app.pulse4.fit.FitHealthImporter
 import app.pulse4.fit.FitHealthResult
 import app.pulse4.fit.FitHealth
+import app.pulse4.fit.NapEvent
 import app.pulse4.fit.StepSample
 import app.pulse4.fit.TimedValue
+import app.pulse4.fit.UnstagedSleep
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -47,8 +50,92 @@ class MapperTest {
         assertEquals(1.0, obs.getValue(MetricType.SLEEP_AWAKE_COUNT).value)
         assertEquals(82.0, obs.getValue(MetricType.SLEEP_SCORE).value)
         val d = obs.getValue(MetricType.SLEEP_DURATION)
-        assertEquals(GarminTime.toEpochMs(FitFixtures.night + 5 * 60), d.startUtcMs)
+        // Značky úrovní jsou horní meze: první minuta lehkého spánku končí značkou v 5. minutě, začala tedy ve 4.
+        assertEquals(GarminTime.toEpochMs(FitFixtures.night + 4 * 60), d.startUtcMs)
+        assertEquals(GarminTime.toEpochMs(FitFixtures.night + 81 * 60), d.endUtcMs)
         assertEquals("2026-12-12", d.localDate) // den probuzení v Praze
+        assertEquals(Quality.OK, d.quality)
+    }
+
+    @Test fun `sleep without stages is stored as an estimated duration only`() {
+        // Hodinky bez vlastního výpočtu fází: okno ze surových vzorků, 23:00 → 06:00 v Praze.
+        val start = GarminTime.toEpochMs(FitFixtures.night)
+        val obs = GarminDirectMapper.map(FitHealth(info = null, unstagedSleep = UnstagedSleep(start, start + 420 * 60_000L)), "acc", zone, null)
+        val night = obs.single()
+        assertEquals(MetricType.SLEEP_DURATION, night.type)
+        assertEquals(420 * 60.0, night.value)
+        assertEquals(Quality.ESTIMATED, night.quality)
+        assertEquals("2026-12-12", night.localDate)
+    }
+
+    @Test fun `short daytime sleep is a nap and a night read before midnight belongs to the next day`() {
+        fun window(startHourPrague: Int, minutes: Int): List<MetricObservation> {
+            // FitFixtures.night je 23:00 v Praze 11. 12.; hodina se počítá od půlnoci 12. 12.
+            val start = GarminTime.toEpochMs(FitFixtures.night + 3600 + startHourPrague * 3600L)
+            return GarminDirectMapper.map(FitHealth(info = null, unstagedSleep = UnstagedSleep(start, start + minutes * 60_000L)), "acc", zone, null)
+        }
+        val nap = window(14, 30).single()
+        assertEquals(MetricType.SLEEP_NAP, nap.type)
+        assertEquals(30 * 60.0, nap.value)
+        assertEquals("2026-12-12", nap.localDate)
+        // Dlouhý denní spánek (např. po noční směně) je hlavní spánek dne, ne zdřímnutí.
+        assertEquals(MetricType.SLEEP_DURATION, window(9, 300).single().type)
+        // Spánek od 5:00 do 6:30 je konec noci, ne zdřímnutí.
+        assertEquals(MetricType.SLEEP_DURATION, window(5, 90).single().type)
+        // Noc načtená ještě před půlnocí (22:00 → 23:10) patří k následujícímu dni.
+        val evening = window(22, 70).single()
+        assertEquals(MetricType.SLEEP_DURATION, evening.type)
+        assertEquals("2026-12-13", evening.localDate)
+    }
+
+    @Test fun `nap events of a day are summed into one row`() {
+        val noon = GarminTime.toEpochMs(FitFixtures.night + 13 * 3600)
+        val naps = listOf(
+            NapEvent(noon, noon + 20 * 60_000L),
+            NapEvent(noon + 3 * 3_600_000L, noon + 3 * 3_600_000L + 25 * 60_000L),
+            NapEvent(noon + 5 * 3_600_000L, noon + 5 * 3_600_000L + 10 * 60_000L, deleted = true),
+        )
+        val row = GarminDirectMapper.map(FitHealth(info = null, naps = naps), "acc", zone, null).single()
+        assertEquals(MetricType.SLEEP_NAP, row.type)
+        assertEquals(45 * 60.0, row.value)
+        assertEquals(noon, row.startUtcMs)
+        assertEquals("2026-12-12", row.localDate)
+        val allDeleted = GarminDirectMapper.map(FitHealth(info = null, naps = naps.map { it.copy(deleted = true) }), "acc", zone, null).single()
+        assertTrue(allDeleted.deleted)
+        assertEquals(row.id, allDeleted.id)
+    }
+
+    @Test fun `bucket row covers only the sampled part of its window`() {
+        val t0 = FitFixtures.night + 14 * 3600 + 8 * 60 // 12:08, uprostřed okna 12:00
+        val samples = (0 until 4).map { TimedValue(GarminTime.toEpochMs(t0 + it * 60L), 100.0 + it) }
+        val row = GarminDirectMapper.map(FitHealth(info = null, heartRate = samples), "acc", zone, null).single()
+        assertEquals(GarminTime.toEpochMs(t0), row.startUtcMs)
+        assertEquals(GarminTime.toEpochMs(t0 + 4 * 60) - 1, row.endUtcMs)
+        assertEquals(101.5, row.value)
+        // ID zůstává podle začátku okna, takže části okna z různých souborů se potkají.
+        val whole = GarminDirectMapper.map(FitHealth(info = null, heartRate = listOf(TimedValue(GarminTime.toEpochMs(t0 - 8 * 60), 60.0))), "acc", zone, null).single()
+        assertEquals(whole.id, row.id)
+    }
+
+    @Test fun `steps are counted in the day of the watch, not in the analysis zone`() {
+        // Hodinky v New Yorku (UTC−5), pulse4 dělí dny v Praze. Večer místního dne 1 a ráno dne 2 padnou do jednoho pražského dne.
+        val nyEvening = 1_797_048_000_000L // 2026-12-12 04:00 UTC = 11. 12. 23:00 v New Yorku = 12. 12. 05:00 v Praze
+        val nyMorning = nyEvening + 9 * 3_600_000L // 12. 12. 08:00 v New Yorku = 14:00 v Praze
+        val h = FitHealth(
+            info = null,
+            stepSamples = listOf(StepSample(nyEvening, 6, 9000), StepSample(nyMorning, 6, 300)),
+            localTimeOffsetS = -5 * 3600,
+        )
+        val rows = GarminDirectMapper.map(h, "a", zone, null).sortedBy { it.startUtcMs }
+        assertEquals(listOf("2026-12-11" to 9000.0, "2026-12-12" to 300.0), rows.map { it.localDate to it.value })
+        assertEquals("-05:00", rows.first().zoneId)
+        // Bez posunu v souboru rozhoduje pásmo telefonu, podle kterého hodinky běží.
+        val byPhone = GarminDirectMapper.map(h.copy(localTimeOffsetS = null), "a", zone, null, watchZoneId = "America/New_York")
+        assertEquals(setOf<String?>("2026-12-11", "2026-12-12"), byPhone.map { it.localDate }.toSet())
+        // Shodný posun: použije se pásmo s pravidly letního času, řádek je stejný jako dřív.
+        val same = GarminDirectMapper.map(h.copy(localTimeOffsetS = 3600), "a", zone, null).single()
+        assertEquals(9000.0, same.value)
+        assertEquals(zone, same.zoneId)
     }
 
     @Test fun `hrv prefers watch summary over own average`() {

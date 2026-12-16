@@ -1,7 +1,10 @@
 package app.pulse4.fit
 
 import com.garmin.fit.ActivityType
+import com.garmin.fit.Bool
 import com.garmin.fit.DateTime
+import com.garmin.fit.EventMesg
+import com.garmin.fit.EventType
 import com.garmin.fit.Field
 import com.garmin.fit.File
 import com.garmin.fit.FileEncoder
@@ -12,6 +15,7 @@ import com.garmin.fit.Mesg
 import com.garmin.fit.MonitoringHrDataMesg
 import com.garmin.fit.MonitoringInfoMesg
 import com.garmin.fit.MonitoringMesg
+import com.garmin.fit.NapEventMesg
 import com.garmin.fit.RecordMesg
 import com.garmin.fit.RespirationRateMesg
 import com.garmin.fit.SleepLevel
@@ -22,6 +26,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class FitHealthImporterTest {
@@ -170,6 +175,142 @@ class FitHealthImporterTest {
         val segs = assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(bytes)).health.sleep
         assertEquals(listOf(SleepStage.LIGHT, SleepStage.DEEP, SleepStage.REM), segs.map { it.stage })
         assertEquals(listOf(120L, 60L, 60L), segs.map { it.durationS })
+    }
+
+    @Test fun `sleep level timestamp is the end of its stage`() {
+        // Horní meze jako v Gadgetbridge: značka v t0+60 říká, že LIGHT trval do t0+60, ne od t0+60.
+        val bytes = build(
+            File.MONITORING_B,
+            SleepLevelMesg().apply { timestamp = DateTime(t0); sleepLevel = SleepLevel.AWAKE },
+            SleepLevelMesg().apply { timestamp = DateTime(t0 + 60); sleepLevel = SleepLevel.LIGHT },
+            SleepLevelMesg().apply { timestamp = DateTime(t0 + 120); sleepLevel = SleepLevel.LIGHT },
+            SleepLevelMesg().apply { timestamp = DateTime(t0 + 180); sleepLevel = SleepLevel.DEEP },
+        )
+        val segs = assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(bytes)).health.sleep
+        assertEquals(
+            listOf(
+                SleepSegment(ms(t0 - 60), ms(t0), SleepStage.AWAKE),
+                SleepSegment(ms(t0), ms(t0 + 120), SleepStage.LIGHT),
+                SleepSegment(ms(t0 + 120), ms(t0 + 180), SleepStage.DEEP),
+            ),
+            segs,
+        )
+    }
+
+    private fun sleepStart(fit: Long) = EventMesg().apply {
+        timestamp = DateTime(fit)
+        setFieldValue(EventMesg.EventFieldNum, 0, 74, Fit.SUBFIELD_INDEX_MAIN_FIELD) // „spánek“, mimo veřejný profil
+        eventType = EventType.START
+    }
+
+    @Test fun `watch that writes a sleep level only on stage change keeps the whole stage`() {
+        // Usnutí v t0, pak jen změny fází: 20 min lehký, 70 min hluboký, 10 min lehký, 40 min REM.
+        val bytes = build(
+            File.MONITORING_B,
+            sleepStart(t0),
+            SleepLevelMesg().apply { timestamp = DateTime(t0 + 20 * 60); sleepLevel = SleepLevel.LIGHT },
+            SleepLevelMesg().apply { timestamp = DateTime(t0 + 90 * 60); sleepLevel = SleepLevel.DEEP },
+            SleepLevelMesg().apply { timestamp = DateTime(t0 + 100 * 60); sleepLevel = SleepLevel.LIGHT },
+            SleepLevelMesg().apply { timestamp = DateTime(t0 + 140 * 60); sleepLevel = SleepLevel.REM },
+        )
+        val health = assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(bytes)).health
+        assertEquals(listOf(SleepStage.LIGHT, SleepStage.DEEP, SleepStage.LIGHT, SleepStage.REM), health.sleep.map { it.stage })
+        assertEquals(listOf(20L, 70L, 10L, 40L), health.sleep.map { it.durationS / 60 })
+        assertEquals(ms(t0), health.sleep.first().startMs)
+        assertEquals(SleepContent.STAGED, health.sleepContent)
+    }
+
+    @Test fun `first sleep stage without a start event is counted with the nominal length only`() {
+        val bytes = build(
+            File.MONITORING_B,
+            SleepLevelMesg().apply { timestamp = DateTime(t0 + 20 * 60); sleepLevel = SleepLevel.LIGHT },
+            SleepLevelMesg().apply { timestamp = DateTime(t0 + 90 * 60); sleepLevel = SleepLevel.DEEP },
+        )
+        val segs = assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(bytes)).health.sleep
+        assertEquals(listOf(1L, 70L), segs.map { it.durationS / 60 })
+    }
+
+    @Test fun `implausibly long single stage is treated as a gap in the data`() {
+        val bytes = build(
+            File.MONITORING_B,
+            SleepLevelMesg().apply { timestamp = DateTime(t0); sleepLevel = SleepLevel.LIGHT },
+            SleepLevelMesg().apply { timestamp = DateTime(t0 + 40 * 60); sleepLevel = SleepLevel.DEEP },
+            // Další značka až za 9 h (druhý spánek v témže souboru): REM netrval 9 h.
+            SleepLevelMesg().apply { timestamp = DateTime(t0 + 40 * 60 + 9 * 3600); sleepLevel = SleepLevel.REM },
+        )
+        val segs = assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(bytes)).health.sleep
+        assertEquals(listOf(1L, 40L, 1L), segs.map { it.durationS / 60 })
+    }
+
+    private fun rawSleepSample(): Mesg = object : Mesg("sleep_data_raw", 274) {}.apply {
+        addField(
+            object : Field("bytes", 0, Fit.BASE_TYPE_BYTE, 1.0, 0.0, "", false, com.garmin.fit.Profile.Type.BYTE) {}
+                .apply { repeat(20) { i -> addValue(i.toShort()) } },
+        )
+    }
+
+    @Test fun `sleep file without stages yields an estimated window from the raw samples`() {
+        // Hodinky bez vlastního výpočtu fází (Gadgetbridge #4048): úrovně jsou jen „bdění“, k tomu surové vzorky po minutě.
+        val mesgs = ArrayList<Mesg>()
+        repeat(3) { i -> mesgs += SleepLevelMesg().apply { timestamp = DateTime(t0 + i * 60L); sleepLevel = SleepLevel.AWAKE } }
+        repeat(420) { mesgs += rawSleepSample() }
+        val health = assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(build(File.MONITORING_B, *mesgs.toTypedArray()))).health
+        assertEquals(SleepContent.UNSTAGED, health.sleepContent)
+        // Okno jako v Gadgetbridge: od vytvoření souboru (file_id.time_created = t0), minuta na vzorek.
+        assertEquals(UnstagedSleep(ms(t0), ms(t0 + 420 * 60)), health.unstagedSleep)
+        assertEquals(420 * 60L, health.unstagedSleep?.durationS)
+    }
+
+    @Test fun `raw samples are ignored when the watch staged the sleep itself`() {
+        val bytes = build(
+            File.MONITORING_B,
+            SleepLevelMesg().apply { timestamp = DateTime(t0); sleepLevel = SleepLevel.LIGHT },
+            rawSleepSample(),
+            rawSleepSample(),
+        )
+        val health = assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(bytes)).health
+        assertEquals(SleepContent.STAGED, health.sleepContent)
+        assertNull(health.unstagedSleep)
+    }
+
+    @Test fun `sleep file with only awake levels and no raw samples is reported as having no sleep stages`() {
+        val bytes = build(
+            File.MONITORING_B,
+            SleepLevelMesg().apply { timestamp = DateTime(t0); sleepLevel = SleepLevel.AWAKE },
+            SleepLevelMesg().apply { timestamp = DateTime(t0 + 60); sleepLevel = SleepLevel.UNMEASURABLE },
+        )
+        val health = assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(bytes)).health
+        assertEquals(SleepContent.NO_SLEEP_STAGES, health.sleepContent)
+        assertNull(health.unstagedSleep)
+        val monitoringOnly = build(File.MONITORING_B, MonitoringMesg().apply { timestamp = DateTime(t0); heartRate = 60 })
+        assertEquals(SleepContent.NONE, assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(monitoringOnly)).health.sleepContent)
+    }
+
+    @Test fun `nap events are read with their deleted flag`() {
+        val bytes = build(
+            File.MONITORING_B,
+            NapEventMesg().apply { startTime = DateTime(t0); endTime = DateTime(t0 + 25 * 60) },
+            NapEventMesg().apply { startTime = DateTime(t0 + 7200); endTime = DateTime(t0 + 7200 + 600); isDeleted = Bool.TRUE },
+            NapEventMesg().apply { startTime = DateTime(t0 + 9000); endTime = DateTime(t0 + 9000) }, // nulová délka: neplatné
+        )
+        val health = assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(bytes)).health
+        assertEquals(listOf(NapEvent(ms(t0), ms(t0 + 25 * 60)), NapEvent(ms(t0 + 7200), ms(t0 + 7800), deleted = true)), health.naps)
+    }
+
+    @Test fun `monitoring_info gives the offset of the watch local time`() {
+        val plusOne = build(
+            File.MONITORING_B,
+            MonitoringInfoMesg().apply { timestamp = DateTime(t0); localTimestamp = t0 + 3600 },
+            MonitoringMesg().apply { timestamp = DateTime(t0 + 60); heartRate = 60 },
+        )
+        assertEquals(3600, assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(plusOne)).health.localTimeOffsetS)
+        val minusFive = build(File.MONITORING_B, MonitoringInfoMesg().apply { timestamp = DateTime(t0); localTimestamp = t0 - 5 * 3600 })
+        assertEquals(-5 * 3600, assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(minusFive)).health.localTimeOffsetS)
+        // Nesmyslný rozdíl (není násobek čtvrthodiny, nebo mimo rozsah pásem) se nepoužije.
+        val odd = build(File.MONITORING_B, MonitoringInfoMesg().apply { timestamp = DateTime(t0); localTimestamp = t0 + 3601 })
+        assertNull(assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(odd)).health.localTimeOffsetS)
+        val far = build(File.MONITORING_B, MonitoringInfoMesg().apply { timestamp = DateTime(t0); localTimestamp = t0 + 20 * 3600 })
+        assertNull(assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(far)).health.localTimeOffsetS)
     }
 
     @Test fun `garbage and truncated input are rejected without exceptions`() {

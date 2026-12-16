@@ -52,7 +52,8 @@ import kotlinx.coroutines.withContext
 internal object GarminDirectTexts {
     const val TITLE = "Garmin přímo z hodinek (experimentální)"
     const val INTRO = "Pulse4 čte data přímo z hodinek přes Bluetooth, bez cloudu: tep, kroky, stres, Body Battery, " +
-        "dech, SpO2, spánek, HRV a aktivity (FIT soubory z hodinek)."
+        "dech, SpO2, spánek, HRV a aktivity (FIT soubory z hodinek). Fáze spánku jen u hodinek, které je samy počítají; " +
+        "u ostatních se uloží odhad délky spánku."
     const val WARNING = "Koexistenční režim zkouší číst z už spárovaných hodinek vedle Garmin Connect (přes záložní GATT pár 2811/2821, " +
         "bez CLOSE_ALL). Pokud firmware druhý GFDI kanál odmítne nebo odpojí Garmin Connect, zbývá samostatné párování " +
         "(po odebrání z Garmin Connect) nebo USB-C kabel výše. Při problému zapněte záznam v Diagnostice."

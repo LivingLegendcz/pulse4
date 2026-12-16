@@ -10,6 +10,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import app.pulse4.android.di.ServiceLocator
+import app.pulse4.domain.runCatchingCancellable
 import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.LocalDate
@@ -47,7 +48,7 @@ internal fun rememberCurrentDate(zone: ZoneId): State<LocalDate> {
 @Composable
 internal fun rememberSettingsZone(sl: ServiceLocator): ZoneId {
     val zoneId by sl.settings.zoneIdFlow.collectAsStateWithLifecycle()
-    return remember(zoneId) { runCatching { ZoneId.of(zoneId) }.getOrDefault(ZoneId.systemDefault()) }
+    return remember(zoneId) { runCatchingCancellable { ZoneId.of(zoneId) }.getOrDefault(ZoneId.systemDefault()) }
 }
 
 /**

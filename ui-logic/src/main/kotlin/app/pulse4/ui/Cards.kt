@@ -1,9 +1,9 @@
 package app.pulse4.ui
 
 import app.pulse4.analytics.Baseline
+import app.pulse4.domain.DailySources
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
-import app.pulse4.domain.Provider
 import app.pulse4.domain.Reading
 import app.pulse4.domain.SleepWindows
 import app.pulse4.provider.SyncArea
@@ -44,42 +44,11 @@ object Aggregation {
         else -> Agg.AVG
     }
 
-    private val sumProviderOrder = listOf(
-        Provider.GARMIN_PERSONAL,
-        Provider.GARMIN_EXTENDED,
-        // Přímo z hodinek až za cloudem: při souběhu obou cest (např. přechodné období) se kroky nesčítají dvakrát.
-        Provider.GARMIN_DIRECT,
-        Provider.WITHINGS_API,
-        Provider.HEALTH_CONNECT,
-        Provider.MANUAL,
-    )
+    /** Pořadí zdrojů a denní souhrny sdílí vlastníkův souhrn se sdíleným dnem ([DailySources], E-V03). */
+    private val dailySummaryTypes = DailySources.SUMMARY_TYPES
 
-    /**
-     * Denní souhrny, které každé zařízení počítá po svém (klidový tep dne u Garminu × minimum tepu jednoho spánku
-     * u Withings, fáze a skóre spánku). „Poslední vzorek“ napříč zařízeními by tu znamenal, že zdroj hodnoty dne
-     * určuje čas usnutí; proto se nejdřív vybere zdroj (stejné pořadí jako u součtů) a teprve z něj poslední vzorek.
-     * Složení těla sem nepatří: tam je poslední vážení dne správná odpověď bez ohledu na zdroj.
-     */
-    private val dailySummaryTypes = setOf(
-        MetricType.RESTING_HEART_RATE,
-        MetricType.BODY_BATTERY,
-        MetricType.HRV_MORNING,
-        MetricType.SLEEP_SCORE,
-        MetricType.SLEEP_DEEP,
-        MetricType.SLEEP_LIGHT,
-        MetricType.SLEEP_REM,
-        MetricType.SLEEP_AWAKE,
-        MetricType.SLEEP_AWAKE_COUNT,
-        MetricType.SLEEP_NAP,
-    )
-
-    /** Vzorky jediného zdroje podle pořadí [sumProviderOrder]; při jednom zdroji beze změny. */
-    private fun ofPreferredProvider(sorted: List<MetricObservation>): List<MetricObservation> {
-        val byProvider = sorted.groupBy { it.provider }
-        if (byProvider.size <= 1) return sorted
-        val chosen = sumProviderOrder.firstOrNull { it in byProvider } ?: sorted.first().provider
-        return byProvider[chosen].orEmpty()
-    }
+    /** Vzorky jediného zdroje podle [DailySources.PROVIDER_ORDER]; při jednom zdroji beze změny. */
+    private fun ofPreferredProvider(sorted: List<MetricObservation>): List<MetricObservation> = DailySources.ofPreferredProvider(sorted)
 
     fun value(t: MetricType, samples: List<MetricObservation>): Double? {
         val s = samples.filter { it.type == t && !it.deleted && it.value.isFinite() }.sortedBy { it.startUtcMs }

@@ -9,11 +9,15 @@ import app.pulse4.sharing.MembershipPolicy
 import app.pulse4.sharing.PlanRight
 import app.pulse4.sharing.ShareGrant
 import app.pulse4.sync.DeliveryState
+import app.pulse4.sync.InFlight
+import app.pulse4.sync.Kinds
 import app.pulse4.sync.OutboxItem
+import app.pulse4.sync.OutboxManager
 import app.pulse4.sync.OutboxStore
+import app.pulse4.sync.PeerOutcome
 import app.pulse4.sync.ReceiverStore
 import app.pulse4.sync.SentLedger
-import app.pulse4.sync.SentRecord
+import app.pulse4.sync.SentMarkers
 import app.pulse4.sync.Wire
 import app.pulse4.training.ChangeProposal
 import app.pulse4.training.PlanRevision
@@ -26,6 +30,8 @@ class RoomReceiverStore(private val db: AppDatabase) : ReceiverStore {
     override fun <T> inTransaction(block: () -> T): T = db.runInTransaction(Callable { block() })
 
     override fun isVerifiedContact(identity: String) = db.contacts().count(identity) > 0
+    override fun acceptsAckFrom(identity: String) =
+        PendingContactRemovals.contains(db.settings().get(PendingContactRemovals.KEY), identity)
     override fun receiptHash(eventId: String) = db.inbox().receiptHash(eventId)
     override fun legacyReceiptHash(eventId: String, author: String) = db.inbox().receiptHashBy(eventId, author)
     override fun recordReceipt(eventId: String, contentHash: String, author: String, appliedAtMs: Long) =
@@ -81,6 +87,22 @@ class RoomOutboxStore(private val db: AppDatabase) : OutboxStore {
     override fun openItems() = db.outbox().openRows().map { it.toItem() }
     override fun <T> inTransaction(block: () -> T): T = db.runInTransaction(Callable { block() })
 
+    override fun inFlight(): List<InFlight> = db.sharePlan().inFlight().mapNotNull { row ->
+        val state = DeliveryState.entries.firstOrNull { it.name == row.state } ?: return@mapNotNull null
+        InFlight(row.recipient, "${row.objectType}/${row.objectId}", row.objectVersion, row.kind, state)
+    }
+
+    override fun openFor(recipient: String, objectKey: String): List<OutboxItem> =
+        db.sharePlan().openFor(recipient, objectKey.substringBefore('/'), objectKey.substringAfter('/')).map { it.toItem() }
+
+    override fun snapshotResetsPending(): List<OutboxItem> =
+        db.sharePlan().snapshotResetsPending(OutboxManager.SNAPSHOT_RESET_PENDING).map { it.toItem() }
+
+    override val tracksPeerOutcomes: Boolean get() = true
+
+    override fun onPeerOutcome(item: OutboxItem, outcome: PeerOutcome, nowMs: Long) =
+        SentLedgerOutcomes.apply(db.inbox(), item, outcome, nowMs)
+
     private fun OutboxItem.toRow(): OutboxRow {
         val serializedGrantIds = effectiveGrantRefs.takeIf { it.isNotEmpty() }?.joinToString(",")
         return OutboxRow(
@@ -108,11 +130,48 @@ class RoomAreaStateStore(private val db: AppDatabase, private val prefix: String
 }
 
 class RoomSentLedger(private val db: AppDatabase) : SentLedger {
+    /** Otisk se vrací bez značky „čeká na potvrzení“; ta se promítne do [SentRecord.ackedVersion]. */
     override fun last(recipient: String, objectKey: String) =
-        db.inbox().sent(recipient, objectKey)?.let { SentRecord(it.version, it.contentHash) }
+        db.inbox().sent(recipient, objectKey)?.let { SentMarkers.decode(it.version, it.contentHash) }
 
+    /** Zápis bez sledování potvrzení (váhy posílané dítěti, značky k opětovnému odeslání). */
     fun record(recipient: String, objectKey: String, version: Long, hash: String) =
         db.inbox().putSent(SentRow(recipient, objectKey, version, hash))
+}
+
+/**
+ * Promítnutí odpovědi příjemce do evidence odeslaného. Týká se jen sdílených projekcí a jen řádku, který popisuje
+ * právě tu verzi, na kterou příjemce odpověděl, a ještě čeká na potvrzení.
+ */
+internal object SentLedgerOutcomes {
+    /** Jak dlouho se příjemci znovu nenabízí obsah, který jeho aplikace odmítla z důvodu, jenž se opakováním nezmění. */
+    const val REJECTED_RETRY_MS: Long = 7L * 24 * 3600 * 1000
+
+    fun apply(dao: InboxDao, item: OutboxItem, outcome: PeerOutcome, nowMs: Long) {
+        if (item.kind != Kinds.PROJECTION_UPSERT && item.kind != Kinds.PROJECTION_REMOVE) return
+        val row = dao.sent(item.recipient, item.objectKey) ?: return
+        // Značka „novější verze odložena“ se zachovává: odpověď se týká verze, která je na cestě.
+        val stored = SentMarkers.withoutDeferral(row.contentHash)
+        if (row.version != item.objectVersion || !stored.startsWith(SentMarkers.PENDING_PREFIX)) return
+        val hash = stored.removePrefix(SentMarkers.PENDING_PREFIX)
+        val isRemoval = hash == SentMarkers.REMOVED
+        fun put(version: Long, value: String) =
+            dao.putSent(row.copy(version = version, contentHash = if (SentMarkers.isDeferred(row.contentHash)) SentMarkers.deferred(value) else value))
+        when (outcome) {
+            PeerOutcome.CONFIRMED -> put(row.version, hash)
+            // Příjemce má vyšší verzi, než evidujeme (např. po obnově ze zálohy): další pokus dostane verzi podle
+            // hodin, tedy nad čímkoli, co dřív vzniklo. Je-li už naše verze takto vysoko, víc udělat nelze.
+            PeerOutcome.STALE -> if (row.version < nowMs) {
+                put(nowMs, if (isRemoval) stored else SentMarkers.STALE)
+            } else {
+                put(row.version, hash)
+            }
+            // Stejný obsah by příjemce odmítl znovu: nabídne se až po změně obsahu nebo po uplynutí lhůty.
+            PeerOutcome.REJECTED -> put(row.version, if (isRemoval) SentMarkers.REMOVED else SentMarkers.retryAfter(nowMs + REJECTED_RETRY_MS, hash))
+            // Tyto dvě odpovědi řeší fronta sama (zrušení položky, žádost o nový snapshot).
+            PeerOutcome.NOT_PERMITTED, PeerOutcome.NEEDS_SNAPSHOT -> Unit
+        }
+    }
 }
 
 /** Stav plánů u vlastníka (autority). Oprávnění se odvozují z aktuálních účinných grantů a členství v kruzích (Audit H-3). */

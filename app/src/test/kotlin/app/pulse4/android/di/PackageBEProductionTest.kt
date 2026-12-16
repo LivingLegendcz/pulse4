@@ -308,6 +308,8 @@ class PackageBEProductionTest {
             override fun last(recipient: String, objectKey: String) =
                 data.inbox().sent(recipient, objectKey)?.let { SentRecord(it.version, it.contentHash) }
         }
+        // Sdílí se jen se spárovanými kontakty; příjemci použití v testech proto musí mezi kontakty být.
+        for (id in listOf("bob", "parent-1")) data.contacts().upsert(app.pulse4.android.data.ContactRow(id, id, "pub-$id", "FP-$id", 1L))
         return ShareService(
             data = data,
             settings = settings,

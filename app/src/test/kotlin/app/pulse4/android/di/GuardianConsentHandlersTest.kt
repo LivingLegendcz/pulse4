@@ -1024,7 +1024,8 @@ class GuardianConsentHandlersTest {
         assertEquals(0, child.share.planAndEnqueue(now + 1))
         assertTrue(child.outbox.due(now + 2).none { it.kind == Kinds.PROJECTION_UPSERT })
 
-        // 2. a genuinely approved grant flows (positive control)
+        // 2. a genuinely approved grant flows (positive control); data is planned only for paired contacts
+        child.db.contacts().upsert(ContactRow("coach", "Coach", "pub-coach", "fp-coach", 1L))
         val req = pendingReq(child.share.saveGrantWithPolicy(grant(child, "good")))
         approveAll(child, guardian, now + 10)
         assertTrue(child.share.planAndEnqueue(now + 20) > 0)

@@ -128,11 +128,11 @@ interface OutboxDao {
     @Query("SELECT * FROM outbox") fun all(): List<OutboxRow>
     @Query("SELECT * FROM outbox WHERE state IN ('QUEUED','HANDED_TO_TRANSPORT','STORED_IN_PROPAGATION')") fun openRows(): List<OutboxRow>
     /** Jen klíče položek v konečném stavu (bez BLOBu `wire`) – pro úklid cache depozitů při každém pumpu. */
-    @Query("SELECT eventId, recipient FROM outbox WHERE state IN ('CANCELLED','SUPERSEDED','ACKED','FAILED_PERMANENT')") fun terminalKeys(): List<OutboxKey>
+    @Query("SELECT eventId, recipient FROM outbox WHERE state IN ('CANCELLED','SUPERSEDED','ACKED','FAILED_PERMANENT','REJECTED_BY_PEER')") fun terminalKeys(): List<OutboxKey>
     @Query("SELECT * FROM outbox ORDER BY createdAtMs DESC LIMIT 1000") fun recent(): Flow<List<OutboxRow>>
     @Query("DELETE FROM outbox WHERE state IN ('SUPERSEDED','CANCELLED') AND createdAtMs < :before") fun purge(before: Long)
     /** Potvrzené a trvale/definitivně neúspěšné položky se drží jen pro přehled v UI; po [before] se mažou (outbox jinak roste donekonečna). */
-    @Query("DELETE FROM outbox WHERE state IN ('ACKED','FAILED_PERMANENT','EXPIRED_NEEDS_SNAPSHOT') AND createdAtMs < :before") fun purgeFinished(before: Long): Int
+    @Query("DELETE FROM outbox WHERE state IN ('ACKED','FAILED_PERMANENT','EXPIRED_NEEDS_SNAPSHOT','REJECTED_BY_PEER') AND createdAtMs < :before") fun purgeFinished(before: Long): Int
     @Query("DELETE FROM outbox WHERE state = 'ACKED'") fun deleteAcked(): Int
     @Query("DELETE FROM outbox") fun deleteAll()
 }

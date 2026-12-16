@@ -545,6 +545,8 @@ class MultisportImportRegressionTest {
             selfIdProvider = { "alice" },
         )
 
+        // Sdílí se jen se spárovanými kontakty.
+        data.contactDao.upsert(app.pulse4.android.data.ContactRow("bob", "Bob", "pub-bob", "FP-bob", 1L))
         val enqueued = service.planAndEnqueue(nowMs)
         assertEquals(1, enqueued)
         val activityItems = outboxMap.values.filter { it.objectType == "activity" }

@@ -68,6 +68,13 @@ class ReticulumTransport(
         for (c in knownContacts) {
             runCatchingCancellable { bridge.addContact(c.publicKeyB64) }
         }
+        // Odebrané kontakty, po kterých se ještě uklízí: klíč se drží, dokud neodejdou žádosti o odebrání dat.
+        val cleaningUp = runCatchingCancellable {
+            app.pulse4.android.data.PendingContactRemovals.decode(settings.getRaw(app.pulse4.android.data.PendingContactRemovals.KEY))
+        }.getOrDefault(emptyList())
+        for (r in cleaningUp) {
+            runCatchingCancellable { bridge.addContact(r.publicKeyB64) }
+        }
     }
 
     /** Okamžité zpracování příchozí události (z lokální Wi-Fi nebo Reticulum TCP brány). */

@@ -434,7 +434,11 @@ class PackageMSharingFamilyTest {
         assertNull(revokeError.get())
 
         val sent = assertNotNull(db.inbox().sent("bob", "daily/$day"))
-        assertEquals("", sent.contentHash, "revoke must win over the concurrent plan (ledger cleared)")
+        // Evidence vede odebrání jako čekající na potvrzení příjemce; rozhodující je, že neobsahuje otisk obsahu.
+        assertEquals(
+            "", app.pulse4.sync.SentMarkers.decode(sent.version, sent.contentHash).contentHash,
+            "revoke must win over the concurrent plan (ledger cleared)",
+        )
         val removeVersion = sent.version
         assertTrue(outbox.due(nowMs + 2_000L).any { it.kind == Kinds.PROJECTION_REMOVE && it.objectKey == "daily/$day" })
 

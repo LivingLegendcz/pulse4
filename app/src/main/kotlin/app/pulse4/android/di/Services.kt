@@ -73,14 +73,12 @@ import app.pulse4.sync.OutboxItem
 import app.pulse4.sync.OutboxManager
 import app.pulse4.sync.ReceiverStore
 import app.pulse4.sync.RejectReason
-import app.pulse4.sync.ShareBuilder
 import app.pulse4.sync.Wire
 import app.pulse4.training.PlanService
 import app.pulse4.training.PlanSyncHandlers
 import java.io.File
 import java.security.MessageDigest
 import java.time.LocalDate
-import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -402,6 +400,7 @@ class ServiceLocator internal constructor(
                 if (hasUrgent) shareService.scheduleUrgentShare()
             },
         ) {
+            (
             planHandlers.handlers() + buildGuardianConsentHandlers(shareService) + buildFamilyAndWeightHandlers(
                 data = RoomPulseDataAccess(db),
                 settings = RealShareSettingsAccess(settings),
@@ -412,6 +411,7 @@ class ServiceLocator internal constructor(
                 data = RoomPulseDataAccess(db),
                 shareService = shareService,
             )
+            ).withProjectionSnapshotRequests(shareService)
         }.also { t ->
             t.ensureContactsRegistered()
             bridge.onEventReceived = { ev -> t.processEvent(ev) }
@@ -424,7 +424,8 @@ class ServiceLocator internal constructor(
                 }
             }
             bridge.onPropagationChanged = {
-                val requeued = outbox.requeuePermanentFailures(System.currentTimeMillis())
+                // Nový uzel nemá, co leželo na původním: uložené položky se mu nabídnou znovu (jinak se znovu nenahrávají).
+                val requeued = outbox.requeuePermanentFailures(System.currentTimeMillis()) + outbox.redepositStored(System.currentTimeMillis())
                 if (requeued > 0 && settings.networkMode != app.pulse4.android.data.NetworkMode.MANUAL) {
                     app.pulse4.android.work.Scheduler.shareNow(context)
                 }
@@ -2164,6 +2165,9 @@ internal interface PulseDataAccess {
     fun guardianConsents(): GuardianConsentDao
     /** Evidence doručených klíčů v tabulce; `null` (paměťové fakes) = starší úložiště v nastavení. */
     fun deliveredKeys(): app.pulse4.android.data.DeliveredKeyDao? = null
+    /** Evidence změn sdílených dat a dotazy plánovače; `null` (paměťové fakes) = plánovač pokaždé porovná vše. */
+    fun shareChanges(): app.pulse4.android.data.ShareChangeLog? = null
+    fun sharePlan(): app.pulse4.android.data.SharePlanDao? = null
 
     /** Several writes that must commit together (Room: one transaction; in-memory fakes: just run the block). */
     fun <T> inTransaction(block: () -> T): T = block()
@@ -2183,6 +2187,9 @@ internal class RoomPulseDataAccess(private val db: AppDatabase) : PulseDataAcces
     override fun familyLinks() = db.familyLinks()
     override fun pendingRequests() = db.pendingRequests()
     override fun deliveredKeys() = db.deliveredKeys()
+    private val shareChangeLog = app.pulse4.android.data.ShareChangeLog(db)
+    override fun shareChanges() = shareChangeLog
+    override fun sharePlan() = db.sharePlan()
 }
 
 internal interface ShareSettingsAccess {
@@ -2415,6 +2422,8 @@ class ShareService internal constructor(
     private val signDetached: (ByteArray) -> ByteArray = { error("No signing key available") },
     private val onCancelDepositCache: (eventId: String, recipient: String) -> Unit = { _, _ -> },
     private val onRemoveContact: (identity: String) -> Unit = {},
+    /** Zahodí klíč odebraného kontaktu v transportu; volá se až po doručení úklidových zpráv ([ContactRemovalCleanup]). */
+    private val onDropContactKey: (identity: String) -> Unit = {},
 ) {
     constructor(sl: ServiceLocator) : this(
         data = RoomPulseDataAccess(sl.db),
@@ -2449,8 +2458,8 @@ class ShareService internal constructor(
         onCancelDepositCache = { evId, r -> runCatchingCancellable { sl.bridge.purgeDepositCache(evId, r) } },
         onRemoveContact = { id ->
             runCatchingCancellable { sl.withings.removeChild(id) }
-            runCatchingCancellable { sl.bridge.removeContact(id) }
         },
+        onDropContactKey = { id -> runCatchingCancellable { sl.bridge.removeContact(id) } },
     )
 
     fun scheduleShare() = onScheduleShare()
@@ -3064,138 +3073,45 @@ class ShareService internal constructor(
         val self = selfIdProvider()
         drainPendingRevokes(nowMs)
         consent.maintenance(self, nowMs)
-        val zone = ZoneId.of(settings.zoneId)
-        val today = LocalDate.now(zone)
+        contactCleanup.finishDue(nowMs)
         // Send-time enforcement: only grants that are effective (age rule + signature-verified guardian approval).
-        val activeGrants = effectiveGrants(nowMs)
-        val earliestGrantFrom = activeGrants.mapNotNull { it.scope.from?.let { f -> runCatchingCancellable { LocalDate.parse(f) }.getOrNull() } }.minOrNull()
-        val from = earliestGrantFrom ?: today.minusDays(60)
-        // Řadíme od nejnovějších dní, aby dnešek a včerejšek měly vždy přednost před starší historií.
-        // Audit 2026-12: one provider row with a non-ISO date must not stop all sharing.
-        val dates = data.observations().datesWithData(from.toString(), today.toString())
-            .mapNotNull { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() }
-            .sortedDescending()
-        val allObservations = data.observations().forRange(from.toString(), today.toString()).map { it.toDomain() }
-        // Nejdřív nahradit prošlé nepotvrzené souhrny čerstvým snapshotem.
-        outbox.expireStale(nowMs).forEach { (recipient, key) -> recordSent(recipient, key, (sentLedger.last(recipient, key)?.version ?: 0), "expired") }
-
-        val recentDateCutoff = today.minusDays(1).toString()
-        val pendingByRecipient = HashMap<String, Int>()
-        fun pendingFor(recipient: String): Int = pendingByRecipient.getOrPut(recipient) { outbox.pendingCountFor(recipient) }
-
-        var queued = 0
-        val plan = ShareBuilder(self, MessageBuilder(self)).plan(activeGrants, groups(), dates, allObservations, sentLedger, nowMs)
-            .associateBy { it.message.envelope.recipient to it.objectKey }
-            .values
-        val maxEventBytes = app.pulse4.sync.ProtocolLimits().maxEventBytes
-        for (p in plan) {
-            val e = p.message.envelope
-            val datePart = p.objectKey.removePrefix("daily/")
-            val isHistorical = datePart < recentDateCutoff
-            if (isHistorical && pendingFor(e.recipient) >= MAX_PENDING_PER_RECIPIENT) {
-                continue
-            }
-            val refs = p.grantIds.ifEmpty { listOf(p.grantId) }
-            val item = OutboxItem(
-                e.eventId, e.recipient, e.kind, e.objectType, e.objectId, e.objectVersion,
-                p.grantId, Wire.encode(p.message), nowMs, grantRefs = refs,
-            )
-            when (outbox.enqueue(item)) {
-                is EnqueueResult.Queued -> {
-                    recordSent(e.recipient, p.objectKey, e.objectVersion, p.contentHash)
-                    refs.forEach { gid -> recordDeliveredKey(gid, e.recipient, p.objectKey) }
-                    pendingByRecipient[e.recipient] = pendingFor(e.recipient) + 1
-                    queued++
-                }
-                EnqueueResult.OverQuota -> {
-                    if (item.sizeBytes > maxEventBytes) continue
-                    return@synchronized queued // fronta plná: vlastní archiv zůstává, uživatel uvidí stav
-                }
-            }
-        }
-        queued + enqueueActivities(self, nowMs, from, activeGrants, pendingByRecipient)
+        // Porovnání s evidencí odeslaného, limity na příjemce i odebírání řeší plánovač (SharePlanning.kt).
+        sharePlanner.run(self, nowMs, effectiveGrants(nowMs), groups())
     }
 
-    private fun enqueueActivities(
-        self: String,
-        nowMs: Long,
-        from: LocalDate,
-        effective: List<ShareGrant>,
-        pendingByRecipient: MutableMap<String, Int> = HashMap(),
-    ): Int {
-        val zone = ZoneId.of(settings.zoneId)
-        val zones = settings.privacyZones
-        val recentActCutoffMs = LocalDate.now(zone).minusDays(2).atStartOfDay(zone).toInstant().toEpochMilli()
-        var queued = 0
-        val acts = data.activities().since(from.atStartOfDay(zone).toInstant().toEpochMilli())
-            .sortedByDescending { it.startUtcMs }
-        val allGroups = groups()
-        val activeActivityGrants = effective.filter {
-            it.active && it.ownerId == self && it.fields.any { f -> f.category == app.pulse4.sharing.Category.ACTIVITY }
-        }
-        val recipientsByGrant = activeActivityGrants.associateWith {
-            app.pulse4.sharing.MembershipPolicy.effectiveRecipients(it, it.groupId?.let(allGroups::get))
-        }
-        val allRecipients = recipientsByGrant.values.flatten().toSortedSet()
-        PLog.i("Pulse4Sync") { "enqueueActivities: from=$from, acts=${acts.size}, activeGrants=${activeActivityGrants.size}" }
-        for (row in acts) {
-            if (ImportService.isMultisportLegId(row.id)) continue
-            val act = json.decodeFromString(Activity.serializer(), row.json)
-            if (isMultisportChildActivity(act)) continue
-            val track = data.activities().track(row.id)?.let {
-                json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(TrackPoint.serializer()), it.json)
-            }.orEmpty()
-            val actDate = app.pulse4.domain.TimeRules.localDate(act.startUtcMs, act.zoneId)
-            val isHistorical = act.startUtcMs < recentActCutoffMs
-            // Slučování grantů aktivit per příjemce stejně jako S4 v ShareBuilderu (RE-6).
-            for (r in allRecipients) {
-                val matching = activeActivityGrants
-                    .filter { r in recipientsByGrant.getValue(it) && it.allowsProvider(act.provider) && it.scope.covers(actDate) }
-                    .sortedBy { it.id }
-                if (matching.isEmpty()) continue
-                val mergedGrant = mergeActivityGrantsForRecipient(matching)
-                val proj = ActivityProjector.project(mergedGrant, act, track, emptyList<LapIn>(), zones)
-                if (proj == null) continue
-                val payload = json.encodeToString(app.pulse4.sharing.ActivityProjection.serializer(), proj)
-                val hash = Wire.sha256Hex(payload.toByteArray())
-                val curPending = pendingByRecipient.getOrPut(r) { outbox.pendingCountFor(r) }
-                if (isHistorical && curPending >= MAX_PENDING_PER_RECIPIENT) {
-                    continue
-                }
-                val key = "activity/${act.id}"
-                val last = sentLedger.last(r, key)
-                if (last?.contentHash == hash) {
-                    PLog.i("Pulse4Sync") { "act=${act.id} skipped, same hash as last sent" }
-                    continue
-                }
-                val contributingIds = matching.map { it.id }
-                val msg = MessageBuilder(self).build(r, Kinds.PROJECTION_UPSERT, "activity", act.id, (last?.version ?: 0) + 1, payload, nowMs, grantRef = mergedGrant.id)
-                val e = msg.envelope
-                val item = OutboxItem(
-                    e.eventId, r, e.kind, e.objectType, e.objectId, e.objectVersion,
-                    mergedGrant.id, Wire.encode(msg), nowMs, grantRefs = contributingIds,
-                )
-                val res = outbox.enqueue(item)
-                PLog.i("Pulse4Sync") { "act=${act.id} enqueue result: $res" }
-                when (res) {
-                    is EnqueueResult.Queued -> {
-                        recordSent(r, key, e.objectVersion, hash)
-                        contributingIds.forEach { gid -> recordDeliveredKey(gid, r, key) }
-                        pendingByRecipient[r] = curPending + 1
-                        queued++
-                    }
-                    EnqueueResult.OverQuota -> {
-                        if (item.sizeBytes > app.pulse4.sync.ProtocolLimits().maxEventBytes) continue
-                        return queued
-                    }
-                }
-            }
-        }
-        return queued
+    private val sharePlanner = SharePlanner(data, settings, outbox, recordSent) { grantId, recipient, key -> recordDeliveredKey(grantId, recipient, key) }
+    private val contactCleanup = ContactRemovalCleanup(data, settings, outbox, onDropContactKey)
+
+    /** Příjemci, kteří se dlouho neozvali a pro které se proto nové zprávy nevytvářejí (obrazovka sdílení se na ně ptá). */
+    fun silentRecipients(nowMs: Long = System.currentTimeMillis()): List<SilentRecipient> = sharePlanner.silentRecipients(nowMs)
+
+    /** „Zkusit znovu“ u příjemce, který se dlouho neozval: vše, co mu chybí, se vytvoří a odešle znovu. */
+    fun retrySilentRecipient(recipient: String, nowMs: Long = System.currentTimeMillis()) = synchronized(planLock) {
+        sharePlanner.retrySilentRecipient(recipient, nowMs)
+        scheduleShare()
     }
+
+    /** „Čekat dál“ u příjemce, který se dlouho neozval. */
+    fun keepWaitingFor(recipient: String, nowMs: Long = System.currentTimeMillis()) = synchronized(planLock) {
+        sharePlanner.keepWaitingFor(recipient, nowMs)
+    }
+
+    /** Protistrana po novém spárování žádá o znovuposlání všeho, co s ní sdílíme (běží uvnitř transakce příjmu). */
+    internal fun onProjectionSnapshotRequest(recipient: String, nowMs: Long) {
+        if (sharePlanner.onSnapshotRequest(recipient, nowMs)) scheduleShare()
+    }
+
+    /** Členové kruhu, se kterými tento telefon není spárovaný: nic se jim neposílá a jejich data nejdou přijmout. */
+    fun unpairedRecipients(groupId: String): List<String> {
+        val group = groups()[groupId] ?: return emptyList()
+        val paired = data.contacts().allNow().mapTo(HashSet()) { it.identity }
+        return app.pulse4.sharing.MembershipPolicy.unpairedMembers(group, selfIdProvider(), paired)
+    }
+
+    /** Příští běh plánovače porovná všechna sdílená data znovu (po změně nastavení, které mění jejich obsah). */
+    fun requestFullSharePlan() = synchronized(planLock) { sharePlanner.requestFullPlan() }
 
     private companion object {
-        const val MAX_PENDING_PER_RECIPIENT = 25
         const val PENDING_REVOKES_KEY = "consent.pendingRevokes"
     }
 
@@ -3404,13 +3320,24 @@ class ShareService internal constructor(
                 }
             }
 
-            val cancelRes = outbox.cancelForRecipient(identity)
-            for (row in data.outbox().all().filter { it.recipient == identity }) {
+            // První žádost o sdílení s tímto kontaktem, která ještě čeká na rodiče, se stahuje: pozdější schválení
+            // by odebraný kontakt vrátilo mezi příjemce.
+            consent.items(ConsentRole.CHILD_OUT)
+                .filter { it.status == ConsentStatus.PENDING && identity in it.proposedGrant?.recipients.orEmpty() }
+                .forEach { consent.withdrawRequest(it.requestId) }
+
+            // Žádosti o odebrání dat, zrušení vazby a změny členství, které tento úklid sám zařadil, musí ještě odejít.
+            outbox.cancelForRecipient(identity, keepKinds = Kinds.control)
+            val cancelledRows = data.outbox().all().filter { it.recipient == identity && it.state == app.pulse4.sync.DeliveryState.CANCELLED.name }
+            for (row in cancelledRows) {
                 runCatchingCancellable { onCancelDepositCache(row.eventId, identity) }
             }
+            val contact = data.contacts().get(identity)
             data.inbox().removeAllFrom(identity)
             data.contacts().delete(identity)
             onRemoveContact(identity)
+            // Klíč kontaktu se zahodí, až budou doručeny (nebo vyprší); do té doby se od něj přijímá jen potvrzení.
+            contactCleanup.begin(contact, identity, nowMs)
 
             Result.success(
                 ContactDeleteSummary(
@@ -3418,7 +3345,7 @@ class ShareService internal constructor(
                     narrowedGrants = narrowedGrants,
                     updatedGroups = updatedGroups,
                     revokedLinks = revokedLinks,
-                    cancelledOutbox = cancelRes.cancelled + cancelRes.alreadyLeft,
+                    cancelledOutbox = cancelledRows.size,
                 )
             )
         }
@@ -3541,6 +3468,7 @@ class ShareService internal constructor(
                     objectKey = key,
                     isCoveredByOtherGrant = covered,
                     removeVersion = removeVersion,
+                    tracksPeerOutcomes = outbox.tracksPeerOutcomes,
                 )
                 if (updatedSent != null) {
                     data.inbox().putSent(updatedSent)
@@ -3597,10 +3525,14 @@ internal fun updateSentRowOnRevoke(
     objectKey: String,
     isCoveredByOtherGrant: Boolean,
     removeVersion: Long,
-): SentRow? = if (isCoveredByOtherGrant) {
-    existing?.copy(contentHash = "")
-} else {
-    SentRow(recipient = recipient, objectKey = objectKey, version = removeVersion, contentHash = "")
+    /** Evidence sleduje potvrzení příjemce: odebrání se zapíše jako čekající a krytý klíč porovná plánovač sám. */
+    tracksPeerOutcomes: Boolean = false,
+): SentRow? = when {
+    isCoveredByOtherGrant -> if (tracksPeerOutcomes) null else existing?.copy(contentHash = "")
+    else -> SentRow(
+        recipient = recipient, objectKey = objectKey, version = removeVersion,
+        contentHash = if (tracksPeerOutcomes) app.pulse4.sync.SentMarkers.pending(app.pulse4.sync.SentMarkers.REMOVED) else "",
+    )
 }
 
 /**

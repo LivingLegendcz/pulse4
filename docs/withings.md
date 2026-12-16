@@ -267,7 +267,17 @@ sequenceDiagram
 - Volitelně lze přeposílat i vážení z rodičova profilu v dětském pásmu (`childWeightMinKg..childWeightMaxKg`,
   výchozí 12–45 kg) nebo poslat váhu ručně.
 - **Filtr cizích vážení** (`weightFilterMinKg..MaxKg`, výchozí 45–130 kg) vyřadí z trendu rodiče vážení dítěte nebo
-  vážení s dítětem v náručí. Nejednoznačná měření (`attrib` 1/5/8) se drží mimo graf, dokud je uživatel nepotvrdí.
+  vážení s dítětem v náručí. Nejednoznačná měření (jen `attrib` 1; hodnoty 5 a 8 jsou běžná měření) se drží mimo
+  graf, dokud je uživatel nepotvrdí. Filtr se nevztahuje na ruční zápisy ani na váhy, které dítěti přeposlal rodič.
+- **Vážení je jednotka:** váha, tuk, svaly, voda … z jedné skupiny Withings (`grpid`) sdílejí stav. „Moje“ i „Cizí“
+  i „Poslat dítěti“ platí pro celé vážení včetně kopií z jiných zdrojů; „Moje“ se ukládá (`confirmedWeighings`)
+  a další synchronizace ho nevrací mezi nejednoznačná. Dnes, Metriky, detail metriky, historie váhy i sdílení čtou
+  stejné „efektivní řádky“ z `BodyCompositionRepository`.
+- **Příjem u dítěte** (`FamilyWeightReceiver`): každé měření rodiče je verzovaný objekt `own_weight/<id>`; starší
+  verze doručená později se zahodí, zpráva s `deleted = true` měření odvolá (rodič ji pošle, když Withings skupinu
+  označí jako smazanou) a vážení, které dítě označilo za cizí, se dalším přeposláním nevrátí. Řádky se ukládají jako
+  vlastní zdroj (poskytovatel `MANUAL`, účet `family:<rodič>`), stav oblasti je `family.<TYP>`; stav připojení
+  Withings příjemce (`withings.*`) se nemění. Starší řádky (`WITHINGS_API` + `withings-family:`) zůstávají čitelné.
 
 ---
 

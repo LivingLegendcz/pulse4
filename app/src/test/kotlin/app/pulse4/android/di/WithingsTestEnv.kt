@@ -95,6 +95,32 @@ internal class WithingsTestEnv(selfId: String = "aa11aa11aa11aa11aa11aa11aa11aa1
             .handle(msg.envelope, msg.payload, RoomReceiverStore(db), nowMs)
     }
 
+    /** Rodič odvolá dříve přeposlané měření skupiny [grpId] (produkční kód odesílatele i příjemce). */
+    fun deliverRetraction(
+        parent: String,
+        child: String,
+        observationId: String,
+        grpId: Long,
+        sentVersion: Long,
+        nowMs: Long,
+    ): HandlerResult {
+        val parentOutbox = OutboxManager(RoomOutboxStore(newDb()))
+        val queued = WithingsService.retractChildObservations(
+            deletedGroupIds = setOf(grpId),
+            sent = listOf("own_weight/$observationId" to app.pulse4.sync.SentRecord(sentVersion, "hash")),
+            childRecipient = child, selfId = parent, outbox = parentOutbox,
+            recordSent = { _, _, _, _ -> }, nowMs = nowMs,
+        )
+        check(queued == 1) { "retraction was not queued" }
+        val msg = Wire.decode(parentOutbox.due(nowMs).single().wire)!!
+        val handlers = buildFamilyAndWeightHandlers(
+            data = RoomPulseDataAccess(db),
+            settings = RealShareSettingsAccess(sl.settings),
+        )
+        return handlers.getValue(WithingsService.FAMILY_WEIGHT_PUSH_KIND)
+            .handle(msg.envelope, msg.payload, RoomReceiverStore(db), nowMs)
+    }
+
     /** Měření z dětského profilu Withings u rodiče (to, co rodič dítěti přeposílá). */
     fun childObservation(
         kg: Double,

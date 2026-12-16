@@ -749,7 +749,8 @@ class WithingsService internal constructor(
                         val childBodyObs = childMapped.items.filter {
                             it.type in CHILD_ACCEPTED_TYPES && isValidChildBodyComposition(it.type, it.value)
                         }
-                        val sent = forwardToChild(childBodyObs, sl.settings.childRecipientIdentity, nowMs)
+                        val sent = forwardToChild(childBodyObs, sl.settings.childRecipientIdentity, nowMs) +
+                            retractFromChild(childMapped.deletedGroupIds, sl.settings.childRecipientIdentity, nowMs)
                         if (sent > 0) {
                             runCatchingCancellable { sl.transport.pump(nowMs, 2500L) }
                         }
@@ -904,6 +905,7 @@ class WithingsService internal constructor(
         val childRecipient = sl.settings.childRecipientIdentity
         if (childRecipient.isBlank()) return 0
         val toForward = mutableListOf<app.pulse4.domain.MetricObservation>()
+        val deletedAtSource = LinkedHashSet<Long>()
         // R4-6: dítě dostává VŽDY jen data svého pevně navázaného Withings profilu – nezávisle na tom,
         // který dětský profil je zrovna vybraný v nastavení Withings. Bez platné vazby se neposílá nic.
         val boundUid = childWebUidFor(childRecipient) ?: return 0
@@ -928,6 +930,7 @@ class WithingsService internal constructor(
                 toForward += mapped.items.filter {
                     it.type in CHILD_ACCEPTED_TYPES && isValidChildBodyComposition(it.type, it.value)
                 }
+                deletedAtSource += mapped.deletedGroupIds
             }
         }
 
@@ -955,7 +958,8 @@ class WithingsService internal constructor(
             }
         }
 
-        val sentCount = forwardToChild(toForward.distinctBy { it.id }, childRecipient, nowMs)
+        val sentCount = forwardToChild(toForward.distinctBy { it.id }, childRecipient, nowMs) +
+            retractFromChild(deletedAtSource, childRecipient, nowMs)
         if (sentCount > 0) {
             runCatchingCancellable { sl.transport.pump(nowMs, 2500L) }
         }
@@ -1161,6 +1165,27 @@ class WithingsService internal constructor(
         }
     }
 
+    /** Odvolá u dítěte dříve přeposlaná měření ze skupin, které Withings mezitím smazal. */
+    private fun retractFromChild(deletedGroupIds: Set<Long>, childRecipient: String, nowMs: Long): Int {
+        if (deletedGroupIds.isEmpty() || childRecipient.isBlank()) return 0
+        val sent = sl.db.inbox().allSentNow()
+            .filter { it.recipient == childRecipient && it.objectKey.startsWith("own_weight/") }
+            .map { it.objectKey to app.pulse4.sync.SentRecord(it.version, it.contentHash) }
+        val retracted = retractChildObservations(
+            deletedGroupIds = deletedGroupIds, sent = sent, childRecipient = childRecipient, selfId = selfIdProvider(),
+            outbox = sl.outbox, recordSent = { r, k, v, h -> sl.sentLedger.record(r, k, v, h) }, nowMs = nowMs,
+        )
+        if (retracted > 0) {
+            val gone = sent.map { it.first.removePrefix("own_weight/") }
+                .filter { id -> WITHINGS_GROUP_IN_ID.find(id)?.groupValues?.get(1)?.toLongOrNull() in deletedGroupIds }.toSet()
+            cachedChildObservationsByRecipient[childRecipient]?.let { cached ->
+                cachedChildObservationsByRecipient =
+                    cachedChildObservationsByRecipient + (childRecipient to cached.filter { it.id !in gone })
+            }
+        }
+        return retracted
+    }
+
     private fun forwardToChild(
         observations: List<app.pulse4.domain.MetricObservation>,
         childRecipient: String,
@@ -1221,6 +1246,60 @@ class WithingsService internal constructor(
         )
 
         val CHILD_ACCEPTED_TYPES: Set<MetricType> = BODY_COMPOSITION_TYPES.toSet()
+
+        /** Otisk v evidenci odeslaného pro měření, které bylo u dítěte odvoláno (další odvolání se už neposílá). */
+        internal const val RETRACTED_HASH = "retracted"
+        private val WITHINGS_GROUP_IN_ID = Regex("""\|id:(\d+):""")
+
+        /**
+         * Odvolá u dítěte měření, která zdroj rodiče smazal nebo přiřadil jinému profilu ([deletedGroupIds] jsou
+         * skupiny, které Withings výslovně označil jako smazané). Posílá se stejný druh zprávy s `deleted = true`
+         * a vyšší verzí; odvolávají se jen měření, která byla dítěti opravdu odeslána ([sent]).
+         */
+        internal fun retractChildObservations(
+            deletedGroupIds: Set<Long>,
+            sent: List<Pair<String, app.pulse4.sync.SentRecord>>,
+            childRecipient: String,
+            selfId: String,
+            outbox: app.pulse4.sync.OutboxManager,
+            recordSent: (recipient: String, key: String, version: Long, hash: String) -> Unit,
+            nowMs: Long,
+        ): Int {
+            if (deletedGroupIds.isEmpty() || childRecipient.isBlank()) return 0
+            val builder = app.pulse4.sync.MessageBuilder(selfId)
+            var queued = 0
+            for ((key, last) in sent) {
+                if (!key.startsWith("own_weight/") || last.contentHash == RETRACTED_HASH) continue
+                val obsId = key.removePrefix("own_weight/")
+                val grp = WITHINGS_GROUP_IN_ID.find(obsId)?.groupValues?.get(1)?.toLongOrNull() ?: continue
+                if (grp !in deletedGroupIds) continue
+                // Náhrobek nenese hodnotu: starší příjemce ho odmítne jako neplatný a nic neobnoví.
+                val tombstone = app.pulse4.domain.MetricObservation(
+                    id = obsId, provider = Provider.WITHINGS_API, accountId = "", externalId = null,
+                    type = MetricType.WEIGHT, startUtcMs = 0L, endUtcMs = null, value = 0.0, zoneId = "UTC",
+                    deleted = true, origin = "withings-family:$selfId",
+                )
+                val version = last.version + 1L
+                val msg = builder.build(
+                    recipient = childRecipient,
+                    kind = FAMILY_WEIGHT_PUSH_KIND,
+                    objectType = "own_weight",
+                    objectId = obsId,
+                    objectVersion = version,
+                    payload = Wire.json.encodeToString(app.pulse4.domain.MetricObservation.serializer(), tombstone),
+                    nowMs = nowMs,
+                )
+                val e = msg.envelope
+                val item = app.pulse4.sync.OutboxItem(
+                    e.eventId, e.recipient, e.kind, e.objectType, e.objectId, e.objectVersion, null, Wire.encode(msg), nowMs
+                )
+                if (outbox.enqueue(item) is app.pulse4.sync.EnqueueResult.Queued) {
+                    recordSent(childRecipient, key, version, RETRACTED_HASH)
+                    queued++
+                }
+            }
+            return queued
+        }
 
         internal fun forwardChildObservations(
             observations: List<app.pulse4.domain.MetricObservation>,

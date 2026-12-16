@@ -869,6 +869,8 @@ fun TodayScreen(
                     ?: sl.db.areaStates().get(SyncArea.WEIGHT.name)?.lastSuccessMs
             } else {
                 sl.db.areaStates().get("withings.WEIGHT")?.lastSuccessMs
+                    // Váha přeposlaná rodičem má vlastní stav; stav připojení Withings nepřepisuje.
+                    ?: sl.db.areaStates().get("family.WEIGHT")?.lastSuccessMs
             }
 
             val seriesMap = LinkedHashMap<MetricType, MetricSeries>()

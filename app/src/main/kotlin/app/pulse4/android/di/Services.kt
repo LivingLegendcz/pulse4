@@ -2174,6 +2174,9 @@ internal interface PulseDataAccess {
     /** Evidence doručených klíčů v tabulce; `null` (paměťové fakes) = starší úložiště v nastavení. */
     fun deliveredKeys(): app.pulse4.android.data.DeliveredKeyDao? = null
 
+    /** ID měření, která uživatel vyřadil („Cizí“); paměťové fakes nemusejí nic vracet. */
+    fun excludedIds(): Set<String> = emptySet()
+
     /** Several writes that must commit together (Room: one transaction; in-memory fakes: just run the block). */
     fun <T> inTransaction(block: () -> T): T = block()
 }
@@ -2192,6 +2195,7 @@ internal class RoomPulseDataAccess(private val db: AppDatabase) : PulseDataAcces
     override fun familyLinks() = db.familyLinks()
     override fun pendingRequests() = db.pendingRequests()
     override fun deliveredKeys() = db.deliveredKeys()
+    override fun excludedIds(): Set<String> = db.exclusions().allIds().toHashSet()
 }
 
 internal interface ShareSettingsAccess {
@@ -2353,37 +2357,8 @@ internal fun buildFamilyAndWeightHandlers(
     settings: ShareSettingsAccess,
     onSnapshotRequest: ((childId: String, nowMs: Long) -> Unit)? = null,
 ): Map<String, KindHandler> = mapOf(
-    WithingsService.FAMILY_WEIGHT_PUSH_KIND to KindHandler { env, payload, _, nowMs ->
-        val isVerifiedParent = data.familyLinks().allNow().any { row ->
-            row.status == FamilyLinkStatus.VERIFIED.name &&
-                row.parentId == env.author &&
-                row.childId == env.recipient
-        }
-        if (!isVerifiedParent) {
-            return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
-        }
-        if (!settings.acceptWeightFromParent) {
-            return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
-        }
-        val obs = runCatchingCancellable {
-            Wire.json.decodeFromString(app.pulse4.domain.MetricObservation.serializer(), payload)
-        }.getOrNull() ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
-        if (obs.type !in WithingsService.CHILD_ACCEPTED_TYPES || !isValidChildBodyComposition(obs.type, obs.value)) {
-            return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
-        }
-        val idPrefix = if (obs.type == MetricType.WEIGHT) "parent-weight" else "parent-${obs.type.name.lowercase()}"
-        val savedObs = obs.copy(
-            id = "$idPrefix:${env.author.take(16)}:${obs.startUtcMs}",
-            provider = Provider.WITHINGS_API,
-            accountId = "withings-family:${env.author.take(8)}",
-            quality = obs.quality,
-            deleted = false
-        )
-        data.observations().upsert(listOf(savedObs.toRow()))
-        val areaKey = "withings.${obs.type.name}"
-        val prevW = data.areaStates().get(areaKey)
-        data.areaStates().put(AreaStateRow(areaKey, prevW?.cursorMs, nowMs, nowMs, null, null))
-        HandlerResult.Applied
+    WithingsService.FAMILY_WEIGHT_PUSH_KIND to KindHandler { env, payload, store, nowMs ->
+        FamilyWeightReceiver.apply(data, settings, env, payload, store, nowMs)
     },
     Kinds.SNAPSHOT_REQUEST to KindHandler { env, _, _, nowMs ->
         if (env.objectType != "own_weight") {

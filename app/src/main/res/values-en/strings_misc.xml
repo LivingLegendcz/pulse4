@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English twin of values/strings_misc.xml (review fixes, batch 2, misc area). -->
+<resources>
+    <!-- Age gate: a read error is not "age not declared" -->
+    <string name="misc_age_state_unreadable_title">The age setting cannot be read right now</string>
+    <string name="misc_age_state_unreadable_text">The app keeps trying by itself. Until then it stays locked so that the supervision setting cannot change.</string>
+</resources>

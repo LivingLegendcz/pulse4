@@ -379,10 +379,13 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
 
     // Age gate (UI only; Reticulum transport and the share pump are started in Pulse4App / the workers and keep
     // running): first run asks child or adult, a MINOR without a verified guardian sees only the waiting screen.
-    val onboarding by rememberOnboardingState(sl)
+    val onboardingRead by rememberOnboardingState(sl)
+    val onboarding = onboardingRead?.state
     // Start je hotový, jakmile je vidět první skutečná obrazovka (věková brána nebo hlavní UI);
     // ukládá se jako timeToFullDisplay pro Play vitals a StartupBenchmark.
-    ReportDrawnWhen { onboarding != null }
+    ReportDrawnWhen { onboardingRead != null }
+    // Stav věku zatím nejde přečíst: ani úvodní volba věku, ani aplikace; čtení se opakuje samo.
+    if (onboarding == null && onboardingRead?.unreadable == true) { AgeStateUnreadableScreen(); return }
     when (onboarding) {
         null -> { StartupSplash(); return }
         app.pulse4.android.di.OnboardingState.UNKNOWN -> { FirstRunAgeScreen(sl); return }

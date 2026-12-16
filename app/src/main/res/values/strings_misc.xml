@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texty k opravam revize, davka 2, oblast misc (zbytky mimo UI). Anglictina je ve values-en/. -->
+<resources>
+    <!-- Vekova brana: chyba cteni neni "vek nezadan" -->
+    <string name="misc_age_state_unreadable_title">Nastavení věku teď nejde načíst</string>
+    <string name="misc_age_state_unreadable_text">Aplikace to zkouší znovu sama. Do té doby zůstává zamčená, aby se nezměnilo nastavení dohledu.</string>
+</resources>

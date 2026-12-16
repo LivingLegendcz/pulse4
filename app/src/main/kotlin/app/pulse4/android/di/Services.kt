@@ -2750,8 +2750,13 @@ class ShareService internal constructor(
 
     fun onboardingStateNow(): OnboardingState = consent.onboardingState(selfIdProvider())
 
-    /** MINOR without a verified guardian: the UI is gated and no provider (Garmin / Withings) work may run. */
-    fun isAppGatedForGuardian(): Boolean = onboardingStateNow() == OnboardingState.MINOR_WAITING_FOR_GUARDIAN
+    /**
+     * MINOR without a verified guardian: the UI is gated and no provider (Garmin / Withings) work may run.
+     * Fail-closed: when the age state cannot be read, nothing runs this time (callers used to treat the error as "not gated").
+     */
+    fun isAppGatedForGuardian(): Boolean = runCatchingCancellable { onboardingStateNow() == OnboardingState.MINOR_WAITING_FOR_GUARDIAN }
+        .onFailure { e -> PLog.w("AgeGate", e) { "Age state unreadable; background work treated as gated" } }
+        .getOrDefault(true)
 
     /** Child: sends the still PENDING link request again (a fresh message; the parent ignores duplicates). */
     fun resendFamilyLinkRequest(linkId: String, nowMs: Long = System.currentTimeMillis()): Boolean {

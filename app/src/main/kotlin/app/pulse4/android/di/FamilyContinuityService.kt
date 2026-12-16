@@ -54,6 +54,27 @@ internal data class MajorityNotice(
     val releasedAtMs: Long? = null,
 )
 
+/**
+ * What an incoming family-continuity message asks of the person on this phone, for a system notification (review
+ * H2-03 builds the notifier). The other party's identity comes with it.
+ */
+internal enum class FamilyNoticeKind {
+    /** Guardian's phone: a child replaces a guardian; the person can refuse while the veto period runs. */
+    SUCCESSION_TO_REVIEW,
+
+    /** Child's phone: a guardian refused a replacement. */
+    SUCCESSION_REFUSED,
+
+    /** Guardian's phone: a child's phone reports coming of age by the birth date; the person can object. */
+    MAJORITY_TO_REVIEW,
+
+    /** Guardian's phone: the supervision of a child ended by the birth date. */
+    MAJORITY_RELEASED,
+
+    /** Child's phone: a guardian objected to the end of the supervision. */
+    MAJORITY_OBJECTED,
+}
+
 /** The succession may not start; [check] says why. */
 internal class SuccessionRefusedException(val check: SuccessionCheck) : IllegalStateException(check.name)
 
@@ -85,6 +106,11 @@ internal class FamilyContinuityService(
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
     private val newId: () -> String = { UUID.randomUUID().toString() },
     private val onUrgent: () -> Unit = {},
+    /**
+     * An incoming message asks something of the person ([FamilyNoticeKind], the other party). Runs inside the
+     * receiver's transaction after the state is saved: it may post a notification, nothing else.
+     */
+    private val onIncoming: (FamilyNoticeKind, String) -> Unit = { _, _ -> },
 ) {
     private val json = Wire.json
     private val consent get() = share.consent
@@ -211,6 +237,7 @@ internal class FamilyContinuityService(
         if (s.status != SuccessionStatus.WAITING) return HandlerResult.Stale
         if (!GuardianSuccessionPolicy.mayVeto(s, author, consent.links())) return HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
         end(self, s, SuccessionStatus.VETOED, author, nowMs)
+        onIncoming(FamilyNoticeKind.SUCCESSION_REFUSED, author)
         return HandlerResult.Applied
     }
 
@@ -310,6 +337,7 @@ internal class FamilyContinuityService(
         if (existing != null && s.status == SuccessionStatus.WAITING) return HandlerResult.Stale
         val notice = SuccessionNotice(s, existing?.receivedAtMs ?: nowMs, existing?.vetoedAtMs)
         saveNotices(all.filter { it.succession.id != s.id } + notice)
+        if (s.status == SuccessionStatus.WAITING && self != s.newGuardianId) onIncoming(FamilyNoticeKind.SUCCESSION_TO_REVIEW, author)
         return HandlerResult.Applied
     }
 
@@ -415,6 +443,7 @@ internal class FamilyContinuityService(
         }
         if (state == null || state.objectedBy != null) return HandlerResult.Stale
         saveMajority(state.copy(objectedBy = author))
+        onIncoming(FamilyNoticeKind.MAJORITY_OBJECTED, author)
         return HandlerResult.Applied
     }
 
@@ -439,6 +468,7 @@ internal class FamilyContinuityService(
                 existing != null && existing.claim.claimedAtMs == claim.claimedAtMs -> HandlerResult.Stale
                 else -> {
                     saveMajorityNotices(all.filter { it.claim.childId != author } + MajorityNotice(claim, nowMs))
+                    onIncoming(FamilyNoticeKind.MAJORITY_TO_REVIEW, author)
                     HandlerResult.Applied
                 }
             }
@@ -451,6 +481,7 @@ internal class FamilyContinuityService(
                         val notice = (existing?.takeIf { it.claim.claimedAtMs == claim.claimedAtMs } ?: MajorityNotice(claim, nowMs))
                             .copy(claim = claim, releasedAtMs = nowMs)
                         saveMajorityNotices(all.filter { it.claim.childId != author } + notice)
+                        onIncoming(FamilyNoticeKind.MAJORITY_RELEASED, author)
                         HandlerResult.Applied
                     }
                 }

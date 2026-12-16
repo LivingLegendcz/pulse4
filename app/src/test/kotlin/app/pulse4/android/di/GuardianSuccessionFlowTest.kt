@@ -110,8 +110,11 @@ internal class GuardianSuccessionFlowTest : IdentityWorld() {
         assertTrue(deliver(child, mom, now + 104).any { it is Outcome.Applied })
         val notice = mom.family.successionNotices().single()
         assertEquals(stranger.id, notice.succession.newGuardianId)
+        assertEquals(listOf(FamilyNoticeKind.SUCCESSION_TO_REVIEW to child.id), mom.notices, "the old phone is told at once")
+        assertTrue(stranger.notices.isEmpty(), "the new identity has nothing to refuse")
         assertTrue(mom.family.vetoSuccession(s.id, now + 105).isSuccess)
         assertTrue(deliver(mom, child, now + 106).all { it is Outcome.Applied })
+        assertEquals(listOf(FamilyNoticeKind.SUCCESSION_REFUSED to mom.id), child.notices)
 
         val ended = child.family.successions().single()
         assertEquals(SuccessionStatus.VETOED to mom.id, ended.status to ended.vetoedBy)
@@ -187,6 +190,7 @@ internal class GuardianSuccessionFlowTest : IdentityWorld() {
         assertFalse(birthday.year.toString() in claim.wire.toString(Charsets.UTF_8), "the birth date never leaves the phone")
         assertTrue(deliver(child, mom, now + 2).all { it is Outcome.Applied })
         assertEquals(MajorityStatus.CLAIMED, mom.family.majorityNotices().single().claim.status)
+        assertEquals(listOf(FamilyNoticeKind.MAJORITY_TO_REVIEW to child.id), mom.notices)
 
         run(child, wait(child, now + 3, 29))
         assertEquals(AgeState.MINOR, child.share.ageState())
@@ -198,6 +202,7 @@ internal class GuardianSuccessionFlowTest : IdentityWorld() {
         assertTrue(deliver(child, mom, t + 1).all { it is Outcome.Applied })
         assertEquals(AgeProfile.ADULT, mom.share.familyLinks().single().childAgeProfile, "the guardian's phone follows")
         assertNotNull(mom.family.majorityNotices().single().releasedAtMs)
+        assertEquals(FamilyNoticeKind.MAJORITY_RELEASED to child.id, mom.notices.last())
     }
 
     @Test
@@ -211,6 +216,7 @@ internal class GuardianSuccessionFlowTest : IdentityWorld() {
         assertTrue(mom.family.objectToMajority(child.id, now + 3).isSuccess)
         assertTrue(deliver(mom, child, now + 4).all { it is Outcome.Applied })
         assertEquals(mom.id, child.family.majority()?.objectedBy)
+        assertEquals(listOf(FamilyNoticeKind.MAJORITY_OBJECTED to mom.id), child.notices)
         run(child, wait(child, now + 5, 40))
         assertEquals(AgeState.MINOR, child.share.ageState())
         // A guardian can still release with the ordinary signed release.

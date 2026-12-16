@@ -126,6 +126,9 @@ internal abstract class IdentityWorld {
 
         /** `SystemClock.elapsedRealtime()` of this phone; tests move it together with the wall clock. */
         var realtimeMs = 0L
+
+        /** What this phone would have shown as a system notification. */
+        val notices = mutableListOf<Pair<FamilyNoticeKind, String>>()
         val family: FamilyContinuityService = FamilyContinuityService(
             db = db,
             settings = settings,
@@ -133,6 +136,7 @@ internal abstract class IdentityWorld {
             identity = identity,
             selfId = { id },
             realtime = { realtimeMs },
+            onIncoming = { kind, other -> notices += kind to other },
         )
         var receiver: Receiver = receiver()
             private set

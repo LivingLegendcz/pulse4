@@ -2214,6 +2214,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFFF87171)
                                 )
+                                WithingsPartialSyncDetails(wSyncState?.lastError, states) { fmt.time(it) }
                             }
 
                             // Adult profiles are intentionally never listed or switchable here: Withings shares data
@@ -2236,7 +2237,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                     latestBody?.get(app.pulse4.domain.MetricType.ECG_HR)?.let { add("ECG tep ${activeFmt.number(it.value, 0)} bpm") }
                                     latestBody?.get(app.pulse4.domain.MetricType.ECG_QTC)?.let { add("QTc ${activeFmt.number(it.value, 0)} ms") }
                                     latestBody?.get(app.pulse4.domain.MetricType.ECG_QRS)?.let { add("QRS ${activeFmt.number(it.value, 0)} ms") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.ECG_AFIB)?.let { add("AFib ${if (it.value >= 1.0) "detek." else "ne"}") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.ECG_AFIB)?.let { add("ECG: ${stringResource(ecgAfibLabelRes(it.value))}") }
                                 }
                                 if (summaryParts.isNotEmpty()) {
                                     Text(
@@ -3117,7 +3118,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                 app.pulse4.domain.MetricType.ECG_HR -> "${activeFmt.number(v, 0)} bpm"
                                 app.pulse4.domain.MetricType.ECG_QTC,
                                 app.pulse4.domain.MetricType.ECG_QRS -> "${activeFmt.number(v, 0)} ms"
-                                app.pulse4.domain.MetricType.ECG_AFIB -> if (v >= 1.0) "detekováno" else "normální"
+                                app.pulse4.domain.MetricType.ECG_AFIB -> stringResource(ecgAfibLabelRes(v))
                                 else -> activeFmt.number(v, 1)
                             }
                             "$formatted (${it.localDate ?: fmt.time(it.startUtcMs)})"

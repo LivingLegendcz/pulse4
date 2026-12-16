@@ -1851,8 +1851,8 @@ internal val BODY_SEGMENT_DEFS = listOf(
     Triple(2, "Pravá ruka", Color(0xFF38BDF8)),
     Triple(3, "Levá ruka", Color(0xFFEF4444)),
     Triple(12, "Trup (hrudník a břicho)", Color(0xFF10B981)),
-    Triple(10, "Pravá noha", Color(0xFFA855F7)),
-    Triple(11, "Levá noha", Color(0xFFFCD34D)),
+    Triple(app.pulse4.ui.Body3DModel.SEG_RIGHT_LEG, "Pravá noha", Color(0xFFA855F7)),
+    Triple(app.pulse4.ui.Body3DModel.SEG_LEFT_LEG, "Levá noha", Color(0xFFFCD34D)),
 )
 
 internal val HealthGreen = Color(0xFF10B981)
@@ -2263,13 +2263,13 @@ fun SegmentalBodyCompositionSection(
     val prevMap = if (showFatMode) prev?.fatByPos else prev?.muscleByPos
     val totalVal = currentMap.values.sum().coerceAtLeast(0.01)
 
-    // Symetrie rukou (2 vs 3) a nohou (10 vs 11)
+    // Symetrie rukou (2 pravá vs 3 levá) a nohou (11 pravá vs 10 levá, pozice podle Withings API)
     val rightArm = currentMap[2] ?: 0.0
     val leftArm = currentMap[3] ?: 0.0
     val armDiffPct = if (rightArm + leftArm > 0.1) ((rightArm - leftArm) / ((rightArm + leftArm) / 2.0)) * 100.0 else 0.0
 
-    val rightLeg = currentMap[10] ?: 0.0
-    val leftLeg = currentMap[11] ?: 0.0
+    val rightLeg = currentMap[app.pulse4.ui.Body3DModel.SEG_RIGHT_LEG] ?: 0.0
+    val leftLeg = currentMap[app.pulse4.ui.Body3DModel.SEG_LEFT_LEG] ?: 0.0
     val legDiffPct = if (rightLeg + leftLeg > 0.1) ((rightLeg - leftLeg) / ((rightLeg + leftLeg) / 2.0)) * 100.0 else 0.0
 
     fun segmentPercentValue(snap: SegmentalBodySnapshot, pos: Int, fatMode: Boolean): Double? {

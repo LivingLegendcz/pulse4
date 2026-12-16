@@ -9,4 +9,14 @@
     <string name="hc_origin_records">měření: %1$d</string>
     <string name="hc_no_records">V Health Connect zatím není žádná váha ani tělesný tuk. Zkontrolujte, že aplikace vaší váhy má v Health Connect povolený zápis.</string>
     <string name="hc_skipped_invalid">Přeskočené záznamy s nesmyslnou hodnotou: %1$d.</string>
+    <string name="ecg_afib_none">AFib nezjištěna</string>
+    <string name="ecg_afib_detected">AFib detekována</string>
+    <string name="ecg_afib_inconclusive">Neprůkazný záznam</string>
+    <string name="ecg_afib_unknown">Neznámá klasifikace</string>
+    <string name="withings_sub_ecg">EKG</string>
+    <string name="withings_sub_daily_activity">Kroky a denní aktivita</string>
+    <string name="withings_sub_sleep">Spánek</string>
+    <string name="withings_sub_workouts">Tréninky</string>
+    <string name="withings_sub_last_good">%1$s: naposledy načteno %2$s</string>
+    <string name="withings_sub_never_good">%1$s: zatím se nepodařilo načíst</string>
 </resources>

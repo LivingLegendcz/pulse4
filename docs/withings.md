@@ -13,10 +13,10 @@ Stav k 7. 11. 2026. Plný konektor Withings (`WithingsWebClient`, `WithingsWebMa
     - `type 170`: Viscerální tuk (`VISCERAL_FAT`, index)
     - `type 226`: Bazální metabolismus (`BMR`, kcal)
     - `type 227`: Metabolický věk (`METABOLIC_AGE`, roky)
-  - Segmentální hodnoty končetin a trupu (`position` 2 = Pravá ruka, 3 = Levá ruka, 12 = Trup, 10 = Pravá noha, 11 = Levá noha) se uchovávají v `segmentalItems` a nikdy nepřepisují celotělové skalární metriky (priorita výběru v `WithingsWebMapper` i `WithingsMapper`: `position == null` → `position == 7` → `position == 0`).
+  - Segmentální hodnoty končetin a trupu (`position` 2 = Pravá ruka, 3 = Levá ruka, 12 = Trup, 10 = **Levá** noha, 11 = **Pravá** noha – podle Withings API; u nohou je pořadí opačné než u rukou) se uchovávají v `segmentalItems` a nikdy nepřepisují celotělové skalární metriky (priorita výběru v `WithingsWebMapper` i `WithingsMapper`: `position == null` → `position == 7` → `position == 0`).
   - **Segmentální rozložení svalů a tuku (`type 173`, `type 174`, `type 175`)**:
     - `WithingsWebMapper.buildSegmentalOriginSuffix` extrahuje ze skupin `measuregrp` segmentální měření z Withings Body Scan:
-      - `type 175` (`SEGMENT_MUSCLE`, kg): svalová hmota pro pozice `2` (Pravá ruka, např. `4.56 kg`), `3` (Levá ruka, `4.60 kg`), `12` (Trup, `35.66 kg`), `10` (Pravá noha, `12.73 kg`), `11` (Levá noha, `12.54 kg`) – součet `70.09 kg`.
+      - `type 175` (`SEGMENT_MUSCLE`, kg): svalová hmota pro pozice `2` (Pravá ruka, např. `4.56 kg`), `3` (Levá ruka, `4.60 kg`), `12` (Trup, `35.66 kg`), `10` (Levá noha, `12.73 kg`), `11` (Pravá noha, `12.54 kg`) – součet `70.09 kg`.
       - `type 174` (`SEGMENT_FAT`, kg): tuková hmota pro pozice `2` (`0.81 kg`), `3` (`0.81 kg`), `12` (`12.58 kg`), `10` (`2.55 kg`), `11` (`2.69 kg`) – součet `19.44 kg`.
       - `type 173` (`SEGMENT_FAT_FREE`, kg): beztuková hmota pro pozice `2, 3, 12, 10, 11`.
     - Hodnoty se kódují do `origin` pozorování (`|segm:2=...,3=...,12=...,10=...,11=...|segf:...|segffm:...`) a v UI (`SegmentalBodyCompositionSection` v `PersonalScreens.kt`) se zobrazují jako interaktivní tabulka s přepínačem **Svaly / Tuk**, vyhodnocením pravo-levé symetrie končetin a **rozklikávacím historickým grafem** pro každou část těla i společné porovnání všech 5 segmentů.
@@ -41,7 +41,8 @@ Stav k 7. 11. 2026. Plný konektor Withings (`WithingsWebClient`, `WithingsWebMa
 - **Kvalita skupin (`attrib = 8` a `attrib = 5`)**:
   - Váha Withings Body Scan ukládá cévní metriky (`PWV` typ 91 a `VASCULAR_AGE` typ 155) do samostatné skupiny se stejným časovým razítkem a `attrib = 8`. V `WithingsWebConfig.attribQuality` jsou proto `0`, `2`, `5`, `7` a `8` mapovány na `Quality.OK`.
 - **EKG (`v2/heart?action=list` a `v2/signal?action=get`)**:
-  - Seznam záznamů EKG se stahuje přes `v2/heart?action=list` (bez omezujícího `startdate`, protože endpoint vrací stránkovanou historii záznamů `series` s `ecg.signalid`, `afib` a případně `heart_rate` / `qtc`).
+  - Seznam záznamů EKG se stahuje přes `v2/heart?action=list` (bez omezujícího `startdate`, protože endpoint vrací stránkovanou historii záznamů `series` s `ecg.signalid`, `afib` a případně `heart_rate` / `qtc`). `WithingsWebClient.getHeartList` čte **všechny stránky** (`more`/`offset`); výsledek je úspěch jen při úplném přečtení. Selže-li některá stránka nebo se stránkování nezastaví, EKG se v tom běhu nerekonciliuje (chybějící ID na nepřečtené stránce není důkaz smazání) a běh nese varování `ECG=…`.
+  - Klasifikace `afib` je kód (0 nezjištěna, 1 detekována, 2 neprůkazný záznam, jinak neznámá), ne práh. Text k ní dává jediná funkce (`EcgAfibClassification.fromValue` + `ecgAfibLabelRes`), aby se neprůkazný záznam nikde neukázal jako nález.
   - Pokud v `v2/heart?action=list` není přímo vyplněn `heart_rate`, spáruje `WithingsWebMapper.mapEcgSummaries` záznam EKG se souběžným měřením tepu z váhy (`type 11` v okně ±300 s).
   - Při rekonciliaci tombstonů (`Reconcile.tombstones`) jsou ID záznamů EKG (`withings:<userId>:ecg:<signalid>:ECG`) i modifikovaných záznamů zahrnuta do `fetchedIdsInWindow`, takže se při synchronizaci nikdy nesmažou.
   - Plná křivka EKG (15 000 vzorků, `with_filtered=true`, 500 Hz) se stahuje přes `WithingsWebClient.getSignal` a ukládá do `withings_ecg_signal`.
@@ -51,6 +52,7 @@ Stav k 7. 11. 2026. Plný konektor Withings (`WithingsWebClient`, `WithingsWebMa
   - `v2/sleep?action=getsummary`: spánkové souhrny (`SLEEP_DURATION`, `SLEEP_SCORE`, `SLEEP_DEEP`, `SLEEP_LIGHT`, `SLEEP_REM`, `SLEEP_AWAKE`, `SLEEP_AWAKE_COUNT`, `RESPIRATION`, `RESTING_HEART_RATE`).
   - `v2/measure?action=getworkouts`: sportovní aktivity mapované na `Activity` (`id = "withings-<id>"`, kategorie sportů, `movingTimeS`, vzdálenost, převýšení, tepové zóny Z0–Z3, plavecké záběry/délka bazénu, volitelně `spo2_average`) ukládané do Room tabulky `activity` se zachováním ručních poznámek.
   - **Bezpečná degradace:** všechny 3 hodinkové endpointy vrací `Result`, takže na účtech jen s váhou (nebo pokud webové `scalews.withings.com` použije jiný tvar parametrů před ověřením HAR) nikdy nerozbijí sync váhy ani nevytvoří falešné tombstony. OAuth rozsah rozšířen na `user.metrics,user.activity`.
+  - **Selhání není tiché:** selhání EKG, denní aktivity, spánku nebo tréninků se vrací jako varování dávky (`ECG=…`, `STEPS=…`, `SLEEP=…`, `WORKOUTS=…`), `SyncEngine` je uloží jako `Partial:` a karta Withings je ukáže i s časem, kdy se oblast naposledy načetla. Každá dílčí oblast má vlastní čas posledního úspěchu (`WithingsSubAreaStore`, v aplikaci řádky `area_state` `withings.sub.<OBLAST>`); okno hodinkových dat začíná u staršího z obou časů (společný kurzor / poslední úspěch oblasti, s překryvem 14 dní, nejdál 90 dní), takže se po delším výpadku dočtou i zmeškané dny. Prázdná úspěšná odpověď (účet bez hodinek) varování nevytváří.
 
 ## Aktuální směr: přihlášení na pozadí bez developer účtu a bez WebView (Implementováno)
 

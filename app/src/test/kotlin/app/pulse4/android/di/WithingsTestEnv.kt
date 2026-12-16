@@ -143,12 +143,15 @@ internal class WithingsTestEnv(selfId: String = "aa11aa11aa11aa11aa11aa11aa11aa1
         @Volatile var groupsJson: String = ""
         @Volatile var childGroupsJson: String = ""
         @Volatile var offline: Boolean = false
+        /** Akce (`getsummary`, `getactivity`, `getworkouts`, `list` …), na které server odpoví chybovou stránkou. */
+        @Volatile var failingActions: Set<String> = emptySet()
         val requests = java.util.concurrent.CopyOnWriteArrayList<Map<String, String>>()
 
         override fun get(url: String, headers: Map<String, String>): HttpResponse = HttpResponse(404, emptyMap(), "")
         override fun postForm(url: String, form: Map<String, String>, headers: Map<String, String>): HttpResponse {
             if (offline) throw java.io.IOException("Unable to resolve host scalews.withings.com")
             requests += form
+            if (form["action"] in failingActions) return HttpResponse(503, emptyMap(), "<html>Service Unavailable</html>")
             return when (form["action"]) {
                 "getmeas" -> {
                     val groups = if (form["userid"] == CHILD_UID.toString()) childGroupsJson else groupsJson

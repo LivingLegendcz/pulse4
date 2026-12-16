@@ -688,6 +688,7 @@ class WithingsService internal constructor(
             onExtendOutcome = { ok, atMs ->
                 lastExtendFailedAtMs = if (ok) 0L else atMs
             },
+            subAreas = RoomWithingsSubAreaStore(db),
         )
         val engine = SyncEngine(
             fetcher = fetcher,

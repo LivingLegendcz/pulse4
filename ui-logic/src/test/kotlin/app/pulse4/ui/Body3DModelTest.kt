@@ -42,8 +42,14 @@ class Body3DModelTest {
     @Test
     fun morphingReflectsLeftRightLimbAsymmetryInActual3DMeshGeometry() {
         val asymmetric = Body3DModel.MorphInput(
-            muscleByPos = mapOf(2 to 5.6, 3 to 3.1, 12 to 34.0, 10 to 14.0, 11 to 10.0),
-            fatByPos = mapOf(2 to 1.0, 3 to 0.8, 12 to 10.0, 10 to 3.0, 11 to 2.5),
+            muscleByPos = mapOf(
+                Body3DModel.SEG_RIGHT_ARM to 5.6, Body3DModel.SEG_LEFT_ARM to 3.1, Body3DModel.SEG_TRUNK to 34.0,
+                Body3DModel.SEG_RIGHT_LEG to 14.0, Body3DModel.SEG_LEFT_LEG to 10.0,
+            ),
+            fatByPos = mapOf(
+                Body3DModel.SEG_RIGHT_ARM to 1.0, Body3DModel.SEG_LEFT_ARM to 0.8, Body3DModel.SEG_TRUNK to 10.0,
+                Body3DModel.SEG_RIGHT_LEG to 3.0, Body3DModel.SEG_LEFT_LEG to 2.5,
+            ),
             totalWeightKg = 85.0,
             gender = 0,
         )
@@ -59,6 +65,28 @@ class Body3DModelTest {
         }
         assertTrue(zSpan(Body3DModel.SEG_RIGHT_ARM) > zSpan(Body3DModel.SEG_LEFT_ARM))
         assertTrue(zSpan(Body3DModel.SEG_RIGHT_LEG) > zSpan(Body3DModel.SEG_LEFT_LEG))
+    }
+
+    @Test
+    fun segmentIdsFollowWithingsPositionCodes() {
+        // Withings API (measure `position`): 2 right arm, 3 left arm, 10 LEFT leg, 11 RIGHT leg, 12 torso.
+        assertEquals(listOf(2, 3), listOf(Body3DModel.SEG_RIGHT_ARM, Body3DModel.SEG_LEFT_ARM))
+        assertEquals(listOf(10, 11), listOf(Body3DModel.SEG_LEFT_LEG, Body3DModel.SEG_RIGHT_LEG))
+        assertEquals(12, Body3DModel.SEG_TRUNK)
+    }
+
+    @Test
+    fun withingsPosition11IsDrawnOnThePersonsRightSide() {
+        val mesh = Body3DModel.buildMesh(athleticInput())
+        fun meanX(segId: Int): Float {
+            val xs = mesh.triangles.filter { it.segmentId == segId }
+                .flatMap { listOf(mesh.vertices[it.i0].x, mesh.vertices[it.i1].x, mesh.vertices[it.i2].x) }
+            return xs.sum() / xs.size
+        }
+        // -X is the person's right side (see the coordinate system in Body3DModel).
+        assertTrue(meanX(11) < 0f, "Withings position 11 (right leg) must be on the person's right")
+        assertTrue(meanX(10) > 0f, "Withings position 10 (left leg) must be on the person's left")
+        assertTrue(meanX(2) < 0f && meanX(3) > 0f, "arms: 2 right, 3 left")
     }
 
     @Test

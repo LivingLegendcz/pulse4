@@ -9,4 +9,14 @@
     <string name="hc_origin_records">measurements: %1$d</string>
     <string name="hc_no_records">Health Connect has no weight or body fat yet. Check that your scale\'s app is allowed to write to Health Connect.</string>
     <string name="hc_skipped_invalid">Records skipped for an implausible value: %1$d.</string>
+    <string name="ecg_afib_none">No AFib detected</string>
+    <string name="ecg_afib_detected">AFib detected</string>
+    <string name="ecg_afib_inconclusive">Inconclusive recording</string>
+    <string name="ecg_afib_unknown">Unknown classification</string>
+    <string name="withings_sub_ecg">ECG</string>
+    <string name="withings_sub_daily_activity">Steps and daily activity</string>
+    <string name="withings_sub_sleep">Sleep</string>
+    <string name="withings_sub_workouts">Workouts</string>
+    <string name="withings_sub_last_good">%1$s: last loaded %2$s</string>
+    <string name="withings_sub_never_good">%1$s: not loaded yet</string>
 </resources>

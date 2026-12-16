@@ -3,8 +3,14 @@ package app.pulse4.sharing
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.Provider
 import java.time.LocalDate
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 
@@ -23,11 +29,39 @@ data class SharedProjection(
     val ownerId: String,
     val grantId: String,
     val date: String,
+    @Serializable(with = KnownFieldsSerializer::class)
     val fields: Map<Field, JsonElement>,
     val measuredAtUtcMs: Long? = null,
     val producedAtMs: Long,
 ) {
     companion object { const val SCHEMA = 1 }
+}
+
+/**
+ * Pole projekce na drátě: objekt `{"<název pole>": hodnota}`. Zápis je stejný jako u výchozího serializátoru mapy
+ * s klíčem [Field], takže starší verze aplikace zprávu čtou beze změny. Při čtení se název, který tato verze
+ * nezná (pole přidané v novější verzi odesílatele), přeskočí; dřív kvůli němu selhalo dekódování celého dne
+ * a příjemci zmizely i hodnoty, kterým rozumí.
+ */
+object KnownFieldsSerializer : KSerializer<Map<Field, JsonElement>> {
+    private val wire = MapSerializer(String.serializer(), JsonElement.serializer())
+    private val byName: Map<String, Field> = Field.entries.associateBy { it.name }
+
+    override val descriptor: SerialDescriptor = wire.descriptor
+
+    override fun serialize(encoder: Encoder, value: Map<Field, JsonElement>) {
+        val named = LinkedHashMap<String, JsonElement>(value.size)
+        for ((field, element) in value) named[field.name] = element
+        wire.serialize(encoder, named)
+    }
+
+    override fun deserialize(decoder: Decoder): Map<Field, JsonElement> {
+        val known = LinkedHashMap<Field, JsonElement>()
+        for ((name, element) in wire.deserialize(decoder)) {
+            byName[name]?.let { known[it] = element }
+        }
+        return known
+    }
 }
 
 object Projector {

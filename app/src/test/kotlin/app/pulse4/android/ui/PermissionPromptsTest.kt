@@ -54,4 +54,26 @@ class PermissionPromptsTest {
         assertNull(next(sdk = 37, notifGranted = true, mode = NetworkMode.OWN_NODE))
         assertEquals(PermissionPrompt.LOCAL_NETWORK, next(sdk = 37, notifGranted = true, mode = NetworkMode.AUTO))
     }
+
+    @Test
+    fun aUserWhoCanReceiveRequestsIsAskedForNotificationsEvenWithoutLiveDelivery() {
+        val (needed, asked) = notificationNeed(liveDelivery = false, requestsPossible = true, askedForService = false, askedForRequests = false)
+        assertEquals(PermissionPrompt.NOTIFICATIONS, next(sdk = 33, notifAsked = asked, notifNeeded = needed))
+    }
+
+    @Test
+    fun aUserWhoDeclinedOnlyForTheServiceHearsTheNewReasonOnce() {
+        val first = notificationNeed(liveDelivery = true, requestsPossible = true, askedForService = true, askedForRequests = false)
+        assertEquals(PermissionPrompt.NOTIFICATIONS, next(sdk = 33, notifAsked = first.second, notifNeeded = first.first))
+        val again = notificationNeed(liveDelivery = true, requestsPossible = true, askedForService = true, askedForRequests = true)
+        assertNull(next(sdk = 33, notifAsked = again.second, notifNeeded = again.first))
+    }
+
+    @Test
+    fun nobodyIsAskedWhileNoRequestCanArriveAndLiveDeliveryIsOff() {
+        val (needed, asked) = notificationNeed(liveDelivery = false, requestsPossible = false, askedForService = false, askedForRequests = false)
+        assertNull(next(sdk = 33, notifAsked = asked, notifNeeded = needed))
+        val service = notificationNeed(liveDelivery = true, requestsPossible = false, askedForService = true, askedForRequests = false)
+        assertNull(next(sdk = 33, notifAsked = service.second, notifNeeded = service.first))
+    }
 }

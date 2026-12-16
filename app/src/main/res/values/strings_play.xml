@@ -50,7 +50,7 @@
 
     <!-- Oznameni se zadaji jen tam, kde je aplikace opravdu ukazuje -->
     <string name="play_prompt_notifications_title">Povolit oznámení?</string>
-    <string name="play_prompt_notifications_body">Živé doručování běží jako služba s oznámením. Bez povolených oznámení ho Android skryje a službu pak vypnete jen v Nastavení.</string>
+    <string name="play_prompt_notifications_body">Pulse4 vás upozorní na nové žádosti, které čekají na vaše rozhodnutí (spárování, rodinné propojení, souhlas rodiče, pozvánka do kruhu), a ukáže oznámení služby živého doručování, pokud ji zapnete. Oznámení nikdy neobsahují zdravotní údaje a na zamčené obrazovce se skrytým citlivým obsahem neukazují jména.</string>
 
     <!-- Mapovy podklad: atribuce v mape, volba zdroje a vlastni zdroj (I-V01) -->
     <string name="play_map_attribution_custom">Vlastní zdroj: %1$s</string>

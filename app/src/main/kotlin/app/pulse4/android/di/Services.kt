@@ -8,6 +8,8 @@ import app.pulse4.ui.SyncProvider
 import app.pulse4.android.net.OkHttpGateway
 import app.pulse4.android.net.readBytesBounded
 import app.pulse4.android.net.readStringBounded
+import app.pulse4.android.notify.IncomingRequestNotifier
+import app.pulse4.android.notify.withBuiltInSources
 import app.pulse4.android.reticulum.BridgeInfo
 import app.pulse4.android.reticulum.ExtendedGarminApi
 import app.pulse4.android.reticulum.GatewayHealth
@@ -413,10 +415,14 @@ class ServiceLocator internal constructor(
     val transport by lazy {
         ReticulumTransport(
             bridge, settings, db, outbox,
-            beforePump = { shareService.expireStaleConsents() },
+            beforePump = {
+                shareService.expireStaleConsents()
+                requestNotifier.reconcileSoon()
+            },
             afterReceive = {
                 shareService.drainPendingRevokes()
                 contactPairing.afterReceive()
+                requestNotifier.reconcileSoon()
                 val hasUrgent = runCatchingCancellable {
                     db.outbox().all().any {
                         it.state == app.pulse4.sync.DeliveryState.QUEUED.name && it.kind in URGENT_GUARDIAN_KINDS
@@ -469,7 +475,13 @@ class ServiceLocator internal constructor(
             unregisterKey = { bridge.removeContact(it) },
             onQueued = { shareService.scheduleUrgentShare() },
             forgetDeposit = { eventId, recipient -> bridge.purgeDepositCache(eventId, recipient) },
+            onRequestChanged = { _, _ -> requestNotifier.reconcileSoon() },
         )
+    }
+    /** H2-03: systémová oznámení o žádostech, které čekají na rozhodnutí uživatele. */
+    val requestNotifier: IncomingRequestNotifier by lazy {
+        IncomingRequestNotifier(context, settings)
+            .withBuiltInSources(contactPairing, db, shareService, selfId = { bridge.ensureStarted().deliveryHash })
     }
     val garminExt by lazy { ExtendedGarminApi(context, secrets) }
 

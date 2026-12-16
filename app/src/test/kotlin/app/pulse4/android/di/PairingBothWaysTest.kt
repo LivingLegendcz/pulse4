@@ -10,6 +10,9 @@ import app.pulse4.android.data.RoomOutboxStore
 import app.pulse4.android.data.RoomSentLedger
 import app.pulse4.android.data.SentRow
 import app.pulse4.android.data.Settings
+import app.pulse4.android.notify.IncomingRequestNotifier
+import app.pulse4.android.notify.RecordingPoster
+import app.pulse4.android.notify.withBuiltInSources
 import app.pulse4.android.reticulum.BridgeEvent
 import app.pulse4.android.reticulum.ReticulumBridge
 import app.pulse4.android.reticulum.ReticulumTransport
@@ -18,6 +21,7 @@ import app.pulse4.sync.E2eeCrypto
 import app.pulse4.sync.Kinds
 import app.pulse4.sync.OutboxManager
 import app.pulse4.sync.Pairing
+import app.pulse4.ui.RequestKind
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.AfterTest
@@ -94,7 +98,7 @@ class PairingBothWaysTest {
             signDetached = { E2eeCrypto.signDetached(seed, it) },
         )
 
-        // Zapojení jako v ServiceLocator.transport a ServiceLocator.contactPairing.
+        // Zapojení jako v ServiceLocator.transport, ServiceLocator.contactPairing a ServiceLocator.requestNotifier.
         val pairing = ContactPairingService(
             contactDao = { db.contacts() },
             settings = settings,
@@ -102,8 +106,22 @@ class PairingBothWaysTest {
             self = { PairingSelf(id, pub, name) },
             registerKey = { bridge.addContact(it) },
             unregisterKey = { bridge.removeContact(it) },
+            onRequestChanged = { _, _ -> notifier.reconcile() },
         )
-        private val transport = ReticulumTransport(bridge, settings, db, outbox, afterReceive = { pairing.afterReceive() }) {
+
+        /** Oznámení, která by telefon ukázal (H2-03). */
+        val notices = RecordingPoster()
+        val notifier: IncomingRequestNotifier by lazy {
+            IncomingRequestNotifier(settings, notices).withBuiltInSources(pairing, db, share, selfId = { id }, nowMs = { now })
+        }
+        private val transport = ReticulumTransport(
+            bridge, settings, db, outbox,
+            beforePump = { notifier.reconcile() },
+            afterReceive = {
+                pairing.afterReceive()
+                notifier.reconcile()
+            },
+        ) {
             buildGuardianConsentHandlers(share) + pairing.handlers()
         }
 
@@ -217,6 +235,42 @@ class PairingBothWaysTest {
         parent.processIncoming()
 
         assertTrue(linkId in parent.familyLinkRequests(), "child's outbox: ${child.outboxFor(parent)}")
+    }
+
+    @Test
+    fun `the parent is notified of the pairing request and of the family link request and both notices go away once handled`() {
+        val (parent, child) = parentAndChild()
+        val linkId = childScansParentAndAsks(parent, child)
+
+        // H2-03: the parent's phone tells the parent, the request does not wait for the parent to open the right tab.
+        val pairingNotice = parent.notices.visible.values.singleOrNull()
+        assertNotNull(pairingNotice, "the parent must get a notification about the pairing request")
+        assertEquals(RequestKind.PAIRING, pairingNotice.kind)
+        assertEquals("Dítě", pairingNotice.from)
+        assertTrue(child.notices.posted.isEmpty(), "nothing waits for the child")
+
+        assertIs<PairingOutcome.Saved>(parent.pairing.accept(child.id))
+        parent.onSameWifiAs(child)
+        parent.pump(now + 3)
+        child.onSameWifiAs(parent)
+        child.processIncoming()
+        parent.processIncoming()
+        child.onSameWifiAs(parent)
+        child.pump(now + 4)
+        child.processIncoming()
+        parent.processIncoming()
+        assertTrue(linkId in parent.familyLinkRequests())
+
+        val linkNotice = parent.notices.visible.values.singleOrNull()
+        assertNotNull(linkNotice, "visible: ${parent.notices.visible.keys}")
+        assertEquals(RequestKind.FAMILY_LINK, linkNotice.kind)
+        assertEquals(linkId, linkNotice.key)
+        assertEquals("Dítě", linkNotice.from, "the notice names the sender, never any health data")
+        assertEquals(1, parent.notices.posted.count { it == linkNotice.tag }, "announced once")
+
+        assertNotNull(parent.share.respondFamilyLink(linkId, accept = true, nowMs = now + 5))
+        parent.notifier.reconcile()
+        assertTrue(parent.notices.visible.isEmpty(), "a handled request keeps no notice: ${parent.notices.visible.keys}")
     }
 
     @Test

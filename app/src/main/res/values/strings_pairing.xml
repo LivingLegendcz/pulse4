@@ -46,4 +46,35 @@
     <string name="pairing_step_scan_other">Naskenovat kód druhé strany</string>
     <string name="pairing_own_code">Tohle je kód tohoto telefonu. Naskenujte kód z druhého telefonu.</string>
     <string name="pairing_address_mismatch">Adresa v kódu neodpovídá klíči. Kód je poškozený nebo podvržený.</string>
+
+    <!-- Oznameni o zadostech, ktere cekaji na uzivatele (H2-03); nikdy zadne zdravotni udaje -->
+    <string name="notify_channel_family">Rodina a souhlasy</string>
+    <string name="notify_channel_family_description">Žádosti o rodinné propojení a žádosti dětí o souhlas.</string>
+    <string name="notify_channel_contacts">Žádosti o spárování</string>
+    <string name="notify_channel_contacts_description">Někdo naskenoval váš QR kód a chce se s vámi spárovat.</string>
+    <string name="notify_channel_circles">Kruhy a plány</string>
+    <string name="notify_channel_circles_description">Pozvánky do kruhů, noví členové kruhu, předání správy kruhu a návrhy změn plánů.</string>
+    <string name="notify_request_public_title">Pulse4</string>
+    <string name="notify_request_public_text">Nová žádost čeká na vaše rozhodnutí.</string>
+    <string name="notify_request_someone">Kontakt</string>
+    <string name="notify_pairing_title">Žádost o spárování</string>
+    <string name="notify_pairing_text">%1$s vás chce přidat mezi kontakty. Před přijetím porovnejte otisk klíče.</string>
+    <string name="notify_family_link_title">Žádost o rodinné propojení</string>
+    <string name="notify_family_link_text">%1$s posílá žádost o rodinné propojení. Potvrďte ji, nebo ji odmítněte.</string>
+    <string name="notify_guardian_consent_title">Dítě žádá o souhlas</string>
+    <string name="notify_guardian_consent_text">%1$s čeká na váš souhlas.</string>
+    <string name="notify_circle_invitation_title">Pozvánka do kruhu</string>
+    <string name="notify_circle_invitation_text">Pozvánka do kruhu %1$s čeká na vaše rozhodnutí.</string>
+    <string name="notify_circle_member_title">Kruh čeká na vaše potvrzení</string>
+    <string name="notify_circle_member_text">Kruh %2$s – rozšíření sdílení čeká na vaše potvrzení: %1$s.</string>
+    <string name="notify_admin_handover_title">Předání správy kruhu</string>
+    <string name="notify_admin_handover_text">%1$s vám nabízí správu kruhu %2$s.</string>
+    <string name="notify_plan_proposal_title">Návrh změny plánu</string>
+    <string name="notify_plan_proposal_text">%1$s navrhuje změnu plánu %2$s.</string>
+    <plurals name="requests_waiting_banner">
+        <item quantity="one">%d žádost čeká na vaše rozhodnutí.</item>
+        <item quantity="few">%d žádosti čekají na vaše rozhodnutí.</item>
+        <item quantity="many">%d žádosti čeká na vaše rozhodnutí.</item>
+        <item quantity="other">%d žádostí čeká na vaše rozhodnutí.</item>
+    </plurals>
 </resources>

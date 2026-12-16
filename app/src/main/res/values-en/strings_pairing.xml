@@ -46,4 +46,33 @@
     <string name="pairing_step_scan_other">Scan the other side\'s code</string>
     <string name="pairing_own_code">This is this phone\'s own code. Scan the code on the other phone.</string>
     <string name="pairing_address_mismatch">The address in the code does not match the key. The code is damaged or forged.</string>
+
+    <!-- Notifications about requests waiting for the user (H2-03); never any health data -->
+    <string name="notify_channel_family">Family and approvals</string>
+    <string name="notify_channel_family_description">Family link requests and children\'s requests for approval.</string>
+    <string name="notify_channel_contacts">Pairing requests</string>
+    <string name="notify_channel_contacts_description">Someone scanned your QR code and wants to pair with you.</string>
+    <string name="notify_channel_circles">Circles and plans</string>
+    <string name="notify_channel_circles_description">Circle invitations, new circle members, circle admin handovers and plan change proposals.</string>
+    <string name="notify_request_public_title">Pulse4</string>
+    <string name="notify_request_public_text">A new request is waiting for your decision.</string>
+    <string name="notify_request_someone">A contact</string>
+    <string name="notify_pairing_title">Pairing request</string>
+    <string name="notify_pairing_text">%1$s wants to add you as a contact. Compare the key fingerprint before you accept.</string>
+    <string name="notify_family_link_title">Family link request</string>
+    <string name="notify_family_link_text">%1$s sent a family link request. Confirm or decline it.</string>
+    <string name="notify_guardian_consent_title">Your child asks for approval</string>
+    <string name="notify_guardian_consent_text">%1$s is waiting for your approval.</string>
+    <string name="notify_circle_invitation_title">Circle invitation</string>
+    <string name="notify_circle_invitation_text">An invitation to the circle %1$s is waiting for your decision.</string>
+    <string name="notify_circle_member_title">A circle waits for your confirmation</string>
+    <string name="notify_circle_member_text">Circle %2$s – extending your sharing waits for your confirmation: %1$s.</string>
+    <string name="notify_admin_handover_title">Circle admin handover</string>
+    <string name="notify_admin_handover_text">%1$s offers you the administration of the circle %2$s.</string>
+    <string name="notify_plan_proposal_title">Plan change proposal</string>
+    <string name="notify_plan_proposal_text">%1$s proposes a change to the plan %2$s.</string>
+    <plurals name="requests_waiting_banner">
+        <item quantity="one">%d request is waiting for your decision.</item>
+        <item quantity="other">%d requests are waiting for your decision.</item>
+    </plurals>
 </resources>

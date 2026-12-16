@@ -147,7 +147,8 @@ class MainActivity : ComponentActivity() {
             }
         }
         zoneWatcher = PhoneZoneWatcher.register(this) { refreshActiveFmt(sl) }
-        handleCallback(intent)
+        // H2-03: cíl z oznámení jen při novém spuštění; po otočení obrazovky se už nenaviguje znovu.
+        if (savedInstanceState == null) handleCallback(intent)
         // Kontrola aktualizace přes Google Play (IPC do Play Store) až po prvním snímku,
         // aby nebrzdila studený start. Dialog se nabízí jen při novém spuštění, ne po otočení obrazovky (G-V05).
         val freshStart = savedInstanceState == null
@@ -238,11 +239,14 @@ class MainActivity : ComponentActivity() {
 
     /** Povolená navigace z notifikací a intentů. */
     private fun handleCallback(intent: android.content.Intent?) {
+        // Spuštění z posledních aplikací nese původní intent znovu: oznámení už jednou navigovalo.
+        if (intent != null && intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         if (intent?.action == android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED) {
             navRequestFlow.value = "settings_sources"
             return
         }
         intent?.getStringExtra("navigate_to")?.let { route ->
+            intent.removeExtra("navigate_to")
             if (isAllowedNavigationRoute(route)) {
                 navRequestFlow.value = route
             }
@@ -287,7 +291,8 @@ internal fun resolveRootContent(hasRecoveryIssue: Boolean, migrationsCompleted: 
 }
 
 private val ALLOWED_STATIC_ROUTES = setOf(
-    "today", "metrics", "activities", "training", "groups", "sharing_overview", "settings", "settings_sources", "morning_hrv"
+    "today", "metrics", "activities", "training", "groups", "sharing_overview", "settings", "settings_sources", "morning_hrv",
+    "guardian_requests",
 )
 
 internal fun isAllowedNavigationRoute(route: String): Boolean {
@@ -377,6 +382,9 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
         return
     }
 
+    // H2-03: oznámení o čekajících žádostech sledují stav, dokud je aplikace vidět (i na obrazovce čekání dítěte).
+    RequestNotificationsSync(sl)
+
     // Age gate (UI only; Reticulum transport and the share pump are started in Pulse4App / the workers and keep
     // running): first run asks child or adult, a MINOR without a verified guardian sees only the waiting screen.
     val onboarding by rememberOnboardingState(sl)
@@ -386,7 +394,12 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
     when (onboarding) {
         null -> { StartupSplash(); return }
         app.pulse4.android.di.OnboardingState.UNKNOWN -> { FirstRunAgeScreen(sl); return }
-        app.pulse4.android.di.OnboardingState.MINOR_WAITING_FOR_GUARDIAN -> { ChildGateScreen(sl); return }
+        app.pulse4.android.di.OnboardingState.MINOR_WAITING_FOR_GUARDIAN -> {
+            ChildGateScreen(sl)
+            // H2-03: dítě čeká na rodiče a rodičovu žádost o propojení nebo spárování potvrzuje samo: i tady oznámení.
+            StartupPermissionPrompts(sl.settings, sl.settings.networkMode, requestsPossible = true)
+            return
+        }
         app.pulse4.android.di.OnboardingState.ADULT, app.pulse4.android.di.OnboardingState.MINOR_READY -> Unit
     }
 
@@ -429,7 +442,9 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
 
     // Oznámení (Android 13+) a místní síť (Android 17+) se žádají jednou, s vysvětlením (bod 34 analýzy).
     // Po nich jednorázová upozornění k práci na pozadí (změna po staré službě, uspávání nepoužívané aplikace).
-    StartupPermissionPrompts(sl.settings, networkMode) { StartupBackgroundNotices(sl) }
+    StartupPermissionPrompts(sl.settings, networkMode, requestsPossible = rememberRequestNotificationsUseful(sl)) {
+        StartupBackgroundNotices(sl)
+    }
 
     val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
     // Společný Snackbar pro celé UI (bod 38); odsazení obsahu ponecháno kvůli menším konfliktům.
@@ -554,7 +569,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                     }
                 }
             }
-            GuardianInboxBanner(sl) {
+            WaitingRequestsBanner(sl) {
                 nav.navigate("guardian_requests") { launchSingleTop = true }
             }
             if (showUnreachableBar) {

@@ -904,29 +904,6 @@ internal fun rememberGuardianInboxCount(sl: ServiceLocator): Int {
     return rememberInbox(sl).size
 }
 
-/** Thin banner shown on every main screen while a child's request waits for this guardian. */
-@Composable
-internal fun GuardianInboxBanner(sl: ServiceLocator, onOpen: () -> Unit) {
-    val count = rememberGuardianInboxCount(sl)
-    if (count == 0) return
-    androidx.compose.material3.Surface(color = Color(0xFF0F2942), modifier = Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                if (count == 1) "1 žádost dítěte čeká na schválení." else "$count žádostí dětí čeká na schválení.",
-                modifier = Modifier.weight(1f),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Color(0xFFE0F2FE),
-            )
-            TextButton(onClick = onOpen) { Text(stringResource(R.string.ui_otevrit), color = Sky, fontWeight = FontWeight.Bold) }
-        }
-    }
-}
-
 // ---------------------------------------------------------------------------------------------------------------------
 // Guardian: "Moje děti"
 // ---------------------------------------------------------------------------------------------------------------------

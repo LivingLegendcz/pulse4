@@ -50,7 +50,7 @@
 
     <!-- Notifications are requested only where the app really shows them -->
     <string name="play_prompt_notifications_title">Allow notifications?</string>
-    <string name="play_prompt_notifications_body">Live delivery runs as a service with a notification. Without the notification permission Android hides it, and you can then turn the service off only in Settings.</string>
+    <string name="play_prompt_notifications_body">Pulse4 tells you about new requests that wait for your decision (pairing, family link, guardian approval, circle invitation) and shows the notification of the live delivery service if you turn it on. Notifications never contain health data, and on a lock screen that hides sensitive content they show no names.</string>
 
     <!-- Map background: attribution inside the map, source choice and custom source (I-V01) -->
     <string name="play_map_attribution_custom">Custom source: %1$s</string>

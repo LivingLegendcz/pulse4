@@ -1,0 +1,119 @@
+package app.pulse4.android.di
+
+import app.pulse4.sharing.Field
+import app.pulse4.sharing.Group
+import app.pulse4.sharing.ShareGrant
+import app.pulse4.sharing.TimeScope
+import app.pulse4.sync.Kinds
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * „Smazat všechna moje data“: než se smažou místní data, musí příjemci dostat žádost o odebrání toho, co mají,
+ * a uživatel musí vidět, kolik žádostí ještě neodešlo.
+ */
+class DataErasureTest {
+    private val phones = SharePhones()
+
+    @AfterTest
+    fun tearDown() = phones.close()
+
+    private fun erasureOf(phone: SharePhone) =
+        DataErasure(phone.share, phone.outbox, phone.settings::getRaw, phone.settings::put) { phone.self }
+
+    private fun SharePhone.shareWeightWith(recipient: String, groupId: String? = null, id: String = "g-$recipient") =
+        assertTrue(
+            share.saveGrantWithPolicy(
+                ShareGrant(id, self, setOf(recipient), setOf(Field.WEIGHT), scope = TimeScope.from(today.minusDays(30)), groupId = groupId, createdAtMs = 1),
+            ).isSuccess,
+        )
+
+    @Test
+    fun `erasing revokes every share, leaves circles and asks recipients to remove what they have`() {
+        val alice = phones.phone("alice", "bob", "carol")
+        val bob = phones.phone("bob", "alice")
+        val circle = Group("c1", "Rodina", "bob", "bob", setOf("alice", "bob", "carol"), 1L)
+        alice.share.saveGroup(circle)
+        alice.putWeights(alice.weight("w1", alice.today.minusDays(1), 80.0), alice.weight("w2", alice.today.minusDays(2), 81.0))
+        alice.shareWeightWith("bob")
+        alice.shareWeightWith("carol", groupId = "c1")
+        var now = System.currentTimeMillis()
+        alice.share.planAndEnqueue(now)
+        exchange(alice, bob, now)
+        alice.ackAllTo("carol", now)
+        assertEquals(2, bob.receivedFrom("alice").size, "precondition: bob holds two days")
+        val erasure = erasureOf(alice)
+        assertNull(erasure.progress(), "nothing has started")
+        assertEquals(ErasurePreview(ownGrants = 2, circlesToLeave = 1, circlesToDissolve = 0), erasure.preview())
+
+        now += 60_000
+        assertEquals(emptyList(), erasure.begin(now))
+
+        assertTrue(alice.share.grants().none { it.active && it.ownerId == "alice" }, "a share stayed active")
+        assertTrue("alice" !in alice.share.groups().getValue("c1").members, "alice is still a circle member")
+        val started = assertNotNull(erasure.progress())
+        val removalsToBob = alice.openTo("bob").count { it.kind == Kinds.PROJECTION_REMOVE }
+        assertEquals(2, removalsToBob, "bob is asked to remove both days")
+        assertTrue(started.total >= 4 && started.waitingOnPhone == started.total, "progress does not count the requests: $started")
+        assertTrue(!started.everythingLeftPhone)
+
+        // Bob je dosažitelný: žádosti zpracuje a potvrdí. Carol je uložená na uzlu.
+        exchange(alice, bob, now)
+        alice.storeDueOnNode("carol", now)
+
+        val done = assertNotNull(erasure.progress())
+        assertTrue(bob.receivedFrom("alice").isEmpty(), "bob still holds alice's data: ${bob.receivedFrom("alice")}")
+        assertEquals(0, done.waitingOnPhone)
+        assertTrue(done.everythingLeftPhone, "everything left the phone, the local wipe may follow")
+        assertTrue(done.onTheWay > 0, "carol's requests wait on the node")
+        assertEquals(started.total, done.total)
+        assertEquals(done.total - done.onTheWay, done.confirmed)
+    }
+
+    @Test
+    fun `a circle whose only admin erases their data is dissolved`() {
+        val alice = phones.phone("alice", "bob")
+        alice.share.saveGroup(Group("c1", "Rodina", "alice", "alice", setOf("alice", "bob"), 1L))
+        val erasure = erasureOf(alice)
+        assertEquals(ErasurePreview(ownGrants = 0, circlesToLeave = 0, circlesToDissolve = 1), erasure.preview())
+
+        assertEquals(emptyList(), erasure.begin(System.currentTimeMillis()))
+
+        assertTrue(alice.share.groups().getValue("c1").dissolved)
+        assertTrue(alice.openTo("bob").any { it.kind == Kinds.MEMBERSHIP_UPDATE }, "bob is not told")
+        // Opakované spuštění nic nepokazí a počet žádostí nezmenší.
+        val total = assertNotNull(erasure.progress()).total
+        assertEquals(emptyList(), erasure.begin(System.currentTimeMillis()))
+        assertEquals(total, assertNotNull(erasure.progress()).total)
+    }
+
+    @Test
+    fun `wiping a minor's health data keeps contacts, links, consent state and settings`() {
+        val alice = phones.phone("alice", "parent")
+        alice.putWeights(alice.weight("w1", alice.today.minusDays(1), 50.0))
+        val start = alice.today.minusDays(1).atTime(8, 0).atZone(alice.zone).toInstant().toEpochMilli()
+        alice.putActivity("a1", start)
+        alice.shareWeightWith("parent")
+        alice.share.planAndEnqueue(System.currentTimeMillis())
+        alice.settings.put("ageProfile.v2", "kept")
+        val erasure = erasureOf(alice)
+        erasure.begin(System.currentTimeMillis())
+
+        assertEquals(emptyList(), DataErasure.wipeHealthData(alice.db, fitDir = null))
+        erasure.forget()
+
+        assertTrue(alice.db.observations().forRange("2000-01-01", "2100-01-01").isEmpty())
+        assertNull(alice.db.activities().get("a1"))
+        assertTrue(alice.db.outbox().all().isEmpty() && alice.db.inbox().allSentNow().isEmpty())
+        assertEquals(listOf("parent"), alice.db.contacts().allNow().map { it.identity })
+        assertEquals("kept", alice.settings.getRaw("ageProfile.v2"))
+        assertEquals(1, alice.share.grants().size, "the revoked grant stays as a record")
+        assertNull(erasure.progress())
+        // Plánovač po smazání běží dál bez chyby a nic neposílá.
+        assertEquals(0, alice.share.planAndEnqueue(System.currentTimeMillis() + 60_000))
+    }
+}

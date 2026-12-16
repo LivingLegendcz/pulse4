@@ -31,6 +31,7 @@ object Labels {
         DeliveryState.SUPERSEDED -> "Nahrazeno novější verzí"
         DeliveryState.EXPIRED_NEEDS_SNAPSHOT -> "Vypršelo / odmítnuto – pošle se nový snapshot"
         DeliveryState.FAILED_PERMANENT -> "Neodesláno – odmítnuto uzlem (zkusí se znovu po změně uzlu, na Wi-Fi nebo ručním syncu)"
+        DeliveryState.REJECTED_BY_PEER -> "Odmítnuto aplikací příjemce – stejná zpráva se znovu neposílá"
     }
 
     /** Čitelný důvod chyby doručení (kódy z transportní vrstvy přeloží, ostatní nechá). */
@@ -40,6 +41,10 @@ object Labels {
                 (reason.substringAfter(':', "").trim().takeIf { it.isNotEmpty() }?.let { " ($it)" } ?: "")
         reason.startsWith(app.pulse4.sync.TransportResult.REJECTED_BY_NODE) ->
             "propagation uzel zprávu odmítl (limit velikosti, politika uzlu nebo stamp)"
+        reason == app.pulse4.sync.RejectReason.UNKNOWN_SCHEMA.name ->
+            "aplikace příjemce této zprávě nerozumí (nejspíš starší verze aplikace)"
+        reason == app.pulse4.sync.RejectReason.INVALID_PAYLOAD.name ->
+            "aplikace příjemce obsah zprávy nepřijala"
         else -> TransportReasonLabels.describe(reason) ?: reason
     }
 
@@ -80,8 +85,8 @@ object Labels {
         Field.BB_LAST to "Body Battery: poslední hodnota", Field.BB_MIN_MAX to "Body Battery: min/max", Field.BB_SERIES to "Body Battery: průběh",
         Field.HR_DAILY to "Tep: klidový tep", Field.HR_SERIES to "Tep: detailní řada",
         Field.HRV_DAILY to "HRV: denní souhrn", Field.HRV_SERIES to "HRV: detailní řada",
-        Field.ACT_SUMMARY to "Aktivita: souhrn", Field.ACT_CHARTS to "Aktivita: vybrané grafy", Field.ACT_ROUTE to "Aktivita: trasa",
-        Field.ACT_FULL_RECORD to "Aktivita: úplný záznam", Field.ACT_EXACT_TIME to "Aktivita: přesný čas",
+        Field.ACT_SUMMARY to "Aktivita: souhrn", Field.ACT_CHARTS to "Aktivita: grafy", Field.ACT_ROUTE to "Aktivita: trasa",
+        Field.ACT_FULL_RECORD to "Aktivita: trasa (dříve „úplný záznam“)", Field.ACT_EXACT_TIME to "Aktivita: přesný čas",
         Field.WEIGHT to "Váha (výchozí vypnuto)", Field.BODY_FAT to "Tělesný tuk (výchozí vypnuto)",
     )
 

@@ -2157,7 +2157,7 @@ private fun GroupBranchMembersAndSharingSection(
                 var pendingGroupDisableCat by remember { mutableStateOf<Pair<Category, String>?>(null) }
                 var includeActRoute by remember { mutableStateOf(false) }
                 var includeActExactTime by remember { mutableStateOf(false) }
-                var includeActFullRecord by remember { mutableStateOf(false) }
+                var includeActCharts by remember { mutableStateOf(false) }
 
                 pendingGroupEnableCat?.let { (cat, catTitle) ->
                     AlertDialog(
@@ -2186,8 +2186,8 @@ private fun GroupBranchMembersAndSharingSection(
                                         Text(stringResource(R.string.ui_presny_cas_startu_a_konce), style = MaterialTheme.typography.labelSmall)
                                     }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Checkbox(checked = includeActFullRecord, onCheckedChange = { includeActFullRecord = it })
-                                        Text(stringResource(R.string.ui_uplny_fit_zaznam_obsahuje_presny_cas), style = MaterialTheme.typography.labelSmall)
+                                        Checkbox(checked = includeActCharts, onCheckedChange = { includeActCharts = it })
+                                        Text(stringResource(R.string.sharing_activity_charts_option), style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
                             }
@@ -2198,7 +2198,7 @@ private fun GroupBranchMembersAndSharingSection(
                                 val extraAct = buildSet {
                                     if (includeActRoute) add(Field.ACT_ROUTE)
                                     if (includeActExactTime) add(Field.ACT_EXACT_TIME)
-                                    if (includeActFullRecord) add(Field.ACT_FULL_RECORD)
+                                    if (includeActCharts) add(Field.ACT_CHARTS)
                                 }
                                 pendingGroupEnableCat = null
                                 scope.launch {
@@ -2375,7 +2375,7 @@ private fun GroupBranchMembersAndSharingSection(
                                             if (enable) {
                                                 includeActRoute = false
                                                 includeActExactTime = false
-                                                includeActFullRecord = false
+                                                includeActCharts = false
                                                 pendingGroupEnableCat = cat to title
                                             } else {
                                                 pendingGroupDisableCat = cat to title
@@ -2393,6 +2393,7 @@ private fun GroupBranchMembersAndSharingSection(
 
         Spacer(Modifier.height(12.dp))
 
+        UnpairedMembersBanner(sl, groupId, refreshKey = currentGroup?.members to contacts.size, onOpenPairing = onOpenPairing)
         // 2. Členové tohoto kruhu + role Správce/Člen + možnost přidat/odebrat člena
         Card(
             shape = RoundedCornerShape(20.dp),

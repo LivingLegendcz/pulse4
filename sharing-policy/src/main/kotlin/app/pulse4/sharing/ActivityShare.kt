@@ -5,17 +5,85 @@ import app.pulse4.analytics.Geo
 import app.pulse4.domain.Activity
 import app.pulse4.domain.TimeRules
 import app.pulse4.domain.TrackPoint
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Random
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.roundToLong
+import kotlin.math.sin
 import kotlinx.serialization.Serializable
 
-/** Zóna soukromí (typicky domov): žádná souřadnice uvnitř poloměru neopustí telefon. */
+/**
+ * Zóna soukromí (typicky domov): žádná souřadnice uvnitř skryté oblasti neopustí telefon.
+ *
+ * Skrytá oblast není kruh se středem přesně v zadaném místě: kdyby byla, stačily by tři sdílené trasy a příjemce by
+ * střed (domov) dopočítal z bodů, kde trasy začínají. Každá zóna proto má tajný náhodný posun středu a zvětšení
+ * poloměru, zvolené jednou ([cloaked]); zadané místo vždy zůstává hluboko uvnitř. Zóna tedy skrývá oblast, ne bod.
+ */
 @Serializable
-data class PrivacyZone(val lat: Double, val lon: Double, val radiusM: Double) {
+data class PrivacyZone(
+    val lat: Double,
+    val lon: Double,
+    val radiusM: Double,
+    /** Tajný posun středu skryté oblasti v metrech na sever a na východ. Neopouští telefon. */
+    val shiftNorthM: Double? = null,
+    val shiftEastM: Double? = null,
+    /** Tajné zvětšení poloměru skryté oblasti. Neopouští telefon. */
+    val radiusScale: Double? = null,
+) {
+    val isCloaked: Boolean get() = shiftNorthM != null && shiftEastM != null && radiusScale != null
+
     fun contains(lat: Double, lon: Double): Boolean {
         // Neplatné (NaN/Infinity) souřadnice bodu raději odfiltrujeme (fail-closed; Audit M-13).
         if (!lat.isFinite() || !lon.isFinite()) return true
         if (!this.lat.isFinite() || !this.lon.isFinite() || !radiusM.isFinite() || radiusM <= 0.0) return false
-        val dist = Geo.haversineM(this.lat, this.lon, lat, lon)
-        return !dist.isFinite() || dist <= radiusM
+        val dist = Geo.haversineM(hiddenLat, hiddenLon, lat, lon)
+        return !dist.isFinite() || dist <= hiddenRadiusM
+    }
+
+    // Uložené hodnoty se před použitím omezí, aby zadané místo zůstalo uvnitř skryté oblasti za všech okolností.
+    private val scale: Double get() = radiusScale?.takeIf { it.isFinite() }?.coerceIn(MIN_SCALE, MAX_SCALE) ?: 1.0
+    private val shift: Pair<Double, Double>
+        get() {
+            val north = shiftNorthM?.takeIf { it.isFinite() } ?: 0.0
+            val east = shiftEastM?.takeIf { it.isFinite() } ?: 0.0
+            val length = hypot(north, east)
+            val limit = if (radiusScale == null) 0.0 else MAX_SHIFT * radiusM
+            return if (length <= limit || length == 0.0) north to east else (north * limit / length) to (east * limit / length)
+        }
+    private val hiddenRadiusM: Double get() = radiusM * scale
+    private val hiddenLat: Double get() = lat + shift.first / METERS_PER_DEGREE
+    private val hiddenLon: Double
+        get() {
+            val perDegree = METERS_PER_DEGREE * cos(Math.toRadians(lat))
+            return if (perDegree > 1.0) lon + shift.second / perDegree else lon
+        }
+
+    /** Zóna s tajným posunem a zvětšením; už zvolené hodnoty se nemění (jinak by se z opakovaných tras zprůměrovaly). */
+    fun cloaked(random: Random = SecureRandom()): PrivacyZone {
+        if (isCloaked) return this
+        val distance = radiusM * (MIN_SHIFT + (MAX_SHIFT - MIN_SHIFT) * random.nextDouble())
+        val bearing = 2 * Math.PI * random.nextDouble()
+        return copy(
+            shiftNorthM = distance * cos(bearing),
+            shiftEastM = distance * sin(bearing),
+            radiusScale = MIN_SCALE + (MAX_SCALE - MIN_SCALE) * random.nextDouble(),
+        )
+    }
+
+    companion object {
+        private const val METERS_PER_DEGREE = 111_320.0
+
+        // Posun 0,3–0,6 poloměru a zvětšení 1,2–1,6: zadané místo je vždy aspoň 0,6 poloměru od hranice.
+        private const val MIN_SHIFT = 0.3
+        private const val MAX_SHIFT = 0.6
+        private const val MIN_SCALE = 1.2
+        private const val MAX_SCALE = 1.6
+
+        /** Doplní tajný posun zónám, které ho ještě nemají (zóny z dřívějších verzí, zóny právě zadané v nastavení). */
+        fun cloakAll(zones: List<PrivacyZone>, random: Random = SecureRandom()): List<PrivacyZone> =
+            if (zones.all { it.isCloaked }) zones else zones.map { it.cloaked(random) }
     }
 }
 
@@ -94,7 +162,9 @@ object ActivityProjector {
         }
 
         val exactTime = grant.allows(Field.ACT_EXACT_TIME)
-        val route = if (wantsRoute) sanitizedRoute(track, zones) else null
+        val route = if (wantsRoute) sanitizedRoute(track, zones, salt = activity.id) else null
+        // Rozdíl mezi celkovou vzdáleností a délkou viditelné trasy by prozradil, jak dlouhý úsek zóna skryla.
+        val zoneHidRoute = wantsRoute && track.any { p -> p.lat != null && p.lon != null && zones.any { it.contains(p.lat!!, p.lon!!) } }
         val outLaps = if (wantsRoute) laps.map { sanitizeLap(it, zones, exactTime, activity.startUtcMs) } else null
         val charts = if (wantsCharts) charts(track, chartBuckets) else null
 
@@ -105,7 +175,7 @@ object ActivityProjector {
             startUtcMs = if (exactTime) activity.startUtcMs else null,
             totalTimeS = activity.totalTimeS.takeIf { wantsSummary },
             movingTimeS = (activity.movingTimeS?.takeIf { it > 0.0 } ?: activity.totalTimeS).takeIf { wantsSummary },
-            distanceM = activity.distanceM.takeIf { wantsSummary },
+            distanceM = activity.distanceM.takeIf { wantsSummary }?.let { if (zoneHidRoute) roundedDistance(it) else it },
             ascentM = activity.ascentM.takeIf { wantsSummary },
             avgHeartRate = activity.avgHeartRate.takeIf { wantsSummary },
             charts = charts,
@@ -119,17 +189,74 @@ object ActivityProjector {
         )
     }
 
-    fun sanitizedRoute(track: List<TrackPoint>, zones: List<PrivacyZone>, maxPoints: Int = 120): List<RoutePoint> {
-        val filtered = track.mapNotNull { p ->
-            val la = p.lat; val lo = p.lon
-            if (la == null || lo == null) null
-            else if (zones.any { it.contains(la, lo) }) null
-            else RoutePoint(la, lo)
+    /**
+     * Trasa bez bodů ve skrytých oblastech. Viditelný úsek navíc nezačíná ani nekončí přesně na hranici zóny: u každého
+     * konce, který na skrytý úsek navazuje, se odřízne dalších 50–150 m. Délka odřezu je pro danou aktivitu a zóny
+     * vždy stejná ([salt] = id aktivity), takže se opakovaným odesláním nemění a nejde zprůměrovat.
+     */
+    fun sanitizedRoute(track: List<TrackPoint>, zones: List<PrivacyZone>, maxPoints: Int = 120, salt: String = ""): List<RoutePoint> {
+        val segments = ArrayList<MutableList<RoutePoint>>()
+        val hiddenBefore = ArrayList<Boolean>()
+        var afterHidden = false
+        var open: MutableList<RoutePoint>? = null
+        for (p in track) {
+            val la = p.lat
+            val lo = p.lon
+            if (la == null || lo == null) continue
+            if (zones.any { it.contains(la, lo) }) {
+                afterHidden = true
+                open = null
+            } else {
+                val segment = open ?: ArrayList<RoutePoint>().also {
+                    segments += it
+                    hiddenBefore += afterHidden
+                    open = it
+                }
+                segment += RoutePoint(la, lo)
+            }
+        }
+        val endsHidden = open == null && segments.isNotEmpty()
+        val filtered = segments.flatMapIndexed { i, segment ->
+            val hiddenAfter = i < segments.lastIndex || endsHidden
+            val fromStart = if (hiddenBefore[i]) trimM(zones, salt, i, "start") else 0.0
+            val fromEnd = if (hiddenAfter) trimM(zones, salt, i, "end") else 0.0
+            trimmed(segment, fromStart, fromEnd)
         }
         if (filtered.size <= maxPoints) return filtered
         val step = filtered.size.toDouble() / maxPoints
         return (0 until maxPoints).map { i -> filtered[(i * step).toInt()] } + filtered.last()
     }
+
+    /** Úsek bez prvních [fromStartM] a posledních [fromEndM] metrů (měřeno po trase); kratší úsek zmizí celý. */
+    private fun trimmed(segment: List<RoutePoint>, fromStartM: Double, fromEndM: Double): List<RoutePoint> {
+        if (fromStartM <= 0.0 && fromEndM <= 0.0) return segment
+        val along = DoubleArray(segment.size)
+        for (i in 1 until segment.size) {
+            along[i] = along[i - 1] + Geo.haversineM(segment[i - 1].lat, segment[i - 1].lon, segment[i].lat, segment[i].lon)
+        }
+        val total = along.lastOrNull() ?: 0.0
+        return segment.filterIndexed { i, _ ->
+            (fromStartM <= 0.0 || along[i] >= fromStartM) && (fromEndM <= 0.0 || total - along[i] >= fromEndM)
+        }
+    }
+
+    /** 50–150 m, odvozeno z tajných hodnot zón a z aktivity: pro příjemce náhodné, pro stejný vstup vždy stejné. */
+    private fun trimM(zones: List<PrivacyZone>, salt: String, segment: Int, side: String): Double {
+        val digest = MessageDigest.getInstance("SHA-256").digest("$zones|$salt|$segment|$side".toByteArray())
+        var bits = 0L
+        for (i in 0 until TRIM_HASH_BYTES) bits = (bits shl Byte.SIZE_BITS) or (digest[i].toLong() and BYTE_MASK)
+        val fraction = bits.toDouble() / (1L shl (TRIM_HASH_BYTES * Byte.SIZE_BITS)).toDouble()
+        return MIN_TRIM_M + (MAX_TRIM_M - MIN_TRIM_M) * fraction
+    }
+
+    private fun roundedDistance(distanceM: Double): Double =
+        if (distanceM.isFinite()) (distanceM / DISTANCE_STEP_M).roundToLong() * DISTANCE_STEP_M else distanceM
+
+    private const val MIN_TRIM_M = 50.0
+    private const val MAX_TRIM_M = 150.0
+    private const val TRIM_HASH_BYTES = 6
+    private const val BYTE_MASK = 0xFFL
+    private const val DISTANCE_STEP_M = 100.0
 
     private fun sanitizeLap(l: LapIn, zones: List<PrivacyZone>, exactTime: Boolean, activityStartMs: Long): LapOut {
         val inZone = l.startLat != null && l.startLon != null && zones.any { it.contains(l.startLat, l.startLon) }

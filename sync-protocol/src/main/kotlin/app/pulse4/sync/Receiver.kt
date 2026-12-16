@@ -26,6 +26,12 @@ enum class RejectReason {
 interface ReceiverStore {
     fun <T> inTransaction(block: () -> T): T
     fun isVerifiedContact(identity: String): Boolean
+
+    /**
+     * Identita, která už není kontaktem, ale ještě se po ní uklízí (odebraný kontakt, kterému jsme poslali žádosti
+     * o odebrání dat a zrušení vazby): její potvrzení těchto žádostí se přijímají, žádná jiná zpráva od ní ne.
+     */
+    fun acceptsAckFrom(identity: String): Boolean = false
     fun receiptHash(eventId: String): String?
     fun recordReceipt(eventId: String, contentHash: String, author: String, appliedAtMs: Long)
 
@@ -133,7 +139,11 @@ class Receiver(
 
         // Pořadí kontrol: nejdřív identita, aby neověřený odesílatel nezískal žádnou odpověď.
         if (env.author != authenticatedSource) return Outcome.Rejected(RejectReason.AUTHOR_MISMATCH, null)
-        if (!store.isVerifiedContact(authenticatedSource)) return Outcome.Rejected(RejectReason.UNKNOWN_CONTACT, null)
+        if (!store.isVerifiedContact(authenticatedSource)) {
+            // Odebraný kontakt v úklidu smí jen potvrdit naše zprávy; cokoli jiného od něj se zahodí bez odpovědi.
+            val ackOfRemovedContact = env.kind == Kinds.ACK && store.acceptsAckFrom(authenticatedSource)
+            if (!ackOfRemovedContact) return Outcome.Rejected(RejectReason.UNKNOWN_CONTACT, null)
+        }
         if (env.recipient != selfId) return reject(RejectReason.WRONG_RECIPIENT, authenticatedSource, env, nowMs)
         if (env.v > Wire.VERSION || env.v < 1) return reject(RejectReason.UNKNOWN_SCHEMA, authenticatedSource, env, nowMs)
         if (Wire.hashOf(msg.payload) != env.contentHash) return reject(RejectReason.HASH_MISMATCH, authenticatedSource, env, nowMs)

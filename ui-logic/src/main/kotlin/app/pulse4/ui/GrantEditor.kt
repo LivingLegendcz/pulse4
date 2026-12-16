@@ -35,10 +35,30 @@ object GrantEditor {
     fun fieldsOf(category: Category): Set<Field> =
         Field.entries.filter { it.category == category }.toSet()
 
-    /** UX-6: Nové sdílení aktivit začíná pouze souhrnem; citlivá pole vyžadují výslovnou volbu. */
+    /**
+     * Co zapnutí kategorie sdílí: jen denní hodnotu, kterou obrazovky příjemce umějí zobrazit. Podrobné řady, skóre
+     * a tělesný tuk by u příjemce jen ležely, proto se samy nepřidávají (granty, které je už obsahují, si je nechají).
+     * UX-6: Nové sdílení aktivit začíná pouze souhrnem; citlivá pole vyžadují výslovnou volbu.
+     */
     fun defaultFieldsFor(category: Category): Set<Field> = when (category) {
+        Category.SLEEP -> setOf(Field.SLEEP_DURATION)
+        Category.BODY_BATTERY -> setOf(Field.BB_LAST)
+        Category.HEART_RATE -> setOf(Field.HR_DAILY)
+        Category.HRV -> setOf(Field.HRV_DAILY)
         Category.ACTIVITY -> setOf(Field.ACT_SUMMARY)
-        else -> fieldsOf(category)
+        Category.BODY_COMPOSITION -> setOf(Field.WEIGHT)
+    }
+
+    /** Podrobnosti aktivit, které editory nabízejí jako zaškrtávací volby (nad rámec souhrnu). */
+    val ACTIVITY_EXTRAS: Set<Field> = setOf(Field.ACT_CHARTS, Field.ACT_ROUTE, Field.ACT_EXACT_TIME)
+
+    /**
+     * Zaškrtnuté volby odpovídající polím grantu. Starší „úplný záznam“ se vždy posílal jen jako trasa (soubor FIT se
+     * nepřikládá), proto se v editoru ukáže a uloží jako trasa, aby ho šlo odškrtnout.
+     */
+    fun activityExtrasOf(fields: Set<Field>): Set<Field> = buildSet {
+        addAll(fields.intersect(ACTIVITY_EXTRAS))
+        if (Field.ACT_FULL_RECORD in fields) add(Field.ACT_ROUTE)
     }
 
     fun sourceChoiceFrom(sources: Set<Provider>?): SourceChoice? {
@@ -120,7 +140,7 @@ object GrantEditor {
         }
         if (targetRecipients.isEmpty()) return GroupToggleResult.Noop
         val fields = if (category == Category.ACTIVITY) {
-            defaultFieldsFor(category) + extraActivityFields.intersect(fieldsOf(Category.ACTIVITY))
+            defaultFieldsFor(category) + activityExtrasOf(extraActivityFields)
         } else {
             defaultFieldsFor(category)
         }
@@ -166,6 +186,8 @@ object GrantEditor {
         val widenedFromScopes: List<TimeScope> = emptyList(),
         val planRightsWidened: Boolean = false,
         val widenedPlanIds: Set<String> = emptySet(),
+        /** Starší dny, které uložení zpřístupní příjemcům, kteří nově něco uvidí (prázdné bez dnešního data). */
+        val revealedHistory: List<RevealedHistory> = emptyList(),
     )
 
     fun isScopeWider(resulting: TimeScope, baseline: TimeScope): Boolean {
@@ -262,7 +284,7 @@ object GrantEditor {
         val allFields = direct.flatMap { it.fields }.toSet()
         val cats = allFields.map { it.category }.toSet()
         val recipients = if (direct.isEmpty()) emptySet() else direct.flatMap { it.recipients }.toSet()
-        val extraAct = allFields.intersect(fieldsOf(Category.ACTIVITY) - Field.ACT_SUMMARY)
+        val extraAct = activityExtrasOf(allFields)
         val sources = if (incompatible) null else direct.firstOrNull()?.sources
         return GlobalFormState(
             enabledCategories = cats,
@@ -307,10 +329,9 @@ object GrantEditor {
         val oldSources = if (existingDirectGrants.isEmpty()) null else existingDirectGrants.first().sources
         val sourcesChanged = existingDirectGrants.isNotEmpty() && !incompatible && targetSources != oldSources
 
-        val actExtraMask = fieldsOf(Category.ACTIVITY) - Field.ACT_SUMMARY
-        val oldExtraAct = existingDirectGrants.flatMap { it.fields }.toSet().intersect(actExtraMask)
+        val oldExtraAct = activityExtrasOf(existingDirectGrants.flatMap { it.fields }.toSet())
         val newExtraAct = if (Category.ACTIVITY in effectiveNewCategories) {
-            targetExtraActivityFields.intersect(actExtraMask)
+            activityExtrasOf(targetExtraActivityFields)
         } else {
             emptySet()
         }
@@ -359,6 +380,7 @@ object GrantEditor {
             sourcesChanged = sourcesChanged,
             activityFieldsChanged = activityFieldsChanged,
             hasChanges = hasChanges,
+            revealedHistory = today?.let { HistoryDisclosure.revealed(newScope, addedByRecipient.keys, it) }.orEmpty(),
             oldScope = oldScope,
             newScope = newScope,
             scopeChanged = scopeChanged,
@@ -394,7 +416,7 @@ object GrantEditor {
         if (Category.ACTIVITY in selectedCategories) {
             chosenFields = (chosenFields - (fieldsOf(Category.ACTIVITY) - Field.ACT_SUMMARY)) +
                 Field.ACT_SUMMARY +
-                extraActivityFields.intersect(fieldsOf(Category.ACTIVITY))
+                activityExtrasOf(extraActivityFields)
         }
         if (chosenFields.isEmpty()) return null
 
@@ -434,7 +456,7 @@ object GrantEditor {
         if (explicitActivityFields != null && Category.ACTIVITY in selectedCategories) {
             newFields = (newFields - fieldsOf(Category.ACTIVITY)) +
                 Field.ACT_SUMMARY +
-                explicitActivityFields.intersect(fieldsOf(Category.ACTIVITY))
+                activityExtrasOf(explicitActivityFields)
         }
 
         val newSources = resolveSources(selectedSourceChoice, existing.sources, sourceModified)

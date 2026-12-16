@@ -170,7 +170,7 @@ The diagnostics screen (used mainly for the experimental direct Garmin watch con
 
 ## 6. Sharing with family and circles
 
-- **Off by default.** Nothing is shared until you create a share grant. You choose recipients, the data fields (for example sleep duration only, or sleep with stages), the time scope (once, from a date, or continuously from today) and for activities the level of detail, a privacy zone and whether exact start time is included. Continuous sharing never reveals history from before you created it.
+- **Off by default.** Nothing is shared until you create a share grant. You choose recipients, the data fields (for example sleep duration only), the time scope (once, from a date, or continuously from today) and for activities the level of detail, a privacy zone and whether exact start time is included. A new continuous share also sends a short recent history: the last 7 days for direct sharing and the last 60 days in a circle. A recipient added later to an existing share receives everything from the start of that share; the app shows this date range before you confirm.
 - **Circles.** A circle is a named group with an admin. Being in a circle does not by itself give anyone access to your data. Only a grant that names you as a recipient does. Circle membership messages are exchanged between members' phones.
 - **Parent-to-child weight.** If a parent has connected a Withings child profile and turned on forwarding, that child's weight is sent to the child's phone over the same encrypted channel. The child's phone stores it only if the child has turned on receiving it.
 - **Training plans.** Sharing a plan lets a recipient view, copy, propose changes to or edit it, according to the right you give.

@@ -29,8 +29,10 @@ object ParentLinkStatus {
         FamilyLinkStatus.REJECTED -> ParentLinkPhase.REJECTED
         FamilyLinkStatus.REVOKED -> ParentLinkPhase.REMOVED
         FamilyLinkStatus.PENDING -> when {
-            !initiatedByChild -> ParentLinkPhase.INVITED_BY_PARENT
+            // A link the child already confirmed waits for the existing guardian, whoever sent the first request
+            // (review B-06: a parent's invitation the child had confirmed was shown as still to be confirmed).
             awaitingGuardianAdd -> ParentLinkPhase.WAITING_FOR_EXISTING_GUARDIAN
+            !initiatedByChild -> ParentLinkPhase.INVITED_BY_PARENT
             hasVerifiedGuardians && guardianAddPending -> ParentLinkPhase.WAITING_FOR_PARENT_AND_GUARDIAN
             else -> ParentLinkPhase.WAITING_FOR_PARENT
         }

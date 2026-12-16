@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="consent_circle_invite_from">Invitation from %1$s</string>
+    <string name="consent_circle_change_waits">The circle has changed (a new admin or name). Until your parent approves the change, the circle stays for you as it was.</string>
+    <string name="consent_circle_left_by_guardian">Your parent ended your membership. Only a new invitation from the circle admin can bring you back.</string>
+    <string name="consent_circle_request_sent">The request for parental approval was sent.</string>
+    <string name="consent_circle_request_failed">The request could not be sent.</string>
+    <string name="consent_handover_expired">The offer to hand over the circle has expired. Offer it again if you still want to hand it over.</string>
+    <string name="consent_member_invited">Invited – waiting for a parent</string>
+</resources>

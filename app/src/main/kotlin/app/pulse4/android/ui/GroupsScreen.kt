@@ -2012,7 +2012,19 @@ private fun GroupBranchMembersAndSharingSection(
 
     Column(Modifier.verticalScroll(rememberScrollState())) {
         // Banner pro převzetí správy kruhu
-        if (currentGroup?.pendingAdminHandover?.targetMemberId == meId) {
+        // Review B-12: an expired offer is not offered to the target; its initiator is told that it expired.
+        val handoverNow = System.currentTimeMillis()
+        if (currentGroup != null && currentGroup.pendingAdminHandover?.initiatedBy == meId &&
+            app.pulse4.sharing.CircleAdminPolicy.isHandoverExpired(currentGroup, handoverNow)
+        ) {
+            Text(
+                stringResource(R.string.consent_handover_expired),
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFFF59E0B),
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+        }
+        if (currentGroup != null && app.pulse4.sharing.CircleAdminPolicy.openHandoverFor(currentGroup, meId, handoverNow) != null) {
             val initiatorId = currentGroup.pendingAdminHandover!!.initiatedBy
             val initiatorName = contacts.firstOrNull { it.identity == initiatorId }?.displayName ?: initiatorId.take(10)
             Card(
@@ -2469,7 +2481,12 @@ private fun GroupBranchMembersAndSharingSection(
                                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                                         ) {
                                             Text(
-                                                if (isAdmin) "Správce" else "Člen",
+                                                when {
+                                                    isAdmin -> "Správce"
+                                                    // Review B-08: waits for its guardian; nothing is shared with it yet.
+                                                    memberId in currentGroup.invited -> stringResource(R.string.consent_member_invited)
+                                                    else -> "Člen"
+                                                },
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 10.sp,
@@ -2486,7 +2503,8 @@ private fun GroupBranchMembersAndSharingSection(
                                     fontSize = 10.sp
                                 )
                             }
-                            if (!isMe && currentGroup != null) {
+                            // Review B-07: only an admin can remove a member.
+                            if (!isMe && currentGroup != null && isSelfAdmin) {
                                 TextButton(
                                     onClick = {
                                         confirm.ask(
@@ -2496,8 +2514,10 @@ private fun GroupBranchMembersAndSharingSection(
                                         ) {
                                             scope.launch {
                                                 notice = withContext(Dispatchers.IO) {
-                                                    sl.shareService.removeMemberFromGroup(currentGroup, memberId)
-                                                    "Člen '$name' odebrán z kruhu."
+                                                    sl.shareService.removeMemberFromGroup(currentGroup, memberId).fold(
+                                                        onSuccess = { "Člen '$name' odebrán z kruhu." },
+                                                        onFailure = { it.message ?: "Člena se nepodařilo odebrat." },
+                                                    )
                                                 }
                                             }
                                         }
@@ -2553,7 +2573,7 @@ private fun GroupBranchMembersAndSharingSection(
                 }
 
                 // Pokud jde o uživatelský kruh a máme kontakty, které ještě nejsou v kruhu, nabídneme jejich přidání
-                if (currentGroup != null) {
+                if (currentGroup != null && isSelfAdmin) {
                     val nonMembers = contacts.filter { it.identity !in currentGroup.members }
                     if (nonMembers.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
@@ -2567,12 +2587,10 @@ private fun GroupBranchMembersAndSharingSection(
                                     onClick = {
                                         scope.launch {
                                             notice = withContext(Dispatchers.IO) {
-                                                val updated = currentGroup.copy(
-                                                    members = currentGroup.members + c.identity,
-                                                    version = currentGroup.version + 1
+                                                sl.shareService.addMemberToGroup(currentGroup.id, c.identity).fold(
+                                                    onSuccess = { "Kontakt '${c.displayName}' byl přidán do kruhu '${it.name}'." },
+                                                    onFailure = { it.message ?: "Kontakt se nepodařilo přidat." },
                                                 )
-                                                sl.shareService.saveAndBroadcastGroup(updated)
-                                                "Kontakt '${c.displayName}' byl přidán do kruhu '${updated.name}'."
                                             }
                                         }
                                     },

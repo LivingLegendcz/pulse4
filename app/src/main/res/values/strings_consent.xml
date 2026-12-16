@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="consent_circle_invite_from">Pozvánka od %1$s</string>
+    <string name="consent_circle_change_waits">Kruh se změnil (nový správce nebo název). Dokud rodič změnu neschválí, platí pro vás kruh v původní podobě.</string>
+    <string name="consent_circle_left_by_guardian">Rodič vaše členství zrušil. Zpět se dostanete jen novou pozvánkou od správce kruhu.</string>
+    <string name="consent_circle_request_sent">Žádost o souhlas rodiče byla odeslána.</string>
+    <string name="consent_circle_request_failed">Žádost se nepodařilo odeslat.</string>
+    <string name="consent_handover_expired">Nabídka předání správy vypršela. Pokud chcete správu předat, nabídněte ji znovu.</string>
+    <string name="consent_member_invited">Pozván – čeká na souhlas rodiče</string>
+</resources>

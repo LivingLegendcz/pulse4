@@ -740,9 +740,15 @@ internal fun CircleConsentSection(sl: ServiceLocator, onNotice: (String) -> Unit
     val invites by produceState(emptyList<CircleInvite>(), pendingRows) {
         value = withContext(Dispatchers.IO) { runCatchingCancellable { sl.shareService.circleInvites() }.getOrDefault(emptyList()) }
     }
-    val rows = groups.map { it to null as String? } + invites.map { it.group to it.fromId as String? }
-    if (rows.isEmpty()) return
     val me = selfId ?: return
+    // Review B-01: one row per circle; a circle whose change waits for the guardian is asked about by its newest copy.
+    val rows = app.pulse4.ui.CircleConsentRows.build(
+        me, groups, invites.map { app.pulse4.ui.CircleConsentRows.Waiting(it.group, it.fromId) },
+        states.filterValues { it == ConsentUiState.REVOKED }.keys,
+    )
+    if (rows.isEmpty()) return
+    val sentText = stringResource(R.string.consent_circle_request_sent)
+    val failedText = stringResource(R.string.consent_circle_request_failed)
 
     PanelCard(Amber.copy(alpha = 0.4f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -754,35 +760,52 @@ internal fun CircleConsentSection(sl: ServiceLocator, onNotice: (String) -> Unit
             style = MaterialTheme.typography.labelSmall,
             color = Muted,
         )
-        rows.forEach { (group, inviteFrom) ->
-            val state = states[group.id]
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(group.name, fontWeight = FontWeight.Bold, color = Color.White)
-                    if (inviteFrom != null) {
-                        Text("Pozvánka od ${nameOf(inviteFrom)}", style = MaterialTheme.typography.labelSmall, color = Muted)
+        rows.forEach { row ->
+            CircleConsentRow(row, states[row.group.id], me, nameOf) { action ->
+                scope.launch {
+                    val res = withContext(Dispatchers.IO) {
+                        sl.shareService.requestCircleMembership(row.group, action, inviterId = row.inviterId)
                     }
+                    onNotice(res.fold({ sentText }, { it.message ?: failedText }))
                 }
-                ConsentStateChip(state)
             }
-            val needs = state == ConsentUiState.NEEDS_APPROVAL || state == ConsentUiState.REJECTED ||
-                state == ConsentUiState.EXPIRED || state == ConsentUiState.REVOKED
-            if (needs) {
-                // Audit 2026-12: a parked invitation is always a JOIN, shown with its authenticated sender; "creates
-                // own circle" only for a circle this device founded and still administers.
-                val action = if (inviteFrom == null && group.ownerId == me && me in group.effectiveAdmins) {
-                    MembershipAction.CREATE
-                } else {
-                    MembershipAction.JOIN
-                }
-                TextButton(onClick = {
-                    scope.launch {
-                        val res = withContext(Dispatchers.IO) { sl.shareService.requestCircleMembership(group, action, inviterId = inviteFrom) }
-                        onNotice(res.fold({ "Žádost o souhlas rodiče byla odeslána." }, { it.message ?: "Žádost se nepodařilo odeslat." }))
-                    }
-                }) { Text(stringResource(R.string.ui_pozadat_rodice_o_souhlas), color = Sky, fontWeight = FontWeight.Bold) }
+        }
+    }
+}
+
+/** One circle of [CircleConsentSection]: name, what waits, state chip and the request button. */
+@Suppress("FunctionNaming")
+@Composable
+private fun CircleConsentRow(
+    row: app.pulse4.ui.CircleConsentRows.Row,
+    state: ConsentUiState?,
+    me: String,
+    nameOf: (String) -> String,
+    onAsk: (MembershipAction) -> Unit,
+) {
+    val group = row.group
+    Spacer(Modifier.height(8.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(group.name, fontWeight = FontWeight.Bold, color = Color.White)
+            val note = when (row.kind) {
+                app.pulse4.ui.CircleConsentRows.Kind.INVITATION ->
+                    row.inviterId?.let { stringResource(R.string.consent_circle_invite_from, nameOf(it)) }
+                app.pulse4.ui.CircleConsentRows.Kind.CHANGE_WAITING -> stringResource(R.string.consent_circle_change_waits)
+                app.pulse4.ui.CircleConsentRows.Kind.LEFT -> stringResource(R.string.consent_circle_left_by_guardian)
+                app.pulse4.ui.CircleConsentRows.Kind.MEMBER -> null
             }
+            if (note != null) Text(note, style = MaterialTheme.typography.labelSmall, color = Muted)
+        }
+        ConsentStateChip(state)
+    }
+    val needs = state in setOf(ConsentUiState.NEEDS_APPROVAL, ConsentUiState.REJECTED, ConsentUiState.EXPIRED, ConsentUiState.REVOKED)
+    if (needs && row.canAsk) {
+        // Audit 2026-12: a parked invitation is always a JOIN, shown with its authenticated sender; "creates
+        // own circle" only for a circle this device founded and still administers.
+        val own = row.inviterId == null && group.ownerId == me && me in group.effectiveAdmins
+        TextButton(onClick = { onAsk(if (own) MembershipAction.CREATE else MembershipAction.JOIN) }) {
+            Text(stringResource(R.string.ui_pozadat_rodice_o_souhlas), color = Sky, fontWeight = FontWeight.Bold)
         }
     }
 }

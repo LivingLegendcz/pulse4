@@ -148,9 +148,10 @@ object FamilyLinkPolicy {
             GuardianConsentPolicy.isEffective(grant, ageState, links, approvals, grandfatheredIds, now)
 
     /**
-     * Link removal. Allowed ONLY for the two parties of that link, and only as follows: a VERIFIED link can be
-     * removed solely by its parent (a child can never drop a verified guardian, otherwise it could shed the
-     * stricter of two parents); a PENDING link can be cancelled by its initiator or rejected by the counterparty.
+     * Link removal. Allowed ONLY for the two parties of that link, and only as follows: a VERIFIED guardian link
+     * (MINOR profile) can be removed solely by its parent (a child can never drop a verified guardian, otherwise it
+     * could shed the stricter of two parents); a VERIFIED link between adults can be ended by either of them; a
+     * PENDING link can be cancelled by its initiator or rejected by the counterparty.
      * A guardian can never remove another guardian's link. [links] / [records] are kept for source compatibility
      * and are not used. Idempotent for an already REVOKED link; REJECTED links cannot be removed.
      */
@@ -174,9 +175,14 @@ object FamilyLinkPolicy {
     @Suppress("UNUSED_PARAMETER")
     private fun mayRemove(link: FamilyLink, actorId: String, links: List<FamilyLink>, records: List<ConsentRecord>): Boolean {
         if (actorId != link.parentId && actorId != link.childId) return false
-        // A verified link belongs to the parent: only the parent removes it. PENDING: either party (initiator
-        // cancels, counterparty rejects). REVOKED/REJECTED: parties only, the status checks live in removeLink.
-        return if (link.status == FamilyLinkStatus.VERIFIED) actorId == link.parentId else true
+        // A verified guardian link belongs to the parent: only the parent removes it. A verified link between adults
+        // (no guardianship, review B-V08) is ended by either party. PENDING: either party (initiator cancels,
+        // counterparty rejects). REVOKED/REJECTED: parties only, the status checks live in removeLink.
+        return if (link.status == FamilyLinkStatus.VERIFIED && link.childAgeProfile == AgeProfile.MINOR) {
+            actorId == link.parentId
+        } else {
+            true
+        }
     }
 
     /**

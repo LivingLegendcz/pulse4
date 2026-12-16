@@ -55,8 +55,13 @@ class RoomReceiverStore(private val db: AppDatabase) : ReceiverStore {
     override fun group(groupId: String): Group? =
         db.grants().group(groupId)?.let { Wire.json.decodeFromString(Group.serializer(), it.json) }
 
+    // A copy without an author is this device's own combination (a merge): it is marked as changed here.
     override fun putGroup(group: Group) =
-        db.grants().upsertGroup(GroupRow(group.id, group.version, Wire.json.encodeToString(Group.serializer(), group)))
+        db.grants().upsertGroup(groupRowWithOp(group, app.pulse4.sharing.CircleMerge.unchanged(group)))
+
+    // Rows written before 0.2.16 carry neither an author nor a change; they count as a peer's copy, as before.
+    override fun groupChangedLocally(groupId: String): Boolean =
+        db.grants().group(groupId)?.let { groupJsonOp(it.json) != null } ?: false
 
     // The author is kept as an extra key of the stored JSON; Group decoders ignore unknown keys, and a local save
     // (which re-encodes the Group) drops it, so only a copy written by a peer carries one.
@@ -161,3 +166,31 @@ internal fun groupRowWithAuthor(group: Group, author: String): GroupRow {
     val withAuthor = kotlinx.serialization.json.JsonObject(base + (GROUP_AUTHOR_KEY to kotlinx.serialization.json.JsonPrimitive(author)))
     return GroupRow(group.id, group.version, withAuthor.toString())
 }
+
+/** Key of the change this device made last, kept in a locally saved circle's JSON (review B-03). */
+internal const val GROUP_OP_KEY = "_op"
+
+/**
+ * A circle row saved by this device: no peer author, and [op] (the change against the copy stored before) next to
+ * the circle, so that the membership update sent for it carries the change and not only the full state.
+ */
+internal fun groupRowWithOp(group: Group, op: app.pulse4.sharing.CircleOp?): GroupRow {
+    val base = Wire.json.encodeToJsonElement(Group.serializer(), group) as kotlinx.serialization.json.JsonObject
+    if (op == null) return GroupRow(group.id, group.version, base.toString())
+    val withOp = kotlinx.serialization.json.JsonObject(
+        base + (GROUP_OP_KEY to Wire.json.encodeToJsonElement(app.pulse4.sharing.CircleOp.serializer(), op)),
+    )
+    return GroupRow(group.id, group.version, withOp.toString())
+}
+
+/** The peer author recorded in a stored circle JSON ([GROUP_AUTHOR_KEY]), or `null` for a local copy. */
+internal fun groupJsonAuthor(json: String): String? = runCatchingCancellable {
+    (Wire.json.parseToJsonElement(json) as? kotlinx.serialization.json.JsonObject)
+        ?.get(GROUP_AUTHOR_KEY)?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+}.getOrNull()
+
+/** The change recorded in a locally saved circle JSON ([GROUP_OP_KEY]), or `null`. */
+internal fun groupJsonOp(json: String): app.pulse4.sharing.CircleOp? = runCatchingCancellable {
+    (Wire.json.parseToJsonElement(json) as? kotlinx.serialization.json.JsonObject)
+        ?.get(GROUP_OP_KEY)?.let { Wire.json.decodeFromJsonElement(app.pulse4.sharing.CircleOp.serializer(), it) }
+}.getOrNull()

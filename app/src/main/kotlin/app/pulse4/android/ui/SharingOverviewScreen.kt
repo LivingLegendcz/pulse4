@@ -124,7 +124,8 @@ fun SharingOverviewScreen(
         pendingRows.filter { it.status == "PENDING" && it.kind == "FAMILY_LINK_REQUEST" }
     }
     val pendingHandoverGroups = remember(decodedGroups, meId) {
-        decodedGroups.filter { !it.dissolved && it.pendingAdminHandover?.targetMemberId == meId }
+        // Review B-12: an expired offer cannot be accepted any more, so it is neither shown nor counted.
+        decodedGroups.filter { app.pulse4.sharing.CircleAdminPolicy.openHandoverFor(it, meId, System.currentTimeMillis()) != null }
     }
     val awaitingConsentGrants = remember(myActiveGrants, groupsById) {
         myActiveGrants.mapNotNull { g ->

@@ -2,6 +2,7 @@ package app.pulse4.sync
 
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.CircleAdminPolicy
+import app.pulse4.sharing.CircleMerge
 import app.pulse4.sharing.Group
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -50,6 +51,12 @@ interface ReceiverStore {
      * locally. Lets a removal by a current admin win over a copy that the removed identity wrote (audit 2026-12 (2)).
      */
     fun groupAuthor(groupId: String): String? = null
+
+    /**
+     * Did this device change the stored copy of [groupId] itself (an own edit or a merge) since it last took a
+     * peer's copy? Such a copy is never replaced as a whole by an update built on another base (review B-03).
+     */
+    fun groupChangedLocally(groupId: String): Boolean = groupAuthor(groupId).isNullOrBlank()
 
     /** Stores [group] as received from [author]. Implementations that can keep the author override this. */
     fun putGroup(group: Group, author: String) = putGroup(group)
@@ -265,23 +272,49 @@ object BuiltInHandlers {
         HandlerResult.Applied
     }
 
-    /** Změnu členství podepisuje správce nebo cíl probíhajícího předání; samo o sobě nerozšiřuje souhlas vlastníků dat. */
+    /**
+     * Změnu členství podepisuje správce nebo cíl probíhajícího předání; samo o sobě nerozšiřuje souhlas vlastníků dat.
+     *
+     * Review B-03: an update that carries its author's change ([CircleWire.OP_KEY]) is merged into the stored copy
+     * ([CircleMerge]) instead of replacing it, so concurrent edits of two admins converge and a removal is never
+     * undone by a copy built before it. An update without one (an older release) is taken by version as before.
+     */
     val membershipUpdate = KindHandler { env, payload, store, nowMs ->
-        val g = runCatchingCancellable { json.decodeFromString<Group>(payload) }.getOrNull()
+        val decoded = runCatchingCancellable { json.decodeFromString<Group>(payload) }.getOrNull()
             ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
-        if (g.id.isBlank() || g.id != env.objectId || g.version <= 0L || g.version >= Long.MAX_VALUE) {
+        val idOk = decoded.id.isNotBlank() && decoded.id == env.objectId
+        if (!idOk || decoded.version <= 0L || decoded.version >= Long.MAX_VALUE) {
             return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         }
-        if (!g.dissolved && g.effectiveAdmins.isEmpty()) {
+        if (!decoded.dissolved && decoded.effectiveAdmins.isEmpty()) {
             return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         }
-        val existing = store.group(g.id)
+        if (!decoded.members.containsAll(decoded.invited)) return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
+        val op = when (val read = CircleWire.readOp(payload)) {
+            CircleWire.OpRead.None -> null
+            CircleWire.OpRead.Malformed -> return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
+            is CircleWire.OpRead.Present -> read.op
+        }
+        val existing = store.group(decoded.id)
+        val g = if (op == null) CircleMerge.carryInvited(decoded, existing) else decoded
         if (existing != null) {
             if (g.version - existing.version > CircleAdminPolicy.MAX_VERSION_STEP) {
                 return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
             }
             // Audit 2026-12: an identity listed in admins but no longer a member (removed) has no authority.
             if (CircleAdminPolicy.hasAuthority(existing, env.author)) {
+                // A removal of the stored copy's author at a lower version keeps its own rule below (audit 2026-12 (2)).
+                val supersedes = g.version < existing.version &&
+                    CircleAdminPolicy.removalSupersedes(existing, store.groupAuthor(g.id), g, env.author)
+                if (op != null && !supersedes) {
+                    val merged = CircleMerge.merge(existing, !store.groupChangedLocally(g.id), g, op)
+                    return@KindHandler when (merged.kind) {
+                        CircleMerge.Kind.UNCHANGED -> HandlerResult.Stale
+                        CircleMerge.Kind.TAKEN -> HandlerResult.Applied.also { store.putGroup(merged.group, env.author) }
+                        // A merged copy is this device's own combination: it is stored without a peer as its author.
+                        CircleMerge.Kind.MERGED -> HandlerResult.Applied.also { store.putGroup(merged.group) }
+                    }
+                }
                 if (g.version <= existing.version &&
                     !CircleAdminPolicy.removalSupersedes(existing, store.groupAuthor(g.id), g, env.author)
                 ) {

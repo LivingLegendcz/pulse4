@@ -11,6 +11,7 @@ import app.pulse4.sharing.PlanRight
  * Čistá logika pro rodiče: lidsky čitelný popis žádosti dítěte o souhlas a rozdíl oproti dříve schváleným podmínkám.
  * Žádná ID, hashe ani podpisy; příjemci a plány se překládají přes předané funkce.
  */
+@Suppress("TooManyFunctions")
 object ConsentDiff {
     enum class Kind { ADDED, REMOVED, CHANGED, INFO }
 
@@ -71,6 +72,7 @@ object ConsentDiff {
     }
 
     private fun describeCircle(r: GuardianConsentRequest, nameOf: (String) -> String): Description {
+        if (r.circlePreviousAdminIds.isNotEmpty()) return describeCircleChange(r, nameOf)
         val circle = r.subjectName.orEmpty().ifBlank { "kruh" }
         val admin = r.circleAdminId?.let(nameOf)
         val create = r.action == MembershipAction.CREATE
@@ -80,7 +82,19 @@ object ConsentDiff {
             // Audit 2026-12: every admin the approval covers, and who actually sent the invitation.
             if (r.circleCoAdminIds.isNotEmpty()) add(Line(Kind.INFO, "Další správci", names(r.circleCoAdminIds, nameOf)))
             r.inviterId?.let { add(Line(Kind.INFO, "Pozvánku poslal", nameOf(it))) }
-            add(Line(Kind.INFO, "Důsledek", "Členové kruhu uvidí dítě mezi členy. Metriky se do kruhu nesdílejí, dokud je zvlášť neschválíte."))
+            addMemberLine(r, nameOf)
+            add(
+                Line(
+                    Kind.INFO, "Důsledek",
+                    if (create) {
+                        "Po schválení se o kruhu dozvědí jeho členové. Metriky se do kruhu nesdílejí, dokud je zvlášť neschválíte."
+                    } else {
+                        "Do vašeho rozhodnutí je dítě v kruhu vedeno jen jako pozvané a nikdo s ním přes kruh nesdílí. " +
+                            "Po schválení ho členové uvidí mezi členy; správce může později přidat další členy. " +
+                            "Metriky se do kruhu nesdílejí, dokud je zvlášť neschválíte."
+                    },
+                ),
+            )
         }
         return Description(
             title = Labels.consentSubject(r.subject, r.action),
@@ -88,6 +102,44 @@ object ConsentDiff {
             firstApproval = true,
             lines = lines,
         )
+    }
+
+    /**
+     * Review B-01: the child is already in the circle and its admins (or its name) changed. The guardian sees who is
+     * new; until the decision the child's device keeps the circle as it was approved.
+     */
+    private fun describeCircleChange(r: GuardianConsentRequest, nameOf: (String) -> String): Description {
+        val circle = r.subjectName.orEmpty().ifBlank { "kruh" }
+        val added = r.approvedCircleAdmins - r.circlePreviousAdminIds
+        val kept = r.approvedCircleAdmins intersect r.circlePreviousAdminIds
+        val gone = r.circlePreviousAdminIds - r.approvedCircleAdmins
+        val lines = buildList {
+            add(Line(Kind.INFO, "Kruh", circle))
+            if (added.isNotEmpty()) add(Line(Kind.ADDED, if (added.size == 1) "Nový správce" else "Noví správci", names(added, nameOf)))
+            if (kept.isNotEmpty()) add(Line(Kind.INFO, "Správci beze změny", names(kept, nameOf)))
+            if (gone.isNotEmpty()) add(Line(Kind.REMOVED, "Už nespravuje", names(gone, nameOf)))
+            addMemberLine(r, nameOf)
+            add(
+                Line(
+                    Kind.INFO, "Důsledek",
+                    "Dítě už v kruhu je a zůstává v něm. Do vašeho rozhodnutí pro něj platí dosavadní podoba kruhu: " +
+                        "odebraní členové od něj nic nedostávají a změny nových správců se u něj neprojeví. " +
+                        "Správce kruhu může přidávat a odebírat členy.",
+                ),
+            )
+        }
+        return Description(
+            title = "Změna kruhu",
+            headline = if (added.isEmpty()) "V kruhu „$circle“, kde dítě je, se změnily údaje." else "Kruh „$circle“, kde dítě je, má nové správce.",
+            firstApproval = false,
+            lines = lines,
+        )
+    }
+
+    /** Review B-08: the guardian sees who is in the circle (as the child's device lists them). */
+    private fun MutableList<Line>.addMemberLine(r: GuardianConsentRequest, nameOf: (String) -> String) {
+        val others = r.circleMemberIds - r.childId
+        if (others.isNotEmpty()) add(Line(Kind.INFO, "Členové kruhu (${others.size})", memberNames(others, nameOf)))
     }
 
     private fun describeGrant(r: GuardianConsentRequest, nameOf: (String) -> String, planNameOf: (String) -> String): Description {
@@ -105,6 +157,14 @@ object ConsentDiff {
     }
 
     private fun names(ids: Collection<String>, nameOf: (String) -> String) = ids.map(nameOf).sorted().joinToString(", ")
+
+    private const val MAX_MEMBERS_SHOWN = 20
+
+    private fun memberNames(ids: Collection<String>, nameOf: (String) -> String): String {
+        val sorted = ids.map(nameOf).sorted()
+        val shown = sorted.take(MAX_MEMBERS_SHOWN).joinToString(", ")
+        return if (sorted.size > MAX_MEMBERS_SHOWN) "$shown a další (${sorted.size - MAX_MEMBERS_SHOWN})" else shown
+    }
 
     private fun fieldsText(fields: Set<Field>): String =
         fields.groupBy { it.category }.entries.sortedBy { it.key.ordinal }.joinToString("; ") { (cat, fs) ->

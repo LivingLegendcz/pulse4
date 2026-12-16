@@ -678,7 +678,19 @@ class MultisportImportRegressionTest {
             accountId = "acc-1",
             zoneId = "UTC",
         )
-        assertEquals(5, actWithMax.hrZoneTimesS.size)
-        assertTrue(actWithMax.hrZoneTimesS.any { it > 0.0 })
+        // F-06: maximum samotné aktivity není maximum uživatele, zóny se z něj neodhadují.
+        assertTrue(actWithMax.hrZoneTimesS.isEmpty(), "Expected no zones from the session peak, got ${actWithMax.hrZoneTimesS}")
+
+        val actWithWatchZones = ImportService.buildActivityFromGarminAndFit(
+            id = "fit-zones",
+            provider = Provider.MANUAL,
+            extId = "zones",
+            obj = null,
+            parsed = parsedNoMaxHr.copy(maxHeartRate = 180, hrZoneTimesS = listOf(60.0, 240.0, 200.0, 80.0, 20.0)),
+            nowMs = 2_000L,
+            accountId = "acc-1",
+            zoneId = "UTC",
+        )
+        assertEquals(listOf(60.0, 240.0, 200.0, 80.0, 20.0), actWithWatchZones.hrZoneTimesS)
     }
 }

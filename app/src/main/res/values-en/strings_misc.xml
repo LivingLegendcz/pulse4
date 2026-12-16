@@ -12,4 +12,19 @@
     <string name="misc_recovery_master_key_start_over_title">Start over?</string>
     <string name="misc_recovery_master_key_start_over_text">Everything locked by the lost key is deleted: the database, the network identity, the stored sign-ins and the encrypted copies of watch files. The app then starts with new keys and a new identity. Data you shared with contacts stays with them.</string>
     <string name="misc_recovery_master_key_restore_confirm_text">The backup is verified in full first. Then everything locked by the lost key is deleted, new keys are created and the data is filled in from the backup. The network identity will be new: contacts have to be paired again.</string>
+    <!-- Personal maximum heart rate and fallback heart rate zones (F-06, H1-15) -->
+    <string name="misc_hrmax_title">MAXIMUM HEART RATE</string>
+    <string name="misc_hrmax_explanation">Used for the heart rate zones of activities for which neither the watch nor Garmin Connect provided zones, and for the heart rate colours on the map. It stays on this phone and is not shared.</string>
+    <string name="misc_hrmax_field_label">Maximum heart rate (bpm)</string>
+    <string name="misc_hrmax_out_of_range">Enter a whole number from %1$d to %2$d.</string>
+    <string name="misc_hrmax_save">Save</string>
+    <string name="misc_hrmax_use_estimate">Use estimate</string>
+    <string name="misc_hrmax_status_user">Using your value: %d bpm.</string>
+    <string name="misc_hrmax_status_estimate">Using the age estimate: %d bpm (208 − 0.7 × age). A measured maximum is more accurate.</string>
+    <string name="misc_hrmax_status_none">Without a value and without a date of birth, no fallback zones are calculated.</string>
+    <string name="misc_hrzones_estimated_title">HEART RATE ZONE SPECTRUM · ESTIMATE Z1–Z5</string>
+    <string name="misc_hrzones_estimated_user">The watch provided no zones. Estimated from the maximum heart rate of %d bpm set in Settings.</string>
+    <string name="misc_hrzones_estimated_age">The watch provided no zones. Estimated from the age-based maximum heart rate (%d bpm); you can set a more accurate value in Settings.</string>
+    <string name="misc_map_hr_relative_low">Lower HR</string>
+    <string name="misc_map_hr_relative_high">Higher HR</string>
 </resources>

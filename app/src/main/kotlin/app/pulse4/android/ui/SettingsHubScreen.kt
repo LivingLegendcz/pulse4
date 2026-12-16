@@ -791,6 +791,8 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
         }
 
         Spacer(Modifier.height(14.dp))
+        HrMaxSettingCard(sl)
+        Spacer(Modifier.height(14.dp))
 
         // O aplikaci & Informace o sestavení
         val clipboardManager = LocalClipboardManager.current

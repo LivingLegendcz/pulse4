@@ -11,6 +11,7 @@ import app.pulse4.android.data.TemplateRow
 import app.pulse4.android.data.TrackRow
 import app.pulse4.android.data.ZoneMode
 import app.pulse4.android.data.ZoneModes
+import app.pulse4.android.ui.KEY_HR_MAX
 import app.pulse4.ui.SyncProvider
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.SerialDescriptor
@@ -109,7 +110,7 @@ internal object BackupContent {
         "displayName", PRIVACY_ZONES, "unitSystem", "showChartPoints", "showAllTodayWidgets", "todayWidgetOrder",
         "metricsFilterState", "weightFilterEnabled", "weightFilterMinKg", "weightFilterMaxKg", "weightPref",
         CONFIRMED_WEIGHINGS, "body3dGenderOverride", "hcHiddenOrigins", "childWeightAutoForward", "childWeightMinKg",
-        "childWeightMaxKg", "ble.hr.morningDurationMs", ZONE_MODE, FIXED_ZONE,
+        "childWeightMaxKg", "ble.hr.morningDurationMs", KEY_HR_MAX, ZONE_MODE, FIXED_ZONE,
     ) + SyncProvider.entries.map { "sync.${it.key}.intervalMin" }
 
     const val PRIVACY_ZONES = "privacyZones"

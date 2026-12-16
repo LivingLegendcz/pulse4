@@ -60,6 +60,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -141,7 +142,7 @@ fun SharingOverviewScreen(
     val grantStates by grantStateFlow.collectAsStateWithLifecycle(emptyMap())
     val totalPendingCount = pendingFamilyRequests.size + pendingHandoverGroups.size + awaitingConsentGrants.size + guardianInboxCount
 
-    var selectedTab by remember { mutableStateOf(initialTab) } // 0 = Sdílím s ostatními, 1 = Ostatní sdílejí se mnou, 2 = Čekající žádosti
+    var selectedTab by rememberSaveable { mutableStateOf(initialTab) } // 0 = Sdílím s ostatními, 1 = Ostatní sdílejí se mnou, 2 = Čekající žádosti
     var notice by remember { mutableStateOf<String?>(null) }
     var revocationPlanDialog by remember { mutableStateOf<RevocationPlan?>(null) }
     var editingGrant by remember { mutableStateOf<ShareGrant?>(null) }

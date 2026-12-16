@@ -2089,13 +2089,13 @@ fun SegmentalBodyCompositionSection(
         mutableStateOf(if (initialModeFat) Body3DViewMode.FAT else Body3DViewMode.MUSCLE)
     }
     val showFatMode = viewMode == Body3DViewMode.FAT
-    var internalUnitMode by remember { mutableStateOf(BodyUnitMode.KG) }
+    var internalUnitMode by rememberSaveable { mutableStateOf(BodyUnitMode.KG) }
     val activeUnitMode = externalUnitMode ?: internalUnitMode
     val setUnitMode: (BodyUnitMode) -> Unit = { m ->
         internalUnitMode = m
         onUnitModeChange?.invoke(m)
     }
-    var selectedSegmentPos by remember { mutableStateOf<Int?>(null) }
+    var selectedSegmentPos by rememberSaveable { mutableStateOf<Int?>(null) }
 
     data class SegmentalUiBundle(
         val snapshots: List<SegmentalBodySnapshot>,
@@ -2670,7 +2670,8 @@ fun DedicatedMetricDetailScreen(
     onBack: () -> Unit,
     onOpenMorningHrv: () -> Unit = {},
 ) {
-    var daysCount by remember { mutableStateOf(30) }
+    // Výběry detailu přežijí otočení displeje (H1-V10).
+    var daysCount by rememberSaveable { mutableStateOf(30) }
     var refreshTick by remember { mutableStateOf(0) }
     var showInfoDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -2877,7 +2878,7 @@ fun DedicatedMetricDetailScreen(
             )
         }
 
-        var bodyUnitMode by remember { mutableStateOf(BodyUnitMode.KG) }
+        var bodyUnitMode by rememberSaveable { mutableStateOf(BodyUnitMode.KG) }
         if (isConvertibleBodyCompMetric(type)) {
             Spacer(Modifier.height(6.dp))
             Row(
@@ -3809,7 +3810,7 @@ fun LazyMetricHistoryListCard(
     val pageSize = 8
 
     // Ve výchozím stavu je seznam hodnot schovaný (sbalený) a nic z DB nenačítá
-    var isExpanded by remember(type) { mutableStateOf(false) }
+    var isExpanded by rememberSaveable(type) { mutableStateOf(false) }
 
     var loadedItems by remember(type, refreshTick) {
         mutableStateOf<List<app.pulse4.domain.MetricObservation>>(emptyList())
@@ -6450,7 +6451,8 @@ fun ActivitiesScreen(
     var sourceMenuExpanded by remember { mutableStateOf(false) }
     var sportMenuExpanded by remember { mutableStateOf(false) }
     var dateMenuExpanded by remember { mutableStateOf(false) }
-    var selectedForCompare by remember { mutableStateOf(setOf<String>()) }
+    // Zaškrtnuté aktivity ke srovnání přežijí otevření detailu, návrat i otočení (H1-V10).
+    var selectedForCompare by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf(setOf<String>()) }
 
     // Pásmo z Nastavení jako stav: po jeho změně se „dnes“ i filtry přepočítají (H1-13).
     val today by rememberToday(sl)
@@ -7941,11 +7943,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
     var cursor by remember { mutableStateOf<Int?>(null) }
     var range by remember { mutableStateOf<IntRange?>(null) }
     var select by remember { mutableStateOf(false) }
-    var channel by remember { mutableStateOf(Channel.HEART_RATE) }
-    var axis by remember { mutableStateOf(Axis.TIME) }
-    var movingOnly by remember { mutableStateOf(true) }
-    var showAllChartsStacked by remember { mutableStateOf(true) }
-    var detailSectionTab by remember { mutableStateOf(0) } // 0 = Vše pod sebou, 1 = Grafy & Zóny, 2 = Mezičasy & Kola, 3 = Garmin Statistiky
+    // Volby grafu a záložka detailu přežijí otočení displeje (H1-V10); kurzor a výběr úseku jsou dočasné.
+    var channel by rememberSaveable { mutableStateOf(Channel.HEART_RATE) }
+    var axis by rememberSaveable { mutableStateOf(Axis.TIME) }
+    var movingOnly by rememberSaveable { mutableStateOf(true) }
+    var showAllChartsStacked by rememberSaveable { mutableStateOf(true) }
+    var detailSectionTab by rememberSaveable { mutableStateOf(0) } // 0 = Vše pod sebou, 1 = Grafy & Zóny, 2 = Mezičasy & Kola, 3 = Garmin Statistiky
     var activeInfoTopic by remember { mutableStateOf<TelemetryTopic?>(null) }
 
     val act = loaded
@@ -10080,7 +10083,7 @@ fun ActivityCompareScreen(
     val loadedList by io(ids to units) {
         ids.mapNotNull { loadUnifiedActivity(sl, it) }
     }
-    var channel by remember { mutableStateOf(Channel.HEART_RATE) }
+    var channel by rememberSaveable { mutableStateOf(Channel.HEART_RATE) }
 
     val palette = listOf(
         Color(0xFF38BDF8), // Cyan

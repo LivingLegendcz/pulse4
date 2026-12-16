@@ -960,7 +960,7 @@ fun MultiSeriesLineChart(
     // null = podle jednotek všech řad: stejná veličina na společné ose, různé jednotky na vlastních měřítkách (H1-V05).
     defaultIndependentScale: Boolean? = null,
 ) {
-    var hiddenIds by remember { mutableStateOf(setOf<String>()) }
+    var hiddenIds by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf(setOf<String>()) }
     val maxPoints = remember(series) { series.maxOfOrNull { it.values.size } ?: 0 }
     val initialIndependent = remember(series, defaultIndependentScale) {
         defaultIndependentScale ?: app.pulse4.ui.ComparisonScale.defaultIndependent(series.map { it.toScaleSeries() })
@@ -1879,7 +1879,7 @@ fun WeightCompositionStackedAreaChart(
             ?: ChartIndexSpan(0, (weightValues.size - 1).coerceAtLeast(0))
     }
     var selectedIndex by remember(weightValues, xSpan) { mutableStateOf<Int?>(null) }
-    var absoluteZeroScale by remember { mutableStateOf(false) }
+    var absoluteZeroScale by rememberSaveable { mutableStateOf(false) }
     val showMeasuredPoints = showChartPointsState
 
     val finiteWeights = weightValues.filterNotNull().filter { it.isFinite() }

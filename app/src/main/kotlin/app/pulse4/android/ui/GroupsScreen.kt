@@ -85,6 +85,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -1116,7 +1117,7 @@ private fun GroupDetailBranchView(
     onOpenActivity: (String) -> Unit,
     onCompareActivities: (List<String>) -> Unit,
 ) {
-    var activeTab by remember { mutableStateOf(0) } // 0 = Metriky, 1 = Aktivity, 2 = Členové & Sdílení
+    var activeTab by rememberSaveable { mutableStateOf(0) } // 0 = Metriky, 1 = Aktivity, 2 = Členové & Sdílení
 
     val participantIds = remember(currentGroup, contacts, meId, receivedDaily) {
         if (currentGroup != null) {
@@ -1318,8 +1319,8 @@ private fun GroupMetricsComparisonSection(
     receivedDaily: List<ReceivedRow>,
 ) {
     val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
-    var activeField by remember { mutableStateOf(Field.HRV_DAILY) }
-    var windowDays by remember { mutableStateOf(7) }
+    var activeField by rememberSaveable { mutableStateOf(Field.HRV_DAILY) }
+    var windowDays by rememberSaveable { mutableStateOf(7) }
 
     val palette = listOf(
         Color(0xFF10B981), // Emerald (Já)
@@ -1679,8 +1680,8 @@ private fun GroupSharedActivitiesSection(
     onOpenActivity: (String) -> Unit,
     onCompareActivities: (List<String>) -> Unit,
 ) {
-    var filterMode by remember { mutableStateOf(0) } // 0 = Vše v kruhu, 1 = Od členů kruhu, 2 = Moje
-    var selectedActsForCompare by remember { mutableStateOf(setOf<String>()) }
+    var filterMode by rememberSaveable { mutableStateOf(0) } // 0 = Vše v kruhu, 1 = Od členů kruhu, 2 = Moje
+    var selectedActsForCompare by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf(setOf<String>()) }
 
     val contactsMap = remember(contacts) { contacts.associate { it.identity to it.displayName } }
     val participantSet = remember(participantIds) { participantIds.toSet() }

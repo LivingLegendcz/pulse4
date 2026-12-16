@@ -1,0 +1,67 @@
+package app.pulse4.android.ui
+
+import androidx.compose.runtime.saveable.SaverScope
+import app.pulse4.sharing.Field
+import app.pulse4.ui.Axis
+import app.pulse4.ui.Channel
+import java.io.File
+import java.io.Serializable
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * Výběry, které uživatel na obrazovce udělá, přežijí otočení displeje, návrat z detailu i obnovu procesu (H1-V10):
+ * jsou v `rememberSaveable` a uložitelné do Bundle (výčty, čísla, množina přes [StringSetSaver]).
+ */
+class RotationStateTest {
+    private fun source(name: String): String {
+        val rel = "src/main/kotlin/app/pulse4/android/ui/$name"
+        return listOf(File(rel), File("app/$rel")).first { it.isFile }.readText()
+    }
+
+    private val saveable = mapOf(
+        "PersonalScreens.kt" to listOf(
+            "selectedForCompare", "daysCount", "bodyUnitMode", "manualWeightInput", "channel", "axis", "movingOnly",
+            "showAllChartsStacked", "detailSectionTab", "internalUnitMode", "selectedSegmentPos", "isExpanded",
+        ),
+        "GroupsScreen.kt" to listOf("activeTab", "activeField", "windowDays", "filterMode", "selectedActsForCompare"),
+        "Common.kt" to listOf("hiddenIds", "absoluteZeroScale"),
+        "SharingOverviewScreen.kt" to listOf("selectedTab"),
+        "MorningHrvScreen.kt" to listOf("anyDevice", "message", "confirmLeave"),
+        "BackupCard.kt" to listOf("pass", "passRepeat"),
+    )
+
+    @Test
+    fun selectionsAreRememberedAcrossRecreation() {
+        val problems = saveable.flatMap { (file, names) ->
+            val src = source(file)
+            names.flatMap { name ->
+                val plain = Regex("""var $name by remember[ (]""").findAll(src).count()
+                val saved = Regex("""var $name by rememberSaveable[ (]""").findAll(src).count()
+                buildList {
+                    if (saved == 0) add("$file: `$name` is not rememberSaveable")
+                    if (plain > 0) add("$file: `$name` still uses plain remember ($plain×)")
+                }
+            }
+        }
+        assertTrue(problems.isEmpty(), problems.joinToString("\n"))
+        // Both compare selections go through the set saver (a Set itself is not a Bundle type).
+        assertTrue("var selectedForCompare by rememberSaveable(stateSaver = StringSetSaver)" in source("PersonalScreens.kt"))
+        assertTrue("var selectedActsForCompare by rememberSaveable(stateSaver = StringSetSaver)" in source("GroupsScreen.kt"))
+        assertTrue("var hiddenIds by rememberSaveable(stateSaver = StringSetSaver)" in source("Common.kt"))
+    }
+
+    @Test
+    fun savedValuesFitIntoABundle() {
+        val scope = SaverScope { it is Serializable }
+        val saved = with(StringSetSaver) { scope.save(setOf("a1", "shared:coach:run")) }
+        assertTrue(saved is ArrayList<*> && scope.canBeSaved(saved))
+        assertEquals(setOf("a1", "shared:coach:run"), StringSetSaver.restore(assertNotNullList(saved)))
+        for (type in listOf(Channel::class.java, Axis::class.java, BodyUnitMode::class.java, Field::class.java)) {
+            assertTrue(Serializable::class.java.isAssignableFrom(type), "${type.simpleName} must be Bundle-saveable")
+        }
+    }
+
+    private fun assertNotNullList(v: ArrayList<String>?): ArrayList<String> = v ?: error("saver returned null")
+}

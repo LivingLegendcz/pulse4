@@ -150,4 +150,27 @@ class AgeReleaseAndAdultLinksTest : ConsentWorld() {
         assertEquals(v2, child.group("c1"))
         assertTrue(child.share.circleInvites().isEmpty())
     }
+
+    @Test
+    fun `a parent's device drops what hangs on a child link when either side ends it`() {
+        val child = Party("child", 1); val guardian = Party("guardian", 2)
+        val l = link(child, guardian)
+        assertTrue(guardian.endedChildLinks.isEmpty())
+        // the parent ends the link on its own phone
+        assertTrue(guardian.share.revokeFamilyLink(guardian.share.familyLinks().single { it.id == l.id }.id, now + 10).isSuccess)
+        assertEquals(listOf(child.id), guardian.endedChildLinks.toList())
+        assertTrue(child.endedChildLinks.isEmpty(), "the child's phone has no child of its own to clean up")
+
+        // the other side ends it: an adult member leaves a link, the parent learns it from the message
+        val member = Party("member", 3); val parent = Party("parent", 4)
+        member.knows(parent); parent.knows(member)
+        assertTrue(member.share.declareAge(AgeState.ADULT, now)); assertTrue(parent.share.declareAge(AgeState.ADULT, now))
+        val l2 = parent.share.sendFamilyLinkRequest(member.id, AgeProfile.ADULT, now + 1)
+        deliver(parent, member, now + 2)
+        assertNotNull(member.share.respondFamilyLink(l2.id, true, now + 3))
+        deliver(member, parent, now + 4)
+        assertTrue(member.share.revokeFamilyLink(l2.id, now + 20).isSuccess)
+        deliver(member, parent, now + 21)
+        assertEquals(listOf(member.id), parent.endedChildLinks.toList())
+    }
 }

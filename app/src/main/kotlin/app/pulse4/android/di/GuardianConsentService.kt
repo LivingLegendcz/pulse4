@@ -87,6 +87,8 @@ internal class GuardianConsentService(
     private val onGroupReplaced: (previous: Group?, updated: Group, nowMs: Long) -> Unit = { _, _, _ -> },
     /** Review B-01: runs a circle change of this device once its guardian approved it. */
     applyOwnCircleChange: (change: OwnCircleChange, nowMs: Long) -> Unit = { _, _ -> },
+    /** Review B-V05: a verified link in which this device is the parent ended; what hangs on it is cleaned up. */
+    private val onChildLinkEnded: (childId: String) -> Unit = {},
     private val newId: () -> String = { UUID.randomUUID().toString() },
     private val newNonce: () -> String = { ByteArray(16).also { SecureRandom().nextBytes(it) }.let(::bytesToHex) },
 ) {
@@ -1542,6 +1544,7 @@ internal class GuardianConsentService(
             if (wasVerified && age.state != AgeState.ADULT) applyChildLinkRemovalFallout(self, removed, nowMs)
             cancelQueuedRequestMessages(emptySet(), recipient = removed.parentId)
         } else {
+            if (wasVerified) onChildLinkEnded(removed.childId)
             // guardian side: its own undecided rows for this child are void
             items(ConsentRole.GUARDIAN_IN)
                 .filter { it.request.childId == removed.childId && it.status == ConsentStatus.PENDING }

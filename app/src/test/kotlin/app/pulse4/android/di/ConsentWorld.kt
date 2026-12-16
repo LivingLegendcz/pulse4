@@ -88,6 +88,7 @@ abstract class ConsentWorld {
         val settings = Settings(db)
         val outbox = OutboxManager(RoomOutboxStore(db))
         val removedContacts = mutableListOf<String>()
+        val endedChildLinks = mutableListOf<String>()
         val share = ShareService(
             data = RoomPulseDataAccess(db),
             settings = RealShareSettingsAccess(settings),
@@ -97,6 +98,7 @@ abstract class ConsentWorld {
             selfIdProvider = { id },
             signDetached = { E2eeCrypto.signDetached(priv, it) },
             onRemoveContact = { removedContacts += it },
+            onChildLinkEnded = { endedChildLinks += it },
         )
         val receiver = Receiver(
             selfId = id,

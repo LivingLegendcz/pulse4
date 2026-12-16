@@ -2406,6 +2406,8 @@ class ShareService internal constructor(
     private val signDetached: (ByteArray) -> ByteArray = { error("No signing key available") },
     private val onCancelDepositCache: (eventId: String, recipient: String) -> Unit = { _, _ -> },
     private val onRemoveContact: (identity: String) -> Unit = {},
+    /** Review B-V05: a verified link in which this device is the parent ended (here or by the other side). */
+    private val onChildLinkEnded: (childId: String) -> Unit = {},
 ) {
     constructor(sl: ServiceLocator) : this(
         data = RoomPulseDataAccess(sl.db),
@@ -2442,6 +2444,7 @@ class ShareService internal constructor(
             runCatchingCancellable { sl.withings.removeChild(id) }
             runCatchingCancellable { sl.bridge.removeContact(id) }
         },
+        onChildLinkEnded = { id -> runCatchingCancellable { sl.withings.removeChild(id) } },
     )
 
     fun scheduleShare() = onScheduleShare()
@@ -2465,6 +2468,7 @@ class ShareService internal constructor(
         onGroupReplaced = { previous, updated, nowMs -> pruneAfterReceivedGroupChange(previous, updated, nowMs) },
         broadcastMembership = { group, nowMs, extra, self -> broadcastMembershipUpdate(group, nowMs, extra, selfOverride = self) },
         applyOwnCircleChange = { change, nowMs -> applyApprovedCircleChange(change, nowMs) },
+        onChildLinkEnded = onChildLinkEnded,
     )
 
     fun grants(): List<ShareGrant> = data.grants().allNow().map { json.decodeFromString(ShareGrant.serializer(), it.json) }

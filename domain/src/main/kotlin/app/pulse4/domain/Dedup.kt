@@ -39,6 +39,14 @@ object DuplicateLinker {
     /** Klastr = skupina pozorování, která jsou s vysokou jistotou totéž měření. */
     data class Cluster(val members: List<MetricObservation>)
 
+    /**
+     * Stejný zdroj měření: poskytovatel a účet. Health Connect je společné úložiště více aplikací, proto je u něj
+     * zdrojem až aplikace, která záznam zapsala – totéž vážení zapsané dvěma aplikacemi je duplicita, ne dvě vážení.
+     */
+    fun sameSource(a: MetricObservation, b: MetricObservation): Boolean =
+        a.provider == b.provider && a.accountId == b.accountId &&
+            (a.provider != Provider.HEALTH_CONNECT || a.origin == b.origin)
+
     fun cluster(
         observations: List<MetricObservation>,
         rules: Map<MetricType, Rule> = defaultRules,
@@ -59,8 +67,8 @@ object DuplicateLinker {
                     if (used[j]) continue
                     val c = sorted[j]
                     if (c.startUtcMs - sorted[i].startUtcMs > rule.maxTimeDiffMs) break
-                    // Stejný poskytovatel+účet nikdy neslučujeme: dvě vážení za sebou jsou dvě vážení.
-                    val sameSource = members.any { it.provider == c.provider && it.accountId == c.accountId }
+                    // Stejný zdroj nikdy neslučujeme: dvě vážení za sebou jsou dvě vážení.
+                    val sameSource = members.any { sameSource(it, c) }
                     if (!sameSource && abs(c.value - sorted[i].value) <= rule.maxValueDiff) {
                         members += c; used[j] = true
                     }
@@ -87,8 +95,23 @@ object DuplicateLinker {
 fun interface MeasurementExclusions { fun isExcluded(observationId: String): Boolean }
 
 object ImportFilter {
-    fun apply(items: List<MetricObservation>, ex: MeasurementExclusions): List<MetricObservation> =
-        items.map { if (ex.isExcluded(it.id)) it.copy(deleted = true) else it }
+    /**
+     * Uživatelova rozhodnutí při importu: vyřazená měření zůstanou smazaná a vážení potvrzená jako „Moje“
+     * se nevracejí mezi nejednoznačná (zdroj je při každém čtení znovu označí jako nejednoznačná).
+     */
+    fun apply(
+        items: List<MetricObservation>,
+        ex: MeasurementExclusions,
+        confirmed: MeasurementConfirmations = MeasurementConfirmations { false },
+    ): List<MetricObservation> =
+        items.map {
+            when {
+                ex.isExcluded(it.id) -> it.copy(deleted = true)
+                it.quality == Quality.SUSPECT && !Weighings.isImplausible(it) &&
+                    confirmed.isConfirmed(Weighings.weighingKey(it)) -> it.copy(quality = Quality.OK)
+                else -> it
+            }
+        }
 }
 
 object TrendSelector {

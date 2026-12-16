@@ -69,10 +69,15 @@ enum class EcgAfibClassification(val code: Double) {
             else -> UNKNOWN
         }
 
-        fun fromValue(value: Double): EcgAfibClassification = when (value.toInt()) {
-            0 -> NONE_DETECTED
-            1 -> AFIB
-            2 -> INCONCLUSIVE
+        /**
+         * Uložená hodnota `ECG_AFIB` je kód klasifikace, ne míra: nesmí se porovnávat prahem (`>= 1`), jinak se
+         * neprůkazný záznam (2) ukáže jako nález a neznámá klasifikace (-1) jako norma. Cokoli jiného než přesný
+         * kód je neznámá klasifikace.
+         */
+        fun fromValue(value: Double): EcgAfibClassification = when (value) {
+            NONE_DETECTED.code -> NONE_DETECTED
+            AFIB.code -> AFIB
+            INCONCLUSIVE.code -> INCONCLUSIVE
             else -> UNKNOWN
         }
     }

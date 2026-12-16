@@ -312,7 +312,7 @@
     <string name="ui_pripojit_zdroj">Připojit zdroj</string>
     <string name="ui_pripojovaci_uzel">PŘIPOJOVACÍ UZEL</string>
     <string name="ui_pripojovaci_uzel_2">Připojovací uzel</string>
-    <string name="ui_pripojte_garmin_withings_nebo_health_connect">Připojte Garmin, Withings nebo Health Connect a Pulse4 začne zobrazovat váš spánek, tep a aktivity.</string>
+    <string name="ui_pripojte_garmin_withings_nebo_health_connect">Připojte Garmin nebo Withings a Pulse4 začne zobrazovat váš spánek, tep a aktivity. Health Connect doplní váhu a tělesný tuk z dalších aplikací.</string>
     <string name="ui_pripravuji_data">Připravuji data…</string>
     <string name="ui_priradit_vahu">Přiřadit váhu</string>
     <string name="ui_pro_prime_stahovani_metrik_aktivit_a">Pro přímé stahování metrik, aktivit a zápis tréninků do hodinek.</string>
@@ -417,7 +417,7 @@
     <string name="ui_t_5_km_rekord">5 KM REKORD</string>
     <string name="ui_t_5_spicka">+5 Špička</string>
     <string name="ui_t_5_unava">-5 Únava</string>
-    <string name="ui_tato_vazeni_vaha_withings_oznacila_jako">Tato vážení váha Withings označila jako nejednoznačná (attrib) nebo vybočují z vašeho váhového filtru (např. na váhu stouplo dítě). Do vašeho grafu se nezapočítávají, dokud o nich nerozhodnete:</string>
+    <string name="ui_tato_vazeni_vaha_withings_oznacila_jako">Tato vážení váha Withings označila jako nejednoznačná nebo vybočují z vašeho váhového filtru (např. na váhu stouplo dítě). Celé vážení – váha i tuk, svaly a další hodnoty – se nezapočítává do vašich grafů ani do sdílení, dokud o něm nerozhodnete:</string>
     <string name="ui_ted_ne">Teď ne</string>
     <string name="ui_telesna_hmotnost_slozeni_tela">TĚLESNÁ HMOTNOST &amp; SLOŽENÍ TĚLA</string>
     <string name="ui_telesny_tuk">Tělesný tuk</string>

@@ -1,5 +1,6 @@
 package app.pulse4.withings
 
+import app.pulse4.domain.ImportKey
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
@@ -7,7 +8,6 @@ import app.pulse4.domain.Quality
 import app.pulse4.domain.TrendSelector
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonObject
@@ -107,15 +107,63 @@ class WithingsTest {
     private fun hc(id: String, kg: Double, pkg: String = HealthConnectMapper.WITHINGS_PACKAGE, t: Long = 1_790_000_000_000L, off: Int? = null) =
         HcRecord(id, MetricType.WEIGHT, t, off, kg, pkg, t)
 
-    @Test fun `health connect keeps record id and data origin, accepts only allowed origins`() {
+    @Test fun `health connect keeps record id and data origin and accepts records of every app by default`() {
         val ok = HealthConnectMapper.map(hc("a", 80.0), "Europe/Prague")!!
         assertEquals("a", ok.externalId)
         assertEquals(HealthConnectMapper.WITHINGS_PACKAGE, ok.origin)
         assertEquals(Provider.HEALTH_CONNECT, ok.provider)
-        assertNull(HealthConnectMapper.map(hc("b", 80.0, pkg = "com.someone.else"), "UTC"))
-        assertNotNull(HealthConnectMapper.map(hc("b", 80.0, pkg = "com.someone.else"), "UTC", allowedOrigins = emptySet()))
+        val other = HealthConnectMapper.map(hc("b", 80.0, pkg = "com.someone.else"), "UTC")
+        assertEquals("com.someone.else", other?.origin, "a scale that is not Withings must not be dropped silently")
+        assertNull(HealthConnectMapper.map(hc("b", 80.0, pkg = "com.someone.else"), "UTC", allowedOrigins = setOf(HealthConnectMapper.WITHINGS_PACKAGE)))
         assertNull(HealthConnectMapper.map(hc("c", 3.0), "UTC"))
         assertNull(HealthConnectMapper.map(HcRecord("d", MetricType.HRV, 1, null, 50.0, "x", 1), "UTC", emptySet()))
+    }
+
+    @Test fun `first health connect read imports weights written by other apps than Withings`() {
+        val t = 1_790_000_000_000L
+        val fetched = listOf(
+            HcRecord("r-samsung", MetricType.WEIGHT, t, 3600, 72.4, "com.sec.android.app.shealth", t),
+            HcRecord("r-fit", MetricType.WEIGHT, t - 3_600_000L, 3600, 72.6, "com.google.android.apps.fitness", t),
+            HcRecord("r-fat", MetricType.BODY_FAT, t, 3600, 18.5, "com.sec.android.app.shealth", t),
+        )
+        val applied = HealthConnectMapper.reread(fetched, emptySet(), "Europe/Prague")
+        assertEquals(3, applied.upserts.size)
+        assertEquals(0, applied.skipped)
+        assertEquals(setOf("com.sec.android.app.shealth", "com.google.android.apps.fitness"), applied.upserts.mapNotNull { it.origin }.toSet())
+    }
+
+    @Test fun `after token expiry the reread starts at the last successful read or 30 days back, whichever is earlier`() {
+        val day = 86_400_000L
+        val now = 1_790_000_000_000L
+        // Šest týdnů bez čtení: začátek musí ležet před posledním úspěchem, ne jen 30 dní zpět.
+        val from = HealthConnectMapper.rereadFromMs(now, lastSuccessMs = now - 42 * day)
+        assertTrue(from <= now - 42 * day, "from=$from")
+        assertEquals(now - 42 * day - HealthConnectMapper.REREAD_OVERLAP_MS, from)
+        // Nedávný nebo neznámý poslední úspěch: výchozí okno.
+        assertEquals(now - HealthConnectMapper.DEFAULT_WINDOW_MS, HealthConnectMapper.rereadFromMs(now, lastSuccessMs = now - day))
+        assertEquals(now - HealthConnectMapper.DEFAULT_WINDOW_MS, HealthConnectMapper.rereadFromMs(now, lastSuccessMs = null))
+        // Poškozený čas (budoucnost, nula) nesmí okno zkrátit ani protáhnout do nekonečna.
+        assertEquals(now - HealthConnectMapper.DEFAULT_WINDOW_MS, HealthConnectMapper.rereadFromMs(now, lastSuccessMs = now + day))
+        assertEquals(now - HealthConnectMapper.MAX_REREAD_MS, HealthConnectMapper.rereadFromMs(now, lastSuccessMs = 1L))
+    }
+
+    @Test fun `tombstones after a reread are limited to the range health connect provably returned`() {
+        val day = 86_400_000L
+        val now = 1_790_000_000_000L
+        val readFrom = now - 60 * day
+        // Nic se nevrátilo nebo jen čerstvé záznamy: jistota je jen v okně čitelném vždy.
+        assertEquals(now - HealthConnectMapper.ALWAYS_READABLE_WINDOW_MS, HealthConnectMapper.reconcileFromMs(now, readFrom, emptyList()))
+        assertEquals(now - HealthConnectMapper.ALWAYS_READABLE_WINDOW_MS, HealthConnectMapper.reconcileFromMs(now, readFrom, listOf(hc("a", 80.0, t = now - day))))
+        // Vrátil se i starý záznam: čtení prokazatelně sahalo až k němu.
+        assertEquals(now - 50 * day, HealthConnectMapper.reconcileFromMs(now, readFrom, listOf(hc("a", 80.0, t = now - 50 * day), hc("b", 80.0, t = now - day))))
+        // Nikdy před začátek čtení.
+        assertEquals(now - 10 * day, HealthConnectMapper.reconcileFromMs(now, now - 10 * day, listOf(hc("a", 80.0, t = now - 9 * day))))
+    }
+
+    @Test fun `health connect origin label falls back to the package name`() {
+        assertEquals("Withings", HealthConnectOrigins.label(HealthConnectMapper.WITHINGS_PACKAGE))
+        assertEquals("Samsung Health", HealthConnectOrigins.label("com.sec.android.app.shealth"))
+        assertEquals("com.example.unknown", HealthConnectOrigins.label("com.example.unknown"))
     }
 
     @Test fun `zone offset decides the local day`() {
@@ -128,7 +176,7 @@ class WithingsTest {
         val a = hc("a", 80.0)
         val a2 = hc("a", 79.0)
         val r = HealthConnectMapper.apply(
-            listOf(HcChange.Upsert(a), HcChange.Upsert(a2), HcChange.Upsert(hc("b", 81.0)), HcChange.Delete("b"), HcChange.Upsert(hc("x", 70.0, pkg = "other"))),
+            listOf(HcChange.Upsert(a), HcChange.Upsert(a2), HcChange.Upsert(hc("b", 81.0)), HcChange.Delete("b"), HcChange.Upsert(hc("x", 7_000.0))),
             "UTC",
         )
         assertEquals(listOf(79.0), r.upserts.map { it.value })
@@ -149,4 +197,26 @@ class WithingsTest {
         assertEquals(listOf(HealthConnectMapper.observationId("gone")), r.deletedObservationIds)
         assertEquals(emptyList(), HealthConnectMapper.reread(emptyList(), existing, "UTC").deletedObservationIds)
     }
+
+    @Test
+    fun `the same CSV row keeps its identity when the phone's time zone changes`() {
+        val csv = csvOf("""Date,"Weight (kg)","Fat mass (kg)"""", "2024-10-27 07:12:33,80.5,16.1")
+        val atHome = WithingsCsv.parse(csv, "Europe/Prague")
+        val onTrip = WithingsCsv.parse(csv, "America/New_York")
+        assertEquals(2, atHome.items.size)
+        assertEquals(atHome.items.map { it.id }, onTrip.items.map { it.id }, "a second import would duplicate every weighing")
+        assertEquals(2, atHome.items.map { it.id }.toSet().size, "weight and fat of one row stay separate rows")
+    }
+
+    @Test
+    fun `a CSV import names the ids an older version used for the same rows`() {
+        val csv = csvOf("""Date,"Weight (kg)"""", "2024-10-27 07:12:33,80.5")
+        val r = WithingsCsv.parse(csv, "Europe/Prague")
+        val ts = r.items.single().startUtcMs
+        val legacy = ImportKey.of(Provider.MANUAL, "withings-csv", null, listOf("withings-csv", "WEIGHT", ts.toString()))
+        assertEquals(listOf(legacy), r.supersededIds)
+        assertTrue(legacy != r.items.single().id)
+    }
+
+    private fun csvOf(vararg lines: String): ByteArray = lines.joinToString(separator = System.lineSeparator(), postfix = System.lineSeparator()).toByteArray()
 }

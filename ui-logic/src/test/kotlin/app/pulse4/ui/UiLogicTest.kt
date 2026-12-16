@@ -96,6 +96,14 @@ class FormatLabelsTest {
         assertTrue(Labels.syncError("Partial:FOO=Bar").contains("FOO: Bar"))
     }
 
+    @Test fun `partial Withings sync names the watch areas that failed`() {
+        val text = Labels.syncError("Partial:ECG=Server,STEPS=Network,SLEEP=Server,WORKOUTS=RateLimited")
+        assertTrue(text.contains("EKG: Chyba serveru"), text)
+        assertTrue(text.contains("Kroky: Síť není dostupná"), text)
+        assertTrue(text.contains("Spánek: Chyba serveru"), text)
+        assertTrue(text.contains("Tréninky: Limit požadavků"), text)
+    }
+
     @Test fun `revocation text lists exactly the limits that apply, never promises recall`() {
         val all = Labels.revocation(RevocationLimit.entries)
         assertEquals(3, all.size); assertTrue(all[0].contains("nelze spolehlivě vzít zpět"))

@@ -378,6 +378,10 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     var weightFilterEnabled: Boolean get() = get("weightFilterEnabled", "true").toBoolean(); set(v) = put("weightFilterEnabled", v.toString())
     var weightFilterMinKg: Double get() = get("weightFilterMinKg", "45.0").toDoubleOrNull() ?: 45.0; set(v) = put("weightFilterMinKg", v.toString())
     var weightFilterMaxKg: Double get() = get("weightFilterMaxKg", "130.0").toDoubleOrNull() ?: 130.0; set(v) = put("weightFilterMaxKg", v.toString())
+    /** Vážení, která uživatel potvrdil jako svá („Moje“): klíče vážení, nejnovější na konci. Další synchronizace je nevrací mezi nejednoznačná. */
+    var confirmedWeighings: List<String>
+        get() = get("confirmedWeighings", "").split('\n').filter { it.isNotBlank() }
+        set(v) = put("confirmedWeighings", v.joinToString("\n"))
 
     // --- Přeposílání dětské váhy z Withingsu rodiče přímo do telefonu dítěte přes P2P ---
     /** Identita (deliveryHash) spárovaného kontaktu dítěte, kterému rodič přeposílá dětskou váhu z Withingsu. */
@@ -390,8 +394,10 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     var acceptWeightFromParent: Boolean get() = get("acceptWeightFromParent", "false").toBoolean(); set(v) = put("acceptWeightFromParent", v.toString())
 
     var healthConnectEnabled: Boolean get() = get("healthConnect", "false").toBoolean(); set(v) = put("healthConnect", v.toString())
-    /** Balíčky aplikací, jejichž záznamy z Health Connect přijímáme (výchozí: aplikace Withings). Prázdné = všechny. */
-    var healthConnectOrigins: Set<String> get() = get("hcOrigins", "com.withings.wiscale2").split(',').filter { it.isNotBlank() }.toSet(); set(v) = put("hcOrigins", v.joinToString(","))
+    /** Aplikace, jejichž záznamy z Health Connect uživatel nechce započítat. Výchozí prázdné = započítává se vše, co v Health Connect je. */
+    var healthConnectHiddenOrigins: Set<String> get() = get("hcHiddenOrigins", "").split(',').filter { it.isNotBlank() }.toSet(); set(v) = put("hcHiddenOrigins", v.joinToString(","))
+    /** Verze pravidel importu z Health Connect, se kterou proběhlo poslední čtení; při zvýšení se okno jednou načte znovu. */
+    var healthConnectImportVersion: Int get() = get("hcImportVersion", "0").toIntOrNull() ?: 0; set(v) = put("hcImportVersion", v.toString())
     var healthConnectToken: String? get() = getRaw("hcToken"); set(v) = put("hcToken", v ?: "")
     /** Pořadí zdrojů pro trend váhy (první vyhrává u duplicit). */
     var weightPreference: List<String> get() = get("weightPref", "WITHINGS_API,MANUAL,GARMIN_PERSONAL").split(','); set(v) = put("weightPref", v.joinToString(","))

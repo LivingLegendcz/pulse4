@@ -462,6 +462,15 @@ class ServiceLocator internal constructor(
     val shareService by lazy { ShareService(this) }
     val exportService by lazy { ExportService(this) }
     val withings by lazy { WithingsService(context, this) }
+    /** Vlastníkův pohled na váhu a složení těla – jediný zdroj pro obrazovky i sdílení. */
+    val bodyComposition by lazy {
+        BodyCompositionRepository(
+            db = { db },
+            settings = settings,
+            activeWithingsAccount = { WithingsService.storedWebSession(secrets)?.primaryUserId?.takeIf { it > 0 }?.toString() },
+            withingsConnected = { WithingsService.storedWebSession(secrets)?.isConnected() == true },
+        )
+    }
     val healthConnect by lazy { HealthConnectSource(context, this) }
     /** Přímé čtení Garmin hodinek přes vlastní BLE (bez Garmin Connect a cloudu). */
     val garminDirect by lazy { GarminDirectService(context, this) }
@@ -2203,6 +2212,9 @@ internal interface PulseDataAccess {
     fun shareChanges(): app.pulse4.android.data.ShareChangeLog? = null
     fun sharePlan(): app.pulse4.android.data.SharePlanDao? = null
 
+    /** ID měření, která uživatel vyřadil („Cizí“); paměťové fakes nemusejí nic vracet. */
+    fun excludedIds(): Set<String> = emptySet()
+
     /** Several writes that must commit together (Room: one transaction; in-memory fakes: just run the block). */
     fun <T> inTransaction(block: () -> T): T = block()
 }
@@ -2224,6 +2236,7 @@ internal class RoomPulseDataAccess(private val db: AppDatabase) : PulseDataAcces
     private val shareChangeLog = app.pulse4.android.data.ShareChangeLog(db)
     override fun shareChanges() = shareChangeLog
     override fun sharePlan() = db.sharePlan()
+    override fun excludedIds(): Set<String> = db.exclusions().allIds().toHashSet()
 }
 
 internal interface ShareSettingsAccess {
@@ -2376,37 +2389,8 @@ internal fun buildFamilyAndWeightHandlers(
     settings: ShareSettingsAccess,
     onSnapshotRequest: ((childId: String, nowMs: Long) -> Unit)? = null,
 ): Map<String, KindHandler> = mapOf(
-    WithingsService.FAMILY_WEIGHT_PUSH_KIND to KindHandler { env, payload, _, nowMs ->
-        val isVerifiedParent = data.familyLinks().allNow().any { row ->
-            row.status == FamilyLinkStatus.VERIFIED.name &&
-                row.parentId == env.author &&
-                row.childId == env.recipient
-        }
-        if (!isVerifiedParent) {
-            return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
-        }
-        if (!settings.acceptWeightFromParent) {
-            return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
-        }
-        val obs = runCatchingCancellable {
-            Wire.json.decodeFromString(app.pulse4.domain.MetricObservation.serializer(), payload)
-        }.getOrNull() ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
-        if (obs.type !in WithingsService.CHILD_ACCEPTED_TYPES || !isValidChildBodyComposition(obs.type, obs.value)) {
-            return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
-        }
-        val idPrefix = if (obs.type == MetricType.WEIGHT) "parent-weight" else "parent-${obs.type.name.lowercase()}"
-        val savedObs = obs.copy(
-            id = "$idPrefix:${env.author.take(16)}:${obs.startUtcMs}",
-            provider = Provider.WITHINGS_API,
-            accountId = "withings-family:${env.author.take(8)}",
-            quality = obs.quality,
-            deleted = false
-        )
-        data.observations().upsert(listOf(savedObs.toRow()))
-        val areaKey = "withings.${obs.type.name}"
-        val prevW = data.areaStates().get(areaKey)
-        data.areaStates().put(AreaStateRow(areaKey, prevW?.cursorMs, nowMs, nowMs, null, null))
-        HandlerResult.Applied
+    WithingsService.FAMILY_WEIGHT_PUSH_KIND to KindHandler { env, payload, store, nowMs ->
+        FamilyWeightReceiver.apply(data, settings, env, payload, store, nowMs)
     },
     Kinds.SNAPSHOT_REQUEST to KindHandler { env, _, _, nowMs ->
         if (env.objectType != "own_weight") {
@@ -2451,6 +2435,15 @@ class ShareService internal constructor(
     private val onDropContactKey: (identity: String) -> Unit = {},
     /** Review B-V05: a verified link in which this device is the parent ended (here or by the other side). */
     private val onChildLinkEnded: (childId: String) -> Unit = {},
+    /**
+     * Vlastníkův pohled na váhu a složení těla (aktivní profil, ochranný filtr, vyřazená a nerozhodnutá vážení)
+     * pro dny `from..to`: sdílí se jen to, co vlastník vidí ve svých grafech.
+     */
+    private val ownerBodyView: (
+        observations: List<app.pulse4.domain.MetricObservation>,
+        from: String,
+        to: String,
+    ) -> List<app.pulse4.domain.MetricObservation> = { o, _, _ -> o },
 ) {
     constructor(sl: ServiceLocator) : this(
         data = RoomPulseDataAccess(sl.db),
@@ -2488,6 +2481,7 @@ class ShareService internal constructor(
         },
         onDropContactKey = { id -> runCatchingCancellable { sl.bridge.removeContact(id) } },
         onChildLinkEnded = { id -> runCatchingCancellable { sl.withings.removeChild(id) } },
+        ownerBodyView = { o, from, to -> sl.bodyComposition.forSharing(o, from, to) },
     )
 
     fun scheduleShare() = onScheduleShare()
@@ -3160,7 +3154,9 @@ class ShareService internal constructor(
         sharePlanner.run(self, nowMs, effectiveGrants(nowMs), groups())
     }
 
-    private val sharePlanner = SharePlanner(data, settings, outbox, recordSent) { grantId, recipient, key -> recordDeliveredKey(grantId, recipient, key) }
+    private val sharePlanner = SharePlanner(data, settings, outbox, recordSent, ownerBodyView) { grantId, recipient, key ->
+        recordDeliveredKey(grantId, recipient, key)
+    }
     private val contactCleanup = ContactRemovalCleanup(data, settings, outbox, onDropContactKey)
 
     /** Příjemci, kteří se dlouho neozvali a pro které se proto nové zprávy nevytvářejí (obrazovka sdílení se na ně ptá). */
@@ -3510,7 +3506,11 @@ class ShareService internal constructor(
                             val date = runCatchingCancellable { LocalDate.parse(objectKey.removePrefix("daily/")) }.getOrNull()
                                 ?: return@any false
                             val dayObs = dayObsCache.getOrPut(date) {
-                                data.observations().forDate(date.toString()).map { it.toDomain() }
+                                ownerBodyView(
+                                    data.observations().forDate(date.toString()).map { it.toDomain() },
+                                    date.toString(),
+                                    date.toString(),
+                                )
                             }
                             app.pulse4.sharing.Projector.project(other, date, dayObs, nowMs) != null
                         }

@@ -75,7 +75,12 @@ object WithingsReauthPolicy {
  * Everything else is TIME-BASED and self-healing, never a permanent latch (the previous design paused for good after
  * three unclassified failures and counted skipped attempts as failures, which silently killed background renewal and
  * made the user log in by hand again and again):
- * - network / server trouble: exponential backoff 1 -> 30 min ([recordNetworkFailure]);
+ * - network / server trouble: exponential backoff 1 -> 30 min ([recordNetworkFailure]); this includes a login that
+ *   account.withings.com accepted while scalews did not answer ([WithingsLoginResult.Error.loginAccepted]);
+ * - a session that was never SHOWN dead (only unreadable keepalive answers: outage, rate limit, no connection) is
+ *   never turned into a "log in by hand" pause because nothing silent worked or because scalews kept failing; only
+ *   an explicit answer of the login host can still pause (a code is demanded, the password is rejected, the password
+ *   login stays locked out);
  * - failed re-auth attempts (counted per REAL attempt only, never per skipped call): cooldown 15 min -> 1 h -> 3 h -> 6 h
  *   ([WithingsReauthPolicy.failureCooldownMs]); after [WithingsReauthPolicy.ATTENTION_AFTER_FAILURES] failures the UI is
  *   told ([needsHumanInput]) but retries continue every 6 h;
@@ -207,17 +212,19 @@ class WithingsSessionCoordinator(
             is WithingsLoginResult.Error -> when (res.kind) {
                 WithingsAuthFailureKind.INVALID_CREDENTIALS -> {
                     val stored = store.getString(KEY_PASSWORD)
-                    if (!attemptedPassword.isNullOrEmpty() && stored == attemptedPassword) {
+                    if (!res.guessed && !attemptedPassword.isNullOrEmpty() && stored == attemptedPassword) {
                         store.delete(KEY_PASSWORD)
                         onLog("Manual login: stored password rejected, deleted")
                     }
                     if (!hasValidSession()) pauseAutoRelogin(REASON_INVALID_CREDENTIALS, res.message)
                 }
                 WithingsAuthFailureKind.RATE_LIMITED -> {
-                    if (!hasValidSession()) {
+                    if (!hasValidSession() && !res.loginAccepted) {
                         pauseAutoRelogin(REASON_RATE_LIMITED, res.message)
                     } else {
                         // Keep existing valid session running (R4-4), but cool down background re-auth so it does not pile on.
+                        // The same when the login itself was accepted and only scalews limited the profile request:
+                        // the fresh login cookies let the background finish the job once the limit is over.
                         val now = nowMs()
                         store.putString(KEY_LAST_RATE_LIMIT_MS, now.toString())
                         store.putString(
@@ -288,11 +295,13 @@ class WithingsSessionCoordinator(
                 is WithingsExtendResult.TransientError -> {
                     onLog("renewSession: extendSession transient error (${ext.reason}), backing off")
                     recordNetworkFailure(now)
-                    // A server that keeps answering with something we cannot read is more likely a dead session
-                    // than a long outage: after a few failures in a row climb the ladder (it is network-aware).
+                    // A server that keeps answering with something we cannot read may be hiding a dead session:
+                    // after a few failures in a row climb the ladder (it is network-aware). It may just as well be a
+                    // long outage or no connection, so the session is NOT taken as dead and this climb can never
+                    // end in a "log in by hand" pause.
                     if (networkFailures() < WithingsReauthPolicy.EXTEND_ESCALATE_AFTER_TRANSIENT) return false
                     onLog("renewSession: ${networkFailures()} transient extend failures in a row, trying re-authentication")
-                    return reauth(now, ignoreNetworkBackoff = true, manualTriggered = manualTriggered)
+                    return reauth(now, ignoreNetworkBackoff = true, manualTriggered = manualTriggered, sessionShownDead = false)
                 }
                 is WithingsExtendResult.Unauthorized -> {
                     onLog("renewSession: extendSession unauthorized, falling back to tryAutoReLogin")
@@ -310,7 +319,16 @@ class WithingsSessionCoordinator(
     /** Silent re-authentication without prior extend: SSO cookies first, then the remembered password. */
     fun tryAutoReLogin(): Boolean = reauth(nowMs(), ignoreNetworkBackoff = false, manualTriggered = false)
 
-    private fun reauth(now: Long, ignoreNetworkBackoff: Boolean, manualTriggered: Boolean): Boolean {
+    /**
+     * [sessionShownDead] = false when the only reason to be here are unreadable keepalive answers. The stored
+     * session may then still be valid, so the lack of a silent rung must not be turned into a persisted pause.
+     */
+    private fun reauth(
+        now: Long,
+        ignoreNetworkBackoff: Boolean,
+        manualTriggered: Boolean,
+        sessionShownDead: Boolean = true,
+    ): Boolean {
         if (isAutoReloginPaused()) {
             onLog("tryAutoReLogin skipped: paused (${pausedReason()})")
             onDiag("skip(paused=${pausedReason()})")
@@ -372,7 +390,9 @@ class WithingsSessionCoordinator(
                         return false
                     }
                     WithingsAuthFailureKind.RATE_LIMITED -> {
-                        recordRateLimit(now, ssoRes.message)
+                        // A limit on scalews after an accepted login, or any limit while the session is not shown
+                        // dead, only spaces the attempts (up to 24 h); nothing was posted that could lock the account.
+                        recordRateLimit(now, ssoRes.message, mayPause = sessionShownDead && !ssoRes.loginAccepted)
                         return false
                     }
                     WithingsAuthFailureKind.INVALID_CREDENTIALS -> {
@@ -411,6 +431,14 @@ class WithingsSessionCoordinator(
         // No stored password (or e-mail): silent SSO was the only rung and it did not help.
         val evidenceOfConnection = email != null || cookies || runCatchingCancellable { loadSession() != null }.getOrDefault(false)
         if (!evidenceOfConnection) return false
+        if (!sessionShownDead) {
+            // Outage, rate limit or no connection so far: nothing proves that the session expired, so the user is
+            // not asked to log in. A failed silent attempt only spaces the next one (15 min .. 6 h); the keepalive
+            // goes on and its first success clears the counter.
+            onDiag("skip(no_password,session_not_shown_dead)")
+            if (ssoFailure != null) registerFailure(now, ssoFailure.message)
+            return false
+        }
         if (ssoFailure == null) {
             // Not even SSO cookies and nothing to log in with: automation is impossible, a human must log in.
             onDiag("pause(no_password)")
@@ -478,18 +506,37 @@ class WithingsSessionCoordinator(
                 // Failed attempts already carry their own cooldowns (15m..6h for OTHER, 2h/6h/24h for RATE_LIMITED,
                 // 1m..30m for NETWORK); keep a short 10m floor only against accidental tight loops.
                 when (res.kind) {
-                    WithingsAuthFailureKind.INVALID_CREDENTIALS -> {
+                    WithingsAuthFailureKind.INVALID_CREDENTIALS -> if (res.guessed) {
+                        // An error on the password page that is not a known "wrong password" answer: a human has
+                        // to look (no more background attempts), but the stored password is not thrown away for it.
+                        pauseAutoRelogin(REASON_INVALID_CREDENTIALS, MSG_FALLBACK_UNCLEAR)
+                    } else {
                         store.delete(KEY_PASSWORD)
                         pauseAutoRelogin(REASON_INVALID_CREDENTIALS, MSG_FALLBACK_INVALID)
                     }
-                    WithingsAuthFailureKind.RATE_LIMITED -> recordRateLimit(now, res.message)
-                    WithingsAuthFailureKind.NETWORK -> recordNetworkFailure(now)
+                    WithingsAuthFailureKind.RATE_LIMITED -> {
+                        recordRateLimit(now, res.message, mayPause = !res.loginAccepted)
+                        if (res.loginAccepted) spacePasswordLogins(now)
+                    }
+                    WithingsAuthFailureKind.NETWORK -> {
+                        recordNetworkFailure(now)
+                        if (res.loginAccepted) spacePasswordLogins(now)
+                    }
                     WithingsAuthFailureKind.OTHER -> registerFailure(now, res.message)
                     WithingsAuthFailureKind.ABORTED -> Unit
                 }
                 false
             }
         }
+    }
+
+    /**
+     * The password itself was accepted (only the follow-up request to scalews failed), so it counts as a password
+     * login for the spacing: otherwise a scalews outage would post the password again at every backoff step.
+     */
+    private fun spacePasswordLogins(now: Long) {
+        store.putString(KEY_LAST_PASSWORD_OK_MS, now.toString())
+        store.putString(KEY_PASSWORD_COOLDOWN_UNTIL_MS, (now + WithingsReauthPolicy.PASSWORD_MIN_SPACING_MS).toString())
     }
 
     /**
@@ -509,12 +556,15 @@ class WithingsSessionCoordinator(
         }
     }
 
-    /** HTTP 429 / lockout: cooldown 2 h / 6 h / 24 h; the third in a row is treated as a locked account. */
-    private fun recordRateLimit(now: Long, message: String) {
+    /**
+     * HTTP 429 / lockout: cooldown 2 h / 6 h / 24 h; the third in a row is treated as a locked account, unless
+     * [mayPause] is false (the limit says nothing about the account): then the attempts stay 24 h apart.
+     */
+    private fun recordRateLimit(now: Long, message: String, mayPause: Boolean = true) {
         val hits = (store.getString(KEY_RATE_LIMIT_HITS)?.toIntOrNull() ?: 0) + 1
         store.putString(KEY_RATE_LIMIT_HITS, hits.toString())
         store.putString(KEY_LAST_RATE_LIMIT_MS, now.toString())
-        if (hits >= WithingsReauthPolicy.RATE_LIMIT_HARD_PAUSE_AFTER) {
+        if (mayPause && hits >= WithingsReauthPolicy.RATE_LIMIT_HARD_PAUSE_AFTER) {
             pauseAutoRelogin(REASON_RATE_LIMITED, message)
             return
         }
@@ -547,6 +597,8 @@ class WithingsSessionCoordinator(
             "Withings při automatickém přihlášení uloženým heslem vyžaduje ověřovací kód. Přihlaste se prosím ručně a zadejte kód."
         const val MSG_FALLBACK_INVALID =
             "Withings odmítl uložené heslo. Uložené heslo bylo smazáno – přihlaste se prosím ručně."
+        const val MSG_FALLBACK_UNCLEAR =
+            "Withings přihlášení uloženým heslem nepřijal. Přihlaste se prosím ručně."
         const val MSG_NO_PASSWORD =
             "Relace Withings vypršela a není uloženo heslo, kterým by šla tiše obnovit. Přihlaste se prosím a ponechte zapnuté „Pamatovat heslo“."
         const val MSG_REPEATED_FAILURES =

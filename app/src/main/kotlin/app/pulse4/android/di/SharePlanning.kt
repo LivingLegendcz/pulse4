@@ -81,6 +81,12 @@ internal class SharePlanner(
     private val outbox: OutboxManager,
     /** Zápis řádku evidence odeslaného (stejný, jaký používá zbytek [ShareService]). */
     private val recordSent: (recipient: String, objectKey: String, version: Long, storedHash: String) -> Unit,
+    /**
+     * Vlastníkův pohled na váhu a složení těla pro dny `from..to` (viz [ShareService]): do denních souhrnů vstupuje
+     * jen to, co vlastník vidí ve svých grafech. Výchozí hodnota (paměťové fakes) nic nefiltruje.
+     */
+    private val ownerBodyView: (observations: List<MetricObservation>, from: String, to: String) -> List<MetricObservation> =
+        { o, _, _ -> o },
     private val recordDeliveredKey: (grantId: String, recipient: String, objectKey: String) -> Unit,
 ) {
     private val json = Wire.json
@@ -385,7 +391,11 @@ internal class SharePlanner(
         } else {
             datesDescending.flatMap { data.observations().forDate(it.toString()) }
         }
-        return rows.map { it.toDomain() }
+        // Vlastníkův pohled na váhu se počítá pro každý den zvlášť, stejně jako při kontrole pokrytí po odvolání
+        // grantu v ShareService: den má stejný obsah v úplném i přírůstkovém běhu a čte se jen jeho okolí.
+        return rows.map { it.toDomain() }.groupBy { it.localDate }.flatMap { (date, dayRows) ->
+            if (date == null) dayRows else ownerBodyView(dayRows, date, date)
+        }
     }
 
     // ---- Aktivity ----

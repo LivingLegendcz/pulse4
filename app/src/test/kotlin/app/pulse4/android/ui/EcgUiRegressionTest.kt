@@ -36,6 +36,15 @@ class EcgUiRegressionTest {
     )
 
     @Test
+    fun `inconclusive ECG is never labelled as AFib and an unknown classification never as normal`() {
+        assertEquals(app.pulse4.android.R.string.ecg_afib_none, ecgAfibLabelRes(0.0))
+        assertEquals(app.pulse4.android.R.string.ecg_afib_detected, ecgAfibLabelRes(1.0))
+        assertEquals(app.pulse4.android.R.string.ecg_afib_inconclusive, ecgAfibLabelRes(2.0))
+        assertEquals(app.pulse4.android.R.string.ecg_afib_unknown, ecgAfibLabelRes(-1.0))
+        assertEquals(app.pulse4.android.R.string.ecg_afib_unknown, ecgAfibLabelRes(5.0))
+    }
+
+    @Test
     fun `RE-2 pickLatestEcgObservation prefers typed ECG_QTC over deleted legacy ECG and ties by priority`() {
         val rows = listOf(
             obs("legacy", MetricType.ECG, startUtcMs = 2_000L, value = 410.0, deleted = true),

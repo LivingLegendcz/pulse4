@@ -101,7 +101,7 @@ object Projector {
         date: LocalDate,
         observations: List<MetricObservation>,
         nowMs: Long,
-        weightPreference: List<Provider> = listOf(Provider.WITHINGS_API, Provider.HEALTH_CONNECT, Provider.MANUAL, Provider.GARMIN_PERSONAL),
+        weightPreference: List<Provider> = app.pulse4.domain.Weighings.DEFAULT_PREFERENCE,
     ): SharedProjection? {
         if (!grant.active || !grant.scope.covers(date)) return null
         return project(grant, OwnerDayAssembler.assembleForGrant(date, observations, grant, weightPreference), nowMs)

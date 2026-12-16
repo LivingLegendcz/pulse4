@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Withings, Health Connect and weigh-in texts (English). Czech is in values/strings_withings.xml. -->
+<resources>
+    <string name="withings_history_pending">awaiting your decision</string>
+    <string name="withings_history_not_counted">not counted</string>
+    <string name="hc_intro">Reads weight and body fat written to Health Connect by any app (Withings, Samsung Health, your scale\'s app…), even without a Withings account in Pulse4.</string>
+    <string name="hc_origins_title">Apps writing to Health Connect</string>
+    <string name="hc_origins_hint">Measurements from all apps count. Switch off the ones you do not want in your charts, for example a second copy of the same weigh-in. The data stays stored and you can change this at any time.</string>
+    <string name="hc_origin_records">measurements: %1$d</string>
+    <string name="hc_no_records">Health Connect has no weight or body fat yet. Check that your scale\'s app is allowed to write to Health Connect.</string>
+    <string name="hc_skipped_invalid">Records skipped for an implausible value: %1$d.</string>
+    <string name="ecg_afib_none">No AFib detected</string>
+    <string name="ecg_afib_detected">AFib detected</string>
+    <string name="ecg_afib_inconclusive">Inconclusive recording</string>
+    <string name="ecg_afib_unknown">Unknown classification</string>
+    <string name="withings_sub_ecg">ECG</string>
+    <string name="withings_sub_daily_activity">Steps and daily activity</string>
+    <string name="withings_sub_sleep">Sleep</string>
+    <string name="withings_sub_workouts">Workouts</string>
+    <string name="withings_sub_last_good">%1$s: last loaded %2$s</string>
+    <string name="withings_sub_never_good">%1$s: not loaded yet</string>
+    <string name="withings_sync_imported">Withings sync finished. Measurements downloaded: %1$d.</string>
+    <string name="withings_sync_imported_partial">Withings sync finished. Measurements downloaded: %1$d. Some areas were not downloaded this time, see the details above.</string>
+    <string name="withings_sync_offline">The Withings server cannot be reached. Check your internet connection and try again; you stay signed in.</string>
+    <string name="withings_sync_rate_limited_until">Withings is temporarily limiting requests. The next attempt is possible at %1$s at the earliest.</string>
+    <string name="withings_sync_rate_limited">Withings is temporarily limiting requests. Please try again later.</string>
+    <string name="withings_sync_server_until">The Withings server is not responding properly, nothing was downloaded. The next attempt is possible at %1$s at the earliest.</string>
+    <string name="withings_sync_server">The Withings server is not responding properly, nothing was downloaded. Please try again later.</string>
+    <string name="withings_sync_login_required">Withings requires you to sign in manually.</string>
+    <string name="withings_sync_session_pause">The Withings session has expired (protective pause for another %1$d min). You can sign in manually.</string>
+    <string name="withings_sync_session_renewing">The Withings session has expired (automatic renewal in %1$d min). Try syncing again in a while or sign in manually.</string>
+    <string name="withings_sync_session_expired">The Withings session has expired – please sign in again.</string>
+    <string name="withings_sync_access_denied">Withings denied access to the data. Try disconnecting and reconnecting the account.</string>
+    <string name="withings_sync_not_connected">Withings is not connected.</string>
+    <string name="withings_sync_running">A Withings sync is already running.</string>
+    <string name="withings_sync_not_started">The sync was not started.</string>
+</resources>

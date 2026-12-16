@@ -2200,6 +2200,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFFF87171)
                                 )
+                                WithingsPartialSyncDetails(wSyncState?.lastError, states) { fmt.time(it) }
                             }
 
                             // Adult profiles are intentionally never listed or switchable here: Withings shares data
@@ -2222,7 +2223,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                     latestBody?.get(app.pulse4.domain.MetricType.ECG_HR)?.let { add("ECG tep ${activeFmt.number(it.value, 0)} bpm") }
                                     latestBody?.get(app.pulse4.domain.MetricType.ECG_QTC)?.let { add("QTc ${activeFmt.number(it.value, 0)} ms") }
                                     latestBody?.get(app.pulse4.domain.MetricType.ECG_QRS)?.let { add("QRS ${activeFmt.number(it.value, 0)} ms") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.ECG_AFIB)?.let { add("AFib ${if (it.value >= 1.0) "detek." else "ne"}") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.ECG_AFIB)?.let { add("ECG: ${stringResource(ecgAfibLabelRes(it.value))}") }
                                 }
                                 if (summaryParts.isNotEmpty()) {
                                     Text(
@@ -2243,22 +2244,13 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                         } else {
                                             scope.launch {
                                                 syncing = true
-                                                val (r, needsUserMsg) = withContext(Dispatchers.IO) {
+                                                val outcome = withContext(Dispatchers.IO) {
                                                     sl.withings.renewSession(manualTriggered = true)
                                                     val res = runCatchingCancellable { sl.withings.runImport(System.currentTimeMillis()) }.getOrNull()
-                                                    val msg = if (res is app.pulse4.provider.AreaResult.NeedsUser) {
-                                                        sl.withings.syncNeedsUserMessage()
-                                                    } else null
-                                                    res to msg
+                                                    sl.withings.describeSync(res)
                                                 }
                                                 syncing = false
-                                                notice = when (r) {
-                                                    is app.pulse4.provider.AreaResult.Success -> "Staženo ${r.saved} měření z Withings."
-                                                    is app.pulse4.provider.AreaResult.Failed -> "Chyba synchronizace: ${r.error}"
-                                                    is app.pulse4.provider.AreaResult.NeedsUser -> needsUserMsg ?: "Relace Withings vypršela – přihlaste se prosím znovu."
-                                                    null -> if (sl.withings.importRunning) "Synchronizace Withings už běží." else "Synchronizace nebyla spuštěna."
-                                                    else -> "Synchronizace dokončena."
-                                                }
+                                                notice = withingsSyncNotice(outcome) { fmt.time(it) }.text(ctx)
                                                 tick++
                                             }
                                         }
@@ -3103,7 +3095,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                 app.pulse4.domain.MetricType.ECG_HR -> "${activeFmt.number(v, 0)} bpm"
                                 app.pulse4.domain.MetricType.ECG_QTC,
                                 app.pulse4.domain.MetricType.ECG_QRS -> "${activeFmt.number(v, 0)} ms"
-                                app.pulse4.domain.MetricType.ECG_AFIB -> if (v >= 1.0) "detekováno" else "normální"
+                                app.pulse4.domain.MetricType.ECG_AFIB -> stringResource(ecgAfibLabelRes(v))
                                 else -> activeFmt.number(v, 1)
                             }
                             "$formatted (${it.localDate ?: fmt.time(it.startUtcMs)})"

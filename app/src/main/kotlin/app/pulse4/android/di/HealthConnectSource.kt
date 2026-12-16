@@ -13,10 +13,13 @@ import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import app.pulse4.android.data.RoomAreaStateStore
 import app.pulse4.android.data.toRow
+import app.pulse4.domain.ImportFilter
 import app.pulse4.domain.MetricType
+import app.pulse4.domain.PLog
 import app.pulse4.domain.Provider
 import app.pulse4.provider.AreaState
 import app.pulse4.provider.SyncArea
+import app.pulse4.withings.HcApplied
 import app.pulse4.withings.HcChange
 import app.pulse4.withings.HcRecord
 import app.pulse4.withings.HealthConnectMapper
@@ -26,7 +29,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 sealed interface HcResult {
-    data class Done(val upserts: Int, val deletions: Int, val mode: HealthConnectMapper.Plan) : HcResult
+    /** [skipped] = záznamy, které nešlo převzít (hodnota mimo fyzikální rozsah); nikdy kvůli aplikaci, která je zapsala. */
+    data class Done(val upserts: Int, val deletions: Int, val mode: HealthConnectMapper.Plan, val skipped: Int = 0) : HcResult
     data object Unavailable : HcResult
     data object NoPermission : HcResult
     /** Běh na pozadí bez oprávnění READ_HEALTH_DATA_IN_BACKGROUND: tiše přeskočeno, data se načtou v popředí. */
@@ -44,6 +48,19 @@ data class HcStatus(
     val needsProviderUpdate: Boolean get() = sdkStatus == HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED
 }
 
+/** Aplikace, která do Health Connect zapsala načtená měření, a zda je uživatel chce započítat. */
+data class HcOrigin(val packageName: String, val records: Int, val latestUtcMs: Long, val counted: Boolean)
+
+/** Jedna stránka změn z Health Connect. [expired] = token už neplatí a okno se musí načíst znovu. */
+internal class HcChangesPage(val changes: List<HcChange>, val nextToken: String, val hasMore: Boolean, val expired: Boolean)
+
+/** Čtení z Health Connect oddělené od Androidu, aby šla pravidla synchronizace ověřit testem na JVM. */
+internal interface HcReader {
+    suspend fun newToken(): String
+    suspend fun changes(token: String): HcChangesPage
+    suspend fun read(fromMs: Long, toMs: Long): List<HcRecord>
+}
+
 /**
  * Health Connect jako nezávislá cesta pro váhu a složení těla (bez Withings účtu v aplikaci). Ne všechny metriky Withings se
  * do Health Connect dostávají; přejímací test porovná hodnoty se zdrojovým měřením. Mapování, tombstony a deduplikace
@@ -56,7 +73,8 @@ class HealthConnectSource(private val context: Context, private val sl: ServiceL
     )
     /**
      * Čtení na pozadí (deklarované v manifestu) se žádá volitelně spolu se základními oprávněními; bez něj se
-     * Health Connect synchronizuje jen při otevření aplikace. Historie před 30denním oknem se záměrně nežádá.
+     * Health Connect synchronizuje jen při otevření aplikace. Oprávnění k historii se záměrně nežádá: bez něj
+     * Health Connect vrací data nejvýš 30 dní před prvním udělením oprávnění a vše pozdější.
      */
     val optionalPermissions: Set<String> = setOf(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
 
@@ -107,88 +125,175 @@ class HealthConnectSource(private val context: Context, private val sl: ServiceL
             return@withLock HcResult.ForegroundOnly
         }
 
+        importFrom(ClientReader(client), nowMs)
+    }
+
+    /**
+     * Jádro synchronizace nad [reader]: změny podle tokenu, při neplatném tokenu nové čtení od posledního úspěchu.
+     * Načítají se záznamy všech aplikací; uživatelova vyřazení („Cizí“) se uplatní stejně jako u Withings a CSV.
+     */
+    internal suspend fun importFrom(reader: HcReader, nowMs: Long): HcResult.Done {
         val s = sl.settings
         val zone = s.zoneId
-        val origins = s.healthConnectOrigins
-        val token = s.healthConnectToken?.takeIf { it.isNotBlank() }
         val db = sl.db
-        val historyDays = if (HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY in granted) 365L else 29L
-
-        suspend fun readWindow(): List<HcRecord> {
-            val range = TimeRangeFilter.between(Instant.ofEpochMilli(nowMs - historyDays * 86_400_000L), Instant.ofEpochMilli(nowMs))
-            val out = ArrayList<HcRecord>()
-            var pageToken: String? = null
-            var pages = 0
-            do {
-                val r = client.readRecords(ReadRecordsRequest(WeightRecord::class, range, pageToken = pageToken))
-                r.records.forEach { out += HcRecord(it.metadata.id, MetricType.WEIGHT, it.time.toEpochMilli(), it.zoneOffset?.totalSeconds, it.weight.inKilograms, it.metadata.dataOrigin.packageName, it.metadata.lastModifiedTime.toEpochMilli()) }
-                pageToken = r.pageToken
-            } while (pageToken != null && ++pages < 500 && out.size < 100_000)
-            pageToken = null
-            pages = 0
-            do {
-                val r = client.readRecords(ReadRecordsRequest(BodyFatRecord::class, range, pageToken = pageToken))
-                r.records.forEach { out += HcRecord(it.metadata.id, MetricType.BODY_FAT, it.time.toEpochMilli(), it.zoneOffset?.totalSeconds, it.percentage.value, it.metadata.dataOrigin.packageName, it.metadata.lastModifiedTime.toEpochMilli()) }
-                pageToken = r.pageToken
-            } while (pageToken != null && ++pages < 500 && out.size < 100_000)
-            return out
-        }
-
-        suspend fun newToken() = client.getChangesToken(ChangesTokenRequest(setOf(WeightRecord::class, BodyFatRecord::class)))
-
+        val areaStore = RoomAreaStateStore(db, "hc.")
         try {
+            val lastSuccessMs = areaStore.get(SyncArea.WEIGHT).lastSuccessMs
+            val token = s.healthConnectToken?.takeIf { it.isNotBlank() }
+            // Starší verze zahazovaly záznamy jiných aplikací než Withings; změnový token je už nikdy nevrátí.
+            val rulesChanged = s.healthConnectImportVersion < IMPORT_VERSION
             var mode = HealthConnectMapper.plan(token != null, tokenExpired = false)
-            var applied: app.pulse4.withings.HcApplied
-            var tokenToSave: String? = null
-            if (token != null) {
-                val changes = ArrayList<HcChange>()
-                var t: String = token; var expired = false; var changePages = 0
-                do {
-                    val r = client.getChanges(t)
-                    if (r.changesTokenExpired) { expired = true; break }
-                    r.changes.forEach { c ->
-                        when (c) {
-                            is UpsertionChange -> when (val rec = c.record) {
-                                is WeightRecord -> changes += HcChange.Upsert(HcRecord(rec.metadata.id, MetricType.WEIGHT, rec.time.toEpochMilli(), rec.zoneOffset?.totalSeconds, rec.weight.inKilograms, rec.metadata.dataOrigin.packageName, rec.metadata.lastModifiedTime.toEpochMilli()))
-                                is BodyFatRecord -> changes += HcChange.Upsert(HcRecord(rec.metadata.id, MetricType.BODY_FAT, rec.time.toEpochMilli(), rec.zoneOffset?.totalSeconds, rec.percentage.value, rec.metadata.dataOrigin.packageName, rec.metadata.lastModifiedTime.toEpochMilli()))
-                                else -> Unit
-                            }
-                            is DeletionChange -> changes += HcChange.Delete(c.recordId)
-                        }
-                    }
-                    t = r.nextChangesToken
-                    if (!r.hasMore || ++changePages >= 500 || changes.size >= 100_000) break
-                } while (true)
-                if (expired) {
-                    // Token vypršel (30 dní): okno se načte znovu, deduplikuje a co chybí, dostane tombstone.
-                    mode = HealthConnectMapper.plan(true, true)
-                    val from = nowMs - historyDays * 86_400_000L
-                    tokenToSave = newToken()
-                    applied = HealthConnectMapper.reread(readWindow(), db.observations().idsIn(Provider.HEALTH_CONNECT.name, from, nowMs).toSet(), zone, origins)
-                } else {
-                    applied = HealthConnectMapper.apply(changes, zone, origins)
-                    tokenToSave = t
-                }
-            } else {
+            val applied: HcApplied
+            val tokenToSave: String
+            if (token == null) {
                 // Token PŘED čtením okna: co se zapíše během čtení, přijde v dalších změnách (jinak by se ztratilo).
-                tokenToSave = newToken()
-                applied = HealthConnectMapper.reread(readWindow(), emptySet(), zone, origins)
+                tokenToSave = reader.newToken()
+                applied = HealthConnectMapper.reread(reader.read(nowMs - HealthConnectMapper.DEFAULT_WINDOW_MS, nowMs), emptySet(), zone)
+            } else {
+                val changes = ArrayList<HcChange>()
+                var next: String = token
+                var expired = false
+                var pages = 0
+                while (!rulesChanged) {
+                    val page = reader.changes(next)
+                    if (page.expired) { expired = true; break }
+                    changes += page.changes
+                    next = page.nextToken
+                    if (!page.hasMore || ++pages >= MAX_PAGES || changes.size >= MAX_RECORDS) break
+                }
+                if (expired || rulesChanged) {
+                    // Token neplatí (30 dní bez čtení) nebo se změnila pravidla importu: čte se znovu od posledního
+                    // úspěchu, při změně pravidel co nejdál, a deduplikuje se podle ID záznamu.
+                    mode = HealthConnectMapper.plan(hasToken = true, tokenExpired = true)
+                    tokenToSave = reader.newToken()
+                    val wantedFrom = if (rulesChanged) nowMs - HealthConnectMapper.MAX_REREAD_MS else HealthConnectMapper.rereadFromMs(nowMs, lastSuccessMs)
+                    val (readFrom, fetched) = readSince(reader, wantedFrom, nowMs)
+                    val reconcileFrom = HealthConnectMapper.reconcileFromMs(nowMs, readFrom, fetched)
+                    applied = HealthConnectMapper.reread(fetched, db.observations().idsIn(Provider.HEALTH_CONNECT.name, reconcileFrom, nowMs).toSet(), zone)
+                } else {
+                    applied = HealthConnectMapper.apply(changes, zone)
+                    tokenToSave = next
+                }
             }
+            // Vážení, které uživatel vyřadil („Cizí“), se úpravou záznamu ani novým čtením okna nevrací.
+            val upserts = ImportFilter.apply(applied.upserts, sl.bodyComposition.importExclusions())
             db.runInTransaction {
-                db.observations().upsert(applied.upserts.map { it.toRow() })
+                db.observations().upsert(upserts.map { it.toRow() })
                 if (applied.deletedObservationIds.isNotEmpty()) db.observations().markDeleted(applied.deletedObservationIds)
             }
-            if (tokenToSave != null) {
-                s.healthConnectToken = tokenToSave
-            }
+            s.healthConnectToken = tokenToSave
+            if (rulesChanged) s.healthConnectImportVersion = IMPORT_VERSION
             // Stav po zdroji (čas posledního úspěchu) – oddělený od Garminu.
-            RoomAreaStateStore(db, "hc.").put(SyncArea.WEIGHT, AreaState(null, nowMs, nowMs, null, null))
-            return@withLock HcResult.Done(applied.upserts.size, applied.deletedObservationIds.size, mode)
+            areaStore.put(SyncArea.WEIGHT, AreaState(null, nowMs, nowMs, null, null))
+            return HcResult.Done(upserts.count { !it.deleted }, applied.deletedObservationIds.size, mode, applied.skipped)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             recordAttemptError(nowMs, e.message ?: e.javaClass.simpleName)
             throw e
         }
+    }
+
+    /**
+     * Čtení od [wantedFromMs]. Starší data, než dovoluje oprávnění, Health Connect obvykle jen nevrátí; odmítne-li
+     * dotaz jako nepovolený, čte se výchozí okno. Přechodná chyba (I/O) se nepřebíjí kratším čtením: token se
+     * neuloží a celé čtení se zopakuje příště, jinak by se mezera ztratila natrvalo.
+     */
+    private suspend fun readSince(reader: HcReader, wantedFromMs: Long, nowMs: Long): Pair<Long, List<HcRecord>> {
+        val defaultFrom = nowMs - HealthConnectMapper.DEFAULT_WINDOW_MS
+        if (wantedFromMs >= defaultFrom) return defaultFrom to reader.read(defaultFrom, nowMs)
+        return try {
+            wantedFromMs to reader.read(wantedFromMs, nowMs)
+        } catch (e: SecurityException) {
+            PLog.w("HealthConnect", e) { "long re-read refused, falling back to the default window" }
+            defaultFrom to reader.read(defaultFrom, nowMs)
+        } catch (e: IllegalArgumentException) {
+            PLog.w("HealthConnect", e) { "long re-read rejected, falling back to the default window" }
+            defaultFrom to reader.read(defaultFrom, nowMs)
+        }
+    }
+
+    /** Aplikace, jejichž záznamy jsou načtené, s počtem měření a s tím, zda se započítávají. */
+    fun origins(): List<HcOrigin> {
+        val hidden = sl.settings.healthConnectHiddenOrigins
+        return sl.db.observations()
+            .ofTypesIncludingDeleted(listOf(MetricType.WEIGHT.name, MetricType.BODY_FAT.name), "0000-01-01", "9999-12-31")
+            .asSequence()
+            .filter { it.provider == Provider.HEALTH_CONNECT.name && !it.deleted }
+            .mapNotNull { row -> row.origin?.let { it to row.startUtcMs } }
+            .groupBy({ it.first }, { it.second })
+            .map { (origin, times) -> HcOrigin(origin, times.size, times.max(), counted = origin !in hidden) }
+            .sortedBy { it.packageName }
+    }
+
+    /** Zapne nebo vypne započítávání záznamů jedné aplikace. Data zůstávají uložená, změna je vratná. */
+    fun setOriginCounted(packageName: String, counted: Boolean) {
+        val hidden = sl.settings.healthConnectHiddenOrigins
+        sl.settings.healthConnectHiddenOrigins = if (counted) hidden - packageName else hidden + packageName
+    }
+
+    private class ClientReader(private val client: HealthConnectClient) : HcReader {
+        override suspend fun newToken(): String =
+            client.getChangesToken(ChangesTokenRequest(setOf(WeightRecord::class, BodyFatRecord::class)))
+
+        override suspend fun changes(token: String): HcChangesPage {
+            val r = try {
+                client.getChanges(token)
+            } catch (e: IllegalArgumentException) {
+                // Neplatný token (např. po obnově dat Health Connect) se už nikdy nezplatní: stejná cesta jako vypršení.
+                PLog.w("HealthConnect", e) { "changes token rejected, re-reading the window" }
+                return HcChangesPage(emptyList(), token, hasMore = false, expired = true)
+            }
+            if (r.changesTokenExpired) return HcChangesPage(emptyList(), token, hasMore = false, expired = true)
+            val out = ArrayList<HcChange>()
+            r.changes.forEach { c ->
+                when (c) {
+                    is UpsertionChange -> when (val rec = c.record) {
+                        is WeightRecord -> out += HcChange.Upsert(rec.toHcRecord())
+                        is BodyFatRecord -> out += HcChange.Upsert(rec.toHcRecord())
+                        else -> Unit
+                    }
+                    is DeletionChange -> out += HcChange.Delete(c.recordId)
+                }
+            }
+            return HcChangesPage(out, r.nextChangesToken, r.hasMore, expired = false)
+        }
+
+        override suspend fun read(fromMs: Long, toMs: Long): List<HcRecord> {
+            val range = TimeRangeFilter.between(Instant.ofEpochMilli(fromMs), Instant.ofEpochMilli(toMs))
+            val out = ArrayList<HcRecord>()
+            var pageToken: String? = null
+            var pages = 0
+            do {
+                val r = client.readRecords(ReadRecordsRequest(WeightRecord::class, range, pageToken = pageToken))
+                r.records.forEach { out += it.toHcRecord() }
+                pageToken = r.pageToken
+            } while (pageToken != null && ++pages < MAX_PAGES && out.size < MAX_RECORDS)
+            pageToken = null
+            pages = 0
+            do {
+                val r = client.readRecords(ReadRecordsRequest(BodyFatRecord::class, range, pageToken = pageToken))
+                r.records.forEach { out += it.toHcRecord() }
+                pageToken = r.pageToken
+            } while (pageToken != null && ++pages < MAX_PAGES && out.size < MAX_RECORDS)
+            return out
+        }
+
+        private fun WeightRecord.toHcRecord() = HcRecord(
+            metadata.id, MetricType.WEIGHT, time.toEpochMilli(), zoneOffset?.totalSeconds, weight.inKilograms,
+            metadata.dataOrigin.packageName, metadata.lastModifiedTime.toEpochMilli(),
+        )
+
+        private fun BodyFatRecord.toHcRecord() = HcRecord(
+            metadata.id, MetricType.BODY_FAT, time.toEpochMilli(), zoneOffset?.totalSeconds, percentage.value,
+            metadata.dataOrigin.packageName, metadata.lastModifiedTime.toEpochMilli(),
+        )
+    }
+
+    private companion object {
+        /** Zvyšuje se, když změna pravidel importu vyžaduje jednorázové nové čtení (1 = záznamy všech aplikací). */
+        const val IMPORT_VERSION = 1
+        const val MAX_PAGES = 500
+        const val MAX_RECORDS = 100_000
     }
 }

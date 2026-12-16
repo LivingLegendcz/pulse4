@@ -218,6 +218,9 @@ object Labels {
         "HRV" -> "HRV"
         "WEIGHT" -> "Váha"
         "BODY_FAT" -> "Tělesný tuk"
+        "SLEEP" -> "Spánek"
+        "ECG" -> "EKG"
+        "WORKOUTS" -> "Tréninky"
         else -> name
     }
 

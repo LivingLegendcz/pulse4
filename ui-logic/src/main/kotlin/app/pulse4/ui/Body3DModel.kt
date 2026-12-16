@@ -18,20 +18,21 @@ import kotlin.math.sqrt
  *      person's right arm appears on viewer's left, matching standard anatomical / mirror view)
  * - Z: anterior-posterior (+Z = front / chest / face, -Z = back / spine / glutes)
  *
- * Segment IDs match Withings Body Scan position codes:
+ * Segment IDs match Withings Body Scan position codes (Withings API, measure `position`). Note the vendor order:
+ * arms are right-then-left (2, 3) but legs are left-then-right (10, 11).
  * - 0: neutral anatomy (head, neck, hands/feet accent)
  * - 2: Right arm (Pravá ruka)
  * - 3: Left arm (Levá ruka)
  * - 12: Trunk (Trup – hrudník a břicho)
- * - 10: Right leg (Pravá noha)
- * - 11: Left leg (Levá noha)
+ * - 10: Left leg (Levá noha)
+ * - 11: Right leg (Pravá noha)
  */
 object Body3DModel {
     const val SEG_NEUTRAL = 0
     const val SEG_RIGHT_ARM = 2
     const val SEG_LEFT_ARM = 3
-    const val SEG_RIGHT_LEG = 10
-    const val SEG_LEFT_LEG = 11
+    const val SEG_LEFT_LEG = 10
+    const val SEG_RIGHT_LEG = 11
     const val SEG_TRUNK = 12
 
     val MEASURED_SEGMENTS = listOf(SEG_RIGHT_ARM, SEG_LEFT_ARM, SEG_TRUNK, SEG_RIGHT_LEG, SEG_LEFT_LEG)

@@ -1,5 +1,6 @@
 package app.pulse4.android.di
 
+import app.pulse4.android.data.AgeProfileManager
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.data.DeliveredKeyRow
@@ -18,15 +19,15 @@ import app.pulse4.android.data.ReceivedTombstoneRow
 import app.pulse4.android.data.SentRow
 import app.pulse4.android.data.SettingRow
 import app.pulse4.android.data.Settings
-import app.pulse4.android.data.AgeProfileManager
 import app.pulse4.backup.ArchiveWriter
 import app.pulse4.backup.BackupException
+import app.pulse4.domain.runCatchingCancellable
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.Base64
 import kotlinx.serialization.DeserializationStrategy
-import kotlinx.serialization.SerializationStrategy
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationStrategy
 import kotlinx.serialization.descriptors.SerialDescriptor
 
 /**
@@ -434,7 +435,7 @@ internal class IdentityBackupReader(private val db: AppDatabase, private val tak
     /** The checked identity of a takeover: the seed has to belong to the identity the part names. */
     fun takenOver(): Pair<IdentityBundle, ByteArray> {
         val b = bundle ?: throw BackupException("Záloha neobsahuje identitu")
-        val seed = runCatching { Base64.getDecoder().decode(b.seedB64) }.getOrNull()?.takeIf { it.size == IdentityKeys.SEED_BYTES }
+        val seed = runCatchingCancellable { Base64.getDecoder().decode(b.seedB64) }.getOrNull()?.takeIf { it.size == IdentityKeys.SEED_BYTES }
         val keys = seed?.let { IdentityKeys.of(it) }?.takeIf { it.id == b.identityId && it.publicKeyB64 == b.publicKeyB64 }
         if (seed == null || keys == null) {
             throw BackupException("Klíč identity v záloze je poškozený nebo nepatří k identitě")

@@ -107,6 +107,7 @@ import app.pulse4.android.data.ReceivedRow
 import app.pulse4.android.data.effectiveMovingTimeS
 import app.pulse4.android.data.toDomain
 import app.pulse4.android.di.ConsentUiState
+import app.pulse4.android.di.PairingOutcome
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.domain.Activity
 import app.pulse4.domain.MetricType
@@ -549,6 +550,8 @@ private fun GroupsTreeRootView(
 
         // Souhlas rodiče u kruhů a zaparkované pozvánky (jen účet nezletilého)
         CircleConsentSection(sl)
+        // H2-01: žádosti o spárování a stopy nespárovaných telefonů
+        PairingRequestsSection(sl, Modifier.padding(top = 12.dp))
 
         Spacer(Modifier.height(18.dp))
 
@@ -2677,6 +2680,9 @@ internal fun PairingModalDialog(
     var pending by remember { mutableStateOf<PairingResult.Ok?>(null) }
     var verified by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
+    // H2-01: po uložení kontaktu krok 2 (ať druhá strana naskenuje náš kód); busy brání dvojitému uložení.
+    var savedName by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
 
     val mine by io(Unit) {
         val info = sl.bridge.ensureStarted()
@@ -2717,8 +2723,10 @@ internal fun PairingModalDialog(
                 }
 
                 Spacer(Modifier.height(8.dp))
+                PairingRequestsSection(sl, Modifier.padding(bottom = 8.dp))
 
                 if (mode == 0) {
+                    savedName?.let { PairingStepTwoNotice(sl, it) }
                     mine?.let { (text, fp, bmp) ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                             androidx.compose.material3.Surface(
@@ -2750,6 +2758,12 @@ internal fun PairingModalDialog(
                                 Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(stringResource(R.string.ui_kopirovat_muj_parovaci_kod), fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = { mode = 1; savedName = null; msg = null },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(stringResource(R.string.pairing_step_scan_other), fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -2812,24 +2826,27 @@ internal fun PairingModalDialog(
                                     Text(stringResource(R.string.ui_otisk_souhlasi_s_protistranou), style = MaterialTheme.typography.labelSmall)
                                 }
                                 Button(
-                                    enabled = verified,
+                                    enabled = verified && !saving,
                                     onClick = {
+                                        saving = true
                                         scope.launch {
-                                            msg = withContext(Dispatchers.IO) {
-                                                sl.bridge.ensureStarted()
-                                                val derived = sl.bridge.addContact(p.payload.pub)
-                                                if (!Pairing.addressMatches(p.payload.addr, derived)) {
-                                                    sl.bridge.removeContact(derived)
-                                                    "Adresa v kódu neodpovídá klíči."
-                                                } else {
-                                                    sl.db.contacts().upsert(
-                                                        ContactRow(derived, p.payload.name, p.payload.pub, p.fingerprint, System.currentTimeMillis())
-                                                    )
-                                                    "Kontakt '${p.payload.name}' byl uložen."
-                                                }
+                                            // H2-01: uložení pošle druhé straně pozdrav s naším klíčem a zruší čekání fronty na ni.
+                                            val outcome = withContext(Dispatchers.IO) {
+                                                sl.contactPairing.saveContact(p.payload.pub, p.payload.addr, p.payload.name)
                                             }
-                                            pending = null
-                                            paste = ""
+                                            saving = false
+                                            when (outcome) {
+                                                is PairingOutcome.Saved -> {
+                                                    pending = null
+                                                    paste = ""
+                                                    msg = null
+                                                    savedName = outcome.name
+                                                    mode = 0
+                                                }
+                                                PairingOutcome.AddressMismatch -> msg = ctx.getString(R.string.pairing_address_mismatch)
+                                                PairingOutcome.OwnCode -> msg = ctx.getString(R.string.pairing_own_code)
+                                                PairingOutcome.NoLongerPending -> Unit
+                                            }
                                         }
                                     },
                                     modifier = Modifier.fillMaxWidth()

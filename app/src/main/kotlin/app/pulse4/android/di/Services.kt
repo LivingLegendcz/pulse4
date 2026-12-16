@@ -416,6 +416,7 @@ class ServiceLocator internal constructor(
             beforePump = { shareService.expireStaleConsents() },
             afterReceive = {
                 shareService.drainPendingRevokes()
+                contactPairing.afterReceive()
                 val hasUrgent = runCatchingCancellable {
                     db.outbox().all().any {
                         it.state == app.pulse4.sync.DeliveryState.QUEUED.name && it.kind in URGENT_GUARDIAN_KINDS
@@ -434,11 +435,12 @@ class ServiceLocator internal constructor(
             ) + buildAdminHandoverHandlers(
                 data = RoomPulseDataAccess(db),
                 shareService = shareService,
-            )
+            ) + contactPairing.handlers()
             ).withProjectionSnapshotRequests(shareService)
         }.also { t ->
             t.ensureContactsRegistered()
             bridge.onEventReceived = { ev -> t.processEvent(ev) }
+            bridge.onUnknownSender = { contactPairing.onUnknownSender(it) }
             bridge.onLocalPeerDiscovered = { peerHash ->
                 val requeued = outbox.requeuePermanentFailures(System.currentTimeMillis(), recipient = peerHash)
                 if (settings.networkMode != app.pulse4.android.data.NetworkMode.MANUAL &&
@@ -455,6 +457,19 @@ class ServiceLocator internal constructor(
                 }
             }
         }
+    }
+    /** H2-01: oboustranné párování kontaktů (pozdrav s klíčem, žádosti o spárování, stopy neznámých odesílatelů). */
+    val contactPairing by lazy {
+        ContactPairingService(
+            contactDao = { db.contacts() },
+            settings = settings,
+            outbox = outbox,
+            self = { bridge.ensureStarted().let { PairingSelf(it.deliveryHash, it.publicKeyB64, settings.displayName) } },
+            registerKey = { bridge.addContact(it) },
+            unregisterKey = { bridge.removeContact(it) },
+            onQueued = { shareService.scheduleUrgentShare() },
+            forgetDeposit = { eventId, recipient -> bridge.purgeDepositCache(eventId, recipient) },
+        )
     }
     val garminExt by lazy { ExtendedGarminApi(context, secrets) }
 

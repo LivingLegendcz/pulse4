@@ -60,6 +60,14 @@ object Kinds {
     /** Member -> admins of a circle: the invitation waits for a guardian, is accepted, or is declined (review B-08). */
     const val MEMBERSHIP_RESPONSE = "membership.response"
 
+    /**
+     * Pozdrav nového kontaktu (H2-01): odesílatel si příjemce přidal z QR kódu a posílá mu svůj veřejný klíč a jméno
+     * ([ContactHello]). Příjemce, který odesílatele nezná, ho ukáže jako žádost o spárování s otiskem klíče a nikdy ho
+     * nepřijme sám; od známého kontaktu potvrzuje, že spárování je oboustranné. Starší verze ho od kontaktu odmítnou
+     * jako neznámý druh (ACK REJECTED, položka u odesílatele skončí), od neznámého odesílatele ho zahodí jako dřív.
+     */
+    const val CONTACT_HELLO = "contact.hello"
+
     /** Novější souhrn může nahradit starší nedoručený; revize plánů a odvolání se nikdy neslučují. */
     val supersedable = setOf(PROJECTION_UPSERT)
 

@@ -358,6 +358,8 @@ internal fun ChildGateScreen(sl: ServiceLocator) {
             color = Soft,
         )
         Spacer(Modifier.height(12.dp))
+        // H2-01: rodič, který naskenoval kód dítěte, se tu ukáže jako žádost o spárování
+        PairingRequestsSection(sl, Modifier.padding(bottom = 12.dp))
         ParentLinksPanel(sl = sl, gated = true)
         NoticeText(notice)
         BirthDateCorrectionEntry(everVerified, corrections) { correcting = true }

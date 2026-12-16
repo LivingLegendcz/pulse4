@@ -442,11 +442,38 @@ class OutboxManager(
     /**
      * Po změně propagation uzlu: položky uložené na původním uzlu se nabídnou k odeslání hned, protože nový uzel
      * je nemá. Jinak se uložená položka znovu nenahrává ([ProtocolLimits.storedPropagationRetryMs]).
+     *
+     * H2-01: totéž pro příjemce, který nás právě spároval a dřívější kopie na uzlu smazal, protože nás neznal. Stejný
+     * uzel stejnou zprávu podruhé nepřijme, proto [onRedeposit] dostane každou takovou položku, aby transport zahodil
+     * hotový vklad a zprávu zabalil znovu.
      */
-    fun redepositStored(@Suppress("UNUSED_PARAMETER") nowMs: Long, recipient: String? = null): Int = synchronized(this) {
+    fun redepositStored(
+        @Suppress("UNUSED_PARAMETER") nowMs: Long,
+        recipient: String? = null,
+        onRedeposit: (OutboxItem) -> Unit = {},
+    ): Int = synchronized(this) {
         var count = 0
         store.openItems().filter {
             it.state == DeliveryState.STORED_IN_PROPAGATION && (recipient == null || it.recipient == recipient) && it.nextAttemptAtMs > 0L
+        }.forEach {
+            inFlightLocalFastTrackUntil.remove(it.eventId)
+            runCatchingCancellable { onRedeposit(it) }
+            store.update(it.copy(nextAttemptAtMs = 0L))
+            count++
+        }
+        count
+    }
+
+    /**
+     * H2-01: protistrana nás právě spárovala (nebo my ji). Co pro ni čeká v telefonu, se zkusí hned, ne až po
+     * prodlevě z dob, kdy nás neznala a zprávy odmítala.
+     */
+    fun resetBackoffFor(recipient: String, nowMs: Long): Int = synchronized(this) {
+        var count = 0
+        store.openItems().filter {
+            it.recipient == recipient &&
+                (it.state == DeliveryState.QUEUED || it.state == DeliveryState.HANDED_TO_TRANSPORT) &&
+                it.nextAttemptAtMs > nowMs
         }.forEach {
             inFlightLocalFastTrackUntil.remove(it.eventId)
             store.update(it.copy(nextAttemptAtMs = 0L))
@@ -548,7 +575,7 @@ class OutboxManager(
                 }
                 // Řídicí zprávy a žádosti pro příjemce, který si je nevyzvedl: po vypršení se už nedrží ve frontě. Klíč se
                 // nevrací jako žádost o snapshot; odebrání znovu vytvoří plánovač z evidence, až bude příjemce k zastižení.
-                (it.kind in Kinds.control || it.kind == Kinds.SNAPSHOT_REQUEST) && age > limits.controlTtlMs -> {
+                (it.kind in Kinds.control || it.kind in EXPIRING_REQUESTS) && age > limits.controlTtlMs -> {
                     store.update(it.copy(state = DeliveryState.EXPIRED_NEEDS_SNAPSHOT, lastError = CONTROL_TTL_EXPIRED))
                     inFlightLocalFastTrackUntil.remove(it.eventId)
                     runCatchingCancellable { onItemCancelled?.invoke(it.eventId) }
@@ -585,6 +612,9 @@ class OutboxManager(
 
         /** `lastError` řídicí zprávy, která vypršela nevyzvednutá. */
         const val CONTROL_TTL_EXPIRED = "CONTROL_TTL_EXPIRED"
+
+        /** Žádosti, které po [ProtocolLimits.controlTtlMs] bez vyzvednutí ztrácejí smysl (snapshot, pozdrav kontaktu). */
+        private val EXPIRING_REQUESTS = setOf(Kinds.SNAPSHOT_REQUEST, Kinds.CONTACT_HELLO)
 
         /** Důvody odmítnutí příjemcem, které se opakováním stejné zprávy nezmění. */
         val DETERMINISTIC_REJECTIONS: Set<String> = setOf(

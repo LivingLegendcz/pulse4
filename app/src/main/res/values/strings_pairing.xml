@@ -16,4 +16,34 @@
     <string name="pairing_scan_torch_off">Vypnout světlo</string>
     <string name="pairing_scan_wrong_contact_code">Tohle není párovací kód Pulse4. Namiřte kameru na kód z karty Můj QR kód na druhém telefonu.</string>
     <string name="pairing_scan_wrong_node_code">Tohle není použitelná konfigurace uzlu Reticulum.</string>
+
+    <!-- Oboustranne parovani (H2-01): zadosti o sparovani, stopy nesparovanych telefonu, krok 2 pruvodce -->
+    <string name="pairing_request_title">Žádost o spárování</string>
+    <string name="pairing_request_body">%1$s si vás přidal(a) mezi kontakty a chce se s vámi spárovat. Přijměte ji, jen pokud tohoto člověka znáte a otisk klíče souhlasí.</string>
+    <string name="pairing_request_fingerprint">Otisk klíče: %1$s</string>
+    <string name="pairing_request_compare">Porovnejte otisk s tím, který druhá strana vidí v Pulse4 na kartě Můj QR kód.</string>
+    <string name="pairing_request_waiting">Čeká na spárování: %1$s</string>
+    <string name="pairing_request_accept">Přidat kontakt</string>
+    <string name="pairing_request_decline">Odmítnout</string>
+    <string name="pairing_request_accepted">Kontakt %1$s je uložený a spárování platí oběma směry. Co vám tento kontakt poslal, dorazí při příštím spojení.</string>
+    <string name="pairing_request_declined">Žádost je odmítnutá. Další žádosti z tohoto telefonu se už neukážou; spárovat se jde dál QR kódem.</string>
+    <string name="pairing_request_gone">Žádost už neplatí.</string>
+    <string name="pairing_trace_title">Ozval se nespárovaný telefon</string>
+    <string name="pairing_trace_body">Poslal vám: %1$s. Zprávy od telefonů, se kterými nejste spárovaní, se zahazují. Pokud víte, čí telefon to je, naskenujte jeho QR kód (Párování kontaktů, Přidat kontakt); zpráva pak přijde znovu.</string>
+    <string name="pairing_trace_dismiss">Skrýt</string>
+    <string name="pairing_kind_family_link">žádost o rodinnou vazbu</string>
+    <string name="pairing_kind_guardian_consent">žádost o souhlas rodiče</string>
+    <string name="pairing_kind_circle">pozvánku do kruhu nebo jeho změnu</string>
+    <string name="pairing_kind_shared_data">sdílená data</string>
+    <string name="pairing_kind_plan">tréninkový plán</string>
+    <string name="pairing_kind_snapshot">žádost o aktuální data</string>
+    <string name="pairing_kind_admin_handover">předání správy kruhu</string>
+    <string name="pairing_kind_hello">neověřenou žádost o spárování</string>
+    <string name="pairing_kind_other">zprávu</string>
+    <string name="pairing_step_two_title">Krok 2 ze 2: teď druhý telefon</string>
+    <string name="pairing_step_two_body">Kontakt %1$s je uložený. Na druhém telefonu teď naskenujte tento kód, nebo tam potvrďte žádost o spárování, kterou mu Pulse4 právě poslal (po porovnání otisku). Do té doby druhý telefon vaše zprávy nepřijme.</string>
+    <string name="pairing_step_two_body_local">Kontakt %1$s je uložený. Na druhém telefonu teď naskenujte tento kód. Pulse4 je nastavený jen na místní Wi-Fi a tam se váš telefon k druhému dostane, až když vás druhý telefon naskenuje; do té doby vaše zprávy nedojdou.</string>
+    <string name="pairing_step_scan_other">Naskenovat kód druhé strany</string>
+    <string name="pairing_own_code">Tohle je kód tohoto telefonu. Naskenujte kód z druhého telefonu.</string>
+    <string name="pairing_address_mismatch">Adresa v kódu neodpovídá klíči. Kód je poškozený nebo podvržený.</string>
 </resources>

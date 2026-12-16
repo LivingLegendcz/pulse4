@@ -20,22 +20,24 @@ Legenda stavu:
 | Komprimované ID zprávy (bit 15, seq v bitech 8–14, ID = spodní bajt + 5000) | `GfdiCodec.decode` | obecně známé | hypotéza |
 | Čísla zpráv 5000–5101 | `GfdiId` | obecně známé | hypotéza |
 | Stavové kódy odpovědi (ACK 0, NAK 1, …) | `GfdiStatus` | obecně známé | hypotéza |
-| GATT služba V2 `6a4e2800-667b-11e3-949a-0800200c9a66`, RX/TX páry `2810/2820`, `2811/2821`, `2812/2822` | `GarminGatt`, `GarminBleLink` | obecně známé; ověřitelné GATT průzkumem (nRF Connect) | hypotéza |
+| GATT služba V2 `6a4e2800-667b-11e3-949a-0800200c9a66`, RX/TX páry `2810/2820` až `2814/2824`; druh zápisu podle vlastností TX charakteristiky | `GarminGatt`, `GarminBleLink` | obecně známé; ověřitelné GATT průzkumem (nRF Connect) | hypotéza |
 | Starší služby V1 `6a4e2401…`, V0 `9b012401…` (jen rozpoznání) | `GarminGatt` | obecně známé | hypotéza |
 | ML: první bajt paketu = handle, handle 0 = správa kanálů | `MultiLink` | obecně známé | hypotéza |
 | MLR (Multi-Link Reliable): 2bajtová hlavička `1HHH RRRR \| RRSS SSSS`, okno mod 64, ACK a retransmit | `MlrHeader`, `MlrChannel`, `GfdiSession` | obecně známé (Fenix 7, FR 955, Venu 2S) | hypotéza |
-| `AUTH_NEGOTIATION` (5101) odpověď `ACK (0x00, 0x00)` po dokončeném BLE bondu | `AuthNegotiation`, `GfdiSession` | obecně známé | hypotéza |
+| `AUTH_NEGOTIATION` (5101): žádost `bajt u8, příznaky u32`; odpověď `ACK, výsledek 0, ozvěna bajtu a příznaků` | `AuthNegotiation`, `GfdiSession` | obecně známé | hypotéza |
 | `PROTOBUF_REQUEST` / `RESPONSE` (5043/5044) + standardní Protobuf binární wire formát | `ProtobufPacket`, `ProtobufWire`, `CaptureDecoder` | Google Protobuf spec (wire), hlavička 10 B = obecně známé | standard / hypotéza |
 | Body Battery v Garmin FIT (`stress_level` pole 3, `record` pole 143) | `FitHealthImporter`, `FitInspector` | obecně známé; ověřitelné přes `FitInspector` na reálných FIT souborech | hypotéza |
 | USB-C MTP složky `GARMIN/{Activity,Monitor,Sleep,HRVStatus,Metrics,Weight}`, USB VID `0x091E` | `GarminWatchFiles`, `GarminUsbMtpService` | USB-IF VID, Android MTP API, standardní adresářová struktura Garmin | standard |
-| Správa kanálů: typ u8, ID klienta u64, služba u16, odpověď + stav, handle, příznak spolehlivosti | `MlMgmt`, `MultiLink` | obecně známé | hypotéza |
+| Správa kanálů: typ u8, ID klienta u64, služba u16, odpověď + stav, handle, příznak spolehlivosti; žádosti telefonu mají 13 B (poslední bajt: registrace 0/2 = spolehlivý transport, zavření všech 0) | `MlMgmt`, `MultiLink` | obecně známé | hypotéza |
 | Kódy služeb ML (GFDI = 1, realtime HR = 6, …) | `MlService` | obecně známé | hypotéza |
 | DEVICE_INFORMATION: verze protokolu, produkt, unit ID, FW, max. paket, 3 řetězce s délkou | `DeviceInformation` | obecně známé | hypotéza |
-| Odpověď hostitele na DEVICE_INFORMATION (ACK + údaje o telefonu) | `HostInformation` | obecně známé; pulse4 se představuje jako „pulse4/Android“, nic nepředstírá | hypotéza |
-| CONFIGURATION: délka u8 + bitová maska schopností; pozice bitů hostitele | `Configuration.HOST_CAPABILITY_BITS` | obecně známé; pozice bitů nejisté | hypotéza |
+| Odpověď hostitele na DEVICE_INFORMATION (ACK + údaje o telefonu); poslední bajt příznaků = 1 pro hodinky s protokolem 1xx | `HostInformation` | obecně známé; pulse4 se představuje jako „pulse4/Android“, nic nepředstírá | hypotéza |
+| CONFIGURATION: délka u8 + bitová maska schopností (13 B); bit 0 FIT link, 3 synchronizace, 4 a 5 kdo ji zahajuje, 71 žádost o čas | `HostCapabilities`, `Configuration.host` | obecně známé pořadí schopností; zmenšenou sadu `SYNC_AND_TIME` zatím nikdo na hodinkách neověřil, `EVERYTHING` je sada pro srovnání | hypotéza |
 | Systémové události (SYNC_READY 8, SYNC_COMPLETE 0, …) | `SystemEvent` | obecně známé | hypotéza |
 | SYNCHRONIZATION: typ u8, délka masky u8, maska | `SynchronizationRequest` | obecně známé | hypotéza |
-| CURRENT_TIME_REQUEST a odpověď (ref. ID, čas, posun, přechody letního času) | `CurrentTimeRequest` | obecně známé; pořadí přechodů nejisté | hypotéza |
+| CURRENT_TIME_REQUEST a odpověď (ref. ID, čas, posun, přechod po příštím, příští přechod); čas vždy podle pásma telefonu | `CurrentTimeRequest` | obecně známé; pořadí přechodů nejisté (v zimě vyjde stejně, v létě ne) | hypotéza |
+| Po CONFIGURATION: TIME_UPDATED (16), SYNC_READY, dotaz SUPPORTED_FILE_TYPES_REQUEST (5031, bez dat) | `GfdiSession.connect`, `SupportedFileTypes` | obecně známé | hypotéza |
+| Zpráva, kterou telefon nezná, dostane RESPONSE se stavem „nepodporováno“ | `GfdiSession.onFrame` | obecně známé | hypotéza |
 | DOWNLOAD_REQUEST: index u16, posun u32, typ u8, CRC semínko u16, velikost u32; index 0 = adresář | `DownloadRequest` | obecně známé | hypotéza |
 | Odpověď na stažení: stav stažení u8, velikost u32 | `DownloadResponse` | obecně známé | hypotéza |
 | FILE_TRANSFER_DATA: příznaky u8, průběžné CRC u16, posun u32, data; potvrzení stavem + dalším posunem | `FileTransferData` | obecně známé | hypotéza |
@@ -61,3 +63,10 @@ Doplňovat po každém záznamu z hodinek:
 | Datum | Hodinky / FW | Záznam | Co se potvrdilo / změnilo |
 |---|---|---|---|
 | – | – | – | zatím žádný záznam |
+
+## Co testy ověřují a co ne
+
+`FakeGarminWatch` čte zprávy telefonu vlastním kódem podle rozložení z tabulky výše a odchylky zapisuje;
+`WatchProtocolLayoutTest` navíc porovnává bajty zpráv s ručně vypsanými vzory. Obojí chrání před tím, aby se klient
+od těchto rozložení tiše odchýlil. Že skutečné hodinky tato rozložení přijímají, ukáže jen záznam provozu; seznam
+kontrol je v `docs/garmin-ble.md`, oddíl „Kontroly na skutečných hodinkách“.

@@ -29,11 +29,16 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 
 /**
- * Simulátor Garmin hodinek podle téže specifikace protokolu, jakou implementuje klient. Slouží k testům celé cesty
- * (handshake, adresář, stažení s chybami přenosu) a k ladění UI bez hodinek („ukázkové hodinky“ v debug buildu).
+ * Simulátor Garmin hodinek pro testy celé cesty (handshake, adresář, stažení s chybami přenosu).
+ *
+ * Je to přísný protějšek, ne zrcadlo klienta: zprávy telefonu čte vlastním kódem podle rozložení, která posílá
+ * Gadgetbridge skutečným hodinkám (délky, pořadí polí, ozvěny), a kódovací funkce klienta k tomu nepoužívá. Každou
+ * odchylku zapíše do [violations] a na vadnou zprávu správy kanálů neodpoví, jako firmware, který ji zahodí. Testy
+ * tak neprojdou jen proto, že klient i simulátor sdílejí tutéž chybu.
  *
  * Simulátor neověřuje, že skutečné hodinky se chovají stejně: to ukáže až záznam provozu (viz docs/garmin-ble.md).
  */
+@Suppress("TooManyFunctions") // jedna malá kontrola rozložení na druh zprávy telefonu
 class FakeGarminWatch(
     private val files: List<SimFile>,
     override val maxWriteSize: Int = 20,
@@ -49,8 +54,10 @@ class FakeGarminWatch(
     private val announceSync: Boolean = true,
     /** Použít spolehlivý transport MLR (Fenix 7, Forerunner 955, Venu 2S). */
     private val reliableTransport: Boolean = false,
-    /** Poslat po konfiguraci AUTH_NEGOTIATION (5101) a vyžadovat ACK (0, 0). */
+    /** Poslat po konfiguraci AUTH_NEGOTIATION (5101) a vyžadovat souhlas s ozvěnou žádosti. */
     private val requireAuthNegotiation: Boolean = false,
+    /** Po SYNC_READY poslat zprávu s číslem, které telefon nezná; musí přijít odpověď „nepodporováno“. */
+    private val sendUnknownMessage: Boolean = false,
 ) : GattLink {
     data class SimFile(val dataType: Int, val subType: Int, val fileNumber: Int, val garminDate: Long, val bytes: ByteArray)
 
@@ -68,6 +75,21 @@ class FakeGarminWatch(
     var hostAckedDeviceInfo = false
         private set
     var hostAckedAuthNegotiation = false
+        private set
+
+    /** Odchylky telefonu od rozložení zpráv, která hodinky čekají. Prázdné = telefon mluví jako reference. */
+    val violations = ArrayList<String>()
+
+    /** Maska schopností, kterou telefon ohlásil v CONFIGURATION. */
+    var hostCapabilities: ByteArray? = null
+        private set
+    var hostRejectedUnknownMessage = false
+        private set
+    var timeUpdatedAnnounced = false
+        private set
+    var supportedFileTypesAsked = false
+        private set
+    var reliableRequested = false
         private set
     var closedAll = false
         private set
@@ -89,7 +111,7 @@ class FakeGarminWatch(
         val b0 = packet[0].toInt() and 0xFF
         val ch = mlr
         when {
-            b0 == MultiLink.MGMT_HANDLE -> onMgmt(MultiLink.decodeMgmt(packet))
+            b0 == MultiLink.MGMT_HANDLE -> onMgmt(packet)
             ch != null && MlrHeader.isReliable(packet) -> {
                 val res = ch.onIncoming(packet)
                 if (res.needsAck) notifyRaw(ch.prepareAck())
@@ -101,47 +123,110 @@ class FakeGarminWatch(
         }
     }
 
-    private fun onMgmt(m: MlMgmt) {
-        when (m) {
-            is MlMgmt.CloseAllRequest -> {
+    private fun violation(text: String) {
+        violations += text
+    }
+
+    /** Zkontroluje přesnou délku dat zprávy; odchylku zapíše. */
+    private fun exactly(what: String, payload: ByteArray, size: Int): Boolean {
+        if (payload.size != size) violation("$what: ${payload.size} B místo $size B")
+        return payload.size == size
+    }
+
+    /**
+     * Žádost správy kanálů má 13 bajtů: `00 | typ | ID klienta u64 | služba u16 | bajt`. Poslední bajt je
+     * u registrace 0 nebo 2 (spolehlivý transport), u zavření všech kanálů 0 (i služba je 0).
+     */
+    private fun onMgmt(packet: ByteArray) {
+        if (packet.size != MGMT_REQUEST_BYTES) {
+            violation("správa kanálů: ${packet.size} B místo $MGMT_REQUEST_BYTES B")
+            return
+        }
+        val r = LeReader(packet, 1)
+        val type = r.u8()
+        val clientId = r.u64()
+        val service = r.u16()
+        val last = r.u8()
+        when (type) {
+            MGMT_CLOSE_ALL -> {
+                if (service != 0 || last != 0) violation("CLOSE_ALL: služba $service a poslední bajt $last mají být 0")
                 closedAll = true
                 mlr = null
-                notifyRaw(MultiLink.encode(MlMgmt.CloseAllResponse(m.clientId, 0)))
+                notifyRaw(MultiLink.encode(MlMgmt.CloseAllResponse(clientId, 0)))
             }
-            is MlMgmt.RegisterRequest -> {
-                val ok = m.service == MlService.GFDI.code
-                val reliableFlag = if (ok && reliableTransport) 1 else 0
-                if (ok && reliableTransport) mlr = MlrChannel(gfdiHandle)
-                notifyRaw(MultiLink.encode(MlMgmt.RegisterResponse(m.clientId, m.service, if (ok) 0 else 1, if (ok) gfdiHandle else 0, reliableFlag)))
-                if (ok) {
-                    send(device.toMessage())
-                    send(Configuration(ByteArray(15) { 0x7F }).toMessage())
-                    if (requireAuthNegotiation) {
-                        send(GfdiMessage(GfdiId.AUTH_NEGOTIATION, byteArrayOf(0, 1)))
-                    }
-                }
+            MGMT_REGISTER -> onRegister(clientId, service, last)
+            else -> violation("správa kanálů: nečekaný typ $type")
+        }
+    }
+
+    private fun onRegister(clientId: Long, service: Int, reliability: Int) {
+        if (reliability != 0 && reliability != RELIABLE_REQUESTED) {
+            violation("REGISTER: bajt spolehlivosti $reliability má být 0 nebo $RELIABLE_REQUESTED")
+            return
+        }
+        reliableRequested = reliability == RELIABLE_REQUESTED
+        val ok = service == MlService.GFDI.code
+        val reliableFlag = if (ok && reliableTransport) 1 else 0
+        if (ok && reliableTransport) mlr = MlrChannel(gfdiHandle)
+        notifyRaw(MultiLink.encode(MlMgmt.RegisterResponse(clientId, service, if (ok) 0 else 1, if (ok) gfdiHandle else 0, reliableFlag)))
+        if (ok) {
+            send(device.toMessage())
+            send(Configuration(ByteArray(15) { 0x7F }).toMessage())
+            if (requireAuthNegotiation) {
+                send(GfdiMessage(GfdiId.AUTH_NEGOTIATION, LeWriter().u8(AUTH_UNKNOWN).u32(AUTH_FLAGS).toByteArray()))
             }
-            else -> Unit
         }
     }
 
     private fun onMessage(msg: GfdiMessage) {
         received += msg
         when (msg.id) {
-            GfdiId.RESPONSE -> onResponse(GfdiResponse.parse(msg))
-            GfdiId.CONFIGURATION -> send(GfdiResponse.ack(GfdiId.CONFIGURATION).toMessage())
-            GfdiId.SYSTEM_EVENT -> {
-                send(GfdiResponse.ack(GfdiId.SYSTEM_EVENT).toMessage())
-                val event = LeReader(msg.payload).u8()
-                if (event == SystemEvent.SYNC_READY.code && announceSync) {
-                    send(GfdiMessage(GfdiId.CURRENT_TIME_REQUEST, LeWriter().u32(42).toByteArray()))
-                    send(GfdiMessage(GfdiId.SYNCHRONIZATION, LeWriter().u8(0).u8(8).u64(0x2L).toByteArray()))
-                }
+            GfdiId.RESPONSE -> onResponse(msg.payload)
+            GfdiId.CONFIGURATION -> onHostConfiguration(msg.payload)
+            GfdiId.SYSTEM_EVENT -> onSystemEvent(msg.payload)
+            GfdiId.SUPPORTED_FILE_TYPES_REQUEST -> {
+                exactly("SUPPORTED_FILE_TYPES_REQUEST", msg.payload, 0)
+                supportedFileTypesAsked = true
+                send(GfdiResponse.ack(GfdiId.SUPPORTED_FILE_TYPES_REQUEST, supportedFileTypes()).toMessage())
             }
-            GfdiId.DOWNLOAD_REQUEST -> onDownload(DownloadRequest.parse(msg))
-            GfdiId.SET_FILE_FLAG -> send(GfdiResponse.ack(GfdiId.SET_FILE_FLAG).toMessage())
+            GfdiId.DOWNLOAD_REQUEST -> if (exactly("DOWNLOAD_REQUEST", msg.payload, DOWNLOAD_REQUEST_BYTES)) onDownload(DownloadRequest.parse(msg))
+            GfdiId.SET_FILE_FLAG -> {
+                exactly("SET_FILE_FLAG", msg.payload, SET_FILE_FLAG_BYTES)
+                send(GfdiResponse.ack(GfdiId.SET_FILE_FLAG).toMessage())
+            }
             else -> send(GfdiResponse.status(msg.id, GfdiStatus.UNSUPPORTED).toMessage())
         }
+    }
+
+    /** CONFIGURATION telefonu: `délka u8 | maska` a nic dalšího. */
+    private fun onHostConfiguration(payload: ByteArray) {
+        if (payload.isEmpty() || (payload[0].toInt() and 0xFF) != payload.size - 1) {
+            violation("CONFIGURATION: délka masky nesouhlasí s daty (${payload.size} B)")
+        } else {
+            hostCapabilities = payload.copyOfRange(1, payload.size)
+        }
+        send(GfdiResponse.ack(GfdiId.CONFIGURATION).toMessage())
+    }
+
+    /** SYSTEM_EVENT: `kód u8 | hodnota u8`. */
+    private fun onSystemEvent(payload: ByteArray) {
+        send(GfdiResponse.ack(GfdiId.SYSTEM_EVENT).toMessage())
+        if (!exactly("SYSTEM_EVENT", payload, SYSTEM_EVENT_BYTES)) return
+        val event = payload[0].toInt() and 0xFF
+        if (event == SystemEvent.TIME_UPDATED.code) timeUpdatedAnnounced = true
+        if (event != SystemEvent.SYNC_READY.code) return
+        if (announceSync) {
+            send(GfdiMessage(GfdiId.CURRENT_TIME_REQUEST, LeWriter().u32(TIME_REFERENCE).toByteArray()))
+            send(GfdiMessage(GfdiId.SYNCHRONIZATION, LeWriter().u8(0).u8(8).u64(0x2L).toByteArray()))
+        }
+        if (sendUnknownMessage) send(GfdiMessage(UNKNOWN_MESSAGE_ID, byteArrayOf(1, 2, 3)))
+    }
+
+    private fun supportedFileTypes(): ByteArray {
+        val w = LeWriter().u8(2)
+        w.u8(128).u8(4).lpString("ACTIVITY")
+        w.u8(128).u8(32).lpString("MONITOR")
+        return w.toByteArray()
     }
 
     private fun onDownload(req: DownloadRequest) {
@@ -160,24 +245,75 @@ class FakeGarminWatch(
         sendNextChunk()
     }
 
-    private fun onResponse(r: GfdiResponse) {
-        when (r.requestId) {
-            GfdiId.DEVICE_INFORMATION -> hostAckedDeviceInfo = r.ack
-            GfdiId.AUTH_NEGOTIATION -> hostAckedAuthNegotiation = r.ack && r.extra.contentEquals(byteArrayOf(0, 0))
-            GfdiId.FILE_TRANSFER_DATA -> {
-                val t = transfer ?: return
-                val rd = LeReader(r.extra)
-                val status = rd.u8()
-                val next = rd.u32().toInt()
-                when (status) {
-                    FileTransferData.TRANSFER_ABORT -> transfer = null
-                    else -> {
-                        t.offset = next
-                        if (t.offset >= t.data.size) transfer = null else sendNextChunk()
-                    }
-                }
-            }
+    /** Odpověď telefonu: `číslo původní zprávy u16 | stav u8 | data podle zprávy`. */
+    private fun onResponse(payload: ByteArray) {
+        if (payload.size < RESPONSE_HEADER_BYTES) {
+            violation("RESPONSE: ${payload.size} B je méně než hlavička")
+            return
+        }
+        val r = LeReader(payload)
+        val requestId = r.u16()
+        val ack = r.u8() == 0
+        val extra = r.rest()
+        when (requestId) {
+            GfdiId.DEVICE_INFORMATION -> hostAckedDeviceInfo = ack && hostInformationValid(extra)
+            GfdiId.AUTH_NEGOTIATION -> hostAckedAuthNegotiation = ack && authAnswerValid(extra)
+            GfdiId.CURRENT_TIME_REQUEST -> timeAnswerValid(extra)
+            GfdiId.FILE_TRANSFER_DATA -> if (exactly("odpověď na FILE_TRANSFER_DATA", extra, TRANSFER_ACK_BYTES)) onTransferAck(extra)
+            UNKNOWN_MESSAGE_ID -> hostRejectedUnknownMessage = payload[2].toInt() == GfdiStatus.UNSUPPORTED.code && extra.isEmpty()
             else -> Unit
+        }
+    }
+
+    /**
+     * Údaje telefonu: `protokol u16 | produkt u16 | jednotka u32 | software u16 | max. paket u16 | 3 řetězce s délkou |
+     * příznaky u8`. Příznaky jsou 1 pro hodinky s protokolem 1xx, jinak 0.
+     */
+    private fun hostInformationValid(extra: ByteArray): Boolean {
+        val before = violations.size
+        if (extra.size < HOST_INFO_FIXED_BYTES) {
+            violation("odpověď na DEVICE_INFORMATION: ${extra.size} B je méně než pevná část")
+            return false
+        }
+        val r = LeReader(extra, HOST_INFO_FIXED_BYTES)
+        repeat(HOST_INFO_STRINGS) {
+            val len = if (r.remaining > 0) r.u8() else Int.MAX_VALUE
+            if (len > r.remaining) violation("odpověď na DEVICE_INFORMATION: řetězec přesahuje zprávu") else r.bytes(len)
+        }
+        if (violations.size == before) {
+            val expected = if (device.protocolVersion / 100 == 1) 1 else 0
+            if (r.remaining != 1) {
+                violation("odpověď na DEVICE_INFORMATION: za řetězci ${r.remaining} B místo 1 B příznaků")
+            } else if (r.u8() != expected) {
+                violation("odpověď na DEVICE_INFORMATION: příznaky protokolu mají být $expected")
+            }
+        }
+        return violations.size == before
+    }
+
+    /** Souhlas s ověřením: `výsledek 0 | ozvěna neznámého bajtu | ozvěna příznaků u32`. */
+    private fun authAnswerValid(extra: ByteArray): Boolean {
+        val expected = LeWriter().u8(0).u8(AUTH_UNKNOWN).u32(AUTH_FLAGS).toByteArray()
+        if (!extra.contentEquals(expected)) violation("odpověď na AUTH_NEGOTIATION: nečekaná data ${extra.joinToString("") { "%02x".format(it) }}")
+        return extra.contentEquals(expected)
+    }
+
+    /** Čas: `ozvěna ID u32 | čas u32 | posun s32 | přechod u32 | přechod u32`. */
+    private fun timeAnswerValid(extra: ByteArray) {
+        if (!exactly("odpověď na CURRENT_TIME_REQUEST", extra, TIME_ANSWER_BYTES)) return
+        if (LeReader(extra).u32() != TIME_REFERENCE) violation("odpověď na CURRENT_TIME_REQUEST: jiné referenční ID")
+    }
+
+    private fun onTransferAck(extra: ByteArray) {
+        val t = transfer ?: return
+        val rd = LeReader(extra)
+        val status = rd.u8()
+        val next = rd.u32().toInt()
+        if (status == FileTransferData.TRANSFER_ABORT) {
+            transfer = null
+        } else {
+            t.offset = next
+            if (t.offset >= t.data.size) transfer = null else sendNextChunk()
         }
     }
 
@@ -214,5 +350,23 @@ class FakeGarminWatch(
 
     companion object {
         fun nowGarmin(epochMs: Long) = GarminTime.fromEpochMs(epochMs)
+
+        /** Číslo zprávy, které žádná strana nezná. */
+        const val UNKNOWN_MESSAGE_ID = 5999
+        const val TIME_REFERENCE = 42L
+        private const val MGMT_REQUEST_BYTES = 13
+        private const val MGMT_REGISTER = 0
+        private const val MGMT_CLOSE_ALL = 5
+        private const val RELIABLE_REQUESTED = 2
+        private const val AUTH_UNKNOWN = 3
+        private const val AUTH_FLAGS = 0x11L
+        private const val RESPONSE_HEADER_BYTES = 3
+        private const val HOST_INFO_FIXED_BYTES = 12
+        private const val HOST_INFO_STRINGS = 3
+        private const val TIME_ANSWER_BYTES = 20
+        private const val TRANSFER_ACK_BYTES = 5
+        private const val SYSTEM_EVENT_BYTES = 2
+        private const val DOWNLOAD_REQUEST_BYTES = 13
+        private const val SET_FILE_FLAG_BYTES = 3
     }
 }

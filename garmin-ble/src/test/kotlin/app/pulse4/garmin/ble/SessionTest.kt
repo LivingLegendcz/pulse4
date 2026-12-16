@@ -52,6 +52,7 @@ class SessionTest {
         val timeResp = w.received.map { it }.filter { it.id == GfdiId.RESPONSE }.map { GfdiResponse.parse(it) }
             .single { it.requestId == GfdiId.CURRENT_TIME_REQUEST }
         assertEquals(42L, LeReader(timeResp.extra).u32())
+        assertEquals(emptyList(), w.violations)
         s.stop()
     }
 
@@ -75,6 +76,7 @@ class SessionTest {
         assertTrue(sink.obs.all { it.origin == "Forerunner 265 #3456789012" })
         // Hodinky dostaly SYNC_COMPLETE.
         assertTrue(w.received.any { it.id == GfdiId.SYSTEM_EVENT && it.payload[0].toInt() == SystemEvent.SYNC_COMPLETE.code })
+        assertEquals(emptyList(), w.violations)
     }
 
     @Test fun `second sync skips already synced files`() = runTest {
@@ -111,8 +113,8 @@ class SessionTest {
         val s = GfdiSession(w, GfdiSessionConfig(clientId = 7, zone = zone))
         s.start(backgroundScope)
         s.connect()
-        // Neznámá zpráva bez čekající odpovědi jde do schránky; víc než MAX_INBOX = ukončení relace.
-        w.pushUnsolicited(GfdiMessage(5999, ByteArray(4)), GfdiSession.MAX_INBOX + 50)
+        // Odpověď, na kterou nikdo nečeká, jde do schránky; víc než MAX_INBOX = ukončení relace.
+        w.pushUnsolicited(GfdiResponse.ack(GfdiId.SET_FILE_FLAG).toMessage(), GfdiSession.MAX_INBOX + 50)
         val e = assertFailsWith<GarminProtocolException> { s.expect(timeoutMs = 5_000) { it.id == GfdiId.DOWNLOAD_REQUEST } }
         assertTrue(e.message!!.contains("příliš mnoho"), e.message)
         s.stop()
@@ -166,6 +168,7 @@ class SessionTest {
         assertEquals(3, r.files.downloaded)
         assertTrue(r.files.failed.isEmpty())
         assertTrue(w.hostAckedAuthNegotiation)
+        assertEquals(emptyList(), w.violations)
         assertEquals(0, r.badFrames)
         assertTrue(log.toString().contains("transport=MLR"))
 

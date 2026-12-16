@@ -11,6 +11,7 @@ class MessagesTest {
     @Test fun `multilink management round trip`() {
         val all = listOf(
             MlMgmt.RegisterRequest(0x1122334455667788, MlService.GFDI.code),
+            MlMgmt.RegisterRequest(7, MlService.GFDI.code, reliable = true),
             MlMgmt.RegisterResponse(42, MlService.GFDI.code, 0, 3, 0),
             MlMgmt.CloseAllRequest(42),
             MlMgmt.CloseAllResponse(42, 0),
@@ -18,8 +19,8 @@ class MessagesTest {
             MlMgmt.CloseHandleResponse(42, 1, 3, 0),
         )
         for (m in all) assertEquals(m, MultiLink.decodeMgmt(MultiLink.encode(m)))
-        // Bajtová podoba registrace: handle 0, typ 0, ID klienta LE, služba LE.
-        assertEquals("00" + "00" + "8877665544332211" + "0100", MultiLink.encode(all[0]).toHex())
+        // Bajtová podoba registrace: handle 0, typ 0, ID klienta LE, služba LE, bajt spolehlivosti.
+        assertEquals("00" + "00" + "8877665544332211" + "0100" + "00", MultiLink.encode(all[0]).toHex())
     }
 
     @Test fun `split prefixes every packet with handle and respects mtu`() {
@@ -64,11 +65,22 @@ class MessagesTest {
         assertEquals(77, rd.u32())
         assertEquals(GarminTime.fromEpochMs(now), rd.u32())
         assertEquals(3600, rd.s32())
-        val dstEnd = GarminTime.toEpochMs(rd.u32())
-        val dstStart = GarminTime.toEpochMs(rd.u32())
-        // Letní čas 2027 začíná 28. 3. a končí 31. 10.
-        assertEquals(LocalDateTime.of(2027, 3, 28, 1, 0).atZone(ZoneId.of("UTC")).toInstant().toEpochMilli(), dstStart)
-        assertEquals(LocalDateTime.of(2027, 10, 31, 1, 0).atZone(ZoneId.of("UTC")).toInstant().toEpochMilli(), dstEnd)
+        val afterNext = GarminTime.toEpochMs(rd.u32())
+        val next = GarminTime.toEpochMs(rd.u32())
+        // Nejbližší přechod (začátek letního času 28. 3. 2027) je poslední pole, ten po něm (31. 10.) předposlední.
+        assertEquals(LocalDateTime.of(2027, 3, 28, 1, 0).atZone(ZoneId.of("UTC")).toInstant().toEpochMilli(), next)
+        assertEquals(LocalDateTime.of(2027, 10, 31, 1, 0).atZone(ZoneId.of("UTC")).toInstant().toEpochMilli(), afterNext)
+    }
+
+    @Test fun `current time response in summer keeps the reference order of transitions`() {
+        // V létě je nejbližší přechod konec letního času (25. 10. 2026) a ten po něm jeho další začátek (28. 3. 2027).
+        val zone = ZoneId.of("Europe/Prague")
+        val now = LocalDateTime.of(2026, 7, 1, 12, 0).atZone(zone).toInstant().toEpochMilli()
+        val rd = LeReader(GfdiResponse.parse(CurrentTimeRequest(1).response(now, zone)).extra)
+        rd.u32(); rd.u32()
+        assertEquals(7200, rd.s32())
+        assertEquals(LocalDateTime.of(2027, 3, 28, 1, 0).atZone(ZoneId.of("UTC")).toInstant().toEpochMilli(), GarminTime.toEpochMs(rd.u32()))
+        assertEquals(LocalDateTime.of(2026, 10, 25, 1, 0).atZone(ZoneId.of("UTC")).toInstant().toEpochMilli(), GarminTime.toEpochMs(rd.u32()))
     }
 
     @Test fun `current time without dst sends zeros`() {
@@ -82,7 +94,7 @@ class MessagesTest {
 
     @Test fun `configuration bits`() {
         val c = Configuration.host()
-        for (b in Configuration.HOST_CAPABILITY_BITS) assertTrue(c.has(b))
+        for (b in HostCapabilities.SYNC_AND_TIME.bits) assertTrue(c.has(b))
         assertEquals(c, Configuration.parse(c.toMessage()))
     }
 

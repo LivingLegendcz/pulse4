@@ -9,13 +9,11 @@ import app.pulse4.android.ble.BleGattClient
 import app.pulse4.android.ble.BlePermissions
 import app.pulse4.android.ble.GarminBleLink
 import app.pulse4.domain.MetricObservation
-import app.pulse4.domain.PLog
 import app.pulse4.garmin.ble.DirectoryEntry
 import app.pulse4.garmin.ble.FileSyncOptions
 import app.pulse4.garmin.ble.GarminDataSink
 import app.pulse4.garmin.ble.GarminDirectResult
 import app.pulse4.garmin.ble.GarminDirectSync
-import app.pulse4.garmin.ble.GarminProtocolException
 import app.pulse4.garmin.ble.GfdiSessionConfig
 import app.pulse4.garmin.ble.SyncLedger
 import app.pulse4.garmin.ble.TrafficRecorder
@@ -25,8 +23,11 @@ import java.io.File
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.ZoneId
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -62,6 +63,7 @@ data class GarminDirectStatus(
  */
 class GarminDirectService(private val context: Context, private val sl: ServiceLocator) {
     private val mutex = Mutex()
+    private val detachedScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _running = MutableStateFlow(false)
     val running: StateFlow<Boolean> get() = _running
 
@@ -145,6 +147,12 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         app.pulse4.android.work.GarminBleSyncWorker.schedule(context, enabled = false)
     }
 
+    /**
+     * Ruční synchronizace nezávislá na obrazovce: první stažení trvá minuty a odchod z Nastavení ho nesmí mlčky
+     * zrušit. Výsledek se uloží jako poslední výsledek, i když na něj už nikdo nečeká.
+     */
+    fun syncDetached(): Deferred<String> = detachedScope.async { sync() }
+
     /** Synchronizace; souběžné volání (UI + worker) počká na běžící běh a pak skončí bez nového spojení. */
     suspend fun sync(nowMs: Long = System.currentTimeMillis()): String = withContext(Dispatchers.IO) {
         val addr = address ?: return@withContext "Hodinky nejsou spárované."
@@ -156,15 +164,9 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
             _running.value = true
             val msg = try {
                 describe(runSync(addr, nowMs))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: BleException) {
-                "Spojení s hodinkami selhalo: ${e.message}"
-            } catch (e: GarminProtocolException) {
-                "Chyba protokolu: ${e.message}"
-            } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
-                PLog.w(TAG, e) { "garmin ble sync failed" }
-                "Synchronizace selhala: ${e.message ?: e.javaClass.simpleName}"
+            } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+                // Skutečné zrušení (uživatel odešel, worker byl zastaven) se propaguje; všechno ostatní se uživateli řekne.
+                GarminSyncFailures.message(e, "Synchronizace") ?: throw e
             } finally {
                 _running.value = false
             }
@@ -289,7 +291,6 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
     }
 
     companion object {
-        private const val TAG = "GarminDirect"
         private const val K_ADDRESS = "garminBle.address"
         private const val K_NAME = "garminBle.name"
         private const val K_RECORD = "garminBle.recordTraffic"

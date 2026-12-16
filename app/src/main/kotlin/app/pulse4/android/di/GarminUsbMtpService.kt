@@ -12,7 +12,6 @@ import android.mtp.MtpDevice
 import android.os.Build
 import androidx.core.content.ContextCompat
 import app.pulse4.domain.MetricObservation
-import app.pulse4.domain.PLog
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.fit.SleepContent
 import app.pulse4.garmin.ble.DirectoryEntry
@@ -20,7 +19,6 @@ import app.pulse4.garmin.ble.GarminDataSink
 import app.pulse4.garmin.ble.GarminWatchFiles
 import app.pulse4.garmin.ble.SyncLedger
 import java.io.File
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -87,11 +85,8 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
             _running.value = true
             val msg = try {
                 runMtpSync(mgr, device, lastDaysOnly, nowMs)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
-                PLog.w(TAG, e) { "garmin usb mtp sync failed" }
-                "USB synchronizace selhala: ${e.message ?: e.javaClass.simpleName}"
+            } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+                GarminSyncFailures.message(e, "USB synchronizace") ?: throw e
             } finally {
                 _running.value = false
             }
@@ -239,7 +234,6 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
     }
 
     companion object {
-        private const val TAG = "GarminUsbMtp"
         private const val ACTION_USB_PERMISSION = "app.pulse4.android.USB_MTP_PERMISSION"
         private const val ROOT_PARENT = -1
         private const val PERMISSION_TIMEOUT_MS = 30_000L

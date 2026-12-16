@@ -78,7 +78,7 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
     fun syncNow() {
         scope.launch {
             notice = "Připojuji se k hodinkám…"
-            notice = sl.garminDirect.sync()
+            notice = sl.garminDirect.syncDetached().await()
             refresh++
         }
     }

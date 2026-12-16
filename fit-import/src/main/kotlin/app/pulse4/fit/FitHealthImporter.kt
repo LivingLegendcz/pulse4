@@ -49,6 +49,7 @@ data class FitHealth(
     val heartRate: List<TimedValue> = emptyList(),
     /** Kumulativní kroky podle (UTC čas vzorku, typ aktivity). Denní součet počítá mapper v pásmu uživatele. */
     val stepSamples: List<StepSample> = emptyList(),
+    /** Klidový tep dne (`monitoring_hr_data` pole 1, „RHR for today only“). */
     val restingHeartRate: List<TimedValue> = emptyList(),
     val stress: List<TimedValue> = emptyList(),
     /** Body Battery (0–100) z nezdokumentovaných polí Garminu (stress_level pole 3, record pole 143). */
@@ -60,11 +61,16 @@ data class FitHealth(
     /** HRV (rMSSD) v pětiminutových oknech během noci. */
     val hrvSamples: List<TimedValue> = emptyList(),
     val hrvSummary: HrvStatusSummary? = null,
+    /**
+     * Sedmidenní klouzavý průměr klidového tepu (`monitoring_hr_data` pole 0) ze záznamů, které hodnotu dne nenesou.
+     * Není to hodnota dne: použije se jen jako odhad, když hodinky denní hodnotu neposílají.
+     */
+    val restingHeartRateWeekAverage: List<TimedValue> = emptyList(),
 ) {
     val isEmpty: Boolean
         get() = heartRate.isEmpty() && stepSamples.isEmpty() && restingHeartRate.isEmpty() && stress.isEmpty() &&
             bodyBattery.isEmpty() && respiration.isEmpty() && spo2.isEmpty() && sleep.isEmpty() &&
-            sleepAssessment == null && hrvSamples.isEmpty() && hrvSummary == null
+            sleepAssessment == null && hrvSamples.isEmpty() && hrvSummary == null && restingHeartRateWeekAverage.isEmpty()
 }
 
 data class StepSample(val tMs: Long, val activityType: Int, val cumulativeSteps: Long)
@@ -84,6 +90,8 @@ object FitHealthImporter {
     /** Nezdokumentované pole Body Battery v Garmin `stress_level` (mesg 227, pole 3) a `record` (mesg 20, pole 143). */
     private const val BODY_BATTERY_STRESS_FIELD = 3
     private const val BODY_BATTERY_RECORD_FIELD = 143
+    private const val TIMESTAMP_FIELD = 253
+    private val RESTING_HR_RANGE = 20.0..250.0
 
     private class LimitExceeded : RuntimeException()
 
@@ -106,14 +114,23 @@ object FitHealthImporter {
         }
     }
 
-    /** Zprávy se zpracují v pořadí souboru: zkrácené časy (`timestamp_16`) se dopočítávají z poslední plné značky. */
+    /**
+     * Zprávy se zpracují v pořadí souboru. Zkrácený čas (`timestamp_16`) záznamu monitoringu se dopočítává z času
+     * předchozího záznamu monitoringu (plného nebo dopočítaného), stejně jako v ukázce dekódování ve FIT SDK. Plné
+     * značky jiných zpráv základ nemění: např. `monitoring_hr_data` nese čas zarovnaný na den a vzorky po něm by
+     * přesunul o hodiny zpět.
+     */
     @Suppress("TooManyFunctions") // jeden malý obslužný kód na druh FIT zprávy
     private class Collector : MesgListener {
         var info: FitFileInfo? = null
-        var lastFullTs: Long? = null // FIT sekundy
+        /** Čas posledního záznamu monitoringu, FIT sekundy. */
+        var monitoringRef: Long? = null
+        /** Začátek souboru z `monitoring_info`; základ jen do prvního záznamu monitoringu s vlastním časem. */
+        var fileStartRef: Long? = null
         val hr = ArrayList<TimedValue>()
         val steps = ArrayList<StepSample>()
         val rhr = ArrayList<TimedValue>()
+        val rhrWeekAverage = ArrayList<TimedValue>()
         val stress = ArrayList<TimedValue>()
         val bodyBattery = ArrayList<TimedValue>()
         val resp = ArrayList<TimedValue>()
@@ -132,10 +149,9 @@ object FitHealthImporter {
 
         @Suppress("CyclomaticComplexMethod") // plochý rozcestník podle čísla zprávy, logika je v obslužných funkcích
         override fun onMesg(m: Mesg) {
-            // Plná časová značka (pole 253) u jakékoli zprávy aktualizuje základ pro timestamp_16.
-            m.getFieldLongValue(253)?.let { if (it in 1..0xFFFF_FFFEL) lastFullTs = it }
             when (m.num) {
                 MesgNum.FILE_ID -> onFileId(FileIdMesg(m))
+                MesgNum.MONITORING_INFO -> fileStartRef = fullTimestamp(m) ?: fileStartRef
                 MesgNum.MONITORING -> onMonitoring(MonitoringMesg(m))
                 MesgNum.MONITORING_HR_DATA -> onRestingHr(MonitoringHrDataMesg(m))
                 MesgNum.STRESS_LEVEL -> StressLevelMesg(m).let { s ->
@@ -145,7 +161,7 @@ object FitHealthImporter {
                     add(bodyBattery, tsMs, m.getFieldLongValue(BODY_BATTERY_STRESS_FIELD)?.toDouble()) { it in 0.0..BODY_BATTERY_MAX }
                 }
                 MesgNum.RECORD -> {
-                    val ts = m.getFieldLongValue(253)?.takeIf { it in 1..0xFFFF_FFFEL }?.let(::fitToMs)
+                    val ts = fullTimestamp(m)?.let(::fitToMs)
                     add(bodyBattery, ts, m.getFieldLongValue(BODY_BATTERY_RECORD_FIELD)?.toDouble()) { it in 0.0..BODY_BATTERY_MAX }
                 }
                 MesgNum.RESPIRATION_RATE -> RespirationRateMesg(m).let { r ->
@@ -174,8 +190,21 @@ object FitHealthImporter {
             info = FitFileInfo(it.type?.value?.toInt(), it.manufacturer, it.product, it.serialNumber, it.timeCreated?.date?.time)
         }
 
+        /** Plná časová značka zprávy (pole 253) ve FIT sekundách; neplatné hodnoty jsou `null`. */
+        private fun fullTimestamp(m: Mesg): Long? = m.getFieldLongValue(TIMESTAMP_FIELD)?.takeIf { it in 1..0xFFFF_FFFEL }
+
+        /**
+         * Klidový tep dne je pole 1 (`current_day_resting_heart_rate`). Pole 0 (`resting_heart_rate`) je podle FIT
+         * profilu sedmidenní klouzavý průměr; drží se zvlášť a hodnotu dne nikdy nenahrazuje.
+         */
         private fun onRestingHr(r: MonitoringHrDataMesg) {
-            add(rhr, r.timestamp?.date?.time, (r.restingHeartRate ?: r.currentDayRestingHeartRate)?.toDouble()) { it in 20.0..250.0 }
+            val ts = r.timestamp?.date?.time
+            val today = r.currentDayRestingHeartRate?.toDouble()?.takeIf { it in RESTING_HR_RANGE }
+            if (today != null) {
+                add(rhr, ts, today) { true }
+            } else {
+                add(rhrWeekAverage, ts, r.restingHeartRate?.toDouble()) { it in RESTING_HR_RANGE }
+            }
         }
 
         private fun onSleepLevel(r: SleepLevelMesg) {
@@ -209,16 +238,18 @@ object FitHealthImporter {
             )
         }
 
+        /** Čas záznamu monitoringu ve FIT sekundách: plná značka, jinak `timestamp_16` dopočítaný od předchozího záznamu. */
+        private fun monitoringTime(r: MonitoringMesg): Long? {
+            val ts16 = r.timestamp16
+            val base = monitoringRef ?: fileStartRef
+            return r.timestamp?.timestamp ?: if (ts16 == null || base == null) null else base + ((ts16 - base.toInt()) and TS16_MASK)
+        }
+
         private fun onMonitoring(r: MonitoringMesg) {
-            val full = r.timestamp?.date?.time
-            val tsMs = full ?: run {
-                val ts16 = r.timestamp16 ?: return@run null
-                val base = lastFullTs ?: return@run null
-                val fit = base + ((ts16 - base.toInt()) and TS16_MASK)
-                // Posunout základ, aby opakované přetečení 16bitové značky (>18,2 h) zůstalo monotónní.
-                lastFullTs = fit
-                fitToMs(fit)
-            } ?: return
+            val fit = monitoringTime(r) ?: return
+            // Každý záznam (i dopočítaný) je základem pro další, takže řetěz zůstává monotónní i přes 18,2 h.
+            monitoringRef = fit
+            val tsMs = fitToMs(fit)
             r.heartRate?.toInt()?.takeIf { it in 20..250 }?.let { guard(); hr += TimedValue(tsMs, it.toDouble()) }
             val type = r.activityType
             // V FIT profilu je `cycles` v dvojkrocích (scale 2.0), podpole `steps` má scale 1.0 → 1 cycle = 2 kroky.
@@ -238,6 +269,7 @@ object FitHealthImporter {
             heartRate = hr.sortedBy { it.tMs },
             stepSamples = steps.sortedBy { it.tMs },
             restingHeartRate = rhr.sortedBy { it.tMs },
+            restingHeartRateWeekAverage = rhrWeekAverage.sortedBy { it.tMs },
             stress = stress.sortedBy { it.tMs },
             bodyBattery = bodyBattery.sortedBy { it.tMs },
             respiration = resp.sortedBy { it.tMs },

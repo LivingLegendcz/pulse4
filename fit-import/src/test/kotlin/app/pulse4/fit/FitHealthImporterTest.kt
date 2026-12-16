@@ -9,6 +9,8 @@ import com.garmin.fit.FileIdMesg
 import com.garmin.fit.Fit
 import com.garmin.fit.Manufacturer
 import com.garmin.fit.Mesg
+import com.garmin.fit.MonitoringHrDataMesg
+import com.garmin.fit.MonitoringInfoMesg
 import com.garmin.fit.MonitoringMesg
 import com.garmin.fit.RecordMesg
 import com.garmin.fit.RespirationRateMesg
@@ -54,6 +56,82 @@ class FitHealthImporterTest {
             h.heartRate.map { it.tMs },
         )
         assertEquals(File.MONITORING_B.value.toInt(), h.info?.type)
+    }
+
+    /**
+     * FIT pravidlo zkráceného času: dopočítaná hodnota je základem pro další záznam, takže řetěz záznamů jen s
+     * `timestamp_16` postupuje dál i více než 65 535 s (18,2 h) po poslední plné značce.
+     */
+    @Test fun `timestamp_16 chain keeps advancing beyond 18 hours after the last full timestamp`() {
+        val mesgs = ArrayList<Mesg>()
+        mesgs += MonitoringMesg().apply { timestamp = DateTime(t0); heartRate = 60 }
+        for (i in 1..80) mesgs += MonitoringMesg().apply { timestamp16 = ((t0 + i * 900L) and 0xFFFF).toInt(); heartRate = 61 }
+        val hr = assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(build(File.MONITORING_B, *mesgs.toTypedArray()))).health.heartRate
+        assertEquals(81, hr.size)
+        assertEquals(ms(t0 + 80 * 900L), hr.maxOf { it.tMs }, "last sample (t0 + 20 h) must not fold back by 65 536 s")
+    }
+
+    /**
+     * Základem pro `timestamp_16` je jen předchozí záznam monitoringu. Zpráva s časem zarovnaným na den
+     * (`monitoring_hr_data`) nesmí večerní vzorky přesunout zpět do noci.
+     */
+    @Test fun `daily-aligned record does not drag later timestamp_16 samples back to the night`() {
+        val midnight = t0 - Math.floorMod(t0 + 631_065_600L, 86_400L)
+        val evening = midnight + 19 * 3600L
+        val bytes = build(
+            File.MONITORING_B,
+            MonitoringMesg().apply { timestamp = DateTime(evening); heartRate = 70 },
+            MonitoringHrDataMesg().apply { timestamp = DateTime(midnight); restingHeartRate = 55; currentDayRestingHeartRate = 54 },
+            MonitoringMesg().apply { timestamp16 = ((evening + 900L) and 0xFFFF).toInt(); heartRate = 72 },
+        )
+        val h = assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(bytes)).health
+        assertEquals(listOf(ms(evening), ms(evening + 900L)), h.heartRate.map { it.tMs })
+    }
+
+    @Test fun `timestamp_16 records before the first full monitoring timestamp count from the file start`() {
+        val bytes = build(
+            File.MONITORING_B,
+            MonitoringInfoMesg().apply { timestamp = DateTime(t0) },
+            MonitoringMesg().apply { timestamp16 = ((t0 + 60L) and 0xFFFF).toInt(); heartRate = 64 },
+            MonitoringMesg().apply { timestamp16 = ((t0 + 120L) and 0xFFFF).toInt(); heartRate = 66 },
+        )
+        val h = assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(bytes)).health
+        assertEquals(listOf(ms(t0 + 60L), ms(t0 + 120L)), h.heartRate.map { it.tMs })
+    }
+
+    @Test fun `timestamp_16 record without any time reference is dropped, not guessed`() {
+        val bytes = build(
+            File.MONITORING_B,
+            MonitoringHrDataMesg().apply { timestamp = DateTime(t0); currentDayRestingHeartRate = 54 },
+            MonitoringMesg().apply { timestamp16 = ((t0 + 60L) and 0xFFFF).toInt(); heartRate = 64 },
+        )
+        val h = assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(bytes)).health
+        assertTrue(h.heartRate.isEmpty())
+    }
+
+    /**
+     * FIT profil, `monitoring_hr_data`: pole 0 `resting_heart_rate` je „7-day rolling average“, pole 1
+     * `current_day_resting_heart_rate` je „RHR for today only“. Klidový tep dne je pole 1.
+     */
+    @Test fun `resting heart rate of the day is the current-day value, not the 7-day rolling average`() {
+        val bytes = build(
+            File.MONITORING_B,
+            MonitoringHrDataMesg().apply { timestamp = DateTime(t0); restingHeartRate = 60; currentDayRestingHeartRate = 52 },
+        )
+        val h = assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(bytes)).health
+        assertEquals(listOf(52.0), h.restingHeartRate.map { it.value })
+        assertTrue(h.restingHeartRateWeekAverage.isEmpty())
+    }
+
+    @Test fun `watch that sends only the 7-day average does not get it reported as the value of the day`() {
+        val bytes = build(
+            File.MONITORING_B,
+            MonitoringHrDataMesg().apply { timestamp = DateTime(t0); restingHeartRate = 60 },
+        )
+        val h = assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(bytes)).health
+        assertTrue(h.restingHeartRate.isEmpty())
+        assertEquals(listOf(60.0), h.restingHeartRateWeekAverage.map { it.value })
+        assertTrue(!h.isEmpty)
     }
 
     @Test fun `walking cycles fallback converts 1 cycle to 2 steps`() {

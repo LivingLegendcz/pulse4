@@ -18,7 +18,7 @@ import java.time.ZoneId
  * rozložen do několika z nich. Proto se nic, co by se dalo rozbít rozdělením, nepočítá jako denní průměr:
  * - tep, stres, dech a SpO2 se ukládají jako 15minutové průměry (stabilní ID podle začátku okna),
  * - kroky jako denní součet s pravidlem „maximum vyhrává“ (viz [GarminDirectMerge]), protože čítače jsou kumulativní,
- * - klidový tep jako poslední hodnota dne,
+ * - klidový tep jako poslední hodnota dne (pole „dnes“; sedmidenní průměr hodinek jen jako odhad, když hodnota dne chybí),
  * - spánek a HRV jako jedna noc (den probuzení), stejně jako u cloudového konektoru.
  */
 object GarminDirectMapper {
@@ -65,9 +65,15 @@ object GarminDirectMapper {
             obs(MetricType.STEPS, start, samples.maxOf { it.tMs }, total.toDouble(), listOf(date), date)
         }
 
-        health.restingHeartRate.groupBy { day(it.tMs) }.forEach { (date, values) ->
+        // Klidový tep: hodnota dne z hodinek. Sedmidenní průměr jen jako odhad pro dny, kdy hodinky hodnotu dne neposlaly.
+        val restingByDay = health.restingHeartRate.groupBy { day(it.tMs) }
+        restingByDay.forEach { (date, values) ->
             val last = values.maxBy { it.tMs }
             obs(MetricType.RESTING_HEART_RATE, last.tMs, null, last.value, listOf(date), date)
+        }
+        health.restingHeartRateWeekAverage.groupBy { day(it.tMs) }.filterKeys { it !in restingByDay }.forEach { (date, values) ->
+            val last = values.maxBy { it.tMs }
+            obs(MetricType.RESTING_HEART_RATE, last.tMs, null, last.value, listOf(date), date, Quality.ESTIMATED)
         }
 
         mapSleep(health, ::obs, ::day)
@@ -130,6 +136,14 @@ object GarminDirectMerge {
         // Kumulativní kroky: starší (dílčí) soubor nesmí přepsat vyšší denní stav z novějšího souboru.
         incoming.type == MetricType.STEPS && existing.value > incoming.value ->
             existing.copy(endUtcMs = maxOf(existing.endUtcMs ?: existing.startUtcMs, incoming.endUtcMs ?: incoming.startUtcMs))
+        incoming.type == MetricType.RESTING_HEART_RATE && !restingHeartRateWins(existing, incoming) -> existing
         else -> incoming
+    }
+
+    /** Hodnota dne (OK) má přednost před odhadem ze sedmidenního průměru; mezi stejně kvalitními vyhrává pozdější záznam. */
+    private fun restingHeartRateWins(existing: MetricObservation, incoming: MetricObservation): Boolean {
+        val existingIsDayValue = existing.quality == Quality.OK
+        val incomingIsDayValue = incoming.quality == Quality.OK
+        return if (existingIsDayValue == incomingIsDayValue) incoming.startUtcMs >= existing.startUtcMs else incomingIsDayValue
     }
 }

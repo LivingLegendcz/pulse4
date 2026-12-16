@@ -20,20 +20,18 @@ object GarminSyncSummary {
     }
 
     /** `null` = synchronizace už běží (single-flight vrátil prázdný výsledek). */
-    fun summarize(res: Map<SyncArea, AreaResult>?, fmt: Fmt): String {
-        if (res == null) return "Synchronizace již probíhá."
-        if (res.isEmpty()) return "Garmin nemá žádnou oblast k synchronizaci."
+    fun summarize(res: Map<SyncArea, AreaResult>?, fmt: Fmt): String = when {
+        res == null -> "Synchronizace již probíhá."
+        res.isEmpty() -> "Garmin nemá žádnou oblast k synchronizaci."
+        else -> describe(res, fmt)
+    }
+
+    private fun describe(res: Map<SyncArea, AreaResult>, fmt: Fmt): String {
         val ok = res.values.filterIsInstance<AreaResult.Success>()
         val saved = ok.sumOf { it.saved }
         val deferred = res.entries.mapNotNull { (a, r) -> (r as? AreaResult.Deferred)?.let { "${areaName(a)} (další pokus ${fmt.time(it.untilMs)})" } }
         val skipped = res.entries.filter { it.value == AreaResult.Skipped }.map { areaName(it.key) }
-        val problems = res.entries.mapNotNull { (a, r) ->
-            when (r) {
-                is AreaResult.Failed -> "${areaName(a)}: ${Labels.error(r.error)}"
-                is AreaResult.NeedsUser -> "${areaName(a)}: ${Labels.action(r.action)}"
-                else -> null
-            }
-        }
+        val problems = res.entries.mapNotNull { (a, r) -> problem(a, r) }
         val parts = mutableListOf(
             when {
                 ok.size == res.size -> "Garmin synchronizován (${CzechPlural.areas(ok.size)}, ${savedText(saved)})."
@@ -47,6 +45,12 @@ object GarminSyncSummary {
         if (problems.isNotEmpty()) parts += "Chyby: ${problems.joinToString(", ")}."
         if (ok.isEmpty() && problems.isNotEmpty()) parts += "Zkontrolujte klíč nebo přihlášení."
         return parts.joinToString(" ")
+    }
+
+    private fun problem(a: SyncArea, r: AreaResult): String? = when (r) {
+        is AreaResult.Failed -> "${areaName(a)}: ${Labels.error(r.error)}"
+        is AreaResult.NeedsUser -> "${areaName(a)}: ${Labels.action(r.action)}"
+        else -> null
     }
 
     private fun savedText(n: Int) = "${CzechPlural.word(n, "uložen", "uloženy", "uloženo")} ${CzechPlural.records(n)}"

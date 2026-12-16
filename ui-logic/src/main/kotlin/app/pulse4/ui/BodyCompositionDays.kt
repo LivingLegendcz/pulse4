@@ -20,11 +20,10 @@ object BodyCompositionDays {
         fun carriedFor(idx: Int): Boolean = measuredIdx != idx
     }
 
-    fun onOrBefore(values: List<Double?>, idx: Int): Carried? {
-        if (values.isEmpty()) return null
-        val i = (idx.coerceAtMost(values.lastIndex) downTo 0).firstOrNull { measured(values[it]) } ?: return null
-        return Carried(values[i]!!, i)
-    }
+    fun onOrBefore(values: List<Double?>, idx: Int): Carried? =
+        (idx.coerceAtMost(values.lastIndex) downTo 0)
+            .firstOrNull { measured(values[it]) }
+            ?.let { i -> values[i]?.let { Carried(it, i) } }
 
     /** Hodnota s dnem měření (ISO datum). */
     data class Dated(val value: Double, val measuredOn: String)

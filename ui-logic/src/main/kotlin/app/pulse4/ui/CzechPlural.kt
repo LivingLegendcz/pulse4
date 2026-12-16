@@ -7,12 +7,16 @@ import kotlin.math.abs
  * 1 den, 2–4 dny, 0 a 5+ dní (H2-09). Pravidlo je totéž jako kategorie `one` / `few` / `other` v CLDR,
  * podle kterých Android vybírá položku `<plurals>`; desetinná čísla (`many`, „1,5 dne“) tu nevznikají.
  */
+@Suppress("TooManyFunctions") // slovník: jedna krátká funkce na slovo, aby volající nepsal tvary ručně
 object CzechPlural {
     enum class Form { ONE, FEW, OTHER }
 
+    /** „Několik“ (2–4) bere tvar `few`, od pěti tvar `other`. */
+    private val FEW_RANGE = 2L..4L
+
     fun form(n: Long): Form = when (abs(n)) {
         1L -> Form.ONE
-        in 2L..4L -> Form.FEW
+        in FEW_RANGE -> Form.FEW
         else -> Form.OTHER
     }
 

@@ -22,7 +22,7 @@ object MetricDelta {
 
     /** [unit] = jednotka metriky v UI; u hmotností se použije jednotka formátovače (kg / lb). */
     fun vsMedian(type: MetricType, diff: Double, unit: String, fmt: Fmt): String {
-        if (type == MetricType.SLEEP_DURATION) return "${sign(diff)}${(diff / 60).toLong()} min vs medián"
+        if (type == MetricType.SLEEP_DURATION) return "${sign(diff)}${(diff / SECONDS_PER_MINUTE).toLong()} min vs medián"
         val shown = if (type in WEIGHT_TYPES) fmt.convertWeight(diff) else diff
         val shownUnit = if (type in WEIGHT_TYPES) fmt.weightUnit() else unit
         val suffix = if (shownUnit.isNotBlank()) " $shownUnit" else ""
@@ -30,4 +30,6 @@ object MetricDelta {
     }
 
     private fun sign(v: Double) = if (v >= 0) "+" else ""
+
+    private const val SECONDS_PER_MINUTE = 60
 }

@@ -32,6 +32,13 @@ object ComparisonScale {
     private val WEIGHT_UNITS = setOf("kg", "lb")
     private val NON_NEGATIVE_UNITS = setOf("%", "h", "kg", "lb", "bpm", "ms", "b.")
 
+    /** Spodní mez osy pro veličiny, které mohou být záporné (prakticky bez omezení). */
+    private const val NO_LOWER_BOUND = -10_000.0
+
+    /** Do tohoto rozpětí osa ukazuje dvě desetinná místa (váha 5 kg / lb, ostatní 4 jednotky). */
+    private const val WEIGHT_FINE_SPAN = 5.0
+    private const val FINE_SPAN = 4.0
+
     fun units(series: List<Series>): List<String> = series.map { it.unit }.filter { it.isNotBlank() }.distinct()
 
     fun defaultIndependent(all: List<Series>): Boolean = units(all).size > 1
@@ -50,7 +57,7 @@ object ComparisonScale {
         }
         val pad = maxOf((rawHi - rawLo).coerceAtLeast(0.0) * 0.14, minSpan / 2.0)
         val nonNegative = units.isNotEmpty() && units.all { it in NON_NEGATIVE_UNITS }
-        return Scale((rawLo - pad).coerceAtLeast(if (nonNegative) 0.0 else -10000.0), rawHi + pad)
+        return Scale((rawLo - pad).coerceAtLeast(if (nonNegative) 0.0 else NO_LOWER_BOUND), rawHi + pad)
     }
 
     fun independent(s: Series): Scale {
@@ -65,7 +72,7 @@ object ComparisonScale {
             else -> 1.0
         }
         val pad = maxOf((sMax - sMin) * 0.22, minSpanForUnit / 2.0)
-        return Scale((sMin - pad).coerceAtLeast(if (s.unit == "%") 0.0 else -10000.0), sMax + pad)
+        return Scale((sMin - pad).coerceAtLeast(if (s.unit == "%") 0.0 else NO_LOWER_BOUND), sMax + pad)
     }
 
     fun plan(visible: List<Series>, independent: Boolean): Plan {
@@ -79,8 +86,8 @@ object ComparisonScale {
     }
 
     fun decimals(unit: String, span: Double): Int = when {
-        unit in WEIGHT_UNITS -> if (span <= 5.0) 2 else 1
-        span <= 4.0 -> 2
+        unit in WEIGHT_UNITS -> if (span <= WEIGHT_FINE_SPAN) 2 else 1
+        span <= FINE_SPAN -> 2
         unit == "bpm" || unit == "ms" || unit == "b." -> 0
         else -> 1
     }

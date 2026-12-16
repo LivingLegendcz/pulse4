@@ -2,8 +2,169 @@
 <!-- Texts for moving and recovering an identity, key change, guardian succession and the end of minority (review G-01,
      I-01, B-05). Czech is in values/strings_identity.xml. -->
 <resources>
+    <!-- Backup: takeover and handover problems -->
     <string name="identity_backup_problem_handover_refused">The identity cannot go into a backup right now. No backup was made.</string>
     <string name="identity_backup_problem_takeover_refused">This phone cannot take over the identity of the backup. Nothing was written to the phone.</string>
     <string name="identity_backup_problem_needs_confirmation">The old phone kept using this identity after the backup was made. It can be taken over once you confirm that you no longer have the old phone.</string>
     <string name="identity_backup_problem_no_identity">The selected backup carries no identity, only data. Restore it without taking over an identity.</string>
+    <string name="identity_handover_no_identity">The phone has no identity yet: the network part of the app has not run.</string>
+    <string name="identity_handover_rotation">A key change is in progress. Finish or cancel it, then make the backup.</string>
+    <string name="identity_handover_takeover">The phone is still finishing an identity takeover. Restart the app.</string>
+    <string name="identity_handover_already">The identity was already handed over to another phone.</string>
+    <string name="identity_takeover_not_clean">The phone already has its own contacts, sharing, circles or family links. Only a phone without them can take over an identity: clear the app\'s data (or reinstall it) and restore the backup right at the start.</string>
+    <string name="identity_takeover_rotation">A key change is in progress on this phone.</string>
+    <string name="identity_takeover_pending">The phone is already finishing an identity takeover. Restart the app.</string>
+    <string name="identity_takeover_handed_over">This phone handed its identity over. “Use the identity here again” brings it back.</string>
+
+    <!-- Backup: what it carries of the identity -->
+    <string name="identity_export_title">Identity in the backup</string>
+    <string name="identity_export_none">Data only</string>
+    <string name="identity_export_none_note">A restored phone gets a new identity; contacts, sharing and family links are set up again.</string>
+    <string name="identity_export_move">Move to a new phone</string>
+    <string name="identity_export_move_note">The backup also carries your identity. This phone stops using it the moment the backup is made.</string>
+    <string name="identity_export_recovery">In case this phone is lost</string>
+    <string name="identity_export_recovery_note">The backup also carries your identity and this phone keeps using it. It can be restored once you no longer have this phone.</string>
+    <string name="identity_export_move_confirm_title">Move your identity?</string>
+    <string name="identity_export_move_confirm_text">From now on this phone sends and receives nothing for you. Contacts, sharing, circles, family links and approvals go to the phone where you restore the backup with “Restore and take over identity”. Restore it on one phone only. The file holds your private key: protect it with a strong passphrase.</string>
+    <string name="identity_export_move_confirm">Move</string>
+    <string name="identity_export_recovery_confirm_title">Put your identity into the backup?</string>
+    <string name="identity_export_recovery_confirm_text">The file will hold your private key. Anyone who gets it together with the passphrase can act as you. Keep it safe and protect it with a strong passphrase. After a key change, make the backup again.</string>
+    <string name="identity_export_recovery_confirm">Create backup</string>
+    <string name="identity_backup_saved_moved">Your identity is in the backup and this phone no longer uses it. On the new phone, restore the backup with “Restore and take over identity”.</string>
+    <string name="identity_backup_saved_recovery">The backup also carries your identity. Keep it safe.</string>
+
+    <!-- Restore with takeover -->
+    <string name="identity_restore_takeover">Restore and take over identity</string>
+    <string name="identity_restore_takeover_title">Take over the identity of a backup?</string>
+    <string name="identity_restore_takeover_text">The phone takes over your identity from the backup: contacts, sharing, circles, family links, approvals and the age setting. This works only on a phone that has no contacts or sharing of its own yet. A restart of the app finishes the takeover.</string>
+    <string name="identity_restore_takeover_confirm">Choose backup</string>
+    <string name="identity_old_phone_title">Is the old phone gone?</string>
+    <string name="identity_old_phone_text">The old phone did not hand this backup over and kept using the identity. Two phones with the same identity get in each other\'s way and messages are lost. Go on only if you no longer have the old phone (lost, broken or wiped). After the takeover, change your key.</string>
+    <string name="identity_old_phone_confirm">I no longer have the old phone</string>
+    <string name="identity_restored_taken_over">The identity is taken over. A restart of the app finishes it.</string>
+    <string name="identity_restart_now">Restart the app</string>
+
+    <!-- Screen during a takeover and on a phone that handed its identity over -->
+    <string name="identity_gate_title">Finishing the identity takeover</string>
+    <string name="identity_gate_text">The data of the backup is restored. To act as you, the phone needs a restart of the app. Until then it sends and receives nothing.</string>
+    <string name="identity_gate_failed_title">The identity takeover failed</string>
+    <string name="identity_gate_failed_text">The identity key of the backup could not be found on the phone, so it sends and receives nothing. Clear the app\'s data and restore the backup again.</string>
+    <string name="identity_away_title">Your identity is on another phone</string>
+    <string name="identity_away_text">Since %1$s this phone sends and receives nothing for you. Your data stays here.</string>
+    <string name="identity_away_continue">Show the data on this phone</string>
+    <string name="identity_away_resume">Use the identity here again</string>
+    <string name="identity_away_resume_title">Use the identity on this phone again?</string>
+    <string name="identity_away_resume_text">Only if you will not restore the backup with the identity anywhere, or you deleted it. With two phones using the identity, messages would be lost and contacts would get conflicting changes.</string>
+    <string name="identity_away_resume_confirm">Use it here</string>
+
+    <!-- First start -->
+    <string name="identity_move_in_link">Coming from another phone? Restore your backup with the identity</string>
+    <string name="identity_move_in_title">Coming from another phone</string>
+    <string name="identity_move_in_text">If you made a backup with your identity on the old phone (Settings → Privacy and backup), restore it here. The phone takes over your contacts, sharing, circles, family links and age setting.</string>
+    <string name="identity_move_in_back">Back</string>
+
+    <!-- Identity card in the settings -->
+    <string name="identity_card_title">Your identity</string>
+    <string name="identity_card_text">Contacts know you by a key that exists only on this phone. ID: %1$s</string>
+    <string name="identity_after_move">Your identity moved to this phone and contacts reach you here.</string>
+    <string name="identity_after_recovery">The identity is restored from a backup the old phone did not hand over. If someone may have got that phone, change your key: contacts get a signed notice and the old key stops working.</string>
+    <string name="identity_ok">Got it</string>
+    <string name="identity_rotate">Change key</string>
+    <string name="identity_rotate_title">Change your identity key?</string>
+    <string name="identity_rotate_text">The phone creates a new key and sends every contact a notice signed with the old and the new key. Contacts, sharing, circles and the approvals you gave as a parent move to the new key. Once the contacts took the change, a restart of the app switches you to the new key.</string>
+    <string name="identity_rotate_confirm">Create new key</string>
+    <string name="identity_rotation_blocked_child">A supervised child does not change keys, because the parents\' approvals are bound to the child\'s key. Move to a new phone with a backup that carries the identity.</string>
+    <string name="identity_rotation_blocked_away">The identity was handed over to another phone.</string>
+    <plurals name="identity_rotation_progress">
+        <item quantity="one">%1$d of %2$d contact took the new key.</item>
+        <item quantity="other">%1$d of %2$d contacts took the new key.</item>
+    </plurals>
+    <string name="identity_rotation_waiting">waiting</string>
+    <string name="identity_rotation_applied">taken</string>
+    <string name="identity_rotation_refused">not delivered</string>
+    <string name="identity_rotation_ward">child</string>
+    <string name="identity_rotation_ward_behind">One of your children has not taken the change yet. If you switch now, the supervision stops until the child takes it or adds you again.</string>
+    <string name="identity_rotation_switch">Switch to the new key</string>
+    <string name="identity_rotation_force">Switch anyway</string>
+    <string name="identity_rotation_force_title">Switch without all contacts?</string>
+    <string name="identity_rotation_force_text">Contacts that did not take the change will not know you under the new key. You will need to pair with them again in person and confirm that it is your new identity.</string>
+    <string name="identity_rotation_cancel">Cancel the change</string>
+    <string name="identity_rotation_restart">The key changes at the next start of the app.</string>
+    <string name="identity_rotation_finishing">Finishing the key change…</string>
+    <string name="identity_rotation_done">The key is changed. Older backups with the identity carry the old key, so make a new one.</string>
+
+    <!-- A contact's new identity (in person) -->
+    <string name="identity_inperson_title">A contact has a new phone</string>
+    <string name="identity_inperson_text">If someone lost a phone without a backup, pair with the new phone in person (QR code) as a new contact. Then confirm here whose new identity it is: sharing and circles move to it.</string>
+    <string name="identity_inperson_action">Confirm a new identity…</string>
+    <string name="identity_inperson_new">New identity (paired in person)</string>
+    <string name="identity_inperson_old">Replaces the contact</string>
+    <string name="identity_inperson_confirm_title">Is %1$s the new identity of %2$s?</string>
+    <string name="identity_inperson_confirm_text">Confirm only if you paired in person. Everything you shared with %1$s moves to the new identity and the old key stops working.</string>
+    <string name="identity_inperson_confirm">Confirm</string>
+    <string name="identity_inperson_done">Done, the contact moved to the new identity.</string>
+    <string name="identity_inperson_done_child">Done. The family link in which you supervised the old identity ended; the child adds you again from the new phone.</string>
+    <string name="identity_inperson_guardian">This contact is your parent or legal guardian. Confirm the new phone in Settings → Family (guardian replacement).</string>
+    <string name="identity_inperson_none">Pair with the new phone in person first.</string>
+    <string name="identity_action_failed">That did not work: %1$s</string>
+
+    <!-- Guardian succession (child) -->
+    <string name="succession_title">A guardian lost their phone</string>
+    <plurals name="succession_text">
+        <item quantity="one">If a parent or legal guardian loses their phone, pair with the new phone in person (QR code) and choose it here. The other guardians and the old phone get a notice and have %d day to refuse; then the new phone takes over everything the old one approved.</item>
+        <item quantity="other">If a parent or legal guardian loses their phone, pair with the new phone in person (QR code) and choose it here. The other guardians and the old phone get a notice and have %d days to refuse; then the new phone takes over everything the old one approved.</item>
+    </plurals>
+    <string name="succession_action">Replace a guardian…</string>
+    <string name="succession_old">Guardian who lost the phone</string>
+    <string name="succession_new">Their new phone (paired in person)</string>
+    <string name="succession_start">Start the replacement</string>
+    <string name="succession_started">The replacement started and the guardians got a notice.</string>
+    <string name="succession_check_not_a_minor">Replacing a guardian is only for minors.</string>
+    <string name="succession_check_not_a_guardian">The chosen person is not your verified guardian.</string>
+    <string name="succession_check_invalid_successor">The new identity cannot be yours or the old guardian\'s.</string>
+    <string name="succession_check_previously_removed">This identity was your guardian before and the link was ended. It can come back only through the ordinary request to add a parent.</string>
+    <string name="succession_check_already_waiting">A replacement of this guardian is already under way.</string>
+    <plurals name="succession_days_left">
+        <item quantity="one">about %d day left</item>
+        <item quantity="other">about %d days left</item>
+    </plurals>
+    <string name="succession_row">%1$s → %2$s</string>
+    <string name="succession_status_waiting">waiting, %1$s</string>
+    <string name="succession_status_confirming">waiting for the new phone or another guardian to confirm</string>
+    <string name="succession_status_completed">done</string>
+    <string name="succession_status_vetoed">refused</string>
+    <string name="succession_status_cancelled">cancelled</string>
+    <string name="succession_cancel">Cancel</string>
+
+    <!-- Guardian succession (guardian phone) -->
+    <string name="succession_notice_title">Guardian replacement</string>
+    <string name="succession_notice_waiting">%1$s is replacing the guardian %2$s with the new identity %3$s. If this is not right, refuse it.</string>
+    <string name="succession_notice_you_new">After the waiting period, %1$s adds you as a guardian in place of the identity %2$s.</string>
+    <string name="succession_notice_you_old">%1$s is replacing you with the new identity %2$s, as if you had lost your phone. If that is not true, refuse it.</string>
+    <string name="succession_notice_finished">%1$s: replacement %2$s → %3$s, %4$s.</string>
+    <string name="succession_veto">Refuse</string>
+    <string name="succession_veto_title">Refuse the guardian replacement?</string>
+    <string name="succession_veto_text">The replacement stops and nothing changes. Refuse it if the new identity does not belong to the old guardian, or if their phone is not lost.</string>
+    <string name="succession_vetoed_by_you">You refused it.</string>
+
+    <!-- Second guardian -->
+    <string name="second_guardian_title">Add a second guardian</string>
+    <string name="second_guardian_text">You have one parent or legal guardian. If they lose their phone, nobody can approve sharing until you replace them. A second guardian covers that: add one above, where your parents are listed.</string>
+    <string name="second_guardian_later">Later</string>
+    <string name="second_guardian_dismiss">Don\'t show again</string>
+
+    <!-- End of minority -->
+    <plurals name="majority_claimed">
+        <item quantity="one">By the birth date on this phone you are 18. Your guardians got a notice; if nobody objects, the supervision ends in about %d day.</item>
+        <item quantity="other">By the birth date on this phone you are 18. Your guardians got a notice; if nobody objects, the supervision ends in about %d days.</item>
+    </plurals>
+    <string name="majority_objected">A guardian objected to the end of the supervision. Only a guardian can release you now.</string>
+    <string name="majority_released">The supervision ended by your birth date.</string>
+    <string name="majority_notice_title">End of supervision by birth date</string>
+    <string name="majority_notice_claimed">The phone of %1$s reports 18 years by the birth date entered there. If you do not object by %2$s, the supervision ends.</string>
+    <string name="majority_object">Object</string>
+    <string name="majority_object_title">Object to the end of the supervision?</string>
+    <string name="majority_object_text">You think the birth date on the child\'s phone is wrong. The supervision goes on, and you can end it yourself later by releasing the child.</string>
+    <string name="majority_notice_objected">You objected; the supervision of %1$s goes on.</string>
+    <string name="majority_notice_released">The supervision of %1$s ended by the birth date.</string>
 </resources>

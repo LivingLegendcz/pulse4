@@ -307,7 +307,8 @@ private fun NoticeText(text: String?) {
  */
 @Composable
 internal fun FirstRunAgeScreen(sl: ServiceLocator) {
-    BirthDateEntryScreen(sl, correction = false)
+    // Review G-01: nový telefon může místo nastavení převzít identitu ze zálohy starého telefonu.
+    IdentityMoveInHost(sl) { BirthDateEntryScreen(sl, correction = false) }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -318,6 +319,7 @@ internal fun FirstRunAgeScreen(sl: ServiceLocator) {
 internal fun ChildGateScreen(sl: ServiceLocator) {
     var notice by remember { mutableStateOf<String?>(null) }
     var correcting by remember { mutableStateOf(false) }
+    var movingIn by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val links = rememberFamilyLinks(sl)
     val everVerified by io(links) { sl.settings.ageProfileManager.guardianLinkEverVerified() }
     val corrections by io(links to correcting) { sl.settings.birthDateCorrections() }
@@ -334,6 +336,10 @@ internal fun ChildGateScreen(sl: ServiceLocator) {
                 if (outcome == BirthDateOutcome.REJECTED) notice = correctionRejected
             },
         )
+        return
+    }
+    if (movingIn) {
+        IdentityMoveInScreen(sl, onBack = { movingIn = false })
         return
     }
 
@@ -361,6 +367,7 @@ internal fun ChildGateScreen(sl: ServiceLocator) {
         ParentLinksPanel(sl = sl, gated = true)
         NoticeText(notice)
         BirthDateCorrectionEntry(everVerified, corrections) { correcting = true }
+        IdentityMoveInLink { movingIn = true }
     }
 }
 
@@ -1124,6 +1131,9 @@ internal fun FamilySettingsSection(sl: ServiceLocator) {
                 )
             }
         }
+
+        // Review B-05: náhrada zástupce, druhý zástupce a konec dohledu podle data narození.
+        FamilyContinuitySections(sl, ageState) { notice = it }
 
         // Review B-V08: links between adults are listed too, and either side can end them.
         AdultFamilyLinksSection(sl, selfId, links, nameResolver(rememberContacts(sl))) { notice = it }

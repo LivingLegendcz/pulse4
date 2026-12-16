@@ -4337,6 +4337,8 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
     ) {
         // 1. Šifrovaná záloha a obnova dat
         BackupCard(sl)
+        // Review G-01 / I-01: vlastní identita (převzetí, změna klíče, nová identita kontaktu).
+        IdentityCard(sl)
 
         Spacer(Modifier.height(14.dp))
 

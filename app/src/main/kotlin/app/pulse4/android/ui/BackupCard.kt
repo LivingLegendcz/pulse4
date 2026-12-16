@@ -51,6 +51,7 @@ import app.pulse4.android.di.BackupController
 import app.pulse4.android.di.BackupOutcome
 import app.pulse4.android.di.BackupProblem
 import app.pulse4.android.di.BackupStep
+import app.pulse4.android.di.IdentityExport
 import app.pulse4.android.di.PreparedBackup
 import app.pulse4.android.di.RestoreSummary
 import app.pulse4.android.di.ServiceLocator
@@ -76,6 +77,9 @@ internal fun BackupCard(sl: ServiceLocator) {
     val state by controller.state.collectAsStateWithLifecycle()
     var pass by rememberSaveable { mutableStateOf("") }
     var pendingPath by rememberSaveable { mutableStateOf<String?>(null) }
+    // Review G-01: co záloha nese z identity; přibalení identity se před vytvořením potvrzuje.
+    var identity by rememberSaveable { mutableStateOf(IdentityExport.NONE) }
+    var confirmIdentity by rememberSaveable { mutableStateOf(false) }
 
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BACKUP_MIME)) { uri: Uri? ->
         controller.locationPicked(pendingPath, uri?.toString())
@@ -97,18 +101,34 @@ internal fun BackupCard(sl: ServiceLocator) {
 
     BackupCardFrame {
         SecureWindowEffect()
+        IdentityAwayBanner(sl)
         val step = state.step
         when {
             step != null -> BackupProgress(step)
             prepared != null -> PreparedBackupActions(prepared, onChoose = { chooseLocation(prepared) }, onDiscard = { controller.discard() })
-            else -> BackupForm(
-                pass = pass,
-                onPassChange = { pass = it },
-                onSave = { controller.prepare(pass.toCharArray()) },
-                onRestore = { controller.launchPicker { open.launch(arrayOf("*/*")) } },
-            )
+            else -> {
+                BackupForm(
+                    pass = pass,
+                    onPassChange = { pass = it },
+                    onSave = { if (identity == IdentityExport.NONE) controller.prepare(pass.toCharArray()) else confirmIdentity = true },
+                    onRestore = { controller.launchPicker { open.launch(arrayOf("*/*")) } },
+                    options = { IdentityExportChooser(identity, enabled = true) { identity = it } },
+                )
+                Spacer(Modifier.height(8.dp))
+                IdentityTakeoverButton(sl, pass, explain = true, modifier = Modifier.fillMaxWidth())
+            }
         }
         state.outcome?.let { BackupOutcomeText(it) }
+    }
+    if (confirmIdentity) {
+        IdentityExportConfirmDialog(
+            identity = identity,
+            onConfirm = {
+                confirmIdentity = false
+                controller.prepare(pass.toCharArray(), identity)
+            },
+            onDismiss = { confirmIdentity = false },
+        )
     }
 }
 
@@ -164,7 +184,13 @@ private fun BackupCardFrame(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun BackupForm(pass: String, onPassChange: (String) -> Unit, onSave: () -> Unit, onRestore: () -> Unit) {
+private fun BackupForm(
+    pass: String,
+    onPassChange: (String) -> Unit,
+    onSave: () -> Unit,
+    onRestore: () -> Unit,
+    options: @Composable () -> Unit = {},
+) {
     OutlinedTextField(
         value = pass,
         onValueChange = onPassChange,
@@ -174,6 +200,8 @@ private fun BackupForm(pass: String, onPassChange: (String) -> Unit, onSave: () 
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
+    Spacer(Modifier.height(8.dp))
+    options()
     Spacer(Modifier.height(8.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(
@@ -220,7 +248,7 @@ private fun PreparedBackupActions(prepared: PreparedBackup, onChoose: () -> Unit
 
 @Composable
 private fun BackupOutcomeText(outcome: BackupOutcome) {
-    val text = when (outcome) {
+    val text = identityOutcomeText(outcome) ?: when (outcome) {
         is BackupOutcome.Saved -> stringResource(R.string.backup_saved, Formatter.formatShortFileSize(LocalContext.current, outcome.bytes))
         is BackupOutcome.Restored -> restoredText(outcome.summary)
         is BackupOutcome.Failed -> listOfNotNull(

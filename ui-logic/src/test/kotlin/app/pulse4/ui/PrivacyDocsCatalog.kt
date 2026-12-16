@@ -123,7 +123,8 @@ internal object PrivacyDocsCatalog {
         DataFlow(
             name = "Peer-to-peer shares, plans, guardian consent",
             destination = "contacts and circles the user chose",
-            leaves = "the granted fields, activity tracks, plans, consent messages",
+            leaves = "the granted fields, activity tracks, plans, consent messages, signed key changes, guardian replacement " +
+                "and coming-of-age notices (no date of birth)",
             trigger = "user creates a share grant; off by default; a minor needs a guardian's approval",
             policySection = "5.5, 6, 8",
             playClass = PlayClass.E2EE,
@@ -145,7 +146,8 @@ internal object PrivacyDocsCatalog {
         DataFlow(
             name = "Encrypted backup file",
             destination = "a location the user picks in the system file picker",
-            leaves = "an archive encrypted with the user's passphrase",
+            leaves = "an archive encrypted with the user's passphrase; optionally the identity (private key, contacts, sharing, " +
+                "family links, approvals, data received from others), never the date of birth",
             trigger = "user exports a backup",
             policySection = "9",
             playClass = PlayClass.USER_INITIATED,

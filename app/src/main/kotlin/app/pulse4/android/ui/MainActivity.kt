@@ -376,6 +376,8 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
         SecretRecoveryOverlay(issue = issue, sl = sl)
         return
     }
+    // Review G-01: převzetí identity čekající na restart, nepovedené převzetí a telefon, jehož identita je jinde.
+    if (IdentityStateGate(sl)) return
 
     // Age gate (UI only; Reticulum transport and the share pump are started in Pulse4App / the workers and keep
     // running): first run asks child or adult, a MINOR without a verified guardian sees only the waiting screen.

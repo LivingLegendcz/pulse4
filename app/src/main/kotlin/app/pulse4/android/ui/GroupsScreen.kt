@@ -3,6 +3,7 @@
 package app.pulse4.android.ui
 
 import app.pulse4.domain.runCatchingCancellable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.pulse4.domain.czechName
 
@@ -1009,7 +1010,7 @@ private fun GroupTreeFolderCard(
                     }
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "${memberNames.size} členů: ${memberNames.joinToString(", ")}",
+                        "${pluralStringResource(R.plurals.ui2_members, memberNames.size, memberNames.size)}: ${memberNames.joinToString(", ")}",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFE2E8F0),
                         maxLines = 1,
@@ -1052,7 +1053,7 @@ private fun GroupTreeFolderCard(
                             Icon(Icons.AutoMirrored.Outlined.DirectionsRun, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(13.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                "$sharedActivitiesCount aktivit",
+                                pluralStringResource(R.plurals.ui2_activities, sharedActivitiesCount, sharedActivitiesCount),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = JetBrainsMonoFamily,
                                 color = Color(0xFF10B981),
@@ -1072,7 +1073,7 @@ private fun GroupTreeFolderCard(
                                 Icon(Icons.Outlined.Share, contentDescription = null, tint = accentColor, modifier = Modifier.size(13.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text(
-                                    "Sdílím $activeCategoriesCount sekcí",
+                                    pluralStringResource(R.plurals.ui2_sharing_sections, activeCategoriesCount, activeCategoriesCount),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = accentColor,
@@ -1201,7 +1202,7 @@ private fun GroupDetailBranchView(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                "${participantIds.size} členů · ${memberNames.joinToString(", ")}",
+                                "${pluralStringResource(R.plurals.ui2_members, participantIds.size, participantIds.size)} · ${memberNames.joinToString(", ")}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFFCBD5E1),
                                 maxLines = 1,
@@ -1477,7 +1478,7 @@ private fun GroupMetricsComparisonSection(
         MultiSeriesLineChart(
             series = multiSeries,
             xLabels = datesAxis.map { it.takeLast(5) },
-            title = "$groupTitle · ${windowDays} dní",
+            title = "$groupTitle · ${pluralStringResource(R.plurals.sharing_days, windowDays, windowDays)}",
             infoKey = ChartKey.GROUP_COMPARE,
             defaultIndependentScale = false
         )
@@ -1589,7 +1590,7 @@ private fun GroupMetricsComparisonSection(
                                 }
                                 Text(
                                     if (isMe) "Moje lokální měření"
-                                    else if (finiteVals.isNotEmpty()) "P2P synchronizováno (${finiteVals.size}/${windowDays} dní)"
+                                    else if (finiteVals.isNotEmpty()) "P2P synchronizováno (${finiteVals.size}/${pluralStringResource(R.plurals.sharing_days, windowDays, windowDays)})"
                                     else "Čeká na sdílená P2P data",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF94A3B8)
@@ -2330,7 +2331,7 @@ private fun GroupBranchMembersAndSharingSection(
                                 (consentUiLabel(grantStates[g.id] ?: ConsentUiState.NOT_REQUIRED)?.let { " · $it" } ?: "")
                         }.orEmpty()
                         val otherInfoText = if (!isEnabled && otherCoverage.isNotEmpty()) {
-                            " · ${otherCoverage.size} členů už tato data dostává jinak"
+                            " · " + pluralStringResource(R.plurals.ui2_members_receiving_otherwise, otherCoverage.size, otherCoverage.size)
                         } else {
                             ""
                         }

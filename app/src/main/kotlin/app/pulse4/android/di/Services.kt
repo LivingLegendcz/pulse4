@@ -1035,7 +1035,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                                 ascentM = ascentM,
                                 descentM = descentM,
                                 caloriesKcal = caloriesKcal,
-                                title = "Multisport (${parsed.sessions.size} úseky)",
+                                title = "Multisport (${app.pulse4.ui.CzechPlural.legs(parsed.sessions.size)})",
                             )
                         }
                         store.upsert(parentAct.toRow(json.encodeToString(Activity.serializer(), parentAct)))
@@ -1177,7 +1177,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 ascentM = ascentM,
                 descentM = descentM,
                 caloriesKcal = caloriesKcal,
-                title = "Multisport (${legs.size} úseky)",
+                title = "Multisport (${app.pulse4.ui.CzechPlural.legs(legs.size)})",
                 tags = setOf("multisport-summary-pending"),
             )
         }

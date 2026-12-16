@@ -4,6 +4,7 @@ package app.pulse4.android.ui
 
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.android.R
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.pulse4.ui.GrantEditor
 
@@ -575,7 +576,8 @@ private fun IncomingSharingTab(
                                     color = Color.White
                                 )
                                 Text(
-                                    "${authorDaily.size} denních záznamů · ${authorActs.size} aktivit",
+                                    "${pluralStringResource(R.plurals.ui2_daily_records, authorDaily.size, authorDaily.size)} · " +
+                                        pluralStringResource(R.plurals.ui2_activities, authorActs.size, authorActs.size),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF94A3B8)
                                 )

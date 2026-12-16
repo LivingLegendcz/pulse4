@@ -3,6 +3,7 @@
 package app.pulse4.android.ui
 
 import app.pulse4.domain.runCatchingCancellable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -1755,7 +1756,7 @@ private fun formatMetricValue(type: MetricType, v: Double): String {
         MetricType.RESTING_HEART_RATE -> "${fmt.number(v, 0)} bpm"
         MetricType.BODY_BATTERY -> fmt.number(v, 0)
         MetricType.STRESS -> fmt.number(v, 0)
-        MetricType.STEPS -> "${fmt.number(v, 0)} kroků"
+        MetricType.STEPS -> "${fmt.number(v, 0)} ${app.pulse4.ui.CzechPlural.word(kotlin.math.round(v).toLong(), "krok", "kroky", "kroků")}"
         MetricType.WEIGHT, MetricType.MUSCLE_MASS, MetricType.FAT_FREE_MASS -> fmt.weight(v, 1)
         MetricType.BONE_MASS -> fmt.weight(v, 2)
         MetricType.BODY_FAT, MetricType.BODY_WATER -> "${fmt.number(v, 1)} %"
@@ -1878,7 +1879,7 @@ internal fun isDateInMetricsWindow(dateLabel: String?, today: LocalDate, daysCou
 
 internal fun metricsPeriodLabel(daysCount: Int): String = when {
     daysCount >= 365 -> "1 rok"
-    else -> "${daysCount.coerceAtLeast(1)} dní"
+    else -> app.pulse4.ui.CzechPlural.days(daysCount.coerceAtLeast(1))
 }
 
 private fun parseSegmentalSnapshots(observations: List<app.pulse4.domain.MetricObservation>): List<SegmentalBodySnapshot> {
@@ -3672,7 +3673,7 @@ fun DedicatedMetricDetailScreen(
                     }
                 }
 
-                SectionTitle("Vývoj v čase (${daysCount} dní)", icon = Icons.AutoMirrored.Outlined.ShowChart)
+                SectionTitle("Vývoj v čase (${metricsPeriodLabel(daysCount)})", icon = Icons.AutoMirrored.Outlined.ShowChart)
                 val isWeightType = type in listOf(MetricType.WEIGHT, MetricType.MUSCLE_MASS, MetricType.BONE_MASS, MetricType.FAT_FREE_MASS)
                 val chartValues = if (type == MetricType.BODY_FAT) {
                     if (bodyUnitMode == BodyUnitMode.KG) {
@@ -3951,7 +3952,7 @@ fun LazyMetricHistoryListCard(
                                 !isExpanded -> "Klepnutím rozbalíte a načtete jednotlivé hodnoty"
                                 isInitialLoading && loadedItems.isEmpty() -> "Načítání záznamů…"
                                 hasMore -> "Zobrazeno ${shownItems.size} z $totalCount · rolujte pro starší"
-                                else -> "Všech ${shownItems.size} záznamů načteno"
+                                else -> pluralStringResource(R.plurals.ui2_all_records_loaded, shownItems.size, shownItems.size)
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFF94A3B8)
@@ -5287,7 +5288,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                 title = if (normalizeMultiChart) {
                     "Porovnání změn (0–100 %)"
                 } else {
-                    "Porovnání vývoje ($daysCount dní)"
+                    "Porovnání vývoje (${metricsPeriodLabel(daysCount)})"
                 },
                 infoKey = if (normalizeMultiChart) ChartKey.METRICS_CORRELATION_NORMALIZED else ChartKey.METRICS_CORRELATION
             )
@@ -5382,7 +5383,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                     )
                                 }
                                 Text(
-                                    "${daysCount} dní · ${if (bodyUnitMode == BodyUnitMode.KG) fmt.weightUnit() else "%"}",
+                                    "${metricsPeriodLabel(daysCount)} · ${if (bodyUnitMode == BodyUnitMode.KG) fmt.weightUnit() else "%"}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFFCBD5E1)
                                 )
@@ -6055,14 +6056,14 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                         .background(Color(0xB3050912))
                                         .padding(10.dp)
                                 ) {
-                                    StatBox(title = "Počet měření (${daysCount}d)", value = "${finite.size} záznamů")
+                                    StatBox(title = "Počet měření (${daysCount}d)", value = pluralStringResource(R.plurals.ui2_records, finite.size, finite.size))
                                 }
                             }
                         }
                     }
                 }
 
-                SectionTitle("Historický průběh (${daysCount} dní)", icon = Icons.AutoMirrored.Outlined.ShowChart)
+                SectionTitle("Historický průběh (${metricsPeriodLabel(daysCount)})", icon = Icons.AutoMirrored.Outlined.ShowChart)
                 val isWeightType = type in listOf(MetricType.WEIGHT, MetricType.MUSCLE_MASS, MetricType.BONE_MASS, MetricType.FAT_FREE_MASS)
                 val chartValues = if (type == MetricType.BODY_FAT) {
                     if (bodyUnitMode == BodyUnitMode.KG) {
@@ -6728,7 +6729,7 @@ fun ActivitiesScreen(
                                     val count = withContext(Dispatchers.IO) {
                                         sl.importService.syncGarminActivities(System.currentTimeMillis())
                                     }
-                                    msg = if (count > 0) "Staženo $count aktivit z Garminu."
+                                    msg = if (count > 0) ctx.resources.getQuantityString(R.plurals.ui2_activities_downloaded, count, count)
                                     else "Aktivity jsou aktuální."
                                     syncing = false
                                 }
@@ -9862,7 +9863,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         val lastC = condVals.last()
                                         LabeledRow("Zhodnocení kondice", if (lastC > 0) "+$lastC" else "$lastC")
                                     }
-                                    dom?.steps?.let { LabeledRow("Celkový počet kroků v aktivitě", "$it kroků") }
+                                    dom?.steps?.let { LabeledRow("Celkový počet kroků v aktivitě", pluralStringResource(R.plurals.ui2_steps, it, it)) }
                                 }
                             }
                         }
@@ -10088,7 +10089,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                     }
                                     LabeledRow("Celkem spálené kalorie", "${totalCal.toInt()} kcal")
                                     dom.waterEstimatedMl?.let { LabeledRow("Odhad ztráty tekutin (pocení)", "${it.toInt()} ml (${fmt.number(it / 1000.0, 2)} l)") }
-                                    dom.bodyBatteryImpact?.let { LabeledRow("Změna Body Battery", "$it bodů") }
+                                    dom.bodyBatteryImpact?.let { LabeledRow("Změna Body Battery", pluralStringResource(R.plurals.ui2_points, kotlin.math.abs(it), it)) }
                                 }
                             }
                         }

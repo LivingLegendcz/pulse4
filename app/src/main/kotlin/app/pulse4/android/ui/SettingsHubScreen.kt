@@ -3,6 +3,7 @@
 package app.pulse4.android.ui
 
 import app.pulse4.domain.runCatchingCancellable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -99,6 +100,7 @@ import app.pulse4.sharing.ShareGrant
 import app.pulse4.sharing.TimeScope
 import app.pulse4.sync.DeliveryState
 import app.pulse4.sync.Wire
+import app.pulse4.ui.CzechPlural
 import app.pulse4.ui.Fmt
 import app.pulse4.ui.GrantEditor
 import app.pulse4.ui.Labels
@@ -1355,7 +1357,8 @@ private fun GlobalSharingSection(
                                                 onSuccess = { saved ->
                                                     isDirty = false
                                                     if (saved != null) {
-                                                        "Globální sdílení uloženo (${enabledCategories.size} sekcí, ${saved.fields.size} polí) a zařazeno k odeslání."
+                                                        "Globální sdílení uloženo (${CzechPlural.count(enabledCategories.size, "sekce", "sekce", "sekcí")}, " +
+                                                            "${CzechPlural.count(saved.fields.size, "pole", "pole", "polí")}) a zařazeno k odeslání."
                                                     } else {
                                                         "Přímé globální sdílení bylo vypnuto. Kruhy zůstaly beze změny."
                                                     }
@@ -1423,7 +1426,8 @@ private fun GlobalSharingSection(
                 Column(Modifier.padding(14.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "Aktivní grant · ${g.recipients.size} příjemců · ${g.fields.size} polí",
+                            "Aktivní grant · ${pluralStringResource(R.plurals.ui2_recipients, g.recipients.size, g.recipients.size)} · " +
+                                "${pluralStringResource(R.plurals.ui2_fields, g.fields.size, g.fields.size)}",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White
@@ -1450,7 +1454,7 @@ private fun GlobalSharingSection(
                 title = { Text(stringResource(R.string.ui_odvolat_opravneni), fontWeight = FontWeight.ExtraBold) },
                 text = {
                     Text(
-                        "Sdílení pro ${g.recipients.size} příjemců (${g.fields.size} polí) se okamžitě zastaví a data, která nesdílí jiný grant, budou u příjemce smazána.",
+                        "Sdílení pro ${CzechPlural.count(g.recipients.size, "příjemce", "příjemce", "příjemců")} (${CzechPlural.count(g.fields.size, "pole", "pole", "polí")}) se okamžitě zastaví a data, která nesdílí jiný grant, budou u příjemce smazána.",
                         style = MaterialTheme.typography.bodySmall
                     )
                 },
@@ -2262,7 +2266,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                 }
                                 if (summaryParts.isNotEmpty()) {
                                     Text(
-                                        "Poslední měření (${summaryParts.size} metrik): ${summaryParts.joinToString(" · ")}",
+                                        "Poslední měření (${pluralStringResource(R.plurals.ui2_metrics, summaryParts.size, summaryParts.size)}): ${summaryParts.joinToString(" · ")}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color(0xFFCBD5E1)
                                     )

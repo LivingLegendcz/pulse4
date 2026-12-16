@@ -289,6 +289,10 @@ object OuraScoreCalculator {
         )
     }
 
+    /** Kroky s tvarem po číslovce (H2-09): „1 krok“, „3 kroky“, „8 432 kroků“. */
+    private fun stepsText(steps: Int, fmt: Fmt): String =
+        "${fmt.number(steps.toDouble(), 0)} ${app.pulse4.ui.CzechPlural.word(steps, "krok", "kroky", "kroků")}"
+
     fun calculate(
         seriesByType: Map<MetricType, MetricSeries>,
         todaySleepScore: Double?,
@@ -366,11 +370,11 @@ object OuraScoreCalculator {
         val activityDeltaLabel = when {
             activityBreakdown == null -> "Připojte Garmin"
             activityBreakdown.activityCount > 0 -> {
-                val actTxt = if (activityBreakdown.activityCount == 1) "1 aktivita" else "${activityBreakdown.activityCount} aktivity"
+                val actTxt = app.pulse4.ui.CzechPlural.count(activityBreakdown.activityCount, "aktivita", "aktivity", "aktivit")
                 val stp = activityBreakdown.stepsCount ?: 0
-                "${fmt.number(stp.toDouble(), 0)} kroků · $actTxt"
+                "${stepsText(stp, fmt)} · $actTxt"
             }
-            activityBreakdown.stepsCount != null -> "${fmt.number(activityBreakdown.stepsCount.toDouble(), 0)} kroků"
+            activityBreakdown.stepsCount != null -> stepsText(activityBreakdown.stepsCount, fmt)
             else -> "Dnes bez pohybu"
         }
         val activityNarrative = when {

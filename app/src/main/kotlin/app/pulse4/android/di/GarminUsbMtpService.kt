@@ -173,9 +173,9 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
                 if (imported == 0 && failed == 0) {
                     append("nic nového (celkem ${discovered.size} FIT, už načteno ${selection.skippedAlreadySynced})")
                 } else {
-                    append("$imported souborů, $obsCount měření, $activities aktivit")
+                    append("${app.pulse4.ui.CzechPlural.files(imported)}, $obsCount měření, ${app.pulse4.ui.CzechPlural.activities(activities)}")
                 }
-                if (failed > 0) append(", $failed selhalo")
+                if (failed > 0) append(", ${app.pulse4.ui.CzechPlural.filesFailed(failed)}")
                 GarminDirectStore.sleepNote(
                     context,
                     withoutStages = sleepKinds.count { it == SleepContent.UNSTAGED },

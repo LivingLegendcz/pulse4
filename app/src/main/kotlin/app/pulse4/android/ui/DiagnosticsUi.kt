@@ -103,7 +103,7 @@ internal fun DiagnosticsSection(sl: ServiceLocator) {
             busy = false
             r.onSuccess { (file, summary) ->
                 bundle = file
-                notice = "Balíček připraven: ${summary.files} souborů, ${DiagnosticsTexts.kb(file.length())}" +
+                notice = "Balíček připraven: ${app.pulse4.ui.CzechPlural.files(summary.files)}, ${DiagnosticsTexts.kb(file.length())}" +
                     if (summary.skipped.isNotEmpty()) " (vynecháno ${summary.skipped.size}, viz README v balíčku)" else ""
                 then(file)
             }.onFailure { notice = "Vytvoření balíčku selhalo: ${it.message ?: it.javaClass.simpleName}" }

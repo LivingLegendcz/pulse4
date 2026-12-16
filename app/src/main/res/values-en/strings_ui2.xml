@@ -5,4 +5,65 @@
     <string name="ui2_garmin_key_expiry_set">Enter key expiry date</string>
     <string name="ui2_garmin_key_expiry_change">Change expiry date</string>
     <string name="ui2_garmin_key_expiry_help">You can find the key expiry date on the portal; the API does not report it. Enter it for the saved key and the app warns you a week in advance.</string>
+    <!-- Counts in the UI (H2-09). -->
+    <plurals name="ui2_members">
+        <item quantity="one">%d member</item>
+        <item quantity="other">%d members</item>
+    </plurals>
+    <plurals name="ui2_activities">
+        <item quantity="one">%d activity</item>
+        <item quantity="other">%d activities</item>
+    </plurals>
+    <plurals name="ui2_sharing_sections">
+        <item quantity="one">Sharing %d section</item>
+        <item quantity="other">Sharing %d sections</item>
+    </plurals>
+    <plurals name="ui2_members_receiving_otherwise">
+        <item quantity="one">%d member already receives this data another way</item>
+        <item quantity="other">%d members already receive this data another way</item>
+    </plurals>
+    <plurals name="ui2_child_requests_waiting">
+        <item quantity="one">%d child request is waiting for approval.</item>
+        <item quantity="other">%d child requests are waiting for approval.</item>
+    </plurals>
+    <plurals name="ui2_all_records_loaded">
+        <item quantity="one">%d record loaded</item>
+        <item quantity="other">All %d records loaded</item>
+    </plurals>
+    <plurals name="ui2_records">
+        <item quantity="one">%d record</item>
+        <item quantity="other">%d records</item>
+    </plurals>
+    <plurals name="ui2_activities_downloaded">
+        <item quantity="one">Downloaded %d activity from Garmin.</item>
+        <item quantity="other">Downloaded %d activities from Garmin.</item>
+    </plurals>
+    <plurals name="ui2_steps">
+        <item quantity="one">%d step</item>
+        <item quantity="other">%d steps</item>
+    </plurals>
+    <plurals name="ui2_points">
+        <item quantity="one">%d point</item>
+        <item quantity="other">%d points</item>
+    </plurals>
+    <plurals name="ui2_changes">
+        <item quantity="one">%d change</item>
+        <item quantity="other">%d changes</item>
+    </plurals>
+    <plurals name="ui2_recipients">
+        <item quantity="one">%d recipient</item>
+        <item quantity="other">%d recipients</item>
+    </plurals>
+    <plurals name="ui2_fields">
+        <item quantity="one">%d field</item>
+        <item quantity="other">%d fields</item>
+    </plurals>
+    <plurals name="ui2_metrics">
+        <item quantity="one">%d metric</item>
+        <item quantity="other">%d metrics</item>
+    </plurals>
+    <plurals name="ui2_daily_records">
+        <item quantity="one">%d daily record</item>
+        <item quantity="other">%d daily records</item>
+    </plurals>
 </resources>

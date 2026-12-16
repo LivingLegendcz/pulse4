@@ -31,6 +31,11 @@ class CzechPluralTextsTest {
         assertEquals("2 body", CzechPlural.points(2))
         assertEquals("3 úseky", CzechPlural.legs(3))
         assertEquals("5 úseků", CzechPlural.legs(5))
+        assertEquals("1 soubor", CzechPlural.files(1))
+        assertEquals("4 aktivity", CzechPlural.activities(4))
+        assertEquals("1 soubor selhal", CzechPlural.filesFailed(1))
+        assertEquals("3 soubory selhaly", CzechPlural.filesFailed(3))
+        assertEquals("6 souborů nerozpoznáno", CzechPlural.filesUnrecognized(6))
     }
 
     // Port of tests-ref ReviewUiFlowsTest (H2-09).

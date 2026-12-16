@@ -43,4 +43,14 @@ object CzechPlural {
     fun points(n: Int): String = count(n, "bod", "body", "bodů")
 
     fun legs(n: Int): String = count(n, "úsek", "úseky", "úseků")
+
+    fun files(n: Int): String = count(n, "soubor", "soubory", "souborů")
+
+    fun activities(n: Int): String = count(n, "aktivita", "aktivity", "aktivit")
+
+    /** „1 soubor selhal“, „2 soubory selhaly“, „5 souborů selhalo“. */
+    fun filesFailed(n: Int): String = "$n ${word(n, "soubor selhal", "soubory selhaly", "souborů selhalo")}"
+
+    /** „1 soubor nerozpoznán“, „2 soubory nerozpoznány“, „5 souborů nerozpoznáno“. */
+    fun filesUnrecognized(n: Int): String = "$n ${word(n, "soubor nerozpoznán", "soubory nerozpoznány", "souborů nerozpoznáno")}"
 }

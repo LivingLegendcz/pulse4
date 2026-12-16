@@ -3,6 +3,7 @@
 package app.pulse4.android.ui
 
 import app.pulse4.domain.runCatchingCancellable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -930,7 +931,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                                             color = swAccent
                                         )
                                         Text(
-                                            "· ${sw.workout.nodes.size} kroků",
+                                            "· " + pluralStringResource(R.plurals.ui2_steps, sw.workout.nodes.size, sw.workout.nodes.size),
                                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
                                             color = Color(0xFFCBD5E1)
                                         )
@@ -1023,7 +1024,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                 ) {
                     Column(Modifier.padding(12.dp)) {
                         Text(
-                            "Od ${prop.authorId.take(8)} · ${prop.ops.size} změn · ${Labels.proposal(app.pulse4.training.ProposalStatus.valueOf(p.status))}",
+                            "Od ${prop.authorId.take(8)} · ${pluralStringResource(R.plurals.ui2_changes, prop.ops.size, prop.ops.size)} · ${Labels.proposal(app.pulse4.training.ProposalStatus.valueOf(p.status))}",
                             style = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMonoFamily),
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White

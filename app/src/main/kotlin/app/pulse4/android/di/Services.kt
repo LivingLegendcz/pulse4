@@ -3665,11 +3665,13 @@ object ServiceMigrations {
     internal fun hasSelfIdentity(secrets: SecretStore): Boolean =
         secrets.has(SecretStore.RETICULUM_IDENTITY)
 
-    internal fun needsDeferredMigration(sl: ServiceLocator): Boolean =
-        sl.settings.getRaw(KEY_IDENTITY_V1) == null ||
-            sl.settings.getRaw(KEY_ACCEPT_WEIGHT_V1) == null ||
-            sl.settings.getRaw(KEY_R3_5_REEMIT_V1) == null ||
-            sl.settings.getRaw(KEY_GUARDIAN_CONSENT_V1) == null
+    internal fun needsDeferredMigration(sl: ServiceLocator): Boolean = needsDeferredMigration(sl.settings)
+
+    internal fun needsDeferredMigration(settings: Settings): Boolean =
+        settings.getRaw(KEY_IDENTITY_V1) == null ||
+            settings.getRaw(KEY_ACCEPT_WEIGHT_V1) == null ||
+            settings.getRaw(KEY_R3_5_REEMIT_V1) == null ||
+            settings.getRaw(KEY_GUARDIAN_CONSENT_V1) == null
 
     internal fun deriveSelfIdentityFromSecrets(secrets: SecretStore): Pair<String, String>? {
         val privateKeyB64 = secrets.getString(SecretStore.RETICULUM_IDENTITY) ?: return null
@@ -4473,6 +4475,22 @@ object ServiceMigrations {
         return remapped
     }
 
+    /**
+     * Znovuodeslání čekajících řídicích zpráv hledá vazby, kruhy a předání podle vlastního LXMF id, stejně jako kroky
+     * v [runIdentityDependentSteps]. Bez dokončeného přemapování nenašlo nic, přesto si zapsalo „hotovo“, takže žádost
+     * o vazbu nebo změna kruhu zrušená kvůli staré adrese už nikdy neodešla. Teď čeká na přemapování; `false` = odloženo.
+     */
+    internal fun runReemitAfterRemap(db: AppDatabase, settings: Settings, reemit: () -> Unit): Boolean {
+        if (settings.getRaw(KEY_IDENTITY_V1) == null) {
+            PLog.w("ServiceMigrations") { "Identity remap not finished; control-message re-emit waits for the next attempt" }
+            return false
+        }
+        return runMigrationStep(db, settings, "reemit") {
+            reemit()
+            settings.put(KEY_R3_5_REEMIT_V1, "1")
+        }
+    }
+
     fun runOnce(sl: ServiceLocator) {
         synchronized(identityMigrationLock) {
             runCatchingCancellable {
@@ -4492,13 +4510,8 @@ object ServiceMigrations {
                         }
                         if (needsWeight || needsConsent) runIdentityDependentSteps(sl.db, sl.settings, selfLxmf)
                         if (needsReemit) {
-                            runMigrationStep(sl.db, sl.settings, "reemit") {
-                                reemitPendingControlMessages(
-                                    db = sl.db,
-                                    selfId = selfLxmf,
-                                    shareService = sl.shareService,
-                                )
-                                sl.settings.put(KEY_R3_5_REEMIT_V1, "1")
+                            runReemitAfterRemap(sl.db, sl.settings) {
+                                reemitPendingControlMessages(db = sl.db, selfId = selfLxmf, shareService = sl.shareService)
                             }
                         }
                     }

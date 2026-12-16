@@ -156,6 +156,7 @@ fun TrainingScreen(sl: ServiceLocator) {
     val status by vm.status.collectAsStateWithLifecycle()
     val proposals by vm.proposals.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val userTemplates by vm.templates.collectAsStateWithLifecycle()
     // Spolupráce na plánech (H2-04): sdílení vlastního plánu, plány od ostatních a vlastní návrhy.
     val collab: PlanCollaborationViewModel = androidx.lifecycle.viewmodel.compose.viewModel { PlanCollaborationViewModel(sl) }
     LaunchedEffect(planId) { collab.bindOwnPlan(planId) }
@@ -582,6 +583,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                 }
             }
         }
+        UserTemplatesRow(userTemplates, onLoad = { draft = WorkoutDraft(it) }, onDelete = { vm.deleteTemplate(it.id) })
 
         Spacer(Modifier.height(16.dp))
 
@@ -824,6 +826,9 @@ fun TrainingScreen(sl: ServiceLocator) {
                 when (val d = date) {
                     DateInput.Parsed.Invalid -> Text(stringResource(R.string.ui_neplatne_datum_pouzijte_format_rrrr_mm), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     is DateInput.Parsed.Ok -> if (d.inPast) Text(stringResource(R.string.ui_poznamka_zvolene_datum_je_v_minulosti), style = MaterialTheme.typography.labelSmall, color = Color(0xFFF59E0B))
+                }
+                TextButton(enabled = draft.valid, onClick = { vm.saveTemplate(draft.workout) }) {
+                    Text(stringResource(R.string.plans_template_save), color = Color(0xFF94A3B8))
                 }
 
                 status?.let {

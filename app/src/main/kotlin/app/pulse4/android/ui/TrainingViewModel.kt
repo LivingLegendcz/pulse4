@@ -5,10 +5,13 @@ import androidx.lifecycle.viewModelScope
 import app.pulse4.android.R
 import app.pulse4.android.data.ProposalRow
 import app.pulse4.android.data.RoomPlanStore
+import app.pulse4.android.data.TemplateRow
 import app.pulse4.android.di.OwnPlanEditor
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.di.ServiceMigrations
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.provider.ProviderError
+import app.pulse4.sync.Wire
 import app.pulse4.training.ExportOutcome
 import app.pulse4.training.ExportRecord
 import app.pulse4.training.PlanOp
@@ -55,6 +58,10 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
 
     /** Úprava plánu právě běží: tlačítka plánu jsou vypnutá, dvojí klepnutí nic nezdvojí (H2-04). */
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+    /** Vlastní šablony tréninků (tabulka workout_template), řazené podle názvu. */
+    val templates: StateFlow<List<TemplateRow>> =
+        sl.db.plans().templates().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
         viewModelScope.launch {
@@ -133,6 +140,21 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
     private fun changeMessage(r: SubmitResult, okRes: Int): String =
         if (r is SubmitResult.Rejected) sl.context.getString(R.string.plans_change_failed, r.reason) else sl.context.getString(okRes)
 
+    /** Uloží trénink z editoru jako vlastní šablonu. */
+    fun saveTemplate(workout: Workout) {
+        viewModelScope.launch {
+            _status.value = withContext(Dispatchers.IO) {
+                val row = templateRow(workout, UUID.randomUUID().toString(), sl.context.getString(R.string.plans_template_unnamed))
+                sl.db.plans().putTemplate(row)
+                sl.context.getString(R.string.plans_template_saved, row.name)
+            }
+        }
+    }
+
+    fun deleteTemplate(id: String) {
+        viewModelScope.launch { withContext(Dispatchers.IO) { sl.db.plans().deleteTemplate(id) } }
+    }
+
     fun export(sw: ScheduledWorkout) {
         val id = _planId.value
         val revision = _head.value?.revision
@@ -183,6 +205,19 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
             is ExportOutcome.ExternalChange -> "Trénink byl v Garminu změněn mimo aplikaci – nepřepsáno"
             is ExportOutcome.Failed -> "Export selhal: ${o.record.message}"
         }
+
+        /**
+         * Řádek šablony z tréninku v editoru. Šablona nenese ničí identitu (ownerId se maže), vlastníka dostane
+         * trénink až při uložení do plánu; přejmenování identity se jí proto netýká.
+         */
+        fun templateRow(workout: Workout, id: String, fallbackName: String): TemplateRow {
+            val name = workout.name.ifBlank { fallbackName }
+            return TemplateRow(id, name, Wire.json.encodeToString(Workout.serializer(), workout.copy(id = id, name = name, ownerId = "")))
+        }
+
+        /** Trénink uložený jako vlastní šablona; poškozený řádek se přeskočí. */
+        fun templateWorkout(row: TemplateRow): Workout? =
+            runCatchingCancellable { Wire.json.decodeFromString(Workout.serializer(), row.json) }.getOrNull()
 
         /** Stejná volba jako dřív v UI: první záznam pro daný trénink. */
         fun latestRecordPerWorkout(records: List<ExportRecord>): Map<String, ExportRecord> {

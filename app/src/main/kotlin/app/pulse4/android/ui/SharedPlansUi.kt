@@ -8,8 +8,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -30,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pulse4.android.R
+import app.pulse4.android.data.TemplateRow
 import app.pulse4.android.di.OutgoingView
 import app.pulse4.android.di.PlanCollaboration
 import app.pulse4.android.di.SharedPlan
@@ -205,6 +210,32 @@ internal fun OutgoingProposalsSection(outgoing: List<OutgoingView>, plans: List<
             }
         }
     }
+}
+
+/** Vlastní šablony tréninků (tabulka workout_template): načtení do editoru a smazání. */
+@OptIn(ExperimentalLayoutApi::class)
+@Suppress("FunctionNaming")
+@Composable
+internal fun UserTemplatesRow(templates: List<TemplateRow>, onLoad: (Workout) -> Unit, onDelete: (TemplateRow) -> Unit) {
+    if (templates.isEmpty()) return
+    val confirm = rememberConfirmAction()
+    val title = stringResource(R.string.plans_template_delete_title)
+    val deleteLabel = stringResource(R.string.plans_workout_delete)
+    Spacer(Modifier.height(10.dp))
+    Text(stringResource(R.string.plans_templates_title), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = PlanMuted)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        templates.forEach { row ->
+            val workout = remember(row.json) { TrainingViewModel.templateWorkout(row) }
+            val text = stringResource(R.string.plans_template_delete_text, row.name)
+            OutlinedButton(enabled = workout != null, onClick = { workout?.let(onLoad) }, shape = RoundedCornerShape(12.dp)) {
+                Text(row.name, color = Color.White)
+            }
+            IconButton(onClick = { confirm.ask(title, text, deleteLabel) { onDelete(row) } }) {
+                Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.plans_template_delete_title), tint = PlanDanger)
+            }
+        }
+    }
+    ConfirmActionHost(confirm)
 }
 
 /** Výsledek akce spolupráce jako krátká zpráva dole na obrazovce; po zobrazení se smaže. */

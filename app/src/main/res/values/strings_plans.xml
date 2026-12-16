@@ -89,4 +89,12 @@
     <string name="plans_status_refused">Aplikace vlastníka návrh nepřijala: právo navrhovat už nemáte, nebo je návrh neplatný.</string>
     <string name="plans_status_undelivered">Návrh se nepodařilo doručit.</string>
     <string name="plans_status_unknown">Stav doručení neznámý</string>
+
+    <!-- Vlastní šablony tréninků -->
+    <string name="plans_templates_title">Moje šablony</string>
+    <string name="plans_template_save">Uložit jako šablonu</string>
+    <string name="plans_template_saved">Šablona „%1$s“ je uložená.</string>
+    <string name="plans_template_unnamed">Trénink bez názvu</string>
+    <string name="plans_template_delete_title">Smazat šablonu?</string>
+    <string name="plans_template_delete_text">Šablona „%1$s“ se smaže. Tréninky už uložené v plánu zůstanou.</string>
 </resources>

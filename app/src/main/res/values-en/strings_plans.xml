@@ -87,4 +87,12 @@
     <string name="plans_status_refused">The owner\'s app did not take the proposal: you may no longer propose, or the proposal is invalid.</string>
     <string name="plans_status_undelivered">The proposal could not be delivered.</string>
     <string name="plans_status_unknown">Delivery state unknown</string>
+
+    <!-- Own workout templates -->
+    <string name="plans_templates_title">My templates</string>
+    <string name="plans_template_save">Save as template</string>
+    <string name="plans_template_saved">Template “%1$s” saved.</string>
+    <string name="plans_template_unnamed">Untitled workout</string>
+    <string name="plans_template_delete_title">Delete the template?</string>
+    <string name="plans_template_delete_text">Template “%1$s” will be deleted. Workouts already saved in the plan stay.</string>
 </resources>

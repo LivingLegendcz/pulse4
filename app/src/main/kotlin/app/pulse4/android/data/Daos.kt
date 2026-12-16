@@ -225,6 +225,7 @@ interface PlanDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun putTemplate(row: TemplateRow)
     @Query("SELECT * FROM workout_template ORDER BY name") fun templates(): Flow<List<TemplateRow>>
     @Query("SELECT * FROM workout_template WHERE id = :id") fun template(id: String): TemplateRow?
+    @Query("DELETE FROM workout_template WHERE id = :id") fun deleteTemplate(id: String): Int
 }
 
 @Dao

@@ -3095,14 +3095,17 @@ class ShareService internal constructor(
         extraRecipients: Set<String> = emptySet(),
         selfOverride: String? = null,
         recipients: Set<String>? = null,
-    ) {
+    ): Boolean {
         val self = selfOverride ?: selfIdProvider()
         // A non-ADULT that is not an approved member of the circle sends no membership messages about it.
-        if (!consent.mayBroadcastGroup(self, group, nowMs)) return
+        if (!consent.mayBroadcastGroup(self, group, nowMs)) return false
         val builder = MessageBuilder(self)
         // R4-2: payload je vždy CELÝ kruh; `recipients` jen zúží, komu se pošle (re-emit chybějícím příjemcům).
         // Review B-03: the change that led to this copy travels with it, so that concurrent edits merge.
-        val payload = consent.circles.wirePayload(group)
+        // Review H2-V01: an admin adds the members' keys, so that members who never paired can share.
+        val keys = circleKeys.vouchable(group, self)
+        val payload = consent.circles.wirePayload(group, keys)
+        if (recipients == null) circleKeys.noteSent(group.id, keys)
         val targets = recipients ?: (group.members + extraRecipients)
         for (r in targets - self) {
             val msg = builder.build(
@@ -3118,6 +3121,7 @@ class ShareService internal constructor(
             outbox.enqueue(OutboxItem(e.eventId, e.recipient, e.kind, e.objectType, e.objectId, e.objectVersion, null, Wire.encode(msg), nowMs))
         }
         scheduleShare()
+        return true
     }
 
     internal fun emitFamilyLinkRequest(
@@ -3159,6 +3163,7 @@ class ShareService internal constructor(
         drainPendingRevokes(nowMs)
         consent.maintenance(self, nowMs)
         contactCleanup.finishDue(nowMs)
+        circleKeys.maintain(self, groups(), nowMs) { g -> broadcastMembershipUpdate(g, nowMs, selfOverride = self) }
         // Send-time enforcement: only grants that are effective (age rule + signature-verified guardian approval).
         // Porovnání s evidencí odeslaného, limity na příjemce i odebírání řeší plánovač (SharePlanning.kt).
         sharePlanner.run(self, nowMs, effectiveGrants(nowMs), groups())
@@ -3168,6 +3173,9 @@ class ShareService internal constructor(
         recordDeliveredKey(grantId, recipient, key)
     }
     private val contactCleanup = ContactRemovalCleanup(data, settings, outbox, onDropContactKey)
+
+    /** Review H2-V01: keys of circle members that an admin passed on, so that members need not pair with each other. */
+    internal val circleKeys = CircleKeyring(data, settings, dropTransportKey = onDropContactKey)
 
     /** Příjemci, kteří se dlouho neozvali a pro které se proto nové zprávy nevytvářejí (obrazovka sdílení se na ně ptá). */
     fun silentRecipients(nowMs: Long = System.currentTimeMillis()): List<SilentRecipient> = sharePlanner.silentRecipients(nowMs)
@@ -3188,10 +3196,13 @@ class ShareService internal constructor(
         if (sharePlanner.onSnapshotRequest(recipient, nowMs)) scheduleShare()
     }
 
-    /** Členové kruhu, se kterými tento telefon není spárovaný: nic se jim neposílá a jejich data nejdou přijmout. */
+    /**
+     * Členové kruhu, se kterými tento telefon není spárovaný a jejichž klíč mu správce nepředal (review H2-V01):
+     * nic se jim neposílá a jejich data nejdou přijmout.
+     */
     fun unpairedRecipients(groupId: String): List<String> {
         val group = groups()[groupId] ?: return emptyList()
-        val paired = data.contacts().allNow().mapTo(HashSet()) { it.identity }
+        val paired = data.contacts().allNow().mapTo(HashSet()) { it.identity } + circleKeys.byIdentity().keys
         return app.pulse4.sharing.MembershipPolicy.unpairedMembers(group, selfIdProvider(), paired)
     }
 

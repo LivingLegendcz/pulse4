@@ -32,6 +32,14 @@ class RoomReceiverStore(private val db: AppDatabase) : ReceiverStore {
     override fun isVerifiedContact(identity: String) = db.contacts().count(identity) > 0
     override fun acceptsAckFrom(identity: String) =
         PendingContactRemovals.contains(db.settings().get(PendingContactRemovals.KEY), identity)
+
+    // Review H2-V01: a circle member whose key an admin passed on; read from the database inside the transaction.
+    override fun kindsFromCircleMember(identity: String, selfId: String): Set<String> =
+        CircleMemberKeys.kindsFrom(identity, selfId, db.settings().get(CircleMemberKeys.KEY)) {
+            db.grants().groupsNow().mapNotNull { row ->
+                runCatchingCancellable { Wire.json.decodeFromString(Group.serializer(), row.json) }.getOrNull()
+            }
+        }
     override fun receiptHash(eventId: String) = db.inbox().receiptHash(eventId)
     override fun legacyReceiptHash(eventId: String, author: String) = db.inbox().receiptHashBy(eventId, author)
     override fun recordReceipt(eventId: String, contentHash: String, author: String, appliedAtMs: Long) =

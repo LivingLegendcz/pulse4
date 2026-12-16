@@ -19,6 +19,7 @@ import app.pulse4.sharing.MembershipResponseStatus
 import app.pulse4.sync.CircleWire
 import app.pulse4.sync.HandlerResult
 import app.pulse4.sync.Kinds
+import app.pulse4.sync.MemberKey
 import app.pulse4.sync.ReceiverStore
 import app.pulse4.sync.RejectReason
 import app.pulse4.sync.Wire
@@ -255,12 +256,15 @@ internal class CircleConsentGate(
         data.grants().upsertGroup(groupRowWithOp(g, CircleMerge.between(from, g)))
     }
 
-    /** Payload of a membership update about [group]: the circle and the change that led to it. */
-    fun wirePayload(group: Group): String {
+    /**
+     * Payload of a membership update about [group]: the circle and the change that led to it, plus the member
+     * [keys] an admin passes on (review H2-V01).
+     */
+    fun wirePayload(group: Group, keys: Map<String, MemberKey> = emptyMap()): String {
         val row = data.grants().group(group.id)
         val recorded = row?.takeIf { decode(it.json) == group }?.let { groupJsonOp(it.json) }
         // Without a recorded change the message only says "this is my copy": a device that is behind takes it.
-        return CircleWire.encode(group, recorded ?: CircleMerge.unchanged(group))
+        return CircleWire.encode(group, recorded ?: CircleMerge.unchanged(group), keys)
     }
 
     /**

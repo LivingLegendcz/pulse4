@@ -75,6 +75,13 @@ class ReticulumTransport(
         for (r in cleaningUp) {
             runCatchingCancellable { bridge.addContact(r.publicKeyB64) }
         }
+        // Review H2-V01: členové kruhů, jejichž klíč předal správce (bez párování); jen provoz kruhu, viz Receiver.
+        val circleMembers = runCatchingCancellable {
+            app.pulse4.android.data.CircleMemberKeys.decode(settings.getRaw(app.pulse4.android.data.CircleMemberKeys.KEY))
+        }.getOrDefault(emptyList())
+        for (k in circleMembers) {
+            runCatchingCancellable { bridge.addContact(k.publicKeyB64) }
+        }
     }
 
     /** Okamžité zpracování příchozí události (z lokální Wi-Fi nebo Reticulum TCP brány). */
@@ -100,6 +107,8 @@ class ReticulumTransport(
                 }
                 val outcome = rx.receive(ev.source, ev.content.toByteArray(Charsets.UTF_8), System.currentTimeMillis())
                 if (outcome is Outcome.Applied) runCatchingCancellable { afterReceive(outcome) }
+                // Review H2-V01: an admin's update may have passed on keys of members; they are usable right away.
+                if (outcome is Outcome.Applied || outcome is Outcome.Stale) ensureContactsRegistered()
                 PLog.i("Pulse4Sync") { "OUTCOME: $outcome" }
                 for (listener in pumpListeners) runCatchingCancellable { listener(outcome) }
                 // ACK až po commitu transakce; ztracené ACK vyvolá opakování, které se znovu potvrdí.

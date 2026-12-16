@@ -33,6 +33,13 @@ interface ReceiverStore {
      * o odebrání dat a zrušení vazby): její potvrzení těchto žádostí se přijímají, žádná jiná zpráva od ní ne.
      */
     fun acceptsAckFrom(identity: String): Boolean = false
+
+    /**
+     * Review H2-V01: kinds taken from [identity] although it is not a contact, because an admin of a circle shared
+     * with [selfId] passed on its key: [Kinds.circleScoped] while both are members, [Kinds.circleCleanup] for a while
+     * after it left, nothing otherwise.
+     */
+    fun kindsFromCircleMember(identity: String, selfId: String): Set<String> = emptySet()
     fun receiptHash(eventId: String): String?
     fun recordReceipt(eventId: String, contentHash: String, author: String, appliedAtMs: Long)
 
@@ -149,7 +156,9 @@ class Receiver(
         if (!store.isVerifiedContact(authenticatedSource)) {
             // Odebraný kontakt v úklidu smí jen potvrdit naše zprávy; cokoli jiného od něj se zahodí bez odpovědi.
             val ackOfRemovedContact = env.kind == Kinds.ACK && store.acceptsAckFrom(authenticatedSource)
-            if (!ackOfRemovedContact) return Outcome.Rejected(RejectReason.UNKNOWN_CONTACT, null)
+            // Review H2-V01: a circle member whose key an admin passed on sends circle traffic only.
+            val circleTraffic = !ackOfRemovedContact && env.kind in store.kindsFromCircleMember(authenticatedSource, selfId)
+            if (!ackOfRemovedContact && !circleTraffic) return Outcome.Rejected(RejectReason.UNKNOWN_CONTACT, null)
         }
         if (env.recipient != selfId) return reject(RejectReason.WRONG_RECIPIENT, authenticatedSource, env, nowMs)
         if (env.v > Wire.VERSION || env.v < 1) return reject(RejectReason.UNKNOWN_SCHEMA, authenticatedSource, env, nowMs)
@@ -241,7 +250,8 @@ class Receiver(
 
     private fun reject(reason: RejectReason, to: String, env: Envelope?, nowMs: Long): Outcome.Rejected {
         // Na vlastní chybné zprávy odpovídáme jen ověřenému kontaktu a jen když známe ID události.
-        val canReply = env != null && store.isVerifiedContact(to) && reason != RejectReason.WRONG_RECIPIENT
+        val canReply = env != null && reason != RejectReason.WRONG_RECIPIENT &&
+            (store.isVerifiedContact(to) || Kinds.ACK in store.kindsFromCircleMember(to, selfId))
         return Outcome.Rejected(reason, if (canReply) ack(env, Ack.Status.REJECTED, reason.name, nowMs) else null)
     }
 

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Circles: membership, member keys and circle administration (batch 2). -->
+<resources>
+    <string name="circles_member_not_paired">%1$s is not paired with you yet</string>
+    <string name="circles_member_key_from_admin">Key passed on by admin %1$s · fingerprint %2$s</string>
+    <plurals name="circles_share_skips_unpaired">
+        <item quantity="one">%2$s is not paired with you yet and will not get the data for now.</item>
+        <item quantity="other">%2$s are not paired with you yet and will not get the data for now.</item>
+    </plurals>
+</resources>

@@ -388,6 +388,20 @@ object MembershipPolicy {
     fun awaitingConsent(grant: ShareGrant, group: Group): Set<String> =
         group.activeMembers - grant.recipients - grant.ownerId
 
+    /**
+     * Review H2-V01: [awaitingConsent] limited to members this device can reach ([reachable]: paired, or the key
+     * passed on by an admin). A member that cannot get anything yet is not offered; it is named as unpaired.
+     */
+    fun awaitingConsent(grant: ShareGrant, group: Group, reachable: Set<String>): Set<String> =
+        awaitingConsent(grant, group).filterTo(LinkedHashSet()) { it in reachable }
+
+    /**
+     * Review H2-V01: whom sharing "to the circle" is set up for now: the members other than [selfId] that this
+     * device can reach. The others are told they are not paired yet and are offered once they can be reached.
+     */
+    fun reachableTargets(group: Group, selfId: String, reachable: Set<String>): Set<String> =
+        (group.members - selfId).filterTo(LinkedHashSet()) { it in reachable }
+
     /** Skutečný seznam příjemců: potvrzení ∩ aktuální členové (odebraný člen přestane dostávat data). */
     fun effectiveRecipients(grant: ShareGrant, group: Group?): Set<String> {
         if (!grant.active) return emptySet()

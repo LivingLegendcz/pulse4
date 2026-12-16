@@ -127,11 +127,16 @@ fun SharingOverviewScreen(
         // Review B-12: an expired offer cannot be accepted any more, so it is neither shown nor counted.
         decodedGroups.filter { app.pulse4.sharing.CircleAdminPolicy.openHandoverFor(it, meId, System.currentTimeMillis()) != null }
     }
-    val awaitingConsentGrants = remember(myActiveGrants, groupsById) {
+    // Review H2-V01: only members this phone can reach are offered (paired, or the key passed on by an admin), and
+    // members reached through an admin are named after the name they paired with the admin with.
+    val passedOn by io(groupsById) { sl.shareService.circleKeys.byIdentity() }
+    val namedContacts = remember(contacts, passedOn) { withPassedOnMembers(contacts, passedOn.orEmpty().values) }
+    val awaitingConsentGrants = remember(myActiveGrants, groupsById, contacts, passedOn) {
+        val reachable = contacts.mapTo(HashSet()) { it.identity } + passedOn.orEmpty().keys
         myActiveGrants.mapNotNull { g ->
             val grp = g.groupId?.let { groupsById[it] } ?: return@mapNotNull null
             if (grp.dissolved) return@mapNotNull null
-            val awaiting = MembershipPolicy.awaitingConsent(g, grp)
+            val awaiting = MembershipPolicy.awaitingConsent(g, grp, reachable)
             if (awaiting.isEmpty()) null else Triple(g, grp, awaiting)
         }
     }
@@ -343,13 +348,13 @@ fun SharingOverviewScreen(
                     onRevoke = { grant -> pendingRevokeGrant = grant }
                 )
                 1 -> IncomingSharingTab(
-                    contacts = contacts,
+                    contacts = namedContacts,
                     receivedDaily = receivedDaily,
                     receivedActs = receivedActs
                 )
                 else -> PendingRequestsTab(
                     sl = sl,
-                    contacts = contacts,
+                    contacts = namedContacts,
                     pendingFamilyRequests = pendingFamilyRequests,
                     pendingHandoverGroups = pendingHandoverGroups,
                     awaitingConsentGrants = awaitingConsentGrants,

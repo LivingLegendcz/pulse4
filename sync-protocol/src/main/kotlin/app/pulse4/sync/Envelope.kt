@@ -77,6 +77,19 @@ object Kinds {
      * kruhu (jinak by ho v kruhu vedli dál). Na rozdíl od řídicích zpráv nemají vlastní dobu platnosti.
      */
     val keptOnContactRemoval = control + setOf(GUARDIAN_AGE_RELEASE, GUARDIAN_AGE_RELEASED, MEMBERSHIP_RESPONSE)
+
+    /**
+     * Review H2-V01: what a circle member that this device never paired with may send, once an admin of a circle
+     * both belong to passed on its key ([CircleWire.KEYS_KEY]): data shared to the circle, the circle's own messages
+     * and acknowledgements. Family links and guardian consent still need a contact paired in person.
+     */
+    val circleScoped = setOf(
+        ACK, PROJECTION_UPSERT, PROJECTION_REMOVE, SNAPSHOT_REQUEST, MEMBERSHIP_UPDATE, MEMBERSHIP_RESPONSE,
+        ADMIN_HANDOVER_REQUEST, ADMIN_HANDOVER_ACCEPT,
+    )
+
+    /** What such a member may still send after it left the last shared circle: the clean-up of what it shared. */
+    val circleCleanup = setOf(ACK, PROJECTION_REMOVE)
 }
 
 /**

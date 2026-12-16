@@ -56,6 +56,10 @@ internal fun buildGuardianConsentHandlers(shareService: ShareService): Map<Strin
             if (result == HandlerResult.Applied && g != null) {
                 c.circles.accept(env.recipient, env.author, g, capture.peerCopy, store, nowMs, payload)
             }
+            // Review H2-V01: the member keys an admin passes on, also with a copy this device already has.
+            if (result == HandlerResult.Applied || result == HandlerResult.Stale) {
+                shareService.circleKeys.importFrom(env.recipient, env.author, store.group(env.objectId), payload, nowMs)
+            }
             result
         },
         // Review B-08: a member answers an invitation (waits for its guardian, joined, declined).

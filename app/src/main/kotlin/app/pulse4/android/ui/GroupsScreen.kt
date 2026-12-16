@@ -1115,6 +1115,9 @@ private fun GroupDetailBranchView(
     onCompareActivities: (List<String>) -> Unit,
 ) {
     var activeTab by remember { mutableStateOf(0) } // 0 = Metriky, 1 = Aktivity, 2 = Členové & Sdílení
+    // Review H2-V01: members whose key an admin passed on are shown under the name they paired with the admin with.
+    val passedOn by io(currentGroup) { sl.shareService.circleKeys.byIdentity() }
+    val circleContacts = remember(contacts, passedOn) { withPassedOnMembers(contacts, passedOn.orEmpty().values) }
 
     val participantIds = remember(currentGroup, contacts, meId, receivedDaily) {
         if (currentGroup != null) {
@@ -1125,9 +1128,9 @@ private fun GroupDetailBranchView(
     }
 
     val groupTitle = currentGroup?.name ?: "Všichni spárovaní přátelé"
-    val memberNames = remember(participantIds, contacts, meId) {
+    val memberNames = remember(participantIds, circleContacts, meId) {
         participantIds.map { id ->
-            if (id == meId) "Já" else contacts.firstOrNull { it.identity == id }?.displayName ?: id.take(8)
+            if (id == meId) "Já" else circleContacts.firstOrNull { it.identity == id }?.displayName ?: id.take(8)
         }
     }
     val headerBgRes = if (currentGroup == null) R.drawable.img_nordic_wellness_hero else R.drawable.img_alpine_trail_hero
@@ -1275,11 +1278,11 @@ private fun GroupDetailBranchView(
                 groupTitle = groupTitle,
                 participantIds = participantIds,
                 meId = meId,
-                contacts = contacts,
+                contacts = circleContacts,
                 receivedDaily = receivedDaily
             )
             1 -> GroupSharedActivitiesSection(
-                contacts = contacts,
+                contacts = circleContacts,
                 participantIds = participantIds,
                 receivedActs = receivedActs,
                 myActs = myActs,
@@ -1293,6 +1296,7 @@ private fun GroupDetailBranchView(
                 meId = meId,
                 participantIds = participantIds,
                 contacts = contacts,
+                passedOn = passedOn.orEmpty(),
                 activeGrants = activeGrants,
                 onOpenPairing = onOpenPairing,
                 onOpenAddFamily = onOpenAddFamily,
@@ -1873,6 +1877,7 @@ private fun GroupBranchMembersAndSharingSection(
     meId: String,
     participantIds: List<String>,
     contacts: List<ContactRow>,
+    passedOn: Map<String, app.pulse4.android.data.CircleMemberKey> = emptyMap(),
     activeGrants: List<ShareGrant>,
     onOpenPairing: () -> Unit,
     onOpenAddFamily: () -> Unit = {},
@@ -1880,6 +1885,9 @@ private fun GroupBranchMembersAndSharingSection(
     onBackToTree: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
+    // Review H2-V01: a member is named after the contact, or after the name the admin passed on with its key.
+    fun nameOf(id: String): String =
+        contacts.firstOrNull { it.identity == id }?.displayName ?: passedOn[id]?.name?.takeIf { it.isNotBlank() } ?: id.take(10)
     var notice by remember { mutableStateOf<String?>(null) }
     var selectedSourceMode by remember { mutableStateOf(0) } // 0 = Všechny zdroje, 1 = Withings, 2 = Garmin
     var showHandoverDialog by remember { mutableStateOf(false) }
@@ -1912,7 +1920,7 @@ private fun GroupBranchMembersAndSharingSection(
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         candidates.forEach { candId ->
-                            val cName = contacts.firstOrNull { it.identity == candId }?.displayName ?: candId.take(10)
+                            val cName = nameOf(candId)
                             FilterChip(
                                 selected = selectedTarget == candId,
                                 onClick = { selectedTarget = candId },
@@ -1932,7 +1940,7 @@ private fun GroupBranchMembersAndSharingSection(
                             notice = withContext(Dispatchers.IO) {
                                 sl.shareService.initiateAdminHandover(currentGroup.id, targetId).fold(
                                     onSuccess = {
-                                        val cName = contacts.firstOrNull { it.identity == targetId }?.displayName ?: targetId.take(10)
+                                        val cName = nameOf(targetId)
                                         "Žádost o předání správy kruhu odeslána členovi '$cName'. Zůstáváte správcem, dokud ji nepotvrdí."
                                     },
                                     onFailure = { it.message ?: "Předání správy selhalo." }
@@ -2002,12 +2010,22 @@ private fun GroupBranchMembersAndSharingSection(
         Triple(Category.BODY_COMPOSITION, "Váha & Tělo" to "Hmotnost a procento tuku", R.drawable.img_motif_body_silhouette)
     )
 
-    val targetRecipients = remember(currentGroup, contacts, meId) {
+    val targetRecipients = remember(currentGroup, contacts, passedOn, meId) {
         if (currentGroup != null) {
-            (currentGroup.members - meId).toSet()
+            // Review H2-V01: only members this phone can reach; the others are named and offered once reachable.
+            app.pulse4.sharing.MembershipPolicy.reachableTargets(currentGroup, meId, contacts.mapTo(HashSet()) { it.identity } + passedOn.keys)
         } else {
             contacts.map { it.identity }.toSet()
         }
+    }
+    val unpairedTargets = currentGroup?.let { g -> (g.members - meId - targetRecipients).sorted() }.orEmpty()
+    val unpairedNote = if (unpairedTargets.isEmpty()) {
+        ""
+    } else {
+        " " + androidx.compose.ui.res.pluralStringResource(
+            R.plurals.circles_share_skips_unpaired, unpairedTargets.size, unpairedTargets.size,
+            unpairedTargets.joinToString(", ") { nameOf(it) },
+        )
     }
 
     Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -2026,7 +2044,7 @@ private fun GroupBranchMembersAndSharingSection(
         }
         if (currentGroup != null && app.pulse4.sharing.CircleAdminPolicy.openHandoverFor(currentGroup, meId, handoverNow) != null) {
             val initiatorId = currentGroup.pendingAdminHandover!!.initiatedBy
-            val initiatorName = contacts.firstOrNull { it.identity == initiatorId }?.displayName ?: initiatorId.take(10)
+            val initiatorName = nameOf(initiatorId)
             Card(
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.7f)),
@@ -2240,7 +2258,7 @@ private fun GroupBranchMembersAndSharingSection(
                                         sl.shareService.saveGrantWithPolicy(preparedGrant).fold(
                                             onSuccess = {
                                                 sl.shareService.planAndEnqueue(now)
-                                                "Sdílení sekce '$catTitle' do kruhu zapnuto."
+                                                "Sdílení sekce '$catTitle' do kruhu zapnuto.$unpairedNote"
                                             },
                                             onFailure = { it.message ?: "Aktivace sdílení selhala." }
                                         )
@@ -2448,7 +2466,8 @@ private fun GroupBranchMembersAndSharingSection(
                     val isMe = memberId == meId
                     val isAdmin = memberId in effectiveAdmins
                     val contact = contacts.firstOrNull { it.identity == memberId }
-                    val name = if (isMe) "Já (vlastník zařízení)" else contact?.displayName ?: memberId.take(10)
+                    val passedOnKey = passedOn[memberId]?.takeIf { contact == null }
+                    val name = if (isMe) "Já (vlastník zařízení)" else nameOf(memberId)
                     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                         Row(
                             Modifier.fillMaxWidth(),
@@ -2497,10 +2516,19 @@ private fun GroupBranchMembersAndSharingSection(
                                     }
                                 }
                                 Text(
-                                    if (isMe) "Toto zařízení" else "Otisk klíče: ${contact?.fingerprint ?: memberId.take(12)}",
+                                    when {
+                                        isMe -> "Toto zařízení"
+                                        contact != null -> "Otisk klíče: ${contact.fingerprint}"
+                                        // Review H2-V01: reachable through the admin, or not reachable at all yet.
+                                        passedOnKey != null -> stringResource(
+                                            R.string.circles_member_key_from_admin, nameOf(passedOnKey.vouchedBy),
+                                            Pairing.fingerprint(passedOnKey.publicKeyB64),
+                                        )
+                                        else -> stringResource(R.string.circles_member_not_paired, name)
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = JetBrainsMonoFamily,
-                                    color = Color(0xFF94A3B8),
+                                    color = if (isMe || contact != null || passedOnKey != null) Color(0xFF94A3B8) else Color(0xFFF59E0B),
                                     fontSize = 10.sp
                                 )
                             }

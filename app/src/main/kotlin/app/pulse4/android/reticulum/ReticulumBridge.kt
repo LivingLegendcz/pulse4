@@ -362,6 +362,9 @@ class ReticulumBridge internal constructor(
     private var lanServiceName: String? = null
     private val lanServiceToPeer = ConcurrentHashMap<String, String>()
     private val lanPairKeys = ConcurrentHashMap<String, ByteArray>()
+    // Telefony z mDNS, které zatím nešlo ověřit jako kontakt; znovu se zkusí s novým kontaktem (viz LanPendingPeers).
+    private val lanPendingPeers = LanPendingPeers()
+    private val lanPendingRetry = CoalescingTrigger({ block -> scope.launch { block() } }) { retryPendingLanPeers() }
     // Nonce našich vlastních dotazů: když se dotaz vrátí na náš server (např. přejmenovaná služba), neodpovídat tagy.
     private val ownWhoNonces: MutableSet<String> = ConcurrentHashMap.newKeySet()
     // Bezpečnostní audit M5: vlastní RNS ratchety (nejnovější první) a poslední ratchety kontaktů z jejich announce.
@@ -695,6 +698,7 @@ class ReticulumBridge internal constructor(
         localServerSocket = null
 
         localPeerMap.clear()
+        lanPendingPeers.clear()
         info = null
         scope.cancel()
     }
@@ -887,7 +891,10 @@ class ReticulumBridge internal constructor(
             }
             val sender = processIncomingEncryptedEnvelope(body, selfHash)
             // C-V04: kontakt nás na Wi-Fi našel, my jeho adresu neznáme (naše hledání dávno skončilo): hledat znovu.
-            if (sender != null && !localPeerMap.containsKey(sender)) requestLanDiscoveryBurst()
+            if (sender != null && !localPeerMap.containsKey(sender)) {
+                requestLanDiscoveryBurst()
+                lanPendingRetry.fire()
+            }
             val ackTag = sender?.let { lanPairKeyFor(it) }?.let { LanPeerAuth.ackTag(it, buf) }
             val resp = if (sender != null && ackTag != null) {
                 "HTTP/1.1 200 OK\r\n$LAN_ACK_HEADER: $ackTag\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
@@ -959,6 +966,7 @@ class ReticulumBridge internal constructor(
                 }
             }
             override fun onServiceLost(serviceInfo: NsdServiceInfo) {
+                lanPendingPeers.forget(serviceInfo.serviceName)
                 lanServiceToPeer.remove(serviceInfo.serviceName)?.let { lostHash ->
                     localPeerMap.remove(lostHash)
                 }
@@ -1028,12 +1036,50 @@ class ReticulumBridge internal constructor(
         // Jen telefony nalezené přes mDNS; ručně zaregistrované endpointy (registerLocalPeer) zůstávají.
         for (peerHash in lanServiceToPeer.values.toList()) localPeerMap.remove(peerHash)
         lanServiceToPeer.clear()
+        lanPendingPeers.clear()
     }
 
     /** Návrat do režimu s místní sítí za běhu: ohlášení a hledání se obnoví hned, ne až po restartu aplikace. */
     private fun resumeLocalNetworkPresence() {
         val selfHash = info?.deliveryHash ?: return
         if (registrationListener == null) startNsd(selfHash)
+    }
+
+    /**
+     * Telefon nalezený na Wi-Fi. Bez jediného kontaktu se mu nic neposílá a jen se zapamatuje; nepovedené ověření
+     * (protistrana nás ještě nemá) taky. Kontakt musí prokázat znalost párového klíče (audit M2, challenge-response).
+     */
+    internal fun onLanServiceResolved(endpoint: LanPendingPeers.Endpoint, selfHash: String) {
+        if (registeredContacts.isEmpty()) {
+            lanPendingPeers.remember(endpoint)
+            return
+        }
+        scope.launch { identifyAndAcceptLanPeer(endpoint, selfHash) }
+    }
+
+    private fun identifyAndAcceptLanPeer(found: LanPendingPeers.Endpoint, selfHash: String) {
+        val peerHash = identifyLanPeer(found.host, found.port)
+        if (peerHash == null) {
+            lanPendingPeers.remember(found)
+            return
+        }
+        lanPendingPeers.forget(found.serviceName)
+        if (peerHash == selfHash) return
+        if (!localPeerMap.containsKey(peerHash) && localPeerMap.size >= 128) return
+        val hostPart = if (':' in found.host) "[${found.host}]" else found.host
+        val endpoint = "http://$hostPart:${found.port}"
+        lanServiceToPeer[found.serviceName] = peerHash
+        val prev = localPeerMap.put(peerHash, endpoint)
+        if (prev != endpoint) {
+            onLocalPeerDiscovered?.invoke(peerHash)
+        }
+    }
+
+    /** Nový kontakt nebo zpráva od kontaktu bez známé adresy: dosud neověřené telefony z Wi-Fi zkusit znovu. */
+    private fun retryPendingLanPeers() {
+        val selfHash = info?.deliveryHash ?: return
+        if (!currentNetworkMode().usesLocalNetwork || registeredContacts.isEmpty()) return
+        for (found in lanPendingPeers.snapshot()) identifyAndAcceptLanPeer(found, selfHash)
     }
 
     private fun drainNsdResolveQueue(nsd: NsdManager, selfHash: String) {
@@ -1057,22 +1103,8 @@ class ReticulumBridge internal constructor(
                         val serviceName = serviceInfo.serviceName
                         // Audit M-3: jen privátní LAN IP (RFC1918/ULA; zákaz loopback/link-local).
                         val isAllowedLanHost = inetAddr != null && isPrivateLanAddress(inetAddr)
-                        if (isAllowedLanHost && !host.isNullOrBlank() && peerPort in 1..65535 &&
-                            serviceName != lanServiceName && registeredContacts.isNotEmpty()
-                        ) {
-                            val hostPart = if (':' in host) "[$host]" else host
-                            val endpoint = "http://$hostPart:$peerPort"
-                            // Bezpečnostní audit M2: kontakt musí prokázat znalost párového klíče (challenge-response).
-                            scope.launch {
-                                val peerHash = identifyLanPeer(host, peerPort) ?: return@launch
-                                if (peerHash == selfHash) return@launch
-                                if (!localPeerMap.containsKey(peerHash) && localPeerMap.size >= 128) return@launch
-                                lanServiceToPeer[serviceName] = peerHash
-                                val prev = localPeerMap.put(peerHash, endpoint)
-                                if (prev != endpoint) {
-                                    onLocalPeerDiscovered?.invoke(peerHash)
-                                }
-                            }
+                        if (isAllowedLanHost && !host.isNullOrBlank() && peerPort in 1..65535 && serviceName != lanServiceName) {
+                            onLanServiceResolved(LanPendingPeers.Endpoint(serviceName, host, peerPort), selfHash)
                         }
                     }
                     synchronized(nsdResolveLock) { nsdResolving = false }
@@ -2720,6 +2752,8 @@ class ReticulumBridge internal constructor(
         // klíče kontaktu a nikdy se nenuluje: jiné vlákno s ním může právě počítat ACK tag (nulový klíč = neplatný
         // ACK a odesílatel by Wi-Fi cestu zahodil).
         if (previousKey != null && previousKey != publicKeyB64) lanPairKeys.remove(destHex)
+        // Nový kontakt: telefon z Wi-Fi, který dosud nešel ověřit, může být právě on (párování po startu aplikace).
+        if (previousKey == null) lanPendingRetry.fire()
         if (isGatewayOnline && currentNetworkMode() != NetworkMode.LOCAL_ONLY) {
             requestPathIfNeeded(destHex)
         }

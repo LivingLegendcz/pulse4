@@ -2641,7 +2641,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                             onClick = {
                                                 scope.launch(Dispatchers.IO) {
                                                     val sent = sl.withings.syncAndForwardChildWeights(System.currentTimeMillis())
-                                                    notice = if (sent > 0) "Odesláno $sent vážení dítěte."
+                                                    notice = if (sent > 0) "${CzechPlural.word(sent, "Odesláno", "Odeslána", "Odesláno")} $sent vážení dítěte."
                                                     else if ((wCfg?.childRecipientIdentity ?: "").isBlank()) "Vyberte, komu posílat."
                                                     else "Nic nového k odeslání."
                                                     tick++

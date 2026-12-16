@@ -1,5 +1,12 @@
 package app.pulse4.android.ui
 
+import app.pulse4.analytics.PersonalBand
+import app.pulse4.analytics.Readiness
+import app.pulse4.android.R
+import app.pulse4.backup.BackupCodec
+import app.pulse4.physio.MorningHrvTrend
+import app.pulse4.provider.SyncArea
+import app.pulse4.withings.WithingsSyncOutcome
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.test.Test
@@ -28,19 +35,27 @@ class PluralResourcesTest {
         }
     }
 
+    /** Všechny `<plurals>` ze všech souborů strings*.xml ve složce (strings_ui2.xml, strings_withings.xml, ...). */
+    private fun allPlurals(values: String): Map<String, Map<String, String>> =
+        file("src/main/res/$values").listFiles().orEmpty()
+            .filter { it.name.startsWith("strings") && it.extension == "xml" }
+            .sortedBy { it.name }
+            .fold(emptyMap()) { acc, f -> acc + plurals("src/main/res/$values/${f.name}") }
+
     @Test
     fun `czech and english plurals are complete and carry the count`() {
-        val cs = plurals("src/main/res/values/strings_ui2.xml")
-        val en = plurals("src/main/res/values-en/strings_ui2.xml")
-        assertTrue(cs.isNotEmpty())
+        val cs = allPlurals("values")
+        val en = allPlurals("values-en")
+        assertTrue(cs.keys.containsAll(setOf("ui2_records", "withings_sync_imported", "withings_sync_imported_partial")), "${cs.keys}")
         assertEquals(cs.keys, en.keys, "Czech and English plurals differ")
+        val count = Regex("""%(\d+\$)?d""")
         cs.forEach { (name, q) ->
             assertEquals(setOf("one", "few", "many", "other"), q.keys, "cs $name")
-            q.values.forEach { assertEquals(1, Regex("%d").findAll(it).count(), "cs $name: $it") }
+            q.values.forEach { assertEquals(1, count.findAll(it).count(), "cs $name: $it") }
         }
         en.forEach { (name, q) ->
             assertEquals(setOf("one", "other"), q.keys, "en $name")
-            q.values.forEach { assertEquals(1, Regex("%d").findAll(it).count(), "en $name: $it") }
+            q.values.forEach { assertEquals(1, count.findAll(it).count(), "en $name: $it") }
         }
         assertEquals("%d záznamy", cs.getValue("ui2_records").getValue("few"))
         assertEquals("%d žádosti dětí čekají na schválení.", cs.getValue("ui2_child_requests_waiting").getValue("few"))
@@ -59,13 +74,65 @@ class PluralResourcesTest {
             "Všech \${garminAreas.size} oblastí OK",
             "selectedTypes.size > 1 -> \"Porovnání \${selectedTypes.size} metrik\"",
         )
+        // Příčestí před počtem se shoduje s číslovkou („Odesláno 1 / 5 vážení“, ale „Odeslána 2 vážení“).
+        val participle = Regex(
+            """\b(Staženo|Odesláno|Uloženo|Načteno|Smazáno|Přeskočeno|Nalezeno|Přidáno|Odebráno|Exportováno|Odstraněno|Přijato|Nahráno) \$\{?[A-Za-z_][A-Za-z0-9_.()]*\}? \p{Ll}""",
+        )
         val offenders = file("src/main/kotlin").walkTopDown().filter { it.extension == "kt" }.flatMap { f ->
             f.readLines().mapIndexedNotNull { i, line ->
                 val code = line.trim()
                 if (code.startsWith("//") || code.startsWith("*")) return@mapIndexedNotNull null
-                if (glued.containsMatchIn(line) && allowed.none { it in line }) "${f.name}:${i + 1}: $code" else null
+                val bad = (glued.containsMatchIn(line) && allowed.none { it in line }) || participle.containsMatchIn(line)
+                if (bad) "${f.name}:${i + 1}: $code" else null
             }
         }.toList()
         assertTrue(offenders.isEmpty(), "use <plurals> or CzechPlural:\n" + offenders.joinToString("\n"))
+    }
+
+    @Test
+    fun `withings sync notice picks the czech form for the number of measurements`() {
+        val full = withingsSyncNotice(WithingsSyncOutcome.Imported(saved = 3, partial = false)) { "" }
+        assertEquals(R.plurals.withings_sync_imported, full.pluralsRes)
+        assertEquals(3, full.quantity)
+        assertEquals(listOf<Any>(3), full.args)
+        val partial = withingsSyncNotice(WithingsSyncOutcome.Imported(saved = 1, partial = true)) { "" }
+        assertEquals(R.plurals.withings_sync_imported_partial, partial.pluralsRes)
+        assertEquals(1, partial.quantity)
+
+        val cs = plurals("src/main/res/values/strings_withings.xml")
+        assertEquals("Staženo %1\$d měření z Withings.", cs.getValue("withings_sync_imported").getValue("one"))
+        assertEquals("Stažena %1\$d měření z Withings.", cs.getValue("withings_sync_imported").getValue("few"))
+        assertEquals("Staženo %1\$d měření z Withings.", cs.getValue("withings_sync_imported").getValue("other"))
+        assertTrue(cs.getValue("withings_sync_imported_partial").getValue("few").startsWith("Stažena %1\$d měření"))
+        // Jediný zápis prostředku: <string> se stejným jménem by se s <plurals> nepoznal v kódu.
+        val strings = file("src/main/res/values/strings_withings.xml").readText()
+        assertTrue("<string name=\"withings_sync_imported" !in strings)
+    }
+
+    /**
+     * Zbylé počty v textech prostředků a v kódu dostávají konstanty, pro které je pevný tvar správný. Kdyby se konstanta
+     * změnila, test ukáže, který text převést na `<plurals>`.
+     */
+    @Test
+    fun `counts fixed by constants keep a correct form`() {
+        // 6. pád množného čísla („po 14 dnech měření“, „při aspoň 3 měřeních“) platí pro každé n ≥ 2.
+        val locativeCounts = mapOf(
+            "physio_hrv_trend_need_history" to MorningHrvTrend.MIN_HISTORY,
+            "physio_hrv_trend_need_recent" to MorningHrvTrend.MIN_RECENT,
+        )
+        // 2. pád množného čísla („60 dní“, „alespoň 12 znaků“, „Všech 6 oblastí“) jen pro n ≥ 5.
+        val genitiveCounts = mapOf(
+            "physio_hrv_band_label" to MorningHrvTrend.BASELINE_DAYS,
+            "physio_status_collecting" to PersonalBand.MIN_VALUES,
+            "backup_passphrase_label" to BackupCodec.MIN_PASSPHRASE_CHARS,
+            "Readiness.MIN_BASELINE" to Readiness.MIN_BASELINE,
+            "Readiness.BASELINE_DAYS" to Readiness.BASELINE_DAYS,
+            "Readiness.NEUTRAL_SCORE" to Readiness.NEUTRAL_SCORE,
+            "garminAreas" to SyncArea.entries.count { it != SyncArea.WEIGHT },
+        )
+        locativeCounts.forEach { (where, n) -> assertTrue(n >= 2, "$where: $n") }
+        genitiveCounts.forEach { (where, n) -> assertTrue(n >= 5, "$where: $n") }
+        val physio = file("src/main/res/values/strings_physio.xml").readText()
+        assertTrue("po %1\$d dnech měření" in physio && "při aspoň %1\$d měřeních" in physio && "(%1\$d dní)" in physio)
     }
 }

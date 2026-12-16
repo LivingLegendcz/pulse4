@@ -334,14 +334,19 @@ class OutboxManager(
                 val attempts = it.attempts + 1
                 // Pokud aplikační ACK nedorazí do timeoutu, umožníme bezpečné opakování (idempotentní příjemce duplikát zahodí).
                 val retryAt = nowMs + maxOf(60_000L, backoff(attempts))
-                store.update(it.copy(state = DeliveryState.HANDED_TO_TRANSPORT, attempts = attempts, nextAttemptAtMs = retryAt))
+                // Chyba dřívějšího pokusu už neplatí: tento pokus síť převzala (jinak by ji UI i diagnostika ukazovaly dál).
+                store.update(
+                    it.copy(state = DeliveryState.HANDED_TO_TRANSPORT, attempts = attempts, nextAttemptAtMs = retryAt, lastError = null)
+                )
                 retireOlderVersions(it)
             }
             TransportResult.StoredInPropagation -> {
                 // C-02: STORED po HANDED je výsledek téhož odeslání, ne další pokus.
                 val attempts = if (it.state == DeliveryState.HANDED_TO_TRANSPORT) it.attempts else it.attempts + 1
                 val retryAt = nowMs + limits.storedPropagationRetryMs
-                store.update(it.copy(state = DeliveryState.STORED_IN_PROPAGATION, attempts = attempts, nextAttemptAtMs = retryAt))
+                store.update(
+                    it.copy(state = DeliveryState.STORED_IN_PROPAGATION, attempts = attempts, nextAttemptAtMs = retryAt, lastError = null)
+                )
                 retireOlderVersions(it)
             }
             is TransportResult.Failed -> {
@@ -385,7 +390,7 @@ class OutboxManager(
     }
 
     private fun onDelivered(it: OutboxItem, status: Ack.Status, nowMs: Long) {
-        store.update(it.copy(state = DeliveryState.ACKED))
+        store.update(it.copy(state = DeliveryState.ACKED, lastError = null))
         store.onPeerOutcome(it, if (status == Ack.Status.STALE) PeerOutcome.STALE else PeerOutcome.CONFIRMED, nowMs)
         if (it.kind != Kinds.PROJECTION_REMOVE) return
         store.openItems().filter { old ->

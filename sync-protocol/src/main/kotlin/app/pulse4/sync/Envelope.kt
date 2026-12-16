@@ -68,6 +68,15 @@ object Kinds {
      * Úklid po odebrání kontaktu je nesmí zrušit a mají vlastní dobu platnosti ([ProtocolLimits.controlTtlMs]).
      */
     val control = setOf(PROJECTION_REMOVE, MEMBERSHIP_UPDATE, FAMILY_LINK_REVOKE)
+
+    /**
+     * Zprávy, které musí odejít i po odebrání kontaktu. Vedle řídicích zpráv jsou to oznámení, bez kterých by
+     * protistrana zrušení vazby odmítla nebo vyložila jinak, než bylo míněno, případně by jí zůstal stav, který už
+     * neplatí: propuštění z dohledu (jinak by následné zrušení vazby spustilo u dítěte úklid nezletilého), oznámení
+     * bývalému zástupci, že dohled skončil (jinak by zrušení vazby od „nezletilého“ odmítl), a odpověď člena správcům
+     * kruhu (jinak by ho v kruhu vedli dál). Na rozdíl od řídicích zpráv nemají vlastní dobu platnosti.
+     */
+    val keptOnContactRemoval = control + setOf(GUARDIAN_AGE_RELEASE, GUARDIAN_AGE_RELEASED, MEMBERSHIP_RESPONSE)
 }
 
 /**

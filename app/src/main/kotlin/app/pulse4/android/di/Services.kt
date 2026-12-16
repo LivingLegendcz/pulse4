@@ -3415,7 +3415,8 @@ class ShareService internal constructor(
                 .forEach { consent.withdrawRequest(it.requestId) }
 
             // Žádosti o odebrání dat, zrušení vazby a změny členství, které tento úklid sám zařadil, musí ještě odejít.
-            outbox.cancelForRecipient(identity, keepKinds = Kinds.control)
+            // Stejně tak propuštění z dohledu, oznámení o něm a odpověď správci kruhu, pokud na kontakt ještě čekají.
+            outbox.cancelForRecipient(identity, keepKinds = Kinds.keptOnContactRemoval)
             val cancelledRows = data.outbox().all().filter { it.recipient == identity && it.state == app.pulse4.sync.DeliveryState.CANCELLED.name }
             for (row in cancelledRows) {
                 runCatchingCancellable { onCancelDepositCache(row.eventId, identity) }

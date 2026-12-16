@@ -40,6 +40,14 @@
     <string name="plans_workout_delete_text">%1$s (%2$s) zmizí z vašeho plánu i z kopií u lidí, se kterými plán sdílíte.</string>
     <string name="plans_workout_moved">Trénink je přesunutý.</string>
     <string name="plans_workout_deleted">Trénink je smazaný z plánu.</string>
+    <string name="plans_workout_delete_garmin">Kopie v Garmin Connect zůstane; pokud ji nechcete, smažte ji tam ručně.</string>
+    <string name="plans_garmin_moved">V kalendáři Garmin Connect je trénink pořád na %1$s. Exportujte ho znovu, aby se přesunul i tam.</string>
+    <plurals name="plans_garmin_left_on_old_days">
+        <item quantity="one">V kalendáři Garmin Connect zůstal trénink i na původním dni (%1$s). Smažte ho tam ručně, další export to ověří.</item>
+        <item quantity="few">V kalendáři Garmin Connect zůstal trénink i na původních dnech (%1$s). Smažte ho tam ručně, další export to ověří.</item>
+        <item quantity="many">V kalendáři Garmin Connect zůstal trénink i na původních dnech (%1$s). Smažte ho tam ručně, další export to ověří.</item>
+        <item quantity="other">V kalendáři Garmin Connect zůstal trénink i na původních dnech (%1$s). Smažte ho tam ručně, další export to ověří.</item>
+    </plurals>
     <string name="plans_change_failed">Změna se neuložila: %1$s</string>
 
     <!-- Návrhy spolupracovníků k vlastnímu plánu -->

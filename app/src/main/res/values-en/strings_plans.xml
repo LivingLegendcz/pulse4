@@ -40,6 +40,12 @@
     <string name="plans_workout_delete_text">%1$s (%2$s) disappears from your plan and from the copies of everyone you share the plan with.</string>
     <string name="plans_workout_moved">The workout was moved.</string>
     <string name="plans_workout_deleted">The workout was deleted from the plan.</string>
+    <string name="plans_workout_delete_garmin">The copy in Garmin Connect stays; if you do not want it, delete it there by hand.</string>
+    <string name="plans_garmin_moved">In the Garmin Connect calendar the workout is still on %1$s. Export it again to move it there too.</string>
+    <plurals name="plans_garmin_left_on_old_days">
+        <item quantity="one">The workout also stayed in the Garmin Connect calendar on its old day (%1$s). Delete it there by hand; the next export checks it.</item>
+        <item quantity="other">The workout also stayed in the Garmin Connect calendar on its old days (%1$s). Delete it there by hand; the next export checks it.</item>
+    </plurals>
     <string name="plans_change_failed">The change was not saved: %1$s</string>
 
     <!-- Proposals from collaborators to the own plan -->

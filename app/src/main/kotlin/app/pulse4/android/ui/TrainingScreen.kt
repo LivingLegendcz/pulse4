@@ -95,6 +95,7 @@ import app.pulse4.training.StepType
 import app.pulse4.training.SubmitResult
 import app.pulse4.training.WorkoutNode
 import app.pulse4.ui.DateInput
+import app.pulse4.ui.GarminCalendarHint
 import app.pulse4.ui.IntervalForm
 import app.pulse4.ui.Labels
 import app.pulse4.ui.StepForm
@@ -887,7 +888,9 @@ fun TrainingScreen(sl: ServiceLocator) {
             }
         } else {
             scheduledList.forEach { sw ->
-                val rec = exportRecords[sw.id]
+                val stored = exportRecords[sw.id]
+                // Trénink přesunutý v plánu: starý stav kalendáře neplatí, dokud se znovu neexportuje (ExportRecord.movedTo).
+                val rec = stored?.movedTo(sw.date)
                 val swAccent = if (sw.workout.sport == Sport.CYCLING) Color(0xFF38BDF8) else Color(0xFF2DD4BF)
                 val swArt = if (sw.workout.sport == Sport.CYCLING) R.drawable.img_sport_cycling_hero else R.drawable.img_motif_running_stride
 
@@ -985,6 +988,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                                     )
                                 }
                             }
+                            GarminCalendarHintText(GarminCalendarHint.of(stored, sw.date))
 
                             Spacer(Modifier.height(10.dp))
 
@@ -1007,7 +1011,10 @@ fun TrainingScreen(sl: ServiceLocator) {
                                     fontWeight = FontWeight.Bold,
                                 )
                             }
-                            OwnWorkoutActions(sw, today, busy, onMove = { vm.moveWorkout(sw, it) }, onDelete = { vm.deleteWorkout(sw) })
+                            OwnWorkoutActions(
+                                sw, today, busy, inGarmin = stored?.garminWorkoutId != null,
+                                onMove = { vm.moveWorkout(sw, it) }, onDelete = { vm.deleteWorkout(sw) },
+                            )
                         }
                     }
                 }

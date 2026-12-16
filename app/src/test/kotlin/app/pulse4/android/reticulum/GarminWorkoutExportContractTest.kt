@@ -338,6 +338,33 @@ class GarminWorkoutExportContractTest {
     }
 
     @Test
+    fun `moved workout is scheduled on its new day and the old entry is left for the user to delete`() = withGarminStandIn { g ->
+        val first = ExportRunner(g.api).run(record(), workout).record
+
+        val out = ExportRunner(g.api).run(first.movedTo("2026-12-22"), workout)
+
+        assertIs<ExportOutcome.Finished>(out, "message '${out.record.message}'")
+        assertEquals(listOf("2026-12-20", "2026-12-22"), g.schedule.map { it.getValue("calendarDate").jsonPrimitive.content })
+        assertEquals("778", out.record.garminCalendarId)
+        assertEquals(ExportLevel.SCHEDULED, out.record.level)
+        // Neoficiální konektor položky kalendáře neodebírá (rozhodnutí I-05: konektory beze změny); den zůstane v záznamu.
+        assertEquals(listOf("2026-12-20"), out.record.staleDates)
+        assertEquals(listOf("POST", "POST", "POST"), g.mutations().map { it.method })
+    }
+
+    @Test
+    fun `calendar entry removed in Garmin Connect is scheduled again on the next export`() = withGarminStandIn { g ->
+        val first = ExportRunner(g.api).run(record(), workout).record
+        g.schedule.clear()
+
+        val out = ExportRunner(g.api).run(first, workout)
+
+        assertIs<ExportOutcome.Finished>(out, "message '${out.record.message}'")
+        assertEquals(1, g.schedule.size)
+        assertEquals("778", out.record.garminCalendarId)
+    }
+
+    @Test
     fun `workout deleted in Garmin Connect reads as missing while server errors stay errors`() = withGarminStandIn { g ->
         assertNull(g.api.getWorkout("999"))
 

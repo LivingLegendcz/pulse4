@@ -157,5 +157,31 @@ class ExportServiceTest {
         assertEquals(1, service.records("plan").size)
     }
 
+    @Test
+    fun `workout moved in the plan is scheduled on its new day and the old day is kept for a manual cleanup`() = withJdbcRoomDb { db ->
+        val garmin = FakeGarmin()
+        val service = service(db, garmin)
+        val first = service.export()
+        assertEquals("cal1", first.record.garminCalendarId)
+
+        // Dřív se uložené ID položky přeneslo na nový den a trénink se tam nikdy nenaplánoval.
+        val out = service.run("plan", 4, "sw1", "2026-12-22", workout)
+
+        assertIs<ExportOutcome.Finished>(out, "message '${out.record.message}'")
+        assertEquals(listOf("2026-12-20", "2026-12-22"), garmin.calendar.map { it.date })
+        assertEquals("cal2", out.record.garminCalendarId)
+        val stored = service.records("plan").single()
+        assertEquals("2026-12-22", stored.date)
+        assertEquals(4, stored.revision)
+        assertEquals(listOf("2026-12-20"), stored.staleDates, "this connector cannot unschedule, so the user is told which day to clean up")
+        assertEquals(1, garmin.creates)
+
+        // Uživatel starou položku smazal v Garmin Connect; další export to ověří a den zapomene.
+        garmin.calendar.removeAll { it.date == "2026-12-20" }
+        service.run("plan", 4, "sw1", "2026-12-22", workout)
+        assertEquals(emptyList(), service.records("plan").single().staleDates)
+        assertEquals(1, garmin.calendar.size)
+    }
+
     private class ProcessDied : Error("simulated process death")
 }

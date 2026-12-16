@@ -3,7 +3,9 @@ package app.pulse4.android.ui
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
@@ -13,11 +15,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pulse4.android.R
 import app.pulse4.sharing.PlanRight
+import app.pulse4.ui.GarminCalendarHint
 import app.pulse4.ui.PlanChanges
 import java.time.LocalDate
 
@@ -109,4 +113,21 @@ internal fun PlanShareChip(visible: Boolean) {
         color = PlanAccent,
         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
     )
+}
+
+/**
+ * Upozornění u tréninku vlastního plánu, že se plán a kalendář Garmin Connect po přesunutí rozešly: trénink je tam
+ * pořád na starém dni (exportovat znovu), nebo tam po přesunu zůstala stará položka (smazat ručně).
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun GarminCalendarHintText(hint: GarminCalendarHint?) {
+    val text = when (hint) {
+        null -> return
+        is GarminCalendarHint.MovedSinceExport -> stringResource(R.string.plans_garmin_moved, hint.garminDate)
+        is GarminCalendarHint.LeftOnOldDays ->
+            pluralStringResource(R.plurals.plans_garmin_left_on_old_days, hint.dates.size, hint.dates.joinToString(", "))
+    }
+    Spacer(Modifier.height(2.dp))
+    Text(text, style = MaterialTheme.typography.bodySmall, color = PlanWarning)
 }

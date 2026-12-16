@@ -191,13 +191,23 @@ private fun SharePlanDialog(
 }
 
 /** Přesun a smazání tréninku vlastního plánu (H2-04). Smazání se potvrzuje, protože zmizí i z kopií diváků. */
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
-internal fun OwnWorkoutActions(sw: ScheduledWorkout, today: LocalDate, busy: Boolean, onMove: (LocalDate) -> Unit, onDelete: () -> Unit) {
+internal fun OwnWorkoutActions(
+    sw: ScheduledWorkout,
+    today: LocalDate,
+    busy: Boolean,
+    inGarmin: Boolean,
+    onMove: (LocalDate) -> Unit,
+    onDelete: () -> Unit,
+) {
     val context = LocalContext.current
     val confirm = rememberConfirmAction()
     val title = stringResource(R.string.plans_workout_delete_title)
-    val text = stringResource(R.string.plans_workout_delete_text, sw.workout.name, sw.date)
+    val planText = stringResource(R.string.plans_workout_delete_text, sw.workout.name, sw.date)
+    // Export do Garminu je jednosměrný: smazání v plánu kopii v Garmin Connect neodebere.
+    val garminText = stringResource(R.string.plans_workout_delete_garmin)
+    val text = if (inGarmin) "$planText $garminText" else planText
     val deleteLabel = stringResource(R.string.plans_workout_delete)
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         TextButton(enabled = !busy, onClick = {

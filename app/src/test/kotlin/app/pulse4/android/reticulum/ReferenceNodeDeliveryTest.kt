@@ -165,6 +165,8 @@ class ReferenceNodeDeliveryTest {
                 val destB = a.addContact(pub64B64(seedB))
                 awaitDiscovered(a, t.prop, 180_000, "the propagation node (sender side)")
 
+                // Uzly sdílí všechny testy této třídy: počítat jen to, co přibylo.
+                val entriesBefore = state(t.nDir, "entries").toIntOrNull() ?: 0
                 val ids = (1..12).map { "c01-$it" }
                 val contents = ids.associateWith { "{\"verify\":\"$it\"}" }
                 val stampStart = System.currentTimeMillis()
@@ -186,7 +188,7 @@ class ReferenceNodeDeliveryTest {
                     round++
                 }
                 assertEquals(ids.size, stored.size, "setup: deposits not stored on the node, failures=$failures")
-                waitUntil(10_000, "node lists 12 entries") { state(t.nDir, "entries") == "12" }
+                waitUntil(10_000, "node lists 12 more entries") { state(t.nDir, "entries").toIntOrNull() == entriesBefore + 12 }
                 val senderMtu = mtuLogLines().lastOrNull()
 
                 // Recipient behind the gateway G: G -> N is a UDPInterface hop.
@@ -199,6 +201,9 @@ class ReferenceNodeDeliveryTest {
                     Thread.sleep(700)
                 }
                 val hopMtu = mtuLogLines().lastOrNull()
+                // Stažené zprávy musí z uzlu také zmizet (potvrzení v dalším kole výměny).
+                val purgeDeadline = System.currentTimeMillis() + 10_000
+                while (System.currentTimeMillis() < purgeDeadline && state(t.nDir, "entries").toIntOrNull() != entriesBefore) Thread.sleep(200)
                 val entriesAfterHop = state(t.nDir, "entries")
                 b.stop()
 
@@ -228,6 +233,7 @@ class ReferenceNodeDeliveryTest {
                         "${viaTcp.size} of 12 arrived, node holds $entriesAfterTcp afterwards; sender link mtu=$senderMtu; " +
                         "12 deposit stamps took $stampMs ms",
                 )
+                assertEquals(entriesBefore.toString(), entriesAfterHop, "downloaded messages were not purged from the node (link mtu=$hopMtu)")
             }
         }
     }

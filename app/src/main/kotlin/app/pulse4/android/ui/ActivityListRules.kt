@@ -23,3 +23,10 @@ internal fun activityDateMatches(
         ActivityDateFilter.CUSTOM_DATE -> customDate != null && d == customDate
     }
 }
+
+/**
+ * Seznam Aktivit a feed kruhu: nejnovější první. Sdílená aktivita bez přesného času se řadí na svůj den, ne jako
+ * rok 1970 na konec seznamu (H1-V01, [app.pulse4.ui.ActivityOrdering]).
+ */
+internal fun sortActivitiesNewestFirst(items: List<UnifiedActivityItem>, viewerZone: java.time.ZoneId): List<UnifiedActivityItem> =
+    app.pulse4.ui.ActivityOrdering.newestFirst(items, viewerZone, { it.startUtcMs }, { it.localDate }, { it.key })

@@ -346,7 +346,8 @@ fun SharingOverviewScreen(
                 1 -> IncomingSharingTab(
                     contacts = contacts,
                     receivedDaily = receivedDaily,
-                    receivedActs = receivedActs
+                    receivedActs = receivedActs,
+                    today = rememberToday(sl).value,
                 )
                 else -> PendingRequestsTab(
                     sl = sl,
@@ -512,6 +513,7 @@ private fun IncomingSharingTab(
     contacts: List<ContactRow>,
     receivedDaily: List<ReceivedRow>,
     receivedActs: List<ReceivedRow>,
+    today: java.time.LocalDate,
 ) {
     val contactsById = remember(contacts) { contacts.associateBy { it.identity } }
     val (dailyByAuthor, actsByAuthor, authors) = remember(receivedDaily, receivedActs) {
@@ -551,6 +553,18 @@ private fun IncomingSharingTab(
                 }
             }
 
+            // Den nejnovějších dat místo „Aktivní příjem“: stará data od kontaktu jsou poznat (H1-V08).
+            val newestDay by produceState<String?>(null, authorDaily, authorActs) {
+                value = withContext(Dispatchers.Default) {
+                    app.pulse4.ui.SharedDataFreshness.newestDay(
+                        authorDaily.map { it.objectId },
+                        authorActs.map { app.pulse4.ui.SharedDataFreshness.activityDay(it.payload) },
+                    )
+                }
+            }
+            val freshness = app.pulse4.ui.SharedDataFreshness.of(newestDay, today, fmt)
+            val freshnessColor = if (freshness.level == app.pulse4.ui.SharedDataFreshness.Level.STALE) Color(0xFFF59E0B) else Color(0xFF38BDF8)
+
             Card(
                 shape = RoundedCornerShape(18.dp),
                 border = BorderStroke(1.dp, Color(0xFF232A3B)),
@@ -586,13 +600,13 @@ private fun IncomingSharingTab(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF38BDF8).copy(alpha = 0.16f))
+                                .background(freshnessColor.copy(alpha = 0.16f))
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
-                            Text(stringResource(R.string.ui_aktivni_prijem),
+                            Text(freshness.text,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF38BDF8)
+                                color = freshnessColor
                             )
                         }
                     }

@@ -6543,7 +6543,8 @@ fun ActivitiesScreen(
                     maxHeartRate = null
                 )
             }
-            (mine + shared).sortedByDescending { it.startUtcMs ?: 0L }.also { ScreenMemoryCache.unifiedActivities = it }
+            val viewerZone = runCatchingCancellable { ZoneId.of(sl.settings.zoneId) }.getOrDefault(defaultZone)
+            sortActivitiesNewestFirst(mine + shared, viewerZone).also { ScreenMemoryCache.unifiedActivities = it }
         }
     }
 

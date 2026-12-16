@@ -130,6 +130,7 @@ import app.pulse4.sync.PairingResult
 import app.pulse4.sync.Wire
 import app.pulse4.ui.Aggregation
 import app.pulse4.ui.ChartKey
+import app.pulse4.ui.CircleLeaderboard
 import app.pulse4.ui.GrantEditor
 import app.pulse4.ui.Labels
 import androidx.compose.ui.graphics.FilterQuality
@@ -1493,44 +1494,53 @@ private fun GroupMetricsComparisonSection(
             icon = if (isRanked) Icons.Outlined.EmojiEvents else Icons.Outlined.People
         )
 
-        val orderedParticipants = remember(participantIds, multiSeries, activeField, contacts, meId, isRanked) {
-            val items = participantIds.mapIndexed { idx, memberId ->
-                val seriesItem = multiSeries.firstOrNull { it.id == memberId }
-                val finiteVals = seriesItem?.values?.filterNotNull().orEmpty()
-                val latestVal = finiteVals.lastOrNull()
-                val avgVal = if (finiteVals.isNotEmpty()) finiteVals.average() else null
-                Triple(idx, memberId, Pair(latestVal, avgVal))
+        // Pořadí podle hodnot jednoho dne (posledního, kdy mají data všichni), jinak podle průměru za okno; u člena
+        // den poslední hodnoty a důvod prázdného stavu (H1-V08, CircleLeaderboard).
+        val leaderboard = remember(participantIds, multiSeries, dailyFieldsByAuthor, datesAxis, activeField, meId, isRanked) {
+            val members = participantIds.map { memberId ->
+                val values = multiSeries.firstOrNull { it.id == memberId }?.values.orEmpty()
+                val byDay = if (memberId == meId) null else dailyFieldsByAuthor[memberId].orEmpty()
+                val lastWithField = byDay?.filterValues { activeField in it }?.keys?.maxOrNull()
+                val gap = when {
+                    byDay == null -> CircleLeaderboard.Gap.NONE
+                    byDay.isEmpty() -> CircleLeaderboard.Gap.NOTHING_SHARED
+                    lastWithField == null -> CircleLeaderboard.Gap.NOT_SHARING_FIELD
+                    else -> CircleLeaderboard.Gap.NO_DATA_IN_WINDOW
+                }
+                CircleLeaderboard.Member(memberId, values, gap, lastWithField)
             }
+            CircleLeaderboard.build(datesAxis, members, ranked = isRanked, lowerIsBetter = activeField == Field.HR_DAILY)
+        }
+        CircleLeaderboard.basisNote(leaderboard, fmt)?.let { note ->
+            Text(note, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+        }
+
+        val orderedParticipants = remember(leaderboard, participantIds, contacts, meId, isRanked) {
+            val origIndex = participantIds.withIndex().associate { (i, id) -> id to i }
+            val items = leaderboard.entries.map { (origIndex[it.memberId] ?: 0) to it }
             if (isRanked) {
-                items.sortedWith(
-                    compareByDescending<Triple<Int, String, Pair<Double?, Double?>>> { it.third.first != null }
-                        .thenBy {
-                            val v = it.third.first ?: 0.0
-                            if (activeField == Field.HR_DAILY) v else -v
-                        }
-                )
+                items
             } else {
                 // U tělesných / individuálních metrik (např. váha) bez pořadí: nejdřív Já, pak podle jména.
                 items.sortedWith(
-                    compareByDescending<Triple<Int, String, Pair<Double?, Double?>>> { it.second == meId }
-                        .thenByDescending { it.third.first != null }
-                        .thenBy { (_, id, _) ->
-                            (contacts.firstOrNull { it.identity == id }?.displayName ?: id).lowercase()
+                    compareByDescending<Pair<Int, CircleLeaderboard.Entry>> { it.second.memberId == meId }
+                        .thenByDescending { it.second.shown != null }
+                        .thenBy { (_, e) ->
+                            (contacts.firstOrNull { it.identity == e.memberId }?.displayName ?: e.memberId).lowercase()
                         }
                 )
             }
         }
 
-        orderedParticipants.forEachIndexed { rankIdx, (origIdx, memberId, stats) ->
+        orderedParticipants.forEach { (origIdx, entry) ->
+            val memberId = entry.memberId
             val isMe = memberId == meId
             val contact = contacts.firstOrNull { it.identity == memberId }
             val displayShort = if (isMe) "Já" else contact?.displayName ?: memberId.take(8)
             val memberName = if (isMe) "Já (vlastník)" else contact?.displayName ?: (memberId.take(8) + "…")
             val memberColor = palette[origIdx % palette.size]
-            val seriesItem = multiSeries.firstOrNull { it.id == memberId }
-            val finiteVals = seriesItem?.values?.filterNotNull().orEmpty()
-            val latestVal = stats.first
-            val avgVal = stats.second
+            val latestVal = entry.shown
+            val avgVal = entry.average
 
             Card(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
@@ -1560,7 +1570,7 @@ private fun GroupMetricsComparisonSection(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                             val badgeText = when {
-                                isRanked -> if (latestVal != null) "#${rankIdx + 1}" else "—"
+                                isRanked -> entry.rank?.let { "#$it" } ?: "—"
                                 isMe -> "Já"
                                 else -> memberInitials(displayShort)
                             }
@@ -1591,9 +1601,7 @@ private fun GroupMetricsComparisonSection(
                                     )
                                 }
                                 Text(
-                                    if (isMe) "Moje lokální měření"
-                                    else if (finiteVals.isNotEmpty()) "P2P synchronizováno (${finiteVals.size}/${pluralStringResource(R.plurals.sharing_days, windowDays, windowDays)})"
-                                    else "Čeká na sdílená P2P data",
+                                    CircleLeaderboard.memberStatus(entry, isMe, windowDays, fmt),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF94A3B8)
                                 )
@@ -1611,10 +1619,13 @@ private fun GroupMetricsComparisonSection(
                                 fontWeight = FontWeight.ExtraBold,
                                 color = if (latestVal != null) memberColor else Color(0xFF64748B)
                             )
-                            if (avgVal != null && finiteVals.size >= 2) {
+                            CircleLeaderboard.valueNote(entry, fmt)?.let { note ->
+                                Text(note, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 10.sp)
+                            }
+                            if (avgVal != null && entry.count >= 2) {
                                 val rangeDecimals = if (activeField == Field.WEIGHT || activeField == Field.SLEEP_DURATION) 1 else 0
                                 Text(
-                                    "Ø ${formatGroupFieldValue(activeField, avgVal)} · ${fmt.number(finiteVals.min(), rangeDecimals)}–${fmt.number(finiteVals.max(), rangeDecimals)}",
+                                    "Ø ${formatGroupFieldValue(activeField, avgVal)} · ${fmt.number(entry.min ?: avgVal, rangeDecimals)}–${fmt.number(entry.max ?: avgVal, rangeDecimals)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = JetBrainsMonoFamily,
                                     color = Color(0xFFCBD5E1),
@@ -1751,7 +1762,8 @@ private fun GroupSharedActivitiesSection(
                     )
                 }
             }
-            (shared + mine).sortedByDescending { it.startUtcMs ?: 0L }
+            // Sdílená aktivita bez přesného času na svém dni, ne pod všemi mými (H1-V01).
+            sortActivitiesNewestFirst(shared + mine, defaultZone)
         }
     }
 

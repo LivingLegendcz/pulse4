@@ -477,6 +477,8 @@ class MultisportImportRegressionTest {
                 override fun removeAllFrom(a: String) {}
                 override fun lastReceived(a: String): Long? = null
                 override fun lastReceivedFlow(a: String): Flow<Long?> = emptyFlow()
+                override fun newestSharedDay(a: String): String? = null
+                override fun newestSharedDayFlow(a: String): Flow<String?> = emptyFlow()
                 override fun deleteAll() {}
                 override fun deleteAllReceipts() {}
                 override fun pruneReceipts(before: Long) = 0

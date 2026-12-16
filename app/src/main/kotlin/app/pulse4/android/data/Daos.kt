@@ -210,6 +210,8 @@ interface PlanDao {
     @Query("SELECT * FROM proposal") fun allProposalsNow(): List<ProposalRow>
     @Query("SELECT * FROM proposal WHERE status IN ('PENDING','CONFLICT') ORDER BY id") fun openProposals(): Flow<List<ProposalRow>>
     @Query("SELECT DISTINCT planId FROM plan_revision ORDER BY planId") fun planIds(): List<String>
+    /** Revize plánu starší než [below]; každá nese celý plán, proto se drží jen posledních několik ([app.pulse4.training.PlanHistory]). */
+    @Query("DELETE FROM plan_revision WHERE planId = :planId AND revision < :below") fun pruneRevisions(planId: String, below: Long): Int
     @Query("SELECT * FROM proposal WHERE planId = :planId ORDER BY id") fun proposalsFor(planId: String): List<ProposalRow>
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun putExport(row: ExportRow)
     @Query("SELECT * FROM export_record WHERE planId = :planId") fun exports(planId: String): List<ExportRow>

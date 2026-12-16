@@ -20,6 +20,7 @@ import app.pulse4.sync.SentLedger
 import app.pulse4.sync.SentMarkers
 import app.pulse4.sync.Wire
 import app.pulse4.training.ChangeProposal
+import app.pulse4.training.PlanHistory
 import app.pulse4.training.PlanRevision
 import app.pulse4.training.PlanStore
 import app.pulse4.training.ProposalStatus
@@ -190,8 +191,11 @@ class RoomPlanStore(
     override fun head(planId: String) = db.plans().head(planId)?.let { json.decodeFromString(PlanRevision.serializer(), it.json) }
     override fun revisions(planId: String) = db.plans().revisions(planId).map { json.decodeFromString(PlanRevision.serializer(), it.json) }
 
-    override fun saveRevision(r: PlanRevision) =
+    /** Uloží novou hlavu plánu a smaže revize starší než okno [PlanHistory] (každá revize nese celý plán). */
+    override fun saveRevision(r: PlanRevision) {
         db.plans().insertRevision(PlanRevisionRow(r.planId, r.revision, json.encodeToString(PlanRevision.serializer(), r)))
+        db.plans().pruneRevisions(r.planId, PlanHistory.oldestKept(r.revision))
+    }
 
     override fun saveProposal(p: ChangeProposal, status: ProposalStatus) =
         db.plans().putProposal(ProposalRow(p.id, p.planId, status.name, json.encodeToString(ChangeProposal.serializer(), p)))

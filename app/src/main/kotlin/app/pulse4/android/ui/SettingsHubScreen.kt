@@ -2258,22 +2258,13 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                         } else {
                                             scope.launch {
                                                 syncing = true
-                                                val (r, needsUserMsg) = withContext(Dispatchers.IO) {
+                                                val outcome = withContext(Dispatchers.IO) {
                                                     sl.withings.renewSession(manualTriggered = true)
                                                     val res = runCatchingCancellable { sl.withings.runImport(System.currentTimeMillis()) }.getOrNull()
-                                                    val msg = if (res is app.pulse4.provider.AreaResult.NeedsUser) {
-                                                        sl.withings.syncNeedsUserMessage()
-                                                    } else null
-                                                    res to msg
+                                                    sl.withings.describeSync(res)
                                                 }
                                                 syncing = false
-                                                notice = when (r) {
-                                                    is app.pulse4.provider.AreaResult.Success -> "Staženo ${r.saved} měření z Withings."
-                                                    is app.pulse4.provider.AreaResult.Failed -> "Chyba synchronizace: ${r.error}"
-                                                    is app.pulse4.provider.AreaResult.NeedsUser -> needsUserMsg ?: "Relace Withings vypršela – přihlaste se prosím znovu."
-                                                    null -> if (sl.withings.importRunning) "Synchronizace Withings už běží." else "Synchronizace nebyla spuštěna."
-                                                    else -> "Synchronizace dokončena."
-                                                }
+                                                notice = withingsSyncNotice(outcome) { fmt.time(it) }.text(ctx)
                                                 tick++
                                             }
                                         }

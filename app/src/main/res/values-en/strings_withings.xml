@@ -19,4 +19,19 @@
     <string name="withings_sub_workouts">Workouts</string>
     <string name="withings_sub_last_good">%1$s: last loaded %2$s</string>
     <string name="withings_sub_never_good">%1$s: not loaded yet</string>
+    <string name="withings_sync_imported">Withings sync finished. Measurements downloaded: %1$d.</string>
+    <string name="withings_sync_imported_partial">Withings sync finished. Measurements downloaded: %1$d. Some areas were not downloaded this time, see the details above.</string>
+    <string name="withings_sync_offline">The Withings server cannot be reached. Check your internet connection and try again; you stay signed in.</string>
+    <string name="withings_sync_rate_limited_until">Withings is temporarily limiting requests. The next attempt is possible at %1$s at the earliest.</string>
+    <string name="withings_sync_rate_limited">Withings is temporarily limiting requests. Please try again later.</string>
+    <string name="withings_sync_server_until">The Withings server is not responding properly, nothing was downloaded. The next attempt is possible at %1$s at the earliest.</string>
+    <string name="withings_sync_server">The Withings server is not responding properly, nothing was downloaded. Please try again later.</string>
+    <string name="withings_sync_login_required">Withings requires you to sign in manually.</string>
+    <string name="withings_sync_session_pause">The Withings session has expired (protective pause for another %1$d min). You can sign in manually.</string>
+    <string name="withings_sync_session_renewing">The Withings session has expired (automatic renewal in %1$d min). Try syncing again in a while or sign in manually.</string>
+    <string name="withings_sync_session_expired">The Withings session has expired – please sign in again.</string>
+    <string name="withings_sync_access_denied">Withings denied access to the data. Try disconnecting and reconnecting the account.</string>
+    <string name="withings_sync_not_connected">Withings is not connected.</string>
+    <string name="withings_sync_running">A Withings sync is already running.</string>
+    <string name="withings_sync_not_started">The sync was not started.</string>
 </resources>

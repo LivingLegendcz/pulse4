@@ -143,6 +143,8 @@ internal class WithingsTestEnv(selfId: String = "aa11aa11aa11aa11aa11aa11aa11aa1
         @Volatile var groupsJson: String = ""
         @Volatile var childGroupsJson: String = ""
         @Volatile var offline: Boolean = false
+        /** Server odpovídá na všechno limitem požadavků (status 601). */
+        @Volatile var rateLimited: Boolean = false
         /** Akce (`getsummary`, `getactivity`, `getworkouts`, `list` …), na které server odpoví chybovou stránkou. */
         @Volatile var failingActions: Set<String> = emptySet()
         val requests = java.util.concurrent.CopyOnWriteArrayList<Map<String, String>>()
@@ -151,6 +153,7 @@ internal class WithingsTestEnv(selfId: String = "aa11aa11aa11aa11aa11aa11aa11aa1
         override fun postForm(url: String, form: Map<String, String>, headers: Map<String, String>): HttpResponse {
             if (offline) throw java.io.IOException("Unable to resolve host scalews.withings.com")
             requests += form
+            if (rateLimited) return HttpResponse(200, emptyMap(), """{"status":601,"error":"Too Many Requests"}""")
             if (form["action"] in failingActions) return HttpResponse(503, emptyMap(), "<html>Service Unavailable</html>")
             return when (form["action"]) {
                 "getmeas" -> {

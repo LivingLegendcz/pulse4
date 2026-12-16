@@ -208,23 +208,22 @@ class WithingsService internal constructor(
 
     fun clearAuthDiagnostics() = authDiagnostics.clear()
 
-    /** Čitelný důvod pro UI, když synchronizace skončila stavem `NeedsUser`. */
-    fun syncNeedsUserMessage(): String {
-        val paused = sessionCoordinator.pausedMessage()
-        if (!paused.isNullOrBlank()) return paused
-        val now = System.currentTimeMillis()
-        val cdUntil = sessionCoordinator.reauthCooldownUntilMs()
-        if (now < cdUntil) {
-            val min = ((cdUntil - now) + 59_999L) / 60_000L
-            return "Relace Withings vypršela (ochranná pauza ještě $min min). Můžete se přihlásit ručně."
-        }
-        val pwUntil = sessionCoordinator.passwordCooldownUntilMs()
-        if (now < pwUntil) {
-            val min = ((pwUntil - now) + 59_999L) / 60_000L
-            return "Relace Withings vypršela (automatická obnova za $min min). Zkuste synchronizaci znovu za chvíli nebo se přihlaste ručně."
-        }
-        return "Relace Withings vypršela – přihlaste se prosím znovu."
-    }
+    /**
+     * Příčina výsledku synchronizace pro UI (text skládá UI z prostředků). Výpadek sítě, limit služby ani chyba
+     * serveru se nehlásí jako vypršelá relace a odložený nebo přeskočený běh se nehlásí jako úspěch.
+     */
+    fun describeSync(result: AreaResult?, nowMs: Long = System.currentTimeMillis()): app.pulse4.withings.WithingsSyncOutcome =
+        app.pulse4.withings.WithingsSyncOutcomes.of(
+            result = result,
+            area = RoomAreaStateStore(sl.db, "withings.").get(SyncArea.WEIGHT),
+            renewal = app.pulse4.withings.WithingsRenewalState(
+                pausedMessage = sessionCoordinator.pausedMessage(),
+                reauthCooldownUntilMs = sessionCoordinator.reauthCooldownUntilMs(),
+                passwordCooldownUntilMs = sessionCoordinator.passwordCooldownUntilMs(),
+            ),
+            importRunning = importRunning,
+            nowMs = nowMs,
+        )
 
     /**
      * Spustí ruční (uživatelskou) operaci přihlášení s předností před obnovou na pozadí.
@@ -771,10 +770,14 @@ class WithingsService internal constructor(
             }
             is AreaResult.NeedsUser -> if (authGate.generation() == startGen) {
                 authDiagnostics.mark(WithingsAuthDiagnostics.Flow.SYNC, "web_needs_user")
-                if (allowRetry && !refreshFallbackAttempted && !sessionCoordinator.isAutoReloginPaused() && renewSession(forceExtend = true)) {
-                    return@synchronized runWebImport(nowMs, allowRetry = false)
+                // Bez připojení se relace neobnovuje: obnova by jen selhala, počítala se jako nečitelná odpověď
+                // keepalive a uživatel by byl posílán k přihlášení, přestože relace platí.
+                if (result.action != app.pulse4.provider.RetryAction.ShowNetworkUnavailable) {
+                    if (allowRetry && !refreshFallbackAttempted && !sessionCoordinator.isAutoReloginPaused() && renewSession(forceExtend = true)) {
+                        return@synchronized runWebImport(nowMs, allowRetry = false)
+                    }
+                    markNeedsLoginIfHumanRequired()
                 }
-                markNeedsLoginIfHumanRequired()
             }
             else -> Unit
         }

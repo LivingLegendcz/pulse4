@@ -1,6 +1,8 @@
 package app.pulse4.provider
 
+import kotlin.math.ln
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 /** Operace poskytovatele; `requestDeviceSync` znamená požadavek na odeslání, nikoli důkaz přijetí hodinkami. */
@@ -48,7 +50,7 @@ class CapabilityRouter(
 sealed class ProviderError(message: String, val errorCode: String) : Exception(message) {
     class Unauthorized : ProviderError("401", "Unauthorized")
     class Forbidden : ProviderError("403", "Forbidden")
-    class RateLimited(val retryAfterS: Long?) : ProviderError("429", "RateLimited")
+    class RateLimited(val retryAfterS: Long?) : ProviderError("429", RATE_LIMITED_CODE)
     class Network(cause: String) : ProviderError(cause, "Network")
     class MfaRequired : ProviderError("MFA", "MfaRequired")
     /** Endpoint nebo přihlášení není nakonfigurováno/ověřeno podle oficiální specifikace; nic se nevolá. */
@@ -56,6 +58,11 @@ sealed class ProviderError(message: String, val errorCode: String) : Exception(m
     class Server(val code: Int) : ProviderError("HTTP $code", "Server")
     /** Odpověď po zápisu se nedoručila: výsledek je nejistý, nelze slepě opakovat. */
     class Timeout : ProviderError("timeout", "Timeout")
+
+    companion object {
+        /** [errorCode] limitu služby; ukládá se do stavu oblasti a podle něj se pozná řada limitů po sobě. */
+        const val RATE_LIMITED_CODE = "RateLimited"
+    }
 }
 
 sealed interface RetryAction {
@@ -91,5 +98,16 @@ class RetryPolicy(
     fun backoff(attempt: Int): Long {
         val exp = baseMs * (1L shl min(maxOf(attempt - 1, 0), 20))
         return (min(exp, maxMs) * (0.8 + random.nextDouble() * 0.4)).toLong()
+    }
+
+    /**
+     * Pořadí pokusu, kterému odpovídá prodleva [delayMs] (opak [backoff]; náhodný rozptyl ±20 % zaokrouhlení
+     * spolehlivě odstraní). Díky tomu lze na odklad z minulého běhu navázat jen z uloženého času dalšího pokusu,
+     * bez zvláštního počitadla selhání ve stavu oblasti.
+     */
+    fun attemptOf(delayMs: Long): Int {
+        if (delayMs <= baseMs) return 1
+        val doublings = (ln(delayMs.toDouble() / baseMs) / ln(2.0)).roundToInt()
+        return doublings.coerceIn(0, 20) + 1
     }
 }

@@ -19,4 +19,19 @@
     <string name="withings_sub_workouts">Tréninky</string>
     <string name="withings_sub_last_good">%1$s: naposledy načteno %2$s</string>
     <string name="withings_sub_never_good">%1$s: zatím se nepodařilo načíst</string>
+    <string name="withings_sync_imported">Staženo %1$d měření z Withings.</string>
+    <string name="withings_sync_imported_partial">Staženo %1$d měření z Withings. Některé oblasti se tentokrát nestáhly, podrobnosti jsou výše.</string>
+    <string name="withings_sync_offline">Server Withings není dosažitelný. Zkontrolujte připojení k internetu a zkuste to znovu; přihlášení zůstává platné.</string>
+    <string name="withings_sync_rate_limited_until">Withings dočasně omezil počet požadavků. Další pokus bude možný nejdříve %1$s.</string>
+    <string name="withings_sync_rate_limited">Withings dočasně omezil počet požadavků. Zkuste to prosím později.</string>
+    <string name="withings_sync_server_until">Server Withings teď neodpovídá správně, nic se nestáhlo. Další pokus bude možný nejdříve %1$s.</string>
+    <string name="withings_sync_server">Server Withings teď neodpovídá správně, nic se nestáhlo. Zkuste to prosím později.</string>
+    <string name="withings_sync_login_required">Withings vyžaduje ruční přihlášení.</string>
+    <string name="withings_sync_session_pause">Relace Withings vypršela (ochranná pauza ještě %1$d min). Můžete se přihlásit ručně.</string>
+    <string name="withings_sync_session_renewing">Relace Withings vypršela (automatická obnova za %1$d min). Zkuste synchronizaci znovu za chvíli nebo se přihlaste ručně.</string>
+    <string name="withings_sync_session_expired">Relace Withings vypršela – přihlaste se prosím znovu.</string>
+    <string name="withings_sync_access_denied">Withings odmítl přístup k datům. Zkuste účet odpojit a znovu připojit.</string>
+    <string name="withings_sync_not_connected">Withings není připojen.</string>
+    <string name="withings_sync_running">Synchronizace Withings už běží.</string>
+    <string name="withings_sync_not_started">Synchronizace nebyla spuštěna.</string>
 </resources>

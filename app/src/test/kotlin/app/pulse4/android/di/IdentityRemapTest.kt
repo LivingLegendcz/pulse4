@@ -121,7 +121,7 @@ class IdentityRemapTest {
         assertEquals(new, link.childId)
         assertEquals(new, Wire.json.decodeFromString(FamilyLink.serializer(), link.json).initiatorId)
         assertEquals(new, db.pendingRequests().get("p-family")!!.fromId)
-        assertTrue(db.plans().head("plan-x")!!.json.contains("\"ownerId\":\"$new\""))
+        assertTrue(db.plans().head("plan-x")!!.json.contains(""""ownerId":"$new""""))
 
         // Open messages to the old identity leave again to the new one, with their payload and hash updated.
         val data = db.outbox().find("e-data")!!

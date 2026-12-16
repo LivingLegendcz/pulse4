@@ -225,16 +225,16 @@ internal class IdentityTransfer(
         }
 
         fun completePendingTakeover(db: AppDatabase, settings: Settings, secrets: IdentitySecrets, nowMs: Long): Boolean {
-            val state = loadTakeover(settings::getRaw)
+            val state = loadTakeover(settings::getRaw)?.takeIf { it.phase == TakeoverPhase.PENDING }
             val seed = secrets.takeoverSeed()
-            if (state == null || state.phase != TakeoverPhase.PENDING) {
-                // A seed kept aside by a restore that never committed.
-                if (seed != null && state?.phase != TakeoverPhase.PENDING) secrets.deleteTakeoverSeed()
-                return false
-            }
-            if (seed == null || IdentityKeys.of(seed).id != state.identityId) {
-                PLog.e(TAG) { "Identity takeover cannot finish: the kept key is missing or does not match" }
-                settings.put(KEY_TAKEOVER, Wire.json.encodeToString(TakeoverState.serializer(), state.copy(phase = TakeoverPhase.FAILED)))
+            if (state == null || seed == null || IdentityKeys.of(seed).id != state.identityId) {
+                if (state != null) {
+                    PLog.e(TAG) { "Identity takeover cannot finish: the kept key is missing or does not match" }
+                    settings.put(KEY_TAKEOVER, Wire.json.encodeToString(TakeoverState.serializer(), state.copy(phase = TakeoverPhase.FAILED)))
+                } else if (seed != null) {
+                    // A seed kept aside by a restore that never committed.
+                    secrets.deleteTakeoverSeed()
+                }
                 return false
             }
             if (secrets.seed()?.let { IdentityKeys.of(it).id } != state.identityId) secrets.replaceIdentity(seed)

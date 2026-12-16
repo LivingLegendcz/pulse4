@@ -234,6 +234,17 @@ internal class IdentityBackupWriter(
             handedOver = handedOver,
         )
         archive.entry(IdentityBackupContent.BUNDLE, json.encodeToString(IdentityBundle.serializer(), bundle).toByteArray(Charsets.UTF_8))
+        writeRelationships(archive)
+        writeExchange(archive)
+        archive.entry(IdentityBackupContent.SETTINGS) { out ->
+            val rows = db.backup().settings(IdentityBackupContent.settingKeys) +
+                IdentityBackupContent.settingPrefixes.flatMap { dao.settingsWithPrefix(it) }
+            rows.forEach { out.line(SettingLine.serializer(), SettingLine(it.key, it.value)) }
+        }
+    }
+
+    /** Contacts, sharing, circles, family links, link requests, guardian approvals and plan proposals. */
+    private fun writeRelationships(archive: ArchiveWriter) {
         archive.entry(IdentityBackupContent.CONTACTS) { out ->
             pages(ROWS, { dao.contactsAfter(it, ROWS) }, { it.identity }) {
                 out.line(ContactLine.serializer(), ContactLine(it.identity, it.displayName, it.publicKeyB64, it.fingerprint, it.verifiedAtMs))
@@ -269,6 +280,10 @@ internal class IdentityBackupWriter(
         archive.entry(IdentityBackupContent.PROPOSALS) { out ->
             pages(ROWS, { dao.proposalsAfter(it, ROWS) }, { it.id }) { out.line(ProposalLine.serializer(), ProposalLine(it.id, it.planId, it.status, it.json)) }
         }
+    }
+
+    /** What was received and sent: data of others, the ledgers, messages not delivered yet and the receipts. */
+    private fun writeExchange(archive: ArchiveWriter) {
         archive.entry(IdentityBackupContent.RECEIVED, ::writeReceived)
         archive.entry(IdentityBackupContent.TOMBSTONES, ::writeTombstones)
         archive.entry(IdentityBackupContent.SENT, ::writeSent)
@@ -288,11 +303,6 @@ internal class IdentityBackupWriter(
             pages(ROWS, { dao.receiptsAfter(it, ROWS) }, { it.eventId }) {
                 out.line(ReceiptLine.serializer(), ReceiptLine(it.eventId, it.contentHash, it.author, it.appliedAtMs))
             }
-        }
-        archive.entry(IdentityBackupContent.SETTINGS) { out ->
-            val rows = db.backup().settings(IdentityBackupContent.settingKeys) +
-                IdentityBackupContent.settingPrefixes.flatMap { dao.settingsWithPrefix(it) }
-            rows.forEach { out.line(SettingLine.serializer(), SettingLine(it.key, it.value)) }
         }
     }
 
@@ -367,39 +377,45 @@ internal class IdentityBackupReader(private val db: AppDatabase, private val tak
     var inserted = 0
         private set
 
+    /** How each entry of the identity part is put back; inserts never replace a local row. */
+    private val readers: Map<String, (InputStream) -> Unit> = mapOf(
+        IdentityBackupContent.CONTACTS to { d -> lines(d, ContactLine.serializer()) { dao.insertContact(it.toRow()) } },
+        IdentityBackupContent.GRANTS to { d -> lines(d, GrantLine.serializer()) { dao.insertGrant(it.toRow()) } },
+        IdentityBackupContent.GROUPS to { d -> lines(d, GroupLine.serializer()) { dao.insertGroup(it.toRow()) } },
+        IdentityBackupContent.FAMILY_LINKS to { d -> lines(d, FamilyLinkLine.serializer()) { dao.insertFamilyLink(it.toRow()) } },
+        IdentityBackupContent.PENDING_REQUESTS to { d -> lines(d, PendingRequestLine.serializer()) { dao.insertPendingRequest(it.toRow()) } },
+        IdentityBackupContent.CONSENTS to { d -> lines(d, ConsentLine.serializer()) { dao.insertConsent(it.toRow()) } },
+        IdentityBackupContent.PROPOSALS to { d -> lines(d, ProposalLine.serializer()) { dao.insertProposal(it.toRow()) } },
+        IdentityBackupContent.RECEIVED to { d -> lines(d, ReceivedLine.serializer()) { dao.insertReceived(it.toRow()) } },
+        IdentityBackupContent.TOMBSTONES to { d -> lines(d, TombstoneLine.serializer()) { dao.insertTombstone(it.toRow()) } },
+        IdentityBackupContent.SENT to { d -> lines(d, SentLine.serializer()) { dao.insertSent(it.toRow()) } },
+        IdentityBackupContent.DELIVERED to { d -> lines(d, DeliveredLine.serializer()) { dao.insertDeliveredKey(it.toRow()) } },
+        IdentityBackupContent.OUTBOX to { d -> lines(d, OutboxLine.serializer()) { dao.insertOutbox(it.toRow()) } },
+        IdentityBackupContent.RECEIPTS to { d -> lines(d, ReceiptLine.serializer()) { dao.insertReceipt(it.toRow()) } },
+        IdentityBackupContent.SETTINGS to { d -> lines(d, SettingLine.serializer(), ::putSetting) },
+    )
+
     fun entry(name: String, data: InputStream) {
-        if (name == IdentityBackupContent.BUNDLE) {
-            bundle = decodeBackupItem(IdentityBundle.serializer(), data.readBytes().toString(Charsets.UTF_8))
-                ?.takeIf { it.schema <= IdentityBackupContent.SCHEMA }
-                ?: throw BackupException("Část zálohy s identitou je poškozená nebo z novější verze aplikace")
-            if (takeOver) dropLocalIdentitySettings()
-            return
+        when {
+            name == IdentityBackupContent.BUNDLE -> readBundle(data)
+            !takeOver -> Unit
+            bundle == null -> throw BackupException("Část zálohy s identitou je poškozená (chybí její popis)")
+            else -> readers[name]?.invoke(data)
         }
-        if (!takeOver) return
-        if (bundle == null) throw BackupException("Část zálohy s identitou je poškozená (chybí její popis)")
-        when (name) {
-            IdentityBackupContent.CONTACTS -> lines(data, ContactLine.serializer()) { dao.insertContact(it.toRow()) }
-            IdentityBackupContent.GRANTS -> lines(data, GrantLine.serializer()) { dao.insertGrant(it.toRow()) }
-            IdentityBackupContent.GROUPS -> lines(data, GroupLine.serializer()) { dao.insertGroup(it.toRow()) }
-            IdentityBackupContent.FAMILY_LINKS -> lines(data, FamilyLinkLine.serializer()) { dao.insertFamilyLink(it.toRow()) }
-            IdentityBackupContent.PENDING_REQUESTS -> lines(data, PendingRequestLine.serializer()) { dao.insertPendingRequest(it.toRow()) }
-            IdentityBackupContent.CONSENTS -> lines(data, ConsentLine.serializer()) { dao.insertConsent(it.toRow()) }
-            IdentityBackupContent.PROPOSALS -> lines(data, ProposalLine.serializer()) { dao.insertProposal(it.toRow()) }
-            IdentityBackupContent.RECEIVED -> lines(data, ReceivedLine.serializer()) { dao.insertReceived(it.toRow()) }
-            IdentityBackupContent.TOMBSTONES -> lines(data, TombstoneLine.serializer()) { dao.insertTombstone(it.toRow()) }
-            IdentityBackupContent.SENT -> lines(data, SentLine.serializer()) { dao.insertSent(it.toRow()) }
-            IdentityBackupContent.DELIVERED -> lines(data, DeliveredLine.serializer()) { dao.insertDeliveredKey(it.toRow()) }
-            IdentityBackupContent.OUTBOX -> lines(data, OutboxLine.serializer()) { dao.insertOutbox(it.toRow()) }
-            IdentityBackupContent.RECEIPTS -> lines(data, ReceiptLine.serializer()) { dao.insertReceipt(it.toRow()) }
-            IdentityBackupContent.SETTINGS -> lines(data, SettingLine.serializer()) {
-                if (IdentityBackupContent.isIdentitySetting(it.key)) {
-                    db.settings().put(SettingRow(it.key, it.value))
-                    0L
-                } else {
-                    -1L
-                }
-            }
-        }
+    }
+
+    private fun readBundle(data: InputStream) {
+        bundle = decodeBackupItem(IdentityBundle.serializer(), data.readBytes().toString(Charsets.UTF_8))
+            ?.takeIf { it.schema <= IdentityBackupContent.SCHEMA }
+            ?: throw BackupException("Část zálohy s identitou je poškozená nebo z novější verze aplikace")
+        if (takeOver) dropLocalIdentitySettings()
+    }
+
+    /** Only the settings that belong to the identity; anything else in the part is skipped. */
+    private fun putSetting(line: SettingLine): Long {
+        if (!IdentityBackupContent.isIdentitySetting(line.key)) return -1L
+        db.settings().put(SettingRow(line.key, line.value))
+        return 0L
     }
 
     private fun dropLocalIdentitySettings() {
@@ -418,11 +434,11 @@ internal class IdentityBackupReader(private val db: AppDatabase, private val tak
     /** The checked identity of a takeover: the seed has to belong to the identity the part names. */
     fun takenOver(): Pair<IdentityBundle, ByteArray> {
         val b = bundle ?: throw BackupException("Záloha neobsahuje identitu")
-        val seed = runCatching { Base64.getDecoder().decode(b.seedB64) }.getOrNull()
-            ?.takeIf { it.size == IdentityKeys.SEED_BYTES }
-            ?: throw BackupException("Klíč identity v záloze je poškozený")
-        val keys = IdentityKeys.of(seed)
-        if (keys.id != b.identityId || keys.publicKeyB64 != b.publicKeyB64) throw BackupException("Klíč identity v záloze nepatří k identitě")
+        val seed = runCatching { Base64.getDecoder().decode(b.seedB64) }.getOrNull()?.takeIf { it.size == IdentityKeys.SEED_BYTES }
+        val keys = seed?.let { IdentityKeys.of(it) }?.takeIf { it.id == b.identityId && it.publicKeyB64 == b.publicKeyB64 }
+        if (seed == null || keys == null) {
+            throw BackupException("Klíč identity v záloze je poškozený nebo nepatří k identitě")
+        }
         return b to seed
     }
 }

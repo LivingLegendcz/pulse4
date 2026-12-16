@@ -1508,12 +1508,15 @@ internal class GuardianConsentService(
      */
     internal fun verifySuccessorLink(self: String, linkId: String, nowMs: Long): FamilyLink? {
         val marker = data.pendingRequests().get(markerId(linkId))
-            ?.takeIf { it.kind == "GUARDIAN_LINK_AWAITING_ADD" && it.status == "AWAITING" && it.toId == self } ?: return null
-        val accepted = runCatchingCancellable { json.decodeFromString(FamilyLink.serializer(), marker.json) }.getOrNull() ?: return null
-        val current = links().firstOrNull { it.id == linkId }
-            ?.takeIf { it.status == FamilyLinkStatus.PENDING && it.childId == self && it.parentId == accepted.parentId }
-            ?: return null
-        if (accepted.childAgeProfile != AgeProfile.MINOR || current.childAgeProfile != AgeProfile.MINOR) return null
+            ?.takeIf { it.kind == "GUARDIAN_LINK_AWAITING_ADD" && it.status == "AWAITING" && it.toId == self }
+        val accepted = marker?.let { runCatchingCancellable { json.decodeFromString(FamilyLink.serializer(), it.json) }.getOrNull() }
+            ?.takeIf { it.childAgeProfile == AgeProfile.MINOR }
+        val current = accepted?.let { a ->
+            links().firstOrNull { it.id == linkId }?.takeIf {
+                it.status == FamilyLinkStatus.PENDING && it.childId == self && it.parentId == a.parentId && it.childAgeProfile == AgeProfile.MINOR
+            }
+        }
+        if (marker == null || accepted == null || current == null) return null
         val verified = current.copy(
             status = FamilyLinkStatus.VERIFIED, verifiedAtMs = verifiedStamp(current, nowMs), version = maxOf(accepted.version, current.version + 1),
         )

@@ -173,10 +173,11 @@ internal class FamilyContinuityService(
 
     /** The successor's link: its guardian link, an open request of this phone, or a new request. */
     private fun successorLink(self: String, newContact: ContactRow, links: List<FamilyLink>, nowMs: Long): String {
-        links.firstOrNull { GuardianConsentPolicy.isGuardianLink(it, self) && it.parentId == newContact.identity }?.let { return it.id }
-        links.firstOrNull {
-            it.childId == self && it.parentId == newContact.identity && it.status == FamilyLinkStatus.PENDING && it.initiator == self
-        }?.let { return it.id }
+        val existing = links.firstOrNull { GuardianConsentPolicy.isGuardianLink(it, self) && it.parentId == newContact.identity }
+            ?: links.firstOrNull {
+                it.childId == self && it.parentId == newContact.identity && it.status == FamilyLinkStatus.PENDING && it.initiator == self
+            }
+        if (existing != null) return existing.id
         // Not through sendChildFamilyLinkRequest: the guardian cap and the GUARDIAN_ADD request wait for the end.
         val link = FamilyLinkPolicy.createChildRequest(newId(), newContact.identity, self, nowMs)
         consent.putLink(link)
@@ -231,14 +232,18 @@ internal class FamilyContinuityService(
     /** Inbound `guardian.succession.veto` (child's phone): the old key or another guardian refuses. */
     fun onSuccessionVeto(self: String, author: String, payload: String, nowMs: Long): HandlerResult {
         val veto = runCatchingCancellable { json.decodeFromString(SuccessionVeto.serializer(), payload) }.getOrNull()
-            ?: return HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
-        if (veto.childId != self) return HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
-        val s = successions().firstOrNull { it.id == veto.successionId } ?: return HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
-        if (s.status != SuccessionStatus.WAITING) return HandlerResult.Stale
-        if (!GuardianSuccessionPolicy.mayVeto(s, author, consent.links())) return HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
-        end(self, s, SuccessionStatus.VETOED, author, nowMs)
-        onIncoming(FamilyNoticeKind.SUCCESSION_REFUSED, author)
-        return HandlerResult.Applied
+        val s = veto?.takeIf { it.childId == self }?.let { v -> successions().firstOrNull { it.id == v.successionId } }
+        return when {
+            veto == null -> HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
+            s == null -> HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+            s.status != SuccessionStatus.WAITING -> HandlerResult.Stale
+            !GuardianSuccessionPolicy.mayVeto(s, author, consent.links()) -> HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+            else -> {
+                end(self, s, SuccessionStatus.VETOED, author, nowMs)
+                onIncoming(FamilyNoticeKind.SUCCESSION_REFUSED, author)
+                HandlerResult.Applied
+            }
+        }
     }
 
     /** From the share run: counts the veto periods and completes what is due. */
@@ -265,42 +270,58 @@ internal class FamilyContinuityService(
      * the founding guardian, next to other guardians it keeps waiting for their ordinary approval. Then the old
      * identity is replaced in every relationship and its link retired, all in one transaction.
      */
-    @Suppress("ReturnCount")
     private fun complete(self: String, id: String, nowMs: Long) {
         val s = successions().firstOrNull { it.id == id && it.status == SuccessionStatus.WAITING } ?: return
+        val due = dueReplacement(self, s)
+        when {
+            due == null ->
+                // The old guardian left by itself, the new identity refused the link or was removed: nothing to replace.
+                inTransaction { successions().firstOrNull { it.id == id && it.status == SuccessionStatus.WAITING }?.let { end(self, it, SuccessionStatus.CANCELLED, null, nowMs) } }
+            due.ready -> replace(self, s, due, nowMs)
+        }
+    }
+
+    /** What the completion of [s] replaces, `null` when there is nothing left to replace. */
+    private class Replacement(
+        val oldLink: FamilyLink,
+        val newLink: FamilyLink,
+        val newContact: ContactRow,
+        val newVerified: Boolean,
+        /** No other guardian: the successor becomes the founding guardian. */
+        val sole: Boolean,
+        /** The veto period passed and the successor's phone accepted the link. */
+        val ready: Boolean,
+    )
+
+    private fun dueReplacement(self: String, s: GuardianSuccession): Replacement? {
         val links = consent.links()
         val oldLink = links.firstOrNull { GuardianConsentPolicy.isGuardianLink(it, self) && it.parentId == s.oldGuardianId }
-        val newLink = links.firstOrNull { it.id == s.newLinkId }
+        val newLink = links.firstOrNull { it.id == s.newLinkId }?.takeIf { it.status !in GONE }
         val newContact = db.contacts().get(s.newGuardianId)
-        if (oldLink == null || newContact == null || newLink == null || newLink.status in GONE) {
-            // The old guardian left by itself, the new identity refused the link or was removed: nothing to replace.
-            inTransaction { successions().firstOrNull { it.id == id && it.status == SuccessionStatus.WAITING }?.let { end(self, it, SuccessionStatus.CANCELLED, null, nowMs) } }
-            return
-        }
+        if (oldLink == null || newLink == null || newContact == null) return null
         val newVerified = GuardianConsentPolicy.isGuardianLink(newLink, self)
         val parked = newLink.status == FamilyLinkStatus.PENDING && consent.isAcceptanceParked(newLink.id)
-        if (!GuardianSuccessionPolicy.canComplete(s, links, newVerified || parked)) return
         val sole = links.none { GuardianConsentPolicy.isGuardianLink(it, self) && it.parentId != s.oldGuardianId && it.parentId != s.newGuardianId }
+        return Replacement(oldLink, newLink, newContact, newVerified, sole, GuardianSuccessionPolicy.canComplete(s, links, newVerified || parked))
+    }
+
+    private fun replace(self: String, s: GuardianSuccession, r: Replacement, nowMs: Long) {
         val oldKey = db.contacts().get(s.oldGuardianId)?.publicKeyB64 ?: s.oldGuardianKeyB64
         var before: List<GuardianSuccession> = emptyList()
         var successorVerified = false
         try {
             identity.applyGuardianSuccession(
-                self, s.oldGuardianId, oldKey, newContact, nowMs,
+                self, s.oldGuardianId, oldKey, r.newContact, nowMs,
                 before = {
                     before = successions()
-                    if (before.none { it.id == id && it.status == SuccessionStatus.WAITING }) throw SuccessionChanged()
-                    if (!newVerified && sole) {
-                        if (!consent.isAcceptanceParked(newLink.id)) throw SuccessionChanged()
-                        successorVerified = consent.verifySuccessorLink(self, newLink.id, nowMs) != null
-                        check(successorVerified) { "Successor link not verified" }
-                    }
+                    if (before.none { it.id == s.id && it.status == SuccessionStatus.WAITING }) throw SuccessionChanged()
+                    if (!r.newVerified && r.sole) successorVerified = verifySuccessor(self, r.newLink, nowMs)
                 },
-                retire = { consent.retireReplacedGuardian(self, oldLink, nowMs) },
+                retire = { consent.retireReplacedGuardian(self, r.oldLink, nowMs) },
                 after = {
                     // Written over the remapped copy: the record keeps naming the replaced identity.
-                    val done = s.copy(status = SuccessionStatus.COMPLETED, finishedAtMs = nowMs, elapsed = before.first { it.id == id }.elapsed)
-                    saveSuccessions(before.map { if (it.id == id) done else it })
+                    val done = s.copy(status = SuccessionStatus.COMPLETED, finishedAtMs = nowMs, elapsed = before.first { it.id == s.id }.elapsed)
+                    saveSuccessions(before.map { if (it.id == s.id) done else it })
                     announce(self, done, nowMs)
                 },
             )
@@ -315,6 +336,14 @@ internal class FamilyContinuityService(
         PLog.i(TAG) { "Guardian succession completed" }
     }
 
+    /** With no other guardian, the successor's parked acceptance makes it the founding guardian; `true` when it did. */
+    private fun verifySuccessor(self: String, newLink: FamilyLink, nowMs: Long): Boolean {
+        if (!consent.isAcceptanceParked(newLink.id)) throw SuccessionChanged()
+        val verified = consent.verifySuccessorLink(self, newLink.id, nowMs) != null
+        check(verified) { "Successor link not verified" }
+        return true
+    }
+
     // ------------------------------------------------------------------ guardian: succession notices
 
     fun successionNotices(): List<SuccessionNotice> = loadList(KEY_SUCCESSION_NOTICES, SuccessionNotice.serializer())
@@ -325,21 +354,26 @@ internal class FamilyContinuityService(
     /** Inbound `guardian.succession.notice` (old, new or co-guardian's phone). */
     fun onSuccessionNotice(self: String, author: String, payload: String, nowMs: Long): HandlerResult {
         val s = runCatchingCancellable { json.decodeFromString(GuardianSuccession.serializer(), payload) }.getOrNull()
-            ?: return HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
-        if (s.childId != author) return HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
-        val linked = consent.links().any {
-            it.parentId == self && it.childId == author && it.status in setOf(FamilyLinkStatus.VERIFIED, FamilyLinkStatus.PENDING)
-        }
-        if (!linked && self != s.newGuardianId && self != s.oldGuardianId) return HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
         val all = successionNotices()
-        val existing = all.firstOrNull { it.succession.id == s.id }
-        if (existing != null && existing.succession.status != SuccessionStatus.WAITING) return HandlerResult.Stale
-        if (existing != null && s.status == SuccessionStatus.WAITING) return HandlerResult.Stale
-        val notice = SuccessionNotice(s, existing?.receivedAtMs ?: nowMs, existing?.vetoedAtMs)
-        saveNotices(all.filter { it.succession.id != s.id } + notice)
-        if (s.status == SuccessionStatus.WAITING && self != s.newGuardianId) onIncoming(FamilyNoticeKind.SUCCESSION_TO_REVIEW, author)
-        return HandlerResult.Applied
+        val existing = s?.let { n -> all.firstOrNull { it.succession.id == n.id } }
+        // Once a notice is known, only the end of a waiting succession changes it.
+        val settled = existing != null && (existing.succession.status != SuccessionStatus.WAITING || s?.status == SuccessionStatus.WAITING)
+        return when {
+            s == null -> HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
+            s.childId != author || !concernsMe(self, s) -> HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+            settled -> HandlerResult.Stale
+            else -> {
+                saveNotices(all.filter { it.succession.id != s.id } + SuccessionNotice(s, existing?.receivedAtMs ?: nowMs, existing?.vetoedAtMs))
+                if (s.status == SuccessionStatus.WAITING && self != s.newGuardianId) onIncoming(FamilyNoticeKind.SUCCESSION_TO_REVIEW, author)
+                HandlerResult.Applied
+            }
+        }
     }
+
+    /** This phone is a guardian (or asked to become one) of the child, or the old or the new identity of [s]. */
+    private fun concernsMe(self: String, s: GuardianSuccession): Boolean =
+        self == s.newGuardianId || self == s.oldGuardianId ||
+            consent.links().any { it.parentId == self && it.childId == s.childId && it.status in LINKED }
 
     /** Guardian: "this is not my new phone" / "this must not happen". Not for the new identity itself. */
     fun vetoSuccession(successionId: String, nowMs: Long = System.currentTimeMillis()): Result<Unit> {
@@ -435,16 +469,18 @@ internal class FamilyContinuityService(
     /** Inbound `guardian.age.majority.objection` (child's phone). */
     fun onMajorityObjection(self: String, author: String, payload: String): HandlerResult {
         val objection = runCatchingCancellable { json.decodeFromString(MajorityObjection.serializer(), payload) }.getOrNull()
-            ?: return HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
-        if (consent.ageState() != AgeState.MINOR) return HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
         val state = majority()
-        if (!MinorityEndPolicy.mayObject(state, objection, author, consent.verifiedGuardianIds(self))) {
-            return HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+        return when {
+            objection == null -> HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
+            consent.ageState() != AgeState.MINOR -> HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+            !MinorityEndPolicy.mayObject(state, objection, author, consent.verifiedGuardianIds(self)) -> HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+            state == null || state.objectedBy != null -> HandlerResult.Stale
+            else -> {
+                saveMajority(state.copy(objectedBy = author))
+                onIncoming(FamilyNoticeKind.MAJORITY_OBJECTED, author)
+                HandlerResult.Applied
+            }
         }
-        if (state == null || state.objectedBy != null) return HandlerResult.Stale
-        saveMajority(state.copy(objectedBy = author))
-        onIncoming(FamilyNoticeKind.MAJORITY_OBJECTED, author)
-        return HandlerResult.Applied
     }
 
     // ------------------------------------------------------------------ guardian: majority notices
@@ -457,34 +493,41 @@ internal class FamilyContinuityService(
     /** Inbound `guardian.age.majority` (guardian's phone): a claim to keep an eye on, or the end of the supervision. */
     fun onMajority(self: String, author: String, payload: String, nowMs: Long): HandlerResult {
         val claim = runCatchingCancellable { json.decodeFromString(MajorityClaim.serializer(), payload) }.getOrNull()
-            ?: return HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
-        if (claim.childId != author) return HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
-        val guardianLink = consent.links().any { it.parentId == self && GuardianConsentPolicy.isGuardianLink(it, author) }
+        return when {
+            claim == null -> HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
+            claim.childId != author -> HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+            claim.status == MajorityStatus.CLAIMED -> onMajorityClaim(self, claim, nowMs)
+            else -> onMajorityRelease(self, claim, nowMs)
+        }
+    }
+
+    private fun onMajorityClaim(self: String, claim: MajorityClaim, nowMs: Long): HandlerResult {
+        val child = claim.childId
         val all = majorityNotices()
-        val existing = all.firstOrNull { it.claim.childId == author }
-        return when (claim.status) {
-            MajorityStatus.CLAIMED -> when {
-                !guardianLink -> HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
-                existing != null && existing.claim.claimedAtMs == claim.claimedAtMs -> HandlerResult.Stale
-                else -> {
-                    saveMajorityNotices(all.filter { it.claim.childId != author } + MajorityNotice(claim, nowMs))
-                    onIncoming(FamilyNoticeKind.MAJORITY_TO_REVIEW, author)
-                    HandlerResult.Applied
-                }
+        val existing = all.firstOrNull { it.claim.childId == child }
+        return when {
+            consent.links().none { it.parentId == self && GuardianConsentPolicy.isGuardianLink(it, child) } -> HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+            existing != null && existing.claim.claimedAtMs == claim.claimedAtMs -> HandlerResult.Stale
+            else -> {
+                saveMajorityNotices(all.filter { it.claim.childId != child } + MajorityNotice(claim, nowMs))
+                onIncoming(FamilyNoticeKind.MAJORITY_TO_REVIEW, child)
+                HandlerResult.Applied
             }
-            MajorityStatus.RELEASED -> {
-                val objected = existing?.objectedAtMs != null && existing.claim.claimedAtMs == claim.claimedAtMs
-                when {
-                    !MinorityEndPolicy.guardianAcceptsRelease(claim, author, objected) -> HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
-                    !consent.ageRelease.onMajorityRelease(self, author) -> HandlerResult.Stale
-                    else -> {
-                        val notice = (existing?.takeIf { it.claim.claimedAtMs == claim.claimedAtMs } ?: MajorityNotice(claim, nowMs))
-                            .copy(claim = claim, releasedAtMs = nowMs)
-                        saveMajorityNotices(all.filter { it.claim.childId != author } + notice)
-                        onIncoming(FamilyNoticeKind.MAJORITY_RELEASED, author)
-                        HandlerResult.Applied
-                    }
-                }
+        }
+    }
+
+    private fun onMajorityRelease(self: String, claim: MajorityClaim, nowMs: Long): HandlerResult {
+        val child = claim.childId
+        val all = majorityNotices()
+        val existing = all.firstOrNull { it.claim.childId == child }?.takeIf { it.claim.claimedAtMs == claim.claimedAtMs }
+        return when {
+            !MinorityEndPolicy.guardianAcceptsRelease(claim, child, existing?.objectedAtMs != null) -> HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+            !consent.ageRelease.onMajorityRelease(self, child) -> HandlerResult.Stale
+            else -> {
+                val notice = (existing ?: MajorityNotice(claim, nowMs)).copy(claim = claim, releasedAtMs = nowMs)
+                saveMajorityNotices(all.filter { it.claim.childId != child } + notice)
+                onIncoming(FamilyNoticeKind.MAJORITY_RELEASED, child)
+                HandlerResult.Applied
             }
         }
     }
@@ -534,6 +577,7 @@ internal class FamilyContinuityService(
         const val OBJECT_MAJORITY = "age_majority"
         private const val MAX_RECORDS = 32
         private val GONE = setOf(FamilyLinkStatus.REJECTED, FamilyLinkStatus.REVOKED)
+        private val LINKED = setOf(FamilyLinkStatus.VERIFIED, FamilyLinkStatus.PENDING)
 
         /** For the consent service: [parentId] is the successor of a waiting succession on this phone. */
         fun isWaitingSuccessor(getRaw: (String) -> String?, parentId: String): Boolean =

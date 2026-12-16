@@ -10,6 +10,7 @@ import app.pulse4.domain.PLog
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.ConsentCanonical
+import app.pulse4.sharing.ConsentRecord
 import app.pulse4.sharing.ConsentStatus
 import app.pulse4.sharing.ConsentSubject
 import app.pulse4.sharing.ConsentVerdict
@@ -100,6 +101,10 @@ internal class IdentityKeys private constructor(private val seed: ByteArray, val
     companion object {
         const val SEED_BYTES = 32
 
+        /** A public key is the X25519 key followed by the Ed25519 key, 32 bytes each. */
+        private const val PUBLIC_KEY_BYTES = 64
+        private const val ED25519_OFFSET = 32
+
         fun of(seed: ByteArray): IdentityKeys {
             require(seed.size >= SEED_BYTES) { "Identity seed too short" }
             val edPub = Ed25519PrivateKeyParameters(seed, 0).generatePublicKey().encoded
@@ -111,15 +116,16 @@ internal class IdentityKeys private constructor(private val seed: ByteArray, val
         /** The id a 64-byte public key derives to, `null` for anything else. */
         fun idOfKey(publicKeyB64: String): String? {
             val bytes = runCatchingCancellable { Base64.getDecoder().decode(publicKeyB64) }.getOrNull() ?: return null
-            return if (bytes.size == 64) ServiceMigrations.deriveDeliveryHashes(publicKeyB64).first else null
+            return if (bytes.size == PUBLIC_KEY_BYTES) ServiceMigrations.deriveDeliveryHashes(publicKeyB64).first else null
         }
 
         /** Ed25519 check of [signatureHex] with the Ed25519 half of a 64-byte public key. */
         fun verify(publicKeyB64: String, bytes: ByteArray, signatureHex: String): Boolean {
-            val pub = runCatchingCancellable { Base64.getDecoder().decode(publicKeyB64) }.getOrNull() ?: return false
-            if (pub.size != 64) return false
-            val sig = hexToBytesOrNull(signatureHex) ?: return false
-            return runCatchingCancellable { E2eeCrypto.verifyDetached(pub.copyOfRange(32, 64), bytes, sig) }.getOrDefault(false)
+            val pub = runCatchingCancellable { Base64.getDecoder().decode(publicKeyB64) }.getOrNull()?.takeIf { it.size == PUBLIC_KEY_BYTES }
+            val sig = hexToBytesOrNull(signatureHex)
+            if (pub == null || sig == null) return false
+            return runCatchingCancellable { E2eeCrypto.verifyDetached(pub.copyOfRange(ED25519_OFFSET, PUBLIC_KEY_BYTES), bytes, sig) }
+                .getOrDefault(false)
         }
     }
 }
@@ -236,16 +242,20 @@ internal class IdentityService(
     }
 
     fun rotationBlock(): RotationBlock {
-        if (secrets.seed() == null) return RotationBlock.NO_IDENTITY
-        if (handedOver()) return RotationBlock.HANDED_OVER
         val state = ownRotation()
-        if (state != null && !(state.phase == OwnRotationPhase.SWITCHED && state.followUpDone)) return RotationBlock.IN_PROGRESS
-        val self = selfId()
-        // A child's consent records and links are bound to its id: it moves with an identity backup instead.
-        val supervised = share.ageState() != AgeState.ADULT &&
-            share.familyLinks().any { it.childId == self && it.status in setOf(FamilyLinkStatus.VERIFIED, FamilyLinkStatus.PENDING) }
-        return if (supervised) RotationBlock.SUPERVISED_CHILD else RotationBlock.NONE
+        return when {
+            secrets.seed() == null -> RotationBlock.NO_IDENTITY
+            handedOver() -> RotationBlock.HANDED_OVER
+            state != null && !(state.phase == OwnRotationPhase.SWITCHED && state.followUpDone) -> RotationBlock.IN_PROGRESS
+            // A child's consent records and links are bound to its id: it moves with an identity backup instead.
+            isSupervisedChild(selfId()) -> RotationBlock.SUPERVISED_CHILD
+            else -> RotationBlock.NONE
+        }
     }
+
+    private fun isSupervisedChild(self: String): Boolean =
+        share.ageState() != AgeState.ADULT &&
+            share.familyLinks().any { it.childId == self && it.status in setOf(FamilyLinkStatus.VERIFIED, FamilyLinkStatus.PENDING) }
 
     /** Creates the new key, signs the record with both keys and sends it to every contact. */
     fun startRotation(nowMs: Long = System.currentTimeMillis()): Result<RotationProgress> = synchronized(lock) {
@@ -455,44 +465,57 @@ internal class IdentityService(
         val consent = share.consent
         val records = consent.verifiedChildRecords(self)
         val bindings = consent.age.legacyCircleBindings().orEmpty().toMutableList()
-        var changed = false
-        for (g in share.groups().values) {
-            if (self !in g.members || g.dissolved) continue
-            val req = GuardianConsentPolicy.approvedCircleRequest(self, g.id, records) ?: continue
-            if (change.oldId !in req.approvedCircleAdmins) continue
-            val existing = bindings.firstOrNull { it.circleId == g.id && it.requestId == req.requestId }
-            if (existing != null && change.newId in existing.admins) continue
-            bindings.removeAll { it.circleId == g.id }
-            bindings += LegacyCircleApproval(
-                circleId = g.id,
+        val widened = share.groups().values
+            .filter { self in it.members && !it.dissolved }
+            .mapNotNull { g -> widenedBinding(self, g.id, change, records, bindings) }
+        if (widened.isEmpty()) return
+        val circles = widened.mapTo(HashSet()) { it.circleId }
+        consent.age.setLegacyCircleBindings(bindings.filter { it.circleId !in circles } + widened)
+    }
+
+    /** The binding of [circleId] with the new identity added, or `null` when the approval does not name the old one. */
+    private fun widenedBinding(
+        self: String,
+        circleId: String,
+        change: IdentityChange,
+        records: List<ConsentRecord>,
+        bindings: List<LegacyCircleApproval>,
+    ): LegacyCircleApproval? {
+        val req = GuardianConsentPolicy.approvedCircleRequest(self, circleId, records)?.takeIf { change.oldId in it.approvedCircleAdmins }
+        val existing = req?.let { r -> bindings.firstOrNull { it.circleId == circleId && it.requestId == r.requestId } }
+        return when {
+            req == null -> null
+            existing != null && change.newId in existing.admins -> null
+            else -> LegacyCircleApproval(
+                circleId = circleId,
                 requestId = req.requestId,
                 name = existing?.name ?: req.subjectName.orEmpty(),
                 admins = existing?.admins.orEmpty() + change.newId,
             )
-            changed = true
         }
-        if (changed) consent.age.setLegacyCircleBindings(bindings)
     }
 
     /** Child's phone: grants and circles the change took out of their approval, and requests the old id cannot answer. */
     private fun askAgain(self: String, change: IdentityChange, report: RemapReport, nowMs: Long) {
         val consent = share.consent
         if (share.ageState() != AgeState.MINOR) return
+        reissuePending(change, nowMs)
+        share.grants()
+            .filter { it.ownerId == self && it.active && it.id in report.changedGrantIds }
+            .forEach { grant -> if (!consent.canActivate(self, grant, nowMs)) consent.requestGuardianConsent(grant, nowMs) }
+        share.groups().values
+            .filter { g -> self in g.members && !g.dissolved && consent.circles.head(g.id) == null }
+            .filter { g -> change.newId in g.effectiveAdmins || change.newId in g.members }
+            .forEach { g -> if (!consent.isMembershipAllowed(self, g.id, nowMs, g)) consent.requestCircleMembership(g, MembershipAction.JOIN, nowMs) }
+    }
+
+    /** Open requests that went to the old identity: superseded and asked again of the guardians as they are now. */
+    private fun reissuePending(change: IdentityChange, nowMs: Long) {
         for (row in db.guardianConsents().byRole(ConsentRole.CHILD_OUT.name)) {
-            if (row.status != ConsentStatus.PENDING.name) continue
-            val item = consent.decode(row) ?: continue
-            if (change.oldId !in item.request.guardianIds) continue
+            val item = row.takeIf { it.status == ConsentStatus.PENDING.name }?.let { share.consent.decode(it) }
+            if (item == null || change.oldId !in item.request.guardianIds) continue
             db.guardianConsents().upsert(row.copy(status = ConsentStatus.SUPERSEDED.name))
             reissue(item, nowMs)
-        }
-        for (grant in share.grants()) {
-            if (grant.ownerId != self || !grant.active || grant.id !in report.changedGrantIds) continue
-            if (!consent.canActivate(self, grant, nowMs)) consent.requestGuardianConsent(grant, nowMs)
-        }
-        for (g in share.groups().values) {
-            if (self !in g.members || g.dissolved || consent.circles.head(g.id) != null) continue
-            if (change.newId !in g.effectiveAdmins && change.newId !in g.members) continue
-            if (!consent.isMembershipAllowed(self, g.id, nowMs, g)) consent.requestCircleMembership(g, MembershipAction.JOIN, nowMs)
         }
     }
 
@@ -641,21 +664,11 @@ internal class IdentityService(
          * because the pending seed is deleted only after the identity secret was replaced.
          */
         fun completePendingSwitch(db: AppDatabase, settings: Settings, secrets: IdentitySecrets, nowMs: Long): Boolean {
-            val state = loadRotation(settings::getRaw) ?: return false
-            if (state.phase == OwnRotationPhase.SENDING) return false
-            val pending = secrets.pendingSeed() ?: return false
-            val next = IdentityKeys.of(pending)
+            val state = loadRotation(settings::getRaw)?.takeIf { it.phase != OwnRotationPhase.SENDING }
+            val pending = state?.let { secrets.pendingSeed() }
+            if (state == null || pending == null || !switchMayRun(state, pending, secrets)) return false
             val r = state.rotation
-            if (next.id != r.newId) {
-                PLog.e(TAG) { "Pending identity does not match the rotation record; switch not done" }
-                return false
-            }
             if (state.phase == OwnRotationPhase.SWITCH_REQUESTED) {
-                val current = secrets.seed()?.let { IdentityKeys.of(it).id }
-                if (current != r.oldId) {
-                    PLog.e(TAG) { "Identity in use is not the rotated one; switch not done" }
-                    return false
-                }
                 db.runInTransaction {
                     val circlesBefore = db.grants().groupsNow().mapNotNull { row ->
                         val g = runCatchingCancellable { Wire.json.decodeFromString(app.pulse4.sharing.Group.serializer(), row.json) }.getOrNull()
@@ -683,6 +696,19 @@ internal class IdentityService(
             secrets.deletePendingSeed()
             PLog.i(TAG) { "Own identity switched to the rotated key" }
             return true
+        }
+
+        /** The kept key is the one of the record, and a switch not carried out yet starts from the rotated identity. */
+        private fun switchMayRun(state: OwnRotation, pending: ByteArray, secrets: IdentitySecrets): Boolean {
+            val r = state.rotation
+            val problem = when {
+                IdentityKeys.of(pending).id != r.newId -> "Pending identity does not match the rotation record; switch not done"
+                state.phase == OwnRotationPhase.SWITCH_REQUESTED && secrets.seed()?.let { IdentityKeys.of(it).id } != r.oldId ->
+                    "Identity in use is not the rotated one; switch not done"
+                else -> null
+            }
+            if (problem != null) PLog.e(TAG) { problem }
+            return problem == null
         }
 
         /** Requests addressed to the old identity that it can no longer decide: the child asks the new one again. */

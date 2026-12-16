@@ -1,4 +1,4 @@
-@file:Suppress("FunctionNaming", "MagicNumber")
+@file:Suppress("FunctionNaming", "MagicNumber", "TooManyFunctions")
 
 package app.pulse4.android.ui
 
@@ -164,6 +164,15 @@ internal fun identityOutcomeText(outcome: BackupOutcome): String? = when (outcom
     is BackupOutcome.Failed -> identityReason(outcome.problem, outcome.detail)?.let { reason ->
         stringResource(backupProblemText(outcome.problem)) + "\n" + stringResource(reason)
     }
+}
+
+/** The problems of moving an identity, as the backup card names them. */
+@StringRes
+internal fun identityProblemText(problem: BackupProblem): Int = when (problem) {
+    BackupProblem.HANDOVER_REFUSED -> R.string.identity_backup_problem_handover_refused
+    BackupProblem.TAKEOVER_REFUSED -> R.string.identity_backup_problem_takeover_refused
+    BackupProblem.TAKEOVER_NEEDS_CONFIRMATION -> R.string.identity_backup_problem_needs_confirmation
+    else -> R.string.identity_backup_problem_no_identity
 }
 
 @StringRes

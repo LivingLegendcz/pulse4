@@ -136,19 +136,13 @@ class BackupService internal constructor(
                 // A takeover that failed at the start (its kept key was lost) may run again from a backup of the same
                 // identity: the phone holds only that identity's data, which the restore merges again.
                 val failed = if (takeOver) IdentityTransfer.failedTakeover { key -> db.settings().get(key) } else null
-                if (takeOver && failed == null) {
-                    val check = IdentityTransfer.takeoverCheck(db) { key -> db.settings().get(key) }
-                    if (check != TakeoverCheck.OK) throw IdentityTakeoverRefused(check)
-                }
+                if (takeOver && failed == null) refuseUnlessOk(IdentityTransfer.takeoverCheck(db) { key -> db.settings().get(key) })
                 val restorer = BackupRestorer(db, selfId(), nowMs(), takeOver)
                 val restored = block(restorer)
                 if (secrets == null) return@Callable restored
                 // Review G-01: the seed waits aside; the identity switches at the next start of the app.
                 val (bundle, seed) = restorer.identity.takenOver()
-                if (failed != null && failed != bundle.identityId) throw IdentityTakeoverRefused(TakeoverCheck.NOT_CLEAN)
-                if (!bundle.handedOver && takeover != IdentityTakeover.OLD_PHONE_GONE) {
-                    throw IdentityTakeoverRefused(TakeoverCheck.OLD_PHONE_NOT_CONFIRMED)
-                }
+                refuseUnlessOk(takeoverVerdict(bundle, failed, takeover))
                 IdentityTransfer.stageTakeover(db, secrets, bundle, seed, nowMs())
                 restored.copy(identityTakenOver = bundle.identityId)
             },
@@ -156,6 +150,20 @@ class BackupService internal constructor(
         settings()?.reloadFromDb()
         onRestored()
         return summary
+    }
+
+    /**
+     * May the identity of [bundle] land here? After a failed takeover only the same identity; a backup the old phone
+     * kept using only when the user confirmed that phone is gone.
+     */
+    private fun takeoverVerdict(bundle: IdentityBundle, failed: String?, takeover: IdentityTakeover): TakeoverCheck = when {
+        failed != null && failed != bundle.identityId -> TakeoverCheck.NOT_CLEAN
+        !bundle.handedOver && takeover != IdentityTakeover.OLD_PHONE_GONE -> TakeoverCheck.OLD_PHONE_NOT_CONFIRMED
+        else -> TakeoverCheck.OK
+    }
+
+    private fun refuseUnlessOk(check: TakeoverCheck) {
+        if (check != TakeoverCheck.OK) throw IdentityTakeoverRefused(check)
     }
 
     private fun exporter(identity: IdentityExport = IdentityExport.NONE): BackupExporter {

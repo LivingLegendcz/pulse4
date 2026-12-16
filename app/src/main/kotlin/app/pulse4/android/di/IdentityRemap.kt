@@ -2,6 +2,7 @@ package app.pulse4.android.di
 
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.ContactRow
+import app.pulse4.android.data.GroupRow
 import app.pulse4.android.data.OutboxRow
 import app.pulse4.android.data.SettingRow
 import app.pulse4.domain.runCatchingCancellable
@@ -150,6 +151,8 @@ internal class IdentityRemap(private val db: AppDatabase) {
         return RemapReport(counts, ctx.administered.toList(), ctx.changedGrants.toSet(), ctx.settingKeys.toSet())
     }
 
+    /** One function per remapped table ([STEPS]). */
+    @Suppress("TooManyFunctions")
     internal companion object {
         private val SIGNED_PREFIXES = listOf("guardian.", "identity.")
         private val OPEN = setOf(
@@ -182,9 +185,10 @@ internal class IdentityRemap(private val db: AppDatabase) {
 
         private fun contacts(c: Ctx): Int {
             val dao = c.db.contacts()
-            val old = dao.get(c.change.oldId) ?: return 0
+            val old = dao.get(c.change.oldId)
             val existing = dao.get(c.change.newId)
-            val key = existing?.publicKeyB64 ?: c.change.newPublicKeyB64 ?: return 0
+            val key = existing?.publicKeyB64 ?: c.change.newPublicKeyB64
+            if (old == null || key == null) return 0
             val merged = ContactRow(
                 identity = c.change.newId,
                 displayName = old.displayName.ifBlank { existing?.displayName.orEmpty() },
@@ -210,21 +214,20 @@ internal class IdentityRemap(private val db: AppDatabase) {
             return n
         }
 
-        private fun groups(c: Ctx): Int {
-            if (c.scope.groups == GroupRemap.NONE) return 0
-            var n = 0
-            for (row in c.db.grants().groupsNow()) {
-                val json = c.json(row.json)
-                if (json == row.json) continue
-                val group = decodeGroup(json) ?: continue
-                val selfAdmin = c.selfId in group.effectiveAdmins || (c.scope.ownIdentity && c.change.newId in group.effectiveAdmins)
-                if (c.scope.groups == GroupRemap.ADMINISTERED && !selfAdmin) continue
-                c.db.grants().upsertGroup(row.copy(json = json))
-                val before = decodeGroup(row.json)
-                if (selfAdmin && !group.dissolved && before != null) c.administered += AdministeredChange(before, group)
-                n++
-            }
-            return n
+        private fun groups(c: Ctx): Int =
+            if (c.scope.groups == GroupRemap.NONE) 0 else c.db.grants().groupsNow().count { remapGroup(c, it) }
+
+        /** Rewrites one circle; `false` when it does not name the old identity or the scope leaves it alone. */
+        private fun remapGroup(c: Ctx, row: GroupRow): Boolean {
+            val json = c.json(row.json)
+            val group = if (json == row.json) null else decodeGroup(json)
+            val selfAdmin = group != null &&
+                (c.selfId in group.effectiveAdmins || (c.scope.ownIdentity && c.change.newId in group.effectiveAdmins))
+            if (group == null || (c.scope.groups == GroupRemap.ADMINISTERED && !selfAdmin)) return false
+            c.db.grants().upsertGroup(row.copy(json = json))
+            val before = decodeGroup(row.json)
+            if (selfAdmin && !group.dissolved && before != null) c.administered += AdministeredChange(before, group)
+            return true
         }
 
         private fun decodeGroup(json: String): Group? =
@@ -274,31 +277,32 @@ internal class IdentityRemap(private val db: AppDatabase) {
         }
 
         private fun outbox(c: Ctx): Int {
-            var n = 0
-            val reset = c.scope.ledger == LedgerRemap.MOVE_AND_RESET
-            for (row in c.db.outbox().openRows()) {
-                if (row.state !in OPEN) continue
-                val toOld = row.recipient == c.change.oldId
-                val fromOld = c.scope.ownIdentity
-                val updated = when {
-                    // A message to someone else that is still waiting only gets the ids in its payload updated.
-                    !toOld && !fromOld -> if (row.state == DeliveryState.QUEUED.name && !isSigned(row.kind)) rewritePayload(c, row) else null
-                    isSigned(row.kind) && fromOld -> row.copy(state = DeliveryState.CANCELLED.name, lastError = "identity changed")
-                    isSigned(row.kind) -> null
-                    toOld && reset && (row.kind == Kinds.PROJECTION_UPSERT || row.kind == Kinds.PROJECTION_REMOVE) ->
-                        row.copy(state = DeliveryState.CANCELLED.name, lastError = "identity changed")
-                    else -> readdress(c, row, toOld, fromOld)
-                } ?: continue
-                c.db.outbox().update(updated)
-                n++
+            val updated = c.db.outbox().openRows().filter { it.state in OPEN }.mapNotNull { remapOutboxRow(c, it) }
+            updated.forEach { c.db.outbox().update(it) }
+            return updated.size
+        }
+
+        /** The open message after the change, `null` when it stays as it is. */
+        private fun remapOutboxRow(c: Ctx, row: OutboxRow): OutboxRow? {
+            val toOld = row.recipient == c.change.oldId
+            val fromOld = c.scope.ownIdentity
+            val signed = isSigned(row.kind)
+            val projection = row.kind == Kinds.PROJECTION_UPSERT || row.kind == Kinds.PROJECTION_REMOVE
+            return when {
+                // A message to someone else that is still waiting only gets the ids in its payload updated.
+                !toOld && !fromOld -> if (row.state == DeliveryState.QUEUED.name && !signed) rewritePayload(c, row) else null
+                signed && fromOld -> row.copy(state = DeliveryState.CANCELLED.name, lastError = "identity changed")
+                signed -> null
+                toOld && c.scope.ledger == LedgerRemap.MOVE_AND_RESET && projection ->
+                    row.copy(state = DeliveryState.CANCELLED.name, lastError = "identity changed")
+                else -> readdress(c, row, toOld, fromOld)
             }
-            return n
         }
 
         private fun rewritePayload(c: Ctx, row: OutboxRow): OutboxRow? {
-            val decoded = Wire.decode(row.wire) ?: return null
-            val payload = c.json(decoded.payload)
-            if (payload == decoded.payload) return null
+            val decoded = Wire.decode(row.wire)
+            val payload = decoded?.let { c.json(it.payload) }
+            if (decoded == null || payload == null || payload == decoded.payload) return null
             val env = decoded.envelope.copy(contentHash = Wire.hashOf(payload))
             return row.copy(wire = Wire.encode(decoded.copy(envelope = env, payload = payload)))
         }
@@ -312,18 +316,21 @@ internal class IdentityRemap(private val db: AppDatabase) {
                 recipient = if (toOld) c.change.newId else e.recipient,
                 contentHash = if (payload != decoded.payload) Wire.hashOf(payload) else e.contentHash,
             )
-            if (env == e && payload == decoded.payload) return null
             // Both a new address and a new author mean the message has to leave again: a copy that left under the old
             // author is dropped by peers that already know the new identity, and the moved receipts make the second
             // delivery a duplicate where the first one arrived.
-            return row.copy(
-                recipient = env.recipient,
-                wire = Wire.encode(decoded.copy(envelope = env, payload = payload)),
-                state = DeliveryState.QUEUED.name,
-                attempts = 0,
-                nextAttemptAtMs = c.nowMs,
-                lastError = null,
-            )
+            return if (env == e && payload == decoded.payload) {
+                null
+            } else {
+                row.copy(
+                    recipient = env.recipient,
+                    wire = Wire.encode(decoded.copy(envelope = env, payload = payload)),
+                    state = DeliveryState.QUEUED.name,
+                    attempts = 0,
+                    nextAttemptAtMs = c.nowMs,
+                    lastError = null,
+                )
+            }
         }
 
         private fun received(c: Ctx): Int {
@@ -411,10 +418,9 @@ internal object JsonIds {
     private val parser = Json { ignoreUnknownKeys = true }
 
     fun remap(raw: String, replacements: Map<String, String>): String {
-        if (replacements.keys.none { raw.contains(it) }) return raw
-        val element = runCatchingCancellable { parser.parseToJsonElement(raw) }.getOrNull() ?: return raw
-        val out = walk(element, replacements)
-        return if (out == element) raw else out.toString()
+        val element = if (replacements.keys.none { raw.contains(it) }) null else runCatchingCancellable { parser.parseToJsonElement(raw) }.getOrNull()
+        val out = element?.let { walk(it, replacements) }
+        return if (out == null || out == element) raw else out.toString()
     }
 
     private fun walk(e: JsonElement, r: Map<String, String>): JsonElement = when (e) {

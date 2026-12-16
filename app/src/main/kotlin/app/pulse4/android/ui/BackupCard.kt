@@ -283,8 +283,7 @@ internal fun backupProblemText(problem: BackupProblem): Int = when (problem) {
     BackupProblem.BAD_ARCHIVE -> R.string.backup_problem_bad_archive
     BackupProblem.RESTORE_FAILED -> R.string.backup_problem_restore_failed
     BackupProblem.PICKER_UNAVAILABLE -> R.string.backup_problem_picker_unavailable
-    BackupProblem.HANDOVER_REFUSED -> R.string.identity_backup_problem_handover_refused
-    BackupProblem.TAKEOVER_REFUSED -> R.string.identity_backup_problem_takeover_refused
-    BackupProblem.TAKEOVER_NEEDS_CONFIRMATION -> R.string.identity_backup_problem_needs_confirmation
-    BackupProblem.NO_IDENTITY_IN_BACKUP -> R.string.identity_backup_problem_no_identity
+    BackupProblem.HANDOVER_REFUSED, BackupProblem.TAKEOVER_REFUSED, BackupProblem.TAKEOVER_NEEDS_CONFIRMATION,
+    BackupProblem.NO_IDENTITY_IN_BACKUP,
+    -> identityProblemText(problem)
 }

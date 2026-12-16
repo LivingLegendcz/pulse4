@@ -155,6 +155,16 @@ internal class IdentityTransfer(
         fun suspended(getRaw: (String) -> String?): Boolean =
             handedOverAtMs(getRaw) != null || loadTakeover(getRaw)?.phase.let { it == TakeoverPhase.PENDING || it == TakeoverPhase.FAILED }
 
+        /**
+         * The identity of a takeover that failed at the start (its kept key was lost), when nothing else happened on
+         * this phone since: a restore of the same identity may then run again. `null` otherwise.
+         */
+        fun failedTakeover(getRaw: (String) -> String?): String? {
+            val state = loadTakeover(getRaw)?.takeIf { it.phase == TakeoverPhase.FAILED } ?: return null
+            val rotating = IdentityService.loadRotation(getRaw)?.let { it.phase != OwnRotationPhase.SWITCHED || !it.followUpDone } == true
+            return state.identityId.takeIf { handedOverAtMs(getRaw) == null && !rotating }
+        }
+
         fun takeoverCheck(db: AppDatabase, getRaw: (String) -> String?): TakeoverCheck {
             val dao = db.identity()
             val takeover = loadTakeover(getRaw)

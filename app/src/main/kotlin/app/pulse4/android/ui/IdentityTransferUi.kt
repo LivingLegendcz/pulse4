@@ -312,6 +312,7 @@ internal fun IdentityStateGate(sl: ServiceLocator): Boolean {
     // Decided once per start of the screen and kept across its recreation: a phone that hands its identity over in
     // this session (the system file dialog may recreate the activity meanwhile) is not covered by this screen.
     var awayGate by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var retrying by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (awayGate == null) awayGate = withContext(Dispatchers.IO) { sl.identityTransfer.handedOverAtMs() != null }
     }
@@ -326,8 +327,16 @@ internal fun IdentityStateGate(sl: ServiceLocator): Boolean {
             }
             true
         }
+        phase == TakeoverPhase.FAILED && retrying -> {
+            IdentityMoveInScreen(sl, onBack = { retrying = false })
+            true
+        }
         phase == TakeoverPhase.FAILED -> {
-            GateScreen(R.string.identity_gate_failed_title, stringResource(R.string.identity_gate_failed_text)) {}
+            GateScreen(R.string.identity_gate_failed_title, stringResource(R.string.identity_gate_failed_text)) {
+                Button(onClick = { retrying = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.identity_gate_failed_retry), fontWeight = FontWeight.Bold)
+                }
+            }
             true
         }
         awayGate == true && awaySince != null -> {

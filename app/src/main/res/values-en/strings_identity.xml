@@ -48,7 +48,8 @@
     <string name="identity_gate_title">Finishing the identity takeover</string>
     <string name="identity_gate_text">The data of the backup is restored. To act as you, the phone needs a restart of the app. Until then it sends and receives nothing.</string>
     <string name="identity_gate_failed_title">The identity takeover failed</string>
-    <string name="identity_gate_failed_text">The identity key of the backup could not be found on the phone, so it sends and receives nothing. Clear the app\'s data and restore the backup again.</string>
+    <string name="identity_gate_failed_text">The identity key of the backup could not be found on the phone, so it sends and receives nothing. Restore the same backup with the identity again.</string>
+    <string name="identity_gate_failed_retry">Restore the backup again</string>
     <string name="identity_away_title">Your identity is on another phone</string>
     <string name="identity_away_text">Since %1$s this phone sends and receives nothing for you. Your data stays here.</string>
     <string name="identity_away_continue">Show the data on this phone</string>

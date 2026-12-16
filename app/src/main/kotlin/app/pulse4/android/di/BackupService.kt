@@ -133,7 +133,10 @@ class BackupService internal constructor(
         val secrets = if (takeOver) identitySecrets() ?: error("Identitu tu nejde převzít: chybí úložiště klíče") else null
         val summary = db.runInTransaction(
             Callable {
-                if (takeOver) {
+                // A takeover that failed at the start (its kept key was lost) may run again from a backup of the same
+                // identity: the phone holds only that identity's data, which the restore merges again.
+                val failed = if (takeOver) IdentityTransfer.failedTakeover { key -> db.settings().get(key) } else null
+                if (takeOver && failed == null) {
                     val check = IdentityTransfer.takeoverCheck(db) { key -> db.settings().get(key) }
                     if (check != TakeoverCheck.OK) throw IdentityTakeoverRefused(check)
                 }
@@ -142,6 +145,7 @@ class BackupService internal constructor(
                 if (secrets == null) return@Callable restored
                 // Review G-01: the seed waits aside; the identity switches at the next start of the app.
                 val (bundle, seed) = restorer.identity.takenOver()
+                if (failed != null && failed != bundle.identityId) throw IdentityTakeoverRefused(TakeoverCheck.NOT_CLEAN)
                 if (!bundle.handedOver && takeover != IdentityTakeover.OLD_PHONE_GONE) {
                     throw IdentityTakeoverRefused(TakeoverCheck.OLD_PHONE_NOT_CONFIRMED)
                 }

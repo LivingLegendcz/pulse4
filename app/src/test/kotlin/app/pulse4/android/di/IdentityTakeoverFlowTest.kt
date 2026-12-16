@@ -220,6 +220,37 @@ internal class IdentityTakeoverFlowTest : IdentityWorld() {
     }
 
     @Test
+    fun `a takeover whose kept key was lost runs again from a backup of the same identity only`() {
+        val ana = Phone("Ana", 1)
+        val bob = Phone("Bob", 2)
+        val eve = Phone("Eve", 3)
+        adults(ana, bob, eve)
+        ana.knows(bob); bob.knows(ana)
+        eve.knows(ana)
+        val blob = ana.moveOut(now + 10)
+        val someoneElse = eve.export(now + 11, IdentityExport.RECOVERY)
+
+        val next = Phone("Ana new phone", 21)
+        next.restore(blob, now + 20, IdentityTakeover.MOVED)
+        next.secrets.deleteTakeoverSeed()
+        assertFalse(next.restart(now + 21), "the kept key is gone: the takeover cannot finish")
+        assertEquals(TakeoverPhase.FAILED, next.transfer.takeover()?.phase)
+        assertTrue(IdentityTransfer.suspended(next.settings::getRaw), "a failed takeover never runs under the phone's own key")
+
+        val refused = assertFailsWith<IdentityTakeoverRefused> { next.restore(someoneElse, now + 22, IdentityTakeover.OLD_PHONE_GONE) }
+        assertEquals(TakeoverCheck.NOT_CLEAN, refused.check, "another identity never lands on top of the failed one")
+        assertNull(next.db.contacts().get(ana.id), "nothing of the refused backup is written")
+        assertEquals(ana.id, next.transfer.takeover()?.identityId)
+
+        assertEquals(ana.id, next.restore(blob, now + 23, IdentityTakeover.MOVED).identityTakenOver)
+        assertTrue(next.restart(now + 24))
+        assertEquals(ana.id, next.id)
+        assertEquals(TakeoverPhase.DONE, next.transfer.takeover()?.phase)
+        assertEquals("Bob", next.db.contacts().get(bob.id)?.displayName)
+        assertFalse(IdentityTransfer.suspended(next.settings::getRaw))
+    }
+
+    @Test
     fun `the identity cannot be packed while its key is being changed`() {
         val ana = Phone("Ana", 1)
         val bob = Phone("Bob", 2)

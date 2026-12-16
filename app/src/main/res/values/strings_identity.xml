@@ -48,7 +48,8 @@
     <string name="identity_gate_title">Dokončení převzetí identity</string>
     <string name="identity_gate_text">Data ze zálohy jsou obnovená. Aby telefon začal vystupovat jako vy, je potřeba aplikaci restartovat. Do té doby nic neodesílá ani nepřijímá.</string>
     <string name="identity_gate_failed_title">Převzetí identity se nepodařilo</string>
-    <string name="identity_gate_failed_text">Klíč identity ze zálohy se v telefonu nepodařilo najít, a tak telefon nic neodesílá ani nepřijímá. Smažte data aplikace a zálohu obnovte znovu.</string>
+    <string name="identity_gate_failed_text">Klíč identity ze zálohy se v telefonu nepodařilo najít, a tak telefon nic neodesílá ani nepřijímá. Obnovte znovu stejnou zálohu s identitou.</string>
+    <string name="identity_gate_failed_retry">Obnovit zálohu znovu</string>
     <string name="identity_away_title">Identita je předaná jinému telefonu</string>
     <string name="identity_away_text">Od %1$s tento telefon za vás nic neodesílá ani nepřijímá. Vaše data tu zůstávají.</string>
     <string name="identity_away_continue">Zobrazit data v tomto telefonu</string>

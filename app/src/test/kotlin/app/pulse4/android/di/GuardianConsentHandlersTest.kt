@@ -138,6 +138,7 @@ class GuardianConsentHandlersTest {
         fun contact() = ContactRow(id, name, pubB64, "fp-$name", 1L)
         fun knows(vararg others: Party) = others.forEach { db.contacts().upsert(it.contact()) }
         fun consentRows() = db.guardianConsents().allNow()
+        fun consentRowsFor(subjectId: String) = consentRows().filter { it.subjectId == subjectId && it.subject == "GUARDIAN_ADD" }
         fun sign(bytes: ByteArray) = bytesToHex(E2eeCrypto.signDetached(priv, bytes))
     }
 
@@ -659,6 +660,36 @@ class GuardianConsentHandlersTest {
         deliver(g1, child, now + 301)
         assertEquals(setOf(g1.id, g2.id), child.share.verifiedGuardianIds())
         assertEquals(FamilyLinkStatus.VERIFIED, child.share.familyLinks().single { it.id == l2.id }.status)
+    }
+
+    @Test
+    fun `9c audit 2026-12 round 5 an approval for an abandoned guardian link cannot be reused later`() {
+        val child = Party("child", 1); val g1 = Party("g1", 2); val g2 = Party("g2", 3)
+        link(child, g1)
+        child.knows(g2); g2.knows(child)
+        // the child asks for g2; g1 approves the GUARDIAN_ADD while the link is still pending at g2
+        val l1 = child.share.sendChildFamilyLinkRequest(g2.contact(), now + 100).getOrThrow()
+        deliver(child, g1, now + 100)
+        val add = g1.share.pendingGuardianInboxNow().single { it.subject == ConsentSubject.GUARDIAN_ADD }
+        assertTrue(g1.share.decideConsent(add.requestId, true, now + 110).isSuccess)
+        deliver(g1, child, now + 111)
+        assertEquals(setOf(g1.id), child.share.verifiedGuardianIds())
+        // the child cancels that link: the approval goes with it
+        assertTrue(child.share.revokeFamilyLink(l1.id, now + 120).isSuccess)
+        assertTrue(child.consentRowsFor(g2.id).none { it.status == ConsentStatus.APPROVED.name })
+        // much later the child links g2 again and g2 accepts: no guardian without a fresh approval
+        val l2 = child.share.sendChildFamilyLinkRequest(g2.contact(), now + 1_000).getOrThrow()
+        deliver(child, g2, now + 1_000)
+        assertNotNull(g2.share.respondFamilyLink(l2.id, true, now + 1_001))
+        deliver(g2, child, now + 1_002)
+        assertEquals(setOf(g1.id), child.share.verifiedGuardianIds())
+        assertEquals(FamilyLinkStatus.PENDING, child.share.familyLinks().single { it.id == l2.id }.status)
+        // and g1 rejecting the new request keeps it that way
+        deliver(child, g1, now + 1_003)
+        val add2 = g1.share.pendingGuardianInboxNow().single { it.subject == ConsentSubject.GUARDIAN_ADD }
+        assertTrue(g1.share.decideConsent(add2.requestId, false, now + 1_004).isSuccess)
+        deliver(g1, child, now + 1_005)
+        assertEquals(setOf(g1.id), child.share.verifiedGuardianIds())
     }
 
     private fun twoGuardians(): Triple<Party, Party, Party> {

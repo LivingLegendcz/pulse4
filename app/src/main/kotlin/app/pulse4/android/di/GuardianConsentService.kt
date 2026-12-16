@@ -493,6 +493,22 @@ internal class GuardianConsentService(
         cancelQueuedRequestMessages(rows.map { it.requestId }.toSet())
     }
 
+    /**
+     * Audit 2026-12 (5): a GUARDIAN_ADD approval belongs to the link it was asked for. When that link ends before it
+     * was verified (the child cancels it or the parent rejects it) and no other live link to [parentId] remains, the
+     * pending or approved GUARDIAN_ADD rows for that parent are retired, so a later link cannot reuse the old approval.
+     */
+    private fun retireGuardianAddFor(self: String, parentId: String, endedLinkId: String) {
+        val stillLinked = links().any {
+            it.id != endedLinkId && it.childId == self && it.parentId == parentId &&
+                (it.status == FamilyLinkStatus.PENDING || it.status == FamilyLinkStatus.VERIFIED)
+        }
+        if (stillLinked) return
+        val live = childSubjectItems(ConsentSubject.GUARDIAN_ADD, parentId)
+            .filter { it.status == ConsentStatus.PENDING || it.status == ConsentStatus.APPROVED }
+        if (live.isNotEmpty()) supersedePending(live)
+    }
+
     fun requestGuardianConsent(grant: ShareGrant, nowMs: Long): Result<GuardianConsentRequest> {
         val self = selfIdProvider()
         if (grant.ownerId != self || !grant.active) return Result.failure(IllegalArgumentException("Neplatné sdílení."))
@@ -879,6 +895,13 @@ internal class GuardianConsentService(
         val item = checkNotNull(rowItem)
         if (dec.verdict == ConsentVerdict.REJECTED) {
             setStatus(item.requestId, ConsentStatus.REJECTED, dec, nowMs)
+            if (item.subject == ConsentSubject.GUARDIAN_ADD) {
+                // Audit 2026-12 (5): a newer rejection of the same parent overrides an older approval.
+                childSubjectItems(item.subject, item.subjectId)
+                    .filter { it.requestId != item.requestId && it.permissionVersion < item.permissionVersion &&
+                        (it.status == ConsentStatus.PENDING || it.status == ConsentStatus.APPROVED) }
+                    .forEach { setStatus(it.requestId, ConsentStatus.SUPERSEDED) }
+            }
             val otherGuardians = verifiedGuardianIds(self) - author
             emitConsentSync(self, otherGuardians, listOf(ConsentRecord(item.request, ConsentStatus.REJECTED, dec)), nowMs)
             return applied
@@ -1225,6 +1248,7 @@ internal class GuardianConsentService(
         if (link.status == FamilyLinkStatus.REJECTED) {
             putLink(ex.copy(status = FamilyLinkStatus.REJECTED, version = link.version))
             data.pendingRequests().get(markerId(ex.id))?.let { data.pendingRequests().upsert(it.copy(status = "CANCELLED")) }
+            if (self == ex.childId && ex.status != FamilyLinkStatus.VERIFIED) retireGuardianAddFor(self, ex.parentId, ex.id)
             return applied
         }
         val verified = ex.copy(status = FamilyLinkStatus.VERIFIED, verifiedAtMs = verifiedStamp(ex, nowMs), version = link.version)
@@ -1325,7 +1349,7 @@ internal class GuardianConsentService(
         data.pendingRequests().get(markerId(link.id))?.let { data.pendingRequests().upsert(it.copy(status = "CANCELLED")) }
         if (notifyCounterparty) emitLinkRevoke(self, removed.counterpartyOf(self), removed, nowMs)
         if (self == removed.childId) {
-            if (wasVerified) applyChildLinkRemovalFallout(self, removed, nowMs)
+            if (wasVerified) applyChildLinkRemovalFallout(self, removed, nowMs) else retireGuardianAddFor(self, removed.parentId, removed.id)
             cancelQueuedRequestMessages(emptySet(), recipient = removed.parentId)
         } else {
             // guardian side: its own undecided rows for this child are void

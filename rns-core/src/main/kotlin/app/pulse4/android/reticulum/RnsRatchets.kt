@@ -89,4 +89,22 @@ object RnsRatchets {
             }
         }
     }.getOrNull()
+
+    /**
+     * Audit 2026-12 (5): rozhodne, zda ratchet z ověřeného announce kontaktu nahradí uložený. Vrací čas, od kterého
+     * se počítá jeho stáří (čas announce, nejvýš teď), nebo null, když se announce ignoruje: je starší nebo stejně
+     * starý jako announce uloženého ratchetu, nebo nemá časovou značku, ačkoli uložený ji má. Přehraný starý announce
+     * tak nepřepíše aktuální ratchet a ani se nezačne počítat jako čerstvý.
+     */
+    fun peerRatchetUpdate(
+        prevPub32: ByteArray?,
+        prevAnnounceSec: Long,
+        newPub32: ByteArray,
+        newAnnounceSec: Long,
+        nowSec: Long,
+    ): Long? {
+        if (prevPub32 != null && prevAnnounceSec > 0L && newAnnounceSec <= prevAnnounceSec) return null
+        if (prevPub32 != null && prevAnnounceSec <= 0L && newAnnounceSec <= 0L && prevPub32.contentEquals(newPub32)) return null
+        return if (newAnnounceSec > 0L) minOf(nowSec, newAnnounceSec) else nowSec
+    }
 }

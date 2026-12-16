@@ -10,6 +10,8 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import app.pulse4.android.data.NetworkMode
+import app.pulse4.android.data.usesGateway
+import app.pulse4.android.data.usesLocalNetwork
 import app.pulse4.android.data.Settings
 import app.pulse4.android.security.SecretStore
 import app.pulse4.domain.PLog
@@ -570,13 +572,13 @@ class ReticulumBridge internal constructor(
         )
         info = bi
 
-        if (currentNetworkMode() != NetworkMode.MANUAL) {
+        if (currentNetworkMode().usesLocalNetwork) {
             startNsd(bi.deliveryHash)
         }
         registerWifiCallback(bi.deliveryHash)
         registerDefaultNetworkCallback()
 
-        if (currentNetworkMode() != NetworkMode.LOCAL_ONLY && currentNetworkMode() != NetworkMode.MANUAL) {
+        if (currentNetworkMode().usesGateway) {
             startGatewayClient()
         }
 
@@ -651,7 +653,7 @@ class ReticulumBridge internal constructor(
             .build()
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                if (currentNetworkMode() != NetworkMode.MANUAL) {
+                if (currentNetworkMode().usesLocalNetwork) {
                     startNsd(selfHash)
                 }
                 networkWakeSignal.trySend(Unit)
@@ -918,6 +920,27 @@ class ReticulumBridge internal constructor(
         val nsd = nsdManager ?: return
         discoveryListener?.let { old -> runCatchingCancellable { nsd.stopServiceDiscovery(old) } }
         discoveryListener = null
+    }
+
+    /** Režim bez místní sítě: přestat se na Wi-Fi ohlašovat i hledat a zapomenout tam nalezené telefony. */
+    @Synchronized
+    private fun stopLocalNetworkPresence() {
+        stopNsdDiscovery()
+        registrationListener?.let { old -> runCatchingCancellable { nsdManager?.unregisterService(old) } }
+        registrationListener = null
+        synchronized(nsdResolveLock) {
+            nsdResolveQueue.clear()
+            nsdResolving = false
+        }
+        // Jen telefony nalezené přes mDNS; ručně zaregistrované endpointy (registerLocalPeer) zůstávají.
+        for (peerHash in lanServiceToPeer.values.toList()) localPeerMap.remove(peerHash)
+        lanServiceToPeer.clear()
+    }
+
+    /** Návrat do režimu s místní sítí za běhu: ohlášení a hledání se obnoví hned, ne až po restartu aplikace. */
+    private fun resumeLocalNetworkPresence() {
+        val selfHash = info?.deliveryHash ?: return
+        if (registrationListener == null) startNsd(selfHash)
     }
 
     private fun drainNsdResolveQueue(nsd: NsdManager, selfHash: String) {
@@ -2437,21 +2460,10 @@ class ReticulumBridge internal constructor(
     }
 
     fun applyPropagationNode() {
-        if (currentNetworkMode() == NetworkMode.MANUAL) {
-            releaseMulticast()
-            stopNsdDiscovery()
-            tcpJob?.cancel()
-            gatewayGeneration.incrementAndGet()
-            runCatchingCancellable { teardownGatewaySessionState() }
-            runCatchingCancellable { tcpSocket?.close() }
-            tcpSocket = null
-            tcpWriter = null
-            isGatewayOnline = false
-            routingState.onConnectionChanged(clearEndpoint = true)
-            _gatewayHealth.value = GatewayHealth(state = GatewayHealthState.UNCONFIGURED)
-            return
-        }
-        if (currentNetworkMode() != NetworkMode.LOCAL_ONLY) {
+        val mode = currentNetworkMode()
+        // H2-07: „Vlastní vybraný uzel“ se připojuje jen k nastavenému uzlu; na místní Wi-Fi se neohlašuje ani nehledá.
+        if (mode.usesLocalNetwork) resumeLocalNetworkPresence() else stopLocalNetworkPresence()
+        if (mode.usesGateway) {
             startGatewayClient()
             runCatchingCancellable { onPropagationChanged?.invoke() }
         } else {

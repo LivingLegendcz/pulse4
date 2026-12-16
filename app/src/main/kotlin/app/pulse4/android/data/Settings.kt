@@ -14,7 +14,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import java.util.concurrent.ConcurrentHashMap
 
-enum class NetworkMode { AUTO, LOCAL_ONLY, MANUAL }
+/**
+ * Způsob připojení ke kruhům. `OWN_NODE` = jen uzel, který si uživatel vybral (bez ohlašování a hledání na místní
+ * Wi-Fi); `MANUAL` = síť vypnutá, odesílá se jen ruční synchronizací (v UI se nenabízí). Uložené hodnoty viz
+ * [NetworkModeStorage].
+ */
+enum class NetworkMode { AUTO, LOCAL_ONLY, MANUAL, OWN_NODE }
 
 /**
  * Mapový podklad. Názvy enum konstant (`CARTO_DARK`, `CARTO_VOYAGER`) jsou zachovány
@@ -191,7 +196,7 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     private fun refreshFlowsFromCache() {
         _unitSystemFlow.value = runCatchingCancellable { UnitSystem.valueOf(get("unitSystem", UnitSystem.METRIC.name)) }.getOrDefault(UnitSystem.METRIC)
         _mapProviderFlow.value = runCatchingCancellable { MapProvider.valueOf(get("mapProvider", MapProvider.CARTO_DARK.name)) }.getOrDefault(MapProvider.CARTO_DARK)
-        _networkModeFlow.value = runCatchingCancellable { NetworkMode.valueOf(get("networkMode", NetworkMode.AUTO.name)) }.getOrDefault(NetworkMode.AUTO)
+        _networkModeFlow.value = NetworkModeStorage.parse(get("networkMode", NetworkMode.AUTO.name))
         _backgroundServiceEnabledFlow.value = get("backgroundServiceEnabled", "true").toBoolean()
         _showChartPointsFlow.value = get("showChartPoints", "true").toBoolean()
         _showAllTodayWidgetsFlow.value = get("showAllTodayWidgets", "true").toBoolean()
@@ -296,9 +301,9 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         }
 
     var networkMode: NetworkMode
-        get() = runCatchingCancellable { NetworkMode.valueOf(get("networkMode", NetworkMode.AUTO.name)) }.getOrDefault(NetworkMode.AUTO).also { _networkModeFlow.value = it }
+        get() = NetworkModeStorage.parse(get("networkMode", NetworkMode.AUTO.name)).also { _networkModeFlow.value = it }
         set(v) {
-            put("networkMode", v.name)
+            put("networkMode", NetworkModeStorage.token(v))
             _networkModeFlow.value = v
         }
     /** Trvalý běh služby na pozadí (po startu telefonu) pro okamžitý příjem zpráv a synchronizaci dat. */

@@ -489,6 +489,7 @@ class ServiceLocator internal constructor(
             tooLargeForDirect = allRows.count {
                 it.state == app.pulse4.sync.DeliveryState.QUEUED.name && it.lastError == app.pulse4.sync.TransportReasons.DIRECT_TOO_LARGE
             },
+            gatewayConfigured = settings.gatewayHost.isNotBlank(),
         )
     }
 }
@@ -508,6 +509,8 @@ data class CircleSyncSummary(
     val propagationConfigured: Boolean,
     /** Čekající zprávy, které jsou bez schránky a bez potvrzeného přímého spojení příliš velké (revize C-V01). */
     val tooLargeForDirect: Int = 0,
+    /** Je nastavená adresa internetového uzlu? (hlášení režimu „Vlastní vybraný uzel“, revize H2-07) */
+    val gatewayConfigured: Boolean = true,
 )
 
 /** Import z oficiálního Garmin Personal API (a záložně z přihlášené relace Garmin Connect) a ruční import FIT. */

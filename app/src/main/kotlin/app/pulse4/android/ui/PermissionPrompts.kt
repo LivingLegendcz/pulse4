@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import app.pulse4.android.data.NetworkMode
+import app.pulse4.android.data.usesLocalNetwork
 import app.pulse4.android.data.Settings
 
 private const val ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
@@ -41,7 +42,7 @@ internal fun nextPermissionPrompt(
     networkMode: NetworkMode,
 ): PermissionPrompt? = when {
     sdkInt >= 33 && !notificationsGranted && !notificationsAsked -> PermissionPrompt.NOTIFICATIONS
-    sdkInt >= 37 && !localNetworkGranted && !localNetworkAsked && networkMode != NetworkMode.MANUAL ->
+    sdkInt >= 37 && !localNetworkGranted && !localNetworkAsked && networkMode.usesLocalNetwork ->
         PermissionPrompt.LOCAL_NETWORK
     else -> null
 }

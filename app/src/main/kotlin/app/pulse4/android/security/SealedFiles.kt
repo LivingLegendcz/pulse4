@@ -35,16 +35,17 @@ class SealedFiles internal constructor(private val noBackupDir: File, private va
 
     fun open(sealed: ByteArray): ByteArray {
         val enveloped = sealed.size >= MAGIC.size + IV_BYTES + TAG_BYTES && MAGIC.indices.all { sealed[it] == MAGIC[it] }
-        if (!enveloped) return vault.open(sealed)
         // Bez files.key nemohl soubor s hlavičkou vzniknout: je to starý soubor, jehož IV jen začíná stejně.
-        val key = fileKey(create = false) ?: return vault.open(sealed)
-        return try {
-            val iv = sealed.copyOfRange(MAGIC.size, MAGIC.size + IV_BYTES)
-            cipher(Cipher.DECRYPT_MODE, key, iv).doFinal(sealed, MAGIC.size + IV_BYTES, sealed.size - MAGIC.size - IV_BYTES)
-        } catch (e: GeneralSecurityException) {
-            // Totéž s existujícím files.key (pravděpodobnost 2^-32): zkusí se starý formát, jinak platí původní chyba.
-            runCatchingCancellable { vault.open(sealed) }.getOrElse { throw e }
-        }
+        val key = if (enveloped) fileKey(create = false) else null
+        return if (key == null) vault.open(sealed) else openEnvelope(sealed, key)
+    }
+
+    private fun openEnvelope(sealed: ByteArray, key: ByteArray): ByteArray = try {
+        val iv = sealed.copyOfRange(MAGIC.size, MAGIC.size + IV_BYTES)
+        cipher(Cipher.DECRYPT_MODE, key, iv).doFinal(sealed, MAGIC.size + IV_BYTES, sealed.size - MAGIC.size - IV_BYTES)
+    } catch (e: GeneralSecurityException) {
+        // Totéž s existujícím files.key (pravděpodobnost 2^-32): zkusí se starý formát, jinak platí původní chyba.
+        runCatchingCancellable { vault.open(sealed) }.getOrElse { throw e }
     }
 
     private fun cipher(mode: Int, key: ByteArray, iv: ByteArray): Cipher =

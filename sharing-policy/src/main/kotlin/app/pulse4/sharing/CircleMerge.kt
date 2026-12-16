@@ -44,22 +44,28 @@ data class CircleOp(
 }
 
 private const val MAX_DIGEST_LEN = 128
-private const val MAX_IDS = 4096
+internal const val MAX_IDS = 4096
 private const val MAX_NAME_LEN = 512
-
 /**
  * Merge of circle changes (review B-03). A circle used to be one last-writer-wins object: each edit carried the
  * author's whole member list, so an edit built on an older copy silently put a removed member back, and two edits
  * with the same version number left the devices different for good.
  *
- * Rules, the same on every device, so the copies converge without another message:
+ * Members and admins are merged by causal length ([CircleHistory.join]): every copy counts how many times each identity was
+ * removed ([Group.removals]) and lost the admin role ([Group.demotions]), and merging two copies keeps, for every
+ * identity, the longer history. So whatever a copy knows is never lost: a member removed on one device is not
+ * brought back by an edit built on a copy from before the removal, a promotion is not undone by a copy from before
+ * it, and the result does not depend on the order in which the copies arrive.
+ *
+ * What has no history of its own (the invited mark within one membership, the handover offer, the name) follows the
+ * author's change ([CircleOp]):
  * - the stored copy equals the author's base ([digest]) -> take the incoming circle as it is;
  * - the stored copy came from a peer and is older than the author's base -> this device missed something and
  *   takes the incoming circle as it is;
- * - the update has a lower version than the stored copy -> it is not applied (it may be an old one arriving late);
- * - otherwise both sides changed something: apply only the author's difference to the stored copy. A removal always
- *   wins: a removed identity cannot be promoted or get a handover, and nothing is added back that the author did not
- *   add on purpose.
+ * - the update has a lower version than the stored copy -> its change is not applied (it may be an old one arriving
+ *   late), only what it knows about members and admins;
+ * - otherwise both sides changed something: apply only the author's difference to the stored copy.
+ * A circle taken as a whole is joined with the stored copy as well, so it never forgets a removal or demotion.
  */
 object CircleMerge {
     enum class Kind {
@@ -78,7 +84,7 @@ object CircleMerge {
     /** SHA-256 over everything of [g] except its version. */
     fun digest(g: Group): String {
         val h = g.pendingAdminHandover
-        val text = listOf(
+        val parts = listOf(
             "pulse4-circle-v1",
             ConsentCanonical.esc(g.id),
             ConsentCanonical.esc(g.name),
@@ -90,18 +96,26 @@ object CircleMerge {
             if (h == null) "-" else listOf(h.targetMemberId, h.initiatedBy).joinToString(",") { ConsentCanonical.esc(it) } +
                 ",${h.initiatedAtMs},${h.expiresAtMs}",
             g.dissolved.toString(),
-        ).joinToString("\n")
-        return ConsentCanonical.sha256Hex(text.toByteArray(Charsets.UTF_8))
+        )
+        // A copy without a history keeps the digest it had before the history was counted.
+        val history = listOfNotNull(counts("removed=", g.removals), counts("demoted=", g.demotions))
+        return ConsentCanonical.sha256Hex((parts + history).joinToString("\n").toByteArray(Charsets.UTF_8))
     }
+
+    private fun counts(label: String, m: Map<String, Int>): String? =
+        if (m.isEmpty()) null else label + m.toSortedMap().entries.joinToString(",") { (id, n) -> "${ConsentCanonical.esc(id)}:$n" }
 
     /**
      * Same circle for every purpose that matters: members, admins (however they are written down), the legacy admin
-     * id, invited, name, handover and dissolution. The version is not compared.
+     * id, invited, name, handover, dissolution and the history. The version is not compared; two dissolved copies are
+     * the same circle whatever they still say.
      */
     fun sameCircle(a: Group, b: Group): Boolean =
-        a.id == b.id && a.name == b.name && a.members == b.members && a.effectiveAdmins == b.effectiveAdmins &&
-            a.adminId == b.adminId && a.invited == b.invited && a.pendingAdminHandover == b.pendingAdminHandover &&
-            a.dissolved == b.dissolved
+        a.id == b.id && a.dissolved == b.dissolved && (
+            a.dissolved || a.name == b.name && a.members == b.members && a.effectiveAdmins == b.effectiveAdmins &&
+                a.adminId == b.adminId && a.invited == b.invited && a.pendingAdminHandover == b.pendingAdminHandover &&
+                a.removals == b.removals && a.demotions == b.demotions
+            )
 
     /** "This is my copy, nothing changed": sent with a copy that is only repeated. A device that is behind takes it. */
     fun unchanged(g: Group): CircleOp = CircleOp(baseVersion = g.version, baseDigest = digest(g))
@@ -130,18 +144,41 @@ object CircleMerge {
     }
 
     /**
-     * [stored] with [op] applied (the version is left alone). Removals win; the result is the same on every device
-     * that applies the same changes in any order, except for two admins who offer a handover at the same moment
-     * (then the later offer, by time and id, stays).
+     * [stored] with [op] applied (the version is left alone). With the author's copy [incoming] at hand, members and
+     * admins are the [CircleHistory.join] of both copies, and the change adds only what has no history: invited marks, the
+     * handover offer and the name. The result is the same on every device that gets the same copies in any order,
+     * except for two admins who offer a handover at the same moment (then the later offer, by time and id, stays).
      */
     @Suppress("CyclomaticComplexMethod", "ReturnCount")
-    fun apply(stored: Group, op: CircleOp): Group {
+    fun apply(stored: Group, op: CircleOp, incoming: Group? = null): Group {
         if (stored.dissolved) return stored
-        if (op.dissolved) {
-            return stored.copy(
-                members = emptySet(), admins = emptySet(), pendingAdminHandover = null, dissolved = true, invited = emptySet(),
-            )
+        if (op.dissolved) return asDissolved(stored)
+        val author = incoming?.takeIf { it.id == stored.id && !it.dissolved }
+        val roles = if (author != null) CircleHistory.join(stored, author) else byChange(stored, op)
+        val members = roles.members
+        val after = roles.effectiveAdmins
+        // The change speaks about a membership only where the author's copy knows the current one (not a member it
+        // saw before a later removal and add).
+        val current = { id: String -> author == null || author.causalLength(id) == roles.causalLength(id) }
+        val invited = (roles.invited + op.invited.filter(current) - op.confirmed.filter(current).toSet()) intersect members
+        val offered = op.handover
+        val kept = stored.pendingAdminHandover
+        val candidate = when {
+            offered == null -> kept
+            offered.offer == null -> null
+            kept == null || kept == offered.offer -> offered.offer
+            else -> maxOf(kept, offered.offer, HANDOVER_ORDER)
         }
+        val handover = candidate?.takeIf { it.initiatedBy in after && it.targetMemberId in members && it.targetMemberId !in invited }
+        return roles.copy(
+            name = op.name ?: stored.name,
+            pendingAdminHandover = handover,
+            invited = invited - after,
+        )
+    }
+
+    /** Members and admins of [stored] after the change alone (no author's copy to join with). */
+    private fun byChange(stored: Group, op: CircleOp): Group {
         val members = stored.members - op.removedMembers + op.addedMembers
         val before = stored.effectiveAdmins
         val after = (before - op.demoted - op.removedMembers + (op.promoted intersect members)) intersect members
@@ -158,25 +195,18 @@ object CircleMerge {
             stored.admins.isEmpty() && op.promoted.isEmpty() && op.demoted.isEmpty() -> stored.admins
             else -> after
         }
-        val invited = (stored.invited + op.invited - op.confirmed - op.removedMembers) intersect members
-        val offered = op.handover
-        val kept = stored.pendingAdminHandover
-        val candidate = when {
-            offered == null -> kept
-            offered.offer == null -> null
-            kept == null || kept == offered.offer -> offered.offer
-            else -> maxOf(kept, offered.offer, HANDOVER_ORDER)
-        }
-        val handover = candidate?.takeIf { it.initiatedBy in after && it.targetMemberId in members && it.targetMemberId !in invited }
         return stored.copy(
-            name = op.name ?: stored.name,
-            adminId = adminId,
             members = members,
             admins = admins,
-            pendingAdminHandover = handover,
-            invited = invited - after,
+            adminId = adminId,
+            invited = stored.invited - op.removedMembers,
+            removals = stored.removalsAfterRemoving(op.removedMembers),
+            demotions = stored.demotionsAfterLosing(before - after),
         )
     }
+
+    private fun asDissolved(g: Group) =
+        g.copy(members = emptySet(), admins = emptySet(), pendingAdminHandover = null, dissolved = true, invited = emptySet())
 
     /**
      * What a device that stores [stored] keeps after an authentic update [incoming] with its change [op].
@@ -185,20 +215,34 @@ object CircleMerge {
     @Suppress("ReturnCount")
     fun merge(stored: Group, storedFromPeer: Boolean, incoming: Group, op: CircleOp): Result {
         // A copy that already contains an update always has a higher version than that update. So an update below
-        // the stored version may be an old one that arrives late, and applying its change again could put back a
-        // member who was removed since. It is not applied; if it was a concurrent change after all, its author
-        // merges this device's updates and sends the difference on ([between] of the two copies).
-        if (incoming.version < stored.version) return Result(stored, Kind.UNCHANGED)
-        val top = maxOf(stored.version, incoming.version)
-        if (digest(stored) == op.baseDigest) {
-            return if (incoming.version > stored.version || !sameCircle(stored, incoming)) {
-                Result(incoming.copy(version = top), Kind.TAKEN)
-            } else {
-                Result(stored, Kind.UNCHANGED)
-            }
+        // the stored version may be an old one that arrives late, and applying its change again could, for example,
+        // mark a confirmed member as invited again. Its change is not applied; what it knows about members and admins
+        // is joined at once, which never undoes anything.
+        if (incoming.version < stored.version) {
+            val joined = CircleHistory.join(stored, incoming)
+            return if (sameCircle(joined, stored)) Result(stored, Kind.UNCHANGED) else Result(joined.copy(version = stored.version + 1), Kind.MERGED)
         }
-        if (storedFromPeer && op.baseVersion > stored.version) return Result(incoming, Kind.TAKEN)
-        val merged = apply(stored, op)
+        val top = maxOf(stored.version, incoming.version)
+        val result = when {
+            digest(stored) == op.baseDigest ->
+                if (incoming.version > stored.version || !sameCircle(stored, incoming)) {
+                    Result(incoming.copy(version = top), Kind.TAKEN)
+                } else {
+                    Result(stored, Kind.UNCHANGED)
+                }
+            storedFromPeer && op.baseVersion > stored.version -> Result(incoming, Kind.TAKEN)
+            else -> both(stored, incoming, op, top)
+        }
+        if (result.kind != Kind.TAKEN) return result
+        // A copy taken as a whole keeps what this device knows about members and admins: a device that holds the
+        // remover's copy does not take the removed member back from a later edit of an admin who never saw the removal.
+        val kept = CircleHistory.join(result.group, stored)
+        return if (sameCircle(kept, result.group)) result else Result(kept.copy(version = top + 1), Kind.MERGED)
+    }
+
+    /** Both sides changed something: the author's change applied to the stored copy. */
+    private fun both(stored: Group, incoming: Group, op: CircleOp, top: Long): Result {
+        val merged = apply(stored, op, incoming)
         return when {
             sameCircle(merged, incoming) ->
                 if (sameCircle(stored, incoming) && top == stored.version) {

@@ -2276,7 +2276,11 @@ internal fun buildAdminHandoverHandlers(
         val store = shareService.consent.circles.capture(rawStore, env.objectId)
         val g = runCatchingCancellable {
             Wire.json.decodeFromString(Group.serializer(), payload)
-        }.getOrNull()?.let { app.pulse4.sharing.CircleMerge.carryInvited(it, store.group(env.objectId)) }
+        }.getOrNull()?.let {
+            val stored = store.group(env.objectId)
+            // Review B-03: a removal or demotion this device knows of is kept, whatever the sender knew.
+            app.pulse4.sharing.CircleHistory.carry(app.pulse4.sharing.CircleMerge.carryInvited(it, stored), stored)
+        }
             ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         val handover = g.pendingAdminHandover
             ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
@@ -2300,7 +2304,7 @@ internal fun buildAdminHandoverHandlers(
             // Audit 2026-12 (2): a handover request is exactly one step on the stored copy (no version jump that
             // would make a pending removal of the initiator stale).
             if (g.version != existing.version + 1 ||
-                g != existing.copy(pendingAdminHandover = g.pendingAdminHandover, version = g.version)
+                !app.pulse4.sharing.CircleHistory.sameExceptHistory(g, existing.copy(pendingAdminHandover = g.pendingAdminHandover, version = g.version))
             ) {
                 return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
             }
@@ -2334,7 +2338,11 @@ internal fun buildAdminHandoverHandlers(
         val store = shareService.consent.circles.capture(rawStore, env.objectId)
         val g = runCatchingCancellable {
             Wire.json.decodeFromString(Group.serializer(), payload)
-        }.getOrNull()?.let { app.pulse4.sharing.CircleMerge.carryInvited(it, store.group(env.objectId)) }
+        }.getOrNull()?.let {
+            val stored = store.group(env.objectId)
+            // Review B-03: a removal or demotion this device knows of is kept, whatever the sender knew.
+            app.pulse4.sharing.CircleHistory.carry(app.pulse4.sharing.CircleMerge.carryInvited(it, stored), stored)
+        }
             ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         if (g.id.isBlank() || g.id != env.objectId || g.version <= 0L || g.version >= Long.MAX_VALUE) {
             return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
@@ -2355,7 +2363,8 @@ internal fun buildAdminHandoverHandlers(
                     ?: return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
                 val keep = CircleAdminPolicy.acceptHandover(existing, handover.targetMemberId, nowMs, removeInitiator = false)
                 val remove = CircleAdminPolicy.acceptHandover(existing, handover.targetMemberId, nowMs, removeInitiator = true)
-                if ((keep == null || g != keep.copy(version = g.version)) && (remove == null || g != remove.copy(version = g.version))) {
+                val sameAs = { expected: Group? -> expected != null && app.pulse4.sharing.CircleHistory.sameExceptHistory(g, expected.copy(version = g.version)) }
+                if (!sameAs(keep) && !sameAs(remove)) {
                     return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
                 }
             } else {
@@ -2369,8 +2378,8 @@ internal fun buildAdminHandoverHandlers(
                 if (g.version <= existing.version) return@KindHandler HandlerResult.Stale
                 val expectedKeep = CircleAdminPolicy.acceptHandover(existing, env.author, nowMs, removeInitiator = false)
                 val expectedRemove = CircleAdminPolicy.acceptHandover(existing, env.author, nowMs, removeInitiator = true)
-                val matchesKeep = expectedKeep != null && g == expectedKeep.copy(version = g.version)
-                val matchesRemove = expectedRemove != null && g == expectedRemove.copy(version = g.version)
+                val matchesKeep = expectedKeep != null && app.pulse4.sharing.CircleHistory.sameExceptHistory(g, expectedKeep.copy(version = g.version))
+                val matchesRemove = expectedRemove != null && app.pulse4.sharing.CircleHistory.sameExceptHistory(g, expectedRemove.copy(version = g.version))
                 if (!matchesKeep && !matchesRemove) {
                     return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
                 }

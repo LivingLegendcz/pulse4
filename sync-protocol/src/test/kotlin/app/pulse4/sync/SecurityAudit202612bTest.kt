@@ -32,7 +32,8 @@ class SecurityAudit202612bTest {
         // alice's removal of bob (v6) is older but removes the author of the stored copy: it wins
         val removal = base.copy(members = setOf("alice", "carol"), admins = setOf("alice"), version = 6)
         assertIs<Outcome.Applied>(send(rx, "alice", removal, 101))
-        assertEquals(removal, store.group("c1"))
+        // the copy comes from a release that does not count removals: bob's removal is counted here (review B-03)
+        assertEquals(removal.copy(removals = mapOf("bob" to 1), demotions = mapOf("bob" to 1)), store.group("c1"))
         // alice's next honest +1 update is no longer stale, and bob has no authority left
         assertIs<Outcome.Applied>(send(rx, "alice", removal.copy(name = "Kruh 2", version = 7), 102))
         assertEquals(RejectReason.NOT_PERMITTED, assertIs<Outcome.Rejected>(send(rx, "bob", base.copy(version = 60_000), 103)).reason)

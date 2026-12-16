@@ -2,6 +2,7 @@ package app.pulse4.sync
 
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.CircleAdminPolicy
+import app.pulse4.sharing.CircleHistory
 import app.pulse4.sharing.CircleMerge
 import app.pulse4.sharing.Group
 import kotlinx.serialization.encodeToString
@@ -310,6 +311,7 @@ object BuiltInHandlers {
             return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         }
         if (!decoded.members.containsAll(decoded.invited)) return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
+        if (!CircleHistory.wellFormed(decoded)) return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         val op = when (val read = CircleWire.readOp(payload)) {
             CircleWire.OpRead.None -> null
             CircleWire.OpRead.Malformed -> return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
@@ -323,10 +325,9 @@ object BuiltInHandlers {
             }
             // Audit 2026-12: an identity listed in admins but no longer a member (removed) has no authority.
             if (CircleAdminPolicy.hasAuthority(existing, env.author)) {
-                // A removal of the stored copy's author at a lower version keeps its own rule below (audit 2026-12 (2)).
-                val supersedes = g.version < existing.version &&
-                    CircleAdminPolicy.removalSupersedes(existing, store.groupAuthor(g.id), g, env.author)
-                if (op != null && !supersedes) {
+                // A removal of the stored copy's author at a lower version needs no rule of its own here (audit
+                // 2026-12 (2)): the merge joins what the update knows about members, so the removal is applied.
+                if (op != null) {
                     val merged = CircleMerge.merge(existing, !store.groupChangedLocally(g.id), g, op)
                     return@KindHandler when (merged.kind) {
                         CircleMerge.Kind.UNCHANGED -> HandlerResult.Stale
@@ -335,6 +336,7 @@ object BuiltInHandlers {
                         CircleMerge.Kind.MERGED -> HandlerResult.Applied.also { store.putGroup(merged.group) }
                     }
                 }
+                // An update without a change (an older release) is taken by version.
                 if (g.version <= existing.version &&
                     !CircleAdminPolicy.removalSupersedes(existing, store.groupAuthor(g.id), g, env.author)
                 ) {
@@ -353,8 +355,9 @@ object BuiltInHandlers {
                 if (g.version != existing.version + 1) return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
                 val expectedKeep = CircleAdminPolicy.acceptHandover(existing, env.author, nowMs, removeInitiator = false)
                 val expectedRemove = CircleAdminPolicy.acceptHandover(existing, env.author, nowMs, removeInitiator = true)
-                val matchesKeep = expectedKeep != null && g == expectedKeep.copy(version = g.version)
-                val matchesRemove = expectedRemove != null && g == expectedRemove.copy(version = g.version)
+                // Review B-03: the history of both copies is joined when stored, so it does not have to agree here.
+                val matchesKeep = expectedKeep != null && CircleHistory.sameExceptHistory(g, expectedKeep.copy(version = g.version))
+                val matchesRemove = expectedRemove != null && CircleHistory.sameExceptHistory(g, expectedRemove.copy(version = g.version))
                 if (!matchesKeep && !matchesRemove) {
                     return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
                 }
@@ -364,7 +367,8 @@ object BuiltInHandlers {
             if (!CircleAdminPolicy.hasAuthority(g, env.author)) return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
             if (env.recipient !in g.members) return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
         }
-        store.putGroup(g, env.author)
+        // A copy taken by version (older release, handover result) never forgets a removal or demotion this device knows of.
+        store.putGroup(CircleHistory.carry(g, existing), env.author)
         HandlerResult.Applied
     }
 

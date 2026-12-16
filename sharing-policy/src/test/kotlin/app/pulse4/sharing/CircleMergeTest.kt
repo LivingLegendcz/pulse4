@@ -87,9 +87,12 @@ class CircleMergeTest {
         val c1 = CircleMerge.merge(v4, true, rename, op(v4, rename)).group
         val c2 = CircleMerge.merge(c1, true, removal, op(v4, removal)).group
         val atCarol = CircleMerge.merge(c2, false, promote, op(rename, promote)).group
-        // bob's own device gets alice's removal last. Its copy is already at v6, so the v5 update is not applied
-        // (it could be an old one); bob gets the removal with alice's merged copy, sent with what it added to his.
-        assertEquals(CircleMerge.Kind.UNCHANGED, CircleMerge.merge(promote, false, removal, op(v4, removal)).kind)
+        // bob's own device gets alice's removal last. Its copy is already at v6, so the v5 change is not applied
+        // (it could be an old one), but the removal it carries is taken at once (causal lengths, review B-03).
+        val removalAtBob = CircleMerge.merge(promote, false, removal, op(v4, removal))
+        assertEquals(CircleMerge.Kind.MERGED, removalAtBob.kind)
+        assertEquals(atAlice, removalAtBob.group)
+        // alice's merged copy, sent with what it added to his, gives the same circle
         val atBob = CircleMerge.merge(promote, false, atAlice, op(promote, atAlice)).group
         for (g in listOf(atAlice, atCarol, atBob)) {
             assertFalse("mallory" in g.members, "$g")
@@ -98,6 +101,104 @@ class CircleMergeTest {
         }
         assertEquals(atAlice, atCarol)
         assertEquals(atAlice, atBob)
+    }
+
+    @Test
+    fun `a device holding the remover's copy does not take a removed member back from a later edit of the other admin`() {
+        val removal = CircleAdminPolicy.withoutMember(v4, "mallory") // alice, v5
+        val rename = v4.copy(name = "Kruh 2", version = 5) // bob, unaware, v5
+        val promote = CircleAdminPolicy.promoteAdmin(rename, "bob", "carol")!! // bob, v6
+        val addDave = CircleAdminPolicy.addMember(promote, "bob", "dave")!! // bob, v7, still lists mallory
+        // carol holds alice's v5 exactly as alice sent it and gets bob's v7 first: she missed bob's v5 and v6
+        val atCarol = CircleMerge.merge(removal, storedFromPeer = true, incoming = addDave, op = op(promote, addDave))
+        assertFalse("mallory" in atCarol.group.members, "${atCarol.group}")
+        assertTrue("dave" in atCarol.group.members)
+        assertEquals("Kruh 2", atCarol.group.name)
+        assertEquals(CircleMerge.Kind.MERGED, atCarol.kind, "carol's copy is her own combination now")
+        assertEquals(mapOf("mallory" to 1), atCarol.group.removals)
+    }
+
+    @Test
+    fun `a member removed and added back on purpose stays a member whatever arrives late`() {
+        val removed = CircleAdminPolicy.withoutMember(v4, "mallory") // v5, removed once
+        val back = CircleAdminPolicy.addMember(removed, "alice", "mallory")!! // v6, added back after the removal
+        assertEquals(3, back.causalLength("mallory"))
+        // the removal arriving late, or a copy from before it, changes nothing
+        assertEquals(CircleMerge.Kind.UNCHANGED, CircleMerge.merge(back, true, removed, op(v4, removed)).kind)
+        assertEquals(CircleMerge.Kind.UNCHANGED, CircleMerge.merge(back, true, v4, CircleMerge.unchanged(v4)).kind)
+        // and a device that saw only the removal takes the return
+        val later = CircleMerge.merge(removed, true, back, op(removed, back)).group
+        assertTrue("mallory" in later.members)
+    }
+
+    @Test
+    fun `every order of the same copies gives the same members and admins`() {
+        val removal = CircleAdminPolicy.withoutMember(v4, "mallory")
+        val promote = CircleAdminPolicy.promoteAdmin(v4, "bob", "carol")!!
+        val addDave = CircleAdminPolicy.addMember(promote, "bob", "dave")!!
+        val daveOut = CircleAdminPolicy.withoutMember(addDave, "dave")
+        val back = CircleAdminPolicy.addMember(removal, "alice", "mallory")!!
+        val demoteBob = CircleAdminPolicy.demoteAdmin(removal, "alice", "bob")!!
+        val copies = listOf(removal, promote, addDave, daveOut, back, demoteBob)
+        val results = permutations(copies).map { order -> order.drop(1).fold(order.first()) { acc, g -> CircleHistory.join(acc, g) } }
+        assertEquals(1, results.map { listOf(it.members, it.removals, it.effectiveAdmins, it.demotions, it.adminId) }.toSet().size)
+        val joined = results.first()
+        assertEquals(setOf("alice", "bob", "carol", "mallory"), joined.members)
+        assertEquals(mapOf("mallory" to 1, "dave" to 1), joined.removals)
+        assertEquals(setOf("alice", "carol"), joined.effectiveAdmins, "the demotion and the concurrent promotion both stay")
+        assertEquals(mapOf("bob" to 1), joined.demotions)
+    }
+
+    @Test
+    fun `a promotion or demotion is not undone by a copy from before it`() {
+        val promoted = CircleAdminPolicy.promoteAdmin(v4, "alice", "carol")!! // v5
+        val demoted = CircleAdminPolicy.demoteAdmin(promoted, "alice", "carol")!! // v6
+        // the promotion arriving late, or a copy from before both, changes nothing
+        assertEquals(CircleMerge.Kind.UNCHANGED, CircleMerge.merge(demoted, true, promoted, op(v4, promoted)).kind)
+        assertEquals(CircleMerge.Kind.UNCHANGED, CircleMerge.merge(demoted, true, v4, CircleMerge.unchanged(v4)).kind)
+        // a concurrent edit by bob, built on v5, keeps carol demoted on every device
+        val bobAdds = CircleAdminPolicy.addMember(promoted, "bob", "dave")!! // v6 at bob
+        val atAlice = CircleMerge.merge(demoted, false, bobAdds, op(promoted, bobAdds)).group
+        val atBob = CircleMerge.merge(bobAdds, false, demoted, op(promoted, demoted)).group
+        assertTrue(CircleMerge.sameCircle(atAlice, atBob), "$atAlice vs $atBob")
+        assertFalse("carol" in atAlice.effectiveAdmins)
+        assertTrue("dave" in atAlice.members)
+        // promoted again later on purpose: an admin once more
+        val again = CircleAdminPolicy.promoteAdmin(atAlice, "alice", "carol")!!
+        assertEquals(3, again.roleLength("carol"))
+        assertTrue("carol" in CircleHistory.join(again, demoted).effectiveAdmins)
+    }
+
+    @Test
+    fun `two admins who demote each other at the same time both stay admins`() {
+        val base = v4.copy(admins = setOf("alice", "bob"))
+        val byAlice = CircleAdminPolicy.demoteAdmin(base, "alice", "bob")!!
+        val byBob = CircleAdminPolicy.demoteAdmin(base, "bob", "alice")!!
+        val joined = CircleHistory.join(byAlice, byBob)
+        assertEquals(setOf("alice", "bob"), joined.effectiveAdmins, "a join never leaves the circle without an admin")
+        assertTrue(CircleMerge.sameCircle(joined, CircleHistory.join(byBob, byAlice)))
+    }
+
+    private fun <T> permutations(items: List<T>): List<List<T>> =
+        if (items.size <= 1) listOf(items) else items.flatMap { first -> permutations(items - first).map { listOf(first) + it } }
+
+    @Test
+    fun `a full copy from a release without a history keeps the history this device knows`() {
+        val removed = CircleAdminPolicy.withoutMember(v4, "mallory")
+        // an older release drops carol and bob's admin role and lists everybody else, without counting anything
+        val legacyCopy = removed.copy(
+            members = removed.members - "carol", admins = setOf("alice"), removals = emptyMap(), version = 6,
+        )
+        val carried = CircleHistory.carry(legacyCopy, removed)
+        assertEquals(mapOf("mallory" to 1, "carol" to 1), carried.removals)
+        assertEquals(mapOf("bob" to 1), carried.demotions)
+        // a handover joined with a copy from before it gives the circle to the new admin
+        val single = v4.copy(admins = setOf("alice"))
+        val adminGone = CircleAdminPolicy.acceptHandover(CircleAdminPolicy.initiateHandover(single, "alice", "bob", 1)!!, "bob", 2)!!
+        val joined = CircleHistory.join(single, adminGone)
+        assertFalse("alice" in joined.members)
+        assertEquals(setOf("bob"), joined.effectiveAdmins)
+        assertEquals("bob", joined.adminId)
     }
 
     @Test

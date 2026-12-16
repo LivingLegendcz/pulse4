@@ -130,9 +130,42 @@ data class Group(
      * working; newer peers share nothing with them until their device sends a signed accept.
      */
     val invited: Set<String> = emptySet(),
+    /**
+     * How many times each identity was removed from the circle or left it (review B-03). With membership it gives
+     * every identity a causal length ([causalLength]); merging two copies keeps the longer one, so an edit built on
+     * a copy from before a removal can never bring the removed member back, whatever the order of delivery. Older
+     * peers ignore the field.
+     */
+    val removals: Map<String, Int> = emptyMap(),
+    /**
+     * How many times each identity lost the admin role: demoted, or removed or gone while an admin (review B-03). It
+     * does for the admin role what [removals] does for membership ([roleLength]): a promotion or demotion is never
+     * undone by a copy from before it. Older peers ignore the field.
+     */
+    val demotions: Map<String, Int> = emptyMap(),
 ) {
     /** Members that confirmed their membership (everyone except [invited]). */
     val activeMembers: Set<String> get() = if (invited.isEmpty()) members else members - invited
+
+    /** Odd while [identity] is a member, even after it was removed; grows with every add and every removal. */
+    fun causalLength(identity: String): Int = 2 * (removals[identity] ?: 0) + if (identity in members) 1 else 0
+
+    /** [removals] after [ids] (where they are members) were removed once more. */
+    fun removalsAfterRemoving(ids: Set<String>): Map<String, Int> {
+        val gone = ids intersect members
+        if (gone.isEmpty()) return removals
+        return removals + gone.associateWith { (removals[it] ?: 0) + 1 }
+    }
+
+    /** Odd while [identity] is an admin, even otherwise; grows with every promotion and every loss of the role. */
+    fun roleLength(identity: String): Int = 2 * (demotions[identity] ?: 0) + if (identity in effectiveAdmins) 1 else 0
+
+    /** [demotions] after [ids] (where they are admins) lost the role once more. */
+    fun demotionsAfterLosing(ids: Set<String>): Map<String, Int> {
+        val gone = ids intersect effectiveAdmins
+        if (gone.isEmpty()) return demotions
+        return demotions + gone.associateWith { (demotions[it] ?: 0) + 1 }
+    }
 
     val effectiveAdmins: Set<String>
         get() = when {
@@ -162,6 +195,8 @@ object CircleAdminPolicy {
             },
             invited = group.invited - memberId,
             version = group.version + 1,
+            removals = group.removalsAfterRemoving(setOf(memberId)),
+            demotions = group.demotionsAfterLosing(setOf(memberId)),
         )
     }
 
@@ -225,6 +260,8 @@ object CircleAdminPolicy {
             pendingAdminHandover = null,
             invited = group.invited - actorId - successor,
             version = group.version + 1,
+            removals = group.removalsAfterRemoving(setOf(actorId)),
+            demotions = group.demotionsAfterLosing(setOf(actorId)),
         )
     }
 
@@ -282,6 +319,7 @@ object CircleAdminPolicy {
             admins = remaining,
             pendingAdminHandover = nextHandover,
             version = group.version + 1,
+            demotions = group.demotionsAfterLosing(setOf(targetMemberId)),
         )
     }
 
@@ -329,6 +367,8 @@ object CircleAdminPolicy {
             pendingAdminHandover = null,
             invited = (group.invited intersect newMembers) - newAdmins,
             version = group.version + 1,
+            removals = group.removalsAfterRemoving(group.members - newMembers),
+            demotions = group.demotionsAfterLosing(group.effectiveAdmins - newAdmins),
         )
     }
 
@@ -364,6 +404,8 @@ object CircleAdminPolicy {
             pendingAdminHandover = nextHandover,
             invited = group.invited - actorId,
             version = group.version + 1,
+            removals = group.removalsAfterRemoving(setOf(actorId)),
+            demotions = group.demotionsAfterLosing(setOf(actorId)),
         )
     }
 

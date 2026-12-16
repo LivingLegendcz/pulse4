@@ -327,6 +327,9 @@ class ReticulumBridge internal constructor(
     private val eventDispatcher = Dispatchers.IO.limitedParallelism(1)
 
     /** eventId → FAILED emitovaný během aktuálního pokusu o odeslání (pozdní HANDED se pak neemituje). */
+    /** C-05: kdy naposledy přišla od brány nějaká data (nebo kdy se spojení navázalo). */
+    @Volatile
+    private var lastGatewayInboundMs = 0L
     private val failedDuringSend = ConcurrentHashMap<String, Boolean>()
     /** C-02: uzel uložení potvrdil (STORED) dřív, než odesílající vlákno došlo k HANDED; ten se pak už nehlásí. */
     private val storedDuringSend = ConcurrentHashMap<String, Boolean>()
@@ -336,6 +339,15 @@ class ReticulumBridge internal constructor(
     private var propagationLink: RnsLinkSession? = null
     @Volatile
     private var propagationLinkConnecting = false
+    /** C-06: do kdy smí rozdělaný link na propagation uzel čekat na LRPROOF (podle počtu hopů, jako RNS.Link). */
+    @Volatile
+    private var propagationLinkEstablishDeadlineMs = 0L
+    /** C-06: po marném pokusu o link nebo cestu se do této doby nezkouší znovu (další položky pumpu nečekají). */
+    @Volatile
+    private var propagationLinkRetryAtMs = 0L
+    /** Počet hopů z posledního ověřeného announce propagation uzlu (bajt hops, jak přišel od brány). */
+    @Volatile
+    private var propagationNodeHops = 1
     private val propagationLinkLock = Any()
 
     private var multicastLock: WifiManager.MulticastLock? = null
@@ -446,6 +458,17 @@ class ReticulumBridge internal constructor(
          */
         internal const val GATEWAY_IDLE_PROBE_MS = 5L * 60_000L
 
+        /**
+         * C-05: rnsd zavře spojení klienta, který ~30 s neodpovídá (TCP_USER_TIMEOUT 24 s + keepalive). Po delším
+         * tichu se proto spojení před odesíláním prověří.
+         */
+        internal const val GATEWAY_STALE_MS = 25_000L
+        private const val GATEWAY_PROBE_WAIT_MS = 700L
+        private const val GATEWAY_READY_POLL_MS = 25L
+
+        /** C-V02: jak dlouho se fronta odloží, když se spojení s uzlem teprve navazuje (ne 5 minut). */
+        internal const val GATEWAY_CONNECTING_RETRY_MS = 15_000L
+
         /** Spojení kratší než tohle se počítá jako neúspěch, aby rychle padající spojení nepřipojovalo každých 5 s. */
         internal const val GATEWAY_STABLE_SESSION_MS = 60_000L
 
@@ -482,6 +505,11 @@ class ReticulumBridge internal constructor(
 
         /** Po kolika zrušeních přenosu téže události příjemcem se to bere jako trvalé odmítnutí (C-03). */
         internal const val MAX_TRANSFER_CANCELS = 3
+
+        /** Nejdelší čekání jednoho volání na link k propagation uzlu; samotný link čeká podle počtu hopů (C-06). */
+        internal const val PROPAGATION_LINK_MAX_WAIT_MS = 20_000L
+        private const val PROPAGATION_PATH_WAIT_MS = 6_000L
+        private const val PROPAGATION_LINK_RETRY_MS = 30_000L
         private const val CONTACT_REACHABLE_MIN_INTERVAL_MS = 30_000L
 
         /** Odklad fronty příjemce, ke kterému teď nevede žádná cesta (brána ani Wi-Fi nejsou k dispozici). */
@@ -695,12 +723,14 @@ class ReticulumBridge internal constructor(
         if (defaultNetworkCallback != null) return
         val cm = systemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
         val cb = object : ConnectivityManager.NetworkCallback() {
+            // C-10: změna výchozí sítě sama TCP spojení s bránou neruší, proto se transport ID brány nemaže
+            // (maže se s koncem spojení); jen se povolí nové dotazy na cestu.
             override fun onAvailable(network: Network) {
-                routingState.onConnectionChanged()
+                routingState.onNetworkChanged()
                 networkWakeSignal.trySend(Unit)
             }
             override fun onLost(network: Network) {
-                routingState.onConnectionChanged()
+                routingState.onNetworkChanged()
             }
         }
         defaultNetworkCallback = cb
@@ -1229,6 +1259,47 @@ class ReticulumBridge internal constructor(
         PLog.i("PulseSync") { "Vyčištěna tabulka lokálních peerů" }
     }
 
+    /**
+     * Připraví spojení s internetovým uzlem před odesíláním (volá pump na začátku běhu), nejdéle [maxWaitMs]:
+     *  - C-V02: po studeném startu nebo během znovupřipojení počká, až se rozdělané spojení naváže, místo aby
+     *    se fronta hned odložila jako „uzel nedostupný“;
+     *  - C-05: spojení, po kterém dlouho nic nepřišlo (Doze: server ho mezitím zavřel a jeho FIN se k nám
+     *    nedostal), prověří zápisem prázdného rámce; mrtvé spojení zápis shodí a hned se naváže nové.
+     * @return `true`, když je spojení s uzlem k dispozici.
+     */
+    fun awaitGatewayReady(maxWaitMs: Long, isCancelled: () -> Boolean = { false }): Boolean {
+        if (!currentNetworkMode().usesGateway || currentGatewayHost().isBlank()) return isGatewayOnline
+        val deadline = System.currentTimeMillis() + maxWaitMs
+        if (isGatewayOnline && System.currentTimeMillis() - lastGatewayInboundMs > GATEWAY_STALE_MS) {
+            probeQuietGatewaySocket()
+            val probeDeadline = minOf(deadline, System.currentTimeMillis() + GATEWAY_PROBE_WAIT_MS)
+            while (isGatewayOnline && System.currentTimeMillis() < probeDeadline && !isCancelled()) Thread.sleep(GATEWAY_READY_POLL_MS)
+            if (isGatewayOnline) lastGatewayInboundMs = System.currentTimeMillis()
+        }
+        if (!isGatewayOnline) networkWakeSignal.trySend(Unit)
+        while (!isGatewayOnline && System.currentTimeMillis() < deadline && !isCancelled() &&
+            _gatewayHealth.value.state == GatewayHealthState.CONNECTING
+        ) {
+            Thread.sleep(GATEWAY_READY_POLL_MS)
+        }
+        return isGatewayOnline
+    }
+
+    /** Prázdný rámec (samotný HDLC_FLAG) rnsd ignoruje; na spojení, které server už zavřel, vrátí síť RST. */
+    private fun probeQuietGatewaySocket() {
+        val writer = tcpWriter ?: return
+        val socket = tcpSocket ?: return
+        try {
+            synchronized(writer) {
+                writer.write(byteArrayOf(HDLC_FLAG))
+                writer.flush()
+            }
+        } catch (e: java.io.IOException) {
+            PLog.i("PulseSync") { "Spojení s bránou je mrtvé (${e.javaClass.simpleName}), navazuji nové" }
+            runCatchingCancellable { socket.close() }
+        }
+    }
+
     /** Spustí klientské spojení k Reticulum TCP uzlu v internetu */
     @Synchronized
     fun startGatewayClient() {
@@ -1298,11 +1369,19 @@ class ReticulumBridge internal constructor(
                     s.connect(InetSocketAddress(host, port), 6000)
                     wasConnectedThisAttempt = true
                     connectedAtMs = System.currentTimeMillis()
-                    synchronized(this@ReticulumBridge) {
-                        tcpSocket = s
-                        tcpWriter = s.getOutputStream()
-                        isGatewayOnline = true
+                    // C-04: connect() nejde zrušit. Spojení, které mezitím nahradil nový výběr uzlu, se nesmí
+                    // zveřejnit: přepsalo by živé spojení a jeho úklid by ho pak nechal „offline“.
+                    val published = synchronized(this@ReticulumBridge) {
+                        val current = isActive && gatewayGeneration.get() == gen
+                        if (current) {
+                            tcpSocket = s
+                            tcpWriter = s.getOutputStream()
+                            lastGatewayInboundMs = connectedAtMs
+                            isGatewayOnline = true
+                        }
+                        current
                     }
+                    if (!published) return@launch
                     _gatewayHealth.value = GatewayHealth(host = host, port = port, state = GatewayHealthState.ONLINE)
                     PLog.i("PulseSync") { "Úspěšně připojeno k Reticulum gateway $host:$port" }
 
@@ -1337,6 +1416,7 @@ class ReticulumBridge internal constructor(
                             continue
                         }
                         if (read == -1) break
+                        lastGatewayInboundMs = System.currentTimeMillis()
                         for (i in 0 until read) {
                             val b = buf[i]
                             if (b == HDLC_FLAG) {
@@ -1365,7 +1445,9 @@ class ReticulumBridge internal constructor(
                         }
                     }
                 } catch (e: Exception) {
-                    if (wasConnectedThisAttempt) {
+                    if (gatewayGeneration.get() != gen) {
+                        // C-04: nahrazené spojení stav nového spojení nepřepisuje.
+                    } else if (wasConnectedThisAttempt) {
                         // Běžné odpojení běžící relace (např. Doze / změna Wi-Fi) – nepovažovat hned za neexistující uzel
                         _gatewayHealth.value = GatewayHealth(host = host, port = port, state = GatewayHealthState.CONNECTING)
                     } else {
@@ -1413,6 +1495,7 @@ class ReticulumBridge internal constructor(
             propagationLink?.close()
             propagationLink = null
             propagationLinkConnecting = false
+            propagationLinkRetryAtMs = 0L
         }
         clearLinkTracking(emitFailures = true, failureReason = "LINK_CLOSED")
         clearResourceCoordinator(emitFailures = true, failureReason = "LINK_CLOSED")
@@ -1476,6 +1559,10 @@ class ReticulumBridge internal constructor(
                     }
                 }
                 routingState.recordDiscoveredDestination(destLower, parsed.publicKey64, parsed.linkCost)
+                if (destLower == propLower) {
+                    propagationNodeHops = packet[1].toInt() and 0xFF
+                    propagationLinkRetryAtMs = 0L
+                }
                 parsed.ratchetPub32?.let { rememberPeerRatchet(destLower, parsed.publicKey64, it) }
                 if (registeredContacts.containsKey(destLower)) {
                     onContactAnnounce(destLower, packet, headerType, dispatchResourceAsync)
@@ -2012,7 +2099,7 @@ class ReticulumBridge internal constructor(
         }
     }
 
-    private fun ensurePropagationLink(timeoutMs: Long = 2500L): RnsLinkSession? {
+    private fun ensurePropagationLink(timeoutMs: Long = PROPAGATION_LINK_MAX_WAIT_MS): RnsLinkSession? {
         propagationLinkLastUseMs = System.currentTimeMillis()
         return ensurePropagationLinkInternal(timeoutMs)?.also { propagationLinkLastUseMs = System.currentTimeMillis() }
     }
@@ -2021,22 +2108,34 @@ class ReticulumBridge internal constructor(
         val propHash = currentPropagationNode().trim().lowercase()
         if (propHash.length != 32 || !isGatewayOnline) return null
 
+        val active = propagationLink?.takeIf {
+            it.state == RnsLinkSession.State.ACTIVE && it.destinationHash.equals(propHash, ignoreCase = true)
+        }
+        if (active != null) return active
+        // C-06: po marném pokusu chvíli nezkoušet znovu, aby každá další položka pumpu nečekala celý timeout.
+        if (System.currentTimeMillis() < propagationLinkRetryAtMs) return null
+
         var propPubKey = routingState.getDiscoveredPublicKey(propHash)
         if (propPubKey == null) {
             requestPathIfNeeded(propHash, force = true)
-            val pathDeadline = System.currentTimeMillis() + 2000L
+            // C-06: odpověď na dotaz na cestu může přes pomalou síť trvat déle než dřívější 2 s.
+            val pathDeadline = System.currentTimeMillis() + minOf(timeoutMs, PROPAGATION_PATH_WAIT_MS)
             while (System.currentTimeMillis() < pathDeadline) {
                 propPubKey = routingState.getDiscoveredPublicKey(propHash)
                 if (propPubKey != null) break
                 Thread.sleep(50)
             }
-            if (propPubKey == null) return null
+            if (propPubKey == null) {
+                propagationLinkRetryAtMs = System.currentTimeMillis() + PROPAGATION_LINK_RETRY_MS
+                return null
+            }
         }
 
         // RNS 1.6+: efemérní klíč link requestu musí splnit keystamp (link cost uzlu). Generování může trvat,
         // proto klíče připravíme mimo propagationLinkLock, a jen když se bude nový link opravdu navazovat.
         val reusable = propagationLink?.let {
-            it.destinationHash.equals(propHash, ignoreCase = true) && it.state != RnsLinkSession.State.CLOSED
+            it.destinationHash.equals(propHash, ignoreCase = true) && it.state == RnsLinkSession.State.PENDING &&
+                propagationLinkConnecting && System.currentTimeMillis() < propagationLinkEstablishDeadlineMs
         } == true
         val linkCost = routingState.linkCostFor(propHash)
         val preparedKeys = if (reusable) {
@@ -2058,7 +2157,10 @@ class ReticulumBridge internal constructor(
                     if (existing.state == RnsLinkSession.State.ACTIVE) {
                         return existing
                     }
-                    if (existing.state == RnsLinkSession.State.PENDING && propagationLinkConnecting) {
+                    // C-06: rozdělaný link, kterému ještě běží lhůta na LRPROOF, se nezahazuje; čeká se na něj dál.
+                    val stillEstablishing = existing.state == RnsLinkSession.State.PENDING && propagationLinkConnecting &&
+                        System.currentTimeMillis() < propagationLinkEstablishDeadlineMs
+                    if (stillEstablishing) {
                         session = existing
                     } else {
                         oldLinkToTearDown = existing
@@ -2069,6 +2171,8 @@ class ReticulumBridge internal constructor(
                     val newSession = RnsLinkSession(propHash, propPubKey, linkCost = linkCost, keys = preparedKeys)
                     propagationLink = newSession
                     propagationLinkConnecting = true
+                    propagationLinkEstablishDeadlineMs =
+                        System.currentTimeMillis() + DirectLinkManager.establishmentTimeoutMs(propagationNodeHops)
                     session = newSession
                     isInitiator = true
                 }
@@ -2088,26 +2192,26 @@ class ReticulumBridge internal constructor(
             break
         }
         val activeSession = session ?: return null
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (activeSession.state == RnsLinkSession.State.ACTIVE) {
-                if (isInitiator) {
-                    synchronized(propagationLinkLock) {
-                        if (propagationLink === activeSession) propagationLinkConnecting = false
-                    }
-                }
-                return activeSession
-            }
+        // C-06: čeká se do lhůty linku (první hop + 6 s na hop, jako RNS.Link), nejdéle [timeoutMs] na jedno volání.
+        val callerDeadline = System.currentTimeMillis() + timeoutMs
+        while (activeSession.state == RnsLinkSession.State.PENDING &&
+            System.currentTimeMillis() < minOf(callerDeadline, propagationLinkEstablishDeadlineMs)
+        ) {
             Thread.sleep(50)
         }
-        if (isInitiator) {
-            synchronized(propagationLinkLock) {
-                if (propagationLink === activeSession) {
-                    propagationLinkConnecting = false
-                    if (activeSession.state != RnsLinkSession.State.ACTIVE) {
+        synchronized(propagationLinkLock) {
+            if (propagationLink === activeSession) {
+                when {
+                    activeSession.state == RnsLinkSession.State.ACTIVE -> propagationLinkConnecting = false
+                    System.currentTimeMillis() >= propagationLinkEstablishDeadlineMs -> {
+                        // Uzel v lhůtě neodpověděl: link zahodit a chvíli to nezkoušet.
+                        propagationLinkConnecting = false
                         activeSession.close()
                         propagationLink = null
+                        propagationLinkRetryAtMs = System.currentTimeMillis() + PROPAGATION_LINK_RETRY_MS
                     }
+                    // Jinak vypršelo jen čekání volajícího: link zůstává rozdělaný a pozdní LRPROOF ho aktivuje.
+                    else -> Unit
                 }
             }
         }
@@ -2602,7 +2706,12 @@ class ReticulumBridge internal constructor(
 
     private fun probeOverInternet(destHash: String, usePropagation: Boolean): RecipientProbe {
         if (currentNetworkMode() == NetworkMode.LOCAL_ONLY || !isGatewayOnline) {
-            return RecipientProbe(reachable = false, retryAfterMs = RECIPIENT_UNREACHABLE_RETRY_MS)
+            // C-V02: „právě se připojuje“ není „nedostupný“: zkusit za chvíli, ne až za 5 minut.
+            val connecting = currentNetworkMode().usesGateway && _gatewayHealth.value.state == GatewayHealthState.CONNECTING
+            return RecipientProbe(
+                reachable = false,
+                retryAfterMs = if (connecting) GATEWAY_CONNECTING_RETRY_MS else RECIPIENT_UNREACHABLE_RETRY_MS,
+            )
         }
         requestPathIfNeeded(destHash)
         val propReady = usePropagation && propagationConfigured()
@@ -3121,10 +3230,10 @@ class ReticulumBridge internal constructor(
             ratchetPrivs = ownRatchets.map { it.privateKey },
         )
         val msg = lxmfWire?.let { LxmfCodec.unpack(it) }
-        val senderPub = msg?.let { m -> registeredContacts[m.sourceHash]?.let { decodeContactPubKey64(it) } }
-        val verified = lxmfWire != null && senderPub != null &&
-            LxmfCodec.unpack(lxmfWire, senderPub.second.encoded)?.signatureValid == true
-        val decoded = if (verified && msg != null) {
+        val senderEdPub = msg?.let { m -> registeredContacts[m.sourceHash]?.let { decodeContactPubKey64(it) } }?.second
+        val decoded = if (lxmfWire != null && msg != null && senderEdPub != null &&
+            LxmfCodec.unpack(lxmfWire, senderEdPub.encoded)?.signatureValid == true
+        ) {
             decodeIncomingEncryptedEnvelope(String(msg.content, Charsets.UTF_8), selfInfo.deliveryHash)
         } else {
             null

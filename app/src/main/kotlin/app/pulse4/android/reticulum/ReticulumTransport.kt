@@ -125,6 +125,8 @@ class ReticulumTransport(
         val info = bridge.ensureStarted()
         val usePropagation = settings.propagationNode.isNotBlank()
         ensureContactsRegistered()
+        // C-V02, C-05: počkat na rozdělané spojení s uzlem a prověřit spojení, po kterém dlouho nic nepřišlo.
+        runCatchingCancellable { bridge.awaitGatewayReady(minOf(windowMs / 2, GATEWAY_READY_WAIT_MS), isCancelled) }
         val preLocalPeers = if (forceGateway) emptySet() else bridge.localPeerHashes()
         val preDue = outbox.due(nowMs, localPeers = preLocalPeers)
         // Přímé linky ke všem příjemcům mimo Wi-Fi se začnou navazovat hned a souběžně (bez čekání, mimo pumpLock).
@@ -271,5 +273,8 @@ class ReticulumTransport(
     companion object {
         /** Jak dlouho zůstávají potvrzené / trvale neúspěšné položky v outboxu pro přehled v UI. */
         internal const val FINISHED_RETENTION_MS = 7L * 24 * 3600 * 1000
+
+        /** Nejdelší čekání pumpu na rozdělané spojení s internetovým uzlem (C-V02). */
+        internal const val GATEWAY_READY_WAIT_MS = 8_000L
     }
 }

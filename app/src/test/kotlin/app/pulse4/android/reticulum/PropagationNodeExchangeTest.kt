@@ -377,4 +377,51 @@ class PropagationNodeExchangeTest {
         bridge.send(contactDest, "{\"k\":\"v\"}", propagated = true, eventId = "evt-retry")
         assertEquals(false, deposits.last().contentEquals(deposits.first()))
     }
+
+    /**
+     * RNS gives the initiator the first-hop timeout plus 6 s per hop to get the link proof. The app used to give up
+     * after 2.5 s and threw the late proof away, so a mailbox on a slow path never connected.
+     */
+    @Test
+    fun mailboxWhoseLinkProofComesThreeSecondsLateIsStillUsed() {
+        val bridge = newBridge()
+        announcePn(bridge, stampCost = 8)
+        var linkRequests = 0
+        var listRequests = 0
+        var node: RnsLinkSession? = null
+        bridge.rawPacketSenderOverride = { pkt ->
+            val type = pkt[0].toInt() and 0x03
+            val responder = node
+            when {
+                type == RnsPacketType.LINKREQUEST -> {
+                    linkRequests++
+                    val accepted = RnsLinkSession.accept(pkt, propNodeHex, peerEdPriv)!!
+                    node = accepted.session
+                    Thread {
+                        Thread.sleep(3_000)
+                        bridge.handleIncomingRnsPacketForTest(accepted.proofPacket)
+                    }.start()
+                }
+                responder == null || type != RnsPacketType.DATA -> Unit
+                pkt[18] == RnsContext.LRRTT -> responder.handleLinkRtt(pkt.copyOfRange(19, pkt.size))
+                pkt[18] == RnsContext.REQUEST -> {
+                    listRequests++
+                    responder.decryptLinkPayload(pkt.copyOfRange(19, pkt.size))
+                    val reqId = RnsCrypto.packetTruncatedHash(pkt)
+                    bridge.handleIncomingRnsPacketForTest(
+                        responder.buildEncryptedLinkPacket(RnsContext.RESPONSE, MsgPack.encode(listOf(reqId, emptyList<ByteArray>())))!!,
+                    )
+                }
+            }
+            true
+        }
+
+        val started = System.currentTimeMillis()
+        bridge.syncInbox()
+        val tookMs = System.currentTimeMillis() - started
+
+        assertEquals(1, linkRequests, "the pending link must be kept, not replaced")
+        assertEquals(1, listRequests, "inbox sync must go on once the late proof arrived (took $tookMs ms)")
+        assertTrue(tookMs in 2_500..10_000, "took $tookMs ms")
+    }
 }

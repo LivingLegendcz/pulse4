@@ -331,6 +331,130 @@ class ExportTest {
         assertEquals(StepState.FAILED, o.record.steps[ExportStep.VERIFY_STORED]); assertEquals(0, g.calendar.size)
     }
 
+    // ---- trvalý záznam, dohledání podle značky a konektor bez požadavku na zařízení ----
+
+    @Test fun `record is stored before the first remote call and after every step`() {
+        val g = FakeGarmin()
+        val saved = ArrayList<ExportRecord>()
+        val watching = object : GarminWorkoutApi by g {
+            override fun upsertWorkout(w: Workout, marker: String, existingId: String?): String {
+                assertTrue(saved.isNotEmpty(), "záznam musí být uložen dřív, než se v Garminu cokoli změní")
+                assertTrue(saved.last().createAttempted, "pokus o vytvoření je v uloženém záznamu vidět předem")
+                return g.upsertWorkout(w, marker, existingId)
+            }
+            override fun schedule(workoutId: String, date: String): String {
+                assertEquals("gw1", saved.last().garminWorkoutId, "ID tréninku je uložené dřív, než vznikne položka kalendáře")
+                assertEquals(StepState.DONE, saved.last().steps[ExportStep.VERIFY_STORED])
+                return g.schedule(workoutId, date)
+            }
+        }
+        val out = assertIs<ExportOutcome.Finished>(ExportRunner(watching, save = { saved += it }).run(rec, run1()))
+        assertEquals(out.record, saved.last(), "poslední uložený stav je výsledek")
+        assertTrue(saved.any { it.garminCalendarId != null && it.steps[ExportStep.SCHEDULE] == StepState.DONE })
+    }
+
+    @Test fun `unexpected error keeps the last known state instead of losing the created workout`() {
+        val g = FakeGarmin()
+        val saved = ArrayList<ExportRecord>()
+        val broken = object : GarminWorkoutApi by g {
+            override fun getWorkout(id: String): RemoteWorkout? = throw IllegalStateException("nečekaný tvar odpovědi")
+        }
+        val f = assertIs<ExportOutcome.Failed>(ExportRunner(broken, save = { saved += it }).run(rec, run1()))
+        assertEquals("gw1", f.record.garminWorkoutId, "ID vytvořeného tréninku se nesmí ztratit")
+        assertEquals(f.record, saved.last())
+        // Další pokus už nic nezakládá: pokračuje od uloženého stavu.
+        assertIs<ExportOutcome.Finished>(ExportRunner(g).run(f.record, run1()))
+        assertEquals(1, g.workouts.size); assertEquals(1, g.upserts)
+    }
+
+    @Test fun `workout created by an interrupted run is found by its marker and not created twice`() {
+        val g = FakeGarmin()
+        var stored: ExportRecord? = null
+        val dying = object : GarminWorkoutApi by g {
+            override fun upsertWorkout(w: Workout, marker: String, existingId: String?): String {
+                g.upsertWorkout(w, marker, existingId)
+                throw OutOfMemoryError("proces skončil hned po odpovědi Garminu")
+            }
+        }
+        runCatching { ExportRunner(dying, save = { stored = it }).run(rec, run1()) }
+        val left = stored!!
+        assertEquals(null, left.garminWorkoutId); assertTrue(left.createAttempted)
+        assertEquals(1, g.workouts.size, "trénink v Garminu vznikl, jen se nestihlo uložit jeho ID")
+
+        val out = assertIs<ExportOutcome.Finished>(ExportRunner(g).run(left, run1()))
+        assertEquals(1, g.workouts.size, "druhý trénink nesmí vzniknout")
+        assertEquals("gw1", out.record.garminWorkoutId)
+    }
+
+    @Test fun `connector without device sync still finishes the export at the scheduled level`() {
+        val g = FakeGarmin()
+        val noDevice = object : GarminWorkoutApi by g {
+            override fun requestDeviceSync(): Unit = throw UnsupportedOperationException("Synchronizaci hodinek spusťte v aplikaci Garmin Connect")
+        }
+        val out = assertIs<ExportOutcome.Finished>(ExportRunner(noDevice).run(rec, run1()))
+        assertEquals(ExportLevel.SCHEDULED, out.record.level)
+        assertEquals(ExportRunner.DEVICE_SYNC_HINT, out.record.message)
+        assertFalse(out.record.blocked)
+        assertEquals(1, g.calendar.size)
+        // Opakování nic nepřidá a skončí stejně.
+        assertIs<ExportOutcome.Finished>(ExportRunner(noDevice).run(out.record, run1()))
+        assertEquals(1, g.upserts); assertEquals(1, g.schedules)
+    }
+
+    @Test fun `ambiguous result is resolved by reading on the next run`() {
+        val g = FakeGarmin().apply { timeoutAfterUpsert = true; listFails = true }
+        val runner = ExportRunner(g)
+        val n = assertIs<ExportOutcome.NeedsVerification>(runner.run(rec, run1()))
+        // Garmin je znovu dostupný: trénink se dohledá podle značky a export pokračuje bez druhého vytvoření.
+        g.listFails = false
+        val out = assertIs<ExportOutcome.Finished>(runner.run(n.record, run1()))
+        assertEquals(1, g.workouts.size)
+        assertEquals("gw1", out.record.garminWorkoutId)
+        assertFalse(out.record.blocked)
+    }
+
+    @Test fun `ambiguous calendar result is resolved by reading on the next run`() {
+        val g2 = FakeGarmin().apply { timeoutAfterSchedule = true }
+        val flaky = object : GarminWorkoutApi by g2 {
+            var calls = 0
+            override fun listCalendar(date: String): List<RemoteScheduled> {
+                calls++
+                if (calls == 2) throw ProviderError.Network("down")
+                return g2.listCalendar(date)
+            }
+        }
+        val n = assertIs<ExportOutcome.NeedsVerification>(ExportRunner(flaky).run(rec, run1()))
+        val out = assertIs<ExportOutcome.Finished>(ExportRunner(flaky).run(n.record, run1()))
+        assertEquals(1, g2.schedules, "položka se přijme, druhá nevznikne")
+        assertEquals(1, g2.calendar.size)
+        assertEquals(g2.calendar.single().calendarId, out.record.garminCalendarId)
+    }
+
+    @Test fun `workout deleted in Garmin Connect is exported again instead of failing forever`() {
+        val g = FakeGarmin(); val runner = ExportRunner(g)
+        val done = runner.run(rec, run1()).record
+        g.workouts.clear(); g.calendar.clear()
+        val f = assertIs<ExportOutcome.Failed>(runner.run(done, run1()))
+        assertEquals(null, f.record.garminWorkoutId); assertEquals(null, f.record.garminCalendarId)
+        val again = assertIs<ExportOutcome.Finished>(runner.run(f.record, run1()))
+        assertEquals(1, g.workouts.size); assertEquals(1, g.calendar.size)
+        assertEquals(g.workouts.keys.single(), again.record.garminWorkoutId)
+    }
+
+    @Test fun `sport that Garmin cannot store is refused before any remote call`() {
+        val g = FakeGarmin()
+        val caps = DeviceCapabilities(mapOf(Sport.HIKING to setOf(TargetSpec.None::class.java)))
+        val hike = run1().copy(sport = Sport.HIKING, nodes = listOf(WorkoutNode.Step(StepType.WORK, DurationSpec.Time(600))))
+        val f = assertIs<ExportOutcome.Failed>(ExportRunner(g, caps).run(rec, hike))
+        assertEquals(StepState.FAILED, f.record.steps[ExportStep.VALIDATE]); assertEquals(0, g.upserts)
+    }
+
+    @Test fun `record written by an older version is read with the new field at its default`() {
+        val old = """{"exportId":"abcdef123","planId":"p1","revision":2,"scheduledWorkoutId":"w1","date":"2026-11-02","garminWorkoutId":"gw1"}"""
+        val r = Wire.json.decodeFromString(ExportRecord.serializer(), old)
+        assertFalse(r.createAttempted); assertEquals("gw1", r.garminWorkoutId)
+    }
+
     @Test fun `cleanup only touches workouts with a local mapping`() {
         val remote = listOf(RemoteWorkout("gw1", "moje", "s"), RemoteWorkout("foreign", "cizí plán", "s"))
         val mapped = listOf(rec.copy(garminWorkoutId = "gw1"), rec.copy(exportId = "zzzzzz1"))

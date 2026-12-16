@@ -11,18 +11,14 @@ import android.mtp.MtpConstants
 import android.mtp.MtpDevice
 import android.os.Build
 import androidx.core.content.ContextCompat
-import app.pulse4.android.data.toDomain
-import app.pulse4.android.data.toRow
 import app.pulse4.domain.MetricObservation
-import app.pulse4.domain.PLog
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.fit.SleepContent
 import app.pulse4.garmin.ble.DirectoryEntry
 import app.pulse4.garmin.ble.GarminDataSink
-import app.pulse4.garmin.ble.GarminDirectMerge
 import app.pulse4.garmin.ble.GarminWatchFiles
 import app.pulse4.garmin.ble.SyncLedger
 import java.io.File
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -89,11 +85,8 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
             _running.value = true
             val msg = try {
                 runMtpSync(mgr, device, lastDaysOnly, nowMs)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
-                PLog.w(TAG, e) { "garmin usb mtp sync failed" }
-                "USB synchronizace selhala: ${e.message ?: e.javaClass.simpleName}"
+            } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+                GarminSyncFailures.message(e, "USB synchronizace") ?: throw e
             } finally {
                 _running.value = false
             }
@@ -149,11 +142,13 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
                 notBeforeMs = notBefore,
             )
             val handleByKey = discovered.associate { (ref, handle) -> ref.ledgerKey to handle }
+            sl.garminDirect.relabelOldImportsOnce()
             val sink = buildSink(nowMs)
             var imported = 0
             var obsCount = 0
             var activities = 0
             var failed = 0
+            val sleepKinds = ArrayList<SleepContent>()
             for (ref in selection.toImport) {
                 val handle = handleByKey[ref.ledgerKey] ?: continue
                 val bytes = mtp.getObject(handle, ref.sizeBytes.toInt())
@@ -161,7 +156,7 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
                     failed++
                     continue
                 }
-                val outcome = GarminWatchFiles.ingestFit(ref, bytes, sl.settings.accountId, sl.settings.zoneId, origin, sink)
+                val outcome = GarminWatchFiles.ingestFit(ref, bytes, sl.settings.accountId, sl.settings.zoneId, origin, sink, watchZoneId = java.time.ZoneId.systemDefault().id)
                 if (outcome.error != null) {
                     failed++
                 } else {
@@ -169,6 +164,7 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
                     imported++
                     obsCount += outcome.observations
                     if (outcome.activity) activities++
+                    sleepKinds += outcome.sleep
                 }
             }
             sl.settings.put(K_LAST_SYNC, nowMs.toString())
@@ -180,6 +176,11 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
                     append("$imported souborů, $obsCount měření, $activities aktivit")
                 }
                 if (failed > 0) append(", $failed selhalo")
+                GarminDirectStore.sleepNote(
+                    context,
+                    withoutStages = sleepKinds.count { it == SleepContent.UNSTAGED },
+                    unreadable = sleepKinds.count { it == SleepContent.NO_SLEEP_STAGES },
+                )?.let { append(". ").append(it) }
             }
         } finally {
             runCatchingCancellable { mtp.close() }
@@ -219,15 +220,10 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
         }
 
         override suspend fun activityFit(entry: DirectoryEntry, bytes: ByteArray) {
-            sl.importService.importFit(bytes, nowMs)
+            sl.importService.importFit(bytes, nowMs, sourceProvider = app.pulse4.domain.Provider.GARMIN_DIRECT)
         }
 
-        override suspend fun observations(items: List<MetricObservation>) {
-            sl.db.runInTransaction {
-                val existing = items.map { it.id }.chunked(ID_BATCH).flatMap { sl.db.observations().byIds(it) }.associateBy({ it.id }, { it.toDomain() })
-                sl.db.observations().upsert(items.map { GarminDirectMerge.merge(existing[it.id], it).toRow() })
-            }
-        }
+        override suspend fun observations(items: List<MetricObservation>) = GarminDirectStore.store(sl.db, items)
     }
 
     private class FileLedger(private val file: File) : SyncLedger {
@@ -239,13 +235,11 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
     }
 
     companion object {
-        private const val TAG = "GarminUsbMtp"
         private const val ACTION_USB_PERMISSION = "app.pulse4.android.USB_MTP_PERMISSION"
         private const val ROOT_PARENT = -1
         private const val PERMISSION_TIMEOUT_MS = 30_000L
         private const val DEFAULT_WINDOW_DAYS = 30
         private const val DAY_MS = 24L * 3600_000L
-        private const val ID_BATCH = 500
         private const val K_LAST_SYNC = "garminUsb.lastSyncMs"
         private const val K_LAST_RESULT = "garminUsb.lastResult"
     }

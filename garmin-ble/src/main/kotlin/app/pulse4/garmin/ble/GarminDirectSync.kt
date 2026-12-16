@@ -3,6 +3,7 @@ package app.pulse4.garmin.ble
 import app.pulse4.domain.MetricObservation
 import app.pulse4.fit.FitHealthImporter
 import app.pulse4.fit.FitHealthResult
+import app.pulse4.fit.SleepContent
 import kotlinx.coroutines.coroutineScope
 
 /** Kam synchronizace ukládá výsledky. V aplikaci Room + šifrované FIT přílohy, v testech paměť. */
@@ -23,6 +24,10 @@ data class GarminDirectResult(
     val activities: Int,
     val unparsedFiles: List<Pair<DirectoryEntry, String>>,
     val badFrames: Int,
+    /** Soubory spánku bez fází, ze kterých se uložila jen odhadnutá délka spánku (hodinky fáze nepočítají). */
+    val sleepFilesWithoutStages: Int = 0,
+    /** Soubory spánku, ze kterých spánek určit nešel vůbec (žádná fáze spánku ani surové vzorky). */
+    val sleepFilesUnreadable: Int = 0,
 )
 
 /**
@@ -38,6 +43,11 @@ class GarminDirectSync(
     private val accountId: String,
     private val recorder: TrafficRecorder = TrafficRecorder.None,
     private val clock: () -> Long = System::currentTimeMillis,
+    /**
+     * Pásmo, ve kterém pulse4 dělí měření do dní (pásmo analýzy z nastavení). Hodinkám se neposílá: jejich čas se
+     * řídí telefonem ([GfdiSessionConfig.watchZone]), a podle něj se také počítá den kroků.
+     */
+    private val dataZoneId: String = config.watchZone().id,
 ) {
     suspend fun run(options: FileSyncOptions = FileSyncOptions()): GarminDirectResult = coroutineScope {
         val session = GfdiSession(link, config, recorder, clock)
@@ -47,6 +57,7 @@ class GarminDirectSync(
             val origin = "${connected.device.deviceName.ifBlank { connected.device.deviceModel }} #${connected.device.unitId}"
             var obsCount = 0
             var activities = 0
+            val sleepKinds = ArrayList<SleepContent>()
             val unparsed = ArrayList<Pair<DirectoryEntry, String>>()
             val report = FileSync(session, clock).syncNewFiles(ledger, options) { file ->
                 sink.rawFile(file.entry, file.bytes)
@@ -57,14 +68,19 @@ class GarminDirectSync(
                             sink.activityFit(file.entry, file.bytes)
                             activities++
                         }
-                        val items = GarminDirectMapper.map(parsed.health, accountId, config.zone.id, origin)
+                        val items = GarminDirectMapper.map(parsed.health, accountId, dataZoneId, origin, watchZoneId = config.watchZone().id)
                         if (items.isNotEmpty()) sink.observations(items)
                         obsCount += items.size
+                        sleepKinds += parsed.health.sleepContent
                         recorder.note("Soubor ${file.entry.fileIndex} (${file.entry.kind}, ${file.bytes.size} B): ${items.size} měření")
                     }
                 }
             }
-            GarminDirectResult(connected.device, report, obsCount, activities, unparsed, session.badFrames)
+            GarminDirectResult(
+                connected.device, report, obsCount, activities, unparsed, session.badFrames,
+                sleepFilesWithoutStages = sleepKinds.count { it == SleepContent.UNSTAGED },
+                sleepFilesUnreadable = sleepKinds.count { it == SleepContent.NO_SLEEP_STAGES },
+            )
         } finally {
             session.stop()
         }

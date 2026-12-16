@@ -202,7 +202,8 @@ class GarminTest {
             "sleepScores": {"overall": {"value": 78}}
         }"""
         val http = FakeHttp(MutableList(2) { ok(dailyBody) })
-        val f = GarminPersonalFetcher(GarminEndpointsConfig.parse(multiSpec), http, { "KEY" }, "acc", "UTC", { 10 * DAY }, initialDays = 0)
+        // Bez klouzavého okna: test hlídá sdílení jedné odpovědi mezi metrikami téhož dne.
+        val f = GarminPersonalFetcher(GarminEndpointsConfig.parse(multiSpec), http, { "KEY" }, "acc", "UTC", { 10 * DAY }, initialDays = 0, rollingDays = 0)
         val batch = f.fetch(SyncArea.SLEEP, 10 * DAY)
         assertEquals(1, http.gets.size, "Stejná URL se má stáhnout jen jednou")
         assertEquals(4, batch.items.size, "Žádná metrika nesmí být zahozena kolizí ID")

@@ -364,6 +364,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
     val profileData by io(tick) {
         Triple(sl.settings.displayName, sl.settings.zoneId, sl.settings.mapStyleUrl)
     }
+    val followsPhoneZone by io(tick) { sl.settings.zoneMode == app.pulse4.android.data.ZoneMode.FOLLOW_PHONE }
 
     var displayName by remember(profileData) { mutableStateOf(profileData?.first ?: "Já") }
     var zoneId by remember(profileData) { mutableStateOf(profileData?.second ?: ZoneId.systemDefault().id) }
@@ -682,7 +683,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                             val sysZone = ZoneId.systemDefault().id
                             zoneId = sysZone
                             scope.launch(Dispatchers.IO) {
-                                sl.settings.zoneId = sysZone
+                                sl.settings.zoneMode = app.pulse4.android.data.ZoneMode.FOLLOW_PHONE
                                 activeFmt = Fmt(ZoneId.of(sysZone), units = sl.settings.unitSystem)
                                 feedback = "Nastaveno pásmo podle telefonu: $sysZone"
                                 tick++
@@ -708,7 +709,8 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val currentLabel = allZones.firstOrNull { it.first == zoneId }?.second ?: zoneId
+                            val zoneLabel = allZones.firstOrNull { it.first == zoneId }?.second ?: zoneId
+                            val currentLabel = if (followsPhoneZone == true) stringResource(R.string.zone_follows_phone, zoneLabel) else zoneLabel
                             Text(
                                 currentLabel,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -757,7 +759,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                                     scope.launch(Dispatchers.IO) {
                                         val validZone = runCatchingCancellable { ZoneId.of(id) }.getOrNull()
                                         if (validZone != null) {
-                                            sl.settings.zoneId = validZone.id
+                                            sl.settings.fixZone(validZone.id)
                                             activeFmt = Fmt(validZone, units = sl.settings.unitSystem)
                                             feedback = "Časové pásmo změněno na: ${validZone.id}"
                                             tick++
@@ -773,9 +775,9 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                 Button(
                     onClick = {
                         scope.launch(Dispatchers.IO) {
-                            val validZone = runCatchingCancellable { ZoneId.of(zoneId.trim()) }.getOrNull() ?: ZoneId.systemDefault()
+                            // G-04: pásmo ukládá výběr výše; uložení jména ho nesmí zafixovat na hodnotu zobrazenou v poli.
+                            val validZone = runCatchingCancellable { ZoneId.of(sl.settings.zoneId) }.getOrNull() ?: ZoneId.systemDefault()
                             sl.settings.displayName = displayName.trim().ifBlank { "Já" }
-                            sl.settings.zoneId = validZone.id
                             activeFmt = Fmt(validZone, units = sl.settings.unitSystem)
                             feedback = "Jméno profilu ('${sl.settings.displayName}') a časové pásmo (${validZone.id}) uloženo."
                             tick++
@@ -1555,6 +1557,29 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
     val savedGarminKey by io(tick) { sl.secrets.getString(SecretStore.GARMIN_API_KEY) }
     val hasGarminKey = !savedGarminKey.isNullOrBlank()
     val garminLoggedInFromStore by io(tick) { sl.secrets.getString(SecretStore.GARMIN_EXT_TOKENS) != null }
+    // H2-V03: přihlášení k jinému účtu Garmin – nejdřív rozhodnutí o datech předchozího účtu, pak synchronizace.
+    val garminAccountChangePending by io(tick) {
+        val guard = app.pulse4.android.di.GarminAccountGuard.of(sl)
+        guard.rememberCurrent(sl.garminExt.accountEmail())
+        guard.pending
+    }
+    if (garminAccountChangePending == true) {
+        val doneText = stringResource(R.string.garmin_account_changed_done)
+        fun decide(remove: Boolean) {
+            scope.launch {
+                syncing = true
+                withContext(Dispatchers.IO) {
+                    val guard = app.pulse4.android.di.GarminAccountGuard.of(sl)
+                    if (remove) guard.removePrevious() else guard.keepPrevious()
+                    runCatchingCancellable { sl.importService.runAll(System.currentTimeMillis()) }
+                }
+                notice = doneText
+                syncing = false
+                tick++
+            }
+        }
+        GarminAccountChangeDialog(busy = syncing, onKeep = { decide(remove = false) }, onRemove = { decide(remove = true) })
+    }
     var garminLoggedInImmediate by remember { mutableStateOf<Boolean?>(null) }
     val garminLoggedIn = garminLoggedInImmediate ?: garminLoggedInFromStore
     var expandGarminSync by rememberSaveable { mutableStateOf(false) }
@@ -1870,7 +1895,17 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                         needMfa = false
                                         editingGarminLogin = false
                                         garminLoggedInImmediate = true
+                                        val otherAccount = withContext(Dispatchers.IO) {
+                                            app.pulse4.android.di.GarminAccountGuard.of(sl)
+                                                .onLogin(sl.garminExt.accountEmail() ?: email, System.currentTimeMillis())
+                                        }
                                         tick++
+                                        if (otherAccount) {
+                                            // Synchronizaci spustí až volba v dialogu (ponechat / odstranit data předchozího účtu).
+                                            notice = null
+                                            syncing = false
+                                            return@launch
+                                        }
                                         notice = "Přihlášeno do Garmin Connect ($email). Probíhá synchronizace dat…"
                                         val syncRes = withContext(Dispatchers.IO) {
                                             runCatchingCancellable { sl.importService.runAll(System.currentTimeMillis()) }.getOrNull()

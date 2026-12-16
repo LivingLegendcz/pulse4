@@ -5,6 +5,7 @@ import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
 import app.pulse4.domain.Reading
+import app.pulse4.domain.SleepWindows
 import app.pulse4.provider.SyncArea
 import java.time.LocalDate
 
@@ -81,7 +82,11 @@ object Aggregation {
         val s = samples.filter { it.type == t && !it.deleted && it.value.isFinite() }.sortedBy { it.startUtcMs }
         if (s.isEmpty()) return null
         return when (of(t)) {
-            Agg.SUM -> ofPreferredProvider(s).sumOf { it.value }
+            Agg.SUM -> {
+                val deduped = ofPreferredProvider(s)
+                // Spánek: překrývající se okna téhož zdroje jsou tatáž noc uložená dvakrát, nesmí se sečíst.
+                (if (t == MetricType.SLEEP_DURATION) SleepWindows.distinctNights(deduped) else deduped).sumOf { it.value }
+            }
             Agg.LAST -> (if (t in dailySummaryTypes) ofPreferredProvider(s) else s).last().value
             Agg.AVG -> s.map { it.value }.average()
         }

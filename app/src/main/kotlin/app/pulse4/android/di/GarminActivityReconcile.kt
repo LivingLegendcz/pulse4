@@ -1,0 +1,214 @@
+package app.pulse4.android.di
+
+import app.pulse4.android.data.ActivityRow
+import app.pulse4.android.data.TrackRow
+import app.pulse4.android.data.toRow
+import app.pulse4.domain.Activity
+import app.pulse4.domain.Provider
+import app.pulse4.domain.Sport
+import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.sync.Wire
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlin.math.abs
+
+/**
+ * Sladění aktivit Garminu mezi zdroji a v čase (D-05, D-09).
+ *
+ * - Tentýž trénink může přijít z cloudu (`garmin-<id>`) i jako FIT přímo z hodinek (`fit-<hash>`). Obě kopie mají
+ *   stejný začátek (hodinky ho zapisují do FIT a cloud ho z téhož FIT čte), proto se párují podle |Δstart| ≤ 2 s
+ *   a výsledkem je jeden záznam. Identitu drží cloud (stabilní id), stopu a detaily dodá kterákoli kopie.
+ * - Cloudový záznam není neměnný: přejmenování, změna typu nebo oříznutí v Garmin Connect se při dalším čtení
+ *   okna promítne do uloženého řádku a aktivita smazaná v Garmin Connect se smaže i tady.
+ *
+ * Mazat se smí jen podle úplně načteného okna; prázdná, částečná nebo podezřelá odpověď nikdy nic nesmaže.
+ */
+@Suppress("TooManyFunctions") // jedno místo pro párování, obnovu i mazání; rozdělení by pravidla roztrhalo
+internal object GarminActivityReconcile {
+    /** Tolerance začátku dvou kopií téhož tréninku. */
+    const val TWIN_TOLERANCE_MS = 2_000L
+
+    /** Klouzavé okno, které se při každé synchronizaci čte znovu. */
+    const val WINDOW_MS = 30L * 86_400_000L
+
+    /** Aktivity těsně u hrany okna se nemažou: začátek v pulse4 (z FIT) a v seznamu se může o vteřiny lišit. */
+    const val EDGE_MARGIN_MS = 3_600_000L
+
+    /** Kolik aktivit nejvýš se čte při běžné synchronizaci (10 stránek po 30). */
+    const val MAX_WINDOW_ACTIVITIES = 300
+
+    /** Od kolika místních aktivit v okně bereme „v seznamu není ani jedna z nich“ jako cizí účet, ne jako mazání. */
+    private const val SUSPICIOUS_FROM = 3
+
+    private val CLOUD_ID = Regex("garmin-\\d+")
+    private val json = Wire.json
+
+    // ---------- čtení seznamu ----------
+
+    fun activityId(obj: JsonObject): String? = (obj["activityId"] as? JsonPrimitive)?.content?.takeIf { it != "null" }
+
+    /** Začátek aktivity ze seznamu Garminu (UTC), nebo null, když ho položka nenese. */
+    fun cloudStartMs(obj: JsonObject): Long? {
+        val gmt = (obj["startTimeGMT"] as? JsonPrimitive)?.content?.takeIf { it != "null" }
+        val parsed = gmt?.let {
+            runCatchingCancellable {
+                java.time.LocalDateTime.parse(it.replace(' ', 'T')).toInstant(java.time.ZoneOffset.UTC).toEpochMilli()
+            }.getOrNull()
+        }
+        return parsed ?: (obj["beginTimestamp"] as? JsonPrimitive)?.content?.toDoubleOrNull()?.toLong()
+    }
+
+    /** Stránka seznamu (řazeného od nejnovějších) už sahá před začátek okna, dál číst netřeba. */
+    fun pageReachesBeyondWindow(page: List<JsonElement>, nowMs: Long): Boolean =
+        page.any { el -> (el as? JsonObject)?.let(::cloudStartMs)?.let { it < nowMs - WINDOW_MS } == true }
+
+    // ---------- párování kopií ----------
+
+    /** Jiný záznam nejvyšší úrovně se stejným začátkem (±2 s). Cloudová kopie má přednost před souborem. */
+    fun twin(store: ActivityImportStore, startMs: Long, excludeId: String, onlyFileCopies: Boolean = false): ActivityRow? =
+        store.between(startMs - TWIN_TOLERANCE_MS, startMs + TWIN_TOLERANCE_MS)
+            .filter { it.id != excludeId && !ImportService.isMultisportLegId(it.id) && !isLeg(it) }
+            .filter { !onlyFileCopies || it.id.startsWith("fit-") }
+            .sortedWith(compareBy<ActivityRow> { if (CLOUD_ID.matches(it.id)) 0 else 1 }.thenBy { abs(it.startUtcMs - startMs) })
+            .firstOrNull()
+
+    private fun isLeg(row: ActivityRow): Boolean = decode(row)?.tags?.contains("multisport-leg") == true
+
+    /**
+     * Cloud přinesl trénink, který už je uložený jako soubor z hodinek: záznam přejde pod cloudové id
+     * (souhrn z cloudu, detaily a stopa z hodinek) a kopie `fit-…` včetně úseků zmizí.
+     */
+    fun adoptFileCopy(store: ActivityImportStore, fileCopy: ActivityRow, cloud: Activity) {
+        val base = decode(fileCopy)?.copy(id = cloud.id, provider = cloud.provider, externalId = cloud.externalId, accountId = cloud.accountId)
+        val merged = if (base != null) overlay(base, cloud) else cloud
+        store.inTransaction {
+            store.upsert(merged.toRow(json.encodeToString(Activity.serializer(), merged)))
+            store.track(fileCopy.id)?.let { store.upsertTrack(TrackRow(cloud.id, it.json)) }
+            for (legId in legIds(store, fileCopy.id)) {
+                val suffix = legId.removePrefix(fileCopy.id)
+                val leg = store.get(legId)?.let(::decode) ?: continue
+                val moved = leg.copy(
+                    id = cloud.id + suffix,
+                    provider = cloud.provider,
+                    externalId = cloud.externalId?.let { it + suffix },
+                    tags = leg.tags.map { if (it.startsWith("parent:")) "parent:${cloud.id}" else it }.toSet(),
+                )
+                store.upsert(moved.toRow(json.encodeToString(Activity.serializer(), moved)))
+                store.track(legId)?.let { store.upsertTrack(TrackRow(moved.id, it.json)) }
+            }
+            remove(store, fileCopy.id)
+        }
+    }
+
+    /** Dřívější importy z hodinek byly uložené jako ruční; podle uložených kopií souborů dostanou správný zdroj. */
+    fun relabelWatchImports(store: ActivityImportStore, fileHashes: Collection<String>): Int {
+        var changed = 0
+        store.inTransaction {
+            for (hash in fileHashes) {
+                val id = "fit-$hash"
+                for (rowId in listOf(id) + legIds(store, id)) {
+                    val act = store.get(rowId)?.let(::decode)?.takeIf { it.provider == Provider.MANUAL } ?: continue
+                    val fixed = act.copy(provider = Provider.GARMIN_DIRECT)
+                    store.upsert(fixed.toRow(json.encodeToString(Activity.serializer(), fixed)))
+                    changed++
+                }
+            }
+        }
+        return changed
+    }
+
+    // ---------- obnova upravených aktivit ----------
+
+    /**
+     * Řádek s čerstvým souhrnem z cloudu, nebo null, když se nic nezměnilo. [fresh] je aktivita sestavená jen ze
+     * seznamu (bez FIT); co seznam nenese (kola, zóny z FIT, poznámky, štítky uživatele), zůstává z uloženého záznamu.
+     */
+    fun refreshed(existing: ActivityRow, fresh: Activity, sportKnown: Boolean = fresh.sport != Sport.OTHER): ActivityRow? {
+        val stored = if (sameSummary(existing, fresh, sportKnown)) null else decode(existing)
+        val merged = stored?.let {
+            overlay(it, fresh.copy(id = it.id, provider = it.provider, accountId = it.accountId, externalId = it.externalId), sportKnown)
+        }
+        return merged?.takeIf { it != stored }?.let { it.toRow(json.encodeToString(Activity.serializer(), it)) }
+    }
+
+    /** Rychlá kontrola na sloupcích řádku, aby se při každé synchronizaci nedekódoval JSON všech aktivit okna. */
+    private fun sameSummary(row: ActivityRow, fresh: Activity, sportKnown: Boolean): Boolean {
+        val pairs = listOf(
+            fresh.title to row.title,
+            fresh.distanceM to row.distanceM,
+            fresh.movingTimeS to row.movingTimeS,
+            fresh.ascentM to row.ascentM,
+            fresh.avgHeartRate to row.avgHeartRate,
+            fresh.maxHeartRate to row.maxHeartRate,
+            fresh.caloriesKcal to row.caloriesKcal,
+            fresh.aerobicTrainingEffect to row.aerobicTe,
+            fresh.anaerobicTrainingEffect to row.anaerobicTe,
+            fresh.trainingLoad to row.trainingLoad,
+        )
+        val sportSame = !sportKnown || fresh.sport.name == row.sport
+        return sportSame && pairs.all { (new, old) -> new == null || new == old }
+    }
+
+    /**
+     * Hodnoty z [fresh] přepíšou [existing] jen tam, kde je [fresh] opravdu nese (ne null, ne prázdný seznam).
+     * Typ, který tabulka typů Garminu nezná ([sportKnown] = false), určený sport nepřepíše; začátek se mění jen při
+     * rozdílu nad toleranci.
+     */
+    fun overlay(existing: Activity, fresh: Activity, sportKnown: Boolean = fresh.sport != Sport.OTHER): Activity {
+        val old = json.encodeToJsonElement(Activity.serializer(), existing).jsonObject
+        val new = json.encodeToJsonElement(Activity.serializer(), fresh).jsonObject
+        val out = LinkedHashMap<String, JsonElement>(old)
+        for ((key, value) in new) {
+            if (key in KEPT_KEYS || isBlankValue(value)) continue
+            out[key] = value
+        }
+        val merged = json.decodeFromJsonElement(Activity.serializer(), JsonObject(out))
+        return merged.copy(
+            sport = if (sportKnown) fresh.sport else existing.sport,
+            startUtcMs = if (abs(fresh.startUtcMs - existing.startUtcMs) <= TWIN_TOLERANCE_MS) existing.startUtcMs else fresh.startUtcMs,
+            totalTimeS = if (fresh.totalTimeS > 0.0) fresh.totalTimeS else existing.totalTimeS,
+        )
+    }
+
+    private val KEPT_KEYS = setOf("id", "provider", "accountId", "externalId", "zoneId", "tags", "sport", "startUtcMs", "totalTimeS")
+
+    private fun isBlankValue(v: JsonElement): Boolean = when (v) {
+        is JsonNull -> true
+        is JsonArray -> v.isEmpty()
+        is JsonPrimitive -> v.isString && v.content.isBlank()
+        else -> false
+    }
+
+    // ---------- mazání ----------
+
+    /**
+     * Smaže cloudové aktivity z okna, které v úplně načteném seznamu chybí (byly smazané v Garmin Connect).
+     * [completeFromMs] je začátek úseku, který seznam pokrývá celý. Vrací smazaná id.
+     */
+    fun removeMissing(store: ActivityImportStore, fetchedIds: Set<String>, completeFromMs: Long, nowMs: Long): List<String> {
+        val local = if (fetchedIds.isEmpty()) emptyList() else {
+            store.between(completeFromMs + EDGE_MARGIN_MS, nowMs).filter { CLOUD_ID.matches(it.id) }
+        }
+        val missing = local.filter { it.id !in fetchedIds }
+        // Seznam, který nezná žádnou z místních aktivit, patří nejspíš jinému účtu; o tom rozhoduje uživatel (H2-V03).
+        val foreignList = local.size >= SUSPICIOUS_FROM && missing.size == local.size
+        if (missing.isEmpty() || foreignList) return emptyList()
+        store.inTransaction { missing.forEach { remove(store, it.id) } }
+        return missing.map { it.id }
+    }
+
+    /** Smaže aktivitu, její úseky multisportu a jejich stopy. */
+    fun remove(store: ActivityImportStore, id: String) {
+        for (rowId in legIds(store, id) + id) store.delete(rowId)
+    }
+
+    private fun legIds(store: ActivityImportStore, parentId: String): List<String> =
+        store.allIds().filter { it.startsWith("$parentId-s") && ImportService.isMultisportLegId(it) }
+
+    private fun decode(row: ActivityRow): Activity? =
+        runCatchingCancellable { json.decodeFromString(Activity.serializer(), row.json) }.getOrNull()
+}

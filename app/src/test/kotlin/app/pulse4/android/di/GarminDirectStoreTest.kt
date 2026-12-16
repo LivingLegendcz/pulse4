@@ -1,0 +1,82 @@
+package app.pulse4.android.di
+
+import app.pulse4.android.data.AppDatabase
+import app.pulse4.android.withJdbcRoomDb
+import app.pulse4.domain.MetricType
+import app.pulse4.domain.Quality
+import app.pulse4.fit.FitHealth
+import app.pulse4.fit.SleepAssessment
+import app.pulse4.fit.SleepSegment
+import app.pulse4.fit.SleepStage
+import app.pulse4.fit.TimedValue
+import app.pulse4.garmin.ble.GarminDirectMapper
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** Ukládání měření přečtených přímo z hodinek do databáze: stejná cesta pro Bluetooth i USB-C. */
+class GarminDirectStoreTest {
+    private val zone = "Europe/Prague"
+    private val day = "2026-12-12"
+
+    /** 2026-12-11 23:00 v Praze. */
+    private val night = 1_797_026_400_000L
+    private val minute = 60_000L
+
+    private fun AppDatabase.put(health: FitHealth) = GarminDirectStore.store(this, GarminDirectMapper.map(health, "acc", zone, "watch"))
+
+    private fun AppDatabase.live(type: MetricType, date: String = day) = observations().forTypeInRange(type.name, date, date)
+
+    private fun sleep(start: Long, minutes: Int, score: Int? = null) = FitHealth(
+        info = null,
+        sleep = listOf(SleepSegment(start, start + minutes * minute, SleepStage.LIGHT)),
+        sleepAssessment = score?.let { SleepAssessment(it, 0, null) },
+    )
+
+    @Test
+    fun `second sleep of the day does not replace the stored night and stays as a nap`() = withJdbcRoomDb { db ->
+        // Večerní spánek 20:30 → 22:00 s hodnocením, potom skutečná noc 23:00 → 06:30 bez hodnocení.
+        db.put(sleep(night - 150 * minute, 90, score = 40))
+        assertEquals(listOf(90 * 60.0), db.live(MetricType.SLEEP_DURATION).map { it.value })
+        assertEquals(1, db.live(MetricType.SLEEP_SCORE).size)
+
+        db.put(sleep(night, 450))
+
+        assertEquals(listOf(450 * 60.0), db.live(MetricType.SLEEP_DURATION).map { it.value })
+        assertEquals(listOf(450 * 60.0), db.live(MetricType.SLEEP_LIGHT).map { it.value })
+        assertTrue(db.live(MetricType.SLEEP_SCORE).isEmpty(), "skóre večerního spánku nesmí zůstat u noci")
+        assertEquals(listOf(90 * 60.0), db.live(MetricType.SLEEP_NAP, "2026-12-11").map { it.value })
+
+        // Zdřímnutí téhož dne odpoledne noc také nenahradí.
+        db.put(sleep(night + 15 * 60 * minute, 30))
+        assertEquals(listOf(450 * 60.0), db.live(MetricType.SLEEP_DURATION).map { it.value })
+        assertEquals(listOf(30 * 60.0), db.live(MetricType.SLEEP_NAP).map { it.value })
+    }
+
+    @Test
+    fun `two parts of a heart rate window from two files are averaged, not overwritten`() = withJdbcRoomDb { db ->
+        val window = night + 13 * 60 * minute // 12:00 v Praze, začátek 15minutového okna
+        fun part(from: Int, count: Int, bpm: Double) =
+            FitHealth(info = null, heartRate = (0 until count).map { TimedValue(window + (from + it) * minute, bpm) })
+        db.put(part(0, 8, 60.0))
+        db.put(part(8, 7, 120.0))
+        val row = db.live(MetricType.HEART_RATE).single()
+        assertEquals(88.0, row.value, 0.01)
+        assertEquals(window, row.startUtcMs)
+
+        // Tytéž soubory podruhé (USB po Bluetooth): žádná změna, nic se nezapočítá dvakrát.
+        db.put(part(0, 8, 60.0))
+        db.put(part(8, 7, 120.0))
+        assertEquals(88.0, db.live(MetricType.HEART_RATE).single().value, 0.01)
+    }
+
+    @Test
+    fun `estimated resting heart rate never replaces the value of the day`() = withJdbcRoomDb { db ->
+        val noon = night + 13 * 60 * minute
+        db.put(FitHealth(info = null, restingHeartRate = listOf(TimedValue(noon, 52.0))))
+        db.put(FitHealth(info = null, restingHeartRateWeekAverage = listOf(TimedValue(noon + 60 * minute, 57.0))))
+        val row = db.live(MetricType.RESTING_HEART_RATE).single()
+        assertEquals(52.0, row.value)
+        assertEquals(Quality.OK.name, row.quality)
+    }
+}

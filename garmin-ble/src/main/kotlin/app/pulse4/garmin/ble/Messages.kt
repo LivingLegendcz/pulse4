@@ -64,13 +64,21 @@ data class HostInformation(
     val bluetoothName: String = "pulse4",
     val manufacturer: String = "pulse4",
     val model: String = "Android",
-    val protocolFlags: Int = 0,
+    /** Pevná hodnota příznaků protokolu; `null` = odvodit z verze protokolu hodinek (viz [toResponse]). */
+    val protocolFlags: Int? = null,
 ) {
-    fun toResponse() = GfdiResponse.ack(
-        GfdiId.DEVICE_INFORMATION,
-        LeWriter().u16(protocolVersion).u16(productNumber).u32(unitId).u16(softwareVersion).u16(maxPacketSize)
-            .lpString(bluetoothName).lpString(manufacturer).lpString(model).u8(protocolFlags).toByteArray(),
-    ).toMessage()
+    /**
+     * @param watchProtocolVersion verze protokolu z DEVICE_INFORMATION hodinek. Hodinky s protokolem 1xx dostanou
+     *   příznak 1, ostatní 0 (stejné pravidlo jako referenční implementace).
+     */
+    fun toResponse(watchProtocolVersion: Int = 0): GfdiMessage {
+        val flags = protocolFlags ?: if (watchProtocolVersion / 100 == 1) 1 else 0
+        return GfdiResponse.ack(
+            GfdiId.DEVICE_INFORMATION,
+            LeWriter().u16(protocolVersion).u16(productNumber).u32(unitId).u16(softwareVersion).u16(maxPacketSize)
+                .lpString(bluetoothName).lpString(manufacturer).lpString(model).u8(flags).toByteArray(),
+        ).toMessage()
+    }
 }
 
 /** Bitová maska schopností (CONFIGURATION). Hodinky pošlou svoji, telefon odpoví vlastní. */
@@ -89,19 +97,33 @@ data class Configuration(val capabilities: ByteArray) {
             return Configuration(r.bytes(minOf(n, r.remaining)))
         }
 
-        /**
-         * Schopnosti, které pulse4 hlásí: jen to, co skutečně umí (synchronizace souborů, čas). Nic, co by hodinky
-         * nutilo čekat na funkce telefonu (notifikace, počasí, hudba). Bitové pozice jsou hypotéza do ověření záznamem.
-         */
-        fun host(): Configuration {
-            val bits = ByteArray(15)
-            for (bit in HOST_CAPABILITY_BITS) bits[bit / 8] = (bits[bit / 8].toInt() or (1 shl (bit % 8))).toByte()
+        /** Maska schopností telefonu podle zvolené sady. */
+        fun host(capabilities: HostCapabilities = HostCapabilities.SYNC_AND_TIME): Configuration {
+            val bits = ByteArray(HOST_MASK_BYTES)
+            for (bit in capabilities.bits) bits[bit / 8] = (bits[bit / 8].toInt() or (1 shl (bit % 8))).toByte()
             return Configuration(bits)
         }
 
-        /** 0 connect_mobile_fit_link, 1 golf_fit_link, 2 vivohub_fit_link, 6 sync, 14 device_initiates_sync, 22 current_time_request. */
-        val HOST_CAPABILITY_BITS = listOf(0, 6, 14, 22)
+        /** Délka masky, kterou posílá referenční implementace (104 schopností). */
+        const val HOST_MASK_BYTES = 13
     }
+}
+
+/**
+ * Sada schopností, kterou telefon hlásí v CONFIGURATION. Bit n odpovídá n-té schopnosti ve výčtu, který používá
+ * Gadgetbridge (`GarminCapability`): 0 CONNECT_MOBILE_FIT_LINK, 3 SYNC, 4 DEVICE_INITIATES_SYNC,
+ * 5 HOST_INITIATED_SYNC_REQUESTS, 6 GNCS (notifikace), 14 CONNECTIQ_WATCH_FACE_DOWNLOAD, 22 LIVETRACK,
+ * 71 CURRENT_TIME_REQUEST_SUPPORT.
+ */
+enum class HostCapabilities(val bits: List<Int>) {
+    /**
+     * Jen to, co pulse4 umí: synchronizace souborů a čas. Neslibuje notifikace, stahování ciferníků ani LiveTrack.
+     * Zmenšenou sadu zatím nikdo na skutečných hodinkách neověřil (viz docs/garmin-ble.md).
+     */
+    SYNC_AND_TIME(listOf(0, 3, 4, 5, 71)),
+
+    /** Všechny schopnosti, jak je hlásí Gadgetbridge. Pro laboratorní srovnání, když zmenšená sada nestačí. */
+    EVERYTHING((0 until Configuration.HOST_MASK_BYTES * 8).toList()),
 }
 
 /** Systémové události posílané telefonem (např. „synchronizace připravena“, „synchronizace hotová“). */
@@ -157,13 +179,12 @@ data class CurrentTimeRequest(val referenceId: Long) {
         val offsetS = rules.getOffset(instant).totalSeconds
         val next = rules.nextTransition(instant)
         val afterNext = next?.let { rules.nextTransition(it.instant) }
-        // Pořadí přechodů: začátek a konec letního času. Bez letního času nulové hodnoty.
-        val (dstStart, dstEnd) = when {
-            next == null || afterNext == null -> 0L to 0L
-            next.isGap -> GarminTime.fromEpochMs(next.instant.toEpochMilli()) to GarminTime.fromEpochMs(afterNext.instant.toEpochMilli())
-            else -> GarminTime.fromEpochMs(afterNext.instant.toEpochMilli()) to GarminTime.fromEpochMs(next.instant.toEpochMilli())
-        }
-        val payload = LeWriter().u32(referenceId).u32(GarminTime.fromEpochMs(nowMs)).s32(offsetS).u32(dstEnd).u32(dstStart).toByteArray()
+        // Pořadí jako v referenční implementaci: nejdřív přechod, kterým aktuální období skončí až po příštím
+        // („konec“), potom nejbližší přechod („začátek“). Pásmo bez změn času posílá nuly.
+        val nextTransition = next?.let { GarminTime.fromEpochMs(it.instant.toEpochMilli()) } ?: 0L
+        val transitionAfterNext = afterNext?.let { GarminTime.fromEpochMs(it.instant.toEpochMilli()) } ?: 0L
+        val payload = LeWriter().u32(referenceId).u32(GarminTime.fromEpochMs(nowMs)).s32(offsetS)
+            .u32(transitionAfterNext).u32(nextTransition).toByteArray()
         return GfdiResponse.ack(GfdiId.CURRENT_TIME_REQUEST, payload).toMessage()
     }
 
@@ -248,10 +269,44 @@ data class SetFileFlags(val fileIndex: Int, val flags: Int) {
 
 /**
  * Vyjednání ověření (`AUTH_NEGOTIATION`, 5101) na moderních hodinkách (Fenix 7, Forerunner 955, Venu 2S…).
- * Po dokončeném BLE párování (bondu) běžné modely přijmou standardní `RESPONSE ACK` s payloadem `0x00, 0x00`.
+ * Žádost: `neznámý bajt u8 | příznaky u32`. Odpověď po dokončeném BLE párování (bondu):
+ * `ACK | výsledek 0 (souhlas) | tentýž bajt | tytéž příznaky`.
  */
-object AuthNegotiation {
-    fun ackResponse(): GfdiMessage = GfdiResponse.ack(GfdiId.AUTH_NEGOTIATION, byteArrayOf(0, 0)).toMessage()
+data class AuthNegotiation(val unknown: Int, val flags: Long) {
+    fun ackResponse(): GfdiMessage =
+        GfdiResponse.ack(GfdiId.AUTH_NEGOTIATION, LeWriter().u8(RESULT_OK).u8(unknown).u32(flags).toByteArray()).toMessage()
+
+    companion object {
+        private const val RESULT_OK = 0
+
+        /** Kratší žádost, než popisuje rozložení, se doplní nulami (odpověď má vždy plnou délku). */
+        fun parse(msg: GfdiMessage): AuthNegotiation {
+            val r = msg.reader()
+            val unknown = if (r.remaining > 0) r.u8() else 0
+            return AuthNegotiation(unknown, if (r.remaining >= FLAGS_BYTES) r.u32() else 0L)
+        }
+
+        private const val FLAGS_BYTES = 4
+    }
+}
+
+/** Typ souboru, který hodinky umějí poslat (odpověď na SUPPORTED_FILE_TYPES_REQUEST). */
+data class SupportedFileType(val dataType: Int, val subType: Int, val name: String)
+
+/** Dotaz na typy souborů hodinek (bez dat) a čtení odpovědi `počet u8 | (datový typ u8, podtyp u8, název)…`. */
+object SupportedFileTypes {
+    fun request() = GfdiMessage(GfdiId.SUPPORTED_FILE_TYPES_REQUEST, ByteArray(0))
+
+    fun parse(resp: GfdiResponse): List<SupportedFileType> {
+        val r = LeReader(resp.extra)
+        if (!resp.ack || r.remaining == 0) return emptyList()
+        val count = r.u8()
+        val out = ArrayList<SupportedFileType>(count)
+        while (out.size < count && r.remaining >= ENTRY_MIN_BYTES) out += SupportedFileType(r.u8(), r.u8(), r.lpString())
+        return out
+    }
+
+    private const val ENTRY_MIN_BYTES = 3
 }
 
 /**

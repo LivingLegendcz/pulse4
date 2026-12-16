@@ -15,7 +15,7 @@ import java.util.UUID
 object GarminGatt {
     val SERVICE_V2: UUID = UUID.fromString("6a4e2800-667b-11e3-949a-0800200c9a66")
 
-    /** Notifikace hodinky → telefon. Garmin nabízí víc párů (2810/2820, 2811/2821, 2812/2822). */
+    /** Notifikace hodinky → telefon. Garmin nabízí víc párů (2810/2820 až 2814/2824; zápis = notifikace + 0x10). */
     val RX_NOTIFY_V2: UUID = UUID.fromString("6a4e2810-667b-11e3-949a-0800200c9a66")
 
     /** Zápis telefon → hodinky (write without response). */
@@ -27,12 +27,14 @@ object GarminGatt {
     val RX_NOTIFY_V2_ALT2: UUID = UUID.fromString("6a4e2812-667b-11e3-949a-0800200c9a66")
     val TX_WRITE_V2_ALT2: UUID = UUID.fromString("6a4e2822-667b-11e3-949a-0800200c9a66")
 
-    /** Páry (RX notifikace, TX zápis) ve službě V2 v pořadí přednosti. */
-    val V2_PAIRS: List<Pair<UUID, UUID>> = listOf(
-        RX_NOTIFY_V2 to TX_WRITE_V2,
-        RX_NOTIFY_V2_ALT1 to TX_WRITE_V2_ALT1,
-        RX_NOTIFY_V2_ALT2 to TX_WRITE_V2_ALT2,
-    )
+    /**
+     * Páry (RX notifikace, TX zápis) ve službě V2 v pořadí přednosti. Modely se liší tím, který pár nabízejí,
+     * proto se zkouší všech pět (2810 až 2814).
+     */
+    val V2_PAIRS: List<Pair<UUID, UUID>> = (0 until V2_PAIR_COUNT).map { i ->
+        UUID.fromString("6a4e281$i-667b-11e3-949a-0800200c9a66") to UUID.fromString("6a4e282$i-667b-11e3-949a-0800200c9a66")
+    }
+    private const val V2_PAIR_COUNT = 5
 
     /** Starší transport (bez ML). Jen pro rozpoznání v průzkumu GATT. */
     val SERVICE_V1: UUID = UUID.fromString("6a4e2401-667b-11e3-949a-0800200c9a66")
@@ -88,11 +90,14 @@ enum class MlMgmtType(val code: Int) {
 /**
  * Vrstva ML: každý BLE paket začíná bajtem „handle“. Handle 0 je správa kanálů, ostatní nesou data zaregistrované
  * služby (u GFDI proud COBS rámců). Zpráva správy: `0x00 | typ u8 | id klienta u64 | služba u16 | [stav u8 | handle u8 | spolehlivý u8]`.
+ *
+ * Žádosti telefonu mají vždy 13 bajtů: za službou následuje jeden bajt (u registrace požadavek na spolehlivý
+ * transport: 2 = ano, 0 = ne; u zavření všech kanálů 0; u zavření jednoho kanálu jeho handle).
  */
 sealed interface MlMgmt {
     val clientId: Long
 
-    data class RegisterRequest(override val clientId: Long, val service: Int) : MlMgmt
+    data class RegisterRequest(override val clientId: Long, val service: Int, val reliable: Boolean = false) : MlMgmt
     data class RegisterResponse(override val clientId: Long, val service: Int, val status: Int, val handle: Int, val reliable: Int) : MlMgmt {
         val ok: Boolean get() = status == 0
     }
@@ -109,12 +114,16 @@ sealed interface MlMgmt {
 object MultiLink {
     const val MGMT_HANDLE = 0
 
+    /** Hodnota posledního bajtu žádosti o registraci, která žádá spolehlivý transport (MLR). */
+    const val RELIABLE_REQUESTED = 2
+
     fun encode(m: MlMgmt): ByteArray {
         val w = LeWriter().u8(MGMT_HANDLE)
         when (m) {
-            is MlMgmt.RegisterRequest -> w.u8(MlMgmtType.REGISTER_REQUEST.code).u64(m.clientId).u16(m.service)
+            is MlMgmt.RegisterRequest ->
+                w.u8(MlMgmtType.REGISTER_REQUEST.code).u64(m.clientId).u16(m.service).u8(if (m.reliable) RELIABLE_REQUESTED else 0)
             is MlMgmt.RegisterResponse -> w.u8(MlMgmtType.REGISTER_RESPONSE.code).u64(m.clientId).u16(m.service).u8(m.status).u8(m.handle).u8(m.reliable)
-            is MlMgmt.CloseAllRequest -> w.u8(MlMgmtType.CLOSE_ALL_REQUEST.code).u64(m.clientId).u16(0)
+            is MlMgmt.CloseAllRequest -> w.u8(MlMgmtType.CLOSE_ALL_REQUEST.code).u64(m.clientId).u16(0).u8(0)
             is MlMgmt.CloseAllResponse -> w.u8(MlMgmtType.CLOSE_ALL_RESPONSE.code).u64(m.clientId).u16(0).u8(m.status)
             is MlMgmt.CloseHandleRequest -> w.u8(MlMgmtType.CLOSE_HANDLE_REQUEST.code).u64(m.clientId).u16(m.service).u8(m.handle)
             is MlMgmt.CloseHandleResponse -> w.u8(MlMgmtType.CLOSE_HANDLE_RESPONSE.code).u64(m.clientId).u16(m.service).u8(m.handle).u8(m.status)
@@ -130,24 +139,21 @@ object MultiLink {
         val type = r.u8()
         val client = r.u64()
         return when (MlMgmtType.of(type)) {
-            MlMgmtType.REGISTER_REQUEST -> MlMgmt.RegisterRequest(client, r.u16())
-            MlMgmtType.REGISTER_RESPONSE -> {
-                val service = r.u16()
-                val status = r.u8()
-                val handle = if (r.remaining > 0) r.u8() else 0
-                val reliable = if (r.remaining > 0) r.u8() else 0
-                MlMgmt.RegisterResponse(client, service, status, handle, reliable)
-            }
+            MlMgmtType.REGISTER_REQUEST -> MlMgmt.RegisterRequest(client, r.u16(), reliable = optionalByte(r) == RELIABLE_REQUESTED)
+            MlMgmtType.REGISTER_RESPONSE -> MlMgmt.RegisterResponse(client, r.u16(), r.u8(), optionalByte(r), optionalByte(r))
             MlMgmtType.CLOSE_ALL_REQUEST -> MlMgmt.CloseAllRequest(client)
             MlMgmtType.CLOSE_ALL_RESPONSE -> {
                 if (r.remaining >= 2) r.u16()
-                MlMgmt.CloseAllResponse(client, if (r.remaining > 0) r.u8() else 0)
+                MlMgmt.CloseAllResponse(client, optionalByte(r))
             }
             MlMgmtType.CLOSE_HANDLE_REQUEST -> MlMgmt.CloseHandleRequest(client, r.u16(), r.u8())
-            MlMgmtType.CLOSE_HANDLE_RESPONSE -> MlMgmt.CloseHandleResponse(client, r.u16(), r.u8(), if (r.remaining > 0) r.u8() else 0)
+            MlMgmtType.CLOSE_HANDLE_RESPONSE -> MlMgmt.CloseHandleResponse(client, r.u16(), r.u8(), optionalByte(r))
             else -> MlMgmt.Other(client, type, r.rest())
         }
     }
+
+    /** Bajt, který starší firmware nemusí poslat; chybějící se čte jako 0. */
+    private fun optionalByte(r: LeReader): Int = if (r.remaining > 0) r.u8() else 0
 
     /** Rozdělí data služby do BLE paketů `handle | část dat` podle maximální délky zápisu (ATT MTU − 3). */
     fun split(handle: Int, data: ByteArray, maxWrite: Int): List<ByteArray> {

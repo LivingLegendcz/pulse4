@@ -13,7 +13,15 @@ import java.time.format.DateTimeParseException
 
 data class CsvRowError(val line: Int, val reason: String)
 
-class CsvImportResult(val items: List<MetricObservation>, val errors: List<CsvRowError>)
+class CsvImportResult(
+    val items: List<MetricObservation>,
+    val errors: List<CsvRowError>,
+    /**
+     * ID, pod kterými tytéž řádky ukládala starší verze (odvozená z okamžiku v tehdejší zóně telefonu). Import je
+     * má označit jako nahrazené, jinak by po aktualizaci vznikla ke každému vážení dvojice.
+     */
+    val supersededIds: List<String> = emptyList(),
+)
 
 /**
  * Nouzová a referenční cesta: CSV export z aplikace Withings. Soubor je nedůvěryhodný vstup (limity velikosti a počtu
@@ -60,34 +68,36 @@ object WithingsCsv {
         val zone = ZoneId.of(zoneId)
         val items = ArrayList<MetricObservation>()
         val errors = ArrayList<CsvRowError>()
+        val superseded = ArrayList<String>()
         for (i in 1 until rows.size) {
             val r = rows[i]
             if (r.all { it.isBlank() }) continue
             val line = i + 1
-            val ts = parseDate(r.getOrNull(dateCol), zone)
+            val rawDate = r.getOrNull(dateCol)?.trim().orEmpty()
+            val ts = parseDate(rawDate, zone)
             val w = r.getOrNull(weightCol)?.let(::num)?.times(weightToKg)
             if (ts == null) { errors += CsvRowError(line, "Nečitelné datum"); continue }
             if (w == null || w !in 10.0..500.0) { errors += CsvRowError(line, "Váha chybí nebo je mimo rozsah"); continue }
-            items += obs(MetricType.WEIGHT, w, ts, zoneId, accountId)
+            items += obs(MetricType.WEIGHT, w, ts, zoneId, accountId, rawDate).also { superseded += legacyId(it.type, ts, accountId) }
 
             val pct = when {
                 fatPctCol >= 0 -> r.getOrNull(fatPctCol)?.let(::num)
                 fatMassCol >= 0 && fatToKg != null -> r.getOrNull(fatMassCol)?.let(::num)?.let { it * fatToKg / w * 100.0 }
                 else -> null
             }
-            if (pct != null && pct in 1.0..80.0) items += obs(MetricType.BODY_FAT, pct, ts, zoneId, accountId)
+            if (pct != null && pct in 1.0..80.0) items += obs(MetricType.BODY_FAT, pct, ts, zoneId, accountId, rawDate).also { superseded += legacyId(it.type, ts, accountId) }
 
             if (fatFreeCol >= 0 && fatFreeToKg != null) {
                 val ffm = r.getOrNull(fatFreeCol)?.let(::num)?.times(fatFreeToKg)
-                if (ffm != null && ffm in 5.0..250.0) items += obs(MetricType.FAT_FREE_MASS, ffm, ts, zoneId, accountId)
+                if (ffm != null && ffm in 5.0..250.0) items += obs(MetricType.FAT_FREE_MASS, ffm, ts, zoneId, accountId, rawDate).also { superseded += legacyId(it.type, ts, accountId) }
             }
             if (muscleCol >= 0 && muscleToKg != null) {
                 val mus = r.getOrNull(muscleCol)?.let(::num)?.times(muscleToKg)
-                if (mus != null && mus in 5.0..200.0) items += obs(MetricType.MUSCLE_MASS, mus, ts, zoneId, accountId)
+                if (mus != null && mus in 5.0..200.0) items += obs(MetricType.MUSCLE_MASS, mus, ts, zoneId, accountId, rawDate).also { superseded += legacyId(it.type, ts, accountId) }
             }
             if (boneCol >= 0 && boneToKg != null) {
                 val bone = r.getOrNull(boneCol)?.let(::num)?.times(boneToKg)
-                if (bone != null && bone in 0.5..15.0) items += obs(MetricType.BONE_MASS, bone, ts, zoneId, accountId)
+                if (bone != null && bone in 0.5..15.0) items += obs(MetricType.BONE_MASS, bone, ts, zoneId, accountId, rawDate).also { superseded += legacyId(it.type, ts, accountId) }
             }
             if (hydrationCol >= 0) {
                 val rawHyd = r.getOrNull(hydrationCol)?.let(::num)
@@ -98,18 +108,25 @@ object WithingsCsv {
                         rawHyd <= w * 0.72 -> (rawHyd / w) * 100.0
                         else -> rawHyd
                     }
-                    if (waterPct in 25.0..85.0) items += obs(MetricType.BODY_WATER, waterPct, ts, zoneId, accountId)
+                    if (waterPct in 25.0..85.0) items += obs(MetricType.BODY_WATER, waterPct, ts, zoneId, accountId, rawDate).also { superseded += legacyId(it.type, ts, accountId) }
                 }
             }
         }
-        return CsvImportResult(items, errors)
+        return CsvImportResult(items, errors, superseded - items.map { it.id }.toSet())
     }
 
-    private fun obs(type: MetricType, v: Double, ts: Long, zone: String, acc: String) = MetricObservation(
-        id = ImportKey.of(Provider.MANUAL, acc, null, listOf("withings-csv", type.name, ts.toString())),
+    /**
+     * Totožnost řádku vychází z textu data v souboru, ne z okamžiku: datum v exportu nemá zónu a čte se v aktuální
+     * zóně telefonu, takže okamžik (a s ním dřívější ID) se po změně zóny posunul a opakovaný import vážení zdvojil.
+     */
+    private fun obs(type: MetricType, v: Double, ts: Long, zone: String, acc: String, rawDate: String) = MetricObservation(
+        id = ImportKey.of(Provider.MANUAL, acc, null, listOf("withings-csv", type.name, "date", rawDate)),
         provider = Provider.MANUAL, accountId = acc, externalId = null, type = type, startUtcMs = ts, value = v,
         zoneId = zone, localDate = TimeRules.localDate(ts, zone).toString(), origin = "withings-csv",
     )
+
+    private fun legacyId(type: MetricType, ts: Long, acc: String): String =
+        ImportKey.of(Provider.MANUAL, acc, null, listOf("withings-csv", type.name, ts.toString()))
 
     private fun unitFactor(h: String) = when {
         "(kg)" in h -> 1.0

@@ -1,5 +1,6 @@
 package app.pulse4.withings
 
+import app.pulse4.domain.ImportKey
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
@@ -195,5 +196,25 @@ class WithingsTest {
         assertEquals(setOf("a", "n"), r.upserts.map { it.externalId }.toSet())
         assertEquals(listOf(HealthConnectMapper.observationId("gone")), r.deletedObservationIds)
         assertEquals(emptyList(), HealthConnectMapper.reread(emptyList(), existing, "UTC").deletedObservationIds)
+    }
+
+    @Test
+    fun `the same CSV row keeps its identity when the phone's time zone changes`() {
+        val csv = "Date,\"Weight (kg)\",\"Fat mass (kg)\"\n2024-10-27 07:12:33,80.5,16.1\n".toByteArray()
+        val atHome = WithingsCsv.parse(csv, "Europe/Prague")
+        val onTrip = WithingsCsv.parse(csv, "America/New_York")
+        assertEquals(2, atHome.items.size)
+        assertEquals(atHome.items.map { it.id }, onTrip.items.map { it.id }, "a second import would duplicate every weighing")
+        assertEquals(2, atHome.items.map { it.id }.toSet().size, "weight and fat of one row stay separate rows")
+    }
+
+    @Test
+    fun `a CSV import names the ids an older version used for the same rows`() {
+        val csv = "Date,\"Weight (kg)\"\n2024-10-27 07:12:33,80.5\n".toByteArray()
+        val r = WithingsCsv.parse(csv, "Europe/Prague")
+        val ts = r.items.single().startUtcMs
+        val legacy = ImportKey.of(Provider.MANUAL, "withings-csv", null, listOf("withings-csv", "WEIGHT", ts.toString()))
+        assertEquals(listOf(legacy), r.supersededIds)
+        assertTrue(legacy != r.items.single().id)
     }
 }

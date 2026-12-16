@@ -824,7 +824,11 @@ class WithingsService internal constructor(
     fun importCsv(bytes: ByteArray): CsvImportResult {
         val r = WithingsCsv.parse(bytes, sl.settings.zoneId)
         val ex = sl.bodyComposition.importExclusions()
-        sl.db.runInTransaction { sl.db.observations().upsert(app.pulse4.domain.ImportFilter.apply(r.items, ex).map { it.toRow() }) }
+        sl.db.runInTransaction {
+            sl.db.observations().upsert(app.pulse4.domain.ImportFilter.apply(r.items, ex).map { it.toRow() })
+            // Tytéž řádky uložené starší verzí pod ID odvozeným z okamžiku: nahrazeny, aby nevznikly dvojice.
+            r.supersededIds.chunked(500).forEach { sl.db.observations().markDeleted(it) }
+        }
         return r
     }
 

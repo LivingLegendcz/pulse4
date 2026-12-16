@@ -2647,7 +2647,8 @@ fun SegmentalBodyCompositionSection(
                     title = if (showFatMode) "Porovnání tuku v částech těla ($chartUnitStr)"
                     else "Porovnání svalů v částech těla ($chartUnitStr)",
                     showInfo = false,
-                    embedded = true
+                    embedded = true,
+                    defaultIndependentScale = false,
                 )
             }
             }
@@ -10372,7 +10373,9 @@ fun ActivityCompareScreen(
         MultiSeriesLineChart(
             series = compareSeries,
             title = "Porovnání kanálu: ${channel.label()}",
-            infoKey = ChartKey.ACTIVITY_COMPARE_CHANNEL
+            infoKey = ChartKey.ACTIVITY_COMPARE_CHANNEL,
+            // Jeden kanál = jedna jednotka: společná osa, aby byl vidět rozdíl úrovní mezi aktivitami (H1-V05).
+            defaultIndependentScale = false,
         )
 
         Spacer(Modifier.height(14.dp))

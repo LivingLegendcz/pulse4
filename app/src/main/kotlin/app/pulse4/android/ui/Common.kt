@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -922,6 +923,8 @@ internal fun CacheDrawScope.buildMultiSeriesDraw(
     }
 }
 
+private fun SeriesItem.toScaleSeries() = app.pulse4.ui.ComparisonScale.Series(id, unit, values)
+
 /**
  * Vícenásobný srovnávací graf (Grafana / Oura Biometric Observatory styl) pro Skupinový Dashboard,
  * Korelace metrik i Porovnání aktivit (Compare).
@@ -940,11 +943,15 @@ fun MultiSeriesLineChart(
     info: ChartInfo? = null,
     showInfo: Boolean = true,
     embedded: Boolean = false,
-    defaultIndependentScale: Boolean = true,
+    // null = podle jednotek všech řad: stejná veličina na společné ose, různé jednotky na vlastních měřítkách (H1-V05).
+    defaultIndependentScale: Boolean? = null,
 ) {
     var hiddenIds by remember { mutableStateOf(setOf<String>()) }
     val maxPoints = remember(series) { series.maxOfOrNull { it.values.size } ?: 0 }
-    var independentScale by remember(defaultIndependentScale) { mutableStateOf(defaultIndependentScale) }
+    val initialIndependent = remember(series, defaultIndependentScale) {
+        defaultIndependentScale ?: app.pulse4.ui.ComparisonScale.defaultIndependent(series.map { it.toScaleSeries() })
+    }
+    var independentScale by rememberSaveable(initialIndependent) { mutableStateOf(initialIndependent) }
 
     val visibleSeries = remember(series, hiddenIds) {
         series.filter { it.id !in hiddenIds && it.values.any { v -> v != null } }
@@ -960,8 +967,6 @@ fun MultiSeriesLineChart(
         series.mapIndexed { i, s -> s.id to styles[i] }.toMap()
     }
     val allFinite = remember(visibleSeries) { visibleSeries.flatMap { it.values.filterNotNull() }.filter { it.isFinite() } }
-    val rawLo = remember(allFinite) { allFinite.minOrNull() ?: 0.0 }
-    val rawHi = remember(allFinite) { allFinite.maxOrNull() ?: 100.0 }
     val primaryUnit = remember(visibleSeries) {
         val units = visibleSeries.map { it.unit }.filter { it.isNotBlank() }.distinct()
         if (units.size == 1) units.first() else units.firstOrNull() ?: ""
@@ -976,63 +981,19 @@ fun MultiSeriesLineChart(
         motifKind ?: inferChartMotifKind(primaryUnit, visibleSeries.firstOrNull()?.label ?: title)
     }
 
-    // Výpočet rozsahů pro společnou osu (skutečné naměřené hodnoty) i nezávislou osu (tvar změn)
+    // Rozsahy pro společnou osu (skutečné hodnoty) i vlastní měřítka řad (tvar změn); popisky osy patří jedné řadě (H1-06).
     data class SeriesScale(val lo: Double, val hi: Double, val span: Double)
-    val sharedScale = remember(rawLo, rawHi, primaryUnit) {
-        val rawSpan = (rawHi - rawLo).coerceAtLeast(0.0)
-        val minSpan = when (primaryUnit) {
-            "kg", "lb" -> 1.0
-            "%" -> 2.0
-            "bpm", "ms" -> 6.0
-            "h" -> 1.0
-            else -> 2.0
-        }
-        val pad = maxOf(rawSpan * 0.14, minSpan / 2.0)
-        val nonNegative = primaryUnit in setOf("%", "h", "kg", "lb", "bpm", "ms", "b.")
-        val lo = (rawLo - pad).coerceAtLeast(if (nonNegative) 0.0 else -10000.0)
-        val hi = rawHi + pad
-        SeriesScale(lo, hi, (hi - lo).takeIf { it > 1e-9 } ?: 1.0)
+    val scalePlan = remember(visibleSeries, independentScale) {
+        app.pulse4.ui.ComparisonScale.plan(visibleSeries.map { it.toScaleSeries() }, independentScale)
     }
-    val seriesScales = remember(visibleSeries, independentScale, sharedScale) {
-        visibleSeries.associate { s ->
-            if (!independentScale) {
-                s.id to sharedScale
-            } else {
-                val f = s.values.filterNotNull().filter { it.isFinite() }
-                val sMin = f.minOrNull() ?: 0.0
-                val sMax = f.maxOrNull() ?: 1.0
-                val sRawSpan = sMax - sMin
-                val minSpanForUnit = when (s.unit) {
-                    "kg", "lb" -> 0.80
-                    "%" -> 2.0
-                    "bpm" -> 6.0
-                    "ms" -> 6.0
-                    else -> 1.0
-                }
-                val pad = maxOf(sRawSpan * 0.22, minSpanForUnit / 2.0)
-                val sLo = (sMin - pad).coerceAtLeast(if (s.unit == "%") 0.0 else -10000.0)
-                val sHi = sMax + pad
-                val sSpan = (sHi - sLo).takeIf { it > 1e-9 } ?: 1.0
-                s.id to SeriesScale(sLo, sHi, sSpan)
-            }
-        }
-    }
+    val seriesScales = remember(scalePlan) { scalePlan.scales.mapValues { (_, sc) -> SeriesScale(sc.lo, sc.hi, sc.span) } }
+    val axisUnit = scalePlan.axisUnit
+    val axisColor = scalePlan.axisSeriesId?.let { id -> visibleSeries.firstOrNull { it.id == id }?.color }
 
-    val primaryScale = remember(visibleSeries, seriesScales, sharedScale) {
-        visibleSeries.firstOrNull { it.unit == "kg" }?.let { seriesScales[it.id] }
-            ?: seriesScales.values.firstOrNull()
-            ?: sharedScale
-    }
-
-    val yTicksLo = if (independentScale) primaryScale.lo else sharedScale.lo
-    val yTicksHi = if (independentScale) primaryScale.hi else sharedScale.hi
-    val yTicksSpan = (yTicksHi - yTicksLo).takeIf { it > 1e-9 } ?: 1.0
-    val yDecimals = when {
-        primaryUnit == "kg" || primaryUnit == "lb" -> if (yTicksSpan <= 5.0) 2 else 1
-        yTicksSpan <= 4.0 -> 2
-        primaryUnit == "bpm" || primaryUnit == "ms" || primaryUnit == "b." -> 0
-        else -> 1
-    }
+    val yTicksLo = scalePlan.axisScale.lo
+    val yTicksHi = scalePlan.axisScale.hi
+    val yTicksSpan = scalePlan.axisScale.span
+    val yDecimals = scalePlan.axisDecimals
 
     val gridColor = Color.White.copy(alpha = 0.09f)
     val cursorColor = Color(0xFFE2E8F0)
@@ -1181,11 +1142,12 @@ fun MultiSeriesLineChart(
                         ) {
                             for (step in 0..4) {
                                 val tickVal = yTicksHi - yTicksSpan * (step / 4.0)
-                                val suffix = if (primaryUnit.isNotBlank()) " $primaryUnit" else ""
+                                val suffix = if (axisUnit.isNotBlank()) " $axisUnit" else ""
                                 Text(
                                     "${fmt.number(tickVal, yDecimals)}$suffix",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFCBD5E1),
+                                    // Ve „Jen tvar změn“ má osa barvu řady, ke které hodnoty patří.
+                                    color = axisColor ?: Color(0xFFCBD5E1),
                                     maxLines = 1,
                                     softWrap = false
                                 )

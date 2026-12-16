@@ -62,6 +62,8 @@ data class ParsedFit(
     val totalStrokes: Int? = null,
     val avgSwolf: Int? = null,
     val poolLengthM: Double? = null,
+    /** Čas v tepových zónách Z1–Z5 zapsaný hodinkami (FIT `time_in_zone`); prázdné, když ho soubor nenese. */
+    val hrZoneTimesS: List<Double> = emptyList(),
 )
 
 data class FitSessionIndex(
@@ -105,9 +107,11 @@ object FitImporter {
             val rawLaps = ArrayList<Pair<LapMesg, ParsedLap>>()
             val strengthSets = ArrayList<StrengthSet>()
             val rawSessions = ArrayList<SessionMesg>()
+            val rawZones = ArrayList<com.garmin.fit.TimeInZoneMesg>()
 
             val decode = Decode()
             val broadcaster = MesgBroadcaster(decode)
+            broadcaster.addListener(com.garmin.fit.TimeInZoneMesgListener { if (rawZones.size < MAX_LAPS + MAX_SESSIONS) rawZones += it })
             broadcaster.addListener(com.garmin.fit.RecordMesgListener { m: RecordMesg ->
                 if (rawPoints.size >= MAX_RECORDS) throw FitLimitExceededException("Příliš mnoho záznamů")
                 val ts = m.timestamp ?: return@RecordMesgListener
@@ -265,6 +269,7 @@ object FitImporter {
                     totalStrokes = s?.totalStrokes?.toInt(),
                     avgSwolf = s?.avgSwolf,
                     poolLengthM = s?.poolLength?.toDouble().finiteOrNull(),
+                    hrZoneTimesS = FitHrZones.forSession(s, rawSessions.size, rawZones),
                 )
             }
 

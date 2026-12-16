@@ -116,8 +116,8 @@ fun getTelemetryTopicContent(topic: TelemetryTopic): TelemetryInfoContent = when
         title = "Zhodnocení kondice (Performance Condition)",
         subtitle = "Aktuální připravenost organismu v reálném čase (-5 až +5)",
         description = "Vyhodnocuje se automaticky po prvních 6 až 10 minutách běhu po zahřátí. Algoritmus porovnává vaše aktuální tempo a kadenci vůči srdečnímu tepu a srovnává je s vaší dlouhodobou křivkou VO2 Max.",
-        benchmark = "• +4 až +5: Špičkový den (tep je podstatně nižší než obvykle při daném tempu)\n• +1 až +3: Dobrá kondice, vysoká běžecká ekonomika\n• 0: Norma, obvyklý výkon\n• -1 až -3: Lehká únava, dehydratace nebo horko\n• -4 až -5: Výrazná únava nebo přetrénování, doporučuje se zvolnit",
-        howToUse = "Pokud hodnota po zahřátí ukazuje +3 a více, je vhodný den na osobní rekord nebo ostrý trénink. Při záporných hodnotách trénink nepřepínejte."
+        benchmark = "• +4 až +5: Špičkový den (tep je podstatně nižší než obvykle při daném tempu)\n• +1 až +3: Dobrá kondice, vysoká běžecká ekonomika\n• 0: Norma, obvyklý výkon\n• -1 až -3: Lehká únava, dehydratace nebo horko\n• -4 až -5: Tep je při daném tempu výrazně vyšší než obvykle (únava, horko, nemoc)",
+        howToUse = "Hodnotu počítají hodinky Garmin pro daný běh. Jedna hodnota z jednoho běhu nevypovídá o dlouhodobém stavu ani o přetrénování."
     )
     TelemetryTopic.CADENCE -> TelemetryInfoContent(
         title = "Kadence (Frekvence kroků)",
@@ -151,27 +151,27 @@ fun getTelemetryTopicContent(topic: TelemetryTopic): TelemetryInfoContent = when
         title = "Vertikální oscilace",
         subtitle = "Výška vertikálního posunu těžiště při každém kroku (cm)",
         description = "Měří, o kolik centimetrů se vaše těžiště zvedne při odrazu. Příliš vysoká oscilace znamená plýtvání energií do výšky namísto pohybu vpřed.",
-        benchmark = "• < 6.1 cm: Špičková ekonomika (fialová, minimum promrhané energie)\n• 6.1–7.4 cm: Výborná hodnota (modrá)\n• 7.5–8.6 cm: Dobrý průměr (zelená)\n• 8.7–10.1 cm: Vyšší oscilace (oranžová)\n• > 10.1 cm: Nadměrné skákání (červená, neefektivní běh)",
+        benchmark = "Pásma Garminu pro snímač na hrudi:\n• < 6.4 cm: fialová\n• 6.4–8.1 cm: modrá\n• 8.2–9.7 cm: zelená\n• 9.8–11.5 cm: oranžová\n• > 11.5 cm: červená",
         howToUse = "Zvýšení kadence a náklon celého těla od kotníků dopředu automaticky snižují vertikální oscilaci."
     )
     TelemetryTopic.VERTICAL_RATIO -> TelemetryInfoContent(
         title = "Vertikální poměr",
         subtitle = "Poměr vertikální oscilace k délce kroku v %",
         description = "Ukazuje procento energie investované do výšky vůči získané vzdálenosti. Čím nižší poměr, tím hospodárnější a ekonomičtější je váš běžecký krok.",
-        benchmark = "• < 6.1 %: Elitní běžecká ekonomika (fialová)\n• 6.1–7.4 %: Výborná hodnota (modrá)\n• 7.5–8.6 %: Dobrý průměr (zelená)\n• 8.7–10.0 %: Mírně neefektivní (oranžová)\n• > 10.0 %: Neefektivní pohyb (červená)",
+        benchmark = "• < 6.1 %: Elitní běžecká ekonomika (fialová)\n• 6.1–7.4 %: Výborná hodnota (modrá)\n• 7.5–8.6 %: Dobrý průměr (zelená)\n• 8.7–10.1 %: Mírně neefektivní (oranžová)\n• > 10.1 %: Neefektivní pohyb (červená)",
         howToUse = "Vertikální poměr pod 7 % je známkou vysoce efektivního přenosu síly dopředu."
     )
     TelemetryTopic.RELATIVE_EFFORT -> TelemetryInfoContent(
-        title = "Kardiovaskulární úsilí (Suffer score)",
+        title = "Kardio úsilí (odhad)",
         subtitle = "Integrovaná zátěž srdce napříč tepovými zónami Z1–Z5",
-        description = "Metrika integruje dobu strávenou v jednotlivých zónách srdečního tepu s exponenciálním vahováním (Z5 má podstatně vyšší váhu než Z1). Umožňuje objektivně porovnat náročnost krátkého ostrého tréninku s dlouhým pomalým během.\n\nPočítá se lokálně z vašeho tepového záznamu aktivity.",
-        benchmark = "• 0–30: Lehké úsilí (regenerace, aktivní odpočinek)\n• 31–75: Střední úsilí (vytrvalostní základ)\n• 76–150: Těžký trénink (výrazný rozvoj kapacity)\n• > 150: Extrémní / závodní úsilí (vyžaduje několik dní na zotavení)",
-        howToUse = "Sledujte týdenní součet úsilí pro prevenci přetrénování a postupné budování kondice."
+        description = "Orientační číslo aplikace: minuty v tepových zónách Z1–Z5 vynásobené vahami 0,5 / 1 / 2,2 / 4,8 / 8,5. Pomáhá porovnat krátký ostrý trénink s dlouhým pomalým během.\n\nPočítá se z času v zónách, který k aktivitě dodal Garmin (shrnutí z Garmin Connect nebo zóny zapsané hodinkami v souboru FIT). Bez nich se nezobrazuje. Nejde o Strava Relative Effort ani o ověřené fyziologické skóre.",
+        benchmark = "• 0–30: mírné\n• 31–75: střední\n• 76–150: těžké\n• > 150: velmi vysoké\nHranice jsou orientační.",
+        howToUse = "Hodí se k porovnání vlastních aktivit mezi sebou."
     )
     TelemetryTopic.GAP -> TelemetryInfoContent(
         title = "GAP (Tempo upravené o sklon)",
         subtitle = "Rovinatý ekvivalent tempa dle Minettiho biomechanického modelu",
-        description = "Běh do kopce vyžaduje více energie na překonání gravitace, zatímco běh z kopce energii šetří (do určitého sklonu). GAP přepočítává každou sekundu na tempo, jakým byste běželi po absolutní rovině při stejném energetickém výdeji.\n\nVyužívá Minettiho vědecký polynom: cost = 155.4·g⁵ - 30.4·g⁴ - 32.8·g³ + 43.4·g² + 13.5·g + 3.6.",
+        description = "Běh do kopce stojí více energie, běh z mírného kopce méně. GAP je tempo, jakým byste při stejné energetické náročnosti běželi po rovině.\n\nU aktivit z Garminu se zobrazuje hodnota hodinek. Jinak ji aplikace odhaduje: sklon bere z výšky vyhlazené přes 40 m trasy a náročnost z rovnice Minetti et al. 2002: C = 155,4·i⁵ − 30,4·i⁴ − 43,3·i³ + 46,3·i² + 19,5·i + 3,6 (i je sklon, platí do ±45 %). Rovnice platí pro běh, proto se GAP u jiných sportů nezobrazuje.",
         benchmark = "• Do kopce: GAP je výrazně rychlejší než reálné tempo (např. reál 6:00/km v kopci odpovídá rovině 4:45/km)\n• Z kopce: GAP je pomalejší než reálné tempo",
         howToUse = "V kopcovitém terénu se řiďte GAPem nebo tepem, nikoliv reálným tempem, abyste nepřepálili úvod."
     )
@@ -205,8 +205,8 @@ fun getTelemetryTopicContent(topic: TelemetryTopic): TelemetryInfoContent = when
     )
     TelemetryTopic.HR_ZONES -> TelemetryInfoContent(
         title = "Čas v tepových zónách (Garmin Z1–Z5)",
-        subtitle = "Fyziologická distribuce srdeční zátěže dle laktátového prahu",
-        description = "Zónové členění rozděluje trénink do 5 pásem na základě maximální tepové frekvence:\n\n• Zóna 1 (Zahřátí / Regenerace, 50–60 % HRmax): Obnova svalů a prokrvení.\n• Zóna 2 (Snadné / Vytrvalost, 60–70 % HRmax): Základní aerobní kapacita a efektivní oxidace tuků.\n• Zóna 3 (Aerobní / Tempové, 70–80 % HRmax): Zvýšení kapacity kardiovaskulárního systému.\n• Zóna 4 (Prahové, 80–90 % HRmax): Laktátový anaerobní práh, schopnost udržet vysoké tempo bez tuhnutí nohou.\n• Zóna 5 (Maximální, >90 % HRmax): VO2 Max, maximální kyslíková spotřeba a anaerobní glykolýza.",
+        subtitle = "Rozložení času podle tepových zón nastavených v Garminu",
+        description = "Časy v zónách dodává Garmin podle zón nastavených ve vašem účtu nebo hodinkách; aplikace je sama nepočítá. Výchozí nastavení Garminu dělí zóny podle maximální tepové frekvence:\n\n• Zóna 1 (Zahřátí / Regenerace, 50–60 % HRmax): Obnova svalů a prokrvení.\n• Zóna 2 (Snadné / Vytrvalost, 60–70 % HRmax): Základní aerobní kapacita a efektivní oxidace tuků.\n• Zóna 3 (Aerobní / Tempové, 70–80 % HRmax): Zvýšení kapacity kardiovaskulárního systému.\n• Zóna 4 (Prahové, 80–90 % HRmax): Laktátový anaerobní práh, schopnost udržet vysoké tempo bez tuhnutí nohou.\n• Zóna 5 (Maximální, >90 % HRmax): VO2 Max, maximální kyslíková spotřeba a anaerobní glykolýza.",
         benchmark = "Pro zdravou polarizaci tréninku (pravidlo 80/20) by mělo 75–80 % ročního objemu probíhat v Zóně 2 a Zóně 1.",
         howToUse = "Pokud máte v regeneračním běhu příliš mnoho času v Z3 a Z4, zpomalte tempo pro lepší regeneraci."
     )
@@ -1050,7 +1050,7 @@ fun GarminPerformanceConditionCard(
         condClamped >= 1 -> Triple("Dobrý (+${condClamped})", "Běžecká ekonomika je nad vaším standardem. Tělo pracuje efektivně a šetří glykogen.", Color(0xFF34D399))
         condClamped == 0 -> Triple("Výchozí (0)", "Výkon a srdeční tep přesně odpovídají vaší dlouhodobé základní kondici VO2 Max.", Color(0xFF38BDF8))
         condClamped >= -2 -> Triple("Mírná únava (${condClamped})", "Srdeční frekvence je mírně zvýšená. Může se projevovat dehydratace nebo teplé počasí.", Color(0xFFFBBF24))
-        else -> Triple("Únava / Přetížení (${condClamped})", "Výrazný srdeční drift a vysoká zátěž. Doporučeno volnější tempo a delší spánek.", Color(0xFFFB7185))
+        else -> Triple("Výrazně pod obvyklou úrovní (${condClamped})", "Tep je při daném tempu výrazně vyšší než obvykle. Příčinou může být únava, horko nebo dehydratace.", Color(0xFFFB7185))
     }
 
     Card(
@@ -1438,6 +1438,7 @@ fun GapCard(
     gapPaceSPerKm: Double?,
     ascentM: Double?,
     modifier: Modifier = Modifier,
+    fromDevice: Boolean = false,
 ) {
     if (realPaceSPerKm == null || gapPaceSPerKm == null) return
 
@@ -1555,7 +1556,8 @@ fun GapCard(
                 Spacer(Modifier.height(8.dp))
                 val ascStr = ascentM?.let { "+%.0f m".format(it) } ?: "převýšení"
                 Text(
-                    "Minettiho model energetického výdeje: Pohyb v terénu ($ascStr) stál tělo stejný energetický výdej, jako byste po rovině drželi tempo ${fmtP(gapPaceSPerKm)}.",
+                    if (fromDevice) stringResource(R.string.physio_gap_note_device, fmtP(gapPaceSPerKm))
+                    else stringResource(R.string.physio_gap_note_model, ascStr, fmtP(gapPaceSPerKm)),
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFFCBD5E1)
                 )

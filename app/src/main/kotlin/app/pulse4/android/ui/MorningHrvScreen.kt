@@ -50,12 +50,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.pulse4.android.R
 import app.pulse4.android.ble.HeartRateDevicePicker
 import app.pulse4.android.ble.HrConnectionState
 import app.pulse4.android.ble.MorningHrvViewModel
@@ -362,7 +364,7 @@ private fun LiveCard(snap: MorningHrvSnapshot, connection: HrConnectionState, on
         BigStat("RMSSD", snap.liveRmssdMs?.let { fmt0(it) } ?: "–", "ms")
         BigStat("Údery", snap.beats.toString(), "")
     }
-    snap.artifactRatio?.let { LabeledRow("Artefakty", fmtPct(it)) }
+    snap.artifactRatio?.let { LabeledRow(stringResource(R.string.physio_hrv_artifacts_and_dropouts), fmtPct(it)) }
     if (snap.contact == SensorContact.NOT_DETECTED) {
         WarningLine("Senzor nehlásí kontakt s kůží. Navlhčete elektrody a upravte pás.")
     }
@@ -394,19 +396,22 @@ private fun ResultCard(
                 Text(" ms RMSSD", color = Muted, modifier = Modifier.padding(bottom = 8.dp))
             }
             val date = Instant.ofEpochMilli(outcome.startUtcMs).atZone(zone).toLocalDate()
-            val daily = dailyValues(history, zone) + (date to m.rmssdMs)
-            val trend = MorningHrvTrend.evaluate(daily, date)
-            TrendLine(trend)
+            // Náhled trendu počítá s tímto měřením stejně, jako se bude počítat po uložení (včetně jeho kvality).
+            val pending = MorningHrvRecord.observation(outcome, null, zone.id, date.toString())
+            val daily = MorningHrvTrend.dailyValues(history.filter { it.id != pending.id } + pending, zone)
+            TrendLine(MorningHrvTrend.evaluate(daily, date))
             LabeledRow("lnRMSSD", String.format(Locale.ROOT, "%.2f", m.lnRmssd))
             LabeledRow("Průměrný tep", "${fmt0(m.meanHrBpm)} bpm")
             LabeledRow("SDNN", "${fmt0(m.sdnnMs)} ms")
             LabeledRow("pNN50", fmtPct(m.pnn50))
             LabeledRow("Platné údery", "${m.acceptedBeats} z ${m.totalBeats}")
-            LabeledRow("Artefakty", fmtPct(m.artifactRatio))
+            LabeledRow(stringResource(R.string.physio_hrv_artifacts_and_dropouts), fmtPct(m.artifactRatio))
             LabeledRow("Délka", formatMmSs(outcome.endUtcMs - outcome.startUtcMs))
             outcome.warnings.forEach { WarningLine(warningText(it)) }
-            if (outcome.quality != Quality.OK) {
-                WarningLine("Uloží se s příznakem „${qualityLabel(outcome.quality)}“, aby nezkreslilo trend.")
+            when (outcome.quality) {
+                Quality.OK -> Unit
+                Quality.ESTIMATED -> WarningLine(stringResource(R.string.physio_hrv_saved_estimated))
+                Quality.SUSPECT -> WarningLine(stringResource(R.string.physio_hrv_saved_suspect))
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -425,7 +430,7 @@ private fun ResultCard(
         is MorningHrvOutcome.Rejected -> {
             Text("Měření nelze vyhodnotit", fontWeight = FontWeight.Bold, color = Color.White)
             WarningLine(rejectText(outcome.reason))
-            outcome.metrics?.let { LabeledRow("Artefakty", fmtPct(it.artifactRatio)) }
+            outcome.metrics?.let { LabeledRow(stringResource(R.string.physio_hrv_artifacts_and_dropouts), fmtPct(it.artifactRatio)) }
             Spacer(Modifier.height(8.dp))
             Button(onClick = onAgain) { Text("Zkusit znovu") }
         }
@@ -433,20 +438,35 @@ private fun ResultCard(
     }
 }
 
+/**
+ * Stav se týká 7denního průměru, ne dnešní hodnoty; doporučení ubrat se ukáže jen podle
+ * [MorningHrvTrend.Evaluation.adviseEasierDay].
+ */
 @Composable
 private fun TrendLine(trend: MorningHrvTrend.Evaluation) {
     val (text, color) = when (trend.status) {
-        MorningHrvTrend.Status.WITHIN -> "V osobním pásmu" to Good
-        MorningHrvTrend.Status.ABOVE -> "Nad osobním pásmem" to Accent
-        MorningHrvTrend.Status.BELOW -> "Pod osobním pásmem: zvažte lehčí den" to Warn
+        MorningHrvTrend.Status.WITHIN -> stringResource(R.string.physio_hrv_trend_within) to Good
+        MorningHrvTrend.Status.ABOVE -> stringResource(R.string.physio_hrv_trend_above) to Accent
+        MorningHrvTrend.Status.BELOW -> stringResource(R.string.physio_hrv_trend_below) to Warn
         MorningHrvTrend.Status.NOT_ENOUGH_DATA ->
-            "Osobní pásmo bude k dispozici po ${MorningHrvTrend.MIN_HISTORY} dnech měření (zatím ${trend.historyCount})" to Muted
+            if (trend.historyCount < MorningHrvTrend.MIN_HISTORY) {
+                stringResource(R.string.physio_hrv_trend_need_history, MorningHrvTrend.MIN_HISTORY, trend.historyCount) to Muted
+            } else {
+                stringResource(R.string.physio_hrv_trend_need_recent, MorningHrvTrend.MIN_RECENT, trend.recentCount) to Muted
+            }
     }
     Text(text, color = color, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+    trend.baseline7Ms?.let { LabeledRow("Průměr 7 dní", "${fmt0(it)} ms") }
     val low = trend.normalLowMs
     val high = trend.normalHighMs
-    if (low != null && high != null) LabeledRow("Osobní pásmo (30 dní)", "${fmt0(low)}–${fmt0(high)} ms")
-    trend.baseline7Ms?.let { LabeledRow("Průměr 7 dní", "${fmt0(it)} ms") }
+    if (low != null && high != null) {
+        LabeledRow(stringResource(R.string.physio_hrv_band_label, MorningHrvTrend.BASELINE_DAYS), "${fmt0(low)}–${fmt0(high)} ms")
+    }
+    if (trend.status == MorningHrvTrend.Status.BELOW) {
+        WarningLine(stringResource(R.string.physio_hrv_advice_week))
+    } else if (trend.twoLowDays) {
+        WarningLine(stringResource(R.string.physio_hrv_advice_two_days))
+    }
 }
 
 @Composable
@@ -455,11 +475,7 @@ private fun HistoryCard(history: List<MetricObservation>, zone: ZoneId) {
     PanelCard {
         Text("Poslední ranní měření", fontWeight = FontWeight.Bold, color = Color.White)
         val today = LocalDate.now(zone)
-        val trend = MorningHrvTrend.evaluate(dailyValues(history, zone), today)
-        trend.baseline7Ms?.let { LabeledRow("Průměr 7 dní", "${fmt0(it)} ms") }
-        val low = trend.normalLowMs
-        val high = trend.normalHighMs
-        if (low != null && high != null) LabeledRow("Osobní pásmo (30 dní)", "${fmt0(low)}–${fmt0(high)} ms")
+        TrendLine(MorningHrvTrend.evaluate(MorningHrvTrend.dailyValues(history, zone), today))
         Spacer(Modifier.height(6.dp))
         history.sortedByDescending { it.startUtcMs }.take(14).forEach { o ->
             val d = MorningHrvRecord.parseOrigin(o.origin)
@@ -496,26 +512,17 @@ internal fun qualityLabel(q: Quality) = when (q) {
     Quality.SUSPECT -> "podezřelé"
 }
 
-/** Jedna hodnota na den: přednost má nejlepší kvalita (OK > orientační > podezřelé), v ní poslední měření dne. */
-internal fun dailyValues(history: List<MetricObservation>, zone: ZoneId): Map<LocalDate, Double> =
-    history.filter { !it.deleted }
-        .groupBy { o -> o.localDate?.let { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() } ?: Instant.ofEpochMilli(o.startUtcMs).atZone(zone).toLocalDate() }
-        .mapValues { (_, list) ->
-            val best = list.minOf { it.quality.ordinal }
-            list.filter { it.quality.ordinal == best }.maxBy { it.startUtcMs }.value
-        }
-
 private fun warningText(w: MorningHrvWarning) = when (w) {
     MorningHrvWarning.SHORTENED -> "Měření bylo kratší než nastavená délka."
     MorningHrvWarning.CONTACT_LOST -> "Senzor během měření ztrácel kontakt s kůží."
-    MorningHrvWarning.ELEVATED_ARTIFACTS -> "Vyšší podíl artefaktů (nad 5 %); výsledek berte s rezervou."
+    MorningHrvWarning.ELEVATED_ARTIFACTS -> "Vyšší podíl artefaktů nebo výpadků (nad 5 %); výsledek berte s rezervou."
 }
 
 private fun rejectText(r: MorningHrvRejectReason) = when (r) {
     MorningHrvRejectReason.NO_RR_INTERVALS ->
         "Zařízení neposlalo žádné RR intervaly. Hodinky ve vysílání tepu je často neposílají; použijte hrudní pás."
     MorningHrvRejectReason.TOO_FEW_BEATS -> "Příliš málo platných úderů. Měřte aspoň 1 minutu a nehýbejte se."
-    MorningHrvRejectReason.TOO_MANY_ARTIFACTS -> "Příliš mnoho artefaktů (nad 20 %). Navlhčete pás, ležte v klidu a zkuste to znovu."
+    MorningHrvRejectReason.TOO_MANY_ARTIFACTS -> "Příliš mnoho artefaktů nebo výpadků (nad 20 %). Navlhčete pás, ležte v klidu a zkuste to znovu."
     MorningHrvRejectReason.DISCONNECTED -> "Spojení se nepodařilo navázat nebo se přerušilo příliš brzy (důvod je u zařízení výše)."
     MorningHrvRejectReason.CANCELLED -> "Měření bylo zrušeno."
 }

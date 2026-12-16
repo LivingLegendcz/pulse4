@@ -12,6 +12,7 @@ a teprve potom přepněte `verified` na `true`:
 | `path` | cesta endpointu a názvy query parametrů (`{from}`, `{to}` se nahradí daty ve formátu `dateFormat`) |
 | `maxRangeDays` | nejdelší povolený rozsah jednoho požadavku (rozsahy se dělí podle specifikace endpointu) |
 | `itemsPath`, `timePath`, `endTimePath`, `valuePath` | tečkované cesty v JSON odpovědi (`a.b.0.c`) |
+| `originPaths` | volitelné: další čísla téže položky (název → cesta), která se uloží vedle hodnoty do `origin` pozorování (`garmin:value=<pole hodnoty>:<název>=<číslo>`) |
 | `timeFormat`, `scale` | formát času a násobek do vnitřní jednotky (`MetricType.unit`) |
 | `localDatePath`, `zonePath`, `externalIdPath` | volitelné: den přiřazený poskytovatelem, časové pásmo, externí ID |
 | `sampleRef` | odkaz na anonymizovanou vzorovou odpověď (uložte ji sem, např. `docs/samples/sleep.json`) |
@@ -27,8 +28,11 @@ Dokud to chybí, nelze tvrdit, že metrika je podporována; dostupnost polí a h
 `"fallback": true` is called only when the primary entries failed (403/5xx/not configured) or returned nothing mappable for the whole
 fetched window (404/204/empty body). RESTING_HEART_RATE, STEPS and STRESS use the paths of v0.1.x as primary
 (`/wellness-service/wellness/dailyHeartRate`, `/usersummary-service/stats/steps/daily`, `/usersummary-service/stats/stress/daily`) and
-`/usersummary-service/v2/dailysummaries` as fallback. BODY_BATTERY stays on `dailysummaries` (`bodyBattery.latestValue`, the level);
-the old `bodyBattery/reports/daily` endpoint only exposes `charged`, a different quantity.
+`/usersummary-service/v2/dailysummaries` as fallback. BODY_BATTERY stays on `dailysummaries`; the old `bodyBattery/reports/daily`
+endpoint only exposes `charged`, a different quantity. The stored day value is `bodyBattery.maxValue` (the peak of the day, normally the
+charge after sleep), because the UI describes and compares the number as the morning charge. `latestValue` has no fixed meaning within
+a day (the level at the last sync; for a finished day the bedtime remainder), so it is kept only beside the value, together with
+`minValue`, in the observation's `origin` (`originPaths` in the spec).
 
 Both paths of a metric map to the same canonical `ImportKey` (`metric`, `localDate`), so a day is stored once whichever endpoint answered.
 

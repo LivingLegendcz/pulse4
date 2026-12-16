@@ -3,7 +3,6 @@ package app.pulse4.analytics
 import app.pulse4.domain.Sport
 import app.pulse4.domain.TrackPoint
 import kotlin.math.max
-import kotlin.math.pow
 
 data class BestEffort(
     val label: String,
@@ -53,62 +52,24 @@ object RunningDynamicsModel {
     }
 
     /**
-     * Slovní popis a doporučení k odhadu tréninkového úsilí.
+     * Slovní popis odhadu tréninkového úsilí. Jen popisuje, z čeho číslo vzniklo; nedává tréninková doporučení.
      */
     fun stravaRelativeEffortDescription(score: Int): Pair<String, String> = when {
-        score <= 30 -> "Mírné úsilí (odhad)" to "Lehká zátěž pro tělo, skvělé pro aktivní regeneraci."
-        score <= 75 -> "Střední úsilí (odhad)" to "Vytrvalostní trénink udržující kardiovaskulární kapacitu."
-        score <= 150 -> "Těžké úsilí (odhad)" to "Náročný trénink posouvající laktátový práh."
-        else -> "Velmi vysoké úsilí (odhad)" to "Maximální nebo závodní nasazení vyžadující delší regeneraci."
+        score <= 30 -> "Mírné úsilí (odhad)" to "Krátký čas ve vyšších tepových zónách."
+        score <= 75 -> "Střední úsilí (odhad)" to "Většina času ve středních tepových zónách."
+        score <= 150 -> "Těžké úsilí (odhad)" to "Dlouhý čas ve vyšších tepových zónách."
+        else -> "Velmi vysoké úsilí (odhad)" to "Velmi dlouhý čas ve vysokých tepových zónách."
     }
 
     /**
-     * Minettiho rovnice energetického výdeje pro GAP (Grade Adjusted Pace).
-     * Srovnává tempo běhu do/z kopce na ekvivalentní rychlost po rovině.
+     * Rychlost po rovině se stejnou energetickou náročností jako běh rychlostí [speedMps] ve sklonu [gradeFraction]
+     * (Minetti et al. 2002, viz [GradeAdjustedPace]).
      */
-    fun computeGapSpeedMps(speedMps: Double, gradeFraction: Double): Double {
-        if (speedMps <= 0.1) return speedMps
-        val g = gradeFraction.coerceIn(-0.35, 0.35)
-        val cost = 155.4 * g.pow(5) - 30.4 * g.pow(4) - 32.8 * g.pow(3) + 43.7 * g.pow(2) + 19.9 * g + 3.6
-        val flatCost = 3.6
-        val factor = (cost / flatCost).coerceIn(0.65, 2.8)
-        return speedMps * factor
-    }
+    fun computeGapSpeedMps(speedMps: Double, gradeFraction: Double): Double =
+        if (speedMps <= 0.1) speedMps else speedMps * GradeAdjustedPace.costFactor(gradeFraction)
 
-    /**
-     * Vypočítá průměrné GAP tempo (s/km) se skutečným sklonem z výškového profilu (D2).
-     */
-    fun computeAverageGapPaceSPerKm(points: List<TrackPoint>): Double? {
-        if (points.size < 2) return null
-        val gapSpeeds = mutableListOf<Double>()
-        var prevDistPt: TrackPoint? = null
-        var prevDistM = 0.0
-        for (p in points) {
-            val spd = p.speedMps ?: continue
-            val dM = p.distanceM ?: run {
-                val prev = prevDistPt
-                if (prev != null && prev.lat != null && prev.lon != null && p.lat != null && p.lon != null) {
-                    prevDistM + Geo.haversineM(prev.lat!!, prev.lon!!, p.lat!!, p.lon!!)
-                } else null
-            }
-            val prev = prevDistPt
-            val grade = if (prev != null && dM != null && p.elevationM != null && prev.elevationM != null) {
-                val dd = dM - prevDistM
-                if (dd >= 5.0) ((p.elevationM!! - prev.elevationM!!) / dd).coerceIn(-0.35, 0.35) else 0.0
-            } else 0.0
-            if (spd > 0.2) {
-                gapSpeeds += computeGapSpeedMps(spd, grade)
-            }
-            if (dM != null) {
-                prevDistM = dM
-                prevDistPt = p
-            } else if (p.hasPosition) {
-                prevDistPt = p
-            }
-        }
-        val avgGapSpd = gapSpeeds.takeIf { it.isNotEmpty() }?.average() ?: return null
-        return if (avgGapSpd > 0.2) 1000.0 / avgGapSpd else null
-    }
+    /** Průměrné GAP tempo (s/km) ze sklonu vyhlazeného výškového profilu; `null` bez výšky nebo vzdálenosti. */
+    fun computeAverageGapPaceSPerKm(points: List<TrackPoint>): Double? = GradeAdjustedPace.averagePaceSPerKm(points)
 
     /**
      * Vyhledání nejlepších odhadovaných úseků (400 m, 1 km, 1 míle, 5 km, 10 km).

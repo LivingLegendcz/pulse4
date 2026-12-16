@@ -762,16 +762,11 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             val hrZonesFromJson = (1..5).mapNotNull { z -> dbl("hrTimeInZone_$z") }
             val hrZones = if (hrZonesFromJson.size == 5 && hrZonesFromJson.any { it > 0.0 }) {
                 hrZonesFromJson
-            } else if (maxHr != null && maxHr >= 170 && pts.size >= 2 && pts.any { it.heartRate != null }) {
-                // Only estimate fallback zones when the session reached a credible high-intensity peak (>= 170 bpm);
-                // never fabricate Z5 from a low-intensity walk or easy recovery session.
-                val maxRef = maxHr.toDouble()
-                val bounds = listOf(maxRef * 0.60, maxRef * 0.70, maxRef * 0.80, maxRef * 0.90)
-                app.pulse4.analytics.Zones.timeInZones(
-                    pts.map { it.tMs to it.heartRate?.toDouble() },
-                    app.pulse4.analytics.Zones.ZoneSet(bounds)
-                ).toList()
-            } else emptyList()
+            } else {
+                // Bez shrnutí z Garmin Connect jen zóny, které do FIT zapsaly hodinky (time_in_zone). Z maxima
+                // samotné aktivity se zóny neodhadují: není to maximum uživatele (F-06).
+                parsed?.hrZoneTimesS.orEmpty()
+            }
 
             val pwrZonesFromJson = (1..5).mapNotNull { z -> dbl("powerTimeInZone_$z") }
             val pwrZones = if (pwrZonesFromJson.size == 5 && pwrZonesFromJson.any { it > 0.0 }) {
@@ -1752,6 +1747,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             }
         }
         val garminStates = RoomAreaStateStore(sl.db)
+        BodyBatteryHistory.refreshOnce(garminStates, settings::getRaw, settings::put, nowMs)
         if (settings.getRaw("migration.bb_dedup_v1") != "true") {
             runCatchingCancellable {
                 deduplicateBodyBatteryRows(sl.db)

@@ -305,7 +305,8 @@ object Body3DModel {
         val lLegM = safeRatio(input.muscleByPos[SEG_LEFT_LEG], refLegM, 0.78f, 1.36f, 0.52f)
         val lLegF = safeRatio(input.fatByPos[SEG_LEFT_LEG], refLegF, 0.76f, 1.48f, 0.42f)
 
-        // Visceral fat on Withings Body Scan is 0..20 (optimal <3.0, moderate 3..4.4, high >=4.5)
+        // Withings index 0..20 ([VisceralFatScale]: 0–5 normal, above 5 high). This is only a continuous shape factor of
+        // the mesh, not an interpretation of the value.
         val vfNorm = input.visceralFatIdx?.takeIf { it.isFinite() && it >= 0.0 }?.let { vf ->
             clamp(((vf - 2.0) / 8.0).toFloat(), -0.18f, 1.0f)
         } ?: ((trunkF - 1.0f) * 0.75f).coerceIn(-0.18f, 0.85f)

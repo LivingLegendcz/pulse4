@@ -5,6 +5,7 @@ import app.pulse4.sharing.Group
 import app.pulse4.sharing.ShareGrant
 import app.pulse4.sharing.TimeScope
 import app.pulse4.sync.Kinds
+import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -103,7 +104,7 @@ class DataErasureTest {
         val erasure = erasureOf(alice)
         erasure.begin(System.currentTimeMillis())
 
-        assertEquals(emptyList(), DataErasure.wipeHealthData(alice.db, fitDir = null))
+        assertEquals(emptyList(), DataErasure.wipeHealthData(alice.db, dataDirs = emptyList()))
         erasure.forget()
 
         assertTrue(alice.db.observations().forRange("2000-01-01", "2100-01-01").isEmpty())
@@ -115,5 +116,35 @@ class DataErasureTest {
         assertNull(erasure.progress())
         // Plánovač po smazání běží dál bez chyby a nic neposílá.
         assertEquals(0, alice.share.planAndEnqueue(System.currentTimeMillis() + 60_000))
+    }
+
+    @Test
+    fun `wiping a minor's health data also removes copies kept outside the database and decisions about weighings`() {
+        val alice = phones.phone("alice", "parent")
+        alice.settings.confirmedWeighings = listOf("wg-1", "wg-2")
+        alice.settings.displayName = "Alice"
+        val root = java.nio.file.Files.createTempDirectory("pulse4-erasure-").toFile()
+        try {
+            val noBackup = File(root, "no_backup")
+            val cache = File(root, "cache")
+            // Kde aplikace drží zdravotní data mimo databázi: import aktivit, hodinky, připravená záloha, diagnostika.
+            val copies = listOf(
+                File(noBackup, "fit/abc.fit.enc"), File(noBackup, "garmin-ble/fit/def.fit.enc"), File(noBackup, "garmin-ble/logs/garmin-1.gfdilog.enc"),
+                File(cache, "backup/pending-1.p4bk"), File(cache, "backup/restore-2.tmp"), File(cache, "diagnostics/pulse4-diagnostics.zip"),
+            )
+            // Co zůstat musí: klíče, evidence souborů už stažených z hodinek, identita sítě.
+            val kept = listOf(File(noBackup, "db.key"), File(noBackup, "garmin-ble/synced.txt"), File(root, "files/reticulum/identity"))
+            (copies + kept).forEach { it.parentFile.mkdirs(); it.writeText("x") }
+
+            assertEquals(emptyList(), DataErasure.wipeHealthData(alice.db, DataErasure.healthDataDirs(noBackup, cache)))
+            alice.settings.reloadFromDb()
+
+            assertEquals(emptyList(), copies.filter { it.exists() }, "kopie zdravotních dat mimo databázi")
+            assertEquals(kept, kept.filter { it.exists() })
+            assertEquals(emptyList(), alice.settings.confirmedWeighings, "rozhodnutí „Moje“ patří k měřením stejně jako vyloučení")
+            assertEquals("Alice", alice.settings.displayName)
+        } finally {
+            root.deleteRecursively()
+        }
     }
 }

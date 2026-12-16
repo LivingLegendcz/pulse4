@@ -40,7 +40,6 @@ import app.pulse4.android.di.DataErasure
 import app.pulse4.android.di.ErasurePreview
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.sharing.AgeState
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -240,7 +239,11 @@ internal fun DataErasureCard(sl: ServiceLocator) {
  */
 private fun wipeLocalData(ctx: Context, sl: ServiceLocator, erasure: DataErasure, isMinor: Boolean) {
     if (isMinor) {
-        DataErasure.wipeHealthData(sl.db, File(ctx.noBackupFilesDir, "fit"))
+        // Připravená záloha je kopie mazaných dat: karta zálohy ji přestane nabízet a soubor zmizí s pracovní složkou.
+        sl.backupController.discard()
+        sl.settings.flushPendingWrites()
+        DataErasure.wipeHealthData(sl.db, DataErasure.healthDataDirs(ctx.noBackupFilesDir, ctx.cacheDir))
+        sl.settings.reloadFromDb()
         erasure.forget()
     } else {
         (ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).clearApplicationUserData()

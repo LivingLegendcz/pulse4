@@ -120,13 +120,34 @@ class DataErasure internal constructor(
             "plan_revision", "proposal", "export_record", "workout_template",
         )
 
-        /** Smaže zdravotní data a frontu, nic dalšího. Vrací tabulky, které se smazat nepodařilo. */
-        fun wipeHealthData(db: AppDatabase, fitDir: File?): List<String> {
+        /** Rozhodnutí nad jednotlivými měřeními uložená v nastavení; mažou se s daty stejně jako vyloučení měření. */
+        private val HEALTH_SETTINGS = listOf(BackupContent.CONFIRMED_WEIGHINGS)
+
+        /**
+         * Složky se zdravotními daty mimo databázi: zapečetěné soubory aktivit z importu, kopie souborů a záznamy
+         * provozu z hodinek ([GarminDirectService]), připravená nebo rozpracovaná záloha ([BackupController]) a
+         * diagnostické balíčky ([DiagnosticsService]). Evidence souborů už stažených z hodinek zůstává, aby je příští
+         * synchronizace nepřinesla zpět.
+         */
+        fun healthDataDirs(noBackupDir: File, cacheDir: File): List<File> = listOf(
+            File(noBackupDir, "fit"),
+            File(noBackupDir, "garmin-ble/fit"),
+            File(noBackupDir, "garmin-ble/logs"),
+            File(cacheDir, "backup"),
+            File(cacheDir, "diagnostics"),
+        )
+
+        /**
+         * Smaže zdravotní data, frontu a obsah složek [dataDirs] (viz [healthDataDirs]), nic dalšího. Volající potom
+         * znovu načte nastavení z databáze. Vrací tabulky, které se smazat nepodařilo.
+         */
+        fun wipeHealthData(db: AppDatabase, dataDirs: List<File>): List<String> {
             val failed = HEALTH_TABLES.filter { table ->
                 runCatchingCancellable { runBlocking { db.useWriterConnection { it.execSQL("DELETE FROM $table") } } }.isFailure
             }
+            runCatchingCancellable { db.backup().deleteSettings(HEALTH_SETTINGS) }
             runCatchingCancellable { ShareChangeLog(db).clear() }
-            runCatchingCancellable { fitDir?.listFiles()?.forEach { it.delete() } }
+            for (dir in dataDirs) runCatchingCancellable { dir.listFiles()?.forEach { it.deleteRecursively() } }
             return failed
         }
     }

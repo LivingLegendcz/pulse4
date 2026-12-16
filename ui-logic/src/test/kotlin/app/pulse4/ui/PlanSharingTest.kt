@@ -7,6 +7,7 @@ import app.pulse4.sharing.PlanRight
 import app.pulse4.sharing.ShareGrant
 import app.pulse4.sharing.TimeScope
 import app.pulse4.training.DurationSpec
+import app.pulse4.training.PlanOp
 import app.pulse4.training.PlanRevision
 import app.pulse4.training.ScheduledWorkout
 import app.pulse4.training.StepType
@@ -103,4 +104,41 @@ class PlanSharingTest {
     private fun unit(id: String, date: String) = ScheduledWorkout(
         id, Workout(id, "Klus", Sport.RUNNING, listOf(WorkoutNode.Step(StepType.WORK, DurationSpec.Time(600))), "josef"), "josef", date,
     )
+}
+
+/** Popis změn v návrhu pro obrazovku vlastníka i autora (H2-04). */
+class PlanChangesTest {
+    private fun unit(id: String, date: String, name: String = "Klus") = ScheduledWorkout(
+        id, Workout(id, name, Sport.RUNNING, listOf(WorkoutNode.Step(StepType.WORK, DurationSpec.Time(600))), "josef"), "josef", date,
+    )
+
+    private val plan = PlanRevision("p1", "josef", 4, 3, "josef", 0, listOf(unit("a", "2026-12-20"), unit("b", "2026-12-21")))
+
+    @Test
+    fun `changes are described against the plan as it is now`() {
+        val changes = PlanChanges.describe(
+            listOf(
+                PlanOp.Replace(unit("a", "2026-12-22")),
+                PlanOp.Replace(unit("b", "2026-12-21", name = "Tempo")),
+                PlanOp.Remove("b"),
+                PlanOp.Add(unit("c", "2026-12-24")),
+                PlanOp.Remove("gone"),
+            ),
+            plan,
+        )
+        val moved = changes[0] as PlanChanges.Moved
+        assertEquals("2026-12-20", moved.before?.date)
+        assertEquals("2026-12-22", moved.after.date)
+        assertTrue(changes[1] is PlanChanges.Edited)
+        assertEquals("2026-12-21", (changes[2] as PlanChanges.Removed).before?.date)
+        assertEquals("c", (changes[3] as PlanChanges.Added).workoutId)
+        assertNull((changes[4] as PlanChanges.Removed).before, "trénink, který už v plánu není")
+    }
+
+    @Test
+    fun `rescheduling to the same day is no change`() {
+        val a = plan.workouts.first()
+        assertNull(PlanChanges.reschedule(a, LocalDate.parse("2026-12-20")))
+        assertEquals(PlanOp.Replace(a.copy(date = "2026-12-23")), PlanChanges.reschedule(a, LocalDate.parse("2026-12-23")))
+    }
 }

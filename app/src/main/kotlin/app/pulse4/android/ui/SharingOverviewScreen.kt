@@ -86,6 +86,7 @@ import app.pulse4.sharing.RevocationLimit
 import app.pulse4.sharing.RevocationPlan
 import app.pulse4.sharing.ShareGrant
 import app.pulse4.sharing.SharedProjection
+import app.pulse4.sharing.isPlanOnly
 import app.pulse4.sync.Wire
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -331,6 +332,7 @@ fun SharingOverviewScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
         ) {
+            val planShareNotice = stringResource(R.string.plans_share_edit_in_training)
             when (selectedTab) {
                 0 -> OutgoingGrantsTab(
                     sl = sl,
@@ -339,7 +341,8 @@ fun SharingOverviewScreen(
                     grants = myActiveGrants,
                     groupsById = groupsById,
                     contacts = contacts,
-                    onEdit = { editingGrant = it },
+                    // Sdílení tréninkového plánu se mění na obrazovce Tréninky, editor dat by z něj udělal sdílení dat.
+                    onEdit = { if (it.isPlanOnly) notice = planShareNotice else editingGrant = it },
                     onRevoke = { grant -> pendingRevokeGrant = grant }
                 )
                 1 -> IncomingSharingTab(
@@ -440,6 +443,7 @@ private fun OutgoingGrantsTab(
                 Spacer(Modifier.height(8.dp))
 
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PlanShareChip(visible = grant.isPlanOnly)
                     categories.forEach { cat ->
                         val catColor = cat.unifiedColor()
                         Box(
@@ -823,7 +827,7 @@ private fun PendingRequestsTab(
         val awaitingNames = awaitingIds.map { id ->
             contacts.firstOrNull { it.identity == id }?.displayName ?: id.take(10)
         }
-        val cats = grant.fields.map { categoryLabel(it.category) }.distinct().joinToString(", ")
+        val cats = grant.fields.map { categoryLabel(it.category) }.distinct().joinToString(", ").ifEmpty { stringResource(R.string.plans_share_chip) }
 
         Card(
             shape = RoundedCornerShape(18.dp),

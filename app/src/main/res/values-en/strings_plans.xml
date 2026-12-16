@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sharing the own training plan (H2-04) -->
+    <string name="plans_sharing_title">Plan sharing</string>
+    <string name="plans_sharing_none">You do not share the plan with anyone yet. Only the plan is shared, no health data.</string>
+    <string name="plans_sharing_add">Share plan…</string>
+    <string name="plans_sharing_with_circle">Circle %1$s</string>
+    <string name="plans_sharing_change_right">Change right</string>
+    <string name="plans_sharing_stop">Stop sharing</string>
+    <string name="plans_sharing_stop_title">Stop sharing the plan?</string>
+    <string name="plans_sharing_stop_text">%1$s will no longer see the plan and the copy is removed from the recipient\'s phone.</string>
+    <string name="plans_share_saved">The plan is shared. Recipients get it the next time they connect.</string>
+    <string name="plans_share_right_changed">The right to the plan was changed.</string>
+    <string name="plans_share_stopped">Plan sharing stopped.</string>
+    <string name="plans_share_dialog_title">Share the training plan</string>
+    <string name="plans_share_target_contacts">Contacts</string>
+    <string name="plans_share_target_circle">Circle</string>
+    <string name="plans_share_no_contacts">You have no paired contacts.</string>
+    <string name="plans_share_no_circles">You are not a confirmed member of any circle.</string>
+    <string name="plans_share_right_label">What they may do with the plan</string>
+    <string name="plans_share_confirm">Share</string>
+    <string name="plans_share_edit_in_training">Change training plan sharing on the Training screen.</string>
+    <string name="plans_share_chip">Training plan</string>
+    <string name="plans_save">Save</string>
+    <string name="plans_cancel">Cancel</string>
+
+    <string name="plans_right_view">View</string>
+    <string name="plans_right_copy">Copy</string>
+    <string name="plans_right_propose">Propose changes</string>
+    <string name="plans_right_edit">Edit</string>
+    <string name="plans_right_view_hint">Sees the plan and changes nothing.</string>
+    <string name="plans_right_copy_hint">Sees the plan and may copy workouts into their own plan.</string>
+    <string name="plans_right_propose_hint">Proposes moving, deleting or adding a workout. You accept or reject the proposal.</string>
+    <string name="plans_right_edit_hint">A change made on the current version of the plan applies at once. A change made on an older version ends as a conflict and overwrites nothing.</string>
+
+    <!-- Editing the own plan -->
+    <string name="plans_workout_move">Move</string>
+    <string name="plans_workout_delete">Delete</string>
+    <string name="plans_workout_delete_title">Delete the workout from the plan?</string>
+    <string name="plans_workout_delete_text">%1$s (%2$s) disappears from your plan and from the copies of everyone you share the plan with.</string>
+    <string name="plans_workout_moved">The workout was moved.</string>
+    <string name="plans_workout_deleted">The workout was deleted from the plan.</string>
+    <string name="plans_change_failed">The change was not saved: %1$s</string>
+
+    <!-- Proposals from collaborators to the own plan -->
+    <string name="plans_incoming_title">Proposed changes to your plan</string>
+    <string name="plans_incoming_from">From: %1$s</string>
+    <string name="plans_incoming_conflict">The proposal is based on an older version of the plan and changes workouts that have changed since. It cannot be accepted; the author sees the conflict and can send a new one.</string>
+    <string name="plans_change_added">New workout %1$s · %2$s</string>
+    <string name="plans_change_moved">Move %1$s: %2$s → %3$s</string>
+    <string name="plans_change_edited">Edit of workout %1$s · %2$s</string>
+    <string name="plans_change_removed">Delete %1$s · %2$s</string>
+    <string name="plans_change_unknown_workout">a workout that is no longer in the plan</string>
+    <string name="plans_note">Note: %1$s</string>
+
+    <!-- Plans from others and own proposals -->
+    <string name="plans_shared_title">Plans from others</string>
+    <string name="plans_shared_owner">Plan: %1$s</string>
+    <string name="plans_shared_right">Your right: %1$s</string>
+    <string name="plans_shared_trimmed">The plan is long: the oldest workouts did not fit into the copy.</string>
+    <string name="plans_shared_applies_directly">You may edit the plan: a change applies at once unless someone changed the plan meanwhile.</string>
+    <string name="plans_shared_empty">There are no upcoming workouts in the plan.</string>
+    <string name="plans_shared_copy">Copy to my plan</string>
+    <string name="plans_shared_propose_move">Propose move</string>
+    <string name="plans_shared_propose_delete">Propose deletion</string>
+    <string name="plans_shared_propose_new">Propose the workout from the editor: %1$s</string>
+    <plurals name="plans_past_workouts">
+        <item quantity="one">%d past workout</item>
+        <item quantity="other">%d past workouts</item>
+    </plurals>
+    <string name="plans_propose_title">Proposal for %1$s</string>
+    <string name="plans_propose_note">Note (optional)</string>
+    <string name="plans_propose_send">Send proposal</string>
+    <string name="plans_proposal_sent">The proposal is queued for the plan owner.</string>
+    <string name="plans_copied">The workout was copied into your plan.</string>
+    <string name="plans_own_plan_missing">Your plan is not ready yet. Try again in a moment.</string>
+    <string name="plans_action_failed">The action failed.</string>
+    <string name="plans_outgoing_title">My proposals</string>
+    <string name="plans_outgoing_to">To: %1$s</string>
+    <string name="plans_outgoing_dismiss">Hide</string>
+    <string name="plans_status_sending">Sending</string>
+    <string name="plans_status_delivered">Delivered, no answer yet</string>
+    <string name="plans_status_pending">Waiting for the owner\'s decision</string>
+    <string name="plans_status_accepted">Accepted</string>
+    <string name="plans_status_rejected">Rejected</string>
+    <string name="plans_status_conflict">Conflict: the plan has changed meanwhile. Look at the current plan and send a new proposal.</string>
+    <string name="plans_status_refused">The owner\'s app did not take the proposal: you may no longer propose, or the proposal is invalid.</string>
+    <string name="plans_status_undelivered">The proposal could not be delivered.</string>
+    <string name="plans_status_unknown">Delivery state unknown</string>
+</resources>

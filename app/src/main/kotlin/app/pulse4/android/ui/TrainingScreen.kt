@@ -85,8 +85,6 @@ import app.pulse4.android.di.ServiceMigrations
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
 import app.pulse4.domain.Sport
 import app.pulse4.provider.ProviderError
-import app.pulse4.sync.Wire
-import app.pulse4.training.ChangeProposal
 import app.pulse4.training.ExportLevel
 import app.pulse4.training.ExportOutcome
 import app.pulse4.training.ExportRunner
@@ -157,6 +155,11 @@ fun TrainingScreen(sl: ServiceLocator) {
     val exportRecords by vm.records.collectAsStateWithLifecycle()
     val status by vm.status.collectAsStateWithLifecycle()
     val proposals by vm.proposals.collectAsStateWithLifecycle()
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    // Spolupráce na plánech (H2-04): sdílení vlastního plánu, plány od ostatních a vlastní návrhy.
+    val collab: PlanCollaborationViewModel = androidx.lifecycle.viewmodel.compose.viewModel { PlanCollaborationViewModel(sl) }
+    LaunchedEffect(planId) { collab.bindOwnPlan(planId) }
+    val today by rememberCurrentDate(remember(sl.settings.zoneId) { java.time.ZoneId.of(sl.settings.zoneId) })
     val date = DateInput.parse(dateText, LocalDate.now())
     val scheduledList = head?.workouts?.sortedBy { it.date }.orEmpty()
 
@@ -806,7 +809,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                         singleLine = true
                     )
                     Button(
-                        enabled = draft.valid && planId != null && date is DateInput.Parsed.Ok,
+                        enabled = draft.valid && planId != null && date is DateInput.Parsed.Ok && !busy,
                         onClick = {
                             val picked = (date as DateInput.Parsed.Ok).date.toString()
                             vm.saveToPlan(draft.workout, picked)
@@ -984,6 +987,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                             // a teprve při jednoznačném výsledku pokračuje (ExportRunner.resolveUncertain).
                             OutlinedButton(
                                 onClick = { vm.export(sw) },
+                                enabled = !busy,
                                 shape = RoundedCornerShape(10.dp),
                                 border = BorderStroke(1.dp, swAccent.copy(alpha = 0.60f))
                             ) {
@@ -998,44 +1002,14 @@ fun TrainingScreen(sl: ServiceLocator) {
                                     fontWeight = FontWeight.Bold,
                                 )
                             }
+                            OwnWorkoutActions(sw, today, busy, onMove = { vm.moveWorkout(sw, it) }, onDelete = { vm.deleteWorkout(sw) })
                         }
                     }
                 }
             }
         }
 
-        if (proposals.isNotEmpty()) {
-            Spacer(Modifier.height(16.dp))
-            Text(stringResource(R.string.ui_cekajici_p2p_navrhy_zmen_planu),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFFF59E0B),
-                letterSpacing = 1.1.sp
-            )
-            Spacer(Modifier.height(6.dp))
-            proposals.forEach { p ->
-                val prop = remember(p.json) { Wire.json.decodeFromString(ChangeProposal.serializer(), p.json) }
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1724)),
-                    border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.4f)),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
-                ) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(
-                            "Od ${prop.authorId.take(8)} · ${prop.ops.size} změn · ${Labels.proposal(app.pulse4.training.ProposalStatus.valueOf(p.status))}",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMonoFamily),
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton({ vm.decide(p.id, accept = true) }) { Text(stringResource(R.string.ui_prijmout), color = Color(0xFF2DD4BF), fontWeight = FontWeight.Bold) }
-                            TextButton({ vm.decide(p.id, accept = false) }) { Text(stringResource(R.string.ui_zamitnout), color = Color(0xFFEF4444)) }
-                        }
-                    }
-                }
-            }
-        }
+        TrainingCollaboration(collab, head, proposals, busy, today, draft.workout.takeIf { draft.valid }, onDecide = vm::decide)
     }
 
     when (dialog) {

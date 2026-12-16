@@ -1,0 +1,221 @@
+package app.pulse4.android.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import app.pulse4.android.R
+import app.pulse4.android.di.OutgoingView
+import app.pulse4.android.di.PlanCollaboration
+import app.pulse4.android.di.SharedPlan
+import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.training.OutgoingStatus
+import app.pulse4.training.PlanOp
+import app.pulse4.training.ScheduledWorkout
+import app.pulse4.training.Workout
+import app.pulse4.ui.PlanAgenda
+import app.pulse4.ui.PlanChanges
+import app.pulse4.ui.PlanRightActions
+import java.time.LocalDate
+
+/** Změna čekající na odeslání: co se navrhuje a komu, než autor připíše poznámku a návrh odešle. */
+private data class PendingProposal(val plan: SharedPlan, val ops: List<PlanOp>)
+
+/**
+ * Plány, které s námi sdílejí ostatní (H2-04): nadcházející tréninky a podle práva od vlastníka kopie do vlastního
+ * plánu, návrh přesunu, smazání nebo nového tréninku z editoru. Návrh dostane vlastník; s právem „upravovat“
+ * se změna z aktuální verze použije hned.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Suppress("FunctionNaming", "LongParameterList", "LongMethod")
+@Composable
+internal fun SharedPlansSection(
+    plans: List<SharedPlan>,
+    today: LocalDate,
+    busy: Boolean,
+    nameOf: (String) -> String,
+    draft: Workout?,
+    onPropose: (SharedPlan, List<PlanOp>, String?) -> Unit,
+    onCopy: (SharedPlan, ScheduledWorkout, LocalDate) -> Unit,
+) {
+    if (plans.isEmpty()) return
+    val context = LocalContext.current
+    var pending by remember { mutableStateOf<PendingProposal?>(null) }
+    Spacer(Modifier.height(16.dp))
+    PlanSectionTitle(stringResource(R.string.plans_shared_title))
+    plans.forEach { shared ->
+        val right = shared.right
+        val agenda = remember(shared.plan, today) { PlanAgenda.split(shared.plan, today) }
+        PlanSectionCard {
+            Text(stringResource(R.string.plans_shared_owner, nameOf(shared.ownerId)), fontWeight = FontWeight.Bold, color = Color.White)
+            Text(stringResource(R.string.plans_shared_right, planRightLabel(right)), style = MaterialTheme.typography.labelSmall, color = PlanAccent)
+            if (shared.replica.trimmedBefore != null) {
+                Text(stringResource(R.string.plans_shared_trimmed), style = MaterialTheme.typography.bodySmall, color = PlanWarning)
+            }
+            if (PlanRightActions.appliesDirectly(right)) {
+                Text(stringResource(R.string.plans_shared_applies_directly), style = MaterialTheme.typography.bodySmall, color = PlanMuted)
+            }
+            if (agenda.upcoming.isEmpty()) {
+                Text(stringResource(R.string.plans_shared_empty), style = MaterialTheme.typography.bodySmall, color = PlanMuted)
+            }
+            agenda.upcoming.forEach { sw ->
+                SharedWorkoutRow(shared, sw, today, busy, onCopy) { ops -> pending = PendingProposal(shared, ops) }
+            }
+            if (agenda.past.isNotEmpty()) {
+                Text(
+                    pluralStringResource(R.plurals.plans_past_workouts, agenda.past.size, agenda.past.size),
+                    style = MaterialTheme.typography.labelSmall, color = PlanMuted,
+                )
+            }
+            if (draft != null && PlanRightActions.canPropose(right)) {
+                Spacer(Modifier.height(6.dp))
+                OutlinedButton(enabled = !busy, shape = RoundedCornerShape(12.dp), onClick = {
+                    pickPlanDate(context, today) { date ->
+                        val id = java.util.UUID.randomUUID().toString()
+                        val unit = ScheduledWorkout(id, draft.copy(id = id, ownerId = shared.ownerId), shared.ownerId, date.toString())
+                        pending = PendingProposal(shared, listOf(PlanOp.Add(unit)))
+                    }
+                }) { Text(stringResource(R.string.plans_shared_propose_new, draft.name), color = PlanAccent) }
+            }
+        }
+    }
+    pending?.let { p ->
+        ProposeDialog(p, nameOf, onDismiss = { pending = null }) { note ->
+            pending = null
+            onPropose(p.plan, p.ops, note)
+        }
+    }
+}
+
+/** Nadcházející trénink cizího plánu s akcemi podle práva od vlastníka. */
+@OptIn(ExperimentalLayoutApi::class)
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun SharedWorkoutRow(
+    shared: SharedPlan,
+    sw: ScheduledWorkout,
+    today: LocalDate,
+    busy: Boolean,
+    onCopy: (SharedPlan, ScheduledWorkout, LocalDate) -> Unit,
+    onPropose: (List<PlanOp>) -> Unit,
+) {
+    val context = LocalContext.current
+    val right = shared.right
+    val initial = runCatchingCancellable { LocalDate.parse(sw.date) }.getOrNull() ?: today
+    Spacer(Modifier.height(6.dp))
+    Text("${sw.date} · ${sw.workout.name}", color = Color.White, fontWeight = FontWeight.SemiBold)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (PlanRightActions.canCopy(right)) {
+            TextButton(enabled = !busy, onClick = { pickPlanDate(context, initial) { onCopy(shared, sw, it) } }) {
+                Text(stringResource(R.string.plans_shared_copy), color = PlanAccent)
+            }
+        }
+        if (PlanRightActions.canPropose(right)) {
+            TextButton(enabled = !busy, onClick = {
+                pickPlanDate(context, initial) { date -> PlanChanges.reschedule(sw, date)?.let { onPropose(listOf(it)) } }
+            }) { Text(stringResource(R.string.plans_shared_propose_move), color = PlanAccent) }
+            TextButton(enabled = !busy, onClick = { onPropose(listOf(PlanOp.Remove(sw.id))) }) {
+                Text(stringResource(R.string.plans_shared_propose_delete), color = PlanDanger)
+            }
+        }
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun ProposeDialog(p: PendingProposal, nameOf: (String) -> String, onDismiss: () -> Unit, onSend: (String?) -> Unit) {
+    var note by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.plans_propose_title, nameOf(p.plan.ownerId))) },
+        text = {
+            Column {
+                PlanChanges.describe(p.ops, p.plan.plan).forEach { Text("• " + planChangeText(it), style = MaterialTheme.typography.bodySmall) }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it.take(PlanCollaboration.MAX_NOTE_LENGTH) },
+                    label = { Text(stringResource(R.string.plans_propose_note)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = { Button(onClick = { onSend(note.trim().ifEmpty { null }) }) { Text(stringResource(R.string.plans_propose_send)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.plans_cancel)) } },
+    )
+}
+
+@Composable
+private fun outgoingStatusText(view: OutgoingView): Pair<String, Color> = when (view.status) {
+    OutgoingStatus.SENDING -> stringResource(R.string.plans_status_sending) to PlanMuted
+    OutgoingStatus.DELIVERED -> stringResource(R.string.plans_status_delivered) to PlanMuted
+    OutgoingStatus.PENDING -> stringResource(R.string.plans_status_pending) to PlanAccent
+    OutgoingStatus.ACCEPTED -> stringResource(R.string.plans_status_accepted) to PlanGood
+    OutgoingStatus.REJECTED -> stringResource(R.string.plans_status_rejected) to PlanDanger
+    OutgoingStatus.CONFLICT -> stringResource(R.string.plans_status_conflict) to PlanWarning
+    OutgoingStatus.REFUSED -> stringResource(R.string.plans_status_refused) to PlanDanger
+    OutgoingStatus.UNDELIVERED -> stringResource(R.string.plans_status_undelivered) to PlanDanger
+    OutgoingStatus.UNKNOWN -> stringResource(R.string.plans_status_unknown) to PlanMuted
+}
+
+/** Vlastní návrhy do cizích plánů a jejich stav (H2-04); vyřízené lze skrýt. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun OutgoingProposalsSection(outgoing: List<OutgoingView>, plans: List<SharedPlan>, nameOf: (String) -> String, onDismiss: (String) -> Unit) {
+    if (outgoing.isEmpty()) return
+    Spacer(Modifier.height(16.dp))
+    PlanSectionTitle(stringResource(R.string.plans_outgoing_title))
+    outgoing.forEach { view ->
+        val p = view.proposal.proposal
+        val current = plans.firstOrNull { it.ownerId == view.proposal.ownerId && it.plan.planId == p.planId }?.plan
+        val (statusText, statusColor) = outgoingStatusText(view)
+        PlanSectionCard {
+            Text(stringResource(R.string.plans_outgoing_to, nameOf(view.proposal.ownerId)), fontWeight = FontWeight.Bold, color = Color.White)
+            PlanChanges.describe(p.ops, current).forEach { Text("• " + planChangeText(it), style = MaterialTheme.typography.bodySmall, color = PlanText) }
+            p.note?.let { Text(stringResource(R.string.plans_note, it), style = MaterialTheme.typography.bodySmall, color = PlanMuted) }
+            Text(statusText, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = statusColor)
+            view.decision?.reason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = PlanMuted) }
+            if (view.status.finished || view.status == OutgoingStatus.CONFLICT) {
+                TextButton(onClick = { onDismiss(p.id) }) { Text(stringResource(R.string.plans_outgoing_dismiss), color = PlanMuted) }
+            }
+        }
+    }
+}
+
+/** Výsledek akce spolupráce jako krátká zpráva dole na obrazovce; po zobrazení se smaže. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun PlanNoticeSnackbar(notice: String?, onShown: () -> Unit) {
+    val host = LocalPulseSnackbar.current
+    LaunchedEffect(notice) {
+        if (notice != null && host != null) {
+            host.showSnackbar(notice)
+            onShown()
+        }
+    }
+}

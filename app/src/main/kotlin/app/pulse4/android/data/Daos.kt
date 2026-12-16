@@ -209,6 +209,7 @@ interface PlanDao {
     @Query("SELECT * FROM proposal WHERE id = :id") fun proposal(id: String): ProposalRow?
     @Query("SELECT * FROM proposal") fun allProposalsNow(): List<ProposalRow>
     @Query("SELECT * FROM proposal WHERE status IN ('PENDING','CONFLICT') ORDER BY id") fun openProposals(): Flow<List<ProposalRow>>
+    @Query("SELECT * FROM proposal WHERE status IN ('PENDING','CONFLICT') ORDER BY id") fun openProposalsNow(): List<ProposalRow>
     @Query("SELECT DISTINCT planId FROM plan_revision ORDER BY planId") fun planIds(): List<String>
     /** Číslo hlavy plánu; mění se s každou úpravou, i s tou, kterou přinesla zpráva spolupracovníka. */
     @Query("SELECT MAX(revision) FROM plan_revision WHERE planId = :planId") fun headRevisionFlow(planId: String): Flow<Long?>

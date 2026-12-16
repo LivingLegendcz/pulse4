@@ -17,6 +17,7 @@ import app.pulse4.sync.OutboxManager
 import app.pulse4.sync.PeerCapabilities
 import app.pulse4.sync.RejectReason
 import app.pulse4.sync.Wire
+import app.pulse4.ui.ProtocolStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -96,5 +97,18 @@ class PeerCapabilityExchangeTest {
         assertEquals(setOf("waiting", "too-old"), db.outbox().all().map { it.eventId }.toSet())
         db.outbox().purgeParked(now - OutboxManager.PEER_UPGRADE_WAIT_MS)
         assertEquals(listOf("waiting"), db.outbox().all().map { it.eventId })
+        assertEquals(1, db.outbox().countAwaitingPeerUpgrade())
+    }
+
+    @Test
+    fun `the status report counts contacts by what they announced`(): Unit = withJdbcRoomDb { db ->
+        listOf("bob", "carol", "dave").forEach { contact(db, it) }
+        val settings = Settings(db)
+        val store = RoomOutboxStore(db)
+        val exchange = PeerCapabilityExchange(settings, db, OutboxManager(store)) { setOf(newKind) }
+        exchange.book.onReceived("bob", PeerCapabilities(1, listOf(newKind)), 1, CapabilityExchange.own(setOf(newKind)))
+        exchange.book.onAck("carol", Ack("c1", Ack.Status.REJECTED, RejectReason.UNKNOWN_SCHEMA.name), CapabilityExchange.outboxItem(MessageBuilder("alice") { "c1" }, "carol", CapabilityExchange.own(setOf(newKind)), null, now))
+        store.insert(item("waiting", newKind, DeliveryState.REJECTED_BY_PEER, RejectReason.UNKNOWN_SCHEMA.name, now, recipient = "carol"))
+        assertEquals(ProtocolStatus(contacts = 3, announced = 1, legacy = 1, waitingForUpgrade = 1), PeerCapabilityExchange.status(db, settings))
     }
 }

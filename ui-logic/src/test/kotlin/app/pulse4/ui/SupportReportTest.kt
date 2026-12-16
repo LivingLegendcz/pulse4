@@ -64,4 +64,29 @@ class SupportReportTest {
         assertTrue("- old-step: hotovo" in report, report)
         assertEquals(listOf("activity-cleanup"), SupportReport.abandoned(maintenance).map { it.task })
     }
+
+    @Test
+    fun `contacts on an older version and messages waiting for their update are counted without identities`() {
+        val report = SupportReport.build(
+            "0.2.16", 21, 36, now, emptyList(), emptyList(),
+            protocol = ProtocolStatus(contacts = 4, announced = 2, legacy = 1, waitingForUpgrade = 3),
+        )
+        assertTrue("- kontaktů 4: schopnosti oznámilo 2, starší verze 1, bez odpovědi 1" in report, report)
+        assertTrue("- zpráv čekajících na aktualizaci aplikace příjemce: 3" in report, report)
+    }
+
+    @Test
+    fun `crashes recorded on the phone are listed newest first and counted per build`() {
+        val crashes = listOf(
+            CrashRecord(now - 5 * hour, 20, "java.lang.IllegalStateException @ app.pulse4.android.di.ShareService.plan(Services.kt:10)"),
+            CrashRecord(now - hour, 21, "java.lang.NullPointerException <- java.io.IOException\n@ app.pulse4.Foo.bar(Foo.kt:3)"),
+        )
+        val report = SupportReport.build("0.2.16", 21, 36, now, emptyList(), emptyList(), crashes = crashes)
+        val newest = report.indexOf("build 21: java.lang.NullPointerException <- java.io.IOException @ app.pulse4.Foo.bar(Foo.kt:3)")
+        val older = report.indexOf("build 20: java.lang.IllegalStateException")
+        assertTrue(newest in 0 until older, report)
+        assertEquals(1, SupportReport.crashesIn(21, crashes))
+        assertTrue("- žádné" in SupportReport.build("0.2.16", 21, 36, now, emptyList(), emptyList(), crashes = emptyList()))
+        assertFalse("Pády aplikace" in SupportReport.build("0.2.16", 21, 36, now, emptyList(), emptyList()))
+    }
 }

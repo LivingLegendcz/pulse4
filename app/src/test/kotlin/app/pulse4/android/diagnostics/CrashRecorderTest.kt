@@ -1,0 +1,62 @@
+package app.pulse4.android.diagnostics
+
+import java.io.File
+import java.io.IOException
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+/** I-09: pád se zapíše do telefonu bez textu výjimek a systémová obsluha pádu běží dál. */
+class CrashRecorderTest {
+    private fun withDir(block: (File) -> Unit) {
+        val dir = File.createTempFile("crashes-", "").apply { delete(); mkdirs() }
+        try {
+            block(dir)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a crash is recorded without the exception text and only the last five are kept`() = withDir { dir ->
+        val file = File(dir, CrashRecorder.FILE_NAME)
+        for (i in 1..7) {
+            val error = IllegalStateException("jan.novak@example.com weighs 72.5 kg", IOException("token AbCdEf0123456789"))
+            CrashRecorder.record(file, error, onMainThread = i % 2 == 0, atMs = i.toLong(), versionCode = 21)
+        }
+        val records = CrashRecorder.records(dir)
+        assertEquals((3L..7L).toList(), records.map { it.atMs })
+        val text = file.readText()
+        listOf("example.com", "72.5", "AbCdEf").forEach { assertFalse(it in text, "no exception text: $it") }
+        val summary = records.last().summary
+        assertTrue(summary.startsWith("[vlákno na pozadí] java.lang.IllegalStateException <- java.io.IOException @ "), summary)
+        assertTrue("app.pulse4.android.diagnostics.CrashRecorderTest" in summary, "the place in the app's code: $summary")
+        assertTrue(records.all { it.versionCode == 21 })
+    }
+
+    @Test
+    fun `broken lines are skipped`() = withDir { dir ->
+        File(dir, CrashRecorder.FILE_NAME).writeText("garbage\n12\tx\tsummary\n5\t21\t\n9\t21\tjava.lang.Error\n")
+        assertEquals(listOf(9L), CrashRecorder.records(dir).map { it.atMs })
+    }
+
+    @Test
+    fun `the handler records the crash and still hands it to the previous handler`() = withDir { dir ->
+        var handedOver: Throwable? = null
+        val handler = CrashRecorder.handler({ _, e -> handedOver = e }, { dir }, versionCode = 22, clock = { 42L })
+        val crash = RuntimeException("private detail")
+        handler.uncaughtException(Thread("main"), crash)
+        assertSame(crash, handedOver)
+        val record = CrashRecorder.records(dir).single()
+        assertEquals(42L to 22, record.atMs to record.versionCode)
+        assertTrue(record.summary.startsWith("[hlavní vlákno] java.lang.RuntimeException"), record.summary)
+        assertFalse("private detail" in record.summary)
+
+        // Selhání zápisu pád nezakryje: předchozí obsluha ho dostane i tak.
+        handedOver = null
+        CrashRecorder.handler({ _, e -> handedOver = e }, { error("storage gone") }, 22) { 43L }.uncaughtException(Thread("w"), crash)
+        assertSame(crash, handedOver)
+    }
+}

@@ -19,6 +19,18 @@ data class MaintenanceStatus(val task: String, val state: State, val failures: I
 }
 
 /**
+ * Výměna schopností s kontakty (I-09), jen počty: kolik kontaktů oznámilo, čemu jejich aplikace rozumí, kolik má
+ * verzi bez výměny schopností a kolik zpráv čeká, až si příjemce aplikaci aktualizuje.
+ */
+data class ProtocolStatus(val contacts: Int, val announced: Int, val legacy: Int, val waitingForUpgrade: Int)
+
+/**
+ * Pád aplikace zaznamenaný v telefonu (I-09): čas, číslo sestavení a třídy výjimek s místy v kódu. Text výjimek se
+ * nezapisuje, mohou v něm být údaje uživatele.
+ */
+data class CrashRecord(val atMs: Long, val versionCode: Int, val summary: String)
+
+/**
  * Zpráva o stavu pro vývojáře (I-09): verze, poslední úspěch a chyba každé oblasti synchronizace a poslední
  * ukončení procesu. Neobsahuje zdravotní údaje, přihlašovací údaje ani adresy; uživatel ji sám zkopíruje a pošle.
  * Aplikace nic neodesílá.
@@ -26,6 +38,7 @@ data class MaintenanceStatus(val task: String, val state: State, val failures: I
 object SupportReport {
     private const val MAX_TEXT = 120
     private const val MAX_EXITS = 5
+    private const val MAX_CRASH_TEXT = 400
     private const val HOUR_MS = 3_600_000L
     private const val LONG_TOKEN = 20
     private val email = Regex("""[\w.+-]+@[\w-]+(\.[\w-]+)+""")
@@ -49,6 +62,9 @@ object SupportReport {
     fun abandoned(maintenance: List<MaintenanceStatus>): List<MaintenanceStatus> =
         maintenance.filter { it.state == MaintenanceStatus.State.ABANDONED }
 
+    /** Pády zaznamenané v sestavení [versionCode]; pro krátké upozornění v Nastavení. */
+    fun crashesIn(versionCode: Int, crashes: List<CrashRecord>): Int = crashes.count { it.versionCode == versionCode }
+
     fun build(
         versionName: String,
         versionCode: Int,
@@ -57,6 +73,8 @@ object SupportReport {
         areas: List<AreaSyncStatus>,
         exits: List<ProcessExit>,
         maintenance: List<MaintenanceStatus> = emptyList(),
+        protocol: ProtocolStatus? = null,
+        crashes: List<CrashRecord>? = null,
     ): String = buildString {
         appendLine("Pulse4 $versionName (build $versionCode), Android SDK $sdk")
         appendLine("Vytvořeno: ${stamp.format(Instant.ofEpochMilli(nowMs))}")
@@ -76,7 +94,25 @@ object SupportReport {
         }
         if (maintenance.isNotEmpty()) appendLine("Údržba dat:")
         maintenance.forEach { m -> appendLine("- ${m.task}: ${maintenanceState(m)}") }
+        protocol?.let { appendProtocol(it) }
+        crashes?.let { appendCrashes(it) }
     }.trimEnd()
+
+    private fun StringBuilder.appendProtocol(p: ProtocolStatus) {
+        val silent = (p.contacts - p.announced - p.legacy).coerceAtLeast(0)
+        appendLine("Kontakty a verze aplikace:")
+        appendLine("- kontaktů ${p.contacts}: schopnosti oznámilo ${p.announced}, starší verze ${p.legacy}, bez odpovědi $silent")
+        appendLine("- zpráv čekajících na aktualizaci aplikace příjemce: ${p.waitingForUpgrade}")
+    }
+
+    private fun StringBuilder.appendCrashes(crashes: List<CrashRecord>) {
+        appendLine("Pády aplikace (záznam v telefonu):")
+        if (crashes.isEmpty()) appendLine("- žádné")
+        crashes.sortedByDescending { it.atMs }.forEach { c ->
+            val summary = c.summary.replace(Regex("""\s+"""), " ").take(MAX_CRASH_TEXT)
+            appendLine("- ${stamp.format(Instant.ofEpochMilli(c.atMs))}, build ${c.versionCode}: $summary")
+        }
+    }
 
     private fun maintenanceState(m: MaintenanceStatus): String = when (m.state) {
         MaintenanceStatus.State.DONE -> "hotovo"

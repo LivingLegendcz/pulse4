@@ -29,4 +29,9 @@
     <string name="misc_map_hr_relative_high">Higher HR</string>
     <!-- Status report: one-off data maintenance given up (G-07) -->
     <string name="misc_support_report_maintenance_abandoned">A one-off clean-up of older activities failed several times. The status report helps find the cause.</string>
+    <!-- Status report: crashes recorded on the phone (I-09) -->
+    <plurals name="misc_support_report_crashes">
+        <item quantity="one">The app crashed once in this version. The status report helps find the cause.</item>
+        <item quantity="other">The app crashed %d times in this version. The status report helps find the cause.</item>
+    </plurals>
 </resources>

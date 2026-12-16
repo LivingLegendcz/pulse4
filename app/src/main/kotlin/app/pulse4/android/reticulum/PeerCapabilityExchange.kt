@@ -12,6 +12,7 @@ import app.pulse4.sync.OPEN_STATES
 import app.pulse4.sync.OutboxManager
 import app.pulse4.sync.PeerCapabilities
 import app.pulse4.sync.PeerCapabilityBook
+import app.pulse4.ui.ProtocolStatus
 
 /**
  * Výměna schopností s kontakty v aplikaci (I-09). Vlastní schopnosti jsou druhy zpráv, pro které má příjemce
@@ -66,5 +67,12 @@ internal class PeerCapabilityExchange(
     companion object {
         /** Klíč nastavení s evidencí schopností kontaktů (obsahuje identity kontaktů). */
         const val KEY = "peer.capabilities"
+
+        /** Počty pro zprávu o stavu, bez identit; čte databázi, proto mimo hlavní vlákno. */
+        fun status(db: AppDatabase, settings: Settings): ProtocolStatus {
+            val contacts = db.contacts().allNow().map { it.identity }
+            val summary = PeerCapabilityBook(load = { settings.getRaw(KEY) }, save = {}).summary(contacts)
+            return ProtocolStatus(contacts.size, summary.announced, summary.legacy, db.outbox().countAwaitingPeerUpgrade())
+        }
     }
 }

@@ -25,6 +25,8 @@ class Pulse4App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // I-09: pád se zapíše do telefonu (třídy výjimek a místa v kódu, bez textu); uvede ho zpráva o stavu.
+        app.pulse4.android.diagnostics.CrashRecorder.install({ java.io.File(noBackupFilesDir, "diagnostics") }, BuildConfig.VERSION_CODE)
         app.pulse4.android.work.AppProcess.markStarted()
         PLog.isDebug = BuildConfig.DEBUG
         app.pulse4.android.diagnostics.DiagnosticsLog.init(this)

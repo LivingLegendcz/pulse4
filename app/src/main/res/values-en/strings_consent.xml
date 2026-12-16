@@ -12,4 +12,7 @@
     <string name="consent_adult_link_end">End link</string>
     <string name="consent_adult_link_ended">The link was ended.</string>
     <string name="consent_adult_link_end_failed">The link could not be ended.</string>
+    <string name="consent_become_minor_text">%1$s will become your parent (legal guardian). Your profile switches to minor and is locked: %1$s will approve every share and every circle. This also applies to what you already share: your current sharing and circles are paused, and the app asks your parent to approve them right away. You cannot end the link or the minor profile yourself; only %1$s can. Confirm only if this really is your parent.</string>
+    <string name="consent_request_refused_hint">The parent\'s phone refused the request. Check the date and time on both phones.</string>
+    <string name="consent_ask_guardian_again">Ask again</string>
 </resources>

@@ -675,9 +675,7 @@ private fun PendingRequestsTab(
                 title = { Text("Stát se nezletilým pod dohledem?") },
                 text = {
                     Text(
-                        "$senderName se stane vaším rodičem (zákonným zástupcem). Váš profil se přepne na nezletilý a uzamkne: " +
-                            "každé nové sdílení a vstup do kruhu bude schvalovat $senderName. Vazbu ani nezletilý profil " +
-                            "nemůžete sami zrušit, to může jen $senderName. Potvrďte jen tehdy, pokud je to opravdu váš rodič."
+                        stringResource(R.string.consent_become_minor_text, senderName)
                     )
                 },
                 confirmButton = {

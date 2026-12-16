@@ -97,6 +97,9 @@ internal class GuardianConsentService(
     )
     private val approvalCacheLock = Any()
 
+    /** The guardian's phone answered with a refusal (not a local cancel: that one is re-sent at once, as before). */
+    private val refusedOutbox = setOf(DeliveryState.EXPIRED_NEEDS_SNAPSHOT.name)
+
     /** States in which a request can no longer be decided. */
     private val voidStates = setOf(ConsentStatus.SUPERSEDED, ConsentStatus.EXPIRED, ConsentStatus.REVOKED)
     private val approvalCache = object : LinkedHashMap<String, Boolean>(64, 0.75f, true) {
@@ -362,7 +365,8 @@ internal class GuardianConsentService(
                 permissionVersion = req.permissionVersion,
                 status = status.name,
                 createdAtMs = nowMs,
-                expiresAtMs = req.expiresAtMs,
+                // Review B-09: the guardian counts the time to decide on its own clock (the child's may run ahead).
+                expiresAtMs = if (role == ConsentRole.GUARDIAN_IN) GuardianConsentPolicy.effectiveExpiry(req, nowMs) else req.expiresAtMs,
                 decidedAtMs = decidedAtMs,
                 requestJson = json.encodeToString(GuardianConsentRequest.serializer(), req),
                 proposedGrantJson = proposed?.let { json.encodeToString(ShareGrant.serializer(), it) },
@@ -780,34 +784,83 @@ internal class GuardianConsentService(
 
     /** PENDING rows past their expiry become EXPIRED (both roles); queued request messages are cancelled. */
     fun expireStale(nowMs: Long): Int {
-        val stale = allItems().filter { it.status == ConsentStatus.PENDING && nowMs > it.expiresAtMs }
+        val all = allItems()
+        markUnusedDecisions(all, nowMs)
+        val stale = all.filter { it.status == ConsentStatus.PENDING && nowMs > it.expiresAtMs }
         if (stale.isEmpty()) return 0
         data.inTransaction { stale.forEach { setStatus(it.requestId, ConsentStatus.EXPIRED) } }
         cancelQueuedRequestMessages(stale.filter { it.role == ConsentRole.CHILD_OUT }.map { it.requestId }.toSet())
         return stale.size
     }
 
-    /** Re-sends PENDING requests to every addressed guardian that has no active outbox item for it. */
+    /**
+     * Review B-11: a decision that reached the child only after the request had expired there was refused, yet this
+     * guardian's row kept saying "approved". Such a row becomes EXPIRED ("not used").
+     */
+    private fun markUnusedDecisions(all: List<ConsentItem>, nowMs: Long) {
+        val decided = all.filter {
+            it.role == ConsentRole.GUARDIAN_IN && (it.status == ConsentStatus.APPROVED || it.status == ConsentStatus.REJECTED) &&
+                nowMs > it.request.expiresAtMs && nowMs - it.request.expiresAtMs < UNUSED_DECISION_WINDOW_MS
+        }
+        if (decided.isEmpty()) return
+        val refused = data.outbox().all().filter {
+            (it.kind == Kinds.GUARDIAN_CONSENT_APPROVED || it.kind == Kinds.GUARDIAN_CONSENT_REJECTED) &&
+                it.state == DeliveryState.EXPIRED_NEEDS_SNAPSHOT.name && it.lastError == app.pulse4.sync.RejectReason.EXPIRED.name
+        }.mapTo(HashSet()) { it.objectId }
+        decided.filter { it.requestId in refused }.forEach { setStatus(it.requestId, ConsentStatus.EXPIRED) }
+    }
+
+    /**
+     * Re-sends PENDING requests to every addressed guardian that has no active outbox item for it. Review B-09: a
+     * request the guardian's phone keeps refusing is retried a few times with a pause, not at every run.
+     */
     fun reemitPendingRequests(self: String, nowMs: Long): Int {
         val pending = items(ConsentRole.CHILD_OUT).filter { it.status == ConsentStatus.PENDING && nowMs <= it.expiresAtMs }
         if (pending.isEmpty()) return 0
-        val rows = data.outbox().all()
+        val rows = data.outbox().all().filter { it.kind == Kinds.GUARDIAN_CONSENT_REQUEST }
         var n = 0
         for (p in pending) {
             for (g in p.request.guardianIds) {
-                val has = rows.any {
-                    it.kind == Kinds.GUARDIAN_CONSENT_REQUEST && it.objectId == p.requestId && it.recipient == g && it.state in activeOutbox
-                }
-                if (!has) { emitRequest(self, p.request, g, nowMs); n++ }
+                val sent = rows.filter { it.objectId == p.requestId && it.recipient == g }
+                val refusals = sent.count { it.state in refusedOutbox }
+                val recent = sent.any { nowMs - it.createdAtMs < REEMIT_PAUSE_MS }
+                val blocked = sent.any { it.state in activeOutbox } || refusals >= MAX_REFUSED_SENDS || (refusals > 0 && recent)
+                if (!blocked) { emitRequest(self, p.request, g, nowMs); n++ }
             }
         }
         return n
+    }
+
+    /** Child: ids of own pending requests that a guardian's phone refused (wrong date or time on one of the phones). */
+    fun requestsRefusedByGuardian(): Set<String> {
+        val pending = items(ConsentRole.CHILD_OUT).filter { it.status == ConsentStatus.PENDING }.mapTo(HashSet()) { it.requestId }
+        if (pending.isEmpty()) return emptySet()
+        return data.outbox().all()
+            .filter { it.kind == Kinds.GUARDIAN_CONSENT_REQUEST && it.objectId in pending && it.state == DeliveryState.EXPIRED_NEEDS_SNAPSHOT.name }
+            .mapTo(HashSet()) { it.objectId }
     }
 
     fun maintenance(self: String, nowMs: Long) {
         if (age.state == AgeState.ADULT) return
         expireStale(nowMs)
         reemitPendingRequests(self, nowMs)
+        reissueGuardianAdds(self, nowMs)
+    }
+
+    /**
+     * Review B-06: a parent who accepted the link while another guardian exists waits for that guardian's approval.
+     * When no request for it exists (both parents were asked at once during onboarding) or the request expired, it
+     * is issued again. A request the guardian rejected or an approval that was revoked is not repeated by itself.
+     */
+    private fun reissueGuardianAdds(self: String, nowMs: Long) {
+        data.pendingRequests().allNow()
+            .filter { it.kind == "GUARDIAN_LINK_AWAITING_ADD" && it.status == "AWAITING" && it.toId == self }
+            .forEach { marker ->
+                val rows = childSubjectItems(ConsentSubject.GUARDIAN_ADD, marker.fromId)
+                val open = rows.any { it.status == ConsentStatus.PENDING && it.expiresAtMs >= nowMs }
+                val closed = rows.any { it.status in setOf(ConsentStatus.REJECTED, ConsentStatus.REVOKED, ConsentStatus.APPROVED) }
+                if (!open && !closed) data.contacts().get(marker.fromId)?.let { requestGuardianAdd(it, nowMs) }
+            }
     }
 
     // ------------------------------------------------------------------ guardian: handler + decisions
@@ -873,6 +926,8 @@ internal class GuardianConsentService(
             // Audit 2026-12: a child may only sync its own rows; never overwrite another child's (or an own) row.
             if (stored != null && (stored.role != ConsentRole.GUARDIAN_IN || stored.request.childId != author)) continue
             val existing = stored
+            // Review B-11: "superseded / expired / revoked" only updates a request this guardian has seen.
+            if (existing == null && rec.status in voidStates) continue
             if (existing != null) {
                 // Never resurrect an already REVOKED consent back to APPROVED/REJECTED.
                 if (existing.status == ConsentStatus.REVOKED && rec.status != ConsentStatus.REVOKED) continue
@@ -1112,7 +1167,10 @@ internal class GuardianConsentService(
             ConsentCheck.NOT_APPROVED -> return stale
             else -> return failure(check)
         }
-        val item = checkNotNull(item(rev.requestId))
+        // Review B-04: the guardian revokes the permission; when the version it knows was replaced by a newer one
+        // (approved by the other guardian meanwhile), the newer one ends.
+        val target = checkNotNull(GuardianConsentPolicy.revocationTarget(rev, rawChildRecords()))
+        val item = checkNotNull(item(target.request.requestId))
         setStatus(item.requestId, ConsentStatus.REVOKED)
         when (item.subject) {
             ConsentSubject.SHARE_GRANT -> revokeGrantHook(item.subjectId, nowMs, RevocationReason.GUARDIAN_REVOKED)
@@ -1120,8 +1178,9 @@ internal class GuardianConsentService(
             // Unreachable: verifyRevocation rejects GUARDIAN_ADD (a guardian is never removed by another guardian).
             ConsentSubject.GUARDIAN_ADD -> Unit
         }
-        val otherGuardians = verifiedGuardianIds(self) - author
-        emitConsentSync(self, otherGuardians, listOf(ConsentRecord(item.request, ConsentStatus.REVOKED, item.decision)), nowMs)
+        // The revoking guardian is told too when another version ended than the one it named.
+        val tell = verifiedGuardianIds(self) - (if (item.requestId == rev.requestId) setOf(author) else emptySet())
+        emitConsentSync(self, tell, listOf(ConsentRecord(item.request, ConsentStatus.REVOKED, item.decision)), nowMs)
         return applied
     }
 
@@ -1253,6 +1312,7 @@ internal class GuardianConsentService(
         val updated = runCatchingCancellable { FamilyLinkPolicy.respond(link, self, accept, nowMs) }.getOrNull()
             ?.let { if (it.verifiedAtMs != null) it.copy(verifiedAtMs = verifiedStamp(it, nowMs)) else it }
             ?: return null
+        val wasAdult = age.state == AgeState.ADULT
         return data.inTransaction {
             if (accept && self == link.childId && link.childAgeProfile == AgeProfile.MINOR) {
                 // The child accepts a guardian link: the first guardian needs nothing, a further one needs GUARDIAN_ADD.
@@ -1276,9 +1336,30 @@ internal class GuardianConsentService(
             )
             if (accept && self == link.childId && link.childAgeProfile == AgeProfile.MINOR) {
                 syncApprovedConsentsToGuardian(self, updated.parentId, nowMs)
+                // one millisecond later: the acceptance has to reach the parent before the requests do
+                if (wasAdult) requestApprovalsForExisting(self, nowMs + 1)
             }
             updated
         }
+    }
+
+    /**
+     * Review B-14: an adult device that accepted a parent's link is a minor from now on, and everything it already
+     * shares needs the guardian. The requests for its active grants and its circles are made at once, so the parent
+     * gets them in one batch instead of the sharing just stopping without a word.
+     */
+    private fun requestApprovalsForExisting(self: String, nowMs: Long) {
+        data.grants().allNow()
+            .mapNotNull { runCatchingCancellable { json.decodeFromString(ShareGrant.serializer(), it.json) }.getOrNull() }
+            .filter { it.ownerId == self && it.active }
+            .forEach { requestGuardianConsent(it, nowMs) }
+        data.grants().groupsNow()
+            .mapNotNull { runCatchingCancellable { json.decodeFromString(Group.serializer(), it.json) }.getOrNull() }
+            .filter { self in it.members && !it.dissolved }
+            .forEach { g ->
+                val own = g.ownerId == self && self in g.effectiveAdmins
+                requestCircleMembership(g, if (own) MembershipAction.CREATE else MembershipAction.JOIN, nowMs, null)
+            }
     }
 
     /** Inbound FAMILY_LINK_REQUEST (either direction). */
@@ -1353,6 +1434,8 @@ internal class GuardianConsentService(
                 ConsentCheck.OK -> Unit
                 ConsentCheck.GUARDIAN_ADD_MISSING -> {
                     parkAwaitingGuardianAdd(verified, nowMs)
+                    // Review B-06: the existing guardian has to be asked now; nobody did when the request went out.
+                    data.contacts().get(ex.parentId)?.let { requestGuardianAdd(it, nowMs) }
                     return applied
                 }
                 else -> return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
@@ -1395,7 +1478,7 @@ internal class GuardianConsentService(
             ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
         if (ex.status == FamilyLinkStatus.REVOKED) return stale
         if (ex.status == FamilyLinkStatus.REJECTED) return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
-        val isCancelAcceptRace = isConcurrentCancelAcceptRace(self, author, ex, msg)
+        val isCancelAcceptRace = isConcurrentCancelAcceptRace(self, author, ex, msg) || isCancelOfNeverVerified(self, author, ex, msg)
         if (!isCancelAcceptRace &&
             (!FamilyLinkPolicy.isValidRemoteRevoke(ex, author, self) || !FamilyLinkPolicy.isValidLinkRemoval(ex, author, all, emptyList()))
         ) {
@@ -1438,6 +1521,15 @@ internal class GuardianConsentService(
         return true
     }
 
+    /**
+     * Review B-06: the child cancels its own request that this parent had accepted but the child never verified (it
+     * waited for the existing guardian). The child's copy carries no verification time and nothing was ever asked
+     * or synced under the link, so the parent's phone lets it go instead of keeping a "verified" child for good.
+     */
+    private fun isCancelOfNeverVerified(self: String, author: String, ex: FamilyLink, msg: FamilyLink): Boolean =
+        ex.status == FamilyLinkStatus.VERIFIED && self == ex.parentId && author == ex.childId && ex.initiator == ex.childId &&
+            msg.verifiedAtMs == null && items(ConsentRole.GUARDIAN_IN).none { it.linkId == ex.id }
+
     private fun removeLinkLocally(self: String, link: FamilyLink, nowMs: Long, notifyCounterparty: Boolean): FamilyLink {
         val wasVerified = link.status == FamilyLinkStatus.VERIFIED
         val removed = link.copy(status = FamilyLinkStatus.REVOKED, version = link.version + 1)
@@ -1477,5 +1569,11 @@ internal class GuardianConsentService(
             }
         }
         cancelQueuedRequestMessages(affected.filter { it.status == ConsentStatus.PENDING }.map { it.request.requestId }.toSet())
+    }
+
+    private companion object {
+        const val REEMIT_PAUSE_MS = 60L * 60 * 1000
+        const val MAX_REFUSED_SENDS = 3
+        const val UNUSED_DECISION_WINDOW_MS = 30L * 24 * 3600 * 1000
     }
 }

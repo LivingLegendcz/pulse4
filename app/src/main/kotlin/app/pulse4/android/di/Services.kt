@@ -2768,6 +2768,9 @@ class ShareService internal constructor(
     fun requestGuardianAdd(newParentContact: ContactRow, nowMs: Long = System.currentTimeMillis()): Result<GuardianConsentRequest> =
         consent.requestGuardianAdd(newParentContact, nowMs).also { if (it.isSuccess) scheduleUrgentShare() }
 
+    /** Child: own pending requests a guardian's phone refused (review B-09: usually a wrong date or time). */
+    fun consentRequestsRefused(): Set<String> = consent.requestsRefusedByGuardian()
+
     /** Child: withdraws a pending outgoing request. */
     fun withdrawConsentRequest(requestId: String): Boolean = consent.withdrawRequest(requestId)
 
@@ -2933,7 +2936,7 @@ class ShareService internal constructor(
      * Review B-07: only an admin of the circle can do this. For anybody else nothing changes and a failure is returned
      * (the other devices would refuse the update anyway, and the caller used to report a success).
      */
-@Suppress("ReturnCount")
+    @Suppress("ReturnCount")
     fun removeMemberFromGroup(group: Group, memberId: String): Result<Group> {
         val self = selfIdProvider()
         val current = groups()[group.id] ?: group
@@ -2955,7 +2958,7 @@ class ShareService internal constructor(
     }
 
     /** Review B-07: adds a contact to a circle; only an admin of the circle can do it. */
-@Suppress("ReturnCount")
+    @Suppress("ReturnCount")
     fun addMemberToGroup(groupId: String, memberId: String): Result<Group> {
         val self = selfIdProvider()
         val current = groups()[groupId] ?: return Result.failure(IllegalArgumentException("Kruh nenalezen."))

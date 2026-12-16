@@ -134,7 +134,7 @@ object CircleMerge {
      * that applies the same changes in any order, except for two admins who offer a handover at the same moment
      * (then the later offer, by time and id, stays).
      */
-@Suppress("CyclomaticComplexMethod", "ReturnCount")
+    @Suppress("CyclomaticComplexMethod", "ReturnCount")
     fun apply(stored: Group, op: CircleOp): Group {
         if (stored.dissolved) return stored
         if (op.dissolved) {
@@ -182,7 +182,7 @@ object CircleMerge {
      * What a device that stores [stored] keeps after an authentic update [incoming] with its change [op].
      * [storedFromPeer] is true when the stored copy is exactly what a peer sent (no local edit or merge since).
      */
-@Suppress("ReturnCount")
+    @Suppress("ReturnCount")
     fun merge(stored: Group, storedFromPeer: Boolean, incoming: Group, op: CircleOp): Result {
         // A copy that already contains an update always has a higher version than that update. So an update below
         // the stored version may be an old one that arrives late, and applying its change again could put back a
@@ -215,7 +215,7 @@ object CircleMerge {
      * A full circle from a peer that does not know [Group.invited] (an older release, or the separate handover
      * messages) must not confirm a waiting member by leaving the field out: the stored marks are kept.
      */
-@Suppress("ComplexCondition")
+    @Suppress("ComplexCondition")
     fun carryInvited(incoming: Group, stored: Group?): Group =
         if (stored == null || incoming.invited.isNotEmpty() || stored.invited.isEmpty() || incoming.dissolved) {
             incoming
@@ -259,7 +259,7 @@ object MembershipResponsePolicy {
      * (no authority, not a member, already in that state). An admin never leaves through an answer: it leaves by
      * its own membership update.
      */
-@Suppress("ReturnCount")
+    @Suppress("ReturnCount")
     fun apply(group: Group, adminId: String, memberId: String, status: MembershipResponseStatus): Group? {
         if (group.dissolved || !CircleAdminPolicy.hasAuthority(group, adminId)) return null
         if (memberId == adminId || memberId !in group.members || memberId in group.effectiveAdmins) return null

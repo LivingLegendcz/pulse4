@@ -304,7 +304,7 @@ internal class CircleConsentGate(
      * that the admin's next update still applies (review B-V03), and tells the admins. An admin leaves by its own
      * update; a sole admin hands the circle to a successor instead of dissolving it for everybody (review B-10).
      */
-@Suppress("ReturnCount")
+    @Suppress("ReturnCount")
     fun leaveForced(self: String, circleId: String, nowMs: Long) {
         val parked = head(circleId)?.group
         val stored = stored(circleId)
@@ -439,7 +439,7 @@ internal class CircleConsentGate(
      * member). PENDING marks it as invited, ACCEPTED confirms it, DECLINED removes it. The answer is applied by every
      * admin that gets it; equal results merge ([CircleMerge]).
      */
-@Suppress("ReturnCount")
+    @Suppress("ReturnCount")
     fun onResponse(self: String, author: String, payload: String, store: ReceiverStore, nowMs: Long): HandlerResult {
         val answer = runCatchingCancellable { json.decodeFromString(MembershipResponse.serializer(), payload) }.getOrNull()
             ?.takeIf { it.circleId.isNotBlank() && it.sentAtMs > 0L }

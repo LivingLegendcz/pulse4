@@ -31,7 +31,7 @@ import kotlinx.coroutines.withContext
  * Review B-V08: family links between adults (an "adult member" link, or a former guardian link after the age
  * release), each with "Zrušit vazbu". Either side can end such a link; nothing of the sharing is touched by it.
  */
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "MagicNumber")
 @Composable
 internal fun AdultFamilyLinksSection(
     sl: ServiceLocator,

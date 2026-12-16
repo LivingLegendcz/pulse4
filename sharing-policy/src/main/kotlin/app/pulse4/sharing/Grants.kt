@@ -152,7 +152,7 @@ object CircleAdminPolicy {
      * dissolved or the member is already listed. A member the admin knows to be waiting for a guardian is added as
      * [Group.invited] ([asInvited]).
      */
-@Suppress("ComplexCondition")
+    @Suppress("ComplexCondition")
     fun addMember(group: Group, actorId: String, memberId: String, asInvited: Boolean = false): Group? {
         if (group.dissolved || !hasAuthority(group, actorId) || memberId.isBlank() || memberId in group.members) return null
         return group.copy(
@@ -167,7 +167,7 @@ object CircleAdminPolicy {
      * non-admin member can change nothing: the other devices would reject the update), the circle is dissolved,
      * the target is not a member, or the actor targets itself (leaving is [leaveCircle]).
      */
-@Suppress("ComplexCondition")
+    @Suppress("ComplexCondition")
     fun removeMember(group: Group, actorId: String, memberId: String): Group? {
         if (group.dissolved || !hasAuthority(group, actorId) || memberId == actorId || memberId !in group.members) return null
         return withoutMember(group, memberId)
@@ -194,7 +194,7 @@ object CircleAdminPolicy {
      * confirmed member in list order) instead of dissolving it for everyone. Only when nobody else is left the
      * circle is dissolved.
      */
-@Suppress("ReturnCount")
+    @Suppress("ReturnCount")
     fun forcedLeave(group: Group, actorId: String): Group? {
         if (group.dissolved || actorId !in group.members) return null
         leaveCircle(group, actorId)?.let { return it }

@@ -774,7 +774,7 @@ object GuardianConsentPolicy {
      * named version was superseded, it is the newest version of the same permission that is in force (APPROVED and
      * not followed by a revoked one), or else the newest one still waiting. `null` when nothing is left to revoke.
      */
-@Suppress("ReturnCount")
+    @Suppress("ReturnCount")
     fun revocationTarget(revocation: GuardianRevocation, records: List<ConsentRecord>): ConsentRecord? {
         val named = records.firstOrNull { it.request.requestId == revocation.requestId } ?: return null
         if (named.status == ConsentStatus.APPROVED || named.status == ConsentStatus.PENDING) return named
@@ -896,7 +896,7 @@ object GuardianConsentPolicy {
      * a new admin waits for the guardian ([CircleConsentPolicy.narrowed]) may have lost every approved admin; it
      * still holds nobody the guardian did not see.
      */
-@Suppress("ReturnCount")
+    @Suppress("ReturnCount")
     fun coversCircle(req: GuardianConsentRequest, group: Group, legacy: LegacyCircleApproval? = null): Boolean {
         if (req.subject != ConsentSubject.CIRCLE_MEMBERSHIP || group.id != req.subjectId) return false
         if (group.dissolved) return true
@@ -1006,7 +1006,7 @@ object CircleConsentPolicy {
      * invited are marked. Everything that widens (a new admin, a new name, new members, a new handover) waits for
      * the guardian. The version and name of [stored] are kept.
      */
-@Suppress("ReturnCount")
+    @Suppress("ReturnCount")
     fun narrowed(stored: Group, head: Group): Group {
         if (stored.id != head.id || stored.dissolved) return stored
         if (head.dissolved) {

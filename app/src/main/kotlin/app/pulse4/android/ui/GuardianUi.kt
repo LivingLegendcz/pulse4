@@ -525,7 +525,18 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
                     }
                 }
                 ParentLinkPhase.WAITING_FOR_EXISTING_GUARDIAN ->
-                    TextButton(onClick = { cancelTarget = link }) { Text(stringResource(R.string.ui_zrusit_zadost), color = Rose) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // Review B-06: the request to the existing guardian can be sent again (it expired or was refused).
+                        TextButton(onClick = {
+                            scope.launch {
+                                val res = withContext(Dispatchers.IO) {
+                                    contacts.firstOrNull { it.identity == link.parentId }?.let { sl.shareService.requestGuardianAdd(it) }
+                                }
+                                say(res?.fold({ "Žádost byla odeslána znovu." }, { it.message ?: "Žádost se nepodařilo odeslat." }) ?: "Kontakt nenalezen.")
+                            }
+                        }) { Text(stringResource(R.string.consent_ask_guardian_again)) }
+                        TextButton(onClick = { cancelTarget = link }) { Text(stringResource(R.string.ui_zrusit_zadost), color = Rose) }
+                    }
                 ParentLinkPhase.INVITED_BY_PARENT -> {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                         Button(
@@ -649,6 +660,10 @@ internal fun ChildRequestsSection(sl: ServiceLocator, groupId: String? = null, o
     }.groupBy { it.subject to it.subjectId }.values.map { rows -> rows.maxBy { it.createdAtMs } }
         .sortedByDescending { it.createdAtMs }.take(5)
     if (waiting.isEmpty() && failed.isEmpty()) return
+    // Review B-09: a request the guardian's phone refused gets a hint instead of waiting without a word.
+    val refused by produceState(emptySet<String>(), items) {
+        value = withContext(Dispatchers.IO) { runCatchingCancellable { sl.shareService.consentRequestsRefused() }.getOrDefault(emptySet()) }
+    }
 
     PanelCard(Sky.copy(alpha = 0.4f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -676,6 +691,9 @@ internal fun ChildRequestsSection(sl: ServiceLocator, groupId: String? = null, o
                 ConsentStateChip(state)
             }
             DiffLines(d.lines)
+            if (state == ConsentUiState.WAITING && item.requestId in refused) {
+                Text(stringResource(R.string.consent_request_refused_hint), style = MaterialTheme.typography.labelSmall, color = Amber)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (state == ConsentUiState.WAITING) {
                     TextButton(onClick = {

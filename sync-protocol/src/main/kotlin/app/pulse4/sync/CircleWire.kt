@@ -36,7 +36,7 @@ object CircleWire {
         return JsonObject(base + (OP_KEY to json.encodeToJsonElement(CircleOp.serializer(), op))).toString()
     }
 
-@Suppress("ReturnCount")
+    @Suppress("ReturnCount")
     fun readOp(payload: String): OpRead {
         val obj = runCatchingCancellable { json.parseToJsonElement(payload) as? JsonObject }.getOrNull() ?: return OpRead.None
         val raw = obj[OP_KEY] ?: return OpRead.None

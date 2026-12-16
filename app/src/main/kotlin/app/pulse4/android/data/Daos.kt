@@ -83,6 +83,9 @@ interface ActivityDao {
 
     fun track(id: String): TrackRow? = trackStored(id)?.let { it.copy(json = TrackCodec.decode(it.json)) }
     @Query("SELECT COUNT(*) FROM activity") fun count(): Int
+    @Query("SELECT * FROM activity WHERE startUtcMs BETWEEN :fromMs AND :toMs") fun between(fromMs: Long, toMs: Long): List<ActivityRow>
+    @Query("DELETE FROM activity WHERE id = :id") fun delete(id: String)
+    @Query("DELETE FROM track WHERE activityId = :id") fun deleteTrack(id: String)
     @Query("DELETE FROM activity") fun deleteAll()
     @Query("DELETE FROM track") fun deleteAllTracks()
 }

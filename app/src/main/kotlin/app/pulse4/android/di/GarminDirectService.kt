@@ -178,6 +178,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: throw BleException("Telefon nemá Bluetooth")
         if (!adapter.isEnabled) throw BleException("Bluetooth je vypnutý")
         val device = adapter.getRemoteDevice(addr)
+        relabelOldImportsOnce()
         // Záznam provozu jen v paměti (s limitem) a na disk až zapečetěný klíčem z Keystore jako ostatní data.
         val writer = if (recordTraffic) BoundedLogWriter().also { it.write(GfdiLogRecorder.HEADER + "\n") } else null
         val recorder: TrafficRecorder = writer?.let { GfdiLogRecorder(it) } ?: TrafficRecorder.None
@@ -217,7 +218,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         }
 
         override suspend fun activityFit(entry: DirectoryEntry, bytes: ByteArray) {
-            sl.importService.importFit(bytes, nowMs)
+            sl.importService.importFit(bytes, nowMs, sourceProvider = app.pulse4.domain.Provider.GARMIN_DIRECT)
         }
 
         override suspend fun observations(items: List<MetricObservation>) = GarminDirectStore.store(sl.db, items)
@@ -232,6 +233,17 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
     }
 
     /** Uloží surový FIT šifrovaně s omezenou retencí (používá BLE i USB-C MTP import). */
+    /**
+     * D-05: aktivity stažené z hodinek před opravou byly uložené jako ruční import. Jednou se podle uložených
+     * kopií souborů (jméno = hash) přeznačí na zdroj „přímo z hodinek“, aby je sdílení „jen Garmin“ nevynechávalo.
+     */
+    fun relabelOldImportsOnce() {
+        if (sl.settings.getRaw(K_RELABELLED) == "1") return
+        val hashes = File(dir, "fit").list().orEmpty().map { it.removeSuffix(".fit.enc") }
+        sl.importService.relabelWatchImports(hashes)
+        sl.settings.put(K_RELABELLED, "1")
+    }
+
     fun saveRawFit(bytes: ByteArray) {
         val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
         val fitDir = File(dir, "fit").apply { mkdirs() }
@@ -300,6 +312,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         private const val K_LAST_SYNC = "garminBle.lastSyncMs"
         private const val K_LAST_RESULT = "garminBle.lastResult"
         private const val K_FIRST_PAIRING = "garminBle.firstPairing"
+        private const val K_RELABELLED = "migration.garmin_direct_provider_v1"
         private const val K_NOT_BEFORE = "garminBle.notBeforeMs"
         private const val K_DEVICE_INFO = "garminBle.deviceInfo"
         private const val FIRST_SYNC_WINDOW_MS = 14L * 24 * 3600_000

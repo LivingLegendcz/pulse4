@@ -142,6 +142,7 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
                 notBeforeMs = notBefore,
             )
             val handleByKey = discovered.associate { (ref, handle) -> ref.ledgerKey to handle }
+            sl.garminDirect.relabelOldImportsOnce()
             val sink = buildSink(nowMs)
             var imported = 0
             var obsCount = 0
@@ -219,7 +220,7 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
         }
 
         override suspend fun activityFit(entry: DirectoryEntry, bytes: ByteArray) {
-            sl.importService.importFit(bytes, nowMs)
+            sl.importService.importFit(bytes, nowMs, sourceProvider = app.pulse4.domain.Provider.GARMIN_DIRECT)
         }
 
         override suspend fun observations(items: List<MetricObservation>) = GarminDirectStore.store(sl.db, items)

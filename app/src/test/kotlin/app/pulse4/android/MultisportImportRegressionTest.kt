@@ -417,6 +417,9 @@ class MultisportImportRegressionTest {
                 override fun count() = actMap.size
                 override fun deleteAll() = actMap.clear()
                 override fun deleteAllTracks() = trackMap.clear()
+                override fun between(fromMs: Long, toMs: Long) = actMap.values.filter { it.startUtcMs in fromMs..toMs }
+                override fun delete(id: String) { actMap.remove(id) }
+                override fun deleteTrack(id: String) { trackMap.remove(id) }
             }
             private val areaDao = object : AreaStateDao {
                 override fun put(row: AreaStateRow) {}

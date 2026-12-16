@@ -513,6 +513,13 @@ internal interface ActivityImportStore {
     fun upsert(row: ActivityRow)
     fun upsertTrack(row: TrackRow)
     fun inTransaction(block: () -> Unit)
+
+    /** Aktivity se začátkem v daném rozmezí (včetně krajů); výchozí podoba pro úložiště bez dotazu. */
+    fun between(fromMs: Long, toMs: Long): List<ActivityRow> =
+        allIds().mapNotNull(::get).filter { it.startUtcMs in fromMs..toMs }
+
+    /** Smaže aktivitu i její stopu (D-09: aktivita smazaná v Garmin Connect, D-05: sloučená kopie). */
+    fun delete(id: String) {}
 }
 
 class ImportService(private val context: Context, private val sl: ServiceLocator) {
@@ -932,11 +939,19 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             store: ActivityImportStore,
             accountId: String,
             zoneId: String,
+            sourceProvider: Provider = Provider.MANUAL,
         ): FitImportResult {
+            if (garminObj == null && targetId == null) {
+                // D-05: tentýž trénink už je uložený z jiného zdroje (cloud, dřívější soubor) – připojí se k němu.
+                val twin = parsed.sessions.firstOrNull()?.let { GarminActivityReconcile.twin(store, it.startMs, excludeId = "fit-$hash") }
+                if (twin != null) {
+                    return importParsedFitSessions(parsed, hash, nowMs, null, twin.id, store, accountId, zoneId, sourceProvider)
+                }
+            }
             val actId = garminObj?.get("activityId")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
             val baseId = targetId ?: if (actId != null) "garmin-$actId" else "fit-$hash"
             val baseExtId = actId ?: baseId.removePrefix("garmin-").takeIf { baseId.startsWith("garmin-") } ?: hash
-            val prov = if (garminObj != null || baseId.startsWith("garmin-")) Provider.GARMIN_PERSONAL else Provider.MANUAL
+            val prov = if (garminObj != null || baseId.startsWith("garmin-")) Provider.GARMIN_PERSONAL else sourceProvider
             val trackSerializer = kotlinx.serialization.builtins.ListSerializer(TrackPoint.serializer())
 
             store.inTransaction {
@@ -1404,10 +1419,16 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             fetchDetailsJson: (String) -> String,
             sealFit: (String, ByteArray) -> Unit = { _, _ -> },
             throttleMs: Long = 0L,
+            completeWindowFromMs: Long? = null,
         ): Pair<Int, Long?> {
             var imported = 0
             var latestTimestampMs: Long? = null
             val activitiesToSave = mutableListOf<ActivityRow>()
+            if (completeWindowFromMs != null) {
+                // D-09: co v úplně načteném okně chybí, bylo v Garmin Connect smazáno.
+                val fetched = allActivityElements.mapNotNull { (it as? kotlinx.serialization.json.JsonObject)?.let(GarminActivityReconcile::activityId) }
+                GarminActivityReconcile.removeMissing(store, fetched.map { "garmin-$it" }.toSet(), completeWindowFromMs, nowMs)
+            }
 
             for (elem in allActivityElements) {
                 val obj = (elem as? kotlinx.serialization.json.JsonObject) ?: continue
@@ -1426,11 +1447,22 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                         accountId = accountId,
                         zoneId = zoneId,
                     )
-                    activitiesToSave.add(act.toRow(json.encodeToString(Activity.serializer(), act)))
+                    // D-05: trénink už přišel jako soubor z hodinek – záznam přejde pod cloudové id, nevznikne druhý.
+                    val fileCopy = GarminActivityReconcile.cloudStartMs(obj)
+                        ?.let { GarminActivityReconcile.twin(store, it, excludeId = actKey, onlyFileCopies = true) }
+                    if (fileCopy != null) {
+                        GarminActivityReconcile.adoptFileCopy(store, fileCopy, act)
+                        imported++
+                    } else {
+                        activitiesToSave.add(act.toRow(json.encodeToString(Activity.serializer(), act)))
+                    }
                     if (latestTimestampMs == null || act.startUtcMs > latestTimestampMs) {
                         latestTimestampMs = act.startUtcMs
                     }
                 } else {
+                    // D-09: úprava v Garmin Connect (název, typ, vzdálenost) se promítne do uloženého záznamu.
+                    val fresh = buildActivityFromGarminAndFit(actKey, Provider.GARMIN_PERSONAL, actId, obj, null, nowMs, accountId, zoneId)
+                    GarminActivityReconcile.refreshed(existingGarmin, fresh)?.let(store::upsert)
                     imported++
                 }
             }
@@ -1852,9 +1884,11 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
 
             val allActivityElements = mutableListOf<kotlinx.serialization.json.JsonElement>()
             val pageSize = if (isInitialSync) 100 else 30
-            val maxActivitiesToFetch = if (isInitialSync) 1000 else 60
+            val maxActivitiesToFetch = if (isInitialSync) 1000 else GarminActivityReconcile.MAX_WINDOW_ACTIVITIES
             var pageStart = 0
             var stopIncremental = false
+            // D-09: seznam pokrývá celé klouzavé okno (došel před jeho začátek nebo na konec historie).
+            var windowComplete = false
 
             while (!stopIncremental) {
                 val pagePath = "/activitylist-service/activities/search/activities?limit=$pageSize&start=$pageStart"
@@ -1892,27 +1926,17 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                     kotlinx.serialization.json.Json.parseToJsonElement(rawJson).let { if (it is kotlinx.serialization.json.JsonArray) it else null }
                 }.getOrNull() ?: break
 
-                if (pageArr.isEmpty()) break
+                if (pageArr.isEmpty()) {
+                    windowComplete = pageStart > 0
+                    break
+                }
                 allActivityElements.addAll(pageArr)
 
-                // Pokud jde o inkrementální synchronizaci, zkontrolujeme, zda jsme již nedorazili k dříve synchronizovaným aktivitám
-                if (!isInitialSync) {
-                    var consecutiveExisting = 0
-                    for (elem in pageArr) {
-                        val actId = (elem as? kotlinx.serialization.json.JsonObject)?.get("activityId")
-                            ?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
-                        if (actId != null) {
-                            val actKey = "garmin-$actId"
-                            if (sl.db.activities().get(actKey) != null) {
-                                consecutiveExisting++
-                            } else {
-                                consecutiveExisting = 0
-                            }
-                        }
-                    }
-                    if (consecutiveExisting >= 3 || allActivityElements.size >= maxActivitiesToFetch) {
-                        stopIncremental = true
-                    }
+                // Inkrementální synchronizace čte znovu celé klouzavé okno (úpravy a smazání v Garmin Connect, D-09)
+                // a končí, jakmile stránka sáhne před jeho začátek.
+                if (GarminActivityReconcile.pageReachesBeyondWindow(pageArr, nowMs) || pageArr.size < pageSize) {
+                    windowComplete = true
+                    if (!isInitialSync) stopIncremental = true
                 }
 
                 if (pageArr.size < pageSize || allActivityElements.size >= maxActivitiesToFetch) break
@@ -1937,6 +1961,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             val (imported, latestTimestampMs) = syncGarminActivityElements(
                 allActivityElements = allActivityElements,
                 isInitialSync = isInitialSync,
+                completeWindowFromMs = if (windowComplete) nowMs - GarminActivityReconcile.WINDOW_MS else null,
                 nowMs = nowMs,
                 store = roomActivityImportStore(),
                 accountId = sl.settings.accountId,
@@ -2046,6 +2071,11 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         override fun upsert(row: ActivityRow) = sl.db.activities().upsert(row)
         override fun upsertTrack(row: TrackRow) = sl.db.activities().upsertTrack(row)
         override fun inTransaction(block: () -> Unit) = sl.db.runInTransaction(block)
+        override fun between(fromMs: Long, toMs: Long): List<ActivityRow> = sl.db.activities().between(fromMs, toMs)
+        override fun delete(id: String) {
+            sl.db.activities().delete(id)
+            sl.db.activities().deleteTrack(id)
+        }
     }
 
     /** Na vyžádání (lazy) dotáhne FIT nebo GPS křivku pro zadanou aktivitu, pokud ji ještě nemá v lokální DB. */
@@ -2078,6 +2108,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         nowMs: Long,
         garminObj: kotlinx.serialization.json.JsonObject? = null,
         targetId: String? = null,
+        sourceProvider: Provider = Provider.MANUAL,
     ): FitImportResult {
         val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
         val dir = File(context.noBackupFilesDir, "fit").apply { mkdirs() }
@@ -2094,9 +2125,14 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 store = roomActivityImportStore(),
                 accountId = sl.settings.accountId,
                 zoneId = sl.settings.zoneId,
+                sourceProvider = sourceProvider,
             )
         }
     }
+
+    /** D-05: starší importy z hodinek uložené jako ruční dostanou zdroj „přímo z hodinek“ (podle hashů uložených kopií). */
+    fun relabelWatchImports(fileHashes: Collection<String>): Int =
+        GarminActivityReconcile.relabelWatchImports(roomActivityImportStore(), fileHashes)
 
     /** Doplní normalizované sloupce souhrnu (title, distance, time, calories atd.) u starších záznamů bez nutnosti číst JSON v seznamu. */
     fun backfillActivitySummaries(): Int {

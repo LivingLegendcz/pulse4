@@ -13,8 +13,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -94,12 +97,13 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
     }
 
     val chooser = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
-        val device = if (res.resultCode == Activity.RESULT_OK) CompanionPairing.deviceFrom(res.data) else null
-        if (device == null) {
+        val associated = if (res.resultCode == Activity.RESULT_OK) CompanionPairing.parseResult(res.data) else null
+        if (associated == null) {
             notice = "Párování zrušeno."
         } else {
+            val label = associated.name ?: associated.device?.labelOrNull(ctx)
             scope.launch {
-                withContext(Dispatchers.IO) { sl.garminDirect.remember(device.address, device.labelOrNull(ctx)) }
+                withContext(Dispatchers.IO) { sl.garminDirect.remember(associated.address, label) }
                 notice = "Hodinky spárovány samostatně. Na hodinkách potvrďte párovací kód, pokud se zobrazí."
                 refresh++
                 syncNow()
@@ -117,7 +121,11 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
         val act = pendingAction
         pendingAction = null
         if (granted.values.all { it }) {
-            if (act == "bonded") openBondedPicker() else startPairing()
+            when (act) {
+                "bonded" -> openBondedPicker()
+                "pair" -> startPairing()
+                else -> Unit
+            }
         } else {
             notice = "Bez oprávnění „Zařízení v okolí“ se k hodinkám nelze připojit."
         }
@@ -129,7 +137,12 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
             onDismissRequest = { bondedDialog = null },
             title = { Text("Vybrat už spárované hodinky") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(
+                    Modifier
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     Text(
                         "Vyberte hodinky, které už jsou spárované s Garmin Connect. Pulse4 použije koexistenční režim (záložní GATT pár 2811/2821, bez CLOSE_ALL).",
                         style = MaterialTheme.typography.bodySmall,
@@ -235,7 +248,8 @@ internal fun GarminUsbMtpCard(sl: ServiceLocator) {
     var notice by remember { mutableStateOf<String?>(null) }
     var allHistory by remember { mutableStateOf(false) }
     val running by sl.garminUsb.running.collectAsState()
-    val status by io(refresh to running) { sl.garminUsb.status() }
+    val usbEvents by app.pulse4.android.di.GarminUsbMtpService.usbEvents.collectAsState()
+    val status by io(Triple(refresh, running, usbEvents)) { sl.garminUsb.status() }
     val s = status ?: return
 
     SourceCard(title = "Garmin přes USB-C kabel (MTP)", active = s.connectedName != null) {

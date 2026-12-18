@@ -103,8 +103,14 @@ object RnsRatchets {
         newAnnounceSec: Long,
         nowSec: Long,
     ): Long? {
-        if (prevPub32 != null && prevAnnounceSec > 0L && newAnnounceSec <= prevAnnounceSec) return null
-        if (prevPub32 != null && prevAnnounceSec <= 0L && newAnnounceSec <= 0L && prevPub32.contentEquals(newPub32)) return null
-        return if (newAnnounceSec > 0L) minOf(nowSec, newAnnounceSec) else nowSec
+        val hasPrev = prevPub32 != null
+        val olderOrDuplicateTimed = hasPrev && prevAnnounceSec > 0L && newAnnounceSec <= prevAnnounceSec
+        val bothUnstamped = hasPrev && prevAnnounceSec <= 0L && newAnnounceSec <= 0L
+        val sameUnstamped = bothUnstamped && prevPub32.contentEquals(newPub32)
+        return when {
+            olderOrDuplicateTimed || sameUnstamped -> null
+            newAnnounceSec > 0L -> minOf(nowSec, newAnnounceSec)
+            else -> nowSec
+        }
     }
 }

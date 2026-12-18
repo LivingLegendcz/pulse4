@@ -994,8 +994,8 @@ class ReticulumBridge internal constructor(
     /** Uloží ratchet z ověřeného announce kontaktu; announce ověřil podpis i hash destinace. */
     private fun rememberPeerRatchet(destLower: String, pubKey64: ByteArray, ratchetPub32: ByteArray, announceSec: Long) {
         val known = registeredContacts[destLower] ?: return
-        val knownPub = runCatchingCancellable { Base64.getDecoder().decode(known) }.getOrNull() ?: return
-        if (!knownPub.contentEquals(pubKey64)) return
+        val knownPub = runCatchingCancellable { Base64.getDecoder().decode(known) }.getOrNull()
+        if (knownPub == null || !knownPub.contentEquals(pubKey64)) return
         val now = nowSec()
         val update = synchronized(peerRatchets) {
             val prev = peerRatchets[destLower]

@@ -144,6 +144,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
     fun forget() {
         address = null
         deviceName = null
+        coexistenceMode = false
         sl.settings.put(K_LAST_RESULT, "")
         app.pulse4.android.work.GarminBleSyncWorker.schedule(context, enabled = false)
     }

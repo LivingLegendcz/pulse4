@@ -1988,7 +1988,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                                     .get()
                                     .build()
                                 client.newCall(req).execute().use { resp ->
-                                    if (resp.isSuccessful) resp.body?.string().orEmpty() else ""
+                                    if (resp.isSuccessful) resp.body.string() else ""
                                 }
                             } else ""
                         }.getOrDefault("").ifBlank {

@@ -239,6 +239,13 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
     }
 
     companion object {
+        private val _usbEvents = MutableStateFlow(0)
+        /** Inkrementuje se při `USB_DEVICE_ATTACHED` z `MainActivity`, aby karta v UI okamžitě obnovila stav. */
+        val usbEvents: StateFlow<Int> get() = _usbEvents
+        fun notifyUsbEvent() {
+            _usbEvents.value += 1
+        }
+
         private const val TAG = "GarminUsbMtp"
         private const val ACTION_USB_PERMISSION = "app.pulse4.android.USB_MTP_PERMISSION"
         private const val ROOT_PARENT = -1

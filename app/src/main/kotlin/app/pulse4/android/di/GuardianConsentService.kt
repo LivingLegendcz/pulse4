@@ -896,11 +896,13 @@ internal class GuardianConsentService(
         if (dec.verdict == ConsentVerdict.REJECTED) {
             setStatus(item.requestId, ConsentStatus.REJECTED, dec, nowMs)
             if (item.subject == ConsentSubject.GUARDIAN_ADD) {
-                // Audit 2026-12 (5): a newer rejection of the same parent overrides an older approval.
-                childSubjectItems(item.subject, item.subjectId)
-                    .filter { it.requestId != item.requestId && it.permissionVersion < item.permissionVersion &&
-                        (it.status == ConsentStatus.PENDING || it.status == ConsentStatus.APPROVED) }
-                    .forEach { setStatus(it.requestId, ConsentStatus.SUPERSEDED) }
+                // Audit 2026-12 (5): a newer rejection of the same parent overrides an older approval (and cancels queued requests).
+                val older = childSubjectItems(item.subject, item.subjectId)
+                    .filter {
+                        it.requestId != item.requestId && it.permissionVersion < item.permissionVersion &&
+                            (it.status == ConsentStatus.PENDING || it.status == ConsentStatus.APPROVED)
+                    }
+                if (older.isNotEmpty()) supersedePending(older)
             }
             val otherGuardians = verifiedGuardianIds(self) - author
             emitConsentSync(self, otherGuardians, listOf(ConsentRecord(item.request, ConsentStatus.REJECTED, dec)), nowMs)
@@ -1174,6 +1176,10 @@ internal class GuardianConsentService(
             }
             putLink(updated)
             markPendingLinkInbox(linkId, if (accept) "ACCEPTED" else "REJECTED")
+            if (!accept && self == updated.childId) {
+                data.pendingRequests().get(markerId(updated.id))?.let { data.pendingRequests().upsert(it.copy(status = "CANCELLED")) }
+                retireGuardianAddFor(self, updated.parentId, updated.id)
+            }
             emit(
                 self, link.initiator, Kinds.FAMILY_LINK_RESPONSE, "family_link", updated.id, updated.version,
                 json.encodeToString(FamilyLink.serializer(), updated), nowMs,

@@ -692,6 +692,22 @@ class GuardianConsentHandlersTest {
         assertEquals(setOf(g1.id), child.share.verifiedGuardianIds())
     }
 
+    @Test
+    fun `9d rejecting a parked parent-initiated link via respondFamilyLink retires GUARDIAN_ADD`() {
+        val child = Party("child", 1); val g1 = Party("g1", 2); val g2 = Party("g2", 3)
+        link(child, g1)
+        child.knows(g2); g2.knows(child)
+        // g2 initiates a guardian link; child accepts -> parked awaiting GUARDIAN_ADD from g1
+        val l1 = g2.share.sendFamilyLinkRequest(child.id, AgeProfile.MINOR, now + 100)
+        deliver(g2, child, now + 100)
+        assertNotNull(child.share.respondFamilyLink(l1.id, accept = true, now + 105))
+        assertTrue(child.consentRowsFor(g2.id).any { it.status == ConsentStatus.PENDING.name })
+        // child rejects the still-pending link directly via respondFamilyLink(accept = false)
+        assertNotNull(child.share.respondFamilyLink(l1.id, accept = false, now + 110))
+        assertEquals(FamilyLinkStatus.REJECTED, child.share.familyLinks().single { it.id == l1.id }.status)
+        assertTrue(child.consentRowsFor(g2.id).none { it.status == ConsentStatus.PENDING.name || it.status == ConsentStatus.APPROVED.name })
+    }
+
     private fun twoGuardians(): Triple<Party, Party, Party> {
         val child = Party("child", 1); val g1 = Party("g1", 2); val g2 = Party("g2", 3)
         link(child, g1)

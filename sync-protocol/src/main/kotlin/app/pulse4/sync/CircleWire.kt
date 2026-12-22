@@ -1,6 +1,7 @@
 package app.pulse4.sync
 
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.sharing.AdminClaim
 import app.pulse4.sharing.CircleCharter
 import app.pulse4.sharing.CircleCharters
 import app.pulse4.sharing.CircleOp
@@ -24,7 +25,8 @@ data class MemberKey(val pub: String, val name: String? = null)
 /**
  * Payload of `membership.update`: the whole circle, as always, plus the author's change under the key [OP_KEY]
  * (review B-03), the members' public keys under [KEYS_KEY] (review H2-V01) and the signed admin history of the
- * circle under [CHARTER_KEY] (sixth audit, finding 2). A peer on an older release ignores the unknown keys and keeps
+ * circle under [CHARTER_KEY] (sixth audit, finding 2). An admin that took the circle over (review B-13) names the
+ * claim it did so on under [TAKEOVER_KEY]. A peer on an older release ignores the unknown keys and keeps
  * taking the circle by version; a peer that knows them merges the change into its own copy
  * ([app.pulse4.sharing.CircleMerge]), can reach the members it never paired with, and takes the first copy of a
  * circle only from somebody the history shows as its admin ([app.pulse4.sharing.CircleAdmissions]).
@@ -33,6 +35,13 @@ object CircleWire {
     const val OP_KEY = "op"
     const val KEYS_KEY = "keys"
     const val CHARTER_KEY = "charter"
+
+    /**
+     * Review B-13: the claim on which the sender took the circle over, sent with every update it makes as the
+     * admin. A device that did not follow the takeover (it knew the claim for too short a time, or not at all)
+     * judges it again with each such update, by its own rules ([app.pulse4.sharing.CircleSuccessionCheck]).
+     */
+    const val TAKEOVER_KEY = "takeover"
 
     /** At most this many member keys travel in one update (a larger circle sends the first ones by identity). */
     const val MAX_KEYS = 256
@@ -56,10 +65,17 @@ object CircleWire {
         data class Present(val op: CircleOp) : OpRead
     }
 
-    fun encode(group: Group, op: CircleOp?, keys: Map<String, MemberKey> = emptyMap(), charter: CircleCharter? = null): String {
+    fun encode(
+        group: Group,
+        op: CircleOp?,
+        keys: Map<String, MemberKey> = emptyMap(),
+        charter: CircleCharter? = null,
+        takeover: AdminClaim? = null,
+    ): String {
         val base = json.encodeToJsonElement(Group.serializer(), group) as JsonObject
         val extra = buildMap {
             if (op != null) put(OP_KEY, json.encodeToJsonElement(CircleOp.serializer(), op))
+            if (takeover != null) put(TAKEOVER_KEY, json.encodeToJsonElement(AdminClaim.serializer(), takeover))
             if (charter != null && !charter.isEmpty) put(CHARTER_KEY, json.encodeToJsonElement(CircleCharter.serializer(), charter))
             val sent = keys.entries.filter { validKey(it.key, it.value) }.sortedBy { it.key }.take(MAX_KEYS)
             if (sent.isNotEmpty()) {
@@ -100,6 +116,13 @@ object CircleWire {
         val sized = charter.records.size <= CircleCharters.MAX_RECORDS && charter.keys.size <= CircleCharters.MAX_RECORDS &&
             charter.keys.all { (id, key) -> IDENTITY.matches(id) && key.length <= MAX_PUB_CHARS }
         return charter.takeIf { sized && !it.isEmpty }
+    }
+
+    /** The claim the sender says it took the circle over on ([TAKEOVER_KEY]); `null` when there is none or it cannot be read. */
+    fun readTakeover(payload: String): AdminClaim? {
+        val obj = runCatchingCancellable { json.parseToJsonElement(payload) as? JsonObject }.getOrNull()
+        val raw = obj?.get(TAKEOVER_KEY) as? JsonObject
+        return raw?.let { runCatchingCancellable { json.decodeFromJsonElement<AdminClaim>(it) }.getOrNull() }?.takeIf { it.keptBy == null }
     }
 
     private fun validKey(id: String, key: MemberKey): Boolean =

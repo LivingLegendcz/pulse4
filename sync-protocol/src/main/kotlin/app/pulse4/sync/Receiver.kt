@@ -1,6 +1,7 @@
 package app.pulse4.sync
 
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.sharing.AdminClaim
 import app.pulse4.sharing.CharterCrypto
 import app.pulse4.sharing.CircleAdminPolicy
 import app.pulse4.sharing.CircleAdmission
@@ -11,6 +12,7 @@ import app.pulse4.sharing.CircleOp
 import app.pulse4.sharing.CircleSuccession
 import app.pulse4.sharing.CircleSuccessionCheck
 import app.pulse4.sharing.Group
+import app.pulse4.sharing.SuccessionWitness
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -346,7 +348,47 @@ object BuiltInHandlers {
      * undone by a copy built before it. An update without one (an older release) is taken by version as before.
      * Review B-08 (rest): a plain member may send one change, its own departure ([CircleOp.isLeaveOf]).
      */
-    val membershipUpdate = KindHandler { env, payload, store, nowMs ->
+    val membershipUpdate = KindHandler { env, payload, store, nowMs -> circleUpdate.handle(env, payload, ClaimSight(store, nowMs), nowMs) }
+
+    /**
+     * Review B-13: notes when this device first stored a member's open claim on a circle, whatever message brought
+     * it. The time the admins get to keep their role is counted from that moment on this device, by its own clock
+     * ([CircleSuccessionCheck.acceptTakeover]); the dates a claimant writes into its claim cannot shorten it.
+     */
+    private class ClaimSight(private val store: ReceiverStore, private val nowMs: Long) : ReceiverStore by store {
+        private fun note(group: Group) {
+            val claim = group.adminClaim?.takeIf { it.keptBy == null } ?: return
+            val key = claimKey(group.id, claim)
+            if (store.objectVersion(claim.claimantId, CLAIM_SEEN_TYPE, key) == null) store.removeObject(claim.claimantId, CLAIM_SEEN_TYPE, key, nowMs)
+        }
+
+        override fun putGroup(group: Group) = store.putGroup(group).also { note(group) }
+        override fun putGroup(group: Group, author: String) = store.putGroup(group, author).also { note(group) }
+        override fun putInvitation(group: Group, author: String) = store.putInvitation(group, author).also { note(group) }
+    }
+
+    /** Object type of the marks that keep when a claim was first stored here (the mark's version is that time). */
+    const val CLAIM_SEEN_TYPE = "circle_claim_seen"
+
+    /**
+     * Object type of the marks that an admin kept its role after this device, the claimant, had taken the circle
+     * over: author = that admin, version = when the word arrived. The app then gives the circle back
+     * ([CircleSuccession.giveBack]).
+     */
+    const val KEPT_LATE_TYPE = "circle_claim_kept_late"
+
+    /**
+     * Object type of the marks that this device itself followed a takeover of a circle: author = an admin the
+     * takeover replaced, id = the circle, version = when. A copy such an admin still sends as admin (its phone came
+     * back and has not followed yet) is the circle as it was, not another version of it: the user is not asked to
+     * switch to it ([fromOutsider]).
+     */
+    const val REPLACED_TYPE = "circle_admin_replaced"
+
+    /** The id of a mark about [claim] on the circle [circleId]. */
+    fun claimKey(circleId: String, claim: AdminClaim): String = "$circleId|${claim.claimedAtMs}"
+
+    private val circleUpdate = KindHandler { env, payload, store, nowMs ->
         val decoded = runCatchingCancellable { json.decodeFromString<Group>(payload) }.getOrNull()
             ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         val idOk = decoded.id.isNotBlank() && decoded.id == env.objectId
@@ -390,7 +432,10 @@ object BuiltInHandlers {
                 }
             } else {
                 // Reviews B-08 and B-13: what a plain member may change by itself (leave, claim, take over).
-                if (op != null) plainMemberChange(existing, env.author, op, store, nowMs)?.let { return@KindHandler it }
+                if (op != null) {
+                    plainMemberChange(env, existing, op, store, nowMs)?.let { return@KindHandler it }
+                    followTakeover(env, existing, g, op, payload, store, nowMs)?.let { return@KindHandler it }
+                }
                 val handover = existing.pendingAdminHandover
                 val validHandover = handover != null &&
                     handover.targetMemberId == env.author &&
@@ -463,35 +508,94 @@ object BuiltInHandlers {
             store.putGroup(CircleHistory.carry(g, existing), env.author)
             return HandlerResult.Applied
         }
+        // Review B-13: an admin this device saw replaced by a takeover sends the circle as it was before.
+        val replaced = env.recipient in existing.members && store.objectVersion(env.author, REPLACED_TYPE, existing.id) != null
+        if (replaced) return HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
         return askStore(env, g, store, replacesStored = true)
     }
 
     /**
-     * A membership change of [author], who has no authority on [existing], that other devices still take: its own
+     * A membership change of the author, who has no authority on [existing], that other devices still take: its own
      * departure (review B-08, rest), a claim of a circle whose admins went silent, and the takeover after the claim
      * (review B-13, [CircleSuccession]). The result is this device's own combination (stored without a peer as its
      * author), so an admin that is still there sends it on. `null` = none of these.
      */
     @Suppress("ReturnCount")
-    private fun plainMemberChange(existing: Group, author: String, op: CircleOp, store: ReceiverStore, nowMs: Long): HandlerResult? {
+    private fun plainMemberChange(env: Envelope, existing: Group, op: CircleOp, store: ReceiverStore, nowMs: Long): HandlerResult? {
+        val author = env.author
         if (op.isLeaveOf(author)) {
             if (author !in existing.members) return HandlerResult.Stale
             store.putGroup(CircleAdminPolicy.withoutMember(existing, author))
             return HandlerResult.Applied
         }
-        val claim = CircleSuccessionCheck.claimIn(op, author)
+        CircleSuccessionCheck.keepIn(op, author)?.let { kept -> return lateKeep(env, existing, kept, store, nowMs) }
+        val claim = CircleSuccessionCheck.claimIn(op, author) ?: CircleSuccessionCheck.passedOnClaimIn(op, author)
         val basis = CircleSuccessionCheck.takeoverIn(op, author)
         val result = when {
-            claim != null -> CircleSuccessionCheck.acceptClaim(existing, claim, author, nowMs)
-            basis != null -> {
-                val heard = store.lastHeardFrom(CircleSuccession.admins(existing))
-                CircleSuccessionCheck.acceptTakeover(existing, basis, author, heard, nowMs)
-            }
+            claim != null -> CircleSuccessionCheck.acceptClaim(existing, claim, author, witness(env, existing, claim, store), nowMs)
+            basis != null -> takenOrNoted(env, existing, basis, store, nowMs)
             else -> return null
         } ?: return HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
         if (result == existing) return HandlerResult.Stale
+        if (CircleAdminPolicy.hasAuthority(result, author)) noteReplaced(existing, result, store, nowMs)
         store.putGroup(result)
         return HandlerResult.Applied
+    }
+
+    /** What this device itself has seen of the admins of [existing] and of [claim]. */
+    private fun witness(env: Envelope, existing: Group, claim: AdminClaim, store: ReceiverStore) = SuccessionWitness(
+        self = env.recipient,
+        lastHeardFromAdminsMs = store.lastHeardFrom(CircleSuccession.admins(existing)),
+        claimSeenAtMs = store.objectVersion(claim.claimantId, CLAIM_SEEN_TYPE, claimKey(existing.id, claim)),
+    )
+
+    /**
+     * The author says it took [existing] over on [basis]. This device follows when it agrees by its own rules.
+     * When it does not know the claim at all, the takeover is the first it hears of it: the claim is stored as if it
+     * arrived now, and the time the admins get starts on this device. `null` = neither (too early here, the claim
+     * was kept, or this device still hears the admins).
+     */
+    private fun takenOrNoted(env: Envelope, existing: Group, basis: AdminClaim, store: ReceiverStore, nowMs: Long): Group? {
+        val seen = witness(env, existing, basis, store)
+        return CircleSuccessionCheck.acceptTakeover(existing, basis, env.author, seen, nowMs)
+            ?: CircleSuccessionCheck.acceptClaim(existing, basis, env.author, seen, nowMs)?.takeIf { it != existing }
+    }
+
+    /**
+     * Review B-13: an update of a member that took the circle over while this device did not agree (yet). The
+     * sender names its claim with every update ([CircleWire.TAKEOVER_KEY]); once this device agrees, it follows the
+     * takeover and takes the update as the admin's. `null` = the update names no takeover, or this device does not
+     * agree and does not learn of the claim from it either.
+     */
+    @Suppress("LongParameterList", "ReturnCount")
+    private fun followTakeover(
+        env: Envelope, existing: Group, g: Group, op: CircleOp, payload: String, store: ReceiverStore, nowMs: Long,
+    ): HandlerResult? {
+        val basis = CircleWire.readTakeover(payload)?.takeIf { it.claimantId == env.author } ?: return null
+        val seen = witness(env, existing, basis, store)
+        val taken = CircleSuccessionCheck.acceptTakeover(existing, basis, env.author, seen, nowMs)
+        if (taken == null) {
+            val noted = CircleSuccessionCheck.acceptClaim(existing, basis, env.author, seen, nowMs)?.takeIf { it != existing } ?: return null
+            store.putGroup(noted)
+            return HandlerResult.Applied
+        }
+        noteReplaced(existing, taken, store, nowMs)
+        val merged = CircleMerge.merge(taken, false, g, op)
+        store.putGroup(if (merged.kind == CircleMerge.Kind.UNCHANGED) taken else merged.group)
+        return HandlerResult.Applied
+    }
+
+    /**
+     * Review B-13: an admin says it kept its role, but this device, the claimant, has taken the circle over already
+     * (the word was on its way). The admin's keep wins: it is marked here ([KEPT_LATE_TYPE]) and the app gives the
+     * circle back with its next share run. `null` = it is no such keep (the message is then refused as before).
+     */
+    private fun lateKeep(env: Envelope, existing: Group, kept: AdminClaim, store: ReceiverStore, nowMs: Long): HandlerResult? {
+        val mine = kept.claimantId == env.recipient && CircleAdminPolicy.hasAuthority(existing, env.recipient)
+        val replaced = env.author in existing.activeMembers && (existing.demotions[env.author] ?: 0) > 0
+        if (!mine || !replaced || existing.adminClaim != null) return null
+        store.removeObject(env.author, KEPT_LATE_TYPE, claimKey(existing.id, kept), nowMs)
+        return HandlerResult.Stale
     }
 
     fun all(): Map<String, KindHandler> = mapOf(
@@ -499,4 +603,10 @@ object BuiltInHandlers {
         Kinds.PROJECTION_REMOVE to projectionRemove,
         Kinds.MEMBERSHIP_UPDATE to membershipUpdate,
     )
+}
+
+/** Notes the admins of [existing] that the takeover [taken], which this device follows, replaced ([BuiltInHandlers.REPLACED_TYPE]). */
+private fun noteReplaced(existing: Group, taken: Group, store: ReceiverStore, nowMs: Long) {
+    CircleSuccession.admins(existing).filterNot { CircleAdminPolicy.hasAuthority(taken, it) }
+        .forEach { store.removeObject(it, BuiltInHandlers.REPLACED_TYPE, existing.id, nowMs) }
 }

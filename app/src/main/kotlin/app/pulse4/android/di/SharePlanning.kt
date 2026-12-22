@@ -38,6 +38,8 @@ import app.pulse4.sync.SentRecord
 import app.pulse4.sync.ShareBuilder
 import app.pulse4.sync.Wire
 import app.pulse4.training.PlanPublication
+import app.pulse4.training.PlanService
+import app.pulse4.training.PlanStore
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -542,6 +544,7 @@ internal class SharePlanner(
     private fun planPlans(run: Run, grants: List<ShareGrant>) {
         val store = data.planStore()
         if (store == null || run.queueFull) return
+        tidyProposals(run, store, grants)
         val ctx = PlanPublisher.Context(
             self = run.self,
             nowMs = run.nowMs,
@@ -556,6 +559,51 @@ internal class SharePlanner(
         for (p in PlanPublisher.plan(store, grants, recipientsOf, ctx)) {
             if (enqueue(run, p, historical = false) == Enqueued.QUEUE_FULL) return
         }
+    }
+
+    /**
+     * Úklid návrhů k vlastním plánům před tím, než se z nich odvodí odpovědi (šestý audit, nálezy 22 a 23): čekající
+     * návrh autora, který už plán měnit nesmí (odvolané sdílení, odebrání z kruhu, smazaný kontakt), se zamítne a autor
+     * dostane odpověď; vyřízené návrhy po době uchování se smažou i s evidencí odeslaných odpovědí. Právo se bere ze
+     * stejných grantů a příjemců, podle kterých se posílají kopie plánu. Čtení a zápis jsou v jedné transakci, aby se
+     * úklid nepotkal s rozhodnutím vlastníka na obrazovce.
+     */
+    private fun tidyProposals(run: Run, store: PlanStore, grants: List<ShareGrant>) {
+        val service = PlanService(store)
+        for (planId in store.planIds()) {
+            data.inTransaction {
+                val viewers = PlanPublication.viewers(planId, grants) { g ->
+                    MembershipPolicy.effectiveRecipients(g, g.groupId?.let(run.groups::get)).filterTo(HashSet()) { it in run.contactIds }
+                }
+                val done = service.upkeep(planId, run.self, run.nowMs) { viewers[it]?.right }
+                val answered = done.deleted.map(PlanPublication::decisionKey)
+                answered.chunked(SQL_IN_CHUNK).forEach { data.sharePlan()?.forgetKeys(it) }
+            }
+        }
+    }
+
+    /**
+     * Odebere kopie našich plánů u příjemce [recipient], který přestává být kontaktem: všude, kde podle evidence kopii
+     * může mít a odebrání ještě není na cestě. Volá se před smazáním kontaktu, dokud mu ještě jde něco poslat; po něm
+     * už plánovač odebranému kontaktu nic nového nevytváří. Vrací počet zařazených žádostí.
+     */
+    fun retractPlansFrom(self: String, recipient: String, nowMs: Long): Int {
+        val planDao = data.sharePlan() ?: return 0
+        var queued = 0
+        for (row in planDao.planCopiesOf(recipient)) {
+            val last = SentMarkers.decode(row.version, row.contentHash)
+            if (!SentMarkers.mayHoldCopy(last) || last.contentHash == SentMarkers.REMOVED) continue
+            val planId = row.objectKey.removePrefix(PlanPublication.PLAN_KEY_PREFIX)
+            val removal = ShareBuilder(self).removal(recipient, PlanPublication.PLAN_OBJECT, planId, row.version + 1, nowMs)
+            val e = removal.message.envelope
+            val item = OutboxItem(e.eventId, e.recipient, e.kind, e.objectType, e.objectId, e.objectVersion, null, Wire.encode(removal.message), nowMs)
+            val stored = if (outbox.tracksPeerOutcomes) SentMarkers.pending(SentMarkers.REMOVED) else SentMarkers.REMOVED
+            val result = data.inTransaction {
+                outbox.enqueue(item).also { if (it is EnqueueResult.Queued) recordSent(recipient, row.objectKey, e.objectVersion, stored) }
+            }
+            if (result is EnqueueResult.Queued) queued++
+        }
+        return queued
     }
 
     // ---- Zařazení a evidence ----

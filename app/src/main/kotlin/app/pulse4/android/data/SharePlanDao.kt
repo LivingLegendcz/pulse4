@@ -17,6 +17,7 @@ data class InFlightRow(
  * Dotazy plánovače sdílení nad evidencí odeslaného a frontou. Jsou tu zvlášť, aby plánovač při běžném běhu
  * nečetl celou evidenci ani těla zpráv ve frontě.
  */
+@Suppress("TooManyFunctions") // jedna funkce na dotaz
 @Dao
 interface SharePlanDao {
     /**
@@ -47,6 +48,18 @@ interface SharePlanDao {
             "OR objectKey LIKE 'plan/%' OR objectKey LIKE 'decision/%')",
     )
     fun markRecipient(recipient: String, marker: String): Int
+
+    /** Evidence kopií plánů u jednoho příjemce. */
+    @Query("SELECT * FROM sent_projection WHERE recipient = :recipient AND objectKey LIKE 'plan/%'")
+    fun planCopiesOf(recipient: String): List<SentRow>
+
+    /** Smaže evidenci odpovědí na návrhy příjemce, který už není kontaktem; odpovědi se nikdy neodebírají. */
+    @Query("DELETE FROM sent_projection WHERE recipient = :recipient AND objectKey LIKE 'decision/%'")
+    fun forgetDecisionsFor(recipient: String): Int
+
+    /** Smaže evidenci objektů [keys] u všech příjemců (odpovědi na návrhy, které už vlastník nedrží). */
+    @Query("DELETE FROM sent_projection WHERE objectKey IN (:keys)")
+    fun forgetKeys(keys: List<String>): Int
 
     /** Zruší záznam o odložení u objektu, který se příjemci nikdy nezařadil (verze 0) a už se mu posílat nemá. */
     @Query("DELETE FROM sent_projection WHERE recipient = :recipient AND objectKey = :objectKey AND version <= 0")

@@ -2222,6 +2222,9 @@ internal interface PulseDataAccess {
     /** Tréninkové plány vlastníka pro kopie u diváků a odpovědi na návrhy (A-02); `null` (paměťové fakes) = žádné. */
     fun planStore(): app.pulse4.training.PlanStore? = null
 
+    /** Tabulky plánů a návrhů pro úklid po odebraném kontaktu; `null` (paměťové fakes) = žádné. */
+    fun plans(): app.pulse4.android.data.PlanDao? = null
+
     /** ID měření, která uživatel vyřadil („Cizí“); paměťové fakes nemusejí nic vracet. */
     fun excludedIds(): Set<String> = emptySet()
 
@@ -2247,6 +2250,7 @@ internal class RoomPulseDataAccess(private val db: AppDatabase) : PulseDataAcces
     override fun shareChanges() = shareChangeLog
     override fun sharePlan() = db.sharePlan()
     override fun planStore() = app.pulse4.android.data.RoomPlanStore(db)
+    override fun plans() = db.plans()
     override fun excludedIds(): Set<String> = db.exclusions().allIds().toHashSet()
 }
 
@@ -3392,6 +3396,9 @@ class ShareService internal constructor(
             consent.items(ConsentRole.CHILD_OUT)
                 .filter { it.status == ConsentStatus.PENDING && identity in it.proposedGrant?.recipients.orEmpty() }
                 .forEach { consent.withdrawRequest(it.requestId) }
+
+            // Kopie plánu u odebraného kontaktu a návrhy mezi námi (A-02, šestý audit 23): viz [PlanContactCleanup].
+            PlanContactCleanup.forget(data, sharePlanner, self, identity, nowMs)
 
             // Žádosti o odebrání dat, zrušení vazby a změny členství, které tento úklid sám zařadil, musí ještě odejít.
             // Stejně tak propuštění z dohledu, oznámení o něm a odpověď správci kruhu, pokud na kontakt ještě čekají.

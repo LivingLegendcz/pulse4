@@ -5,6 +5,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -84,5 +85,17 @@ class SensitiveClipboardWiringTest {
             items.forEach { assertTrue("%d" in it.groupValues[2], "$values ${it.groupValues[1]}") }
             assertFalse("ui2_pairing_code_copied\"></string>" in xml)
         }
+    }
+
+    /** The clearing job is work the app does without an open window, so the document that lists such work names it. */
+    @Test
+    fun backgroundWorkDocumentListsTheClipboardJob() {
+        val doc = listOf(File("../docs/BACKGROUND_WORK.md"), File("docs/BACKGROUND_WORK.md")).first { it.exists() }.readText()
+        val row = assertNotNull(
+            doc.lines().singleOrNull { "`SensitiveClipboardClearWorker`" in it },
+            "one row of the table names the backup job",
+        )
+        assertTrue("`SensitiveClipboardGuard`" in row)
+        assertTrue("po ${SensitiveClipExpiry.LIFETIME_MINUTES} minutách" in row, "the row gives the real lifetime")
     }
 }

@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
@@ -74,7 +75,11 @@ internal fun NearbyHandoffCard(sl: ServiceLocator, modifier: Modifier = Modifier
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.nearby_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White)
             Text(stringResource(R.string.nearby_card_body), style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
-            OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = { open = true },
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF38BDF8)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Text(stringResource(R.string.nearby_card_button))
             }
         }

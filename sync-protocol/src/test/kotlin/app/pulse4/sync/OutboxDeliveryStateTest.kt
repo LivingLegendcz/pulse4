@@ -333,6 +333,47 @@ class OutboxDeliveryStateTest {
     }
 
     @Test
+    fun `a batch is enqueued in one transaction under one hold of the queue lock and behaves like single enqueues`() {
+        val inner = InMemoryOutboxStore()
+        var transactions = 0
+        var depth = 0
+        val insertedUnder = mutableListOf<Pair<Boolean, Boolean>>()
+        lateinit var ob: OutboxManager
+        val store = object : OutboxStore by inner {
+            override fun <T> inTransaction(block: () -> T): T {
+                if (depth++ == 0) transactions++
+                try { return block() } finally { depth-- }
+            }
+
+            override fun insert(item: OutboxItem) {
+                insertedUnder += (depth > 0) to Thread.holdsLock(ob)
+                inner.insert(item)
+            }
+        }
+        val big = josef.build("bob", Kinds.PROJECTION_UPSERT, "daily", "2026-10-21", 1, """{"x":"${"a".repeat(300)}"}""", 0)
+        ob = OutboxManager(store, ProtocolLimits(maxQueueBytes = item(big).sizeBytes + 10L))
+        assertTrue(ob.enqueue(item(big, at = 0)) is EnqueueResult.Queued)
+        transactions = 0
+        insertedUnder.clear()
+
+        val removal = josef.build("bob", Kinds.PROJECTION_REMOVE, "daily", "2026-10-21", 2, "{}", 0)
+        val overQuota = josef.build("bob", Kinds.PROJECTION_UPSERT, "daily", "2026-10-22", 1, """{"x":"${"a".repeat(300)}"}""", 0)
+        val other = josef.build("bob", Kinds.PROJECTION_REMOVE, "activity", "a1", 5, "{}", 0)
+        val results = ob.enqueueAll(listOf(item(removal), item(overQuota), item(other)))
+
+        assertEquals(1, transactions, "one transaction for the whole batch")
+        assertEquals(listOf(true to true, true to true), insertedUnder, "every insert inside the transaction and under the queue lock")
+        // Stejné výsledky jako tři samostatná zařazení, ve stejném pořadí: odebrání nahradí den ve frontě, den přes
+        // limit fronty se nezařadí, další odebrání ano.
+        assertEquals(listOf(big.envelope.eventId), (results[0] as EnqueueResult.Queued).superseded)
+        assertEquals(EnqueueResult.OverQuota, results[1])
+        assertTrue(results[2] is EnqueueResult.Queued)
+        assertEquals(DeliveryState.SUPERSEDED, inner.find(big.envelope.eventId)!!.state)
+        assertEquals(null, inner.find(overQuota.envelope.eventId))
+        assertTrue(ob.enqueueAll(emptyList()).isEmpty())
+    }
+
+    @Test
     fun `the store learns what the recipient answered in the same step as the state change`() {
         val outcomes = mutableListOf<Triple<String, PeerOutcome, Long>>()
         val store = object : OutboxStore by InMemoryOutboxStore() {

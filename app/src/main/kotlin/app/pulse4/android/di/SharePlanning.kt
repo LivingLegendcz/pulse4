@@ -599,18 +599,26 @@ internal class SharePlanner(
         val inFlight = outbox.inFlight().filter { it.recipient == recipient }.mapTo(HashSet()) { it.objectKey to it.version }
         val builder = ShareBuilder(self)
         val stored = if (outbox.tracksPeerOutcomes) SentMarkers.pending(SentMarkers.REMOVED) else SentMarkers.REMOVED
-        fun retract(row: SentRow): Boolean {
+        fun removal(row: SentRow): OutboxItem? {
             val last = SentMarkers.decode(row.version, row.contentHash)
             val decision = LedgerReconciler.decide(null, last, (row.objectKey to last.version) in inFlight, nowMs)
-            if (decision !is LedgerReconciler.Decision.Remove) return false
+            if (decision !is LedgerReconciler.Decision.Remove) return null
             val removal = builder.removal(recipient, row.objectKey.substringBefore('/'), row.objectKey.substringAfter('/'), decision.version, nowMs)
             val e = removal.message.envelope
-            val item = OutboxItem(e.eventId, e.recipient, e.kind, e.objectType, e.objectId, e.objectVersion, null, Wire.encode(removal.message), nowMs)
-            val queued = outbox.enqueue(item) is EnqueueResult.Queued
-            if (queued) recordSent(recipient, row.objectKey, e.objectVersion, stored)
-            return queued
+            return OutboxItem(e.eventId, e.recipient, e.kind, e.objectType, e.objectId, e.objectVersion, null, Wire.encode(removal.message), nowMs)
         }
-        return planDao.copiesOf(recipient).chunked(RETRACT_CHUNK).sumOf { rows -> data.inTransaction { rows.count(::retract) } }
+        return planDao.copiesOf(recipient).chunked(RETRACT_CHUNK).sumOf { rows ->
+            val items = rows.mapNotNull(::removal)
+            // Fronta se v transakci zamyká jednou pro celou část ([OutboxManager.enqueueAll]), evidence se zapisuje až
+            // po ní: uprostřed transakce se o zámek fronty už nežádá, takže ji nezablokuje vlákno, které pod tím zámkem
+            // čeká na zápis do databáze.
+            if (items.isEmpty()) return@sumOf 0
+            data.inTransaction {
+                val queued = items.zip(outbox.enqueueAll(items)).filter { it.second is EnqueueResult.Queued }.map { it.first }
+                queued.forEach { recordSent(recipient, it.objectKey, it.objectVersion, stored) }
+                queued.size
+            }
+        }
     }
 
     // ---- Zařazení a evidence ----

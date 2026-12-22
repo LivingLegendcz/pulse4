@@ -1,6 +1,7 @@
 package app.pulse4.android.di
 
 import app.pulse4.android.data.PendingContactRemovals
+import app.pulse4.android.data.RoomSentLedger
 import app.pulse4.android.data.SentRow
 import app.pulse4.domain.TrackPoint
 import app.pulse4.sharing.Field
@@ -10,9 +11,15 @@ import app.pulse4.sharing.TimeScope
 import app.pulse4.sync.Kinds
 import app.pulse4.sync.Outcome
 import app.pulse4.sync.SentMarkers
+import app.pulse4.sync.TransportResult
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -160,6 +167,58 @@ class ContactRemovalRetractionTest {
         assertTrue(removals.all { it.objectVersion == 4L }, "a removal with a lower version would be thrown away by the contact's app")
         assertEquals(SentMarkers.pending(SentMarkers.REMOVED), alice.db.inbox().sent("bob", "daily/${days.last()}")?.contentHash)
         assertTrue(alice.openTo("carol").isEmpty(), "Carol's copies are not touched")
+    }
+
+    /**
+     * Odebírání běží v transakci a žádosti řadí do fronty. Mezitím může jiné vlákno hlásit výsledek odeslání jiné zprávy:
+     * vezme zámek fronty a pod ním čeká na zápis do databáze, tedy na konec naší transakce. Kdyby odebírání o zámek
+     * fronty žádalo uprostřed transakce znovu (pro každou žádost zvlášť), obě vlákna by na sebe čekala napořád.
+     */
+    @Test
+    fun `taking back shared data does not ask for the queue lock again in the middle of its transaction`() {
+        val alice = phones.phone("alice", "bob", "carol")
+        val day = alice.today.minusDays(1)
+        alice.putWeights(alice.weight("w1", day, 61.0))
+        assertTrue(alice.share.saveGrantWithPolicy(alice.grant("g1", "bob", "carol")).isSuccess)
+        assertEquals(2, alice.share.planAndEnqueue(now))
+        val toCarol = alice.openTo("carol").single()
+        val hash = "a".repeat(64)
+        for (back in 2L..6L) alice.db.inbox().putSent(SentRow("bob", "daily/${alice.today.minusDays(back)}", 3, hash))
+
+        // Tatáž databáze a fronta; zápis do evidence odeslaného navíc pustí druhé vlákno ve chvíli, kdy transakce
+        // odebírání běží a zámek fronty je volný.
+        val ledger = RoomSentLedger(alice.db)
+        val released = AtomicBoolean(false)
+        val reported = CountDownLatch(1)
+        var reporter: Thread? = null
+        val share = ShareService(
+            data = RoomPulseDataAccess(alice.db),
+            settings = RealShareSettingsAccess(alice.settings),
+            outbox = alice.outbox,
+            sentLedger = ledger,
+            recordSent = { r, k, v, h ->
+                ledger.record(r, k, v, h)
+                if (r == "bob" && released.compareAndSet(false, true)) {
+                    reporter = thread(isDaemon = true) {
+                        alice.outbox.onTransportResult(toCarol.eventId, TransportResult.Failed("offline"), now + 1_000)
+                        reported.countDown()
+                    }
+                    // Zápis výsledku skončit nemůže, dokud běží naše transakce; čekání jen dá druhému vláknu čas zámek vzít.
+                    reported.await(300, TimeUnit.MILLISECONDS)
+                }
+            },
+            selfIdProvider = { "alice" },
+            signDetached = { ByteArray(64) { 1 } },
+        )
+
+        val deletion = thread(isDaemon = true) { share.deleteContact("bob", now + 1_000) }
+        deletion.join(10_000)
+
+        assertFalse(deletion.isAlive, "the deletion and the transport result wait for each other")
+        assertTrue(released.get(), "the test did not reach the ledger write")
+        assertTrue(reported.await(10, TimeUnit.SECONDS), "the transport result never got to the database")
+        assertEquals(6, alice.removalsTo("bob").size)
+        assertEquals("offline", alice.db.outbox().find(toCarol.eventId)?.lastError, "the transport result was lost")
     }
 
     @Test

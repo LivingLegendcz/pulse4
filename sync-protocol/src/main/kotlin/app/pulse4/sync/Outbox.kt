@@ -264,6 +264,16 @@ class OutboxManager(
     }
 
     /**
+     * Zařadí víc položek v jedné transakci a pod jedním držením zámku fronty; výsledky jsou ve stejném pořadí jako
+     * [items]. Je pro volajícího, který je sám v transakci a zapisuje v ní i jinam (žádosti o odebrání a evidence
+     * odeslaného): o zámek fronty tak žádá jen jednou, na začátku. Kdyby o něj žádal pro každou položku zvlášť, mohlo
+     * by ho mezi dvěma položkami získat jiné vlákno, které pod ním čeká na zápis do databáze (výsledek odeslání,
+     * rušení položek), tedy na konec transakce volajícího, a obě vlákna by čekala na sebe.
+     */
+    fun enqueueAll(items: List<OutboxItem>): List<EnqueueResult> =
+        store.inTransaction { synchronized(this) { items.map(::enqueueLocked) } }
+
+    /**
      * Nahrazuje [newer] starší položku [older] téhož objektu? Rozhoduje verze objektu, ne hodiny telefonu (ty se
      * mohou posunout zpět). Při shodě verzí vyhrává odebrání, stejně jako u příjemce: upsert se stejnou verzí je
      * zastaralý, odebrání ne.

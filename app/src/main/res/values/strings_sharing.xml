@@ -16,7 +16,7 @@
         <item quantity="many">%d člena kruhu nemáte spárovaného</item>
         <item quantity="other">%d členů kruhu nemáte spárovaných</item>
     </plurals>
-    <string name="sharing_unpaired_members_explanation">Těmto členům se vaše data neposílají, dokud se s nimi nespárujete přes QR kód. Členství v kruhu samo ověřený klíč nedává.</string>
+    <string name="sharing_unpaired_members_explanation">Těmto členům se vaše data neposílají: nejste s nimi spárovaní a správce kruhu vám jejich klíč zatím nepředal. Spárujte se přes QR kód, nebo počkejte, až správce kruh znovu rozešle.</string>
     <string name="sharing_pair_now">Spárovat</string>
     <string name="sharing_silent_title">%1$s se dlouho neozývá</string>
     <string name="sharing_silent_explanation">Aplikace příjemce si už %1$s nevyzvedla žádnou zprávu. Nové zprávy se pro něj proto přestaly vytvářet. Až se ozve, vše chybějící se doplní samo.</string>
@@ -27,7 +27,7 @@
     <string name="sharing_erase_title">Smazat všechna moje data</string>
     <string name="sharing_erase_intro">Odvolá všechna vaše sdílení, opustí kruhy a požádá aplikace příjemců, aby odebraly, co od vás mají. Potom smaže data v tomto telefonu. Pokud aplikaci jen odinstalujete, příjemcům vaše data zůstanou.</string>
     <string name="sharing_erase_start">Začít mazání…</string>
-    <string name="sharing_erase_confirm_steps">Odvolají se vaše sdílení (%1$d), opustíte kruhy (%2$d) a kruhy, kde jste jediný správce, se rozpustí (%3$d).</string>
+    <string name="sharing_erase_confirm_steps">Odvolají se vaše sdílení (%1$d), opustíte kruhy (%2$d) a kruhy, kde jste jediný správce, předáte jinému členovi (%3$d).</string>
     <string name="sharing_erase_confirm_backup">Chcete-li si data ponechat, vytvořte si nejdřív šifrovanou zálohu výše.</string>
     <string name="sharing_erase_confirm_irreversible">Odvolání sdílení nejde vzít zpět. Data, která si příjemci mezitím uložili jinam, aplikace odebrat neumí.</string>
     <string name="sharing_erase_confirm_button">Odvolat a opustit</string>

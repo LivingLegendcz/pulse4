@@ -7,7 +7,12 @@ import kotlinx.serialization.Serializable
 enum class AgeState { UNKNOWN, ADULT, MINOR }
 
 @Serializable
-enum class AgeSource { DECLARED, LINK_ACCEPTED, GUARDIAN_RELEASE, MIGRATION }
+enum class AgeSource {
+    DECLARED, LINK_ACCEPTED, GUARDIAN_RELEASE, MIGRATION,
+
+    /** Review B-05: the birth date said 18 and no guardian objected in time ([MinorityEndPolicy]). */
+    BIRTH_DATE_MAJORITY,
+}
 
 /** Persisted age state (settings key `ageProfile.v2`). */
 @Serializable

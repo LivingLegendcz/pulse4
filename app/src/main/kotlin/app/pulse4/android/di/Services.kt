@@ -8,6 +8,10 @@ import app.pulse4.ui.SyncProvider
 import app.pulse4.android.net.OkHttpGateway
 import app.pulse4.android.net.readBytesBounded
 import app.pulse4.android.net.readStringBounded
+import app.pulse4.android.notify.IncomingRequestNotifier
+import app.pulse4.android.notify.withBuiltInSources
+import app.pulse4.android.notify.withFamilyNotices
+import app.pulse4.android.notify.withPlanProposals
 import app.pulse4.android.reticulum.BridgeInfo
 import app.pulse4.android.reticulum.ExtendedGarminApi
 import app.pulse4.android.reticulum.GatewayHealth
@@ -120,6 +124,7 @@ class ServiceLocator internal constructor(
                 noBackupDir = context.noBackupFilesDir,
                 dbPathProvider = { context.getDatabasePath("pulse4.db") },
                 sealerOverride = sealerOverride,
+                filesDir = context.filesDir,
             )
         } else {
             KeyVault(context)
@@ -385,14 +390,8 @@ class ServiceLocator internal constructor(
     val outbox by lazy {
         OutboxManager(
             store = RoomOutboxStore(db),
-            onPermissionDenied = { recipient, objectKey ->
-                // R3-4: pro own_weight/* (FAMILY_WEIGHT_PUSH) contentHash nemažeme; resync spouští výhradně SNAPSHOT_REQUEST.
-                if (!objectKey.startsWith("own_weight/")) {
-                    db.inbox().sent(recipient, objectKey)?.let { row ->
-                        db.inbox().putSent(row.copy(contentHash = ""))
-                    }
-                }
-            },
+            // Odepřené oprávnění zapisuje do evidence odeslaného SentLedgerOutcomes (lhůta před dalším pokusem);
+            // dřív se tu řádek mazal a den se nabízel při každém denním plánu znovu.
             onItemCancelled = { eventId ->
                 runCatchingCancellable { bridge.purgeDepositCache(eventId) }
             },
@@ -400,7 +399,15 @@ class ServiceLocator internal constructor(
     }
     val sentLedger by lazy { RoomSentLedger(db) }
     val bridge by lazy {
-        ReticulumBridge(context, secrets, settings, beforeStart = { awaitMigrationsBlockingForBridge() }).also { b ->
+        ReticulumBridge(
+            context = context, secrets = secrets, settings = settings,
+            filesDirOverride = null, identitySeedOverride = null, propagationNodeOverride = null,
+            // Review G-01: identita předaná jinému telefonu (nebo čekající na restart, který ji převezme) zůstává mimo síť.
+            networkModeOverride = {
+                if (IdentityTransfer.suspended(settings::getRaw)) app.pulse4.android.data.NetworkMode.MANUAL else settings.networkMode
+            },
+            beforeStart = { awaitMigrationsBlockingForBridge() },
+        ).also { b ->
             gatewayHealthScope.launch {
                 b.gatewayHealth.collect { _gatewayHealth.value = it }
             }
@@ -409,13 +416,19 @@ class ServiceLocator internal constructor(
     val planService by lazy {
         PlanService(RoomPlanStore(db) { shareService.effectiveGrants(System.currentTimeMillis()) })
     }
-    val planHandlers by lazy { PlanSyncHandlers(planService) }
+    val planHandlers by lazy { PlanSyncHandlers(planService) { owner, proposalId -> PlanCollaboration.awaitsDecision(db, owner, proposalId) } }
     val transport by lazy {
         ReticulumTransport(
             bridge, settings, db, outbox,
-            beforePump = { shareService.expireStaleConsents() },
+            beforePump = {
+                shareService.expireStaleConsents()
+                requestNotifier.reconcileSoon()
+            },
+            onNotAContact = { source, content -> contactPairing.onRefusedHello(source, content) },
             afterReceive = {
                 shareService.drainPendingRevokes()
+                contactPairing.afterReceive()
+                requestNotifier.reconcileSoon()
                 val hasUrgent = runCatchingCancellable {
                     db.outbox().all().any {
                         it.state == app.pulse4.sync.DeliveryState.QUEUED.name && it.kind in URGENT_GUARDIAN_KINDS
@@ -423,9 +436,10 @@ class ServiceLocator internal constructor(
                 }.getOrDefault(false)
                 if (hasUrgent) shareService.scheduleUrgentShare()
             },
+            suspended = { IdentityTransfer.suspended(settings::getRaw) },
         ) {
             (
-            planHandlers.handlers() + buildGuardianConsentHandlers(shareService) + buildFamilyAndWeightHandlers(
+            planHandlers.handlers() + buildGuardianConsentHandlers(shareService) + buildIdentityHandlers({ identity }, { familyContinuity }) + buildFamilyAndWeightHandlers(
                 data = RoomPulseDataAccess(db),
                 settings = RealShareSettingsAccess(settings),
                 onSnapshotRequest = { childId, nowMs ->
@@ -434,13 +448,16 @@ class ServiceLocator internal constructor(
             ) + buildAdminHandoverHandlers(
                 data = RoomPulseDataAccess(db),
                 shareService = shareService,
-            )
+            ) + contactPairing.handlers()
             ).withProjectionSnapshotRequests(shareService)
         }.also { t ->
             t.ensureContactsRegistered()
             bridge.onEventReceived = { ev -> t.processEvent(ev) }
+            bridge.onUnknownSender = { contactPairing.onUnknownSender(it) }
             bridge.onLocalPeerDiscovered = { peerHash ->
                 val requeued = outbox.requeuePermanentFailures(System.currentTimeMillis(), recipient = peerHash)
+                // Odložení „příjemce nedostupný“ končí, jakmile se ozval; jinak by ho shareNow v due() nenašel.
+                outbox.resumeRecipient(peerHash, System.currentTimeMillis())
                 if (settings.networkMode != app.pulse4.android.data.NetworkMode.MANUAL &&
                     (requeued > 0 || outbox.hasPendingFor(peerHash))
                 ) {
@@ -455,6 +472,32 @@ class ServiceLocator internal constructor(
                 }
             }
         }
+    }
+    /** H2-01: oboustranné párování kontaktů (pozdrav s klíčem, žádosti o spárování, stopy neznámých odesílatelů). */
+    val contactPairing by lazy {
+        ContactPairingService(
+            contactDao = { db.contacts() },
+            settings = settings,
+            outbox = outbox,
+            self = { bridge.ensureStarted().let { PairingSelf(it.deliveryHash, it.publicKeyB64, settings.displayName) } },
+            registerKey = { bridge.addContact(it) },
+            unregisterKey = { bridge.removeContact(it) },
+            onQueued = { shareService.scheduleUrgentShare() },
+            forgetDeposit = { eventId, recipient -> bridge.purgeDepositCache(eventId, recipient) },
+            onRequestChanged = { _, _ -> requestNotifier.reconcileSoon() },
+        )
+    }
+    /**
+     * H2-03: systémová oznámení o žádostech, které čekají na rozhodnutí uživatele, a o zprávách, které má vidět.
+     * Zdroje čtou uložený stav (žádosti, kruhy, návrhy plánů, zprávy o náhradě zástupce a konci dohledu, změny klíče
+     * kontaktů); kdo stav mění, volá jen [IncomingRequestNotifier.reconcileSoon].
+     */
+    val requestNotifier: IncomingRequestNotifier by lazy {
+        val selfId = { bridge.ensureStarted().deliveryHash }
+        IncomingRequestNotifier(context, settings)
+            .withBuiltInSources(contactPairing, db, shareService, selfId)
+            .withPlanProposals(db, settings)
+            .withFamilyNotices({ familyContinuity }, { identity }, db, selfId, ageState = { shareService.ageState() })
     }
     val garminExt by lazy { ExtendedGarminApi(context, secrets) }
 
@@ -494,7 +537,8 @@ class ServiceLocator internal constructor(
                     // Plánovač vynucuje platné souhlasy; do fronty se nedostane nic, co by neodešlo i jinou cestou.
                     shareService.planAndEnqueue(System.currentTimeMillis())
                 },
-                contactKeys = { bridge.nearbyContactKeys() },
+                // Předaná identita se neprokazuje ani přes Bluetooth.
+                contactKeys = { if (IdentityTransfer.suspended(settings::getRaw)) emptyList() else bridge.nearbyContactKeys() },
                 exchange = { link, isCancelled ->
                     transport.exchangeNearby(
                         link,
@@ -508,6 +552,46 @@ class ServiceLocator internal constructor(
     val backupService by lazy { BackupService(this) }
     val backupController by lazy { BackupController(this) }
     val recovery by lazy { RecoveryCoordinator(this) }
+
+    /** Review I-01 / G-01 / B-05: rotace vlastního klíče, nová identita kontaktu a převzetí identity jiným telefonem. */
+    internal val identitySecrets: IdentitySecrets by lazy { SecretStoreIdentitySecrets(secrets) { context.filesDir } }
+    internal val identity: IdentityService by lazy {
+        IdentityService(
+            db = db,
+            settings = settings,
+            share = shareService,
+            outbox = outbox,
+            selfId = { bridge.ensureStarted().deliveryHash },
+            selfPublicKey = { bridge.ensureStarted().publicKeyB64 },
+            signWithOwnKey = { bridge.signDetached(it) },
+            secrets = identitySecrets,
+            dropContactKey = { id -> runCatchingCancellable { bridge.removeContact(id) } },
+            onUrgent = { shareService.scheduleUrgentShare() },
+            handedOver = { IdentityTransfer.handedOverAtMs(settings::getRaw) != null },
+            familyMaintenance = { self, nowMs -> familyContinuity.maintenance(self, nowMs) },
+            // I-01 × H2-03: kontakt přešel na nový klíč. Volá se uvnitř přijímací transakce, proto jen podnět ke
+            // srovnání: oznámení vznikne ze zapsaného stavu (alias), ne tady (viz [FamilyNoticeRequests]).
+            onContactRotated = { requestNotifier.reconcileSoon() },
+        )
+    }
+    internal val identityTransfer: IdentityTransfer by lazy {
+        IdentityTransfer(db, settings, identitySecrets, stopTransport = { bridge.stop() }, afterResume = { shareService.scheduleShare() })
+    }
+    internal val familyContinuity: FamilyContinuityService by lazy {
+        FamilyContinuityService(
+            db = db,
+            settings = settings,
+            share = shareService,
+            identity = identity,
+            selfId = { bridge.ensureStarted().deliveryHash },
+            realtime = { android.os.SystemClock.elapsedRealtime() },
+            onUrgent = { shareService.scheduleUrgentShare() },
+            windows = { FamilyWindows.of(app.pulse4.android.BuildConfig.DEBUG, settings::getRaw) },
+            // B-05 × H2-03: náhrada zástupce, ohlášená plnoletost, odmítnutí a námitka. Lhůta zástupci běží, jen když
+            // o zprávě ví, proto se hlásí systémovým oznámením; uvnitř přijímací transakce jen podnět ke srovnání.
+            onIncoming = { _, _ -> requestNotifier.reconcileSoon() },
+        )
+    }
 
     /**
      * Okamžitá ruční synchronizace s kruhem: naplánuje změny (volitelně vynutí znovuodeslání všech aktivně
@@ -1062,7 +1146,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                                 ascentM = ascentM,
                                 descentM = descentM,
                                 caloriesKcal = caloriesKcal,
-                                title = "Multisport (${parsed.sessions.size} úseky)",
+                                title = "Multisport (${app.pulse4.ui.CzechPlural.legs(parsed.sessions.size)})",
                             )
                         }
                         store.upsert(parentAct.toRow(json.encodeToString(Activity.serializer(), parentAct)))
@@ -1204,7 +1288,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 ascentM = ascentM,
                 descentM = descentM,
                 caloriesKcal = caloriesKcal,
-                title = "Multisport (${legs.size} úseky)",
+                title = "Multisport (${app.pulse4.ui.CzechPlural.legs(legs.size)})",
                 tags = setOf("multisport-summary-pending"),
             )
         }
@@ -1605,49 +1689,6 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
     private fun config(): GarminEndpointsConfig =
         GarminEndpointsConfig.parse(context.assets.open("garmin_endpoints.json").bufferedReader().use { it.readText() })
 
-    /**
-     * Pokusí se vyčíst skutečnou dobu platnosti osobního API klíče přímo z odpovědi API.
-     * Krátkodobá expirace Bearer access tokenu (<= 48 h, vyměňovaného automaticky z 1letého klíče) se ignoruje,
-     * aby se neukazovalo "Klíč vyprší za 0 dní".
-     */
-    fun extractApiReportedExpiryMs(tokenOrJson: String, nowMs: Long = System.currentTimeMillis()): Long? {
-        val trimmed = tokenOrJson.trim().removeSurrounding("\"")
-        if (trimmed.isBlank()) return null
-        val minKeyHorizonMs = nowMs + 2L * 86_400_000L
-
-        // 1. JSON objekt s expires_at / expires_in
-        if (trimmed.startsWith("{")) {
-            runCatchingCancellable {
-                val obj = kotlinx.serialization.json.Json.parseToJsonElement(trimmed) as? kotlinx.serialization.json.JsonObject
-                val expAt = (obj?.get("expires_at") as? kotlinx.serialization.json.JsonPrimitive)?.doubleOrNull
-                if (expAt != null && expAt > 1_000_000_000.0) {
-                    val ms = (expAt * 1000.0).toLong()
-                    if (ms > minKeyHorizonMs) return ms
-                }
-                val expIn = (obj?.get("expires_in") as? kotlinx.serialization.json.JsonPrimitive)?.doubleOrNull
-                if (expIn != null && expIn > 0.0) {
-                    val ms = nowMs + (expIn * 1000.0).toLong()
-                    if (ms > minKeyHorizonMs) return ms
-                }
-            }
-        }
-
-        // 2. JWT token (header.payload.signature) -> pole `exp`
-        val parts = trimmed.split('.')
-        if (parts.size == 3) {
-            runCatchingCancellable {
-                val payloadBytes = java.util.Base64.getUrlDecoder().decode(parts[1])
-                val payloadObj = kotlinx.serialization.json.Json.parseToJsonElement(String(payloadBytes, Charsets.UTF_8)) as? kotlinx.serialization.json.JsonObject
-                val expSec = (payloadObj?.get("exp") as? kotlinx.serialization.json.JsonPrimitive)?.doubleOrNull
-                if (expSec != null && expSec > 1_000_000_000.0) {
-                    val ms = (expSec * 1000.0).toLong()
-                    if (ms > minKeyHorizonMs) return ms
-                }
-            }
-        }
-        return null
-    }
-
     /** True, pokud má uživatel zadaný alespoň jeden zdroj pro Garmin (osobní API klíč nebo přihlášení Garmin Connect). */
     fun hasGarminCredentials(): Boolean {
         val key = sl.secrets.getString(SecretStore.GARMIN_API_KEY)?.trim()?.removePrefix("ApiKey ")?.trim()
@@ -1705,24 +1746,14 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         }
         val cfg = config()
         val settings = sl.settings
-        // Pokud je v GARMIN_API_KEY_EXPIRES uložena krátkodobá expirace access tokenu (<= 48 h), vyčistíme ji:
-        sl.secrets.getString(SecretStore.GARMIN_API_KEY_EXPIRES)?.toLongOrNull()?.let { expMs ->
-            if (expMs <= nowMs + 2L * 86_400_000L) {
-                sl.secrets.delete(SecretStore.GARMIN_API_KEY_EXPIRES)
-            }
-        }
         val baseHttp = OkHttpGateway()
         val smartHttp = object : app.pulse4.provider.HttpGateway {
             override fun postForm(url: String, form: Map<String, String>, headers: Map<String, String>): app.pulse4.provider.HttpResponse {
                 val rawKey = sl.secrets.getString(SecretStore.GARMIN_API_KEY)?.trim()?.removePrefix("ApiKey ")?.trim()
                 if (!rawKey.isNullOrBlank()) {
                     val res = runCatchingCancellable { baseHttp.postForm(url, form, headers) }.getOrNull()
-                    if (res != null && res.code in 200..299 && res.body.isNotBlank()) {
-                        extractApiReportedExpiryMs(res.body, nowMs)?.let { expMs ->
-                            sl.secrets.putString(SecretStore.GARMIN_API_KEY_EXPIRES, expMs.toString())
-                        }
-                        return res
-                    }
+                    // Odpověď nese jen access token s platností do 24 h; datum vypršení klíče zadává uživatel (H2-11).
+                    if (res != null && res.code in 200..299 && res.body.isNotBlank()) return res
                     // Pokud není přihlášený Garmin Connect účet, vrátíme skutečnou chybu API klíče
                     if (sl.secrets.getString(SecretStore.GARMIN_EXT_TOKENS) == null && res != null) {
                         return res
@@ -2246,6 +2277,12 @@ internal interface PulseDataAccess {
     fun shareChanges(): app.pulse4.android.data.ShareChangeLog? = null
     fun sharePlan(): app.pulse4.android.data.SharePlanDao? = null
 
+    /** Tréninkové plány vlastníka pro kopie u diváků a odpovědi na návrhy (A-02); `null` (paměťové fakes) = žádné. */
+    fun planStore(): app.pulse4.training.PlanStore? = null
+
+    /** Tabulky plánů a návrhů pro úklid po odebraném kontaktu; `null` (paměťové fakes) = žádné. */
+    fun plans(): app.pulse4.android.data.PlanDao? = null
+
     /** ID měření, která uživatel vyřadil („Cizí“); paměťové fakes nemusejí nic vracet. */
     fun excludedIds(): Set<String> = emptySet()
 
@@ -2270,6 +2307,8 @@ internal class RoomPulseDataAccess(private val db: AppDatabase) : PulseDataAcces
     private val shareChangeLog = app.pulse4.android.data.ShareChangeLog(db)
     override fun shareChanges() = shareChangeLog
     override fun sharePlan() = db.sharePlan()
+    override fun planStore() = app.pulse4.android.data.RoomPlanStore(db)
+    override fun plans() = db.plans()
     override fun excludedIds(): Set<String> = db.exclusions().allIds().toHashSet()
 }
 
@@ -2300,10 +2339,14 @@ internal fun buildAdminHandoverHandlers(
 ): Map<String, KindHandler> = mapOf(
     Kinds.ADMIN_HANDOVER_REQUEST to KindHandler { env, payload, rawStore, nowMs ->
         // Review B-01: on a non-ADULT device the request is checked against the newest authentic copy.
-        val store = shareService.consent.circles.capture(rawStore, env.objectId)
+        val store = shareService.consent.circles.capture(rawStore, env.objectId, env.author, env.recipient, payload)
         val g = runCatchingCancellable {
             Wire.json.decodeFromString(Group.serializer(), payload)
-        }.getOrNull()?.let { app.pulse4.sharing.CircleMerge.carryInvited(it, store.group(env.objectId)) }
+        }.getOrNull()?.let {
+            val stored = store.group(env.objectId)
+            // Review B-03: a removal or demotion this device knows of is kept, whatever the sender knew.
+            app.pulse4.sharing.CircleHistory.carry(app.pulse4.sharing.CircleMerge.carryInvited(it, stored), stored)
+        }
             ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         val handover = g.pendingAdminHandover
             ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
@@ -2327,19 +2370,18 @@ internal fun buildAdminHandoverHandlers(
             // Audit 2026-12 (2): a handover request is exactly one step on the stored copy (no version jump that
             // would make a pending removal of the initiator stale).
             if (g.version != existing.version + 1 ||
-                g != existing.copy(pendingAdminHandover = g.pendingAdminHandover, version = g.version)
+                !app.pulse4.sharing.CircleHistory.sameExceptHistory(g, existing.copy(pendingAdminHandover = g.pendingAdminHandover, version = g.version))
             ) {
                 return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
             }
-        } else {
-            if (!CircleAdminPolicy.hasAuthority(g, env.author) || env.recipient !in g.members ||
-                g.version > CircleAdminPolicy.MAX_VERSION_STEP
-            ) {
-                return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
-            }
+        } else if (app.pulse4.sync.BuiltInHandlers.admission(env, g, payload, store) != app.pulse4.sharing.CircleAdmission.VERIFIED) {
+            // Sixth audit (30): a handover message never brings a circle the device does not know on the sender's
+            // word alone. It passes the same check as the first copy in a membership update, and only a proven
+            // one is taken; an unproven circle has to be offered by a membership update, which the user confirms.
+            return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
         }
         // Audit H-2: stejná ne-ADULT brána jako u MEMBERSHIP_UPDATE.
-        if (!shareService.consent.circles.accept(env.recipient, env.author, g, true, rawStore, nowMs)) {
+        if (!shareService.consent.circles.accept(env.recipient, env.author, g, true, rawStore, nowMs, capture = store)) {
             return@KindHandler HandlerResult.Applied
         }
         if (handover.targetMemberId == env.recipient) {
@@ -2358,10 +2400,14 @@ internal fun buildAdminHandoverHandlers(
         HandlerResult.Applied
     },
     Kinds.ADMIN_HANDOVER_ACCEPT to KindHandler { env, payload, rawStore, nowMs ->
-        val store = shareService.consent.circles.capture(rawStore, env.objectId)
+        val store = shareService.consent.circles.capture(rawStore, env.objectId, env.author, env.recipient, payload)
         val g = runCatchingCancellable {
             Wire.json.decodeFromString(Group.serializer(), payload)
-        }.getOrNull()?.let { app.pulse4.sharing.CircleMerge.carryInvited(it, store.group(env.objectId)) }
+        }.getOrNull()?.let {
+            val stored = store.group(env.objectId)
+            // Review B-03: a removal or demotion this device knows of is kept, whatever the sender knew.
+            app.pulse4.sharing.CircleHistory.carry(app.pulse4.sharing.CircleMerge.carryInvited(it, stored), stored)
+        }
             ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         if (g.id.isBlank() || g.id != env.objectId || g.version <= 0L || g.version >= Long.MAX_VALUE) {
             return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
@@ -2382,7 +2428,8 @@ internal fun buildAdminHandoverHandlers(
                     ?: return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
                 val keep = CircleAdminPolicy.acceptHandover(existing, handover.targetMemberId, nowMs, removeInitiator = false)
                 val remove = CircleAdminPolicy.acceptHandover(existing, handover.targetMemberId, nowMs, removeInitiator = true)
-                if ((keep == null || g != keep.copy(version = g.version)) && (remove == null || g != remove.copy(version = g.version))) {
+                val sameAs = { expected: Group? -> expected != null && app.pulse4.sharing.CircleHistory.sameExceptHistory(g, expected.copy(version = g.version)) }
+                if (!sameAs(keep) && !sameAs(remove)) {
                     return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
                 }
             } else {
@@ -2396,19 +2443,18 @@ internal fun buildAdminHandoverHandlers(
                 if (g.version <= existing.version) return@KindHandler HandlerResult.Stale
                 val expectedKeep = CircleAdminPolicy.acceptHandover(existing, env.author, nowMs, removeInitiator = false)
                 val expectedRemove = CircleAdminPolicy.acceptHandover(existing, env.author, nowMs, removeInitiator = true)
-                val matchesKeep = expectedKeep != null && g == expectedKeep.copy(version = g.version)
-                val matchesRemove = expectedRemove != null && g == expectedRemove.copy(version = g.version)
+                val matchesKeep = expectedKeep != null && app.pulse4.sharing.CircleHistory.sameExceptHistory(g, expectedKeep.copy(version = g.version))
+                val matchesRemove = expectedRemove != null && app.pulse4.sharing.CircleHistory.sameExceptHistory(g, expectedRemove.copy(version = g.version))
                 if (!matchesKeep && !matchesRemove) {
                     return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
                 }
             }
-        } else if (!CircleAdminPolicy.hasAuthority(g, env.author) || env.recipient !in g.members ||
-            g.version > CircleAdminPolicy.MAX_VERSION_STEP
-        ) {
+        } else if (app.pulse4.sync.BuiltInHandlers.admission(env, g, payload, store) != app.pulse4.sharing.CircleAdmission.VERIFIED) {
+            // Sixth audit (30): as in the request above, the result of a handover never brings an unknown circle.
             return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
         }
         // Audit H-2: stejná ne-ADULT brána jako u MEMBERSHIP_UPDATE.
-        if (!shareService.consent.circles.accept(env.recipient, env.author, g, true, rawStore, nowMs)) {
+        if (!shareService.consent.circles.accept(env.recipient, env.author, g, true, rawStore, nowMs, capture = store)) {
             return@KindHandler HandlerResult.Applied
         }
         data.pendingRequests().get("handover-${g.id}")?.let { req ->
@@ -2465,7 +2511,6 @@ class ShareService internal constructor(
     private val runMigrations: () -> Unit = {},
     private val onScheduleShare: () -> Unit = {},
     private val onUrgentShare: () -> Unit = onScheduleShare,
-    private val drainPlanNotifications: () -> List<app.pulse4.training.PlanNotification> = { emptyList() },
     /** Detached Ed25519 signature with the own identity key (guardian decisions / revocations / releases). */
     private val signDetached: (ByteArray) -> ByteArray = { error("No signing key available") },
     private val onCancelDepositCache: (eventId: String, recipient: String) -> Unit = { _, _ -> },
@@ -2488,6 +2533,14 @@ class ShareService internal constructor(
     ) -> List<app.pulse4.domain.MetricObservation> = { o, _, _ -> o },
     /** Otisk nastavení, ze kterých [ownerBodyView] vychází; po jeho změně plánovač porovná všechny dny znovu. */
     private val ownerBodyViewVersion: () -> String = { "" },
+    /** Review I-01 / B-05: změny identity a nástupnictví zástupce, které čekají na čas nebo na běžící most. */
+    private val identityMaintenance: (self: String, nowMs: Long) -> Unit = { _, _ -> },
+    /** Review G-01: identita je předaná jinému telefonu nebo čeká na převzetí; nic se neplánuje ani neodesílá. */
+    private val identitySuspended: () -> Boolean = { false },
+    /** Sixth audit (2): this device's public key (Base64, 64 bytes); it goes with what the device signs about its circles. */
+    private val ownPublicKey: () -> String? = { null },
+    /** H2-03 × A-02: návrhy změn plánu mohly přibýt nebo být vyřízeny; oznámení o žádostech se srovnají se stavem. */
+    private val onPlanRequestsChanged: () -> Unit = {},
 ) {
     constructor(sl: ServiceLocator) : this(
         data = RoomPulseDataAccess(sl.db),
@@ -2517,16 +2570,21 @@ class ShareService internal constructor(
                 sl.triggerImmediatePump()
             }
         },
-        drainPlanNotifications = { sl.planHandlers.drainNotifications() },
         signDetached = { sl.bridge.signDetached(it) },
         onCancelDepositCache = { evId, r -> runCatchingCancellable { sl.bridge.purgeDepositCache(evId, r) } },
         onRemoveContact = { id ->
             runCatchingCancellable { sl.withings.removeChild(id) }
+            // H2-01: co odebraný kontakt posílá dál, už není „neznámý odesílatel“, a jeho znalost párovacího kódu končí.
+            runCatchingCancellable { sl.contactPairing.onContactRemoved(id) }
         },
         onDropContactKey = { id -> runCatchingCancellable { sl.bridge.removeContact(id) } },
         onChildLinkEnded = { id -> runCatchingCancellable { sl.withings.removeChild(id) } },
         ownerBodyView = { o, from, to -> sl.bodyComposition.forSharing(o, from, to) },
         ownerBodyViewVersion = { sl.bodyComposition.sharingViewSignature() },
+        identityMaintenance = { self, nowMs -> sl.identity.maintenance(self, nowMs) },
+        identitySuspended = { IdentityTransfer.suspended(sl.settings::getRaw) },
+        ownPublicKey = { runCatchingCancellable { sl.bridge.ensureStarted().publicKeyB64 }.getOrNull() },
+        onPlanRequestsChanged = { sl.requestNotifier.reconcileSoon() },
     )
 
     fun scheduleShare() = onScheduleShare()
@@ -2540,6 +2598,9 @@ class ShareService internal constructor(
     /** The only writer of the local age state. */
     val ageProfile = AgeProfileManager(settings::getRaw, settings::put)
 
+    /** Sixth audit (2): the signed admin histories of the circles; a first copy of a circle is checked against one. */
+    internal val charters = CircleCharterBook(data, settings, ownPublicKey, signDetached)
+
     internal val consent = GuardianConsentService(
         data = data,
         age = ageProfile,
@@ -2547,11 +2608,18 @@ class ShareService internal constructor(
         selfIdProvider = selfIdProvider,
         sign = signDetached,
         revokeGrantHook = { grantId, nowMs, reason -> deferRevoke(grantId, nowMs, reason) },
-        onGroupReplaced = { previous, updated, nowMs -> pruneAfterReceivedGroupChange(previous, updated, nowMs) },
+        onGroupReplaced = { previous, updated, nowMs ->
+            pruneAfterReceivedGroupChange(previous, updated, nowMs)
+            resendToReturnedMembers(previous, updated)
+            guardianNotices.onCircleChanged(selfIdProvider(), previous, updated, nowMs)
+        },
         onGrantReplaced = { grantId, contentChanged -> markGrantNarrowed(grantId, contentChanged) },
         broadcastMembership = { group, nowMs, extra, self -> broadcastMembershipUpdate(group, nowMs, extra, selfOverride = self) },
         applyOwnCircleChange = { change, nowMs -> applyApprovedCircleChange(change, nowMs) },
         onChildLinkEnded = onChildLinkEnded,
+        retiredKey = { id -> app.pulse4.android.data.IdentityAliasStore.load(settings::getRaw).retiredKey(id) },
+        waitingSuccessor = { id -> FamilyContinuityService.isWaitingSuccessor(settings::getRaw, id) },
+        circleCharters = charters,
     )
 
     fun grants(): List<ShareGrant> = data.grants().allNow().map { json.decodeFromString(ShareGrant.serializer(), it.json) }
@@ -2585,7 +2653,32 @@ class ShareService internal constructor(
     }
 
     /** Stores a circle this device changed, together with the change itself (review B-03, [CircleConsentGate.saveLocal]). */
-    fun saveGroup(g: Group) = consent.circles.saveLocal(g)
+    fun saveGroup(g: Group) = consent.circles.saveLocal(selfIdProvider(), g)
+
+    /**
+     * Sixth audit (2): a new circle of this user with [members]. Its id is bound to this device's identity, so
+     * nobody else can pass off a circle of its own under that id; save and send it with [saveAndBroadcastGroup].
+     */
+    fun newCircle(name: String, members: Set<String>): Group = charters.newCircle(selfIdProvider(), name, members)
+
+    /** Sixth audit (2): invitations to circles that wait for this user's word ([CircleInvitations]). */
+    fun circleInvitations(): List<CircleInvitation> = consent.circles.invitations.pending(selfIdProvider())
+
+    /** The user joins the circle of the invitation [id]; a version of the circle the phone kept before is replaced. */
+    fun acceptCircleInvitation(id: String, nowMs: Long = System.currentTimeMillis()): Result<Group> = synchronized(planLock) {
+        val self = selfIdProvider()
+        data.inTransaction {
+            val vouched = consent.circles.invitations.vouchedKeys(id)
+            consent.circles.invitations.accept(self, id, nowMs).onSuccess { g ->
+                // Review H2-V01: the member keys the inviting admin passed on with the circle.
+                vouched?.let { (from, keys) -> circleKeys.importKeys(self, from, g, keys, nowMs) }
+            }
+        }.also { if (it.isSuccess) scheduleShare() }
+    }
+
+    /** The user does not join; the inviting admins are told. */
+    fun declineCircleInvitation(id: String, nowMs: Long = System.currentTimeMillis()): Boolean =
+        consent.circles.invitations.decline(selfIdProvider(), id, nowMs).also { if (it) scheduleShare() }
 
     internal fun isGrantNarrowing(existingGrants: List<ShareGrant>, candidate: ShareGrant): Boolean =
         app.pulse4.sharing.GuardianConsentPolicy.isGrantNarrowing(existingGrants, candidate)
@@ -2725,8 +2818,13 @@ class ShareService internal constructor(
         childId: String,
         childAgeProfile: AgeProfile = AgeProfile.MINOR,
         nowMs: Long = System.currentTimeMillis(),
-    ): FamilyLink {
+    ): FamilyLink = synchronized(planLock) {
         val self = selfIdProvider()
+        // H2-12: dvojí klepnutí ani pozdější „Odeslat žádost“ nezakládá další vazbu; vlastní čekající žádost jde znovu.
+        FamilyLinkPolicy.openLinkBetween(familyLinks(), self, childId)?.let { open ->
+            if (open.status == FamilyLinkStatus.PENDING && open.initiator == self) resendFamilyLinkRequest(self, open, nowMs)
+            return@synchronized open
+        }
         val link = FamilyLinkPolicy.createRequest(
             id = java.util.UUID.randomUUID().toString(),
             parentId = self,
@@ -2737,7 +2835,22 @@ class ShareService internal constructor(
         val linkJson = json.encodeToString(FamilyLink.serializer(), link)
         data.familyLinks().upsert(FamilyLinkRow(link.id, link.parentId, link.childId, link.status.name, link.version, linkJson))
         consent.emitFamilyLinkRequest(self, link, nowMs)
-        return link
+        link
+    }.also { scheduleUrgentShare() }
+
+    /**
+     * „Odeslat znovu“ u vlastní čekající žádosti (H2-12). Dokud zpráva s žádostí čeká v telefonu nebo je na cestě
+     * (i uložená na uzlu), další kopie nevzniká: dřív každé klepnutí přidalo do fronty tutéž zprávu znovu a příjemci
+     * odešly všechny. Čekající zpráva se jen zkusí odeslat hned. Nová zpráva (se stejným ID vazby) vzniká, až když
+     * žádná otevřená není: žádost byla doručena a dítě neodpovědělo, nebo její doručení selhalo či vypršelo.
+     */
+    private fun resendFamilyLinkRequest(self: String, link: FamilyLink, nowMs: Long) {
+        val recipient = if (self == link.parentId) link.childId else link.parentId
+        val waiting = outbox.inFlight().any {
+            it.kind == Kinds.FAMILY_LINK_REQUEST && it.recipient == recipient && it.state in app.pulse4.sync.OPEN_STATES &&
+                it.objectKey == "family_link/${link.id}"
+        }
+        if (waiting) outbox.resumeRecipient(recipient, nowMs, resendInFlight = true) else consent.emitFamilyLinkRequest(self, link, nowMs)
     }
 
     /**
@@ -2792,8 +2905,13 @@ class ShareService internal constructor(
 
     fun onboardingStateNow(): OnboardingState = consent.onboardingState(selfIdProvider())
 
-    /** MINOR without a verified guardian: the UI is gated and no provider (Garmin / Withings) work may run. */
-    fun isAppGatedForGuardian(): Boolean = onboardingStateNow() == OnboardingState.MINOR_WAITING_FOR_GUARDIAN
+    /**
+     * MINOR without a verified guardian: the UI is gated and no provider (Garmin / Withings) work may run.
+     * Fail-closed: when the age state cannot be read, nothing runs this time (callers used to treat the error as "not gated").
+     */
+    fun isAppGatedForGuardian(): Boolean = runCatchingCancellable { onboardingStateNow() == OnboardingState.MINOR_WAITING_FOR_GUARDIAN }
+        .onFailure { e -> PLog.w("AgeGate", e) { "Age state unreadable; background work treated as gated" } }
+        .getOrDefault(true)
 
     /** Child: sends the still PENDING link request again (a fresh message; the parent ignores duplicates). */
     fun resendFamilyLinkRequest(linkId: String, nowMs: Long = System.currentTimeMillis()): Boolean {
@@ -2943,10 +3061,18 @@ class ShareService internal constructor(
         return Result.success(updated)
     }
 
+    /**
+     * Sixth audit (31): under `planLock`, as [removeMemberFromGroup]. The admin that handed the circle over leaves
+     * it, and a share plan computed before used to enqueue this device's circle data for it afterwards.
+     */
     fun acceptAdminHandover(
         groupId: String,
         nowMs: Long = System.currentTimeMillis(),
-    ): Result<Group> {
+    ): Result<Group> = synchronized(planLock) { acceptHandover(groupId, nowMs) }
+
+    /** Without the plan lock: a guardian's approval makes this change inside the receive transaction. */
+    @Suppress("ReturnCount")
+    private fun acceptHandover(groupId: String, nowMs: Long): Result<Group> {
         val group = groups()[groupId] ?: return Result.failure(IllegalArgumentException("Kruh nenalezen."))
         val self = selfIdProvider()
         if (!consent.mayBroadcastGroup(self, group, nowMs)) {
@@ -2987,16 +3113,20 @@ class ShareService internal constructor(
         return Result.success(updated)
     }
 
-    fun leaveCircle(groupId: String): Result<Group> {
+    fun leaveCircle(groupId: String, handOver: Boolean = false): Result<Group> {
         val group = consent.circles.editBase(groupId) ?: return Result.failure(IllegalArgumentException("Kruh nenalezen."))
         val self = selfIdProvider()
-        if (!CircleAdminPolicy.canLeaveDirectly(group, self)) {
+        // Review B-13: with [handOver] (erasing all data) the last admin hands the circle to a member instead.
+        val successor = if (handOver) succession.successorFor(group, self) else null
+        if (successor == null && !CircleAdminPolicy.canLeaveDirectly(group, self)) {
+            // Nobody who could run the circle is left (only children, or nobody): it ends, as before review B-13.
+            if (handOver) return dissolveCircle(groupId)
             return Result.failure(
                 IllegalStateException("Jste poslední správce kruhu. Před odchodem musíte nejprve předat roli správce jinému členovi.")
             )
         }
         val prevMembers = group.members
-        val updated = CircleAdminPolicy.leaveCircle(group, self)
+        val updated = successor?.let { CircleAdminPolicy.leaveWithSuccessor(group, self, it) } ?: CircleAdminPolicy.leaveCircle(group, self)
             ?: return Result.failure(IllegalStateException("Kruh nelze opustit."))
         val nowMs = System.currentTimeMillis()
         consent.circles.saveOwnExit(self, group, updated, nowMs)
@@ -3039,9 +3169,14 @@ class ShareService internal constructor(
      * Odebere člena ze skupiny, zruší jeho čekající položky v outboxu, vyřadí ho z vlastních grantů a rozešle aktualizaci členství.
      * Review B-07: only an admin of the circle can do this. For anybody else nothing changes and a failure is returned
      * (the other devices would refuse the update anyway, and the caller used to report a success).
+     * Sixth audit (31): runs under `planLock`. A share plan computed before the removal used to enqueue its items for
+     * the removed member after the member's queue had been cancelled here, and they were delivered.
      */
+    fun removeMemberFromGroup(group: Group, memberId: String): Result<Group> =
+        synchronized(planLock) { removeMemberLocked(group, memberId) }
+
     @Suppress("ReturnCount")
-    fun removeMemberFromGroup(group: Group, memberId: String): Result<Group> {
+    private fun removeMemberLocked(group: Group, memberId: String): Result<Group> {
         val self = selfIdProvider()
         val current = groups()[group.id] ?: group
         val updated = CircleAdminPolicy.removeMember(current, self, memberId)
@@ -3072,6 +3207,8 @@ class ShareService internal constructor(
             ?: return Result.failure(IllegalStateException("Člena může do kruhu přidat jen správce kruhu."))
         consent.circles.ownChangeBlock(self, current, updated, null, System.currentTimeMillis())?.let { return Result.failure(it) }
         saveAndBroadcastGroup(updated)
+        resendToReturnedMembers(current, updated)
+        guardianNotices.onCircleChanged(self, current, updated, System.currentTimeMillis())
         return Result.success(updated)
     }
 
@@ -3079,39 +3216,28 @@ class ShareService internal constructor(
     private fun applyApprovedCircleChange(change: OwnCircleChange, nowMs: Long) {
         when (change.type) {
             OwnCircleChange.Type.PROMOTE -> promoteCircleAdmin(change.circleId, change.targetId)
-            OwnCircleChange.Type.ACCEPT_HANDOVER -> acceptAdminHandover(change.circleId, nowMs)
+            OwnCircleChange.Type.ACCEPT_HANDOVER -> acceptHandover(change.circleId, nowMs)
         }
     }
 
     /**
-     * Cancels this device's queued (open or parked FAILED_PERMANENT) items to [recipients] that carry one of
-     * [grantIds]. A parked permanent failure would otherwise be requeued and delivered (audit 2026-12 (2)).
+     * Cancels this device's items to [recipients] that carry one of [grantIds] and can still leave the phone: open
+     * ones, parked permanent failures (they would be requeued and delivered, audit 2026-12 (2)) and messages that wait
+     * for the recipient's app update (they would go out once the recipient updates). The queue does it in its own
+     * lock order ([OutboxManager.cancelWhere]): this runs both inside a receive transaction and outside of one.
      */
     private fun cancelQueuedToRecipients(recipients: Set<String>, grantIds: Set<String>) {
         if (recipients.isEmpty() || grantIds.isEmpty()) return
-        cancelQueuedItems { it.recipient in recipients && parseGrantRefs(it.grantId).any { gid -> gid in grantIds } }
+        cancelQueuedItems { it.recipient in recipients && it.effectiveGrantRefs.any { gid -> gid in grantIds } }
     }
 
     /**
-     * Cancels this device's queued (open or parked FAILED_PERMANENT) outbox items that match [matches]; returns the
-     * cancelled rows as they were before.
+     * Cancels this device's items that match [matches] and can still leave the phone (open ones, parked permanent
+     * failures, messages that wait for the recipient's app update); returns the cancelled items as they were before.
+     * The queue does it in its own lock order ([OutboxManager.cancelWhere]): the database first, then the queue.
      */
-    private fun cancelQueuedItems(matches: (OutboxRow) -> Boolean): List<OutboxRow> {
-        val cancellableStates = setOf(
-            app.pulse4.sync.DeliveryState.QUEUED.name,
-            app.pulse4.sync.DeliveryState.HANDED_TO_TRANSPORT.name,
-            app.pulse4.sync.DeliveryState.STORED_IN_PROPAGATION.name,
-            app.pulse4.sync.DeliveryState.FAILED_PERMANENT.name,
-        )
-        val cancelled = mutableListOf<OutboxRow>()
-        synchronized(outbox) {
-            data.outbox().all()
-                .filter { it.state in cancellableStates && matches(it) }
-                .forEach { row ->
-                    data.outbox().update(row.copy(state = app.pulse4.sync.DeliveryState.CANCELLED.name))
-                    cancelled += row
-                }
-        }
+    private fun cancelQueuedItems(matches: (OutboxItem) -> Boolean): List<OutboxItem> {
+        val cancelled = outbox.cancelWhere(matches)
         cancelled.forEach { onCancelDepositCache(it.eventId, it.recipient) }
         return cancelled
     }
@@ -3122,14 +3248,27 @@ class ShareService internal constructor(
      * sends what the recipient may hold now (or a removal) with a higher version. The row is never cleared: an
      * empty hash means "removed" there, and the recipient may hold an older version. Runs under `planLock`.
      */
-    private fun markCancelledForResend(cancelled: List<OutboxRow>) {
-        for (row in cancelled) {
-            val sent = data.inbox().sent(row.recipient, "${row.objectType}/${row.objectId}") ?: continue
+    private fun markCancelledForResend(cancelled: List<OutboxItem>) {
+        for (item in cancelled) {
+            val sent = data.inbox().sent(item.recipient, item.objectKey) ?: continue
             val removal = app.pulse4.sync.SentMarkers.decode(sent.version, sent.contentHash).contentHash == app.pulse4.sync.SentMarkers.REMOVED
-            if (sent.version == row.objectVersion && !removal) {
+            if (sent.version == item.objectVersion && !removal) {
                 data.inbox().putSent(sent.copy(contentHash = app.pulse4.sync.SentMarkers.EXPIRED))
             }
         }
+    }
+
+    /**
+     * Review A-04 (a member added back): a member that came back to a circle after a removal may have dropped what
+     * this device shared with it while it was out ([app.pulse4.sharing.MembershipPolicy.returnedMembers]). Its sent
+     * ledger is compared again, as after a new pairing, so that it gets the shared history back instead of a gap.
+     */
+    internal fun resendToReturnedMembers(previous: Group?, updated: Group) {
+        if (previous == null) return
+        val back = app.pulse4.sharing.MembershipPolicy.returnedMembers(previous, updated, selfIdProvider())
+        if (back.isEmpty()) return
+        back.forEach { sharePlanner.resetRecipient(it) }
+        scheduleShare()
     }
 
     /**
@@ -3153,6 +3292,8 @@ class ShareService internal constructor(
         for (g in ownGroupGrants) {
             if (g.active && g.recipients.any { it in dropped }) saveGrantDirect(g.copy(recipients = g.recipients - dropped))
         }
+        // Sixth audit (31): this runs without `planLock`; a plan that is running now may still enqueue for the dropped.
+        recipientRecheck.note(ownGroupGrants.map { it.id })
     }
 
     /** Uloží kruh a ihned rozešle aktualizaci členství všem členům (a případným odebraným) + spustí synchronizaci. */
@@ -3170,14 +3311,17 @@ class ShareService internal constructor(
         extraRecipients: Set<String> = emptySet(),
         selfOverride: String? = null,
         recipients: Set<String>? = null,
-    ) {
+    ): Boolean {
         val self = selfOverride ?: selfIdProvider()
         // A non-ADULT that is not an approved member of the circle sends no membership messages about it.
-        if (!consent.mayBroadcastGroup(self, group, nowMs)) return
+        if (!consent.mayBroadcastGroup(self, group, nowMs)) return false
         val builder = MessageBuilder(self)
         // R4-2: payload je vždy CELÝ kruh; `recipients` jen zúží, komu se pošle (re-emit chybějícím příjemcům).
         // Review B-03: the change that led to this copy travels with it, so that concurrent edits merge.
-        val payload = consent.circles.wirePayload(group)
+        // Review H2-V01: an admin adds the members' keys, so that members who never paired can share.
+        val keys = circleKeys.vouchable(group, self)
+        val payload = consent.circles.wirePayload(group, keys, succession.takeoverBasis(group, self))
+        if (recipients == null) circleKeys.noteSent(group.id, keys)
         val targets = recipients ?: (group.members + extraRecipients)
         for (r in targets - self) {
             val msg = builder.build(
@@ -3193,6 +3337,7 @@ class ShareService internal constructor(
             outbox.enqueue(OutboxItem(e.eventId, e.recipient, e.kind, e.objectType, e.objectId, e.objectVersion, null, Wire.encode(msg), nowMs))
         }
         scheduleShare()
+        return true
     }
 
     internal fun emitFamilyLinkRequest(
@@ -3229,11 +3374,17 @@ class ShareService internal constructor(
 
     /** Vytvoří projekce změněných dat pro každého skutečného příjemce a zařadí je do outboxu. Vrací počet zařazených. */
     fun planAndEnqueue(nowMs: Long): Int = synchronized(planLock) {
+        if (identitySuspended()) return@synchronized 0
         runMigrations()
         val self = selfIdProvider()
         drainPendingRevokes(nowMs)
+        runCatchingCancellable { identityMaintenance(self, nowMs) }.onFailure { e -> PLog.w("ShareService", e) { "Identity maintenance failed" } }
         consent.maintenance(self, nowMs)
         contactCleanup.finishDue(nowMs)
+        circleKeys.maintain(self, groups(), nowMs) { g -> broadcastMembershipUpdate(g, nowMs, selfOverride = self) }
+        succession.maintain(self, groups().values, nowMs)
+        // Sixth audit (2): what the signed history of an administered circle still lacks is signed and sent.
+        charters.maintain(self, groups().values, nowMs).forEach { g -> broadcastMembershipUpdate(g, nowMs, selfOverride = self) }
         // Send-time enforcement: only grants that are effective (age rule + signature-verified guardian approval).
         // Porovnání s evidencí odeslaného, limity na příjemce i odebírání řeší plánovač (SharePlanning.kt).
         sharePlanner.run(self, nowMs, effectiveGrants(nowMs), groups())
@@ -3243,6 +3394,29 @@ class ShareService internal constructor(
         recordDeliveredKey(grantId, recipient, key)
     }
     private val contactCleanup = ContactRemovalCleanup(data, settings, outbox, onDropContactKey)
+
+    /** Sixth audit (31): grants whose queued items are checked again once no share plan is running. */
+    private val recipientRecheck = RecipientRecheck(data, settings, outbox) { id, recipient -> onCancelDepositCache(id, recipient) }
+
+    /** Review H2-V01: keys of circle members that an admin passed on, so that members need not pair with each other. */
+    internal val circleKeys = CircleKeyring(data, settings, dropTransportKey = onDropContactKey)
+
+    /** Review B-13: a member takes over a circle whose admins went silent; a sole admin is asked to name a co-admin. */
+    internal val succession = CircleSuccessionService(
+        data, settings, isAdult = { consent.age.state == app.pulse4.sharing.AgeState.ADULT },
+        editBase = { consent.circles.editBase(it) }, save = { g, base -> consent.circles.saveLocal(selfIdProvider(), g, base) },
+        broadcast = { g, nowMs -> broadcastMembershipUpdate(g, nowMs) },
+        sendTo = { recipient, g, payload, nowMs ->
+            if (consent.mayBroadcastGroup(selfIdProvider(), g, nowMs)) {
+                consent.emit(selfIdProvider(), recipient, Kinds.MEMBERSHIP_UPDATE, "group", g.id, g.version, payload, nowMs)
+            }
+        },
+    )
+
+    /** Review B-08: a child's phone tells its guardians who joined an approved circle; the guardian's phone keeps it. */
+    internal val guardianNotices: CircleGuardianNotices = CircleGuardianNotices(consent, data) { id ->
+        data.contacts().get(id)?.displayName ?: circleKeys.byIdentity()[id]?.name?.ifBlank { null }
+    }
 
     /** Příjemci, kteří se dlouho neozvali a pro které se proto nové zprávy nevytvářejí (obrazovka sdílení se na ně ptá). */
     fun silentRecipients(nowMs: Long = System.currentTimeMillis()): List<SilentRecipient> = sharePlanner.silentRecipients(nowMs)
@@ -3263,10 +3437,13 @@ class ShareService internal constructor(
         if (sharePlanner.onSnapshotRequest(recipient, nowMs)) scheduleShare()
     }
 
-    /** Členové kruhu, se kterými tento telefon není spárovaný: nic se jim neposílá a jejich data nejdou přijmout. */
+    /**
+     * Členové kruhu, se kterými tento telefon není spárovaný a jejichž klíč mu správce nepředal (review H2-V01):
+     * nic se jim neposílá a jejich data nejdou přijmout.
+     */
     fun unpairedRecipients(groupId: String): List<String> {
         val group = groups()[groupId] ?: return emptyList()
-        val paired = data.contacts().allNow().mapTo(HashSet()) { it.identity }
+        val paired = data.contacts().allNow().mapTo(HashSet()) { it.identity } + circleKeys.byIdentity().keys
         return app.pulse4.sharing.MembershipPolicy.unpairedMembers(group, selfIdProvider(), paired)
     }
 
@@ -3280,40 +3457,19 @@ class ShareService internal constructor(
     }
 
     /**
-     * Po zpracování návrhů plánů odešle rozhodnutí navrhovateli a nové revize všem, kdo mají k plánu právo.
-     * Běží po commitu transakce příjmu (handler nic neodesílá).
+     * Kopie sdílených plánů a odpovědi na návrhy (A-02) po přijetí zpráv nebo po úpravě plánu: stav plánů se porovná
+     * s evidencí odeslaného a rozdíl se zařadí ([SharePlanner.runPlans]). Nic se nebere z paměti procesu, takže
+     * odpověď na návrh ani nová verze plánu se neztratí, ani když aplikace mezitím skončí. Vrací počet zařazených zpráv.
      */
     fun flushPlanNotifications(nowMs: Long): Int {
-        val notes = drainPlanNotifications()
-        if (notes.isEmpty()) return 0
-        val self = selfIdProvider()
-        val b = MessageBuilder(self)
-        var n = 0
-        fun put(msg: app.pulse4.sync.WireMessage) {
-            val e = msg.envelope
-            if (outbox.enqueue(OutboxItem(e.eventId, e.recipient, e.kind, e.objectType, e.objectId, e.objectVersion, null, Wire.encode(msg), nowMs)) is EnqueueResult.Queued) n++
+        val queued = synchronized(planLock) {
+            runMigrations()
+            sharePlanner.runPlans(selfIdProvider(), nowMs, effectiveGrants(nowMs), groups())
         }
-        for (note in notes) {
-            // Verze rozhodnutí roste s „vyřízeností“, aby starší stav nepřepsal novější.
-            val rank = when (note.decision.status) {
-                app.pulse4.training.ProposalStatus.PENDING -> 1L
-                app.pulse4.training.ProposalStatus.CONFLICT -> 2L
-                else -> 3L
-            }
-            put(b.build(note.toIdentity, Kinds.PLAN_DECISION, "decision", note.decision.proposalId, rank,
-                json.encodeToString(app.pulse4.training.ProposalDecision.serializer(), note.decision), nowMs))
-            note.revision?.let { rev ->
-                val allGroups = groups()
-                // Audit H-3: neposílat PlanRevision bezpodmínečně note.toIdentity – jen příjemcům s efektivním právem k plánu.
-                val viewers = effectiveGrants(nowMs)
-                    .filter { it.active && it.planRight(rev.planId) != null }
-                    .flatMap { app.pulse4.sharing.MembershipPolicy.effectiveRecipients(it, it.groupId?.let(allGroups::get)) }
-                    .toSet()
-                for (v in viewers) put(b.build(v, Kinds.PLAN_REVISION, "plan", rev.planId, rev.revision,
-                    json.encodeToString(app.pulse4.training.PlanRevision.serializer(), rev), nowMs))
-            }
-        }
-        return n
+        if (queued > 0) scheduleShare()
+        // Po přijetí zpráv mohl přibýt návrh, po rozhodnutí vlastníka zmizet: jeho oznámení se srovná (mimo zámek plánů).
+        runCatchingCancellable { onPlanRequestsChanged() }
+        return queued
     }
 
     private val deliveredKeysSerializer = kotlinx.serialization.builtins.MapSerializer(
@@ -3442,6 +3598,9 @@ class ShareService internal constructor(
             if (identity.isBlank()) return@synchronized Result.failure(IllegalArgumentException("Prázdná identita kontaktu."))
             val self = selfIdProvider()
             if (identity == self) return@synchronized Result.failure(IllegalArgumentException("Nelze odebrat vlastní identitu."))
+            // Druhé volání pro tentýž kontakt (dvojí klepnutí v dialogu): kontakt už odebraný je a úklid po něm běží.
+            // Další průchod by jeho klíč zahodil dřív, než odejdou žádosti o odebrání dat, které na něj ještě čekají.
+            if (contactCleanup.underWay(identity)) return@synchronized Result.success(ContactDeleteSummary(0, 0, 0, 0, 0))
             // Review B-V08 + audit 2026-12 (8): only a minor is kept from deleting its guardian, and only a guardian
             // link (verified, child profile MINOR) counts as one; adults delete any contact.
             val hasVerifiedGuardianLink = ageState() != AgeState.ADULT && familyLinks().any {
@@ -3453,113 +3612,149 @@ class ShareService internal constructor(
                 )
             }
 
-            var revokedGrants = 0
-            var narrowedGrants = 0
-            for (g in grants().filter { it.active }) {
-                if (identity !in g.recipients) continue
-                if (g.recipients.size <= 1) {
-                    revokeLocked(g.id, nowMs)
-                    revokedGrants++
-                } else {
-                    saveGrantDirect(g.copy(recipients = g.recipients - identity))
-                    narrowedGrants++
-                }
-            }
-            // A pending request that names the contact is withdrawn (and the guardians are told): a later approval
-            // would bring the removed contact back among the recipients.
-            consent.withdrawRequestsNaming(identity, nowMs)
-            // The narrowing cleanup runs now, while the contact still exists: the removal requests it queues for the
-            // contact are among the kinds that still go out below, its other items to the contact are cancelled there.
-            drainPendingNarrowingsLocked(nowMs)
-
-            var updatedGroups = 0
-            for (g in groups().values) {
-                // Audit 2026-12: drop the identity from admins and any handover too, and act as any co-admin.
-                if ((identity in g.members || identity in g.effectiveAdmins) && CircleAdminPolicy.hasAuthority(g, self)) {
-                    val updated = CircleAdminPolicy.withoutMember(g, identity)
-                    saveGroup(updated)
-                    broadcastMembershipUpdate(updated, nowMs, selfOverride = self)
-                    updatedGroups++
-                }
-            }
-
-            var revokedLinks = 0
-            for (link in familyLinks().filter {
-                it.status != FamilyLinkStatus.REVOKED && (it.parentId == identity || it.childId == identity)
-            }) {
-                if (consent.revokeFamilyLink(link.id, nowMs).isSuccess) {
-                    revokedLinks++
-                }
-            }
-
+            val swept = sweepContactRelations(identity, self, nowMs)
             // Žádosti o odebrání dat, zrušení vazby a změny členství, které tento úklid sám zařadil, musí ještě odejít.
             // Stejně tak propuštění z dohledu, oznámení o něm a odpověď správci kruhu, pokud na kontakt ještě čekají.
+            outbox.cancelForRecipient(identity, keepKinds = Kinds.keptOnContactRemoval)
+            // Audit 2026-12 (32, 42): přijatá data, řádek kontaktu a značka úklidu se mění v jedné krátké transakci
+            // (jen databáze, žádná fronta ani transport). Příjem kontrolu kontaktu opakuje uvnitř své transakce, takže
+            // zpráva od kontaktu se buď zapsala dřív (a tady se smaže), nebo ji příjem po smazání odmítne. Klíč kontaktu
+            // se podrží, dokud úklidové zprávy neodejdou; do té doby se od něj přijímá jen jejich potvrzení.
+            data.inTransaction {
+                val contact = data.contacts().get(identity)
+                data.inbox().removeAllFrom(identity)
+                data.contacts().delete(identity)
+                contactCleanup.mark(contact, identity, nowMs)
+            }
+            // Co příjem stihl zapsat mezi prvním úklidem a smazáním kontaktu (třeba žádost o rodinnou vazbu), uklidí
+            // druhý průchod: od smazaného kontaktu už nic dalšího nepřibude.
+            val late = sweepContactRelations(identity, self, nowMs)
             outbox.cancelForRecipient(identity, keepKinds = Kinds.keptOnContactRemoval)
             val cancelledRows = data.outbox().all().filter { it.recipient == identity && it.state == app.pulse4.sync.DeliveryState.CANCELLED.name }
             for (row in cancelledRows) {
                 runCatchingCancellable { onCancelDepositCache(row.eventId, identity) }
             }
-            val contact = data.contacts().get(identity)
-            data.inbox().removeAllFrom(identity)
-            data.contacts().delete(identity)
             onRemoveContact(identity)
-            // Klíč kontaktu se zahodí, až budou doručeny (nebo vyprší); do té doby se od něj přijímá jen potvrzení.
-            contactCleanup.begin(contact, identity, nowMs)
+            contactCleanup.settle(identity)
 
             Result.success(
                 ContactDeleteSummary(
-                    revokedGrants = revokedGrants,
-                    narrowedGrants = narrowedGrants,
-                    updatedGroups = updatedGroups,
-                    revokedLinks = revokedLinks,
+                    revokedGrants = swept.revokedGrants + late.revokedGrants,
+                    narrowedGrants = swept.narrowedGrants + late.narrowedGrants,
+                    updatedGroups = swept.updatedGroups + late.updatedGroups,
+                    revokedLinks = swept.revokedLinks + late.revokedLinks,
                     cancelledOutbox = cancelledRows.size,
                 )
             )
         }
 
+    private class ContactSweep(val revokedGrants: Int, val narrowedGrants: Int, val updatedGroups: Int, val revokedLinks: Int)
+
+    /**
+     * Vazby na kontakt [identity], které odebrání kontaktu ruší: sdílení pro něj, členství v kruzích, které spravuji,
+     * rodinné vazby, žádosti o souhlas, které ho jmenují, sdílená data, která u sebe podle evidence ještě má, a návrhy
+     * k plánům mezi námi. Průchod je opakovatelný; co už je zrušené, nechá být.
+     */
+    private fun sweepContactRelations(identity: String, self: String, nowMs: Long): ContactSweep {
+        var revokedGrants = 0
+        var narrowedGrants = 0
+        for (g in grants().filter { it.active }) {
+            if (identity !in g.recipients) continue
+            if (g.recipients.size <= 1) {
+                revokeLocked(g.id, nowMs)
+                revokedGrants++
+            } else {
+                saveGrantDirect(g.copy(recipients = g.recipients - identity))
+                narrowedGrants++
+            }
+        }
+        // A pending request that names the contact is withdrawn (and the guardians are told): a later approval
+        // would bring the removed contact back among the recipients.
+        consent.withdrawRequestsNaming(identity, nowMs)
+        // The narrowing cleanup runs now, while the contact's key is still held: the removal requests it queues for
+        // the contact are among the kinds that still go out, its other items to the contact are cancelled by the caller.
+        drainPendingNarrowingsLocked(nowMs)
+
+        var updatedGroups = 0
+        for (g in groups().values) {
+            // Audit 2026-12: drop the identity from admins and any handover too, and act as any co-admin.
+            if ((identity in g.members || identity in g.effectiveAdmins) && CircleAdminPolicy.hasAuthority(g, self)) {
+                val updated = CircleAdminPolicy.withoutMember(g, identity)
+                saveGroup(updated)
+                broadcastMembershipUpdate(updated, nowMs, selfOverride = self)
+                updatedGroups++
+            }
+        }
+
+        val revokedLinks = revokeFamilyLinksWith(identity, nowMs)
+
+        // Sixth audit (2): an invitation to a circle from this contact that still waits for the user goes with it.
+        consent.circles.invitations.forgetFrom(identity)
+
+        // Vše sdílené, co u odebraného kontaktu podle evidence zůstalo, a návrhy mezi námi: viz [ContactShareCleanup].
+        // Až po odvolání a zúžení sdílení výše; opakované volání (druhý průchod) nic nepřidá.
+        ContactShareCleanup.forget(data, sharePlanner, self, identity, nowMs)
+        return ContactSweep(revokedGrants, narrowedGrants, updatedGroups, revokedLinks)
+    }
+
+    /** Zruší rodinné vazby (i čekající žádosti) s kontaktem [identity]; vrací, kolik jich bylo. */
+    private fun revokeFamilyLinksWith(identity: String, nowMs: Long): Int =
+        familyLinks()
+            .filter { it.status != FamilyLinkStatus.REVOKED && (it.parentId == identity || it.childId == identity) }
+            .count { consent.revokeFamilyLink(it.id, nowMs).isSuccess }
+
     private val pendingRevokeSerializer = kotlinx.serialization.builtins.MapSerializer(String.serializer(), String.serializer())
+
+    private fun pendingRevokes(): Map<String, String> = settings.getRaw(PENDING_REVOKES_KEY)
+        ?.let { runCatchingCancellable { json.decodeFromString(pendingRevokeSerializer, it) }.getOrNull() }.orEmpty()
 
     /**
      * Called from receive handlers (inside the receive transaction, no planLock): the grant is deactivated right
      * away, the heavy part of [revoke] (cancel queued items, removal requests) is queued and done by
-     * [drainPendingRevokes] under `planLock` right after the transaction commits.
+     * [drainPendingRevokes] under `planLock` right after the transaction commits. The note is read and written in
+     * one transaction, like the note of a narrowed grant ([markGrantNarrowed]).
      */
     private fun deferRevoke(grantId: String, nowMs: Long, reason: RevocationReason) {
         val row = data.grants().get(grantId) ?: return
         val g = runCatchingCancellable { json.decodeFromString(ShareGrant.serializer(), row.json) }.getOrNull() ?: return
         if (g.active) saveGrantDirect(g.copy(revokedAtMs = nowMs))
-        val pending = settings.getRaw(PENDING_REVOKES_KEY)
-            ?.let { runCatchingCancellable { json.decodeFromString(pendingRevokeSerializer, it) }.getOrNull() }.orEmpty().toMutableMap()
-        pending[grantId] = reason.name
-        settings.put(PENDING_REVOKES_KEY, json.encodeToString(pendingRevokeSerializer, pending))
+        data.inTransaction {
+            settings.put(PENDING_REVOKES_KEY, json.encodeToString(pendingRevokeSerializer, pendingRevokes() + (grantId to reason.name)))
+        }
     }
 
     /** Completes revocations queued by receive handlers (removal requests, queued items); returns how many ran. */
     fun drainPendingRevokes(nowMs: Long = System.currentTimeMillis()): Int = synchronized(planLock) {
+        // Eighth audit (7): what a handler could only note inside its (rolled back) transaction is sent now.
+        if (!identitySuspended()) consent.sendEndedLinkReminders(selfIdProvider(), nowMs)
+        recipientRecheck.run(grants(), groups())
         val revoked = drainPendingRevokesLocked(nowMs)
         drainPendingNarrowingsLocked(nowMs)
         revoked
     }
 
+    /**
+     * A receive transaction may switch another grant off and note it while this runs (it does not wait for the plan
+     * lock). So what was read at the start is not written back at the end: only the notes whose revocation ran are
+     * cleared, from what is stored then. A note written again meanwhile with another reason stays for the next run.
+     */
     private fun drainPendingRevokesLocked(nowMs: Long): Int {
-        val raw = settings.getRaw(PENDING_REVOKES_KEY) ?: return 0
-        val pending = runCatchingCancellable { json.decodeFromString(pendingRevokeSerializer, raw) }.getOrNull().orEmpty()
+        val pending = pendingRevokes()
         if (pending.isEmpty()) return 0
         // Audit H-1: odebíráme každý grantId z PENDING_REVOKES_KEY až po úspěšném dokončení revokeLocked().
-        val remaining = pending.toMutableMap()
-        var completed = 0
+        val completed = HashMap<String, String>()
         for ((id, reason) in pending) {
             val ok = runCatchingCancellable {
                 val parsedReason = runCatchingCancellable { RevocationReason.valueOf(reason) }.getOrNull()
                 revokeLocked(id, nowMs, parsedReason)
             }.isSuccess
-            if (ok) {
-                remaining.remove(id)
-                completed++
-            }
+            if (ok) completed[id] = reason
         }
-        settings.put(PENDING_REVOKES_KEY, json.encodeToString(pendingRevokeSerializer, remaining))
-        return completed
+        data.inTransaction {
+            val remaining = pendingRevokes().filterNot { (id, reason) -> completed[id] == reason }
+            settings.put(PENDING_REVOKES_KEY, json.encodeToString(pendingRevokeSerializer, remaining))
+        }
+        return completed.size
     }
 
     private val pendingNarrowingSerializer = kotlinx.serialization.builtins.ListSerializer(String.serializer())
@@ -3570,38 +3765,49 @@ class ShareService internal constructor(
     private fun pendingContentNarrowings(): List<String> = settings.getRaw(PENDING_NARROWINGS_CONTENT_KEY)
         ?.let { runCatchingCancellable { json.decodeFromString(pendingNarrowingSerializer, it) }.getOrNull() }.orEmpty()
 
+    private fun putNarrowings(key: String, ids: List<String>) = settings.put(key, json.encodeToString(pendingNarrowingSerializer, ids))
+
     /**
      * Records that the active grant [grantId] was rewritten in place; [drainPendingNarrowingsLocked] cleans up.
      * [contentChanged]: its fields or sources changed, so even keys it still covers carry other content now.
+     *
+     * The note is read and written in one transaction. It is made under the plan lock (a change on this phone) as
+     * well as inside receive transactions, which cannot take that lock: two writers that each put back the list they
+     * had read would lose one of the notes.
      */
-    private fun markGrantNarrowed(grantId: String, contentChanged: Boolean) {
+    private fun markGrantNarrowed(grantId: String, contentChanged: Boolean) = data.inTransaction {
         val pending = pendingNarrowings()
-        if (grantId !in pending) settings.put(PENDING_NARROWINGS_KEY, json.encodeToString(pendingNarrowingSerializer, pending + grantId))
+        if (grantId !in pending) putNarrowings(PENDING_NARROWINGS_KEY, pending + grantId)
         if (contentChanged) {
             val content = pendingContentNarrowings()
-            if (grantId !in content) {
-                settings.put(PENDING_NARROWINGS_CONTENT_KEY, json.encodeToString(pendingNarrowingSerializer, content + grantId))
-            }
+            if (grantId !in content) putNarrowings(PENDING_NARROWINGS_CONTENT_KEY, content + grantId)
         }
     }
 
-    /** Runs [narrowInPlaceLocked] for each grant recorded by [markGrantNarrowed]; returns how many ran. */
+    /**
+     * Runs [narrowInPlaceLocked] for each grant recorded by [markGrantNarrowed]; returns how many ran.
+     *
+     * A receive transaction may narrow a grant and note it while this runs (it does not wait for the plan lock).
+     * So nothing read at the start is written back at the end: a note is cleared only for a clean-up that ran, and
+     * only while the grant still is what that clean-up started from. A grant narrowed again meanwhile keeps its
+     * note (and what the note says about its content) for the next run.
+     */
     private fun drainPendingNarrowingsLocked(nowMs: Long): Int {
         val pending = pendingNarrowings()
         if (pending.isEmpty()) return 0
-        val content = pendingContentNarrowings()
-        val remaining = pending.toMutableList()
-        var completed = 0
+        val cleaned = LinkedHashMap<String, String?>()
         for (id in pending) {
-            val ok = runCatchingCancellable { narrowInPlaceLocked(id, nowMs, contentChanged = id in content) }.isSuccess
-            if (ok) {
-                remaining.remove(id)
-                completed++
-            }
+            // The grant and its note as one state: a change of either that commits later shows in the stored grant.
+            val (seen, contentChanged) = data.inTransaction { data.grants().get(id)?.json to (id in pendingContentNarrowings()) }
+            val ok = runCatchingCancellable { narrowInPlaceLocked(id, nowMs, contentChanged) }.isSuccess
+            if (ok) cleaned[id] = seen
         }
-        settings.put(PENDING_NARROWINGS_KEY, json.encodeToString(pendingNarrowingSerializer, remaining))
-        settings.put(PENDING_NARROWINGS_CONTENT_KEY, json.encodeToString(pendingNarrowingSerializer, content.filter { it in remaining }))
-        return completed
+        data.inTransaction {
+            val done = cleaned.filter { (id, seen) -> data.grants().get(id)?.json == seen }.keys
+            putNarrowings(PENDING_NARROWINGS_KEY, pendingNarrowings().filterNot { it in done })
+            putNarrowings(PENDING_NARROWINGS_CONTENT_KEY, pendingContentNarrowings().filterNot { it in done })
+        }
+        return cleaned.size
     }
 
     /**
@@ -3636,8 +3842,11 @@ class ShareService internal constructor(
         val stillRecipient = app.pulse4.sharing.MembershipPolicy.effectiveRecipients(g, g.groupId?.let(groups()::get))
         val pairs = delivered.flatMap { (recipient, keys) -> keys.map { recipient to it } }
         val (coveredPairs, notCovered) = pairs.partition { (recipient, key) ->
-            val known = key.startsWith("daily/") || key.startsWith("activity/")
-            if (known) isCovered(recipient, key) else recipient in stillRecipient
+            // A plan copy (batch 2, A-02) is judged like a day or an activity: by what the active grants give the
+            // recipient now. The recipient list of this grant alone says too little in both directions: another
+            // grant may still give the plan to someone this one dropped, and a recipient who stays may have lost
+            // the right to the plan.
+            if (judgedByCoverage(key)) isCovered(recipient, key) else recipient in stillRecipient
         }
         // Audit 2026-12 (8): a key that stays covered may now carry fewer fields or sources. Its open upserts under
         // this grant (any open state, not only QUEUED) are cancelled, so the wider content cannot leave the phone any
@@ -3648,16 +3857,14 @@ class ShareService internal constructor(
         if (covered.isNotEmpty()) {
             markCancelledForResend(
                 cancelQueuedItems { r ->
-                    (r.recipient to "${r.objectType}/${r.objectId}") in covered && r.kind == Kinds.PROJECTION_UPSERT &&
-                        grantId in parseGrantRefs(r.grantId)
+                    (r.recipient to r.objectKey) in covered && r.kind == Kinds.PROJECTION_UPSERT && grantId in r.effectiveGrantRefs
                 },
             )
         }
         val uncovered = notCovered.filterNot { (recipient, key) -> alreadyRemoved(recipient, key) }.toSet()
         if (uncovered.isEmpty()) return 0
         cancelQueuedItems { r ->
-            (r.recipient to "${r.objectType}/${r.objectId}") in uncovered && r.kind != Kinds.PROJECTION_REMOVE &&
-                grantId in parseGrantRefs(r.grantId)
+            (r.recipient to r.objectKey) in uncovered && r.kind != Kinds.PROJECTION_REMOVE && grantId in r.effectiveGrantRefs
         }
         val self = selfIdProvider()
         for ((recipient, key) in uncovered) {
@@ -3676,9 +3883,14 @@ class ShareService internal constructor(
         return uncovered.size
     }
 
+    /** The keys [coverageChecker] can judge: days, activities and copies of shared plans. */
+    private fun judgedByCoverage(objectKey: String): Boolean =
+        objectKey.startsWith("daily/") || objectKey.startsWith("activity/") ||
+            objectKey.startsWith(app.pulse4.training.PlanPublication.PLAN_KEY_PREFIX)
+
     /**
-     * Is (recipient, object key) still shared by one of [coveringGrants]? Daily and activity keys only; other keys
-     * are never covered. Results are cached for the returned function's lifetime.
+     * Is (recipient, object key) still shared by one of [coveringGrants]? Daily, activity and plan-copy keys only
+     * ([judgedByCoverage]); other keys are never covered. Results are cached for the returned function's lifetime.
      */
     private fun coverageChecker(coveringGrants: List<ShareGrant>, nowMs: Long): (String, String) -> Boolean {
         val allGroups = groups()
@@ -3706,6 +3918,9 @@ class ShareService internal constructor(
                             }
                             app.pulse4.sharing.Projector.project(other, date, dayObs, nowMs) != null
                         }
+                        // Kopie plánu: kryje ji jiný grant, který příjemci k plánu dává nějaké právo (A-02).
+                        objectKey.startsWith(app.pulse4.training.PlanPublication.PLAN_KEY_PREFIX) ->
+                            other.planRight(objectKey.removePrefix(app.pulse4.training.PlanPublication.PLAN_KEY_PREFIX)) != null
                         objectKey.startsWith("activity/") -> {
                             val actId = objectKey.removePrefix("activity/")
                             val actAndTrack = actCache.getOrPut(actId) {
@@ -3858,7 +4073,7 @@ object ServiceMigrations {
     private const val KEY_GUARDIAN_CONSENT_V1 = "migration.guardian_consent_v1"
     private const val KEY_FABRICATED_CLEANUP_V1 = "migration.fabricated_activity_cleanup_v1"
     internal const val KEY_FABRICATED_CLEANUP_V2 = "migration.fabricated_activity_cleanup_v2"
-    private const val KEY_FABRICATED_CLEANUP_FAILURES = "migration.fabricated_activity_cleanup_failures"
+    internal const val KEY_FABRICATED_CLEANUP_FAILURES = "migration.fabricated_activity_cleanup_failures"
 
     /** G-07: id poslední aktivity z dokončené dávky; další běh pokračuje za ní místo od začátku. */
     private const val KEY_FABRICATED_CLEANUP_CURSOR = "migration.fabricated_activity_cleanup_cursor"
@@ -3882,11 +4097,13 @@ object ServiceMigrations {
     internal fun hasSelfIdentity(secrets: SecretStore): Boolean =
         secrets.has(SecretStore.RETICULUM_IDENTITY)
 
-    internal fun needsDeferredMigration(sl: ServiceLocator): Boolean =
-        sl.settings.getRaw(KEY_IDENTITY_V1) == null ||
-            sl.settings.getRaw(KEY_ACCEPT_WEIGHT_V1) == null ||
-            sl.settings.getRaw(KEY_R3_5_REEMIT_V1) == null ||
-            sl.settings.getRaw(KEY_GUARDIAN_CONSENT_V1) == null
+    internal fun needsDeferredMigration(sl: ServiceLocator): Boolean = needsDeferredMigration(sl.settings)
+
+    internal fun needsDeferredMigration(settings: Settings): Boolean =
+        settings.getRaw(KEY_IDENTITY_V1) == null ||
+            settings.getRaw(KEY_ACCEPT_WEIGHT_V1) == null ||
+            settings.getRaw(KEY_R3_5_REEMIT_V1) == null ||
+            settings.getRaw(KEY_GUARDIAN_CONSENT_V1) == null
 
     internal fun deriveSelfIdentityFromSecrets(secrets: SecretStore): Pair<String, String>? {
         val privateKeyB64 = secrets.getString(SecretStore.RETICULUM_IDENTITY) ?: return null
@@ -3932,10 +4149,8 @@ object ServiceMigrations {
             val linkRow = db.familyLinks().get(env.objectId)
             if (linkRow != null && linkRow.version == env.objectVersion) linkRow.json else mapJsonHashes(fallbackPayload)
         }
-        Kinds.PLAN_REVISION -> {
-            db.plans().revisions(env.objectId).firstOrNull { it.revision == env.objectVersion }?.json
-                ?: mapJsonHashes(fallbackPayload)
-        }
+        // PLAN_REVISION nese kopii plánu pro konkrétního diváka (jeho právo, případné zkrácení; A-02), ne uloženou
+        // revizi: přepíší se jen ID v ní (větev else).
         Kinds.PLAN_PROPOSAL -> {
             db.plans().proposal(env.objectId)?.json ?: mapJsonHashes(fallbackPayload)
         }
@@ -4476,6 +4691,7 @@ object ServiceMigrations {
         yieldBetweenBatchesMs = yieldBetweenBatchesMs,
         isActive = isActive,
         onProgress = onProgress,
+        fitIndex = FabricatedCleanupFitIndex.sealedIn(File(sl.context.noBackupFilesDir, "fit"), sl.sealedFiles::seal, sl.sealedFiles::open),
     )
 
     private data class UnindexedFitEntry(
@@ -4492,6 +4708,7 @@ object ServiceMigrations {
         yieldBetweenBatchesMs: Long = 0L,
         isActive: () -> Boolean = { true },
         onProgress: (processed: Int, total: Int) -> Unit = { _, _ -> },
+        fitIndex: FabricatedCleanupFitIndex = FabricatedCleanupFitIndex.inMemory(),
     ): Int = synchronized(fabricatedCleanupLock) {
         if (settings.getRaw(KEY_FABRICATED_CLEANUP_V2) != null) return@synchronized 0
         // G-07: pevné pořadí a uložený kurzor; přerušený běh (limit úlohy, konec procesu) naváže, kde skončil.
@@ -4501,6 +4718,7 @@ object ServiceMigrations {
         if (allIds.isEmpty()) {
             settings.put(KEY_FABRICATED_CLEANUP_V1, "1")
             settings.put(KEY_FABRICATED_CLEANUP_V2, "1")
+            fitIndex.clear()
             return@synchronized 0
         }
         val trackSerializer = kotlinx.serialization.builtins.ListSerializer(TrackPoint.serializer())
@@ -4509,20 +4727,22 @@ object ServiceMigrations {
             id.removePrefix("fit-").substringBefore("-s").takeIf { id.startsWith("fit-") }
         }
         // R3-2: Lehký index pouze (startTime + sport) ze SessionMesg bez držení TrackPointů v paměti.
+        // G-07: index se průběžně ukládá a zastavená úloha skončí i uprostřed indexace ([FabricatedCleanupFitIndex]).
         val unindexedByStartMs = HashMap<Long, MutableList<UnindexedFitEntry>>()
         if (pendingIds.any { it.startsWith("garmin-") } && fitDir.isDirectory) {
             val extraFitFiles = fitDir.listFiles { f ->
                 f.isFile && f.name.endsWith(".fit.enc") && f.name.removeSuffix(".fit.enc") !in referencedFitHashes
-            }.orEmpty()
-            for (f in extraFitFiles) {
-                val sessions = try {
-                    val bytes = decryptFit(f.readBytes())
-                    FitImporter.parseSessionIndex(bytes)
+            }.orEmpty().sortedBy { it.name }
+            val indexed = fitIndex.build(extraFitFiles, isActive) { f ->
+                try {
+                    FitImporter.parseSessionIndex(decryptFit(f.readBytes()))
                 } catch (t: Throwable) {
                     if (t is CancellationException) throw t
-                    PLog.w("ServiceMigrations", t) { "Skipping unreadable/corrupt FIT file ${f.name} during index" }
-                    emptyList()
+                    PLog.w("ServiceMigrations", t) { "Skipping unreadable FIT file ${f.name} during index" }
+                    null
                 }
+            }
+            for ((f, sessions) in indexed) {
                 val first = sessions.firstOrNull() ?: continue
                 unindexedByStartMs.getOrPut(first.startMs) { ArrayList(1) }.add(UnindexedFitEntry(f, sessions))
             }
@@ -4613,6 +4833,7 @@ object ServiceMigrations {
         currentParsedSessions = null
         settings.put(KEY_FABRICATED_CLEANUP_V1, "1")
         settings.put(KEY_FABRICATED_CLEANUP_V2, "1")
+        fitIndex.clear()
         return@synchronized cleanedCount
     }
 
@@ -4690,8 +4911,30 @@ object ServiceMigrations {
         return remapped
     }
 
+    /**
+     * Znovuodeslání čekajících řídicích zpráv hledá vazby, kruhy a předání podle vlastního LXMF id, stejně jako kroky
+     * v [runIdentityDependentSteps]. Bez dokončeného přemapování nenašlo nic, přesto si zapsalo „hotovo“, takže žádost
+     * o vazbu nebo změna kruhu zrušená kvůli staré adrese už nikdy neodešla. Teď čeká na přemapování; `false` = odloženo.
+     */
+    internal fun runReemitAfterRemap(db: AppDatabase, settings: Settings, reemit: () -> Unit): Boolean {
+        if (settings.getRaw(KEY_IDENTITY_V1) == null) {
+            PLog.w("ServiceMigrations") { "Identity remap not finished; control-message re-emit waits for the next attempt" }
+            return false
+        }
+        return runMigrationStep(db, settings, "reemit") {
+            reemit()
+            settings.put(KEY_R3_5_REEMIT_V1, "1")
+        }
+    }
+
     fun runOnce(sl: ServiceLocator) {
         synchronized(identityMigrationLock) {
+            // Review I-01: a switch to a rotated identity is carried out before anything reads the identity.
+            runCatchingCancellable { IdentityService.completePendingSwitch(sl.db, sl.settings, sl.identitySecrets, System.currentTimeMillis()) }
+                .onFailure { e -> PLog.e("ServiceMigrations", e) { "Identity switch failed; retried at the next start" } }
+            // Review G-01: so is an identity taken over from a backup.
+            runCatchingCancellable { IdentityTransfer.completePendingTakeover(sl.db, sl.settings, sl.identitySecrets, System.currentTimeMillis()) }
+                .onFailure { e -> PLog.e("ServiceMigrations", e) { "Identity takeover failed; retried at the next start" } }
             runCatchingCancellable {
                 val needsIdentity = sl.settings.getRaw(KEY_IDENTITY_V1) == null
                 val needsWeight = sl.settings.getRaw(KEY_ACCEPT_WEIGHT_V1) == null
@@ -4709,13 +4952,8 @@ object ServiceMigrations {
                         }
                         if (needsWeight || needsConsent) runIdentityDependentSteps(sl.db, sl.settings, selfLxmf)
                         if (needsReemit) {
-                            runMigrationStep(sl.db, sl.settings, "reemit") {
-                                reemitPendingControlMessages(
-                                    db = sl.db,
-                                    selfId = selfLxmf,
-                                    shareService = sl.shareService,
-                                )
-                                sl.settings.put(KEY_R3_5_REEMIT_V1, "1")
+                            runReemitAfterRemap(sl.db, sl.settings) {
+                                reemitPendingControlMessages(db = sl.db, selfId = selfLxmf, shareService = sl.shareService)
                             }
                         }
                     }
@@ -4740,6 +4978,8 @@ class FabricatedActivityCleanupWorker(
         if (!sl.awaitStartupReady()) return@withContext Result.retry()
         val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
         ensureChannel(nm)
+        // G-07: oznámení běhu, jehož proces systém ukončil, by jinak viselo dál („Zpracováno 812 / 2000“).
+        runCatchingCancellable { nm?.cancel(NOTIFICATION_ID) }
         try {
             val completedOrSkipped = ServiceMigrations.runFabricatedCleanupWithRetryCap(sl.settings) {
                 ServiceMigrations.migrateLegacyFabricatedActivities(
@@ -4786,6 +5026,8 @@ class FabricatedActivityCleanupWorker(
                 .setContentText("Zpracováno $processed / $total")
                 .setProgress(total, processed.coerceAtMost(total), false)
                 .setOngoing(true)
+                // Zabitý proces oznámení nezruší; samo zmizí, když dlouho nepřijde další dávka.
+                .setTimeoutAfter(NOTIFICATION_TIMEOUT_MS)
                 .setSilent(true)
                 .setPriority(androidx.core.app.NotificationCompat.PRIORITY_LOW)
                 .build()
@@ -4796,5 +5038,6 @@ class FabricatedActivityCleanupWorker(
     private companion object {
         const val CHANNEL_ID = "pulse4_migration_progress"
         const val NOTIFICATION_ID = 4110
+        const val NOTIFICATION_TIMEOUT_MS = 10L * 60_000L
     }
 }

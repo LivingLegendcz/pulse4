@@ -123,7 +123,9 @@ internal object PrivacyDocsCatalog {
         DataFlow(
             name = "Peer-to-peer shares, plans, guardian consent",
             destination = "contacts and circles the user chose",
-            leaves = "the granted fields, activity tracks, plans, consent messages",
+            leaves = "the granted fields, activity tracks, plans, consent messages, signed key changes, guardian replacement " +
+                "and coming-of-age notices (no date of birth); to circle members also the members' public keys and pairing names " +
+                "and the signed history of the circle's admins (their identifiers and public keys)",
             trigger = "user creates a share grant; off by default; a minor needs a guardian's approval",
             policySection = "5.5, 6, 8",
             playClass = PlayClass.E2EE,
@@ -135,6 +137,15 @@ internal object PrivacyDocsCatalog {
             trigger = "both users open the handover screen; never in the background",
             policySection = "5.3b",
             playClass = PlayClass.E2EE,
+        ),
+        DataFlow(
+            name = "Supported message types between contacts",
+            destination = "every contact, including contacts the user shares nothing with",
+            leaves = "the protocol version and the list of message types this app version understands (the same for every user of that version)",
+            trigger = "a contact is added, or the list changes (usually after an app update)",
+            policySection = "5.5",
+            playClass = PlayClass.E2EE,
+            policyMentions = listOf("peer.capabilities"),
         ),
         DataFlow(
             name = "Diagnostics ZIP",
@@ -153,23 +164,28 @@ internal object PrivacyDocsCatalog {
         DataFlow(
             name = "Encrypted backup file",
             destination = "a location the user picks in the system file picker",
-            leaves = "an archive encrypted with the user's passphrase",
+            leaves = "an archive encrypted with the user's passphrase; optionally the identity (private key, contacts, sharing, " +
+                "family links, approvals, data received from others), never the date of birth",
             trigger = "user exports a backup",
             policySection = "9",
             playClass = PlayClass.USER_INITIATED,
         ),
         DataFlow(
-            name = "Google code scanner (ML Kit)",
-            destination = "Google",
-            leaves = "device information, package name and version, per-installation identifier, performance figures, error codes",
-            trigger = "an adult scans a pairing code; not offered to minors",
-            policySection = "5.6",
-            playClass = PlayClass.DECLARE,
-            declared = listOf(
-                Declared(DEVICE_IDS, collected = true, shared = NOT_SHARED, optional = true, purpose = "Analytics"),
-                Declared(DIAGNOSTICS, collected = true, shared = NOT_SHARED, optional = true, purpose = "Analytics"),
-            ),
-            policyMentions = listOf("ML Kit"),
+            name = "QR code scanner (camera)",
+            destination = "stays on the phone",
+            leaves = "nothing: camera frames are decoded in memory (CameraX, ZXing) and discarded",
+            trigger = "user taps the scanner to pair a contact or add a Reticulum node; camera permission asked then",
+            policySection = "5.6, 13",
+            playClass = PlayClass.ON_DEVICE,
+            policyMentions = listOf("ZXing", "CameraX"),
+        ),
+        DataFlow(
+            name = "Pairing hello",
+            destination = "a contact the user added (from its QR code or by accepting its pairing request)",
+            leaves = "the user's display name and public key and, when the contact was added from its code, the invitation taken from that code",
+            trigger = "user adds a contact",
+            policySection = "5.5",
+            playClass = PlayClass.E2EE,
         ),
         DataFlow(
             name = "Google Play in-app update",

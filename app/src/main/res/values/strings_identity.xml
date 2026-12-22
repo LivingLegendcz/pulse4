@@ -1,0 +1,235 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texty přenosu a obnovy identity, změny klíče, nástupnictví zástupce a konce nezletilosti (review G-01, I-01, B-05).
+     Angličtina je ve values-en/strings_identity.xml. -->
+<resources>
+    <!-- Záloha: chyby převzetí a předání identity -->
+    <string name="identity_backup_problem_handover_refused">Identitu teď do zálohy přibalit nejde. Záloha nevznikla.</string>
+    <string name="identity_backup_problem_takeover_refused">Tento telefon identitu ze zálohy převzít nemůže. Do telefonu se nic nezapsalo.</string>
+    <string name="identity_backup_problem_needs_confirmation">Starý telefon tuto identitu po vytvoření zálohy dál používal. Převzít ji jde, až potvrdíte, že starý telefon už nemáte.</string>
+    <string name="identity_backup_problem_no_identity">Vybraná záloha identitu nenese, je jen s daty. Obnovte ji bez převzetí identity.</string>
+    <string name="identity_handover_no_identity">Telefon zatím nemá identitu: síťová část aplikace ještě neběžela.</string>
+    <string name="identity_handover_rotation">Právě probíhá změna klíče. Dokončete ji nebo ji zrušte a zálohu vytvořte potom.</string>
+    <string name="identity_handover_takeover">Telefon ještě dokončuje převzetí identity. Restartujte aplikaci.</string>
+    <string name="identity_handover_already">Identita už je předaná jinému telefonu.</string>
+    <string name="identity_handover_in_use_again">Identitu zase používá tento telefon, a tak byla připravená záloha, která ji přesouvá, smazána. Chcete-li identitu přesunout, vytvořte zálohu znovu.</string>
+    <string name="identity_move_backup_at_large">Záloha, kterou jste %1$s uložili pro přesun identity, dál platí: kdo ji obnoví, převezme vaši identitu bez další otázky, i když ji používáte tady. Soubor smažte a změňte klíč, záloha tím přestane platit.</string>
+    <string name="identity_move_backup_at_large_no_rotation">Záloha, kterou jste %1$s uložili pro přesun identity, dál platí: kdo ji obnoví, převezme vaši identitu bez další otázky, i když ji používáte tady. Soubor smažte všude, kde je uložený.</string>
+    <string name="identity_takeover_not_clean">Telefon už má vlastní kontakty, sdílení, kruhy nebo rodinné vazby. Identitu převezme jen telefon bez nich: smažte data aplikace (nebo ji nainstalujte znovu) a zálohu obnovte hned na začátku.</string>
+    <string name="identity_takeover_rotation">Na tomto telefonu probíhá změna klíče.</string>
+    <string name="identity_takeover_pending">Telefon už převzetí identity dokončuje. Restartujte aplikaci.</string>
+    <string name="identity_takeover_handed_over">Tento telefon svou identitu předal. Zpátky ji vrátí volba „Používat identitu zase tady“.</string>
+
+    <!-- Záloha: co nese z identity -->
+    <string name="identity_export_title">Identita v záloze</string>
+    <string name="identity_export_none">Jen data</string>
+    <string name="identity_export_none_note">Obnovený telefon bude mít novou identitu; kontakty, sdílení a rodinné vazby se navazují znovu.</string>
+    <string name="identity_export_move">Přesun na nový telefon</string>
+    <string name="identity_export_move_note">Záloha ponese i vaši identitu. Tento telefon ji přestane používat hned při vytvoření zálohy.</string>
+    <string name="identity_export_recovery">Pro případ ztráty telefonu</string>
+    <string name="identity_export_recovery_note">Záloha ponese i vaši identitu a telefon ji dál používá. Obnovit ji půjde, až tento telefon mít nebudete.</string>
+    <string name="identity_export_move_confirm_title">Přesunout identitu?</string>
+    <string name="identity_export_move_confirm_text">Tento telefon od teď za vás nic neodešle ani nepřijme. Kontakty, sdílení, kruhy, rodinné vazby a souhlasy převezme telefon, na kterém zálohu obnovíte volbou „Obnovit a převzít identitu“. Obnovte ji jen na jednom telefonu. Soubor obsahuje váš soukromý klíč: chraňte ho silným heslem.</string>
+    <string name="identity_export_move_confirm">Přesunout</string>
+    <string name="identity_export_recovery_confirm_title">Přibalit identitu do zálohy?</string>
+    <string name="identity_export_recovery_confirm_text">Soubor bude obsahovat váš soukromý klíč. Kdo ho získá i s heslem, může vystupovat jako vy. Uložte ho bezpečně a chraňte silným heslem. Po změně klíče vytvořte zálohu znovu.</string>
+    <string name="identity_export_recovery_confirm">Vytvořit zálohu</string>
+    <string name="identity_backup_saved_moved">Identita je v záloze a tento telefon ji už nepoužívá. Na novém telefonu zálohu obnovte volbou „Obnovit a převzít identitu“.</string>
+    <string name="identity_backup_saved_recovery">Záloha nese i vaši identitu. Uložte ji bezpečně.</string>
+
+    <!-- Obnova s převzetím identity -->
+    <string name="identity_restore_takeover">Obnovit a převzít identitu</string>
+    <string name="identity_restore_takeover_title">Převzít identitu ze zálohy?</string>
+    <string name="identity_restore_takeover_text">Telefon převezme vaši identitu ze zálohy: kontakty, sdílení, kruhy, rodinné vazby, souhlasy a věkové nastavení. Jde to jen na telefonu, který ještě nemá vlastní kontakty ani sdílení. Převzetí dokončí restart aplikace.</string>
+    <string name="identity_restore_takeover_confirm">Vybrat zálohu</string>
+    <string name="identity_old_phone_title">Je starý telefon pryč?</string>
+    <string name="identity_old_phone_text">Starý telefon tuto zálohu nepředal a identitu dál používal. Dva telefony se stejnou identitou se navzájem ruší a zprávy se ztrácejí. Pokračujte jen tehdy, když starý telefon nemáte (ztracený, rozbitý nebo smazaný). Po převzetí změňte klíč.</string>
+    <string name="identity_old_phone_confirm">Starý telefon už nemám</string>
+    <string name="identity_restored_taken_over">Identita je převzatá. Dokončí se po restartu aplikace.</string>
+    <string name="identity_restart_now">Restartovat aplikaci</string>
+
+    <!-- Obrazovka při převzetí a na předaném telefonu -->
+    <string name="identity_gate_title">Dokončení převzetí identity</string>
+    <string name="identity_gate_text">Data ze zálohy jsou obnovená. Aby telefon začal vystupovat jako vy, je potřeba aplikaci restartovat. Do té doby nic neodesílá ani nepřijímá.</string>
+    <string name="identity_gate_failed_title">Převzetí identity se nepodařilo</string>
+    <string name="identity_gate_failed_text">Klíč identity ze zálohy se v telefonu nepodařilo najít, a tak telefon nic neodesílá ani nepřijímá. Obnovte znovu stejnou zálohu s identitou.</string>
+    <string name="identity_gate_failed_retry">Obnovit zálohu znovu</string>
+    <string name="identity_away_title">Identita je předaná jinému telefonu</string>
+    <string name="identity_away_text">Od %1$s tento telefon za vás nic neodesílá ani nepřijímá. Vaše data tu zůstávají.</string>
+    <string name="identity_away_continue">Zobrazit data v tomto telefonu</string>
+    <string name="identity_away_resume">Používat identitu zase tady</string>
+    <string name="identity_away_resume_title">Používat identitu zase na tomto telefonu?</string>
+    <string name="identity_away_resume_text">Jen pokud zálohu s identitou nikde neobnovíte nebo jste ji smazali. Kdyby identitu používaly dva telefony, zprávy by se ztrácely a kontakty by dostávaly protichůdné změny.</string>
+    <string name="identity_away_resume_confirm">Používat tady</string>
+
+    <!-- První spuštění -->
+    <string name="identity_move_in_link">Přecházíte z jiného telefonu? Obnovte zálohu s identitou</string>
+    <string name="identity_move_in_title">Přechod z jiného telefonu</string>
+    <string name="identity_move_in_text">Pokud jste na starém telefonu vytvořili zálohu s identitou (Nastavení → Soukromí &amp; Záloha), obnovte ji tady. Telefon převezme vaše kontakty, sdílení, kruhy, rodinné vazby i věkové nastavení.</string>
+    <string name="identity_move_in_back">Zpět</string>
+
+    <!-- Karta identity v nastavení -->
+    <string name="identity_card_title">Vaše identita</string>
+    <string name="identity_card_text">Kontakty vás poznají podle klíče, který je jen v tomto telefonu. ID: %1$s</string>
+    <string name="identity_after_move">Identita se přesunula na tento telefon a kontakty vás zastihnou tady.</string>
+    <string name="identity_after_recovery">Identita je obnovená ze zálohy, kterou starý telefon nepředal. Pokud ho mohl někdo získat, změňte klíč: kontakty dostanou podepsané oznámení a starý klíč přestane platit.</string>
+    <string name="identity_ok">Rozumím</string>
+    <string name="identity_rotate">Změnit klíč</string>
+    <string name="identity_rotate_title">Změnit klíč identity?</string>
+    <string name="identity_rotate_text">Telefon vytvoří nový klíč a všem kontaktům pošle oznámení podepsané starým i novým klíčem. Kontakty, sdílení, kruhy i souhlasy, které jste dali jako rodič, přejdou na nový klíč. Až kontakty změnu přijmou, přepnete se na nový klíč restartem aplikace.</string>
+    <string name="identity_rotate_confirm">Vytvořit nový klíč</string>
+    <string name="identity_owner_check_title">Potvrďte, že jste to vy</string>
+    <string name="identity_owner_check_rotation">Změna klíče přesune vaši identitu na nový klíč a kontakty ho začnou následovat.</string>
+    <string name="identity_owner_check_backup">Záloha ponese klíč vaší identity.</string>
+    <string name="identity_owner_check_resume">Telefon začne vaši identitu znovu používat.</string>
+    <string name="identity_rotation_blocked_child">Dítě pod dohledem klíč nemění, protože na jeho klíč jsou vázané souhlasy rodičů. Na nový telefon se přesuňte zálohou s identitou.</string>
+    <string name="identity_rotation_blocked_away">Identita je předaná jinému telefonu.</string>
+    <plurals name="identity_rotation_progress">
+        <item quantity="one">Nový klíč přijalo %1$d z %2$d kontaktu.</item>
+        <item quantity="few">Nový klíč přijalo %1$d z %2$d kontaktů.</item>
+        <item quantity="many">Nový klíč přijalo %1$d z %2$d kontaktů.</item>
+        <item quantity="other">Nový klíč přijalo %1$d z %2$d kontaktů.</item>
+    </plurals>
+    <plurals name="identity_rotation_circle_members">
+        <item quantity="one">Oznámení dostane i %d člen vašich kruhů, se kterým nejste spárovaní. Přepnutí na něj nečeká.</item>
+        <item quantity="few">Oznámení dostanou i %d členové vašich kruhů, se kterými nejste spárovaní. Přepnutí na ně nečeká.</item>
+        <item quantity="many">Oznámení dostane i %d člena vašich kruhů, se kterými nejste spárovaní. Přepnutí na ně nečeká.</item>
+        <item quantity="other">Oznámení dostane i %d členů vašich kruhů, se kterými nejste spárovaní. Přepnutí na ně nečeká.</item>
+    </plurals>
+    <string name="identity_rotation_waiting">čeká</string>
+    <string name="identity_rotation_applied">přijato</string>
+    <string name="identity_rotation_refused">nedoručeno</string>
+    <string name="identity_rotation_ward">dítě</string>
+    <string name="identity_rotation_ward_behind">Některé z vašich dětí změnu ještě nepřijalo. Když se přepnete teď, jeho dohled se přeruší, dokud ji nepřijme nebo vás znovu nepřidá.</string>
+    <string name="identity_rotation_switch">Přepnout na nový klíč</string>
+    <string name="identity_rotation_force">Přepnout i tak</string>
+    <string name="identity_rotation_force_title">Přepnout bez všech kontaktů?</string>
+    <string name="identity_rotation_force_text">Kontakty, které změnu nepřijaly, vás pod novým klíčem nepoznají. Bude potřeba se s nimi znovu spárovat osobně a potvrdit, že jde o vaši novou identitu.</string>
+    <string name="identity_rotation_cancel">Zrušit změnu</string>
+    <string name="identity_rotation_cancel_until">Kontaktům se oznámení začne rozesílat v %1$s. Do té doby můžete změnu zrušit; potom už ne, ani kdyby ji ještě nikdo nepřijal.</string>
+    <string name="identity_rotation_restart">Klíč se změní při příštím spuštění aplikace.</string>
+    <string name="identity_rotation_finishing">Dokončuji změnu klíče…</string>
+    <string name="identity_rotation_done">Klíč je změněný. Starší zálohy s identitou nesou starý klíč, vytvořte novou.</string>
+
+    <!-- Nová identita kontaktu (osobně) -->
+    <string name="identity_inperson_title">Kontakt má nový telefon</string>
+    <string name="identity_inperson_text">Když někdo přišel o telefon bez zálohy, spárujte se s jeho novým telefonem osobně (QR kód) jako s novým kontaktem. Pak tady potvrďte, kterého kontaktu je to nová identita: sdílení a kruhy přejdou na ni.</string>
+    <string name="identity_inperson_action">Potvrdit novou identitu…</string>
+    <string name="identity_inperson_new">Nová identita (spárovaná osobně)</string>
+    <string name="identity_inperson_old">Nahrazuje kontakt</string>
+    <string name="identity_inperson_confirm_title">Je %1$s nová identita kontaktu %2$s?</string>
+    <string name="identity_inperson_confirm_text">Potvrďte jen tehdy, když jste se s novým telefonem spárovali osobně a víte, že patří kontaktu %1$s. Všechno, co s ním sdílíte, i jeho místo v kruzích, které spravujete, přejde na novou identitu a starý klíč přestane platit. Nejde to vzít zpět: kdyby nová identita patřila někomu jinému, dostával by vaše data on.</string>
+    <string name="identity_inperson_confirm">Potvrdit</string>
+    <string name="identity_inperson_done">Hotovo, kontakt přešel na novou identitu.</string>
+    <string name="identity_inperson_done_child">Hotovo. Rodinná vazba, ve které jste dohlíželi na původní identitu, skončila; dítě vás z nového telefonu přidá znovu.</string>
+    <string name="identity_inperson_guardian">Tento kontakt je váš rodič nebo zákonný zástupce. Jeho nový telefon potvrďte v Nastavení → Rodina (náhrada zástupce).</string>
+    <string name="identity_inperson_none">Nejdřív se s novým telefonem spárujte osobně.</string>
+    <string name="identity_action_failed">Nepodařilo se: %1$s</string>
+
+    <!-- Nástupnictví zástupce (dítě) -->
+    <string name="succession_title">Zástupce přišel o telefon</string>
+    <plurals name="succession_text">
+        <item quantity="one">Když rodič nebo zákonný zástupce přijde o telefon, spárujte se s jeho novým telefonem osobně (QR kód) a vyberte ho tady. Ostatní zástupci i starý telefon dostávají oznámení opakovaně a mají %d den na odmítnutí od chvíle, kdy ho telefon některého z nich zobrazí. Dokud oznámení žádný telefon zástupce nepotvrdí, čeká se čtyřikrát déle. Pak nový telefon převezme vše, co starý schválil.</item>
+        <item quantity="few">Když rodič nebo zákonný zástupce přijde o telefon, spárujte se s jeho novým telefonem osobně (QR kód) a vyberte ho tady. Ostatní zástupci i starý telefon dostávají oznámení opakovaně a mají %d dny na odmítnutí od chvíle, kdy ho telefon některého z nich zobrazí. Dokud oznámení žádný telefon zástupce nepotvrdí, čeká se čtyřikrát déle. Pak nový telefon převezme vše, co starý schválil.</item>
+        <item quantity="many">Když rodič nebo zákonný zástupce přijde o telefon, spárujte se s jeho novým telefonem osobně (QR kód) a vyberte ho tady. Ostatní zástupci i starý telefon dostávají oznámení opakovaně a mají %d dne na odmítnutí od chvíle, kdy ho telefon některého z nich zobrazí. Dokud oznámení žádný telefon zástupce nepotvrdí, čeká se čtyřikrát déle. Pak nový telefon převezme vše, co starý schválil.</item>
+        <item quantity="other">Když rodič nebo zákonný zástupce přijde o telefon, spárujte se s jeho novým telefonem osobně (QR kód) a vyberte ho tady. Ostatní zástupci i starý telefon dostávají oznámení opakovaně a mají %d dní na odmítnutí od chvíle, kdy ho telefon některého z nich zobrazí. Dokud oznámení žádný telefon zástupce nepotvrdí, čeká se čtyřikrát déle. Pak nový telefon převezme vše, co starý schválil.</item>
+    </plurals>
+    <string name="succession_action">Nahradit zástupce…</string>
+    <string name="succession_old">Zástupce, který přišel o telefon</string>
+    <string name="succession_new">Jeho nový telefon (spárovaný osobně)</string>
+    <string name="succession_start">Zahájit náhradu</string>
+    <string name="succession_started">Náhrada je zahájená. Zástupcům telefon posílá oznámení, dokud čeká.</string>
+    <string name="succession_check_not_a_minor">Náhrada zástupce je jen pro nezletilé.</string>
+    <string name="succession_check_not_a_guardian">Vybraná osoba není vaším ověřeným zástupcem.</string>
+    <string name="succession_check_invalid_successor">Nová identita nemůže být vaše ani původního zástupce.</string>
+    <string name="succession_check_previously_removed">Tato identita už vaším zástupcem byla a vazba byla zrušena. Vrátit se může jen běžnou žádostí o přidání rodiče.</string>
+    <string name="succession_check_already_waiting">Náhrada tohoto zástupce už probíhá.</string>
+    <string name="succession_check_recently_refused">Náhradu tohoto zástupce nedávno některý zástupce odmítl. Znovu ji lze zahájit nejdříve za 30 dní od odmítnutí.</string>
+    <string name="succession_check_refused_as_guardian">Tuto identitu jako dalšího zástupce odmítl váš zástupce. Nahradit jí zástupce nejde.</string>
+    <plurals name="succession_days_left">
+        <item quantity="one">zbývá asi %d den</item>
+        <item quantity="few">zbývají asi %d dny</item>
+        <item quantity="many">zbývá asi %d dne</item>
+        <item quantity="other">zbývá asi %d dní</item>
+    </plurals>
+    <string name="succession_row">%1$s → %2$s</string>
+    <string name="succession_status_waiting">zástupce o náhradě ví, %1$s</string>
+    <string name="succession_status_unconfirmed">žádný telefon zástupce zatím oznámení nepotvrdil, proto se čeká déle; %1$s</string>
+    <string name="succession_status_confirming">čeká na potvrzení nového telefonu nebo dalšího zástupce</string>
+    <string name="succession_status_completed">dokončeno</string>
+    <string name="succession_status_vetoed">odmítnuto</string>
+    <string name="succession_status_cancelled">zrušeno</string>
+    <string name="succession_cancel">Zrušit</string>
+
+    <!-- Nástupnictví zástupce (telefon zástupce) -->
+    <string name="succession_notice_title">Náhrada zástupce</string>
+    <string name="succession_notice_waiting">Dítě %1$s nahrazuje zástupce %2$s novou identitou %3$s. Pokud to není v pořádku, odmítněte to.</string>
+    <string name="succession_notice_you_new">Dítě %1$s vás po čekací době přidá jako zástupce místo identity %2$s. Pokud to nejste vy nebo zástupcem být nemáte, odmítněte to.</string>
+    <string name="succession_notice_you_old">Dítě %1$s vás nahrazuje novou identitou %2$s, jako byste přišli o telefon. Pokud to není pravda, odmítněte to.</string>
+    <string name="succession_notice_finished">Dítě %1$s: náhrada %2$s → %3$s, %4$s.</string>
+    <string name="succession_veto">Odmítnout</string>
+    <string name="succession_veto_title">Odmítnout náhradu zástupce?</string>
+    <string name="succession_veto_text">Náhrada se zastaví a nic se nezmění. Odmítněte, pokud nová identita nepatří původnímu zástupci nebo pokud jeho telefon ztracený není.</string>
+    <string name="succession_vetoed_by_you">Odmítli jste.</string>
+    <string name="succession_decline_title">Odmítnout roli zástupce?</string>
+    <string name="succession_decline_text">Náhrada se zastaví a zástupcem dítěte se nestanete. Odmítněte, pokud nejste nový telefon původního zástupce.</string>
+
+    <!-- Druhý zástupce -->
+    <string name="second_guardian_title">Přidejte druhého zástupce</string>
+    <string name="second_guardian_text">Máte jednoho rodiče nebo zákonného zástupce. Když přijde o telefon, nebude mít kdo schvalovat sdílení, dokud ho nenahradíte. Druhý zástupce to pojistí: přidejte ho výše v části s rodiči.</string>
+    <string name="second_guardian_later">Později</string>
+    <string name="second_guardian_dismiss">Už neukazovat</string>
+
+    <!-- Konec nezletilosti -->
+    <plurals name="majority_claimed">
+        <item quantity="one">Podle data narození v tomto telefonu je vám 18 let. Telefony zástupců oznámení zobrazily; když nikdo nevznese námitku, dohled skončí asi za %d den.</item>
+        <item quantity="few">Podle data narození v tomto telefonu je vám 18 let. Telefony zástupců oznámení zobrazily; když nikdo nevznese námitku, dohled skončí asi za %d dny.</item>
+        <item quantity="many">Podle data narození v tomto telefonu je vám 18 let. Telefony zástupců oznámení zobrazily; když nikdo nevznese námitku, dohled skončí asi za %d dne.</item>
+        <item quantity="other">Podle data narození v tomto telefonu je vám 18 let. Telefony zástupců oznámení zobrazily; když nikdo nevznese námitku, dohled skončí asi za %d dní.</item>
+    </plurals>
+    <string name="majority_waiting_for">Podle data narození v tomto telefonu je vám 18 let. Lhůta pro námitku začne běžet, až oznámení zobrazí telefon každého zástupce. Zatím chybí: %1$s. Telefon oznámení posílá opakovaně; zástupce vás může uvolnit i hned.</string>
+    <string name="majority_objected">Zástupce vznesl námitku proti konci dohledu. Uvolnit vás teď může jen zástupce.</string>
+    <string name="majority_released">Dohled skončil podle data narození.</string>
+    <string name="majority_notice_title">Konec dohledu podle data narození</string>
+    <string name="majority_notice_claimed">Telefon dítěte %1$s hlásí 18 let podle zadaného data narození. Když nevznesete námitku, dohled skončí nejdříve %2$s.</string>
+    <string name="majority_object">Vznést námitku</string>
+    <string name="majority_object_title">Vznést námitku proti konci dohledu?</string>
+    <string name="majority_object_text">Datum narození v telefonu dítěte podle vás nesedí. Dohled pokračuje a později ho můžete ukončit sami uvolněním dítěte.</string>
+    <string name="majority_notice_objected">Vznesli jste námitku, dohled nad dítětem %1$s pokračuje.</string>
+    <string name="majority_notice_released">Dohled nad dítětem %1$s skončil podle data narození.</string>
+    <string name="majority_notice_released_unexpected">Telefon dítěte %1$s ukončil dohled podle data narození, ačkoli tento telefon neměl oznámení po celou lhůtu nebo jste vznesli námitku. Dohled už neplatí; promluvte si s dítětem.</string>
+
+    <!-- Náhled obnovy (šestý audit, nález 15) -->
+    <string name="backup_step_checking">Čtu zálohu a zjišťuji, co by obnova udělala…</string>
+    <string name="backup_restored_hidden">Skrytých měření v telefonu, která záloha vede jako „není moje“: %1$d.</string>
+    <string name="restore_preview_title">Obnovit tuto zálohu?</string>
+    <string name="restore_preview_title_takeover">Převzít identitu z této zálohy?</string>
+    <string name="restore_preview_created">Záloha z %1$s (verze aplikace %2$s).</string>
+    <string name="restore_preview_holds">Obsahuje měření: %1$d, aktivit: %2$d.</string>
+    <string name="restore_preview_adds">Do telefonu přibude záznamů: %1$d.</string>
+    <string name="restore_preview_adds_nothing">Do telefonu nepřibude nic: vše ze zálohy tu už je.</string>
+    <string name="restore_preview_present">V telefonu už je a zůstane beze změny: %1$d.</string>
+    <string name="restore_preview_keeps">Obnova záznamy v telefonu nepřepisuje ani nemaže. Plány se sloučí s těmi, které tu máte.</string>
+    <string name="restore_preview_hides">Skryje se měření v tomto telefonu, která záloha vede jako „není moje“: %1$d.</string>
+    <string name="restore_preview_skips">Přeskočí se položek, které tato verze aplikace neumí přečíst: %1$d.</string>
+    <string name="restore_preview_identity">Telefon převezme identitu %1$s (%2$s) s kontakty (%3$d), rodinnými vazbami (%4$d), sdílením, kruhy a souhlasy. Převzetí dokončí restart aplikace.</string>
+    <string name="restore_preview_identity_ignored">Záloha nese i identitu %1$s. Tato obnova ji nepřevezme; k tomu slouží „Obnovit a převzít identitu“.</string>
+    <string name="restore_preview_handed_over">Starý telefon identitu při této záloze předal a přestal ji používat. Pokračujte jen tehdy, když to na starém telefonu stále platí (ukazuje, že identitu předal). Kdyby ji mezitím začal používat znovu, dva telefony se stejnou identitou by se navzájem rušily a zprávy by se ztrácely.</string>
+    <string name="restore_preview_confirm">Obnovit</string>
+    <string name="restore_preview_confirm_takeover">Převzít identitu</string>
+
+    <!-- Systémová oznámení o rodinných zprávách a o změně klíče kontaktu (FamilyNoticeTexts); %1$s je jméno, pod kterým telefon druhou stranu zná. -->
+    <string name="family_notice_succession_review_title">Dítě nahrazuje zástupce</string>
+    <string name="family_notice_succession_review_text">%1$s nahrazuje telefon zástupce novým. Pokud to není v pořádku, odmítněte to v Nastavení → Rodina.</string>
+    <string name="family_notice_succession_refused_title">Náhrada zástupce odmítnuta</string>
+    <string name="family_notice_succession_refused_text">%1$s náhradu zástupce odmítá. Nic se nemění.</string>
+    <string name="family_notice_majority_review_title">Dítě hlásí plnoletost</string>
+    <string name="family_notice_majority_review_text">Telefon, který znáte jako %1$s, hlásí, že jeho uživateli je podle data narození 18 let. Pokud to nesedí, vzneste námitku v Nastavení → Rodina; jinak dohled po uplynutí lhůty skončí.</string>
+    <string name="family_notice_majority_released_title">Dohled skončil</string>
+    <string name="family_notice_majority_released_text">Dohled nad telefonem, který znáte jako %1$s, skončil podle data narození.</string>
+    <string name="family_notice_majority_objected_title">Námitka proti konci dohledu</string>
+    <string name="family_notice_majority_objected_text">%1$s s koncem dohledu nesouhlasí. Dohled trvá, dokud vás zástupce neuvolní.</string>
+    <string name="identity_notice_contact_rotated_title">Kontakt změnil klíč identity</string>
+    <string name="identity_notice_contact_rotated_text">%1$s přešel na nový klíč a váš telefon ho následoval. Pokud o tom kontakt neví, mohl se jeho telefon dostat do cizích rukou: ověřte si to u něj jinou cestou.</string>
+    <string name="identity_notice_member_rotated_title">Člen kruhu změnil klíč identity</string>
+    <string name="identity_notice_member_rotated_text">%1$s přešel na nový klíč a váš telefon ho následoval. Pokud o tom neví, mohl se jeho telefon dostat do cizích rukou: ověřte si to u něj nebo u správce kruhu jinou cestou.</string>
+</resources>

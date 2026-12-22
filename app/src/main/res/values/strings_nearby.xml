@@ -20,7 +20,7 @@
     <string name="nearby_result_counts">Potvrzeno odeslaných zpráv: %1$d, přijato: %2$d</string>
     <string name="nearby_result_pending">Zbývá odeslat: %1$d. Odešle se příště nebo přes síť.</string>
     <string name="nearby_result_interrupted">Spojení se přerušilo dřív, než bylo vše předané.</string>
-    <string name="nearby_unknown_contact">Kontakt</string>
+    <string name="nearby_unknown_contact">Někdo mimo vaše kontakty</string>
     <string name="nearby_stop">Ukončit předání</string>
     <string name="nearby_again">Zkusit znovu</string>
     <string name="nearby_close">Zavřít</string>

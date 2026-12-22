@@ -14,6 +14,13 @@ data class HeartRateMeasurement(
     val sensorContact: SensorContact,
     val energyExpendedKj: Int?,
     val rrIntervalsMs: List<Double>,
+    /**
+     * Kdy zpráva přišla z Bluetooth (monotónní hodiny, ms), nastavené hned v callbacku. Zpracování může za příchodem
+     * zaostat (vyrovnávací paměť zpráv, vytížené vlákno) a dávka zpráv zpracovaná najednou by jinak vypadala jako
+     * výpadek úderů, kdežto zprávy zahozené z plné paměti by se ztratily bez stopy (F-02). `null` = neznámé
+     * (parser, testy); pak platí čas zpracování. Všechny zprávy jednoho záznamu mají čas ze stejných hodin.
+     */
+    val receivedAtMs: Long? = null,
 )
 
 /** UUID z Bluetooth SIG Assigned Numbers (16bitové hodnoty v základním UUID). */

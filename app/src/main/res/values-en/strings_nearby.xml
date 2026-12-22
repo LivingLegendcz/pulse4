@@ -20,7 +20,7 @@
     <string name="nearby_result_counts">Sent messages confirmed: %1$d, received: %2$d</string>
     <string name="nearby_result_pending">Still to send: %1$d. It will go next time or over the network.</string>
     <string name="nearby_result_interrupted">The connection dropped before everything was passed on.</string>
-    <string name="nearby_unknown_contact">Contact</string>
+    <string name="nearby_unknown_contact">Someone outside your contacts</string>
     <string name="nearby_stop">Stop</string>
     <string name="nearby_again">Try again</string>
     <string name="nearby_close">Close</string>

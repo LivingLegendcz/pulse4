@@ -264,8 +264,8 @@ sequenceDiagram
 - Řešení: rodič připojí **druhý OAuth token pro dětský profil** (`withings.child.tokens`, při přihlášení vybere dítě)
   a Pulse4 posílá dětská vážení přes šifrované P2P zprávou `family.weight.push` do telefonu dítěte. Tam se uloží do
   jeho vlastní tabulky `observation` (pokud má dítě zapnuto „Přijímat moji váhu od rodiče“).
-- Volitelně lze přeposílat i vážení z rodičova profilu v dětském pásmu (`childWeightMinKg..childWeightMaxKg`,
-  výchozí 12–45 kg) nebo poslat váhu ručně.
+- Dítěti se posílají jen vážení jeho navázaného profilu: přímo stažená i ta, která už jsou v databázi rodiče.
+  Profil určuje účet, ne váhové pásmo (zbývá jen kontrola věrohodnosti hodnoty). Váhu lze poslat i ručně.
 - **Filtr cizích vážení** (`weightFilterMinKg..MaxKg`, výchozí 45–130 kg) vyřadí z trendu rodiče vážení dítěte nebo
   vážení s dítětem v náručí. Nejednoznačná měření (jen `attrib` 1; hodnoty 5 a 8 jsou běžná měření) se drží mimo
   graf, dokud je uživatel nepotvrdí. Filtr se nevztahuje na ruční zápisy ani na váhy, které dítěti přeposlal rodič.

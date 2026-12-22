@@ -21,7 +21,7 @@ coroutines = "1.11.0"
 serialization = "1.13.0"
 maplibre = "13.7.1"
 zxing = "3.5.4"
-play-code-scanner = "16.1.0"
+camerax = "1.5.3"
 play-app-update = "2.1.0"
 junit4 = "4.13.2"
 sqlite-jdbc = "3.41.2.2"
@@ -65,7 +65,10 @@ coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", ve
 serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 maplibre-android = { module = "org.maplibre.gl:android-sdk", version.ref = "maplibre" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
-play-code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version.ref = "play-code-scanner" }
+camera-core = { module = "androidx.camera:camera-core", version.ref = "camerax" }
+camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
+camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
+camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
 play-app-update = { module = "com.google.android.play:app-update-ktx", version.ref = "play-app-update" }
 junit4 = { module = "junit:junit", version.ref = "junit4" }
 sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite-jdbc" }

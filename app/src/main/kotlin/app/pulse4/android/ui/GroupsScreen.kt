@@ -3,6 +3,7 @@
 package app.pulse4.android.ui
 
 import app.pulse4.domain.runCatchingCancellable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.pulse4.domain.czechName
 
@@ -56,7 +57,6 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.QrCode
-import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Scale
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
@@ -84,6 +84,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -96,17 +97,20 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pulse4.android.R
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
+import app.pulse4.android.ui.qr.QrScanButton
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.data.ReceivedRow
 import app.pulse4.android.data.effectiveMovingTimeS
 import app.pulse4.android.data.toDomain
 import app.pulse4.android.di.ConsentUiState
+import app.pulse4.android.di.PairingOutcome
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.domain.Activity
 import app.pulse4.domain.MetricType
@@ -129,11 +133,11 @@ import app.pulse4.sync.PairingResult
 import app.pulse4.sync.Wire
 import app.pulse4.ui.Aggregation
 import app.pulse4.ui.ChartKey
+import app.pulse4.ui.CircleLeaderboard
 import app.pulse4.ui.GrantEditor
 import app.pulse4.ui.Labels
+import app.pulse4.ui.QrEncoder
 import androidx.compose.ui.graphics.FilterQuality
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.qrcode.QRCodeWriter
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -155,22 +159,23 @@ internal fun filterTopLevelGroupActivities(
 }
 
 /**
- * QR kód jako bitmapa s jedním pixelem na modul (typicky ~40–80 px, s okrajem 4 moduly).
+ * QR kód jako bitmapa s jedním pixelem na modul (typicky ~40–80 px, s okrajem 2 moduly; bílý podklad kolem
+ * obrázku doplní zbytek tichého okraje). Text se kóduje v UTF-8 ([QrEncoder]), takže jméno s diakritikou
+ * přečte druhý telefon beze změny.
  *
  * Vykresluje se přes `Image(filterQuality = FilterQuality.None)`, takže se zvětší bez rozmazání
  * na libovolnou velikost a hustotu displeje (ostrý i na xxxhdpi / tabletu), a místo ~350 tis.
  * volání `setPixel` se celá bitmapa naplní jedním `setPixels`.
  */
 fun qrBitmap(text: String): Bitmap {
-    val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0)
-    val w = m.width
-    val h = m.height
-    val pixels = IntArray(w * h)
-    for (y in 0 until h) {
-        val row = y * w
-        for (x in 0 until w) pixels[row + x] = if (m[x, y]) AColor.BLACK else AColor.WHITE
+    val m = QrEncoder.encode(text)
+    val n = m.size
+    val pixels = IntArray(n * n)
+    for (y in 0 until n) {
+        val row = y * n
+        for (x in 0 until n) pixels[row + x] = if (m.dark(x, y)) AColor.BLACK else AColor.WHITE
     }
-    return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setPixels(pixels, 0, w, 0, 0, w, h) }
+    return Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888).also { it.setPixels(pixels, 0, n, 0, 0, n, n) }
 }
 
 /**
@@ -225,9 +230,10 @@ fun GroupsScreen(
     var openedGroupId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     // Systémové „zpět“ z detailu kruhu vrací na seznam kruhů (dřív přeskočilo na jiný tab / ukončilo aplikaci).
     androidx.activity.compose.BackHandler(enabled = openedGroupId != null) { openedGroupId = null }
-    var showPairingDialog by remember { mutableStateOf(false) }
-    var showNewGroupDialog by remember { mutableStateOf(false) }
-    var showAddFamilyDialog by remember { mutableStateOf(false) }
+    // Otevřený dialog (i s rozpracovaným obsahem) přežije otočení obrazovky.
+    var showPairingDialog by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showNewGroupDialog by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showAddFamilyDialog by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     if (showPairingDialog) {
         PairingModalDialog(sl = sl, onDismiss = { showPairingDialog = false })
@@ -547,8 +553,13 @@ private fun GroupsTreeRootView(
             }
         }
 
+        // H2-01: žádosti o spárování a stopy nespárovaných telefonů
+        PairingRequestsSection(sl, Modifier.padding(top = 12.dp))
+
         // Souhlas rodiče u kruhů a zaparkované pozvánky (jen účet nezletilého)
         CircleConsentSection(sl)
+        // Šestý audit (2): pozvánky do kruhů, které telefon nemůže ověřit, čekají na rozhodnutí uživatele.
+        CircleInvitationSection(sl, contacts, onJoined = onOpenGroup)
         NearbyHandoffCard(sl, Modifier.padding(top = 12.dp))
 
         Spacer(Modifier.height(18.dp))
@@ -1010,7 +1021,7 @@ private fun GroupTreeFolderCard(
                     }
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "${memberNames.size} členů: ${memberNames.joinToString(", ")}",
+                        "${pluralStringResource(R.plurals.ui2_members, memberNames.size, memberNames.size)}: ${memberNames.joinToString(", ")}",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFE2E8F0),
                         maxLines = 1,
@@ -1053,7 +1064,7 @@ private fun GroupTreeFolderCard(
                             Icon(Icons.AutoMirrored.Outlined.DirectionsRun, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(13.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                "$sharedActivitiesCount aktivit",
+                                pluralStringResource(R.plurals.ui2_activities, sharedActivitiesCount, sharedActivitiesCount),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = JetBrainsMonoFamily,
                                 color = Color(0xFF10B981),
@@ -1073,7 +1084,7 @@ private fun GroupTreeFolderCard(
                                 Icon(Icons.Outlined.Share, contentDescription = null, tint = accentColor, modifier = Modifier.size(13.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text(
-                                    "Sdílím $activeCategoriesCount sekcí",
+                                    pluralStringResource(R.plurals.ui2_sharing_sections, activeCategoriesCount, activeCategoriesCount),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = accentColor,
@@ -1115,7 +1126,10 @@ private fun GroupDetailBranchView(
     onOpenActivity: (String) -> Unit,
     onCompareActivities: (List<String>) -> Unit,
 ) {
-    var activeTab by remember { mutableStateOf(0) } // 0 = Metriky, 1 = Aktivity, 2 = Členové & Sdílení
+    var activeTab by rememberSaveable { mutableStateOf(0) } // 0 = Metriky, 1 = Aktivity, 2 = Členové & Sdílení
+    // Review H2-V01: members whose key an admin passed on are shown under the name they paired with the admin with.
+    val passedOn by io(currentGroup) { sl.shareService.circleKeys.byIdentity() }
+    val circleContacts = remember(contacts, passedOn) { withPassedOnMembers(contacts, passedOn.orEmpty().values) }
 
     val participantIds = remember(currentGroup, contacts, meId, receivedDaily) {
         if (currentGroup != null) {
@@ -1126,9 +1140,9 @@ private fun GroupDetailBranchView(
     }
 
     val groupTitle = currentGroup?.name ?: "Všichni spárovaní přátelé"
-    val memberNames = remember(participantIds, contacts, meId) {
+    val memberNames = remember(participantIds, circleContacts, meId) {
         participantIds.map { id ->
-            if (id == meId) "Já" else contacts.firstOrNull { it.identity == id }?.displayName ?: id.take(8)
+            if (id == meId) "Já" else circleContacts.firstOrNull { it.identity == id }?.displayName ?: id.take(8)
         }
     }
     val headerBgRes = if (currentGroup == null) R.drawable.img_nordic_wellness_hero else R.drawable.img_alpine_trail_hero
@@ -1202,7 +1216,7 @@ private fun GroupDetailBranchView(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                "${participantIds.size} členů · ${memberNames.joinToString(", ")}",
+                                "${pluralStringResource(R.plurals.ui2_members, participantIds.size, participantIds.size)} · ${memberNames.joinToString(", ")}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFFCBD5E1),
                                 maxLines = 1,
@@ -1269,6 +1283,8 @@ private fun GroupDetailBranchView(
         }
 
         Spacer(Modifier.height(8.dp))
+        // Review B-13: a claim to take over the circle, or the prompt to name a co-admin.
+        if (currentGroup != null) CircleSuccessionSection(sl, currentGroup, meId, circleContacts)
 
         when (activeTab) {
             0 -> GroupMetricsComparisonSection(
@@ -1276,11 +1292,11 @@ private fun GroupDetailBranchView(
                 groupTitle = groupTitle,
                 participantIds = participantIds,
                 meId = meId,
-                contacts = contacts,
+                contacts = circleContacts,
                 receivedDaily = receivedDaily
             )
             1 -> GroupSharedActivitiesSection(
-                contacts = contacts,
+                contacts = circleContacts,
                 participantIds = participantIds,
                 receivedActs = receivedActs,
                 myActs = myActs,
@@ -1294,6 +1310,7 @@ private fun GroupDetailBranchView(
                 meId = meId,
                 participantIds = participantIds,
                 contacts = contacts,
+                passedOn = passedOn.orEmpty(),
                 activeGrants = activeGrants,
                 onOpenPairing = onOpenPairing,
                 onOpenAddFamily = onOpenAddFamily,
@@ -1317,8 +1334,8 @@ private fun GroupMetricsComparisonSection(
     receivedDaily: List<ReceivedRow>,
 ) {
     val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
-    var activeField by remember { mutableStateOf(Field.HRV_DAILY) }
-    var windowDays by remember { mutableStateOf(7) }
+    var activeField by rememberSaveable { mutableStateOf(Field.HRV_DAILY) }
+    var windowDays by rememberSaveable { mutableStateOf(7) }
 
     val palette = listOf(
         Color(0xFF10B981), // Emerald (Já)
@@ -1347,8 +1364,10 @@ private fun GroupMetricsComparisonSection(
         else -> ""
     }
 
-    val myDataByDate by io(Triple(activeField, windowDays, units)) {
-        val today = LocalDate.now(ZoneId.of(sl.settings.zoneId))
+    // Stejný „dnes“ jako ostatní obrazovky (pásmo z Nastavení, přepnutí o půlnoci), H1-13.
+    val groupToday by rememberToday(sl)
+    val myDataByDate by io(listOf(activeField, windowDays, units, groupToday)) {
+        val today = groupToday
         val obs = if (metricTypeForField == MetricType.WEIGHT) {
             runCatchingCancellable { sl.withings.trend(MetricType.WEIGHT, windowDays) }.getOrDefault(emptyList())
         } else {
@@ -1360,7 +1379,7 @@ private fun GroupMetricsComparisonSection(
     }
 
     val datesAxis = myDataByDate?.first ?: (0 until windowDays).map {
-        LocalDate.now().minusDays((windowDays - 1 - it).toLong()).toString()
+        groupToday.minusDays((windowDays - 1 - it).toLong()).toString()
     }
     val myMap = myDataByDate?.second.orEmpty()
 
@@ -1478,7 +1497,7 @@ private fun GroupMetricsComparisonSection(
         MultiSeriesLineChart(
             series = multiSeries,
             xLabels = datesAxis.map { it.takeLast(5) },
-            title = "$groupTitle · ${windowDays} dní",
+            title = "$groupTitle · ${pluralStringResource(R.plurals.sharing_days, windowDays, windowDays)}",
             infoKey = ChartKey.GROUP_COMPARE,
             defaultIndependentScale = false
         )
@@ -1491,44 +1510,53 @@ private fun GroupMetricsComparisonSection(
             icon = if (isRanked) Icons.Outlined.EmojiEvents else Icons.Outlined.People
         )
 
-        val orderedParticipants = remember(participantIds, multiSeries, activeField, contacts, meId, isRanked) {
-            val items = participantIds.mapIndexed { idx, memberId ->
-                val seriesItem = multiSeries.firstOrNull { it.id == memberId }
-                val finiteVals = seriesItem?.values?.filterNotNull().orEmpty()
-                val latestVal = finiteVals.lastOrNull()
-                val avgVal = if (finiteVals.isNotEmpty()) finiteVals.average() else null
-                Triple(idx, memberId, Pair(latestVal, avgVal))
+        // Pořadí podle hodnot jednoho dne (posledního, kdy mají data všichni), jinak podle průměru za okno; u člena
+        // den poslední hodnoty a důvod prázdného stavu (H1-V08, CircleLeaderboard).
+        val leaderboard = remember(participantIds, multiSeries, dailyFieldsByAuthor, datesAxis, activeField, meId, isRanked) {
+            val members = participantIds.map { memberId ->
+                val values = multiSeries.firstOrNull { it.id == memberId }?.values.orEmpty()
+                val byDay = if (memberId == meId) null else dailyFieldsByAuthor[memberId].orEmpty()
+                val lastWithField = byDay?.filterValues { activeField in it }?.keys?.maxOrNull()
+                val gap = when {
+                    byDay == null -> CircleLeaderboard.Gap.NONE
+                    byDay.isEmpty() -> CircleLeaderboard.Gap.NOTHING_SHARED
+                    lastWithField == null -> CircleLeaderboard.Gap.NOT_SHARING_FIELD
+                    else -> CircleLeaderboard.Gap.NO_DATA_IN_WINDOW
+                }
+                CircleLeaderboard.Member(memberId, values, gap, lastWithField)
             }
+            CircleLeaderboard.build(datesAxis, members, ranked = isRanked, lowerIsBetter = activeField == Field.HR_DAILY)
+        }
+        CircleLeaderboard.basisNote(leaderboard, fmt)?.let { note ->
+            Text(note, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+        }
+
+        val orderedParticipants = remember(leaderboard, participantIds, contacts, meId, isRanked) {
+            val origIndex = participantIds.withIndex().associate { (i, id) -> id to i }
+            val items = leaderboard.entries.map { (origIndex[it.memberId] ?: 0) to it }
             if (isRanked) {
-                items.sortedWith(
-                    compareByDescending<Triple<Int, String, Pair<Double?, Double?>>> { it.third.first != null }
-                        .thenBy {
-                            val v = it.third.first ?: 0.0
-                            if (activeField == Field.HR_DAILY) v else -v
-                        }
-                )
+                items
             } else {
                 // U tělesných / individuálních metrik (např. váha) bez pořadí: nejdřív Já, pak podle jména.
                 items.sortedWith(
-                    compareByDescending<Triple<Int, String, Pair<Double?, Double?>>> { it.second == meId }
-                        .thenByDescending { it.third.first != null }
-                        .thenBy { (_, id, _) ->
-                            (contacts.firstOrNull { it.identity == id }?.displayName ?: id).lowercase()
+                    compareByDescending<Pair<Int, CircleLeaderboard.Entry>> { it.second.memberId == meId }
+                        .thenByDescending { it.second.shown != null }
+                        .thenBy { (_, e) ->
+                            (contacts.firstOrNull { it.identity == e.memberId }?.displayName ?: e.memberId).lowercase()
                         }
                 )
             }
         }
 
-        orderedParticipants.forEachIndexed { rankIdx, (origIdx, memberId, stats) ->
+        orderedParticipants.forEach { (origIdx, entry) ->
+            val memberId = entry.memberId
             val isMe = memberId == meId
             val contact = contacts.firstOrNull { it.identity == memberId }
             val displayShort = if (isMe) "Já" else contact?.displayName ?: memberId.take(8)
             val memberName = if (isMe) "Já (vlastník)" else contact?.displayName ?: (memberId.take(8) + "…")
             val memberColor = palette[origIdx % palette.size]
-            val seriesItem = multiSeries.firstOrNull { it.id == memberId }
-            val finiteVals = seriesItem?.values?.filterNotNull().orEmpty()
-            val latestVal = stats.first
-            val avgVal = stats.second
+            val latestVal = entry.shown
+            val avgVal = entry.average
 
             Card(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
@@ -1558,7 +1586,7 @@ private fun GroupMetricsComparisonSection(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                             val badgeText = when {
-                                isRanked -> if (latestVal != null) "#${rankIdx + 1}" else "—"
+                                isRanked -> entry.rank?.let { "#$it" } ?: "—"
                                 isMe -> "Já"
                                 else -> memberInitials(displayShort)
                             }
@@ -1589,9 +1617,7 @@ private fun GroupMetricsComparisonSection(
                                     )
                                 }
                                 Text(
-                                    if (isMe) "Moje lokální měření"
-                                    else if (finiteVals.isNotEmpty()) "P2P synchronizováno (${finiteVals.size}/${windowDays} dní)"
-                                    else "Čeká na sdílená P2P data",
+                                    CircleLeaderboard.memberStatus(entry, isMe, windowDays, fmt),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF94A3B8)
                                 )
@@ -1609,10 +1635,13 @@ private fun GroupMetricsComparisonSection(
                                 fontWeight = FontWeight.ExtraBold,
                                 color = if (latestVal != null) memberColor else Color(0xFF64748B)
                             )
-                            if (avgVal != null && finiteVals.size >= 2) {
+                            CircleLeaderboard.valueNote(entry, fmt)?.let { note ->
+                                Text(note, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 10.sp)
+                            }
+                            if (avgVal != null && entry.count >= 2) {
                                 val rangeDecimals = if (activeField == Field.WEIGHT || activeField == Field.SLEEP_DURATION) 1 else 0
                                 Text(
-                                    "Ø ${formatGroupFieldValue(activeField, avgVal)} · ${fmt.number(finiteVals.min(), rangeDecimals)}–${fmt.number(finiteVals.max(), rangeDecimals)}",
+                                    "Ø ${formatGroupFieldValue(activeField, avgVal)} · ${fmt.number(entry.min ?: avgVal, rangeDecimals)}–${fmt.number(entry.max ?: avgVal, rangeDecimals)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = JetBrainsMonoFamily,
                                     color = Color(0xFFCBD5E1),
@@ -1666,8 +1695,8 @@ private fun GroupSharedActivitiesSection(
     onOpenActivity: (String) -> Unit,
     onCompareActivities: (List<String>) -> Unit,
 ) {
-    var filterMode by remember { mutableStateOf(0) } // 0 = Vše v kruhu, 1 = Od členů kruhu, 2 = Moje
-    var selectedActsForCompare by remember { mutableStateOf(setOf<String>()) }
+    var filterMode by rememberSaveable { mutableStateOf(0) } // 0 = Vše v kruhu, 1 = Od členů kruhu, 2 = Moje
+    var selectedActsForCompare by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf(setOf<String>()) }
 
     val contactsMap = remember(contacts) { contacts.associate { it.identity to it.displayName } }
     val participantSet = remember(participantIds) { participantIds.toSet() }
@@ -1723,7 +1752,8 @@ private fun GroupSharedActivitiesSection(
                         maxHeartRate = row.maxHeartRate,
                         caloriesKcal = row.caloriesKcal,
                         aerobicTe = row.aerobicTe,
-                        trainingLoad = row.trainingLoad
+                        trainingLoad = row.trainingLoad,
+                        zoneId = row.zoneId,
                     )
                 } else {
                     val a = row.json?.let { js -> runCatchingCancellable { Wire.json.decodeFromString(Activity.serializer(), js) }.getOrNull() } ?: return@mapNotNull null
@@ -1743,11 +1773,13 @@ private fun GroupSharedActivitiesSection(
                         maxHeartRate = a.maxHeartRate,
                         caloriesKcal = a.caloriesKcal,
                         aerobicTe = a.aerobicTrainingEffect,
-                        trainingLoad = a.trainingLoad
+                        trainingLoad = a.trainingLoad,
+                        zoneId = a.zoneId,
                     )
                 }
             }
-            (shared + mine).sortedByDescending { it.startUtcMs ?: 0L }
+            // Sdílená aktivita bez přesného času na svém dni, ne pod všemi mými (H1-V01).
+            sortActivitiesNewestFirst(shared + mine, defaultZone)
         }
     }
 
@@ -1874,6 +1906,7 @@ private fun GroupBranchMembersAndSharingSection(
     meId: String,
     participantIds: List<String>,
     contacts: List<ContactRow>,
+    passedOn: Map<String, app.pulse4.android.data.CircleMemberKey> = emptyMap(),
     activeGrants: List<ShareGrant>,
     onOpenPairing: () -> Unit,
     onOpenAddFamily: () -> Unit = {},
@@ -1881,8 +1914,11 @@ private fun GroupBranchMembersAndSharingSection(
     onBackToTree: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
+    // Review H2-V01: a member is named after the contact, or after the name the admin passed on with its key.
+    fun nameOf(id: String): String =
+        contacts.firstOrNull { it.identity == id }?.displayName ?: passedOn[id]?.name?.takeIf { it.isNotBlank() } ?: id.take(10)
     var notice by remember { mutableStateOf<String?>(null) }
-    var selectedSourceMode by remember { mutableStateOf(0) } // 0 = Všechny zdroje, 1 = Withings, 2 = Garmin
+    var selectedSourceMode by rememberSaveable { mutableStateOf(0) } // 0 = Všechny zdroje, 1 = Withings, 2 = Garmin
     var showHandoverDialog by remember { mutableStateOf(false) }
     var showDissolveConfirmDialog by remember { mutableStateOf(false) }
     val confirm = rememberConfirmAction()
@@ -1913,7 +1949,7 @@ private fun GroupBranchMembersAndSharingSection(
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         candidates.forEach { candId ->
-                            val cName = contacts.firstOrNull { it.identity == candId }?.displayName ?: candId.take(10)
+                            val cName = nameOf(candId)
                             FilterChip(
                                 selected = selectedTarget == candId,
                                 onClick = { selectedTarget = candId },
@@ -1933,7 +1969,7 @@ private fun GroupBranchMembersAndSharingSection(
                             notice = withContext(Dispatchers.IO) {
                                 sl.shareService.initiateAdminHandover(currentGroup.id, targetId).fold(
                                     onSuccess = {
-                                        val cName = contacts.firstOrNull { it.identity == targetId }?.displayName ?: targetId.take(10)
+                                        val cName = nameOf(targetId)
                                         "Žádost o předání správy kruhu odeslána členovi '$cName'. Zůstáváte správcem, dokud ji nepotvrdí."
                                     },
                                     onFailure = { it.message ?: "Předání správy selhalo." }
@@ -1994,21 +2030,32 @@ private fun GroupBranchMembersAndSharingSection(
         )
     }
 
+    // Popisek pod názvem se počítá z polí grantu (SharingCategoryText), aby říkal, co se opravdu sdílí.
     val categories = listOf(
-        Triple(Category.SLEEP, "Spánek" to "Doba spánku, skóre a fáze", R.drawable.img_motif_sleep_night),
-        Triple(Category.HRV, "HRV & Regenerace" to "Noční variabilita tepu rMSSD", R.drawable.img_motif_hrv_autonomic),
-        Triple(Category.BODY_BATTERY, "Body Battery" to "Nabití energie a denní průběh", R.drawable.img_motif_body_battery),
-        Triple(Category.HEART_RATE, "Klidový tep" to "Klidová tepová frekvence", R.drawable.img_motif_heart_pulse),
-        Triple(Category.ACTIVITY, "Aktivity & GPS trasy" to "Souhrny aktivit, tempo a trasy", R.drawable.img_alpine_trail_hero),
-        Triple(Category.BODY_COMPOSITION, "Váha & Tělo" to "Hmotnost a procento tuku", R.drawable.img_motif_body_silhouette)
+        Triple(Category.SLEEP, "Spánek", R.drawable.img_motif_sleep_night),
+        Triple(Category.HRV, "HRV & Regenerace", R.drawable.img_motif_hrv_autonomic),
+        Triple(Category.BODY_BATTERY, "Body Battery", R.drawable.img_motif_body_battery),
+        Triple(Category.HEART_RATE, "Klidový tep", R.drawable.img_motif_heart_pulse),
+        Triple(Category.ACTIVITY, "Aktivity & GPS trasy", R.drawable.img_alpine_trail_hero),
+        Triple(Category.BODY_COMPOSITION, "Váha & Tělo", R.drawable.img_motif_body_silhouette)
     )
 
-    val targetRecipients = remember(currentGroup, contacts, meId) {
+    val targetRecipients = remember(currentGroup, contacts, passedOn, meId) {
         if (currentGroup != null) {
-            (currentGroup.members - meId).toSet()
+            // Review H2-V01: only members this phone can reach; the others are named and offered once reachable.
+            app.pulse4.sharing.MembershipPolicy.reachableTargets(currentGroup, meId, contacts.mapTo(HashSet()) { it.identity } + passedOn.keys)
         } else {
             contacts.map { it.identity }.toSet()
         }
+    }
+    val unpairedTargets = currentGroup?.let { g -> (g.members - meId - targetRecipients).sorted() }.orEmpty()
+    val unpairedNote = if (unpairedTargets.isEmpty()) {
+        ""
+    } else {
+        " " + androidx.compose.ui.res.pluralStringResource(
+            R.plurals.circles_share_skips_unpaired, unpairedTargets.size, unpairedTargets.size,
+            unpairedTargets.joinToString(", ") { nameOf(it) },
+        )
     }
 
     Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -2027,7 +2074,7 @@ private fun GroupBranchMembersAndSharingSection(
         }
         if (currentGroup != null && app.pulse4.sharing.CircleAdminPolicy.openHandoverFor(currentGroup, meId, handoverNow) != null) {
             val initiatorId = currentGroup.pendingAdminHandover!!.initiatedBy
-            val initiatorName = contacts.firstOrNull { it.identity == initiatorId }?.displayName ?: initiatorId.take(10)
+            val initiatorName = nameOf(initiatorId)
             Card(
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.7f)),
@@ -2148,7 +2195,7 @@ private fun GroupBranchMembersAndSharingSection(
                             color = Color(0xFFFDE68A)
                         )
                     }
-                    ChildRequestsSection(sl = sl, groupId = currentGroup?.id, onNotice = { notice = it })
+                    ChildRequestsSection(sl = sl, groupId = currentGroup.id, onNotice = { notice = it })
                 }
 
                 Spacer(Modifier.height(10.dp))
@@ -2166,11 +2213,11 @@ private fun GroupBranchMembersAndSharingSection(
                     }
                 }
 
-                var pendingGroupEnableCat by remember { mutableStateOf<Pair<Category, String>?>(null) }
-                var pendingGroupDisableCat by remember { mutableStateOf<Pair<Category, String>?>(null) }
-                var includeActRoute by remember { mutableStateOf(false) }
-                var includeActExactTime by remember { mutableStateOf(false) }
-                var includeActCharts by remember { mutableStateOf(false) }
+                var pendingGroupEnableCat by rememberSaveable { mutableStateOf<Pair<Category, String>?>(null) }
+                var pendingGroupDisableCat by rememberSaveable { mutableStateOf<Pair<Category, String>?>(null) }
+                var includeActRoute by rememberSaveable { mutableStateOf(false) }
+                var includeActExactTime by rememberSaveable { mutableStateOf(false) }
+                var includeActCharts by rememberSaveable { mutableStateOf(false) }
 
                 pendingGroupEnableCat?.let { (cat, catTitle) ->
                     AlertDialog(
@@ -2221,7 +2268,7 @@ private fun GroupBranchMembersAndSharingSection(
                                         val today = LocalDate.now(ZoneId.of(sl.settings.zoneId))
                                         val res = GrantEditor.toggleGroupCategory(
                                             activeGrants = activeGrants,
-                                            groupId = currentGroup?.id,
+                                            groupId = currentGroup.id,
                                             category = cat,
                                             enable = true,
                                             targetRecipients = targetRecipients,
@@ -2241,7 +2288,7 @@ private fun GroupBranchMembersAndSharingSection(
                                         sl.shareService.saveGrantWithPolicy(preparedGrant).fold(
                                             onSuccess = {
                                                 sl.shareService.planAndEnqueue(now)
-                                                "Sdílení sekce '$catTitle' do kruhu zapnuto."
+                                                "Sdílení sekce '$catTitle' do kruhu zapnuto.$unpairedNote"
                                             },
                                             onFailure = { it.message ?: "Aktivace sdílení selhala." }
                                         )
@@ -2277,7 +2324,7 @@ private fun GroupBranchMembersAndSharingSection(
                                         val today = LocalDate.now(ZoneId.of(sl.settings.zoneId))
                                         when (val res = GrantEditor.toggleGroupCategory(
                                             activeGrants = activeGrants,
-                                            groupId = currentGroup?.id,
+                                            groupId = currentGroup.id,
                                             category = cat,
                                             enable = false,
                                             targetRecipients = targetRecipients,
@@ -2320,18 +2367,18 @@ private fun GroupBranchMembersAndSharingSection(
                         color = Color(0xFFF59E0B)
                     )
                 } else {
-                    categories.forEach { (cat, info, bgRes) ->
-                        val (title, subtitle) = info
+                    categories.forEach { (cat, title, bgRes) ->
+                        val subtitle = app.pulse4.ui.SharingCategoryText.forCircle(activeGrants, currentGroup.id, cat)
                         val catColor = cat.unifiedColor()
-                        val matchingGrant = GrantEditor.findGroupCategoryGrant(activeGrants, currentGroup?.id, cat)
+                        val matchingGrant = GrantEditor.findGroupCategoryGrant(activeGrants, currentGroup.id, cat)
                         val isEnabled = matchingGrant != null
-                        val otherCoverage = GrantEditor.otherCoverageRecipients(activeGrants, currentGroup?.id, targetRecipients, cat)
+                        val otherCoverage = GrantEditor.otherCoverageRecipients(activeGrants, currentGroup.id, targetRecipients, cat)
                         val grantSourceText = matchingGrant?.let { g ->
                             GrantEditor.sourceChoiceFrom(g.sources)?.let { " · ${it.label}" }.orEmpty() +
                                 (consentUiLabel(grantStates[g.id] ?: ConsentUiState.NOT_REQUIRED)?.let { " · $it" } ?: "")
                         }.orEmpty()
                         val otherInfoText = if (!isEnabled && otherCoverage.isNotEmpty()) {
-                            " · ${otherCoverage.size} členů už tato data dostává jinak"
+                            " · " + pluralStringResource(R.plurals.ui2_members_receiving_otherwise, otherCoverage.size, otherCoverage.size)
                         } else {
                             ""
                         }
@@ -2449,7 +2496,8 @@ private fun GroupBranchMembersAndSharingSection(
                     val isMe = memberId == meId
                     val isAdmin = memberId in effectiveAdmins
                     val contact = contacts.firstOrNull { it.identity == memberId }
-                    val name = if (isMe) "Já (vlastník zařízení)" else contact?.displayName ?: memberId.take(10)
+                    val passedOnKey = passedOn[memberId]?.takeIf { contact == null }
+                    val name = if (isMe) "Já (vlastník zařízení)" else nameOf(memberId)
                     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                         Row(
                             Modifier.fillMaxWidth(),
@@ -2498,10 +2546,19 @@ private fun GroupBranchMembersAndSharingSection(
                                     }
                                 }
                                 Text(
-                                    if (isMe) "Toto zařízení" else "Otisk klíče: ${contact?.fingerprint ?: memberId.take(12)}",
+                                    when {
+                                        isMe -> "Toto zařízení"
+                                        contact != null -> "Otisk klíče: ${contact.fingerprint}"
+                                        // Review H2-V01: reachable through the admin, or not reachable at all yet.
+                                        passedOnKey != null -> stringResource(
+                                            R.string.circles_member_key_from_admin, nameOf(passedOnKey.vouchedBy),
+                                            Pairing.fingerprint(passedOnKey.publicKeyB64),
+                                        )
+                                        else -> stringResource(R.string.circles_member_not_paired, name)
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = JetBrainsMonoFamily,
-                                    color = Color(0xFF94A3B8),
+                                    color = if (isMe || contact != null || passedOnKey != null) Color(0xFF94A3B8) else Color(0xFFF59E0B),
                                     fontSize = 10.sp
                                 )
                             }
@@ -2671,18 +2728,19 @@ internal fun PairingModalDialog(
     sl: ServiceLocator,
     onDismiss: () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
-    var mode by remember { mutableStateOf(0) } // 0 = Můj QR kód, 1 = Přidat kontakt
-    var paste by remember { mutableStateOf("") }
-    var pending by remember { mutableStateOf<PairingResult.Ok?>(null) }
-    var verified by remember { mutableStateOf(false) }
-    var msg by remember { mutableStateOf<String?>(null) }
-    val scannerAllowed = rememberGoogleScannerAllowed(sl)
+    // Stav dialogu přežije otočení obrazovky (rozpracovaný kód, zpráva, krok 2 po uložení kontaktu).
+    var mode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) } // 0 = Můj QR kód, 1 = Přidat kontakt
+    val entry = androidx.compose.runtime.saveable.rememberSaveable(saver = PairingEntry.Saver) { PairingEntry() }
+    var msg by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    // H2-01: po uložení kontaktu krok 2 (ať druhá strana naskenuje náš kód).
+    var savedName by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
 
-    val mine by io(Unit) {
+    // Kód nese pozvánku; po odmítnutí žádosti se pozvánka mění a kód se překreslí.
+    val invite by sl.contactPairing.invite.collectAsStateWithLifecycle()
+    val mine by io(invite) {
         val info = sl.bridge.ensureStarted()
-        val text = Pairing.encode(PairingPayload(Pairing.FORMAT, info.publicKeyB64, info.deliveryHash, sl.settings.displayName))
+        val text = Pairing.ownCode(info.publicKeyB64, info.deliveryHash, sl.settings.displayName, invite)
         Triple(text, Pairing.fingerprint(info.publicKeyB64), qrBitmap(text))
     }
 
@@ -2719,8 +2777,10 @@ internal fun PairingModalDialog(
                 }
 
                 Spacer(Modifier.height(8.dp))
+                PairingRequestsSection(sl, Modifier.padding(bottom = 8.dp))
 
                 if (mode == 0) {
+                    savedName?.let { PairingStepTwoNotice(sl, it) }
                     mine?.let { (text, fp, bmp) ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                             androidx.compose.material3.Surface(
@@ -2728,11 +2788,16 @@ internal fun PairingModalDialog(
                                 color = Color.White,
                                 modifier = Modifier.padding(vertical = 4.dp)
                             ) {
-                                Image(bmp.asImageBitmap(), "QR kód", Modifier.size(190.dp).padding(8.dp), filterQuality = FilterQuality.None)
+                                Image(
+                                    bmp.asImageBitmap(),
+                                    stringResource(R.string.pairing_qr_code_description),
+                                    Modifier.size(190.dp).padding(8.dp),
+                                    filterQuality = FilterQuality.None,
+                                )
                             }
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                "Otisk klíče: $fp",
+                                stringResource(R.string.pairing_request_fingerprint, fp),
                                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFamily),
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(0xFF2DD4BF)
@@ -2744,8 +2809,7 @@ internal fun PairingModalDialog(
                             Spacer(Modifier.height(8.dp))
                             Button(
                                 onClick = {
-                                    copySensitiveToClipboard(ctx, "Pulse4 párovací kód", text)
-                                    msg = "Párovací kód zkopírován do schránky."
+                                    msg = sensitiveCopyMessage(ctx, R.string.ui2_pairing_code_copied, copySensitiveToClipboard(ctx, "Pulse4 párovací kód", text))
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -2753,103 +2817,25 @@ internal fun PairingModalDialog(
                                 Spacer(Modifier.width(6.dp))
                                 Text(stringResource(R.string.ui_kopirovat_muj_parovaci_kod), fontWeight = FontWeight.Bold)
                             }
+                            OutlinedButton(
+                                onClick = { mode = 1; savedName = null; msg = null },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(stringResource(R.string.pairing_step_scan_other), fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 } else {
-                    if (!scannerAllowed) NoScannerHint(R.string.play_pairing_no_scanner)
-                    if (scannerAllowed) Button(
-                        onClick = {
-                            com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(ctx).startScan()
-                                .addOnSuccessListener { b ->
-                                    paste = b.rawValue.orEmpty()
-                                    when (val r = Pairing.parse(paste)) {
-                                        is PairingResult.Invalid -> msg = "Neplatný kód: ${r.reason}"
-                                        is PairingResult.Ok -> { pending = r; verified = false; msg = null }
-                                    }
-                                }
-                                .addOnFailureListener { msg = "Kamera není dostupná, vložte prosím text kódu níže." }
+                    AddContactSection(
+                        sl = sl,
+                        entry = entry,
+                        onMessage = { msg = it },
+                        onSaved = { name ->
+                            msg = null
+                            savedName = name
+                            mode = 0
                         },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.ui_naskenovat_qr_kod_kamerou), fontWeight = FontWeight.Bold)
-                    }
-
-                    OutlinedTextField(
-                        value = paste,
-                        onValueChange = { paste = it; pending = null },
-                        label = { Text(stringResource(R.string.ui_nebo_vlozte_text_kodu_kontaktu)) },
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
                     )
-
-                    OutlinedButton(
-                        onClick = {
-                            when (val r = Pairing.parse(paste)) {
-                                is PairingResult.Invalid -> msg = "Neplatný kód: ${r.reason}"
-                                is PairingResult.Ok -> { pending = r; verified = false; msg = null }
-                            }
-                        },
-                        enabled = paste.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.ui_overit_vlozeny_kod), fontWeight = FontWeight.Bold)
-                    }
-
-                    pending?.let { p ->
-                        Card(
-                            Modifier.fillMaxWidth().padding(top = 8.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, Color(0xFF2DD4BF).copy(alpha = 0.4f)),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1624))
-                        ) {
-                            Column(Modifier.padding(10.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Outlined.Person, contentDescription = null, tint = Color(0xFF2DD4BF), modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(p.payload.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
-                                }
-                                Text(
-                                    "Otisk klíče: ${p.fingerprint}",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
-                                    color = Color(0xFF94A3B8)
-                                )
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(verified, { verified = it })
-                                    Text(stringResource(R.string.ui_otisk_souhlasi_s_protistranou), style = MaterialTheme.typography.labelSmall)
-                                }
-                                Button(
-                                    enabled = verified,
-                                    onClick = {
-                                        scope.launch {
-                                            msg = withContext(Dispatchers.IO) {
-                                                sl.bridge.ensureStarted()
-                                                val derived = sl.bridge.addContact(p.payload.pub)
-                                                if (!Pairing.addressMatches(p.payload.addr, derived)) {
-                                                    sl.bridge.removeContact(derived)
-                                                    "Adresa v kódu neodpovídá klíči."
-                                                } else {
-                                                    sl.db.contacts().upsert(
-                                                        ContactRow(derived, p.payload.name, p.payload.pub, p.fingerprint, System.currentTimeMillis())
-                                                    )
-                                                    "Kontakt '${p.payload.name}' byl uložen."
-                                                }
-                                            }
-                                            pending = null
-                                            paste = ""
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.ui_ulozit_kontakt), fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
                 }
 
                 msg?.let {
@@ -2876,11 +2862,42 @@ private fun CreateGroupModalDialog(
     onCreated: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
-    var name by remember { mutableStateOf("") }
-    var members by remember { mutableStateOf(setOf<String>()) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
+    val resources = LocalResources.current
+    // Rozepsaný kruh (název, vybraní členové, chyba) přežije otočení obrazovky.
+    var name by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var members by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = AddressSetSaver) { mutableStateOf(setOf<String>()) }
+    var errorMsg by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val isMinorAccount by sl.settings.isMinorFlow.collectAsStateWithLifecycle()
+    // H2-12: dvojí klepnutí nezaloží dva kruhy (a nepošle rodiči dvě žádosti). Dialog má označení uložené ve svém stavu:
+    // zakládání přerušené otočením obrazovky nebo ukončením aplikace na pozadí se v obnoveném dialogu dokončí a druhý
+    // kruh nevznikne ([CircleDrafts]).
+    val draftId = androidx.compose.runtime.saveable.rememberSaveable { UUID.randomUUID().toString() }
+    var creating by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(creating) {
+        if (!creating) return@LaunchedEffect
+        val groupName = name.trim()
+        val created = withContext(Dispatchers.IO) {
+            runCatchingCancellable {
+                CircleDrafts(sl.settings).once(
+                    draftId,
+                    find = { sl.shareService.groups()[it] },
+                    // Šestý audit (2): označení nového kruhu je svázané s identitou zakladatele.
+                    create = { sl.shareService.newCircle(groupName, members).also { sl.shareService.saveAndBroadcastGroup(it) } },
+                    idOf = { it.id },
+                ) { g ->
+                    // A non-ADULT sends no membership message until a guardian approves the new circle.
+                    if (sl.shareService.ageState() != app.pulse4.sharing.AgeState.ADULT) {
+                        sl.shareService.requestCircleMembership(g, app.pulse4.sharing.MembershipAction.CREATE)
+                    }
+                }.id
+            }
+        }
+        created.onSuccess(onCreated).onFailure { e ->
+            app.pulse4.domain.PLog.w("GroupsScreen", e) { "Creating a circle failed" }
+            errorMsg = resources.getString(R.string.group_create_failed)
+            creating = false
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2940,29 +2957,16 @@ private fun CreateGroupModalDialog(
         },
         confirmButton = {
             Button(
-                enabled = name.isNotBlank(),
+                enabled = name.isNotBlank() && !creating,
                 onClick = {
-                    val groupName = name.trim()
-                    scope.launch {
-                        try {
-                            val newId = withContext(Dispatchers.IO) {
-                                val self = sl.bridge.ensureStarted().deliveryHash
-                                val g = Group(UUID.randomUUID().toString(), groupName, self, self, members + self, 1)
-                                sl.shareService.saveAndBroadcastGroup(g)
-                                // A non-ADULT sends no membership message until a guardian approves the new circle.
-                                if (sl.shareService.ageState() != app.pulse4.sharing.AgeState.ADULT) {
-                                    sl.shareService.requestCircleMembership(g, app.pulse4.sharing.MembershipAction.CREATE)
-                                }
-                                g.id
-                            }
-                            onCreated(newId)
-                        } catch (e: Exception) {
-                            errorMsg = "Chyba: ${e.message}"
-                        }
-                    }
+                    errorMsg = null
+                    creating = true
                 }
             ) {
-                Text(if (isMinorAccount) "Vytvořit a požádat rodiče" else "Vytvořit a otevřít", fontWeight = FontWeight.Bold)
+                Text(
+                    stringResource(if (isMinorAccount) R.string.group_create_and_ask_parent else R.string.group_create_and_open),
+                    fontWeight = FontWeight.Bold,
+                )
             }
         },
         dismissButton = {
@@ -2971,6 +2975,46 @@ private fun CreateGroupModalDialog(
             }
         }
     )
+}
+
+/** Text po odeslání žádosti o rodinné propojení; [again] = šlo o opakované odeslání žádosti, která už čeká. */
+internal fun familyRequestSentText(again: Boolean): Int =
+    if (again) R.string.family_request_resent else R.string.family_request_sent
+
+/** Výběr spárovaného kontaktu, kterému žádost o rodinné propojení půjde. */
+@Composable
+private fun FamilyContactChips(contacts: List<ContactRow>, selectedId: String?, onSelect: (String) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        contacts.forEach { c ->
+            FilterChip(
+                selected = selectedId == c.identity,
+                onClick = { onSelect(c.identity) },
+                leadingIcon = {
+                    Icon(Icons.Outlined.Person, contentDescription = null, modifier = Modifier.size(16.dp))
+                },
+                label = { Text(c.displayName) }
+            )
+        }
+    }
+}
+
+/** Věkový profil účtu v žádosti o rodinné propojení; [locked] = žádost už čeká a profil se nemění. */
+@Composable
+private fun AgeProfileChips(selected: AgeProfile, locked: Boolean, onSelect: (AgeProfile) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChip(
+            selected = selected == AgeProfile.MINOR,
+            onClick = { onSelect(AgeProfile.MINOR) },
+            enabled = !locked,
+            label = { Text(stringResource(R.string.ui_dite_nezletily)) }
+        )
+        FilterChip(
+            selected = selected == AgeProfile.ADULT,
+            onClick = { onSelect(AgeProfile.ADULT) },
+            enabled = !locked,
+            label = { Text(stringResource(R.string.ui_dospely_clen)) }
+        )
+    }
 }
 
 /**
@@ -2984,10 +3028,18 @@ private fun AddFamilyLinkModalDialog(
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var selectedContact by remember { mutableStateOf(contacts.firstOrNull()) }
-    var selectedProfile by remember { mutableStateOf(AgeProfile.MINOR) }
-    var confirmationMessage by remember { mutableStateOf<String?>(null) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
+    val resources = LocalResources.current
+    // Výběr i výsledek přežijí otočení obrazovky; kontakt se pamatuje adresou.
+    var selectedId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(contacts.firstOrNull()?.identity) }
+    val selectedContact = contacts.firstOrNull { it.identity == selectedId }
+    var selectedProfile by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(AgeProfile.MINOR) }
+    var confirmationMessage by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var errorMsg by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    // H2-12: jedna žádost na kontakt; dvojí klepnutí ani pozdější odeslání nezakládá další vazbu.
+    var sending by remember { mutableStateOf(false) }
+    val parentRequest = rememberParentRequest(sl, selectedContact?.identity)
+    val requestState = parentRequest?.state
+    val lockedProfile = parentRequest?.lockedProfile
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -3025,37 +3077,16 @@ private fun AddFamilyLinkModalDialog(
                     }
                 } else {
                     Text(stringResource(R.string.ui_t_1_vyberte_sparovany_kontakt), style = MaterialTheme.typography.labelMedium, color = Color.White)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        contacts.forEach { c ->
-                            FilterChip(
-                                selected = selectedContact?.identity == c.identity,
-                                onClick = { selectedContact = c },
-                                leadingIcon = {
-                                    Icon(Icons.Outlined.Person, contentDescription = null, modifier = Modifier.size(16.dp))
-                                },
-                                label = { Text(c.displayName) }
-                            )
-                        }
-                    }
+                    FamilyContactChips(contacts, selectedContact?.identity) { selectedId = it }
 
                     Text(stringResource(R.string.ui_t_2_vekovy_profil_uctu), style = MaterialTheme.typography.labelMedium, color = Color.White)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(
-                            selected = selectedProfile == AgeProfile.MINOR,
-                            onClick = { selectedProfile = AgeProfile.MINOR },
-                            label = { Text(stringResource(R.string.ui_dite_nezletily)) }
-                        )
-                        FilterChip(
-                            selected = selectedProfile == AgeProfile.ADULT,
-                            onClick = { selectedProfile = AgeProfile.ADULT },
-                            label = { Text(stringResource(R.string.ui_dospely_clen)) }
-                        )
-                    }
+                    AgeProfileChips(selected = lockedProfile ?: selectedProfile, locked = lockedProfile != null) { selectedProfile = it }
 
                     Text(stringResource(R.string.ui_po_potvrzeni_nevznikne_automaticke_sdileni_zdravotnich),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFF94A3B8)
                     )
+                    ParentRequestNotice(requestState)
                 }
                 errorMsg?.let {
                     Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
@@ -3068,24 +3099,29 @@ private fun AddFamilyLinkModalDialog(
                     Text(stringResource(R.string.ui_hotovo), fontWeight = FontWeight.Bold)
                 }
             } else if (contacts.isNotEmpty()) {
+                val again = requestState == app.pulse4.sharing.ParentRequestState.WAITING_FOR_THEM
                 Button(
-                    enabled = selectedContact != null,
+                    enabled = selectedContact != null && !sending && requestState.canSend,
                     onClick = {
                         val contact = selectedContact ?: return@Button
+                        if (sending) return@Button
+                        sending = true
                         scope.launch {
-                            try {
-                                withContext(Dispatchers.IO) {
-                                    sl.shareService.sendFamilyLinkRequest(contact.identity, selectedProfile)
-                                }
-                                confirmationMessage =
-                                    "Žádost o rodinné propojení odeslána. Po potvrzení nevznikne automatické sdílení zdravotních dat — oprávnění se nastavují zvlášť."
-                            } catch (e: Exception) {
-                                errorMsg = "Chyba: ${e.message}"
+                            val sent = withContext(Dispatchers.IO) {
+                                runCatchingCancellable { sl.shareService.sendFamilyLinkRequest(contact.identity, selectedProfile) }
+                            }
+                            sending = false
+                            sent.onSuccess {
+                                errorMsg = null
+                                confirmationMessage = resources.getString(familyRequestSentText(again))
+                            }.onFailure { e ->
+                                app.pulse4.domain.PLog.w("GroupsScreen", e) { "Sending a family link request failed" }
+                                errorMsg = resources.getString(R.string.family_request_failed)
                             }
                         }
                     }
                 ) {
-                    Text(stringResource(R.string.ui_odeslat_zadost), fontWeight = FontWeight.Bold)
+                    Text(stringResource(if (again) R.string.ui_odeslat_znovu else R.string.ui_odeslat_zadost), fontWeight = FontWeight.Bold)
                 }
             }
         },

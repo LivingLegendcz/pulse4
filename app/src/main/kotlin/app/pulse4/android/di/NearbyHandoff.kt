@@ -3,6 +3,7 @@ package app.pulse4.android.di
 import app.pulse4.android.ble.NearbyAdvert
 import app.pulse4.android.ble.NearbyRadio
 import app.pulse4.android.ble.NearbyRadioError
+import app.pulse4.android.reticulum.LanPairKey
 import app.pulse4.android.reticulum.NearbyBusyException
 import app.pulse4.android.reticulum.NearbyChannel
 import app.pulse4.android.reticulum.NearbyExchangeStats
@@ -57,7 +58,7 @@ class NearbyHandoff(
     private val radio: NearbyRadio,
     /** Připraví čerstvá data ke sdílení; volá se jednou na začátku. */
     private val prepare: () -> Unit,
-    private val contactKeys: () -> List<Pair<String, ByteArray>>,
+    private val contactKeys: () -> List<Pair<String, LanPairKey>>,
     private val exchange: (link: NearbyLink, isCancelled: () -> Boolean) -> NearbyExchangeStats,
     private val timing: Timing = Timing(),
 ) {

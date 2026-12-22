@@ -117,7 +117,8 @@ class NearbyHandoffTest {
         val info = bridge.ensureStarted()
         val outbox = OutboxManager(InMemoryOutboxStore())
         val applied = CopyOnWriteArrayList<String>()
-        val transport = ReticulumTransport(bridge, Settings(db), db, outbox, extraHandlers = {
+        @Volatile var handedOver = false
+        val transport = ReticulumTransport(bridge, Settings(db), db, outbox, suspended = { handedOver }, extraHandlers = {
             mapOf(Kinds.PROJECTION_UPSERT to KindHandler { env, _, _, _ -> applied += env.eventId; HandlerResult.Applied })
         }).also { t -> bridge.onEventReceived = { ev -> t.processEvent(ev) } }
         var replan: () -> Unit = {}
@@ -198,6 +199,20 @@ class NearbyHandoffTest {
         val before = air.connections.get()
         Thread.sleep(1_200)
         assertEquals(before, air.connections.get())
+    }
+
+    /** Review G-01: the identity lives on another phone now; this one must not send or confirm anything. */
+    @Test
+    fun phoneWhoseIdentityWasHandedOverNeitherSendsNorTakes() = twoPhones { a, b, _ ->
+        val fromA = a.queue(b, 2)
+        val fromB = b.queue(a, 2)
+        a.handedOver = true
+        a.handoff.start()
+        b.handoff.start()
+        waitFor("both gave up") { handoffs.none { it.state.value.running } }
+        assertTrue(a.applied.isEmpty())
+        assertTrue(b.applied.isEmpty())
+        assertTrue((fromA.map(a.outbox::stateOf) + fromB.map(b.outbox::stateOf)).none { it == DeliveryState.ACKED })
     }
 
     @Test

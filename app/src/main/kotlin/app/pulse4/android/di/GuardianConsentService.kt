@@ -92,16 +92,31 @@ internal class GuardianConsentService(
      * verified link to the same child remains; what hangs on it (the child's Withings binding) is cleaned up.
      */
     private val onChildLinkEnded: (childId: String) -> Unit = {},
+    /**
+     * Review I-01 / B-05: the public key an id had before it was replaced ([app.pulse4.android.data.IdentityAliasStore]).
+     * What that key signed while it was in use stays verifiable after its contact row moved to the new id.
+     */
+    private val retiredKey: (id: String) -> String? = { null },
+    /**
+     * Review B-05: [parentId] is the new identity of a guardian that a waiting guardian succession replaces. Its
+     * accepted link waits even at the guardian cap: the replaced guardian's slot becomes free at the end.
+     */
+    private val waitingSuccessor: (parentId: String) -> Boolean = { false },
     /** Audit 2026-12 (7): an approval replaced an active grant in place; its queued data may need withdrawing. */
     private val onGrantReplaced: (grantId: String, contentChanged: Boolean) -> Unit = { _, _ -> },
     private val newId: () -> String = { UUID.randomUUID().toString() },
     private val newNonce: () -> String = { ByteArray(16).also { SecureRandom().nextBytes(it) }.let(::bytesToHex) },
+    /** Sixth audit (2): the signed admin histories of the circles; `null` = this device keeps none. */
+    circleCharters: CircleCharterBook? = null,
 ) {
     private val json = Wire.json
     private val activeOutbox = setOf(
         DeliveryState.QUEUED.name, DeliveryState.HANDED_TO_TRANSPORT.name,
         DeliveryState.STORED_IN_PROPAGATION.name, DeliveryState.ACKED.name,
     )
+
+    /** A message that is still on its way: queued, handed over or stored for pick-up, not confirmed yet. */
+    private val underWayOutbox = activeOutbox - DeliveryState.ACKED.name
     private val approvalCacheLock = Any()
 
     /** The guardian's phone answered with a refusal (not a local cancel: that one is re-sent at once, as before). */
@@ -113,10 +128,14 @@ internal class GuardianConsentService(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean = size > 512
     }
 
-    val verifierFor: SignatureVerifierResolver = contactVerifierResolver { data.contacts().get(it) }
+    val verifierFor: SignatureVerifierResolver = contactVerifierResolver(::signerKey)
+
+    /** The contact row of a signer, or the key of a retired id (review I-01: never instead of a live contact). */
+    private fun signerKey(id: String): ContactRow? =
+        data.contacts().get(id) ?: retiredKey(id)?.let { ContactRow(id, "", it, "", 0L) }
 
     /** Everything that stores, parks or sends a circle on this device. */
-    val circles = CircleConsentGate(this, data, CircleHooks(onGroupReplaced, broadcastMembership, applyOwnCircleChange))
+    val circles = CircleConsentGate(this, data, CircleHooks(onGroupReplaced, broadcastMembership, applyOwnCircleChange), circleCharters)
 
     /** What an age release changes on both sides besides the age itself (review B-02). */
     val ageRelease = AgeReleaseEffects(this, sign)
@@ -179,7 +198,7 @@ internal class GuardianConsentService(
             val rec = item.record()
             if (rec.status != ConsentStatus.APPROVED) return@mapNotNull rec
             val signer = rec.decision?.guardianId
-            val keyFp = signer?.let { data.contacts().get(it)?.publicKeyB64 }.orEmpty()
+            val keyFp = signer?.let { signerKey(it)?.publicKeyB64 }.orEmpty()
             // SHA-256 klíč + omezená LRU cache místo 32-bit hashCode() (Audit M-10).
             val cacheKey = ConsentCanonical.sha256Hex(
                 buildString {
@@ -403,13 +422,15 @@ internal class GuardianConsentService(
         payload: String,
         nowMs: Long,
         expiresAtMs: Long? = null,
-    ) {
+    ): String {
         val msg = MessageBuilder(self).build(
             recipient, kind, objectType, objectId, objectVersion, payload, nowMs, expiresAtMs = expiresAtMs,
         )
         val e = msg.envelope
         // grantId stays null on purpose: revoke() would otherwise treat these as delivered projections.
         outbox.enqueue(OutboxItem(e.eventId, e.recipient, e.kind, e.objectType, e.objectId, e.objectVersion, null, Wire.encode(msg), nowMs))
+        // The id lets a caller follow what the recipient's phone answered (review B-05: notices that must be seen).
+        return e.eventId
     }
 
     private fun emitRequest(self: String, req: GuardianConsentRequest, recipient: String, nowMs: Long) =
@@ -434,13 +455,10 @@ internal class GuardianConsentService(
 
     private fun cancelQueuedRequestMessages(requestIds: Set<String>, recipient: String? = null) {
         if (requestIds.isEmpty() && recipient == null) return
-        synchronized(outbox) {
-            data.outbox().all()
-                .filter {
-                    it.kind == Kinds.GUARDIAN_CONSENT_REQUEST && it.state == DeliveryState.QUEUED.name &&
-                        (requestIds.isEmpty() || it.objectId in requestIds) && (recipient == null || it.recipient == recipient)
-                }
-                .forEach { data.outbox().update(it.copy(state = DeliveryState.CANCELLED.name)) }
+        // Only what has not left the phone yet; the queue cancels in its own lock order (database, then the queue lock).
+        outbox.cancelWhere {
+            it.kind == Kinds.GUARDIAN_CONSENT_REQUEST && it.state == DeliveryState.QUEUED &&
+                (requestIds.isEmpty() || it.objectId in requestIds) && (recipient == null || it.recipient == recipient)
         }
     }
 
@@ -504,7 +522,7 @@ internal class GuardianConsentService(
      * Audit H-4: Sends the child's currently active (verified, non-superseded) APPROVED consents to a newly
      * verified guardian so that they can see and revoke previously approved sharing and circles.
      */
-    private fun syncApprovedConsentsToGuardian(self: String, guardianId: String, nowMs: Long) {
+    internal fun syncApprovedConsentsToGuardian(self: String, guardianId: String, nowMs: Long) {
         val verified = verifiedChildRecords(self)
         val activeApproved = verified
             .filter { it.status == ConsentStatus.APPROVED }
@@ -915,6 +933,59 @@ internal class GuardianConsentService(
     private val applied get() = app.pulse4.sync.HandlerResult.Applied
     private val stale get() = app.pulse4.sync.HandlerResult.Stale
 
+    /**
+     * Ends of family links that have to be said again: link id and the phone to tell. A handler that refuses a
+     * message cannot queue anything itself, because the receiver rolls its transaction back together with everything
+     * the handler wrote. So the handler only notes it here and [sendEndedLinkReminders] sends it once the transaction
+     * is over. In memory only: after a restart the other phone's next message notes it again.
+     */
+    private val endedLinkReminders = java.util.concurrent.ConcurrentHashMap.newKeySet<Pair<String, String>>()
+
+    /**
+     * Eighth audit (7): [child] still turns to this phone as to its guardian, although this phone ended the link.
+     * The message that said so never reached the child: the child's phone was away for longer than the message is
+     * kept, the contact was deleted and its key given up before the message left, or the child restored an older
+     * backup. Until now nothing ever said it again, so the child's phone kept a guardian that refuses everything: its
+     * sharing stayed blocked and every request (with the terms of the share and the names of its recipients) kept
+     * coming here.
+     *
+     * The request is refused as before; the end of this parent's newest links with the child is noted to be said once
+     * more ([sendEndedLinkReminders]), so that the child's phone drops the link the ordinary way ([onFamilyLinkRevoke]
+     * checks it like the first message).
+     */
+    private fun remindOfEndedLink(self: String, child: String) {
+        links()
+            .filter { it.parentId == self && it.childId == child && it.status == FamilyLinkStatus.REVOKED }
+            .sortedByDescending { it.createdAtMs }
+            .take(MAX_ENDED_LINK_REMINDERS)
+            .forEach { endedLinkReminders += it.id to child }
+    }
+
+    /**
+     * Sends what the handlers noted ([endedLinkReminders]); called after the receive transaction, never inside one.
+     * A link is said again only while this phone still holds it as ended and the other phone is its other party.
+     * Never while such a message is on its way, and not within [REEMIT_PAUSE_MS] of one the other phone confirmed
+     * (what it sent meanwhile may have crossed it). Returns how many messages were queued.
+     */
+    fun sendEndedLinkReminders(self: String, nowMs: Long): Int {
+        if (endedLinkReminders.isEmpty()) return 0
+        val noted = endedLinkReminders.toList()
+        endedLinkReminders.removeAll(noted.toSet())
+        return data.inTransaction {
+            val ended = links().filter { it.status == FamilyLinkStatus.REVOKED && (it.parentId == self || it.childId == self) }.associateBy { it.id }
+            val sent = data.outbox().all().filter { it.kind == Kinds.FAMILY_LINK_REVOKE }
+            noted.count { (linkId, recipient) ->
+                val link = ended[linkId]?.takeIf { it.counterpartyOf(self) == recipient } ?: return@count false
+                val told = sent.filter { it.objectId == link.id && it.recipient == recipient }
+                val underWay = told.any { it.state in underWayOutbox }
+                val justConfirmed = told.any { it.state == DeliveryState.ACKED.name && nowMs - it.createdAtMs in 0 until REEMIT_PAUSE_MS }
+                if (underWay || justConfirmed) return@count false
+                emitLinkRevoke(self, recipient, link, nowMs)
+                true
+            }
+        }
+    }
+
     fun onIncomingRequest(self: String, author: String, payload: String, nowMs: Long): app.pulse4.sync.HandlerResult {
         val req = runCatchingCancellable { json.decodeFromString(GuardianConsentRequest.serializer(), payload) }.getOrNull()
             ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.INVALID_PAYLOAD)
@@ -923,7 +994,10 @@ internal class GuardianConsentService(
         when (check) {
             ConsentCheck.OK -> Unit
             ConsentCheck.DUPLICATE_REQUEST, ConsentCheck.OLDER_PERMISSION_VERSION -> return stale
-            else -> return failure(check)
+            else -> {
+                if (check == ConsentCheck.LINK_INVALID) remindOfEndedLink(self, author)
+                return failure(check)
+            }
         }
         val link = links().first { it.parentId == self && GuardianConsentPolicy.isGuardianLink(it, author) }
         // a newer version of the same subject supersedes older still-pending rows
@@ -955,7 +1029,10 @@ internal class GuardianConsentService(
         }
         val allLinks = links()
         val link = allLinks.firstOrNull { it.parentId == self && GuardianConsentPolicy.isGuardianLink(it, author) }
-            ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
+        if (link == null) {
+            remindOfEndedLink(self, author)
+            return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
+        }
         var appliedAny = false
         for (rec in sync.records) {
             val check = GuardianConsentPolicy.verifyConsentSyncRecord(self, author, rec, allLinks, verifierFor)
@@ -1504,20 +1581,7 @@ internal class GuardianConsentService(
         if (ex.parentId != link.parentId || ex.childId != link.childId || ex.initiator != self ||
             !FamilyLinkPolicy.isValidRemoteResponse(ex, author)
         ) {
-            // Concurrent cancel/accept race: child cancelled PENDING link while parent simultaneously accepted it.
-            // Re-emit our revocation so the parent converges to REVOKED even if the earlier cancel was lost.
-            if (ex.status == FamilyLinkStatus.REVOKED &&
-                ex.initiator == self &&
-                self == ex.childId &&
-                author == ex.parentId &&
-                link.status == FamilyLinkStatus.VERIFIED &&
-                link.version == ex.version
-            ) {
-                val alreadyQueued = data.outbox().all().any {
-                    it.kind == Kinds.FAMILY_LINK_REVOKE && it.objectId == ex.id && it.recipient == ex.parentId && it.state in activeOutbox
-                }
-                if (!alreadyQueued) emitLinkRevoke(self, ex.parentId, ex, nowMs)
-            }
+            remindAfterCancelAcceptRace(self, author, ex, link)
             return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
         }
         if (link.version <= ex.version) return stale
@@ -1544,6 +1608,14 @@ internal class GuardianConsentService(
                     data.contacts().get(ex.parentId)?.let { requestGuardianAdd(it, nowMs) }
                     return applied
                 }
+                ConsentCheck.TOO_MANY_GUARDIANS -> {
+                    if (!waitingSuccessor(ex.parentId)) {
+                        return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
+                    }
+                    // Review B-05: kept until the succession retires the guardian it replaces; then asked for as usual.
+                    parkAwaitingGuardianAdd(verified, nowMs)
+                    return applied
+                }
                 else -> return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
             }
             markChildLinkVerified(self, verified, nowMs)
@@ -1553,6 +1625,28 @@ internal class GuardianConsentService(
             syncApprovedConsentsToGuardian(self, verified.parentId, nowMs)
         }
         return applied
+    }
+
+    /**
+     * A refused FAMILY_LINK_RESPONSE in the concurrent cancel/accept race: the child cancelled a PENDING link while
+     * the parent simultaneously accepted it. Our revocation is said again so the parent converges to REVOKED even if
+     * the earlier cancel was lost. Queued right in the handler it never went out: the refusal rolls the receive
+     * transaction back, the queued message included. So it is noted and sent after the transaction
+     * ([sendEndedLinkReminders]).
+     */
+    private fun remindAfterCancelAcceptRace(self: String, author: String, ex: FamilyLink, link: FamilyLink) {
+        if (ex.status == FamilyLinkStatus.REVOKED &&
+            ex.initiator == self &&
+            self == ex.childId &&
+            author == ex.parentId &&
+            link.status == FamilyLinkStatus.VERIFIED &&
+            link.version == ex.version
+        ) {
+            val alreadyQueued = data.outbox().all().any {
+                it.kind == Kinds.FAMILY_LINK_REVOKE && it.objectId == ex.id && it.recipient == ex.parentId && it.state in activeOutbox
+            }
+            if (!alreadyQueued) endedLinkReminders += ex.id to ex.parentId
+        }
     }
 
     /**
@@ -1574,6 +1668,51 @@ internal class GuardianConsentService(
         return Result.success(data.inTransaction { removeLinkLocally(self, link, nowMs, notifyCounterparty = true) })
     }
 
+    /**
+     * Review B-05: the end of a guardian succession on the child's phone ([app.pulse4.sharing.GuardianSuccessionPolicy])
+     * retires the replaced guardian's link, with the ordinary fallout and notice. A separate entry: the rule that only
+     * the parent ends a verified link ([revokeFamilyLink]) and the checks of a guardian's return stay as they are.
+     */
+    internal fun retireReplacedGuardian(self: String, link: FamilyLink, nowMs: Long): FamilyLink =
+        data.inTransaction { removeLinkLocally(self, link, nowMs, notifyCounterparty = true) }
+
+    /**
+     * Review B-05: the successor of the only guardian takes over as the founding guardian. Called once by the guardian
+     * succession after its veto period, right before the replaced guardian's link is retired: the parked acceptance of
+     * [linkId] waited for a `GUARDIAN_ADD` of exactly the guardian being replaced. No other caller and no other link:
+     * a successor next to other guardians still needs their ordinary approval.
+     */
+    internal fun verifySuccessorLink(self: String, linkId: String, nowMs: Long): FamilyLink? {
+        // A guardian link is verified on a minor's phone only: an adult is never put (back) under a guardian this way.
+        val marker = data.pendingRequests().get(markerId(linkId))
+            ?.takeIf { it.kind == "GUARDIAN_LINK_AWAITING_ADD" && it.status == "AWAITING" && it.toId == self && age.state == AgeState.MINOR }
+        val accepted = marker?.let { runCatchingCancellable { json.decodeFromString(FamilyLink.serializer(), it.json) }.getOrNull() }
+            ?.takeIf { it.childAgeProfile == AgeProfile.MINOR }
+        val current = accepted?.let { a ->
+            links().firstOrNull { it.id == linkId }?.takeIf {
+                it.status == FamilyLinkStatus.PENDING && it.childId == self && it.parentId == a.parentId && it.childAgeProfile == AgeProfile.MINOR
+            }
+        }
+        if (marker == null || accepted == null || current == null) return null
+        val verified = current.copy(
+            status = FamilyLinkStatus.VERIFIED, verifiedAtMs = verifiedStamp(current, nowMs), version = maxOf(accepted.version, current.version + 1),
+        )
+        putLink(verified)
+        markChildLinkVerified(self, verified, nowMs)
+        data.pendingRequests().upsert(marker.copy(status = "DONE"))
+        if (current.initiator != self) {
+            emit(
+                self, current.parentId, Kinds.FAMILY_LINK_RESPONSE, "family_link", verified.id, verified.version,
+                json.encodeToString(FamilyLink.serializer(), verified), nowMs,
+            )
+        }
+        return verified
+    }
+
+    /** Review B-05: whether the counterparty of [linkId] accepted it and only the guardian's approval is missing. */
+    internal fun isAcceptanceParked(linkId: String): Boolean =
+        data.pendingRequests().get(markerId(linkId))?.let { it.kind == "GUARDIAN_LINK_AWAITING_ADD" && it.status == "AWAITING" } == true
+
     /** Inbound `family.link.revoke`: only the other party may remove it; a child cannot remove a VERIFIED link. */
     fun onFamilyLinkRevoke(self: String, author: String, payload: String, nowMs: Long): app.pulse4.sync.HandlerResult {
         val msg = runCatchingCancellable { json.decodeFromString(FamilyLink.serializer(), payload) }.getOrNull()
@@ -1591,14 +1730,9 @@ internal class GuardianConsentService(
             return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
         }
         if (isCancelAcceptRace) {
-            synchronized(outbox) {
-                data.outbox().all()
-                    .filter {
-                        it.kind == Kinds.FAMILY_LINK_RESPONSE && it.objectId == ex.id && it.recipient == ex.childId &&
-                            it.state != DeliveryState.ACKED.name && it.state != DeliveryState.CANCELLED.name
-                    }
-                    .forEach { data.outbox().update(it.copy(state = DeliveryState.CANCELLED.name)) }
-            }
+            // The acceptance that crossed the child's cancellation must not go out any more, in whatever state it can
+            // still leave the phone from.
+            outbox.cancelWhere { it.kind == Kinds.FAMILY_LINK_RESPONSE && it.objectId == ex.id && it.recipient == ex.childId }
         }
         removeLinkLocally(self, ex, nowMs, notifyCounterparty = false)
         return applied
@@ -1688,6 +1822,9 @@ internal class GuardianConsentService(
     private companion object {
         const val REEMIT_PAUSE_MS = 60L * 60 * 1000
         const val MAX_REFUSED_SENDS = 3
+
+        /** How many ended links with one child are said again at once ([remindOfEndedLink]); the newest ones. */
+        const val MAX_ENDED_LINK_REMINDERS = 3
         const val UNUSED_DECISION_WINDOW_MS = 30L * 24 * 3600 * 1000
     }
 }
@@ -1698,5 +1835,9 @@ internal const val MAX_OPEN_INBOUND_LINKS_PER_AUTHOR = 3
 /**
  * Audit 2026-12 (8): id prefixes of the non-family-link rows in pending_request. A family-link request with such an
  * id is refused, so it can never overwrite or pose as one of them ("circle-invite-" also covers "circle-invite-snap-").
+ * With the rows of batch 2: an invitation to a circle that waits for an adult ([CircleInvitations.rowId]) and the
+ * notice about new members of a child's circle on the guardian's phone ([CircleGuardianNotices.rowId]).
  */
-internal val RESERVED_PENDING_PREFIXES = listOf("circle-invite-", "circle-proposal-", "grant-replace-", "gadd-await-", "handover-")
+internal val RESERVED_PENDING_PREFIXES = listOf(
+    "circle-invite-", "circle-proposal-", "grant-replace-", "gadd-await-", "handover-", "circle-join-", "circle-members-",
+)

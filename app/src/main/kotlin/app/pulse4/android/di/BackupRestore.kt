@@ -37,8 +37,11 @@ import kotlinx.serialization.json.jsonArray
  * 3. položku, kterou tato verze aplikace neumí přečíst, obnova přeskočí a spočítá, nespadne kvůli ní celá;
  * 4. nastavení se obnovují jen z povoleného seznamu, takže archiv nemůže změnit věk, souhlasy ani stav migrací.
  */
-internal class BackupRestorer(db: AppDatabase, private val selfId: String?, nowMs: Long) {
+internal class BackupRestorer(db: AppDatabase, private val selfId: String?, nowMs: Long, private val takeOverIdentity: Boolean = false) {
     private val dao = db.backup()
+
+    /** Review G-01: the identity part; its rows are applied only when the phone takes the identity over. */
+    val identity = IdentityBackupReader(db, takeOverIdentity)
     private val counts = RestoreCounts()
     private val rows = RowRestorer(db, counts)
     private val plans = PlanRestorer(db, nowMs) { counts.skipped++ }
@@ -63,6 +66,10 @@ internal class BackupRestorer(db: AppDatabase, private val selfId: String?, nowM
     /** Zpracuje jednu položku archivu. Neznámou položku (z novější verze aplikace) nechá být. */
     fun entry(name: String, data: InputStream) {
         if (name.endsWith(BackupContent.LINES_SUFFIX) && manifest == null) throw BackupException(MISSING_MANIFEST)
+        if (IdentityBackupContent.handles(name)) {
+            identity.entry(name, data)
+            return
+        }
         val handler = handlers[name]
         when {
             handler != null -> handler(data)
@@ -73,8 +80,10 @@ internal class BackupRestorer(db: AppDatabase, private val selfId: String?, nowM
     /** Dokončí obnovu: vyloučená měření, vlastní plán a opravy dat, které musí nad obnovenými řádky proběhnout znovu. */
     fun finish(archiveVersion: Int): RestoreSummary {
         if (archiveVersion >= BackupArchive.VERSION && manifest == null) throw BackupException(MISSING_MANIFEST)
-        dao.deleteExcludedObservations()
-        val adopted = plans.finish(manifest?.owner, selfId)
+        val hidden = dao.deleteExcludedObservations()
+        if (takeOverIdentity && identity.bundle == null) throw IdentityTakeoverRefused(null)
+        // A takeover keeps the identity that owned the plan, so nothing is adopted.
+        val adopted = plans.finish(manifest?.owner, if (takeOverIdentity) identity.bundle?.identityId else selfId)
         rows.finishZoneChoice()
         rearmContentMigrations()
         return RestoreSummary(
@@ -90,6 +99,7 @@ internal class BackupRestorer(db: AppDatabase, private val selfId: String?, nowM
             alreadyPresent = counts.alreadyPresent + plans.alreadyPresent,
             skipped = counts.skipped,
             planAdopted = adopted,
+            hiddenLocally = hidden,
         )
     }
 
@@ -201,6 +211,7 @@ internal class RowRestorer(private val db: AppDatabase, private val counts: Rest
 
     fun preference(line: SettingLine) {
         when (line.key) {
+            in BackupContent.retiredPreferenceKeys -> Unit
             !in BackupContent.preferenceKeys -> counts.skipped++
             BackupContent.PRIVACY_ZONES -> mergePrivacyZones(line.value)
             BackupContent.CONFIRMED_WEIGHINGS -> mergeConfirmedWeighings(line.value)

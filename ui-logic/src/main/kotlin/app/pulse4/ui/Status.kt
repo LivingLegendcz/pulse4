@@ -6,6 +6,9 @@ import app.pulse4.provider.AreaStatus
 import app.pulse4.provider.Freshness
 import app.pulse4.provider.SyncArea
 import app.pulse4.sync.DeliveryState
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 class AreaRow(val label: String, val status: AreaStatus, val lastSuccessMs: Long?, val lastAttemptMs: Long?, val error: String?)
 
@@ -27,18 +30,31 @@ object Status {
         return SyncOverview(garmin, ov.allFresh, ov.lastSuccessMs, sources)
     }
 
-    /** Platnost osobního API klíče (30/90/180/365 dní): uživatel musí vidět blížící se expiraci. */
+    /**
+     * Platnost osobního API klíče: uživatel musí vidět blížící se expiraci. Datum vypršení zadává uživatel podle
+     * portálu Garminu (API ho nesděluje, výměna klíče vrací jen access token s platností do 24 h, H2-11).
+     */
     class KeyExpiry(val text: String, val warn: Boolean)
 
     fun keyExpiry(expiresAtMs: Long?, nowMs: Long): KeyExpiry? {
         if (expiresAtMs == null) return null
-        val days = Math.floorDiv(expiresAtMs - nowMs, 86_400_000L)
+        val days = Math.floorDiv(expiresAtMs - nowMs, DAY_MS)
         return when {
             expiresAtMs <= nowMs -> KeyExpiry("Klíč vypršel – vytvořte nový.", true)
-            days < 7 -> KeyExpiry("Klíč vyprší za ${days} dní – brzy vytvořte nový.", true)
-            else -> KeyExpiry("Klíč vyprší za $days dní", false)
+            days < 1 -> KeyExpiry("Klíč vyprší do 24 hodin – vytvořte nový.", true)
+            days < KEY_WARN_DAYS -> KeyExpiry("Klíč vyprší za ${CzechPlural.days(days)} – brzy vytvořte nový.", true)
+            else -> KeyExpiry("Klíč vyprší za ${CzechPlural.days(days)}", false)
         }
     }
+
+    /** Klíč s datem vypršení [date] (podle portálu Garminu) platí ještě celý ten den v pásmu [zone]. */
+    fun keyExpiryEndOf(date: LocalDate, zone: ZoneId): Long = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1
+
+    /** Den vypršení pro výběr data: opak [keyExpiryEndOf]. */
+    fun keyExpiryDate(expiresAtMs: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(expiresAtMs).atZone(zone).toLocalDate()
+
+    private const val DAY_MS = 86_400_000L
+    private const val KEY_WARN_DAYS = 7
 
     class OutboxLine(val title: String, val state: String, val detail: String?)
 

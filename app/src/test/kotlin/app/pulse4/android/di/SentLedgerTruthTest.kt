@@ -133,6 +133,20 @@ class SentLedgerTruthTest {
     }
 
     @Test
+    fun `content the recipient may not take is not offered again every day`() {
+        val alice = phones.phone("alice", "bob")
+        val now = System.currentTimeMillis()
+        val day = alice.shareOneDayWith("bob", now)
+        alice.ackAllTo("bob", now, status = Ack.Status.REJECTED, reason = RejectReason.NOT_PERMITTED.name)
+        assertEquals(DeliveryState.CANCELLED.name, alice.rowsTo("bob", day).single().state)
+
+        val hourMs = 3_600_000L
+        for (h in 1..72) assertEquals(0, alice.share.planAndEnqueue(now + h * hourMs), "refused again and again, hour $h")
+        // after a week it is worth another try (the recipient may have changed its mind and lost its request on the way)
+        assertEquals(1, alice.share.planAndEnqueue(now + 8 * 24 * hourMs))
+    }
+
+    @Test
     fun `when the recipient already holds a higher version the next one is numbered above it`() {
         val alice = phones.phone("alice", "bob")
         val now = System.currentTimeMillis()
@@ -144,6 +158,24 @@ class SentLedgerTruthTest {
 
         val resent = alice.openTo("bob").single { it.objectId == day }
         assertTrue(resent.objectVersion > now, "version ${resent.objectVersion} would be dropped as stale again")
+    }
+
+    @Test
+    fun `a recipient that answers stale even to a clock version is not sent the same content in every cycle`() {
+        val alice = phones.phone("alice", "bob")
+        val now = System.currentTimeMillis()
+        val day = alice.shareOneDayWith("bob", now)
+        alice.ackAllTo("bob", now + 1_000, status = Ack.Status.STALE)
+        assertEquals(1, alice.share.planAndEnqueue(now + 60_000), "one more try with a version above the clock")
+        // Příjemce odpoví stejně i na verzi podle hodin (kopie s časem z budoucnosti, nebo aplikace, která řadí jinak).
+        alice.ackAllTo("bob", now + 61_000, status = Ack.Status.STALE)
+
+        val hourMs = 3_600_000L
+        for (h in 1..48) assertEquals(0, alice.share.planAndEnqueue(now + h * hourMs), "the same content is sent again and again")
+
+        alice.putWeights(alice.weight("w1", alice.today.minusDays(1), 62.5))
+        assertEquals(1, alice.share.planAndEnqueue(now + 49 * hourMs), "changed content is worth another try")
+        assertEquals(day, alice.openTo("bob").single().objectId)
     }
 
     @Test

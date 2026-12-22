@@ -1,6 +1,10 @@
 package app.pulse4.android.reticulum
 
 import app.pulse4.android.data.Settings
+import app.pulse4.android.security.KeyVault
+import app.pulse4.android.security.OperationalStateStore
+import app.pulse4.android.security.SecretSealer
+import app.pulse4.android.security.SecretStore
 import app.pulse4.android.withJdbcRoomDb
 import app.pulse4.sync.InMemoryOutboxStore
 import app.pulse4.sync.OutboxItem
@@ -99,15 +103,42 @@ class GatewayClientSessionTest {
         assertTrue(cond(), "timed out after $timeoutMs ms waiting for: $what")
     }
 
-    private fun newBridge(settings: Settings, dir: File): ReticulumBridge = ReticulumBridge(
+    private fun newBridge(settings: Settings, dir: File, secrets: SecretStore? = null): ReticulumBridge = ReticulumBridge(
         context = null,
-        secrets = null,
+        secrets = secrets,
         settings = settings,
         filesDirOverride = dir,
         identitySeedOverride = ByteArray(32) { (it + 1).toByte() },
         propagationNodeOverride = null,
         networkModeOverride = null,
     )
+
+    /** Wraps the bytes like the sealed format does; the key store itself is not what these tests are about. */
+    private class PlainSealer : SecretSealer {
+        override fun seal(plain: ByteArray): ByteArray = ByteArray(12) { 1 } + plain + ByteArray(16) { 2 }
+        override fun open(sealed: ByteArray): ByteArray = sealed.copyOfRange(12, sealed.size - 16)
+        override fun hasMasterKey(): Boolean = true
+    }
+
+    private class MapOperationalStore : OperationalStateStore {
+        private val data = LinkedHashMap<String, String>()
+        override fun getString(key: String): String? = data[key]
+        override fun putString(key: String, value: String) { data[key] = value }
+        override fun delete(key: String) { data.remove(key) }
+    }
+
+    /**
+     * A phone that has announced before: the proof-of-work stamp of its own announce is stored.
+     *
+     * A bridge without it announces without a stamp, computes one in the background (about 2^25 hashes on four
+     * threads, anything from a second to a minute) and then announces once more, at a moment no test controls.
+     * The stamp belongs to the destination, so the one of [newBridge]'s identity is a constant
+     * (`RnsStamps.generate(RnsStamps.announceMaterial(dest16, publicKey64, nameHash10), RnsStamps.DESTINATION_VALUE)`).
+     */
+    private fun secretsWithTheAnnounceStamp(dir: File): SecretStore =
+        SecretStore(dir, KeyVault(dir, { null }, PlainSealer()), MapOperationalStore()).also {
+            it.put(SecretStore.RNS_ANNOUNCE_STAMP, RnsCrypto.hexToBytes(OWN_DELIVERY_HASH) + RnsCrypto.hexToBytes(OWN_ANNOUNCE_STAMP))
+        }
 
     /**
      * The user switches the gateway while the first connect is still in flight (`Socket.connect` cannot be
@@ -256,7 +287,11 @@ class GatewayClientSessionTest {
 
             // The gateway answers the path request with the cached announce (HEADER_2 + its transport id).
             gateway.push(header2Announce(LxmfCodec.DELIVERY_APP_NAME, contactPub64, contactEdPriv, transportId, ByteArray(0), 0x06))
-            waitUntil(5_000, "transport id learned") { b.gatewayTransportId?.contentEquals(transportId) == true }
+            // One announce tells two things, the gateway's transport id first and the contact's key after it
+            // (ReticulumBridge.handleIncomingRnsPacket). "Nothing needs to be asked" below holds once both are in.
+            waitUntil(5_000, "transport id learned and the contact discovered") {
+                b.gatewayTransportId?.contentEquals(transportId) == true && b.routingState.hasDiscoveredDestination(contactDest)
+            }
 
             // Default-network callback fires (ReticulumBridge.registerDefaultNetworkCallback -> exactly this call).
             b.routingState.onNetworkChanged()
@@ -347,7 +382,8 @@ class GatewayClientSessionTest {
         }
     }
 
-    private fun FakeGateway.announceCount(): Int = packets.count { it.isNotEmpty() && (it[0].toInt() and 0x03) == 0x01 }
+    private fun isAnnounce(p: ByteArray) = p.isNotEmpty() && (p[0].toInt() and 0x03) == RnsPacketType.ANNOUNCE
+    private fun FakeGateway.announceCount(): Int = packets.count { isAnnounce(it) }
 
     /**
      * The own announce used to be sent only when the TCP session was established. On a session that lasts for hours
@@ -363,9 +399,15 @@ class GatewayClientSessionTest {
             val settings = Settings(db)
             settings.gatewayHost = "127.0.0.1"
             settings.gatewayPort = gateway.port
-            val b = newBridge(settings, dir).also { bridge = it }
+            val b = newBridge(settings, dir, secretsWithTheAnnounceStamp(dir)).also { bridge = it }
             b.ensureStarted()
             waitUntil(5_000, "initial announce reaches the gateway") { b.isGatewayOnline && gateway.announceCount() >= 1 }
+            // The times below are made up, hours ahead. An announce the bridge sends on its own in the meantime (the
+            // one that follows a stamp computed in the background) would count here and restart the schedule at the
+            // real time, so the initial announce has to carry the stamp already.
+            val first = RnsAnnounceParser.parse(gateway.packets.first { isAnnounce(it) })
+            assertEquals(OWN_DELIVERY_HASH, first?.destinationHash, "the test identity changed: OWN_ANNOUNCE_STAMP needs computing again")
+            assertNotNull(first?.stamp, "the initial announce does not carry the stored stamp, so one is being computed in the background")
             Thread.sleep(200)
             val initial = gateway.announceCount()
             val t0 = System.currentTimeMillis()
@@ -395,5 +437,11 @@ class GatewayClientSessionTest {
             gateway.close()
             dir.deleteRecursively()
         }
+    }
+
+    private companion object {
+        /** lxmf.delivery destination of [newBridge]'s identity (seed 1..32) and a stamp of its announce, value 25.66. */
+        const val OWN_DELIVERY_HASH = "dfec0680e27410695437122468cb9116"
+        const val OWN_ANNOUNCE_STAMP = "1fbf584c1641e522f0e8dcc061af"
     }
 }

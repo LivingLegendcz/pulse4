@@ -52,3 +52,57 @@ class DailySummarySourceTest {
         assertEquals(81.0, Aggregation.value(t, listOf(morning, evening)))
     }
 }
+
+/**
+ * E-V03 (zbytek): sdílený den bere denní souhrny stejným pravidlem jako vlastníkův souhrn. Dřív `OwnerDayAssembler`
+ * posílal klidový tep a skóre spánku jako poslední vzorek napříč zdroji, takže příjemce viděl Withings (minimum tepu
+ * spánku), zatímco vlastník Garmin (klidový tep dne).
+ */
+class SharedDaySummarySourceTest {
+    private val date = java.time.LocalDate.parse("2026-11-18")
+
+    private fun row(type: MetricType, id: String, provider: Provider, startIso: String, value: Double) = MetricObservation(
+        id = id, provider = provider, accountId = "a", externalId = id, type = type,
+        startUtcMs = Instant.parse(startIso).toEpochMilli(), value = value, zoneId = "Europe/Prague", localDate = "2026-11-18",
+    )
+
+    private fun shared(rows: List<MetricObservation>, field: app.pulse4.sharing.Field): Double? =
+        (app.pulse4.sharing.OwnerDayAssembler.assemble(date, rows).values[field] as? kotlinx.serialization.json.JsonPrimitive)
+            ?.content?.toDouble()
+
+    @Test
+    fun `the shared resting heart rate is the owner's value of the day`() {
+        val t = MetricType.RESTING_HEART_RATE
+        val rows = listOf(
+            row(t, "g", Provider.GARMIN_PERSONAL, "2026-11-18T00:00:00Z", 52.0),
+            row(t, "w", Provider.WITHINGS_API, "2026-11-18T00:30:00Z", 44.0),
+        )
+
+        assertEquals(52.0, shared(rows, app.pulse4.sharing.Field.HR_DAILY))
+        assertEquals(Aggregation.value(t, rows), shared(rows, app.pulse4.sharing.Field.HR_DAILY))
+    }
+
+    @Test
+    fun `the shared sleep score is the owner's value of the day`() {
+        val t = MetricType.SLEEP_SCORE
+        val rows = listOf(
+            row(t, "g", Provider.GARMIN_PERSONAL, "2026-11-17T21:30:00Z", 81.0),
+            row(t, "w", Provider.WITHINGS_API, "2026-11-17T23:10:00Z", 64.0),
+        )
+
+        assertEquals(81.0, shared(rows, app.pulse4.sharing.Field.SLEEP_SCORE))
+        assertEquals(Aggregation.value(t, rows), shared(rows, app.pulse4.sharing.Field.SLEEP_SCORE))
+    }
+
+    @Test
+    fun `one source keeps its last sample in the shared day as on the owner's dashboard`() {
+        val t = MetricType.RESTING_HEART_RATE
+        val rows = listOf(
+            row(t, "w2", Provider.WITHINGS_API, "2026-11-18T13:00:00Z", 50.0),
+            row(t, "w1", Provider.WITHINGS_API, "2026-11-17T22:10:00Z", 44.0),
+        )
+
+        assertEquals(50.0, shared(rows, app.pulse4.sharing.Field.HR_DAILY))
+        assertEquals(Aggregation.value(t, rows), shared(rows, app.pulse4.sharing.Field.HR_DAILY))
+    }
+}

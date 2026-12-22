@@ -64,6 +64,7 @@ import app.pulse4.android.R
 import app.pulse4.android.ui.theme.MineralOutlineDark
 import app.pulse4.android.ui.theme.MineralSurfaceDark
 import app.pulse4.android.ui.theme.MineralSurfaceVariantDark
+import app.pulse4.physio.HrMaxReference
 import app.pulse4.ui.Channel
 
 enum class TelemetryTopic {
@@ -164,7 +165,7 @@ fun getTelemetryTopicContent(topic: TelemetryTopic): TelemetryInfoContent = when
     TelemetryTopic.RELATIVE_EFFORT -> TelemetryInfoContent(
         title = "Kardio úsilí (odhad)",
         subtitle = "Integrovaná zátěž srdce napříč tepovými zónami Z1–Z5",
-        description = "Orientační číslo aplikace: minuty v tepových zónách Z1–Z5 vynásobené vahami 0,5 / 1 / 2,2 / 4,8 / 8,5. Pomáhá porovnat krátký ostrý trénink s dlouhým pomalým během.\n\nPočítá se z času v zónách, který k aktivitě dodal Garmin (shrnutí z Garmin Connect nebo zóny zapsané hodinkami v souboru FIT). Bez nich se nezobrazuje. Nejde o Strava Relative Effort ani o ověřené fyziologické skóre.",
+        description = "Orientační číslo aplikace: minuty v tepových zónách Z1–Z5 vynásobené vahami 0,5 / 1 / 2,2 / 4,8 / 8,5. Pomáhá porovnat krátký ostrý trénink s dlouhým pomalým během.\n\nPočítá se z času v zónách, který k aktivitě dodal Garmin (shrnutí z Garmin Connect nebo zóny zapsané hodinkami v souboru FIT). Když chybí, použije aplikace vlastní odhad zón z vašeho maximálního tepu (zadaného v Nastavení, jinak odhadnutého podle věku) a karta to uvede. Bez zón z hodinek i bez maximálního tepu se nezobrazuje. Nejde o Strava Relative Effort ani o ověřené fyziologické skóre.",
         benchmark = "• 0–30: mírné\n• 31–75: střední\n• 76–150: těžké\n• > 150: velmi vysoké\nHranice jsou orientační.",
         howToUse = "Hodí se k porovnání vlastních aktivit mezi sebou."
     )
@@ -190,12 +191,12 @@ fun getTelemetryTopicContent(topic: TelemetryTopic): TelemetryInfoContent = when
     )
     TelemetryTopic.SPEED -> TelemetryInfoContent(
         title = "Tempo a Rychlost",
-        subtitle = "Minuty na kilometr (min/km) a km/h",
+        subtitle = if (fmt.isImperial) "Minuty na míli (min/mi) a mph" else "Minuty na kilometr (min/km) a km/h",
         description = "Tempo udává čas potřebný k uběhnutí jednoho kilometru. Plynulé rovnoměrné tempo bez prudkých výkyvů šetří svalový glykogen."
     )
     TelemetryTopic.ELEVATION -> TelemetryInfoContent(
         title = "Nadmořská výška",
-        subtitle = "Výškový profil trasy v metrech",
+        subtitle = if (fmt.isImperial) "Výškový profil trasy ve stopách (ft)" else "Výškový profil trasy v metrech",
         description = "Zobrazuje stoupání a klesání v průběhu trasy zaznamenané barometrem nebo GPS. Pomáhá vysvětlit výkyvy v tepu a tempu."
     )
     TelemetryTopic.POWER -> TelemetryInfoContent(
@@ -204,9 +205,9 @@ fun getTelemetryTopicContent(topic: TelemetryTopic): TelemetryInfoContent = when
         description = "Okamžitý výkon reflektuje jak rychlost, tak sklon terénu a protivítr bez zpoždění srdečního tepu. Ideální nástroj pro rovnoměrné dávkování tempa v kopcích."
     )
     TelemetryTopic.HR_ZONES -> TelemetryInfoContent(
-        title = "Čas v tepových zónách (Garmin Z1–Z5)",
-        subtitle = "Rozložení času podle tepových zón nastavených v Garminu",
-        description = "Časy v zónách dodává Garmin podle zón nastavených ve vašem účtu nebo hodinkách; aplikace je sama nepočítá. Výchozí nastavení Garminu dělí zóny podle maximální tepové frekvence:\n\n• Zóna 1 (Zahřátí / Regenerace, 50–60 % HRmax): Obnova svalů a prokrvení.\n• Zóna 2 (Snadné / Vytrvalost, 60–70 % HRmax): Základní aerobní kapacita a efektivní oxidace tuků.\n• Zóna 3 (Aerobní / Tempové, 70–80 % HRmax): Zvýšení kapacity kardiovaskulárního systému.\n• Zóna 4 (Prahové, 80–90 % HRmax): Laktátový anaerobní práh, schopnost udržet vysoké tempo bez tuhnutí nohou.\n• Zóna 5 (Maximální, >90 % HRmax): VO2 Max, maximální kyslíková spotřeba a anaerobní glykolýza.",
+        title = "Čas v tepových zónách (Z1–Z5)",
+        subtitle = "Zóny z Garminu, jinak odhad aplikace z maximálního tepu",
+        description = "Časy v zónách dodává Garmin podle zón nastavených ve vašem účtu nebo hodinkách. Když je k aktivitě nedodal, odhadne je aplikace z tepu aktivity a z vašeho maximálního tepu: ze zadaného v Nastavení, jinak z odhadu podle věku (208 − 0,7 × věk, skutečné maximum se běžně liší o 10 i více tepů). Taková karta má v nadpisu „odhad“ a říká, z jakého maxima vychází. Výchozí nastavení Garminu i odhad aplikace dělí zóny podle maximální tepové frekvence:\n\n• Zóna 1 (Zahřátí / Regenerace, 50–60 % HRmax): Obnova svalů a prokrvení.\n• Zóna 2 (Snadné / Vytrvalost, 60–70 % HRmax): Základní aerobní kapacita a efektivní oxidace tuků.\n• Zóna 3 (Aerobní / Tempové, 70–80 % HRmax): Zvýšení kapacity kardiovaskulárního systému.\n• Zóna 4 (Prahové, 80–90 % HRmax): Laktátový anaerobní práh, schopnost udržet vysoké tempo bez tuhnutí nohou.\n• Zóna 5 (Maximální, >90 % HRmax): VO2 Max, maximální kyslíková spotřeba a anaerobní glykolýza.",
         benchmark = "Pro zdravou polarizaci tréninku (pravidlo 80/20) by mělo 75–80 % ročního objemu probíhat v Zóně 2 a Zóně 1.",
         howToUse = "Pokud máte v regeneračním běhu příliš mnoho času v Z3 a Z4, zpomalte tempo pro lepší regeneraci."
     )
@@ -1164,6 +1165,8 @@ fun RelativeEffortCard(
     hrZonesTimesS: List<Double>,
     totalTimeS: Double,
     modifier: Modifier = Modifier,
+    /** Zóny nejsou z hodinek, ale odhad z tohoto maxima tepu (F-06); karta to musí říct. */
+    zonesEstimate: HrMaxReference? = null,
 ) {
     var showInfo by remember { mutableStateOf(false) }
     if (showInfo) {
@@ -1235,6 +1238,7 @@ fun RelativeEffortCard(
                 Spacer(Modifier.height(6.dp))
                 Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
                 Text(desc, style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1), modifier = Modifier.padding(top = 2.dp))
+                if (zonesEstimate != null) HrZonesEstimateNote(zonesEstimate, HrEstimatePlace.EFFORT_CARD)
 
                 Spacer(Modifier.height(12.dp))
 
@@ -1452,8 +1456,8 @@ fun GapCard(
 
     fun fmtP(p: Double): String = fmt.pace(p)
 
-    val deltaS = realPaceSPerKm - gapPaceSPerKm
-    val deltaStr = if (deltaS > 0) "-%d s/km".format(deltaS.toInt()) else "+%d s/km".format(-deltaS.toInt())
+    // Rozdíl v jednotkách tempa uživatele (s/km nebo s/mi) a z týchž zaokrouhlených temp, která karta ukazuje (H1-14).
+    val deltaStr = fmt.paceDelta(realPaceSPerKm, gapPaceSPerKm)
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -1554,7 +1558,7 @@ fun GapCard(
                 }
 
                 Spacer(Modifier.height(8.dp))
-                val ascStr = ascentM?.let { "+%.0f m".format(it) } ?: "převýšení"
+                val ascStr = ascentM?.let { "+${fmt.elevation(it)}" } ?: "převýšení"
                 Text(
                     if (fromDevice) stringResource(R.string.physio_gap_note_device, fmtP(gapPaceSPerKm))
                     else stringResource(R.string.physio_gap_note_model, ascStr, fmtP(gapPaceSPerKm)),

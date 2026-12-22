@@ -9,7 +9,6 @@
     <string name="ui_aktivity_trasy">Aktivity &amp; Trasy</string>
     <string name="ui_aktivni">AKTIVNÍ</string>
     <string name="ui_aktivni_2">Aktivní</string>
-    <string name="ui_aktivni_prijem">Aktivní příjem</string>
     <string name="ui_aktivni_vyrez_useku_na_grafu">AKTIVNÍ VÝŘEZ ÚSEKU NA GRAFU</string>
     <string name="ui_anaerobni_kapacita_3_0">Anaerobní kapacita (3.0+)</string>
     <string name="ui_atleticke_milniky_best_efforts">ATLETICKÉ MILNÍKY · BEST EFFORTS</string>
@@ -33,7 +32,6 @@
     <string name="ui_casove_okno_telemetrie">Časové okno telemetrie</string>
     <string name="ui_casove_pasmo_roleta">Časové pásmo (roleta):</string>
     <string name="ui_cast_tela">Část těla</string>
-    <string name="ui_cekajici_p2p_navrhy_zmen_planu">ČEKAJÍCÍ P2P NÁVRHY ZMĚN PLÁNU</string>
     <string name="ui_cekajici_zpravy">ČEKAJÍCÍ ZPRÁVY</string>
     <string name="ui_cekame_na_rodice">Čekáme na rodiče</string>
     <string name="ui_cele_obdobi">Celé období</string>
@@ -93,7 +91,6 @@
     <string name="ui_heslo_k_zaloze_p4bk">Heslo k záloze (.p4bk)</string>
     <string name="ui_heslo_withings">Heslo Withings</string>
     <string name="ui_hledat_mesto_nebo_zonu">Hledat město nebo zónu…</string>
-    <string name="ui_hmotnost_v_kg_napr_75_2">Hmotnost v kg (např. 75.2)</string>
     <string name="ui_hodnota">Hodnota</string>
     <string name="ui_hotovo">Hotovo</string>
     <string name="ui_hrv_vrchol">HRV VRCHOL</string>
@@ -190,8 +187,8 @@
     <string name="ui_nazev_treninku_v_hodinkach_garmin">Název tréninku v hodinkách Garmin</string>
     <string name="ui_nebo_rucni_vaha_ditete_kg">Nebo ruční váha dítěte (kg)</string>
     <string name="ui_nebo_vlozte_text_kodu_kontaktu">Nebo vložte text kódu kontaktu</string>
-    <string name="ui_nechte_pritele_naskenovat_tento_qr_kod">Nechte přítele naskenovat tento QR kód nebo mu zkopírujte párovací řetězec.</string>
-    <string name="ui_nejdriv_sparujte_zarizeni_rodice_pres_qr">Nejdřív spárujte zařízení rodiče přes QR kód (rodič ukáže svůj QR kód v aplikaci).</string>
+    <string name="ui_nechte_pritele_naskenovat_tento_qr_kod">Ať druhá strana naskenuje tento kód (nebo jí zkopírujte párovací řetězec). Spárovaní musíte být navzájem: naskenujte i vy její kód, nebo potvrďte žádost o spárování, která vám od ní přijde.</string>
+    <string name="ui_nejdriv_sparujte_zarizeni_rodice_pres_qr">Nejdřív se s rodičem spárujte přes QR kód: naskenujte kód, který rodič ukáže v Pulse4. Rodiči pak přijde žádost o spárování s otiskem klíče; až ji potvrdí (nebo naskenuje i váš kód), dostane i vaši žádost.</string>
     <string name="ui_nelze_vygenerovat_qr_kod_nejprve_nastavte">Nelze vygenerovat QR kód: nejprve nastavte platnou adresu a port připojovacího uzlu.</string>
     <string name="ui_nemate_propojene_zadne_dite_dospele_kontakty">Nemáte propojené žádné dítě. Dospělé kontakty ze sdílení se zde nezobrazují; dítě přidáte v záložce Kruhy → Přidat dítě.</string>
     <string name="ui_nemate_ulozene_zadne_uzly_aplikace_komunikuje">Nemáte uložené žádné uzly. Aplikace komunikuje pouze napřímo přes lokální Wi-Fi.</string>

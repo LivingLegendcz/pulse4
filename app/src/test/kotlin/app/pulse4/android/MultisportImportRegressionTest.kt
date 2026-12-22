@@ -380,6 +380,7 @@ class MultisportImportRegressionTest {
                 override fun latestRows(type: String, limit: Int) = emptyList<ObservationRow>()
                 override fun pagedForType(type: String, limit: Int, offset: Int) = emptyList<ObservationRow>()
                 override fun countForType(type: String) = 0
+                override fun anyFlow(): Flow<Boolean> = emptyFlow()
                 override fun series(type: String, from: String, to: String): Flow<List<ObservationRow>> = emptyFlow()
                 override fun observeRevisionSince(from: String): Flow<String> = emptyFlow()
                 override fun markDeleted(ids: List<String>) {}
@@ -415,6 +416,7 @@ class MultisportImportRegressionTest {
                 override fun get(id: String) = actMap[id]
                 override fun track(id: String) = trackMap[id]
                 override fun count() = actMap.size
+                override fun anyFlow(): Flow<Boolean> = emptyFlow()
                 override fun deleteAll() = actMap.clear()
                 override fun deleteAllTracks() = trackMap.clear()
                 override fun between(fromMs: Long, toMs: Long) = actMap.values.filter { it.startUtcMs in fromMs..toMs }
@@ -448,6 +450,9 @@ class MultisportImportRegressionTest {
                 override fun recent(): Flow<List<OutboxRow>> = emptyFlow()
                 override fun purge(before: Long) {}
                 override fun purgeFinished(before: Long) = 0
+                override fun purgeParked(before: Long) = 0
+                override fun countAwaitingPeerUpgrade() = 0
+                override fun awaitingPeerUpgrade() = emptyList<OutboxRow>()
                 override fun openRows() = all().filter { it.state in setOf("QUEUED", "HANDED_TO_TRANSPORT", "STORED_IN_PROPAGATION") }
                 override fun terminalKeys() = emptyList<app.pulse4.android.data.OutboxKey>()
                 override fun deleteAcked(): Int {
@@ -476,6 +481,7 @@ class MultisportImportRegressionTest {
                 override fun deleteSent(r: String, k: String) { sentMap.remove(r to k) }
                 override fun removeAllFrom(a: String) {}
                 override fun lastReceived(a: String): Long? = null
+                override fun lastReceiptMark(a: String): Long? = null
                 override fun lastReceivedFlow(a: String): Flow<Long?> = emptyFlow()
                 override fun deleteAll() {}
                 override fun deleteAllReceipts() {}

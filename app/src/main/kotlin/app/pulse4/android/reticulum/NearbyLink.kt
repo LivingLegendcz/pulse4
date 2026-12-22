@@ -51,7 +51,7 @@ sealed interface NearbyHandshake {
  */
 class NearbyLink private constructor(
     val peerHash: String,
-    private val pairKey: ByteArray,
+    private val pairKey: LanPairKey,
     private val channel: NearbyChannel,
     private val input: DataInputStream,
     private val output: DataOutputStream,
@@ -98,7 +98,7 @@ class NearbyLink private constructor(
                     close()
                     null
                 }
-                return LanPeerAuth.tagsEqual(LanPeerAuth.ackTag(pairKey, envelope), tag)
+                return LanPeerAuth.tagsEqual(pairKey.ackTag(envelope), tag)
             } finally {
                 awaiting.remove(seq)
             }
@@ -140,7 +140,7 @@ class NearbyLink private constructor(
                     lastDataMs = System.currentTimeMillis()
                     val body = frame.second.copyOfRange(SEQ_BYTES, frame.second.size)
                     val accepted = runCatchingCancellable { onEnvelope(body) }.getOrDefault(false)
-                    val tag = if (accepted) LanPeerAuth.ackTag(pairKey, body) else ""
+                    val tag = if (accepted) pairKey.ackTag(body) else ""
                     val answer = frame.second.copyOf(SEQ_BYTES) + tag.toByteArray(Charsets.US_ASCII)
                     if (!outgoing.offer(Frame(TYPE_RESULT, answer))) throw IOException("peer floods the link")
                 }
@@ -189,8 +189,7 @@ class NearbyLink private constructor(
         private const val PROTOCOL_VERSION = 1
         private const val NONCE_BYTES = 16
         private val HELLO_BYTES = MAGIC.size + 1 + NONCE_BYTES + TOKEN_BYTES
-        private const val MAX_HANDSHAKE_FRAME = 8 * 1024
-        private const val TAG_GROUP = 8
+        private const val MAX_HANDSHAKE_FRAME = 16 * 1024
         private const val ROLE_ACCEPTING = "accepting"
         private const val ROLE_CONNECTING = "connecting"
 
@@ -203,14 +202,14 @@ class NearbyLink private constructor(
          * Připojující se strana se prokáže až poté, co v odpovědi pozná kontakt; příjemce tak cizímu telefonu
          * neprozradí nic a sám se dozví, kdo volá, jen když ho zná.
          */
-        fun handshake(channel: NearbyChannel, connecting: Boolean, ownToken: String, contacts: List<Pair<String, ByteArray>>): NearbyHandshake {
+        fun handshake(channel: NearbyChannel, connecting: Boolean, ownToken: String, contacts: List<Pair<String, LanPairKey>>): NearbyHandshake {
             val input = DataInputStream(channel.input.buffered())
             val output = DataOutputStream(channel.output.buffered())
             val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
             val ownHello = MAGIC + PROTOCOL_VERSION.toByte() + nonce + RnsCrypto.hexToBytes(ownToken)
             require(ownHello.size == HELLO_BYTES) { "Invalid session token" }
 
-            fun verified(peer: Pair<String, ByteArray>, peerHello: ByteArray) = NearbyHandshake.Verified(
+            fun verified(peer: Pair<String, LanPairKey>, peerHello: ByteArray) = NearbyHandshake.Verified(
                 NearbyLink(peer.first, peer.second, channel, input, output),
                 RnsCrypto.bytesToHex(peerHello.copyOfRange(HELLO_BYTES - TOKEN_BYTES, HELLO_BYTES)),
             )
@@ -221,10 +220,10 @@ class NearbyLink private constructor(
                 val transcript = ownHello + peerHello
                 val offered = LanPeerAuth.parseTags(expect(input, TYPE_TAGS).toString(Charsets.US_ASCII))
                 val peer = contacts.firstOrNull { (_, key) ->
-                    val expected = LanPeerAuth.nearbyTag(key, ROLE_ACCEPTING, transcript)
+                    val expected = key.nearbyTag(ROLE_ACCEPTING, transcript)
                     offered.any { LanPeerAuth.tagsEqual(expected, it) }
                 }
-                val proof = peer?.let { LanPeerAuth.nearbyTag(it.second, ROLE_CONNECTING, transcript) } ?: LanPeerAuth.decoyTag()
+                val proof = peer?.let { it.second.nearbyTag(ROLE_CONNECTING, transcript) } ?: LanPeerAuth.decoyTag()
                 writeFrame(output, TYPE_PROOF, proof.toByteArray(Charsets.US_ASCII))
                 if (peer == null) return NearbyHandshake.NotContact
                 expect(input, TYPE_READY)
@@ -237,7 +236,7 @@ class NearbyLink private constructor(
             writeFrame(output, TYPE_TAGS, offeredTags(contacts, transcript).joinToString("\n").toByteArray(Charsets.US_ASCII))
             val proof = expect(input, TYPE_PROOF).toString(Charsets.US_ASCII)
             val peer = contacts.firstOrNull { (_, key) ->
-                LanPeerAuth.tagsEqual(LanPeerAuth.nearbyTag(key, ROLE_CONNECTING, transcript), proof)
+                LanPeerAuth.tagsEqual(key.nearbyTag(ROLE_CONNECTING, transcript), proof)
             } ?: return NearbyHandshake.NotContact
             writeFrame(output, TYPE_READY, ByteArray(0))
             return verified(peer, peerHello)
@@ -246,11 +245,10 @@ class NearbyLink private constructor(
         /** Odpověď volajícímu, když už probíhá jiné předání. Spojení pak zavře volající. */
         fun refuseBusy(channel: NearbyChannel) = writeFrame(DataOutputStream(channel.output.buffered()), TYPE_BUSY, ByteArray(0))
 
-        /** Tagy pro kontakty doplněné náhodnou výplní na násobek osmi a zamíchané. */
-        private fun offeredTags(contacts: List<Pair<String, ByteArray>>, transcript: ByteArray): List<String> {
-            val real = contacts.shuffled(random).take(LanPeerAuth.MAX_TAGS).map { (_, key) -> LanPeerAuth.nearbyTag(key, ROLE_ACCEPTING, transcript) }
-            val total = ((real.size + TAG_GROUP - 1) / TAG_GROUP).coerceAtLeast(1) * TAG_GROUP
-            return (real + List(total - real.size) { LanPeerAuth.decoyTag() }).shuffled(random)
+        /** Vždy [LanPeerAuth.MAX_TAGS] tagů v náhodném pořadí, takže cizí telefon nepozná, kolik má tento kontaktů. */
+        private fun offeredTags(contacts: List<Pair<String, LanPairKey>>, transcript: ByteArray): List<String> {
+            val real = contacts.shuffled(random).take(LanPeerAuth.MAX_TAGS).map { (_, key) -> key.nearbyTag(ROLE_ACCEPTING, transcript) }
+            return (real + List(LanPeerAuth.MAX_TAGS - real.size) { LanPeerAuth.decoyTag() }).shuffled(random)
         }
 
         private fun readHello(input: DataInputStream): ByteArray {

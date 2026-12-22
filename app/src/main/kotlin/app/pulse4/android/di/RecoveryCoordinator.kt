@@ -5,6 +5,7 @@ import app.pulse4.android.security.CorruptedSecretException
 import app.pulse4.android.security.CorruptedSecretIssue
 import app.pulse4.android.security.CriticalSecretKind
 import app.pulse4.android.security.RecoveryPolicy
+import app.pulse4.android.security.ResetCheck
 import app.pulse4.android.security.TransientKeystoreException
 import app.pulse4.backup.BackupArchive
 import app.pulse4.domain.runCatchingCancellable
@@ -61,6 +62,9 @@ enum class RecoveryProblem {
 
     /** Nové úložiště se nepodařilo připravit. */
     RESET_FAILED,
+
+    /** Úložiště klíčů v telefonu teď neodpovídá: nic se nesmazalo, protože by nešla vytvořit ani náhrada. */
+    KEYSTORE_UNAVAILABLE,
 }
 
 data class RecoveryUiState(
@@ -123,28 +127,35 @@ class RecoveryCoordinator internal constructor(
     /** „Zkusit znovu“ (a „Pokračovat bez obnovy“): je k dispozici vždy a nic nemaže. */
     fun retry(): Job? = launchStep(RecoveryStep.RETRYING, null) { before -> finish(before, RecoveryProblem.STILL_FAILING) }
 
-    /** Nová identita, nebo nová databáze, podle druhu selhání. Jen po opakovaném selhání v dalších startech. */
-    fun createNew(): Job? = launchStep(RecoveryStep.RESETTING, null) { before ->
+    /**
+     * Nová identita, nebo nová databáze, podle druhu selhání. Jen po opakovaném selhání v dalších startech.
+     *
+     * [confirmed] je druh selhání, pro který uživatel mazání potvrdil. Stav obnovy se mezi potvrzením a provedením
+     * může změnit (pokus na pozadí, jiný soubor): potvrzení „nová databáze, identita zůstane“ pak nesmí provést
+     * mazání všeho po ztrátě hlavního klíče. Při neshodě se nic nesmaže a obrazovka ukáže nový stav.
+     */
+    fun createNew(confirmed: CriticalSecretKind? = null): Job? = launchStep(RecoveryStep.RESETTING, null) { before ->
         val issue = sl.recoveryIssue.value
-        val alreadyNew = issue == null || (before.databaseReplaced && issue.kind != CriticalSecretKind.RETICULUM_IDENTITY)
         when {
-            alreadyNew -> finish(before, RecoveryProblem.RESET_FAILED)
-            issue != null && replaceDamaged(issue) ->
-                finish(before.copy(databaseReplaced = issue.kind != CriticalSecretKind.RETICULUM_IDENTITY), RecoveryProblem.RESET_FAILED)
-            else -> before.failed(Failure(RecoveryProblem.NOT_ALLOWED))
+            // Není co nahrazovat (stav mezitím zmizel), nebo už je databáze nová: jen dokončit start.
+            issue == null || (before.databaseReplaced && issue.kind != CriticalSecretKind.RETICULUM_IDENTITY) ->
+                finish(before, RecoveryProblem.RESET_FAILED)
+            confirmed != null && confirmed != issue.kind -> before.failed(Failure(RecoveryProblem.NOT_ALLOWED))
+            else -> replaceOrExplain(before, issue)
+                ?: finish(before.copy(databaseReplaced = issue.kind != CriticalSecretKind.RETICULUM_IDENTITY), RecoveryProblem.RESET_FAILED)
         }
     }
 
     /**
      * Nahradí nečitelnou databázi novou a doplní ji ze zálohy; identita zůstává. [document] je `null`, když uživatel
-     * dialog zavřel. Heslo po použití přepíše.
+     * dialog zavřel. Heslo po použití přepíše. [confirmed] viz [createNew].
      */
-    fun restoreBackup(document: String?, passphrase: CharArray): Job? = when {
+    fun restoreBackup(document: String?, passphrase: CharArray, confirmed: CriticalSecretKind? = null): Job? = when {
         document == null -> null.also { passphrase.fill(WIPED) }
         passphrase.isEmpty() -> null.also {
             _state.update { if (it.busy) it else it.copy(problem = RecoveryProblem.PASSPHRASE_MISSING, detail = null) }
         }
-        else -> launchStep(RecoveryStep.RESTORING, passphrase) { before -> restoreInto(before, document, passphrase) }
+        else -> launchStep(RecoveryStep.RESTORING, passphrase) { before -> restoreInto(before, document, passphrase, confirmed) }
     }
 
     /**
@@ -181,19 +192,24 @@ class RecoveryCoordinator internal constructor(
         return failure == null
     }
 
-    private suspend fun restoreInto(before: RecoveryUiState, document: String, passphrase: CharArray): RecoveryUiState {
+    private suspend fun restoreInto(
+        before: RecoveryUiState,
+        document: String,
+        passphrase: CharArray,
+        confirmed: CriticalSecretKind?,
+    ): RecoveryUiState {
         val issue = sl.recoveryIssue.value
         val allowed = issue != null && issue.kind != CriticalSecretKind.RETICULUM_IDENTITY &&
+            (confirmed == null || confirmed == issue.kind) &&
             (before.databaseReplaced || RecoveryPolicy.destructiveAllowed(issue))
         val copy = BackupWorkFiles(workDir(), System::currentTimeMillis).scratch()
         try {
             // Záloha se celá ověří (heslo, celistvost, verze) dřív, než se cokoli smaže.
             val refused = if (allowed) verifyBackup(sl, documents(), copy, document, passphrase) else Failure(RecoveryProblem.NOT_ALLOWED)
             return when {
-                refused != null -> before.failed(refused)
-                issue != null && (before.databaseReplaced || replaceDamaged(issue)) ->
-                    restoreVerified(before.copy(databaseReplaced = true), copy, passphrase)
-                else -> before.failed(Failure(RecoveryProblem.NOT_ALLOWED))
+                refused != null || issue == null -> before.failed(refused ?: Failure(RecoveryProblem.NOT_ALLOWED))
+                before.databaseReplaced -> restoreVerified(before, copy, passphrase)
+                else -> replaceOrExplain(before, issue) ?: restoreVerified(before.copy(databaseReplaced = true), copy, passphrase)
             }
         } finally {
             copy.delete()
@@ -206,12 +222,24 @@ class RecoveryCoordinator internal constructor(
             onFailure = { replaced.failed(Failure(RecoveryProblem.RESTORE_FAILED, describeFailure(it))) },
         )
 
-    /** Smaže to, co selhalo (identitu, nebo databázi s klíčem); stav obnovy nechá nastavený do výsledku. */
-    private fun replaceDamaged(issue: CorruptedSecretIssue): Boolean {
-        val allowed = RecoveryPolicy.destructiveAllowed(issue)
-        if (allowed && issue.kind != CriticalSecretKind.RETICULUM_IDENTITY) sl.closeDatabaseForRecovery()
-        return allowed && sl.vault.resetCorruptedForRecovery(sl.secrets, issue, clearIssue = false)
-    }
+    /**
+     * Smaže to, co selhalo (identitu, databázi s klíčem, nebo všechno po ztrátě hlavního klíče), ale až po čerstvém
+     * ověření ([app.pulse4.android.security.KeyVault.checkBeforeReset]): verdikt na obrazovce může být minuty starý.
+     * Stav obnovy nechává nastavený do výsledku. @return `null`, když se smazalo a obnova pokračuje; jinak stav,
+     * kterým akce končí bez mazání: úložiště mezitím funguje (aplikace se jen spustí), úložiště klíčů teď
+     * neodpovídá, nebo mazání ještě není dovoleno.
+     */
+    private suspend fun replaceOrExplain(before: RecoveryUiState, issue: CorruptedSecretIssue): RecoveryUiState? =
+        when (sl.vault.checkBeforeReset(issue)) {
+            ResetCheck.PROCEED -> {
+                if (issue.kind != CriticalSecretKind.RETICULUM_IDENTITY) sl.closeDatabaseForRecovery()
+                val replaced = sl.vault.resetCorruptedForRecovery(sl.secrets, issue, clearIssue = false)
+                if (replaced) null else before.failed(Failure(RecoveryProblem.NOT_ALLOWED))
+            }
+            ResetCheck.RECOVERED -> finish(before, RecoveryProblem.STILL_FAILING)
+            ResetCheck.KEYSTORE_UNAVAILABLE -> before.failed(Failure(RecoveryProblem.KEYSTORE_UNAVAILABLE))
+            ResetCheck.NOT_REPEATED -> before.failed(Failure(RecoveryProblem.NOT_ALLOWED))
+        }
 
     private suspend fun finish(before: RecoveryUiState, problem: RecoveryProblem): RecoveryUiState =
         if (completeStartup()) {

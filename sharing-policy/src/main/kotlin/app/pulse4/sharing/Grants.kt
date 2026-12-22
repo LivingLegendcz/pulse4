@@ -130,9 +130,44 @@ data class Group(
      * working; newer peers share nothing with them until their device sends a signed accept.
      */
     val invited: Set<String> = emptySet(),
+    /**
+     * How many times each identity was removed from the circle or left it (review B-03). With membership it gives
+     * every identity a causal length ([causalLength]); merging two copies keeps the longer one, so an edit built on
+     * a copy from before a removal can never bring the removed member back, whatever the order of delivery. Older
+     * peers ignore the field.
+     */
+    val removals: Map<String, Int> = emptyMap(),
+    /**
+     * How many times each identity lost the admin role: demoted, or removed or gone while an admin (review B-03). It
+     * does for the admin role what [removals] does for membership ([roleLength]): a promotion or demotion is never
+     * undone by a copy from before it. Older peers ignore the field.
+     */
+    val demotions: Map<String, Int> = emptyMap(),
+    /** A member's claim to take over the circle after its admins went silent (review B-13, [CircleSuccession]). */
+    val adminClaim: AdminClaim? = null,
 ) {
     /** Members that confirmed their membership (everyone except [invited]). */
     val activeMembers: Set<String> get() = if (invited.isEmpty()) members else members - invited
+
+    /** Odd while [identity] is a member, even after it was removed; grows with every add and every removal. */
+    fun causalLength(identity: String): Int = 2 * (removals[identity] ?: 0) + if (identity in members) 1 else 0
+
+    /** [removals] after [ids] (where they are members) were removed once more. */
+    fun removalsAfterRemoving(ids: Set<String>): Map<String, Int> {
+        val gone = ids intersect members
+        if (gone.isEmpty()) return removals
+        return removals + gone.associateWith { (removals[it] ?: 0) + 1 }
+    }
+
+    /** Odd while [identity] is an admin, even otherwise; grows with every promotion and every loss of the role. */
+    fun roleLength(identity: String): Int = 2 * (demotions[identity] ?: 0) + if (identity in effectiveAdmins) 1 else 0
+
+    /** [demotions] after [ids] (where they are admins) lost the role once more. */
+    fun demotionsAfterLosing(ids: Set<String>): Map<String, Int> {
+        val gone = ids intersect effectiveAdmins
+        if (gone.isEmpty()) return demotions
+        return demotions + gone.associateWith { (demotions[it] ?: 0) + 1 }
+    }
 
     val effectiveAdmins: Set<String>
         get() = when {
@@ -162,6 +197,8 @@ object CircleAdminPolicy {
             },
             invited = group.invited - memberId,
             version = group.version + 1,
+            removals = group.removalsAfterRemoving(setOf(memberId)),
+            demotions = group.demotionsAfterLosing(setOf(memberId)),
         )
     }
 
@@ -218,13 +255,26 @@ object CircleAdminPolicy {
         leaveCircle(group, actorId)?.let { return it }
         val others = group.members - actorId
         val successor = (others - group.invited).firstOrNull() ?: others.firstOrNull() ?: return dissolveCircle(group, actorId)
+        return leaveWithSuccessor(group, actorId, successor)
+    }
+
+    /**
+     * [group] after [actorId] left and handed its admin role to the member [successorId] (review B-10; used by the
+     * in-app erasure of a sole admin too, review B-13): the circle goes on instead of being dissolved for everybody.
+     */
+    @Suppress("ComplexCondition")
+    fun leaveWithSuccessor(group: Group, actorId: String, successorId: String): Group? {
+        if (group.dissolved || actorId !in group.members || successorId == actorId || successorId !in group.members) return null
+        val admins = group.effectiveAdmins - actorId + successorId
         return group.copy(
-            adminId = successor,
-            members = others,
-            admins = setOf(successor),
+            adminId = if (group.adminId in admins) group.adminId else successorId,
+            members = group.members - actorId,
+            admins = admins,
             pendingAdminHandover = null,
-            invited = group.invited - actorId - successor,
+            invited = group.invited - actorId - successorId,
             version = group.version + 1,
+            removals = group.removalsAfterRemoving(setOf(actorId)),
+            demotions = group.demotionsAfterLosing(setOf(actorId)),
         )
     }
 
@@ -282,6 +332,7 @@ object CircleAdminPolicy {
             admins = remaining,
             pendingAdminHandover = nextHandover,
             version = group.version + 1,
+            demotions = group.demotionsAfterLosing(setOf(targetMemberId)),
         )
     }
 
@@ -329,6 +380,8 @@ object CircleAdminPolicy {
             pendingAdminHandover = null,
             invited = (group.invited intersect newMembers) - newAdmins,
             version = group.version + 1,
+            removals = group.removalsAfterRemoving(group.members - newMembers),
+            demotions = group.demotionsAfterLosing(group.effectiveAdmins - newAdmins),
         )
     }
 
@@ -364,6 +417,8 @@ object CircleAdminPolicy {
             pendingAdminHandover = nextHandover,
             invited = group.invited - actorId,
             version = group.version + 1,
+            removals = group.removalsAfterRemoving(setOf(actorId)),
+            demotions = group.demotionsAfterLosing(setOf(actorId)),
         )
     }
 
@@ -388,6 +443,20 @@ object MembershipPolicy {
     fun awaitingConsent(grant: ShareGrant, group: Group): Set<String> =
         group.activeMembers - grant.recipients - grant.ownerId
 
+    /**
+     * Review H2-V01: [awaitingConsent] limited to members this device can reach ([reachable]: paired, or the key
+     * passed on by an admin). A member that cannot get anything yet is not offered; it is named as unpaired.
+     */
+    fun awaitingConsent(grant: ShareGrant, group: Group, reachable: Set<String>): Set<String> =
+        awaitingConsent(grant, group).filterTo(LinkedHashSet()) { it in reachable }
+
+    /**
+     * Review H2-V01: whom sharing "to the circle" is set up for now: the members other than [selfId] that this
+     * device can reach. The others are told they are not paired yet and are offered once they can be reached.
+     */
+    fun reachableTargets(group: Group, selfId: String, reachable: Set<String>): Set<String> =
+        (group.members - selfId).filterTo(LinkedHashSet()) { it in reachable }
+
     /** Skutečný seznam příjemců: potvrzení ∩ aktuální členové (odebraný člen přestane dostávat data). */
     fun effectiveRecipients(grant: ShareGrant, group: Group?): Set<String> {
         if (!grant.active) return emptySet()
@@ -409,4 +478,21 @@ object MembershipPolicy {
      */
     fun unpairedMembers(group: Group, selfId: String, pairedIds: Set<String>): List<String> =
         if (group.dissolved) emptyList() else (group.members - selfId).filter { it !in pairedIds }.sorted()
+
+    /**
+     * Review A-04 (a member added back): the members of [updated] that came back after a removal this device had not
+     * seen in [previous], so may have lost what this device shared with them while they were out (a phone drops what
+     * a member it no longer shares a circle with sent it). When [selfId] itself came back: every other member, who may
+     * have dropped what this device shared. The removal counts of the history ([Group.removals]) show a return even
+     * when the removal itself never reached this device.
+     */
+    fun returnedMembers(previous: Group, updated: Group, selfId: String): Set<String> {
+        if (updated.dissolved || previous.id != updated.id) return emptySet()
+        val active = updated.activeMembers
+        fun cameBack(id: String): Boolean {
+            val removals = updated.removals[id] ?: 0
+            return id in active && removals > 0 && (id !in previous.activeMembers || removals > (previous.removals[id] ?: 0))
+        }
+        return if (cameBack(selfId)) active - selfId else active.filterTo(HashSet()) { it != selfId && cameBack(it) }
+    }
 }

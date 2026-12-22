@@ -1030,7 +1030,7 @@ object CircleConsentPolicy {
         }
         val members = stored.members intersect head.members
         val admins = stored.effectiveAdmins intersect head.effectiveAdmins intersect members
-        return stored.copy(
+        val kept = stored.copy(
             adminId = if (stored.adminId in admins) stored.adminId else admins.minOrNull().orEmpty(),
             members = members,
             admins = if (stored.admins.isEmpty() && stored.adminId in admins) stored.admins else admins,
@@ -1038,6 +1038,56 @@ object CircleConsentPolicy {
                 it == head.pendingAdminHandover && it.initiatedBy in admins && it.targetMemberId in members
             },
             invited = head.invited intersect members - admins,
+            // Review B-03: what the newer copy knows about removals and demotions is kept with the narrowed one.
+            removals = CircleHistory.maxCounts(stored.removals, head.removals),
+            demotions = CircleHistory.maxCounts(stored.demotions, head.demotions),
+        )
+        return CircleHistory.carry(kept, stored)
+    }
+
+    /**
+     * [g] as it waits on the device of [self] while [self] is only invited, not a member yet. An invited child never
+     * gets the admin role by an invitation or by a change of one (audit 2026-12: a stranger's circle would look like
+     * the child's own one to the guardian), so the copy is kept without that role; everything else of [g] is kept,
+     * above all what it takes away. `null` when nobody else who is a member administers [g]: then nobody invites any
+     * more and the invitation is over (eighth audit, finding 1).
+     */
+    @Suppress("ReturnCount")
+    fun asInvitation(g: Group, self: String): Group? {
+        if (g.dissolved || self !in g.members) return null
+        val admins = g.effectiveAdmins - self
+        val inviting = admins.filter { it in g.members }
+        if (inviting.isEmpty()) return null
+        if (self !in g.effectiveAdmins && g.adminId != self) return g
+        return g.copy(
+            adminId = if (g.adminId == self) inviting.min() else g.adminId,
+            admins = admins,
+            pendingAdminHandover = g.pendingAdminHandover?.takeUnless { it.initiatedBy == self },
+        )
+    }
+
+    /**
+     * What a minor's device stores when its guardian approves the request made from [snapshot] while the newest
+     * authentic copy [head] holds more than that approval covers (eighth audit, findings 1 and 2). It is the approved
+     * copy without everything [head] took away since ([narrowed]), together with the members the device already
+     * keeps in [stored] (the copy an earlier approval covered; `null` when the device is not a member yet) and
+     * [head] still lists. So the answer to an older request neither brings back a member or an admin that was removed
+     * while the guardian decided, nor drops a member that joined meanwhile under the approval before.
+     *
+     * The admins and the name are those of [snapshot] only: the new approval replaces the earlier one. The version
+     * never goes back below the one of [stored].
+     */
+    fun approvedPart(snapshot: Group, stored: Group?, head: Group): Group {
+        val approved = narrowed(snapshot, head)
+        val kept = stored?.takeIf { it.id == snapshot.id && !it.dissolved }?.let { narrowed(it, head) }
+        if (kept == null || kept.dissolved || approved.dissolved) return approved
+        val members = approved.members + kept.members
+        return approved.copy(
+            members = members,
+            invited = head.invited intersect members - approved.effectiveAdmins,
+            version = maxOf(approved.version, kept.version),
+            removals = CircleHistory.maxCounts(approved.removals, kept.removals),
+            demotions = CircleHistory.maxCounts(approved.demotions, kept.demotions),
         )
     }
 }

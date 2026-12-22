@@ -26,6 +26,7 @@ Texty pro formuláře Google Play (deklarace služeb v popředí) jsou v `docs/P
 | Předání dat přes Bluetooth mezi telefony | jen při otevřené obrazovce předání, bez služby; na pozadí se nikdy nevysílá ani nehledá | `NearbyHandoff`, `BluetoothNearbyRadio` |
 | Periodická synchronizace hodinek | WorkManager: periodická úloha po 2 hodinách, baterie ne slabá | `GarminBleSyncWorker` |
 | Úklid diagnostického balíčku | WorkManager: jednorázová úloha se zpožděním a úklid při každém startu procesu | `DiagnosticsCleanupWorker` |
+| Smazání citlivého textu ze schránky (párovací kód, diagnostika Withings) | časovač v procesu po 2 minutách; WorkManager: jednorázová úloha se zpožděním jako záloha, když systém proces mezitím uspí nebo ukončí | `SensitiveClipboardGuard`, `SensitiveClipboardClearWorker` |
 
 Smyčka `ExchangeLoop` dělá jen výměnu s kontakty: naplánuje nové projekce a zavolá `ReticulumTransport.pump`.
 Sám transport se nezměnil; změnilo se jen to, kdo pump plánuje.

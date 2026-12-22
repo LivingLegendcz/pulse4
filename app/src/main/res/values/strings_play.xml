@@ -50,7 +50,7 @@
 
     <!-- Oznameni se zadaji jen tam, kde je aplikace opravdu ukazuje -->
     <string name="play_prompt_notifications_title">Povolit oznámení?</string>
-    <string name="play_prompt_notifications_body">Živé doručování běží jako služba s oznámením. Bez povolených oznámení ho Android skryje a službu pak vypnete jen v Nastavení.</string>
+    <string name="play_prompt_notifications_body">Pulse4 vás upozorní na nové žádosti, které čekají na vaše rozhodnutí (spárování, rodinné propojení, souhlas rodiče, pozvánka do kruhu), a ukáže oznámení služby živého doručování, pokud ji zapnete. Oznámení nikdy neobsahují zdravotní údaje a na zamčené obrazovce se skrytým citlivým obsahem neukazují jména.</string>
 
     <!-- Mapovy podklad: atribuce v mape, volba zdroje a vlastni zdroj (I-V01) -->
     <string name="play_map_attribution_custom">Vlastní zdroj: %1$s</string>
@@ -81,8 +81,6 @@
     <string name="play_birth_correct">Opravit datum narození</string>
     <string name="play_birth_correct_used">Datum narození už bylo jednou opraveno. Aplikaci teď může odemknout jen rodič nebo zákonný zástupce.</string>
     <string name="play_birth_correct_rejected">Datum už změnit nejde: rodinná vazba byla potvrzena, nebo už byla oprava využita. Uvolnit vás může jen rodič.</string>
-    <string name="play_pairing_no_scanner">V režimu pro nezletilé se kódy neskenují fotoaparátem. Ukažte svůj kód na kartě Můj QR kód dospělému, aby si ho naskenoval, a jeho kód sem vložte jako text.</string>
-    <string name="play_node_qr_no_scanner">V režimu pro nezletilé se kódy neskenují fotoaparátem. Konfiguraci uzlu vložte jako text.</string>
 
     <!-- Zasady ochrany soukromi a prohlaseni, ze nejde o zdravotnicky prostredek (I-V02, I-10) -->
     <string name="play_privacy_policy">Zásady ochrany soukromí</string>

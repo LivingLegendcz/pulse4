@@ -36,7 +36,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-private val F = Fmt(ZoneId.of("Europe/Prague"))
+// Pevné hodiny: Fmt přidává rok k datům mimo letošek (H1-V09), test nesmí záviset na dni běhu.
+private val F = Fmt(ZoneId.of("Europe/Prague"), clock = java.time.Clock.fixed(java.time.Instant.parse("2026-10-20T10:00:00Z"), ZoneId.of("UTC")))
 private val TODAY = LocalDate.of(2026, 10, 20)
 
 private fun obs(t: MetricType, v: Double, ts: Long, date: String = TODAY.toString(), end: Long? = null) =
@@ -223,7 +224,7 @@ class ActivityViewTest {
 
     @Test fun `point details show dashes for missing values`() {
         val m = v.point(4).toMap()
-        assertEquals("bez GPS", m["Poloha"]); assertEquals("—", m["Kadence"]); assertEquals("—", m["Výkon"]); assertEquals("3,0 m/s", m["Rychlost"])
+        assertEquals("bez GPS", m["Poloha"]); assertEquals("—", m["Kadence"]); assertEquals("—", m["Výkon"]); assertEquals("10,8 km/h", m["Rychlost"]) // H1-14: rychlost v jednotkách uživatele, ne m/s
         assertEquals(emptyList(), v.point(999))
         assertTrue(v.hasChannel(Channel.HEART_RATE)); assertFalse(v.hasChannel(Channel.POWER))
     }
@@ -284,7 +285,9 @@ class SharingViewTest {
         assertEquals(listOf("7 h 30 min", "30–90", "80,14 kg"), v.rows.map { it.second })
         assertNull(ProjectionView.parse("{nonsense", F))
         assertEquals("—", ProjectionView.value(Field.SLEEP_DURATION, JsonPrimitive("x"), F))
-        assertEquals("3 bodů", ProjectionView.value(Field.HR_SERIES, kotlinx.serialization.json.JsonArray(List(3) { JsonPrimitive(it) }), F))
+        // H2-09: český tvar po číslovce (2–4 „body“, 5+ „bodů“).
+        assertEquals("3 body", ProjectionView.value(Field.HR_SERIES, kotlinx.serialization.json.JsonArray(List(3) { JsonPrimitive(it) }), F))
+        assertEquals("5 bodů", ProjectionView.value(Field.HR_SERIES, kotlinx.serialization.json.JsonArray(List(5) { JsonPrimitive(it) }), F))
     }
 }
 

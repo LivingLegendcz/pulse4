@@ -30,6 +30,8 @@ object LanPeerAuth {
     private const val WHO_BOUND_LABEL = "pulse4-lan-who-v2:"
     private const val ACK_LABEL = "pulse4-lan-ack-v1:"
     private const val NEARBY_LABEL = "pulse4-nearby-v1:"
+    private const val DECOY_SALT = "pulse4-lan-decoy-v1"
+    private const val DECOY_LABEL = "pulse4-lan-who-decoy-v1:"
     private const val TAG_BYTES = TAG_HEX_LEN / 2
 
     private val random = SecureRandom()
@@ -82,6 +84,38 @@ object LanPeerAuth {
         return canonical.toHex() + ":" + port
     }
 
+    /**
+     * Klíč pro výplňové tagy odpovědi `/pulse4/who` ([whoResponseBody]). Odvozuje se od dlouhodobého klíče telefonu,
+     * aby výplň pro stejný dotaz vyšla stejně i po restartu aplikace.
+     */
+    fun decoyKey(selfXPriv: X25519PrivateKeyParameters): ByteArray {
+        val raw = selfXPriv.encoded
+        return try {
+            hmac(DECOY_SALT.toByteArray(Charsets.UTF_8), raw)
+        } finally {
+            raw.fill(0)
+        }
+    }
+
+    /**
+     * Tělo odpovědi `/pulse4/who`: vždy přesně [MAX_TAGS] tagů v náhodném pořadí (šestý audit 2026-12-16, nález 10).
+     * Dřív mělo tolik řádků, kolik má telefon kontaktů, takže kdokoli ve stejné Wi-Fi z délky odpovědi poznal
+     * počet kontaktů a mohl podle něj telefon poznávat i přes náhodné jméno služby.
+     *
+     * Skutečné tagy [realTags] se doplní výplňovými. Výplň je HMAC pod [decoyKey] nad stejným dotazem a pořadovým
+     * číslem, takže ji bez klíče nejde odlišit od skutečného tagu a na opakovaný stejný dotaz vyjde stejně: kdyby byla
+     * pokaždé náhodná, zůstaly by při opakování stejné jen skutečné tagy a daly by se spočítat.
+     */
+    fun whoResponseBody(realTags: List<String>, decoyKey: ByteArray, nonceHex: String, endpointKey: String): String {
+        val tags = realTags.take(MAX_TAGS).toMutableList()
+        var index = 0
+        while (tags.size < MAX_TAGS) {
+            tags += tagHex(decoyKey, (DECOY_LABEL + nonceHex + ":" + endpointKey + ":" + index++).toByteArray(Charsets.UTF_8))
+        }
+        tags.shuffle(random)
+        return tags.joinToString("\n")
+    }
+
     /** ACK tag nad SHA-256 těla, který server vrací po přijetí zprávy od kontaktu. */
     fun ackTag(pairKey: ByteArray, body: ByteArray): String {
         val bodyHash = MessageDigest.getInstance("SHA-256").digest(body)
@@ -98,7 +132,10 @@ object LanPeerAuth {
         return tagHex(pairKey, (NEARBY_LABEL + role + ":").toByteArray(Charsets.UTF_8) + hash)
     }
 
-    /** Náhodná výplň ve tvaru tagu: počet tagů pak neprozradí přesný počet kontaktů. */
+    /**
+     * Náhodná výplň ve tvaru tagu pro předání přes Bluetooth. Na rozdíl od [whoResponseBody] nemusí vyjít při opakování
+     * stejně: do [nearbyTag] vstupuje i čerstvé náhodné číslo odpovídajícího, takže se neopakují ani skutečné tagy.
+     */
     fun decoyTag(): String = randomHex(TAG_BYTES)
 
     /** Porovnání tagů v konstantním čase. */

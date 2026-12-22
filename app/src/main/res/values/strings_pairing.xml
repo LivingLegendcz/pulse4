@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texty k parovani kontaktu, ctecce QR kodu a upozornenim na zadosti (revize, davka 2). Anglictina je ve values-en/. -->
+<resources>
+    <!-- Ctecka QR kodu: CameraX + ZXing jen v telefonu, stejna pro dospele i nezletile -->
+    <string name="pairing_scan_rationale">Kamera slouží jen ke čtení kódu. Obraz se zpracuje v telefonu, neukládá se a nikam se neposílá.</string>
+    <string name="pairing_scan_permission_title">Přístup ke kameře</string>
+    <string name="pairing_scan_permission_body">Ke čtení QR kódu potřebuje Pulse4 kameru. Obraz se zpracuje jen v tomto telefonu, neukládá se a nikam se neposílá. Kód můžete místo toho vložit jako text.</string>
+    <string name="pairing_scan_permission_allow">Povolit kameru</string>
+    <string name="pairing_scan_permission_denied">Bez přístupu ke kameře vložte kód jako text níže.</string>
+    <string name="pairing_scan_permission_blocked">Přístup ke kameře je v nastavení systému vypnutý. Zapněte ho tam, nebo vložte kód jako text níže.</string>
+    <string name="pairing_scan_open_settings">Otevřít nastavení aplikace</string>
+    <string name="pairing_scan_hint">Namiřte kameru na QR kód</string>
+    <string name="pairing_scan_no_camera">Kameru se nepodařilo spustit. Zavřete čtečku a vložte kód jako text.</string>
+    <string name="pairing_scan_no_camera_hardware">Toto zařízení nemá kameru. Vložte kód jako text níže.</string>
+    <string name="pairing_scan_close">Zavřít čtečku</string>
+    <string name="pairing_scan_torch_on">Zapnout světlo</string>
+    <string name="pairing_scan_torch_off">Vypnout světlo</string>
+    <string name="pairing_scan_wrong_contact_code">Tohle není párovací kód Pulse4. Namiřte kameru na kód z karty Můj QR kód na druhém telefonu.</string>
+    <string name="pairing_scan_wrong_node_code">Tohle není použitelná konfigurace uzlu Reticulum.</string>
+
+    <!-- Oboustranne parovani (H2-01): zadosti o sparovani, stopy nesparovanych telefonu, krok 2 pruvodce -->
+    <string name="pairing_request_title">Žádost o spárování</string>
+    <string name="pairing_request_body">%1$s si vás přidal(a) mezi kontakty a chce se s vámi spárovat. Přijměte ji, jen pokud tohoto člověka znáte a otisk klíče souhlasí.</string>
+    <string name="pairing_request_fingerprint">Otisk klíče: %1$s</string>
+    <string name="pairing_request_compare">Porovnejte otisk s tím, který druhá strana vidí v Pulse4 na kartě Můj QR kód.</string>
+    <string name="pairing_request_waiting">Čeká na spárování: %1$s</string>
+    <string name="pairing_request_accept">Přidat kontakt</string>
+    <string name="pairing_request_decline">Odmítnout</string>
+    <string name="pairing_request_accepted">Kontakt %1$s je uložený a spárování platí oběma směry. Co vám tento kontakt poslal, dorazí při příštím spojení.</string>
+    <string name="pairing_request_declined">Žádost je odmítnutá. Další žádosti z tohoto telefonu se už neukážou; spárovat se jde dál QR kódem.</string>
+    <string name="pairing_request_gone">Žádost už neplatí.</string>
+    <string name="pairing_request_uninvited">Tato žádost nepřišla přes váš současný párovací kód. Poslat ji může kdokoli, kdo zná adresu vašeho telefonu ze sítě. Přijměte ji, jen když odesílatele znáte a otisk klíče souhlasí.</string>
+    <string name="pairing_request_declined_code_changed">Žádost je odmítnutá. Další žádosti z tohoto telefonu se už neukážou; spárovat se jde dál QR kódem. Váš párovací kód se změnil: žádost poslaná podle starého kódu už nepřijde s upozorněním.</string>
+    <string name="pairing_code_too_long">Tohle není párovací kód Pulse4: text je příliš dlouhý.</string>
+    <string name="pairing_code_unreadable">Kód se nepodařilo přečíst. Vložte celý text párovacího kódu z druhého telefonu.</string>
+    <string name="pairing_code_unsupported_version">Tento párovací kód je z novější verze Pulse4. Aktualizujte aplikaci v tomto telefonu.</string>
+    <string name="pairing_code_bad_key">Párovací kód obsahuje neplatný veřejný klíč.</string>
+    <string name="pairing_code_bad_address">Párovací kód obsahuje neplatnou adresu.</string>
+    <string name="pairing_code_bad_name">Párovací kód obsahuje neplatné jméno.</string>
+    <string name="pairing_save_failed">Kontakt se nepodařilo uložit. Zkuste to prosím znovu.</string>
+    <string name="pairing_request_action_failed">Akci se nepodařilo dokončit. Zkuste to prosím znovu.</string>
+    <string name="pairing_qr_code_description">Můj párovací QR kód</string>
+    <string name="pairing_trace_title">Ozval se nespárovaný telefon</string>
+    <string name="pairing_trace_body">Poslal vám: %1$s. Zprávy od telefonů, se kterými nejste spárovaní, se zahazují. Pokud víte, čí telefon to je, naskenujte jeho QR kód (Párování kontaktů, Přidat kontakt); zpráva pak přijde znovu.</string>
+    <string name="pairing_trace_dismiss">Skrýt</string>
+    <string name="pairing_trace_dismissed">Skryto. Další zprávy z tohoto telefonu se tu už neukážou; spárovat se s ním jde dál QR kódem.</string>
+    <string name="pairing_kind_family_link">žádost o rodinnou vazbu</string>
+    <string name="pairing_kind_guardian_consent">žádost o souhlas rodiče</string>
+    <string name="pairing_kind_circle">pozvánku do kruhu nebo jeho změnu</string>
+    <string name="pairing_kind_shared_data">sdílená data</string>
+    <string name="pairing_kind_plan">tréninkový plán</string>
+    <string name="pairing_kind_snapshot">žádost o aktuální data</string>
+    <string name="pairing_kind_admin_handover">předání správy kruhu</string>
+    <string name="pairing_kind_hello">neověřenou žádost o spárování</string>
+    <string name="pairing_kind_other">zprávu</string>
+    <string name="pairing_step_two_title">Krok 2 ze 2: teď druhý telefon</string>
+    <string name="pairing_step_two_body">Kontakt %1$s je uložený. Na druhém telefonu teď naskenujte tento kód, nebo tam potvrďte žádost o spárování, kterou mu Pulse4 právě poslal (po porovnání otisku). Do té doby druhý telefon vaše zprávy nepřijme.</string>
+    <string name="pairing_step_two_body_local">Kontakt %1$s je uložený. Na druhém telefonu teď naskenujte tento kód. Pulse4 je nastavený jen na místní Wi-Fi a tam se váš telefon k druhému dostane, až když vás druhý telefon naskenuje; do té doby vaše zprávy nedojdou.</string>
+    <string name="pairing_step_scan_other">Naskenovat kód druhé strany</string>
+    <string name="pairing_own_code">Tohle je kód tohoto telefonu. Naskenujte kód z druhého telefonu.</string>
+    <string name="pairing_address_mismatch">Adresa v kódu neodpovídá klíči. Kód je poškozený nebo podvržený.</string>
+
+    <!-- Oznameni o zadostech, ktere cekaji na uzivatele (H2-03); nikdy zadne zdravotni udaje -->
+    <string name="notify_channel_family">Rodina a souhlasy</string>
+    <string name="notify_channel_family_description">Žádosti o rodinné propojení, žádosti dětí o souhlas, noví členové kruhů dětí, náhrada zástupce a konec dohledu.</string>
+    <string name="notify_channel_contacts">Kontakty</string>
+    <string name="notify_channel_contacts_description">Žádosti o spárování od lidí, kteří naskenovali váš QR kód, a změny klíče vašich kontaktů.</string>
+    <string name="notify_channel_circles">Kruhy a plány</string>
+    <string name="notify_channel_circles_description">Pozvánky do kruhů, noví členové kruhu, předání a převzetí správy kruhu a návrhy změn plánů.</string>
+    <string name="notify_request_public_title">Pulse4</string>
+    <string name="notify_request_public_text">Nová žádost čeká na vaše rozhodnutí.</string>
+    <string name="notify_request_someone">Kontakt</string>
+    <string name="notify_request_circle_member">Člen kruhu</string>
+    <string name="notify_pairing_title">Žádost o spárování</string>
+    <string name="notify_pairing_text">%1$s vás chce přidat mezi kontakty. Před přijetím porovnejte otisk klíče.</string>
+    <string name="notify_family_link_title">Žádost o rodinné propojení</string>
+    <string name="notify_family_link_text">%1$s posílá žádost o rodinné propojení. Potvrďte ji, nebo ji odmítněte.</string>
+    <string name="notify_guardian_consent_title">Dítě žádá o souhlas</string>
+    <string name="notify_guardian_consent_text">%1$s čeká na váš souhlas.</string>
+    <string name="notify_circle_invitation_title">Pozvánka do kruhu</string>
+    <string name="notify_circle_invitation_text">Pozvánka do kruhu %1$s čeká na vaše rozhodnutí.</string>
+    <string name="notify_circle_member_title">Kruh čeká na vaše potvrzení</string>
+    <string name="notify_circle_member_text">Kruh %2$s – rozšíření sdílení čeká na vaše potvrzení: %1$s.</string>
+    <string name="notify_admin_handover_title">Předání správy kruhu</string>
+    <string name="notify_admin_handover_text">%1$s vám nabízí správu kruhu %2$s.</string>
+    <string name="notify_plan_proposal_title">Návrh změny plánu</string>
+    <string name="notify_plan_proposal_text">%1$s navrhuje změnu vašeho tréninkového plánu.</string>
+    <!-- Integrace dávky 2: oznámení o převzetí správy kruhu (B-13), o nových členech kruhu dítěte (B-08) a veřejná verze zpráv na vědomí -->
+    <string name="notify_notice_public_text">Nová zpráva. Podrobnosti uvidíte po odemknutí telefonu.</string>
+    <string name="notify_admin_claim_title">Žádost o převzetí správy kruhu</string>
+    <string name="notify_admin_claim_text">%1$s chce převzít správu kruhu %2$s. Pokud chcete zůstat správcem, potvrďte to v detailu kruhu.</string>
+    <string name="notify_child_circle_members_title">Noví členové v kruhu dítěte</string>
+    <string name="notify_child_circle_members_text">%1$s: do kruhu %2$s přibyli další členové. Kdo to je, uvidíte v Nastavení → Rodina.</string>
+    <plurals name="requests_waiting_banner">
+        <item quantity="one">%d žádost čeká na vaše rozhodnutí.</item>
+        <item quantity="few">%d žádosti čekají na vaše rozhodnutí.</item>
+        <item quantity="many">%d žádosti čeká na vaše rozhodnutí.</item>
+        <item quantity="other">%d žádostí čeká na vaše rozhodnutí.</item>
+    </plurals>
+
+    <!-- Dvojí klepnutí a mezery v průchodech (H2-12) -->
+    <string name="family_request_waiting_for_them">Vaše žádost tomuto kontaktu už čeká na potvrzení. Můžete ji poslat znovu; nová vazba nevznikne.</string>
+    <string name="family_request_waiting_for_me">Tento kontakt vám už žádost o rodinné propojení poslal. Potvrďte ji na kartě Čekající žádosti.</string>
+    <string name="family_request_linked">S tímto kontaktem už rodinné propojení máte.</string>
+    <string name="family_request_resent">Žádost o rodinné propojení byla odeslána znovu. Nová vazba nevznikla.</string>
+    <string name="family_request_sent">Žádost o rodinné propojení odeslána. Po potvrzení nevznikne automatické sdílení zdravotních dat — oprávnění se nastavují zvlášť.</string>
+    <string name="family_request_failed">Žádost se nepodařilo odeslat. Zkuste to prosím znovu.</string>
+    <string name="group_create_and_open">Vytvořit a otevřít</string>
+    <string name="group_create_and_ask_parent">Vytvořit a požádat rodiče</string>
+    <string name="group_create_failed">Kruh se nepodařilo vytvořit. Zkuste to prosím znovu.</string>
+    <string name="garmin_logout_title">Odhlásit z Garmin Connect?</string>
+    <string name="garmin_logout_text">Pulse4 přestane stahovat data z účtu Garmin Connect. Už stažená data zůstanou. Pro další stahování se budete muset znovu přihlásit e-mailem a heslem Garmin.</string>
+    <string name="welcome_sources_title">Odkud bereme vaše data?</string>
+    <string name="welcome_sources_body">Pulse4 zobrazuje spánek, tep, kroky, váhu a aktivity z vašich zařízení. Připojte Garmin, Withings nebo Health Connect, aby se na obrazovce Dnes objevila data.</string>
+    <string name="welcome_sources_connect">Připojit zdroj dat</string>
+    <string name="welcome_sources_later">Později</string>
+    <string name="welcome_sharing_title">Sdílení s blízkými</string>
+    <string name="welcome_sharing_body">Vybrané údaje můžete sdílet s rodinou nebo trenérem v kruzích. Data jdou šifrovaně přímo mezi vašimi zařízeními, bez centrálního serveru. Nic se nesdílí, dokud to sami nepovolíte.</string>
+    <string name="welcome_sharing_set_up">Nastavit sdílení</string>
+    <string name="welcome_sharing_skip">Přeskočit</string>
+</resources>

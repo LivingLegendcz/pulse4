@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sharing the own training plan (H2-04) -->
+    <string name="plans_sharing_title">Plan sharing</string>
+    <string name="plans_sharing_none">You do not share the plan with anyone yet. Only the plan is shared, no health data.</string>
+    <string name="plans_sharing_add">Share plan…</string>
+    <string name="plans_sharing_with_circle">Circle %1$s</string>
+    <string name="plans_sharing_change_right">Change right</string>
+    <string name="plans_sharing_stop">Stop sharing</string>
+    <string name="plans_sharing_stop_title">Stop sharing the plan?</string>
+    <string name="plans_sharing_stop_text">%1$s will no longer see the plan and the copy is removed from the recipient\'s phone.</string>
+    <string name="plans_share_saved">The plan is shared. Recipients get it the next time they connect.</string>
+    <string name="plans_share_right_changed">The right to the plan was changed.</string>
+    <string name="plans_share_stopped">Plan sharing stopped.</string>
+    <string name="plans_share_dialog_title">Share the training plan</string>
+    <string name="plans_share_target_contacts">Contacts</string>
+    <string name="plans_share_target_circle">Circle</string>
+    <string name="plans_share_no_contacts">You have no paired contacts.</string>
+    <string name="plans_share_no_circles">You are not a confirmed member of any circle.</string>
+    <string name="plans_share_right_label">What they may do with the plan</string>
+    <string name="plans_share_confirm">Share</string>
+    <string name="plans_share_edit_in_training">Change training plan sharing on the Training screen.</string>
+    <string name="plans_share_chip">Training plan</string>
+    <string name="plans_save">Save</string>
+    <string name="plans_cancel">Cancel</string>
+
+    <string name="plans_right_view">View</string>
+    <string name="plans_right_copy">Copy</string>
+    <string name="plans_right_propose">Propose changes</string>
+    <string name="plans_right_edit">Edit</string>
+    <string name="plans_right_view_hint">Sees the plan and changes nothing.</string>
+    <string name="plans_right_copy_hint">Sees the plan and may copy workouts into their own plan.</string>
+    <string name="plans_right_propose_hint">Proposes moving, deleting or adding a workout. You accept or reject the proposal.</string>
+    <string name="plans_right_edit_hint">A change made on the current version of the plan applies at once. A change made on an older version ends as a conflict and overwrites nothing.</string>
+
+    <!-- Editing the own plan -->
+    <string name="plans_workout_move">Move</string>
+    <string name="plans_workout_delete">Delete</string>
+    <string name="plans_workout_delete_title">Delete the workout from the plan?</string>
+    <string name="plans_workout_delete_text">%1$s (%2$s) disappears from your plan and from the copies of everyone you share the plan with.</string>
+    <string name="plans_workout_moved">The workout was moved.</string>
+    <string name="plans_workout_deleted">The workout was deleted from the plan.</string>
+    <string name="plans_workout_delete_garmin">The copy in Garmin Connect stays; if you do not want it, delete it there by hand.</string>
+    <string name="plans_garmin_moved">In the Garmin Connect calendar the workout is still on %1$s. Export it again to move it there too.</string>
+    <plurals name="plans_garmin_left_on_old_days">
+        <item quantity="one">The workout also stayed in the Garmin Connect calendar on its old day (%1$s). Delete it there by hand; the next export checks it.</item>
+        <item quantity="other">The workout also stayed in the Garmin Connect calendar on its old days (%1$s). Delete it there by hand; the next export checks it.</item>
+    </plurals>
+    <string name="plans_change_failed">The change was not saved: %1$s</string>
+
+    <!-- Proposals from collaborators to the own plan -->
+    <string name="plans_incoming_title">Proposed changes to your plan</string>
+    <string name="plans_incoming_from">From: %1$s</string>
+    <string name="plans_incoming_conflict">The proposal is based on an older version of the plan and changes workouts that have changed since. It cannot be accepted; the author sees the conflict and can send a new one.</string>
+    <string name="plans_change_added">New workout %1$s · %2$s</string>
+    <string name="plans_change_moved">Move %1$s: %2$s → %3$s</string>
+    <string name="plans_change_edited">Edit of workout %1$s · %2$s</string>
+    <string name="plans_change_removed">Delete %1$s · %2$s</string>
+    <string name="plans_change_unknown_workout">a workout that is no longer in the plan</string>
+    <string name="plans_note">Note: %1$s</string>
+
+    <!-- Plans from others and own proposals -->
+    <string name="plans_shared_title">Plans from others</string>
+    <string name="plans_shared_owner">Plan: %1$s</string>
+    <string name="plans_shared_right">Your right: %1$s</string>
+    <string name="plans_shared_trimmed">The plan is long: the oldest workouts did not fit into the copy.</string>
+    <string name="plans_shared_applies_directly">You may edit the plan: a change applies at once unless someone changed the plan meanwhile.</string>
+    <string name="plans_shared_empty">There are no upcoming workouts in the plan.</string>
+    <string name="plans_shared_copy">Copy to my plan</string>
+    <string name="plans_shared_propose_move">Propose move</string>
+    <string name="plans_shared_propose_delete">Propose deletion</string>
+    <string name="plans_shared_propose_new">Propose the workout from the editor: %1$s</string>
+    <plurals name="plans_past_workouts">
+        <item quantity="one">%d past workout</item>
+        <item quantity="other">%d past workouts</item>
+    </plurals>
+    <string name="plans_propose_title">Proposal for %1$s</string>
+    <string name="plans_propose_note">Note (optional)</string>
+    <string name="plans_propose_send">Send proposal</string>
+    <string name="plans_proposal_sent">The proposal is queued for the plan owner.</string>
+    <string name="plans_copied">The workout was copied into your plan.</string>
+    <string name="plans_own_plan_missing">Your plan is not ready yet. Try again in a moment.</string>
+    <string name="plans_action_failed">The action failed.</string>
+    <string name="plans_outgoing_title">My proposals</string>
+    <string name="plans_outgoing_to">To: %1$s</string>
+    <string name="plans_outgoing_dismiss">Hide</string>
+    <string name="plans_outgoing_dismiss_finished">Hide finished</string>
+    <string name="plans_status_sending">Sending</string>
+    <string name="plans_status_delivered">Delivered, no answer yet</string>
+    <string name="plans_status_pending">Waiting for the owner\'s decision</string>
+    <string name="plans_status_accepted">Accepted</string>
+    <string name="plans_status_rejected">Rejected</string>
+    <string name="plans_status_conflict">Conflict: the plan has changed meanwhile. Look at the current plan and send a new proposal.</string>
+    <string name="plans_status_refused">The owner\'s app did not take the proposal: you may no longer propose, or the proposal is invalid.</string>
+    <string name="plans_status_undelivered">The proposal could not be delivered.</string>
+    <string name="plans_status_unknown">Delivery state unknown</string>
+
+    <!-- Own workout templates -->
+    <string name="plans_templates_title">My templates</string>
+    <string name="plans_template_save">Save as template</string>
+    <string name="plans_template_saved">Template “%1$s” saved.</string>
+    <string name="plans_template_unnamed">Untitled workout</string>
+    <string name="plans_template_delete_title">Delete the template?</string>
+    <string name="plans_template_delete_text">Template “%1$s” will be deleted. Workouts already saved in the plan stay.</string>
+
+    <!-- Results of own plan edits and of the Garmin Connect export -->
+    <string name="plans_workout_saved">The workout is saved in the plan.</string>
+    <string name="plans_workout_not_saved">The workout was not saved: %1$s</string>
+    <string name="plans_change_waiting">The change is waiting for approval.</string>
+    <string name="plans_export_finished">Export to Garmin Connect finished.</string>
+    <string name="plans_export_needs_check">The result of the export is uncertain. Check the workout in Garmin Connect and run the export again.</string>
+    <string name="plans_export_external_change">The workout was changed in Garmin Connect outside the app. Nothing was overwritten.</string>
+    <string name="plans_export_failed">Export failed: %1$s</string>
+    <string name="plans_export_failed_unknown">Export failed.</string>
+
+    <!-- Reasons why a plan change did not go through (the part of the sentence after the colon) -->
+    <string name="plans_reason_unknown_plan">the plan was not found</string>
+    <string name="plans_reason_no_right">you may not change the plan</string>
+    <string name="plans_reason_right_withdrawn">the author may no longer change the plan</string>
+    <string name="plans_reason_invalid_id">invalid identifier</string>
+    <string name="plans_reason_empty">there is no change</string>
+    <string name="plans_reason_too_many_ops">too many changes at once</string>
+    <string name="plans_reason_invalid_workout">the workout is not valid</string>
+    <string name="plans_reason_invalid_date">the day is not valid</string>
+    <string name="plans_reason_note_too_long">the note is too long</string>
+    <string name="plans_reason_bad_time">the proposal is too old or its creation time is wrong</string>
+    <string name="plans_reason_too_many_open">too many open proposals</string>
+    <string name="plans_reason_plan_full">the plan has too many workouts</string>
+    <string name="plans_reason_plan_changed">the plan has changed meanwhile, try again</string>
+    <string name="plans_reason_id_taken">a proposal with this identifier already exists</string>
+    <string name="plans_reason_unknown_proposal">the proposal was not found</string>
+    <string name="plans_reason_already_decided">the proposal was already decided</string>
+    <string name="plans_reason_not_owner">only the plan owner may decide</string>
+    <string name="plans_reason_declined">the proposal was rejected</string>
+    <string name="plans_reason_not_applicable">the change can no longer be applied to the plan</string>
+
+    <!-- The owner's decision about a proposal -->
+    <string name="plans_proposal_accepted">The proposal was accepted and the plan changed.</string>
+    <string name="plans_proposal_declined">The proposal was rejected.</string>
+    <string name="plans_proposal_now_conflict">The plan has changed meanwhile and the proposal is in conflict. It cannot be accepted.</string>
+    <string name="plans_proposal_closed">The proposal cannot be accepted: %1$s. It was rejected and the author is told.</string>
+    <string name="plans_accept_title">Accept the proposal?</string>
+    <string name="plans_accept_from">Proposed by: %1$s</string>
+    <string name="plans_accept_effect">The change applies at once and reaches everyone you share the plan with.</string>
+    <string name="plans_incoming_unknown_author">Unknown contact %1$s</string>
+    <string name="plans_person_circle_member">%1$s (circle member, name passed on by the admin)</string>
+    <string name="plans_change_before">So far: %1$s</string>
+    <string name="plans_change_after">New: %1$s</string>
+    <string name="plans_change_steps">Steps: %1$s</string>
+    <string name="plans_change_sport_is">Sport: %1$s</string>
+    <string name="plans_change_sport">Sport: %1$s → %2$s</string>
+    <string name="plans_sport_running">running</string>
+    <string name="plans_sport_cycling">cycling</string>
+    <string name="plans_sport_other">other sport</string>
+    <plurals name="plans_incoming_more_changes">
+        <item quantity="one">and %d more change</item>
+        <item quantity="other">and %d more changes</item>
+    </plurals>
+
+    <!-- Why a collaboration action did not go through -->
+    <string name="plans_action_refused">The action failed: %1$s</string>
+    <string name="plans_problem_propose_not_allowed">The plan owner did not allow you to propose changes.</string>
+    <string name="plans_problem_copy_not_allowed">The plan owner did not allow you to copy workouts.</string>
+    <string name="plans_problem_queue_full">The outgoing message queue is full. Try again later.</string>
+    <string name="plans_problem_no_recipient">Pick at least one contact.</string>
+    <string name="plans_problem_empty_circle">There is nobody in the circle to share the plan with.</string>
+    <string name="plans_problem_share_not_found">The plan share was not found.</string>
+    <string name="plans_share_consent_pending">The request was sent to your guardian. The plan is shared only after they agree.</string>
+    <string name="plans_share_age_unknown">Confirm your age first. Until then sharing cannot be widened.</string>
+    <string name="plans_share_no_guardian">Plan sharing must be approved by a verified guardian.</string>
+
+    <!-- Why the own proposal was rejected, as the owner's app reported it -->
+    <string name="plans_status_rejected_right">Rejected: the owner has meanwhile withdrawn your right to change the plan.</string>
+    <string name="plans_status_rejected_unusable">Rejected: the proposal can no longer be applied to the plan.</string>
+    <string name="plans_status_rejected_full">Rejected: the plan has too many workouts.</string>
+
+    <!-- Global share profile: plan rights a new recipient would get -->
+    <string name="plans_global_right_gained">%1$s will newly get a right to your training plan: %2$s</string>
+</resources>

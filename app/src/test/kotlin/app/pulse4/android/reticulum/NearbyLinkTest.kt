@@ -31,11 +31,14 @@ internal fun <T> inBackground(block: () -> T): CompletableFuture<T> = Completabl
     thread(isDaemon = true) { runCatching(block).fold({ f.complete(it) }, { f.completeExceptionally(it) }) }
 }
 
-class NearbyLinkTest {
-    private val key = ByteArray(32) { 7 }
-    private val otherKey = ByteArray(32) { 9 }
+internal fun pairKey(byteAt: (Int) -> Byte): LanPairKey =
+    LanPairKeyCache().get("contact", "self", { "key" }) { ByteArray(32) { byteAt(it) } }!!
 
-    private fun shake(aContacts: List<Pair<String, ByteArray>>, bContacts: List<Pair<String, ByteArray>>): Pair<NearbyHandshake, NearbyHandshake> {
+class NearbyLinkTest {
+    private val key = pairKey { 7 }
+    private val otherKey = pairKey { 9 }
+
+    private fun shake(aContacts: List<Pair<String, LanPairKey>>, bContacts: List<Pair<String, LanPairKey>>): Pair<NearbyHandshake, NearbyHandshake> {
         val (a, b) = nearbyChannelPair()
         val fa = inBackground { NearbyLink.handshake(a, connecting = true, TOKEN_A, aContacts) }
         val fb = inBackground { NearbyLink.handshake(b, connecting = false, TOKEN_B, bContacts) }
@@ -51,7 +54,7 @@ class NearbyLinkTest {
     fun contactsRecogniseEachOtherAmongOtherContacts() {
         val (a, b) = shake(
             listOf("x" to otherKey, "bob" to key),
-            (1..20).map { "c$it" to ByteArray(32) { i -> (it * 3 + i).toByte() } } + ("alice" to key),
+            (1..20).map { "c$it" to pairKey { i -> (it * 3 + i).toByte() } } + ("alice" to key),
         )
         assertEquals("bob", assertIs<NearbyHandshake.Verified>(a).link.peerHash)
         assertEquals("alice", assertIs<NearbyHandshake.Verified>(b).link.peerHash)
@@ -69,12 +72,33 @@ class NearbyLinkTest {
         assertEquals(NearbyHandshake.NotContact, d)
     }
 
+    /** Security audit 6 (10): a stranger must not learn how many contacts the phone has, not even roughly. */
+    @Test
+    fun theAnswerToAStrangerDoesNotDependOnTheNumberOfContacts() {
+        fun answerSize(contacts: Int): Int {
+            val (a, b) = nearbyChannelPair()
+            inBackground { NearbyLink.handshake(b, connecting = false, TOKEN_B, (1..contacts).map { "c$it" to pairKey { i -> (it + i).toByte() } }) }
+            val hello = "P4BT".toByteArray() + 1 + ByteArray(16) + ByteArray(6)
+            java.io.DataOutputStream(a.output).run { writeByte(1); writeInt(hello.size); write(hello); flush() }
+            val input = java.io.DataInputStream(a.input)
+            input.readByte()
+            input.skipBytes(input.readInt())
+            assertEquals(2, input.readByte().toInt())
+            val tags = ByteArray(input.readInt()).also(input::readFully).toString(Charsets.US_ASCII)
+            a.close()
+            assertEquals(LanPeerAuth.MAX_TAGS, LanPeerAuth.parseTags(tags).distinct().size)
+            return tags.length
+        }
+        assertEquals(answerSize(0), answerSize(1))
+        assertEquals(answerSize(1), answerSize(60))
+    }
+
     @Test
     fun recordedAnswersAndReflectedTagsDoNotWork() {
         val t1 = byteArrayOf(1)
         val t2 = byteArrayOf(2)
-        assertNotEquals(LanPeerAuth.nearbyTag(key, "accepting", t1), LanPeerAuth.nearbyTag(key, "accepting", t2))
-        assertNotEquals(LanPeerAuth.nearbyTag(key, "accepting", t1), LanPeerAuth.nearbyTag(key, "connecting", t1))
+        assertNotEquals(key.nearbyTag("accepting", t1), key.nearbyTag("accepting", t2))
+        assertNotEquals(key.nearbyTag("accepting", t1), key.nearbyTag("connecting", t1))
     }
 
     /** Both sides push the largest messages at once; a design that answers from the reading thread would deadlock. */

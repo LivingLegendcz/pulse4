@@ -277,11 +277,39 @@ class PackageMSharingFamilyTest {
     }
 
     @Test
+    fun `H2-11 weighings of the bound child profile are forwarded whatever the child weighs`() {
+        val parent = "pp00pp00pp00pp00pp00pp00pp00pp00"
+        val childA = "ca11ca11ca11ca11ca11ca11ca11ca11"
+        val env = newParentEnv(parent, selectedChildUid = 2002L)
+        env.db.contacts().upsert(ContactRow(childA, "Child A", "pub", "fp", verifiedAtMs = 1_000L))
+        insertVerifiedLink(env.db, parent, childA)
+        assertTrue(env.withings.addChild(childA, "2002"))
+        val today = LocalDate.now(ZoneId.of(env.sl.settings.zoneId))
+        env.db.observations().upsert(
+            listOf(
+                // A 13-year-old above the former fixed 12–45 kg band that had no setting in the UI.
+                childWeight("w-teen", 52.4, today.minusDays(1), accountId = "2002"),
+                childWeight("w-small", 11.2, today.minusDays(2), accountId = "2002"),
+                // Implausible value: still filtered.
+                childWeight("w-bogus", 0.4, today.minusDays(3), accountId = "2002"),
+            ),
+        )
+        val now = System.currentTimeMillis()
+
+        val cached = env.withings.collectCachedChildObservations(childA, now).map { it.id }.toSet()
+        assertEquals(setOf("w-teen", "w-small"), cached)
+
+        env.withings.syncAndForwardChildWeights(now)
+        val pushed = pushedIds(env.db, childA, sinceMs = 0L)
+        assertTrue("w-teen" in pushed && "w-small" in pushed, "pushed: $pushed")
+        assertFalse("w-bogus" in pushed, "pushed: $pushed")
+    }
+
+    @Test
     fun `M2 R4-6 fixed binding survives a Withings profile switch and changes only by remove plus re-add`() {
         val parent = "pp00pp00pp00pp00pp00pp00pp00pp00"
         val childA = "ca11ca11ca11ca11ca11ca11ca11ca11"
         val env = newParentEnv(parent, selectedChildUid = 2002L)
-        env.sl.settings.childWeightAutoForward = false
         val now = System.currentTimeMillis()
 
         // Not added yet -> nothing is bound, fetched or forwarded (no implicit binding on use).
@@ -613,8 +641,6 @@ class PackageMSharingFamilyTest {
         val db = newDb()
         val sl = ServiceLocator(testContext(dir), dbOverride = db, sealerOverride = PlainSealer)
         sl.settings.networkMode = NetworkMode.MANUAL
-        sl.settings.childWeightMinKg = 12.0
-        sl.settings.childWeightMaxKg = 45.0
         val http = FakeWithingsHttp()
         val withings = WithingsService(sl.context, sl, http) { parent }
         return ParentEnv(sl, db, http, withings).also { it.saveSession(selectedChildUid) }

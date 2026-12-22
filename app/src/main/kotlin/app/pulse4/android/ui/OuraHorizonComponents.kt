@@ -289,6 +289,10 @@ object OuraScoreCalculator {
         )
     }
 
+    /** Kroky s tvarem po číslovce (H2-09): „1 krok“, „3 kroky“, „8 432 kroků“. */
+    private fun stepsText(steps: Int, fmt: Fmt): String =
+        "${fmt.number(steps.toDouble(), 0)} ${app.pulse4.ui.CzechPlural.word(steps, "krok", "kroky", "kroků")}"
+
     fun calculate(
         seriesByType: Map<MetricType, MetricSeries>,
         todaySleepScore: Double?,
@@ -366,11 +370,11 @@ object OuraScoreCalculator {
         val activityDeltaLabel = when {
             activityBreakdown == null -> "Připojte Garmin"
             activityBreakdown.activityCount > 0 -> {
-                val actTxt = if (activityBreakdown.activityCount == 1) "1 aktivita" else "${activityBreakdown.activityCount} aktivity"
+                val actTxt = app.pulse4.ui.CzechPlural.count(activityBreakdown.activityCount, "aktivita", "aktivity", "aktivit")
                 val stp = activityBreakdown.stepsCount ?: 0
-                "${fmt.number(stp.toDouble(), 0)} kroků · $actTxt"
+                "${stepsText(stp, fmt)} · $actTxt"
             }
-            activityBreakdown.stepsCount != null -> "${fmt.number(activityBreakdown.stepsCount.toDouble(), 0)} kroků"
+            activityBreakdown.stepsCount != null -> stepsText(activityBreakdown.stepsCount, fmt)
             else -> "Dnes bez pohybu"
         }
         val activityNarrative = when {
@@ -1520,6 +1524,7 @@ fun OuraCirclesMeshSection(
                             }
                         }
                     } else {
+                        val stripToday by rememberToday(sl)
                         for ((idx, contact) in contactsList.withIndex()) {
                             val haloColors = listOf(
                                 Color(0xFF2DD4BF) to Color(0xFF38BDF8),
@@ -1527,21 +1532,15 @@ fun OuraCirclesMeshSection(
                                 Color(0xFFF59E0B) to Color(0xFFFB7185)
                             )
                             val (c1, c2) = haloColors[idx % haloColors.size]
-                            val lastReceivedMs by remember(sl, contact.identity) { sl.db.inbox().lastReceivedFlow(contact.identity) }.collectAsStateWithLifecycle(initialValue = null)
-                            val deviceTag = lastReceivedMs?.let { ts ->
-                                val mins = ((System.currentTimeMillis() - ts) / 60_000L).coerceAtLeast(0L)
-                                when {
-                                    mins < 60L -> "Sdíleno před $mins min"
-                                    mins < 1440L -> "Sdíleno před ${mins / 60L} h"
-                                    else -> "Sdíleno před ${mins / 1440L} d"
-                                }
-                            } ?: "Zatím nic nesdílí"
+                            // Den nejnovějších sdílených dat, ne poslední přijatá zpráva: potvrzení mých zpráv nebo
+                            // odebrání dat nejsou „sdílení“ (H1-V04). Text se přepne i o půlnoci (stripToday).
+                            val freshness = rememberSharedFreshness(sl, contact.identity, stripToday)
                             val bgArt = if (idx % 2 == 0) R.drawable.img_alpine_trail_hero else R.drawable.img_motif_body_water
 
                             CompactMemberAuraPill(
                                 name = contact.displayName.ifBlank { "Člen" },
-                                scoreText = if (lastReceivedMs != null) "OK" else "—",
-                                deviceTag = deviceTag,
+                                scoreText = freshness.badge,
+                                deviceTag = freshness.text,
                                 artworkRes = bgArt,
                                 haloColor1 = c1,
                                 haloColor2 = c2,

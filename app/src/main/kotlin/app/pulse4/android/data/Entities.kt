@@ -203,7 +203,8 @@ data class PendingRequestRow(
  * effective); `GUARDIAN_IN` rows are requests a guardian received. [requestJson] / [decisionJson] hold the
  * signed canonical inputs ([app.pulse4.sharing.GuardianConsentRequest] / [app.pulse4.sharing.GuardianDecision]),
  * [proposedGrantJson] the grant a SHARE_GRANT request was made for (activated only when approved).
- * Deliberately NOT part of backup/restore and never rewritten by the identity remap.
+ * Not part of the data backup and never rewritten by the identity remap: the signed records move unchanged only with
+ * the identity part of a backup, together with the identity they belong to (review G-01).
  */
 @Entity(tableName = "guardian_consent", indices = [Index("role", "status"), Index("subjectId")])
 data class GuardianConsentRow(

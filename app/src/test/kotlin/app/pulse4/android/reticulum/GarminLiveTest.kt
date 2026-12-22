@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
+import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -34,6 +35,18 @@ class GarminLiveTest {
             override fun delete(key: String) { store.remove(key) }
         },
     )
+
+    private val logBefore = PLog.isDebug to PLog.sink
+
+    /**
+     * Logger je jeden pro celé JVM testů. Bez vrácení (i u přeskočeného testu) by všechny další testy běžely
+     * s ladicím výpisem na výstup, tedy pomaleji a s jiným časováním vláken.
+     */
+    @After
+    fun restoreLog() {
+        PLog.isDebug = logBefore.first
+        PLog.sink = logBefore.second
+    }
 
     /**
      * Diagnostika do výstupu testu: jen přes [PLog.redact] (e-maily, tokeny, tikety, hesla pryč)

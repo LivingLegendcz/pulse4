@@ -72,11 +72,48 @@ class IncomingRequestPlannerTest {
     }
 
     @Test
-    fun `the list of remembered notices stays bounded`() {
+    fun `a flood of requests of one kind is announced up to a limit, once, and the rest waits for room`() {
+        val cap = IncomingRequestPlanner.MAX_ANNOUNCED_PER_KIND
         val many = (1..IncomingRequestPlanner.MAX_SHOWN + 50).map { IncomingRequest(RequestKind.CIRCLE_INVITATION, "c$it") }
-        val plan = IncomingRequestPlanner.reconcile(many, all, emptyList())
+        val first = IncomingRequestPlanner.reconcile(many + family, all, emptyList())
+        assertEquals(many.take(cap) + family, first.post, "another kind is not crowded out by the flood")
+
+        // The same requests keep waiting: nothing is announced again, however often the check runs.
+        var shown = first.shown
+        repeat(3) {
+            val again = IncomingRequestPlanner.reconcile(many + family, all, shown)
+            assertTrue(again.post.isEmpty() && again.cancel.isEmpty(), "announced again: ${again.post.map { it.key }}")
+            shown = again.shown
+        }
+
+        // Two announced requests are handled: two of the waiting ones take their place.
+        val later = IncomingRequestPlanner.reconcile(many.drop(2) + family, all, shown)
+        assertEquals(many.take(2).map { it.tag }, later.cancel)
+        assertEquals(many.subList(cap, cap + 2), later.post)
+    }
+
+    @Test
+    fun `the list of remembered notices stays bounded and never forgets a request that still waits`() {
+        assertTrue(
+            RequestKind.entries.size * IncomingRequestPlanner.MAX_ANNOUNCED_PER_KIND <= IncomingRequestPlanner.MAX_SHOWN,
+            "the list must hold every announced request of every kind",
+        )
+        // A list left over from a build without the limit: proposals announced directly, then two requests that wait.
+        val old = (1..IncomingRequestPlanner.MAX_SHOWN + 50).map { IncomingRequestPlanner.tag(RequestKind.PLAN_PROPOSAL, "p$it") }
+        val stored = listOf(family.tag, pairing.tag) + old
+        val managed = all - RequestKind.PLAN_PROPOSAL
+        val plan = IncomingRequestPlanner.reconcile(listOf(family, pairing), managed, stored)
         assertEquals(IncomingRequestPlanner.MAX_SHOWN, plan.shown.size)
-        assertEquals(many.last().tag, plan.shown.last())
+        assertTrue(plan.shown.containsAll(listOf(family.tag, pairing.tag)), "a waiting request fell out and would be announced again")
+        assertTrue(plan.post.isEmpty())
+        assertEquals(old.last(), plan.shown.last())
+
+        // Requests announced directly are bounded per kind as well.
+        var shown = emptyList<String>()
+        repeat(IncomingRequestPlanner.MAX_ANNOUNCED_PER_KIND + 10) {
+            shown = IncomingRequestPlanner.announce(IncomingRequest(RequestKind.PLAN_PROPOSAL, "q$it"), shown).shown
+        }
+        assertEquals(IncomingRequestPlanner.MAX_ANNOUNCED_PER_KIND, shown.size)
     }
 
     @Test

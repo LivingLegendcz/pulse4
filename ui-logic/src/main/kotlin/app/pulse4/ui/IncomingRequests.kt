@@ -58,6 +58,13 @@ object IncomingRequestPlanner {
     /** Kolik ukázaných značek si telefon pamatuje; starší vypadnou. */
     const val MAX_SHOWN = 200
 
+    /**
+     * Kolik čekajících žádostí jednoho druhu smí být ohlášeno najednou. Další se ohlásí, až se některá z ohlášených
+     * vyřídí: příval žádostí (třeba od jednoho kontaktu) tak nezahltí telefon oznámeními a seznam ukázaných značek
+     * pojme všechny čekající žádosti (jinak by vytlačené značky každé srovnání ohlásilo znovu).
+     */
+    const val MAX_ANNOUNCED_PER_KIND = 24
+
     private val UNSAFE = Regex("[\\p{Cntrl}]")
 
     fun tag(kind: RequestKind, key: String): String = kind.name + ":" + key.replace(UNSAFE, "")
@@ -76,9 +83,20 @@ object IncomingRequestPlanner {
     ): NotificationPlan {
         val currentTags = current.mapTo(HashSet()) { it.tag }
         val cancel = shown.filter { tag -> kindOf(tag) in managed && tag !in currentTags }
-        val shownSet = shown.toHashSet()
-        val post = current.filter { it.kind in managed && it.tag !in shownSet }.distinctBy { it.tag }
-        return NotificationPlan(post, cancel, bounded(shown - cancel.toSet() + post.map { it.tag }))
+        val kept = shown - cancel.toSet()
+        val keptSet = kept.toHashSet()
+        // Ohlášené žádosti, které pořád čekají, podle druhu: strop platí pro ně, ne pro počet oznámení na obrazovce
+        // (smetené oznámení se podruhé neukazuje).
+        val announced = kept.filter { it in currentTags }.groupingBy { kindOf(it) }.eachCountTo(HashMap())
+        val post = ArrayList<IncomingRequest>()
+        for (request in current.distinctBy { it.tag }) {
+            if (request.kind !in managed || request.tag in keptSet) continue
+            val soFar = announced[request.kind] ?: 0
+            if (soFar >= MAX_ANNOUNCED_PER_KIND) continue
+            announced[request.kind] = soFar + 1
+            post += request
+        }
+        return NotificationPlan(post, cancel, bounded(kept + post.map { it.tag }, keep = currentTags))
     }
 
     /** Jedna žádost ohlášená přímo (bez zdroje): jen pokud ještě nebyla ukázaná. */
@@ -86,7 +104,10 @@ object IncomingRequestPlanner {
         if (request.tag in shown) {
             NotificationPlan(emptyList(), emptyList(), shown)
         } else {
-            NotificationPlan(listOf(request), emptyList(), bounded(shown + request.tag))
+            // Přímo ohlášené žádosti nikdo nesrovnává: nejstarší značky téhož druhu nad stropem se zapomenou, aby
+            // nevytlačily značky žádostí, které hlídají zdroje.
+            val older = shown.filter { kindOf(it) == request.kind }.dropLast(MAX_ANNOUNCED_PER_KIND - 1)
+            NotificationPlan(listOf(request), emptyList(), bounded(shown - older.toSet() + request.tag))
         }
 
     fun withdraw(kind: RequestKind, key: String, shown: List<String>): NotificationPlan {
@@ -106,5 +127,12 @@ object IncomingRequestPlanner {
 
     fun decode(raw: String?): List<String> = raw?.split('\n')?.filter { kindOf(it) != null }.orEmpty()
 
-    private fun bounded(tags: List<String>): List<String> = tags.distinct().takeLast(MAX_SHOWN)
+    /** Nejvýš [MAX_SHOWN] značek; vypadávají nejstarší, značky žádostí [keep] (právě čekají) až jako poslední. */
+    private fun bounded(tags: List<String>, keep: Set<String> = emptySet()): List<String> {
+        val unique = tags.distinct()
+        val excess = unique.size - MAX_SHOWN
+        if (excess <= 0) return unique
+        val dropped = (unique.filter { it !in keep } + unique.filter { it in keep }).take(excess).toHashSet()
+        return unique.filter { it !in dropped }
+    }
 }

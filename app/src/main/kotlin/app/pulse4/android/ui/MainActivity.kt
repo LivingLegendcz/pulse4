@@ -245,11 +245,9 @@ class MainActivity : ComponentActivity() {
             navRequestFlow.value = "settings_sources"
             return
         }
-        intent?.getStringExtra("navigate_to")?.let { route ->
-            intent.removeExtra("navigate_to")
-            if (isAllowedNavigationRoute(route)) {
-                navRequestFlow.value = route
-            }
+        intent?.getStringExtra(app.pulse4.android.notify.EXTRA_NAVIGATE_TO)?.let { route ->
+            intent.removeExtra(app.pulse4.android.notify.EXTRA_NAVIGATE_TO)
+            notificationRoute(intent.component?.className, route)?.let { navRequestFlow.value = it }
         }
     }
 }
@@ -294,6 +292,15 @@ private val ALLOWED_STATIC_ROUTES = setOf(
     "today", "metrics", "activities", "training", "groups", "sharing_overview", "settings", "settings_sources", "morning_hrv",
     "guardian_requests",
 )
+
+/**
+ * Cíl navigace z intentu, nebo `null`. Určit ho smí jen vlastní oznámení: to přichází neexportovaným vstupem
+ * [app.pulse4.android.notify.REQUEST_NOTIFICATION_ENTRY], který jiná aplikace spustit nemůže ([entryClass] je
+ * komponenta, přes kterou intent přišel). Aktivita sama je exportovaná, takže extra z jiného vstupu se ignoruje;
+ * cesta navíc musí být v seznamu povolených.
+ */
+internal fun notificationRoute(entryClass: String?, route: String?): String? =
+    route?.takeIf { entryClass == app.pulse4.android.notify.REQUEST_NOTIFICATION_ENTRY && isAllowedNavigationRoute(it) }
 
 internal fun isAllowedNavigationRoute(route: String): Boolean {
     if (route in ALLOWED_STATIC_ROUTES) return true

@@ -1,10 +1,63 @@
 package app.pulse4.android.ui
 
+import app.pulse4.android.notify.REQUEST_NOTIFICATION_ENTRY
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.w3c.dom.Element
 
 class MainActivityNavWhitelistTest {
+    private val androidNs = "http://schemas.android.com/apk/res/android"
+
+    /** Součásti aplikace z manifestu (aktivity, aliasy, služby, přijímače, poskytovatelé). */
+    private fun manifestComponents(): List<Element> {
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").exists() }
+        val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+        val doc = factory.newDocumentBuilder().parse(File(root, "app/src/main/AndroidManifest.xml"))
+        return listOf("activity", "activity-alias", "service", "receiver", "provider").flatMap { tag ->
+            val nodes = doc.getElementsByTagName(tag)
+            (0 until nodes.length).map { nodes.item(it) as Element }
+        }
+    }
+
+    private fun Element.android(name: String): String = getAttributeNS(androidNs, name)
+
+    @Test
+    fun `only the app's own notification entry may choose the screen`() {
+        assertEquals("guardian_requests", notificationRoute(REQUEST_NOTIFICATION_ENTRY, "guardian_requests"))
+        // The launcher activity is exported: any app on the phone can start it with this extra.
+        assertNull(notificationRoute("app.pulse4.android.ui.MainActivity", "guardian_requests"))
+        assertNull(notificationRoute(null, "guardian_requests"))
+        assertNull(notificationRoute(REQUEST_NOTIFICATION_ENTRY, "activity/123"), "the allow-list still applies")
+        assertNull(notificationRoute(REQUEST_NOTIFICATION_ENTRY, null))
+    }
+
+    @Test
+    fun `the notification entry cannot be started by another app`() {
+        val entry = manifestComponents().single { it.tagName == "activity-alias" && it.android("name") == ".ui.RequestNotificationEntry" }
+        assertEquals("false", entry.android("exported"))
+        assertEquals(".ui.MainActivity", entry.android("targetActivity"))
+        assertEquals(0, entry.getElementsByTagName("intent-filter").length, "an intent filter would let other apps resolve the entry")
+        assertEquals("", entry.android("permission"))
+        assertEquals("app.pulse4.android" + entry.android("name"), REQUEST_NOTIFICATION_ENTRY)
+    }
+
+    @Test
+    fun `no component is exported besides the known entry points`() {
+        val exported = manifestComponents().filter { it.android("exported") == "true" }.map { it.android("name") }.toSet()
+        assertEquals(
+            setOf(".ui.MainActivity", ".ui.HealthConnectRationaleActivity", "ViewPermissionUsageActivity", ".work.BootReceiver"),
+            exported,
+            "a new exported component needs a review of what its intents can do",
+        )
+        val implicit = manifestComponents().filter { it.android("exported").isEmpty() }.map { it.android("name") }
+        assertTrue(implicit.isEmpty(), "components without an explicit exported flag: $implicit")
+    }
+
     @Test
     fun `allows known top-level and metric routes`() {
         assertTrue(isAllowedNavigationRoute("today"))

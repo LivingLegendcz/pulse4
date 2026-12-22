@@ -70,6 +70,30 @@ class IncomingRequestNotifierTest {
     }
 
     @Test
+    fun `several requests that arrive together alert once, and a flood is announced once up to the limit`() = withJdbcRoomDb { db ->
+        val poster = RecordingPoster()
+        val cap = app.pulse4.ui.IncomingRequestPlanner.MAX_ANNOUNCED_PER_KIND
+        val flood = (1..cap * 3).map { IncomingRequest(RequestKind.GUARDIAN_CONSENT, "req-$it", from = "Dítě") }
+        val waiting = (listOf(link) + flood).toMutableList()
+        val notifier = IncomingRequestNotifier(Settings(db), poster).apply {
+            registerSource(setOf(RequestKind.FAMILY_LINK, RequestKind.GUARDIAN_CONSENT)) { waiting }
+        }
+        notifier.reconcile()
+        assertEquals(cap + 1, poster.posted.size)
+        assertEquals(listOf(link.tag), poster.alerted, "one batch makes one sound")
+
+        repeat(3) { notifier.reconcile() }
+        assertEquals(cap + 1, poster.posted.size, "the waiting requests were announced again")
+
+        // One announced request is handled: the next waiting one takes its place and alerts.
+        waiting.remove(flood.first())
+        notifier.reconcile()
+        assertEquals(flood[cap].tag, poster.posted.last())
+        assertEquals(listOf(link.tag, flood[cap].tag), poster.alerted)
+        assertTrue(flood.first().tag !in poster.visible)
+    }
+
+    @Test
     fun `a part of the app without a source announces and withdraws its own request`() = withJdbcRoomDb { db ->
         val poster = RecordingPoster()
         val notifier = IncomingRequestNotifier(Settings(db), poster).apply { registerSource(setOf(RequestKind.FAMILY_LINK)) { emptyList() } }

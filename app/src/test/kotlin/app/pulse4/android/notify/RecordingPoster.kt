@@ -13,10 +13,14 @@ internal class RecordingPoster : IncomingRequestNotifier.Poster {
     /** `false` = uživatel oznámení nepovolil (systém je nepřijme). */
     var allowed = true
 
-    override fun post(request: IncomingRequest): Boolean {
+    /** Vystavení, která upozornila zvukem (první žádost dávky). */
+    val alerted = mutableListOf<String>()
+
+    override fun post(request: IncomingRequest, quiet: Boolean): Boolean {
         if (!allowed) return false
         visible[request.tag] = request
         posted += request.tag
+        if (!quiet) alerted += request.tag
         return true
     }
 

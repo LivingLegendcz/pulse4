@@ -71,6 +71,12 @@
                 android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
                 android:resource="@xml/garmin_usb_filter" />
         </activity>
+        <!-- Vstup jen pro vlastní oznámení o žádostech: není exportovaný, takže cílovou obrazovku (extra navigate_to)
+             nemůže hlavní aktivitě podstrčit jiná aplikace. Extra z jiného vstupu aktivita ignoruje. -->
+        <activity-alias
+            android:name=".ui.RequestNotificationEntry"
+            android:exported="false"
+            android:targetActivity=".ui.MainActivity" />
         <!-- Health Connect vyžaduje obrazovku s vysvětlením oprávnění (Android 13: rationale intent, 14+: alias níže). -->
         <activity
             android:name=".ui.HealthConnectRationaleActivity"

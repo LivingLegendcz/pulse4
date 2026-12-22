@@ -70,6 +70,13 @@ class PermissionPromptsTest {
     }
 
     @Test
+    fun aRequestFromSomeoneWhoNeverSawThisPhonesCodeDoesNotTriggerThePermissionPrompt() {
+        val stranger = app.pulse4.sync.PairingRequest("aa11", pub = "key", name = "Cizí", firstSeenMs = 1, lastSeenMs = 1)
+        assertEquals(false, requestNotificationsUseful(listOf(stranger)))
+        assertEquals(true, requestNotificationsUseful(listOf(stranger, stranger.copy(address = "bb22", invited = true))))
+    }
+
+    @Test
     fun nobodyIsAskedWhileNoRequestCanArriveAndLiveDeliveryIsOff() {
         val (needed, asked) = notificationNeed(liveDelivery = false, requestsPossible = false, askedForService = false, askedForRequests = false)
         assertNull(next(sdk = 33, notifAsked = asked, notifNeeded = needed))

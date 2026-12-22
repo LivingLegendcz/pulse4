@@ -3,13 +3,13 @@ package app.pulse4.android.notify
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import app.pulse4.android.R
 import app.pulse4.android.data.Settings
-import app.pulse4.android.ui.MainActivity
 import app.pulse4.domain.PLog
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.ui.IncomingRequest
@@ -45,8 +45,11 @@ class IncomingRequestNotifier internal constructor(
 
     /** Vystavení a zrušení oznámení; v testech náhrada bez Androidu. */
     interface Poster {
-        /** `false`, když systém oznámení nepřijme (chybí povolení, vypnutý kanál): žádost se ohlásí příště. */
-        fun post(request: IncomingRequest): Boolean
+        /**
+         * `false`, když systém oznámení nepřijme (chybí povolení, vypnutý kanál): žádost se ohlásí příště. [quiet]
+         * oznámení ukáže bez zvuku a vibrace (další žádost téže dávky).
+         */
+        fun post(request: IncomingRequest, quiet: Boolean): Boolean
 
         fun cancel(tag: String)
     }
@@ -105,7 +108,11 @@ class IncomingRequestNotifier internal constructor(
         val shown = IncomingRequestPlanner.decode(settings.getRaw(KEY_SHOWN))
         val plan = planFor(shown)
         plan.cancel.forEach { tag -> runCatchingCancellable { poster.cancel(tag) } }
-        val failed = plan.post.filterNot { r -> runCatchingCancellable { poster.post(r) }.getOrDefault(false) }
+        // Jedna dávka (víc žádostí najednou, třeba po dni bez spojení) upozorní zvukem jen jednou.
+        var alerted = false
+        val failed = plan.post.filterNot { r ->
+            runCatchingCancellable { poster.post(r, quiet = alerted) }.getOrDefault(false).also { if (it) alerted = true }
+        }
         val next = IncomingRequestPlanner.notPosted(plan, failed)
         if (next != shown) settings.put(KEY_SHOWN, IncomingRequestPlanner.encode(next))
     }
@@ -120,14 +127,21 @@ class IncomingRequestNotifier internal constructor(
 /** Extra s cílovou obrazovkou, které čte `MainActivity.handleCallback` (jen cesty ze seznamu povolených). */
 internal const val EXTRA_NAVIGATE_TO = "navigate_to"
 
+/**
+ * Vstup do hlavní aktivity jen pro vlastní oznámení (`activity-alias` v manifestu, neexportovaný). Hlavní aktivita je
+ * exportovaná (spouštěč, USB), takže [EXTRA_NAVIGATE_TO] by jí jinak mohla podstrčit kterákoli aplikace v telefonu;
+ * neexportovaný vstup spustí jen aplikace sama (i přes `PendingIntent` v oznámení) a jen z něj se cíl čte.
+ */
+internal const val REQUEST_NOTIFICATION_ENTRY = "app.pulse4.android.ui.RequestNotificationEntry"
+
 /** Oznámení v Androidu: tři kanály, soukromá verze s jménem a veřejná bez něj, klepnutí otevře žádost. */
 internal class AndroidPoster(private val context: Context) : IncomingRequestNotifier.Poster {
     private val channelsReady = AtomicBoolean(false)
 
-    override fun post(request: IncomingRequest): Boolean {
+    override fun post(request: IncomingRequest, quiet: Boolean): Boolean {
         val channelId = channelId(request.kind.channel)
         val nm = (context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.takeIf { canPost(it, channelId) }
-        nm?.notify(request.tag, NOTIFICATION_ID, build(request, channelId))
+        nm?.notify(request.tag, NOTIFICATION_ID, build(request, channelId, quiet))
         return nm != null
     }
 
@@ -142,7 +156,7 @@ internal class AndroidPoster(private val context: Context) : IncomingRequestNoti
         (context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(tag, NOTIFICATION_ID)
     }
 
-    private fun build(request: IncomingRequest, channelId: String): android.app.Notification {
+    private fun build(request: IncomingRequest, channelId: String, quiet: Boolean): android.app.Notification {
         val (title, text) = texts(request)
         val publicVersion = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
@@ -160,6 +174,7 @@ internal class AndroidPoster(private val context: Context) : IncomingRequestNoti
             .setPublicVersion(publicVersion)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
+            .setSilent(quiet)
             .setContentIntent(openIntent(request))
             .build()
     }
@@ -185,10 +200,15 @@ internal class AndroidPoster(private val context: Context) : IncomingRequestNoti
         }
     }
 
+    /**
+     * Klepnutí otevře obrazovku žádosti přes neexportovaný vstup [REQUEST_NOTIFICATION_ENTRY]. Oznámení se stejným
+     * cílem sdílejí jeden `PendingIntent` (liší se jen cílem, proto je číslo požadavku odvozené z něj).
+     */
     private fun openIntent(r: IncomingRequest): PendingIntent = PendingIntent.getActivity(
         context,
-        r.tag.hashCode(),
-        Intent(context, MainActivity::class.java)
+        r.kind.route.hashCode(),
+        Intent()
+            .setComponent(ComponentName(context, REQUEST_NOTIFICATION_ENTRY))
             .putExtra(EXTRA_NAVIGATE_TO, r.kind.route)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,

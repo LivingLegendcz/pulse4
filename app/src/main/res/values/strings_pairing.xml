@@ -37,6 +37,9 @@
     <string name="pairing_code_bad_key">Párovací kód obsahuje neplatný veřejný klíč.</string>
     <string name="pairing_code_bad_address">Párovací kód obsahuje neplatnou adresu.</string>
     <string name="pairing_code_bad_name">Párovací kód obsahuje neplatné jméno.</string>
+    <string name="pairing_save_failed">Kontakt se nepodařilo uložit. Zkuste to prosím znovu.</string>
+    <string name="pairing_request_action_failed">Akci se nepodařilo dokončit. Zkuste to prosím znovu.</string>
+    <string name="pairing_qr_code_description">Můj párovací QR kód</string>
     <string name="pairing_trace_title">Ozval se nespárovaný telefon</string>
     <string name="pairing_trace_body">Poslal vám: %1$s. Zprávy od telefonů, se kterými nejste spárovaní, se zahazují. Pokud víte, čí telefon to je, naskenujte jeho QR kód (Párování kontaktů, Přidat kontakt); zpráva pak přijde znovu.</string>
     <string name="pairing_trace_dismiss">Skrýt</string>
@@ -92,6 +95,11 @@
     <string name="family_request_waiting_for_me">Tento kontakt vám už žádost o rodinné propojení poslal. Potvrďte ji na kartě Čekající žádosti.</string>
     <string name="family_request_linked">S tímto kontaktem už rodinné propojení máte.</string>
     <string name="family_request_resent">Žádost o rodinné propojení byla odeslána znovu. Nová vazba nevznikla.</string>
+    <string name="family_request_sent">Žádost o rodinné propojení odeslána. Po potvrzení nevznikne automatické sdílení zdravotních dat — oprávnění se nastavují zvlášť.</string>
+    <string name="family_request_failed">Žádost se nepodařilo odeslat. Zkuste to prosím znovu.</string>
+    <string name="group_create_and_open">Vytvořit a otevřít</string>
+    <string name="group_create_and_ask_parent">Vytvořit a požádat rodiče</string>
+    <string name="group_create_failed">Kruh se nepodařilo vytvořit. Zkuste to prosím znovu.</string>
     <string name="garmin_logout_title">Odhlásit z Garmin Connect?</string>
     <string name="garmin_logout_text">Pulse4 přestane stahovat data z účtu Garmin Connect. Už stažená data zůstanou. Pro další stahování se budete muset znovu přihlásit e-mailem a heslem Garmin.</string>
 </resources>

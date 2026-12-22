@@ -226,9 +226,10 @@ fun GroupsScreen(
     var openedGroupId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     // Systémové „zpět“ z detailu kruhu vrací na seznam kruhů (dřív přeskočilo na jiný tab / ukončilo aplikaci).
     androidx.activity.compose.BackHandler(enabled = openedGroupId != null) { openedGroupId = null }
-    var showPairingDialog by remember { mutableStateOf(false) }
-    var showNewGroupDialog by remember { mutableStateOf(false) }
-    var showAddFamilyDialog by remember { mutableStateOf(false) }
+    // Otevřený dialog (i s rozpracovaným obsahem) přežije otočení obrazovky.
+    var showPairingDialog by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showNewGroupDialog by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showAddFamilyDialog by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     if (showPairingDialog) {
         PairingModalDialog(sl = sl, onDismiss = { showPairingDialog = false })
@@ -2673,16 +2674,13 @@ internal fun PairingModalDialog(
     sl: ServiceLocator,
     onDismiss: () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
-    var mode by remember { mutableStateOf(0) } // 0 = Můj QR kód, 1 = Přidat kontakt
-    var paste by remember { mutableStateOf("") }
-    var pending by remember { mutableStateOf<PairingResult.Ok?>(null) }
-    var verified by remember { mutableStateOf(false) }
-    var msg by remember { mutableStateOf<String?>(null) }
-    // H2-01: po uložení kontaktu krok 2 (ať druhá strana naskenuje náš kód); busy brání dvojitému uložení.
-    var savedName by remember { mutableStateOf<String?>(null) }
-    var saving by remember { mutableStateOf(false) }
+    // Stav dialogu přežije otočení obrazovky (rozpracovaný kód, zpráva, krok 2 po uložení kontaktu).
+    var mode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) } // 0 = Můj QR kód, 1 = Přidat kontakt
+    val entry = androidx.compose.runtime.saveable.rememberSaveable(saver = PairingEntry.Saver) { PairingEntry() }
+    var msg by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    // H2-01: po uložení kontaktu krok 2 (ať druhá strana naskenuje náš kód).
+    var savedName by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
 
     // Kód nese pozvánku; po odmítnutí žádosti se pozvánka mění a kód se překreslí.
     val invite by sl.contactPairing.invite.collectAsStateWithLifecycle()
@@ -2736,11 +2734,16 @@ internal fun PairingModalDialog(
                                 color = Color.White,
                                 modifier = Modifier.padding(vertical = 4.dp)
                             ) {
-                                Image(bmp.asImageBitmap(), "QR kód", Modifier.size(190.dp).padding(8.dp), filterQuality = FilterQuality.None)
+                                Image(
+                                    bmp.asImageBitmap(),
+                                    stringResource(R.string.pairing_qr_code_description),
+                                    Modifier.size(190.dp).padding(8.dp),
+                                    filterQuality = FilterQuality.None,
+                                )
                             }
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                "Otisk klíče: $fp",
+                                stringResource(R.string.pairing_request_fingerprint, fp),
                                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFamily),
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(0xFF2DD4BF)
@@ -2770,96 +2773,16 @@ internal fun PairingModalDialog(
                         }
                     }
                 } else {
-                    QrScanButton(
-                        // Párovací kód Pulse4 (i ve formátu, který tato verze nezná); jiný QR čtečku nezavře.
-                        accepts = { Pairing.parse(it) is PairingResult.Ok || "\"pub\"" in it },
-                        rejectedHint = stringResource(R.string.pairing_scan_wrong_contact_code),
-                        onScanned = { scanned ->
-                            paste = scanned
-                            when (val r = Pairing.parse(scanned)) {
-                                is PairingResult.Invalid -> msg = ctx.getString(pairingErrorText(r.error))
-                                is PairingResult.Ok -> { pending = r; verified = false; msg = null }
-                            }
+                    AddContactSection(
+                        sl = sl,
+                        entry = entry,
+                        onMessage = { msg = it },
+                        onSaved = { name ->
+                            msg = null
+                            savedName = name
+                            mode = 0
                         },
                     )
-
-                    OutlinedTextField(
-                        value = paste,
-                        onValueChange = { paste = it; pending = null },
-                        label = { Text(stringResource(R.string.ui_nebo_vlozte_text_kodu_kontaktu)) },
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
-                    )
-
-                    OutlinedButton(
-                        onClick = {
-                            when (val r = Pairing.parse(paste)) {
-                                is PairingResult.Invalid -> msg = ctx.getString(pairingErrorText(r.error))
-                                is PairingResult.Ok -> { pending = r; verified = false; msg = null }
-                            }
-                        },
-                        enabled = paste.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.ui_overit_vlozeny_kod), fontWeight = FontWeight.Bold)
-                    }
-
-                    pending?.let { p ->
-                        Card(
-                            Modifier.fillMaxWidth().padding(top = 8.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, Color(0xFF2DD4BF).copy(alpha = 0.4f)),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1624))
-                        ) {
-                            Column(Modifier.padding(10.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Outlined.Person, contentDescription = null, tint = Color(0xFF2DD4BF), modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(p.payload.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
-                                }
-                                Text(
-                                    "Otisk klíče: ${p.fingerprint}",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
-                                    color = Color(0xFF94A3B8)
-                                )
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(verified, { verified = it })
-                                    Text(stringResource(R.string.ui_otisk_souhlasi_s_protistranou), style = MaterialTheme.typography.labelSmall)
-                                }
-                                Button(
-                                    enabled = verified && !saving,
-                                    onClick = {
-                                        saving = true
-                                        scope.launch {
-                                            // H2-01: uložení pošle druhé straně pozdrav s naším klíčem a zruší čekání fronty na ni.
-                                            val outcome = withContext(Dispatchers.IO) {
-                                                sl.contactPairing.saveContact(p.payload.pub, p.payload.addr, p.payload.name, p.payload.t)
-                                            }
-                                            saving = false
-                                            when (outcome) {
-                                                is PairingOutcome.Saved -> {
-                                                    pending = null
-                                                    paste = ""
-                                                    msg = null
-                                                    savedName = outcome.name
-                                                    mode = 0
-                                                }
-                                                PairingOutcome.AddressMismatch -> msg = ctx.getString(R.string.pairing_address_mismatch)
-                                                PairingOutcome.OwnCode -> msg = ctx.getString(R.string.pairing_own_code)
-                                                PairingOutcome.NoLongerPending -> Unit
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.ui_ulozit_kontakt), fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
                 }
 
                 msg?.let {
@@ -2886,13 +2809,40 @@ private fun CreateGroupModalDialog(
     onCreated: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
-    var name by remember { mutableStateOf("") }
-    var members by remember { mutableStateOf(setOf<String>()) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
+    val ctx = LocalContext.current
+    // Rozepsaný kruh (název, vybraní členové, chyba) přežije otočení obrazovky.
+    var name by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var members by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = AddressSetSaver) { mutableStateOf(setOf<String>()) }
+    var errorMsg by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val isMinorAccount by sl.settings.isMinorFlow.collectAsStateWithLifecycle()
-    // H2-12: dvojí klepnutí nezaloží dva kruhy (a nepošle rodiči dvě žádosti).
-    var creating by remember { mutableStateOf(false) }
+    // H2-12: dvojí klepnutí nezaloží dva kruhy (a nepošle rodiči dvě žádosti). Kruh se zakládá pod ID uloženým ve stavu
+    // dialogu: zakládání přerušené otočením obrazovky se v obnoveném dialogu dokončí a druhý kruh nevznikne.
+    val draftId = androidx.compose.runtime.saveable.rememberSaveable { UUID.randomUUID().toString() }
+    var creating by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(creating) {
+        if (!creating) return@LaunchedEffect
+        val groupName = name.trim()
+        val created = withContext(Dispatchers.IO) {
+            runCatchingCancellable {
+                val self = sl.bridge.ensureStarted().deliveryHash
+                CircleDrafts.once(
+                    draftId,
+                    existing = { sl.shareService.groups()[it] },
+                    create = { id -> Group(id, groupName, self, self, members + self, 1).also { sl.shareService.saveAndBroadcastGroup(it) } },
+                ) { g ->
+                    // A non-ADULT sends no membership message until a guardian approves the new circle.
+                    if (sl.shareService.ageState() != app.pulse4.sharing.AgeState.ADULT) {
+                        sl.shareService.requestCircleMembership(g, app.pulse4.sharing.MembershipAction.CREATE)
+                    }
+                }.id
+            }
+        }
+        created.onSuccess(onCreated).onFailure { e ->
+            app.pulse4.domain.PLog.w("GroupsScreen", e) { "Creating a circle failed" }
+            errorMsg = ctx.getString(R.string.group_create_failed)
+            creating = false
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2954,30 +2904,14 @@ private fun CreateGroupModalDialog(
             Button(
                 enabled = name.isNotBlank() && !creating,
                 onClick = {
-                    if (creating) return@Button
+                    errorMsg = null
                     creating = true
-                    val groupName = name.trim()
-                    scope.launch {
-                        try {
-                            val newId = withContext(Dispatchers.IO) {
-                                val self = sl.bridge.ensureStarted().deliveryHash
-                                val g = Group(UUID.randomUUID().toString(), groupName, self, self, members + self, 1)
-                                sl.shareService.saveAndBroadcastGroup(g)
-                                // A non-ADULT sends no membership message until a guardian approves the new circle.
-                                if (sl.shareService.ageState() != app.pulse4.sharing.AgeState.ADULT) {
-                                    sl.shareService.requestCircleMembership(g, app.pulse4.sharing.MembershipAction.CREATE)
-                                }
-                                g.id
-                            }
-                            onCreated(newId)
-                        } catch (e: Exception) {
-                            errorMsg = "Chyba: ${e.message}"
-                            creating = false
-                        }
-                    }
                 }
             ) {
-                Text(if (isMinorAccount) "Vytvořit a požádat rodiče" else "Vytvořit a otevřít", fontWeight = FontWeight.Bold)
+                Text(
+                    stringResource(if (isMinorAccount) R.string.group_create_and_ask_parent else R.string.group_create_and_open),
+                    fontWeight = FontWeight.Bold,
+                )
             }
         },
         dismissButton = {
@@ -2986,6 +2920,46 @@ private fun CreateGroupModalDialog(
             }
         }
     )
+}
+
+/** Text po odeslání žádosti o rodinné propojení; [again] = šlo o opakované odeslání žádosti, která už čeká. */
+internal fun familyRequestSentText(again: Boolean): Int =
+    if (again) R.string.family_request_resent else R.string.family_request_sent
+
+/** Výběr spárovaného kontaktu, kterému žádost o rodinné propojení půjde. */
+@Composable
+private fun FamilyContactChips(contacts: List<ContactRow>, selectedId: String?, onSelect: (String) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        contacts.forEach { c ->
+            FilterChip(
+                selected = selectedId == c.identity,
+                onClick = { onSelect(c.identity) },
+                leadingIcon = {
+                    Icon(Icons.Outlined.Person, contentDescription = null, modifier = Modifier.size(16.dp))
+                },
+                label = { Text(c.displayName) }
+            )
+        }
+    }
+}
+
+/** Věkový profil účtu v žádosti o rodinné propojení; [locked] = žádost už čeká a profil se nemění. */
+@Composable
+private fun AgeProfileChips(selected: AgeProfile, locked: Boolean, onSelect: (AgeProfile) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChip(
+            selected = selected == AgeProfile.MINOR,
+            onClick = { onSelect(AgeProfile.MINOR) },
+            enabled = !locked,
+            label = { Text(stringResource(R.string.ui_dite_nezletily)) }
+        )
+        FilterChip(
+            selected = selected == AgeProfile.ADULT,
+            onClick = { onSelect(AgeProfile.ADULT) },
+            enabled = !locked,
+            label = { Text(stringResource(R.string.ui_dospely_clen)) }
+        )
+    }
 }
 
 /**
@@ -2999,16 +2973,18 @@ private fun AddFamilyLinkModalDialog(
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var selectedContact by remember { mutableStateOf(contacts.firstOrNull()) }
-    var selectedProfile by remember { mutableStateOf(AgeProfile.MINOR) }
-    var confirmationMessage by remember { mutableStateOf<String?>(null) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
+    val ctx = LocalContext.current
+    // Výběr i výsledek přežijí otočení obrazovky; kontakt se pamatuje adresou.
+    var selectedId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(contacts.firstOrNull()?.identity) }
+    val selectedContact = contacts.firstOrNull { it.identity == selectedId }
+    var selectedProfile by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(AgeProfile.MINOR) }
+    var confirmationMessage by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var errorMsg by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     // H2-12: jedna žádost na kontakt; dvojí klepnutí ani pozdější odeslání nezakládá další vazbu.
     var sending by remember { mutableStateOf(false) }
     val parentRequest = rememberParentRequest(sl, selectedContact?.identity)
     val requestState = parentRequest?.state
     val lockedProfile = parentRequest?.lockedProfile
-    val resentText = stringResource(R.string.family_request_resent)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -3046,34 +3022,10 @@ private fun AddFamilyLinkModalDialog(
                     }
                 } else {
                     Text(stringResource(R.string.ui_t_1_vyberte_sparovany_kontakt), style = MaterialTheme.typography.labelMedium, color = Color.White)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        contacts.forEach { c ->
-                            FilterChip(
-                                selected = selectedContact?.identity == c.identity,
-                                onClick = { selectedContact = c },
-                                leadingIcon = {
-                                    Icon(Icons.Outlined.Person, contentDescription = null, modifier = Modifier.size(16.dp))
-                                },
-                                label = { Text(c.displayName) }
-                            )
-                        }
-                    }
+                    FamilyContactChips(contacts, selectedContact?.identity) { selectedId = it }
 
                     Text(stringResource(R.string.ui_t_2_vekovy_profil_uctu), style = MaterialTheme.typography.labelMedium, color = Color.White)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(
-                            selected = (lockedProfile ?: selectedProfile) == AgeProfile.MINOR,
-                            onClick = { selectedProfile = AgeProfile.MINOR },
-                            enabled = lockedProfile == null,
-                            label = { Text(stringResource(R.string.ui_dite_nezletily)) }
-                        )
-                        FilterChip(
-                            selected = (lockedProfile ?: selectedProfile) == AgeProfile.ADULT,
-                            onClick = { selectedProfile = AgeProfile.ADULT },
-                            enabled = lockedProfile == null,
-                            label = { Text(stringResource(R.string.ui_dospely_clen)) }
-                        )
-                    }
+                    AgeProfileChips(selected = lockedProfile ?: selectedProfile, locked = lockedProfile != null) { selectedProfile = it }
 
                     Text(stringResource(R.string.ui_po_potvrzeni_nevznikne_automaticke_sdileni_zdravotnich),
                         style = MaterialTheme.typography.labelSmall,
@@ -3100,16 +3052,16 @@ private fun AddFamilyLinkModalDialog(
                         if (sending) return@Button
                         sending = true
                         scope.launch {
-                            try {
-                                withContext(Dispatchers.IO) {
-                                    sl.shareService.sendFamilyLinkRequest(contact.identity, selectedProfile)
-                                }
-                                confirmationMessage = if (again) resentText else
-                                    "Žádost o rodinné propojení odeslána. Po potvrzení nevznikne automatické sdílení zdravotních dat — oprávnění se nastavují zvlášť."
-                            } catch (e: Exception) {
-                                errorMsg = "Chyba: ${e.message}"
-                            } finally {
-                                sending = false
+                            val sent = withContext(Dispatchers.IO) {
+                                runCatchingCancellable { sl.shareService.sendFamilyLinkRequest(contact.identity, selectedProfile) }
+                            }
+                            sending = false
+                            sent.onSuccess {
+                                errorMsg = null
+                                confirmationMessage = ctx.getString(familyRequestSentText(again))
+                            }.onFailure { e ->
+                                app.pulse4.domain.PLog.w("GroupsScreen", e) { "Sending a family link request failed" }
+                                errorMsg = ctx.getString(R.string.family_request_failed)
                             }
                         }
                     }

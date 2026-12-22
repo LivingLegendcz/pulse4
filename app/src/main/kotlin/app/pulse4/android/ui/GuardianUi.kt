@@ -380,7 +380,7 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
     val consents = rememberConsentItems(sl)
     val nameOf = remember(contacts) { nameResolver(contacts) }
 
-    var showPairing by remember { mutableStateOf(false) }
+    var showPairing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var selectedContact by remember { mutableStateOf<String?>(null) }
     var cancelTarget by remember { mutableStateOf<FamilyLink?>(null) }
     var localNotice by remember { mutableStateOf<String?>(null) }

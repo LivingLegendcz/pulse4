@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +42,8 @@ import app.pulse4.android.data.NetworkMode
 import app.pulse4.android.di.PairingOutcome
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
+import app.pulse4.domain.PLog
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sync.Kinds
 import app.pulse4.sync.PairingError
 import app.pulse4.sync.PairingRequest
@@ -48,11 +51,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val Teal = Color(0xFF2DD4BF)
+private val Teal = PairingTeal
 private val Amber = Color(0xFFF59E0B)
-private val Muted = Color(0xFF94A3B8)
+private val Muted = PairingMuted
 private val Soft = Color(0xFFCBD5E1)
 private val Rose = Color(0xFFF43F5E)
+private val TraceCardBackground = Color(0xFF14110A)
+private val StepTwoCardBackground = Color(0xFF0B1F1E)
 
 /**
  * H2-01: žádosti o spárování (ověřený pozdrav s klíčem a otiskem) a stopy nespárovaných telefonů, které se pokusily
@@ -61,18 +66,25 @@ private val Rose = Color(0xFFF43F5E)
 @Composable
 internal fun PairingRequestsSection(sl: ServiceLocator, modifier: Modifier = Modifier) {
     val state by sl.contactPairing.requests.collectAsStateWithLifecycle()
+    // Výsledek poslední akce je jen pro tuto chvíli: po návratu na obrazovku (stav záložek se ukládá) už nemá viset.
     var notice by remember { mutableStateOf<String?>(null) }
     if (state.requests.isEmpty() && notice == null) return
     val scope = rememberCoroutineScope()
     val res = LocalContext.current.resources
     var busy by remember { mutableStateOf<String?>(null) }
-    var confirmed by remember { mutableStateOf(setOf<String>()) }
+    // Zaškrtnuté „otisk souhlasí“ přežije otočení obrazovky; patří k adrese žádosti, a tím k jejímu klíči.
+    var confirmed by rememberSaveable(stateSaver = AddressSetSaver) { mutableStateOf(setOf<String>()) }
 
     fun act(address: String, action: () -> String) {
         if (busy != null) return
         busy = address
         scope.launch {
-            notice = withContext(Dispatchers.IO) { action() }
+            // Výjimka z databáze nebo transportu nesmí shodit aplikaci ani nechat tlačítka vypnutá.
+            val done = withContext(Dispatchers.IO) { runCatchingCancellable(action) }
+            notice = done.getOrElse { e ->
+                PLog.w("PairingRequests", e) { "A pairing request action failed" }
+                res.getString(R.string.pairing_request_action_failed)
+            }
             confirmed = confirmed - address
             busy = null
         }
@@ -126,7 +138,7 @@ private fun PairingRequestCard(
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(1.dp, Teal.copy(alpha = 0.55f)),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1624)),
+        colors = CardDefaults.cardColors(containerColor = PairingCardBackground),
     ) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -188,7 +200,7 @@ private fun UnknownSenderCard(trace: PairingRequest, onDismiss: () -> Unit) {
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(1.dp, Amber.copy(alpha = 0.45f)),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF14110A)),
+        colors = CardDefaults.cardColors(containerColor = TraceCardBackground),
     ) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -242,9 +254,11 @@ internal fun pairingKindLabel(kind: String?): Int = when (kind) {
 }
 
 /** Začátek adresy po čtveřicích; celá adresa uživateli nic neřekne a otisk klíče u stopy není. */
-private fun shortAddress(address: String): String = address.take(SHORT_ADDRESS_CHARS).chunked(4).joinToString(" ") + " …"
+private fun shortAddress(address: String): String =
+    address.take(SHORT_ADDRESS_CHARS).chunked(ADDRESS_GROUP_CHARS).joinToString(" ") + " …"
 
 private const val SHORT_ADDRESS_CHARS = 16
+private const val ADDRESS_GROUP_CHARS = 4
 
 /**
  * Krok 2 párování (H2-01): kontakt je uložený, teď musí druhá strana naskenovat náš kód nebo potvrdit žádost. Jen na
@@ -257,7 +271,7 @@ internal fun PairingStepTwoNotice(sl: ServiceLocator, name: String) {
         Modifier.fillMaxWidth().padding(bottom = 8.dp),
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(1.dp, Teal.copy(alpha = 0.6f)),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0B1F1E)),
+        colors = CardDefaults.cardColors(containerColor = StepTwoCardBackground),
     ) {
         Column(Modifier.padding(12.dp)) {
             Text(

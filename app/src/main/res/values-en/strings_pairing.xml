@@ -37,6 +37,9 @@
     <string name="pairing_code_bad_key">The pairing code contains an invalid public key.</string>
     <string name="pairing_code_bad_address">The pairing code contains an invalid address.</string>
     <string name="pairing_code_bad_name">The pairing code contains an invalid name.</string>
+    <string name="pairing_save_failed">The contact could not be saved. Please try again.</string>
+    <string name="pairing_request_action_failed">The action could not be completed. Please try again.</string>
+    <string name="pairing_qr_code_description">My pairing QR code</string>
     <string name="pairing_trace_title">An unpaired phone tried to reach you</string>
     <string name="pairing_trace_body">It sent you: %1$s. Messages from phones you are not paired with are discarded. If you know whose phone it is, scan their QR code (Contact pairing, Add contact); the message is then sent again.</string>
     <string name="pairing_trace_dismiss">Hide</string>
@@ -90,6 +93,11 @@
     <string name="family_request_waiting_for_me">This contact has already sent you a family link request. Confirm it in Waiting requests.</string>
     <string name="family_request_linked">You already have a family link with this contact.</string>
     <string name="family_request_resent">The family link request was sent again. No new link was created.</string>
+    <string name="family_request_sent">Family link request sent. Confirming it does not share any health data automatically; permissions are set separately.</string>
+    <string name="family_request_failed">The request could not be sent. Please try again.</string>
+    <string name="group_create_and_open">Create and open</string>
+    <string name="group_create_and_ask_parent">Create and ask a parent</string>
+    <string name="group_create_failed">The circle could not be created. Please try again.</string>
     <string name="garmin_logout_title">Sign out of Garmin Connect?</string>
     <string name="garmin_logout_text">Pulse4 stops downloading data from the Garmin Connect account. Data already downloaded stays. To download again you will have to sign in with your Garmin email and password.</string>
 </resources>

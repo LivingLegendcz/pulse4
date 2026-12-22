@@ -914,6 +914,31 @@ class GuardianConsentHandlersTest {
         assertTrue(child.share.saveGrantWithPolicy(grant(child, "g1")).isSuccess)
     }
 
+    @Test
+    fun `age release audit 2026-12 round 6 withdraws own pending guardian links so a late acceptance cannot re-lock`() {
+        val child = Party("child", 1); val guardian = Party("guardian", 2); val p2 = Party("p2", 3)
+        link(child, guardian)
+        child.knows(p2); p2.knows(child)
+        // the minor asks p2 to be a second guardian; the guardian approves the GUARDIAN_ADD; p2 does not answer yet
+        val pending = child.share.sendChildFamilyLinkRequest(p2.contact(), now + 100).getOrThrow()
+        deliver(child, p2, now + 100); deliver(child, guardian, now + 100)
+        val add = guardian.share.pendingGuardianInboxNow().single { it.subject == ConsentSubject.GUARDIAN_ADD }
+        assertTrue(guardian.share.decideConsent(add.requestId, true, now + 110).isSuccess)
+        deliver(guardian, child, now + 111)
+        // the guardian releases the child: the pending link to p2 is withdrawn and p2 is told
+        assertTrue(guardian.share.releaseAge(child.id, now + 120).isSuccess)
+        deliver(guardian, child, now + 121)
+        assertEquals(AgeState.ADULT, child.share.ageState())
+        assertEquals(FamilyLinkStatus.REVOKED, child.share.familyLinks().single { it.id == pending.id }.status)
+        assertTrue(child.outbox.due(now + 122).any { it.kind == Kinds.FAMILY_LINK_REVOKE && it.recipient == p2.id })
+        // a late acceptance by p2 (sent before the withdrawal reached it) does not re-lock the adult
+        assertNotNull(p2.share.respondFamilyLink(pending.id, true, now + 115))
+        deliver(p2, child, now + 130)
+        assertEquals(AgeState.ADULT, child.share.ageState())
+        assertFalse(p2.id in child.share.verifiedGuardianIds())
+        assertTrue(child.share.saveGrantWithPolicy(grant(child, "g-adult")).isSuccess)
+    }
+
     // ---------------------------------------------------------------- 10. circles
 
     @Test

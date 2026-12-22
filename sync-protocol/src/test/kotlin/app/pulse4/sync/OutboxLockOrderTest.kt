@@ -98,6 +98,9 @@ class OutboxLockOrderTest {
         "redepositStored for one recipient" to { ob, sent -> ob.redepositStored(1_000, sent.recipient) { } },
         "parkUnsupported" to { ob, _ -> ob.parkUnsupported(1_000) { _, _ -> false } },
         "requeueRejectedByPeer" to { ob, sent -> ob.requeueRejectedByPeer(sent.recipient, setOf(Kinds.PROJECTION_UPSERT), 1_000) },
+        // Cesty pro volající mimo frontu, kteří si dřív brali její zámek sami (`synchronized(outbox)`), a to před databází.
+        "exclusively" to { ob, sent -> ob.exclusively { ob.find(sent.eventId) } },
+        "cancelWhere" to { ob, sent -> ob.cancelWhere { it.recipient == sent.recipient } },
     )
 
     /**

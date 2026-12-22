@@ -4,7 +4,6 @@ import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.Group
 import app.pulse4.sharing.MembershipPolicy
 import app.pulse4.sharing.ShareGrant
-import app.pulse4.sync.DeliveryState
 import app.pulse4.sync.Kinds
 import app.pulse4.sync.OutboxManager
 import kotlinx.serialization.builtins.SetSerializer
@@ -58,33 +57,23 @@ internal class RecipientRecheck(
         val allowed = noted.associateWith { id ->
             byId[id]?.let { MembershipPolicy.effectiveRecipients(it, it.groupId?.let(groups::get)) }.orEmpty()
         }
-        val cancelled = ArrayList<Pair<String, String>>()
-        synchronized(outbox) {
-            for (row in data.outbox().all()) {
-                if (row.state !in CANCELLABLE || row.kind == Kinds.PROJECTION_REMOVE) continue
-                val stale = parseGrantRefs(row.grantId).any { ref -> allowed[ref]?.let { row.recipient !in it } == true }
-                if (!stale) continue
-                data.outbox().update(row.copy(state = DeliveryState.CANCELLED.name))
-                cancelled += row.eventId to row.recipient
-            }
+        // The queue cancels in its own lock order (database first, then the queue lock) and knows everything that can
+        // still leave the phone, a message that waits for the recipient's app update included.
+        val cancelled = outbox.cancelWhere { item ->
+            item.kind != Kinds.PROJECTION_REMOVE &&
+                item.effectiveGrantRefs.any { ref -> allowed[ref]?.let { item.recipient !in it } == true }
         }
         // Only what was checked is cleared: a note made meanwhile by a receive transaction stays for the next run.
         data.inTransaction {
             val left = pending() - noted
             settings.put(KEY, json.encodeToString(serializer, left))
         }
-        cancelled.forEach { (eventId, recipient) -> onCancelled(eventId, recipient) }
+        cancelled.forEach { onCancelled(it.eventId, it.recipient) }
         return cancelled.size
     }
 
     companion object {
         /** Settings key: JSON set of grant ids whose queued items have to be checked again (no person ids). */
         const val KEY = "consent.pendingRecipientChecks"
-        private val CANCELLABLE = setOf(
-            DeliveryState.QUEUED.name,
-            DeliveryState.HANDED_TO_TRANSPORT.name,
-            DeliveryState.STORED_IN_PROPAGATION.name,
-            DeliveryState.FAILED_PERMANENT.name,
-        )
     }
 }

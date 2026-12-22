@@ -138,6 +138,72 @@ class CircleRemovalRaceTest : ConsentWorld() {
         assertTrue(open(me, admin, Kinds.PROJECTION_UPSERT).isNotEmpty())
     }
 
+    private fun waitingForUpdate(p: Party, recipient: Party) =
+        p.db.outbox().awaitingPeerUpgrade().filter { it.recipient == recipient.id && it.kind == Kinds.PROJECTION_UPSERT }
+
+    /** What the transport does for a member whose app said it does not know shared days: they wait for its update. */
+    private fun parkDaysFor(p: Party, recipient: Party, nowMs: Long): Int =
+        p.outbox.parkUnsupported(nowMs) { to, kind -> !(to == recipient.id && kind == Kinds.PROJECTION_UPSERT) }
+
+    /**
+     * I-09 met audits 2 and 31: a message whose kind the member's older app does not know waits in the queue until the
+     * member updates. The places that cancel what is queued for a dropped member kept their own list of states and did
+     * not know this one, so the day went out to the former member once the member updated the app.
+     */
+    @Test
+    fun `a day that waits for the app update of a member the admin removes does not go out after the update`() {
+        val admin = adult("admin", 3); val stays = adult("stays", 4); val removed = adult("removed", 5)
+        admin.knows(stays, removed)
+        val circle = Group("c1", "Fotbal", admin.id, admin.id, setOf(admin.id, stays.id, removed.id), 1L, admins = setOf(admin.id))
+        admin.share.saveGroup(circle)
+        shareSleepWithCircle(admin, stays, removed)
+        admin.share.planAndEnqueue(now + 10)
+        assertTrue(open(admin, removed, Kinds.PROJECTION_UPSERT).isNotEmpty(), "precondition: the day is queued for the member")
+        assertTrue(parkDaysFor(admin, removed, now + 11) > 0)
+        assertTrue(waitingForUpdate(admin, removed).isNotEmpty(), "precondition: the day waits for the member's update")
+
+        admin.share.removeMemberFromGroup(circle, removed.id).getOrThrow()
+
+        assertEquals(emptyList(), waitingForUpdate(admin, removed), "nothing waits for the removed member's update")
+        assertEquals(0, admin.outbox.requeueRejectedByPeer(removed.id, setOf(Kinds.PROJECTION_UPSERT), now + 20), "the member updated the app")
+        assertEquals(emptyList(), open(admin, removed, Kinds.PROJECTION_UPSERT), "the day does not go out to the removed member")
+        assertTrue(open(admin, stays, Kinds.PROJECTION_UPSERT).isNotEmpty(), "the member that stayed is not touched")
+    }
+
+    @Test
+    fun `a day that waits for the app update of a member that a received update dropped does not go out after the update`() {
+        val admin = adult("admin", 3); val me = adult("me", 4); val removed = adult("removed", 5)
+        me.knows(admin, removed); admin.knows(me, removed)
+        val circle = Group("c1", "Fotbal", admin.id, admin.id, setOf(admin.id, me.id, removed.id), 1L, admins = setOf(admin.id))
+        assertIs<Outcome.Applied>(membership(admin, me, circle, now))
+        me.joinInvited(now)
+        val grantId = shareSleepWithCircle(me, admin, removed)
+        me.share.planAndEnqueue(now + 1)
+        assertTrue(parkDaysFor(me, removed, now + 2) > 0)
+        assertTrue(waitingForUpdate(me, removed).isNotEmpty(), "precondition: the day waits for the member's update")
+
+        // The admin's update that drops the member cancels inside the receive transaction.
+        assertIs<Outcome.Applied>(membership(admin, me, circle.copy(members = circle.members - removed.id, version = 2L), now + 3))
+        assertEquals(emptyList(), waitingForUpdate(me, removed), "nothing waits for the dropped member's update")
+
+        // A share plan computed before the update enqueues its item only now, and the transport parks it as well.
+        val late = MessageBuilder(me.id).build(removed.id, Kinds.PROJECTION_UPSERT, "daily", "2026-12-20", 5L, "{}", now + 4).let {
+            val e = it.envelope
+            OutboxItem(e.eventId, e.recipient, e.kind, e.objectType, e.objectId, e.objectVersion, grantId, Wire.encode(it), now + 4)
+        }
+        me.outbox.enqueue(late)
+        assertEquals(1, parkDaysFor(me, removed, now + 5))
+        assertEquals(listOf(late.eventId), waitingForUpdate(me, removed).map { it.eventId }, "precondition")
+
+        // What the transport does right after the receive transaction commits (afterReceive).
+        me.share.drainPendingRevokes(now + 6)
+
+        assertEquals(emptyList(), waitingForUpdate(me, removed), "the late item is cancelled although it only waited for the update")
+        assertEquals(0, me.outbox.requeueRejectedByPeer(removed.id, setOf(Kinds.PROJECTION_UPSERT), now + 20), "the member updated the app")
+        assertEquals(emptyList(), open(me, removed, Kinds.PROJECTION_UPSERT))
+        assertTrue(open(me, admin, Kinds.PROJECTION_UPSERT).isNotEmpty(), "the member that stayed is not touched")
+    }
+
     private companion object {
         const val WAIT_S = 10L
         const val HEAD_START_MS = 400L

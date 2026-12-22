@@ -711,6 +711,35 @@ class OutboxManager(
     }
 
     /**
+     * Zruší položky, které vybere [select], a vrátí je tak, jak byly před zrušením. Vybírá se ze všeho, co ještě může
+     * příjemci odejít ([cancellable]): otevřené položky, odložená trvalá selhání i zprávy, které čekají na aktualizaci
+     * aplikace příjemce (I-09). Uzavřených položek se nedotkne.
+     *
+     * Je pro volající mimo tuto třídu, kteří ruší podle vlastního pravidla (člen vyřazený z kruhu, stažená žádost
+     * o souhlas, přijetí vazby, které předběhlo její zrušení). Dřív si brali zámek fronty sami (`synchronized(outbox)`)
+     * a teprve pod ním četli a přepisovali řádky v databázi, tedy v opačném pořadí, než jaké drží tato třída, a s vláknem,
+     * které do fronty řadí zevnitř transakce, mohli uváznout. Každý z nich si navíc vedl vlastní seznam stavů, které
+     * ještě mohou odejít, a zprávy čekající na aktualizaci příjemce v něm chyběly.
+     */
+    fun cancelWhere(select: (OutboxItem) -> Boolean): List<OutboxItem> = synchronized(this) {
+        val cancelled = cancellable().filter(select)
+        cancelled.forEach {
+            store.update(it.copy(state = DeliveryState.CANCELLED))
+            inFlightLocalFastTrackUntil.remove(it.eventId)
+        }
+        cancelled.forEach { runCatchingCancellable { onItemCancelled?.invoke(it.eventId) } }
+        cancelled
+    }
+
+    /**
+     * Provede [block] ve stejném pořadí zámků jako metody fronty: v transakci úložiště a pod zámkem fronty. Je pro
+     * volajícího, který musí v jednom kroku ověřit vlastní stav a podle něj změnit řádky fronty (zrušení výměny klíče,
+     * dokud žádné oznámení neodešlo): mezi ověřením a změnou pak fronta nic neodešle ani nezařadí. Zámek fronty si
+     * nikdo mimo tuto třídu nebere přímo (`synchronized(outbox)`); hlídá to OutboxQueueLockUseTest.
+     */
+    fun <T> exclusively(block: () -> T): T = synchronized(this) { block() }
+
+    /**
      * Nepotvrzený souhrn (a kopie plánu či odpověď na návrh) starší než TTL se nahradí aktuálním snapshotem. Návrhy
      * plánů a odvolání zůstávají čekat. Vrací klíče objektů, pro které má aplikace vygenerovat nový snapshot.
      */

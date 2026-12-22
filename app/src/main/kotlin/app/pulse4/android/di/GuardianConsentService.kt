@@ -447,13 +447,10 @@ internal class GuardianConsentService(
 
     private fun cancelQueuedRequestMessages(requestIds: Set<String>, recipient: String? = null) {
         if (requestIds.isEmpty() && recipient == null) return
-        synchronized(outbox) {
-            data.outbox().all()
-                .filter {
-                    it.kind == Kinds.GUARDIAN_CONSENT_REQUEST && it.state == DeliveryState.QUEUED.name &&
-                        (requestIds.isEmpty() || it.objectId in requestIds) && (recipient == null || it.recipient == recipient)
-                }
-                .forEach { data.outbox().update(it.copy(state = DeliveryState.CANCELLED.name)) }
+        // Only what has not left the phone yet; the queue cancels in its own lock order (database, then the queue lock).
+        outbox.cancelWhere {
+            it.kind == Kinds.GUARDIAN_CONSENT_REQUEST && it.state == DeliveryState.QUEUED &&
+                (requestIds.isEmpty() || it.objectId in requestIds) && (recipient == null || it.recipient == recipient)
         }
     }
 
@@ -1558,14 +1555,9 @@ internal class GuardianConsentService(
             return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
         }
         if (isCancelAcceptRace) {
-            synchronized(outbox) {
-                data.outbox().all()
-                    .filter {
-                        it.kind == Kinds.FAMILY_LINK_RESPONSE && it.objectId == ex.id && it.recipient == ex.childId &&
-                            it.state != DeliveryState.ACKED.name && it.state != DeliveryState.CANCELLED.name
-                    }
-                    .forEach { data.outbox().update(it.copy(state = DeliveryState.CANCELLED.name)) }
-            }
+            // The acceptance that crossed the child's cancellation must not go out any more, in whatever state it can
+            // still leave the phone from.
+            outbox.cancelWhere { it.kind == Kinds.FAMILY_LINK_RESPONSE && it.objectId == ex.id && it.recipient == ex.childId }
         }
         removeLinkLocally(self, ex, nowMs, notifyCounterparty = false)
         return applied

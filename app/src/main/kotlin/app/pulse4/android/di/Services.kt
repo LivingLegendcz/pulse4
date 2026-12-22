@@ -3166,31 +3166,15 @@ class ShareService internal constructor(
     }
 
     /**
-     * Cancels this device's queued (open or parked FAILED_PERMANENT) items to [recipients] that carry one of
-     * [grantIds]. A parked permanent failure would otherwise be requeued and delivered (audit 2026-12 (2)).
+     * Cancels this device's items to [recipients] that carry one of [grantIds] and can still leave the phone: open
+     * ones, parked permanent failures (they would be requeued and delivered, audit 2026-12 (2)) and messages that wait
+     * for the recipient's app update (they would go out once the recipient updates). The queue does it in its own
+     * lock order ([OutboxManager.cancelWhere]): this runs both inside a receive transaction and outside of one.
      */
     private fun cancelQueuedToRecipients(recipients: Set<String>, grantIds: Set<String>) {
         if (recipients.isEmpty() || grantIds.isEmpty()) return
-        val cancellableStates = setOf(
-            app.pulse4.sync.DeliveryState.QUEUED.name,
-            app.pulse4.sync.DeliveryState.HANDED_TO_TRANSPORT.name,
-            app.pulse4.sync.DeliveryState.STORED_IN_PROPAGATION.name,
-            app.pulse4.sync.DeliveryState.FAILED_PERMANENT.name,
-        )
-        val cancelled = mutableListOf<Pair<String, String>>()
-        synchronized(outbox) {
-            data.outbox().all()
-                .filter {
-                    it.recipient in recipients &&
-                        it.state in cancellableStates &&
-                        parseGrantRefs(it.grantId).any { gid -> gid in grantIds }
-                }
-                .forEach { row ->
-                    data.outbox().update(row.copy(state = app.pulse4.sync.DeliveryState.CANCELLED.name))
-                    cancelled += row.eventId to row.recipient
-                }
-        }
-        cancelled.forEach { (id, recipient) -> onCancelDepositCache(id, recipient) }
+        val cancelled = outbox.cancelWhere { it.recipient in recipients && it.effectiveGrantRefs.any { gid -> gid in grantIds } }
+        cancelled.forEach { onCancelDepositCache(it.eventId, it.recipient) }
     }
 
     /**

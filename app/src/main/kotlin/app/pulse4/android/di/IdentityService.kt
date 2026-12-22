@@ -416,25 +416,21 @@ internal class IdentityService(
     /**
      * Undo while nothing has left the phone: the notices are cancelled and the new key is forgotten. Later there is no
      * way back, even when no contact answered yet. The check and the cancellation run in one transaction and under
-     * the outbox's own lock, so no notice can be handed to the transport in between.
+     * the outbox's own lock ([OutboxManager.exclusively]), so no notice can be handed to the transport in between.
      */
     fun cancelRotation(nowMs: Long = System.currentTimeMillis()): Boolean = synchronized(lock) {
         val state = ownRotation() ?: return false
-        val cancelled = db.runInTransaction(
-            java.util.concurrent.Callable {
-                synchronized(outbox) {
-                    val open = nothingLeft(state, nowMs)
-                    if (open) {
-                        for (eventId in state.notices.values + state.circleNotices.values) {
-                            val row = db.outbox().find(eventId) ?: continue
-                            db.outbox().update(row.copy(state = DeliveryState.CANCELLED.name, lastError = "rotation cancelled"))
-                        }
-                        saveRotation(null)
-                    }
-                    open
+        val cancelled = outbox.exclusively {
+            val open = nothingLeft(state, nowMs)
+            if (open) {
+                for (eventId in state.notices.values + state.circleNotices.values) {
+                    val row = db.outbox().find(eventId) ?: continue
+                    db.outbox().update(row.copy(state = DeliveryState.CANCELLED.name, lastError = "rotation cancelled"))
                 }
-            },
-        )
+                saveRotation(null)
+            }
+            open
+        }
         if (cancelled) secrets.deletePendingSeed()
         cancelled
     }

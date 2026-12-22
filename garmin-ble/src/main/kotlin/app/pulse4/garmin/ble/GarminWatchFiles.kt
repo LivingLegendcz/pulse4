@@ -70,10 +70,7 @@ object GarminWatchFiles {
     }
 
     /** Obsah souborů vybraných k importu (v aplikaci MTP, v testech paměť). Volá se mimo hlavní vlákno. */
-    interface FileReader {
-        /** Prvních [length] bajtů souboru, nebo `null`, když zařízení čtení části souboru neumí. */
-        fun head(ref: WatchFileRef, length: Int): ByteArray?
-
+    fun interface FileReader {
         /** Celý soubor, nebo `null`, když se ho přečíst nepodařilo. */
         fun read(ref: WatchFileRef): ByteArray?
     }
@@ -90,8 +87,8 @@ object GarminWatchFiles {
 
     /**
      * Načte vybrané soubory a každý zpracuje [ingest]. Soubor, jehož obsah už přišel jinou cestou (BLE), se pozná podle
-     * začátku ([FitContentKey]; zařízení bez čtení části souboru podle celého obsahu) a znovu se nezpracuje. Do
-     * evidence jde klíč cesty i klíč obsahu, takže ani BLE pak tentýž soubor znovu nestáhne.
+     * celého obsahu ([FitContentKey]; čtení kabelem je rychlé) a znovu se nezpracuje. Do evidence jde klíč cesty
+     * i obsahu ([markContent]), takže ani BLE pak tentýž soubor znovu nezpracuje a aktivitu ani nestahuje.
      */
     suspend fun importSelected(
         files: List<WatchFileRef>,
@@ -130,21 +127,17 @@ object GarminWatchFiles {
         nowMs: Long,
         ingest: suspend (WatchFileRef, ByteArray) -> IngestOutcome,
     ): IngestOutcome? {
-        val headLength = FitContentKey.prefixLength(ref.sizeBytes)
-        val head = reader.head(ref, headLength)?.takeIf { it.size >= headLength }
-        val knownByHead = head != null && ledger.isSynced(FitContentKey.of(ref.sizeBytes, head))
-        val bytes = if (knownByHead) null else reader.read(ref)?.takeIf { it.isNotEmpty() }
-        val contentKey = bytes?.let { FitContentKey.of(it.size.toLong(), it) }
+        val bytes = reader.read(ref)?.takeIf { it.isNotEmpty() }
         return when {
-            knownByHead || (contentKey != null && ledger.isSynced(contentKey)) -> {
+            bytes == null -> IngestOutcome(0, activity = false, error = UNREADABLE)
+            ledger.isSynced(FitContentKey.of(bytes)) -> {
                 ledger.markSynced(ref.ledgerKey, nowMs)
                 null
             }
-            bytes == null || contentKey == null -> IngestOutcome(0, activity = false, error = UNREADABLE)
             else -> ingest(ref, bytes).also { outcome ->
                 if (outcome.error == null) {
                     ledger.markSynced(ref.ledgerKey, nowMs)
-                    ledger.markSynced(contentKey, nowMs)
+                    ledger.markContent(bytes, nowMs)
                 }
             }
         }

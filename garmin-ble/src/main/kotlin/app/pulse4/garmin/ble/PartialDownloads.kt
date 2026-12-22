@@ -1,9 +1,24 @@
 package app.pulse4.garmin.ble
 
-import java.security.MessageDigest
+/**
+ * Ověřený začátek přerušeného stažení: [bytes] od posunu 0 a průběžné CRC těchto bajtů.
+ *
+ * @param stalledResumes kolik pokusů o pokračování od tohoto místa skončilo bez jediného nového bloku.
+ */
+class PartialDownload(val fileSize: Long, val crc: Int, val bytes: ByteArray, val stalledResumes: Int = 0) {
+    /**
+     * Záznam bez dat: u tohoto souboru se už nepokračuje a nic se neukládá, stahuje se vždy celý. Vzniká, když
+     * pokračování dalo soubor, který není celý FIT soubor (hodinky navázaly jinak, než čekáme, nebo se soubor změnil).
+     */
+    val resumeDisabled: Boolean get() = bytes.isEmpty()
 
-/** Ověřený začátek přerušeného stažení: [bytes] od posunu 0 a průběžné CRC těchto bajtů. */
-class PartialDownload(val fileSize: Long, val crc: Int, val bytes: ByteArray)
+    /** Stejný začátek po dalším pokusu o pokračování, který nepřinesl nic nového. */
+    fun stalledAgain() = PartialDownload(fileSize, crc, bytes, stalledResumes + 1)
+
+    companion object {
+        fun noResume(fileSize: Long) = PartialDownload(fileSize, 0, ByteArray(0))
+    }
+}
 
 /**
  * Rozpracovaná stažení z hodinek, podle klíče souboru ([DirectoryEntry.ledgerKey]). Přerušené stažení (konec okna
@@ -39,28 +54,5 @@ class InMemoryPartialDownloadStore : PartialDownloadStore {
     }
     override fun clear(key: String) {
         items.remove(key)
-    }
-}
-
-/**
- * Klíč obsahu souboru, stejný pro BLE i USB-C: velikost + SHA-256 prvních [PREFIX_BYTES] bajtů. Začátek FIT souboru
- * nese hlavičku a záznam `file_id` (typ, sériové číslo hodinek, čas vytvoření), takže stejný začátek při stejné
- * velikosti je tentýž soubor, ať přišel kabelem, nebo vzduchem. Klíče cest se liší (BLE: údaje z adresáře, USB:
- * složka a jméno), proto se soubor stažený jednou cestou dřív stahoval i druhou.
- */
-object FitContentKey {
-    const val PREFIX_BYTES = 512
-    private const val PREFIX = "fitc/"
-    private const val HASH_HEX_CHARS = 32
-
-    /** Kolik bajtů ze začátku souboru o velikosti [fileSize] klíč potřebuje. */
-    fun prefixLength(fileSize: Long): Int = fileSize.coerceIn(0L, PREFIX_BYTES.toLong()).toInt()
-
-    /** @param head začátek souboru, aspoň [prefixLength] bajtů (může to být celý soubor). */
-    fun of(fileSize: Long, head: ByteArray): String {
-        val n = prefixLength(fileSize)
-        require(head.size >= n) { "Klíč obsahu potřebuje $n B začátku souboru, je jen ${head.size} B" }
-        val digest = MessageDigest.getInstance("SHA-256").apply { update(head, 0, n) }.digest()
-        return PREFIX + fileSize + "/" + digest.joinToString("") { "%02x".format(it) }.take(HASH_HEX_CHARS)
     }
 }

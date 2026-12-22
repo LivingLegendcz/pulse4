@@ -25,13 +25,19 @@ object FitFixtures {
     /** 2026-12-11T22:00:00Z v sekundách FIT (od 1989-12-31). */
     val night: Long = GarminTime.fromEpochMs(1_797_026_400_000L)
 
-    fun encode(type: File, vararg mesgs: Mesg): ByteArray {
+    fun encode(type: File, vararg mesgs: Mesg): ByteArray = encode(
+        FileIdMesg().apply {
+            this.type = type; manufacturer = Manufacturer.GARMIN; product = 3990; serialNumber = 3_456_789_012L; timeCreated = DateTime(night)
+        },
+        *mesgs,
+    )
+
+    /** Soubor s vlastním záznamem `file_id` (např. bez sériového čísla nebo času vytvoření). */
+    fun encode(fileId: FileIdMesg, vararg mesgs: Mesg): ByteArray {
         val f = java.io.File.createTempFile("pulse4-ble", ".fit")
         try {
             val enc = FileEncoder(f, Fit.ProtocolVersion.V2_0)
-            enc.write(FileIdMesg().apply {
-                this.type = type; manufacturer = Manufacturer.GARMIN; product = 3990; serialNumber = 3_456_789_012L; timeCreated = DateTime(night)
-            })
+            enc.write(fileId)
             mesgs.forEach(enc::write)
             enc.close()
             return f.readBytes()
@@ -39,6 +45,29 @@ object FitFixtures {
             f.delete()
         }
     }
+
+    /**
+     * Obal FIT souboru kolem libovolných dat: platná hlavička, délka a kontrolní součet, ale obsah nejsou zprávy FIT.
+     * Pro testy přenosu, kterým stačí „celý FIT soubor“ dané velikosti ([HEADER_BYTES] + data + 2 B součtu).
+     */
+    fun envelope(payload: ByteArray): ByteArray {
+        val header = ByteArray(HEADER_BYTES)
+        header[0] = HEADER_BYTES.toByte()
+        header[1] = 0x20
+        header[2] = 0x54
+        header[3] = 0x08
+        for (i in 0 until 4) header[4 + i] = (payload.size ushr (8 * i)).toByte()
+        ".FIT".toByteArray(Charsets.US_ASCII).copyInto(header, 8)
+        val headerCrc = GarminCrc.of(header, 0, 12)
+        header[12] = headerCrc.toByte()
+        header[13] = (headerCrc ushr 8).toByte()
+        val body = header + payload
+        val crc = GarminCrc.of(body)
+        return body + byteArrayOf(crc.toByte(), (crc ushr 8).toByte())
+    }
+
+    const val HEADER_BYTES = 14
+    const val ENVELOPE_BYTES = HEADER_BYTES + 2
 
     /** Monitoring: plná značka, pak záznamy jen s timestamp_16; kroky chůze a běhu jsou kumulativní. */
     fun monitoring(t0: Long = night + 9 * 3600): ByteArray = encode(
@@ -77,9 +106,11 @@ object FitFixtures {
         HrvStatusSummaryMesg().apply { timestamp = DateTime(t0 + 7 * 3600); lastNightAverage = 48f; weeklyAverage = 51f; status = HrvStatus.BALANCED },
     )
 
-    fun activity(t0: Long = night + 10 * 3600): ByteArray = encode(
-        File.ACTIVITY,
-        *(0 until 5).map { i -> RecordMesg().apply { timestamp = DateTime(t0 + i * 5); heartRate = (140 + i).toShort(); distance = i * 15f } }.toTypedArray(),
-        SessionMesg().apply { startTime = DateTime(t0); sport = com.garmin.fit.Sport.RUNNING; totalElapsedTime = 20f; totalTimerTime = 20f; totalDistance = 60f },
-    )
+    fun activity(t0: Long = night + 10 * 3600, records: Int = 5, fileId: FileIdMesg? = null): ByteArray {
+        val mesgs = arrayOf<Mesg>(
+            *(0 until records).map { i -> RecordMesg().apply { timestamp = DateTime(t0 + i * 5); heartRate = (140 + i % 40).toShort(); distance = i * 15f } }.toTypedArray(),
+            SessionMesg().apply { startTime = DateTime(t0); sport = com.garmin.fit.Sport.RUNNING; totalElapsedTime = 20f; totalTimerTime = 20f; totalDistance = 60f },
+        )
+        return if (fileId == null) encode(File.ACTIVITY, *mesgs) else encode(fileId, *mesgs)
+    }
 }

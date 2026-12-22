@@ -133,7 +133,7 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
             val serial = mtp.deviceInfo?.serialNumber?.takeIf { it.isNotBlank() }
             val origin = if (serial != null) "$model #$serial" else model
             val discovered = discoverFitFiles(mtp)
-            // Společná evidence s BLE: soubor stažený vzduchem se kabelem znovu nečte (a naopak).
+            // Společná evidence s BLE: soubor stažený vzduchem se kabelem znovu nezpracuje (a naopak).
             val ledger = GarminSyncLedger.forDir(dir)
             val notBefore = lastDaysOnly?.let { nowMs - it.toLong() * DAY_MS }
             val selection = GarminWatchFiles.selectToSync(
@@ -207,15 +207,8 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
         override suspend fun observations(items: List<MetricObservation>) = GarminDirectStore.store(sl.db, items)
     }
 
-    /** Čtení souborů přes MTP; začátek souboru jen přes `GetPartialObject`, který hodinky nemusí umět. */
+    /** Čtení souborů přes MTP. */
     private class MtpFileReader(private val mtp: MtpDevice, private val handles: Map<String, Int>) : GarminWatchFiles.FileReader {
-        override fun head(ref: GarminWatchFiles.WatchFileRef, length: Int): ByteArray? {
-            val handle = handles[ref.ledgerKey] ?: return null
-            val buffer = ByteArray(length)
-            val read = runCatchingCancellable { mtp.getPartialObject(handle, 0L, length.toLong(), buffer) }.getOrNull()
-            return buffer.takeIf { read == length.toLong() }
-        }
-
         override fun read(ref: GarminWatchFiles.WatchFileRef): ByteArray? =
             handles[ref.ledgerKey]?.let { mtp.getObject(it, ref.sizeBytes.toInt()) }
     }

@@ -52,7 +52,8 @@ internal class GarminPartialDownloads(
         const val DIR_NAME = "partial"
         private const val TAG = "GarminPartial"
         private const val SUFFIX = ".part.enc"
-        private const val FORMAT_VERSION = 1
+        // Verze 2 přidala počet pokusů o pokračování bez nových dat; starší záznam se zahodí (stažení od začátku).
+        private const val FORMAT_VERSION = 2
 
         fun encodeName(key: String): String = key.toByteArray(Charsets.UTF_8).joinToString("") { "%02x".format(it) }
 
@@ -66,6 +67,7 @@ internal class GarminPartialDownloads(
                 out.writeByte(FORMAT_VERSION)
                 out.writeLong(p.fileSize)
                 out.writeInt(p.crc)
+                out.writeByte(p.stalledResumes.coerceIn(0, Byte.MAX_VALUE.toInt()))
                 out.writeInt(p.bytes.size)
                 out.write(p.bytes)
             }
@@ -75,9 +77,10 @@ internal class GarminPartialDownloads(
             check(input.readUnsignedByte() == FORMAT_VERSION) { "Neznámý formát rozpracovaného stažení" }
             val fileSize = input.readLong()
             val crc = input.readInt()
+            val stalledResumes = input.readUnsignedByte()
             val length = input.readInt()
             check(length in 0 until fileSize) { "Neplatná délka rozpracovaného stažení" }
-            PartialDownload(fileSize, crc, ByteArray(length).also(input::readFully))
+            PartialDownload(fileSize, crc, ByteArray(length).also(input::readFully), stalledResumes)
         }
 
         private const val HEX_RADIX = 16

@@ -56,105 +56,116 @@ data class FileSyncReport(
     val resumed: Int = 0,
 )
 
-/**
- * Přenos souborů přes GFDI: adresář (index 0), stažení po částech s průběžnou kontrolou CRC a potvrzováním,
- * evidence stažených souborů. Každá část se potvrdí s dalším očekávaným posunem; při nesouhlasu CRC nebo posunu
- * se požádá o opakování od posledního dobrého místa.
- *
- * Přerušené stažení (konec okna workeru, ztráta spojení) se uloží do [partials] a příště pokračuje od posledního
- * ověřeného místa (`DownloadRequest` s posunem a semínkem CRC); dřív začínal každý pokus od nuly, takže soubor, který
- * se nestihl stáhnout za jeden běh, se nestáhl nikdy. Hodinky, které pokračování odmítnou nebo začnou znovu od nuly,
- * dostanou soubor celý. Rozpracované soubory jdou až za nové, aby je nezdržely.
- */
-class FileSync(
-    private val session: GfdiSession,
-    private val clock: () -> Long = System::currentTimeMillis,
-    private val partials: PartialDownloadStore = PartialDownloadStore.NONE,
+/** Jedno stažení souboru: od začátku, nebo od ověřeného začátku [resume] z přerušeného pokusu. */
+private class Attempt(
+    val fileIndex: Int,
+    val maxBytes: Long,
+    val options: FileSyncOptions,
+    val resume: PartialDownload? = null,
+    /** Po přijetí začátku souboru: `true` = tento obsah už je stažený, přenos se přeruší. */
+    val knownContent: ((fileSize: Long, head: ByteArray) -> Boolean)? = null,
+    /**
+     * Stažení se přerušilo (chyba, odpojení, zrušení, žádost bez odpovědi): ověřený začátek k pozdějšímu pokračování
+     * (`null` = není co uložit) a jestli v tomto pokusu přibyl aspoň jeden blok.
+     */
+    val interrupted: ((kept: PartialDownload?, progressed: Boolean) -> Unit)? = null,
 ) {
+    fun with(resume: PartialDownload?, interrupted: ((PartialDownload?, Boolean) -> Unit)?) =
+        Attempt(fileIndex, maxBytes, options, resume, knownContent, interrupted)
+}
 
-    suspend fun directory(): List<DirectoryEntry> = DirectoryEntry.parseAll(download(DIRECTORY_INDEX, MAX_DIRECTORY_BYTES))
+/** Výsledek stažení: obsah (`null` = obsah už je stažený) a posun, od kterého hodinky skutečně pokračovaly. */
+private class Outcome(val bytes: ByteArray?, val continuedFrom: Int)
 
-    suspend fun download(fileIndex: Int, maxBytes: Long, options: FileSyncOptions = FileSyncOptions()): ByteArray =
-        checkNotNull(receive(Attempt(fileIndex, maxBytes, options)).bytes)
+/** Hodinky pokračování odmítly nebo k němu poslaly nesouhlasná data; soubor se stáhne od začátku. */
+private class ResumeRefused(reason: String) : RuntimeException(reason)
 
-    /** Jedno stažení souboru: od začátku, nebo od ověřeného začátku [resume] z přerušeného pokusu. */
-    private class Attempt(
-        val fileIndex: Int,
-        val maxBytes: Long,
-        val options: FileSyncOptions,
-        val resume: PartialDownload? = null,
-        /** Po přijetí začátku souboru: `true` = tento obsah už je stažený, přenos se přeruší. */
-        val knownContent: ((fileSize: Long, head: ByteArray) -> Boolean)? = null,
-        /** Stažení se přerušilo (chyba, odpojení, zrušení): ověřený začátek k pozdějšímu pokračování. */
-        val interrupted: ((PartialDownload) -> Unit)? = null,
-    ) {
-        fun fromStart() = Attempt(fileIndex, maxBytes, options, null, knownContent, interrupted)
-    }
+/** Přijatá část souboru a její průběžné CRC. */
+private class Received(val total: Long, resume: PartialDownload?) {
+    private val out = ByteArrayOutputStream(total.toInt().coerceAtLeast(0))
+    var crc: Int = 0
+        private set
+    var continuedFrom: Int = 0
+        private set
 
-    /** Výsledek stažení: obsah (`null` = obsah už je stažený) a posun, od kterého hodinky skutečně pokračovaly. */
-    private class Outcome(val bytes: ByteArray?, val continuedFrom: Int)
+    /** Kolik bloků tento pokus přijal. */
+    var accepted: Int = 0
+        private set
 
-    /** Hodinky pokračování odmítly nebo k němu poslaly nesouhlasná data; soubor se stáhne od začátku. */
-    private class ResumeRefused(reason: String) : RuntimeException(reason)
-
-    /** Přijatá část souboru a její průběžné CRC. */
-    private class Received(val total: Long, resume: PartialDownload?) {
-        private val out = ByteArrayOutputStream(total.toInt().coerceAtLeast(0))
-        var crc: Int = 0
-            private set
-        var continuedFrom: Int = 0
-            private set
-
-        init {
-            if (resume != null) {
-                out.write(resume.bytes)
-                crc = resume.crc
-                continuedFrom = resume.bytes.size
-            }
-        }
-
-        val size: Int get() = out.size()
-
-        fun append(data: ByteArray, newCrc: Int) {
-            out.write(data)
-            crc = newCrc
-        }
-
-        fun restart() {
-            out.reset()
-            crc = 0
-            continuedFrom = 0
-        }
-
-        fun bytes(): ByteArray = out.toByteArray()
-
-        /** Nové CRC, když [part] je další očekávaná část a sedí; jinak `null` (o část se požádá znovu). */
-        fun crcIfNext(part: FileTransferData): Int? {
-            val newCrc = GarminCrc.update(crc, part.data)
-            val next = part.offset == size.toLong() && size + part.data.size <= total && newCrc == part.crc
-            return if (next) newCrc else null
-        }
-
-        /** Rozpracovaný stav, když je co uložit. */
-        fun partial(): PartialDownload? = if (size >= MIN_RESUME_BYTES && size < total) PartialDownload(total, crc, bytes()) else null
-    }
-
-    /** Jednorázová kontrola začátku souboru proti evidenci obsahu, dokud v přenosu ještě něco zbývá. */
-    private class HeadCheck(private val known: ((fileSize: Long, head: ByteArray) -> Boolean)?, r: Received) {
-        private var done = known == null || r.size >= FitContentKey.prefixLength(r.total)
-
-        /** `true` = obsah už je stažený a přenos se má přerušit. */
-        fun alreadyHave(r: Received): Boolean {
-            if (done || r.size < FitContentKey.prefixLength(r.total)) return false
-            done = true
-            return r.size < r.total && known?.invoke(r.total, r.bytes()) == true
+    init {
+        if (resume != null) {
+            out.write(resume.bytes)
+            crc = resume.crc
+            continuedFrom = resume.bytes.size
         }
     }
 
-    @Suppress("ThrowsCount") // každá chyba přenosu má vlastní srozumitelnou zprávu do diagnostiky
-    private suspend fun receive(a: Attempt): Outcome {
+    val size: Int get() = out.size()
+
+    fun append(data: ByteArray, newCrc: Int) {
+        out.write(data)
+        crc = newCrc
+        accepted++
+    }
+
+    fun restart() {
+        out.reset()
+        crc = 0
+        continuedFrom = 0
+    }
+
+    fun bytes(): ByteArray = out.toByteArray()
+
+    /** Nové CRC, když [part] je další očekávaná část a sedí; jinak `null` (o část se požádá znovu). */
+    fun crcIfNext(part: FileTransferData): Int? {
+        val newCrc = GarminCrc.update(crc, part.data)
+        val next = part.offset == size.toLong() && size + part.data.size <= total && newCrc == part.crc
+        return if (next) newCrc else null
+    }
+
+    /** Rozpracovaný stav, když je co uložit. */
+    fun partial(): PartialDownload? =
+        if (size >= FileSync.MIN_RESUME_BYTES && size < total) PartialDownload(total, crc, bytes()) else null
+}
+
+/** Jednorázová kontrola začátku souboru proti evidenci, dokud v přenosu ještě něco zbývá. */
+private class HeadCheck(private val known: ((fileSize: Long, head: ByteArray) -> Boolean)?, r: Received) {
+    private var done = known == null || r.size >= FitHeadKey.prefixLength(r.total)
+
+    /** `true` = obsah už je stažený a přenos se má přerušit. */
+    fun alreadyHave(r: Received): Boolean {
+        if (done || r.size < FitHeadKey.prefixLength(r.total)) return false
+        done = true
+        return r.size < r.total && known?.invoke(r.total, r.bytes()) == true
+    }
+}
+
+/**
+ * Stažení jednoho souboru přes GFDI po částech s průběžnou kontrolou CRC a potvrzováním. Každá část se potvrdí
+ * s dalším očekávaným posunem; při nesouhlasu CRC nebo posunu se požádá o opakování od posledního dobrého místa.
+ */
+private class FileReceiver(private val session: GfdiSession) {
+
+    suspend fun receive(a: Attempt): Outcome {
         // Blok přerušeného přenosu, který dorazil pozdě, by se jinak vydával za začátek tohoto souboru.
         session.discardReceived { it.id == GfdiId.FILE_TRANSFER_DATA }
+        var received: Received? = null
+        var finished = false
+        try {
+            val r = open(a).also { received = it }
+            val bytes = transfer(a, r)
+            finished = true
+            return Outcome(bytes, r.continuedFrom)
+        } finally {
+            // Přerušený pokus je i žádost, na kterou hodinky vůbec neodpověděly: jinak by se pokračování, které
+            // hodinky tiše ignorují, zkoušelo při každé synchronizaci znovu a soubor by se nestáhl nikdy.
+            if (!finished) a.interrupted?.invoke(received?.partial(), (received?.accepted ?: 0) > 0)
+        }
+    }
+
+    /** Pošle žádost o stažení a podle odpovědi hodinek připraví příjem. */
+    @Suppress("ThrowsCount") // každá chyba přenosu má vlastní srozumitelnou zprávu do diagnostiky
+    private suspend fun open(a: Attempt): Received {
         val resume = a.resume
         val request = if (resume == null) {
             DownloadRequest(a.fileIndex)
@@ -173,15 +184,7 @@ class FileSync(
             throw ResumeRefused("velikost ${resp.fileSize} B")
         }
         if (total > a.maxBytes) throw GarminProtocolException("Soubor ${a.fileIndex} je větší než limit ($total B)")
-        val received = Received(total, resume)
-        var finished = false
-        try {
-            val bytes = transfer(a, received)
-            finished = true
-            return Outcome(bytes, received.continuedFrom)
-        } finally {
-            if (!finished) received.partial()?.let { a.interrupted?.invoke(it) }
-        }
+        return Received(total, resume)
     }
 
     /** Hodinky na pokračování hlásí celkovou, nebo zbývající velikost; jiná hodnota znamená jiný soubor. */
@@ -193,18 +196,16 @@ class FileSync(
     private suspend fun transfer(a: Attempt, r: Received): ByteArray? {
         val head = HeadCheck(a.knownContent, r)
         var resends = 0
-        var accepted = 0
         var stop = false
         while (r.size < r.total && !stop) {
             val part = FileTransferData.parse(session.expect(a.options.chunkTimeoutMs) { it.id == GfdiId.FILE_TRANSFER_DATA })
             // Hodinky, které pokračování neumí, začnou znovu od nuly: pak se soubor bere celý od začátku.
-            if (accepted == 0 && part.offset == 0L) r.restart()
+            if (r.accepted == 0 && part.offset == 0L) r.restart()
             val newCrc = r.crcIfNext(part)
             if (newCrc == null) {
-                rejectPart(a, r.size.toLong(), ++resends, resumedWithoutProgress = a.resume != null && accepted == 0)
+                rejectPart(a, r.size.toLong(), ++resends, resumedWithoutProgress = a.resume != null && r.accepted == 0)
             } else {
                 r.append(part.data, newCrc)
-                accepted++
                 resends = 0
                 // Celý soubor posoudí volající; přerušit má smysl jen přenos, ve kterém ještě něco zbývá.
                 stop = head.alreadyHave(r)
@@ -225,34 +226,83 @@ class FileSync(
         if (resumedWithoutProgress) throw ResumeRefused("data od posunu $expectedOffset nesouhlasí")
         throw GarminProtocolException("Přenos souboru ${a.fileIndex} selhal na posunu $expectedOffset")
     }
+}
+
+/**
+ * Přenos souborů přes GFDI: adresář (index 0), stažení po částech ([FileReceiver]) a evidence stažených souborů.
+ *
+ * Přerušené stažení (konec okna workeru, ztráta spojení) se uloží do [partials] a příště pokračuje od posledního
+ * ověřeného místa (`DownloadRequest` s posunem a semínkem CRC); dřív začínal každý pokus od nuly, takže soubor, který
+ * se nestihl stáhnout za jeden běh, se nestáhl nikdy. Rozpracované soubory jdou až za nové, aby je nezdržely.
+ *
+ * Chování skutečných hodinek při pokračování nikdo neověřil, proto je pokračování jen pokus, který nesmí uškodit:
+ * - hodinky ho odmítnou, pošlou nesouhlasná data nebo začnou od nuly: soubor se stáhne celý ve stejném běhu;
+ * - soubor složený z uloženého začátku a zbytku není celý FIT soubor ([FitIntegrity]; hodinky navázaly jinak nebo
+ *   se soubor mezitím změnil): zahodí se, stáhne se celý a u tohoto souboru se už nepokračuje;
+ * - pokus nepřinese ani jeden blok (hodinky na žádost neodpoví nebo nepošlou data): po [MAX_STALLED_RESUMES]
+ *   takových pokusech se začátek zahodí a příště se začne od nuly.
+ */
+class FileSync(
+    private val session: GfdiSession,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val partials: PartialDownloadStore = PartialDownloadStore.NONE,
+) {
+    private val receiver = FileReceiver(session)
+
+    suspend fun directory(): List<DirectoryEntry> = DirectoryEntry.parseAll(download(DIRECTORY_INDEX, MAX_DIRECTORY_BYTES))
+
+    suspend fun download(fileIndex: Int, maxBytes: Long, options: FileSyncOptions = FileSyncOptions()): ByteArray =
+        checkNotNull(receiver.receive(Attempt(fileIndex, maxBytes, options)).bytes)
 
     /** Stáhne soubor z adresáře, přerušené stažení dokončí od uloženého místa. */
     private suspend fun fetch(e: DirectoryEntry, options: FileSyncOptions, ledger: SyncLedger): Outcome {
         val key = e.ledgerKey
-        val known = { size: Long, head: ByteArray -> ledger.isSynced(FitContentKey.of(size, head)) }
-        val stored = partials.load(key)
-        val usable = stored?.takeIf { it.fileSize == e.fileSize && it.bytes.size.toLong() in 1 until e.fileSize }
-        if (stored != null && usable == null) partials.clear(key)
-        val attempt = Attempt(e.fileIndex, options.maxFileBytes, options, usable, known) { partials.save(key, it) }
+        val known = { size: Long, head: ByteArray -> FitHeadKey.of(size, head)?.let(ledger::isSynced) == true }
+        val stored = partials.load(key)?.takeIf { it.fileSize == e.fileSize && it.bytes.size < e.fileSize }
+        if (stored == null) partials.clear(key)
+        val whole = Attempt(e.fileIndex, options.maxFileBytes, options, knownContent = known)
         val outcome = when {
-            usable == null -> receive(attempt)
-            usable.bytes.size >= FitContentKey.prefixLength(e.fileSize) && known(e.fileSize, usable.bytes) -> Outcome(null, 0)
-            else -> try {
-                receive(attempt)
-            } catch (@Suppress("SwallowedException") refused: ResumeRefused) {
-                // Uložený začátek se zahodí a soubor se stáhne celý; důvod odmítnutí nic dalšího nemění.
-                partials.clear(key)
-                receive(attempt.fromStart())
-            }
+            stored == null -> receiver.receive(whole.with(null, keep(key)))
+            // Pokračování u tohoto souboru už jednou dalo vadný soubor: vždy celý a začátek se neukládá.
+            stored.resumeDisabled -> receiver.receive(whole)
+            stored.bytes.size >= FitHeadKey.prefixLength(e.fileSize) && known(e.fileSize, stored.bytes) -> Outcome(null, 0)
+            else -> resume(key, whole, stored)
         }
         partials.clear(key)
         return outcome
     }
 
+    /** Pokračování od uloženého začátku [stored]; když nevyjde (viz popis třídy), stáhne se soubor [whole] celý. */
+    private suspend fun resume(key: String, whole: Attempt, stored: PartialDownload): Outcome {
+        val continued = try {
+            receiver.receive(whole.with(stored) { kept, progressed -> keepAfterResume(key, stored, kept, progressed) })
+        } catch (@Suppress("SwallowedException") refused: ResumeRefused) {
+            null // důvod odmítnutí nic dalšího nemění: soubor se stáhne celý
+        }
+        val bytes = continued?.bytes
+        val sound = bytes == null || continued.continuedFrom == 0 || FitIntegrity.isWhole(bytes)
+        if (continued != null && sound) return continued
+        if (continued == null) partials.clear(key) else partials.save(key, PartialDownload.noResume(stored.fileSize))
+        return receiver.receive(if (continued == null) whole.with(null, keep(key)) else whole)
+    }
+
+    /** Přerušené stažení od začátku: uložit, co je ověřené. */
+    private fun keep(key: String): (PartialDownload?, Boolean) -> Unit = { kept, _ -> if (kept != null) partials.save(key, kept) }
+
+    /** Přerušený pokus o pokračování: s novými bloky se uloží delší začátek, bez nich se pokus započítá. */
+    private fun keepAfterResume(key: String, stored: PartialDownload, kept: PartialDownload?, progressed: Boolean) {
+        when {
+            progressed -> if (kept != null) partials.save(key, kept)
+            stored.stalledResumes + 1 >= MAX_STALLED_RESUMES -> partials.clear(key)
+            else -> partials.save(key, stored.stalledAgain())
+        }
+    }
+
     /**
      * Stáhne nové soubory a každý předá [onFile]. Soubor se zapíše do evidence až po úspěšném zpracování, takže
      * pád aplikace uprostřed znamená jen opakované stažení, ne ztrátu dat. Do evidence jde i klíč obsahu
-     * ([FitContentKey]): soubor, který už přišel jinou cestou (USB-C), se po prvních bajtech přestane stahovat.
+     * ([FitContentKey]), podle kterého se soubor, který už přišel jinou cestou (USB-C), znovu nezpracuje; aktivita
+     * z kabelu se navíc po prvních bajtech přestane stahovat ([FitHeadKey]).
      */
     suspend fun syncNewFiles(
         ledger: SyncLedger,
@@ -316,12 +366,11 @@ class FileSync(
      * jinou cestou ([bytes] `null` = poznal se už podle začátku): pak se jen zapíše i tento záznam adresáře.
      */
     private suspend fun deliver(e: DirectoryEntry, bytes: ByteArray?, ledger: SyncLedger, onFile: suspend (DownloadedFile) -> Unit): Boolean {
-        val contentKey = bytes?.let { FitContentKey.of(it.size.toLong(), it) }
-        val fresh = contentKey != null && !ledger.isSynced(contentKey)
-        if (fresh) onFile(DownloadedFile(e, checkNotNull(bytes)))
+        val fresh = bytes != null && !ledger.isSynced(FitContentKey.of(bytes))
+        if (bytes != null && fresh) onFile(DownloadedFile(e, bytes))
         val now = clock()
         ledger.markSynced(e.ledgerKey, now)
-        if (contentKey != null) ledger.markSynced(contentKey, now)
+        if (bytes != null) ledger.markContent(bytes, now)
         return fresh
     }
 
@@ -331,5 +380,8 @@ class FileSync(
 
         /** Menší rozpracovaný začátek nemá cenu ukládat: stáhne se znovu za pár sekund. */
         const val MIN_RESUME_BYTES = 4 * 1024
+
+        /** Po tolika pokusech o pokračování bez jediného nového bloku se uložený začátek zahodí. */
+        const val MAX_STALLED_RESUMES = 2
     }
 }

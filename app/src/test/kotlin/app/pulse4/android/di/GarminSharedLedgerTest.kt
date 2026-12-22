@@ -77,6 +77,35 @@ class GarminSharedLedgerTest {
     }
 
     @Test
+    fun storedStartRemembersFailedContinuationsAndAFileThatMustNotBeContinued() {
+        val store = GarminPartialDownloads(File(dir, GarminPartialDownloads.DIR_NAME), ::xor, ::xor)
+        store.save("128/4/1/1000/20000", PartialDownload(20_000, 7, ByteArray(5_000) { 1 }).stalledAgain())
+        val stalled = assertNotNull(store.load("128/4/1/1000/20000"))
+        assertEquals(1, stalled.stalledResumes)
+        assertFalse(stalled.resumeDisabled)
+
+        store.save("128/4/2/1000/30000", PartialDownload.noResume(30_000))
+        val never = assertNotNull(store.load("128/4/2/1000/30000"))
+        assertTrue(never.resumeDisabled)
+        assertEquals(30_000, never.fileSize)
+        assertEquals(setOf("128/4/1/1000/20000", "128/4/2/1000/30000"), store.keys())
+    }
+
+    @Test
+    fun oldCableLedgerThatCannotBeReadDoesNotBreakTheSync() {
+        File(dir, "synced.txt").writeText("128/4/1/1000/2048 5\n")
+        // Not a file: reading it fails. The shared ledger must still answer and take new records.
+        File(dir, "usb-synced.txt").mkdirs()
+
+        val ledger = GarminSyncLedger.forDir(dir)
+        assertTrue(ledger.isSynced("128/4/1/1000/2048"))
+        assertFalse(ledger.isSynced("usb/activity/a.fit/2048/7"))
+        ledger.markSynced("128/4/2/2000/100", 9L)
+        assertTrue(ledger.isSynced("128/4/2/2000/100"))
+        assertEquals(2, File(dir, GarminSyncLedger.FILE_NAME).readLines().count { it.isNotBlank() }, "nothing was added twice")
+    }
+
+    @Test
     fun unreadablePartialDownloadMeansStartingOver() {
         val store = GarminPartialDownloads(File(dir, GarminPartialDownloads.DIR_NAME), ::xor) { error("klíč souborů se změnil") }
         store.save("128/4/1/1000/20000", PartialDownload(20_000, 1, ByteArray(5_000)))

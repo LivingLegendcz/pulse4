@@ -76,6 +76,12 @@ class FakeGarminWatch(
         RESTART_FROM_ZERO,
         /** Pokračování odmítne chybovým stavem. */
         REFUSE,
+        /** Pokračuje od posunu a průběžné CRC naváže na semínko telefonu, aniž ho ověří proti svému souboru. */
+        CONTINUE_TRUSTING_SEED,
+        /** Žádost o pokračování přijme, ale žádná data nepošle. */
+        ACCEPT_THEN_SILENT,
+        /** Na žádost o pokračování neodpoví vůbec. */
+        NO_ANSWER,
     }
 
     data class SimFile(val dataType: Int, val subType: Int, val fileNumber: Int, val garminDate: Long, val bytes: ByteArray)
@@ -131,7 +137,8 @@ class FakeGarminWatch(
         DirectoryEntry(i + 1, f.dataType, f.subType, f.fileNumber, 0, 0, f.bytes.size.toLong(), f.garminDate)
     }
 
-    private class Transfer(val fileIndex: Int, val data: ByteArray, var offset: Int = 0)
+    /** @param crcFrom posun, od kterého hodinky počítají průběžné CRC, a [crcSeed] jeho výchozí hodnota. */
+    private class Transfer(val fileIndex: Int, val data: ByteArray, var offset: Int = 0, val crcFrom: Int = 0, val crcSeed: Int = 0)
 
     fun disconnect() {
         notifications.close()
@@ -275,19 +282,35 @@ class FakeGarminWatch(
         if (req.newTransfer && (req.dataOffset != 0L || req.crcSeed != 0)) {
             violation("DOWNLOAD_REQUEST: nové stažení s posunem ${req.dataOffset} nebo semínkem CRC ${req.crcSeed}")
         }
-        val resume = !req.newTransfer && req.fileIndex != 0
-        val offset = if (resume) resumeOffset(req, data) else 0
-        if (offset == null) return
-        val reported = if (resume && resumeBehavior == ResumeBehavior.CONTINUE_REPORTING_REMAINING) data.size - offset else data.size
-        send(DownloadResponse.ok(reported.toLong()).toMessage())
-        transfer = Transfer(req.fileIndex, data, offset)
+        if (!req.newTransfer && req.fileIndex != 0) {
+            continueDownload(req, data)
+            return
+        }
+        send(DownloadResponse.ok(data.size.toLong()).toMessage())
+        transfer = Transfer(req.fileIndex, data, 0)
         sendNextChunk()
     }
 
-    /** Posun, od kterého hodinky pokračují; `null` = žádost odmítnuta (odpověď už odešla). */
+    /** Žádost o pokračování rozpracovaného souboru: hodinky se zachovají podle [resumeBehavior]. */
+    private fun continueDownload(req: DownloadRequest, data: ByteArray) {
+        val offset = resumeOffset(req, data) ?: return
+        val reported = if (resumeBehavior == ResumeBehavior.CONTINUE_REPORTING_REMAINING) data.size - offset else data.size
+        send(DownloadResponse.ok(reported.toLong()).toMessage())
+        transfer = if (resumeBehavior == ResumeBehavior.CONTINUE_TRUSTING_SEED) {
+            Transfer(req.fileIndex, data, offset, crcFrom = offset, crcSeed = req.crcSeed)
+        } else {
+            Transfer(req.fileIndex, data, offset)
+        }
+        if (resumeBehavior != ResumeBehavior.ACCEPT_THEN_SILENT) sendNextChunk()
+    }
+
+    /** Posun, od kterého hodinky pokračují; `null` = žádost odmítnuta (odpověď už odešla) nebo ponechána bez odpovědi. */
     private fun resumeOffset(req: DownloadRequest, data: ByteArray): Int? = when (resumeBehavior) {
         ResumeBehavior.REFUSE -> null.also { refuseDownload(DOWNLOAD_INVALID) }
+        ResumeBehavior.NO_ANSWER -> null
         ResumeBehavior.RESTART_FROM_ZERO -> 0
+        ResumeBehavior.CONTINUE_TRUSTING_SEED, ResumeBehavior.ACCEPT_THEN_SILENT ->
+            req.dataOffset.takeIf { it in 1 until data.size }?.toInt() ?: null.also { refuseDownload(DOWNLOAD_INVALID) }
         ResumeBehavior.CONTINUE, ResumeBehavior.CONTINUE_REPORTING_REMAINING -> {
             val o = req.dataOffset
             val valid = o in 1 until data.size && req.crcSeed == GarminCrc.of(data, 0, o.toInt())
@@ -376,7 +399,7 @@ class FakeGarminWatch(
         val t = transfer ?: return
         val end = minOf(t.data.size, t.offset + chunkSize)
         val chunk = t.data.copyOfRange(t.offset, end)
-        var crc = GarminCrc.update(GarminCrc.of(t.data, 0, t.offset), chunk)
+        var crc = GarminCrc.update(GarminCrc.update(t.crcSeed, t.data, t.crcFrom, t.offset), chunk)
         if (corruptChunkOnce != null && chunksSent == corruptChunkOnce && !corrupted) {
             corrupted = true
             crc = crc xor 0x5A5A

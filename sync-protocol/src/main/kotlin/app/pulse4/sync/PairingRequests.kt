@@ -77,23 +77,18 @@ data class PairingRequests(
         val live = expire(nowMs)
         val address = msg.address.lowercase()
         val existing = live.requests.firstOrNull { it.address == address }
-        val stale = msg is StrangerMessage.Hello && live.alreadyHandled(address, msg.sentAtMs, existing)
-        if (address in live.declined || stale || existing?.let { repeats(it, msg, invited, nowMs) } == true) return live to Change.IGNORED
-        val seen = (existing ?: PairingRequest(address, firstSeenMs = nowMs, lastSeenMs = nowMs))
-            .copy(lastSeenMs = nowMs, count = minOf((existing?.count ?: 0) + 1, MAX_COUNT))
-        val (entry, change) = when (msg) {
-            is StrangerMessage.Hello ->
-                seen.copy(
-                    pub = msg.pub, name = msg.name, invited = seen.invited || invited, helloAtMs = maxOf(seen.helloAtMs, msg.sentAtMs),
-                    // Mezi pozvané se řadí od chvíle, kdy pozvánku předložil: dřívější stopa mu nedá přednost před ostatními.
-                    firstSeenMs = if (invited && !seen.invited) nowMs else seen.firstSeenMs,
-                ) to if (existing?.verified == true) Change.UPDATED else Change.NEW_REQUEST
-            is StrangerMessage.Unknown ->
-                seen.copy(kinds = withKind(seen.kinds, msg.kind)) to if (existing == null) Change.NEW_TRACE else Change.UPDATED
-        }
+        if (live.ignores(existing, msg, invited, nowMs)) return live to Change.IGNORED
+        val (entry, change) = recorded(existing, msg, invited, nowMs)
         val next = live.copy(requests = bounded(listOf(entry) + live.requests.filterNot { it.address == address }))
         // Na novou žádost už není místo (plná třída): seznam zůstává, jak byl.
         return if (next.requests.any { it.address == address }) next to change else live to Change.IGNORED
+    }
+
+    /** Zpráva, která se nezapisuje: od odmítnuté adresy, pozdrav už vyřízený, nebo opakování krátce po předchozí. */
+    private fun ignores(existing: PairingRequest?, msg: StrangerMessage, invited: Boolean, nowMs: Long): Boolean {
+        val address = msg.address.lowercase()
+        val stale = msg is StrangerMessage.Hello && alreadyHandled(address, msg.sentAtMs, existing)
+        return address in declined || stale || (existing != null && repeats(existing, msg, invited, nowMs))
     }
 
     /**
@@ -103,17 +98,6 @@ data class PairingRequests(
     private fun alreadyHandled(address: String, sentAtMs: Long, existing: PairingRequest?): Boolean =
         handled.any { it.address == address && sentAtMs <= it.helloAtMs } ||
             (existing?.verified == true && sentAtMs < existing.helloAtMs)
-
-    private fun withKind(kinds: List<String>, kind: String?): List<String> = kind?.let { (kinds - it + it).takeLast(MAX_KINDS) } ?: kinds
-
-    /** Stejná zpráva od téhož odesílatele krátce po předchozí nic nového neříká; zápis se vynechá (záplava zpráv). */
-    private fun repeats(existing: PairingRequest, msg: StrangerMessage, invited: Boolean, nowMs: Long): Boolean {
-        val same = when (msg) {
-            is StrangerMessage.Hello -> existing.pub == msg.pub && existing.name == msg.name && (existing.invited || !invited)
-            is StrangerMessage.Unknown -> msg.kind == null || msg.kind in existing.kinds
-        }
-        return same && nowMs - existing.lastSeenMs in 0 until REPEAT_WINDOW_MS
-    }
 
     /**
      * Žádost vyřízená spárováním (přijetí nebo QR kód): zmizí, adresa přestane být odmítnutá a její pozdrav se
@@ -161,7 +145,6 @@ data class PairingRequests(
         const val MAX_DECLINED = 64
         const val MAX_HANDLED = 64
         const val MAX_KINDS = 6
-        private const val MAX_COUNT = 9_999
 
         /** Opakování téže zprávy do minuty se nezapisuje. */
         const val REPEAT_WINDOW_MS = 60_000L
@@ -184,4 +167,35 @@ data class PairingRequests(
             return invited + uninvited + traces
         }
     }
+}
+
+private const val MAX_COUNT = 9_999
+
+/** Záznam odesílatele po zprávě [msg] (dosud [existing]) a co se tím pro uživatele změnilo. */
+private fun recorded(existing: PairingRequest?, msg: StrangerMessage, invited: Boolean, nowMs: Long): Pair<PairingRequest, PairingRequests.Change> {
+    val seen = (existing ?: PairingRequest(msg.address.lowercase(), firstSeenMs = nowMs, lastSeenMs = nowMs))
+        .copy(lastSeenMs = nowMs, count = minOf((existing?.count ?: 0) + 1, MAX_COUNT))
+    return when (msg) {
+        is StrangerMessage.Hello ->
+            seen.copy(
+                pub = msg.pub, name = msg.name, invited = seen.invited || invited, helloAtMs = maxOf(seen.helloAtMs, msg.sentAtMs),
+                // Mezi pozvané se řadí od chvíle, kdy pozvánku předložil: dřívější stopa mu nedá přednost před ostatními.
+                firstSeenMs = if (invited && !seen.invited) nowMs else seen.firstSeenMs,
+            ) to if (existing?.verified == true) PairingRequests.Change.UPDATED else PairingRequests.Change.NEW_REQUEST
+        is StrangerMessage.Unknown ->
+            seen.copy(kinds = withKind(seen.kinds, msg.kind)) to
+                if (existing == null) PairingRequests.Change.NEW_TRACE else PairingRequests.Change.UPDATED
+    }
+}
+
+private fun withKind(kinds: List<String>, kind: String?): List<String> =
+    kind?.let { (kinds - it + it).takeLast(PairingRequests.MAX_KINDS) } ?: kinds
+
+/** Stejná zpráva od téhož odesílatele krátce po předchozí nic nového neříká; zápis se vynechá (záplava zpráv). */
+private fun repeats(existing: PairingRequest, msg: StrangerMessage, invited: Boolean, nowMs: Long): Boolean {
+    val same = when (msg) {
+        is StrangerMessage.Hello -> existing.pub == msg.pub && existing.name == msg.name && (existing.invited || !invited)
+        is StrangerMessage.Unknown -> msg.kind == null || msg.kind in existing.kinds
+    }
+    return same && nowMs - existing.lastSeenMs in 0 until PairingRequests.REPEAT_WINDOW_MS
 }

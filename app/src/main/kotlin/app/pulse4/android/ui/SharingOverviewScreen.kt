@@ -638,10 +638,10 @@ private fun PendingRequestsTab(
     var pendingMinorAwaitingGrant by remember { mutableStateOf<Triple<ShareGrant, Group, Set<String>>?>(null) }
     val guardianInboxCount = rememberGuardianInboxCount(sl)
     val pairingRequests by sl.contactPairing.requests.collectAsStateWithLifecycle()
+    val noRequests = guardianInboxCount == 0 && pairingRequests.requests.isEmpty()
+    val noLinksOrGrants = pendingFamilyRequests.isEmpty() && pendingHandoverGroups.isEmpty() && awaitingConsentGrants.isEmpty()
 
-    if (pendingFamilyRequests.isEmpty() && pendingHandoverGroups.isEmpty() && awaitingConsentGrants.isEmpty() && guardianInboxCount == 0 &&
-        pairingRequests.requests.isEmpty()
-    ) {
+    if (noRequests && noLinksOrGrants) {
         EmptyStateCard(
             title = "Žádné čekající žádosti",
             subtitle = "Všechny rodinné vazby, předání správy kruhů, žádosti dětí i potvrzení nových členů jsou vyřízené."

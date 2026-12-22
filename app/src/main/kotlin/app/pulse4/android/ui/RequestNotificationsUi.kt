@@ -93,7 +93,7 @@ internal fun rememberWaitingRequestCount(sl: ServiceLocator): Int {
 internal fun WaitingRequestsBanner(sl: ServiceLocator, onOpen: () -> Unit) {
     val count = rememberWaitingRequestCount(sl)
     if (count == 0) return
-    Surface(color = Color(0xFF0F2942), modifier = Modifier.fillMaxWidth()) {
+    Surface(color = BannerBackground, modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -104,11 +104,15 @@ internal fun WaitingRequestsBanner(sl: ServiceLocator, onOpen: () -> Unit) {
                 modifier = Modifier.weight(1f),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = Color(0xFFE0F2FE),
+                color = BannerText,
             )
             TextButton(onClick = onOpen) {
-                Text(stringResource(R.string.ui_otevrit), color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.ui_otevrit), color = BannerAction, fontWeight = FontWeight.Bold)
             }
         }
     }
 }
+
+private val BannerBackground = Color(0xFF0F2942)
+private val BannerText = Color(0xFFE0F2FE)
+private val BannerAction = Color(0xFF38BDF8)

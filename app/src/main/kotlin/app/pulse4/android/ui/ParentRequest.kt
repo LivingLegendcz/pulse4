@@ -59,8 +59,10 @@ internal fun ParentRequestNotice(state: ParentRequestState?) {
         ParentRequestState.LINKED -> R.string.family_request_linked
         ParentRequestState.NEW, null -> return
     }
-    Text(stringResource(text), style = MaterialTheme.typography.labelSmall, color = Color(0xFFFDE68A))
+    Text(stringResource(text), style = MaterialTheme.typography.labelSmall, color = NoticeAmber)
 }
+
+private val NoticeAmber = Color(0xFFFDE68A)
 
 private fun familyLinksFlow(sl: ServiceLocator): Flow<List<FamilyLink>?> =
     sl.db.familyLinks().all().map<_, List<FamilyLink>?> { rows ->

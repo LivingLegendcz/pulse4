@@ -89,12 +89,12 @@ object IncomingRequestPlanner {
         // (smetené oznámení se podruhé neukazuje).
         val announced = kept.filter { it in currentTags }.groupingBy { kindOf(it) }.eachCountTo(HashMap())
         val post = ArrayList<IncomingRequest>()
-        for (request in current.distinctBy { it.tag }) {
-            if (request.kind !in managed || request.tag in keptSet) continue
+        for (request in current.distinctBy { it.tag }.filter { it.kind in managed && it.tag !in keptSet }) {
             val soFar = announced[request.kind] ?: 0
-            if (soFar >= MAX_ANNOUNCED_PER_KIND) continue
-            announced[request.kind] = soFar + 1
-            post += request
+            if (soFar < MAX_ANNOUNCED_PER_KIND) {
+                announced[request.kind] = soFar + 1
+                post += request
+            }
         }
         return NotificationPlan(post, cancel, bounded(kept + post.map { it.tag }, keep = currentTags))
     }

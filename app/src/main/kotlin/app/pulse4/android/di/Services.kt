@@ -3490,14 +3490,7 @@ class ShareService internal constructor(
             }
         }
 
-        var revokedLinks = 0
-        for (link in familyLinks().filter {
-            it.status != FamilyLinkStatus.REVOKED && (it.parentId == identity || it.childId == identity)
-        }) {
-            if (consent.revokeFamilyLink(link.id, nowMs).isSuccess) {
-                revokedLinks++
-            }
-        }
+        val revokedLinks = revokeFamilyLinksWith(identity, nowMs)
 
         // První žádost o sdílení s tímto kontaktem, která ještě čeká na rodiče, se stahuje: pozdější schválení
         // by odebraný kontakt vrátilo mezi příjemce.
@@ -3506,6 +3499,12 @@ class ShareService internal constructor(
             .forEach { consent.withdrawRequest(it.requestId) }
         return ContactSweep(revokedGrants, narrowedGrants, updatedGroups, revokedLinks)
     }
+
+    /** Zruší rodinné vazby (i čekající žádosti) s kontaktem [identity]; vrací, kolik jich bylo. */
+    private fun revokeFamilyLinksWith(identity: String, nowMs: Long): Int =
+        familyLinks()
+            .filter { it.status != FamilyLinkStatus.REVOKED && (it.parentId == identity || it.childId == identity) }
+            .count { consent.revokeFamilyLink(it.id, nowMs).isSuccess }
 
     private val pendingRevokeSerializer = kotlinx.serialization.builtins.MapSerializer(String.serializer(), String.serializer())
 

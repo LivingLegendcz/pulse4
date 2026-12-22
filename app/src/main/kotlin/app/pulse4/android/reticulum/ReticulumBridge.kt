@@ -3312,7 +3312,7 @@ class ReticulumBridge internal constructor(
         ) {
             decodeIncomingEncryptedEnvelope(String(msg.content, Charsets.UTF_8), selfInfo.deliveryHash)
         } else {
-            if (msg != null && senderEdPub == null) noteUnknownSender(String(msg.content, Charsets.UTF_8), selfInfo.deliveryHash, msg.sourceHash)
+            noteInboxStranger(msg?.takeIf { senderEdPub == null }, selfInfo.deliveryHash)
             null
         }
         return when {
@@ -3355,8 +3355,9 @@ class ReticulumBridge internal constructor(
      * dozví: ověřený pozdrav jako žádost o spárování, cokoli jiného jako stopa „ozval se neznámý odesílatel“.
      */
     private fun noteUnknownSender(rawJson: String, selfHash: String, lxmfSource: String? = null) {
-        val handler = onUnknownSender ?: return
-        val xPriv = x25519PrivKey ?: return
+        val handler = onUnknownSender
+        val xPriv = x25519PrivKey
+        if (handler == null || xPriv == null) return
         val expectedRecipients = buildSet {
             add(selfHash)
             legacyDeliveryHash?.let(::add)
@@ -3370,6 +3371,11 @@ class ReticulumBridge internal constructor(
         if (!known && (lxmfSource == null || lxmfSource.equals(stranger.address, ignoreCase = true))) {
             runCatchingCancellable { handler(stranger) }
         }
+    }
+
+    /** Zpráva ze schránky od odesílatele, jehož klíč neznáme (podpis proto ověřit nejde); `null` = není co hlásit. */
+    private fun noteInboxStranger(msg: LxmfMessage?, selfHash: String) {
+        if (msg != null) noteUnknownSender(String(msg.content, Charsets.UTF_8), selfHash, msg.sourceHash)
     }
 
     /** Vrací primární hash ověřeného odesílatele, nebo null. */

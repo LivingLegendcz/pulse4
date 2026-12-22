@@ -106,7 +106,8 @@ class QrFrameDecoder {
     }
 
     private fun fits(available: Int, width: Int, height: Int, rowStride: Int, pixelStride: Int): Boolean {
-        if (width <= 0 || height <= 0 || pixelStride <= 0 || width > MAX_SIDE || height > MAX_SIDE) return false
+        val sized = width in 1..MAX_SIDE && height in 1..MAX_SIDE
+        if (!sized || pixelStride <= 0) return false
         val lastRow = (width.toLong() - 1) * pixelStride + 1
         return rowStride >= lastRow && available >= rowStride.toLong() * (height - 1) + lastRow
     }

@@ -13,6 +13,7 @@ import app.pulse4.sync.KindHandler
 import app.pulse4.sync.Kinds
 import app.pulse4.sync.MessageBuilder
 import app.pulse4.sync.Outcome
+import app.pulse4.sync.OutboxItem
 import app.pulse4.sync.OutboxManager
 import app.pulse4.sync.Receiver
 import app.pulse4.sync.TransportResult
@@ -128,6 +129,25 @@ class ReticulumTransport(
     }
 
     /**
+     * Předá transportu jednu položku ze snímku [OutboxManager.due]; vrací, zda odešla. Mezi pořízením snímku a
+     * odesláním ji mohlo zrušit odvolání sdílení nebo odebrání kontaktu či člena kruhu (na `pumpLock` nečekají), nebo
+     * její sdílení odvolala právě přijatá zpráva zástupce a položky teprve čekají na dokončení odvolání. Taková
+     * položka už telefon neopustí (audit 2026-12 (11); dřív se odeslala a přehled odvolání ji vedl jako zrušenou).
+     */
+    internal fun handOver(item: OutboxItem, nowMs: Long, usePropagation: Boolean): Boolean {
+        // Pokus se označí před odesláním, aby asynchronní Delivery event nepřepsal backoff.
+        val admitted = !grantRevoked(item) && outbox.markAttempt(item.eventId, nowMs, inFlightWaitMs)
+        if (admitted) {
+            bridge.send(item.recipient, item.wire.toString(Charsets.UTF_8), propagated = usePropagation, eventId = item.eventId, forceGateway = forceGateway)
+        }
+        return admitted
+    }
+
+    /** Je některé sdílení, na které se položka odkazuje, odvolané? Když to nejde zjistit, položka tentokrát neodejde. */
+    private fun grantRevoked(item: OutboxItem): Boolean =
+        item.effectiveGrantRefs.any { id -> runCatchingCancellable { db.grants().get(id)?.revoked == true }.getOrDefault(true) }
+
+    /**
      * Jedno okno synchronizace: odeslat splatné, vyzvednout schránku, zpracovat události až do [windowMs].
      * Nikdy nemaže vlastní archiv; nepotvrzené položky zůstávají v outboxu.
      */
@@ -204,10 +224,7 @@ class ReticulumTransport(
                     continue
                 }
                 try {
-                    // Označit pokus před odesláním, aby asynchronní Delivery event nepřepsal backoff
-                    outbox.markAttempt(item.eventId, nowMs, inFlightWaitMs)
-                    bridge.send(item.recipient, item.wire.toString(Charsets.UTF_8), propagated = usePropagation, eventId = item.eventId, forceGateway = forceGateway)
-                    sent++
+                    if (handOver(item, nowMs, usePropagation)) sent++
                 } catch (e: Exception) {
                     unreachableRecipients += item.recipient
                     outbox.onTransportResult(item.eventId, TransportResult.Failed(e.javaClass.simpleName), nowMs)

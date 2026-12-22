@@ -1,5 +1,6 @@
 package app.pulse4.android.di
 
+import app.pulse4.android.data.ReceivedTombstoneRow
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.AdminClaim
 import app.pulse4.sharing.CircleAdminPolicy
@@ -102,7 +103,11 @@ internal class CircleSuccessionService(
         val g = editBase(circleId) ?: throw SuccessionRefused(SuccessionRefusal.NO_CIRCLE)
         val claimed = CircleSuccession.claim(g, self, lastHeardFromAdmins(g), nowMs) ?: throw SuccessionRefused(SuccessionRefusal.NOT_NOW)
         g to claimed
-    }.map { (base, claimed) -> send(claimed, base, nowMs) }
+    }.map { (base, claimed) ->
+        // This phone holds its own claim from now on (it decides whether the claim makes way for another one).
+        claimed.adminClaim?.let { mark(self, BuiltInHandlers.CLAIM_SEEN_TYPE, BuiltInHandlers.claimKey(base.id, it), nowMs) }
+        send(claimed, base, nowMs)
+    }
 
     /** This admin keeps its role: the open claim on [circleId] is over. */
     fun keep(circleId: String, self: String, nowMs: Long): Result<Group> = runCatchingCancellable {
@@ -136,6 +141,10 @@ internal class CircleSuccessionService(
             val taken = CircleSuccession.takeOver(base, self, nowMs) ?: continue
             // Noted first: the very message that tells the members names the claim already.
             putOwnTakeovers(ownTakeovers() + (g.id to OwnTakeover(claim.claimedAtMs, claim.effectiveAtMs, nowMs, nowMs)))
+            // Ninth audit (1, 6): whom this takeover replaces. Only they can still keep the role and get the circle
+            // back. Kept as marks by identity, so that they follow an admin that changes its key.
+            val key = BuiltInHandlers.claimKey(g.id, claim)
+            CircleSuccession.replacedBy(base, self).forEach { mark(it, BuiltInHandlers.TAKEOVER_REPLACED_TYPE, key, nowMs) }
             send(taken, base, nowMs)
         }
         afterTakeover(self, nowMs)
@@ -165,8 +174,9 @@ internal class CircleSuccessionService(
                 continue
             }
             val age = nowMs - note.takenAtMs
-            val keptBy = if (age <= CircleSuccession.GIVE_BACK_MS) lateKeepers(g, AdminClaim(self, note.claimedAtMs, note.effectiveAtMs)) else emptySet()
-            val back = CircleSuccession.giveBack(g, self, keptBy)
+            val claim = AdminClaim(self, note.claimedAtMs, note.effectiveAtMs)
+            val keptBy = if (age <= CircleSuccession.GIVE_BACK_MS) marked(g, claim, BuiltInHandlers.KEPT_LATE_TYPE) else emptySet()
+            val back = CircleSuccession.giveBack(g, self, keptBy, replaced = marked(g, claim, BuiltInHandlers.TAKEOVER_REPLACED_TYPE))
             if (back != null) {
                 left.remove(id)
                 putOwnTakeovers(left)
@@ -178,11 +188,19 @@ internal class CircleSuccessionService(
         if (left != notes) putOwnTakeovers(left)
     }
 
-    /** The members of [g] whose "keep" of [claim] reached this device after it had taken over (marked by the receiver). */
-    private fun lateKeepers(g: Group, claim: AdminClaim): Set<String> {
+    /**
+     * The members of [g] that carry a mark of [type] about [claim]: the ones whose "keep" reached this device after
+     * it had taken over ([BuiltInHandlers.KEPT_LATE_TYPE], written by the receiver), or the admins its takeover
+     * replaced ([BuiltInHandlers.TAKEOVER_REPLACED_TYPE], written by [maintain]). A takeover from before the second
+     * kind of mark was written has none, and gives nothing back.
+     */
+    private fun marked(g: Group, claim: AdminClaim, type: String): Set<String> {
         val key = BuiltInHandlers.claimKey(g.id, claim)
-        return (g.members - claim.claimantId).filterTo(HashSet()) { data.inbox().tombstoneVersion(it, BuiltInHandlers.KEPT_LATE_TYPE, key) != null }
+        return (g.members - claim.claimantId).filterTo(HashSet()) { data.inbox().tombstoneVersion(it, type, key) != null }
     }
+
+    private fun mark(author: String, type: String, key: String, nowMs: Long) =
+        data.inbox().putTombstone(ReceivedTombstoneRow(author, type, key, nowMs, nowMs))
 
     /**
      * A member's phone stored a claim that its claimant [author] sent ([after] replaced [before]): it passes the

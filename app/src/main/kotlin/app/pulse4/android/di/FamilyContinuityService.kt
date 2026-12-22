@@ -49,6 +49,40 @@ internal data class SuccessionNotice(
     val vetoedAtMs: Long? = null,
 )
 
+/**
+ * Which succession notices a guardian's phone keeps (ninth audit, finding 30). The list used to be the newest 32 of
+ * everybody: any contact can send notices that name this phone as the proposed guardian, so a few dozen of them
+ * pushed a child's real, waiting notice out, and with it the guardian's way to refuse. Now every sender has a small
+ * share of its own, and when the list is full, what goes first is what matters least: notices of successions that
+ * are over, then waiting ones of senders this phone is no guardian of, the oldest first.
+ */
+internal object SuccessionNoticeShelf {
+    const val MAX_PER_CHILD = 6
+    const val MAX_TOTAL = 32
+
+    fun kept(list: List<SuccessionNotice>, linkedChildren: Set<String>): List<SuccessionNotice> {
+        val drop = HashSet<SuccessionNotice>()
+        for ((_, own) in list.groupBy { it.succession.childId }) drop += surplus(own, MAX_PER_CHILD, linkedChildren)
+        val left = list.filterNot { it in drop }
+        return left - surplus(left, MAX_TOTAL, linkedChildren).toSet()
+    }
+
+    /** What of [list] has to go so that [max] are left. */
+    private fun surplus(list: List<SuccessionNotice>, max: Int, linkedChildren: Set<String>): List<SuccessionNotice> {
+        if (list.size <= max) return emptyList()
+        val order = list.withIndex().sortedWith(
+            compareBy<IndexedValue<SuccessionNotice>> { rank(it.value, linkedChildren) }.thenBy { it.index },
+        )
+        return order.take(list.size - max).map { it.value }
+    }
+
+    private fun rank(n: SuccessionNotice, linkedChildren: Set<String>): Int = when {
+        n.succession.status != SuccessionStatus.WAITING -> 0
+        n.succession.childId !in linkedChildren -> 1
+        else -> 2
+    }
+}
+
 /** Guardian side: a child's announcement that its supervision ends by birth date (`guardian.age.majority`). */
 @Serializable
 internal data class MajorityNotice(
@@ -488,7 +522,11 @@ internal class FamilyContinuityService(
     fun successionNotices(): List<SuccessionNotice> = loadList(KEY_SUCCESSION_NOTICES, SuccessionNotice.serializer())
 
     private fun saveNotices(list: List<SuccessionNotice>) =
-        saveList(KEY_SUCCESSION_NOTICES, SuccessionNotice.serializer(), list.takeLast(MAX_RECORDS))
+        saveList(KEY_SUCCESSION_NOTICES, SuccessionNotice.serializer(), SuccessionNoticeShelf.kept(list, linkedChildren(selfId())))
+
+    /** The children this phone is a guardian of, or was asked to become one of. */
+    private fun linkedChildren(self: String): Set<String> =
+        consent.links().filter { it.parentId == self && it.status in LINKED }.mapTo(HashSet()) { it.childId }
 
     /**
      * Inbound `guardian.succession.notice` (old, new or co-guardian's phone). A waiting succession is announced again
@@ -498,13 +536,18 @@ internal class FamilyContinuityService(
         val s = runCatchingCancellable { json.decodeFromString(GuardianSuccession.serializer(), payload) }.getOrNull()
             ?.copy(elapsed = null, delivery = null)
         val all = successionNotices()
-        val existing = s?.let { n -> all.firstOrNull { it.succession.id == n.id } }
+        // Ninth audit (3): a notice belongs to the child that sent it. The one kept under an id used to be looked up
+        // by the id alone, so anybody who knew the id of a waiting succession (the proposed guardian, a co-guardian)
+        // could send a notice of its own with that id and an end state: it replaced the child's waiting notice,
+        // and the guardian could no longer refuse a replacement whose veto period was already running.
+        val existing = s?.let { n -> all.firstOrNull { it.succession.id == n.id && it.succession.childId == author } }
+        val taken = s != null && all.any { it.succession.id == s.id && it.succession.childId != author }
         return when {
             s == null -> HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
-            s.childId != author || !concernsMe(self, s) -> HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+            s.childId != author || taken || !concernsMe(self, s) -> HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
             existing != null && !changes(existing.succession, s) -> HandlerResult.Stale
             else -> {
-                saveNotices(all.filter { it.succession.id != s.id } + takeNotice(self, s, existing, nowMs))
+                saveNotices(all.filter { it !== existing } + takeNotice(self, s, existing, nowMs))
                 HandlerResult.Applied
             }
         }

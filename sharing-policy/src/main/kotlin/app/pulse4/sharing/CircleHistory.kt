@@ -111,12 +111,14 @@ object CircleHistory {
         if (b.isEmpty()) a else (a.keys + b.keys).sorted().associateWith { maxOf(a[it] ?: 0, b[it] ?: 0) }
 
     /**
-     * Equal in everything but the history. The handover messages are checked against the copy the receiver computes
-     * itself; a sender that knows less history (or none, an older release) is not refused for that.
+     * Equal in everything but the history and the succession claim. The handover messages are checked against the
+     * copy the receiver computes itself; a sender that knows less history (or none, an older release) is not
+     * refused for that, and neither is one whose copy holds another claim: a claim is what each device judged by
+     * itself ([CircleSuccession]), so two honest copies differ in it.
      */
     fun sameExceptHistory(a: Group, b: Group): Boolean = withoutHistory(a) == withoutHistory(b)
 
-    private fun withoutHistory(g: Group) = g.copy(removals = emptyMap(), demotions = emptyMap())
+    private fun withoutHistory(g: Group) = g.copy(removals = emptyMap(), demotions = emptyMap(), adminClaim = null)
 
     /** The history as it may come from the wire: a bounded number of identities, each counted a bounded number of times. */
     fun wellFormed(g: Group): Boolean =

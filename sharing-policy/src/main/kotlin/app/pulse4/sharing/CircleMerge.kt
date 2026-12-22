@@ -80,6 +80,9 @@ private const val MAX_NAME_LEN = 512
  *   late), only what it knows about members and admins;
  * - otherwise both sides changed something: apply only the author's difference to the stored copy.
  * A circle taken as a whole is joined with the stored copy as well, so it never forgets a removal or demotion.
+ *
+ * The succession claim ([Group.adminClaim], review B-13) is no part of this: every device keeps the claim it judged
+ * itself, and an admin's change can only end it ([CircleSuccessionCheck.resolve]).
  */
 object CircleMerge {
     enum class Kind {
@@ -95,7 +98,12 @@ object CircleMerge {
 
     data class Result(val group: Group, val kind: Kind)
 
-    /** SHA-256 over everything of [g] except its version. */
+    /**
+     * SHA-256 over everything of [g] except its version and its succession claim. A claim is what each device
+     * knows by its own judgement ([CircleSuccession]): an admin's device is shown a claim that the members' devices
+     * refuse, and no device sends on an open claim that is not its own. Two such copies are still the same base for
+     * a change; what becomes of the claim is decided by [CircleSuccessionCheck.resolve] alone.
+     */
     fun digest(g: Group): String {
         val h = g.pendingAdminHandover
         val parts = listOf(
@@ -111,12 +119,8 @@ object CircleMerge {
                 ",${h.initiatedAtMs},${h.expiresAtMs}",
             g.dissolved.toString(),
         )
-        // A copy without a history or a claim keeps the digest it had before they were counted.
-        val claim = g.adminClaim?.let { c ->
-            "claim=" + listOf(c.claimantId, c.keptBy.orEmpty()).joinToString(",") { ConsentCanonical.esc(it) } +
-                ",${c.claimedAtMs},${c.effectiveAtMs}"
-        }
-        val history = listOfNotNull(counts("removed=", g.removals), counts("demoted=", g.demotions), claim)
+        // A copy without a history keeps the digest it had before the history was counted.
+        val history = listOfNotNull(counts("removed=", g.removals), counts("demoted=", g.demotions))
         return ConsentCanonical.sha256Hex((parts + history).joinToString("\n").toByteArray(Charsets.UTF_8))
     }
 
@@ -193,7 +197,7 @@ object CircleMerge {
             else -> maxOf(kept, offered.offer, HANDOVER_ORDER)
         }
         val handover = candidate?.takeIf { it.initiatedBy in after && it.targetMemberId in members && it.targetMemberId !in invited }
-        // Review B-13: a claim lasts while its claimant is a member and no admin.
+        // Review B-13: a claim lasts while its claimant is a member and no admin; an admin's change only ends one.
         val claim = CircleSuccessionCheck.resolve(stored.adminClaim, op.claim)?.takeIf { it.claimantId in members && it.claimantId !in after }
         return roles.copy(
             name = op.name ?: stored.name,
@@ -239,14 +243,22 @@ object CircleMerge {
      * What a device that stores [stored] keeps after an authentic update [incoming] with its change [op].
      * [storedFromPeer] is true when the stored copy is exactly what a peer sent (no local edit or merge since).
      */
+    fun merge(stored: Group, storedFromPeer: Boolean, incoming: Group, op: CircleOp): Result =
+        // Ninth audit (4, 5, 8): the claim of the author's copy is never taken, in none of the cases. This device
+        // keeps the claim it holds, and the author's change can only end it ([claimAfter]). A copy "taken as it is"
+        // used to bring the claim an admin's phone merely shows, as if every device had judged it itself.
+        mergeJudged(stored, storedFromPeer, incoming.copy(adminClaim = claimAfter(stored, op, incoming)), op)
+
+    /** [merge] of [incoming], the author's copy with the claim this device holds after the change. */
     @Suppress("ReturnCount")
-    fun merge(stored: Group, storedFromPeer: Boolean, incoming: Group, op: CircleOp): Result {
+    private fun mergeJudged(stored: Group, storedFromPeer: Boolean, incoming: Group, op: CircleOp): Result {
         // A copy that already contains an update always has a higher version than that update. So an update below
         // the stored version may be an old one that arrives late, and applying its change again could, for example,
         // mark a confirmed member as invited again. Its change is not applied; what it knows about members and admins
-        // is joined at once, which never undoes anything.
+        // is joined at once, which never undoes anything. Neither does a keep: it is taken from such an update too,
+        // or an admin that kept the role would lose it on a device whose copy got ahead by merging.
         if (incoming.version < stored.version) {
-            val joined = CircleHistory.join(stored, incoming)
+            val joined = CircleHistory.join(stored, incoming).let { it.copy(adminClaim = claimAfter(stored, op, it)) }
             return if (sameCircle(joined, stored)) Result(stored, Kind.UNCHANGED) else Result(joined.copy(version = stored.version + 1), Kind.MERGED)
         }
         val top = maxOf(stored.version, incoming.version)
@@ -266,6 +278,11 @@ object CircleMerge {
         val kept = CircleHistory.join(result.group, stored)
         return if (sameCircle(kept, result.group)) result else Result(kept.copy(version = top + 1), Kind.MERGED)
     }
+
+    /** The claim this device holds after [op] met [stored], as far as it still fits the members and admins of [on]. */
+    private fun claimAfter(stored: Group, op: CircleOp, on: Group): AdminClaim? =
+        CircleSuccessionCheck.resolve(stored.adminClaim, op.claim)
+            ?.takeIf { !on.dissolved && it.claimantId in on.members && it.claimantId !in on.effectiveAdmins }
 
     /** Both sides changed something: the author's change applied to the stored copy. */
     private fun both(stored: Group, incoming: Group, op: CircleOp, top: Long): Result {

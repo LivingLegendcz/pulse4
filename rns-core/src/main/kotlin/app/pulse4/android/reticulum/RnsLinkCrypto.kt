@@ -196,15 +196,16 @@ object RnsCrypto {
 
         fun decrypt(token: ByteArray): ByteArray? = runCatching {
             if (token.size < 48) return null
-            val signedPart = token.copyOfRange(0, token.size - 32)
-            val actualHmac = token.copyOfRange(token.size - 32, token.size)
+            val signedLen = token.size - 32
+            // The HMAC is checked over the token in place: a token for another key costs no copy (audit 2026-12-22, 9).
             val mac = Mac.getInstance("HmacSHA256")
             mac.init(SecretKeySpec(signingKey, "HmacSHA256"))
-            val expectedHmac = mac.doFinal(signedPart)
-            if (!MessageDigest.isEqual(expectedHmac, actualHmac)) return null
+            mac.update(token, 0, signedLen)
+            val expectedHmac = mac.doFinal()
+            if (!MessageDigest.isEqual(expectedHmac, token.copyOfRange(signedLen, token.size))) return null
 
-            val iv = signedPart.copyOfRange(0, 16)
-            val ct = signedPart.copyOfRange(16, signedPart.size)
+            val iv = token.copyOfRange(0, 16)
+            val ct = token.copyOfRange(16, signedLen)
             val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
             cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(encryptionKey, "AES"), IvParameterSpec(iv))
             cipher.doFinal(ct)
@@ -257,15 +258,24 @@ object RnsCrypto {
         enforceRatchets: Boolean = false,
     ): ByteArray? {
         if (ciphertext.size < 32 + 48) return null
+        // Audit 2026-12-22 (9, finding 19): every key of the ring is still tried, as reference RNS does
+        // (`Identity.decrypt`), since a sender may encrypt to any ratchet it has not seen replaced yet. What was paid per
+        // key and need not be is gone: the ephemeral key is parsed and the body copied once, not once per key.
+        val ephPub = runCatching { X25519PublicKeyParameters(ciphertext, 0) }.getOrNull() ?: return null
+        val body = ciphertext.copyOfRange(32, ciphertext.size)
         for (ratchet in ratchetPrivs) {
-            decryptWithKey(ciphertext, ratchet, selfIdentityHash)?.let { return it }
+            decryptWithKey(ephPub, body, ratchet, selfIdentityHash)?.let { return it }
         }
         if (enforceRatchets) return null
-        return decryptWithKey(ciphertext, selfX25519Priv, selfIdentityHash)
+        return decryptWithKey(ephPub, body, selfX25519Priv, selfIdentityHash)
     }
 
-    private fun decryptWithKey(ciphertext: ByteArray, priv: X25519PrivateKeyParameters, identityHash: ByteArray): ByteArray? = runCatching {
-        val ephPub = X25519PublicKeyParameters(ciphertext, 0)
+    private fun decryptWithKey(
+        ephPub: X25519PublicKeyParameters,
+        body: ByteArray,
+        priv: X25519PrivateKeyParameters,
+        identityHash: ByteArray,
+    ): ByteArray? = runCatching {
         val agreement = X25519Agreement().apply { init(priv) }
         val shared = ByteArray(agreement.agreementSize)
         try {
@@ -273,7 +283,7 @@ object RnsCrypto {
             if (isAllZeroConstantTime(shared)) return null
             val derived = hkdfSha256(shared, salt = identityHash, length = 64)
             try {
-                RnsFernet(derived).decrypt(ciphertext.copyOfRange(32, ciphertext.size))
+                RnsFernet(derived).decrypt(body)
             } finally {
                 derived.fill(0)
             }

@@ -2004,8 +2004,12 @@ class ReticulumBridge internal constructor(
                     }
                 } else if (contextByte == RnsContext.NONE && payload.size >= 96) {
                     val pktHashHex = bytesToHex(payload.copyOfRange(0, 32))
-                    val pending = pendingLinkProofs.remove(pktHashHex)
-                    if (pending != null && pending.linkIdHex == link.linkIdHex && link.verifyPacketProof(payload, pending.packetHash32)) {
+                    // Audit 2026-12-22 (9, finding 12): the waiting entry goes only once its proof has been verified. A forged
+                    // proof used to take it away, and with it the STORED event and the PROOF_TIMEOUT retry.
+                    val pending = pendingLinkProofs[pktHashHex]
+                    if (pending != null && pending.linkIdHex == link.linkIdHex && link.verifyPacketProof(payload, pending.packetHash32) &&
+                        pendingLinkProofs.remove(pktHashHex, pending)
+                    ) {
                         removeActivePacketDeposit(link.linkIdHex, pending.eventId)
                         // C-V05: uložený deposit se nemaže. Opakování po 6 h pošle stejné bajty, které uzel pozná
                         // jako duplikát; maže se až po aplikačním ACK nebo konečném stavu (purgeDepositCache).

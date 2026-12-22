@@ -330,6 +330,17 @@ internal class LinkResourceCoordinator {
                         RnsResourceReceiver.buildRejectPacket(link, dec)?.let(sendPacket)
                         return true to null
                     }
+                    // Audit 2026-12-22 (9, finding 38): one pending request gets one response. A second response
+                    // (another original hash) while the first is still coming is refused, so a peer cannot open any
+                    // number of response transfers, each with its own buffers, against a single request.
+                    if (adv.segmentIndex == 1) {
+                        val otherResponse = inbound.values.any { it.adv.isResponse && it.originalHashHex != origHex } ||
+                            partialMultiSegmentInbound.values.any { it.isResponse && it.originalHashHex != origHex }
+                        if (otherResponse) {
+                            RnsResourceReceiver.buildRejectPacket(link, dec)?.let(sendPacket)
+                            return true to null
+                        }
+                    }
                     maxDecompressedSize = expected.maxResponseSize
                 } else {
                     if (adv.segmentIndex == 1) {

@@ -419,8 +419,12 @@ object FitHealthImporter {
             val starts = sleepStarts.sorted()
             val out = ArrayList<SleepSegment>()
             var previous: Long? = null
+            // Audit 2026-12-22 (9, finding 18): the levels come in time order, so one cursor over the sorted starts
+            // finds the last start before each level. The former search from the end for every level was quadratic.
+            var cursor = 0
             for ((end, stage) in levels) {
-                val event = starts.lastOrNull { it < end }
+                while (cursor < starts.size && starts[cursor] < end) cursor++
+                val event = if (cursor > 0) starts[cursor - 1] else null
                 val known = listOfNotNull(previous, event).maxOrNull()?.takeIf { end - it <= maxSpan }
                 val start = known ?: (end - nominal)
                 previous = end

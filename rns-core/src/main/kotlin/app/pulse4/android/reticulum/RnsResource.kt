@@ -248,6 +248,9 @@ class RnsResourceSender private constructor(
     )
 
     companion object {
+        /** Audit 2026-12-22 (9, finding 20): how many times over all parts together may be sent. */
+        private const val RESEND_BUDGET_FACTOR = 8L
+
         private fun buildFullUncompressed(data: ByteArray, metadata: Any?): ByteArray {
             if (metadata == null) return data
             val packedMeta = MsgPack.encode(metadata)
@@ -312,6 +315,12 @@ class RnsResourceSender private constructor(
         }
 
     private val parts: MutableList<ByteArray> = mutableListOf()
+
+    /**
+     * Audit 2026-12-22 (9, finding 20): bytes of parts sent so far, first sends and re-sends together. Each distinct
+     * request used to be answered in full, so a receiver could keep one transfer alive and make it send without end.
+     */
+    private var partBytesSent: Long = 0
     private val partHashes: MutableList<ByteArray> = mutableListOf()
     private val partSent: BooleanArray
     private var hashmapBytes: ByteArray = ByteArray(0)
@@ -441,6 +450,14 @@ class RnsResourceSender private constructor(
         )
     }
 
+    /** Every part may be sent [RESEND_BUDGET_FACTOR] times over, plus a window's worth: far more than a lossy link needs. */
+    private val resendBudget: Long by lazy {
+        val total = parts.sumOf { it.size.toLong() }
+        total * RESEND_BUDGET_FACTOR + RnsResourceConstants.WINDOW_MAX.toLong() * (parts.maxOfOrNull { it.size } ?: 0)
+    }
+
+    private fun resendBudgetBytes(): Long = resendBudget
+
     fun buildAdvertisementPacket(nowMs: Long = System.currentTimeMillis()): ByteArray? {
         val advBytes = buildAdvertisement().pack(segment = 0, linkMdu = link.mdu)
         val pkt = link.buildEncryptedLinkPacket(RnsContext.RESOURCE_ADV, advBytes) ?: return null
@@ -503,6 +520,11 @@ class RnsResourceSender private constructor(
             val mh = partHashes[idx]
             if (requestedHashes.any { it.contentEquals(mh) }) {
                 val pkt = link.buildUnencryptedLinkPacket(RnsPacketType.DATA, RnsContext.RESOURCE, parts[idx]) ?: continue
+                partBytesSent += parts[idx].size
+                if (partBytesSent > resendBudgetBytes()) {
+                    status = RnsResourceStatus.FAILED
+                    return emptyList()
+                }
                 outPackets.add(pkt)
                 if (!partSent[idx]) {
                     partSent[idx] = true

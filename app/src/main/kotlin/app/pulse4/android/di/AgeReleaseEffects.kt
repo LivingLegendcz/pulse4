@@ -2,11 +2,14 @@ package app.pulse4.android.di
 
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.AgeProfile
+import app.pulse4.sharing.AgeProfilePolicy
 import app.pulse4.sharing.ConsentCanonical
 import app.pulse4.sharing.ConsentStatus
+import app.pulse4.sharing.ConsentSubject
 import app.pulse4.sharing.FamilyLink
 import app.pulse4.sharing.FamilyLinkStatus
 import app.pulse4.sharing.GuardianAgeRelease
+import app.pulse4.sharing.GuardianConsentPolicy
 import app.pulse4.sharing.MajorityClaim
 import app.pulse4.sync.HandlerResult
 import app.pulse4.sync.Kinds
@@ -105,14 +108,14 @@ internal class AgeReleaseEffects(
      * Guardian side: the child [author] says it was released. The supervision ends here too: the link becomes a link
      * between adults (either side may end it, nothing is revoked by that) and open requests of the child are void.
      */
-    fun onReleasedNotice(self: String, author: String, payload: String): HandlerResult {
+    fun onReleasedNotice(self: String, author: String, payload: String, nowMs: Long = System.currentTimeMillis()): HandlerResult {
         val release = runCatchingCancellable { json.decodeFromString(GuardianAgeRelease.serializer(), payload) }.getOrNull()
             ?.takeIf { it.childId == author }
             ?: return HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         val links = guardianLinks(author, self)
         return when {
             links.isEmpty() -> HandlerResult.Stale
-            !signedByGuardian(self, release) -> HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+            !signedByGuardian(self, release, nowMs) -> HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
             else -> {
                 endGuardianSide(author, links)
                 HandlerResult.Applied
@@ -120,10 +123,41 @@ internal class AgeReleaseEffects(
         }
     }
 
-    private fun signedByGuardian(self: String, release: GuardianAgeRelease): Boolean {
+    /**
+     * Audit 2026-12-22 (9, finding 2): the guardians of [childId] that this phone knows of by its own records: itself,
+     * every further guardian whose `GUARDIAN_ADD` it saw approved, and every guardian whose decision on a request of
+     * this child it holds. A contact that never acted as a guardian of the child is not among them, so a release that
+     * such a contact signed (at the child's request, say) no longer ends the supervision on this phone.
+     */
+    private fun knownGuardiansOf(self: String, childId: String): Set<String> {
+        val items = c.items(ConsentRole.GUARDIAN_IN).filter { it.request.childId == childId }
+        val added = items.filter { it.request.subject == ConsentSubject.GUARDIAN_ADD && it.status == ConsentStatus.APPROVED }
+            .map { it.request.subjectId }
+        val deciders = items.mapNotNull { it.decision?.guardianId }
+        return (added + deciders + self).toSet()
+    }
+
+    /** The checks of [app.pulse4.sharing.AgeProfilePolicy.applyRelease] that do not depend on when the notice arrives. */
+    private fun wellFormed(release: GuardianAgeRelease, nowMs: Long): Boolean =
+        release.schema == GuardianConsentPolicy.SCHEMA &&
+            release.linkId.isNotBlank() &&
+            RELEASE_NONCE.matches(release.nonce) &&
+            release.issuedAtMs <= release.expiresAtMs &&
+            release.expiresAtMs - release.issuedAtMs <= AgeProfilePolicy.MAX_RELEASE_TTL_MS &&
+            release.issuedAtMs <= nowMs + MAX_CLOCK_SKEW_MS
+
+    private fun signedByGuardian(self: String, release: GuardianAgeRelease, nowMs: Long): Boolean {
+        if (!wellFormed(release, nowMs)) return false
+        if (release.guardianId !in knownGuardiansOf(self, release.childId)) return false
         val bytes = ConsentCanonical.ageRelease(release.copy(signatureHex = ""))
         // Ed25519 signatures are deterministic: this device's own release is recognised by signing it again.
         if (release.guardianId == self) return bytesToHex(sign(bytes)) == release.signatureHex
         return c.verifierFor(release.guardianId)?.invoke(bytes, release.signatureHex) ?: false
+    }
+
+    private companion object {
+        val RELEASE_NONCE = Regex("^[0-9a-f]{32}$")
+        /** A release issued further ahead of this phone's clock than this was not made by a guardian's phone. */
+        const val MAX_CLOCK_SKEW_MS: Long = 24L * 3600 * 1000
     }
 }

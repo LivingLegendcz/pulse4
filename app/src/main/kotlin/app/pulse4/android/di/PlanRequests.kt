@@ -15,8 +15,15 @@ data class WaitingProposal(val proposalId: String, val planId: String, val autho
  * neotevře. Vlastní odeslané návrhy (stav `OUTGOING`) ani nečitelné řádky sem nepatří. Volat mimo hlavní vlákno.
  */
 object PlanRequests {
-    fun waiting(plans: PlanDao): List<WaitingProposal> = plans.openProposalsNow().mapNotNull { row ->
-        runCatchingCancellable { Wire.json.decodeFromString(ChangeProposal.serializer(), row.json) }.getOrNull()
-            ?.let { WaitingProposal(row.id, row.planId, it.authorId, row.status == ProposalStatus.CONFLICT.name) }
-    }
+    /**
+     * @param ownPlanId plán, který obrazovka Tréninky otevírá (nastavení `training.ownPlanId`). Vlastník vidí a rozhoduje
+     *   jen návrhy k němu, takže oznámení o návrhu k jinému plánu by vedlo na obrazovku, kde návrh není, a nešlo by
+     *   vyřídit. `null` = návrhy ke všem plánům.
+     */
+    fun waiting(plans: PlanDao, ownPlanId: String? = null): List<WaitingProposal> = plans.openProposalsNow()
+        .filter { ownPlanId == null || it.planId == ownPlanId }
+        .mapNotNull { row ->
+            runCatchingCancellable { Wire.json.decodeFromString(ChangeProposal.serializer(), row.json) }.getOrNull()
+                ?.let { WaitingProposal(row.id, row.planId, it.authorId, row.status == ProposalStatus.CONFLICT.name) }
+        }
 }

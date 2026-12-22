@@ -10,9 +10,9 @@ import kotlin.test.assertEquals
 
 /** Návrhy, které čekají na vlastníka plánu: podklad pro oznámení o žádostech (H2-03). */
 class PlanRequestsTest {
-    private fun row(id: String, status: String, author: String) = ProposalRow(
-        id, "p1", status,
-        Wire.json.encodeToString(ChangeProposal.serializer(), ChangeProposal(id, "p1", 1, author, listOf(PlanOp.Remove("sw1")), 0)),
+    private fun row(id: String, status: String, author: String, planId: String = "p1") = ProposalRow(
+        id, planId, status,
+        Wire.json.encodeToString(ChangeProposal.serializer(), ChangeProposal(id, planId, 1, author, listOf(PlanOp.Remove("sw1")), 0)),
     )
 
     @Test
@@ -29,5 +29,15 @@ class PlanRequestsTest {
             listOf(WaitingProposal("c1", "p1", "eva", conflict = false), WaitingProposal("c2", "p1", "petr", conflict = true)),
             PlanRequests.waiting(plans),
         )
+    }
+
+    @Test
+    fun `notification source can be limited to the plan the training screen shows`() = withJdbcRoomDb { db ->
+        val plans = db.plans()
+        plans.putProposal(row("c1", "PENDING", "eva"))
+        plans.putProposal(row("c2", "PENDING", "eva", planId = "p2"))
+
+        assertEquals(listOf(WaitingProposal("c1", "p1", "eva", conflict = false)), PlanRequests.waiting(plans, ownPlanId = "p1"))
+        assertEquals(listOf("c1", "c2"), PlanRequests.waiting(plans).map { it.proposalId })
     }
 }

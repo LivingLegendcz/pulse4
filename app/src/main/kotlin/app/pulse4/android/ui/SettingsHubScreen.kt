@@ -139,20 +139,20 @@ fun SettingsHubScreen(
     val homeTab = app.pulse4.ui.SettingsTabs.shown(initialTab, showExperimental)
     androidx.activity.compose.BackHandler(enabled = activeTab != homeTab) { selectedTab = homeTab }
     val tabs = buildList {
-        add(Triple("Jednotky & Mapy", "KALIBRACE", 0))
+        add(Triple("Jednotky a mapy", "ZOBRAZENÍ", 0))
         add(Triple("Sdílení", "CO SDÍLÍM", 1))
-        add(Triple("Zdroje dat", "INTEGRACE", 2))
+        add(Triple("Zdroje dat", "ÚČTY", 2))
         add(Triple("Připojení", "SÍŤ", 3))
-        add(Triple("Soukromí & Záloha", "TREZOR", 4))
+        add(Triple("Soukromí a záloha", "OCHRANA", 4))
         add(Triple("Rodina", "SOUHLASY", 5))
-        if (showExperimental) add(Triple("Diagnostika", "LADĚNÍ", 6))
+        if (showExperimental) add(Triple("Diagnostika", "TECHNICKÉ", 6))
     }
 
     val heroMeta = when (activeTab) {
         0 -> Triple(
             R.drawable.img_alpine_trail_hero,
             Color(0xFF38BDF8),
-            "Kalibrace Telemetrie & Map" to "Soustava jednotek, kartografické vrstvy a lokální profil uzlu."
+            "Jednotky a mapy" to "Kilometry nebo míle, mapa pod trasou, vaše jméno a časové pásmo."
         )
         1 -> Triple(
             R.drawable.img_nordic_wellness_hero,
@@ -162,7 +162,7 @@ fun SettingsHubScreen(
         2 -> Triple(
             R.drawable.img_motif_heart_real,
             Color(0xFF10B981),
-            "Datové zdroje & Integrace" to "Připojení k nositelným senzorům, biometrickým platformám a rodinným zařízením."
+            "Zdroje dat" to "Odkud Pulse4 bere data: Garmin, Withings, Health Connect a hodinky."
         )
         3 -> Triple(
             R.drawable.img_motif_hrv_autonomic,
@@ -172,17 +172,17 @@ fun SettingsHubScreen(
         4 -> Triple(
             R.drawable.img_sport_tactical_hero,
             Color(0xFFF59E0B),
-            "Geofencing Soukromí & Trezor" to "Automatické ořezávání GPS u bydliště a šifrovaná záloha .p4bk."
+            "Soukromí a záloha" to "Skrytí domova na sdílených trasách a šifrovaná záloha dat."
         )
         6 -> Triple(
             R.drawable.img_sport_tactical_hero,
             Color(0xFFF59E0B),
-            "Diagnostika" to "Záznamy Bluetooth provozu, surové FIT a log aplikace pro ladění s vývojářem. Nic se neodesílá samo."
+            "Diagnostika" to "Technické záznamy, které pomohou vývojáři najít chybu. Nic se neodesílá samo."
         )
         else -> Triple(
             R.drawable.img_motif_body_silhouette,
             Color(0xFFA855F7),
-            "Rodina & souhlasy" to "Věkový profil, moji rodiče, žádosti dětí a schválená sdílení."
+            "Rodina a souhlasy" to "Věkový profil, moji rodiče, žádosti dětí a schválená sdílení."
         )
     }
 
@@ -589,7 +589,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                         color = Color(0xFFCBD5E1)
                     )
                     Text(
-                        "Atribuce: ${currentMapProvider.attribution}",
+                        "Zdroj mapy: ${currentMapProvider.attribution}",
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = JetBrainsMonoFamily,
                         color = Color(0xFF94A3B8),
@@ -837,9 +837,9 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                 }
 
                 Spacer(Modifier.height(10.dp))
-                LabeledRow("Kód sestavení (build)", "${app.pulse4.android.BuildConfig.VERSION_CODE}")
-                LabeledRow("Cílová platforma", "Android 15+ (API ${android.os.Build.VERSION.SDK_INT})")
-                LabeledRow("Typ buildu", if (app.pulse4.android.BuildConfig.DEBUG) "Debug (vývojový)" else "Release (Google Play)")
+                LabeledRow("Číslo sestavení", "${app.pulse4.android.BuildConfig.VERSION_CODE}")
+                LabeledRow("Verze Androidu", "Android 15+ (API ${android.os.Build.VERSION.SDK_INT})")
+                LabeledRow("Typ verze", if (app.pulse4.android.BuildConfig.DEBUG) "Vývojová" else "Google Play")
                 AboutLegalNotes()
                 SupportReportRow(sl) { feedback = it }
 
@@ -852,16 +852,16 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                 ) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(
-                            "Experimentální nástroje (Garmin BLE & Diagnostika)",
+                            "Experimentální funkce (hodinky přes Bluetooth a diagnostika)",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
                             color = Color(0xFFCBD5E1),
                         )
                         Text(
                             if (app.pulse4.android.BuildConfig.DEBUG) {
-                                "V debug buildu zapnuto automaticky."
+                                "Ve vývojové verzi je zapnuto vždy."
                             } else {
-                                "Zobrazí neověřené přímé BLE čtení Garmin hodinek a sekci Diagnostika."
+                                "Zobrazí čtení hodinek Garmin přímo přes Bluetooth (zatím neověřené) a záložku Diagnostika."
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = MutedText,
@@ -874,9 +874,9 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                             scope.launch {
                                 withContext(Dispatchers.IO) { sl.settings.experimentalToolsEnabled = enabled }
                                 feedback = if (enabled) {
-                                    "Experimentální nástroje zapnuty (Zdroje dat → Garmin BLE, záložka Diagnostika)."
+                                    "Experimentální funkce zapnuty (Zdroje dat → Garmin přímo z hodinek, záložka Diagnostika)."
                                 } else {
-                                    "Experimentální nástroje skryty."
+                                    "Experimentální funkce skryty."
                                 }
                             }
                         },
@@ -977,7 +977,7 @@ private fun GlobalSharingSection(
     val sectionDefs = listOf(
         Triple(Category.SLEEP, "Spánek", R.drawable.img_motif_sleep_night),
         Triple(Category.BODY_BATTERY, "Body Battery & Regenerace", R.drawable.img_motif_body_battery),
-        Triple(Category.HEART_RATE, "Kardio & Klidový tep", R.drawable.img_motif_heart_pulse),
+        Triple(Category.HEART_RATE, "Tep", R.drawable.img_motif_heart_pulse),
         Triple(Category.HRV, "Variabilita tepu (HRV)", R.drawable.img_motif_hrv_autonomic),
         Triple(Category.ACTIVITY, "Aktivity & Trasy", R.drawable.img_alpine_trail_hero),
         Triple(Category.BODY_COMPOSITION, "Tělesné složení & Váha", R.drawable.img_motif_body_silhouette)
@@ -1241,7 +1241,7 @@ private fun GlobalSharingSection(
                         textContentColor = Color(0xFFCBD5E1),
                         title = {
                             Text(
-                                if (isRevokingAll) "Odvolat přímé globální sdílení?" else "Potvrdit změny přímého sdílení",
+                                if (isRevokingAll) "Zrušit přímé sdílení?" else "Potvrdit změny přímého sdílení",
                                 fontWeight = FontWeight.ExtraBold
                             )
                         },
@@ -1293,7 +1293,7 @@ private fun GlobalSharingSection(
                                 PlanRightsGainedLines(diff.planRightsGained, ::contactName)
                                 if (diff.planRightsWidened) {
                                     Text(
-                                        "Rozšíření oprávnění k tréninkovým plánům (${diff.widenedPlanIds.sorted().joinToString(", ")}) oproti některému slučovanému grantu.",
+                                        "Rozšíření oprávnění k tréninkovým plánům (${diff.widenedPlanIds.sorted().joinToString(", ")}) oproti některému ze slučovaných sdílení.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Color(0xFFF59E0B)
                                     )
@@ -1362,14 +1362,14 @@ private fun GlobalSharingSection(
                                                 onSuccess = { saved ->
                                                     isDirty = false
                                                     if (saved != null) {
-                                                        "Globální sdílení uloženo (${CzechPlural.count(enabledCategories.size, "sekce", "sekce", "sekcí")}, " +
+                                                        "Sdílení uloženo (${CzechPlural.count(enabledCategories.size, "sekce", "sekce", "sekcí")}, " +
                                                             "${CzechPlural.count(saved.fields.size, "pole", "pole", "polí")}) a zařazeno k odeslání."
                                                     } else {
-                                                        "Přímé globální sdílení bylo vypnuto. Kruhy zůstaly beze změny."
+                                                        "Přímé sdílení bylo vypnuto. Kruhy zůstaly beze změny."
                                                     }
                                                 },
                                                 onFailure = { err ->
-                                                    err.message ?: "Uložení globálního sdílení selhalo."
+                                                    err.message ?: "Sdílení se nepodařilo uložit."
                                                 }
                                             )
                                         }
@@ -1431,7 +1431,7 @@ private fun GlobalSharingSection(
                 Column(Modifier.padding(14.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "Aktivní grant · ${pluralStringResource(R.plurals.ui2_recipients, g.recipients.size, g.recipients.size)} · " +
+                            "Sdílím · ${pluralStringResource(R.plurals.ui2_recipients, g.recipients.size, g.recipients.size)} · " +
                                 "${pluralStringResource(R.plurals.ui2_fields, g.fields.size, g.fields.size)}",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.ExtraBold,
@@ -1459,7 +1459,7 @@ private fun GlobalSharingSection(
                 title = { Text(stringResource(R.string.ui_odvolat_opravneni), fontWeight = FontWeight.ExtraBold) },
                 text = {
                     Text(
-                        "Sdílení pro ${CzechPlural.count(g.recipients.size, "příjemce", "příjemce", "příjemců")} (${CzechPlural.count(g.fields.size, "pole", "pole", "polí")}) se okamžitě zastaví a data, která nesdílí jiný grant, budou u příjemce smazána.",
+                        "Sdílení pro ${CzechPlural.count(g.recipients.size, "příjemce", "příjemce", "příjemců")} (${CzechPlural.count(g.fields.size, "pole", "pole", "polí")}) se okamžitě zastaví a data se u příjemce smažou, pokud je nedostává i přes jiné sdílení.",
                         style = MaterialTheme.typography.bodySmall
                     )
                 },
@@ -1708,7 +1708,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             )
                             Spacer(Modifier.height(2.dp))
                             val statusText = when {
-                                isWithingsAlert -> "⚠️ vyžaduje login"
+                                isWithingsAlert -> "⚠️ přihlaste se znovu"
                                 ok -> "● připojeno"
                                 else -> "○ nenastaveno"
                             }
@@ -1971,7 +1971,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                     if (hasGarminKey && !editingGarminKey) {
                         val maskedKey = remember(savedGarminKey) {
                             val k = savedGarminKey.orEmpty().trim()
-                            if (k.length > 10) "${k.take(6)}••••••••${k.takeLast(4)}" else "Uložen v Keystore"
+                            if (k.length > 10) "${k.take(6)}••••••••${k.takeLast(4)}" else "Bezpečně uložen v telefonu"
                         }
                         Row(
                             Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -2085,7 +2085,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                                     apiKey = ""
                                                     editingGarminKey = false
                                                     val res = runCatchingCancellable { sl.importService.runAll(System.currentTimeMillis()) }.getOrNull()
-                                                    "Garmin relace (Garth) úspěšně rozpoznána a uložena. " + summarizeGarminSync(res)
+                                                    "Přihlášení ke Garminu je uložené. " + summarizeGarminSync(res)
                                                 } else {
                                                     sl.secrets.putString(SecretStore.GARMIN_API_KEY, trimmed)
                                                     sl.secrets.delete(SecretStore.GARMIN_API_KEY_EXPIRES)
@@ -2165,7 +2165,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             }
                             Text(
                                 failed.message.takeIf { it.isNotBlank() }
-                                    ?: "Webová relace vypršela na serveru Withings. Pro pokračování stahování tělesných dat se znovu přihlaste heslem nebo účet odpojte.",
+                                    ?: "Přihlášení k Withings vypršelo. Aby se data dál stahovala, přihlaste se znovu heslem, nebo účet odpojte.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFFFCA5A5)
                             )
@@ -2217,7 +2217,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                         color = Color.White
                                     )
                                     Text(
-                                        "Přímý webový konektor (ID ${conn?.userId ?: webSession?.primaryUserId?.toString() ?: ""})",
+                                        "Připojeno účtem Withings (ID ${conn?.userId ?: webSession?.primaryUserId?.toString() ?: ""})",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Color(0xFF38BDF8)
                                     )
@@ -2237,7 +2237,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                         .padding(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
                                     Text(
-                                        if (failed != null) "VYŽADUJE LOGIN" else "AKTIVNÍ",
+                                        if (failed != null) "PŘIHLASTE SE" else "AKTIVNÍ",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = if (failed != null) Color(0xFFFCA5A5) else Color(0xFF34D399)
@@ -3071,7 +3071,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             )
                             Text(
                                 when {
-                                    wFailed != null -> "Relace vypršela – klepněte pro obnovení"
+                                    wFailed != null -> "Přihlášení vypršelo – klepněte a obnovte ho"
                                     wLastError != null -> "Chyba synchronizace: $wLastError"
                                     wLastSyncMs != null -> "Synchronizováno (${latestBody?.size ?: 0} metrik) · ${fmt.time(wLastSyncMs)}"
                                     wConnected -> "Připojeno – čeká na synchronizaci"
@@ -3453,7 +3453,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                         .padding(16.dp)
                 ) {
                     Text(
-                        if (advancedMode) "REŽIM KRYPTOGRAFICKÉHO SPOJENÍ RETICULUM" else "ZPŮSOB PŘIPOJENÍ KE KRUHŮM",
+                        if (advancedMode) "ZPŮSOB PŘIPOJENÍ KE KRUHŮM" else "ZPŮSOB PŘIPOJENÍ KE KRUHŮM",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color(0xFFA855F7),
@@ -3479,8 +3479,8 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                         ),
                         Triple(
                             NetworkMode.OWN_NODE,
-                            "Vlastní vybraný uzel",
-                            "Připojení pouze k uzlu, který si ručně vyberete nebo přidáte. Na místní Wi-Fi se aplikace neohlašuje ani nehledá další telefony."
+                            "Jen přes můj server",
+                            "Jen přes propojovací server, který si sami vyberete nebo přidáte. Telefony na stejné Wi-Fi se přímo nehledají."
                         )
                     )
 
@@ -3533,7 +3533,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                         enabled = !syncingCircle && !resendingAllCircle,
                         onClick = {
                             syncingCircle = true
-                            feedback = "Synchronizuji s kruhem (odesílám frontu a stahuji schránku)…"
+                            feedback = "Synchronizuji s kruhem (odesílám čekající zprávy a vybírám schránku)…"
                             scope.launch {
                                 val res = withContext(Dispatchers.IO) {
                                     runCatchingCancellable { sl.syncCircleNow(forceResendAll = false) }
@@ -3653,7 +3653,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                     )
 
                     Text(
-                        "Uzel pro doručování zpráv: ${if (propagationNode.isBlank()) "Nenastaveno" else "Aktivní"}",
+                        "Schránka pro zprávy: ${if (propagationNode.isBlank()) "Nenastaveno" else "Aktivní"}",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFF94A3B8)
                     )
@@ -3692,7 +3692,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                     }
                                 }
                             ) {
-                                Text(if (testingNodeKey == key) "Testuji…" else "Test uzlu")
+                                Text(if (testingNodeKey == key) "Testuji…" else "Test serveru")
                             }
                         }
                     }
@@ -3763,7 +3763,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                         letterSpacing = 0.8.sp
                     )
                     Text("V telefonu (čeká na spojení): $localQueueCount", style = MaterialTheme.typography.bodySmall, color = Color.White)
-                    Text("Na nodu (čeká na vyzvednutí): $storedOnNodeCount", style = MaterialTheme.typography.bodySmall, color = Color(0xFF38BDF8))
+                    Text("Ve schránce (čeká na vyzvednutí): $storedOnNodeCount", style = MaterialTheme.typography.bodySmall, color = Color(0xFF38BDF8))
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -3828,7 +3828,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                 letterSpacing = 0.8.sp
                             )
                             Text(
-                                if (host.isBlank()) "Aktivní uzel: nenastaven (pouze místní Wi-Fi)" else "Aktivní uzel: $host:$port",
+                                if (host.isBlank()) "Používaný server: žádný (jen stejná Wi-Fi)" else "Používaný server: $host:$port",
                                 style = MaterialTheme.typography.bodySmall,
                                 fontFamily = JetBrainsMonoFamily,
                                 color = Color(0xFF2DD4BF),
@@ -3873,7 +3873,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                     }
                                 }
                             ) {
-                                Text(if (testingNodeKey == key) "Testuji…" else "Test uzlu")
+                                Text(if (testingNodeKey == key) "Testuji…" else "Test serveru")
                             }
                         }
                     }
@@ -3975,7 +3975,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                             runCatchingCancellable { DeliveryState.valueOf(it.state) }.getOrNull() == DeliveryState.ACKED
                         }
                         Text(
-                            "KRYPTOGRAFICKÁ ADRESA & ODCHOZÍ FRONTA ($advPendingCount čekajících)",
+                            "MOJE ADRESA A ČEKAJÍCÍ ZPRÁVY ($advPendingCount)",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color(0xFF2DD4BF),
@@ -4016,7 +4016,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
 
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "Diagnostika: TCP Gateway ${if (sl.bridge.isGatewayOnline) "ONLINE" else "OFFLINE"} · AutoInterface aktivní",
+                            "Propojovací server: ${if (sl.bridge.isGatewayOnline) "připojeno" else "nepřipojeno"}",
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = JetBrainsMonoFamily,
                             color = Color(0xFF94A3B8)
@@ -4073,7 +4073,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                "Fronta: ${localPendingRows.size} v telefonu · ${storedOnNodeRows.size} na nodu · ${ackedRows.size} vyzvednuto",
+                                "Zprávy: ${localPendingRows.size} v telefonu · ${storedOnNodeRows.size} ve schránce · ${ackedRows.size} vyzvednuto",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF94A3B8),
@@ -4145,7 +4145,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                     runCatchingCancellable { sl.bridge.applyPropagationNode() }
                     withContext(Dispatchers.Main) {
                         showPublicNodes = false
-                        feedback = "Vybrán veřejný uzel $combined."
+                        feedback = "Vybrán veřejný server $combined."
                         tick++
                     }
                 }
@@ -4169,7 +4169,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
             sl = sl,
             onImported = { cfg ->
                 showQrImport = false
-                feedback = "Načtena konfigurace uzlu ${cfg.name} (${cfg.host}:${cfg.port})."
+                feedback = "Načteno nastavení serveru ${cfg.name} (${cfg.host}:${cfg.port})."
                 tick++
             },
             onDismiss = { showQrImport = false }
@@ -4188,14 +4188,14 @@ internal fun formatCircleSyncFeedback(
     if (res.sent > 0) parts += "odesláno ${res.sent}"
     if (res.received > 0) parts += "přijato ${res.received}"
     if (res.pendingLocal > 0) parts += "čeká v telefonu ${res.pendingLocal}"
-    if (res.storedOnNode > 0) parts += "na nodu ${res.storedOnNode}"
+    if (res.storedOnNode > 0) parts += "ve schránce ${res.storedOnNode}"
 
     val offlineHint = when {
         mode == NetworkMode.LOCAL_ONLY && res.localPeersCount == 0 && res.pendingLocal > 0 ->
             " (na místní Wi-Fi nebyl nalezen žádný spárovaný telefon)"
         mode == NetworkMode.OWN_NODE && !res.gatewayOnline -> ownNodeOfflineHint(res)
         mode != NetworkMode.LOCAL_ONLY && !res.gatewayOnline && res.localPeersCount == 0 ->
-            " (uzel je OFFLINE a na místní Wi-Fi nikdo není — zkontrolujte připojení)"
+            " (propojovací server není připojený a na stejné Wi-Fi nikdo není — zkontrolujte připojení)"
         else -> directDeliveryHint(res, mode)
     }
 
@@ -4205,7 +4205,7 @@ internal fun formatCircleSyncFeedback(
     return when {
         offlineHint.isNotEmpty() -> "$prefix: nic nebylo přeneseno.$offlineHint"
         !res.hasActiveGrants -> "$prefix dokončena: nemáte zapnuté žádné aktivní sdílení pro kruh nebo kontakty."
-        forceResendAll -> "$prefix dokončena: žádná sdílená data k odeslání v aktivním okně."
+        forceResendAll -> "$prefix dokončena: ve sdíleném období nejsou žádná data k odeslání."
         else -> "$prefix dokončena: vše je aktuální (žádné nové změny k odeslání ani k vyzvednutí)."
     }
 }

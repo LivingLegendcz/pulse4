@@ -25,22 +25,22 @@ object Labels {
     fun delivery(s: DeliveryState) = when (s) {
         DeliveryState.QUEUED -> "Čeká na spojení"
         DeliveryState.HANDED_TO_TRANSPORT -> "Předáno síti (nepotvrzeno aplikací příjemce)"
-        DeliveryState.STORED_IN_PROPAGATION -> "Uloženo v LXMF schránce"
+        DeliveryState.STORED_IN_PROPAGATION -> "Uloženo ve schránce, čeká na vyzvednutí"
         DeliveryState.ACKED -> "Potvrzeno příjemcem"
         DeliveryState.CANCELLED -> "Zrušeno"
         DeliveryState.SUPERSEDED -> "Nahrazeno novější verzí"
-        DeliveryState.EXPIRED_NEEDS_SNAPSHOT -> "Vypršelo / odmítnuto – pošle se nový snapshot"
-        DeliveryState.FAILED_PERMANENT -> "Neodesláno – odmítnuto uzlem (zkusí se znovu po změně uzlu, na Wi-Fi nebo ručním syncu)"
+        DeliveryState.EXPIRED_NEEDS_SNAPSHOT -> "Vypršelo / odmítnuto – pošlou se aktuální data"
+        DeliveryState.FAILED_PERMANENT -> "Neodesláno – odmítnuto serverem (zkusí se znovu po změně serveru, na Wi-Fi nebo při ruční synchronizaci)"
         DeliveryState.REJECTED_BY_PEER -> "Odmítnuto aplikací příjemce – sama se znovu neposílá"
     }
 
     /** Čitelný důvod chyby doručení (kódy z transportní vrstvy přeloží, ostatní nechá). */
     fun deliveryError(reason: String): String = when {
         reason.startsWith(app.pulse4.sync.TransportResult.TOO_LARGE) ->
-            "zpráva je větší, než propagation uzel přijímá" +
+            "zpráva je větší, než schránka přijímá" +
                 (reason.substringAfter(':', "").trim().takeIf { it.isNotEmpty() }?.let { " ($it)" } ?: "")
         reason.startsWith(app.pulse4.sync.TransportResult.REJECTED_BY_NODE) ->
-            "propagation uzel zprávu odmítl (limit velikosti, politika uzlu nebo stamp)"
+            "schránka zprávu odmítla (limit velikosti nebo pravidla serveru)"
         reason == app.pulse4.sync.RejectReason.UNKNOWN_SCHEMA.name ->
             "aplikace příjemce této zprávě nerozumí (starší verze aplikace); odejde, až si ji příjemce aktualizuje"
         reason == app.pulse4.sync.RejectReason.INVALID_PAYLOAD.name ->
@@ -67,7 +67,7 @@ object Labels {
         ProposalStatus.PENDING -> "Čeká na přijetí vlastníkem"
         ProposalStatus.ACCEPTED -> "Přijato"
         ProposalStatus.REJECTED -> "Zamítnuto"
-        ProposalStatus.CONFLICT -> "Konflikt: změna vychází ze starší revize"
+        ProposalStatus.CONFLICT -> "Konflikt: změna vychází ze starší verze plánu"
     }
 
     fun provider(p: Provider) = when (p) {
@@ -148,7 +148,7 @@ object Labels {
     /** Omezení odvolání se popisují přesně a bez slibů navíc. */
     fun revocation(l: RevocationLimit) = when (l) {
         RevocationLimit.ALREADY_DELIVERED_CANNOT_BE_RECALLED -> "Už doručená data nelze spolehlivě vzít zpět; příjemci byl odeslán požadavek na odstranění."
-        RevocationLimit.MESSAGES_ON_FOREIGN_NODE_MAY_REMAIN -> "Zprávy čekající na cizím uzlu nemusí jít odvolat."
+        RevocationLimit.MESSAGES_ON_FOREIGN_NODE_MAY_REMAIN -> "Zprávy čekající v cizí schránce nemusí jít odvolat."
         RevocationLimit.OFFLINE_RECIPIENT_LEARNS_LATER -> "Offline zařízení se o odvolání dozví až po doručení nového stavu."
     }
 
@@ -160,7 +160,7 @@ object Labels {
         is ProviderError.Forbidden -> "Služba odmítla přístup (403). Nic se neopakuje."
         is ProviderError.RateLimited -> e.retryAfterS?.let { "Limit služby, další pokus za $it s." } ?: "Limit služby, zkusí se později."
         is ProviderError.Network -> "Síť není dostupná."
-        is ProviderError.MfaRequired -> "Je potřeba kód MFA."
+        is ProviderError.MfaRequired -> "Je potřeba ověřovací kód."
         is ProviderError.NotConfigured -> "Není nakonfigurováno: ${e.what}"
         is ProviderError.Server -> "Chyba služby (${e.code})."
         is ProviderError.Timeout -> "Odpověď nedorazila; výsledek je nejistý."
@@ -191,8 +191,8 @@ object Labels {
         "Forbidden" -> "Služba odmítla přístup (403)."
         "RateLimited" -> "Limit požadavků služby, zkusí se později."
         "Network" -> "Síť není dostupná."
-        "MfaRequired" -> "Vyžadováno dvoufázové ověření (MFA)."
-        "NotConfigured" -> "Chybí ověřená konfigurace."
+        "MfaRequired" -> "Je potřeba ověřovací kód."
+        "NotConfigured" -> "Chybí ověřené nastavení."
         "Server" -> "Chyba serveru služby."
         "Timeout" -> "Spojení vypršelo."
         "EmptyResponse" -> "Služba nevrátila žádná data."
@@ -229,9 +229,9 @@ object Labels {
         RetryAction.NeedNewApiKey -> "Je potřeba nový klíč / nové přihlášení"
         is RetryAction.WaitAndRetry -> "Zkusí se znovu za ${a.delayMs / 1000} s"
         RetryAction.ShowForbidden -> "Přístup odepřen (403)"
-        RetryAction.PauseForMfa -> "Čeká na kód MFA"
+        RetryAction.PauseForMfa -> "Čeká na ověřovací kód"
         RetryAction.ShowNetworkUnavailable -> "Síť není dostupná"
-        RetryAction.ShowNotConfigured -> "Chybí ověřená konfigurace"
+        RetryAction.ShowNotConfigured -> "Chybí ověřené nastavení"
     }
 
     fun result(r: AreaResult?) = when (r) {

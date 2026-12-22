@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Texty připojení a sítě Reticulum přidané mimo hlavní strings.xml. Angličtina je ve values-en/. -->
 <resources>
-    <string name="ui_net_zadny_uzel_neni_vybran">Žádný uzel není vybrán</string>
-    <string name="ui_net_bez_uzlu">Bez uzlu</string>
+    <string name="ui_net_zadny_uzel_neni_vybran">Žádný server není vybraný</string>
+    <string name="ui_net_bez_uzlu">Bez serveru</string>
 </resources>

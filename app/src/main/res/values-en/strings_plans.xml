@@ -161,7 +161,7 @@
     <string name="plans_action_refused">The action failed: %1$s</string>
     <string name="plans_problem_propose_not_allowed">The plan owner did not allow you to propose changes.</string>
     <string name="plans_problem_copy_not_allowed">The plan owner did not allow you to copy workouts.</string>
-    <string name="plans_problem_queue_full">The outgoing message queue is full. Try again later.</string>
+    <string name="plans_problem_queue_full">Too many messages are waiting to be sent. Try again later.</string>
     <string name="plans_problem_no_recipient">Pick at least one contact.</string>
     <string name="plans_problem_empty_circle">There is nobody in the circle to share the plan with.</string>
     <string name="plans_problem_share_not_found">The plan share was not found.</string>

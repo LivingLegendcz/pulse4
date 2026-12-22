@@ -145,8 +145,8 @@ class ActivityView(val track: List<TrackPoint>) {
         p.strideLengthM?.let { list += "Délka kroku" to f.stride(it) }
         p.groundContactTimeMs?.let { list += "Doba kontaktu" to "${f.number(it, 0)} ms" }
         p.groundContactBalancePct?.let { list += "Vyváženost kontaktu" to "${f.number(it, 1)} % L" }
-        p.verticalOscillationCm?.let { list += "Vert. oscilace" to "${f.number(it, 1)} cm" }
-        p.verticalRatioPct?.let { list += "Vert. poměr" to "${f.number(it, 1)} %" }
+        p.verticalOscillationCm?.let { list += "Pohyb nahoru/dolů" to "${f.number(it, 1)} cm" }
+        p.verticalRatioPct?.let { list += "Výška/délka kroku" to "${f.number(it, 1)} %" }
         p.staminaPct?.let { list += "Výdrž (Stamina)" to "${f.number(it, 0)} %" }
         p.performanceCondition?.let { list += "Zhodnocení kondice" to (if (it > 0) "+$it" else "$it") }
         list += "Poloha" to if (p.hasPosition) "%.5f, %.5f".format(java.util.Locale.ROOT, p.lat, p.lon) else "bez GPS"

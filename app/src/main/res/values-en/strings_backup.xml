@@ -25,9 +25,9 @@
     <string name="backup_problem_restore_failed">The restore failed. Nothing was written to the phone.</string>
     <string name="backup_problem_picker_unavailable">The system file picker is not available on this phone.</string>
     <string name="recovery_checking">Checking…</string>
-    <string name="recovery_transient_text">Android key storage did not respond (%1$s: %2$s). No data was deleted. Try again in a moment.</string>
+    <string name="recovery_transient_text">The phone\'s secure storage did not respond (%1$s: %2$s). No data was deleted. Try again in a moment.</string>
     <string name="recovery_db_key_text">The database key could not be decrypted (%1$s: %2$s). No data was deleted.</string>
-    <string name="recovery_identity_text">The private Reticulum identity could not be decrypted (%1$s: %2$s). Your data on the phone is untouched.</string>
+    <string name="recovery_identity_text">The private key of your sharing address could not be read (%1$s: %2$s). Your data on the phone is untouched.</string>
     <string name="recovery_db_unreadable_title">The database could not be opened</string>
     <string name="recovery_db_unreadable_text">The database could not be opened (%1$s). The cause may be full storage, a damaged file or a fault after an app update. No data was deleted.</string>
     <string name="recovery_wait_hint">Close the app and open it again, or restart the phone. If the error persists after that, the app will offer more options.</string>

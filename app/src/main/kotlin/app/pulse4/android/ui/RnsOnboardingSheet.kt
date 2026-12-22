@@ -74,7 +74,7 @@ data class CuratedPublicNode(
     val host: String,
     val port: Int,
     val transportLabel: String = "TCPClientInterface",
-    val connectionType: String = "Veřejný TCP uzel",
+    val connectionType: String = "Veřejný propojovací server",
 )
 
 enum class NodeReachability {
@@ -183,7 +183,7 @@ fun RnsOnboardingCard(
                                 val h = customHost.trim()
                                 val p = customPort.toIntOrNull()
                                 if (h.isBlank() || h.any { it.isWhitespace() } || "://" in h) {
-                                    customError = "Zadejte platnou adresu nebo IP bez protokolu (např. uzel.example.cz)."
+                                    customError = "Zadejte platnou adresu nebo IP bez protokolu (např. server.example.cz)."
                                     return@Button
                                 }
                                 if (p == null || p !in 1..65535) {
@@ -199,7 +199,7 @@ fun RnsOnboardingCard(
                                     sl.settings.rnsOnboardingCompleted = true
                                     runCatchingCancellable { sl.bridge.applyPropagationNode() }
                                     withContext(Dispatchers.Main) {
-                                        onFeedback("Vlastní uzel $combined byl uložen a aktivován.")
+                                        onFeedback("Server $combined je uložený a používá se.")
                                         onCompleted()
                                     }
                                 }
@@ -241,7 +241,7 @@ fun RnsOnboardingCard(
                         sl.settings.rnsOnboardingCompleted = true
                         runCatchingCancellable { sl.bridge.applyPropagationNode() }
                         withContext(Dispatchers.Main) {
-                            onFeedback("Pokračujete v režimu Pouze místní Wi-Fi (bez vzdáleného uzlu).")
+                            onFeedback("Sdílení teď funguje jen doma na stejné Wi-Fi (bez serveru).")
                             onCompleted()
                         }
                     }
@@ -269,7 +269,7 @@ fun RnsOnboardingCard(
                     runCatchingCancellable { sl.bridge.applyPropagationNode() }
                     withContext(Dispatchers.Main) {
                         showPublicNodes = false
-                        onFeedback("Veřejný uzel $combined byl uložen a aktivován.")
+                        onFeedback("Veřejný server $combined je uložený a používá se.")
                         onCompleted()
                     }
                 }
@@ -283,7 +283,7 @@ fun RnsOnboardingCard(
             sl = sl,
             onImported = { cfg ->
                 showQrImport = false
-                onFeedback("Konfigurace uzlu ${cfg.name} (${cfg.host}:${cfg.port}) byla uložena.")
+                onFeedback("Nastavení serveru ${cfg.name} (${cfg.host}:${cfg.port}) je uložené.")
                 onCompleted()
             },
             onDismiss = { showQrImport = false }
@@ -508,7 +508,7 @@ fun RnsQrShareDialog(
                         ) {
                             Image(
                                 bitmap = bmp.asImageBitmap(),
-                                contentDescription = "QR kód konfigurace uzlu",
+                                contentDescription = "QR kód s nastavením serveru",
                                 modifier = Modifier
                                     .size(220.dp)
                                     .padding(8.dp),
@@ -534,7 +534,7 @@ fun RnsQrShareDialog(
                         ) {
                             Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(if (copied) "Konfigurace zkopírována" else "Kopírovat text konfigurace")
+                            Text(if (copied) "Zkopírováno" else "Kopírovat jako text")
                         }
                     },
                     onFailure = {
@@ -575,7 +575,7 @@ fun RnsQrImportDialog(
             },
             onFailure = { err ->
                 previewConfig = null
-                errorMsg = "Neplatná nebo nepovolená konfigurace QR kódu: ${err.message ?: "neznámá chyba"}"
+                errorMsg = "QR kód neobsahuje platné nastavení serveru: ${err.message ?: "neznámá chyba"}"
             }
         )
     }
@@ -662,11 +662,11 @@ fun RnsQrImportDialog(
                             Text("Adresa: ${cfg.host}", style = MaterialTheme.typography.bodySmall, fontFamily = JetBrainsMonoFamily)
                             Text("Port: ${cfg.port}", style = MaterialTheme.typography.bodySmall, fontFamily = JetBrainsMonoFamily)
                             Text(
-                                "Typ připojení: ${if (cfg.transport == RnsTransportType.TCP_CLIENT) "TCPClientInterface" else cfg.transport.name}",
+                                "Typ připojení: ${if (cfg.transport == RnsTransportType.TCP_CLIENT) "přes internet (TCP)" else cfg.transport.name}",
                                 style = MaterialTheme.typography.bodySmall
                             )
                             Text(
-                                "Offline schránka: ${cfg.propagationNode ?: "Nenastaveno"}",
+                                "Schránka: ${cfg.propagationNode ?: "Nenastaveno"}",
                                 style = MaterialTheme.typography.bodySmall,
                                 fontFamily = JetBrainsMonoFamily
                             )

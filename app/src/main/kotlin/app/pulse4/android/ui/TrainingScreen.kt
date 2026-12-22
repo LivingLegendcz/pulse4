@@ -298,7 +298,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                             border = BorderStroke(1.dp, activeHeroAccent.copy(alpha = 0.35f))
                         ) {
                             Text(
-                                text = if (draft.workout.sport == Sport.CYCLING) "FIT · CYKLISTIKA" else "FIT · BĚH",
+                                text = if (draft.workout.sport == Sport.CYCLING) "CYKLISTIKA" else "BĚH",
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
                                 fontWeight = FontWeight.Bold,
                                 color = activeHeroAccent,
@@ -385,7 +385,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                                     .padding(start = 10.dp)
                             ) {
                                 Text(
-                                    head?.let { "REV #${it.revision}" } ?: "P2P MESH",
+                                    head?.let { "Verze ${it.revision}" } ?: "Prázdný",
                                     style = MaterialTheme.typography.titleMedium.copy(fontFamily = JetBrainsMonoFamily),
                                     fontWeight = FontWeight.ExtraBold,
                                     color = if (proposals.isNotEmpty()) Color(0xFFF59E0B) else Color(0xFFA855F7)
@@ -814,7 +814,7 @@ fun TrainingScreen(sl: ServiceLocator) {
             )
             head?.let {
                 Text(
-                    "REVIZE #${it.revision}",
+                    "VERZE ${it.revision}",
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF2DD4BF),

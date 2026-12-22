@@ -11,9 +11,9 @@ import app.pulse4.android.di.CircleSyncSummary
 internal fun directDeliveryHint(res: CircleSyncSummary, mode: NetworkMode): String = when {
     mode == NetworkMode.LOCAL_ONLY || !res.gatewayOnline || res.propagationConfigured || res.pendingLocal == 0 -> ""
     res.tooLargeForDirect > 0 ->
-        " (${res.tooLargeForDirect}× příliš velké na přímé doručení bez potvrzeného spojení: nastavte schránku " +
-            "(propagation uzel), nebo aktualizujte aplikaci u příjemce)"
+        " (${res.tooLargeForDirect}× příliš velké na přímé doručení bez potvrzeného spojení: nastavte schránku" +
+            ", nebo aktualizujte aplikaci u příjemce)"
     res.sent == 0 && res.localPeersCount == 0 ->
-        " (příjemce teď není online; bez schránky (propagation uzlu) se doručí, až se připojí)"
+        " (příjemce teď není online; bez schránky se doručí, až se připojí)"
     else -> ""
 }

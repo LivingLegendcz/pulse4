@@ -28,10 +28,10 @@ enum class MapProvider(
 ) {
     OFFLINE_CANVAS(
         storedName = "OFFLINE_CANVAS",
-        title = "Bez mapového podkladu (Offline plátno)",
-        shortLabel = "Offline",
-        subtitle = "Pouze čistá vektorová křivka trasy bez stahování dlaždic ze sítě",
-        attribution = "Offline vektorové vykreslení",
+        title = "Bez mapy",
+        shortLabel = "Bez mapy",
+        subtitle = "Nakreslí se jen čára trasy, nic se nestahuje",
+        attribution = "žádný",
     ),
     OSM_STANDARD(
         storedName = "OSM_STANDARD",
@@ -71,9 +71,9 @@ enum class MapProvider(
         storedName = "CUSTOM_URL",
         title = "Vlastní zdroj mapy",
         shortLabel = "Vlastní",
-        subtitle = "Vlastní styl MapLibre (style.json) nebo šablona dlaždic zadaná níže; " +
+        subtitle = "Vlastní styl MapLibre (style.json) nebo adresa mapových dlaždic zadaná níže; " +
             "za dodržení podmínek poskytovatele odpovídáte vy",
-        attribution = "Vlastní zdroj dlaždic",
+        attribution = "vlastní adresa mapy",
     ),
     ;
 

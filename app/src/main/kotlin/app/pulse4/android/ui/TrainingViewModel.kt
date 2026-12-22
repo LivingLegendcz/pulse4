@@ -12,7 +12,6 @@ import app.pulse4.android.di.ServiceMigrations
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.provider.ProviderError
 import app.pulse4.sync.Wire
-import app.pulse4.training.ExportOutcome
 import app.pulse4.training.ExportRecord
 import app.pulse4.training.PlanOp
 import app.pulse4.training.PlanRevision
@@ -28,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -51,8 +51,10 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
     private val _status = MutableStateFlow<String?>(null)
     val status: StateFlow<String?> = _status.asStateFlow()
 
+    /** Návrhy spolupracovníků, které čekají na rozhodnutí o plánu na této obrazovce (ne o jiném uloženém plánu). */
     val proposals: StateFlow<List<ProposalRow>> =
-        sl.db.plans().openProposals().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        combine(sl.db.plans().openProposals(), _planId) { rows, id -> rows.filter { it.planId == id } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _busy = MutableStateFlow(false)
 
@@ -100,25 +102,25 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
     }
 
     fun saveToPlan(workout: Workout, date: String) {
-        editPlan(::submitMessage) { self -> listOf(PlanOp.Add(ScheduledWorkout(UUID.randomUUID().toString(), workout.copy(ownerId = self), self, date))) }
+        editPlan(PlanMessages::saved) { self -> listOf(PlanOp.Add(ScheduledWorkout(UUID.randomUUID().toString(), workout.copy(ownerId = self), self, date))) }
     }
 
     /** Přesune trénink vlastního plánu na jiný den; diváci plánu dostanou novou verzi. */
     fun moveWorkout(sw: ScheduledWorkout, date: LocalDate) {
         val op = PlanChanges.reschedule(sw, date) ?: return
-        editPlan({ r -> changeMessage(r, R.string.plans_workout_moved) }) { listOf(op) }
+        editPlan({ r -> PlanMessages.changed(r, R.string.plans_workout_moved) }) { listOf(op) }
     }
 
     /** Smaže trénink z vlastního plánu; diváci plánu dostanou novou verzi. */
     fun deleteWorkout(sw: ScheduledWorkout) {
-        editPlan({ r -> changeMessage(r, R.string.plans_workout_deleted) }) { listOf(PlanOp.Remove(sw.id)) }
+        editPlan({ r -> PlanMessages.changed(r, R.string.plans_workout_deleted) }) { listOf(PlanOp.Remove(sw.id)) }
     }
 
     /**
      * Úprava vlastního plánu v jedné transakci s čtením jeho hlavy ([OwnPlanEditor]); nová verze se hned porovná
      * s tím, co mají diváci plánu, a rozdíl se zařadí k odeslání (A-02).
      */
-    private fun editPlan(message: (SubmitResult) -> String, ops: (self: String) -> List<PlanOp>) {
+    private fun editPlan(message: (SubmitResult) -> PlanMessage, ops: (self: String) -> List<PlanOp>) {
         val id = _planId.value ?: return
         if (!_busy.compareAndSet(expect = false, update = true)) return
         viewModelScope.launch {
@@ -128,7 +130,7 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
                     val now = System.currentTimeMillis()
                     val result = OwnPlanEditor.edit(sl.db, sl.planService, id, self, ops(self), now)
                     if (result is SubmitResult.Accepted) sl.shareService.flushPlanNotifications(now)
-                    message(result)
+                    message(result).text(sl.context)
                 }
             } finally {
                 _busy.value = false
@@ -136,9 +138,6 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
             reload()
         }
     }
-
-    private fun changeMessage(r: SubmitResult, okRes: Int): String =
-        if (r is SubmitResult.Rejected) sl.context.getString(R.string.plans_change_failed, r.reason) else sl.context.getString(okRes)
 
     /** Uloží trénink z editoru jako vlastní šablonu. */
     fun saveTemplate(workout: Workout) {
@@ -163,7 +162,7 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
             try {
                 _status.value = withContext(Dispatchers.IO) {
                     try {
-                        exportMessage(sl.exportService.run(id, revision, sw.id, sw.date, sw.workout))
+                        PlanMessages.exported(sl.exportService.run(id, revision, sw.id, sw.date, sw.workout)).text(sl.context)
                     } catch (e: ProviderError) {
                         Labels.error(e)
                     }
@@ -175,15 +174,20 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
         }
     }
 
+    /**
+     * Rozhodnutí o návrhu spolupracovníka. Výsledek se vlastníkovi vždy řekne: přijetí se nemusí povést (autor
+     * mezitím přišel o právo, plán se změnil, změnu nejde použít) a návrh pak z čekajících zmizí jako zamítnutý.
+     */
     fun decide(proposalId: String, accept: Boolean) {
         if (!_busy.compareAndSet(expect = false, update = true)) return
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                _status.value = withContext(Dispatchers.IO) {
                     val now = System.currentTimeMillis()
-                    OwnPlanEditor.decide(sl.db, sl.planService, proposalId, accept, sl.bridge.ensureStarted().deliveryHash, now)
+                    val result = OwnPlanEditor.decide(sl.db, sl.planService, proposalId, accept, sl.bridge.ensureStarted().deliveryHash, now)
                     // Odpověď autorovi i nová verze pro diváky vzniknou ze stavu plánu (A-02).
                     sl.shareService.flushPlanNotifications(now)
+                    PlanMessages.decided(result).text(sl.context)
                 }
             } finally {
                 _busy.value = false
@@ -193,19 +197,6 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
     }
 
     companion object {
-        fun submitMessage(r: SubmitResult): String = when (r) {
-            is SubmitResult.Accepted -> "Jednotka uložena do tréninkového plánu (revize ${r.revision.revision})"
-            is SubmitResult.Rejected -> "Nelze přidat: ${r.reason}"
-            else -> "Návrh čeká na schválení"
-        }
-
-        fun exportMessage(o: ExportOutcome): String = when (o) {
-            is ExportOutcome.Finished -> "Export do Garmin Connect dokončen"
-            is ExportOutcome.NeedsVerification -> "Nutno ověřit v Garmin Connect"
-            is ExportOutcome.ExternalChange -> "Trénink byl v Garminu změněn mimo aplikaci – nepřepsáno"
-            is ExportOutcome.Failed -> "Export selhal: ${o.record.message}"
-        }
-
         /**
          * Řádek šablony z tréninku v editoru. Šablona nenese ničí identitu (ownerId se maže), vlastníka dostane
          * trénink až při uložení do plánu; přejmenování identity se jí proto netýká.

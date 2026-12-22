@@ -18,6 +18,7 @@ import app.pulse4.training.OutgoingProposals
 import app.pulse4.training.OutgoingStatus
 import app.pulse4.training.PlanOp
 import app.pulse4.training.PlanPublication
+import app.pulse4.training.PlanRejection
 import app.pulse4.training.PlanRevision
 import app.pulse4.training.PlanService
 import app.pulse4.training.PlanWire
@@ -41,7 +42,32 @@ data class OutgoingProposal(
     /** Poslední zjištěný stav zprávy; položka fronty se po čase maže, stav doručení se tím neztratí. */
     val delivery: String? = null,
     val deliveryError: String? = null,
+    /**
+     * Tréninky, kterých se návrh týká, tak jak je plán měl při odeslání. Seznam vlastních návrhů podle nich popisuje,
+     * co se navrhlo, i poté, co vlastník návrh přijal a plán už vypadá jinak. Starší záznam pole nemá.
+     */
+    val before: List<ScheduledWorkout> = emptyList(),
 )
+
+/** Proč akce spolupráce na plánu neproběhla. Větu pro uživatele z toho skládá obrazovka v jeho jazyce. */
+sealed interface PlanProblem {
+    /** Pravidla plánu změnu nepřipustila. */
+    data class Refused(val why: PlanRejection) : PlanProblem
+
+    /** Vlastník plánu nám návrhy nepovolil. */
+    data object ProposalsNotAllowed : PlanProblem
+
+    /** Vlastník plánu nám kopírování nepovolil. */
+    data object CopyNotAllowed : PlanProblem
+    data object QueueFull : PlanProblem
+    data object NoRecipient : PlanProblem
+    data object EmptyCircle : PlanProblem
+    data object ShareNotFound : PlanProblem
+    data object OwnPlanMissing : PlanProblem
+}
+
+/** Neúspěch akce spolupráce na plánu s důvodem jako kódem ([PlanProblem]); text zprávy je jen pro logy. */
+class PlanActionException(val problem: PlanProblem) : IllegalStateException(problem.toString())
 
 /** Kopie plánu, který s námi sdílí někdo jiný. */
 data class SharedPlan(val ownerId: String, val replica: PlanWire.Replica) {
@@ -80,26 +106,26 @@ class PlanCollaboration internal constructor(
             ops = ops, createdAtMs = nowMs, note = note?.trim()?.take(MAX_NOTE_LENGTH)?.takeIf { it.isNotEmpty() },
         )
         val problem = if (plan.right != PlanRight.PROPOSE && plan.right != PlanRight.EDIT) {
-            "Vlastník plánu vám návrhy nepovolil."
+            PlanProblem.ProposalsNotAllowed
         } else {
-            PlanService.invalidReason(p)
+            PlanService.invalidReason(p)?.let(PlanProblem::Refused)
         }
-        if (problem != null) return Result.failure(IllegalStateException(problem))
+        if (problem != null) return Result.failure(PlanActionException(problem))
         val msg = MessageBuilder(self).build(
             plan.ownerId, Kinds.PLAN_PROPOSAL, PlanPublication.PROPOSAL_OBJECT, p.id, 1, json.encodeToString(ChangeProposal.serializer(), p), nowMs,
         )
         val e = msg.envelope
         val item = OutboxItem(e.eventId, e.recipient, e.kind, e.objectType, e.objectId, e.objectVersion, null, Wire.encode(msg), nowMs)
+        val targets = ops.mapTo(HashSet()) { it.targetId }
+        val out = OutgoingProposal(plan.ownerId, p, e.eventId, before = plan.plan.workouts.filter { it.id in targets })
         val result = db.runInTransaction<EnqueueResult> {
-            outbox.enqueue(item).also {
-                if (it is EnqueueResult.Queued) db.plans().putProposal(row(OutgoingProposal(plan.ownerId, p, e.eventId)))
-            }
+            outbox.enqueue(item).also { if (it is EnqueueResult.Queued) db.plans().putProposal(row(out)) }
         }
         return if (result is EnqueueResult.Queued) {
             onQueued()
             Result.success(p)
         } else {
-            Result.failure(IllegalStateException("Fronta odchozích zpráv je plná."))
+            Result.failure(PlanActionException(PlanProblem.QueueFull))
         }
     }
 
@@ -110,7 +136,8 @@ class PlanCollaboration internal constructor(
     fun outgoing(): List<OutgoingView> = db.plans().outgoingProposalsNow().mapNotNull(::decodeOutgoing).map { out ->
         val queued = db.outbox().find(out.eventId)
         val remembered = if (queued != null && (queued.state != out.delivery || queued.lastError != out.deliveryError)) {
-            out.copy(delivery = queued.state, deliveryError = queued.lastError).also { db.plans().putProposal(row(it)) }
+            // Jen úprava existujícího řádku: návrh, který uživatel mezitím skryl, se tím nevrátí.
+            out.copy(delivery = queued.state, deliveryError = queued.lastError).also { db.plans().updateOutgoing(rowId(it.proposal.id), encode(it)) }
         } else {
             out
         }
@@ -121,9 +148,16 @@ class PlanCollaboration internal constructor(
         OutgoingView(remembered, decision, OutgoingProposals.status(decision, delivery, remembered.deliveryError))
     }.sortedByDescending { it.proposal.proposal.createdAtMs }
 
-    /** Vyřízený návrh zmizí ze seznamu. */
+    /**
+     * Návrh zmizí ze seznamu i s odpovědí vlastníka, kterou jsme k němu dostali. Další odpověď na skrytý návrh se už
+     * neuloží ([awaitsDecision]).
+     */
     fun dismiss(proposalId: String) {
-        db.plans().deleteProposal(rowId(proposalId))
+        db.runInTransaction {
+            val owner = db.plans().proposal(rowId(proposalId))?.let(::decodeOutgoing)?.ownerId
+            db.plans().deleteProposal(rowId(proposalId))
+            if (owner != null) db.inbox().removeObject(owner, PlanPublication.DECISION_OBJECT, proposalId)
+        }
     }
 
     /**
@@ -131,7 +165,7 @@ class PlanCollaboration internal constructor(
      * „kopírovat“ a vyšším). Kopie je samostatná jednotka vlastního plánu; s originálem už nesouvisí.
      */
     fun copyToOwnPlan(plan: SharedPlan, workout: ScheduledWorkout, ownPlanId: String, date: String, planService: PlanService, nowMs: Long): SubmitResult {
-        if (plan.right == null || plan.right == PlanRight.VIEW) return SubmitResult.Rejected("Vlastník plánu kopírování nepovolil")
+        if (plan.right == null || plan.right == PlanRight.VIEW) return SubmitResult.Rejected(PlanRejection.NO_RIGHT)
         val self = selfIdProvider()
         val id = UUID.randomUUID().toString()
         val copy = ScheduledWorkout(id, workout.workout.copy(id = id, ownerId = self), self, date)
@@ -142,15 +176,24 @@ class PlanCollaboration internal constructor(
         /** Stav řádku tabulky `proposal` pro vlastní odeslaný návrh. */
         const val OUTGOING = "OUTGOING"
         private const val ID_PREFIX = "out:"
-        const val MAX_NOTE_LENGTH = 500
+        const val MAX_NOTE_LENGTH = PlanService.MAX_NOTE_LENGTH
 
         fun rowId(proposalId: String): String = ID_PREFIX + proposalId
 
-        private fun row(out: OutgoingProposal) =
-            ProposalRow(rowId(out.proposal.id), out.proposal.planId, OUTGOING, Wire.json.encodeToString(OutgoingProposal.serializer(), out))
+        private fun encode(out: OutgoingProposal) = Wire.json.encodeToString(OutgoingProposal.serializer(), out)
 
-        private fun decodeOutgoing(row: ProposalRow): OutgoingProposal? =
-            runCatchingCancellable { Wire.json.decodeFromString(OutgoingProposal.serializer(), row.json) }.getOrNull()
+        private fun row(out: OutgoingProposal) = ProposalRow(rowId(out.proposal.id), out.proposal.planId, OUTGOING, encode(out))
+
+        internal fun decodeOutgoing(row: ProposalRow): OutgoingProposal? = row.takeIf { it.status == OUTGOING }?.let {
+            runCatchingCancellable { Wire.json.decodeFromString(OutgoingProposal.serializer(), it.json) }.getOrNull()
+        }
+
+        /**
+         * Čekáme od vlastníka [owner] odpověď na návrh [proposalId]? Jen na návrh, který jsme mu sami poslali a ještě
+         * ho neskryli; odpovědi na cokoli jiného se neukládají ([app.pulse4.training.PlanSyncHandlers]).
+         */
+        fun awaitsDecision(db: AppDatabase, owner: String, proposalId: String): Boolean =
+            db.plans().proposal(rowId(proposalId))?.let(::decodeOutgoing)?.ownerId == owner
 
         /** Čitelné kopie plánů od jejich vlastníků, seřazené podle vlastníka a plánu. */
         fun sharedPlansOf(rows: List<ReceivedRow>): List<SharedPlan> = rows.asSequence()

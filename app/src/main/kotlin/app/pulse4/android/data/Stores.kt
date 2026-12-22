@@ -21,10 +21,17 @@ import app.pulse4.sync.SentMarkers
 import app.pulse4.sync.Wire
 import app.pulse4.training.ChangeProposal
 import app.pulse4.training.PlanHistory
+import app.pulse4.training.PlanRejection
 import app.pulse4.training.PlanRevision
 import app.pulse4.training.PlanStore
+import app.pulse4.training.ProposalRetention
 import app.pulse4.training.ProposalStatus
 import java.util.concurrent.Callable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.longOrNull
 
 /** Přijatá data a záznam přijetí se mění v jedné databázové transakci; ACK odchází až po commitu. */
 class RoomReceiverStore(private val db: AppDatabase) : ReceiverStore {
@@ -58,6 +65,9 @@ class RoomReceiverStore(private val db: AppDatabase) : ReceiverStore {
         db.inbox().removeObject(author, objectType, objectId)
         db.inbox().putTombstone(ReceivedTombstoneRow(author, objectType, objectId, version, System.currentTimeMillis()))
     }
+
+    // Dotaz je v PlanDao: InboxDao mají testy jako ruční náhražky a nová povinná metoda by je rozbila.
+    override fun objectIds(author: String, objectType: String): Collection<String> = db.plans().receivedObjectIds(author, objectType)
 
     override fun group(groupId: String): Group? =
         db.grants().group(groupId)?.let { Wire.json.decodeFromString(Group.serializer(), it.json) }
@@ -182,6 +192,7 @@ internal object SentLedgerOutcomes {
 }
 
 /** Stav plánů u vlastníka (autority). Oprávnění se odvozují z aktuálních účinných grantů a členství v kruzích (Audit H-3). */
+@Suppress("TooManyFunctions") // úplná implementace [PlanStore]: revize, návrhy a jejich úklid
 class RoomPlanStore(
     private val db: AppDatabase,
     private val effectiveGrantsProvider: (() -> List<ShareGrant>)? = null,
@@ -200,6 +211,43 @@ class RoomPlanStore(
     override fun saveProposal(p: ChangeProposal, status: ProposalStatus) =
         db.plans().putProposal(ProposalRow(p.id, p.planId, status.name, json.encodeToString(ChangeProposal.serializer(), p)))
 
+    /**
+     * Čas změny stavu a důvod zamítnutí se ukládají jako další klíče JSON návrhu ([PROPOSAL_AT_KEY],
+     * [PROPOSAL_WHY_KEY]); kdo čte jen návrh, je přeskočí. Sloupec navíc by znamenal změnu schématu databáze.
+     */
+    override fun record(p: ChangeProposal, status: ProposalStatus, nowMs: Long, why: PlanRejection?) {
+        val extra = buildMap {
+            put(PROPOSAL_AT_KEY, JsonPrimitive(nowMs))
+            if (why != null && status == ProposalStatus.REJECTED) put(PROPOSAL_WHY_KEY, JsonPrimitive(why.name))
+        }
+        val stored = JsonObject(json.encodeToJsonElement(ChangeProposal.serializer(), p).jsonObject + extra)
+        db.plans().putProposal(ProposalRow(p.id, p.planId, status.name, stored.toString()))
+    }
+
+    override fun rejections(planId: String): Map<String, PlanRejection> =
+        db.plans().decidedProposals(planId).filter { it.status == ProposalStatus.REJECTED.name }.mapNotNull { row ->
+            PlanRejection.of((stored(row)?.get(PROPOSAL_WHY_KEY) as? JsonPrimitive)?.contentOrNull)?.let { row.id to it }
+        }.toMap()
+
+    override fun decided(planId: String, nowMs: Long): List<ProposalRetention.Decided> =
+        db.plans().decidedProposals(planId).mapNotNull { row ->
+            val obj = stored(row) ?: return@mapNotNull null
+            val author = (obj["authorId"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+            val at = (obj[PROPOSAL_AT_KEY] as? JsonPrimitive)?.longOrNull ?: nowMs.also {
+                // Návrh vyřízený starší verzí čas nemá: doba uchování mu běží odteď.
+                db.plans().putProposal(row.copy(json = JsonObject(obj + (PROPOSAL_AT_KEY to JsonPrimitive(it))).toString()))
+            }
+            ProposalRetention.Decided(row.id, author, at)
+        }
+
+    override fun deleteProposals(ids: Collection<String>) {
+        ids.chunked(SQL_IN_CHUNK).forEach { db.plans().deleteProposals(it) }
+    }
+
+    /** Uložený návrh jako JSON objekt; vlastní odeslané návrhy (jiný tvar) a nečitelné řádky sem nepatří. */
+    private fun stored(row: ProposalRow): JsonObject? =
+        runCatchingCancellable { json.parseToJsonElement(row.json).jsonObject }.getOrNull()
+
     override fun proposal(id: String): Pair<ChangeProposal, ProposalStatus>? = db.plans().proposal(id)?.let(::decodeProposal)
 
     override fun proposals(planId: String): List<Pair<ChangeProposal, ProposalStatus>> =
@@ -209,9 +257,8 @@ class RoomPlanStore(
 
     /** Návrh v plánu vlastníka; vlastní odeslané návrhy (stav `OUTGOING`) a nečitelné řádky sem nepatří. */
     private fun decodeProposal(row: ProposalRow): Pair<ChangeProposal, ProposalStatus>? {
-        val status = ProposalStatus.entries.firstOrNull { it.name == row.status }
-        val p = status?.let { runCatchingCancellable { json.decodeFromString(ChangeProposal.serializer(), row.json) }.getOrNull() }
-        return if (p != null && status != null) p to status else null
+        val status = ProposalStatus.entries.firstOrNull { it.name == row.status } ?: return null
+        return runCatchingCancellable { json.decodeFromString(ChangeProposal.serializer(), row.json) }.getOrNull()?.let { it to status }
     }
 
     override fun rightOf(planId: String, authorId: String): PlanRight? {
@@ -231,6 +278,14 @@ class RoomPlanStore(
             .maxByOrNull { it.ordinal }
     }
 }
+
+/** Klíč času poslední změny stavu v uloženém JSON návrhu (viz [RoomPlanStore.record]). */
+internal const val PROPOSAL_AT_KEY = "_at"
+
+/** Klíč důvodu zamítnutí ([PlanRejection]) v uloženém JSON návrhu. */
+internal const val PROPOSAL_WHY_KEY = "_why"
+
+private const val SQL_IN_CHUNK = 500
 
 /** Key of the peer author kept in a stored circle's JSON (see [RoomReceiverStore.groupAuthor]). */
 internal const val GROUP_AUTHOR_KEY = "_receivedFrom"

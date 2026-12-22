@@ -49,6 +49,12 @@ interface ReceiverStore {
      * jinak by pozdě doručený starší upsert odvolaná data znovu uložil.
      */
     fun removeObject(author: String, objectType: String, objectId: String, version: Long)
+
+    /**
+     * ID objektů typu [objectType], které od [author] právě držíme (bez odebraných). Slouží handlerům, které omezují,
+     * kolik objektů smí jeden kontakt uložit; úložiště, které to neumí, nevrací nic a limit se neuplatní.
+     */
+    fun objectIds(author: String, objectType: String): Collection<String> = emptyList()
     fun group(groupId: String): Group?
     fun putGroup(group: Group)
 

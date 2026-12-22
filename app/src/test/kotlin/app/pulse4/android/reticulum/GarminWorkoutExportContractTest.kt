@@ -1,6 +1,8 @@
 package app.pulse4.android.reticulum
 
-import app.pulse4.android.ui.TrainingViewModel
+import app.pulse4.android.R
+import app.pulse4.android.ui.PlanMessage
+import app.pulse4.android.ui.PlanMessages
 import app.pulse4.domain.Sport
 import app.pulse4.provider.ProviderError
 import app.pulse4.training.DurationSpec
@@ -274,7 +276,7 @@ class GarminWorkoutExportContractTest {
         assertEquals("777", r.garminCalendarId)
         assertEquals(StepState.DONE, r.steps[ExportStep.VERIFY_STORED])
         assertEquals(ExportRunner.DEVICE_SYNC_HINT, r.message)
-        assertEquals("Export do Garmin Connect dokončen", TrainingViewModel.exportMessage(out))
+        assertEquals(PlanMessage(R.string.plans_export_finished), PlanMessages.exported(out))
         assertEquals(listOf("POST /workout-service/workout", "POST /workout-service/schedule/4242"), g.mutations().map { "${it.method} ${it.path}" })
         assertTrue(
             g.seen.any { it.method == "GET" && it.path == "/workout-service/schedule/workoutScheduleByPeriod?startDate=2026-12-20&endDate=2026-12-20" },

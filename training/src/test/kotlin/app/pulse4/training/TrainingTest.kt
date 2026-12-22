@@ -163,7 +163,7 @@ class PlanTest {
         val rx = Receiver("josef", Store(setOf("eva", "mallory")), BuiltInHandlers.all() + handlers.handlers(), AckSink { _, _ -> })
         val eva = MessageBuilder("eva") { "e1" }
         val p = prop("c1", "eva", 1, PlanOp.Replace(sw("a", date = "2026-11-09")))
-        val msg = eva.build("josef", Kinds.PLAN_PROPOSAL, "plan", "p1", 1, Wire.json.encodeToString(ChangeProposal.serializer(), p), 10)
+        val msg = eva.build("josef", Kinds.PLAN_PROPOSAL, "proposal", "c1", 1, Wire.json.encodeToString(ChangeProposal.serializer(), p), 10)
         assertIs<Outcome.Applied>(rx.receive("eva", Wire.encode(msg), 10))
         assertEquals(2, st.head("p1")!!.revision)
         // Odpověď autorovi se odvodí z uloženého stavu (PlanPublication), handler nic neodesílá.
@@ -171,10 +171,10 @@ class PlanTest {
         assertEquals("c1", st.head("p1")!!.proposalId)
 
         // mallory pošle návrh podepsaný jako eva v obsahu, ale sám je odesílatel
-        val forged = MessageBuilder("mallory") { "e2" }.build("josef", Kinds.PLAN_PROPOSAL, "plan", "p1", 1, Wire.json.encodeToString(ChangeProposal.serializer(), prop("c9", "eva", 2, PlanOp.Remove("a"))), 11)
+        val forged = MessageBuilder("mallory") { "e2" }.build("josef", Kinds.PLAN_PROPOSAL, "proposal", "c9", 1, Wire.json.encodeToString(ChangeProposal.serializer(), prop("c9", "eva", 2, PlanOp.Remove("a"))), 11)
         assertEquals(RejectReason.AUTHOR_MISMATCH, assertIs<Outcome.Rejected>(rx.receive("mallory", Wire.encode(forged), 11)).reason)
         // mallory bez práva
-        val noRight = MessageBuilder("mallory") { "e3" }.build("josef", Kinds.PLAN_PROPOSAL, "plan", "p1", 1, Wire.json.encodeToString(ChangeProposal.serializer(), prop("c8", "mallory", 2, PlanOp.Remove("a"))), 12)
+        val noRight = MessageBuilder("mallory") { "e3" }.build("josef", Kinds.PLAN_PROPOSAL, "proposal", "c8", 1, Wire.json.encodeToString(ChangeProposal.serializer(), prop("c8", "mallory", 2, PlanOp.Remove("a"))), 12)
         assertEquals(RejectReason.NOT_PERMITTED, assertIs<Outcome.Rejected>(rx.receive("mallory", Wire.encode(noRight), 12)).reason)
         assertEquals(2, st.head("p1")!!.revision)
     }

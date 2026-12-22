@@ -5,7 +5,9 @@ import androidx.lifecycle.viewModelScope
 import app.pulse4.android.R
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.di.OutgoingView
+import app.pulse4.android.di.PlanActionException
 import app.pulse4.android.di.PlanCollaboration
+import app.pulse4.android.di.PlanProblem
 import app.pulse4.android.di.PlanSharing
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.di.SharedPlan
@@ -18,6 +20,7 @@ import app.pulse4.sharing.ShareGrant
 import app.pulse4.sync.Wire
 import app.pulse4.training.PlanOp
 import app.pulse4.training.PlanPublication
+import app.pulse4.training.PlanRejection
 import app.pulse4.training.ScheduledWorkout
 import app.pulse4.training.SubmitResult
 import app.pulse4.ui.PlanShareEditor
@@ -134,10 +137,12 @@ class PlanCollaborationViewModel(private val sl: ServiceLocator) : ViewModel() {
 
     /** Zkopíruje trénink z cizího plánu do vlastního plánu na den [date]. */
     fun copyToOwnPlan(plan: SharedPlan, workout: ScheduledWorkout, date: LocalDate) = perform(R.string.plans_copied) { now ->
-        val planId = ownPlanId.value ?: return@perform Result.failure<Unit>(IllegalStateException(sl.context.getString(R.string.plans_own_plan_missing)))
+        val planId = ownPlanId.value ?: return@perform Result.failure<Unit>(PlanActionException(PlanProblem.OwnPlanMissing))
         when (val r = collaboration.copyToOwnPlan(plan, workout, planId, date.toString(), sl.planService, now)) {
             is SubmitResult.Accepted -> Result.success(Unit).also { sl.shareService.flushPlanNotifications(now) }
-            is SubmitResult.Rejected -> Result.failure<Unit>(IllegalStateException(r.reason))
+            is SubmitResult.Rejected -> Result.failure<Unit>(
+                PlanActionException(if (r.why == PlanRejection.NO_RIGHT) PlanProblem.CopyNotAllowed else PlanProblem.Refused(r.why)),
+            )
             else -> Result.success(Unit)
         }
     }
@@ -148,7 +153,7 @@ class PlanCollaborationViewModel(private val sl: ServiceLocator) : ViewModel() {
     }
 
     private fun ownerAction(okRes: Int, block: (planId: String, nowMs: Long) -> Result<*>) = perform(okRes) { now ->
-        val planId = ownPlanId.value ?: return@perform Result.failure<Unit>(IllegalStateException(sl.context.getString(R.string.plans_own_plan_missing)))
+        val planId = ownPlanId.value ?: return@perform Result.failure<Unit>(PlanActionException(PlanProblem.OwnPlanMissing))
         block(planId, now)
     }
 
@@ -160,7 +165,12 @@ class PlanCollaborationViewModel(private val sl: ServiceLocator) : ViewModel() {
                     val result = runCatchingCancellable { block(System.currentTimeMillis()).getOrThrow() }
                     result.fold(
                         onSuccess = { sl.context.getString(okRes) },
-                        onFailure = { it.message ?: sl.context.getString(R.string.plans_action_failed) },
+                        onFailure = { e ->
+                            // Uživatel dostane větu z prostředků podle druhu neúspěchu; text nečekané výjimky patří do logu.
+                            val message = PlanMessages.failure(e)
+                            if (message.res == R.string.plans_action_failed) PLog.w("PlanCollaboration", e) { "Plan action failed" }
+                            message.text(sl.context)
+                        },
                     )
                 }
             } finally {

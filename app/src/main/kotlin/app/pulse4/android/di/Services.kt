@@ -409,7 +409,7 @@ class ServiceLocator internal constructor(
     val planService by lazy {
         PlanService(RoomPlanStore(db) { shareService.effectiveGrants(System.currentTimeMillis()) })
     }
-    val planHandlers by lazy { PlanSyncHandlers(planService) }
+    val planHandlers by lazy { PlanSyncHandlers(planService) { owner, proposalId -> PlanCollaboration.awaitsDecision(db, owner, proposalId) } }
     val transport by lazy {
         ReticulumTransport(
             bridge, settings, db, outbox,

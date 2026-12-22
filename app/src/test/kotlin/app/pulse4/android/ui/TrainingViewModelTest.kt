@@ -5,7 +5,6 @@ import app.pulse4.domain.Sport
 import app.pulse4.sync.Wire
 import app.pulse4.training.DurationSpec
 import app.pulse4.training.StepType
-import app.pulse4.training.SubmitResult
 import app.pulse4.training.Workout
 import app.pulse4.training.WorkoutNode
 import kotlin.test.Test
@@ -14,12 +13,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 class TrainingViewModelTest {
-    @Test
-    fun submitMessagesMatchPreviousUiTexts() {
-        assertEquals("Nelze přidat: mimo plán", TrainingViewModel.submitMessage(SubmitResult.Rejected("mimo plán")))
-        assertEquals("Návrh čeká na schválení", TrainingViewModel.submitMessage(SubmitResult.Pending("p1")))
-    }
-
     @Test
     fun noRecordsGiveEmptyMap() {
         assertEquals(emptyMap(), TrainingViewModel.latestRecordPerWorkout(emptyList()))

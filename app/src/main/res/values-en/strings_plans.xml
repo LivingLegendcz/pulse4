@@ -101,4 +101,58 @@
     <string name="plans_template_unnamed">Untitled workout</string>
     <string name="plans_template_delete_title">Delete the template?</string>
     <string name="plans_template_delete_text">Template “%1$s” will be deleted. Workouts already saved in the plan stay.</string>
+
+    <!-- Results of own plan edits and of the Garmin Connect export -->
+    <string name="plans_workout_saved">The workout is saved in the plan.</string>
+    <string name="plans_workout_not_saved">The workout was not saved: %1$s</string>
+    <string name="plans_change_waiting">The change is waiting for approval.</string>
+    <string name="plans_export_finished">Export to Garmin Connect finished.</string>
+    <string name="plans_export_needs_check">The result of the export is uncertain. Check the workout in Garmin Connect and run the export again.</string>
+    <string name="plans_export_external_change">The workout was changed in Garmin Connect outside the app. Nothing was overwritten.</string>
+    <string name="plans_export_failed">Export failed: %1$s</string>
+    <string name="plans_export_failed_unknown">Export failed.</string>
+
+    <!-- Reasons why a plan change did not go through (the part of the sentence after the colon) -->
+    <string name="plans_reason_unknown_plan">the plan was not found</string>
+    <string name="plans_reason_no_right">you may not change the plan</string>
+    <string name="plans_reason_right_withdrawn">the author may no longer change the plan</string>
+    <string name="plans_reason_invalid_id">invalid identifier</string>
+    <string name="plans_reason_empty">there is no change</string>
+    <string name="plans_reason_too_many_ops">too many changes at once</string>
+    <string name="plans_reason_invalid_workout">the workout is not valid</string>
+    <string name="plans_reason_invalid_date">the day is not valid</string>
+    <string name="plans_reason_note_too_long">the note is too long</string>
+    <string name="plans_reason_bad_time">the proposal is too old or its creation time is wrong</string>
+    <string name="plans_reason_too_many_open">too many open proposals</string>
+    <string name="plans_reason_plan_full">the plan has too many workouts</string>
+    <string name="plans_reason_plan_changed">the plan has changed meanwhile, try again</string>
+    <string name="plans_reason_id_taken">a proposal with this identifier already exists</string>
+    <string name="plans_reason_unknown_proposal">the proposal was not found</string>
+    <string name="plans_reason_already_decided">the proposal was already decided</string>
+    <string name="plans_reason_not_owner">only the plan owner may decide</string>
+    <string name="plans_reason_declined">the proposal was rejected</string>
+    <string name="plans_reason_not_applicable">the change can no longer be applied to the plan</string>
+
+    <!-- The owner's decision about a proposal -->
+    <string name="plans_proposal_accepted">The proposal was accepted and the plan changed.</string>
+    <string name="plans_proposal_declined">The proposal was rejected.</string>
+    <string name="plans_proposal_now_conflict">The plan has changed meanwhile and the proposal is in conflict. It cannot be accepted.</string>
+    <string name="plans_proposal_closed">The proposal cannot be accepted: %1$s. It was rejected and the author is told.</string>
+
+    <!-- Why a collaboration action did not go through -->
+    <string name="plans_action_refused">The action failed: %1$s</string>
+    <string name="plans_problem_propose_not_allowed">The plan owner did not allow you to propose changes.</string>
+    <string name="plans_problem_copy_not_allowed">The plan owner did not allow you to copy workouts.</string>
+    <string name="plans_problem_queue_full">The outgoing message queue is full. Try again later.</string>
+    <string name="plans_problem_no_recipient">Pick at least one contact.</string>
+    <string name="plans_problem_empty_circle">There is nobody in the circle to share the plan with.</string>
+    <string name="plans_problem_share_not_found">The plan share was not found.</string>
+    <string name="plans_share_consent_pending">The request was sent to your guardian. The plan is shared only after they agree.</string>
+    <string name="plans_share_age_unknown">Confirm your age first. Until then sharing cannot be widened.</string>
+    <string name="plans_share_no_guardian">Plan sharing must be approved by a verified guardian.</string>
+
+    <!-- Why the own proposal was rejected, as the owner's app reported it -->
+    <string name="plans_status_rejected_right">Rejected: the owner has meanwhile withdrawn your right to change the plan.</string>
+    <string name="plans_status_rejected_unusable">Rejected: the proposal can no longer be applied to the plan.</string>
+    <string name="plans_status_rejected_full">Rejected: the plan has too many workouts.</string>
 </resources>

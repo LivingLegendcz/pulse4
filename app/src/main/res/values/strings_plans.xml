@@ -105,4 +105,58 @@
     <string name="plans_template_unnamed">Trénink bez názvu</string>
     <string name="plans_template_delete_title">Smazat šablonu?</string>
     <string name="plans_template_delete_text">Šablona „%1$s“ se smaže. Tréninky už uložené v plánu zůstanou.</string>
+
+    <!-- Výsledky úprav vlastního plánu a exportu do Garmin Connect -->
+    <string name="plans_workout_saved">Trénink je uložený v plánu.</string>
+    <string name="plans_workout_not_saved">Trénink se neuložil: %1$s</string>
+    <string name="plans_change_waiting">Změna čeká na schválení.</string>
+    <string name="plans_export_finished">Export do Garmin Connect je dokončený.</string>
+    <string name="plans_export_needs_check">Výsledek exportu je nejistý. Ověřte trénink v Garmin Connect a spusťte export znovu.</string>
+    <string name="plans_export_external_change">Trénink byl v Garmin Connect změněn mimo aplikaci. Nic se nepřepsalo.</string>
+    <string name="plans_export_failed">Export selhal: %1$s</string>
+    <string name="plans_export_failed_unknown">Export selhal.</string>
+
+    <!-- Důvody, proč změna plánu neprošla (část věty za dvojtečkou) -->
+    <string name="plans_reason_unknown_plan">plán nebyl nalezen</string>
+    <string name="plans_reason_no_right">nemáte právo plán měnit</string>
+    <string name="plans_reason_right_withdrawn">autor už nemá právo plán měnit</string>
+    <string name="plans_reason_invalid_id">neplatné označení</string>
+    <string name="plans_reason_empty">chybí změna</string>
+    <string name="plans_reason_too_many_ops">příliš mnoho změn najednou</string>
+    <string name="plans_reason_invalid_workout">trénink není platný</string>
+    <string name="plans_reason_invalid_date">neplatný den</string>
+    <string name="plans_reason_note_too_long">poznámka je příliš dlouhá</string>
+    <string name="plans_reason_bad_time">návrh je příliš starý nebo má chybný čas vytvoření</string>
+    <string name="plans_reason_too_many_open">příliš mnoho nevyřízených návrhů</string>
+    <string name="plans_reason_plan_full">plán má příliš mnoho tréninků</string>
+    <string name="plans_reason_plan_changed">plán se mezitím změnil, zkuste to znovu</string>
+    <string name="plans_reason_id_taken">návrh s tímto označením už existuje</string>
+    <string name="plans_reason_unknown_proposal">návrh nebyl nalezen</string>
+    <string name="plans_reason_already_decided">návrh už je vyřízený</string>
+    <string name="plans_reason_not_owner">rozhodovat smí jen vlastník plánu</string>
+    <string name="plans_reason_declined">návrh byl zamítnut</string>
+    <string name="plans_reason_not_applicable">změnu už na plán nejde použít</string>
+
+    <!-- Rozhodnutí vlastníka o návrhu -->
+    <string name="plans_proposal_accepted">Návrh je přijatý a plán změněný.</string>
+    <string name="plans_proposal_declined">Návrh je zamítnutý.</string>
+    <string name="plans_proposal_now_conflict">Plán se mezitím změnil a návrh je v konfliktu. Přijmout ho nejde.</string>
+    <string name="plans_proposal_closed">Návrh přijmout nejde: %1$s. Je zamítnutý a autor se to dozví.</string>
+
+    <!-- Proč akce spolupráce neproběhla -->
+    <string name="plans_action_refused">Akce se nepovedla: %1$s</string>
+    <string name="plans_problem_propose_not_allowed">Vlastník plánu vám návrhy nepovolil.</string>
+    <string name="plans_problem_copy_not_allowed">Vlastník plánu vám kopírování nepovolil.</string>
+    <string name="plans_problem_queue_full">Fronta odchozích zpráv je plná. Zkuste to později.</string>
+    <string name="plans_problem_no_recipient">Vyberte aspoň jeden kontakt.</string>
+    <string name="plans_problem_empty_circle">V kruhu není nikdo, s kým by šlo plán sdílet.</string>
+    <string name="plans_problem_share_not_found">Sdílení plánu nebylo nalezeno.</string>
+    <string name="plans_share_consent_pending">Žádost je odeslaná zákonnému zástupci. Plán se začne sdílet až po jeho souhlasu.</string>
+    <string name="plans_share_age_unknown">Nejdřív potvrďte svůj věk. Do té doby sdílení rozšiřovat nejde.</string>
+    <string name="plans_share_no_guardian">Sdílení plánu musí schválit ověřený zákonný zástupce.</string>
+
+    <!-- Důvod zamítnutí vlastního návrhu, jak ho poslala aplikace vlastníka -->
+    <string name="plans_status_rejected_right">Zamítnuto: vlastník vám mezitím odebral právo plán měnit.</string>
+    <string name="plans_status_rejected_unusable">Zamítnuto: návrh už na plán nejde použít.</string>
+    <string name="plans_status_rejected_full">Zamítnuto: plán má příliš mnoho tréninků.</string>
 </resources>

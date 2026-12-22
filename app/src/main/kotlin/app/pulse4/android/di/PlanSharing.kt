@@ -26,21 +26,21 @@ class PlanSharing internal constructor(
     /** Nové sdílení s vybranými kontakty. Nezletilý dostane [ConsentPendingException]: o sdílení rozhodne zástupce. */
     fun shareWith(planId: String, recipients: Set<String>, right: PlanRight, today: LocalDate, nowMs: Long): Result<ShareGrant> {
         val grant = PlanShareEditor.direct(newId(), selfIdProvider(), planId, recipients, right, today, nowMs)
-            ?: return Result.failure(IllegalArgumentException("Vyberte aspoň jeden kontakt."))
+            ?: return Result.failure(PlanActionException(PlanProblem.NoRecipient))
         return save(grant, nowMs)
     }
 
     /** Nové sdílení se všemi potvrzenými členy kruhu [groupId]. */
     fun shareWithCircle(planId: String, groupId: String, right: PlanRight, today: LocalDate, nowMs: Long): Result<ShareGrant> {
         val grant = share.groups()[groupId]?.let { PlanShareEditor.circle(newId(), selfIdProvider(), planId, it, right, today, nowMs) }
-            ?: return Result.failure(IllegalStateException("V kruhu není nikdo, s kým by šlo plán sdílet."))
+            ?: return Result.failure(PlanActionException(PlanProblem.EmptyCircle))
         return save(grant, nowMs)
     }
 
     /** Jiné právo u existujícího sdílení. Snížení práva projde vždy; zvýšení nezletilému schvaluje zástupce. */
     fun changeRight(grantId: String, planId: String, right: PlanRight, nowMs: Long): Result<ShareGrant> {
         val existing = shares(planId).firstOrNull { it.id == grantId }
-            ?: return Result.failure(IllegalArgumentException("Sdílení plánu nenalezeno."))
+            ?: return Result.failure(PlanActionException(PlanProblem.ShareNotFound))
         return save(PlanShareEditor.withRight(existing, planId, right), nowMs)
     }
 

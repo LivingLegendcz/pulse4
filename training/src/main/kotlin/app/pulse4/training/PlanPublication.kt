@@ -88,12 +88,20 @@ object PlanPublication {
 
     /**
      * Odpověď autorovi návrhu podle jeho stavu. Přijatý návrh nese číslo revize, která z něj vznikla (dokud se tato
-     * revize uchovává); konflikt nese, čeho se návrh a mezitímní změny týkají. Odpověď nepatří k žádnému grantu:
+     * revize uchovává); konflikt nese, čeho se návrh a mezitímní změny týkají; zamítnutý návrh nese důvod [rejection],
+     * když ho nezamítl sám vlastník (kód [PlanRejection], žádný volný text). Odpověď nepatří k žádnému grantu:
      * týká se autorova vlastního návrhu a dorazí i tomu, komu vlastník mezitím právo odebral.
      */
-    fun decision(p: ChangeProposal, status: ProposalStatus, head: PlanRevision, revisions: List<PlanRevision>): Desired {
+    fun decision(
+        p: ChangeProposal,
+        status: ProposalStatus,
+        head: PlanRevision,
+        revisions: List<PlanRevision>,
+        rejection: PlanRejection? = null,
+    ): Desired {
         val d = when (status) {
-            ProposalStatus.PENDING, ProposalStatus.REJECTED -> ProposalDecision(p.id, p.planId, status)
+            ProposalStatus.PENDING -> ProposalDecision(p.id, p.planId, status)
+            ProposalStatus.REJECTED -> ProposalDecision(p.id, p.planId, status, reason = rejection?.name)
             ProposalStatus.ACCEPTED ->
                 ProposalDecision(p.id, p.planId, status, newRevision = revisions.lastOrNull { it.proposalId == p.id }?.revision)
             ProposalStatus.CONFLICT -> ProposalDecision(p.id, p.planId, status, diff = PlanService.conflictDiff(p, head, revisions))
@@ -126,7 +134,8 @@ object PlanPublication {
         val proposals = store.proposals(head.planId).filter { (p, _) -> p.authorId != self && isValidId(p.id) }
         if (proposals.isEmpty()) return emptyList()
         val revisions = store.revisions(head.planId)
-        return proposals.sortedBy { it.first.id }.map { (p, status) -> decision(p, status, head, revisions) }
+        val rejections = store.rejections(head.planId)
+        return proposals.sortedBy { it.first.id }.map { (p, status) -> decision(p, status, head, revisions, rejections[p.id]) }
     }
 }
 
@@ -154,10 +163,13 @@ object PlanWire {
 
     /**
      * Kopie hlavy plánu pro diváka s právem [right]. Když by se celý plán do zprávy nevešel, vynechají se nejstarší
-     * jednotky (budoucí a nedávné mají přednost); výsledek je pro stejnou hlavu vždy stejný.
+     * jednotky (budoucí a nedávné mají přednost); výsledek je pro stejnou hlavu vždy stejný. Jako autor revize je
+     * v kopii vždy vlastník plánu.
      */
     fun replicaPayload(head: PlanRevision, right: PlanRight, budgetBytes: Int = REPLICA_BUDGET_BYTES): String {
-        val base = head.copy(touchedIds = emptySet())
+        // Divák dostane plán, ne jeho zákulisí: kdo ze spolupracovníků hlavu vytvořil a z kterého návrhu, mu nepatří
+        // (byla by to identita třetí osoby rozeslaná všem divákům).
+        val base = head.copy(touchedIds = emptySet(), authorId = head.ownerId, proposalId = null)
         val full = encode(base, right, null)
         if (fits(full, budgetBytes) || base.workouts.isEmpty()) return full
         val oldestFirst = base.workouts.sortedWith(compareBy<ScheduledWorkout>({ it.date }, { it.id }))

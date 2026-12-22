@@ -29,14 +29,15 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-/** Telefon z [SharePhones] doplněný o příjem zpráv plánů a o spolupráci na plánech. */
-private class PlanPhone(val phone: SharePhone) {
+/** Telefon z [SharePhones] doplněný o příjem zpráv plánů a o spolupráci na plánech (zapojení jako v aplikaci). */
+internal class PlanPhone(val phone: SharePhone) {
     val self: String get() = phone.self
     val service = PlanService(RoomPlanStore(phone.db) { phone.share.effectiveGrants() })
     val receiver = Receiver(
         selfId = phone.self,
         store = RoomReceiverStore(phone.db),
-        handlers = BuiltInHandlers.all().withProjectionSnapshotRequests(phone.share) + PlanSyncHandlers(service).handlers(),
+        handlers = BuiltInHandlers.all().withProjectionSnapshotRequests(phone.share) +
+            PlanSyncHandlers(service) { owner, proposalId -> PlanCollaboration.awaitsDecision(phone.db, owner, proposalId) }.handlers(),
         ackSink = AckSink { from, ack -> phone.outbox.onAck(from, ack) },
     )
     val collaboration = PlanCollaboration(phone.db, phone.outbox, { phone.self })
@@ -52,7 +53,7 @@ private class PlanPhone(val phone: SharePhone) {
 }
 
 /** Doručí vše splatné z [from] do [to] a potvrzení zpět, oběma směry přes skutečný příjem. */
-private fun deliver(from: PlanPhone, to: PlanPhone, nowMs: Long): List<Outcome> {
+internal fun deliver(from: PlanPhone, to: PlanPhone, nowMs: Long): List<Outcome> {
     val outcomes = mutableListOf<Outcome>()
     for (item in from.phone.outbox.due(nowMs, recipient = to.self)) {
         from.phone.outbox.onTransportResult(item.eventId, TransportResult.Handed, nowMs)
@@ -65,7 +66,8 @@ private fun deliver(from: PlanPhone, to: PlanPhone, nowMs: Long): List<Outcome> 
 
 private val tempo = Workout("t", "Tempo", Sport.RUNNING, listOf(WorkoutNode.Step(StepType.WORK, DurationSpec.Time(1200))), "josef")
 
-private fun unit(id: String, date: String) = ScheduledWorkout(id, tempo.copy(id = id), "josef", date)
+/** Trénink plánu vlastníka „josef“. */
+internal fun unit(id: String, date: String) = ScheduledWorkout(id, tempo.copy(id = id), "josef", date)
 
 /**
  * Společné tréninkové plány mezi dvěma a více telefony (A-02, H2-04): kopie plánu u diváků, návrhy spolupracovníků,

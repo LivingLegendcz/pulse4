@@ -39,6 +39,7 @@ import app.pulse4.android.di.OutgoingView
 import app.pulse4.android.di.PlanCollaboration
 import app.pulse4.android.di.SharedPlan
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.sync.Wire
 import app.pulse4.training.OutgoingStatus
 import app.pulse4.training.PlanOp
 import app.pulse4.training.ScheduledWorkout
@@ -47,9 +48,24 @@ import app.pulse4.ui.PlanAgenda
 import app.pulse4.ui.PlanChanges
 import app.pulse4.ui.PlanRightActions
 import java.time.LocalDate
+import kotlinx.serialization.Serializable
 
-/** Změna čekající na odeslání: co se navrhuje a komu, než autor připíše poznámku a návrh odešle. */
-private data class PendingProposal(val plan: SharedPlan, val ops: List<PlanOp>)
+/**
+ * Změna čekající na odeslání: co se navrhuje a do kterého plánu, než autor připíše poznámku a návrh odešle.
+ * Ukládá se jako text, aby rozepsaný návrh přežil otočení displeje i ukončení procesu; plán se podle vlastníka a ID
+ * dohledá znovu, protože jeho kopie se mezitím mohla změnit nebo zmizet.
+ */
+@Serializable
+private data class PendingProposal(val ownerId: String, val planId: String, val ops: List<PlanOp>) {
+    fun encode(): String = Wire.json.encodeToString(serializer(), this)
+
+    companion object {
+        fun of(plan: SharedPlan, ops: List<PlanOp>) = PendingProposal(plan.ownerId, plan.plan.planId, ops)
+
+        fun decode(raw: String?): PendingProposal? =
+            raw?.let { runCatchingCancellable { Wire.json.decodeFromString(serializer(), it) }.getOrNull() }
+    }
+}
 
 /**
  * Plány, které s námi sdílejí ostatní (H2-04): nadcházející tréninky a podle práva od vlastníka kopie do vlastního
@@ -70,7 +86,8 @@ internal fun SharedPlansSection(
 ) {
     if (plans.isEmpty()) return
     val context = LocalContext.current
-    var pending by remember { mutableStateOf<PendingProposal?>(null) }
+    var pendingRaw by rememberSaveable { mutableStateOf<String?>(null) }
+    val pending = remember(pendingRaw) { PendingProposal.decode(pendingRaw) }
     Spacer(Modifier.height(16.dp))
     PlanSectionTitle(stringResource(R.string.plans_shared_title))
     plans.forEach { shared ->
@@ -89,7 +106,7 @@ internal fun SharedPlansSection(
                 Text(stringResource(R.string.plans_shared_empty), style = MaterialTheme.typography.bodySmall, color = PlanMuted)
             }
             agenda.upcoming.forEach { sw ->
-                SharedWorkoutRow(shared, sw, today, busy, onCopy) { ops -> pending = PendingProposal(shared, ops) }
+                SharedWorkoutRow(shared, sw, today, busy, onCopy) { ops -> pendingRaw = PendingProposal.of(shared, ops).encode() }
             }
             if (agenda.past.isNotEmpty()) {
                 Text(
@@ -103,16 +120,22 @@ internal fun SharedPlansSection(
                     pickPlanDate(context, today) { date ->
                         val id = java.util.UUID.randomUUID().toString()
                         val unit = ScheduledWorkout(id, draft.copy(id = id, ownerId = shared.ownerId), shared.ownerId, date.toString())
-                        pending = PendingProposal(shared, listOf(PlanOp.Add(unit)))
+                        pendingRaw = PendingProposal.of(shared, listOf(PlanOp.Add(unit))).encode()
                     }
                 }) { Text(stringResource(R.string.plans_shared_propose_new, draft.name), color = PlanAccent) }
             }
         }
     }
     pending?.let { p ->
-        ProposeDialog(p, nameOf, onDismiss = { pending = null }) { note ->
-            pending = null
-            onPropose(p.plan, p.ops, note)
+        // Plán, do kterého návrh míří, už s námi vlastník sdílet nemusí: pak není komu návrh poslat.
+        val plan = plans.firstOrNull { it.ownerId == p.ownerId && it.plan.planId == p.planId }
+        if (plan == null) {
+            LaunchedEffect(p) { pendingRaw = null }
+        } else {
+            ProposeDialog(plan, p.ops, nameOf, onDismiss = { pendingRaw = null }) { note ->
+                pendingRaw = null
+                onPropose(plan, p.ops, note)
+            }
         }
     }
 }
@@ -153,14 +176,14 @@ private fun SharedWorkoutRow(
 
 @Suppress("FunctionNaming")
 @Composable
-private fun ProposeDialog(p: PendingProposal, nameOf: (String) -> String, onDismiss: () -> Unit, onSend: (String?) -> Unit) {
+private fun ProposeDialog(plan: SharedPlan, ops: List<PlanOp>, nameOf: (String) -> String, onDismiss: () -> Unit, onSend: (String?) -> Unit) {
     var note by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.plans_propose_title, nameOf(p.plan.ownerId))) },
+        title = { Text(stringResource(R.string.plans_propose_title, nameOf(plan.ownerId))) },
         text = {
             Column {
-                PlanChanges.describe(p.ops, p.plan.plan).forEach { Text("• " + planChangeText(it), style = MaterialTheme.typography.bodySmall) }
+                PlanChanges.describe(ops, plan.plan).forEach { Text("• " + planChangeText(it), style = MaterialTheme.typography.bodySmall) }
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = note,
@@ -175,20 +198,19 @@ private fun ProposeDialog(p: PendingProposal, nameOf: (String) -> String, onDism
     )
 }
 
-@Composable
-private fun outgoingStatusText(view: OutgoingView): Pair<String, Color> = when (view.status) {
-    OutgoingStatus.SENDING -> stringResource(R.string.plans_status_sending) to PlanMuted
-    OutgoingStatus.DELIVERED -> stringResource(R.string.plans_status_delivered) to PlanMuted
-    OutgoingStatus.PENDING -> stringResource(R.string.plans_status_pending) to PlanAccent
-    OutgoingStatus.ACCEPTED -> stringResource(R.string.plans_status_accepted) to PlanGood
-    OutgoingStatus.REJECTED -> stringResource(R.string.plans_status_rejected) to PlanDanger
-    OutgoingStatus.CONFLICT -> stringResource(R.string.plans_status_conflict) to PlanWarning
-    OutgoingStatus.REFUSED -> stringResource(R.string.plans_status_refused) to PlanDanger
-    OutgoingStatus.UNDELIVERED -> stringResource(R.string.plans_status_undelivered) to PlanDanger
-    OutgoingStatus.UNKNOWN -> stringResource(R.string.plans_status_unknown) to PlanMuted
+private fun outgoingStatusColor(status: OutgoingStatus): Color = when (status) {
+    OutgoingStatus.SENDING, OutgoingStatus.DELIVERED, OutgoingStatus.UNKNOWN -> PlanMuted
+    OutgoingStatus.PENDING -> PlanAccent
+    OutgoingStatus.ACCEPTED -> PlanGood
+    OutgoingStatus.CONFLICT -> PlanWarning
+    OutgoingStatus.REJECTED, OutgoingStatus.REFUSED, OutgoingStatus.UNDELIVERED -> PlanDanger
 }
 
-/** Vlastní návrhy do cizích plánů a jejich stav (H2-04); vyřízené lze skrýt. */
+/**
+ * Vlastní návrhy do cizích plánů a jejich stav (H2-04). Změny se popisují proti tréninkům, jak je autor viděl při
+ * odeslání; stav i důvod zamítnutí jsou věty aplikace podle kódu od vlastníka, nikdy jeho vlastní text. Skrýt jde
+ * každý návrh, který už neodchází: i ten, na který odpověď nikdy nepřijde (vlastník nás třeba smazal z kontaktů).
+ */
 @Suppress("FunctionNaming")
 @Composable
 internal fun OutgoingProposalsSection(outgoing: List<OutgoingView>, plans: List<SharedPlan>, nameOf: (String) -> String, onDismiss: (String) -> Unit) {
@@ -197,15 +219,18 @@ internal fun OutgoingProposalsSection(outgoing: List<OutgoingView>, plans: List<
     PlanSectionTitle(stringResource(R.string.plans_outgoing_title))
     outgoing.forEach { view ->
         val p = view.proposal.proposal
-        val current = plans.firstOrNull { it.ownerId == view.proposal.ownerId && it.plan.planId == p.planId }?.plan
-        val (statusText, statusColor) = outgoingStatusText(view)
+        val known = view.proposal.before.ifEmpty {
+            plans.firstOrNull { it.ownerId == view.proposal.ownerId && it.plan.planId == p.planId }?.plan?.workouts.orEmpty()
+        }
         PlanSectionCard {
             Text(stringResource(R.string.plans_outgoing_to, nameOf(view.proposal.ownerId)), fontWeight = FontWeight.Bold, color = Color.White)
-            PlanChanges.describe(p.ops, current).forEach { Text("• " + planChangeText(it), style = MaterialTheme.typography.bodySmall, color = PlanText) }
+            PlanChanges.describe(p.ops, known).forEach { Text("• " + planChangeText(it), style = MaterialTheme.typography.bodySmall, color = PlanText) }
             p.note?.let { Text(stringResource(R.string.plans_note, it), style = MaterialTheme.typography.bodySmall, color = PlanMuted) }
-            Text(statusText, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = statusColor)
-            view.decision?.reason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = PlanMuted) }
-            if (view.status.finished || view.status == OutgoingStatus.CONFLICT) {
+            Text(
+                stringResource(PlanMessages.outgoing(view.status, view.decision)),
+                style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = outgoingStatusColor(view.status),
+            )
+            if (view.status != OutgoingStatus.SENDING) {
                 TextButton(onClick = { onDismiss(p.id) }) { Text(stringResource(R.string.plans_outgoing_dismiss), color = PlanMuted) }
             }
         }

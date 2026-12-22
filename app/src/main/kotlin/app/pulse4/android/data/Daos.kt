@@ -220,6 +220,13 @@ interface PlanDao {
     @Query("SELECT * FROM proposal WHERE status = 'OUTGOING' ORDER BY id") fun outgoingProposals(): Flow<List<ProposalRow>>
     @Query("SELECT * FROM proposal WHERE status = 'OUTGOING' ORDER BY id") fun outgoingProposalsNow(): List<ProposalRow>
     @Query("DELETE FROM proposal WHERE id = :id") fun deleteProposal(id: String): Int
+    /** Přepíše uložený vlastní návrh; smazaný (skrytý) řádek tím nevznikne znovu. */
+    @Query("UPDATE proposal SET json = :json WHERE id = :id AND status = 'OUTGOING'") fun updateOutgoing(id: String, json: String): Int
+    /** Vyřízené návrhy spolupracovníků k plánu (přijaté a zamítnuté); vlastní odeslané návrhy mají stav `OUTGOING`. */
+    @Query("SELECT * FROM proposal WHERE planId = :planId AND status IN ('ACCEPTED','REJECTED') ORDER BY id") fun decidedProposals(planId: String): List<ProposalRow>
+    @Query("DELETE FROM proposal WHERE id IN (:ids)") fun deleteProposals(ids: List<String>): Int
+    /** ID objektů druhu [type], které držíme od autora [author] (kolik kopií plánů nám kdo poslal). */
+    @Query("SELECT objectId FROM received_object WHERE author = :author AND objectType = :type") fun receivedObjectIds(author: String, type: String): List<String>
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun putExport(row: ExportRow)
     @Query("SELECT * FROM export_record WHERE planId = :planId") fun exports(planId: String): List<ExportRow>
     @Query("SELECT * FROM export_record") fun exportsFlow(): Flow<List<ExportRow>>

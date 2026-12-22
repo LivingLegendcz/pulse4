@@ -35,6 +35,11 @@ class RotationStateTest {
             "selectedSourceMode", "pendingGroupEnableCat", "pendingGroupDisableCat", "includeActRoute", "includeActExactTime",
             "includeActCharts",
         ),
+        "SettingsHubScreen.kt" to listOf(
+            "enabledCategoryNames", "selectedRecipients", "extraActFieldNames", "selectedSourceChoiceName", "sourceModified", "isDirty",
+            // Direct sharing editor: the open confirmations and the ticked consent survive too.
+            "showConfirmSaveDialog", "pendingRevokeGrantId", "confirmedWidening",
+        ),
         "Common.kt" to listOf("hiddenIds", "absoluteZeroScale"),
         "SharingOverviewScreen.kt" to listOf("selectedTab"),
         "MorningHrvScreen.kt" to listOf("anyDevice", "message", "confirmLeave"),
@@ -73,6 +78,25 @@ class RotationStateTest {
         // The open circle-sharing confirmation is a category with its title.
         val pending: Any = app.pulse4.sharing.Category.BODY_BATTERY to "Body Battery"
         assertTrue(scope.canBeSaved(pending) && Serializable::class.java.isAssignableFrom(app.pulse4.sharing.Category::class.java))
+    }
+
+    /**
+     * A confirmation restored after a rotation or after the process was recreated is on screen before the database
+     * has answered. It must wait: against an empty list every permission looks new, no widening needs a tick, and a
+     * save would add a second direct grant instead of replacing the old ones. The tick itself is kept only for the
+     * very changes the dialog shows (the rule itself is tested in `ShareEditorDisclosureTest` of ui-logic).
+     */
+    @Test
+    fun restoredSharingConfirmationWaitsForTheGrantsAndKeepsTheTickOnlyForTheSameChanges() {
+        val editor = source("SettingsHubScreen.kt").substringAfter("private fun GlobalSharingSection(").substringBefore("\nprivate fun ")
+        assertTrue("val grantRows by remember(sl) { sl.db.grants().all() }.collectAsStateWithLifecycle(null)" in editor)
+        assertTrue("val grants = grantRows.orEmpty()" in editor)
+        assertTrue("if (showConfirmSaveDialog && grantRows != null) {" in editor)
+        assertTrue("val wideningConfirmed = app.pulse4.ui.WideningConsent.holds(confirmedWidening, diff)" in editor)
+        assertTrue("confirmedWidening = if (it) app.pulse4.ui.WideningConsent.keyOf(diff) else null" in editor)
+        // The grant to revoke is remembered by its id and looked up among the live ones, never as a stale object.
+        assertTrue("pendingRevokeGrantId?.let { id -> activeGrants.firstOrNull { it.id == id } }?.let { g ->" in editor)
+        assertTrue("mutableStateOf<ShareGrant?>" !in editor)
     }
 
     private fun assertNotNullList(v: ArrayList<String>?): ArrayList<String> = v ?: error("saver returned null")

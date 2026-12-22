@@ -154,4 +154,25 @@ class ShareEditorDisclosureTest {
         assertEquals(setOf(Field.ACT_SUMMARY), unticked.fields, "the route stayed shared through the hidden full-record field")
         assertFalse(Field.ACT_FULL_RECORD in GrantEditor.ACTIVITY_EXTRAS)
     }
+
+    // --- Souhlas s rozšířením patří ke změnám, které dialog ukazuje ---
+
+    @Test
+    fun `the widening tick holds only for the changes the user saw`() {
+        val old = directGrant(setOf("bob"), TimeScope.continuousFrom(today.minusDays(30)))
+        fun diff(recipients: Set<String>, day: LocalDate = today, grants: List<ShareGrant> = listOf(old)) =
+            GrantEditor.computeGlobalDiff(grants, setOf(Category.SLEEP, Category.HRV), recipients, today = day)
+
+        val shown = diff(setOf("bob", "eva"))
+        assertFalse(WideningConsent.holds(null, shown), "nothing ticked yet")
+        val ticked = WideningConsent.keyOf(shown)
+        // Rotation: the screen is rebuilt and the same changes are computed again.
+        assertTrue(WideningConsent.holds(ticked, diff(setOf("bob", "eva"))))
+        // Restored on another day: the history the save reveals is a day longer than what the user confirmed.
+        assertFalse(WideningConsent.holds(ticked, diff(setOf("bob", "eva"), day = today.plusDays(1))))
+        // Another recipient, or a grant that changed under the open dialog.
+        assertFalse(WideningConsent.holds(ticked, diff(setOf("bob", "eva", "dan"))))
+        val wider = directGrant(setOf("bob"), TimeScope.continuousFrom(today.minusDays(90)))
+        assertFalse(WideningConsent.holds(ticked, diff(setOf("bob", "eva"), grants = listOf(wider))))
+    }
 }

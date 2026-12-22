@@ -925,7 +925,10 @@ private fun GlobalSharingSection(
     onOpenSharingOverview: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
-    val grants by remember(sl) { sl.db.grants().all() }.collectAsStateWithLifecycle(emptyList())
+    // null = oprávnění se z databáze ještě nenačetla. Potvrzení obnovené po otočení nebo obnově procesu se do té doby
+    // neukáže: počítalo by změny proti prázdnému seznamu a uložení by stará oprávnění nenahradilo.
+    val grantRows by remember(sl) { sl.db.grants().all() }.collectAsStateWithLifecycle(null)
+    val grants = grantRows.orEmpty()
     val contacts by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(emptyList())
     val groups by remember(sl) { sl.db.grants().groups() }.collectAsStateWithLifecycle(emptyList())
     val grantStateFlow = remember(sl) { sl.shareService.consentStateByGrant() }
@@ -973,8 +976,10 @@ private fun GlobalSharingSection(
     val currentDiff = remember(directGrants, enabledCategories, selectedRecipients, extraActivityFields, resolvedSources, today) {
         GrantEditor.computeGlobalDiff(directGrants, enabledCategories, selectedRecipients, extraActivityFields, resolvedSources, today = today)
     }
-    var showConfirmSaveDialog by remember { mutableStateOf(false) }
-    var pendingRevokeGrant by remember { mutableStateOf<ShareGrant?>(null) }
+    // Otevřená potvrzení přežijí otočení (H1-V10). Grant k odvolání se pamatuje přes id a hledá se mezi aktivními,
+    // takže dialog nad grantem, který mezitím zanikl, sám zmizí.
+    var showConfirmSaveDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingRevokeGrantId by rememberSaveable { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
 
     // Popisek pod názvem se počítá z polí, která uložení nasdílí (SharingCategoryText), ne z pevného textu.
@@ -1220,14 +1225,17 @@ private fun GlobalSharingSection(
                     Text(stringResource(R.string.ui_ulozit_globalni_profil_sdileni))
                 }
 
-                if (showConfirmSaveDialog) {
+                if (showConfirmSaveDialog && grantRows != null) {
                     val diff = currentDiff
                     val isMinor = sl.settings.ageState != app.pulse4.sharing.AgeState.ADULT
                     val isRevokingAll = selectedRecipients.isEmpty() || enabledCategories.isEmpty()
                     val needsWideningConfirm = !isRevokingAll && (diff.scopeWidened || diff.planRightsWidened)
                     val needsGuardianConsent = isMinor && !isRevokingAll &&
                         (diff.addedByRecipient.isNotEmpty() || diff.scopeWidened || diff.planRightsWidened)
-                    var wideningConfirmed by remember(showConfirmSaveDialog) { mutableStateOf(false) }
+                    // Zaškrtnutí platí jen pro změny, které dialog právě ukazuje (WideningConsent): otočení ho zachová,
+                    // jiný rozdíl ne. Po zavření dialogu stav zaniká, nové otevření začíná nezaškrtnuté.
+                    var confirmedWidening by rememberSaveable { mutableStateOf<Int?>(null) }
+                    val wideningConfirmed = app.pulse4.ui.WideningConsent.holds(confirmedWidening, diff)
                     fun contactName(id: String) = contacts.firstOrNull { it.identity == id }?.displayName ?: id.take(10)
                     fun categoryLabel(cat: Category) = sectionDefs.firstOrNull { it.first == cat }?.second ?: cat.name
                     fun formatScope(scope: TimeScope): String = when (scope.kind) {
@@ -1311,7 +1319,10 @@ private fun GlobalSharingSection(
                                 }
                                 if (needsWideningConfirm) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Checkbox(checked = wideningConfirmed, onCheckedChange = { wideningConfirmed = it })
+                                        Checkbox(
+                                            checked = wideningConfirmed,
+                                            onCheckedChange = { confirmedWidening = if (it) app.pulse4.ui.WideningConsent.keyOf(diff) else null },
+                                        )
                                         Spacer(Modifier.width(6.dp))
                                         Text(stringResource(R.string.ui_potvrzuji_rozsireni_casoveho_rozsahu_nebo_prav),
                                             style = MaterialTheme.typography.labelSmall,
@@ -1434,7 +1445,7 @@ private fun GlobalSharingSection(
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White
                         )
-                        TextButton(onClick = { pendingRevokeGrant = g }) {
+                        TextButton(onClick = { pendingRevokeGrantId = g.id }) {
                             Text(stringResource(R.string.ui_odvolat), color = MaterialTheme.colorScheme.error)
                         }
                     }
@@ -1447,9 +1458,9 @@ private fun GlobalSharingSection(
             }
         }
 
-        pendingRevokeGrant?.let { g ->
+        pendingRevokeGrantId?.let { id -> activeGrants.firstOrNull { it.id == id } }?.let { g ->
             AlertDialog(
-                onDismissRequest = { pendingRevokeGrant = null },
+                onDismissRequest = { pendingRevokeGrantId = null },
                 containerColor = Color(0xFF0A101B),
                 titleContentColor = Color.White,
                 textContentColor = Color(0xFFCBD5E1),
@@ -1463,7 +1474,7 @@ private fun GlobalSharingSection(
                 confirmButton = {
                     Button(onClick = {
                         val targetId = g.id
-                        pendingRevokeGrant = null
+                        pendingRevokeGrantId = null
                         scope.launch {
                             withContext(Dispatchers.IO) {
                                 val now = System.currentTimeMillis()
@@ -1476,7 +1487,7 @@ private fun GlobalSharingSection(
                     }) { Text(stringResource(R.string.ui_odvolat)) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { pendingRevokeGrant = null }) { Text(stringResource(R.string.ui_zrusit), color = Color(0xFF94A3B8)) }
+                    TextButton(onClick = { pendingRevokeGrantId = null }) { Text(stringResource(R.string.ui_zrusit), color = Color(0xFF94A3B8)) }
                 }
             )
         }

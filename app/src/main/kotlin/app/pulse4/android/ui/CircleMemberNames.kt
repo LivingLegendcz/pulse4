@@ -1,3 +1,5 @@
+@file:Suppress("MatchingDeclarationName") // the file is about the list of circle members; the words are its helper
+
 package app.pulse4.android.ui
 
 import android.content.res.Resources

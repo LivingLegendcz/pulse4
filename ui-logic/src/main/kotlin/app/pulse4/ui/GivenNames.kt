@@ -40,9 +40,12 @@ object GivenNames {
      * that came from elsewhere, shown as one short line ([IncomingRequestPlanner.displayLine]).
      */
     fun label(id: String, ownNames: Map<String, String?>, given: String?): Label {
-        if (id in ownNames) return ownNames[id]?.trim()?.takeIf { it.isNotEmpty() }?.let { Own(id, it) } ?: Unknown(id)
-        val name = IncomingRequestPlanner.displayLine(given) ?: return Unknown(id)
-        return Given(id, name, lookalike = ownNames.any { (other, own) -> other != id && own != null && sameLooking(own, name) })
+        val name = IncomingRequestPlanner.displayLine(given)
+        return when {
+            id in ownNames -> ownNames[id]?.trim()?.takeIf { it.isNotEmpty() }?.let { Own(id, it) } ?: Unknown(id)
+            name == null -> Unknown(id)
+            else -> Given(id, name, lookalike = ownNames.any { (other, own) -> other != id && own != null && sameLooking(own, name) })
+        }
     }
 
     /**

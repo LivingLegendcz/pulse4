@@ -6,6 +6,7 @@ import app.pulse4.android.reticulum.ReticulumBridge
 import app.pulse4.domain.PLog
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.CharterCrypto
+import app.pulse4.sharing.CharterFit
 import app.pulse4.sharing.CharterRecord
 import app.pulse4.sharing.CharterView
 import app.pulse4.sharing.CircleAdminPolicy
@@ -133,7 +134,7 @@ internal class CircleCharterBook(
             val longer = extended(kept, self, key, updated, tookOver, nowMs)
             added = longer.records.any { it.fact !in known }
             // Ninth audit (22): this device's own records are added under the same cap as everybody else's.
-            val charter = if (added) CircleCharters.fitted(updated.id, longer, crypto, trustedBy(updated)) else longer
+            val charter = if (added) CharterFit.fitted(updated.id, longer, crypto, trustedBy(updated)) else longer
             if (added) kept.copy(keys = charter.keys, records = charter.records) else kept
         }
         return added

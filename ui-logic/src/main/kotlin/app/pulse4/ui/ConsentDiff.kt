@@ -80,29 +80,18 @@ object ConsentDiff {
      * approved none of them: nobody is shown as unchanged, and the child's list is named as the child's.
      */
     private fun describeCircleForGuardian(r: GuardianConsentRequest, ownCircleAdmins: Set<String>?, nameOf: (String) -> String): Description {
-        if (ownCircleAdmins == null) {
-            if (r.circlePreviousAdminIds.isEmpty()) return describeCircle(r, nameOf)
-            val d = describeCircleChange(r.copy(circlePreviousAdminIds = emptySet()), nameOf)
-            val claimed = r.circlePreviousAdminIds
-            return d.copy(
-                lines = d.lines + Line(
-                    Kind.INFO, "Upozornění",
-                    "Tento kruh jste sami zatím neschvalovali. Podle telefonu dítěte ho dosud spravovali: ${names(claimed, nameOf)}. " +
-                        "Ověřit to nelze, proto jsou všichni správci uvedeni jako noví.",
-                ),
-            )
+        val claimed = r.circlePreviousAdminIds
+        val warning = when {
+            ownCircleAdmins == null && claimed.isEmpty() -> return describeCircle(r, nameOf)
+            ownCircleAdmins == null ->
+                "Tento kruh jste sami zatím neschvalovali. Podle telefonu dítěte ho dosud spravovali: ${names(claimed, nameOf)}. " +
+                    "Ověřit to nelze, proto jsou všichni správci uvedeni jako noví."
+            claimed != ownCircleAdmins ->
+                "Dítě v žádosti uvádí jiné dosavadní správce, než jaké máte schválené vy. Rozdíl je proti vašemu schválení."
+            else -> null
         }
-        val d = describeCircleChange(r.copy(circlePreviousAdminIds = ownCircleAdmins), nameOf)
-        return if (r.circlePreviousAdminIds == ownCircleAdmins) {
-            d
-        } else {
-            d.copy(
-                lines = d.lines + Line(
-                    Kind.INFO, "Upozornění",
-                    "Dítě v žádosti uvádí jiné dosavadní správce, než jaké máte schválené vy. Rozdíl je proti vašemu schválení.",
-                ),
-            )
-        }
+        val d = describeCircleChange(r.copy(circlePreviousAdminIds = ownCircleAdmins.orEmpty()), nameOf)
+        return if (warning == null) d else d.copy(lines = d.lines + Line(Kind.INFO, "Upozornění", warning))
     }
 
     private const val FINGERPRINT_CHARS = 16

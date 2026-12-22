@@ -625,7 +625,7 @@ object BuiltInHandlers {
         val claim = CircleSuccessionCheck.claimIn(op, author) ?: CircleSuccessionCheck.passedOnClaimIn(op, author)
         val basis = CircleSuccessionCheck.takeoverIn(op, author)
         if (claim == null && basis == null) return null
-        if (noteUnmarked(existing, store, nowMs)) return HandlerResult.Stale
+        if (ClaimMarks.noteUnmarked(existing, store, nowMs)) return HandlerResult.Stale
         val result = when {
             claim != null -> CircleSuccessionCheck.acceptClaim(existing, claim, author, witness(env, existing, claim, store), nowMs)
             basis != null -> takenOrNoted(env, existing, basis, store, nowMs)
@@ -637,30 +637,32 @@ object BuiltInHandlers {
         return HandlerResult.Applied
     }
 
-    /** Since when this device holds [claim] open on the circle [circleId], by the mark it wrote itself. */
-    private fun seenAt(circleId: String, claim: AdminClaim, store: ReceiverStore): Long? =
-        store.objectVersion(claim.claimantId, CLAIM_SEEN_TYPE, claimKey(circleId, claim))
+    /** The marks of [CLAIM_SEEN_TYPE] as the handlers read and repair them. */
+    private object ClaimMarks {
+        /** Since when this device holds [claim] open on the circle [circleId], by the mark it wrote itself. */
+        fun seenAt(circleId: String, claim: AdminClaim, store: ReceiverStore): Long? =
+            store.objectVersion(claim.claimantId, CLAIM_SEEN_TYPE, claimKey(circleId, claim))
+
+        /**
+         * Ninth audit (5, 7): the stored copy holds an open claim, and this device does not know since when (the copy
+         * was stored by a path that wrote no mark, or the marks did not come with a restored backup). Without the mark
+         * nothing has been waited, so the claim counts as held from now. `true` = the mark was written; the message
+         * that brought it up is answered as stale, so that the mark is kept, and its sender repeats it.
+         */
+        fun noteUnmarked(existing: Group, store: ReceiverStore, nowMs: Long): Boolean {
+            val unmarked = existing.adminClaim?.takeIf { it.keptBy == null && seenAt(existing.id, it, store) == null }
+            unmarked?.let { store.removeObject(it.claimantId, CLAIM_SEEN_TYPE, claimKey(existing.id, it), nowMs) }
+            return unmarked != null
+        }
+    }
 
     /** What this device itself has seen of the admins of [existing], of [claim] and of the open claim it holds. */
     private fun witness(env: Envelope, existing: Group, claim: AdminClaim, store: ReceiverStore) = SuccessionWitness(
         self = env.recipient,
         lastHeardFromAdminsMs = store.lastHeardFrom(CircleSuccession.admins(existing)),
-        claimSeenAtMs = seenAt(existing.id, claim, store),
-        heldSinceMs = existing.adminClaim?.takeIf { it.keptBy == null }?.let { seenAt(existing.id, it, store) },
+        claimSeenAtMs = ClaimMarks.seenAt(existing.id, claim, store),
+        heldSinceMs = existing.adminClaim?.takeIf { it.keptBy == null }?.let { ClaimMarks.seenAt(existing.id, it, store) },
     )
-
-    /**
-     * Ninth audit (5, 7): the stored copy holds an open claim, and this device does not know since when (the copy
-     * was stored by a path that wrote no mark, or the marks did not come with a restored backup). Without the mark
-     * nothing has been waited, so the claim counts as held from now. `true` = the mark was written; the message
-     * that brought it up is answered as stale, so that the mark is kept, and its sender repeats it.
-     */
-    private fun noteUnmarked(existing: Group, store: ReceiverStore, nowMs: Long): Boolean {
-        val held = existing.adminClaim?.takeIf { it.keptBy == null } ?: return false
-        if (seenAt(existing.id, held, store) != null) return false
-        store.removeObject(held.claimantId, CLAIM_SEEN_TYPE, claimKey(existing.id, held), nowMs)
-        return true
-    }
 
     /**
      * The author says it took [existing] over on [basis]. This device follows when it agrees by its own rules.
@@ -685,7 +687,7 @@ object BuiltInHandlers {
         env: Envelope, existing: Group, g: Group, op: CircleOp, payload: String, store: ReceiverStore, nowMs: Long,
     ): HandlerResult? {
         val basis = CircleWire.readTakeover(payload)?.takeIf { it.claimantId == env.author } ?: return null
-        if (noteUnmarked(existing, store, nowMs)) return HandlerResult.Stale
+        if (ClaimMarks.noteUnmarked(existing, store, nowMs)) return HandlerResult.Stale
         val seen = witness(env, existing, basis, store)
         val taken = CircleSuccessionCheck.acceptTakeover(existing, basis, env.author, seen, nowMs)
         if (taken == null) {

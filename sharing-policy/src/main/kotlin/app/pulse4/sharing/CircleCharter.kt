@@ -130,7 +130,7 @@ object CircleCharters {
 
     /**
      * A kept history has at most this many records (a circle changes its admins a handful of times in its life).
-     * One that would grow beyond is cut down to what still matters ([fitted]), never by leaving out what is new.
+     * One that would grow beyond is cut down to what still matters ([CharterFit]), never by leaving out what is new.
      */
     const val MAX_RECORDS = 256
 
@@ -232,54 +232,10 @@ object CircleCharters {
         if (incoming == null || incoming.isEmpty) return a
         // Ninth audit (22): the kept records used to come first and the list was cut at the cap, so a history an
         // admin had filled up could never take another record (its own demotion, the next admin). Everything proven
-        // is looked at, and what does not fit is chosen by what it still proves ([needed]).
+        // is looked at, and what does not fit is chosen by what it still proves ([CharterFit]).
         val all = CircleCharter(incoming.keys + a.keys, (a.records + incoming.records).distinctBy { it.fact })
         val view = evaluate(circleId, all, crypto, trustTakeover)
-        return if (view.rooted) kept(all.keys, view) else a
-    }
-
-    /**
-     * [charter] as it is while it fits [MAX_RECORDS]; otherwise only what it proves, cut down to the records that
-     * still matter. For the phone that adds its own records to the history it keeps.
-     */
-    fun fitted(circleId: String, charter: CircleCharter, crypto: CharterCrypto, trustTakeover: (CharterRecord) -> Boolean = { false }): CircleCharter {
-        if (charter.records.size <= MAX_RECORDS) return charter
-        val view = evaluate(circleId, charter, crypto, trustTakeover)
-        return if (view.rooted) kept(charter.keys, view) else charter
-    }
-
-    private fun kept(keys: Map<String, String>, view: CharterView): CircleCharter {
-        val records = (if (view.valid.size <= MAX_RECORDS) view.valid else needed(view))
-            .sortedWith(compareBy<CharterRecord> { it.type != GENESIS }.thenBy { it.fact })
-        val signers = records.mapTo(HashSet()) { it.signer }
-        return CircleCharter(keys.filterKeys { it in signers }.toSortedMap(), records)
-    }
-
-    /**
-     * The records of [view] a history cannot do without: the founder's, for every identity the one that proves the
-     * role it has now (its longest), and whatever those need to count (the role their signers signed with, back to
-     * the founder). A role somebody had in between, and a second signature under the same fact, prove nothing more.
-     * Should even that be too much, the identities with the longest histories give way last.
-     */
-    private fun needed(view: CharterView): List<CharterRecord> {
-        // [CharterView.valid] is in the order of proof: the first record of a role comes after its signer's.
-        val first = LinkedHashMap<Pair<String, Int>, CharterRecord>()
-        for (r in view.valid) first.getOrPut(r.subject to r.step) { r }
-        val keep = LinkedHashSet<CharterRecord>()
-        fun take(role: Pair<String, Int>) {
-            var next: Pair<String, Int>? = role
-            while (next != null) {
-                val r = first[next] ?: return
-                if (!keep.add(r)) return
-                next = if (r.type == ROLE) r.signer to r.signerStep else null
-            }
-        }
-        view.valid.firstOrNull { it.type == GENESIS }?.let { keep += it }
-        for (now in first.keys.filter { (id, step) -> step == view.step(id) }.sortedByDescending { it.second }) {
-            if (keep.size >= MAX_RECORDS) break
-            take(now)
-        }
-        return keep.take(MAX_RECORDS)
+        return if (view.rooted) CharterFit.kept(all.keys, view) else a
     }
 
     /**
@@ -315,6 +271,53 @@ object CircleCharters {
     /** The record of [claimant], who took the circle over and now has the admin role [step] (unsigned). */
     fun takeover(claimant: String, step: Int, nowMs: Long): CharterRecord =
         CharterRecord(TAKEOVER, claimant, step, claimant, atMs = nowMs)
+}
+
+/** Ninth audit (22): what a history that grew over [CircleCharters.MAX_RECORDS] keeps. */
+object CharterFit {
+    /**
+     * [charter] as it is while it fits [CircleCharters.MAX_RECORDS]; otherwise only what it proves, cut down to the
+     * records that still matter. For the phone that adds its own records to the history it keeps.
+     */
+    fun fitted(circleId: String, charter: CircleCharter, crypto: CharterCrypto, trustTakeover: (CharterRecord) -> Boolean = { false }): CircleCharter {
+        if (charter.records.size <= CircleCharters.MAX_RECORDS) return charter
+        val view = CircleCharters.evaluate(circleId, charter, crypto, trustTakeover)
+        return if (view.rooted) kept(charter.keys, view) else charter
+    }
+
+    internal fun kept(keys: Map<String, String>, view: CharterView): CircleCharter {
+        val records = (if (view.valid.size <= CircleCharters.MAX_RECORDS) view.valid else needed(view))
+            .sortedWith(compareBy<CharterRecord> { it.type != CircleCharters.GENESIS }.thenBy { it.fact })
+        val signers = records.mapTo(HashSet()) { it.signer }
+        return CircleCharter(keys.filterKeys { it in signers }.toSortedMap(), records)
+    }
+
+    /**
+     * The records of [view] a history cannot do without: the founder's, for every identity the one that proves the
+     * role it has now (its longest), and whatever those need to count (the role their signers signed with, back to
+     * the founder). A role somebody had in between, and a second signature under the same fact, prove nothing more.
+     * Should even that be too much, the identities with the longest histories give way last.
+     */
+    private fun needed(view: CharterView): List<CharterRecord> {
+        // [CharterView.valid] is in the order of proof: the first record of a role comes after its signer's.
+        val first = LinkedHashMap<Pair<String, Int>, CharterRecord>()
+        for (r in view.valid) first.getOrPut(r.subject to r.step) { r }
+        val keep = LinkedHashSet<CharterRecord>()
+        fun take(role: Pair<String, Int>) {
+            var next: Pair<String, Int>? = role
+            while (next != null) {
+                val r = first[next] ?: return
+                if (!keep.add(r)) return
+                next = if (r.type == CircleCharters.ROLE) r.signer to r.signerStep else null
+            }
+        }
+        view.valid.firstOrNull { it.type == CircleCharters.GENESIS }?.let { keep += it }
+        for (now in first.keys.filter { (id, step) -> step == view.step(id) }.sortedByDescending { it.second }) {
+            if (keep.size >= CircleCharters.MAX_RECORDS) break
+            take(now)
+        }
+        return keep.take(CircleCharters.MAX_RECORDS)
+    }
 }
 
 /** What a phone does with the first copy of a circle it does not know. */

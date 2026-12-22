@@ -219,6 +219,7 @@ data class SuccessionWitness(
  * - an admin's change ends a claim (a keep) and does nothing else to it ([resolve]); a copy that is taken as a whole
  *   says nothing about a claim ([wholeCopy]); and no device sends on an open claim that is not its own ([outgoing]).
  */
+@Suppress("TooManyFunctions") // one object on purpose: every judgement about a claim is made here, by one rule
 object CircleSuccessionCheck {
     /** A claim as it may come from the wire: the promised waiting time, and not from the future. */
     private fun wellTimed(claim: AdminClaim, nowMs: Long): Boolean =

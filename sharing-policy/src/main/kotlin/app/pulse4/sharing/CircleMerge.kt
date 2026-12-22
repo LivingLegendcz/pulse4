@@ -84,6 +84,7 @@ private const val MAX_NAME_LEN = 512
  * The succession claim ([Group.adminClaim], review B-13) is no part of this: every device keeps the claim it judged
  * itself, and an admin's change can only end it ([CircleSuccessionCheck.resolve]).
  */
+@Suppress("TooManyFunctions") // one object on purpose: every way two copies of a circle meet is decided here
 object CircleMerge {
     enum class Kind {
         /** Nothing to store. */

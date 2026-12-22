@@ -281,14 +281,14 @@ class CircleCharterTest {
         val view = CircleCharters.evaluate(circleId, over, FakeCrypto)
         assertTrue(view.rooted)
         assertEquals(setOf(founder, bob, newcomer), view.admins)
-        val fitted = CircleCharters.fitted(circleId, over, FakeCrypto)
+        val fitted = CharterFit.fitted(circleId, over, FakeCrypto)
         assertTrue(fitted.records.size <= CircleCharters.MAX_RECORDS)
         val after = CircleCharters.evaluate(circleId, fitted, FakeCrypto)
         assertEquals(view.admins, after.admins)
         assertEquals(listOf(view.step(bob), view.step(carol), view.step(newcomer)), listOf(after.step(bob), after.step(carol), after.step(newcomer)))
         // A history within the cap is left exactly as it is.
         val small = charter(genesis, role(bob, 1, founder), role(bob, 2, founder))
-        assertEquals(small, CircleCharters.fitted(circleId, small, FakeCrypto))
+        assertEquals(small, CharterFit.fitted(circleId, small, FakeCrypto))
     }
 
     @Test
@@ -296,7 +296,7 @@ class CircleCharterTest {
         // founder -> bob -> newcomer -> a pile about Carol signed by the newcomer; then Bob gives the role up.
         val pile = filler(300, signer = newcomer)
         val all = charter(genesis, role(bob, 1, founder), role(newcomer, 1, bob), *pile.toTypedArray(), role(bob, 2, bob))
-        val fitted = CircleCharters.fitted(circleId, all, FakeCrypto)
+        val fitted = CharterFit.fitted(circleId, all, FakeCrypto)
         val view = CircleCharters.evaluate(circleId, fitted, FakeCrypto)
         assertEquals(setOf(founder, newcomer), view.admins)
         assertEquals(listOf(2, 300, 1), listOf(view.step(bob), view.step(carol), view.step(newcomer)))

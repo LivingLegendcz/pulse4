@@ -263,13 +263,12 @@ object GuardianSuccessionPolicy {
 
     /** Samples the clocks of a waiting succession, and of a refused one while its pause lasts. */
     fun tick(s: GuardianSuccession, wallMs: Long, realtimeMs: Long): GuardianSuccession {
-        if (refusedRecently(s)) {
-            val since = s.sinceRefusal?.let { ElapsedTallyPolicy.advance(it, wallMs, realtimeMs) } ?: ElapsedTallyPolicy.start(wallMs, realtimeMs)
-            return s.copy(sinceRefusal = since)
+        fun sampled(t: ElapsedTally?) = t?.let { ElapsedTallyPolicy.advance(it, wallMs, realtimeMs) } ?: ElapsedTallyPolicy.start(wallMs, realtimeMs)
+        return when {
+            refusedRecently(s) -> s.copy(sinceRefusal = sampled(s.sinceRefusal))
+            s.status == SuccessionStatus.WAITING -> s.copy(elapsed = sampled(s.elapsed))
+            else -> s
         }
-        if (s.status != SuccessionStatus.WAITING) return s
-        val tally = s.elapsed?.let { ElapsedTallyPolicy.advance(it, wallMs, realtimeMs) } ?: ElapsedTallyPolicy.start(wallMs, realtimeMs)
-        return s.copy(elapsed = tally)
     }
 
     /**

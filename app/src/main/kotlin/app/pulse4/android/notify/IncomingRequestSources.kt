@@ -94,28 +94,7 @@ private fun IncomingRequestNotifier.withCircleSources(
         }
         parked + unverified
     }
-    registerSource(setOf(RequestKind.CIRCLE_MEMBER)) {
-        val self = selfId()
-        val groups = share.groups()
-        val contacts: Map<String, String?> = names()
-        val passedOn = passedOnNames()
-        val reachable = contacts.keys + passedOn.keys
-        share.grants().filter { it.active && it.ownerId == self }.mapNotNull { grant ->
-            val group = grant.groupId?.let { groups[it] }?.takeUnless { it.dissolved } ?: return@mapNotNull null
-            // Jen členové, ke kterým se sdílení dostane (H2-V01): spárovaní a ti, jejichž klíč předal správce. Ostatním
-            // by nic nedoručilo; karta „Čekající žádosti“ nabízí tytéž.
-            val waiting = MembershipPolicy.awaitingConsent(grant, group, reachable).sorted()
-            // Jedno rozhodnutí na sdílení (jako karta „Čekající žádosti“); další nový člen je nová žádost.
-            waiting.takeIf { it.isNotEmpty() }?.let {
-                IncomingRequest(
-                    RequestKind.CIRCLE_MEMBER,
-                    "${grant.id}:${it.joinToString(",")}",
-                    subject = group.name,
-                    senders = it.map { id -> NoticeSender.of(id, contacts, passedOn).let { s -> RequestSender(s.name, s.circleMember) } },
-                )
-            }
-        }
-    }
+    withCircleMemberSource(share, names, passedOnNames, selfId)
     registerSource(setOf(RequestKind.ADMIN_HANDOVER)) {
         val self = selfId()
         val now = nowMs()
@@ -150,6 +129,37 @@ private fun IncomingRequestNotifier.withCircleSources(
         // nevezme na vědomí; další noví členové téhož kruhu (pozdější zpráva) se ohlásí znovu.
         share.guardianNotices.notices().map {
             IncomingRequest(RequestKind.CHILD_CIRCLE_MEMBERS, "${it.id}@${it.notice.sentAtMs}", from = known[it.childId], subject = it.notice.circleName)
+        }
+    }
+}
+
+/** Noví členové kruhu, o kterých vlastník sdílení ještě nerozhodl; každý se jmenuje zvlášť ([RequestSender]). */
+private fun IncomingRequestNotifier.withCircleMemberSource(
+    share: ShareService,
+    names: () -> Map<String, String>,
+    passedOnNames: () -> Map<String, String>,
+    selfId: () -> String,
+) {
+    registerSource(setOf(RequestKind.CIRCLE_MEMBER)) {
+        val self = selfId()
+        val groups = share.groups()
+        val contacts: Map<String, String?> = names()
+        val passedOn = passedOnNames()
+        val reachable = contacts.keys + passedOn.keys
+        share.grants().filter { it.active && it.ownerId == self }.mapNotNull { grant ->
+            val group = grant.groupId?.let { groups[it] }?.takeUnless { it.dissolved } ?: return@mapNotNull null
+            // Jen členové, ke kterým se sdílení dostane (H2-V01): spárovaní a ti, jejichž klíč předal správce. Ostatním
+            // by nic nedoručilo; karta „Čekající žádosti“ nabízí tytéž.
+            val waiting = MembershipPolicy.awaitingConsent(grant, group, reachable).sorted()
+            // Jedno rozhodnutí na sdílení (jako karta „Čekající žádosti“); další nový člen je nová žádost.
+            waiting.takeIf { it.isNotEmpty() }?.let {
+                IncomingRequest(
+                    RequestKind.CIRCLE_MEMBER,
+                    "${grant.id}:${it.joinToString(",")}",
+                    subject = group.name,
+                    senders = it.map { id -> NoticeSender.of(id, contacts, passedOn).let { s -> RequestSender(s.name, s.circleMember) } },
+                )
+            }
         }
     }
 }

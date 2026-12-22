@@ -47,6 +47,11 @@ data class OutgoingProposal(
      * co se navrhlo, i poté, co vlastník návrh přijal a plán už vypadá jinak. Starší záznam pole nemá.
      */
     val before: List<ScheduledWorkout> = emptyList(),
+    /**
+     * Kdy jsme u návrhu poprvé viděli konečný stav (přijato, zamítnuto, nedoručeno). Od té doby běží doba, po které
+     * se vyřízený návrh ze seznamu sám uklidí ([OutgoingProposals.expired]); `null`, dokud návrh vyřízený není.
+     */
+    val closedAtMs: Long? = null,
 )
 
 /** Proč akce spolupráce na plánu neproběhla. Větu pro uživatele z toho skládá obrazovka v jeho jazyce. */
@@ -131,22 +136,32 @@ class PlanCollaboration internal constructor(
 
     /**
      * Vlastní návrhy s aktuálním stavem, nejnovější první. Konečný stav zprávy ve frontě se u návrhu zapamatuje, aby
-     * přežil úklid fronty.
+     * přežil úklid fronty, a s ním i čas, kdy jsme návrh poprvé viděli vyřízený. Návrhy, kterým uplynula doba
+     * uchování ([OutgoingProposals.expired]), se při tom uklidí i s odpovědí vlastníka: seznam jinak jen roste
+     * (každá úprava cizího plánu je jeden návrh) a skrýt šel jen ručně po jednom.
      */
-    fun outgoing(): List<OutgoingView> = db.plans().outgoingProposalsNow().mapNotNull(::decodeOutgoing).map { out ->
-        val queued = db.outbox().find(out.eventId)
-        val remembered = if (queued != null && (queued.state != out.delivery || queued.lastError != out.deliveryError)) {
-            // Jen úprava existujícího řádku: návrh, který uživatel mezitím skryl, se tím nevrátí.
-            out.copy(delivery = queued.state, deliveryError = queued.lastError).also { db.plans().updateOutgoing(rowId(it.proposal.id), encode(it)) }
-        } else {
-            out
+    fun outgoing(nowMs: Long = System.currentTimeMillis()): List<OutgoingView> {
+        val (gone, kept) = db.plans().outgoingProposalsNow().mapNotNull(::decodeOutgoing).map { view(it, nowMs) }.partition { v ->
+            OutgoingProposals.expired(v.status, v.proposal.proposal.createdAtMs, v.proposal.closedAtMs, nowMs)
         }
+        gone.forEach { dismiss(it.proposal.proposal.id) }
+        return kept.sortedByDescending { it.proposal.proposal.createdAtMs }
+    }
+
+    private fun view(out: OutgoingProposal, nowMs: Long): OutgoingView {
+        val queued = db.outbox().find(out.eventId)
+        val seen = if (queued != null) out.copy(delivery = queued.state, deliveryError = queued.lastError) else out
         val decision = db.inbox().received(out.ownerId, PlanPublication.DECISION_OBJECT, out.proposal.id)?.let {
             runCatchingCancellable { json.decodeFromString(ProposalDecision.serializer(), it.payload) }.getOrNull()
         }
-        val delivery = remembered.delivery?.let { s -> DeliveryState.entries.firstOrNull { it.name == s } }
-        OutgoingView(remembered, decision, OutgoingProposals.status(decision, delivery, remembered.deliveryError))
-    }.sortedByDescending { it.proposal.proposal.createdAtMs }
+        val delivery = seen.delivery?.let { s -> DeliveryState.entries.firstOrNull { it.name == s } }
+        val status = OutgoingProposals.status(decision, delivery, seen.deliveryError)
+        // Zpráva, kterou uživatel poslal znovu, už vyřízená není: doba uchování poběží až od nového konečného stavu.
+        val remembered = seen.copy(closedAtMs = if (status.finished) seen.closedAtMs ?: nowMs else null)
+        // Jen úprava existujícího řádku: návrh, který uživatel mezitím skryl, se tím nevrátí.
+        if (remembered != out) db.plans().updateOutgoing(rowId(out.proposal.id), encode(remembered))
+        return OutgoingView(remembered, decision, status)
+    }
 
     /**
      * Návrh zmizí ze seznamu i s odpovědí vlastníka, kterou jsme k němu dostali. Další odpověď na skrytý návrh se už
@@ -158,6 +173,13 @@ class PlanCollaboration internal constructor(
             db.plans().deleteProposal(rowId(proposalId))
             if (owner != null) db.inbox().removeObject(owner, PlanPublication.DECISION_OBJECT, proposalId)
         }
+    }
+
+    /** Skryje najednou všechny vyřízené návrhy (přijaté, zamítnuté, nedoručené). Vrací, kolik jich bylo. */
+    fun dismissFinished(nowMs: Long = System.currentTimeMillis()): Int {
+        val finished = outgoing(nowMs).filter { it.status.finished }
+        finished.forEach { dismiss(it.proposal.proposal.id) }
+        return finished.size
     }
 
     /**

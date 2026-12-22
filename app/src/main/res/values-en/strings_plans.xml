@@ -84,6 +84,7 @@
     <string name="plans_outgoing_title">My proposals</string>
     <string name="plans_outgoing_to">To: %1$s</string>
     <string name="plans_outgoing_dismiss">Hide</string>
+    <string name="plans_outgoing_dismiss_finished">Hide finished</string>
     <string name="plans_status_sending">Sending</string>
     <string name="plans_status_delivered">Delivered, no answer yet</string>
     <string name="plans_status_pending">Waiting for the owner\'s decision</string>

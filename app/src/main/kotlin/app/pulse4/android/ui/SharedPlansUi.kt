@@ -198,6 +198,9 @@ private fun ProposeDialog(plan: SharedPlan, ops: List<PlanOp>, nameOf: (String) 
     )
 }
 
+/** Od kolika vyřízených návrhů seznam nabídne „Skrýt vyřízené“. */
+private const val HIDE_ALL_FROM = 2
+
 private fun outgoingStatusColor(status: OutgoingStatus): Color = when (status) {
     OutgoingStatus.SENDING, OutgoingStatus.DELIVERED, OutgoingStatus.UNKNOWN -> PlanMuted
     OutgoingStatus.PENDING -> PlanAccent
@@ -213,10 +216,20 @@ private fun outgoingStatusColor(status: OutgoingStatus): Color = when (status) {
  */
 @Suppress("FunctionNaming")
 @Composable
-internal fun OutgoingProposalsSection(outgoing: List<OutgoingView>, plans: List<SharedPlan>, nameOf: (String) -> String, onDismiss: (String) -> Unit) {
+internal fun OutgoingProposalsSection(
+    outgoing: List<OutgoingView>,
+    plans: List<SharedPlan>,
+    nameOf: (String) -> String,
+    onDismiss: (String) -> Unit,
+    onDismissFinished: () -> Unit,
+) {
     if (outgoing.isEmpty()) return
     Spacer(Modifier.height(16.dp))
     PlanSectionTitle(stringResource(R.string.plans_outgoing_title))
+    // Kdo plán upravuje často, má vyřízených návrhů hodně: skrýt je jde najednou, staré se po čase uklidí samy.
+    if (outgoing.count { it.status.finished } >= HIDE_ALL_FROM) {
+        TextButton(onClick = onDismissFinished) { Text(stringResource(R.string.plans_outgoing_dismiss_finished), color = PlanMuted) }
+    }
     outgoing.forEach { view ->
         val p = view.proposal.proposal
         val known = view.proposal.before.ifEmpty {

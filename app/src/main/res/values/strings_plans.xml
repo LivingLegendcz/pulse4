@@ -88,6 +88,7 @@
     <string name="plans_outgoing_title">Moje návrhy</string>
     <string name="plans_outgoing_to">Pro: %1$s</string>
     <string name="plans_outgoing_dismiss">Skrýt</string>
+    <string name="plans_outgoing_dismiss_finished">Skrýt vyřízené</string>
     <string name="plans_status_sending">Odesílá se</string>
     <string name="plans_status_delivered">Doručeno, odpověď zatím nepřišla</string>
     <string name="plans_status_pending">Čeká na rozhodnutí vlastníka</string>

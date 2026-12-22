@@ -31,6 +31,26 @@ enum class OutgoingStatus {
 
 /** Stav vlastního návrhu z odpovědi vlastníka a ze stavu zprávy ve frontě (H2-04). */
 object OutgoingProposals {
+    private const val DAY_MS = 24L * 3600 * 1000
+
+    /** Vyřízený vlastní návrh zůstává v seznamu tak dlouho poté, co jsme jeho konečný stav poprvé viděli. */
+    const val KEEP_FINISHED_MS = 30 * DAY_MS
+
+    /** Návrh, na který vlastník neodpověděl, zůstává v seznamu tak dlouho od vytvoření. */
+    const val KEEP_UNANSWERED_MS = 180 * DAY_MS
+
+    /**
+     * Má se vlastní návrh ze seznamu „Moje návrhy“ sám uklidit? Jinak by seznam jen rostl: každá úprava cizího plánu
+     * je jeden návrh a skrýt ho šlo jen ručně. Vyřízený návrh se uklidí [KEEP_FINISHED_MS] poté, co jsme konečný stav
+     * poprvé viděli ([closedAtMs], ne od vytvoření: odpověď může přijít až po týdnech a autor ji má vidět), návrh bez
+     * odpovědi [KEEP_UNANSWERED_MS] od vytvoření. Návrh, jehož zpráva ještě odchází, se neuklízí nikdy.
+     */
+    fun expired(status: OutgoingStatus, createdAtMs: Long, closedAtMs: Long?, nowMs: Long): Boolean = when {
+        status == OutgoingStatus.SENDING -> false
+        status.finished -> closedAtMs != null && nowMs - closedAtMs >= KEEP_FINISHED_MS
+        else -> nowMs - createdAtMs >= KEEP_UNANSWERED_MS
+    }
+
     /**
      * @param decision poslední odpověď vlastníka (objekt `decision` od vlastníka plánu), nebo `null`
      * @param delivery stav zprávy s návrhem ve frontě, nebo `null`, když už záznam neexistuje

@@ -17,6 +17,7 @@ import app.pulse4.sync.Outcome
 import app.pulse4.sync.Receiver
 import app.pulse4.sync.TransportResult
 import app.pulse4.sync.Wire
+import app.pulse4.training.OutgoingProposals
 import app.pulse4.training.OutgoingStatus
 import app.pulse4.training.PlanOp
 import app.pulse4.training.PlanPublication
@@ -45,6 +46,7 @@ class PlanProposalLifecycleTest {
     private val dayMs = 24L * 3600 * 1000
 
     private fun PlanPhone.store() = RoomPlanStore(phone.db)
+    private fun PlanPhone.outgoingIds(nowMs: Long) = collaboration.outgoing(nowMs).map { it.proposal.proposal.id }
     private fun PlanPhone.head(): PlanRevision = assertNotNull(store().head(plan))
     private fun PlanPhone.decisionRows(recipient: String) =
         phone.db.inbox().allSentNow().filter { it.recipient == recipient && it.objectKey.startsWith(PlanPublication.DECISION_KEY_PREFIX) }
@@ -304,6 +306,60 @@ class PlanProposalLifecycleTest {
             PlanService.MAX_PROPOSAL_AGE_MS + PlanService.MAX_PROPOSAL_AHEAD_MS < DbMaintenance.RECEIPT_RETENTION_MS,
             "návrh musí zestárnout dřív, než příjem zapomene, že jeho zprávu už viděl",
         )
+    }
+
+    @Test
+    fun `author's finished proposal leaves the list a month after the answer was first seen, together with the answer`() =
+        SharePhones().use { phones ->
+            val josef = PlanPhone(phones.phone("josef", "eva"))
+            val eva = PlanPhone(phones.phone("eva", "josef"))
+            shared(josef, eva, PlanRight.PROPOSE)
+            val first = eva.collaboration.propose(eva.plan("josef"), listOf(PlanOp.Replace(unit("a", "2026-12-21"))), null, now + 1).getOrThrow()
+            val second = eva.collaboration.propose(eva.plan("josef"), listOf(PlanOp.Add(unit("b", "2026-12-24"))), null, now + 2).getOrThrow()
+            deliver(eva, josef, now + 2)
+            // Vlastník na první návrh odpoví až po čtyřiceti dnech; druhý nechá čekat.
+            val answered = now + 40 * dayMs
+            assertIs<SubmitResult.Accepted>(josef.decide(first.id, accept = true, nowMs = answered))
+            deliver(josef, eva, answered)
+            val seen = eva.collaboration.outgoing(answered).associateBy { it.proposal.proposal.id }
+            assertEquals(OutgoingStatus.ACCEPTED, seen.getValue(first.id).status)
+            assertEquals(OutgoingStatus.PENDING, seen.getValue(second.id).status)
+
+            assertEquals(listOf(second.id, first.id), eva.outgoingIds(answered + OutgoingProposals.KEEP_FINISHED_MS - 1), "odpověď je vidět celý měsíc")
+            assertEquals(listOf(second.id), eva.outgoingIds(answered + OutgoingProposals.KEEP_FINISHED_MS))
+            assertNull(eva.phone.db.plans().proposal(PlanCollaboration.rowId(first.id)))
+            assertNull(eva.phone.db.inbox().received("josef", PlanPublication.DECISION_OBJECT, first.id), "s návrhem mizí i uložená odpověď")
+
+            // Návrh bez rozhodnutí se drží půl roku od vytvoření.
+            assertEquals(listOf(second.id), eva.outgoingIds(now + 2 + OutgoingProposals.KEEP_UNANSWERED_MS - 1))
+            assertEquals(emptyList(), eva.outgoingIds(now + 2 + OutgoingProposals.KEEP_UNANSWERED_MS))
+            assertEquals(emptyList(), eva.phone.db.plans().outgoingProposalsNow())
+        }
+
+    @Test
+    fun `hide finished removes every answered proposal at once and keeps the waiting ones`() = SharePhones().use { phones ->
+        val josef = PlanPhone(phones.phone("josef", "eva"))
+        val eva = PlanPhone(phones.phone("eva", "josef"))
+        shared(josef, eva, PlanRight.PROPOSE)
+        val accepted = eva.collaboration.propose(eva.plan("josef"), listOf(PlanOp.Replace(unit("a", "2026-12-21"))), null, now + 1).getOrThrow()
+        val declined = eva.collaboration.propose(eva.plan("josef"), listOf(PlanOp.Add(unit("b", "2026-12-24"))), null, now + 2).getOrThrow()
+        val waiting = eva.collaboration.propose(eva.plan("josef"), listOf(PlanOp.Add(unit("c", "2026-12-25"))), null, now + 3).getOrThrow()
+        val unsent = eva.collaboration.propose(eva.plan("josef"), listOf(PlanOp.Add(unit("d", "2026-12-26"))), null, now + 4).getOrThrow()
+        // Poslední návrh zatím neodešel; ostatní vlastník dostal.
+        for (item in eva.phone.outbox.due(now + 4, recipient = "josef").filter { it.objectId != unsent.id }) {
+            eva.phone.outbox.onTransportResult(item.eventId, TransportResult.Handed, now + 4)
+            josef.receiver.receive("eva", item.wire, now + 4).ack?.let { eva.receiver.receive("josef", Wire.encode(it), now + 4) }
+        }
+        assertIs<SubmitResult.Accepted>(josef.decide(accepted.id, accept = true, nowMs = now + 5))
+        assertEquals(SubmitResult.Rejected(PlanRejection.DECLINED), josef.decide(declined.id, accept = false, nowMs = now + 6))
+        deliver(josef, eva, now + 6)
+        assertEquals(4, eva.collaboration.outgoing(now + 7).size)
+
+        assertEquals(2, eva.collaboration.dismissFinished(now + 7))
+
+        assertEquals(listOf(unsent.id, waiting.id), eva.outgoingIds(now + 8))
+        assertNotNull(eva.phone.db.inbox().received("josef", PlanPublication.DECISION_OBJECT, waiting.id), "odpověď „čeká“ u čekajícího návrhu zůstává")
+        assertNull(eva.phone.db.inbox().received("josef", PlanPublication.DECISION_OBJECT, accepted.id))
     }
 
     @Test

@@ -414,6 +414,6 @@ internal fun TrainingCollaboration(
         onStop = collab::stopSharing,
     )
     SharedPlansSection(sharedPlans, today, collabBusy, nameOf, draft, onPropose = collab::propose, onCopy = collab::copyToOwnPlan)
-    OutgoingProposalsSection(outgoing, sharedPlans, nameOf, onDismiss = collab::dismiss)
+    OutgoingProposalsSection(outgoing, sharedPlans, nameOf, onDismiss = collab::dismiss, onDismissFinished = collab::dismissFinished)
     PlanNoticeSnackbar(notice, collab::clearNotice)
 }

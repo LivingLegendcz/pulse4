@@ -44,4 +44,30 @@ class OutgoingProposalStatusTest {
         assertFalse(OutgoingStatus.CONFLICT.finished)
         assertFalse(OutgoingStatus.SENDING.finished)
     }
+
+    @Test
+    fun `finished proposal leaves the list a month after its final state was first seen, not after it was created`() {
+        val day = 24L * 3600 * 1000
+        val created = 1_000L
+        val closed = created + 40 * day
+        // Odpověď přišla až po čtyřiceti dnech: autor ji musí stihnout vidět.
+        assertFalse(OutgoingProposals.expired(OutgoingStatus.ACCEPTED, created, closed, closed + 1))
+        assertFalse(OutgoingProposals.expired(OutgoingStatus.ACCEPTED, created, closed, closed + OutgoingProposals.KEEP_FINISHED_MS - 1))
+        assertTrue(OutgoingProposals.expired(OutgoingStatus.ACCEPTED, created, closed, closed + OutgoingProposals.KEEP_FINISHED_MS))
+        assertTrue(OutgoingProposals.expired(OutgoingStatus.UNDELIVERED, created, closed, closed + OutgoingProposals.KEEP_FINISHED_MS))
+        // Konečný stav ještě nikdo neviděl (čas chybí): doba uchování nezačala běžet.
+        assertFalse(OutgoingProposals.expired(OutgoingStatus.REJECTED, created, null, created + 400 * day))
+        // Hodiny posunuté zpět návrh nesmažou.
+        assertFalse(OutgoingProposals.expired(OutgoingStatus.REJECTED, created, closed, closed - day))
+    }
+
+    @Test
+    fun `unanswered proposal is kept for half a year and one that is still being sent for ever`() {
+        val created = 1_000L
+        for (waiting in listOf(OutgoingStatus.DELIVERED, OutgoingStatus.PENDING, OutgoingStatus.CONFLICT, OutgoingStatus.UNKNOWN)) {
+            assertFalse(OutgoingProposals.expired(waiting, created, null, created + OutgoingProposals.KEEP_UNANSWERED_MS - 1), "$waiting")
+            assertTrue(OutgoingProposals.expired(waiting, created, null, created + OutgoingProposals.KEEP_UNANSWERED_MS), "$waiting")
+        }
+        assertFalse(OutgoingProposals.expired(OutgoingStatus.SENDING, created, null, created + 10 * OutgoingProposals.KEEP_UNANSWERED_MS))
+    }
 }

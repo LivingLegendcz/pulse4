@@ -44,6 +44,7 @@ data class PlanShareView(val grant: ShareGrant, val right: PlanRight, val recipi
  * Spolupráce na tréninkových plánech na obrazovce Tréninky (H2-04): sdílení vlastního plánu, plány, které s námi
  * sdílejí ostatní, a vlastní návrhy změn do nich. Stav plánu vlastního plánu a jeho úpravy drží [TrainingViewModel].
  */
+@Suppress("TooManyFunctions") // jedna funkce na akci obrazovky
 class PlanCollaborationViewModel(private val sl: ServiceLocator) : ViewModel() {
     private val selfIdProvider = { sl.bridge.ensureStarted().deliveryHash }
     private val collaboration = PlanCollaboration(sl.db, sl.outbox, selfIdProvider, onQueued = { sl.shareService.scheduleShare() })
@@ -150,6 +151,11 @@ class PlanCollaborationViewModel(private val sl: ServiceLocator) : ViewModel() {
     /** Vyřízený návrh zmizí ze seznamu „Moje návrhy“. */
     fun dismiss(proposalId: String) {
         viewModelScope.launch { withContext(Dispatchers.IO) { collaboration.dismiss(proposalId) } }
+    }
+
+    /** Všechny vyřízené návrhy zmizí ze seznamu najednou. */
+    fun dismissFinished() {
+        viewModelScope.launch { withContext(Dispatchers.IO) { collaboration.dismissFinished() } }
     }
 
     private fun ownerAction(okRes: Int, block: (planId: String, nowMs: Long) -> Result<*>) = perform(okRes) { now ->

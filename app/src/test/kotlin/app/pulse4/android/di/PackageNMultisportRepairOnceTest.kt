@@ -36,7 +36,7 @@ class PackageNMultisportRepairOnceTest {
     @Test
     fun `syncGarminActivities wraps the network repair in the once-flag`() {
         val src = File("src/main/kotlin/app/pulse4/android/di/Services.kt").readText()
-        val idx = src.indexOf("fetchGarminSummary = { actId ->")
+        val idx = src.indexOf("fetchGarminSummary = fetch@{ actId ->")
         assertTrue(idx > 0)
         val guard = src.lastIndexOf("runOnceWithFlag(sl.settings::getRaw, sl.settings::put, MULTISPORT_NET_REPAIR_FLAG)", idx)
         assertTrue("network repair must be guarded by MULTISPORT_NET_REPAIR_FLAG", guard in 0 until idx && idx - guard < 400)

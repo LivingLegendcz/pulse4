@@ -39,6 +39,7 @@ import androidx.core.content.IntentCompat
 import androidx.core.content.PackageManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.android.R
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.work.LiveDelivery

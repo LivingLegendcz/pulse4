@@ -479,6 +479,36 @@ internal class IdentityBackupReader(private val db: AppDatabase, private val tak
         }
     }
 
+    /**
+     * Audit 2026-12-22 (9, finding 31): the age record of a takeover agrees with the restored family links. An identity
+     * that a verified guardian link still supervises stays MINOR, whatever the age entry of the archive says: the
+     * archive is a file its owner can change, and the way out of a supervision is the guardian's release. The links
+     * themselves come from the same file; a guardian's phone keeps its own copy and notices a link the child dropped.
+     */
+    fun enforceAgeInvariant(nowMs: Long) {
+        val self = bundle?.identityId ?: return
+        val guardian = db.familyLinks().allNow().asSequence()
+            .mapNotNull { row ->
+                runCatchingCancellable { app.pulse4.sync.Wire.json.decodeFromString(app.pulse4.sharing.FamilyLink.serializer(), row.json) }.getOrNull()
+            }
+            .firstOrNull {
+                it.childId == self && it.status == app.pulse4.sharing.FamilyLinkStatus.VERIFIED &&
+                    it.childAgeProfile == app.pulse4.sharing.AgeProfile.MINOR
+            } ?: return
+        val current = db.settings().get(AgeProfileManager.KEY_AGE_V2)
+            ?.let { runCatchingCancellable { app.pulse4.sync.Wire.json.decodeFromString(app.pulse4.sharing.AgeProfileRecord.serializer(), it) }.getOrNull() }
+        if (current?.state != app.pulse4.sharing.AgeState.MINOR) {
+            val record = app.pulse4.sharing.AgeProfileRecord(
+                state = app.pulse4.sharing.AgeState.MINOR,
+                source = app.pulse4.sharing.AgeSource.LINK_ACCEPTED,
+                atMs = nowMs,
+                lockedByGuardianId = guardian.parentId,
+            )
+            db.settings().put(SettingRow(AgeProfileManager.KEY_AGE_V2, app.pulse4.sync.Wire.json.encodeToString(app.pulse4.sharing.AgeProfileRecord.serializer(), record)))
+        }
+        db.settings().put(SettingRow(AgeProfileManager.KEY_EVER_VERIFIED, "1"))
+    }
+
     /** The checked identity of a takeover: the seed has to belong to the identity the part names. */
     fun takenOver(): Pair<IdentityBundle, ByteArray> {
         val b = bundle ?: throw BackupException("Záloha neobsahuje identitu")

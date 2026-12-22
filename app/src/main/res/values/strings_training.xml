@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Prahové tempo a výkon pro cíle tréninkových předvoleb -->
+    <string name="training_thresholds_title">Vaše prahové hodnoty</string>
+    <string name="training_thresholds_pace">Tempo %1$s /km</string>
+    <string name="training_thresholds_pace_unknown">Tempo neznámé</string>
+    <string name="training_thresholds_ftp">FTP %1$d W</string>
+    <string name="training_thresholds_ftp_unknown">FTP neznámé</string>
+    <string name="training_thresholds_from_estimate">Odhad z vašich nejrychlejších tréninků za 90 dní. Předvolby z něj počítají cíle.</string>
+    <string name="training_thresholds_from_mixed">Předvolby z těchto hodnot počítají cíle.</string>
+    <string name="training_thresholds_none">Zatím málo tréninků na odhad, předvolby jsou bez cílů. Hodnoty můžete zadat sami.</string>
+    <string name="training_thresholds_edit">Upravit</string>
+    <string name="training_thresholds_dialog_text">Prahové tempo udržíte zhruba hodinu naplno, FTP je totéž na kole ve wattech. Prázdné pole znamená odhad z vašich tréninků (aspoň tři dlouhé 20 minut až 2 hodiny za 90 dní, na kole s měřením výkonu). Odhad může být opatrnější než skutečnost.</string>
+    <string name="training_thresholds_pace_label">Prahové tempo (min:s na km)</string>
+    <string name="training_thresholds_ftp_label">FTP (W)</string>
+    <string name="training_thresholds_pace_error">Zadejte tempo od 2:00 do 15:00, například 4:35.</string>
+    <string name="training_thresholds_ftp_error">Zadejte 40 až 600 W.</string>
+    <string name="training_thresholds_save">Uložit</string>
+</resources>

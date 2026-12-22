@@ -97,7 +97,7 @@ internal fun MapAttributionLabel(
     Text(
         text,
         color = AttributionText,
-        fontSize = 9.sp,
+        fontSize = 10.sp,
         lineHeight = 11.sp,
         textAlign = TextAlign.End,
         modifier = modifier

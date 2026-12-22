@@ -1,5 +1,6 @@
 package app.pulse4.android.ui
 
+import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.android.R
 import androidx.compose.ui.res.stringResource
 import android.graphics.Bitmap
@@ -662,7 +663,7 @@ fun FloatingMapLegend(
                     Box(Modifier.size(8.dp).background(Color(0xFF38BDF8), CircleShape))
                     Spacer(Modifier.width(3.dp))
                     Text(stringResource(R.string.misc_map_hr_relative_low), fontSize = 11.sp, color = Color.White)
-                    Text(" ➔ ", fontSize = 10.sp, color = Color(0xFF64748B))
+                    Text(" ➔ ", fontSize = 10.sp, color = MutedText)
                     Box(Modifier.size(8.dp).background(Color(0xFFEF4444), CircleShape))
                     Spacer(Modifier.width(3.dp))
                     Text(stringResource(R.string.misc_map_hr_relative_high), fontSize = 11.sp, color = Color.White)
@@ -703,7 +704,7 @@ fun FloatingMapLegend(
                     }
                     breakdown?.standPct?.takeIf { it > 0 }?.let { standPct ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(8.dp).background(Color(0xFF64748B), CircleShape))
+                            Box(Modifier.size(8.dp).background(MutedText, CircleShape))
                             Spacer(Modifier.width(3.dp))
                             Text("Stání $standPct%", fontSize = 11.sp, color = Color(0xFF94A3B8))
                         }
@@ -718,7 +719,7 @@ fun FloatingMapLegend(
                     Box(Modifier.size(8.dp).background(Color(0xFF06B6D4), CircleShape))
                     Spacer(Modifier.width(3.dp))
                     Text(span?.low ?: "—", fontSize = 11.sp, color = Color.White)
-                    Text(" ➔ ", fontSize = 10.sp, color = Color(0xFF64748B))
+                    Text(" ➔ ", fontSize = 10.sp, color = MutedText)
                     Box(Modifier.size(8.dp).background(Color(0xFFEC4899), CircleShape))
                     Spacer(Modifier.width(3.dp))
                     Text(span?.let { "${it.high} (${it.gain})" } ?: "—", fontSize = 11.sp, color = Color.White)

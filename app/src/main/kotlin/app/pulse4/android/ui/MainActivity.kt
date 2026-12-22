@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
+import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.android.ui.theme.GlacierContainerDark
 import app.pulse4.android.ui.theme.GlacierOnContainerDark
 import app.pulse4.android.ui.theme.GlacierOnSecondaryDark
@@ -515,8 +516,8 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = SagePrimaryDark,
                                 selectedTextColor = Color.White,
-                                unselectedIconColor = Color(0xFF64748B),
-                                unselectedTextColor = Color(0xFF64748B),
+                                unselectedIconColor = MutedText,
+                                unselectedTextColor = MutedText,
                                 indicatorColor = SagePrimaryDark.copy(alpha = 0.16f)
                             ),
                             label = {

@@ -250,6 +250,7 @@ interface PlanDao {
     @Query("DELETE FROM proposal WHERE id IN (:ids)") fun deleteProposals(ids: List<String>): Int
     /** ID objektů druhu [type], které držíme od autora [author] (kolik kopií plánů nám kdo poslal). */
     @Query("SELECT objectId FROM received_object WHERE author = :author AND objectType = :type") fun receivedObjectIds(author: String, type: String): List<String>
+    @Query("SELECT COUNT(*) FROM received_object WHERE author = :author AND objectType = :type") fun receivedObjectCount(author: String, type: String): Int
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun putExport(row: ExportRow)
     @Query("SELECT * FROM export_record WHERE planId = :planId") fun exports(planId: String): List<ExportRow>
     @Query("SELECT * FROM export_record") fun exportsFlow(): Flow<List<ExportRow>>

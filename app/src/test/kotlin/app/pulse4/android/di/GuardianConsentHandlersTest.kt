@@ -1274,7 +1274,11 @@ class GuardianConsentHandlersTest {
             now + 55,
         )
         assertEquals(listOf(req.requestId), recent.map { it.requestId })
-        assertEquals("g1", app.pulse4.android.ui.coGuardianDeciderLabel(g2Item, g2.db.contacts().allNow()))
+        // Audit 2026-12-22 (9, finding 15): a name only the child's phone gave is marked as the child's and carries the id.
+        assertEquals(
+            "g1 (kontakt dítěte · …${g1.id.takeLast(4)})",
+            app.pulse4.android.ui.coGuardianDeciderLabel(g2Item, g2.db.contacts().allNow()),
+        )
 
         // Same for REJECTED: g2 rejects a 2nd request -> g1 gets notified and leaves pending inbox
         val req2 = pendingReq(child.share.saveGrantWithPolicy(grant(child, "shared-2")))

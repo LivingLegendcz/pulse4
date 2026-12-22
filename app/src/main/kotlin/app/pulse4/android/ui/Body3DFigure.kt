@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.android.ui.theme.GlacierSecondaryDark
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
 import app.pulse4.android.ui.theme.MineralBackgroundDark
@@ -157,7 +158,7 @@ private fun segmentAccentForMode(
     mode: Body3DViewMode,
     factors: Body3DModel.MorphFactors,
 ): Color {
-    if (segId == Body3DModel.SEG_NEUTRAL) return Color(0xFF64748B)
+    if (segId == Body3DModel.SEG_NEUTRAL) return MutedText
     val m = factors.segments[segId] ?: return MetricPalette.Muscle
     return when (mode) {
         Body3DViewMode.MUSCLE -> {
@@ -722,7 +723,7 @@ fun InteractiveBody3DFigure(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = if (isDimmed) Color(0xFF64748B) else MineralOnSurfaceVariantDark,
+                                color = if (isDimmed) MutedText else MineralOnSurfaceVariantDark,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -740,7 +741,7 @@ fun InteractiveBody3DFigure(
                         Text(
                             text = secondaryText,
                             style = MaterialTheme.typography.labelSmall,
-                            fontSize = 9.sp,
+                            fontSize = 10.sp,
                             color = MineralOnSurfaceVariantDark.copy(alpha = if (isDimmed) 0.45f else 0.85f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1934,7 +1935,7 @@ private fun WholeBodyMetricPill(
             Text(
                 text = data.secondary,
                 style = MaterialTheme.typography.labelSmall,
-                fontSize = 9.sp,
+                fontSize = 10.sp,
                 color = MineralOnSurfaceVariantDark.copy(alpha = 0.85f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

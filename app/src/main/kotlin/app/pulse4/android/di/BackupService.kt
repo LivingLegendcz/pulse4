@@ -116,7 +116,7 @@ class BackupService internal constructor(
                 val archive = BackupArchive.read(input, passphrase) { name, data ->
                     // The two small entries are read once for the preview and handed on as they were.
                     val small = name == BackupContent.MANIFEST || name == IdentityBackupContent.BUNDLE
-                    val bytes = if (small) data.readBytes() else null
+                    val bytes = if (small) readSmallEntry(data) else null
                     if (name == BackupContent.MANIFEST) manifest = ManifestReader.read(ByteArrayInputStream(checkNotNull(bytes)))
                     if (name == IdentityBackupContent.BUNDLE) {
                         bundle = decodeBackupItem(IdentityBundle.serializer(), checkNotNull(bytes).toString(Charsets.UTF_8))
@@ -136,6 +136,22 @@ class BackupService internal constructor(
     }
 
     private class PreviewOnly : RuntimeException()
+
+    /**
+     * Audit 2026-12-22 (9, finding 9): the manifest and the identity bundle are small. An entry that unpacks to more
+     * than [MAX_SMALL_ENTRY_BYTES] is refused before it is held in memory as a whole.
+     */
+    private fun readSmallEntry(data: InputStream): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(BUFFER_BYTES)
+        while (true) {
+            val n = data.read(buf)
+            if (n < 0) break
+            if (out.size() + n > MAX_SMALL_ENTRY_BYTES) throw app.pulse4.backup.BackupException("Archiv je poškozený (příliš velká položka)")
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
 
     /** The verdict a takeover of this archive would get before the user confirmed anything; the key copy is wiped. */
     private fun previewVerdict(restorer: BackupRestorer, failed: String?): TakeoverCheck {
@@ -205,6 +221,9 @@ class BackupService internal constructor(
     }
 
     private companion object {
+        const val MAX_SMALL_ENTRY_BYTES = 8 * 1024 * 1024
+        const val BUFFER_BYTES = 64 * 1024
+
         /** Vlastní adresa bez spouštění sítě: z běžícího mostu, jinak odvozená z uloženého klíče (pokud existuje). */
         fun ownIdentity(sl: ServiceLocator): String? = sl.bridge.info?.deliveryHash ?: runCatchingCancellable {
             if (sl.secrets.has(SecretStore.RETICULUM_IDENTITY)) ServiceMigrations.deriveSelfIdentityFromSecrets(sl.secrets)?.second else null

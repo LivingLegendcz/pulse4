@@ -106,6 +106,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pulse4.android.R
+import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
 import app.pulse4.android.ui.qr.QrScanButton
 import app.pulse4.android.data.ContactRow
@@ -436,7 +437,7 @@ private fun GroupsTreeRootView(
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(0xFF2DD4BF),
                                 letterSpacing = 1.2.sp,
-                                fontSize = 9.5.sp
+                                fontSize = 10.sp
                             )
                         }
                         Text(stringResource(R.string.ui_zero_cloud),
@@ -484,7 +485,7 @@ private fun GroupsTreeRootView(
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                         color = Color(0xFF94A3B8),
                                         minFontSize = 6.5.sp,
-                                        maxFontSize = 9.sp,
+                                        maxFontSize = 10.sp,
                                     )
                                     Text(
                                         valueStr,
@@ -597,7 +598,7 @@ private fun GroupsTreeRootView(
             }
             Text(stringResource(R.string.ui_klepnutim_otevrete_detail),
                 style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFF64748B)
+                color = MutedText
             )
         }
         Spacer(Modifier.height(8.dp))
@@ -1647,7 +1648,7 @@ private fun GroupMetricsComparisonSection(
                                 style = MaterialTheme.typography.titleMedium,
                                 fontFamily = JetBrainsMonoFamily,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = if (latestVal != null) memberColor else Color(0xFF64748B)
+                                color = if (latestVal != null) memberColor else MutedText
                             )
                             CircleLeaderboard.valueNote(entry, fmt)?.let { note ->
                                 Text(note, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 10.sp)
@@ -2433,7 +2434,7 @@ private fun GroupBranchMembersAndSharingSection(
                                             Icon(
                                                 cat.unifiedIcon(),
                                                 contentDescription = null,
-                                                tint = if (isEnabled) catColor else Color(0xFF64748B),
+                                                tint = if (isEnabled) catColor else MutedText,
                                                 modifier = Modifier.size(19.dp)
                                             )
                                         }

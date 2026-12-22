@@ -107,6 +107,7 @@ import kotlinx.serialization.json.doubleOrNull
 
 /** Bezpečnostní audit L2: ID aktivity ze serveru jde do URL, proto jen čísla. */
 private val GARMIN_ACTIVITY_ID = Regex("^[0-9]{1,20}$")
+private const val GARMIN_SUMMARY_MAX_BYTES = 8 * 1024 * 1024
 private const val GARMIN_FIT_MAX_BYTES = 32 * 1024 * 1024
 
 /** Ruční, bezzávislostní DI: pro čtyři lidi a jednu aktivitu stačí. Všechno běží v telefonu, žádný vlastní server. */
@@ -2125,7 +2126,9 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 repairLegacyMultisportActivities(
                     store = roomActivityImportStore(),
                     findSealedFitForParent = { parentAct, legPairs -> findSealedFitInDir(parentAct, legPairs) },
-                    fetchGarminSummary = { actId ->
+                    fetchGarminSummary = fetch@{ actId ->
+                        // Audit 2026-12-22 (9, finding 10): the same id check and size bound as the FIT download.
+                        if (!GARMIN_ACTIVITY_ID.matches(actId)) return@fetch null
                         val summaryPath = "/activity-service/activity/$actId"
                         val body = runCatchingCancellable {
                             if (authHeader != null) {
@@ -2135,7 +2138,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                                     .get()
                                     .build()
                                 client.newCall(req).execute().use { resp ->
-                                    if (resp.isSuccessful) resp.body.string() else ""
+                                    if (resp.isSuccessful) resp.body.readStringBounded(GARMIN_SUMMARY_MAX_BYTES) else ""
                                 }
                             } else ""
                         }.getOrDefault("").ifBlank {

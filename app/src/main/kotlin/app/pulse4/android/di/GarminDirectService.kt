@@ -150,7 +150,11 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
     }
 
     /** Synchronizace; souběžné volání (UI + worker) počká na běžící běh a pak skončí bez nového spojení. */
-    suspend fun sync(nowMs: Long = System.currentTimeMillis()): String = withContext(Dispatchers.IO) {
+    /**
+     * [interactive] = started by the user on screen. Audit 2026-12 (8): only then may a missing bond start pairing;
+     * the background worker needs an existing bond and never pairs unattended.
+     */
+    suspend fun sync(nowMs: Long = System.currentTimeMillis(), interactive: Boolean = true): String = withContext(Dispatchers.IO) {
         val addr = address ?: return@withContext "Hodinky nejsou spárované."
         if (!BlePermissions.granted(context)) return@withContext "Chybí oprávnění „Zařízení v okolí“."
         // Stejná brána jako ostatní synchronizace: nezletilý čekající na souhlas zákonného zástupce nic nestahuje.
@@ -159,7 +163,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         mutex.withLock {
             _running.value = true
             val msg = try {
-                describe(runSync(addr, nowMs))
+                describe(runSync(addr, nowMs, interactive))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: BleException) {
@@ -177,7 +181,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         }
     }
 
-    private suspend fun runSync(addr: String, nowMs: Long): GarminDirectResult = coroutineScope {
+    private suspend fun runSync(addr: String, nowMs: Long, interactive: Boolean): GarminDirectResult = coroutineScope {
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: throw BleException("Telefon nemá Bluetooth")
         if (!adapter.isEnabled) throw BleException("Bluetooth je vypnutý")
         val device = adapter.getRemoteDevice(addr)
@@ -187,7 +191,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         val client = BleGattClient(context, device)
         try {
             // Data se vyměňují jen po dokončeném párování (šifrovaný bond); jinak synchronizace skončí chybou.
-            client.awaitBond()
+            if (interactive) client.awaitBond() else client.requireBonded()
             val coexist = coexistenceMode
             val link = GarminBleLink.open(client, this, preferSecondaryPair = coexist)
             recorder.note("GATT pár: ${link.pairLabel}, koexistence=$coexist")

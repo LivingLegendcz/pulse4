@@ -808,8 +808,14 @@ internal fun GuardianInboxSection(sl: ServiceLocator, onNotice: (String) -> Unit
         val itemNameOf = remember(item.requestId, item.request.displayNames, contacts) {
             nameResolver(contacts, item.request.displayNames)
         }
-        val d = remember(item.requestId, item.request.displayNames, contacts) {
-            ConsentDiff.describe(item.request, itemNameOf, planNameOf = { "tréninkový plán" })
+        val d = remember(item.requestId, item.request.displayNames, contacts, allItems, selfId) {
+            ConsentDiff.describeForGuardian(
+                item.request,
+                approvedBaseline = ownApprovedTerms(allItems, item, selfId),
+                ownKeyDigest = ownContactKeyDigest(contacts, item),
+                nameOf = itemNameOf,
+                planNameOf = { "tréninkový plán" },
+            )
         }
         var details by remember(item.requestId) { mutableStateOf(false) }
         PanelCard(Teal.copy(alpha = 0.5f)) {
@@ -1163,4 +1169,27 @@ internal fun FamilySettingsSection(sl: ServiceLocator) {
         Text(Labels.DELIVERED_DATA_NOTE, style = MaterialTheme.typography.labelSmall, color = Muted)
         Spacer(Modifier.height(16.dp))
     }
+}
+
+/**
+ * Audit 2026-12 (8): the terms this guardian itself approved last for the same child and grant (newest permission
+ * version, not revoked); null when it approved none. The guardian inbox diffs against this, not the child's claim.
+ */
+internal fun ownApprovedTerms(all: List<ConsentItem>, item: ConsentItem, selfId: String?): app.pulse4.sharing.GrantTerms? {
+    if (selfId == null || item.subject != ConsentSubject.SHARE_GRANT) return null
+    return all.asSequence()
+        .filter {
+            it.role == ConsentRole.GUARDIAN_IN && it.status == ConsentStatus.APPROVED && it.subject == ConsentSubject.SHARE_GRANT &&
+                it.subjectId == item.subjectId && it.request.childId == item.request.childId &&
+                it.decision?.guardianId == selfId && it.requestId != item.requestId
+        }
+        .maxByOrNull { it.permissionVersion }
+        ?.request?.terms
+}
+
+/** Audit 2026-12 (8): SHA-256 of the new guardian's key from this guardian's own contact (as the child computes it). */
+internal fun ownContactKeyDigest(contacts: List<ContactRow>, item: ConsentItem): String? {
+    if (item.subject != ConsentSubject.GUARDIAN_ADD) return null
+    val key = contacts.firstOrNull { it.identity == item.subjectId }?.publicKeyB64 ?: return null
+    return runCatchingCancellable { app.pulse4.sharing.ConsentCanonical.sha256Hex(java.util.Base64.getDecoder().decode(key)) }.getOrNull()
 }

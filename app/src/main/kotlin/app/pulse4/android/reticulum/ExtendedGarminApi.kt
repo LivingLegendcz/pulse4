@@ -806,7 +806,7 @@ class ExtendedGarminApi internal constructor(
         if (tokens.refreshToken.isNotBlank() && !refreshExpired) {
             when (val res = refreshDiOAuth2Token(tokens.refreshToken, tokens.clientId, tokens.email)) {
                 is RefreshResult.Ok -> {
-                    saveTokens(res.tokens)
+                    if (!saveRefreshedIfUnchanged(raw, res.tokens)) return false
                     secretStorage.delete(KEY_REFRESH_BLOCKED_UNTIL)
                     secretStorage.delete(KEY_REFRESH_FAILURES)
                     PLog.d(TAG) { "Session refreshed via DI-OAuth2 token" }
@@ -828,7 +828,7 @@ class ExtendedGarminApi internal constructor(
         if (tokens.oauth1Token.isNotBlank() && tokens.oauth1Secret.isNotBlank()) {
             return runCatchingCancellable {
                 val fresh = exchangeOAuth1ForOAuth2(tokens.oauth1Token, tokens.oauth1Secret, tokens.email)
-                saveTokens(fresh)
+                if (!saveRefreshedIfUnchanged(raw, fresh)) return@runCatchingCancellable false
                 secretStorage.delete(KEY_REFRESH_BLOCKED_UNTIL)
                 secretStorage.delete(KEY_REFRESH_FAILURES)
                 PLog.d(TAG) { "Session refreshed via OAuth 1.0 token" }
@@ -956,6 +956,21 @@ class ExtendedGarminApi internal constructor(
         connectApiJson("/activity-service/activity/$safeId/details")
     }
 
+    /**
+     * Audit 2026-12 (8): a refresh writes its tokens only over the tokens it started from. A logout (tokens gone) or a
+     * new login (other tokens) that happened during the network call wins, and the refresh result is dropped.
+     */
+    private fun saveRefreshedIfUnchanged(startRaw: String, fresh: GarminExtTokens): Boolean {
+        if (secretStorage.getString(SecretStore.GARMIN_EXT_TOKENS) != startRaw) {
+            PLog.i(TAG) { "Dropped a token refresh that finished after logout or a new login" }
+            return false
+        }
+        saveTokens(fresh)
+        return true
+    }
+
+    /** Same monitor as [ensureSession]: a logout waits for a running refresh and then removes its result too. */
+    @Synchronized
     fun logout() {
         secretStorage.delete(SecretStore.GARMIN_EXT_TOKENS)
         synchronized(cookieStore) { cookieStore.clear() }

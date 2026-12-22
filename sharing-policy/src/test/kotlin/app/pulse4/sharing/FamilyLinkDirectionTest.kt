@@ -142,6 +142,14 @@ class FamilyLinkDirectionTest {
     }
 
     @Test
+    fun `audit8 a verified link with an adult child profile can be removed by the child too`() {
+        val pending = FamilyLinkPolicy.createChildRequest("fl", parent, child, 10)
+        val adult = FamilyLinkPolicy.respond(pending, parent, accept = true, nowMs = 11).copy(childAgeProfile = AgeProfile.ADULT)
+        assertTrue(FamilyLinkPolicy.canRemove(adult, child))
+        assertTrue(FamilyLinkPolicy.isValidRemoteRevoke(adult, envelopeAuthor = child, selfId = parent))
+    }
+
+    @Test
     fun `pending link can be cancelled by the initiator and rejected by the counterparty`() {
         val childInit = FamilyLinkPolicy.createChildRequest("fl", parent, child, 10)
         assertTrue(FamilyLinkPolicy.canRemove(childInit, child))

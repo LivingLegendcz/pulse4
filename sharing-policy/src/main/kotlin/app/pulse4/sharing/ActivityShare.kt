@@ -82,6 +82,8 @@ object ActivityProjector {
         if (wantsFull) {
             // Původní FIT nelze sanitizovat; při zónách soukromí se nepřikládá vůbec.
             if (zones.isNotEmpty()) omitted += "Původní FIT soubor se nepřikládá, protože je nastavena zóna soukromí."
+            // Audit 2026-12 (8): the FIT holds absolute timestamps, so it also needs the exact-time permission.
+            else if (!grant.allows(Field.ACT_EXACT_TIME)) omitted += "Původní FIT soubor se nepřikládá, protože sdílení nezahrnuje přesný čas."
             else if (originalFit != null) {
                 val safeName = originalFit.name
                     .substringAfterLast('/')

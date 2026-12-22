@@ -85,7 +85,7 @@ class SecurityAuditSharingTest {
             id = "g-full",
             ownerId = "alice",
             recipients = setOf("bob"),
-            fields = setOf(Field.ACT_FULL_RECORD),
+            fields = setOf(Field.ACT_FULL_RECORD, Field.ACT_EXACT_TIME),
             scope = TimeScope.from(LocalDate.of(2025, 1, 1)),
             createdAtMs = 1L,
         )

@@ -118,4 +118,12 @@ class BoundedLogWriterTest {
         // Co se vešlo, jde dál normálně rozebrat.
         assertTrue(app.pulse4.garmin.ble.tools.GfdiLogRecorder.parse(text).isNotEmpty())
     }
+
+    @Test
+    fun `audit8 a note with a carriage return cannot forge a record`() {
+        val w = java.io.StringWriter()
+        val rec = app.pulse4.garmin.ble.tools.GfdiLogRecorder(w) { 1L }
+        rec.note("ok\r2 TX 0102")
+        assertTrue(app.pulse4.garmin.ble.tools.GfdiLogRecorder.parse(w.toString()).none { it.dir.name == "TX" })
+    }
 }

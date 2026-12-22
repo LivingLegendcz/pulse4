@@ -292,6 +292,7 @@ class PackageMSharingFamilyTest {
         assertTrue(env.http.measureUserIds.isEmpty())
         assertFalse(env.withings.selectChildRecipient(childA), "unbound child cannot be selected without adding")
 
+        insertVerifiedLink(env.db, parent, childA)
         assertTrue(env.withings.addChild(childA, "2002"))
         assertEquals(1, env.withings.syncAndForwardChildWeights(now))
         assertEquals(listOf("2002"), env.http.measureUserIds.toList())
@@ -546,7 +547,10 @@ class PackageMSharingFamilyTest {
         val child = "ca11ca11ca11ca11ca11ca11ca11ca11"
         val env = newParentEnv(parent, selectedChildUid = 3003L)
         saveAdultsAndChildSession(env, storedChildUid = 2002L)
-        assertTrue(env.withings.addChild(child, "4004")) // stale / migrated binding to the second adult
+        // Audit 2026-12 (8): addChild refuses an adult profile; a stale / migrated binding to it is written directly.
+        assertFalse(env.withings.addChild(child, "4004"))
+        env.sl.settings.put(WithingsService.childWebUidKey(child), "4004")
+        env.sl.settings.childRecipientIdentity = child
         assertEquals(WithingsService.ChildBindingStatus.PROFILE_MISSING, env.withings.childBinding(child).status)
         assertNull(env.withings.childWebUidFor(child))
         assertNull(env.withings.displayedChild())

@@ -316,7 +316,13 @@ class RnsResourceSender private constructor(
     private val partSent: BooleanArray
     private var hashmapBytes: ByteArray = ByteArray(0)
     private var receiverMinConsecutiveHeight: Int = 0
-    private val seenRequestHashes = HashSet<String>()
+    // Audit 2026-12 (8): bounded (oldest dropped), so a peer cannot grow it without limit with distinct requests.
+    private val seenRequestHashes: MutableSet<String> = java.util.Collections.newSetFromMap(
+        object : LinkedHashMap<String, Boolean>() {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean =
+                size > RnsResourceConstants.COLLISION_GUARD_SIZE
+        },
+    )
 
     init {
         val segStart = ((segmentIndex - 1) * RnsResourceConstants.MAX_EFFICIENT_SIZE).coerceAtMost(fullUncompressedData.size)

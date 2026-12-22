@@ -38,7 +38,7 @@
     <string name="misc_support_report_maintenance_abandoned">Jednorázová úprava starších aktivit se nepodařila ani po několika pokusech. Zpráva o stavu pomůže najít příčinu.</string>
     <!-- Zprava o stavu: pady zaznamenane v telefonu (I-09) -->
     <plurals name="misc_support_report_crashes">
-        <item quantity="one">Aplikace v této verzi jednou spadla. Zpráva o stavu pomůže najít příčinu.</item>
+        <item quantity="one">Aplikace v této verzi spadla %d×. Zpráva o stavu pomůže najít příčinu.</item>
         <item quantity="few">Aplikace v této verzi spadla %d×. Zpráva o stavu pomůže najít příčinu.</item>
         <item quantity="many">Aplikace v této verzi spadla %d×. Zpráva o stavu pomůže najít příčinu.</item>
         <item quantity="other">Aplikace v této verzi spadla %d×. Zpráva o stavu pomůže najít příčinu.</item>

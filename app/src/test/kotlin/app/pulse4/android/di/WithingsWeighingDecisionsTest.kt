@@ -147,6 +147,8 @@ class WithingsWeighingDecisionsTest {
         val nowMs = System.currentTimeMillis()
         env.importMineAndAmbiguous(nowMs)
         env.sl.settings.childRecipientIdentity = child
+        // Audit 2026-12 (8): body data goes only to a child with a VERIFIED family link to this device.
+        env.insertVerifiedLink(parent, child)
 
         val foreign = env.withings.suspectMeasurements().single()
         assertTrue(env.withings.forwardSingleWeightToChild(foreign, nowMs, excludeFromParent = true))

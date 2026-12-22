@@ -49,8 +49,13 @@ internal class AgeReleaseEffects(
      */
     fun afterMajority(self: String, released: MajorityClaim, nowMs: Long) {
         val payload = json.encodeToString(MajorityClaim.serializer(), released)
+        // Messages of one moment leave the queue by their version. With the version a guardian's release gives its
+        // notice (the time of the release) this one leaves after everything [released] queues before it. With the
+        // older "claim + 1" it left first, and the former guardian's phone, no guardian's phone any more by then,
+        // refused the word that its approval of a further guardian is void.
+        val version = maxOf(released.claimedAtMs + 1, nowMs)
         released(self, nowMs) { guardian ->
-            c.emit(self, guardian, Kinds.GUARDIAN_AGE_MAJORITY, "age_majority", self, released.claimedAtMs + 1, payload, nowMs)
+            c.emit(self, guardian, Kinds.GUARDIAN_AGE_MAJORITY, "age_majority", self, version, payload, nowMs)
         }
     }
 
@@ -58,9 +63,10 @@ internal class AgeReleaseEffects(
      * THE one path of "this phone became ADULT by a release", whoever released it: a guardian's signature
      * ([afterRelease]) or the birth date ([afterMajority]). Everything a release has to do besides the age record
      * belongs here and nowhere else, so that both kinds of release always do the same. `AgeReleaseParityTest` releases
-     * two identical families, one each way, and fails when the birth date leaves something behind that a guardian's
-     * release clears (for the sixth security audit's finding 1, the adult's own open requests for a guardian, the
-     * release by the birth date withdraws them in `FamilyContinuityService` until the fix of the guardian's path lands).
+     * two identical families, one each way, and fails when either release leaves something behind that the other
+     * clears. That includes the sixth security audit's finding 1, the adult's own open requests for a guardian: they
+     * are withdrawn here for both (the release by the birth date used to do it on its own, after the links had
+     * become links between adults, when no guardian could be told any more).
      */
     private fun released(self: String, nowMs: Long, tell: (guardian: String) -> Unit) {
         // Audit 2026-12 (6): no link still on its way may verify later and put the adult back under a guardian. First,

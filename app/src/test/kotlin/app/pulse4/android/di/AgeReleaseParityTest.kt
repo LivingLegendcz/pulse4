@@ -5,6 +5,7 @@ import app.pulse4.sharing.AgeProfile
 import app.pulse4.sharing.AgeSource
 import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.ConsentStatus
+import app.pulse4.sharing.ConsentSubject
 import app.pulse4.sharing.FamilyLinkStatus
 import java.time.Instant
 import java.time.ZoneId
@@ -19,9 +20,10 @@ import kotlin.test.assertTrue
  * compared: whatever a guardian's release clears, the release by the birth date has to clear as well.
  *
  * Sixth security audit, finding 1: the released user's own open requests for a guardian must not survive the release.
- * The release by the birth date withdraws them itself; the guardian's path is fixed by the security thread. Once that
- * fix is in, both columns are equal. If a later change makes a guardian's release clear something more, this test
- * fails until the shared path (`AgeReleaseEffects.released`) does it for both.
+ * Both kinds of release withdraw them in the shared path (`AgeReleaseEffects.released`), and both tell everybody who
+ * still holds a part of such a request: the relative who was asked, and the guardian whose approval for that relative
+ * is void now. If a later change makes one release clear something more, this test fails until the shared path does it
+ * for both.
  */
 internal class AgeReleaseParityTest : IdentityWorld() {
     private val day = 24L * 3600 * 1000
@@ -33,8 +35,13 @@ internal class AgeReleaseParityTest : IdentityWorld() {
         val aunt = Phone("Aunt", seed + 2)
         val uncle = Phone("Uncle", seed + 3)
         private val coach = Phone("Coach", seed + 4)
+        val granny = Phone("Granny", seed + 5)
         val openRequest: String
         val parkedRequest: String
+        val approvedRequest: String
+
+        /** Mom's approval of granny as a further guardian. */
+        val approval: String
 
         init {
             link(child, mom, now)
@@ -49,10 +56,22 @@ internal class AgeReleaseParityTest : IdentityWorld() {
             assertNotNull(uncle.share.respondFamilyLink(parkedRequest, true, now + 21))
             deliver(uncle, child, now + 22)
             assertTrue(child.share.consent.isAcceptanceParked(parkedRequest))
+            // ...one that mom already approved while the relative has not answered yet...
+            child.knows(granny); granny.knows(child)
+            approvedRequest = child.share.sendChildFamilyLinkRequest(granny.contact(), now + 23).getOrThrow().id
+            deliver(child, granny, now + 23)
+            deliver(child, mom, now + 23)
+            approval = mom.share.pendingGuardianInboxNow().single { it.subject == ConsentSubject.GUARDIAN_ADD && it.subjectId == granny.id }.requestId
+            assertTrue(mom.share.decideConsent(approval, true, now + 24).isSuccess)
+            deliver(mom, child, now + 25)
+            assertEquals(ConsentStatus.APPROVED, child.share.consent.item(approval)!!.status)
             // ...and a share that waits for her approval.
             child.knows(coach)
             assertTrue(child.share.saveGrantWithPolicy(grant(child, "g-coach", setOf(coach.id))).isFailure)
         }
+
+        /** The relatives the child asked: what the release queued for them reaches their phones. */
+        fun tellRelatives(at: Long) = listOf(aunt, uncle, granny).forEach { deliver(child, it, at) }
 
         fun left() = Left(
             age = child.share.ageState(),
@@ -60,7 +79,13 @@ internal class AgeReleaseParityTest : IdentityWorld() {
             guardianSideProfiles = mom.share.familyLinks().filter { it.childId == child.id }.map { it.childAgeProfile }.toSet(),
             waitingForGuardian = child.share.consent.items(ConsentRole.CHILD_OUT).count { it.status == ConsentStatus.PENDING },
             ownOpenRequests = child.share.familyLinks().count { it.status == FamilyLinkStatus.PENDING && it.initiator == child.id },
-            parkedAcceptances = listOf(openRequest, parkedRequest).count { child.share.consent.isAcceptanceParked(it) },
+            parkedAcceptances = listOf(openRequest, parkedRequest, approvedRequest).count { child.share.consent.isAcceptanceParked(it) },
+            relativesStillAsked = listOf(aunt, uncle, granny).flatMap { r -> r.share.familyLinks().filter { it.childId == child.id } }
+                .count { it.status == FamilyLinkStatus.PENDING || it.status == FamilyLinkStatus.VERIFIED },
+            approvalOnChildPhone = child.share.consent.item(approval)!!.status,
+            approvalOnGuardianPhone = mom.share.consent.item(approval)!!.status,
+            guardianStillAsked = mom.share.consent.items(ConsentRole.GUARDIAN_IN)
+                .count { it.request.childId == child.id && it.status == ConsentStatus.PENDING },
         )
     }
 
@@ -71,12 +96,18 @@ internal class AgeReleaseParityTest : IdentityWorld() {
         val waitingForGuardian: Int,
         val ownOpenRequests: Int,
         val parkedAcceptances: Int,
+        /** Links with the child that a relative's phone still shows as asked for or as verified. */
+        val relativesStillAsked: Int,
+        val approvalOnChildPhone: ConsentStatus,
+        val approvalOnGuardianPhone: ConsentStatus,
+        val guardianStillAsked: Int,
     )
 
     private fun releasedByGuardian(f: Family): Left {
         assertTrue(f.mom.share.releaseAge(f.child.id, now + 30).isSuccess)
         deliver(f.mom, f.child, now + 31)
         deliver(f.child, f.mom, now + 32)
+        f.tellRelatives(now + 32)
         assertEquals(AgeSource.GUARDIAN_RELEASE, f.child.share.consent.age.current().source)
         return f.left()
     }
@@ -90,6 +121,7 @@ internal class AgeReleaseParityTest : IdentityWorld() {
         f.child.realtimeMs += 30 * day
         f.child.family.maintenance(f.child.id, now + 31 + 30 * day)
         deliver(f.child, f.mom, now + 32 + 30 * day)
+        f.tellRelatives(now + 32 + 30 * day)
         assertEquals(AgeSource.BIRTH_DATE_MAJORITY, f.child.share.consent.age.current().source)
         return f.left()
     }
@@ -107,11 +139,30 @@ internal class AgeReleaseParityTest : IdentityWorld() {
         assertEquals(byGuardian.guardianSideProfiles, byDate.guardianSideProfiles)
         assertEquals(0, byGuardian.waitingForGuardian, "nothing waits for a guardian any more")
         assertEquals(byGuardian.waitingForGuardian, byDate.waitingForGuardian)
-        // Never more left behind than after a guardian's release (equal once audit finding 1 is fixed in that path).
-        assertTrue(byDate.ownOpenRequests <= byGuardian.ownOpenRequests, "$byDate against $byGuardian")
-        assertTrue(byDate.parkedAcceptances <= byGuardian.parkedAcceptances, "$byDate against $byGuardian")
-        assertEquals(0, byDate.ownOpenRequests, "the adult's own requests for a guardian are withdrawn")
-        assertEquals(0, byDate.parkedAcceptances)
+        // Sixth security audit, finding 1, fixed in the shared path: both releases withdraw the adult's own requests.
+        assertEquals(0, byGuardian.ownOpenRequests, "the adult's own requests for a guardian are withdrawn")
+        assertEquals(byGuardian.ownOpenRequests, byDate.ownOpenRequests)
+        assertEquals(0, byGuardian.parkedAcceptances)
+        assertEquals(byGuardian.parkedAcceptances, byDate.parkedAcceptances)
+        assertEquals(byGuardian, byDate, "the two releases leave different phones behind")
+    }
+
+    @Test
+    fun `a release by the birth date withdraws the adult's own requests for a guardian and tells everybody, like a guardian's release`() {
+        for ((how, left) in listOf("guardian" to releasedByGuardian(Family(70)), "birth date" to releasedByBirthDate(Family(90)))) {
+            assertEquals(0, left.ownOpenRequests, "release by $how: a request for a guardian is still open on the adult's phone")
+            assertEquals(0, left.parkedAcceptances, "release by $how")
+            // The relatives: the one who never answered, the one who accepted and waited for mom, the one mom approved.
+            assertEquals(0, left.relativesStillAsked, "release by $how: a relative's phone still shows the request or a verified link")
+            // The guardian: her approval of a further guardian is void, on the adult's phone and on hers (she was told
+            // while she still was a guardian), and nothing waits for her decision.
+            assertEquals(ConsentStatus.SUPERSEDED, left.approvalOnChildPhone, "release by $how")
+            assertEquals(
+                ConsentStatus.SUPERSEDED, left.approvalOnGuardianPhone,
+                "release by $how: the guardian still sees her approval of a guardian the adult no longer asks for",
+            )
+            assertEquals(0, left.guardianStillAsked, "release by $how")
+        }
     }
 
     @Test

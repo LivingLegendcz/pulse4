@@ -696,22 +696,12 @@ internal class FamilyContinuityService(
             .copy(status = MajorityStatus.RELEASED)
         consent.ageRelease.afterMajority(self, claim, nowMs)
         saveMajority(MajorityState(claim, state?.elapsed ?: app.pulse4.sharing.ElapsedTallyPolicy.start(nowMs, rt), heard = state?.heard.orEmpty()))
-        // An adult replaces no guardian: what this service asked for as a minor is withdrawn at once.
+        // An adult replaces no guardian: what this service asked for as a minor is withdrawn at once. The user's own
+        // open requests for a guardian and the parked acceptances were withdrawn by the release itself (sixth security
+        // audit, finding 1: [AgeReleaseEffects], the one path of both kinds of release, before the guardian links
+        // became links between adults, so the guardians could still be told).
         successions().filter { it.status == SuccessionStatus.WAITING }.forEach { end(self, it, SuccessionStatus.CANCELLED, null, nowMs) }
-        withdrawOwnGuardianRequests(self, nowMs)
         PLog.i(TAG) { "Supervision ended by the stored birth date" }
-    }
-
-    /**
-     * The released user's own open requests for a guardian end with the supervision: one accepted later would put the
-     * adult back under a guardian (sixth security audit, finding 1, here for a release by the birth date; the same
-     * revoke path as when a user declares to be an adult). The parked acceptances go with their links.
-     */
-    private fun withdrawOwnGuardianRequests(self: String, nowMs: Long) {
-        consent.links()
-            .filter { it.status == FamilyLinkStatus.PENDING && it.childId == self && it.initiator == self }
-            .forEach { link -> consent.revokeFamilyLink(link.id, nowMs).onFailure { e -> PLog.w(TAG, e) { "Own guardian request not withdrawn" } } }
-        consent.finalizeAwaitingLinks(self, nowMs)
     }
 
     /** Inbound `guardian.age.majority.objection` (child's phone). */

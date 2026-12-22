@@ -125,22 +125,28 @@ internal class CircleKeyring(
         resendChangedKeys(self, groups, broadcast)
     }
 
+    /**
+     * The list is read and written in one database transaction: the receive path adds keys in its own
+     * ([importKeys]), and a key that arrived between the read and the write here used to be written over. The
+     * admin sends keys again only when they change, so the member stayed unreachable for this device.
+     */
     private fun ageEntries(self: String, groups: Map<String, Group>, nowMs: Long) {
-        val contacts = data.contacts().allNow().mapTo(HashSet()) { it.identity }
-        val before = entries()
-        val aged = before.filter { it.identity !in contacts }.map { e ->
-            val inUse = groups.values.any { CircleMemberKeys.shareCircle(it, e.identity, self) }
-            e.copy(unusedSinceMs = if (inUse) null else e.unusedSinceMs ?: nowMs)
+        val dropped = data.inTransaction {
+            val contacts = data.contacts().allNow().mapTo(HashSet()) { it.identity }
+            val before = entries()
+            val aged = before.filter { it.identity !in contacts }.map { e ->
+                val inUse = groups.values.any { CircleMemberKeys.shareCircle(it, e.identity, self) }
+                e.copy(unusedSinceMs = if (inUse) null else e.unusedSinceMs ?: nowMs)
+            }
+            val (gone, kept) = aged.partition { e -> e.unusedSinceMs?.let { nowMs - it > CircleMemberKeys.KEEP_UNUSED_MS } == true }
+            save(before, kept)
+            // What a former member shared here goes with its key; its removals could not arrive any more.
+            gone.forEach { data.inbox().removeAllFrom(it.identity) }
+            gone
         }
-        val (dropped, kept) = aged.partition { e -> e.unusedSinceMs?.let { nowMs - it > CircleMemberKeys.KEEP_UNUSED_MS } == true }
-        save(before, kept)
         if (dropped.isEmpty()) return
         val cleaningUp = PendingContactRemovals.decode(settings.getRaw(PendingContactRemovals.KEY)).mapTo(HashSet()) { it.identity }
-        for (e in dropped) {
-            // What a former member shared here goes with its key; its removals could not arrive any more.
-            data.inbox().removeAllFrom(e.identity)
-            if (e.identity !in cleaningUp) runCatchingCancellable { dropTransportKey(e.identity) }
-        }
+        for (e in dropped) if (e.identity !in cleaningUp) runCatchingCancellable { dropTransportKey(e.identity) }
     }
 
     private fun resendChangedKeys(self: String, groups: Map<String, Group>, broadcast: (Group) -> Boolean) {

@@ -124,23 +124,7 @@ fun MorningHrvScreen(sl: ServiceLocator, onBack: () -> Unit) {
     val today by rememberToday(sl)
 
     val running = snapshot?.phase.let { it != null && it != MorningHrvPhase.FINISHED }
-    // Zpět (gesto i tlačítko) za běhu měření se nejdřív zeptá: odchod z obrazovky měření zruší (H2-V02).
-    var confirmLeave by rememberSaveable { mutableStateOf(false) }
-    val leave: () -> Unit = { if (running) confirmLeave = true else onBack() }
-    BackHandler(enabled = running) { confirmLeave = true }
-    // Otázka patří k běžícímu měření. Když měření pod ní doběhne (výsledek se pak uloží sám) nebo se obrazovka obnoví
-    // bez měření, zavře se sama: její „nic se neuloží“ by už nebyla pravda.
-    LaunchedEffect(running) { if (!running) confirmLeave = false }
-    if (confirmLeave && running) {
-        LeaveMeasurementDialog(
-            onKeepMeasuring = { confirmLeave = false },
-            onCancelAndLeave = {
-                confirmLeave = false
-                controller.cancel()
-                onBack()
-            },
-        )
-    }
+    val leave = rememberLeaveAction(running, onCancelMeasurement = controller::cancel, onBack = onBack)
     // Displej během měření nezhasíná (jinak by systém mohl omezit aplikaci a spojení).
     val view = LocalView.current
     DisposableEffect(running) {
@@ -597,15 +581,34 @@ private fun ResultSaveRow(status: MorningHrvResultKeeper.Status, onSave: () -> U
     }
 }
 
-/** Potvrzení odchodu z běžícího měření (gesto zpět i tlačítko „Zpět“). */
-@Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
+/**
+ * Zpět (gesto i tlačítko) za běhu měření se nejdřív zeptá: odchod z obrazovky měření zruší (H2-V02). Vrací akci
+ * pro tlačítko „Zpět“.
+ *
+ * Otázka patří k běžícímu měření. Když měření pod ní doběhne (výsledek se pak uloží sám) nebo se obrazovka obnoví
+ * bez měření, zavře se sama: její „nic se neuloží“ by už nebyla pravda.
+ */
 @Composable
-private fun LeaveMeasurementDialog(onKeepMeasuring: () -> Unit, onCancelAndLeave: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onKeepMeasuring,
-        title = { Text(stringResource(R.string.ui2_hrv_leave_title)) },
-        text = { Text(stringResource(R.string.ui2_hrv_leave_text)) },
-        confirmButton = { Button(onClick = onKeepMeasuring) { Text(stringResource(R.string.ui2_hrv_leave_keep)) } },
-        dismissButton = { TextButton(onClick = onCancelAndLeave) { Text(stringResource(R.string.ui2_hrv_leave_cancel)) } },
-    )
+private fun rememberLeaveAction(running: Boolean, onCancelMeasurement: () -> Unit, onBack: () -> Unit): () -> Unit {
+    var confirmLeave by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = running) { confirmLeave = true }
+    LaunchedEffect(running) { if (!running) confirmLeave = false }
+    if (confirmLeave && running) {
+        AlertDialog(
+            onDismissRequest = { confirmLeave = false },
+            title = { Text(stringResource(R.string.ui2_hrv_leave_title)) },
+            text = { Text(stringResource(R.string.ui2_hrv_leave_text)) },
+            confirmButton = { Button(onClick = { confirmLeave = false }) { Text(stringResource(R.string.ui2_hrv_leave_keep)) } },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        confirmLeave = false
+                        onCancelMeasurement()
+                        onBack()
+                    },
+                ) { Text(stringResource(R.string.ui2_hrv_leave_cancel)) }
+            },
+        )
+    }
+    return { if (running) confirmLeave = true else onBack() }
 }

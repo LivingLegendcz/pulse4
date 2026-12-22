@@ -200,6 +200,7 @@ class MorningHrvResultKeeperTest {
         // saved on its own), or the screen comes back without a measurement, it closes itself.
         assertTrue("LaunchedEffect(running) { if (!running) confirmLeave = false }" in screen)
         assertTrue("if (confirmLeave && running) {" in screen)
+        assertTrue("val leave = rememberLeaveAction(running, onCancelMeasurement = controller::cancel, onBack = onBack)" in screen)
         assertTrue("TextButton(onClick = leave)" in screen)
         assertTrue("val resultState by vm.result.state.collectAsStateWithLifecycle()" in screen)
         assertTrue("vm.start(d, MorningHrvConfig(measureMs = durationMs))" in screen)

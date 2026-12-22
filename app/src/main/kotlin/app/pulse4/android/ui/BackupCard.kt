@@ -122,15 +122,9 @@ internal fun BackupCard(sl: ServiceLocator) {
         state.outcome?.let { BackupOutcomeText(it) }
     }
     RestorePreviewDialog(sl, pass)
-    if (confirmIdentity) {
-        IdentityExportConfirmDialog(
-            identity = identity,
-            onConfirm = {
-                confirmIdentity = false
-                controller.prepare(pass.toCharArray(), identity)
-            },
-            onDismiss = { confirmIdentity = false },
-        )
+    IdentityExportConfirm(identity, confirmIdentity) { confirmed ->
+        confirmIdentity = false
+        if (confirmed) controller.prepare(pass.toCharArray(), identity)
     }
 }
 

@@ -77,6 +77,10 @@
     <string name="identity_rotate_title">Změnit klíč identity?</string>
     <string name="identity_rotate_text">Telefon vytvoří nový klíč a všem kontaktům pošle oznámení podepsané starým i novým klíčem. Kontakty, sdílení, kruhy i souhlasy, které jste dali jako rodič, přejdou na nový klíč. Až kontakty změnu přijmou, přepnete se na nový klíč restartem aplikace.</string>
     <string name="identity_rotate_confirm">Vytvořit nový klíč</string>
+    <string name="identity_owner_check_title">Potvrďte, že jste to vy</string>
+    <string name="identity_owner_check_rotation">Změna klíče přesune vaši identitu na nový klíč a kontakty ho začnou následovat.</string>
+    <string name="identity_owner_check_backup">Záloha ponese klíč vaší identity.</string>
+    <string name="identity_owner_check_resume">Telefon začne vaši identitu znovu používat.</string>
     <string name="identity_rotation_blocked_child">Dítě pod dohledem klíč nemění, protože na jeho klíč jsou vázané souhlasy rodičů. Na nový telefon se přesuňte zálohou s identitou.</string>
     <string name="identity_rotation_blocked_away">Identita je předaná jinému telefonu.</string>
     <plurals name="identity_rotation_progress">

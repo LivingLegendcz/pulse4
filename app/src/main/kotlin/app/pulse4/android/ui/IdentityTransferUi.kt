@@ -129,18 +129,26 @@ private fun ExportOption(
     }
 }
 
-/** Asks before a backup carries the identity; [onConfirm] starts it. */
+/**
+ * Asks before a backup carries the identity, and then for the phone's screen lock ([OwnerCheck]): the file lets
+ * whoever knows its passphrase become this person. [onDone] gets `true` only after both.
+ */
 @Composable
-internal fun IdentityExportConfirmDialog(identity: IdentityExport, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    if (identity == IdentityExport.NONE) return
+internal fun IdentityExportConfirm(identity: IdentityExport, asking: Boolean, onDone: (confirmed: Boolean) -> Unit) {
+    var checking by rememberSaveable { mutableStateOf(false) }
+    OwnerCheck(checking, R.string.identity_owner_check_backup) { confirmed ->
+        checking = false
+        onDone(confirmed)
+    }
+    if (!asking || checking || identity == IdentityExport.NONE) return
     val moving = identity == IdentityExport.MOVE
     IdentityDialog(
         title = if (moving) R.string.identity_export_move_confirm_title else R.string.identity_export_recovery_confirm_title,
         text = stringResource(if (moving) R.string.identity_export_move_confirm_text else R.string.identity_export_recovery_confirm_text),
         confirm = if (moving) R.string.identity_export_move_confirm else R.string.identity_export_recovery_confirm,
         danger = moving,
-        onConfirm = onConfirm,
-        onDismiss = onDismiss,
+        onConfirm = { checking = true },
+        onDismiss = { onDone(false) },
     )
 }
 
@@ -271,7 +279,19 @@ internal fun IdentityAwayBanner(sl: ServiceLocator, onResumed: () -> Unit = {}) 
 private fun ResumeIdentityButton(sl: ServiceLocator, onResumed: () -> Unit) {
     val scope = rememberCoroutineScope()
     var asking by rememberSaveable { mutableStateOf(false) }
+    var checking by rememberSaveable { mutableStateOf(false) }
     TextButton(onClick = { asking = true }) { Text(stringResource(R.string.identity_away_resume), color = IdAccent) }
+    // A phone the identity left must not start using it again in somebody else's hands.
+    OwnerCheck(checking, R.string.identity_owner_check_resume) { confirmed ->
+        checking = false
+        if (confirmed) {
+            scope.launch {
+                // Through the backup controller: a prepared backup that moves the identity is deleted first.
+                sl.backupController.resumeIdentity().join()
+                onResumed()
+            }
+        }
+    }
     if (asking) {
         IdentityDialog(
             title = R.string.identity_away_resume_title,
@@ -280,15 +300,30 @@ private fun ResumeIdentityButton(sl: ServiceLocator, onResumed: () -> Unit) {
             danger = true,
             onConfirm = {
                 asking = false
-                scope.launch {
-                    // Through the backup controller: a prepared backup that moves the identity is deleted first.
-                    sl.backupController.resumeIdentity().join()
-                    onResumed()
-                }
+                checking = true
             },
             onDismiss = { asking = false },
         )
     }
+}
+
+/**
+ * Review G-01: a backup that moves the identity was saved and the phone took the identity back. The file still lets
+ * another phone take the identity over without a question; only a new key (offered right below the advice when
+ * [canRotate]) ends that.
+ */
+@Composable
+internal fun MoveBackupAdvice(sl: ServiceLocator, savedAtMs: Long, canRotate: Boolean, onRead: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val text = if (canRotate) R.string.identity_move_backup_at_large else R.string.identity_move_backup_at_large_no_rotation
+    Text(stringResource(text, formatIdentityDate(savedAtMs)), style = MaterialTheme.typography.bodySmall, color = IdAccent)
+    TextButton(onClick = {
+        scope.launch {
+            withContext(Dispatchers.IO) { sl.identityTransfer.acknowledgeMoveBackup() }
+            onRead()
+        }
+    }) { Text(stringResource(R.string.identity_ok), color = IdMuted) }
+    Spacer(Modifier.height(6.dp))
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

@@ -77,6 +77,10 @@
     <string name="identity_rotate_title">Change your identity key?</string>
     <string name="identity_rotate_text">The phone creates a new key and sends every contact a notice signed with the old and the new key. Contacts, sharing, circles and the approvals you gave as a parent move to the new key. Once the contacts took the change, a restart of the app switches you to the new key.</string>
     <string name="identity_rotate_confirm">Create new key</string>
+    <string name="identity_owner_check_title">Confirm it is you</string>
+    <string name="identity_owner_check_rotation">Changing the key moves your identity to a new key, and your contacts will follow it.</string>
+    <string name="identity_owner_check_backup">The backup will carry the key of your identity.</string>
+    <string name="identity_owner_check_resume">This phone will start using your identity again.</string>
     <string name="identity_rotation_blocked_child">A supervised child does not change keys, because the parents\' approvals are bound to the child\'s key. Move to a new phone with a backup that carries the identity.</string>
     <string name="identity_rotation_blocked_away">The identity was handed over to another phone.</string>
     <plurals name="identity_rotation_progress">

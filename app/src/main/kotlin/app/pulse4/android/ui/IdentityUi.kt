@@ -117,7 +117,7 @@ internal fun IdentityCard(sl: ServiceLocator) {
         }
         Spacer(Modifier.height(8.dp))
         IdentityAwayBanner(sl) { refresh(null) }
-        current.moveBackupAtMs?.let { MoveBackupAdvice(sl, it, current.block, refresh) }
+        current.moveBackupAtMs?.let { MoveBackupAdvice(sl, it, canRotate = current.block == RotationBlock.NONE) { refresh(null) } }
         current.takeover?.takeIf { it.phase == TakeoverPhase.DONE && !it.acknowledged }?.let { TakeoverAdvice(sl, it, current.block, refresh) }
         RotationSection(sl, current, refresh)
         notice?.let {
@@ -145,24 +145,6 @@ private fun TakeoverAdvice(sl: ServiceLocator, takeover: TakeoverState, block: R
         }) { Text(stringResource(R.string.identity_ok), color = CardMuted) }
         if (takeover.recovered && block == RotationBlock.NONE) StartRotationButton(sl, refresh)
     }
-    Spacer(Modifier.height(6.dp))
-}
-
-/**
- * Review G-01: a backup that moves the identity was saved and the phone took the identity back. The file still lets
- * another phone take the identity over without a question; only a new key (offered right below) ends that.
- */
-@Composable
-private fun MoveBackupAdvice(sl: ServiceLocator, savedAtMs: Long, block: RotationBlock, refresh: (String?) -> Unit) {
-    val scope = rememberCoroutineScope()
-    val text = if (block == RotationBlock.NONE) R.string.identity_move_backup_at_large else R.string.identity_move_backup_at_large_no_rotation
-    Text(stringResource(text, formatIdentityDate(savedAtMs)), style = MaterialTheme.typography.bodySmall, color = CardWarn)
-    TextButton(onClick = {
-        scope.launch {
-            withContext(Dispatchers.IO) { sl.identityTransfer.acknowledgeMoveBackup() }
-            refresh(null)
-        }
-    }) { Text(stringResource(R.string.identity_ok), color = CardMuted) }
     Spacer(Modifier.height(6.dp))
 }
 
@@ -196,8 +178,19 @@ private fun Note(text: Int, color: Color = CardSoft) {
 private fun StartRotationButton(sl: ServiceLocator, refresh: (String?) -> Unit) {
     val scope = rememberCoroutineScope()
     var asking by rememberSaveable { mutableStateOf(false) }
+    var checking by rememberSaveable { mutableStateOf(false) }
     val failed = stringResource(R.string.identity_action_failed, "%s")
     OutlinedButton(onClick = { asking = true }) { Text(stringResource(R.string.identity_rotate)) }
+    // Every contact follows the new key: the phone's screen lock is asked before anything starts.
+    OwnerCheck(checking, R.string.identity_owner_check_rotation) { confirmed ->
+        checking = false
+        if (confirmed) {
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { sl.identity.startRotation() }
+                refresh(result.exceptionOrNull()?.let { failed.format(it.message.orEmpty()) })
+            }
+        }
+    }
     if (asking) {
         IdentityDialog(
             title = R.string.identity_rotate_title,
@@ -205,10 +198,7 @@ private fun StartRotationButton(sl: ServiceLocator, refresh: (String?) -> Unit) 
             confirm = R.string.identity_rotate_confirm,
             onConfirm = {
                 asking = false
-                scope.launch {
-                    val result = withContext(Dispatchers.IO) { sl.identity.startRotation() }
-                    refresh(result.exceptionOrNull()?.let { failed.format(it.message.orEmpty()) })
-                }
+                checking = true
             },
             onDismiss = { asking = false },
         )
@@ -233,9 +223,6 @@ private fun RotationProgressView(sl: ServiceLocator, progress: RotationProgress,
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             val ward = if (c.ward) " (" + stringResource(R.string.identity_rotation_ward) + ")" else ""
             Text(c.name.ifBlank { c.id.take(SHORT_ID) } + ward, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = CardSoft)
-    // Nothing has left the phone yet: the change can still be cancelled, and a switch would throw the notices away.
-    val waitingToSend = progress.cancellableUntilMs?.takeIf { progress.cancellable && total > 0 }
-    waitingToSend?.let { CancelWindowNote(it) }
             Text(stringResource(label), style = MaterialTheme.typography.labelSmall, color = color)
         }
     }
@@ -246,6 +233,9 @@ private fun RotationProgressView(sl: ServiceLocator, progress: RotationProgress,
             refresh(null)
         }
     }
+    // Nothing has left the phone yet: the change can still be cancelled, and a switch would throw the notices away.
+    val waitingToSend = progress.cancellableUntilMs?.takeIf { progress.cancellable && total > 0 }
+    waitingToSend?.let { CancelWindowNote(it) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         when {
             waitingToSend != null -> Unit
@@ -266,13 +256,6 @@ private fun RotationProgressView(sl: ServiceLocator, progress: RotationProgress,
             title = R.string.identity_rotation_force_title,
             text = stringResource(R.string.identity_rotation_force_text),
             confirm = R.string.identity_rotation_force,
-/** Until when the started change of the key can still be cancelled (the notices leave the phone then). */
-@Composable
-private fun CancelWindowNote(untilMs: Long) {
-    val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(untilMs))
-    Text(stringResource(R.string.identity_rotation_cancel_until, time), style = MaterialTheme.typography.bodySmall, color = CardWarn)
-}
-
             danger = true,
             onConfirm = {
                 forcing = false
@@ -281,6 +264,13 @@ private fun CancelWindowNote(untilMs: Long) {
             onDismiss = { forcing = false },
         )
     }
+}
+
+/** Until when the started change of the key can still be cancelled (the notices leave the phone then). */
+@Composable
+private fun CancelWindowNote(untilMs: Long) {
+    val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(untilMs))
+    Text(stringResource(R.string.identity_rotation_cancel_until, time), style = MaterialTheme.typography.bodySmall, color = CardWarn)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

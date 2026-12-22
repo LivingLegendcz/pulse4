@@ -289,6 +289,9 @@ internal fun resolveRootContent(hasRecoveryIssue: Boolean, migrationsCompleted: 
 private val ALLOWED_STATIC_ROUTES = setOf(
     "today", "metrics", "activities", "training", "groups", "sharing_overview", "settings", "settings_sources", "morning_hrv",
     "guardian_requests",
+    // Oznámení o náhradě zástupce, konci dohledu a nových členech kruhů dětí vedou do Nastavení → Rodina. Jiné záložky
+    // Nastavení (Diagnostika) oznámení otevřít nesmí.
+    app.pulse4.ui.FAMILY_ROUTE,
 )
 
 /**

@@ -10,6 +10,8 @@ import app.pulse4.android.net.readBytesBounded
 import app.pulse4.android.net.readStringBounded
 import app.pulse4.android.notify.IncomingRequestNotifier
 import app.pulse4.android.notify.withBuiltInSources
+import app.pulse4.android.notify.withFamilyNotices
+import app.pulse4.android.notify.withPlanProposals
 import app.pulse4.android.reticulum.BridgeInfo
 import app.pulse4.android.reticulum.ExtendedGarminApi
 import app.pulse4.android.reticulum.GatewayHealth
@@ -485,10 +487,17 @@ class ServiceLocator internal constructor(
             onRequestChanged = { _, _ -> requestNotifier.reconcileSoon() },
         )
     }
-    /** H2-03: systémová oznámení o žádostech, které čekají na rozhodnutí uživatele. */
+    /**
+     * H2-03: systémová oznámení o žádostech, které čekají na rozhodnutí uživatele, a o zprávách, které má vidět.
+     * Zdroje čtou uložený stav (žádosti, kruhy, návrhy plánů, zprávy o náhradě zástupce a konci dohledu, změny klíče
+     * kontaktů); kdo stav mění, volá jen [IncomingRequestNotifier.reconcileSoon].
+     */
     val requestNotifier: IncomingRequestNotifier by lazy {
+        val selfId = { bridge.ensureStarted().deliveryHash }
         IncomingRequestNotifier(context, settings)
-            .withBuiltInSources(contactPairing, db, shareService, selfId = { bridge.ensureStarted().deliveryHash })
+            .withBuiltInSources(contactPairing, db, shareService, selfId)
+            .withPlanProposals(db, settings)
+            .withFamilyNotices({ familyContinuity }, { identity }, db, selfId, ageState = { shareService.ageState() })
     }
     val garminExt by lazy { ExtendedGarminApi(context, secrets) }
 
@@ -532,6 +541,9 @@ class ServiceLocator internal constructor(
             onUrgent = { shareService.scheduleUrgentShare() },
             handedOver = { IdentityTransfer.handedOverAtMs(settings::getRaw) != null },
             familyMaintenance = { self, nowMs -> familyContinuity.maintenance(self, nowMs) },
+            // I-01 × H2-03: kontakt přešel na nový klíč. Volá se uvnitř přijímací transakce, proto jen podnět ke
+            // srovnání: oznámení vznikne ze zapsaného stavu (alias), ne tady (viz [FamilyNoticeRequests]).
+            onContactRotated = { requestNotifier.reconcileSoon() },
         )
     }
     internal val identityTransfer: IdentityTransfer by lazy {
@@ -547,6 +559,9 @@ class ServiceLocator internal constructor(
             realtime = { android.os.SystemClock.elapsedRealtime() },
             onUrgent = { shareService.scheduleUrgentShare() },
             windows = { FamilyWindows.of(app.pulse4.android.BuildConfig.DEBUG, settings::getRaw) },
+            // B-05 × H2-03: náhrada zástupce, ohlášená plnoletost, odmítnutí a námitka. Lhůta zástupci běží, jen když
+            // o zprávě ví, proto se hlásí systémovým oznámením; uvnitř přijímací transakce jen podnět ke srovnání.
+            onIncoming = { _, _ -> requestNotifier.reconcileSoon() },
         )
     }
 
@@ -2488,6 +2503,8 @@ class ShareService internal constructor(
     private val identitySuspended: () -> Boolean = { false },
     /** Sixth audit (2): this device's public key (Base64, 64 bytes); it goes with what the device signs about its circles. */
     private val ownPublicKey: () -> String? = { null },
+    /** H2-03 × A-02: návrhy změn plánu mohly přibýt nebo být vyřízeny; oznámení o žádostech se srovnají se stavem. */
+    private val onPlanRequestsChanged: () -> Unit = {},
 ) {
     constructor(sl: ServiceLocator) : this(
         data = RoomPulseDataAccess(sl.db),
@@ -2531,6 +2548,7 @@ class ShareService internal constructor(
         identityMaintenance = { self, nowMs -> sl.identity.maintenance(self, nowMs) },
         identitySuspended = { IdentityTransfer.suspended(sl.settings::getRaw) },
         ownPublicKey = { runCatchingCancellable { sl.bridge.ensureStarted().publicKeyB64 }.getOrNull() },
+        onPlanRequestsChanged = { sl.requestNotifier.reconcileSoon() },
     )
 
     fun scheduleShare() = onScheduleShare()
@@ -3382,6 +3400,8 @@ class ShareService internal constructor(
             sharePlanner.runPlans(selfIdProvider(), nowMs, effectiveGrants(nowMs), groups())
         }
         if (queued > 0) scheduleShare()
+        // Po přijetí zpráv mohl přibýt návrh, po rozhodnutí vlastníka zmizet: jeho oznámení se srovná (mimo zámek plánů).
+        runCatchingCancellable { onPlanRequestsChanged() }
         return queued
     }
 

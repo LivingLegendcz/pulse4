@@ -22,16 +22,19 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.android.R
 import app.pulse4.android.di.ServiceLocator
+import app.pulse4.android.notify.FAMILY_NOTICE_SETTING_KEYS
 import app.pulse4.ui.IncomingRequestPlanner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 /**
- * Změny všeho, z čeho se skládají čekající žádosti (žádosti a souhlasy v databázi, kruhy, sdílení, kontakty, žádosti
- * o spárování, návrhy změn plánu). Hodnota se mění s každou změnou; sama nic nepočítá.
+ * Změny všeho, z čeho se skládají čekající žádosti a zprávy (žádosti a souhlasy v databázi, kruhy, sdílení, kontakty,
+ * žádosti o spárování, návrhy změn plánu, zprávy o náhradě zástupce a konci dohledu, změny klíče kontaktů). Hodnota
+ * se mění s každou změnou; sama nic nepočítá.
  */
 private fun requestInputs(sl: ServiceLocator): Flow<List<Any?>> = combine(
     listOf<Flow<Any?>>(
@@ -43,6 +46,9 @@ private fun requestInputs(sl: ServiceLocator): Flow<List<Any?>> = combine(
         sl.contactPairing.requests,
         // Návrhy změn vlastního plánu (zdroj druhu PLAN_PROPOSAL se registruje u plánů).
         sl.db.plans().openProposals(),
+        // Stav, ze kterého se skládají rodinné zprávy a zprávy o změně klíče kontaktu (review B-05 / I-01), je
+        // v nastavení: tabulka se mění často, proto jen jeho klíče a jen skutečné změny.
+        sl.db.settings().observe(FAMILY_NOTICE_SETTING_KEYS).distinctUntilChanged(),
     ),
 ) { it.toList() }
 

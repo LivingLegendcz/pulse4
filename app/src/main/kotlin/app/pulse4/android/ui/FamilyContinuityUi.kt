@@ -71,8 +71,8 @@ private const val FC_SHORT_ID = 8
 private const val FC_REFRESH_MS = 20_000L
 private const val DAY_MS = 24L * 3600 * 1000
 
-/** Finished successions and settled notices stay visible this long. */
-private const val RECENT_MS = 30L * DAY_MS
+/** Finished successions and settled notices stay visible this long; the system notification about one lives as long. */
+private const val RECENT_MS = app.pulse4.android.notify.FAMILY_NOTICE_RECENT_MS
 
 private data class FamilyContinuityInfo(
     val selfId: String,

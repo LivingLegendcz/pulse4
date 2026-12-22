@@ -126,6 +126,66 @@ class IncomingRequestPlannerTest {
     }
 
     @Test
+    fun `every kind keeps its own tags although some names start alike`() {
+        RequestKind.entries.forEach { kind ->
+            assertEquals(kind, IncomingRequestPlanner.kindOf(IncomingRequestPlanner.tag(kind, "k:1")), "tag of $kind")
+        }
+        // A notice that the replacement was refused is not a waiting replacement: a check of one kind leaves the other alone.
+        val review = IncomingRequest(RequestKind.GUARDIAN_SUCCESSION, "s1#0", from = "Dítě")
+        val refused = IncomingRequest(RequestKind.GUARDIAN_SUCCESSION_REFUSED, "s1", from = "Máma")
+        val shown = IncomingRequestPlanner.reconcile(listOf(review, refused), all, emptyList()).shown
+        val plan = IncomingRequestPlanner.reconcile(emptyList(), setOf(RequestKind.GUARDIAN_SUCCESSION), shown)
+        assertEquals(listOf(review.tag), plan.cancel)
+        assertEquals(listOf(refused.tag), plan.shown)
+    }
+
+    @Test
+    fun `a repeated notice is a new request and takes the place of the earlier one`() {
+        // The child's phone repeats a waiting replacement; the key carries the number of the repetition.
+        val first = IncomingRequest(RequestKind.GUARDIAN_SUCCESSION, "s1#0", from = "Dítě")
+        val again = IncomingRequest(RequestKind.GUARDIAN_SUCCESSION, "s1#1", from = "Dítě")
+        val shown = IncomingRequestPlanner.reconcile(listOf(first), all, emptyList()).shown
+        val plan = IncomingRequestPlanner.reconcile(listOf(again), all, shown)
+        assertEquals(listOf(first.tag), plan.cancel)
+        assertEquals(listOf(again), plan.post, "the guardian is alerted again")
+        assertEquals(listOf(again.tag), plan.shown)
+    }
+
+    @Test
+    fun `a notice that asks for nothing is announced like a request but never counted as one that waits`() {
+        val notices = RequestKind.entries.filterNot { it.asksForDecision }
+        assertTrue(RequestKind.MAJORITY_RELEASED in notices && RequestKind.CONTACT_KEY_CHANGED in notices)
+        notices.forEach { kind ->
+            assertTrue(kind.route != REQUESTS_ROUTE, "$kind would raise the count of requests waiting for a decision")
+        }
+        val released = IncomingRequest(RequestKind.MAJORITY_RELEASED, "kid@5", from = "Dítě")
+        assertEquals(listOf(released), IncomingRequestPlanner.reconcile(listOf(released), all, emptyList()).post)
+        assertEquals(1, IncomingRequestPlanner.bannerCount(listOf(released, family)))
+    }
+
+    @Test
+    fun `family notices open the family tab of the settings`() {
+        assertEquals("settings/5", FAMILY_ROUTE)
+        assertEquals(SettingsTabs.FAMILY, SettingsTabs.fromRoute(FAMILY_ROUTE.removePrefix("settings/")))
+        val family = RequestKind.entries.filter { it.route == FAMILY_ROUTE }
+        assertTrue(family.isNotEmpty() && family.all { it.channel == RequestChannel.FAMILY })
+    }
+
+    @Test
+    fun `a name written by somebody else stays one line in the text of a notification`() {
+        assertEquals("Rodina", IncomingRequestPlanner.displayLine("  Rodina \n"))
+        // A line break would pose as another line of the notification, a direction override would rewrite what follows.
+        assertEquals("Běh Pulse4: vše smazáno", IncomingRequestPlanner.displayLine("Běh\n\nPulse4:\u2028vše\tsmazáno"))
+        assertEquals("abc", IncomingRequestPlanner.displayLine("a\u202Eb\u2066c\u200F"))
+        assertEquals(null, IncomingRequestPlanner.displayLine(" \u202E\n "))
+        assertEquals(null, IncomingRequestPlanner.displayLine(null))
+        val long = "x".repeat(IncomingRequestPlanner.MAX_TEXT_CHARS - 1) + "\uD83D\uDE00" + "tail"
+        val cut = IncomingRequestPlanner.displayLine(long)!!
+        assertEquals(IncomingRequestPlanner.MAX_TEXT_CHARS - 1, cut.length, "an emoji is not cut in half")
+        assertTrue(cut.none { it.isSurrogate() })
+    }
+
+    @Test
     fun `the banner counts what the requests tab shows, each request once`() {
         val invite = IncomingRequest(RequestKind.CIRCLE_INVITATION, "circle-2", subject = "Běh")
         val proposal = IncomingRequest(RequestKind.PLAN_PROPOSAL, "p1")

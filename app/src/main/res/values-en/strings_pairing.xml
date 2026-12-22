@@ -62,11 +62,11 @@
 
     <!-- Notifications about requests waiting for the user (H2-03); never any health data -->
     <string name="notify_channel_family">Family and approvals</string>
-    <string name="notify_channel_family_description">Family link requests and children\'s requests for approval.</string>
-    <string name="notify_channel_contacts">Pairing requests</string>
-    <string name="notify_channel_contacts_description">Someone scanned your QR code and wants to pair with you.</string>
+    <string name="notify_channel_family_description">Family link requests, children\'s requests for approval, new members of children\'s circles, guardian replacement and the end of supervision.</string>
+    <string name="notify_channel_contacts">Contacts</string>
+    <string name="notify_channel_contacts_description">Pairing requests from people who scanned your QR code, and key changes of your contacts.</string>
     <string name="notify_channel_circles">Circles and plans</string>
-    <string name="notify_channel_circles_description">Circle invitations, new circle members, circle admin handovers and plan change proposals.</string>
+    <string name="notify_channel_circles_description">Circle invitations, new circle members, circle admin handovers and takeovers, and plan change proposals.</string>
     <string name="notify_request_public_title">Pulse4</string>
     <string name="notify_request_public_text">A new request is waiting for your decision.</string>
     <string name="notify_request_someone">A contact</string>
@@ -83,7 +83,13 @@
     <string name="notify_admin_handover_title">Circle admin handover</string>
     <string name="notify_admin_handover_text">%1$s offers you the administration of the circle %2$s.</string>
     <string name="notify_plan_proposal_title">Plan change proposal</string>
-    <string name="notify_plan_proposal_text">%1$s proposes a change to the plan %2$s.</string>
+    <string name="notify_plan_proposal_text">%1$s proposes a change to your training plan.</string>
+    <!-- Batch 2 integration: notices about a circle takeover (B-13), new members of a child's circle (B-08) and the public version of informative notices -->
+    <string name="notify_notice_public_text">A new message. Unlock the phone to see the details.</string>
+    <string name="notify_admin_claim_title">Request to take over a circle</string>
+    <string name="notify_admin_claim_text">%1$s wants to take over the administration of the circle %2$s. To stay its admin, confirm it in the circle\'s detail.</string>
+    <string name="notify_child_circle_members_title">New members in your child\'s circle</string>
+    <string name="notify_child_circle_members_text">%1$s: more members joined the circle %2$s. See who they are in Settings → Family.</string>
     <plurals name="requests_waiting_banner">
         <item quantity="one">%d request is waiting for your decision.</item>
         <item quantity="other">%d requests are waiting for your decision.</item>

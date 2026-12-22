@@ -6,11 +6,18 @@ enum class RequestChannel { FAMILY, CONTACTS, CIRCLES }
 /** Karta „Čekající žádosti“ (Sdílení a oprávnění), kam vede banner i většina oznámení. */
 const val REQUESTS_ROUTE = "guardian_requests"
 
+/** Nastavení → Rodina: náhrada zástupce, konec dohledu a noví členové kruhů dětí. */
+const val FAMILY_ROUTE = "settings/${SettingsTabs.FAMILY}"
+
 /**
  * Druh žádosti, která čeká na rozhodnutí uživatele (H2-03), s obrazovkou, kam vede klepnutí na oznámení. Cesty musí
  * být v seznamu povolených cest `MainActivity`.
+ *
+ * Některé druhy jsou jen zprávy na vědomí ([asksForDecision] `false`): nic se po uživateli nechce, ale má se o nich
+ * dozvědět (konec dohledu, odmítnutá náhrada zástupce, kontakt s novým klíčem). Ohlašují se stejně, jednou, a jejich
+ * oznámení zmizí, když přestanou být aktuální; do počtu čekajících žádostí se nepočítají.
  */
-enum class RequestKind(val route: String, val channel: RequestChannel) {
+enum class RequestKind(val route: String, val channel: RequestChannel, val asksForDecision: Boolean = true) {
     /** Někdo nás naskenoval a chce se spárovat (ověřený pozdrav s otiskem klíče). */
     PAIRING(REQUESTS_ROUTE, RequestChannel.CONTACTS),
 
@@ -31,6 +38,30 @@ enum class RequestKind(val route: String, val channel: RequestChannel) {
 
     /** Návrh změny společného tréninkového plánu. */
     PLAN_PROPOSAL("training", RequestChannel.CIRCLES),
+
+    /** Člen chce převzít správu kruhu, jehož správci se dlouho neozvali; správce si roli může ponechat (B-13). */
+    ADMIN_CLAIM("groups", RequestChannel.CIRCLES),
+
+    /** Zástupce: do kruhu, který dítěti schválil, přibyli další členové (B-08). */
+    CHILD_CIRCLE_MEMBERS(FAMILY_ROUTE, RequestChannel.FAMILY, asksForDecision = false),
+
+    /** Zástupce: dítě nahrazuje telefon zástupce novým; dokud běží lhůta, lze to odmítnout (B-05). */
+    GUARDIAN_SUCCESSION(FAMILY_ROUTE, RequestChannel.FAMILY),
+
+    /** Dítě: zástupce náhradu odmítl. */
+    GUARDIAN_SUCCESSION_REFUSED(FAMILY_ROUTE, RequestChannel.FAMILY, asksForDecision = false),
+
+    /** Zástupce: telefon dítěte hlásí plnoletost podle data narození; dokud běží lhůta, lze vznést námitku (B-05). */
+    MAJORITY_CLAIM(FAMILY_ROUTE, RequestChannel.FAMILY),
+
+    /** Zástupce: dohled nad dítětem skončil podle data narození. */
+    MAJORITY_RELEASED(FAMILY_ROUTE, RequestChannel.FAMILY, asksForDecision = false),
+
+    /** Dítě: zástupce s koncem dohledu nesouhlasí. */
+    MAJORITY_OBJECTED(FAMILY_ROUTE, RequestChannel.FAMILY, asksForDecision = false),
+
+    /** Kontakt přešel na nový klíč identity a telefon ho následoval (I-01). */
+    CONTACT_KEY_CHANGED("groups", RequestChannel.CONTACTS, asksForDecision = false),
 }
 
 /**
@@ -55,8 +86,11 @@ data class NotificationPlan(val post: List<IncomingRequest>, val cancel: List<St
  * žádný zdroj nespravuje, se při srovnání nechávají být: jejich oznámení ruší jen ten, kdo je vystavil.
  */
 object IncomingRequestPlanner {
-    /** Kolik ukázaných značek si telefon pamatuje; starší vypadnou. */
-    const val MAX_SHOWN = 200
+    /**
+     * Kolik ukázaných značek si telefon pamatuje; starší vypadnou. Musí pojmout [MAX_ANNOUNCED_PER_KIND] žádostí
+     * každého druhu (hlídá to test), proto roste s počtem druhů.
+     */
+    const val MAX_SHOWN = 400
 
     /**
      * Kolik čekajících žádostí jednoho druhu smí být ohlášeno najednou. Další se ohlásí, až se některá z ohlášených
@@ -65,7 +99,25 @@ object IncomingRequestPlanner {
      */
     const val MAX_ANNOUNCED_PER_KIND = 24
 
+    /** Nejdelší jméno nebo název, které se do textu oznámení vloží (i seznam jmen nových členů kruhu). */
+    const val MAX_TEXT_CHARS = 120
+
     private val UNSAFE = Regex("[\\p{Cntrl}]")
+    private val DIRECTION = Regex("""[\x{061C}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]""")
+    private val BREAK_OR_SPACE = Regex("""[\p{Cc}\p{Zl}\p{Zp}\p{Zs}\s]+""")
+
+    /**
+     * Jméno nebo název pro text oznámení: jeden řádek bez řídicích znaků a bez znaků měnících směr textu, nejvýš
+     * [MAX_TEXT_CHARS] znaků; `null`, když nic nezbude. Název kruhu píše jeho správce a jméno člena, jehož klíč
+     * předal správce, taky někdo jiný: zalomení by v oznámení předstíralo další řádek (třeba cizí zprávu) a obrácení
+     * směru by přepsalo text za jménem.
+     */
+    fun displayLine(raw: String?): String? {
+        val line = raw.orEmpty().replace(DIRECTION, "").replace(BREAK_OR_SPACE, " ").trim()
+        // Znak mimo základní rovinu (emoji) se na hranici délky nepůlí.
+        val cut = if (line.length > MAX_TEXT_CHARS && line[MAX_TEXT_CHARS - 1].isHighSurrogate()) MAX_TEXT_CHARS - 1 else MAX_TEXT_CHARS
+        return line.take(cut).trim().takeIf { it.isNotEmpty() }
+    }
 
     fun tag(kind: RequestKind, key: String): String = kind.name + ":" + key.replace(UNSAFE, "")
 

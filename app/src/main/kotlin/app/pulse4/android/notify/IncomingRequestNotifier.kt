@@ -23,7 +23,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Systémová oznámení o žádostech, které čekají na uživatele (H2-03): žádost o spárování, rodinné propojení, souhlas
- * zákonného zástupce, pozvánka do kruhu, předání správy kruhu a cokoli, co sem zapojí jiná část aplikace.
+ * zákonného zástupce, pozvánka do kruhu, předání a převzetí správy kruhu, návrh změny plánu, a o zprávách, které má
+ * uživatel vidět (náhrada zástupce, konec dohledu, noví členové kruhu dítěte, kontakt s novým klíčem).
  *
  * Dva způsoby použití:
  *  - zdroj ([registerSource]) vrací žádosti, které právě čekají; [reconcile] nové ohlásí a vyřízeným oznámení zruší;
@@ -157,11 +158,13 @@ internal class AndroidPoster(private val context: Context) : IncomingRequestNoti
     }
 
     private fun build(request: IncomingRequest, channelId: String, quiet: Boolean): android.app.Notification {
-        val (title, text) = texts(request)
+        val words = RequestNoticeTexts.of(request, context.getString(R.string.notify_request_someone))
+        val title = context.getString(words.title)
+        val text = context.getString(words.text, *words.args.toTypedArray())
         val publicVersion = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(context.getString(R.string.notify_request_public_title))
-            .setContentText(context.getString(R.string.notify_request_public_text))
+            .setContentText(context.getString(RequestNoticeTexts.publicText(request.kind)))
             .build()
         return NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
@@ -177,27 +180,6 @@ internal class AndroidPoster(private val context: Context) : IncomingRequestNoti
             .setSilent(quiet)
             .setContentIntent(openIntent(request))
             .build()
-    }
-
-    private fun texts(r: IncomingRequest): Pair<String, String> {
-        val from = r.from?.takeIf { it.isNotBlank() } ?: context.getString(R.string.notify_request_someone)
-        val subject = r.subject?.takeIf { it.isNotBlank() }.orEmpty()
-        return when (r.kind) {
-            RequestKind.PAIRING ->
-                context.getString(R.string.notify_pairing_title) to context.getString(R.string.notify_pairing_text, from)
-            RequestKind.FAMILY_LINK ->
-                context.getString(R.string.notify_family_link_title) to context.getString(R.string.notify_family_link_text, from)
-            RequestKind.GUARDIAN_CONSENT ->
-                context.getString(R.string.notify_guardian_consent_title) to context.getString(R.string.notify_guardian_consent_text, from)
-            RequestKind.CIRCLE_INVITATION ->
-                context.getString(R.string.notify_circle_invitation_title) to context.getString(R.string.notify_circle_invitation_text, subject)
-            RequestKind.CIRCLE_MEMBER ->
-                context.getString(R.string.notify_circle_member_title) to context.getString(R.string.notify_circle_member_text, from, subject)
-            RequestKind.ADMIN_HANDOVER ->
-                context.getString(R.string.notify_admin_handover_title) to context.getString(R.string.notify_admin_handover_text, from, subject)
-            RequestKind.PLAN_PROPOSAL ->
-                context.getString(R.string.notify_plan_proposal_title) to context.getString(R.string.notify_plan_proposal_text, from, subject)
-        }
     }
 
     /**

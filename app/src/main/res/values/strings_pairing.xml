@@ -62,11 +62,11 @@
 
     <!-- Oznameni o zadostech, ktere cekaji na uzivatele (H2-03); nikdy zadne zdravotni udaje -->
     <string name="notify_channel_family">Rodina a souhlasy</string>
-    <string name="notify_channel_family_description">Žádosti o rodinné propojení a žádosti dětí o souhlas.</string>
-    <string name="notify_channel_contacts">Žádosti o spárování</string>
-    <string name="notify_channel_contacts_description">Někdo naskenoval váš QR kód a chce se s vámi spárovat.</string>
+    <string name="notify_channel_family_description">Žádosti o rodinné propojení, žádosti dětí o souhlas, noví členové kruhů dětí, náhrada zástupce a konec dohledu.</string>
+    <string name="notify_channel_contacts">Kontakty</string>
+    <string name="notify_channel_contacts_description">Žádosti o spárování od lidí, kteří naskenovali váš QR kód, a změny klíče vašich kontaktů.</string>
     <string name="notify_channel_circles">Kruhy a plány</string>
-    <string name="notify_channel_circles_description">Pozvánky do kruhů, noví členové kruhu, předání správy kruhu a návrhy změn plánů.</string>
+    <string name="notify_channel_circles_description">Pozvánky do kruhů, noví členové kruhu, předání a převzetí správy kruhu a návrhy změn plánů.</string>
     <string name="notify_request_public_title">Pulse4</string>
     <string name="notify_request_public_text">Nová žádost čeká na vaše rozhodnutí.</string>
     <string name="notify_request_someone">Kontakt</string>
@@ -83,7 +83,13 @@
     <string name="notify_admin_handover_title">Předání správy kruhu</string>
     <string name="notify_admin_handover_text">%1$s vám nabízí správu kruhu %2$s.</string>
     <string name="notify_plan_proposal_title">Návrh změny plánu</string>
-    <string name="notify_plan_proposal_text">%1$s navrhuje změnu plánu %2$s.</string>
+    <string name="notify_plan_proposal_text">%1$s navrhuje změnu vašeho tréninkového plánu.</string>
+    <!-- Integrace dávky 2: oznámení o převzetí správy kruhu (B-13), o nových členech kruhu dítěte (B-08) a veřejná verze zpráv na vědomí -->
+    <string name="notify_notice_public_text">Nová zpráva. Podrobnosti uvidíte po odemknutí telefonu.</string>
+    <string name="notify_admin_claim_title">Žádost o převzetí správy kruhu</string>
+    <string name="notify_admin_claim_text">%1$s chce převzít správu kruhu %2$s. Pokud chcete zůstat správcem, potvrďte to v detailu kruhu.</string>
+    <string name="notify_child_circle_members_title">Noví členové v kruhu dítěte</string>
+    <string name="notify_child_circle_members_text">%1$s: do kruhu %2$s přibyli další členové. Kdo to je, uvidíte v Nastavení → Rodina.</string>
     <plurals name="requests_waiting_banner">
         <item quantity="one">%d žádost čeká na vaše rozhodnutí.</item>
         <item quantity="few">%d žádosti čekají na vaše rozhodnutí.</item>

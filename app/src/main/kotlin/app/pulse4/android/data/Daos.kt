@@ -261,6 +261,9 @@ interface SettingDao {
     @Query("SELECT value FROM setting WHERE `key` = :key") fun get(key: String): String?
     @Query("SELECT * FROM setting") fun all(): Flow<List<SettingRow>>
     @Query("SELECT * FROM setting") fun allNow(): List<SettingRow>
+
+    /** Řádky vybraných klíčů; vydají se po každém zápisu do tabulky, i když se nezměnily (odliší si to volající). */
+    @Query("SELECT * FROM setting WHERE `key` IN (:keys) ORDER BY `key`") fun observe(keys: List<String>): Flow<List<SettingRow>>
 }
 
 @Dao

@@ -1135,7 +1135,8 @@ private fun GroupDetailBranchView(
     var activeTab by rememberSaveable { mutableStateOf(0) } // 0 = Metriky, 1 = Aktivity, 2 = Členové & Sdílení
     // Review H2-V01: members whose key an admin passed on are shown under the name they paired with the admin with.
     val passedOn by io(currentGroup) { sl.shareService.circleKeys.byIdentity() }
-    val circleContacts = remember(contacts, passedOn) { withPassedOnMembers(contacts, passedOn.orEmpty().values) }
+    val passedOnWords = PassedOnWords.of(androidx.compose.ui.platform.LocalResources.current)
+    val circleContacts = remember(contacts, passedOn, passedOnWords) { withPassedOnMembers(contacts, passedOn.orEmpty().values, passedOnWords) }
 
     val participantIds = remember(currentGroup, contacts, meId, receivedDaily) {
         if (currentGroup != null) {

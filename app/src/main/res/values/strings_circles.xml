@@ -62,4 +62,8 @@
     <string name="circles_invitation_accept">Připojit se</string>
     <string name="circles_invitation_decline">Odmítnout</string>
     <string name="circles_invitation_gone">Pozvánka už neplatí.</string>
+    <!-- Devátý audit (13, 39): jméno, které si nezvolil uživatel tohoto telefonu, se ukáže s poznámkou a začátkem adresy. -->
+    <string name="circles_member_passed_on_with_address">%1$s (člen kruhu, jméno předal správce, adresa začíná %2$s)</string>
+    <string name="circles_guardian_notice_member_given">%1$s (není mezi vašimi kontakty, jméno předal správce kruhu, adresa začíná %2$s)</string>
+    <string name="circles_guardian_notice_member_unknown">člen bez jména (není mezi vašimi kontakty, adresa začíná %1$s)</string>
 </resources>

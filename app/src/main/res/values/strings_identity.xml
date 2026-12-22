@@ -232,4 +232,7 @@
     <string name="identity_notice_contact_rotated_text">%1$s přešel na nový klíč a váš telefon ho následoval. Pokud o tom kontakt neví, mohl se jeho telefon dostat do cizích rukou: ověřte si to u něj jinou cestou.</string>
     <string name="identity_notice_member_rotated_title">Člen kruhu změnil klíč identity</string>
     <string name="identity_notice_member_rotated_text">%1$s přešel na nový klíč a váš telefon ho následoval. Pokud o tom neví, mohl se jeho telefon dostat do cizích rukou: ověřte si to u něj nebo u správce kruhu jinou cestou.</string>
+    <!-- Devátý audit (14): jméno zástupce ve zprávě o náhradě napsal telefon dítěte. -->
+    <string name="succession_name_from_child">%1$s (není mezi vašimi kontakty, jméno je z telefonu dítěte, adresa začíná %2$s)</string>
+    <string name="succession_name_unknown">neznámý kontakt (adresa začíná %1$s)</string>
 </resources>

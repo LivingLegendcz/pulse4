@@ -78,9 +78,17 @@ data class IncomingRequest(
     val from: String? = null,
     val subject: String? = null,
     val fromCircleMember: Boolean = false,
+    /**
+     * Devátý audit (11): žádost, za kterou stojí víc lidí najednou (noví členové kruhu). Každý má své jméno a svou
+     * poznámku, odkud jméno je; když seznam není prázdný, oznámení jmenuje je a [from] nepoužije.
+     */
+    val senders: List<RequestSender> = emptyList(),
 ) {
     val tag: String get() = IncomingRequestPlanner.tag(kind, key)
 }
+
+/** Jeden z lidí za žádostí: [name] a [circleMember] znamenají totéž co [IncomingRequest.from] a [IncomingRequest.fromCircleMember]. */
+data class RequestSender(val name: String?, val circleMember: Boolean)
 
 /** Co udělat s oznámeními: [post] nové, [cancel] značky vyřízených a [shown] nový seznam ukázaných značek. */
 data class NotificationPlan(val post: List<IncomingRequest>, val cancel: List<String>, val shown: List<String>)

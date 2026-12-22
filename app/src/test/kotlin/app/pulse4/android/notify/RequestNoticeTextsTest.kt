@@ -3,6 +3,7 @@ package app.pulse4.android.notify
 import app.pulse4.android.R
 import app.pulse4.ui.IncomingRequest
 import app.pulse4.ui.RequestKind
+import app.pulse4.ui.RequestSender
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.test.Test
@@ -169,5 +170,20 @@ class RequestNoticeTextsTest {
         // The words around a circle member's name are the ones the screens use (review H2-V01).
         assertTrue("circleMemberNamed = { name -> context.getString(R.string.plans_person_circle_member, name) }" in src)
         assertTrue("circleMember = context.getString(R.string.notify_request_circle_member)" in src)
+    }
+
+    @Test
+    fun `several people behind one request are named one by one, each with its own note (ninth audit, 11)`() {
+        val mixed = IncomingRequest(
+            RequestKind.CIRCLE_MEMBER, "g:1", subject = "Běh",
+            senders = listOf(RequestSender("Anna", circleMember = false), RequestSender("Máma\nKontakt", circleMember = true), RequestSender(null, circleMember = true)),
+        )
+        assertEquals(
+            listOf("Anna, Máma Kontakt (člen kruhu, jméno předal správce), Člen kruhu", "Běh"),
+            RequestNoticeTexts.of(mixed, sender).args,
+        )
+        // A claim on the circle's administration from a member known only through the admin carries the note too.
+        val claim = IncomingRequest(RequestKind.ADMIN_CLAIM, "c@1", from = "Máma", subject = "Rodina", fromCircleMember = true)
+        assertEquals(listOf("Máma (člen kruhu, jméno předal správce)", "Rodina"), RequestNoticeTexts.of(claim, sender).args)
     }
 }

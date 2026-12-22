@@ -16,6 +16,7 @@ import app.pulse4.training.ChangeProposal
 import app.pulse4.training.PlanOp
 import app.pulse4.ui.IncomingRequest
 import app.pulse4.ui.RequestKind
+import app.pulse4.ui.RequestSender
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -149,6 +150,31 @@ class RequestNotificationSourcesTest : ConsentWorld() {
     }
 
     @Test
+    fun `a claim of a member this admin never paired with is announced under a name marked as passed on (ninth audit, 11)`() {
+        val alice = adult("alice", 3); val bob = adult("bob", 4); val dave = adult("dave", 6)
+        // Bob and Dave paired with Alice only; Alice's updates pass their keys on.
+        alice.knows(bob, dave); bob.knows(alice); dave.knows(alice)
+        val circle = alice.share.newCircle("Fotbal", setOf(bob.id, dave.id))
+        alice.share.saveAndBroadcastGroup(circle)
+        settle(now, alice, bob, dave)
+        alice.share.promoteCircleAdmin(circle.id, dave.id).getOrThrow()
+        settle(now + 1, alice, bob, dave)
+        assertTrue(bob.id in dave.share.circleKeys.byIdentity(), "precondition: the admin passed Bob's key on to Dave")
+        assertTrue(dave.db.contacts().get(bob.id) == null, "precondition: Dave never paired with Bob")
+        val daveNotes = Notes(dave).sync()
+
+        val later = now + 31 * day
+        bob.share.succession.claim(circle.id, bob.id, later).getOrThrow()
+        settle(later, alice, bob, dave)
+        val shown = daveNotes.sync(later).visible(RequestKind.ADMIN_CLAIM).single()
+        // Bob chose the name "bob" himself when he paired with Alice; on Dave's phone it could be anybody's name.
+        assertEquals("bob" to true, shown.from to shown.fromCircleMember)
+        // Alice paired with Bob: for her it is her own contact's name.
+        val forAlice = Notes(alice).sync(later).visible(RequestKind.ADMIN_CLAIM).single()
+        assertEquals("bob" to false, forAlice.from to forAlice.fromCircleMember)
+    }
+
+    @Test
     fun `sharing to a circle waits for the owner's word about a member reached only through the admin`() {
         val alice = adult("alice", 3); val bob = adult("bob", 4); val carol = adult("carol", 5); val dan = adult("dan", 6)
         // Bob, Carol and Dan paired with the admin only.
@@ -167,7 +193,9 @@ class RequestNotificationSourcesTest : ConsentWorld() {
         assertTrue(bob.db.contacts().get(carol.id) == null, "precondition: Bob never paired with Carol")
         val shown = notes.sync(now + 1).visible(RequestKind.CIRCLE_MEMBER).single()
         assertEquals("g-run:${carol.id}", shown.key)
-        assertEquals("carol" to "Běh", shown.from to shown.subject, "named as she paired with the admin")
+        // Ninth audit (11): named as she paired with the admin, and marked so: Bob never gave her that name.
+        assertEquals(listOf(RequestSender("carol", circleMember = true)), shown.senders)
+        assertEquals(null to "Běh", shown.from to shown.subject)
 
         // A member nobody gave Bob a key for cannot get anything yet: Bob is not asked about it.
         val withStranger = bob.group(circle.id)!!

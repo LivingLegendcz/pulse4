@@ -11,12 +11,10 @@ import app.pulse4.sharing.CircleAdminPolicy
 import app.pulse4.sharing.MembershipPolicy
 import app.pulse4.ui.IncomingRequest
 import app.pulse4.ui.RequestKind
+import app.pulse4.ui.RequestSender
 
 /** Typ řádku `pending_request` s příchozí žádostí o rodinné propojení. */
 internal const val FAMILY_LINK_ROW = "FAMILY_LINK_REQUEST"
-
-/** Kolik znaků označení se ukáže místo jména člena, jehož jméno telefon nezná. */
-private const val SHORT_ID_CHARS = 8
 
 /**
  * Kdo za žádostí nebo zprávou stojí, jak ho smí oznámení pojmenovat (review H2-V01). Kontakt má jméno, pod kterým ho
@@ -79,11 +77,11 @@ private fun IncomingRequestNotifier.withCircleSources(
     selfId: () -> String,
     nowMs: () -> Long,
 ) {
-    // Review H2-V01: člen kruhu, jehož klíč předal správce, se jmenuje tak, jak se spároval se správcem.
-    val memberNames = {
-        val known = names()
-        share.circleKeys.byIdentity().filterKeys { it !in known }.mapValues { (id, key) -> key.name.ifBlank { id.take(SHORT_ID_CHARS) } } + known
-    }
+    // Review H2-V01: člen kruhu, jehož klíč předal správce, se jmenuje tak, jak se spároval se správcem. Devátý audit
+    // (11): to jméno si zvolil sám, třeba stejné, jako má některý kontakt, a oznámení o novém členovi a o žádosti
+    // o převzetí správy ho ukazovala jako jméno kontaktu. Každý odesílatel teď prochází [NoticeSender.of], stejně jako
+    // u návrhů plánů: jméno od správce nese poznámku, odkud je.
+    val passedOnNames = { share.circleKeys.byIdentity().mapValues { (_, key) -> key.name } }
     registerSource(setOf(RequestKind.CIRCLE_INVITATION)) {
         val known = names()
         val parked = share.circleInvites().map {
@@ -99,19 +97,21 @@ private fun IncomingRequestNotifier.withCircleSources(
     registerSource(setOf(RequestKind.CIRCLE_MEMBER)) {
         val self = selfId()
         val groups = share.groups()
-        val known = memberNames()
+        val contacts: Map<String, String?> = names()
+        val passedOn = passedOnNames()
+        val reachable = contacts.keys + passedOn.keys
         share.grants().filter { it.active && it.ownerId == self }.mapNotNull { grant ->
             val group = grant.groupId?.let { groups[it] }?.takeUnless { it.dissolved } ?: return@mapNotNull null
             // Jen členové, ke kterým se sdílení dostane (H2-V01): spárovaní a ti, jejichž klíč předal správce. Ostatním
             // by nic nedoručilo; karta „Čekající žádosti“ nabízí tytéž.
-            val waiting = MembershipPolicy.awaitingConsent(grant, group, known.keys).sorted()
+            val waiting = MembershipPolicy.awaitingConsent(grant, group, reachable).sorted()
             // Jedno rozhodnutí na sdílení (jako karta „Čekající žádosti“); další nový člen je nová žádost.
             waiting.takeIf { it.isNotEmpty() }?.let {
                 IncomingRequest(
                     RequestKind.CIRCLE_MEMBER,
                     "${grant.id}:${it.joinToString(",")}",
-                    from = it.mapNotNull(known::get).joinToString(", "),
                     subject = group.name,
+                    senders = it.map { id -> NoticeSender.of(id, contacts, passedOn).let { s -> RequestSender(s.name, s.circleMember) } },
                 )
             }
         }
@@ -130,12 +130,17 @@ private fun IncomingRequestNotifier.withCircleSources(
     registerSource(setOf(RequestKind.ADMIN_CLAIM)) {
         val self = selfId()
         val now = nowMs()
-        val known = memberNames()
+        val contacts: Map<String, String?> = names()
+        val passedOn = passedOnNames()
         // Review B-13: člen žádá o převzetí správy a tento telefon je správce, který si roli může ponechat. Stejné
         // pravidlo jako karta v detailu kruhu; nová žádost v témže kruhu je nová žádost.
         share.groups().values.mapNotNull { g ->
             (share.succession.view(g, self, now) as? SuccessionView.Claimed)?.takeIf { !it.byMe && it.canKeep }?.let { v ->
-                IncomingRequest(RequestKind.ADMIN_CLAIM, "${g.id}@${v.claim.claimedAtMs}", from = known[v.claim.claimantId], subject = g.name)
+                val claimant = NoticeSender.of(v.claim.claimantId, contacts, passedOn)
+                IncomingRequest(
+                    RequestKind.ADMIN_CLAIM, "${g.id}@${v.claim.claimedAtMs}",
+                    from = claimant.name, subject = g.name, fromCircleMember = claimant.circleMember,
+                )
             }
         }
     }

@@ -2758,12 +2758,13 @@ internal fun PairingModalDialog(
 
     // Otevřený výběr propojovacího serveru; `null` = žádná otázka.
     var relayChoice by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = RelayChoiceEntry.Saver) { mutableStateOf<RelayChoiceEntry?>(null) }
-    val askForRelay = { name: String, offered: RelayAddress? ->
+    val askForRelay = { name: String, offered: RelayAddress?, onReady: () -> Unit ->
         scope.launch {
             val question = withContext(Dispatchers.IO) {
                 runCatchingCancellable { RelayChoice.afterPairing(sl.relaySelection.state(waitingForParent), offered) }.getOrDefault(RelayQuestion.NONE)
             }
             relayChoice = RelayChoiceEntry.forQuestion(question, name, offered)
+            onReady()
         }
         Unit
     }
@@ -2820,7 +2821,7 @@ internal fun PairingModalDialog(
                 }
 
                 Spacer(Modifier.height(8.dp))
-                PairingRequestsSection(sl, Modifier.padding(bottom = 8.dp)) { name -> askForRelay(name, null) }
+                PairingRequestsSection(sl, Modifier.padding(bottom = 8.dp)) { name -> askForRelay(name, null) {} }
 
                 if (mode == 0) {
                     savedName?.let { PairingStepTwoNotice(sl, it) }
@@ -2876,8 +2877,8 @@ internal fun PairingModalDialog(
                         onSaved = { name, relay ->
                             msg = null
                             savedName = name
-                            mode = 0
-                            askForRelay(name, relay)
+                            // Vlastní kód až s otázkou na server: jinak by jen probliknul a byl by ještě bez serveru.
+                            askForRelay(name, relay) { mode = 0 }
                         },
                     )
                 }

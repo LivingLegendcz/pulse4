@@ -1,6 +1,7 @@
 package app.pulse4.android.ui
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -72,7 +73,7 @@ private val CardLine = Color(0xFF334155)
 private const val DIRECTORY_PAGE = 8
 
 /** Akce společné všem stránkám výběru: [run] provede práci mimo hlavní vlákno a drží tlačítka vypnutá. */
-private class RelayActions(val busy: Boolean, val verify: () -> Unit, val wifiOnly: () -> Unit, val later: () -> Unit, val close: () -> Unit)
+private class RelayActions(val busy: Boolean, val problem: String?, val verify: () -> Unit, val wifiOnly: () -> Unit, val later: () -> Unit, val close: () -> Unit)
 
 /**
  * Výběr propojovacího serveru: kde si chcete posílat data, odkud server vzít, ověření a uložení. Stejný panel je
@@ -86,8 +87,8 @@ internal fun RelayChoicePanel(sl: ServiceLocator, entry: RelayChoiceEntry, onClo
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
     var busy by remember { mutableStateOf(false) }
-    // Důvod, proč se server neuložil, patří ke stránce, na které vznikl.
-    var problem by rememberSaveable(entry.page) { mutableStateOf<String?>(null) }
+    // Důvod, proč se server neuložil, patří ke stránce a serveru, u kterých vznikl.
+    var problem by rememberSaveable(entry.page, entry.picked?.address) { mutableStateOf<String?>(null) }
 
     fun decide(action: () -> Unit) {
         if (busy) return
@@ -120,6 +121,7 @@ internal fun RelayChoicePanel(sl: ServiceLocator, entry: RelayChoiceEntry, onClo
 
     val actions = RelayActions(
         busy = busy,
+        problem = problem,
         verify = { (entry.picked ?: entry.offered?.let { ScannedRelay(it, null) })?.let(::verify) },
         wifiOnly = { decide { sl.relaySelection.wifiOnly() } },
         later = { decide { sl.relaySelection.later() } },
@@ -137,10 +139,12 @@ internal fun RelayChoicePanel(sl: ServiceLocator, entry: RelayChoiceEntry, onClo
             RelayPage.CONFIRM -> ConfirmPage(entry, actions)
             RelayPage.DONE -> DonePage(entry, actions)
         }
-        problem?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Problem) }
-        if (entry.page != entry.first && entry.page != RelayPage.DONE) {
-            LinkButton(R.string.relay_back, enabled = !busy) { entry.back() }
-        }
+        // V adresáři je důvod u vybraného serveru; dole pod seznamem by nebyl vidět.
+        if (entry.page != RelayPage.DIRECTORY) problem?.let { ProblemText(it) }
+        val canGoBack = entry.page != entry.first && entry.page != RelayPage.DONE
+        // Systémové Zpět jde o stránku zpět, ne rovnou pryč z párování.
+        BackHandler(enabled = canGoBack) { if (!busy) entry.back() }
+        if (canGoBack) LinkButton(R.string.relay_back, enabled = !busy) { entry.back() }
     }
 }
 
@@ -276,9 +280,13 @@ private fun DirectoryList(entry: RelayChoiceEntry, rows: List<ListedRelay>, acti
     if (matching.isEmpty()) Note(R.string.relay_directory_no_match)
     matching.take(shown).forEach { relay ->
         RelayRow(relay, selected = relay.address == entry.picked?.address, enabled = !actions.busy) { entry.pick(ScannedRelay(relay.address, null)) }
+        // Tlačítko hned pod vybraným serverem: pod celým seznamem by ho uživatel musel hledat.
+        if (relay.address == entry.picked?.address) {
+            VerifyButton(actions)
+            actions.problem?.let { ProblemText(it) }
+        }
     }
     if (matching.size > shown) LinkButton(R.string.relay_directory_more) { shown += DIRECTORY_PAGE }
-    VerifyButton(actions, enabled = matching.any { it.address == entry.picked?.address })
 }
 
 /** Servery, jejichž název nebo adresa obsahuje [query]; prázdné hledání nechá všechny. */
@@ -344,11 +352,14 @@ private fun RelayRow(relay: ListedRelay, selected: Boolean, enabled: Boolean, on
 }
 
 @Composable
-private fun VerifyButton(actions: RelayActions, enabled: Boolean = true, @StringRes label: Int = R.string.relay_verify_and_use) {
-    Button(enabled = enabled && !actions.busy, onClick = actions.verify, modifier = Modifier.fillMaxWidth()) {
+private fun VerifyButton(actions: RelayActions, @StringRes label: Int = R.string.relay_verify_and_use) {
+    Button(enabled = !actions.busy, onClick = actions.verify, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(if (actions.busy) R.string.relay_verifying else label), fontWeight = FontWeight.Bold)
     }
 }
+
+@Composable
+private fun ProblemText(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = Problem)
 
 @Composable
 private fun Title(text: String) {

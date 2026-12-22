@@ -49,6 +49,10 @@ object CircleWire {
     /** The same limit as the name in a pairing QR ([Pairing.parse]). */
     const val MAX_NAME_LEN = 40
     private const val KEY_BYTES = 64
+
+    /** Bidirectional controls and line/paragraph separators (U+061C, U+200E/F, U+2028..U+202E, U+2066..U+2069). */
+    private val DIRECTION_MARKS: Set<Char> =
+        (setOf('\u061C', '\u200E', '\u200F') + ('\u2028'..'\u202E') + ('\u2066'..'\u2069')).toSet()
     private const val MAX_PUB_CHARS = 128
     private val IDENTITY = Regex("[0-9a-f]{32}")
 
@@ -129,9 +133,13 @@ object CircleWire {
         IDENTITY.matches(id) && key.pub.length <= MAX_PUB_CHARS &&
             runCatchingCancellable { Base64.getDecoder().decode(key.pub) }.getOrNull()?.size == KEY_BYTES
 
-    /** A name is shown to the user: no control characters, trimmed, at most [MAX_NAME_LEN] characters, blank = none. */
+    /**
+     * A name is shown to the user: no control characters, trimmed, at most [MAX_NAME_LEN] characters, blank = none.
+     * Characters that change the direction of the text or break the line go too: the name comes from an admin, not
+     * from the member, and with them it could be made to read as another name or to run into the text around it.
+     */
     private fun MemberKey.normalized(): MemberKey {
-        val clean = name?.filterNot { it.isISOControl() }?.trim()?.take(MAX_NAME_LEN)
+        val clean = name?.filterNot { it.isISOControl() || it in DIRECTION_MARKS }?.trim()?.take(MAX_NAME_LEN)
         return copy(name = clean?.takeIf { it.isNotEmpty() })
     }
 

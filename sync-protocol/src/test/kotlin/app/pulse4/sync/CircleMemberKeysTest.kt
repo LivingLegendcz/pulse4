@@ -56,6 +56,17 @@ class CircleMemberKeysTest {
     }
 
     @Test
+    fun `a passed-on name cannot turn the text around or break the line`() {
+        // "Karel" written so that it reads as another name: right-to-left override, isolates, a line separator
+        val tricky = "\u202Eanilorak\u202C \u2066x\u2069\u2028y\u200F"
+        val keys = CircleWire.readKeys(CircleWire.encode(group, CircleMerge.unchanged(group), mapOf(bob to MemberKey(pub(1), tricky))))
+        assertEquals("anilorak xy", keys.getValue(bob).name)
+        // ordinary names, also with accents and emoji, stay as they are
+        val plain = CircleWire.readKeys(CircleWire.encode(group, CircleMerge.unchanged(group), mapOf(bob to MemberKey(pub(1), "Žofie \uD83C\uDFC3"))))
+        assertEquals("Žofie \uD83C\uDFC3", plain.getValue(bob).name)
+    }
+
+    @Test
     fun `too many keys are ignored as a whole and an update with unusable keys is still applied`() {
         val many = (0 until CircleWire.MAX_KEYS + 1).joinToString(",") { """"${it.toString(16).padStart(32, '0')}":{"pub":"${pub(it)}"}""" }
         val payload = CircleWire.encode(group, CircleMerge.unchanged(group)).dropLast(1) + ""","keys":{$many}}"""

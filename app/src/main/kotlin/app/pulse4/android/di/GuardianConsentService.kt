@@ -1695,5 +1695,8 @@ internal class GuardianConsentService(
 /** Audit 2026-12 (8): open inbound family-link requests kept per author. */
 internal const val MAX_OPEN_INBOUND_LINKS_PER_AUTHOR = 3
 
-/** Audit 2026-12 (8): id prefixes of the non-family-link rows in pending_request. */
-internal val RESERVED_PENDING_PREFIXES = listOf("circle-invite-", "gadd-await-", "handover-")
+/**
+ * Audit 2026-12 (8): id prefixes of the non-family-link rows in pending_request. A family-link request with such an
+ * id is refused, so it can never overwrite or pose as one of them ("circle-invite-" also covers "circle-invite-snap-").
+ */
+internal val RESERVED_PENDING_PREFIXES = listOf("circle-invite-", "circle-proposal-", "grant-replace-", "gadd-await-", "handover-")

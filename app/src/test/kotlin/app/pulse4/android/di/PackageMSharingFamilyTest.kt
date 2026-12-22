@@ -445,6 +445,55 @@ class PackageMSharingFamilyTest {
         assertTrue(upsert.objectVersion > removeVersion)
     }
 
+    @Test
+    fun `audit7 narrowing a grant in place withdraws queued and delivered data from the dropped recipient`() {
+        val db = newDb()
+        val settings = Settings(db).also { it.ageProfileManager.declare(app.pulse4.sharing.AgeState.ADULT, 1L) }
+        val zone = ZoneId.of(settings.zoneId)
+        val today = LocalDate.now(zone)
+        val delivered = today.minusDays(2)
+        val queued = today.minusDays(1)
+        val ledger = RoomSentLedger(db)
+        val outbox = OutboxManager(RoomOutboxStore(db))
+        val service = ShareService(
+            data = RoomPulseDataAccess(db),
+            settings = RealShareSettingsAccess(settings),
+            outbox = outbox,
+            sentLedger = ledger,
+            recordSent = { r, k, v, h -> ledger.record(r, k, v, h) },
+            selfIdProvider = { "alice" },
+        )
+        db.contacts().upsert(ContactRow("bob", "Bob", "pub", "fp", verifiedAtMs = 1_000L))
+        db.contacts().upsert(ContactRow("carol", "Carol", "pub2", "fp2", verifiedAtMs = 1_000L))
+        db.observations().upsert(listOf(weight("w1", 72.5, delivered, zone), weight("w2", 72.9, queued, zone)))
+        val nowMs = System.currentTimeMillis()
+        val grant = ShareGrant(
+            id = "g1", ownerId = "alice", recipients = setOf("bob", "carol"), fields = setOf(Field.WEIGHT),
+            scope = TimeScope.continuousFrom(today.minusDays(10)), createdAtMs = nowMs,
+        )
+        service.saveGrantWithPolicy(grant).getOrThrow()
+        assertTrue(service.planAndEnqueue(nowMs) > 0)
+        outbox.due(nowMs).filter { it.objectKey == "daily/$delivered" }
+            .forEach { outbox.onAck(it.recipient, Ack(it.eventId, Ack.Status.ACCEPTED)) }
+        val carolQueued = db.outbox().all().filter { it.recipient == "carol" && it.objectId == queued.toString() }
+        assertEquals(1, carolQueued.size)
+
+        // Same id, carol dropped: an in-place narrowing, not a revoke.
+        service.saveGrantWithPolicy(grant.copy(recipients = setOf("bob"))).getOrThrow()
+
+        val rows = db.outbox().all()
+        assertEquals(DeliveryState.CANCELLED.name, rows.single { it.eventId == carolQueued.single().eventId }.state)
+        val carolRemovals = rows.filter { it.recipient == "carol" && it.kind == Kinds.PROJECTION_REMOVE }
+        assertEquals(setOf(delivered.toString(), queued.toString()), carolRemovals.map { it.objectId }.toSet())
+        assertTrue(rows.none { it.recipient == "bob" && it.kind == Kinds.PROJECTION_REMOVE })
+        assertTrue(rows.filter { it.recipient == "bob" && it.kind == Kinds.PROJECTION_UPSERT }.none { it.state == DeliveryState.CANCELLED.name })
+        assertEquals("", assertNotNull(db.inbox().sent("carol", "daily/$delivered")).contentHash)
+
+        // A later drain (next plan) does not send the removals again.
+        service.planAndEnqueue(nowMs + 1_000L)
+        assertEquals(2, db.outbox().all().count { it.recipient == "carol" && it.kind == Kinds.PROJECTION_REMOVE })
+    }
+
     // ---------------------------------------------------------------- Withings second adult never a child/source
 
     private fun saveAdultsAndChildSession(env: ParentEnv, storedChildUid: Long?) {

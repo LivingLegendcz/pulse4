@@ -11,6 +11,7 @@
     <string name="pairing_scan_open_settings">Open app settings</string>
     <string name="pairing_scan_hint">Point the camera at the QR code</string>
     <string name="pairing_scan_no_camera">The camera could not be started. Close the scanner and paste the code as text.</string>
+    <string name="pairing_scan_no_camera_hardware">This device has no camera. Paste the code as text below.</string>
     <string name="pairing_scan_close">Close scanner</string>
     <string name="pairing_scan_torch_on">Turn on the light</string>
     <string name="pairing_scan_torch_off">Turn off the light</string>

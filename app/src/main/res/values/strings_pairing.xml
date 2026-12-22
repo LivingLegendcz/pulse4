@@ -11,6 +11,7 @@
     <string name="pairing_scan_open_settings">Otevřít nastavení aplikace</string>
     <string name="pairing_scan_hint">Namiřte kameru na QR kód</string>
     <string name="pairing_scan_no_camera">Kameru se nepodařilo spustit. Zavřete čtečku a vložte kód jako text.</string>
+    <string name="pairing_scan_no_camera_hardware">Toto zařízení nemá kameru. Vložte kód jako text níže.</string>
     <string name="pairing_scan_close">Zavřít čtečku</string>
     <string name="pairing_scan_torch_on">Zapnout světlo</string>
     <string name="pairing_scan_torch_off">Vypnout světlo</string>

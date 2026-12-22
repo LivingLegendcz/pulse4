@@ -27,6 +27,31 @@ class LocalQrScannerSetupTest {
     }
 
     @Test
+    fun `nothing of the Google scanner is left in the dependency checksums or the baseline profiles`() {
+        val leftovers = listOf(
+            "com.google.mlkit", "com.google.firebase", "com.google.android.datatransport", "com.google.android.odml",
+            "play-services-code-scanner", "play-services-base\"",
+        )
+        val checksums = text("gradle/verification-metadata.xml")
+        leftovers.forEach { banned -> assertTrue(banned !in checksums, "verification-metadata.xml still trusts '$banned'") }
+        // Rules for classes that are no longer in the app (the profiles are generated on an emulator in CI).
+        listOf("baseline-prof.txt", "startup-prof.txt").forEach { name ->
+            val profile = File(root, "app/src/release/generated/baselineProfiles/$name")
+            if (profile.exists()) {
+                val stale = profile.useLines { lines -> lines.count { "mlkit" in it || "com/google/firebase" in it } }
+                assertTrue(stale == 0, "$name has $stale rules for ML Kit or Firebase classes")
+            }
+        }
+    }
+
+    @Test
+    fun `the scanner hands CameraX a lifecycle that runs only in the foreground`() {
+        val session = text("app/src/main/kotlin/app/pulse4/android/ui/qr/QrCameraSession.kt")
+        assertTrue("bindToLifecycle(owner," in session, "the camera must be bound to the foreground-only lifecycle, not to the screen")
+        assertTrue("ForegroundOnlyLifecycleOwner(host)" in session)
+    }
+
+    @Test
     fun `the camera is optional hardware and its permission is explained in both policies`() {
         val manifest = text("app/src/main/AndroidManifest.xml")
         assertTrue("android.permission.CAMERA" in manifest)

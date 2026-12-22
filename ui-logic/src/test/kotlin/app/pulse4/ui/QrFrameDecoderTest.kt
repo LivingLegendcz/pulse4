@@ -122,6 +122,62 @@ class QrFrameDecoderTest {
     }
 
     @Test
+    fun `the largest pairing code, with the invitation and the longest name, is read when small or turned`() {
+        val longest = Pairing.encode(
+            PairingPayload(
+                Pairing.FORMAT,
+                Base64.getEncoder().encodeToString(ByteArray(64) { (it * 3).toByte() }),
+                "fedcba9876543210fedcba9876543210",
+                "Žofie Příšerně-Žluťoučká z Kroměříže ml.",
+                Pairing.newInvite(),
+            ),
+        )
+        assertIs<PairingResult.Ok>(Pairing.parse(longest))
+        val matrix = QrEncoder.encode(longest)
+        // Version 13 at most: the code stays readable on a small display at arm's length.
+        assertEquals(true, matrix.size <= 69 + 4, "the code grew to ${matrix.size} modules")
+        val decoder = QrFrameDecoder()
+
+        assertEquals(longest, decoder.decode(frame(matrix, width = 1280, height = 720, scale = 3, left = 500, top = 200)), "three pixels per module")
+        assertEquals(longest, decoder.decode(frame(matrix, width = 1280, height = 720, scale = 3, left = 40, top = 30, rotateQuarterTurns = 3)), "turned")
+        assertEquals(longest, decoder.decode(frame(matrix, width = 1280, height = 720, scale = 4, inverted = true, noise = 25)), "inverted and noisy")
+    }
+
+    @Test
+    fun `a code shown by an older version of the app, in Latin-1 without a charset mark, is still read`() {
+        val old = Pairing.encode(
+            PairingPayload(
+                Pairing.FORMAT,
+                Base64.getEncoder().encodeToString(ByteArray(64) { it.toByte() }),
+                "0123456789abcdef0123456789abcdef",
+                "René Müller",
+            ),
+        )
+        // The former encoder: ZXing defaults (ISO-8859-1, no ECI segment, four modules of quiet zone).
+        val bits = com.google.zxing.qrcode.QRCodeWriter().encode(old, com.google.zxing.BarcodeFormat.QR_CODE, 0, 0)
+        val matrix = QrMatrix(bits.width, BooleanArray(bits.width * bits.width) { bits.get(it % bits.width, it / bits.width) })
+
+        val text = assertNotNull(QrFrameDecoder().decode(frame(matrix)))
+        val parsed = assertIs<PairingResult.Ok>(Pairing.parse(text))
+        assertEquals("René Müller", parsed.payload.name)
+        assertNull(parsed.payload.t, "an old code carries no invitation")
+    }
+
+    @Test
+    fun `a camera plane whose size does not match its dimensions is skipped instead of crashing the analysis thread`() {
+        val decoder = QrFrameDecoder()
+
+        assertNull(decoder.decode(ByteBuffer.allocate(100), width = 640, height = 480, rowStride = 640), "plane shorter than the frame")
+        assertNull(decoder.decode(ByteBuffer.allocate(640 * 480), width = 640, height = 480, rowStride = 600), "row stride below the width")
+        assertNull(decoder.decode(ByteBuffer.allocate(640 * 480), width = 640, height = 480, rowStride = 640, pixelStride = 2), "interleaved plane too short")
+        assertNull(decoder.decode(ByteBuffer.allocate(16), width = 0, height = 0, rowStride = 0))
+        assertNull(decoder.decode(ByteBuffer.allocate(16), width = 1_000_000, height = 1_000_000, rowStride = 1_000_000))
+        // The decoder keeps working for the next good frame.
+        val good = frame(QrEncoder.encode(pairingText))
+        assertEquals(pairingText, decoder.decode(ByteBuffer.wrap(good.data), width = 640, height = 480, rowStride = 640))
+    }
+
+    @Test
     fun `a frame without a code gives nothing`() {
         val decoder = QrFrameDecoder()
         val blank = LuminanceFrame(ByteArray(640 * 480) { 128.toByte() }, 640, 480)

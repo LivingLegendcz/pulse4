@@ -85,8 +85,10 @@ class QrFrameDecoder {
     /**
      * Rovina Y tak, jak ji vydá kamera: [plane] začíná prvním pixelem, řádky jsou po [rowStride] bajtech a
      * sousední pixely po [pixelStride] bajtech. Rovina se zkopíruje do souvislé paměti (opakovaně použité).
+     * Snímek, jehož rozměry neodpovídají datům, se přeskočí (`null`): výjimka ve vlákně analýzy by shodila aplikaci.
      */
     fun decode(plane: ByteBuffer, width: Int, height: Int, rowStride: Int, pixelStride: Int = 1): String? {
+        if (!fits(plane.remaining(), width, height, rowStride, pixelStride)) return null
         val needed = width * height
         if (packed.size != needed) packed = ByteArray(needed)
         val src = plane.duplicate()
@@ -101,6 +103,17 @@ class QrFrameDecoder {
             }
         }
         return decode(LuminanceFrame(packed, width, height))
+    }
+
+    private fun fits(available: Int, width: Int, height: Int, rowStride: Int, pixelStride: Int): Boolean {
+        if (width <= 0 || height <= 0 || pixelStride <= 0 || width > MAX_SIDE || height > MAX_SIDE) return false
+        val lastRow = (width.toLong() - 1) * pixelStride + 1
+        return rowStride >= lastRow && available >= rowStride.toLong() * (height - 1) + lastRow
+    }
+
+    private companion object {
+        /** Větší snímek čtečka nežádá (analýza běží kolem 720p); strop chrání před nesmyslnými rozměry. */
+        const val MAX_SIDE = 8192
     }
 }
 

@@ -35,19 +35,18 @@ internal class ContactRemovalCleanup(
      * a potvrzení úklidových zpráv nepropadlo mezerou mezi oběma zápisy. Frontu ani transport nevolá.
      */
     fun mark(contact: ContactRow?, identity: String, nowMs: Long) {
-        val others = load().filterNot { it.identity == identity }
+        // Kontakt už smazaný je (druhé odebrání téhož kontaktu, třeba dvojí klepnutí na „Odebrat“): úklid po prvním
+        // odebrání běží dál se stejným klíčem i lhůtou. Zapomenout ho tady by klíč zahodilo dřív, než odejdou žádosti
+        // o odebrání dat, které na něj ve frontě čekají. Skončí ho až [settle] nebo [finishDue].
+        if (contact == null) return
         save(
-            if (contact == null) {
-                others
-            } else {
-                others + PendingContactRemoval(
-                    identity = identity,
-                    publicKeyB64 = contact.publicKeyB64,
-                    displayName = contact.displayName,
-                    removedAtMs = nowMs,
-                    expiresAtMs = nowMs + PendingContactRemovals.KEEP_KEY_MS,
-                )
-            },
+            load().filterNot { it.identity == identity } + PendingContactRemoval(
+                identity = identity,
+                publicKeyB64 = contact.publicKeyB64,
+                displayName = contact.displayName,
+                removedAtMs = nowMs,
+                expiresAtMs = nowMs + PendingContactRemovals.KEEP_KEY_MS,
+            ),
         )
     }
 

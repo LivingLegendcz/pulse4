@@ -148,7 +148,7 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
             val report = GarminWatchFiles.importSelected(selection.toImport, reader, ledger, nowMs) { ref, bytes ->
                 GarminWatchFiles.ingestFit(ref, bytes, sl.settings.accountId, sl.settings.zoneId, origin, sink, watchZoneId = watchZone)
             }
-            sl.settings.put(K_LAST_SYNC, nowMs.toString())
+            if (countsAsSync(report.imported + report.sameContent, report.failed)) sl.settings.put(K_LAST_SYNC, nowMs.toString())
             return buildString {
                 append("$model (USB): ")
                 if (report.imported == 0 && report.failed == 0) {
@@ -229,6 +229,9 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
         private const val PERMISSION_TIMEOUT_MS = 30_000L
         private const val DEFAULT_WINDOW_DAYS = 30
         private const val DAY_MS = 24L * 3600_000L
+        /** Čas „Naposledy synchronizováno“ se posune jen tehdy, když se něco načetlo nebo nebylo co načíst, ne když vše selhalo. */
+        internal fun countsAsSync(read: Int, failed: Int): Boolean = read > 0 || failed == 0
+
         private const val K_LAST_SYNC = "garminUsb.lastSyncMs"
         private const val K_LAST_RESULT = "garminUsb.lastResult"
     }

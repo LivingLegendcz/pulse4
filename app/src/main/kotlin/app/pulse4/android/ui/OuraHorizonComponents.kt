@@ -6,11 +6,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -93,6 +89,7 @@ import java.time.LocalTime
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.launch
 
 /**
  * 4 klíčové pilíře holistického monitoringu s bohatými fotografickými a procedurálními světy.
@@ -202,6 +199,7 @@ data class OuraPillarState(
  * Výpočet 4 pilířů z reálných Garmin & Withings dat.
  */
 object OuraScoreCalculator {
+    private const val ACTIVITY_DAY_CLOSES_HOUR = 20
 
     private val PASSIVE_ACTIVITY_KEYWORDS = listOf(
         "dých", "dych", "breath", "meditac", "meditat", "relax", "stretching", "protaž", "protaz"
@@ -293,6 +291,10 @@ object OuraScoreCalculator {
     private fun stepsText(steps: Int, fmt: Fmt): String =
         "${fmt.number(steps.toDouble(), 0)} ${app.pulse4.ui.CzechPlural.word(steps, "krok", "kroky", "kroků")}"
 
+    /** Před [ACTIVITY_DAY_CLOSES_HOUR]. hodinou se málo pohybu ještě nehodnotí jako špatný den (kroky teprve přibývají). */
+    internal fun isActivityDayOpen(now: LocalTime): Boolean = now.hour < ACTIVITY_DAY_CLOSES_HOUR
+
+    /** [dayStillOpen]: nízké skóre aktivity se neoznačí červeně, dokud den neskončil (viz [isActivityDayOpen]). */
     fun calculate(
         seriesByType: Map<MetricType, MetricSeries>,
         todaySleepScore: Double?,
@@ -301,6 +303,7 @@ object OuraScoreCalculator {
         fmt: Fmt,
         todayActivities: List<ActivitySummaryRow> = emptyList(),
         readiness: Readiness.Inputs = Readiness.Inputs.NONE,
+        dayStillOpen: Boolean = false,
     ): Map<OuraPillar, OuraPillarState> {
         val sleepSeries = seriesByType[MetricType.SLEEP_DURATION]
         val stepsSeries = seriesByType[MetricType.STEPS]
@@ -357,7 +360,7 @@ object OuraScoreCalculator {
             activityScore == null -> OuraRating.NO_DATA
             activityScore >= 85 -> OuraRating.OPTIMAL
             activityScore >= 60 -> OuraRating.GOOD
-            activityScore >= 30 -> OuraRating.FAIR
+            activityScore >= 30 || dayStillOpen -> OuraRating.FAIR
             else -> OuraRating.ATTENTION
         }
         val activityRatingLabel = when {
@@ -365,6 +368,7 @@ object OuraScoreCalculator {
             activityScore >= 85 -> "Skvělé"
             activityScore >= 60 -> "Dobré"
             activityScore >= 30 -> "Přijatelné"
+            dayStillOpen -> "Den ještě běží"
             else -> "Nízká"
         }
         val activityDeltaLabel = when {
@@ -482,6 +486,9 @@ object OuraScoreCalculator {
     }
 }
 
+private const val HERO_SCENE_MS = 6_000
+private const val HERO_GLOW_MS = 3_200
+
 /**
  * Hlavní atmosférická karta s živou fotografickou scénou, procedurální polární září / souhvězdími / vrstevnicemi
  * a 4 fotografickými kartami pod mini-kruhy pilířů.
@@ -498,26 +505,20 @@ fun OuraHorizonHeroCard(
     val currentPillarState = pillarStates[selectedPillar] ?: return
     var showCircadianBar by remember { mutableStateOf(false) }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "atmosphere_phase")
-    // Keep as State<Float> (not `by`) so reads stay deferred inside Canvas draw scope — zero 120Hz recompositions!
-    val wavePhaseState = infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 9000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "wavePhase"
-    )
-    val pulseGlowState = infiniteTransition.animateFloat(
-        initialValue = 0.75f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulseGlow"
-    )
+    // Scéna se rozhýbe při otevření a při změně pilíře a pak zůstane stát: nekonečná animace přes celou kartu nutila
+    // telefon kreslit každý snímek, i když se na obrazovku nikdo nedíval. Hodnoty se čtou až v Canvasu (bez rekompozic).
+    val wavePhase = remember { Animatable(0f) }
+    val pulseGlow = remember { Animatable(1f) }
+    LaunchedEffect(selectedPillar) {
+        launch {
+            wavePhase.snapTo(0f)
+            wavePhase.animateTo((2f * PI).toFloat(), tween(HERO_SCENE_MS, easing = LinearOutSlowInEasing))
+        }
+        launch {
+            pulseGlow.snapTo(0.75f)
+            pulseGlow.animateTo(1f, tween(HERO_GLOW_MS, easing = FastOutSlowInEasing))
+        }
+    }
 
     Card(
         shape = RoundedCornerShape(30.dp),
@@ -580,8 +581,8 @@ fun OuraHorizonHeroCard(
                     primary = currentPillarState.pillar.primaryColor,
                     secondary = currentPillarState.pillar.secondaryColor,
                     glow = currentPillarState.pillar.glowColor,
-                    phase = wavePhaseState.value,
-                    pulse = pulseGlowState.value
+                    phase = wavePhase.value,
+                    pulse = pulseGlow.value
                 )
             }
 
@@ -1083,14 +1084,14 @@ private fun PillarScoreOrb(
                     tint = if (isSelected) pillar.primaryColor else Color(0xFF94A3B8),
                     modifier = Modifier.size(11.dp)
                 )
-                Text(
+                FitText(
                     text = pillar.shortTitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    ),
                     color = if (isSelected) Color.White else Color(0xFFCBD5E1),
-                    fontSize = 10.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    minFontSize = 7.sp,
+                    maxFontSize = 10.sp,
                 )
             }
         }

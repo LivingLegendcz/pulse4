@@ -25,6 +25,20 @@ object BodyCompositionDays {
             .firstOrNull { measured(values[it]) }
             ?.let { i -> values[i]?.let { Carried(it, i) } }
 
+    /**
+     * Váhy dnů, ze kterých snímek dne [day] přebírá složky ([measuredOn]; `null` = změřeno ten den), pro přepočet mezi
+     * kg a %. Přes váhu dne snímku by vyšla hodnota, kterou nikdo nezměřil a která by se s každým dalším vážením
+     * měnila, i když žádný nový rozbor není (H1-07). Den bez vážení v mapě chybí; složka se pak ukáže jen tak,
+     * jak byla změřena.
+     */
+    fun carriedWeights(day: String, measuredOn: List<String?>, weightByDay: Map<String, Double>): Map<String, Double> =
+        measuredOn.asSequence()
+            .filterNotNull()
+            .filter { it != day }
+            .distinct()
+            .mapNotNull { d -> weightByDay[d]?.takeIf { it.isFinite() && it > 0.0 }?.let { d to it } }
+            .toMap()
+
     /** Hodnota s dnem měření (ISO datum). */
     data class Dated(val value: Double, val measuredOn: String)
 

@@ -86,6 +86,20 @@ class ChartScalesAndValuesTest {
     }
 
     @Test
+    fun `a carried component brings the weight of the day it was measured`() {
+        val weights = mapOf("2026-03-01" to 84.0, "2026-03-03" to 82.5, "2026-03-05" to 80.0)
+        // Fat from 3 March, muscle from 1 March, water measured on the day itself, bone never.
+        assertEquals(
+            mapOf("2026-03-03" to 82.5, "2026-03-01" to 84.0),
+            BodyCompositionDays.carriedWeights("2026-03-05", listOf("2026-03-03", "2026-03-01", "2026-03-05", null), weights),
+        )
+        // The analysis day without a weigh-in (or with a nonsense weight) has no weight to convert with.
+        assertEquals(emptyMap(), BodyCompositionDays.carriedWeights("2026-03-05", listOf("2026-03-04"), weights))
+        assertEquals(emptyMap(), BodyCompositionDays.carriedWeights("2026-03-05", listOf("2026-03-03"), mapOf("2026-03-03" to 0.0)))
+        assertEquals(emptyMap(), BodyCompositionDays.carriedWeights("2026-03-05", listOf(null, "2026-03-05"), weights))
+    }
+
+    @Test
     fun `period statistics show a dash for an empty window`() {
         val empty = PeriodStats.of(listOf(null, null)) { "$it" }
         assertEquals(PeriodStats.NO_DATA, empty.average)

@@ -2146,6 +2146,7 @@ fun SegmentalBodyCompositionSection(
             val waterC = app.pulse4.ui.BodyCompositionDays.carryForward(days, waterMap)
             val boneC = app.pulse4.ui.BodyCompositionDays.carryForward(days, boneMap)
             val vfC = app.pulse4.ui.BodyCompositionDays.carryForward(days, vMap)
+            val weightOfDay = weighDays.mapValues { it.value.last().value }
             days.mapIndexed { i, date ->
                 WholeBody3DSnapshot(
                     dateLabel = date,
@@ -2160,6 +2161,9 @@ fun SegmentalBodyCompositionSection(
                     waterOn = waterC[i]?.measuredOn,
                     boneOn = boneC[i]?.measuredOn,
                     visceralOn = vfC[i]?.measuredOn,
+                    carriedWeights = app.pulse4.ui.BodyCompositionDays.carriedWeights(
+                        date, listOf(fatC[i]?.measuredOn, muscleC[i]?.measuredOn, waterC[i]?.measuredOn, boneC[i]?.measuredOn), weightOfDay,
+                    ),
                 )
             }
         } else {

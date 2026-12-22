@@ -18,6 +18,9 @@ object IdentityAliasStore {
     /** Bound so a hostile peer cannot grow the list without end (each entry needs a verified change anyway). */
     const val MAX_ENTRIES = 512
 
+    /** Former identities remembered for one contact (as far as [IdentityAliases] follows a chain). */
+    const val MAX_CHAIN_ENTRIES = IdentityAliases.MAX_CHAIN
+
     private val json = Json { ignoreUnknownKeys = true }
     private val serializer = ListSerializer(IdentityAlias.serializer())
 
@@ -32,10 +35,31 @@ object IdentityAliasStore {
 
     /** Records [alias]; an older entry for the same old id is replaced. Returns the stored list. */
     fun add(getRaw: (String) -> String?, put: (String, String) -> Unit, alias: IdentityAlias): List<IdentityAlias> {
-        val next = (decode(getRaw(KEY)).filterNot { it.oldId == alias.oldId } + alias)
+        val entries = decode(getRaw(KEY)).filterNot { it.oldId == alias.oldId } + alias
+        val next = withoutDeepChain(entries, alias.newId)
             .sortedBy { it.atMs }
             .takeLast(MAX_ENTRIES)
         put(KEY, encode(next))
         return next
+    }
+
+    /**
+     * Only the nearest [MAX_CHAIN_ENTRIES] former ids of [currentId] stay. Without this one contact that changes its
+     * key again and again (each change is valid by itself) would fill the bounded list and push out the retired key
+     * of somebody else: on a child's phone the key of a former guardian identity, which is what still verifies the
+     * approval of a second guardian.
+     */
+    private fun withoutDeepChain(entries: List<IdentityAlias>, currentId: String): List<IdentityAlias> {
+        val byNew = entries.groupBy { it.newId }
+        val seen = hashSetOf(currentId)
+        val dropped = HashSet<String>()
+        var kept = 0
+        var frontier = listOf(currentId)
+        while (frontier.isNotEmpty()) {
+            val level = frontier.flatMap { byNew[it].orEmpty() }.filter { seen.add(it.oldId) }.sortedByDescending { it.atMs }
+            for (former in level) if (kept < MAX_CHAIN_ENTRIES) kept++ else dropped += former.oldId
+            frontier = level.map { it.oldId }
+        }
+        return if (dropped.isEmpty()) entries else entries.filterNot { it.oldId in dropped }
     }
 }

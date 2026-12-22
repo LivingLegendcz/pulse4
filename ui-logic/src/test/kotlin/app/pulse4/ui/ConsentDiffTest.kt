@@ -129,7 +129,7 @@ class ConsentDiffTest {
         // Audit 2026-12: the guardian sees how the id resolves in their own contacts and a key fingerprint to
         // compare in person, never the raw id.
         assertEquals("?", da.lines.first { it.label == "Ve vašich kontaktech" }.text)
-        assertEquals("abab abab abab abab", da.lines.first { it.label == "Otisk klíče" }.text)
+        assertEquals("abab abab abab abab", da.lines.first { it.label == "Kontrolní kód" }.text)
         assertFalse(da.lines.any { it.text.contains("new-guardian") })
     }
 

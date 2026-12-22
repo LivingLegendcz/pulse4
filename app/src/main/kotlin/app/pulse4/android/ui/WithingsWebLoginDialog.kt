@@ -118,7 +118,7 @@ internal fun WithingsLoginResult.toFeedback(): WithingsFeedback = when (this) {
 }
 
 internal const val WITHINGS_PASSWORD_INFO_TEXT =
-    "Pulse4 se přihlašuje jako webový prohlížeč. Heslo se ukládá šifrovaně v Android Keystore jen v telefonu a slouží k automatickému obnovení spojení, když vyprší relace; lze vypnout. Pokud se k Withings přihlašujete přes Google nebo Apple, založte si nejdřív heslo přes „Zapomenuté heslo“ na account.withings.com."
+    "Pulse4 se přihlašuje jako webový prohlížeč. Heslo se ukládá šifrovaně a jen v telefonu a slouží k automatickému obnovení spojení, když přihlášení vyprší; lze vypnout. Pokud se k Withings přihlašujete přes Google nebo Apple, založte si nejdřív heslo přes „Zapomenuté heslo“ na account.withings.com."
 
 /** „Očičko“ pro zobrazení / skrytí hesla v poli hesla Withings. */
 @Composable

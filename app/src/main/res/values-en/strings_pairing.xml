@@ -16,25 +16,25 @@
     <string name="pairing_scan_torch_on">Turn on the light</string>
     <string name="pairing_scan_torch_off">Turn off the light</string>
     <string name="pairing_scan_wrong_contact_code">This is not a Pulse4 pairing code. Point the camera at the code on the My QR code tab of the other phone.</string>
-    <string name="pairing_scan_wrong_node_code">This is not a usable Reticulum node configuration.</string>
+    <string name="pairing_scan_wrong_node_code">This code does not contain relay server settings.</string>
 
     <!-- Two-way pairing (H2-01): pairing requests, traces of unpaired phones, wizard step 2 -->
     <string name="pairing_request_title">Pairing request</string>
-    <string name="pairing_request_body">%1$s added you as a contact and wants to pair with you. Accept only if you know this person and the key fingerprint matches.</string>
-    <string name="pairing_request_fingerprint">Key fingerprint: %1$s</string>
-    <string name="pairing_request_compare">Compare the fingerprint with the one the other person sees in Pulse4 on the My QR code tab.</string>
+    <string name="pairing_request_body">%1$s added you as a contact and wants to pair with you. Accept only if you know this person and the check code matches.</string>
+    <string name="pairing_request_fingerprint">Check code: %1$s</string>
+    <string name="pairing_request_compare">Compare the check code with the one the other person sees in Pulse4 on the My QR code tab.</string>
     <string name="pairing_request_waiting">Waiting for pairing: %1$s</string>
     <string name="pairing_request_accept">Add contact</string>
     <string name="pairing_request_decline">Decline</string>
     <string name="pairing_request_accepted">Contact %1$s is saved and pairing now works both ways. Whatever this contact sent you arrives at the next connection.</string>
     <string name="pairing_request_declined">The request is declined. Further requests from this phone will not be shown; you can still pair by QR code.</string>
     <string name="pairing_request_gone">The request is no longer valid.</string>
-    <string name="pairing_request_uninvited">This request did not come through your current pairing code. Anyone who knows your phone\'s address from the network can send one. Accept it only if you know the sender and the key fingerprint matches.</string>
+    <string name="pairing_request_uninvited">This request did not come through your current pairing code. Anyone who knows your phone\'s address from the network can send one. Accept it only if you know the sender and the check code matches.</string>
     <string name="pairing_request_declined_code_changed">The request was declined. Further requests from that phone will not be shown; you can still pair by QR code. Your pairing code has changed: a request sent with the old code will no longer arrive with a notification.</string>
     <string name="pairing_code_too_long">This is not a Pulse4 pairing code: the text is too long.</string>
     <string name="pairing_code_unreadable">The code could not be read. Paste the whole pairing code text from the other phone.</string>
     <string name="pairing_code_unsupported_version">This pairing code comes from a newer version of Pulse4. Update the app on this phone.</string>
-    <string name="pairing_code_bad_key">The pairing code contains an invalid public key.</string>
+    <string name="pairing_code_bad_key">The pairing code contains an invalid key.</string>
     <string name="pairing_code_bad_address">The pairing code contains an invalid address.</string>
     <string name="pairing_code_bad_name">The pairing code contains an invalid name.</string>
     <string name="pairing_save_failed">The contact could not be saved. Please try again.</string>
@@ -54,7 +54,7 @@
     <string name="pairing_kind_hello">an unverified pairing request</string>
     <string name="pairing_kind_other">a message</string>
     <string name="pairing_step_two_title">Step 2 of 2: now the other phone</string>
-    <string name="pairing_step_two_body">Contact %1$s is saved. On the other phone, now scan this code, or confirm there the pairing request Pulse4 has just sent it (after comparing the fingerprint). Until then the other phone will not accept your messages.</string>
+    <string name="pairing_step_two_body">Contact %1$s is saved. On the other phone, now scan this code, or confirm there the pairing request Pulse4 has just sent it (after comparing the check code). Until then the other phone will not accept your messages.</string>
     <string name="pairing_step_two_body_local">Contact %1$s is saved. On the other phone, now scan this code. Pulse4 is set to local Wi-Fi only, and there your phone can reach the other phone only after the other phone has scanned you; until then your messages do not arrive.</string>
     <string name="pairing_step_scan_other">Scan the other side\'s code</string>
     <string name="pairing_own_code">This is this phone\'s own code. Scan the code on the other phone.</string>
@@ -72,7 +72,7 @@
     <string name="notify_request_someone">A contact</string>
     <string name="notify_request_circle_member">A circle member</string>
     <string name="notify_pairing_title">Pairing request</string>
-    <string name="notify_pairing_text">%1$s wants to add you as a contact. Compare the key fingerprint before you accept.</string>
+    <string name="notify_pairing_text">%1$s wants to add you as a contact. Compare the check code before you accept.</string>
     <string name="notify_family_link_title">Family link request</string>
     <string name="notify_family_link_text">%1$s sent a family link request. Confirm or decline it.</string>
     <string name="notify_guardian_consent_title">Your child asks for approval</string>

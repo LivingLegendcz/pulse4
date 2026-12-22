@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Connection and Reticulum network texts kept outside the main strings.xml. Czech is in values/. -->
 <resources>
-    <string name="ui_net_zadny_uzel_neni_vybran">No node selected</string>
-    <string name="ui_net_bez_uzlu">No node</string>
+    <string name="ui_net_zadny_uzel_neni_vybran">No server selected</string>
+    <string name="ui_net_bez_uzlu">No server</string>
 </resources>

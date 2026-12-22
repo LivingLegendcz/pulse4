@@ -16,14 +16,14 @@ class ConnectionModeUiTest {
 
     @Test
     fun choosingOwnNodeWithoutANodeSaysThatNothingIsTransferredYet() {
-        val text = connectionModeFeedback("Vlastní vybraný uzel", NetworkMode.OWN_NODE, gatewayHost = " ")
-        assertTrue("není vybraný žádný uzel" in text, text)
+        val text = connectionModeFeedback("Jen přes můj server", NetworkMode.OWN_NODE, gatewayHost = " ")
+        assertTrue("není vybraný žádný server" in text, text)
         assertTrue("nic neodesílá" in text, text)
         assertEquals(
-            "Nastaven režim spojení: Vlastní vybraný uzel",
-            connectionModeFeedback("Vlastní vybraný uzel", NetworkMode.OWN_NODE, gatewayHost = "node.example"),
+            "Způsob připojení: Jen přes můj server",
+            connectionModeFeedback("Jen přes můj server", NetworkMode.OWN_NODE, gatewayHost = "node.example"),
         )
-        assertEquals("Nastaven režim spojení: Automaticky", connectionModeFeedback("Automaticky", NetworkMode.AUTO, gatewayHost = ""))
+        assertEquals("Způsob připojení: Automaticky", connectionModeFeedback("Automaticky", NetworkMode.AUTO, gatewayHost = ""))
     }
 
     @Test
@@ -43,11 +43,11 @@ class ConnectionModeUiTest {
     @Test
     fun manualSyncInOwnNodeModeNamesTheRealReasonInsteadOfWifi() {
         val offline = formatCircleSyncFeedback(summary(gatewayOnline = false, gatewayConfigured = true), NetworkMode.OWN_NODE, forceResendAll = false)
-        assertTrue("vybraný uzel není připojený" in offline, offline)
+        assertTrue("vybraný server není připojený" in offline, offline)
         assertFalse("Wi-Fi" in offline, offline)
 
         val noNode = formatCircleSyncFeedback(summary(gatewayOnline = false, gatewayConfigured = false), NetworkMode.OWN_NODE, forceResendAll = false)
-        assertTrue("není vybraný žádný uzel" in noNode, noNode)
+        assertTrue("není vybraný žádný server" in noNode, noNode)
         assertFalse("OFFLINE" in noNode, noNode)
     }
 }

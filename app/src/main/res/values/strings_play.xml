@@ -7,8 +7,8 @@
     <string name="play_live_notification_title">Živé doručování je zapnuté</string>
     <string name="play_live_status_starting">Připojuji se…</string>
     <string name="play_live_status_local">Spojení přes místní Wi-Fi</string>
-    <string name="play_live_status_online">Připojeno k uzlu %1$s</string>
-    <string name="play_live_status_unreachable">Uzel není dostupný, čekám na síť</string>
+    <string name="play_live_status_online">Připojeno k serveru %1$s</string>
+    <string name="play_live_status_unreachable">Propojovací server není dostupný, čekám na připojení</string>
     <string name="play_live_status_running">Čekám na data od kontaktů</string>
     <string name="play_live_action_stop">Vypnout</string>
 

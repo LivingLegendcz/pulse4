@@ -140,7 +140,7 @@ enum class OuraPillar(
         widgetKeys = listOf("steps", "bb", "stress")
     ),
     BODY(
-        title = "Tělo & Cévy",
+        title = "Tělo a cévy",
         shortTitle = "Tělo",
         primaryColor = Color(0xFF38BDF8),    // Glacier Blue
         secondaryColor = Color(0xFF2DD4BF),  // Jade
@@ -773,7 +773,7 @@ fun OuraHorizonHeroCard(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = if (showCircadianBar) "Skrýt 24h cirkadiánní rytmus" else "24h biometrický horizont dne",
+                            text = if (showCircadianBar) "Skrýt průběh dne" else "Průběh dne po hodinách",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = Color(0xFFE2E8F0)

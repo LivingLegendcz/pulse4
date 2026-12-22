@@ -108,7 +108,7 @@ fun RnsQrShareDialog(
                         ) {
                             Image(
                                 bitmap = bmp.asImageBitmap(),
-                                contentDescription = "QR kód konfigurace uzlu",
+                                contentDescription = "QR kód s nastavením serveru",
                                 modifier = Modifier
                                     .size(220.dp)
                                     .padding(8.dp),
@@ -134,7 +134,7 @@ fun RnsQrShareDialog(
                         ) {
                             Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(if (copied) "Konfigurace zkopírována" else "Kopírovat text konfigurace")
+                            Text(if (copied) "Zkopírováno" else "Kopírovat jako text")
                         }
                     },
                     onFailure = {
@@ -175,7 +175,7 @@ fun RnsQrImportDialog(
             },
             onFailure = { err ->
                 previewConfig = null
-                errorMsg = "Neplatná nebo nepovolená konfigurace QR kódu: ${err.message ?: "neznámá chyba"}"
+                errorMsg = "QR kód neobsahuje platné nastavení serveru: ${err.message ?: "neznámá chyba"}"
             }
         )
     }
@@ -262,11 +262,11 @@ fun RnsQrImportDialog(
                             Text("Adresa: ${cfg.host}", style = MaterialTheme.typography.bodySmall, fontFamily = JetBrainsMonoFamily)
                             Text("Port: ${cfg.port}", style = MaterialTheme.typography.bodySmall, fontFamily = JetBrainsMonoFamily)
                             Text(
-                                "Typ připojení: ${if (cfg.transport == RnsTransportType.TCP_CLIENT) "TCPClientInterface" else cfg.transport.name}",
+                                "Typ připojení: ${if (cfg.transport == RnsTransportType.TCP_CLIENT) "přes internet (TCP)" else cfg.transport.name}",
                                 style = MaterialTheme.typography.bodySmall
                             )
                             Text(
-                                "Offline schránka: ${cfg.propagationNode ?: "Nenastaveno"}",
+                                "Schránka: ${cfg.propagationNode ?: "Nenastaveno"}",
                                 style = MaterialTheme.typography.bodySmall,
                                 fontFamily = JetBrainsMonoFamily
                             )

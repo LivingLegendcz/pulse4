@@ -16,25 +16,25 @@
     <string name="pairing_scan_torch_on">Zapnout světlo</string>
     <string name="pairing_scan_torch_off">Vypnout světlo</string>
     <string name="pairing_scan_wrong_contact_code">Tohle není párovací kód Pulse4. Namiřte kameru na kód z karty Můj QR kód na druhém telefonu.</string>
-    <string name="pairing_scan_wrong_node_code">Tohle není použitelná konfigurace uzlu Reticulum.</string>
+    <string name="pairing_scan_wrong_node_code">Tenhle kód neobsahuje nastavení propojovacího serveru.</string>
 
     <!-- Oboustranne parovani (H2-01): zadosti o sparovani, stopy nesparovanych telefonu, krok 2 pruvodce -->
     <string name="pairing_request_title">Žádost o spárování</string>
-    <string name="pairing_request_body">%1$s si vás přidal(a) mezi kontakty a chce se s vámi spárovat. Přijměte ji, jen pokud tohoto člověka znáte a otisk klíče souhlasí.</string>
-    <string name="pairing_request_fingerprint">Otisk klíče: %1$s</string>
-    <string name="pairing_request_compare">Porovnejte otisk s tím, který druhá strana vidí v Pulse4 na kartě Můj QR kód.</string>
+    <string name="pairing_request_body">%1$s si vás přidal(a) mezi kontakty a chce se s vámi spárovat. Přijměte ji, jen pokud tohoto člověka znáte a kontrolní kód souhlasí.</string>
+    <string name="pairing_request_fingerprint">Kontrolní kód: %1$s</string>
+    <string name="pairing_request_compare">Porovnejte kontrolní kód s tím, který druhá strana vidí v Pulse4 na kartě Můj QR kód.</string>
     <string name="pairing_request_waiting">Čeká na spárování: %1$s</string>
     <string name="pairing_request_accept">Přidat kontakt</string>
     <string name="pairing_request_decline">Odmítnout</string>
     <string name="pairing_request_accepted">Kontakt %1$s je uložený a spárování platí oběma směry. Co vám tento kontakt poslal, dorazí při příštím spojení.</string>
     <string name="pairing_request_declined">Žádost je odmítnutá. Další žádosti z tohoto telefonu se už neukážou; spárovat se jde dál QR kódem.</string>
     <string name="pairing_request_gone">Žádost už neplatí.</string>
-    <string name="pairing_request_uninvited">Tato žádost nepřišla přes váš současný párovací kód. Poslat ji může kdokoli, kdo zná adresu vašeho telefonu ze sítě. Přijměte ji, jen když odesílatele znáte a otisk klíče souhlasí.</string>
+    <string name="pairing_request_uninvited">Tato žádost nepřišla přes váš současný párovací kód. Poslat ji může kdokoli, kdo zná adresu vašeho telefonu ze sítě. Přijměte ji, jen když odesílatele znáte a kontrolní kód souhlasí.</string>
     <string name="pairing_request_declined_code_changed">Žádost je odmítnutá. Další žádosti z tohoto telefonu se už neukážou; spárovat se jde dál QR kódem. Váš párovací kód se změnil: žádost poslaná podle starého kódu už nepřijde s upozorněním.</string>
     <string name="pairing_code_too_long">Tohle není párovací kód Pulse4: text je příliš dlouhý.</string>
     <string name="pairing_code_unreadable">Kód se nepodařilo přečíst. Vložte celý text párovacího kódu z druhého telefonu.</string>
     <string name="pairing_code_unsupported_version">Tento párovací kód je z novější verze Pulse4. Aktualizujte aplikaci v tomto telefonu.</string>
-    <string name="pairing_code_bad_key">Párovací kód obsahuje neplatný veřejný klíč.</string>
+    <string name="pairing_code_bad_key">Párovací kód obsahuje neplatný klíč.</string>
     <string name="pairing_code_bad_address">Párovací kód obsahuje neplatnou adresu.</string>
     <string name="pairing_code_bad_name">Párovací kód obsahuje neplatné jméno.</string>
     <string name="pairing_save_failed">Kontakt se nepodařilo uložit. Zkuste to prosím znovu.</string>
@@ -54,7 +54,7 @@
     <string name="pairing_kind_hello">neověřenou žádost o spárování</string>
     <string name="pairing_kind_other">zprávu</string>
     <string name="pairing_step_two_title">Krok 2 ze 2: teď druhý telefon</string>
-    <string name="pairing_step_two_body">Kontakt %1$s je uložený. Na druhém telefonu teď naskenujte tento kód, nebo tam potvrďte žádost o spárování, kterou mu Pulse4 právě poslal (po porovnání otisku). Do té doby druhý telefon vaše zprávy nepřijme.</string>
+    <string name="pairing_step_two_body">Kontakt %1$s je uložený. Na druhém telefonu teď naskenujte tento kód, nebo tam potvrďte žádost o spárování, kterou mu Pulse4 právě poslal (po porovnání kontrolního kódu). Do té doby druhý telefon vaše zprávy nepřijme.</string>
     <string name="pairing_step_two_body_local">Kontakt %1$s je uložený. Na druhém telefonu teď naskenujte tento kód. Pulse4 je nastavený jen na místní Wi-Fi a tam se váš telefon k druhému dostane, až když vás druhý telefon naskenuje; do té doby vaše zprávy nedojdou.</string>
     <string name="pairing_step_scan_other">Naskenovat kód druhé strany</string>
     <string name="pairing_own_code">Tohle je kód tohoto telefonu. Naskenujte kód z druhého telefonu.</string>
@@ -72,7 +72,7 @@
     <string name="notify_request_someone">Kontakt</string>
     <string name="notify_request_circle_member">Člen kruhu</string>
     <string name="notify_pairing_title">Žádost o spárování</string>
-    <string name="notify_pairing_text">%1$s vás chce přidat mezi kontakty. Před přijetím porovnejte otisk klíče.</string>
+    <string name="notify_pairing_text">%1$s vás chce přidat mezi kontakty. Před přijetím porovnejte kontrolní kód.</string>
     <string name="notify_family_link_title">Žádost o rodinné propojení</string>
     <string name="notify_family_link_text">%1$s posílá žádost o rodinné propojení. Potvrďte ji, nebo ji odmítněte.</string>
     <string name="notify_guardian_consent_title">Dítě žádá o souhlas</string>

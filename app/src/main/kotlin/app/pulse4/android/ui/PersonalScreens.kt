@@ -277,7 +277,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "HRV",
         unit = "ms",
         color = MetricPalette.of(type),
-        explanation = "Noční HRV (rMSSD) odráží rovnováhu autonomního nervového systému. Vyšší hodnoty v rámci vašeho pásma značí vysokou připravenost na zátěž a efektivní regeneraci."
+        explanation = "Noční HRV (proměnlivost tepu) odráží rovnováhu autonomního nervového systému. Vyšší hodnoty v rámci vašeho pásma značí vysokou připravenost na zátěž a efektivní regeneraci."
     )
     MetricType.HRV_MORNING -> MetricUiConfig(
         icon = PulseIcons.Hrv,
@@ -464,7 +464,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = type.name.lowercase().replace('_', ' '),
         unit = type.unit,
         color = MetricPalette.of(type),
-        explanation = "Biometrická metrika zaznamenávaná vaším nositelným zařízením."
+        explanation = "Hodnota naměřená vaším zařízením."
     )
 }
 
@@ -577,22 +577,22 @@ private fun WidgetOrderReorderDialog(
     val widgetMeta = mapOf(
         "sleep" to ("Spánek" to "Doba spánku a noční skóre regenerace"),
         "bb" to ("Body Battery" to "Denní maximum tělesné energie (nabití po spánku)"),
-        "hrv" to ("HRV Status" to "Noční variabilita tepu rMSSD"),
+        "hrv" to ("HRV Status" to "Noční proměnlivost tepu"),
         "rhr" to ("Klidový tep" to "Klidová tepová frekvence (RHR)"),
-        "stress" to ("Stresová zátěž" to "Reakce autonomního nervového systému"),
+        "stress" to ("Stres" to "Jak moc je tělo ve stresu"),
         "steps" to ("Denní kroky" to "Kroky a celková denní aktivita"),
-        "spo2" to ("Okysličení krve (SpO2)" to "Noční saturace krve kyslíkem"),
+        "spo2" to ("Okysličení krve (SpO2)" to "Kyslík v krvi během noci"),
         "respiration" to ("Dechová frekvence" to "Průměrný počet dechů za minutu"),
         "weight" to ("Hmotnost & Tělo" to "Váha a složení tělesných tkání"),
         "body_fat" to ("Tělesný tuk" to "Procentuální podíl tukové tkáně"),
         "muscle" to ("Svalová hmota" to "Hmotnost kosterního svalstva"),
-        "body_water" to ("Tělesná voda" to "Celková hydratace organismu"),
+        "body_water" to ("Tělesná voda" to "Kolik vody je v těle"),
         "bone" to ("Kostní hmota" to "Minerální hmotnost kostí"),
-        "visceral_fat" to ("Viscerální tuk" to "Index vnitřního tuku"),
+        "visceral_fat" to ("Viscerální tuk" to "Tuk kolem vnitřních orgánů"),
         "pwv" to ("Rychlost pulzní vlny (PWV)" to "Pružnost tepen a cévní zdraví"),
         "vascular_age" to ("Cévní věk" to "Biologické stáří cév"),
         "bmr" to ("Bazální metabolismus (BMR)" to "Klidový denní energetický výdej"),
-        "metabolic_age" to ("Metabolický věk" to "Srovnání bazálního metabolismu"),
+        "metabolic_age" to ("Metabolický věk" to "Věk podle klidového výdeje energie"),
         "ecg" to ("6svodové EKG" to "Srdeční rytmus a záznamy z váhy")
     )
     var currentOrder by remember {
@@ -1177,7 +1177,7 @@ fun TodayScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Tune,
-                            contentDescription = "Pořadí widgetů",
+                            contentDescription = "Uspořádání karet",
                             tint = Color(0xFF38BDF8),
                             modifier = Modifier.size(17.dp)
                         )
@@ -1251,7 +1251,7 @@ fun TodayScreen(
                             )
                             val failReason = (wState as? app.pulse4.android.di.WithingsUiState.Failed)?.message?.takeIf { it.isNotBlank() }
                             Text(
-                                failReason?.let { "$it Klepněte pro přihlášení." } ?: "Klepněte pro přihlášení heslem / obnovení relace",
+                                failReason?.let { "$it Klepněte pro přihlášení." } ?: "Klepněte a přihlaste se znovu heslem",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFFFCA5A5),
                                 maxLines = 4
@@ -1345,8 +1345,8 @@ fun TodayScreen(
             ) {
                 Column(Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
-                        if (showAllWidgets) "VŠECHNY BIOMETRICKÉ KARTY"
-                        else "FAKTORY PILÍŘE: ${selectedPillar.title.uppercase()}",
+                        if (showAllWidgets) "VŠECHNY KARTY"
+                        else "OBLAST: ${selectedPillar.title.uppercase()}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = selectedPillar.primaryColor,
@@ -1357,8 +1357,8 @@ fun TodayScreen(
                         loaded.withingsLastSyncMs?.let { add("Withings ${fmt.time(it)}") }
                     }
                     Text(
-                        if (syncParts.isNotEmpty()) "Sync: ${syncParts.joinToString(" · ")}"
-                        else "Klepnutím na kartu otevřete detailní analýzu",
+                        if (syncParts.isNotEmpty()) "Načteno: ${syncParts.joinToString(" · ")}"
+                        else "Klepnutím otevřete detail",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFF94A3B8),
                         fontSize = 10.sp,
@@ -1404,7 +1404,7 @@ fun TodayScreen(
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
                         Text(
-                            if (showAllWidgets) "Dle pilíře (${pillarVisibleKeys.size})" else "Vše (${allVisibleKeys.size})",
+                            if (showAllWidgets) "Jen tato oblast (${pillarVisibleKeys.size})" else "Vše (${allVisibleKeys.size})",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = if (showAllWidgets) selectedPillar.primaryColor else Color(0xFF38BDF8)
@@ -1650,7 +1650,7 @@ fun MetricInfoPopupDialog(
                                 "ECG", "ECG_HR", "ECG_QTC", "ECG_QRS", "ECG_AFIB" -> "Klasifikace přístroje Withings (AFib nezjištěna / AFib detekována / Neprůkazný záznam). Hodnoty QTc a QRS jsou zobrazeny tak, jak je přístroj změřil; aplikace je neposuzuje. Není lékařská diagnóza, výsledek případně proberte s lékařem."
                                 "VISCERAL_FAT" -> "Index viscerálního tuku 0–20 (bioimpedance Withings). Zařazení výrobce: 0–5 včetně normální, nad 5 vysoký. Není lékařská diagnóza."
                                 else -> when (type) {
-                                MetricType.HRV -> "rMSSD v milisekundách. Stav se hodnotí vůči vašemu osobnímu pásmu z posledních 60 dní; v grafu je vyznačeno běžné rozmezí (P25–P75) zobrazeného období."
+                                MetricType.HRV -> "Proměnlivost tepu v milisekundách. Stav se hodnotí vůči vašemu osobnímu pásmu z posledních 60 dní; v grafu je vyznačeno běžné rozmezí (P25–P75) zobrazeného období."
                                 MetricType.RESTING_HEART_RATE -> "Klidový tep v bpm tak, jak jej určil zdroj (Garmin: nejnižší klidový průměr dne; jiné zdroje se mohou lišit). Sledujte hlavně vlastní trend."
                                 MetricType.SLEEP_DURATION -> "Doporučené rozmezí pro dospělého sportovce je 7 až 9 hodin kvalitního spánku za noc."
                                 MetricType.BODY_BATTERY -> "Skóre 0–100, hodnota dne je denní maximum. Pásma Garminu: 76–100 vysoká rezerva, 51–75 střední, 26–50 nízká, 0–25 velmi nízká."
@@ -2352,9 +2352,9 @@ fun SegmentalBodyCompositionSection(
                     Column(Modifier.weight(1f)) {
                         Text(
                             when (viewMode) {
-                                Body3DViewMode.FAT -> "3D SEGMENTÁLNÍ ROZLOŽENÍ TUKU"
+                                Body3DViewMode.FAT -> "TUK V ČÁSTECH TĚLA"
                                 Body3DViewMode.COMPOSITE -> "3D POSTAVA · SVALY A TUK"
-                                Body3DViewMode.MUSCLE -> "3D SEGMENTÁLNÍ ROZLOŽENÍ SVALŮ"
+                                Body3DViewMode.MUSCLE -> "SVALY V ČÁSTECH TĚLA"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
@@ -2930,7 +2930,7 @@ fun DedicatedMetricDetailScreen(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF131722))
             ) {
-                Text("Načítání dat prostoru ${cfg.title}…", modifier = Modifier.padding(16.dp))
+                Text("Načítání dat: ${cfg.title}…", modifier = Modifier.padding(16.dp))
             }
             return@Column
         }
@@ -2988,7 +2988,7 @@ fun DedicatedMetricDetailScreen(
                 val rhythmDesc = when (ecgDetails.afibClassification) {
                     0 -> "Přístroj Withings v tomto záznamu nedetekoval fibrilaci síní (AFib). Výsledek není lékařská diagnóza."
                     1 -> "Přístroj Withings detekoval známky fibrilace síní (AFib). Výsledek není lékařská diagnóza – pokud pociťujete obtíže, kontaktujte lékaře."
-                    2 -> "Signál obsahoval pohybové artefakty nebo byl kontakt s elektrodami nestabilní. Není lékařská diagnóza."
+                    2 -> "Signál obsahoval rušení pohybem nebo byl kontakt s elektrodami nestabilní. Není lékařská diagnóza."
                     else -> "Jednosvodové měření elektrické aktivity srdce ze snímačů Withings. Není lékařská diagnóza."
                 }
                 val rhythmIcon = when (ecgDetails.afibClassification) {
@@ -3526,7 +3526,7 @@ fun DedicatedMetricDetailScreen(
                                         TextButton(onClick = {
                                             scope.launch(Dispatchers.IO) {
                                                 val ok = sl.withings.forwardSingleWeightToChild(sObs, System.currentTimeMillis(), excludeFromParent = true)
-                                                weightSavedMsg = if (ok) "Váha ${fmt.weight(sObs.value)} přeposlána dítěti přes P2P!" else "Nejprve vyberte kontakt dítěte v Nastavení → Zdroje dat → Withings."
+                                                weightSavedMsg = if (ok) "Váha ${fmt.weight(sObs.value)} odeslána do telefonu dítěte." else "Nejprve vyberte kontakt dítěte v Nastavení → Zdroje dat → Withings."
                                                 refreshTick++
                                             }
                                         }) {
@@ -4202,7 +4202,7 @@ fun LazyMetricHistoryListCard(
                                                 scope.launch(Dispatchers.IO) {
                                                     val ok = sl.withings.forwardSingleWeightToChild(obs, System.currentTimeMillis(), excludeFromParent = true)
                                                     onStatusMessage?.invoke(
-                                                        if (ok) "Váha ${fmt.weight(obs.value)} přeposlána dítěti přes P2P!"
+                                                        if (ok) "Váha ${fmt.weight(obs.value)} odeslána do telefonu dítěte."
                                                         else "Nejprve vyberte kontakt dítěte v Nastavení → Zdroje dat → Withings."
                                                     )
                                                     onRefreshRequested?.invoke()
@@ -4817,7 +4817,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                         )
                         if (selectedTypes.size > 1) {
                             Text(
-                                text = "Zrušit korelaci ✕",
+                                text = "Zrušit porovnání ✕",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF38BDF8),
@@ -5006,7 +5006,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                 )
                                 Spacer(Modifier.width(5.dp))
                                 Text(
-                                    "Multi-výběr (${selectedTypes.size})",
+                                    "Vybrat hodnoty (${selectedTypes.size})",
                                     maxLines = 1,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
@@ -5242,7 +5242,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                         bodyUnitMode = BodyUnitMode.KG
                     },
                     leadingIcon = { Icon(PulseIcons.UnitPhysical, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    label = { Text("Fyzikální (${fmt.weightUnit()}, bpm)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    label = { Text("Skutečné hodnoty (${fmt.weightUnit()}, bpm)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     modifier = Modifier.weight(1f)
                 )
                 FilterChip(
@@ -6184,49 +6184,49 @@ fun Sport.atmosphere(title: String = ""): SportAtmosphere {
             primaryColor = Color(0xFFFF6B4A),
             secondaryColor = Color(0xFFF59E0B),
             disciplineTag = if ("trail" in lower || "les" in lower) "GARMIN TRAIL BĚH" else if ("vtp" in lower || "interval" in lower || "tempo" in lower) "GARMIN TEMPOVÝ BĚH" else "GARMIN BĚH",
-            worldSubtitle = "Dynamika kroku, kadence & tepové zóny"
+            worldSubtitle = "Krok, kadence a tepové zóny"
         )
         Sport.CYCLING -> SportAtmosphere(
             artworkRes = R.drawable.img_sport_cycling_hero,
             primaryColor = Color(0xFF00C3FF),
             secondaryColor = Color(0xFF2DD4BF),
             disciplineTag = if ("gravel" in lower) "GARMIN GRAVEL" else if ("mtb" in lower || "horsk" in lower) "GARMIN MTB" else "GARMIN CYKLISTIKA",
-            worldSubtitle = "Výkon ve wattech, kadence & aerodynamické tempo"
+            worldSubtitle = "Výkon ve wattech, kadence a rychlost"
         )
         Sport.WALKING -> SportAtmosphere(
             artworkRes = R.drawable.img_motif_steps_trail,
             primaryColor = Color(0xFF10B981),
             secondaryColor = Color(0xFF34D399),
             disciplineTag = "GARMIN CHŮZE",
-            worldSubtitle = "Aktivní regenerace, plynulý krok & aerobní základ"
+            worldSubtitle = "Tempo, krok a vytrvalost"
         )
         Sport.HIKING -> SportAtmosphere(
             artworkRes = R.drawable.img_alpine_trail_hero,
             primaryColor = Color(0xFF84CC16),
             secondaryColor = Color(0xFFFBBF24),
             disciplineTag = "GARMIN HORSKÁ TURISTIKA",
-            worldSubtitle = "Hřebenový výškový profil, stoupání & vytrvalost"
+            worldSubtitle = "Výškový profil, stoupání a vytrvalost"
         )
         Sport.SWIMMING -> SportAtmosphere(
             artworkRes = R.drawable.img_sport_swimming_hero,
             primaryColor = Color(0xFF38BDF8),
             secondaryColor = Color(0xFF06B6D4),
             disciplineTag = if ("open" in lower || "jezer" in lower) "GARMIN VOLNÁ VODA" else "GARMIN PLAVÁNÍ",
-            worldSubtitle = "Hydrodynamika, SWOLF efektivita & záběry"
+            worldSubtitle = "Tempo, záběry a jejich účinnost"
         )
         Sport.STRENGTH -> SportAtmosphere(
             artworkRes = R.drawable.img_sport_strength_hero,
             primaryColor = Color(0xFFF59E0B),
             secondaryColor = Color(0xFFF43F5E),
             disciplineTag = if ("hiit" in lower) "GARMIN HIIT & KONDICE" else "GARMIN SILOVÝ TRÉNINK",
-            worldSubtitle = "Série, nazvedaný objem & anaerobní impuls"
+            worldSubtitle = "Série, opakování a zvednutá váha"
         )
         Sport.OTHER -> SportAtmosphere(
             artworkRes = R.drawable.img_sport_tactical_hero,
             primaryColor = Color(0xFFA855F7),
             secondaryColor = Color(0xFF2DD4BF),
             disciplineTag = if ("taktic" in lower || "hrádek" in lower) "GARMIN TAKTICKÁ AKCE" else "GARMIN MULTISPORT",
-            worldSubtitle = "Terénní navigace, azimut & celková zátěž"
+            worldSubtitle = "Trasa v terénu a celková zátěž"
         )
     }
 }
@@ -6672,7 +6672,7 @@ fun ActivitiesScreen(
                                 .background(Color(0xFFF59E0B), CircleShape)
                         )
                         Text(
-                            "SOVEREIGN TELEMETRY · ${aggregates.myCount} VLASTNÍCH · ${aggregates.sharedCount} P2P",
+                            "MOJE: ${aggregates.myCount} · SDÍLENÉ SE MNOU: ${aggregates.sharedCount}",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = app.pulse4.android.ui.theme.JetBrainsMonoFamily
                             ),
@@ -6714,7 +6714,7 @@ fun ActivitiesScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.Sync, contentDescription = "Garmin sync", tint = Color(0xFF2DD4BF), modifier = Modifier.size(15.dp))
+                            Icon(Icons.Outlined.Sync, contentDescription = "Načíst Garmin", tint = Color(0xFF2DD4BF), modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(5.dp))
                             Text(
                                 if (syncing) "…" else "Garmin",
@@ -6873,7 +6873,7 @@ fun ActivitiesScreen(
                                             .background(heroPrimary, CircleShape)
                                     )
                                     Text(
-                                        heroAtmo?.disciplineTag ?: "GARMIN CONNECT · SPORTOVNÍ HORIZONT",
+                                        heroAtmo?.disciplineTag ?: "PŘEHLED AKTIVIT",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = heroPrimary,
@@ -7116,7 +7116,7 @@ fun ActivitiesScreen(
                             Text(
                                 when {
                                     sourcesFilter == setOf("MINE") -> "Moje (${aggregates.myCount})"
-                                    sourcesFilter == setOf("SHARED") -> "Sdílené P2P (${aggregates.sharedCount})"
+                                    sourcesFilter == setOf("SHARED") -> "Sdílené se mnou (${aggregates.sharedCount})"
                                     else -> "Zdroj: Vše (${unifiedList.size})"
                                 }
                             )
@@ -7145,7 +7145,7 @@ fun ActivitiesScreen(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Sdílené P2P (${aggregates.sharedCount})") },
+                            text = { Text("Sdílené se mnou (${aggregates.sharedCount})") },
                             leadingIcon = {
                                 Checkbox(
                                     checked = "SHARED" in sourcesFilter,
@@ -7466,7 +7466,7 @@ internal fun ActivityCardItem(
                                 border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.6f))
                             ) {
                                 Text(
-                                    "P2P · ${a.ownerName}",
+                                    "Od: ${a.ownerName}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontSize = 10.sp,
                                     color = Color(0xFF34D399),
@@ -7878,7 +7878,7 @@ fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? 
             key = key,
             sport = a.sport,
             title = a.title?.takeIf { it.isNotBlank() } ?: a.sport.czechName(),
-            ownerName = "Já (${a.provider.name.lowercase()})",
+            ownerName = "Já",
             isShared = false,
             startUtcMs = a.startUtcMs,
             localDate = localDay.toString(),
@@ -7901,18 +7901,18 @@ fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? 
 
 internal fun formatTrainingEffectLabel(raw: String?): String = when (raw?.uppercase()) {
     "RECOVERY" -> "Regenerační přínos"
-    "AEROBIC_BASE" -> "Budování aerobního základu"
+    "AEROBIC_BASE" -> "Základní vytrvalost"
     "TEMPO" -> "Zlepšení tempové vytrvalosti"
-    "LACTATE_THRESHOLD" -> "Rozvoj laktátového prahu"
+    "LACTATE_THRESHOLD" -> "Delší výdrž v rychlém tempu"
     "VO2MAX" -> "Rozvoj VO2 Max"
-    "ANAEROBIC_CAPACITY" -> "Rozvoj anaerobní kapacity a síly"
+    "ANAEROBIC_CAPACITY" -> "Rozvoj rychlosti a síly"
     "SPEED" -> "Rozvoj maximální rychlosti"
-    else -> raw?.replace('_', ' ') ?: "Komplexní tréninkový efekt"
+    else -> raw?.replace('_', ' ') ?: "Celkový tréninkový efekt"
 }
 
 private fun formatSplitTypeLabel(raw: String): String = when (raw.uppercase()) {
-    "RWD_RUN" -> "Běh (Run/Walk detekce)"
-    "RWD_WALK" -> "Chůze (Run/Walk detekce)"
+    "RWD_RUN" -> "Běh (rozpoznáno hodinkami)"
+    "RWD_WALK" -> "Chůze (rozpoznáno hodinkami)"
     "RWD_STAND" -> "Stání / Pauza"
     "INTERVAL_ACTIVE" -> "Aktivní interval"
     "INTERVAL_WARMUP" -> "Rozklusání / Zahřátí"
@@ -8112,7 +8112,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                     border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.6f))
                                 ) {
                                     Text(
-                                        "P2P · ${act.ownerName}",
+                                        "Od: ${act.ownerName}",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color(0xFF34D399),
@@ -8311,13 +8311,13 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                             aeValHero?.let { ae ->
                                 val an = anValHero ?: 0.0
                                 TelemetryPillBadge(
-                                    text = "Firstbeat TE ${fmt.number(ae, 1)} / ${fmt.number(an, 1)}",
+                                    text = "Tréninkový efekt ${fmt.number(ae, 1)} / ${fmt.number(an, 1)}",
                                     color = Color(0xFF34D399)
                                 )
                             }
                             dom?.trainingLoad?.let { tl ->
                                 TelemetryPillBadge(
-                                    text = "Zátěž TL ${tl.toInt()}",
+                                    text = "Zátěž ${tl.toInt()}",
                                     color = Color(0xFF38BDF8)
                                 )
                             }
@@ -8355,10 +8355,10 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             listOf(
-                0 to "Přehled & Mapa",
-                1 to "Grafy & Zóny",
-                2 to "Biomechanika & Data",
-                3 to "Mezičasy & Kola"
+                0 to "Přehled a mapa",
+                1 to "Grafy a zóny",
+                2 to "Technika a data",
+                3 to "Mezičasy a kola"
             ).forEach { (idx, label) ->
                 val isSelected = detailSectionTab == idx
                 androidx.compose.material3.Surface(
@@ -8444,7 +8444,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f))
                         ) {
                             Text(
-                                if (pts.isNotEmpty()) "${pts.size} GPS bodů · ${mapProvider.shortLabel}" else "Indoor / Bez GPS záznamu",
+                                if (pts.isNotEmpty()) "${pts.size} GPS bodů · ${mapProvider.shortLabel}" else "Uvnitř / bez GPS",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = if (pts.isNotEmpty()) Color(0xFF38BDF8) else Color(0xFF94A3B8),
@@ -8822,7 +8822,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                 Box(Modifier.size(8.dp).background(detailAtmo.primaryColor, CircleShape))
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    "TELEMETRICKÉ KŘIVKY (${availableChannels.size})",
+                                    "GRAFY PRŮBĚHU (${availableChannels.size})",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = detailAtmo.secondaryColor,
@@ -8834,8 +8834,8 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf(
-                                    Axis.TIME to "Osa: Čas",
-                                    Axis.DISTANCE to "Osa: Vzdál."
+                                    Axis.TIME to "Podle času",
+                                    Axis.DISTANCE to "Podle vzdálenosti"
                                 ).forEach { (ax, lbl) ->
                                     val sel = axis == ax
                                     androidx.compose.material3.Surface(
@@ -8866,7 +8866,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                         ) {
                             listOf(
                                 true to "Všechny křivky pod sebou",
-                                false to "Lupa & Výřez úseku"
+                                false to "Přiblížit úsek"
                             ).forEach { (mode, lbl) ->
                                 val sel = showAllChartsStacked == mode
                                 androidx.compose.material3.Surface(
@@ -9518,7 +9518,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                     Box(Modifier.size(9.dp).background(detailAtmo.primaryColor, CircleShape))
                                     Spacer(Modifier.width(8.dp))
                                     Text(
-                                        "TELEMETRIE MEZIČASŮ A KOL (${laps.size}×)",
+                                        "MEZIČASY A KOLA (${laps.size}×)",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = detailAtmo.secondaryColor,
@@ -10187,7 +10187,7 @@ fun ActivityCompareScreen(
                             border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.55f))
                         ) {
                             Text(
-                                "MULTI-TELEMETRIE · ${items.size} AKTIVITY",
+                                "POROVNÁNÍ AKTIVIT (${items.size})",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(0xFF38BDF8),
@@ -10354,7 +10354,7 @@ fun ActivityCompareScreen(
 
         MultiSeriesLineChart(
             series = compareSeries,
-            title = "Porovnání kanálu: ${channel.label()}",
+            title = "Porovnání: ${channel.label()}",
             infoKey = ChartKey.ACTIVITY_COMPARE_CHANNEL,
             // Jeden kanál = jedna jednotka: společná osa, aby byl vidět rozdíl úrovní mezi aktivitami (H1-V05).
             defaultIndependentScale = false,

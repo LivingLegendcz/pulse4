@@ -167,7 +167,7 @@
     <string name="plans_action_refused">Akce se nepovedla: %1$s</string>
     <string name="plans_problem_propose_not_allowed">Vlastník plánu vám návrhy nepovolil.</string>
     <string name="plans_problem_copy_not_allowed">Vlastník plánu vám kopírování nepovolil.</string>
-    <string name="plans_problem_queue_full">Fronta odchozích zpráv je plná. Zkuste to později.</string>
+    <string name="plans_problem_queue_full">Na odeslání čeká příliš mnoho zpráv. Zkuste to později.</string>
     <string name="plans_problem_no_recipient">Vyberte aspoň jeden kontakt.</string>
     <string name="plans_problem_empty_circle">V kruhu není nikdo, s kým by šlo plán sdílet.</string>
     <string name="plans_problem_share_not_found">Sdílení plánu nebylo nalezeno.</string>

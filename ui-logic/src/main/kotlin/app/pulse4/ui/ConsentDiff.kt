@@ -96,9 +96,9 @@ object ConsentDiff {
         val mismatch = own.isNotEmpty() && claimed.isNotEmpty() && !ownKeyDigest.equals(r.subjectKeyDigest, ignoreCase = true)
         val fingerprint = own.ifEmpty { claimed }
         val fingerprintLabel = when {
-            !verifiedSource -> "Otisk klíče"
-            own.isNotEmpty() -> "Otisk klíče (z vašich kontaktů)"
-            else -> "Otisk klíče (jen podle dítěte, neověřený)"
+            !verifiedSource -> "Kontrolní kód"
+            own.isNotEmpty() -> "Kontrolní kód (z vašich kontaktů)"
+            else -> "Kontrolní kód (jen podle dítěte, neověřený)"
         }
         return Description(
             title = Labels.consentSubject(r.subject),
@@ -109,9 +109,9 @@ object ConsentDiff {
                 add(Line(Kind.INFO, "Ve vašich kontaktech", resolved))
                 if (fingerprint.isNotEmpty()) add(Line(Kind.INFO, fingerprintLabel, fingerprint))
                 if (mismatch) {
-                    add(Line(Kind.INFO, "Upozornění", "Otisk klíče od dítěte nesouhlasí s vaším kontaktem ($claimed). Neschvalujte."))
+                    add(Line(Kind.INFO, "Upozornění", "Kontrolní kód od dítěte nesouhlasí s vaším kontaktem ($claimed). Neschvalujte."))
                 }
-                add(Line(Kind.INFO, "Ověření", "Otisk klíče si s druhým rodičem porovnejte osobně nebo telefonem. Neschvalujte, pokud ho neznáte."))
+                add(Line(Kind.INFO, "Ověření", "Kontrolní kód si s druhým rodičem porovnejte osobně nebo telefonem. Neschvalujte, pokud ho neznáte."))
                 add(Line(Kind.INFO, "Důsledek", "Nový rodič bude moci stejně jako vy schvalovat žádosti dítěte. Rodiče jsou si rovni a nemohou se navzájem odebrat."))
             },
         )

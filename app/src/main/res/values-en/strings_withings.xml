@@ -33,9 +33,9 @@
     <string name="withings_sync_server_until">The Withings server is not responding properly, nothing was downloaded. The next attempt is possible at %1$s at the earliest.</string>
     <string name="withings_sync_server">The Withings server is not responding properly, nothing was downloaded. Please try again later.</string>
     <string name="withings_sync_login_required">Withings requires you to sign in manually.</string>
-    <string name="withings_sync_session_pause">The Withings session has expired (protective pause for another %1$d min). You can sign in manually.</string>
-    <string name="withings_sync_session_renewing">The Withings session has expired (automatic renewal in %1$d min). Try syncing again in a while or sign in manually.</string>
-    <string name="withings_sync_session_expired">The Withings session has expired – please sign in again.</string>
+    <string name="withings_sync_session_pause">Your Withings sign-in has expired (next automatic attempt in %1$d min at the earliest). You can sign in manually.</string>
+    <string name="withings_sync_session_renewing">Your Withings sign-in has expired (it renews automatically in %1$d min). Try again in a while or sign in manually.</string>
+    <string name="withings_sync_session_expired">Your Withings sign-in has expired, please sign in again.</string>
     <string name="withings_sync_access_denied">Withings denied access to the data. Try disconnecting and reconnecting the account.</string>
     <string name="withings_sync_not_connected">Withings is not connected.</string>
     <string name="withings_sync_running">A Withings sync is already running.</string>

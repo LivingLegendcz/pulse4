@@ -54,4 +54,7 @@
     <string name="circles_invitation_accept">Join</string>
     <string name="circles_invitation_decline">Decline</string>
     <string name="circles_invitation_gone">The invitation is no longer valid.</string>
+    <string name="circles_member_passed_on_with_address">%1$s (circle member, name passed on by the admin, address starts with %2$s)</string>
+    <string name="circles_guardian_notice_member_given">%1$s (not among your contacts, name passed on by the circle admin, address starts with %2$s)</string>
+    <string name="circles_guardian_notice_member_unknown">a member without a name (not among your contacts, address starts with %1$s)</string>
 </resources>

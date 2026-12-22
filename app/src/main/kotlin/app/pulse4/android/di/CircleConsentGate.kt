@@ -13,6 +13,7 @@ import app.pulse4.sharing.CircleAdminPolicy
 import app.pulse4.sharing.CircleAdmissions
 import app.pulse4.sharing.CircleConsentPolicy
 import app.pulse4.sharing.CircleMerge
+import app.pulse4.sharing.CircleSuccessionCheck
 import app.pulse4.sharing.ConsentStatus
 import app.pulse4.sharing.Group
 import app.pulse4.sharing.GuardianConsentPolicy
@@ -267,9 +268,10 @@ internal class CircleConsentGate(
     fun afterUpdate(self: String, circleId: String, author: String, payload: String, capture: CircleCapture) {
         if (capture.invitation || charters == null) return
         val kept = stored(circleId)
-        val current = kept ?: head(circleId)?.group
+        val parked = head(circleId)?.group
+        val current = kept ?: parked
         val hasSay = listOfNotNull(capture.before, current).any { CircleAdminPolicy.hasAuthority(it, author) }
-        if (current != null && hasSay) charters.absorb(current, CircleWire.readCharter(payload))
+        if (current != null && hasSay) charters.absorb(current, CircleWire.readCharter(payload), parked)
         if (c.age.state == AgeState.ADULT) invitations.settle(self, kept)
     }
 
@@ -292,7 +294,11 @@ internal class CircleConsentGate(
         // Review B-03: a merged copy differs from what any peer sent. An admin sends it on, with what the merge
         // added to the author's copy: the author gets the changes it has not seen, and members on an older
         // release, which cannot merge, end up with the same circle.
-        if (!u.peerCopy && CircleAdminPolicy.hasAuthority(u.group, u.self)) {
+        // Ninth audit (4, 8): not when nothing but the succession claim changed. A member sends its claim to an
+        // admin's phone, which shows every claim; repeated to the members from there it arrived as the admin's
+        // word, and their own check (no admin heard from for a month) never ran.
+        val onlyClaim = CircleSuccessionCheck.onlyClaimDiffers(u.previous, u.group)
+        if (!u.peerCopy && !onlyClaim && CircleAdminPolicy.hasAuthority(u.group, u.self)) {
             u.sent?.let { data.grants().upsertGroup(groupRowWithOp(u.group, CircleMerge.between(it, u.group))) }
             hooks.broadcast(u.group, u.nowMs, emptySet(), u.self)
         }
@@ -407,11 +413,13 @@ internal class CircleConsentGate(
      * [keys] an admin passes on (review H2-V01), the signed admin history of the circle (sixth audit, 2) and the
      * claim on which this device took the circle over, when it did ([takeover], review B-13).
      */
-    fun wirePayload(group: Group, keys: Map<String, MemberKey> = emptyMap(), takeover: AdminClaim? = null): String {
+    fun wirePayload(self: String, group: Group, keys: Map<String, MemberKey> = emptyMap(), takeover: AdminClaim? = null): String {
         val row = data.grants().group(group.id)
         val recorded = row?.takeIf { decode(it.json) == group }?.let { groupJsonOp(it.json) }
         // Without a recorded change the message only says "this is my copy": a device that is behind takes it.
-        return CircleWire.encode(group, recorded ?: CircleMerge.unchanged(group), keys, charters?.charter(group.id), takeover)
+        // Ninth audit (4, 8): an open succession claim leaves this device only when it is its own.
+        val (sent, change) = CircleSuccessionCheck.outgoing(group, recorded ?: CircleMerge.unchanged(group), self)
+        return CircleWire.encode(sent, change, keys, charters?.charter(group.id), takeover)
     }
 
     /**

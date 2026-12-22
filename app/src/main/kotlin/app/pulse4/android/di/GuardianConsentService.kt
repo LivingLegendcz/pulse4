@@ -1307,6 +1307,11 @@ internal class GuardianConsentService(
         val target = checkNotNull(GuardianConsentPolicy.revocationTarget(rev, rawChildRecords()))
         val item = checkNotNull(item(target.request.requestId))
         setStatus(item.requestId, ConsentStatus.REVOKED)
+        // Ninth audit (28): a revocation ends the permission, not one version of it. A newer request for the same
+        // sharing or circle that still waited (asked after a change) used to stay open, so the other guardian's late
+        // "yes" to it, perhaps signed before the revocation, became the newest approval and undid the revocation.
+        // Whatever still waits for this subject is void now, and the guardians are told.
+        voidWaitingAfterRevocation(self, item, nowMs)
         when (item.subject) {
             ConsentSubject.SHARE_GRANT -> revokeGrantHook(item.subjectId, nowMs, RevocationReason.GUARDIAN_REVOKED)
             ConsentSubject.CIRCLE_MEMBERSHIP -> leaveCircleForced(self, item.subjectId, nowMs, RevocationReason.GUARDIAN_REVOKED)
@@ -1317,6 +1322,13 @@ internal class GuardianConsentService(
         val tell = verifiedGuardianIds(self) - (if (item.requestId == rev.requestId) setOf(author) else emptySet())
         emitConsentSync(self, tell, listOf(ConsentRecord(item.request, ConsentStatus.REVOKED, item.decision)), nowMs)
         return applied
+    }
+
+    private fun voidWaitingAfterRevocation(self: String, revoked: ConsentItem, nowMs: Long) = when (revoked.subject) {
+        ConsentSubject.CIRCLE_MEMBERSHIP -> withdrawCircleRequests(self, revoked.subjectId, nowMs)
+        ConsentSubject.SHARE_GRANT ->
+            supersedeAndTell(self, childSubjectItems(ConsentSubject.SHARE_GRANT, revoked.subjectId).filter { it.status == ConsentStatus.PENDING }, nowMs)
+        ConsentSubject.GUARDIAN_ADD -> Unit
     }
 
     fun onAgeRelease(self: String, author: String, payload: String, nowMs: Long): app.pulse4.sync.HandlerResult {

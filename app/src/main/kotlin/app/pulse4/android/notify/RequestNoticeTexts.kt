@@ -56,9 +56,12 @@ internal object RequestNoticeTexts {
      * Kdo zprávu poslal, na jeden řádek. Jméno od správce kruhu se nejdřív zkrátí na jeden řádek a teprve pak dostane
      * poznámku: dlouhé jméno ji z oznámení nevytlačí.
      */
-    private fun sender(r: IncomingRequest, words: SenderWords): String {
-        val name = IncomingRequestPlanner.displayLine(r.from)
-        return if (r.fromCircleMember) name?.let(words.circleMemberNamed) ?: words.circleMember else name ?: words.someone
+    private fun sender(r: IncomingRequest, words: SenderWords): String =
+        if (r.senders.isEmpty()) one(r.from, r.fromCircleMember, words) else r.senders.joinToString(", ") { one(it.name, it.circleMember, words) }
+
+    private fun one(raw: String?, circleMember: Boolean, words: SenderWords): String {
+        val name = IncomingRequestPlanner.displayLine(raw)
+        return if (circleMember) name?.let(words.circleMemberNamed) ?: words.circleMember else name ?: words.someone
     }
 
     /** Člen kruhu, se kterým telefon spárovaný není, není kontakt: zpráva o změně jeho klíče o něm tak nemluví. */

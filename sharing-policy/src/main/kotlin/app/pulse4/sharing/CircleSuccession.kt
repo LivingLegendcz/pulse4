@@ -46,6 +46,33 @@ data class ClaimChange(val claim: AdminClaim? = null)
  * claimant's phone still gets the circle back ([giveBack]).
  *
  * Older releases refuse both messages (the author is no admin there) and keep the old admin.
+ *
+ * ### The one rule (ninth audit, findings 1, 4 to 8 and 23)
+ *
+ * A claim and a takeover are the word of a plain member, and stay that whoever carries them. So:
+ *
+ * 1. **Where an open claim comes from.** An open claim enters a stored copy only through
+ *    [CircleSuccessionCheck.acceptClaim], judged as its claimant's: from the claimant's own message, from its
+ *    takeover that names a claim this device does not hold (taken as that claim arriving now), or passed on by a
+ *    member to an admin's device, whose user is shown it. A member's device stores it only when it has not heard
+ *    from any admin for [SILENCE_MS] itself. Nothing else brings, reopens or replaces an open claim: not an admin's
+ *    change ([CircleSuccessionCheck.resolve], which only takes a "keep"), not a copy taken as a whole
+ *    ([CircleSuccessionCheck.wholeCopy]). An admin's device never sends an open claim on and does not repeat the
+ *    circle because of one ([CircleSuccessionCheck.outgoing]): a claim that was relayed would arrive as an admin's
+ *    word and skip the silence check of every device behind it.
+ * 2. **How a claim ends.** By a keep that names it, by its claimant's takeover, or when its claimant is no longer a
+ *    plain member. A keep is taken from an admin at any time, also from an update that is older than the stored
+ *    copy; a claim that was kept does not open again.
+ * 3. **The time the admins get.** A device follows a takeover only when it holds that very claim, open, and has
+ *    held it open without a break for [WAIT_MS] by its own clock ([SuccessionWitness.claimSeenAtMs]). The moment is
+ *    noted again whenever the claim becomes open on the device (after another claim, after a kept one), and a
+ *    device that does not know the moment has not waited.
+ * 4. **Two claims.** The claim a device holds stays. Another one replaces it only within [CROSSING_MS] of its
+ *    arrival, and then the claim of the member with the smaller id stays on every device (two members that claim
+ *    at the same time end up with one claim everywhere), or once it has stood for [STANDS_FOR_MS] without its
+ *    claimant taking over. The dates a claimant writes into its claim decide nothing.
+ * 5. **Giving back.** The device that takes over notes which admins its takeover replaced. A late "keep" counts only
+ *    from one of them and only for that claim, and only they get the role back ([giveBack]).
  */
 object CircleSuccession {
     /** How long none of the admins may have been heard from before a member can claim the circle. */
@@ -68,6 +95,22 @@ object CircleSuccession {
 
     /** For this long after a takeover an admin it replaced gets the circle back by keeping the role ([giveBack]). */
     const val GIVE_BACK_MS: Long = 30L * DAY_MS
+
+    /**
+     * Two members that claim at about the same time do not know of each other's claim. For this long after a device
+     * stored one claim it still takes the other one instead, when that is the claim of the member with the smaller
+     * id; so both claims end up as the same one on every device, whatever order they arrived in. Later the stored
+     * claim stays (ninth audit, finding 23: the earlier date used to win at any time, and the date is whatever the
+     * claimant writes).
+     */
+    const val CROSSING_MS: Long = 3L * DAY_MS
+
+    /**
+     * A claim that a device has held open for this long, without its claimant taking the circle over, no longer
+     * stands in the way of another member's claim (its claimant gave it up for another claim, or is gone itself).
+     * An honest claimant takes over [WAIT_MS] and [TAKEOVER_GRACE_MS] after its claim.
+     */
+    const val STANDS_FOR_MS: Long = 2L * WAIT_MS
 
     /** Admins that are still members. */
     fun admins(g: Group): Set<String> = g.effectiveAdmins intersect g.members
@@ -120,14 +163,21 @@ object CircleSuccession {
     internal fun eligible(g: Group, identity: String): Boolean =
         !g.dissolved && identity in g.activeMembers && identity !in g.effectiveAdmins
 
+    /** The admins that a takeover of [base] replaces: the ones that are members when it is made. */
+    fun replacedBy(base: Group, claimantId: String): Set<String> = admins(base) - claimantId
+
     /**
      * On the phone of [taker], which took [g] over: the circle given back to the admins in [keptBy], who kept the
      * role but whose word reached this phone only after the takeover. They are admins again and [taker] is a
      * member; these are ordinary changes of an admin, so every device that followed the takeover takes them. `null`
      * when [taker] is no admin, or nobody in [keptBy] is a member that lost the role.
+     *
+     * Only an admin that this very takeover replaced gets the role back ([replaced], noted by [taker]'s phone when it
+     * took over). It used to be anybody who had ever lost the role: a member the admins had demoted on purpose long
+     * before could send a "keep" after somebody else's takeover and was made the only admin (ninth audit, 1 and 6).
      */
-    fun giveBack(g: Group, taker: String, keptBy: Set<String>): Group? {
-        val back = keptBy.filter { it != taker && it in g.activeMembers && it !in g.effectiveAdmins && (g.demotions[it] ?: 0) > 0 }.sorted()
+    fun giveBack(g: Group, taker: String, keptBy: Set<String>, replaced: Set<String>): Group? {
+        val back = (keptBy intersect replaced).filter { it != taker && it in g.activeMembers && it !in g.effectiveAdmins }.sorted()
         if (back.isEmpty() || !CircleAdminPolicy.hasAuthority(g, taker)) return null
         val restored = back.fold(g) { acc, id -> CircleAdminPolicy.promoteAdmin(acc, taker, id) ?: acc }
         return CircleAdminPolicy.demoteAdmin(restored, taker, taker)?.copy(version = g.version + 1)
@@ -143,21 +193,33 @@ data class SuccessionWitness(
     val self: String,
     /** When this device last took a message from any admin of its stored copy; `null` = never. */
     val lastHeardFromAdminsMs: Long?,
-    /** When this device first stored the claim that is judged; `null` = it never did, or does not know any more. */
+    /**
+     * Since when this device has held the claim that is judged, open and without a break; `null` = it does not hold
+     * it, or does not know since when. A claim that was kept or replaced and then came back counts from its return.
+     */
     val claimSeenAtMs: Long? = null,
+    /**
+     * Since when this device has held the open claim of its stored copy, whichever claim that is (it decides whether
+     * that claim makes way for another one); `null` = there is none, or the device does not know since when.
+     */
+    val heldSinceMs: Long? = null,
 )
 
 /**
  * What other devices take of a succession (review B-13): a claim and a takeover come from a plain member, so they are
- * checked here against the stored copy and this device's own view, and an admin's change of the claim is merged.
+ * checked here against the stored copy and this device's own view. The whole rule is written down at
+ * [CircleSuccession].
  *
  * Every device enforces the rules by itself:
  * - it stores a claim only when it has not heard from any admin for [CircleSuccession.SILENCE_MS] either (an admin's
  *   own device stores every claim: its user is shown it and decides);
- * - it follows a takeover only when it has itself known the claim, still open, for [CircleSuccession.WAIT_MS] (less
- *   the clock difference that is tolerated). The dates the claimant wrote into the claim cannot make that sooner;
- * - a takeover that names a claim this device does not know is taken as that claim arriving now: the wait starts.
+ * - it follows a takeover only when it has itself held the claim, open, for [CircleSuccession.WAIT_MS] (less the
+ *   clock difference that is tolerated). The dates the claimant wrote into the claim cannot make that sooner;
+ * - a takeover that names a claim this device does not know is taken as that claim arriving now: the wait starts;
+ * - an admin's change ends a claim (a keep) and does nothing else to it ([resolve]); a copy that is taken as a whole
+ *   says nothing about a claim ([wholeCopy]); and no device sends on an open claim that is not its own ([outgoing]).
  */
+@Suppress("TooManyFunctions") // one object on purpose: every judgement about a claim is made here, by one rule
 object CircleSuccessionCheck {
     /** A claim as it may come from the wire: the promised waiting time, and not from the future. */
     private fun wellTimed(claim: AdminClaim, nowMs: Long): Boolean =
@@ -172,12 +234,23 @@ object CircleSuccessionCheck {
         CircleSuccession.admins(stored).isEmpty() || w.lastHeardFromAdminsMs?.let { nowMs - it >= CircleSuccession.SILENCE_MS } ?: true
 
     /**
-     * The admins had their time on this device: it has known [claim] for [CircleSuccession.WAIT_MS], less the clock
-     * difference that is tolerated. The claimant's own dates count only where this device does not know any more
-     * when it first saw the claim.
+     * The admins had their time on this device: it has held the claim open for [CircleSuccession.WAIT_MS], less the
+     * clock difference that is tolerated. A device that does not know since when it holds the claim has not waited
+     * (ninth audit, 5 and 7): the claimant's own dates used to count then, and they are whatever the claimant writes.
      */
-    private fun waitedHere(claim: AdminClaim, w: SuccessionWitness, nowMs: Long): Boolean =
-        w.claimSeenAtMs?.let { nowMs - it >= CircleSuccession.WAIT_MS - CircleSuccession.CLOCK_SLACK_MS } ?: (nowMs >= claim.effectiveAtMs)
+    private fun waitedHere(w: SuccessionWitness, nowMs: Long): Boolean =
+        w.claimSeenAtMs?.let { nowMs - it >= CircleSuccession.WAIT_MS - CircleSuccession.CLOCK_SLACK_MS } ?: false
+
+    /**
+     * Does the open claim [held] of the stored copy make way for [other]? Only while it is new here
+     * ([CircleSuccession.CROSSING_MS]) and [other] is the claim of the member with the smaller id, or once it has
+     * stood for [CircleSuccession.STANDS_FOR_MS] without a takeover. A device that does not know since when it holds
+     * [held] keeps it.
+     */
+    private fun makesWay(held: AdminClaim, other: AdminClaim, w: SuccessionWitness, nowMs: Long): Boolean {
+        val heldFor = w.heldSinceMs?.let { nowMs - it } ?: return false
+        return (heldFor < CircleSuccession.CROSSING_MS && other.claimantId < held.claimantId) || heldFor >= CircleSuccession.STANDS_FOR_MS
+    }
 
     /** The open claim [op] carries, when the op does nothing else. */
     private fun openClaimIn(op: CircleOp): AdminClaim? = op.claim?.claim?.takeIf { it.keptBy == null && op.copy(claim = null).isEmpty }
@@ -193,15 +266,16 @@ object CircleSuccessionCheck {
         op.claim?.claim?.takeIf { it.keptBy == author && it.claimantId != author && op.copy(claim = null).isEmpty }
 
     /**
-     * On another device: [stored] with the [claim] that [sender] sent; [stored] itself when an earlier claim (or this
-     * one) is already there; `null` when the claim is not valid here.
+     * On another device: [stored] with the [claim] that [sender] sent; [stored] itself when it already holds this
+     * claim (open or kept) or another open claim that does not make way; `null` when the claim is not valid here.
      *
      * Only the claimant claims. A member's device stores the claim only when it has not heard from any admin for
      * [CircleSuccession.SILENCE_MS] itself ([witness]): a member with a changed app could otherwise claim a circle
      * whose admins are there. An admin's own device stores every claim, however old, and also one that another
-     * member passes on (a claimant could keep its claim from the admins): its user is shown it and decides. The age
-     * of a claim does not matter, because the time the admins get is counted on each device from when it stored
-     * the claim ([acceptTakeover]), not from the date the claimant wrote into it.
+     * member passes on (a claimant could keep its claim from the admins): its user is shown it and decides, and the
+     * device does not send it on ([outgoing]). The age of a claim does not matter, because the time the admins get
+     * is counted on each device from when it stored the claim ([acceptTakeover]), not from the date the claimant
+     * wrote into it; for the same reason that date does not decide between two claims (see [CircleSuccession]).
      */
     @Suppress("ReturnCount")
     fun acceptClaim(stored: Group, claim: AdminClaim, sender: String, witness: SuccessionWitness, nowMs: Long): Group? {
@@ -209,9 +283,10 @@ object CircleSuccessionCheck {
         val passedOn = claim.claimantId != sender
         if (passedOn && !(toAdmin && sender in stored.activeMembers)) return null
         if (!wellTimed(claim, nowMs) || !CircleSuccession.eligible(stored, claim.claimantId)) return null
-        val current = stored.adminClaim
-        if (claim.sameAs(current)) return stored
-        if (current != null && current.keptBy == null && CLAIM_ORDER.compare(current, claim) <= 0) return stored
+        // This very claim again, open or kept: nothing new. A claim that an admin kept does not open again.
+        if (claim.sameAs(stored.adminClaim)) return stored
+        val held = CircleSuccession.openClaim(stored)
+        if (held != null && !makesWay(held, claim, witness, nowMs)) return stored
         if (!toAdmin && !silentHere(stored, witness, nowMs)) return null
         return stored.copy(adminClaim = claim, version = stored.version + 1)
     }
@@ -226,7 +301,7 @@ object CircleSuccessionCheck {
 
     /**
      * On another device: [stored] after [author] took over on the basis of [claim], or `null` when this device does
-     * not agree (yet). It agrees when it stores this very claim, still open, and has known it for the waiting time
+     * not agree (yet). It agrees when it stores this very claim, still open, and has held it for the waiting time
      * by its own clock ([witness]); an admin's own device too, whose user then had that time to keep the role. A
      * claim that an admin kept, another member's open claim, or a claim this device does not store: no. The dates in
      * [claim] are the claimant's: they can make a takeover later (it is never taken before the date it names), not
@@ -239,27 +314,65 @@ object CircleSuccessionCheck {
         if (!CircleSuccession.eligible(stored, author)) return null
         val known = stored.adminClaim
         val agreed = when {
-            claim.sameAs(known) -> known?.keptBy == null && waitedHere(claim, witness, nowMs)
-            else -> known?.takeIf { it.keptBy == null } == null && CircleSuccession.admins(stored).isEmpty()
+            claim.sameAs(known) -> known?.keptBy == null && waitedHere(witness, nowMs)
+            else -> CircleSuccession.openClaim(stored) == null && CircleSuccession.admins(stored).isEmpty()
         }
         return if (agreed) CircleSuccession.takenOver(stored, author) else null
     }
 
     /**
-     * The claim after an admin's change [change] met the stored one: a kept claim stays kept, a new claim replaces a
-     * kept one, and of two open claims the earlier one stays.
+     * The claim a device holds after an admin's change [change] met the stored one. An admin's change ends a claim
+     * and does nothing else to it: a keep of the stored claim is taken, and a keep is noted where no claim is open
+     * (the claim it ends may still arrive, and then stays kept). An open claim in a change is never taken, whatever
+     * the stored one is, and neither is a change that says "no claim".
+     *
+     * Ninth audit, findings 4, 5 and 8: an open claim used to travel in an admin's change like a name. A member sent
+     * its claim to an admin's phone only, which shows every claim; that phone repeated the circle, and every member
+     * took the claim as the admin's word, without the silence check and with the wait already running. A claim that
+     * was kept came back the same way, and the earlier of two claims replaced the later one whoever sent it.
      */
     fun resolve(stored: AdminClaim?, change: ClaimChange?): AdminClaim? {
-        val incoming = change?.claim
+        val kept = change?.claim?.takeIf { it.keptBy != null }
         return when {
-            change == null -> stored
-            incoming == null || stored == null -> incoming
-            incoming.sameAs(stored) -> if (stored.keptBy != null) stored else incoming
-            stored.keptBy != null -> incoming
-            incoming.keptBy != null -> stored
-            else -> minOf(stored, incoming, CLAIM_ORDER)
+            kept == null -> stored
+            stored == null -> kept
+            kept.sameAs(stored) -> if (stored.keptBy != null) stored else kept
+            // a keep of another claim: it does not end the one that is open here
+            stored.keptBy != null -> kept
+            else -> stored
         }
     }
 
-    private val CLAIM_ORDER: Comparator<AdminClaim> = compareBy<AdminClaim> { it.claimedAtMs }.thenBy { it.claimantId }
+    /**
+     * [incoming], a copy of a circle that is taken as a whole and without its author's change (from an older release,
+     * the first copy of a circle, one of the handover messages), with the claim this device holds. Such a copy says
+     * nothing about a claim: it never brings an open one (nobody judged it here and no wait started), and the claim
+     * of [stored] stays while its claimant is a plain member of [incoming]. [keptBy]: the admin whose change the
+     * copy is, when it comes from a release that cannot keep the role with a tap; its change then is its word, and
+     * an open claim is over.
+     */
+    fun wholeCopy(incoming: Group, stored: Group?, keptBy: String? = null): Group {
+        if (incoming.dissolved) return incoming.copy(adminClaim = null)
+        val own = (if (stored != null && stored.id == incoming.id) stored.adminClaim else incoming.adminClaim?.takeIf { it.keptBy != null })
+            ?.takeIf { it.claimantId in incoming.members && it.claimantId !in incoming.effectiveAdmins }
+        val claim = if (own != null && own.keptBy == null && keptBy != null) own.copy(keptBy = keptBy) else own
+        return if (claim == incoming.adminClaim) incoming else incoming.copy(adminClaim = claim)
+    }
+
+    /**
+     * What the device of [self] sends of the circle [g] and of its change [op]: an open claim travels only from its
+     * claimant (and from the member that passes it on to the admins, which sends that one message itself). An admin's
+     * device holds every claim for its user to see; sent with the admin's updates, the claim would reach the members
+     * as an admin's word (ninth audit, findings 4 and 8).
+     */
+    fun outgoing(g: Group, op: CircleOp, self: String): Pair<Group, CircleOp> {
+        val foreign = { c: AdminClaim? -> c != null && c.keptBy == null && c.claimantId != self }
+        val group = if (foreign(g.adminClaim)) g.copy(adminClaim = null) else g
+        val change = if (foreign(op.claim?.claim)) op.copy(claim = null) else op
+        return group to change
+    }
+
+    /** Is the difference between [before] and [after] nothing but the claim (and the version that goes with it)? */
+    fun onlyClaimDiffers(before: Group?, after: Group): Boolean =
+        before != null && before != after && before.copy(adminClaim = null, version = 0L) == after.copy(adminClaim = null, version = 0L)
 }

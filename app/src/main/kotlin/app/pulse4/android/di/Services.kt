@@ -2397,7 +2397,10 @@ internal fun buildAdminHandoverHandlers(
         }.getOrNull()?.let {
             val stored = store.group(env.objectId)
             // Review B-03: a removal or demotion this device knows of is kept, whatever the sender knew.
-            app.pulse4.sharing.CircleHistory.carry(app.pulse4.sharing.CircleMerge.carryInvited(it, stored), stored)
+            // Ninth audit (4): a handover message says nothing about a succession claim; this device keeps its own.
+            app.pulse4.sharing.CircleSuccessionCheck.wholeCopy(
+                app.pulse4.sharing.CircleHistory.carry(app.pulse4.sharing.CircleMerge.carryInvited(it, stored), stored), stored,
+            )
         }
             ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         val handover = g.pendingAdminHandover
@@ -2458,7 +2461,10 @@ internal fun buildAdminHandoverHandlers(
         }.getOrNull()?.let {
             val stored = store.group(env.objectId)
             // Review B-03: a removal or demotion this device knows of is kept, whatever the sender knew.
-            app.pulse4.sharing.CircleHistory.carry(app.pulse4.sharing.CircleMerge.carryInvited(it, stored), stored)
+            // Ninth audit (4): a handover message says nothing about a succession claim; this device keeps its own.
+            app.pulse4.sharing.CircleSuccessionCheck.wholeCopy(
+                app.pulse4.sharing.CircleHistory.carry(app.pulse4.sharing.CircleMerge.carryInvited(it, stored), stored), stored,
+            )
         }
             ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         if (g.id.isBlank() || g.id != env.objectId || g.version <= 0L || g.version >= Long.MAX_VALUE) {
@@ -3372,7 +3378,7 @@ class ShareService internal constructor(
         // Review B-03: the change that led to this copy travels with it, so that concurrent edits merge.
         // Review H2-V01: an admin adds the members' keys, so that members who never paired can share.
         val keys = circleKeys.vouchable(group, self)
-        val payload = consent.circles.wirePayload(group, keys, succession.takeoverBasis(group, self))
+        val payload = consent.circles.wirePayload(self, group, keys, succession.takeoverBasis(group, self))
         if (recipients == null) circleKeys.noteSent(group.id, keys)
         val targets = recipients ?: (group.members + extraRecipients)
         for (r in targets - self) {
@@ -3409,7 +3415,9 @@ class ShareService internal constructor(
     ) {
         val self = selfOverride ?: selfIdProvider()
         if (!consent.mayBroadcastGroup(self, group, nowMs)) return
-        val payload = json.encodeToString(Group.serializer(), group)
+        // Ninth audit (4): an open succession claim that this phone only shows is not sent with the offer.
+        val sent = app.pulse4.sharing.CircleSuccessionCheck.outgoing(group, app.pulse4.sharing.CircleMerge.unchanged(group), self).first
+        val payload = json.encodeToString(Group.serializer(), sent)
         val msg = MessageBuilder(self).build(
             recipient = targetMemberId,
             kind = Kinds.ADMIN_HANDOVER_REQUEST,

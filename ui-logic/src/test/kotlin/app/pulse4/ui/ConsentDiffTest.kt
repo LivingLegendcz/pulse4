@@ -144,4 +144,48 @@ class ConsentDiffTest {
         assertEquals("Cizí člověk", d.lines.first { it.label == "Další správci" }.text)
         assertEquals("Trenér Adam", d.lines.first { it.label == "Pozvánku poslal" }.text)
     }
+
+    private fun circleChange(admin: String, co: Set<String>, previous: Set<String>) = GuardianConsentRequest(
+        subject = ConsentSubject.CIRCLE_MEMBERSHIP, requestId = "r5", nonce = "0".repeat(32), guardianIds = setOf("g"), childId = "c",
+        subjectId = "circle-1", permissionVersion = 2, subjectName = "Fotbal", circleAdminId = admin, action = MembershipAction.JOIN,
+        issuedAtMs = 1, expiresAtMs = 2, circleCoAdminIds = co, circlePreviousAdminIds = previous,
+    )
+
+    private fun forGuardian(r: GuardianConsentRequest, own: Set<String>?) =
+        ConsentDiff.describeForGuardian(r, approvedBaseline = null, ownKeyDigest = null, nameOf = ::nameOf, ownCircleAdmins = own)
+
+    @Test
+    fun `a new circle admin is new by the guardian's own approval, whatever the child's phone lists as previous (ninth audit, 44)`() {
+        // The guardian approved the circle with the admin Adam. The child's phone asks about Adam and Bob and lists
+        // both as the admins so far.
+        val forged = circleChange("admin-id", setOf("bob-id"), previous = setOf("admin-id", "bob-id"))
+        val d = forGuardian(forged, own = setOf("admin-id"))
+        assertEquals("Bob", d.lines.single { it.kind == ConsentDiff.Kind.ADDED && it.label == "Nový správce" }.text)
+        assertEquals("Trenér Adam", d.lines.single { it.label == "Správci beze změny" }.text)
+        assertTrue(d.headline.contains("nové správce"))
+        assertTrue(d.lines.any { it.label == "Upozornění" && it.text.contains("jiné dosavadní správce") }, "the differing claim is flagged")
+        // What the child-side view of the same request says, for contrast: nobody new.
+        assertTrue(ConsentDiff.describe(forged, ::nameOf).lines.none { it.kind == ConsentDiff.Kind.ADDED && it.label.startsWith("Nov") })
+
+        // An honest request reads as before, with no warning.
+        val honest = forGuardian(circleChange("admin-id", setOf("bob-id"), previous = setOf("admin-id")), own = setOf("admin-id"))
+        assertEquals("Bob", honest.lines.single { it.label == "Nový správce" }.text)
+        assertTrue(honest.lines.none { it.label == "Upozornění" })
+        // An admin the guardian approved and the request no longer names is shown as gone, also when the child hides it.
+        val hidden = forGuardian(circleChange("bob-id", emptySet(), previous = setOf("bob-id")), own = setOf("admin-id"))
+        assertEquals("Trenér Adam", hidden.lines.single { it.kind == ConsentDiff.Kind.REMOVED }.text)
+        assertEquals("Bob", hidden.lines.single { it.label == "Nový správce" }.text)
+    }
+
+    @Test
+    fun `a guardian that approved nothing of the circle sees every admin as new (ninth audit, 44)`() {
+        val r = circleChange("admin-id", setOf("bob-id"), previous = setOf("admin-id", "bob-id"))
+        val d = forGuardian(r, own = null)
+        assertEquals("Bob, Trenér Adam", d.lines.single { it.kind == ConsentDiff.Kind.ADDED }.text)
+        assertTrue(d.lines.none { it.label == "Správci beze změny" })
+        assertTrue(d.lines.any { it.label == "Upozornění" && it.text.contains("Podle telefonu dítěte") && it.text.contains("Bob, Trenér Adam") })
+        // A first request for a circle is the plain first approval, as before.
+        val first = forGuardian(circleChange("admin-id", emptySet(), previous = emptySet()), own = null)
+        assertTrue(first.firstApproval)
+    }
 }

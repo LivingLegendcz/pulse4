@@ -223,4 +223,6 @@
     <string name="identity_notice_contact_rotated_text">%1$s moved to a new key and your phone followed it. If the contact does not know about it, their phone may be in the wrong hands: check with them another way.</string>
     <string name="identity_notice_member_rotated_title">A circle member changed their identity key</string>
     <string name="identity_notice_member_rotated_text">%1$s moved to a new key and your phone followed it. If they do not know about it, their phone may be in the wrong hands: check with them or with the circle\'s admin another way.</string>
+    <string name="succession_name_from_child">%1$s (not among your contacts, the name comes from the child\'s phone, address starts with %2$s)</string>
+    <string name="succession_name_unknown">an unknown contact (address starts with %1$s)</string>
 </resources>

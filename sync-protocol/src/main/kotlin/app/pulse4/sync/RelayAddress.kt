@@ -27,6 +27,12 @@ class RelayAddress private constructor(val host: String, val port: Int) {
         private const val MAX_TEXT_CHARS = MAX_HOST_CHARS + "[]:65535".length
         private val NAME = Regex("[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?(\\.[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?)*")
         private val IPV6 = Regex("[0-9a-f:]*:[0-9a-f:]*(\\.[0-9.]+)?")
+        private val IPV4 = Regex("[0-9]{1,3}(\\.[0-9]{1,3}){3}")
+        private val HOME_IPV4 = listOf("0.", "10.", "127.", "169.254.", "192.168.") + (16..31).map { "172.$it." }
+        private val HOME_IPV6 = listOf("fc", "fd", "fe80")
+
+        /** Značka „v textu port není“; dvojtečka v portu být nemůže, prázdný port („server:“) je chyba. */
+        private const val NO_PORT = ":"
         private val HOME_SUFFIXES = listOf(".local", ".localhost", ".lan", ".home.arpa", ".internal")
 
         /** Adresa ze zvlášť zadaného jména a portu; `null`, když tak server jmenovat nejde (mezery, `https://`, cesta). */
@@ -38,27 +44,20 @@ class RelayAddress private constructor(val host: String, val port: Int) {
 
         /** Adresa z jednoho textu `server:port`; bez portu platí [DEFAULT_PORT]. */
         fun parse(text: String): RelayAddress? {
-            val raw = text.trim()
-            if (raw.isEmpty() || raw.length > MAX_TEXT_CHARS) return null
+            val raw = text.trim().takeIf { it.isNotEmpty() && it.length <= MAX_TEXT_CHARS }
             // Holá IPv6 bez závorek port mít nemůže: poslední dvojtečka by se nedala odlišit od adresy.
-            if (raw.count { it == ':' } > 1 && !raw.startsWith("[")) return of(raw, DEFAULT_PORT)
-            val portText = raw.substringAfterLast(']').substringAfter(':', missingDelimiterValue = "")
-            val host = if (raw.startsWith("[")) raw.substringBeforeLast(']') + "]" else raw.substringBefore(':')
+            val bareIpv6 = raw != null && !raw.startsWith("[") && raw.count { it == ':' } > 1
+            val portText = raw?.substringAfterLast(']')?.substringAfter(':', NO_PORT)
             return when {
-                ':' !in raw.substringAfterLast(']') -> of(host, DEFAULT_PORT)
-                portText.isNotEmpty() && portText.all { it in '0'..'9' } -> portText.toIntOrNull()?.let { of(host, it) }
-                else -> null
+                raw == null -> null
+                bareIpv6 || portText == NO_PORT -> of(raw, DEFAULT_PORT)
+                portText.isNullOrEmpty() || portText.any { it !in '0'..'9' } -> null
+                else -> portText.toIntOrNull()?.let { of(raw.dropLast(portText.length + 1), it) }
             }
         }
 
-        private fun isPrivateIpv4(host: String): Boolean {
-            val parts = host.split('.').map { it.toIntOrNull() ?: return false }
-            if (parts.size != 4) return false
-            val (a, b) = parts
-            return a == 10 || a == 127 || a == 0 || (a == 172 && b in 16..31) || (a == 192 && b == 168) || (a == 169 && b == 254)
-        }
+        private fun isPrivateIpv4(host: String): Boolean = HOME_IPV4.any(host::startsWith) && IPV4.matches(host)
 
-        private fun isPrivateIpv6(host: String): Boolean =
-            ':' in host && (host == "::1" || host == "::" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80"))
+        private fun isPrivateIpv6(host: String): Boolean = ':' in host && (host == "::1" || host == "::" || HOME_IPV6.any(host::startsWith))
     }
 }

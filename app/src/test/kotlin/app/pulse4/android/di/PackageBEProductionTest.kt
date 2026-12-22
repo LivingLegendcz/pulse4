@@ -186,6 +186,7 @@ class PackageBEProductionTest {
             override fun update(row: OutboxRow) { outboxMap[row.eventId] = row }
             override fun find(id: String) = outboxMap[id]
             override fun all() = outboxMap.values.toList()
+            override fun oldestWaitingInPhone(): Long? = null
             override fun recent(): Flow<List<OutboxRow>> = emptyFlow()
             override fun purge(before: Long) {}
             override fun purgeFinished(before: Long) = 0
@@ -1030,7 +1031,7 @@ class PackageBEProductionTest {
             mode = app.pulse4.android.data.NetworkMode.AUTO,
             forceResendAll = false,
         )
-        assertTrue(offlineMsg.contains("OFFLINE"), offlineMsg)
+        assertTrue(offlineMsg.contains("propojovací server neodpovídá"), offlineMsg)
 
         val sentMsg = app.pulse4.android.ui.formatCircleSyncFeedback(
             CircleSyncSummary(

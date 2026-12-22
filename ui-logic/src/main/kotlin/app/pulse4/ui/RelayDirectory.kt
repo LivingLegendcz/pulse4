@@ -24,7 +24,7 @@ object RelayDirectory {
     private val PORT_KEYS = listOf("port", "target_port")
     private val PRIVATE_NETWORK_KEYS = listOf("network_name", "networkname", "passphrase", "pass_phrase", "ifac_netname", "ifac_netkey")
     private val UNREACHABLE_SUFFIXES = listOf(".i2p", ".onion")
-    private val INVISIBLE = Regex("[\\p{C}\\p{Zl}\\p{Zp}]")
+    private val INVISIBLE = Regex("""[\p{C}\p{Zl}\p{Zp}]""")
 
     /** Servery z odpovědi v pořadí adresáře, každá adresa jednou; `null`, když odpověď není seznam z adresáře. */
     fun parse(body: String): List<ListedRelay>? {
@@ -42,11 +42,9 @@ object RelayDirectory {
             field(listOf("status"))?.equals(ONLINE, ignoreCase = true) != false &&
             field(listOf("enabled"))?.lowercase() !in setOf("false", "no", "0") &&
             field(PRIVATE_NETWORK_KEYS) == null
-        if (!usable) return null
-        val port = field(PORT_KEYS)?.toIntOrNull() ?: return null
-        val address = field(HOST_KEYS)?.let { RelayAddress.of(it, port) }?.takeIf(::reachable) ?: return null
+        val address = field(PORT_KEYS)?.toIntOrNull()?.let { port -> field(HOST_KEYS)?.let { RelayAddress.of(it, port) } }
         val name = field(listOf("name")).orEmpty().replace(INVISIBLE, " ").trim().take(MAX_NAME_CHARS)
-        return ListedRelay(name.ifEmpty { address.host }, address)
+        return address?.takeIf { usable && reachable(it) }?.let { ListedRelay(name.ifEmpty { it.host }, it) }
     }
 
     /** IPv6 (včetně sítě Yggdrasil) velká část mobilních sítí nemá; I2P a Tor aplikace neumí. */

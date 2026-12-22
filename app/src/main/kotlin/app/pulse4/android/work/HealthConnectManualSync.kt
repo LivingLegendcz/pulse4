@@ -25,7 +25,7 @@ object HealthConnectManualSync {
         scope.launch {
             try {
                 if (!sl.settings.healthConnectEnabled) return@launch
-                if (runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(false)) return@launch
+                if (runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(true)) return@launch
                 runCatchingCancellable { sl.healthConnect.sync(System.currentTimeMillis(), background = false) }
                     .onFailure { e ->
                         if (e is CancellationException) throw e

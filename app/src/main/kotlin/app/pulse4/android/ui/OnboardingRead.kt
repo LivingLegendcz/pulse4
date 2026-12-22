@@ -52,12 +52,19 @@ internal object OnboardingReads {
      */
     fun of(source: Flow<OnboardingState>, retryDelayMs: (Long) -> Long = ::retryDelayMs): Flow<OnboardingRead> = flow {
         var last: OnboardingState? = null
+        // Chyby po sobě. Úspěšné čtení počítání vynuluje: počitadlo retryWhen roste po celou dobu sběru, takže by
+        // se chyba po týdnu bezchybného běhu zkoušela znovu rovnou s nejdelší prodlevou.
+        var failuresInARow = 0L
         val reads = source
-            .map { state -> last = state; OnboardingRead(state, unreadable = false) }
-            .retryWhen { cause, attempt ->
-                PLog.w("AgeGate", cause) { "Age state unreadable (attempt ${attempt + 1}); gate stays as last known, retrying" }
+            .map { state ->
+                last = state
+                failuresInARow = 0L
+                OnboardingRead(state, unreadable = false)
+            }
+            .retryWhen { cause, _ ->
+                PLog.w("AgeGate", cause) { "Age state unreadable (attempt ${failuresInARow + 1}); gate stays as last known, retrying" }
                 emit(OnboardingRead(last, unreadable = true))
-                delay(retryDelayMs(attempt))
+                delay(retryDelayMs(failuresInARow++))
                 true
             }
         emitAll(reads)

@@ -127,7 +127,7 @@ class Pulse4App : Application() {
             // Tichý proaktivní keepalive Garmin & Withings relací: odložen, aby nesoutěžil se startem UI o síť a zámky.
             kotlinx.coroutines.delay(KEEPALIVE_DELAY_MS)
             // Gated MINOR (no verified guardian yet): no provider sessions; transport/pump above keeps running.
-            if (runCatchingCancellable { services.shareService.isAppGatedForGuardian() }.getOrDefault(false)) return@launch
+            if (runCatchingCancellable { services.shareService.isAppGatedForGuardian() }.getOrDefault(true)) return@launch
             if (services.importService.hasGarminCredentials()) {
                 runCatchingCancellable { services.garminExt.ensureSession() }
             } else {
@@ -174,7 +174,7 @@ class Pulse4App : Application() {
         appScope.launch {
             kotlinx.coroutines.delay(delayMs)
             if (!services.awaitStartupReady()) return@launch
-            if (runCatchingCancellable { services.shareService.isAppGatedForGuardian() }.getOrDefault(false)) return@launch
+            if (runCatchingCancellable { services.shareService.isAppGatedForGuardian() }.getOrDefault(true)) return@launch
             runCatchingCancellable { Scheduler.catchUpNow(this@Pulse4App) }
         }
     }
@@ -196,7 +196,7 @@ class Pulse4App : Application() {
         if (!lastForegroundRenewElapsedMs.compareAndSet(last, now)) return
         appScope.launch {
             if (!services.awaitStartupReady()) return@launch
-            if (runCatchingCancellable { services.shareService.isAppGatedForGuardian() }.getOrDefault(false)) return@launch
+            if (runCatchingCancellable { services.shareService.isAppGatedForGuardian() }.getOrDefault(true)) return@launch
             runCatchingCancellable { services.withings.renewSession() }
         }
     }
@@ -214,7 +214,7 @@ class Pulse4App : Application() {
         if (!lastHealthConnectElapsedMs.compareAndSet(last, now)) return
         appScope.launch {
             if (!services.awaitStartupReady()) return@launch
-            if (runCatchingCancellable { services.shareService.isAppGatedForGuardian() }.getOrDefault(false)) return@launch
+            if (runCatchingCancellable { services.shareService.isAppGatedForGuardian() }.getOrDefault(true)) return@launch
             if (!services.settings.healthConnectEnabled) return@launch
             runCatchingCancellable { services.healthConnect.sync(System.currentTimeMillis(), background = false) }
                 .onFailure { e ->

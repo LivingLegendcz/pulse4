@@ -62,6 +62,23 @@ class OnboardingReadTest {
     }
 
     @Test
+    fun `a successful read starts the retry delays from the shortest one again`() = runBlocking {
+        var reads = 0
+        // Three failed reads, a value, and the source fails again later (the database was locked for a moment).
+        val source = flow {
+            val n = reads++
+            if (n != 3) throw IOException("database is locked")
+            emit(OnboardingState.ADULT)
+            throw IOException("database is locked")
+        }
+        val askedDelays = ArrayList<Long>()
+
+        OnboardingReads.of(source, retryDelayMs = { attempt -> askedDelays += attempt; 0L }).take(7).toList()
+
+        assertEquals(listOf(0L, 1L, 2L, 0L, 1L), askedDelays.take(5), "the count restarts after the value")
+    }
+
+    @Test
     fun `retry delay grows and is capped`() {
         assertEquals(1_000L, OnboardingReads.retryDelayMs(0))
         assertEquals(2_000L, OnboardingReads.retryDelayMs(1))

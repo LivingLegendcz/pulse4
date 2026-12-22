@@ -39,7 +39,7 @@ class ImportWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         // R4-1: poškozený nebo zamčený klíč nesmí shodit worker; zkusí se znovu podle backoffu.
         if (!sl.awaitStartupReady()) return@withContext Result.retry()
         // A MINOR waiting for a guardian is gated: no provider work (the ShareWorker still pumps the transport).
-        if (runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(false)) return@withContext Result.success()
+        if (runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(true)) return@withContext Result.success()
         val runner = AutoSyncRunner.forServices(sl)
         // Manuální běh ignoruje intervaly. Automatický běh provede jen to, co je podle plánovače splatné:
         // import každého poskytovatele podle jeho intervalu a keepalive relace Withings na vlastní frekvenci
@@ -208,7 +208,7 @@ class GarminBleSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWor
         if (!sl.awaitStartupReady()) return@withContext Result.retry()
         if (sl.garminDirect.address == null) return@withContext Result.success()
         // Stejná brána jako ImportWorker: nezletilý čekající na souhlas zákonného zástupce = žádná práce s daty.
-        if (runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(false)) return@withContext Result.success()
+        if (runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(true)) return@withContext Result.success()
         runCatchingCancellable { sl.garminDirect.sync() }
             .onFailure { e -> app.pulse4.domain.PLog.w("GarminBleSyncWorker", e) { "garmin ble sync failed" } }
         Result.success()

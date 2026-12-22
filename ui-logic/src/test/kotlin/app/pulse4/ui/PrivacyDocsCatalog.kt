@@ -123,8 +123,8 @@ internal object PrivacyDocsCatalog {
         DataFlow(
             name = "Peer-to-peer shares, plans, guardian consent",
             destination = "contacts and circles the user chose",
-            leaves = "the granted fields, activity tracks, plans, consent messages; a pairing hello (display name, public key, the invitation from that contact's code) to a contact added by QR code",
-            trigger = "user creates a share grant (off by default; a minor needs a guardian's approval) or adds a contact by QR code",
+            leaves = "the granted fields, activity tracks, plans, consent messages",
+            trigger = "user creates a share grant; off by default; a minor needs a guardian's approval",
             policySection = "5.5, 6, 8",
             playClass = PlayClass.E2EE,
         ),
@@ -158,6 +158,14 @@ internal object PrivacyDocsCatalog {
             policySection = "5.6, 13",
             playClass = PlayClass.ON_DEVICE,
             policyMentions = listOf("ZXing", "CameraX"),
+        ),
+        DataFlow(
+            name = "Pairing hello",
+            destination = "a contact the user added (from its QR code or by accepting its pairing request)",
+            leaves = "the user's display name and public key and, when the contact was added from its code, the invitation taken from that code",
+            trigger = "user adds a contact",
+            policySection = "5.5",
+            playClass = PlayClass.E2EE,
         ),
         DataFlow(
             name = "Google Play in-app update",

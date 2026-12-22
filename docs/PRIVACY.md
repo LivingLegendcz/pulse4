@@ -113,6 +113,15 @@ If you grant permission, the app reads **weight and body fat** from Android Heal
 
 For the optional morning HRV test the app connects directly to a chest strap or watch over the standard Bluetooth Heart Rate profile. The device is chosen in Android's own companion-device dialog, so the app needs neither location nor Bluetooth scanning permission. Beat-to-beat intervals are processed only in memory on your phone; only the result (RMSSD, average heart rate, beat count, duration and the device's name) is saved locally. Nothing is sent to the device maker or anyone else.
 
+### 5.3b Handing data over between phones via Bluetooth
+
+When you and your contact both open "Hand over via Bluetooth", the phones find each other and pass the data directly, without internet or Wi-Fi.
+
+- **What is passed on.** Only what you already share with that contact (section 6), with the same end-to-end encryption as on every other route. On a phone set up for a child the same guardian approvals apply.
+- **What others nearby can see.** While the screen is open, the phone broadcasts that it offers a Pulse4 handover, plus a random number that changes with every handover. It does not broadcast your name, a permanent address or any health data. A phone you are not paired with receives no data and does not learn who you are.
+- **When.** Only when you start it and only while the screen is open. The app never broadcasts or searches this way in the background.
+- **Location.** The app does not derive your location from the devices it finds and does not store a list of them.
+
 ### 5.4 Map tile providers
 
 **By default the app draws routes on a plain canvas and contacts no map server.** Online maps are a choice: the first time an adult opens a route with GPS data, the app explains what a map server learns and lets you pick a source or stay without a map. On a phone set up for a child the offline canvas stays the default and no such offer is shown; a map source can only be chosen deliberately in settings.
@@ -292,7 +301,7 @@ If you write to the contact in section 2, the provider will tell you what it can
 | Internet, network state | Download from Garmin and Withings, map tiles (only if you choose an online map), Reticulum gateways |
 | Wi-Fi state, multicast, local network | Find and reach other Pulse4 phones on the same Wi-Fi |
 | Health Connect read: weight, body fat, background read | Optional import of weight and body fat |
-| Nearby devices (Bluetooth connect; on Android 11 and older the legacy Bluetooth permission) | Optional morning HRV test with a Bluetooth chest strap or watch, and optional experimental direct Garmin BLE sync |
+| Nearby devices (Bluetooth connect, scan and advertise; on Android 11 and older the legacy Bluetooth permission) | Optional morning HRV test with a Bluetooth chest strap or watch, optional experimental direct Garmin BLE sync, and handing data over between phones via Bluetooth. Scanning and advertising are used only while the handover screen is open, never to determine location |
 | Camera | Only while the QR scanner is open (pairing a contact, adding a Reticulum node); it is requested the first time you tap the scanner. The image is decoded on the phone and discarded at once; nothing is stored or sent. Without it you can paste the code as text |
 | Notifications | Notices about requests that wait for your decision (pairing, family link, a child's approval request, a circle invitation or a new circle member, a circle admin handover or takeover, a proposed change to your training plan, the replacement of a guardian and a coming of age reported by a child's phone), about messages you should see (new members in a child's circle, the end of a supervision, a refused guardian replacement, a guardian's objection to the end of a supervision, a contact that moved to a new key) and the notification of a running service (live delivery, a Bluetooth session, a one-time data optimisation after an update). A notice names the person or circle but never contains health data; on a lock screen that hides sensitive content it says only that a new request or message is waiting. So that the same request is not announced twice, the phone remembers the labels of the requests it announced (at most 400; on this phone only, not in the backup). Each group of notices has its own channel that you can turn off in Android settings |
 | Foreground service (special use) | Only if you turn on "live delivery": keeps the peer-to-peer connection open so that shared data arrives without waiting for the next scheduled job. Off by default; the notification has a "Turn off" button |

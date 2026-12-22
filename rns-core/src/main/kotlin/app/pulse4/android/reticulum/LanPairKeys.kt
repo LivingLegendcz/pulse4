@@ -24,6 +24,9 @@ class LanPairKey internal constructor(key: ByteArray, private val contactKeyB64:
 
     /** [LanPeerAuth.ackTag] pod tímto klíčem. */
     fun ackTag(body: ByteArray): String = LanPeerAuth.ackTag(key, body)
+
+    /** [LanPeerAuth.nearbyTag] pod tímto klíčem (předání přes Bluetooth). */
+    fun nearbyTag(role: String, transcript: ByteArray): String = LanPeerAuth.nearbyTag(key, role, transcript)
 }
 
 /**

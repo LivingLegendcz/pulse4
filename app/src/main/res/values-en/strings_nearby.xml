@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Handing data over Bluetooth between two phones. Czech is in values/. -->
+<resources>
+    <string name="nearby_title">Hand over via Bluetooth</string>
+    <string name="nearby_card_body">Together without shared Wi-Fi or internet? Your phones can pass the data directly.</string>
+    <string name="nearby_card_button">Start</string>
+    <string name="nearby_intro">Open this on the other phone too and keep the phones close together. They find each other, even if there are more of you.</string>
+    <string name="nearby_what">Only what you already share with that person is passed on, encrypted as always. Strangers nearby cannot see who you are.</string>
+    <string name="nearby_no_contacts">You have no contacts yet. Pair in Circles first, then you can pass data to each other.</string>
+    <string name="nearby_preparing">Preparing the data…</string>
+    <string name="nearby_searching">Looking for your contacts\' phones…</string>
+    <string name="nearby_searching_more">Looking for more phones. If you are done, stop here.</string>
+    <string name="nearby_verifying">Found a phone, checking whose it is…</string>
+    <string name="nearby_exchanging">Exchanging data with: %1$s. Keep the phones together.</string>
+    <string name="nearby_finished">Finished.</string>
+    <string name="nearby_nobody">No one found. Check that the other phone has this screen open too, then try again.</string>
+    <string name="nearby_stranger">A phone nearby has this screen open, but you are not paired. Nothing was passed to it.</string>
+    <string name="nearby_trouble">I can see a phone nearby, but connecting keeps failing. Move the phones closer and try again.</string>
+    <string name="nearby_result_up_to_date">Everything is up to date, nothing new was waiting.</string>
+    <string name="nearby_result_counts">Sent messages confirmed: %1$d, received: %2$d</string>
+    <string name="nearby_result_pending">Still to send: %1$d. It will go next time or over the network.</string>
+    <string name="nearby_result_interrupted">The connection dropped before everything was passed on.</string>
+    <string name="nearby_unknown_contact">Someone outside your contacts</string>
+    <string name="nearby_stop">Stop</string>
+    <string name="nearby_again">Try again</string>
+    <string name="nearby_close">Close</string>
+    <string name="nearby_allow">Allow</string>
+    <string name="nearby_permission">To find the other phone, the app needs the \"Nearby devices\" permission. It does not use it to find your location.</string>
+    <string name="nearby_permission_settings">The permission is blocked. Turn on \"Nearby devices\" in the app settings.</string>
+    <string name="nearby_open_settings">Open app settings</string>
+    <string name="nearby_bluetooth_off">Bluetooth is off.</string>
+    <string name="nearby_turn_on">Turn on Bluetooth</string>
+    <string name="nearby_not_supported">This phone cannot hand over data via Bluetooth.</string>
+    <string name="nearby_failed">Could not start. Turn Bluetooth off and on, then try again.</string>
+    <string name="nearby_choose">Choose the phone myself</string>
+    <string name="nearby_choose_hint">This phone has an older Android and cannot search on its own. If the other phone does not find it shortly, choose it here.</string>
+</resources>

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Předání dat přes Bluetooth mezi dvěma telefony. Angličtina je ve values-en/. -->
+<resources>
+    <string name="nearby_title">Předat přes Bluetooth</string>
+    <string name="nearby_card_body">Jste spolu a nemáte společnou Wi-Fi ani internet? Telefony si data předají přímo.</string>
+    <string name="nearby_card_button">Začít předání</string>
+    <string name="nearby_intro">Otevřete předání i na druhém telefonu a dejte telefony k sobě. Najdou se samy, i když je vás víc.</string>
+    <string name="nearby_what">Předá se jen to, co s daným člověkem už sdílíte, a stejně šifrovaně jako jinak. Nikdo cizí v okolí neuvidí, kdo jste.</string>
+    <string name="nearby_no_contacts">Zatím nemáte žádný kontakt. Nejdřív se spárujte v Kruzích, pak si můžete předávat data.</string>
+    <string name="nearby_preparing">Připravuji data k předání…</string>
+    <string name="nearby_searching">Hledám telefony vašich kontaktů…</string>
+    <string name="nearby_searching_more">Hledám další telefony. Pokud už máte hotovo, ukončete předání.</string>
+    <string name="nearby_verifying">Našel jsem telefon, ověřuji, komu patří…</string>
+    <string name="nearby_exchanging">Předávám si data s: %1$s. Nechte telefony u sebe.</string>
+    <string name="nearby_finished">Předání skončilo.</string>
+    <string name="nearby_nobody">Nikoho jsem nenašel. Zkontrolujte, že má druhý telefon předání také otevřené, a zkuste to znovu.</string>
+    <string name="nearby_stranger">V okolí je telefon s otevřeným předáním, ale nejste spárovaní. Nic se mu nepředalo.</string>
+    <string name="nearby_trouble">Telefon v okolí vidím, ale spojení se nedaří. Dejte telefony blíž k sobě a zkuste to znovu.</string>
+    <string name="nearby_result_up_to_date">Vše je předané, nic nového nečekalo.</string>
+    <string name="nearby_result_counts">Potvrzeno odeslaných zpráv: %1$d, přijato: %2$d</string>
+    <string name="nearby_result_pending">Zbývá odeslat: %1$d. Odešle se příště nebo přes síť.</string>
+    <string name="nearby_result_interrupted">Spojení se přerušilo dřív, než bylo vše předané.</string>
+    <string name="nearby_unknown_contact">Někdo mimo vaše kontakty</string>
+    <string name="nearby_stop">Ukončit předání</string>
+    <string name="nearby_again">Zkusit znovu</string>
+    <string name="nearby_close">Zavřít</string>
+    <string name="nearby_allow">Povolit</string>
+    <string name="nearby_permission">Aby se telefony našly, potřebuje aplikace povolení „Zařízení v okolí“. Polohu z něj nezjišťuje.</string>
+    <string name="nearby_permission_settings">Povolení je v systému zakázané. Zapněte „Zařízení v okolí“ v nastavení aplikace.</string>
+    <string name="nearby_open_settings">Otevřít nastavení aplikace</string>
+    <string name="nearby_bluetooth_off">Bluetooth je vypnutý.</string>
+    <string name="nearby_turn_on">Zapnout Bluetooth</string>
+    <string name="nearby_not_supported">Tento telefon předání přes Bluetooth neumí.</string>
+    <string name="nearby_failed">Předání se nepodařilo spustit. Vypněte a zapněte Bluetooth a zkuste to znovu.</string>
+    <string name="nearby_choose">Vybrat telefon ručně</string>
+    <string name="nearby_choose_hint">Tento telefon má starší Android a sám hledat neumí. Pokud vás druhý telefon za chvíli nenajde, vyberte ho ručně.</string>
+</resources>

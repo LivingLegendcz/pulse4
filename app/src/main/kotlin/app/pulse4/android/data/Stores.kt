@@ -182,9 +182,13 @@ internal object SentLedgerOutcomes {
                 put(row.version, hash)
             }
             // Stejný obsah by příjemce odmítl znovu: nabídne se až po změně obsahu nebo po uplynutí lhůty.
-            PeerOutcome.REJECTED -> put(row.version, if (isRemoval) SentMarkers.REMOVED else SentMarkers.retryAfter(nowMs + REJECTED_RETRY_MS, hash))
-            // Tyto dvě odpovědi řeší fronta sama (zrušení položky, žádost o nový snapshot).
-            PeerOutcome.NOT_PERMITTED, PeerOutcome.NEEDS_SNAPSHOT -> Unit
+            // Totéž platí, když příjemce obsah nesmí přijmout (vypnutý příjem, chybějící souhlas): řádek dřív zůstal
+            // „na cestě“ ke zrušené položce, plánovač ho vyhodnotil jako neodeslaný a den nabízel každý den znovu.
+            // Když příjemce příjem zapne, vyžádá si snapshot a evidence se vynuluje.
+            PeerOutcome.REJECTED, PeerOutcome.NOT_PERMITTED ->
+                put(row.version, if (isRemoval) SentMarkers.REMOVED else SentMarkers.retryAfter(nowMs + REJECTED_RETRY_MS, hash))
+            // Žádost o nový snapshot řeší fronta sama.
+            PeerOutcome.NEEDS_SNAPSHOT -> Unit
         }
     }
 }

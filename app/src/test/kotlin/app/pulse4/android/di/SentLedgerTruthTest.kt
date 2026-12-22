@@ -133,6 +133,20 @@ class SentLedgerTruthTest {
     }
 
     @Test
+    fun `content the recipient may not take is not offered again every day`() {
+        val alice = phones.phone("alice", "bob")
+        val now = System.currentTimeMillis()
+        val day = alice.shareOneDayWith("bob", now)
+        alice.ackAllTo("bob", now, status = Ack.Status.REJECTED, reason = RejectReason.NOT_PERMITTED.name)
+        assertEquals(DeliveryState.CANCELLED.name, alice.rowsTo("bob", day).single().state)
+
+        val hourMs = 3_600_000L
+        for (h in 1..72) assertEquals(0, alice.share.planAndEnqueue(now + h * hourMs), "refused again and again, hour $h")
+        // after a week it is worth another try (the recipient may have changed its mind and lost its request on the way)
+        assertEquals(1, alice.share.planAndEnqueue(now + 8 * 24 * hourMs))
+    }
+
+    @Test
     fun `when the recipient already holds a higher version the next one is numbered above it`() {
         val alice = phones.phone("alice", "bob")
         val now = System.currentTimeMillis()

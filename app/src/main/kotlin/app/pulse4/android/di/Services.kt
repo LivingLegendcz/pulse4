@@ -385,14 +385,8 @@ class ServiceLocator internal constructor(
     val outbox by lazy {
         OutboxManager(
             store = RoomOutboxStore(db),
-            onPermissionDenied = { recipient, objectKey ->
-                // R3-4: pro own_weight/* (FAMILY_WEIGHT_PUSH) contentHash nemažeme; resync spouští výhradně SNAPSHOT_REQUEST.
-                if (!objectKey.startsWith("own_weight/")) {
-                    db.inbox().sent(recipient, objectKey)?.let { row ->
-                        db.inbox().putSent(row.copy(contentHash = ""))
-                    }
-                }
-            },
+            // Odepřené oprávnění zapisuje do evidence odeslaného SentLedgerOutcomes (lhůta před dalším pokusem);
+            // dřív se tu řádek mazal a den se nabízel při každém denním plánu znovu.
             onItemCancelled = { eventId ->
                 runCatchingCancellable { bridge.purgeDepositCache(eventId) }
             },

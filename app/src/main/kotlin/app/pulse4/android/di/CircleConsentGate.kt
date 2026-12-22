@@ -6,6 +6,7 @@ import app.pulse4.android.data.groupJsonOp
 import app.pulse4.android.data.groupRowWithAuthor
 import app.pulse4.android.data.groupRowWithOp
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.sharing.AdminClaim
 import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.CharterCrypto
 import app.pulse4.sharing.CircleAdminPolicy
@@ -357,13 +358,14 @@ internal class CircleConsentGate(
 
     /**
      * Payload of a membership update about [group]: the circle and the change that led to it, plus the member
-     * [keys] an admin passes on (review H2-V01) and the signed admin history of the circle (sixth audit, 2).
+     * [keys] an admin passes on (review H2-V01), the signed admin history of the circle (sixth audit, 2) and the
+     * claim on which this device took the circle over, when it did ([takeover], review B-13).
      */
-    fun wirePayload(group: Group, keys: Map<String, MemberKey> = emptyMap()): String {
+    fun wirePayload(group: Group, keys: Map<String, MemberKey> = emptyMap(), takeover: AdminClaim? = null): String {
         val row = data.grants().group(group.id)
         val recorded = row?.takeIf { decode(it.json) == group }?.let { groupJsonOp(it.json) }
         // Without a recorded change the message only says "this is my copy": a device that is behind takes it.
-        return CircleWire.encode(group, recorded ?: CircleMerge.unchanged(group), keys, charters?.charter(group.id))
+        return CircleWire.encode(group, recorded ?: CircleMerge.unchanged(group), keys, charters?.charter(group.id), takeover)
     }
 
     /**

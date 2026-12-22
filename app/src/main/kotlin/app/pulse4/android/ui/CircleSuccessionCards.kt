@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import app.pulse4.android.R
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.di.ServiceLocator
+import app.pulse4.android.di.SuccessionRefusal
+import app.pulse4.android.di.SuccessionRefused
 import app.pulse4.android.di.SuccessionView
 import app.pulse4.sharing.Group
 import java.time.Instant
@@ -61,9 +63,18 @@ internal fun CircleSuccessionSection(sl: ServiceLocator, group: Group, meId: Str
     var confirmClaim by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val nameOf = { id: String -> contacts.firstOrNull { it.identity == id }?.displayName ?: id.take(SHORT_ID_CHARS) }
+    val refusals = mapOf(
+        SuccessionRefusal.NOT_ADULT to stringResource(R.string.circles_succession_refused_adult),
+        SuccessionRefusal.NO_CIRCLE to stringResource(R.string.circles_succession_refused_no_circle),
+        SuccessionRefusal.NOT_NOW to stringResource(R.string.circles_succession_refused_not_now),
+        SuccessionRefusal.CLAIM_OVER to stringResource(R.string.circles_succession_refused_claim_over),
+    )
+    val failed = stringResource(R.string.circles_succession_failed)
     val run = { action: () -> Result<Group>, done: String ->
         scope.launch {
-            message = withContext(Dispatchers.IO) { action().fold(onSuccess = { done }, onFailure = { it.message ?: done }) }
+            message = withContext(Dispatchers.IO) {
+                action().fold(onSuccess = { done }, onFailure = { e -> refusals[(e as? SuccessionRefused)?.reason] ?: failed })
+            }
             reload++
         }
         Unit

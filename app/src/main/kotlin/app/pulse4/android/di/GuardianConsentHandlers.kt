@@ -64,6 +64,10 @@ internal fun buildGuardianConsentHandlers(shareService: ShareService): Map<Strin
                 // Sixth audit (2): what the sender's signed history adds is kept; a proven circle ends the invitations to it.
                 c.circles.afterUpdate(env.recipient, env.objectId, env.author, payload, capture)
             }
+            // Review B-13: a claim this member's phone just stored is passed on to the admins.
+            if (result == HandlerResult.Applied) {
+                shareService.succession.passOn(env.recipient, capture.before, store.group(env.objectId), env.author, nowMs)
+            }
             result
         },
         // Review B-08: a member answers an invitation (waits for its guardian, joined, declined).

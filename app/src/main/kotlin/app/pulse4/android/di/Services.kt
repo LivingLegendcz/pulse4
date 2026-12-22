@@ -3179,7 +3179,7 @@ class ShareService internal constructor(
         // Review B-03: the change that led to this copy travels with it, so that concurrent edits merge.
         // Review H2-V01: an admin adds the members' keys, so that members who never paired can share.
         val keys = circleKeys.vouchable(group, self)
-        val payload = consent.circles.wirePayload(group, keys)
+        val payload = consent.circles.wirePayload(group, keys, succession.takeoverBasis(group, self))
         if (recipients == null) circleKeys.noteSent(group.id, keys)
         val targets = recipients ?: (group.members + extraRecipients)
         for (r in targets - self) {
@@ -3263,6 +3263,11 @@ class ShareService internal constructor(
         data, settings, isAdult = { consent.age.state == app.pulse4.sharing.AgeState.ADULT },
         editBase = { consent.circles.editBase(it) }, save = { g, base -> consent.circles.saveLocal(selfIdProvider(), g, base) },
         broadcast = { g, nowMs -> broadcastMembershipUpdate(g, nowMs) },
+        sendTo = { recipient, g, payload, nowMs ->
+            if (consent.mayBroadcastGroup(selfIdProvider(), g, nowMs)) {
+                consent.emit(selfIdProvider(), recipient, Kinds.MEMBERSHIP_UPDATE, "group", g.id, g.version, payload, nowMs)
+            }
+        },
     )
 
     /** Review B-08: a child's phone tells its guardians who joined an approved circle; the guardian's phone keeps it. */

@@ -25,6 +25,11 @@
     <string name="circles_succession_kept">You stay admin; the request to take over has ended.</string>
     <string name="circles_succession_claimed_mine">You take over the circle on %1$s unless an admin keeps the role by then.</string>
     <string name="circles_succession_claimed_other">%1$s takes over the circle on %2$s unless an admin keeps the role by then.</string>
+    <string name="circles_succession_refused_adult">Only an adult member can take over a circle.</string>
+    <string name="circles_succession_refused_no_circle">This circle is no longer on this phone.</string>
+    <string name="circles_succession_refused_not_now">The circle cannot be taken over right now.</string>
+    <string name="circles_succession_refused_claim_over">The takeover request is no longer valid.</string>
+    <string name="circles_succession_failed">The change could not be made. Please try again.</string>
     <string name="circles_coadmin_prompt_title">You are the only admin of this circle</string>
     <string name="circles_coadmin_prompt_text">If you lose your phone, nobody can run the circle until another member takes it over after 44 days. Better name a co-admin: in the member list, choose “Make admin” for a member.</string>
     <string name="circles_coadmin_prompt_dismiss">Not now</string>

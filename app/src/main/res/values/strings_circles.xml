@@ -29,6 +29,11 @@
     <string name="circles_succession_kept">Zůstáváte správcem, žádost o převzetí skončila.</string>
     <string name="circles_succession_claimed_mine">Správu kruhu převezmete %1$s, pokud si ji do té doby některý správce neponechá.</string>
     <string name="circles_succession_claimed_other">%1$s převezme správu kruhu %2$s, pokud si ji do té doby některý správce neponechá.</string>
+    <string name="circles_succession_refused_adult">Správu kruhu může převzít jen dospělý člen.</string>
+    <string name="circles_succession_refused_no_circle">Tento kruh už v telefonu není.</string>
+    <string name="circles_succession_refused_not_now">Správu kruhu teď převzít nelze.</string>
+    <string name="circles_succession_refused_claim_over">Žádost o převzetí už neplatí.</string>
+    <string name="circles_succession_failed">Změnu se nepodařilo provést. Zkuste to prosím znovu.</string>
     <string name="circles_coadmin_prompt_title">Jste jediný správce kruhu</string>
     <string name="circles_coadmin_prompt_text">Když přijdete o telefon, nebude kruh mít kdo spravovat, dokud ho po 44 dnech nepřevezme jiný člen. Jmenujte raději spolusprávce: v seznamu členů zvolte u člena „Jmenovat správcem“.</string>
     <string name="circles_coadmin_prompt_dismiss">Teď ne</string>

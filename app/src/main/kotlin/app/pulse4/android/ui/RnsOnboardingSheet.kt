@@ -54,9 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -304,7 +302,6 @@ fun RnsPublicNodePickerDialog(
     onDismiss: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val reachabilityMap = remember { mutableStateMapOf<String, NodeReachability>() }
     var copiedUrl by remember { mutableStateOf<String?>(null) }
@@ -360,7 +357,7 @@ fun RnsPublicNodePickerDialog(
                             }
                             Row {
                                 IconButton(onClick = {
-                                    clipboard.setText(AnnotatedString(url))
+                                    copyPlainText(ctx, url)
                                     copiedUrl = url
                                 }) {
                                     Icon(Icons.Outlined.ContentCopy, contentDescription = "Kopírovat odkaz", modifier = Modifier.size(18.dp))
@@ -472,7 +469,7 @@ fun RnsQrShareDialog(
     propagationNode: String,
     onDismiss: () -> Unit,
 ) {
-    val clipboard = LocalClipboardManager.current
+    val ctx = LocalContext.current
     var copied by remember { mutableStateOf(false) }
 
     val cleanHost = host.trim()
@@ -534,7 +531,7 @@ fun RnsQrShareDialog(
                         )
                         OutlinedButton(
                             onClick = {
-                                clipboard.setText(AnnotatedString(payload))
+                                copyPlainText(ctx, payload)
                                 copied = true
                             },
                             modifier = Modifier.fillMaxWidth()

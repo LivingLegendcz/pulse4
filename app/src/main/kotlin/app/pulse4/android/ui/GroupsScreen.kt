@@ -2152,7 +2152,7 @@ private fun GroupBranchMembersAndSharingSection(
                             color = Color(0xFFFDE68A)
                         )
                     }
-                    ChildRequestsSection(sl = sl, groupId = currentGroup?.id, onNotice = { notice = it })
+                    ChildRequestsSection(sl = sl, groupId = currentGroup.id, onNotice = { notice = it })
                 }
 
                 Spacer(Modifier.height(10.dp))
@@ -2225,7 +2225,7 @@ private fun GroupBranchMembersAndSharingSection(
                                         val today = LocalDate.now(ZoneId.of(sl.settings.zoneId))
                                         val res = GrantEditor.toggleGroupCategory(
                                             activeGrants = activeGrants,
-                                            groupId = currentGroup?.id,
+                                            groupId = currentGroup.id,
                                             category = cat,
                                             enable = true,
                                             targetRecipients = targetRecipients,
@@ -2281,7 +2281,7 @@ private fun GroupBranchMembersAndSharingSection(
                                         val today = LocalDate.now(ZoneId.of(sl.settings.zoneId))
                                         when (val res = GrantEditor.toggleGroupCategory(
                                             activeGrants = activeGrants,
-                                            groupId = currentGroup?.id,
+                                            groupId = currentGroup.id,
                                             category = cat,
                                             enable = false,
                                             targetRecipients = targetRecipients,
@@ -2327,9 +2327,9 @@ private fun GroupBranchMembersAndSharingSection(
                     categories.forEach { (cat, info, bgRes) ->
                         val (title, subtitle) = info
                         val catColor = cat.unifiedColor()
-                        val matchingGrant = GrantEditor.findGroupCategoryGrant(activeGrants, currentGroup?.id, cat)
+                        val matchingGrant = GrantEditor.findGroupCategoryGrant(activeGrants, currentGroup.id, cat)
                         val isEnabled = matchingGrant != null
-                        val otherCoverage = GrantEditor.otherCoverageRecipients(activeGrants, currentGroup?.id, targetRecipients, cat)
+                        val otherCoverage = GrantEditor.otherCoverageRecipients(activeGrants, currentGroup.id, targetRecipients, cat)
                         val grantSourceText = matchingGrant?.let { g ->
                             GrantEditor.sourceChoiceFrom(g.sources)?.let { " · ${it.label}" }.orEmpty() +
                                 (consentUiLabel(grantStates[g.id] ?: ConsentUiState.NOT_REQUIRED)?.let { " · $it" } ?: "")

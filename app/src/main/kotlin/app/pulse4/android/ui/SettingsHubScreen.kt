@@ -72,9 +72,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -793,7 +791,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
         Spacer(Modifier.height(14.dp))
 
         // O aplikaci & Informace o sestavení
-        val clipboardManager = LocalClipboardManager.current
+        val clipboardContext = LocalContext.current
         Card(
             shape = RoundedCornerShape(22.dp),
             border = BorderStroke(1.dp, Color(0xFF64748B).copy(alpha = 0.35f)),
@@ -802,7 +800,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                 .fillMaxWidth()
                 .clickable {
                     val info = "Pulse4 v${app.pulse4.android.BuildConfig.VERSION_NAME} (build ${app.pulse4.android.BuildConfig.VERSION_CODE}) · SDK ${android.os.Build.VERSION.SDK_INT}"
-                    clipboardManager.setText(AnnotatedString(info))
+                    copyPlainText(clipboardContext, info)
                     feedback = "Informace o verzi zkopírovány do schránky."
                 }
         ) {
@@ -1481,7 +1479,6 @@ private fun GlobalSharingSection(
 private fun SourcesSettingsSection(sl: ServiceLocator) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboardManager.current
     val states by remember(sl) { sl.db.areaStates().all() }.collectAsStateWithLifecycle(emptyList())
     val wState by sl.withings.state.collectAsStateWithLifecycle()
     var sub by rememberSaveable { mutableStateOf(0) }
@@ -2247,11 +2244,11 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             }
                             if (!wSyncState?.lastError.isNullOrBlank()) {
                                 Text(
-                                    "Poslední chyba: ${Labels.syncError(wSyncState?.lastError.orEmpty())}",
+                                    "Poslední chyba: ${Labels.syncError(wSyncState.lastError.orEmpty())}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFFF87171)
                                 )
-                                WithingsPartialSyncDetails(wSyncState?.lastError, states) { fmt.time(it) }
+                                WithingsPartialSyncDetails(wSyncState.lastError, states) { fmt.time(it) }
                             }
 
                             // Adult profiles are intentionally never listed or switchable here: Withings shares data
@@ -2587,7 +2584,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                                         Text(stringResource(R.string.ui_priradit_vahu), style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
                                                     }
                                                 }
-                                                if (bound && binding != null) {
+                                                if (bound) {
                                                     Text(
                                                         "Withings profil: ${binding.profileName ?: "ID ${binding.withingsUid}"}",
                                                         style = MaterialTheme.typography.bodySmall,
@@ -2982,7 +2979,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             }
                             if (hasErr) {
                                 Text(
-                                    "Chyba: ${Labels.syncError(st?.lastError.orEmpty())}",
+                                    "Chyba: ${Labels.syncError(st.lastError.orEmpty())}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFFF87171)
                                 )
@@ -3028,7 +3025,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
         val wAreaState = states.firstOrNull { it.area == "withings.WEIGHT" }
         val wLastSyncMs = wAreaState?.lastSuccessMs ?: wConn?.lastSyncMs ?: webSession?.lastSyncMs
         val wLastError = wAreaState?.lastError?.takeIf {
-            it.isNotBlank() && (wAreaState.lastSuccessMs == null || (wAreaState.lastAttemptMs ?: 0L) > (wAreaState.lastSuccessMs ?: 0L))
+            it.isNotBlank() && (wAreaState.lastSuccessMs == null || (wAreaState.lastAttemptMs ?: 0L) > wAreaState.lastSuccessMs)
         }
         val wErrorText = wFailed?.message ?: wLastError?.let { Labels.syncError(it) }
         val withingsBarColor = when {
@@ -3331,7 +3328,6 @@ private fun HelpBox(steps: List<String>, actions: @Composable () -> Unit) {
 private fun ReticulumSettingsSection(sl: ServiceLocator) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboardManager.current
     val outbox by remember(sl) { sl.db.outbox().recent() }.collectAsStateWithLifecycle(emptyList())
     var tick by remember { mutableStateOf(0) }
     var feedback by remember { mutableStateOf<String?>(null) }
@@ -4104,7 +4100,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                             TextButton(
                                 onClick = {
                                     myInfo?.deliveryHash?.let {
-                                        clipboard.setText(AnnotatedString(it))
+                                        copyPlainText(ctx, it)
                                         feedback = "Adresa zkopírována do schránky"
                                     }
                                 }

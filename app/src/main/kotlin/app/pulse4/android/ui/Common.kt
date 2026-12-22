@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
 import app.pulse4.android.ui.theme.MetricMotifKind
 import app.pulse4.android.ui.theme.MineralBackgroundDark
@@ -164,7 +165,7 @@ fun ChartPointsTogglePill(
                 .clip(CircleShape)
                 .then(
                     if (enabled) Modifier.background(accent)
-                    else Modifier.border(1.4.dp, Color(0xFF64748B), CircleShape)
+                    else Modifier.border(1.4.dp, MutedText, CircleShape)
                 )
         )
         Text(stringResource(R.string.ui_body),
@@ -526,14 +527,14 @@ fun SinglestatCard(
                             )
                         }
                     }
-                    Reading.NotShared -> Text(stringResource(R.string.ui_neni_sdileno), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF64748B))
+                    Reading.NotShared -> Text(stringResource(R.string.ui_neni_sdileno), style = MaterialTheme.typography.bodyMedium, color = MutedText)
                     Reading.DeviceDoesNotMeasure -> {
                         val syncMs = lastSyncMs?.takeIf { it > 0L }
                         Text(
                             "—",
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF64748B)
+                            color = MutedText
                         )
                         Text(
                             if (syncMs != null) "Zatím bez měření · Sync ${fmt.time(syncMs)}" else "Dnes bez měření · klikněte pro historii",
@@ -546,11 +547,11 @@ fun SinglestatCard(
                             "—",
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF64748B)
+                            color = MutedText
                         )
                         Text(stringResource(R.string.ui_zatim_nesynchronizovano_kliknete_pro_detail),
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF64748B)
+                            color = MutedText
                         )
                     }
                 }
@@ -1849,7 +1850,7 @@ fun GarminZoneLegend(channel: Channel, modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             items.forEach { (lbl, _) ->
-                Text(lbl, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 9.sp)
+                Text(lbl, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 10.sp)
             }
         }
     }
@@ -2041,8 +2042,8 @@ fun WeightCompositionStackedAreaChart(
                         Text(
                             "${fmtVal(tickVal)} $unit",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isKey) Color(0xFF94A3B8) else Color(0xFF64748B),
-                            fontSize = 9.sp,
+                            color = if (isKey) Color(0xFF94A3B8) else MutedText,
+                            fontSize = 10.sp,
                             maxLines = 1,
                             softWrap = false
                         )

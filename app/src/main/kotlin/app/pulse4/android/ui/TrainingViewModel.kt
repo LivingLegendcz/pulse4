@@ -2,13 +2,17 @@ package app.pulse4.android.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.pulse4.analytics.ThresholdEstimate
 import app.pulse4.android.R
+import app.pulse4.android.data.ActivitySummaryRow
 import app.pulse4.android.data.ProposalRow
 import app.pulse4.android.data.RoomPlanStore
 import app.pulse4.android.data.TemplateRow
+import app.pulse4.android.data.effectiveMovingTimeS
 import app.pulse4.android.di.OwnPlanEditor
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.di.ServiceMigrations
+import app.pulse4.domain.Sport
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.provider.ProviderError
 import app.pulse4.sync.Wire
@@ -18,6 +22,7 @@ import app.pulse4.training.PlanRevision
 import app.pulse4.training.ScheduledWorkout
 import app.pulse4.training.SubmitResult
 import app.pulse4.training.Workout
+import app.pulse4.ui.AthleteThresholds
 import app.pulse4.ui.Labels
 import app.pulse4.ui.PlanChanges
 import java.time.LocalDate
@@ -29,6 +34,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -65,7 +71,26 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
     val templates: StateFlow<List<TemplateRow>> =
         sl.db.plans().templates().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    private val manualThresholds = MutableStateFlow<Pair<Int?, Int?>>(null to null)
+
+    /** Prahové tempo a výkon pro cíle předvoleb: ruční hodnota, jinak odhad z vlastních aktivit. */
+    val thresholds: StateFlow<AthleteThresholds> =
+        combine(sl.db.activities().allSummaries(), manualThresholds) { rows, (pace, ftp) ->
+            AthleteThresholds.of(pace, ftp, rows.map { it.toThresholdSession() }, System.currentTimeMillis())
+        }.flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AthleteThresholds.NONE)
+
+    /** Uloží ruční hodnoty; `null` vrátí odhad z aktivit. */
+    fun setThresholds(paceSPerKm: Int?, ftpW: Int?) {
+        manualThresholds.value = paceSPerKm to ftpW
+        sl.settings.trainingThresholdPaceS = paceSPerKm
+        sl.settings.trainingFtpW = ftpW
+    }
+
     init {
+        viewModelScope.launch {
+            manualThresholds.value = withContext(Dispatchers.IO) { sl.settings.trainingThresholdPaceS to sl.settings.trainingFtpW }
+        }
         viewModelScope.launch {
             _planId.value = withContext(Dispatchers.IO) {
                 try {
@@ -218,3 +243,11 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
         }
     }
 }
+
+private fun ActivitySummaryRow.toThresholdSession() = ThresholdEstimate.Session(
+    sport = Sport.entries.firstOrNull { it.name == sport } ?: Sport.OTHER,
+    startUtcMs = startUtcMs,
+    distanceM = distanceM,
+    movingTimeS = effectiveMovingTimeS(),
+    avgPowerW = avgPowerW,
+)

@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import app.pulse4.analytics.BestEffort
 import app.pulse4.analytics.RunningDynamicsModel
 import app.pulse4.android.R
+import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.android.ui.theme.MineralOutlineDark
 import app.pulse4.android.ui.theme.MineralSurfaceDark
 import app.pulse4.android.ui.theme.MineralSurfaceVariantDark
@@ -680,16 +681,16 @@ fun GarminTrainingEffectCard(
                     // Popisky matice
                     Column(Modifier.matchParentSize(), verticalArrangement = Arrangement.SpaceBetween) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(stringResource(R.string.ui_anaerobni_kapacita_3_0), style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = Color(0xFFC084FC))
-                            Text(stringResource(R.string.ui_sprint_vo2_max), style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = Color(0xFFFB7185))
+                            Text(stringResource(R.string.ui_anaerobni_kapacita_3_0), style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = Color(0xFFC084FC))
+                            Text(stringResource(R.string.ui_sprint_vo2_max), style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = Color(0xFFFB7185))
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(stringResource(R.string.ui_udrzovani_anaerobni_baze_1_02_9), style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = Color(0xFF94A3B8))
-                            Text(stringResource(R.string.ui_laktatovy_prah), style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = Color(0xFFFBBF24))
+                            Text(stringResource(R.string.ui_udrzovani_anaerobni_baze_1_02_9), style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = Color(0xFF94A3B8))
+                            Text(stringResource(R.string.ui_laktatovy_prah), style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = Color(0xFFFBBF24))
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(stringResource(R.string.ui_bez_anaerobniho_efektu_1_0), style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = Color(0xFF64748B))
-                            Text(stringResource(R.string.ui_dlouhy_beh_vytrvalost), style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = Color(0xFF34D399))
+                            Text(stringResource(R.string.ui_bez_anaerobniho_efektu_1_0), style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = MutedText)
+                            Text(stringResource(R.string.ui_dlouhy_beh_vytrvalost), style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = Color(0xFF34D399))
                         }
                     }
                 }
@@ -701,10 +702,10 @@ fun GarminTrainingEffectCard(
                         .padding(top = 4.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(stringResource(R.string.ui_t_1_0_regenerace), style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = Color(0xFF38BDF8))
-                    Text(stringResource(R.string.ui_t_2_0_zaklad), style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = Color(0xFF10B981))
-                    Text(stringResource(R.string.ui_t_3_0_tempo), style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = Color(0xFFF59E0B))
-                    Text(stringResource(R.string.ui_t_4_05_0_prah), style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = Color(0xFFEF4444))
+                    Text(stringResource(R.string.ui_t_1_0_regenerace), style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = Color(0xFF38BDF8))
+                    Text(stringResource(R.string.ui_t_2_0_zaklad), style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = Color(0xFF10B981))
+                    Text(stringResource(R.string.ui_t_3_0_tempo), style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = Color(0xFFF59E0B))
+                    Text(stringResource(R.string.ui_t_4_05_0_prah), style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = Color(0xFFEF4444))
                 }
 
                 // SEKCE 2: DVA SAMOSTATNÉ HORIZONTÁLNÍ BARY (AEROBNÍ & ANAEROBNÍ) S PUNTÍKEM
@@ -1147,9 +1148,9 @@ fun GarminPerformanceConditionCard(
                         .padding(top = 3.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(stringResource(R.string.ui_t_5_unava), style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = Color(0xFFFB7185))
-                    Text(stringResource(R.string.ui_t_0_norma_vo2_max), style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = Color(0xFF94A3B8))
-                    Text(stringResource(R.string.ui_t_5_spicka), style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = Color(0xFFC084FC))
+                    Text(stringResource(R.string.ui_t_5_unava), style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = Color(0xFFFB7185))
+                    Text(stringResource(R.string.ui_t_0_norma_vo2_max), style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = Color(0xFF94A3B8))
+                    Text(stringResource(R.string.ui_t_5_spicka), style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = Color(0xFFC084FC))
                 }
             }
         }

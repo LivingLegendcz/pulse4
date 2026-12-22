@@ -100,6 +100,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Brush
 import app.pulse4.android.R
+import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.android.ui.theme.MetricMotifKind
 import app.pulse4.android.ui.theme.MetricAtmosphereCatalog
 import app.pulse4.android.ui.theme.drawMetricMotifIllustration
@@ -1129,7 +1130,7 @@ fun TodayScreen(
                             fontWeight = FontWeight.ExtraBold,
                             color = Color(0xFF2DD4BF),
                             letterSpacing = 1.4.sp,
-                            fontSize = 9.5.sp
+                            fontSize = 10.sp
                         )
                     }
                     Text(stringResource(R.string.ui_dnesni_horizont),
@@ -1568,7 +1569,7 @@ fun TodayScreen(
                 Text(
                     "Pulse4 v${app.pulse4.android.BuildConfig.VERSION_NAME} (${app.pulse4.android.BuildConfig.VERSION_CODE})",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF64748B).copy(alpha = 0.6f),
+                    color = MutedText,
                     fontFamily = app.pulse4.android.ui.theme.JetBrainsMonoFamily,
                     fontSize = 10.sp
                 )
@@ -3093,7 +3094,7 @@ fun DedicatedMetricDetailScreen(
                                 Text(stringResource(R.string.ui_orientacni_ekg_krivka), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color(0xFFE2E8F0))
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(stringResource(R.string.ui_ilustrativni_nahled), style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B))
+                                Text(stringResource(R.string.ui_ilustrativni_nahled), style = MaterialTheme.typography.labelSmall, color = MutedText)
                                 ChartInfoAction(remember { ChartInfoTexts.build(ChartKey.ECG_STRIP) })
                             }
                         }
@@ -3105,7 +3106,7 @@ fun DedicatedMetricDetailScreen(
                         Spacer(Modifier.height(6.dp))
                         Text(stringResource(R.string.ui_snimano_senzory_z_leve_a_prave),
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF64748B)
+                            color = MutedText
                         )
                     }
                 }
@@ -3170,7 +3171,7 @@ fun DedicatedMetricDetailScreen(
                                     Spacer(Modifier.width(3.dp))
                                     Text("Usnutí $sleepStartStr", style = MaterialTheme.typography.bodySmall, color = Color(0xFFBAE6FD))
                                     Spacer(Modifier.width(8.dp))
-                                    Text("→", style = MaterialTheme.typography.bodySmall, color = Color(0xFF64748B))
+                                    Text("→", style = MaterialTheme.typography.bodySmall, color = MutedText)
                                     Spacer(Modifier.width(8.dp))
                                     Icon(Icons.Outlined.WbSunny, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(13.dp))
                                     Spacer(Modifier.width(3.dp))
@@ -4177,7 +4178,7 @@ fun LazyMetricHistoryListCard(
                                                         fontFamily = app.pulse4.android.ui.theme.JetBrainsMonoFamily
                                                     ),
                                                     fontWeight = FontWeight.ExtraBold,
-                                                    color = if (counted) Color.White else Color(0xFF64748B)
+                                                    color = if (counted) Color.White else MutedText
                                                 )
                                                 if (deltaVal != null && kotlin.math.abs(deltaVal) >= 0.05) {
                                                     val convD = fmt.convertWeight(deltaVal)
@@ -4275,7 +4276,7 @@ fun LazyMetricHistoryListCard(
                                                     Text(
                                                         obs.provider.name + notCountedLabel?.let { " · $it" }.orEmpty(),
                                                         style = MaterialTheme.typography.labelSmall,
-                                                        color = Color(0xFF64748B)
+                                                        color = MutedText
                                                     )
                                                 }
                                             }
@@ -4287,7 +4288,7 @@ fun LazyMetricHistoryListCard(
                                                 fontFamily = app.pulse4.android.ui.theme.JetBrainsMonoFamily
                                             ),
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = if (counted) cfg.color else Color(0xFF64748B)
+                                            color = if (counted) cfg.color else MutedText
                                         )
                                     }
                                 }
@@ -4758,7 +4759,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                     fontWeight = FontWeight.ExtraBold,
                                     color = heroAccentColor,
                                     letterSpacing = 1.2.sp,
-                                    fontSize = 9.5.sp,
+                                    fontSize = 10.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
@@ -4812,7 +4813,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFFCBD5E1),
                             letterSpacing = 0.9.sp,
-                            fontSize = 9.5.sp
+                            fontSize = 10.sp
                         )
                         if (selectedTypes.size > 1) {
                             Text(
@@ -4940,7 +4941,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.ExtraBold,
                                                     color = preset.accentColor,
-                                                    fontSize = 8.5.sp,
+                                                    fontSize = 10.sp,
                                                     modifier = Modifier
                                                         .background(Color(0xCC050912), RoundedCornerShape(6.dp))
                                                         .padding(horizontal = 5.dp, vertical = 2.dp)
@@ -4981,11 +4982,12 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(stringResource(R.string.ui_jednotlive_metriky_klepnutim_vyberete),
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFFCBD5E1),
                             letterSpacing = 0.9.sp,
-                            fontSize = 9.5.sp
+                            fontSize = 10.sp
                         )
                         Box {
                             Row(
@@ -5005,6 +5007,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                 Spacer(Modifier.width(5.dp))
                                 Text(
                                     "Multi-výběr (${selectedTypes.size})",
+                                    maxLines = 1,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
@@ -5991,7 +5994,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                         Text(stringResource(R.string.ui_pasmo),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = Color(0xFFCBD5E1),
-                                            fontSize = 8.5.sp
+                                            fontSize = 10.sp
                                         )
                                     }
                                 }
@@ -6676,7 +6679,7 @@ fun ActivitiesScreen(
                             fontWeight = FontWeight.ExtraBold,
                             color = Color(0xFFF59E0B),
                             letterSpacing = 1.0.sp,
-                            fontSize = 9.sp
+                            fontSize = 10.sp
                         )
                     }
                     Text(stringResource(R.string.ui_aktivity_trasy),
@@ -6853,12 +6856,13 @@ fun ActivitiesScreen(
                         )
                     }
                     Column(Modifier.padding(18.dp)) {
-                        Row(
+                        // Při větším písmu se volba období přesune pod nadpis, místo aby ho stlačila do úzkého sloupce.
+                        FlowRow(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(Modifier.weight(1f)) {
+                            Column {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -6934,7 +6938,7 @@ fun ActivitiesScreen(
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color.White
                                     )
-                                    Text(stringResource(R.string.ui_vzdalenost), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 9.sp)
+                                    Text(stringResource(R.string.ui_vzdalenost), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 10.sp)
                                 }
                                 Column(Modifier.weight(1f)) {
                                     Text(
@@ -6945,7 +6949,7 @@ fun ActivitiesScreen(
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color.White
                                     )
-                                    Text(stringResource(R.string.ui_cas_pohybu), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 9.sp)
+                                    Text(stringResource(R.string.ui_cas_pohybu), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 10.sp)
                                 }
                                 Column(Modifier.weight(0.85f)) {
                                     Text(
@@ -6956,7 +6960,7 @@ fun ActivitiesScreen(
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color(0xFFFBBF24)
                                     )
-                                    Text(stringResource(R.string.ui_prevyseni), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 9.sp)
+                                    Text(stringResource(R.string.ui_prevyseni), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 10.sp)
                                 }
                                 Column(Modifier.weight(0.85f)) {
                                     Text(
@@ -6967,7 +6971,7 @@ fun ActivitiesScreen(
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color(0xFF2DD4BF)
                                     )
-                                    Text(stringResource(R.string.ui_energie), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 9.sp)
+                                    Text(stringResource(R.string.ui_energie), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 10.sp)
                                 }
                             }
                         }
@@ -7424,9 +7428,9 @@ internal fun ActivityCardItem(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         androidx.compose.material3.Surface(
@@ -7450,7 +7454,7 @@ internal fun ActivityCardItem(
                                     fontWeight = FontWeight.ExtraBold,
                                     color = Color.White,
                                     letterSpacing = 0.8.sp,
-                                    fontSize = 9.5.sp
+                                    fontSize = 10.sp
                                 )
                             }
                         }
@@ -7464,7 +7468,7 @@ internal fun ActivityCardItem(
                                 Text(
                                     "P2P · ${a.ownerName}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontSize = 9.5.sp,
+                                    fontSize = 10.sp,
                                     color = Color(0xFF34D399),
                                     fontWeight = FontWeight.ExtraBold,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -8097,7 +8101,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color.White,
                                         letterSpacing = 0.8.sp,
-                                        fontSize = 9.5.sp
+                                        fontSize = 10.sp
                                     )
                                 }
                             }
@@ -8112,7 +8116,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color(0xFF34D399),
-                                        fontSize = 9.5.sp,
+                                        fontSize = 10.sp,
                                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                                     )
                                 }
@@ -8178,7 +8182,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color(0xFF38BDF8),
-                                        fontSize = 9.5.sp
+                                        fontSize = 10.sp
                                     )
                                     Text(stringResource(R.string.ui_zrusit_vyrez),
                                         style = MaterialTheme.typography.labelSmall,
@@ -8969,7 +8973,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = ch.color(),
                                                         fontWeight = FontWeight.Bold,
-                                                        fontSize = 9.5.sp,
+                                                        fontSize = 10.sp,
                                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                                     )
                                                 }
@@ -9432,7 +9436,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Column(Modifier.padding(12.dp)) {
-                                            Text(stringResource(R.string.ui_t_1_km_rekord), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = Color(0xFFFBBF24), fontSize = 9.5.sp)
+                                            Text(stringResource(R.string.ui_t_1_km_rekord), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = Color(0xFFFBBF24), fontSize = 10.sp)
                                             Spacer(Modifier.height(4.dp))
                                             Text(fmt.duration(it), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = Color.White)
                                         }
@@ -9446,7 +9450,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Column(Modifier.padding(12.dp)) {
-                                            Text(stringResource(R.string.ui_t_1_mile_rekord), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = Color(0xFF38BDF8), fontSize = 9.5.sp)
+                                            Text(stringResource(R.string.ui_t_1_mile_rekord), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = Color(0xFF38BDF8), fontSize = 10.sp)
                                             Spacer(Modifier.height(4.dp))
                                             Text(fmt.duration(it), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = Color.White)
                                         }
@@ -9460,7 +9464,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Column(Modifier.padding(12.dp)) {
-                                            Text(stringResource(R.string.ui_t_5_km_rekord), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = Color(0xFF34D399), fontSize = 9.5.sp)
+                                            Text(stringResource(R.string.ui_t_5_km_rekord), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = Color(0xFF34D399), fontSize = 10.sp)
                                             Spacer(Modifier.height(4.dp))
                                             Text(fmt.duration(it), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = Color.White)
                                         }
@@ -9531,11 +9535,11 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                     .fillMaxWidth()
                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                             ) {
-                                Text(stringResource(R.string.ui_kolo), Modifier.width(42.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF64748B), fontSize = 9.5.sp)
-                                Text(stringResource(R.string.ui_cas), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF64748B), fontSize = 9.5.sp)
-                                Text(stringResource(R.string.ui_vzdal), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF64748B), fontSize = 9.5.sp)
-                                Text(stringResource(R.string.ui_tempo_2), Modifier.weight(1.1f), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF64748B), fontSize = 9.5.sp)
-                                Text(stringResource(R.string.ui_tep), Modifier.weight(0.9f), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF64748B), fontSize = 9.5.sp)
+                                Text(stringResource(R.string.ui_kolo), Modifier.width(42.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MutedText, fontSize = 10.sp)
+                                Text(stringResource(R.string.ui_cas), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MutedText, fontSize = 10.sp)
+                                Text(stringResource(R.string.ui_vzdal), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MutedText, fontSize = 10.sp)
+                                Text(stringResource(R.string.ui_tempo_2), Modifier.weight(1.1f), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MutedText, fontSize = 10.sp)
+                                Text(stringResource(R.string.ui_tep), Modifier.weight(0.9f), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MutedText, fontSize = 10.sp)
                             }
 
                             laps.take(25).forEach { lap ->
@@ -9735,7 +9739,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Column(Modifier.padding(12.dp)) {
-                                        Text(stringResource(R.string.ui_kadence), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFC084FC), fontSize = 9.5.sp)
+                                        Text(stringResource(R.string.ui_kadence), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFC084FC), fontSize = 10.sp)
                                         Spacer(Modifier.height(3.dp))
                                         Text(
                                             effCad?.let { "${fmt.number(it, 0)} spm" } ?: "—",
@@ -9757,7 +9761,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Column(Modifier.padding(12.dp)) {
-                                        Text(stringResource(R.string.ui_delka_kroku), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8), fontSize = 9.5.sp)
+                                        Text(stringResource(R.string.ui_delka_kroku), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8), fontSize = 10.sp)
                                         Spacer(Modifier.height(3.dp))
                                         Text(
                                             fmt.stride(effStrideM),
@@ -9784,7 +9788,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Column(Modifier.padding(12.dp)) {
-                                        Text(stringResource(R.string.ui_kontakt_se_zemi_gct), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFF472B6), fontSize = 9.5.sp)
+                                        Text(stringResource(R.string.ui_kontakt_se_zemi_gct), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFF472B6), fontSize = 10.sp)
                                         Spacer(Modifier.height(3.dp))
                                         Text(
                                             effGct?.let { "${fmt.number(it, 0)} ms" } ?: "—",
@@ -9802,7 +9806,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Column(Modifier.padding(12.dp)) {
-                                        Text(stringResource(R.string.ui_vertikalni_oscilace), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF2DD4BF), fontSize = 9.5.sp)
+                                        Text(stringResource(R.string.ui_vertikalni_oscilace), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF2DD4BF), fontSize = 10.sp)
                                         Spacer(Modifier.height(3.dp))
                                         Text(
                                             effVo?.let { "${fmt.number(it, 1)} cm" } ?: "—",
@@ -9904,7 +9908,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Column(Modifier.padding(12.dp)) {
-                                            Text(stringResource(R.string.ui_prumerny), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFFBBF24), fontSize = 9.5.sp)
+                                            Text(stringResource(R.string.ui_prumerny), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFFBBF24), fontSize = 10.sp)
                                             Spacer(Modifier.height(3.dp))
                                             Text("${fmt.number(it, 0)} W", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = Color.White)
                                         }
@@ -9918,7 +9922,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Column(Modifier.padding(12.dp)) {
-                                            Text(stringResource(R.string.ui_norm_np), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8), fontSize = 9.5.sp)
+                                            Text(stringResource(R.string.ui_norm_np), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8), fontSize = 10.sp)
                                             Spacer(Modifier.height(3.dp))
                                             Text("${fmt.number(it, 0)} W", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = Color.White)
                                         }
@@ -9932,7 +9936,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Column(Modifier.padding(12.dp)) {
-                                            Text(stringResource(R.string.ui_maximalni), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFFB7185), fontSize = 9.5.sp)
+                                            Text(stringResource(R.string.ui_maximalni), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFFB7185), fontSize = 10.sp)
                                             Spacer(Modifier.height(3.dp))
                                             Text("${fmt.number(it, 0)} W", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = Color.White)
                                         }
@@ -10187,7 +10191,7 @@ fun ActivityCompareScreen(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(0xFF38BDF8),
-                                fontSize = 9.5.sp,
+                                fontSize = 10.sp,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -10248,7 +10252,7 @@ fun ActivityCompareScreen(
                             Text(
                                 fmt.timeOrDate(act.startUtcMs, act.domainActivity?.zoneId, act.localDate),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF64748B),
+                                color = MutedText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )

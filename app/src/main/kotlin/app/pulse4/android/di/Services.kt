@@ -2944,10 +2944,18 @@ class ShareService internal constructor(
         return Result.success(updated)
     }
 
+    /**
+     * Sixth audit (31): under `planLock`, as [removeMemberFromGroup]. The admin that handed the circle over leaves
+     * it, and a share plan computed before used to enqueue this device's circle data for it afterwards.
+     */
     fun acceptAdminHandover(
         groupId: String,
         nowMs: Long = System.currentTimeMillis(),
-    ): Result<Group> {
+    ): Result<Group> = synchronized(planLock) { acceptHandover(groupId, nowMs) }
+
+    /** Without the plan lock: a guardian's approval makes this change inside the receive transaction. */
+    @Suppress("ReturnCount")
+    private fun acceptHandover(groupId: String, nowMs: Long): Result<Group> {
         val group = groups()[groupId] ?: return Result.failure(IllegalArgumentException("Kruh nenalezen."))
         val self = selfIdProvider()
         if (!consent.mayBroadcastGroup(self, group, nowMs)) {
@@ -3031,9 +3039,14 @@ class ShareService internal constructor(
      * Odebere člena ze skupiny, zruší jeho čekající položky v outboxu, vyřadí ho z vlastních grantů a rozešle aktualizaci členství.
      * Review B-07: only an admin of the circle can do this. For anybody else nothing changes and a failure is returned
      * (the other devices would refuse the update anyway, and the caller used to report a success).
+     * Sixth audit (31): runs under `planLock`. A share plan computed before the removal used to enqueue its items for
+     * the removed member after the member's queue had been cancelled here, and they were delivered.
      */
+    fun removeMemberFromGroup(group: Group, memberId: String): Result<Group> =
+        synchronized(planLock) { removeMemberLocked(group, memberId) }
+
     @Suppress("ReturnCount")
-    fun removeMemberFromGroup(group: Group, memberId: String): Result<Group> {
+    private fun removeMemberLocked(group: Group, memberId: String): Result<Group> {
         val self = selfIdProvider()
         val current = groups()[group.id] ?: group
         val updated = CircleAdminPolicy.removeMember(current, self, memberId)
@@ -3072,7 +3085,7 @@ class ShareService internal constructor(
     private fun applyApprovedCircleChange(change: OwnCircleChange, nowMs: Long) {
         when (change.type) {
             OwnCircleChange.Type.PROMOTE -> promoteCircleAdmin(change.circleId, change.targetId)
-            OwnCircleChange.Type.ACCEPT_HANDOVER -> acceptAdminHandover(change.circleId, nowMs)
+            OwnCircleChange.Type.ACCEPT_HANDOVER -> acceptHandover(change.circleId, nowMs)
         }
     }
 
@@ -3138,6 +3151,8 @@ class ShareService internal constructor(
         for (g in ownGroupGrants) {
             if (g.active && g.recipients.any { it in dropped }) saveGrantDirect(g.copy(recipients = g.recipients - dropped))
         }
+        // Sixth audit (31): this runs without `planLock`; a plan that is running now may still enqueue for the dropped.
+        recipientRecheck.note(ownGroupGrants.map { it.id })
     }
 
     /** Uloží kruh a ihned rozešle aktualizaci členství všem členům (a případným odebraným) + spustí synchronizaci. */
@@ -3236,6 +3251,9 @@ class ShareService internal constructor(
         recordDeliveredKey(grantId, recipient, key)
     }
     private val contactCleanup = ContactRemovalCleanup(data, settings, outbox, onDropContactKey)
+
+    /** Sixth audit (31): grants whose queued items are checked again once no share plan is running. */
+    private val recipientRecheck = RecipientRecheck(data, settings, outbox) { id, recipient -> onCancelDepositCache(id, recipient) }
 
     /** Review H2-V01: keys of circle members that an admin passed on, so that members need not pair with each other. */
     internal val circleKeys = CircleKeyring(data, settings, dropTransportKey = onDropContactKey)
@@ -3546,6 +3564,7 @@ class ShareService internal constructor(
 
     /** Completes revocations queued by receive handlers (removal requests, queued items); returns how many ran. */
     fun drainPendingRevokes(nowMs: Long = System.currentTimeMillis()): Int = synchronized(planLock) {
+        recipientRecheck.run(grants(), groups())
         val raw = settings.getRaw(PENDING_REVOKES_KEY) ?: return@synchronized 0
         val pending = runCatchingCancellable { json.decodeFromString(pendingRevokeSerializer, raw) }.getOrNull().orEmpty()
         if (pending.isEmpty()) return@synchronized 0

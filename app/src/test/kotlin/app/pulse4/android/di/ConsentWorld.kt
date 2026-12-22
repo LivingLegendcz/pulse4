@@ -89,6 +89,9 @@ abstract class ConsentWorld {
         val outbox = OutboxManager(RoomOutboxStore(db))
         val removedContacts = mutableListOf<String>()
         val endedChildLinks = mutableListOf<String>()
+
+        /** Runs in the middle of a share run, after the planner read grants and circles (a test stops the run there). */
+        var duringPlan: () -> Unit = {}
         val share = ShareService(
             data = RoomPulseDataAccess(db),
             settings = RealShareSettingsAccess(settings),
@@ -99,6 +102,7 @@ abstract class ConsentWorld {
             signDetached = { E2eeCrypto.signDetached(priv, it) },
             onRemoveContact = { removedContacts += it },
             onChildLinkEnded = { endedChildLinks += it },
+            ownerBodyView = { observations, _, _ -> duringPlan(); observations },
             ownPublicKey = { pubB64 },
         )
         val receiver = Receiver(

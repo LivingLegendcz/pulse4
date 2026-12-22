@@ -1581,22 +1581,7 @@ internal class GuardianConsentService(
         if (ex.parentId != link.parentId || ex.childId != link.childId || ex.initiator != self ||
             !FamilyLinkPolicy.isValidRemoteResponse(ex, author)
         ) {
-            // Concurrent cancel/accept race: child cancelled PENDING link while parent simultaneously accepted it.
-            // Re-emit our revocation so the parent converges to REVOKED even if the earlier cancel was lost. Queued
-            // right here it never went out: this refusal rolls the receive transaction back, the queued message
-            // included. So it is noted and sent after the transaction ([sendEndedLinkReminders]).
-            if (ex.status == FamilyLinkStatus.REVOKED &&
-                ex.initiator == self &&
-                self == ex.childId &&
-                author == ex.parentId &&
-                link.status == FamilyLinkStatus.VERIFIED &&
-                link.version == ex.version
-            ) {
-                val alreadyQueued = data.outbox().all().any {
-                    it.kind == Kinds.FAMILY_LINK_REVOKE && it.objectId == ex.id && it.recipient == ex.parentId && it.state in activeOutbox
-                }
-                if (!alreadyQueued) endedLinkReminders += ex.id to ex.parentId
-            }
+            remindAfterCancelAcceptRace(self, author, ex, link)
             return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
         }
         if (link.version <= ex.version) return stale
@@ -1640,6 +1625,28 @@ internal class GuardianConsentService(
             syncApprovedConsentsToGuardian(self, verified.parentId, nowMs)
         }
         return applied
+    }
+
+    /**
+     * A refused FAMILY_LINK_RESPONSE in the concurrent cancel/accept race: the child cancelled a PENDING link while
+     * the parent simultaneously accepted it. Our revocation is said again so the parent converges to REVOKED even if
+     * the earlier cancel was lost. Queued right in the handler it never went out: the refusal rolls the receive
+     * transaction back, the queued message included. So it is noted and sent after the transaction
+     * ([sendEndedLinkReminders]).
+     */
+    private fun remindAfterCancelAcceptRace(self: String, author: String, ex: FamilyLink, link: FamilyLink) {
+        if (ex.status == FamilyLinkStatus.REVOKED &&
+            ex.initiator == self &&
+            self == ex.childId &&
+            author == ex.parentId &&
+            link.status == FamilyLinkStatus.VERIFIED &&
+            link.version == ex.version
+        ) {
+            val alreadyQueued = data.outbox().all().any {
+                it.kind == Kinds.FAMILY_LINK_REVOKE && it.objectId == ex.id && it.recipient == ex.parentId && it.state in activeOutbox
+            }
+            if (!alreadyQueued) endedLinkReminders += ex.id to ex.parentId
+        }
     }
 
     /**

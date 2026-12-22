@@ -3818,9 +3818,7 @@ class ShareService internal constructor(
             // recipient now. The recipient list of this grant alone says too little in both directions: another
             // grant may still give the plan to someone this one dropped, and a recipient who stays may have lost
             // the right to the plan.
-            val known = key.startsWith("daily/") || key.startsWith("activity/") ||
-                key.startsWith(app.pulse4.training.PlanPublication.PLAN_KEY_PREFIX)
-            if (known) isCovered(recipient, key) else recipient in stillRecipient
+            if (judgedByCoverage(key)) isCovered(recipient, key) else recipient in stillRecipient
         }
         // Audit 2026-12 (8): a key that stays covered may now carry fewer fields or sources. Its open upserts under
         // this grant (any open state, not only QUEUED) are cancelled, so the wider content cannot leave the phone any
@@ -3857,9 +3855,14 @@ class ShareService internal constructor(
         return uncovered.size
     }
 
+    /** The keys [coverageChecker] can judge: days, activities and copies of shared plans. */
+    private fun judgedByCoverage(objectKey: String): Boolean =
+        objectKey.startsWith("daily/") || objectKey.startsWith("activity/") ||
+            objectKey.startsWith(app.pulse4.training.PlanPublication.PLAN_KEY_PREFIX)
+
     /**
-     * Is (recipient, object key) still shared by one of [coveringGrants]? Daily, activity and plan-copy keys only;
-     * other keys are never covered. Results are cached for the returned function's lifetime.
+     * Is (recipient, object key) still shared by one of [coveringGrants]? Daily, activity and plan-copy keys only
+     * ([judgedByCoverage]); other keys are never covered. Results are cached for the returned function's lifetime.
      */
     private fun coverageChecker(coveringGrants: List<ShareGrant>, nowMs: Long): (String, String) -> Boolean {
         val allGroups = groups()

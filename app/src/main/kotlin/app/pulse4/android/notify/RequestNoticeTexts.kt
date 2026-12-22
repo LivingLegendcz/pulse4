@@ -24,10 +24,7 @@ internal class SenderWords(val someone: String, val circleMember: String, val ci
  */
 internal object RequestNoticeTexts {
     fun of(r: IncomingRequest, words: SenderWords): RequestNoticeText {
-        val name = IncomingRequestPlanner.displayLine(r.from)
-        // Jméno od správce kruhu se nejdřív zkrátí na jeden řádek a teprve pak dostane poznámku: dlouhé jméno ji
-        // z oznámení nevytlačí.
-        val from = if (r.fromCircleMember) name?.let(words.circleMemberNamed) ?: words.circleMember else name ?: words.someone
+        val from = sender(r, words)
         val subject = IncomingRequestPlanner.displayLine(r.subject).orEmpty()
         return when (r.kind) {
             RequestKind.PAIRING -> RequestNoticeText(R.string.notify_pairing_title, R.string.notify_pairing_text, listOf(from))
@@ -51,14 +48,26 @@ internal object RequestNoticeTexts {
             RequestKind.MAJORITY_RELEASED,
             RequestKind.MAJORITY_OBJECTED,
             -> family(r.kind, from)
-            // Člen kruhu, se kterým telefon spárovaný není, není kontakt: zpráva o něm tak nemluví.
-            RequestKind.CONTACT_KEY_CHANGED -> if (r.fromCircleMember) {
-                RequestNoticeText(FamilyNoticeTexts.memberRotatedTitle, FamilyNoticeTexts.memberRotatedText, listOf(from))
-            } else {
-                RequestNoticeText(FamilyNoticeTexts.contactRotatedTitle, FamilyNoticeTexts.contactRotatedText, listOf(from))
-            }
+            RequestKind.CONTACT_KEY_CHANGED -> keyChanged(r.fromCircleMember, from)
         }
     }
+
+    /**
+     * Kdo zprávu poslal, na jeden řádek. Jméno od správce kruhu se nejdřív zkrátí na jeden řádek a teprve pak dostane
+     * poznámku: dlouhé jméno ji z oznámení nevytlačí.
+     */
+    private fun sender(r: IncomingRequest, words: SenderWords): String {
+        val name = IncomingRequestPlanner.displayLine(r.from)
+        return if (r.fromCircleMember) name?.let(words.circleMemberNamed) ?: words.circleMember else name ?: words.someone
+    }
+
+    /** Člen kruhu, se kterým telefon spárovaný není, není kontakt: zpráva o změně jeho klíče o něm tak nemluví. */
+    private fun keyChanged(fromCircleMember: Boolean, from: String): RequestNoticeText =
+        if (fromCircleMember) {
+            RequestNoticeText(FamilyNoticeTexts.memberRotatedTitle, FamilyNoticeTexts.memberRotatedText, listOf(from))
+        } else {
+            RequestNoticeText(FamilyNoticeTexts.contactRotatedTitle, FamilyNoticeTexts.contactRotatedText, listOf(from))
+        }
 
     /** Zprávy o náhradě zástupce a o konci dohledu mluví slovy [FamilyNoticeTexts] (review B-05). */
     private fun family(kind: RequestKind, from: String): RequestNoticeText {

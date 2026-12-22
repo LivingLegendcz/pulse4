@@ -210,4 +210,18 @@
     <string name="restore_preview_handed_over">Starý telefon identitu při této záloze předal a přestal ji používat. Pokračujte jen tehdy, když to na starém telefonu stále platí (ukazuje, že identitu předal). Kdyby ji mezitím začal používat znovu, dva telefony se stejnou identitou by se navzájem rušily a zprávy by se ztrácely.</string>
     <string name="restore_preview_confirm">Obnovit</string>
     <string name="restore_preview_confirm_takeover">Převzít identitu</string>
+
+    <!-- Systémová oznámení o rodinných zprávách a o změně klíče kontaktu (FamilyNoticeTexts); %1$s je jméno, pod kterým telefon druhou stranu zná. -->
+    <string name="family_notice_succession_review_title">Dítě nahrazuje zástupce</string>
+    <string name="family_notice_succession_review_text">%1$s nahrazuje telefon zástupce novým. Pokud to není v pořádku, odmítněte to v Nastavení → Rodina.</string>
+    <string name="family_notice_succession_refused_title">Náhrada zástupce odmítnuta</string>
+    <string name="family_notice_succession_refused_text">%1$s náhradu zástupce odmítá. Nic se nemění.</string>
+    <string name="family_notice_majority_review_title">Dítě hlásí plnoletost</string>
+    <string name="family_notice_majority_review_text">Telefon, který znáte jako %1$s, hlásí, že jeho uživateli je podle data narození 18 let. Pokud to nesedí, vzneste námitku v Nastavení → Rodina; jinak dohled po uplynutí lhůty skončí.</string>
+    <string name="family_notice_majority_released_title">Dohled skončil</string>
+    <string name="family_notice_majority_released_text">Dohled nad telefonem, který znáte jako %1$s, skončil podle data narození.</string>
+    <string name="family_notice_majority_objected_title">Námitka proti konci dohledu</string>
+    <string name="family_notice_majority_objected_text">%1$s s koncem dohledu nesouhlasí. Dohled trvá, dokud vás zástupce neuvolní.</string>
+    <string name="identity_notice_contact_rotated_title">Kontakt změnil klíč identity</string>
+    <string name="identity_notice_contact_rotated_text">%1$s přešel na nový klíč a váš telefon ho následoval. Pokud o tom kontakt neví, mohl se jeho telefon dostat do cizích rukou: ověřte si to u něj jinou cestou.</string>
 </resources>

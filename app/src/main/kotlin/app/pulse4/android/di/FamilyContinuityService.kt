@@ -291,6 +291,15 @@ internal class FamilyContinuityService(
         return if (mark > (delivery.oldReceiptMark ?: 0L)) GuardianSuccessionPolicy.noteOldAlive(out, mark) else out
     }
 
+    /**
+     * Reports an incoming message to [onIncoming]. The hook runs inside the receive transaction, so its failure must
+     * never undo what the message did: an exception from a notifier would otherwise roll back a guardian's refusal or
+     * objection and answer it with a rejection, which the guardian's phone does not send again.
+     */
+    private fun tell(kind: FamilyNoticeKind, other: String) {
+        runCatchingCancellable { onIncoming(kind, other) }.onFailure { e -> PLog.w(TAG, e) { "Notice hook failed for $kind" } }
+    }
+
     /** The child stops a waiting succession (wrong person picked, the old phone turned up). */
     fun cancelSuccession(id: String, nowMs: Long = System.currentTimeMillis()): Boolean {
         var done = false
@@ -345,7 +354,7 @@ internal class FamilyContinuityService(
             !GuardianSuccessionPolicy.mayVeto(s, author, consent.links()) -> HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
             else -> {
                 end(self, s, SuccessionStatus.VETOED, author, nowMs)
-                onIncoming(FamilyNoticeKind.SUCCESSION_REFUSED, author)
+                tell(FamilyNoticeKind.SUCCESSION_REFUSED, author)
                 HandlerResult.Applied
             }
         }
@@ -513,7 +522,7 @@ internal class FamilyContinuityService(
         val open = s.status == SuccessionStatus.WAITING && notice.vetoedAtMs == null
         return when {
             !open -> notice
-            self != s.newGuardianId -> notice.also { onIncoming(FamilyNoticeKind.SUCCESSION_TO_REVIEW, s.childId) }
+            self != s.newGuardianId -> notice.also { tell(FamilyNoticeKind.SUCCESSION_TO_REVIEW, s.childId) }
             // A minor is nobody's guardian: its phone declines by itself (the age is only what that phone says).
             consent.ageState() == AgeState.MINOR -> notice.copy(vetoedAtMs = nowMs).also { emitVeto(self, s, nowMs) }
             else -> notice
@@ -717,7 +726,7 @@ internal class FamilyContinuityService(
             else -> {
                 state.sent.values.forEach(::cancelOpen)
                 saveMajority(state.copy(objectedBy = author, sent = emptyMap()))
-                onIncoming(FamilyNoticeKind.MAJORITY_OBJECTED, author)
+                tell(FamilyNoticeKind.MAJORITY_OBJECTED, author)
                 HandlerResult.Applied
             }
         }
@@ -758,7 +767,7 @@ internal class FamilyContinuityService(
         when {
             // An objection is final for the date: a new claim of the same child is answered with it again.
             same == null && notice.objectedAtMs != null -> emitObjection(self, claim, nowMs)
-            notice.objectedAtMs == null -> onIncoming(FamilyNoticeKind.MAJORITY_TO_REVIEW, child)
+            notice.objectedAtMs == null -> tell(FamilyNoticeKind.MAJORITY_TO_REVIEW, child)
         }
         return HandlerResult.Applied
     }
@@ -790,7 +799,7 @@ internal class FamilyContinuityService(
         val notice = (same ?: MajorityNotice(claim, nowMs, objectedAtMs = existing?.objectedAtMs))
             .copy(claim = claim, releasedAtMs = nowMs, unexpected = !expected)
         saveMajorityNotices(all.filter { it.claim.childId != child } + notice)
-        onIncoming(FamilyNoticeKind.MAJORITY_RELEASED, child)
+        tell(FamilyNoticeKind.MAJORITY_RELEASED, child)
         return HandlerResult.Applied
     }
 

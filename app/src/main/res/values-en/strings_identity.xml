@@ -202,4 +202,18 @@
     <string name="restore_preview_handed_over">The old phone handed the identity over with this backup and stopped using it. Continue only if that is still true on the old phone (it shows that the identity was handed over). If it started using the identity again in the meantime, two phones with the same identity would get in each other\'s way and messages would be lost.</string>
     <string name="restore_preview_confirm">Restore</string>
     <string name="restore_preview_confirm_takeover">Take over the identity</string>
+
+    <!-- System notifications for family messages and for a contact's key change (FamilyNoticeTexts); %1$s is the name under which this phone knows the other party. -->
+    <string name="family_notice_succession_review_title">A child is replacing a guardian</string>
+    <string name="family_notice_succession_review_text">%1$s is replacing a guardian\'s phone by a new one. If that is not right, refuse it in Settings → Family.</string>
+    <string name="family_notice_succession_refused_title">Guardian replacement refused</string>
+    <string name="family_notice_succession_refused_text">%1$s refuses the replacement of the guardian. Nothing changes.</string>
+    <string name="family_notice_majority_review_title">A child reports coming of age</string>
+    <string name="family_notice_majority_review_text">The phone you know as %1$s reports that, by the date of birth, its user is 18. If that is wrong, object in Settings → Family; otherwise the supervision ends when the period is over.</string>
+    <string name="family_notice_majority_released_title">Supervision ended</string>
+    <string name="family_notice_majority_released_text">The supervision of the phone you know as %1$s ended by the date of birth.</string>
+    <string name="family_notice_majority_objected_title">Objection to the end of supervision</string>
+    <string name="family_notice_majority_objected_text">%1$s does not agree with the end of the supervision. It continues until a guardian releases you.</string>
+    <string name="identity_notice_contact_rotated_title">A contact changed their identity key</string>
+    <string name="identity_notice_contact_rotated_text">%1$s moved to a new key and your phone followed it. If the contact does not know about it, their phone may be in the wrong hands: check with them another way.</string>
 </resources>

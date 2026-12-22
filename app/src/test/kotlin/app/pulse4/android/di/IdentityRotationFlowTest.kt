@@ -399,6 +399,25 @@ internal class IdentityRotationFlowTest : IdentityWorld() {
     }
 
     @Test
+    fun `the phone that follows a contact's new key reports it once, and a broken notifier undoes nothing`() {
+        val alice = Phone("Alice", 1)
+        val bob = Phone("Bob", 2)
+        adults(alice, bob)
+        alice.knows(bob); bob.knows(alice)
+        val oldAlice = alice.id
+        val started = alice.identity.startRotation(now).getOrThrow()
+        val notice = alice.db.outbox().all().single { it.kind == Kinds.IDENTITY_ROTATE }
+        bob.noticeFailure = IllegalStateException("the notifier is broken")
+
+        assertIs<Outcome.Applied>(bob.receiver.receive(oldAlice, notice.wire, now + 1))
+        assertIs<Outcome.Duplicate>(bob.receiver.receive(oldAlice, notice.wire, now + 2))
+
+        assertEquals(listOf(started.newId), bob.rotatedContacts, "told once, with the id the contact has now")
+        assertNotNull(bob.db.contacts().get(started.newId), "and the change stays although the notifier failed")
+        assertNull(bob.db.contacts().get(oldAlice))
+    }
+
+    @Test
     fun `an identity somebody gave up gets nothing but the answer to its own change`() {
         val alice = Phone("Alice", 1)
         val bob = Phone("Bob", 2)

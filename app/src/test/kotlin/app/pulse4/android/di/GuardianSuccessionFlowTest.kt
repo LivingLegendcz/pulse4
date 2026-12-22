@@ -136,6 +136,33 @@ internal class GuardianSuccessionFlowTest : IdentityWorld() {
     }
 
     @Test
+    fun `a notifier that fails does not undo a guardian's refusal`() {
+        // The hook for system notifications runs inside the receive transaction. An exception from it rolled the
+        // refusal back and answered it with a rejection, which the guardian's phone never sends again: the
+        // replacement then went through as if nobody had refused.
+        val child = Phone("Kid", 1)
+        val mom = Phone("Mom", 2)
+        val stranger = Phone("Stranger", 3)
+        link(child, mom, now)
+        child.knows(stranger); stranger.knows(child)
+        val s = child.family.startSuccession(mom.id, stranger.id, now + 100).getOrThrow()
+        deliver(child, stranger, now + 101)
+        assertNotNull(stranger.share.respondFamilyLink(s.newLinkId, true, now + 102))
+        deliver(stranger, child, now + 103)
+        deliver(child, mom, now + 104)
+        assertTrue(mom.family.vetoSuccession(s.id, now + 105).isSuccess)
+
+        child.noticeFailure = IllegalStateException("the notifier is broken")
+        assertTrue(deliver(mom, child, now + 106).all { it is Outcome.Applied })
+
+        assertEquals(listOf(FamilyNoticeKind.SUCCESSION_REFUSED to mom.id), child.notices, "the hook was called")
+        val ended = child.family.successions().single()
+        assertEquals(SuccessionStatus.VETOED to mom.id, ended.status to ended.vetoedBy)
+        run(child, wait(child, now + 200, 8))
+        assertEquals(setOf(mom.id), child.share.verifiedGuardianIds())
+    }
+
+    @Test
     fun `a dead guardian at the cap is replaced and its slot goes to the new phone`() {
         val child = Phone("Kid", 1)
         val mom = Phone("Mom", 2)

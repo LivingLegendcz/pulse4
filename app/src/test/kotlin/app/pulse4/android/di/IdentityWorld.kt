@@ -125,6 +125,10 @@ internal abstract class IdentityWorld {
             handedOver = { IdentityTransfer.handedOverAtMs(settings::getRaw) != null },
             familyMaintenance = { self, nowMs -> family.maintenance(self, nowMs) },
             cancelWindowMs = { rotationCancelWindowMs },
+            onContactRotated = { contact ->
+                rotatedContacts += contact
+                noticeFailure?.let { throw it }
+            },
         )
         val transfer = IdentityTransfer(db, settings, secrets)
 
@@ -133,6 +137,12 @@ internal abstract class IdentityWorld {
 
         /** What this phone would have shown as a system notification. */
         val notices = mutableListOf<Pair<FamilyNoticeKind, String>>()
+
+        /** Contacts whose signed change of key this phone followed (also a system notification). */
+        val rotatedContacts = mutableListOf<String>()
+
+        /** A notifier that breaks: thrown by the notification hooks after they recorded the call. */
+        var noticeFailure: RuntimeException? = null
 
         /** The waiting periods for new successions and majority claims (a debug build can shorten them). */
         var windows = FamilyWindows()
@@ -143,7 +153,10 @@ internal abstract class IdentityWorld {
             identity = identity,
             selfId = { id },
             realtime = { realtimeMs },
-            onIncoming = { kind, other -> notices += kind to other },
+            onIncoming = { kind, other ->
+                notices += kind to other
+                noticeFailure?.let { throw it }
+            },
             windows = { windows },
         )
         var receiver: Receiver = receiver()

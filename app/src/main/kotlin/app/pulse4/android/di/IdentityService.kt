@@ -233,6 +233,13 @@ internal class IdentityService(
     private val familyMaintenance: (self: String, nowMs: Long) -> Unit = { _, _ -> },
     /** How long the notices of a started rotation wait before they leave the phone (the time to cancel it). */
     private val cancelWindowMs: () -> Long = { CANCEL_WINDOW_MS },
+    /**
+     * A contact moved to a new key by a signed rotation (the argument is the contact's id now), for a system
+     * notification: this phone follows the new key without a question, so the person at least learns of it and can
+     * ask the contact whether it was them. Called inside the receive transaction: it may post a notification, nothing
+     * else, and its failure changes nothing.
+     */
+    private val onContactRotated: (newId: String) -> Unit = {},
 ) {
     private val json = Wire.json
     private val lock = Any()
@@ -468,6 +475,7 @@ internal class IdentityService(
         settings.invalidate(report.settingKeys)
         addAlias(IdentityAlias(r.oldId, r.newId, r.oldPublicKeyB64, IdentityChangeKind.SIGNED_ROTATION, nowMs))
         afterRemap(self, change, report, IdentityChangeKind.SIGNED_ROTATION, nowMs)
+        runCatchingCancellable { onContactRotated(r.newId) }.onFailure { e -> PLog.w(TAG, e) { "Rotation notice hook failed" } }
         return HandlerResult.Applied
     }
 

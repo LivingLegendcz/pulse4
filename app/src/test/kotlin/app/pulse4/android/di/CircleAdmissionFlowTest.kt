@@ -168,6 +168,44 @@ class CircleAdmissionFlowTest : ConsentWorld() {
     }
 
     @Test
+    fun `handover messages bring no circle to a minor's phone either`() {
+        // Eighth audit (8, 9): on a minor's phone both handover messages used to park the sender's own version of a
+        // circle the phone did not know, for the guardian to approve; the request left a handover offer as well.
+        val admin = adult("admin", 3); val mallory = adult("mallory", 4)
+        val child = Party("child", 1); val guardian = Party("guardian", 2)
+        link(child, guardian); everyoneKnows(admin, mallory, child)
+        val handoverOffers = { child.db.pendingRequests().allNow().filter { it.kind == "ADMIN_HANDOVER_REQUEST" } }
+        for (id in listOf("c1", CircleIds.derive(mallory.id, "000102030405060708090a0b0c0d0e0f"))) {
+            val offer = Group(
+                id, "Fotbal", mallory.id, mallory.id, setOf(mallory.id, child.id), 3L, admins = setOf(mallory.id),
+                pendingAdminHandover = AdminHandover(child.id, mallory.id, now, now + day),
+            )
+            assertRefused(send(mallory, child, Kinds.ADMIN_HANDOVER_REQUEST, offer, now))
+            val done = Group(id, "Fotbal", mallory.id, mallory.id, setOf(mallory.id, child.id), 4L, admins = setOf(mallory.id))
+            assertRefused(send(mallory, child, Kinds.ADMIN_HANDOVER_ACCEPT, done, now + 1))
+            assertNull(child.group(id))
+        }
+        assertTrue(child.share.circleInvites().isEmpty(), "nothing waits for the guardian")
+        assertTrue(handoverOffers().isEmpty(), "no handover offer is shown")
+
+        // The same while the real admin's invitation waits for the guardian: the handover messages of a member that
+        // calls itself admin change nothing on it.
+        val real = Group("c2", "Fotbal", admin.id, admin.id, setOf(admin.id, mallory.id, child.id), 1L, admins = setOf(admin.id))
+        assertIs<Outcome.Applied>(membership(admin, child, real, now + 2))
+        val squat = real.copy(
+            adminId = mallory.id, admins = setOf(mallory.id), version = 2L,
+            pendingAdminHandover = AdminHandover(child.id, mallory.id, now, now + day),
+        )
+        assertRefused(send(mallory, child, Kinds.ADMIN_HANDOVER_REQUEST, squat, now + 3))
+        assertRefused(send(mallory, child, Kinds.ADMIN_HANDOVER_ACCEPT, squat.copy(pendingAdminHandover = null), now + 4))
+        val parked = child.share.circleInvites().single()
+        assertEquals(admin.id, parked.fromId)
+        assertEquals(real, parked.group)
+        assertTrue(handoverOffers().isEmpty())
+        assertNull(child.group("c2"))
+    }
+
+    @Test
     fun `an invitation parked on a minor's phone is not replaced by another self-declared admin`() {
         // Sixth audit (28): the parked copy was keyed by the circle id alone; any contact that called itself admin
         // in a copy with a higher version took its place, and the guardian then approved the wrong circle.

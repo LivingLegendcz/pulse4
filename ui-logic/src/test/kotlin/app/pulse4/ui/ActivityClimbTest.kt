@@ -73,4 +73,25 @@ class ActivityClimbTest {
         assertEquals("—", ActivityClimb.up(null, fmt))
         assertEquals("—", ActivityClimb.up(Double.NaN, fmt))
     }
+
+    @Test
+    fun `map legend shows the lowest and the highest point in the units of the user`() {
+        val track = listOf(212.4, 251.0, 304.6, Double.NaN, 280.0)
+        assertEquals(ActivityClimb.Span("212 m", "305 m", "+93 m"), ActivityClimb.span(track, fmt))
+
+        // The legend used to print metres whatever the units were (rest of H1-14).
+        val imperial = Fmt(units = UnitSystem.IMPERIAL)
+        val feet = assertNotNull(ActivityClimb.span(track, imperial))
+        assertEquals(ActivityClimb.Span("697 ft", "999 ft", "+302 ft"), feet)
+        // The three numbers stand next to each other, so the difference is the difference of the two shown ends
+        // (304.6 − 212.4 = 92.2 m is 302.49 ft, the ends differ by 302 ft as well; with 212.6 and 304.4 m the
+        // difference of the rounded ends decides).
+        assertEquals(ActivityClimb.Span("698 ft", "999 ft", "+301 ft"), ActivityClimb.span(listOf(212.6, 304.4), imperial))
+        assertEquals(imperial.elevation(304.6), feet.high)
+
+        assertEquals(ActivityClimb.Span("300 m", "300 m", "+0 m"), ActivityClimb.span(listOf(300.0), fmt))
+        assertEquals(ActivityClimb.Span("-3 m", "2 m", "+5 m"), ActivityClimb.span(listOf(-3.2, 1.9), fmt))
+        assertNull(ActivityClimb.span(emptyList(), fmt))
+        assertNull(ActivityClimb.span(listOf(Double.NaN, Double.POSITIVE_INFINITY), fmt))
+    }
 }

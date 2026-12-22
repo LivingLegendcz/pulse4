@@ -701,16 +701,17 @@ fun FloatingMapLegend(
                 }
             }
             MapMetricMode.ELEVATION -> {
-                val minM = elevations.minOrNull()?.toInt() ?: 0
-                val maxM = elevations.maxOrNull()?.toInt() ?: 0
+                // Výšky v jednotkách uživatele, stejně jako graf a souhrn aktivity (H1-14).
+                val unitFmt = fmt
+                val span = remember(elevations, unitFmt) { app.pulse4.ui.ActivityClimb.span(elevations, unitFmt) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).background(Color(0xFF06B6D4), CircleShape))
                     Spacer(Modifier.width(3.dp))
-                    Text("$minM m", fontSize = 11.sp, color = Color.White)
+                    Text(span?.low ?: "—", fontSize = 11.sp, color = Color.White)
                     Text(" ➔ ", fontSize = 10.sp, color = Color(0xFF64748B))
                     Box(Modifier.size(8.dp).background(Color(0xFFEC4899), CircleShape))
                     Spacer(Modifier.width(3.dp))
-                    Text("$maxM m (+${maxM - minM} m)", fontSize = 11.sp, color = Color.White)
+                    Text(span?.let { "${it.high} (${it.gain})" } ?: "—", fontSize = 11.sp, color = Color.White)
                 }
             }
             MapMetricMode.UNIFORM -> {

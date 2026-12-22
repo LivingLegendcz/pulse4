@@ -54,16 +54,19 @@ internal class IdentityCirclesFlowTest : IdentityWorld() {
         var rounds = 0
         do {
             var moved = 0
-            for (from in phones) for (to in phones) {
-                if (from === to) continue
-                for (item in from.outbox.due(at).filter { it.recipient == to.id && delivered.add(it.eventId) }) {
-                    val out = to.receiver.receive(from.id, item.wire, at)
-                    out.ack?.let { ack -> from.outbox.onAck(to.id, Wire.json.decodeFromString(Ack.serializer(), ack.payload)) }
-                    moved++
-                }
-            }
+            for (from in phones) for (to in phones) if (from !== to) moved += passOn(from, to, at)
             check(++rounds < SETTLE_ROUNDS * 4) { "the phones never stop talking" }
         } while (moved > 0)
+    }
+
+    /** What [from] has for [to] and did not deliver yet, with the answers; the number of messages. */
+    private fun passOn(from: Phone, to: Phone, at: Long): Int {
+        val items = from.outbox.due(at).filter { it.recipient == to.id && delivered.add(it.eventId) }
+        for (item in items) {
+            val out = to.receiver.receive(from.id, item.wire, at)
+            out.ack?.let { ack -> from.outbox.onAck(to.id, Wire.json.decodeFromString(Ack.serializer(), ack.payload)) }
+        }
+        return items.size
     }
 
     private fun Phone.passedOn(): Map<String, CircleMemberKey> = CircleMemberKeys.decode(settings.getRaw(CircleMemberKeys.KEY)).associateBy { it.identity }

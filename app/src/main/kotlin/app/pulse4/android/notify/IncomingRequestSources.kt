@@ -32,11 +32,6 @@ internal fun IncomingRequestNotifier.withBuiltInSources(
     nowMs: () -> Long = System::currentTimeMillis,
 ): IncomingRequestNotifier = apply {
     val names = { db.contacts().allNow().associate { it.identity to it.displayName } }
-    // Review H2-V01: člen kruhu, jehož klíč předal správce, se jmenuje tak, jak se spároval se správcem.
-    val memberNames = {
-        val known = names()
-        share.circleKeys.byIdentity().filterKeys { it !in known }.mapValues { (id, key) -> key.name.ifBlank { id.take(SHORT_ID_CHARS) } } + known
-    }
     registerSource(setOf(RequestKind.PAIRING)) {
         // Jen žádosti s pozvánkou z vlastního kódu: pozdrav bez ní pošle kdokoli, kdo zná adresu telefonu ze sítě,
         // a oznámení (ani počet v banneru) nesmí jít vyvolat na dálku. V seznamu žádostí zůstává vidět.
@@ -52,6 +47,21 @@ internal fun IncomingRequestNotifier.withBuiltInSources(
     registerSource(setOf(RequestKind.GUARDIAN_CONSENT)) {
         val known = names()
         share.pendingGuardianInboxNow().map { IncomingRequest(RequestKind.GUARDIAN_CONSENT, it.requestId, from = known[it.peerId]) }
+    }
+    withCircleSources(share, names, selfId, nowMs)
+}
+
+/** Zdroje žádostí kolem kruhů; popis u [withBuiltInSources]. */
+private fun IncomingRequestNotifier.withCircleSources(
+    share: ShareService,
+    names: () -> Map<String, String>,
+    selfId: () -> String,
+    nowMs: () -> Long,
+) {
+    // Review H2-V01: člen kruhu, jehož klíč předal správce, se jmenuje tak, jak se spároval se správcem.
+    val memberNames = {
+        val known = names()
+        share.circleKeys.byIdentity().filterKeys { it !in known }.mapValues { (id, key) -> key.name.ifBlank { id.take(SHORT_ID_CHARS) } } + known
     }
     registerSource(setOf(RequestKind.CIRCLE_INVITATION)) {
         val known = names()

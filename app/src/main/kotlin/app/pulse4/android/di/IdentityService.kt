@@ -327,9 +327,8 @@ internal class IdentityService(
             notices[id] = circleNotices.remove(id)
                 ?: enqueueNotice(builder, state, id, wards[id]?.let { carryOver(state.rotation, it, nowMs) }, nowMs)
         }
-        for (id in share.circleKeys.byIdentity().keys) {
-            if (id in contacts || id in circleNotices || id == state.rotation.newId || id == self) continue
-            circleNotices[id] = enqueueNotice(builder, state, id, null, nowMs)
+        for (id in share.circleKeys.byIdentity().keys - contacts - setOf(state.rotation.newId, self)) {
+            if (id !in circleNotices) circleNotices[id] = enqueueNotice(builder, state, id, null, nowMs)
         }
         return state.copy(notices = notices, circleNotices = circleNotices)
     }

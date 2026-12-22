@@ -701,11 +701,11 @@ fun FloatingMapLegend(
                         Spacer(Modifier.width(3.dp))
                         Text("Chůze ${breakdown?.walkPct ?: 0}%", fontSize = 11.sp, color = Color.White)
                     }
-                    if ((breakdown?.standPct ?: 0) > 0) {
+                    breakdown?.standPct?.takeIf { it > 0 }?.let { standPct ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(8.dp).background(Color(0xFF64748B), CircleShape))
                             Spacer(Modifier.width(3.dp))
-                            Text("Stání ${breakdown?.standPct}%", fontSize = 11.sp, color = Color(0xFF94A3B8))
+                            Text("Stání $standPct%", fontSize = 11.sp, color = Color(0xFF94A3B8))
                         }
                     }
                 }

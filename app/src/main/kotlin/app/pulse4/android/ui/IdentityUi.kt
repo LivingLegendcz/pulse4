@@ -229,10 +229,8 @@ private fun RotationProgressView(sl: ServiceLocator, progress: RotationProgress,
     if (progress.wardBehind) Note(R.string.identity_rotation_ward_behind, CardWarn)
     // Review H2-V01: members of shared circles reached through an admin's keys are told too; the switch does not wait for them.
     if (progress.circleMembers > 0) {
-        Text(
-            pluralStringResource(R.plurals.identity_rotation_circle_members, progress.circleMembers, progress.circleMembers),
-            style = MaterialTheme.typography.bodySmall, color = CardMuted,
-        )
+        val told = pluralStringResource(R.plurals.identity_rotation_circle_members, progress.circleMembers, progress.circleMembers)
+        Text(told, style = MaterialTheme.typography.bodySmall, color = CardMuted)
     }
     val switch: (Boolean) -> Unit = { force ->
         scope.launch {
@@ -242,7 +240,7 @@ private fun RotationProgressView(sl: ServiceLocator, progress: RotationProgress,
     }
     // Nothing has left the phone yet: the change can still be cancelled, and a switch would throw the notices away.
     val waitingToSend = progress.cancellableUntilMs?.takeIf { progress.cancellable && progress.recipients > 0 }
-    waitingToSend?.let { CancelWindowNote(it) }
+    CancelWindowNote(waitingToSend)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         when {
             waitingToSend != null -> Unit
@@ -264,18 +262,16 @@ private fun RotationProgressView(sl: ServiceLocator, progress: RotationProgress,
             text = stringResource(R.string.identity_rotation_force_text),
             confirm = R.string.identity_rotation_force,
             danger = true,
-            onConfirm = {
-                forcing = false
-                switch(true)
-            },
+            onConfirm = { forcing = false; switch(true) },
             onDismiss = { forcing = false },
         )
     }
 }
 
-/** Until when the started change of the key can still be cancelled (the notices leave the phone then). */
+/** Until when the started change of the key can still be cancelled (the notices leave the phone then); nothing once they left. */
 @Composable
-private fun CancelWindowNote(untilMs: Long) {
+private fun CancelWindowNote(untilMs: Long?) {
+    if (untilMs == null) return
     val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(untilMs))
     Text(stringResource(R.string.identity_rotation_cancel_until, time), style = MaterialTheme.typography.bodySmall, color = CardWarn)
 }

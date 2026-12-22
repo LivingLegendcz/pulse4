@@ -48,8 +48,7 @@ class RoomReceiverStore(private val db: AppDatabase) : ReceiverStore {
      */
     override fun followedIdentity(identity: String): Boolean {
         val aliases = IdentityAliasStore.load { key -> db.settings().get(key) }
-        val alias = aliases.aliasOf(identity) ?: return false
-        if (alias.kind != app.pulse4.sharing.IdentityChangeKind.SIGNED_ROTATION) return false
+        if (aliases.aliasOf(identity)?.kind != app.pulse4.sharing.IdentityChangeKind.SIGNED_ROTATION) return false
         val current = aliases.current(identity)
         return db.contacts().count(current) > 0 || CircleMemberKeys.decode(db.settings().get(CircleMemberKeys.KEY)).any { it.identity == current }
     }

@@ -175,7 +175,8 @@ class IncomingRequestPlannerTest {
     fun `a name written by somebody else stays one line in the text of a notification`() {
         assertEquals("Rodina", IncomingRequestPlanner.displayLine("  Rodina \n"))
         // A line break would pose as another line of the notification, a direction override would rewrite what follows.
-        assertEquals("Běh Pulse4: vše smazáno", IncomingRequestPlanner.displayLine("Běh\n\nPulse4:\u2028vše\tsmazáno"))
+        val emptyLine = "\n\n"
+        assertEquals("Běh Pulse4: vše smazáno", IncomingRequestPlanner.displayLine("Běh${emptyLine}Pulse4:\u2028vše\tsmazáno"))
         assertEquals("abc", IncomingRequestPlanner.displayLine("a\u202Eb\u2066c\u200F"))
         assertEquals(null, IncomingRequestPlanner.displayLine(" \u202E\n "))
         assertEquals(null, IncomingRequestPlanner.displayLine(null))

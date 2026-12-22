@@ -317,14 +317,16 @@ internal class IdentityRemap(private val db: AppDatabase) {
                 removals = causalCounts(c, before.removals, held = old in before.members),
                 demotions = causalCounts(c, before.demotions, held = old in before.effectiveAdmins),
             )
-            // The old identity is named only by the mark that it left, or by the change this device made last (it
-            // removed that member): both describe what happened to the old identity and stay as they are.
-            if (group == before && groupJsonAuthor(json) == groupJsonAuthor(row.json)) return false
+            // Where the old identity is named only by the mark that it left, or by the change this device made last
+            // (it removed that member), nothing changes: both describe what happened to the old identity.
+            val changed = group != before || groupJsonAuthor(json) != groupJsonAuthor(row.json)
             val selfAdmin = c.selfId in group.effectiveAdmins || (c.scope.ownIdentity && c.change.newId in group.effectiveAdmins)
-            if (c.scope.groups == GroupRemap.ADMINISTERED && !selfAdmin) return false
-            c.db.grants().upsertGroup(remappedGroupRow(row, json, group))
-            if (selfAdmin && !group.dissolved) c.administered += AdministeredChange(before, group)
-            return true
+            val rewritten = changed && (selfAdmin || c.scope.groups != GroupRemap.ADMINISTERED)
+            if (rewritten) {
+                c.db.grants().upsertGroup(remappedGroupRow(row, json, group))
+                if (selfAdmin && !group.dissolved) c.administered += AdministeredChange(before, group)
+            }
+            return rewritten
         }
 
         /**
@@ -386,8 +388,8 @@ internal class IdentityRemap(private val db: AppDatabase) {
             var n = 0
             val dao = c.db.pendingRequests()
             for (row in dao.allNow()) {
-                if (!c.scope.familyLinks && row.kind in FAMILY_REQUEST_KINDS) continue
-                val moved = row.copy(id = pendingRequestId(c, row), fromId = c.after(row.fromId), toId = c.after(row.toId), json = c.json(row.json))
+                val left = !c.scope.familyLinks && row.kind in FAMILY_REQUEST_KINDS
+                val moved = if (left) row else row.copy(id = pendingRequestId(c, row), fromId = c.after(row.fromId), toId = c.after(row.toId), json = c.json(row.json))
                 if (moved == row) continue
                 if (moved.id == row.id) {
                     dao.upsert(moved)
@@ -592,8 +594,7 @@ internal class IdentityRemap(private val db: AppDatabase) {
          * of the shared circle passes the new key on. The admin that vouched for an entry follows its new id.
          */
         private fun circleKeys(c: Ctx): Int {
-            val raw = c.db.settings().get(CircleMemberKeys.KEY) ?: return 0
-            val before = CircleMemberKeys.decode(raw)
+            val before = CircleMemberKeys.decode(c.db.settings().get(CircleMemberKeys.KEY))
             val taken = before.mapTo(HashSet()) { it.identity }
             // The key the entry moves to: the one the change names, when it is that identity's and nobody keeps it yet.
             val newKey = c.change.newPublicKeyB64?.takeIf { IdentityKeys.idOfKey(it) == c.change.newId }
@@ -619,8 +620,8 @@ internal class IdentityRemap(private val db: AppDatabase) {
          * again; until then messages are sent as before the exchange existed.
          */
         private fun capabilities(c: Ctx): Int {
-            val raw = c.db.settings().get(PeerCapabilityExchange.KEY) ?: return 0
-            val state = runCatchingCancellable { parser.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+            val state = c.db.settings().get(PeerCapabilityExchange.KEY)
+                ?.let { raw -> runCatchingCancellable { parser.parseToJsonElement(raw) as? JsonObject }.getOrNull() }
             val peers = state?.get(PEERS_KEY) as? JsonObject
             val old = peers?.get(c.change.oldId)
             if (state == null || peers == null || old == null) return 0
@@ -648,13 +649,12 @@ internal class IdentityRemap(private val db: AppDatabase) {
          * old key is still there ([RemapSigners]): see [CircleCharterHandover].
          */
         private fun charters(c: Ctx): Int {
-            val signers = c.signers
-            if (!c.scope.ownIdentity || signers == null) return 0
+            val signers = c.signers?.takeIf { c.scope.ownIdentity } ?: return 0
             val groups = c.db.grants().groupsNow().mapNotNull { decodeGroup(it.json) }
             val raw = c.db.settings().get(CircleCharterStore.KEY)
-            val next = CircleCharterHandover.apply(raw, groups, c.change, signers, CharterSignatures(), c.nowMs) ?: return 0
-            c.writeSetting(CircleCharterStore.KEY, next)
-            return 1
+            val next = CircleCharterHandover.apply(raw, groups, c.change, signers, CharterSignatures(), c.nowMs)
+            if (next != null) c.writeSetting(CircleCharterStore.KEY, next)
+            return if (next == null) 0 else 1
         }
     }
 }

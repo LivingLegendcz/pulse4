@@ -138,6 +138,22 @@
     <string name="plans_proposal_declined">The proposal was rejected.</string>
     <string name="plans_proposal_now_conflict">The plan has changed meanwhile and the proposal is in conflict. It cannot be accepted.</string>
     <string name="plans_proposal_closed">The proposal cannot be accepted: %1$s. It was rejected and the author is told.</string>
+    <string name="plans_accept_title">Accept the proposal?</string>
+    <string name="plans_accept_from">Proposed by: %1$s</string>
+    <string name="plans_accept_effect">The change applies at once and reaches everyone you share the plan with.</string>
+    <string name="plans_incoming_unknown_author">Unknown contact %1$s</string>
+    <string name="plans_change_before">So far: %1$s</string>
+    <string name="plans_change_after">New: %1$s</string>
+    <string name="plans_change_steps">Steps: %1$s</string>
+    <string name="plans_change_sport_is">Sport: %1$s</string>
+    <string name="plans_change_sport">Sport: %1$s → %2$s</string>
+    <string name="plans_sport_running">running</string>
+    <string name="plans_sport_cycling">cycling</string>
+    <string name="plans_sport_other">other sport</string>
+    <plurals name="plans_incoming_more_changes">
+        <item quantity="one">and %d more change</item>
+        <item quantity="other">and %d more changes</item>
+    </plurals>
 
     <!-- Why a collaboration action did not go through -->
     <string name="plans_action_refused">The action failed: %1$s</string>

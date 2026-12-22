@@ -7,6 +7,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -19,12 +23,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -32,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.android.R
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.data.ProposalRow
+import app.pulse4.domain.Sport
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.Group
 import app.pulse4.sharing.PlanRight
@@ -41,6 +48,7 @@ import app.pulse4.training.PlanRevision
 import app.pulse4.training.ProposalStatus
 import app.pulse4.training.ScheduledWorkout
 import app.pulse4.ui.PlanChanges
+import app.pulse4.ui.PlanPeople
 import app.pulse4.ui.PlanRightActions
 import java.time.LocalDate
 
@@ -62,7 +70,9 @@ internal fun PlanSharingSection(
     onStop: (String) -> Unit,
 ) {
     var dialogOpen by rememberSaveable { mutableStateOf(false) }
-    var changing by remember { mutableStateOf<PlanShareView?>(null) }
+    // Rozpracovaná změna práva se pamatuje podle ID sdílení, aby dialog přežil otočení displeje; sdílení samo se
+    // dohledá znovu, protože mezitím mohlo skončit.
+    var changingId by rememberSaveable { mutableStateOf<String?>(null) }
     val confirm = rememberConfirmAction()
     val stopTitle = stringResource(R.string.plans_sharing_stop_title)
     val stopLabel = stringResource(R.string.plans_sharing_stop)
@@ -79,7 +89,7 @@ internal fun PlanSharingSection(
             Text(who, fontWeight = FontWeight.Bold, color = Color.White)
             Text(planRightLabel(share.right), style = MaterialTheme.typography.labelSmall, color = PlanAccent)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(enabled = !busy, onClick = { changing = share }) {
+                TextButton(enabled = !busy, onClick = { changingId = share.grant.id }) {
                     Text(stringResource(R.string.plans_sharing_change_right), color = PlanAccent)
                 }
                 TextButton(enabled = !busy, onClick = { confirm.ask(stopTitle, stopText, stopLabel) { onStop(share.grant.id) } }) {
@@ -102,11 +112,11 @@ internal fun PlanSharingSection(
             onShareCircle = { id, right -> dialogOpen = false; onShareCircle(id, right) },
         )
     }
-    changing?.let { share ->
+    shares.firstOrNull { it.grant.id == changingId }?.let { share ->
         RightPickerDialog(
             initial = share.right,
-            onDismiss = { changing = null },
-            onPick = { right -> changing = null; if (right != share.right) onChangeRight(share.grant.id, right) },
+            onDismiss = { changingId = null },
+            onPick = { right -> changingId = null; if (right != share.right) onChangeRight(share.grant.id, right) },
         )
     }
 }
@@ -137,6 +147,9 @@ private fun RightPickerDialog(initial: PlanRight, onDismiss: () -> Unit, onPick:
     )
 }
 
+/** Výběr kontaktů v dialogu sdílení přežije otočení displeje i ukončení procesu. */
+private val StringSetSaver = listSaver<Set<String>, String>(save = { it.toList() }, restore = { it.toSet() })
+
 @OptIn(ExperimentalLayoutApi::class)
 @Suppress("FunctionNaming", "CyclomaticComplexMethod")
 @Composable
@@ -148,7 +161,7 @@ private fun SharePlanDialog(
     onShareCircle: (String, PlanRight) -> Unit,
 ) {
     var toCircle by rememberSaveable { mutableStateOf(false) }
-    var picked by remember { mutableStateOf(emptySet<String>()) }
+    var picked by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf(emptySet<String>()) }
     var circleId by rememberSaveable { mutableStateOf<String?>(null) }
     var right by rememberSaveable { mutableStateOf(PlanRight.VIEW) }
     val ready = if (toCircle) circleId != null else picked.isNotEmpty()
@@ -219,9 +232,59 @@ internal fun OwnWorkoutActions(
     ConfirmActionHost(confirm)
 }
 
+/** Kolik změn z návrhu ukáže karta; zbytek je vidět celý v potvrzení před přijetím. */
+private const val CARD_CHANGES = 6
+
+/** Autor návrhu nebo vlastník plánu: jméno z vlastních kontaktů, jinak celá identita (nikdy její zkratka). */
+@Composable
+internal fun planPersonText(label: PlanPeople.Label): String = when (label) {
+    is PlanPeople.Contact -> label.name
+    is PlanPeople.Unknown -> stringResource(R.string.plans_incoming_unknown_author, label.id)
+}
+
+@Composable
+private fun planSportLabel(sport: Sport): String = stringResource(
+    when (sport) {
+        Sport.RUNNING -> R.string.plans_sport_running
+        Sport.CYCLING -> R.string.plans_sport_cycling
+        else -> R.string.plans_sport_other
+    },
+)
+
 /**
- * Návrhy spolupracovníků k vlastnímu plánu (H2-04): kdo navrhuje, co přesně se změní, poznámka a u konfliktu,
- * kterých tréninků se týká. Návrh v konfliktu přijmout nejde (změnil by tréninky, které se mezitím změnily).
+ * Jedna změna z návrhu se vším, co vlastník potřebuje vidět, než ji přijme (audit 37): u nového tréninku jeho kroky,
+ * u úpravy trénink dosud a nově. Přesun a smazání popisuje už první řádek.
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun PlanChangeBlock(change: PlanChanges.Change) {
+    Text("• " + planChangeText(change), style = MaterialTheme.typography.bodySmall, color = PlanText)
+    val details = when (change) {
+        is PlanChanges.Added -> listOf(
+            stringResource(R.string.plans_change_sport_is, planSportLabel(change.workout.workout.sport)),
+            stringResource(R.string.plans_change_steps, PlanChanges.steps(change.workout.workout)),
+        )
+        is PlanChanges.Edited -> listOfNotNull(
+            change.before?.takeIf { it.workout.sport != change.after.workout.sport }?.let {
+                stringResource(R.string.plans_change_sport, planSportLabel(it.workout.sport), planSportLabel(change.after.workout.sport))
+            },
+            change.before?.let { stringResource(R.string.plans_change_before, PlanChanges.summary(it)) },
+            stringResource(R.string.plans_change_after, PlanChanges.summary(change.after)),
+        )
+        is PlanChanges.Moved, is PlanChanges.Removed -> emptyList()
+    }
+    details.forEach { Text(it, style = MaterialTheme.typography.labelSmall, color = PlanMuted, modifier = Modifier.padding(start = 12.dp)) }
+}
+
+/** Návrh spolupracovníka připravený k zobrazení: kdo ho poslal a co mění proti plánu, jak vypadá teď. */
+private data class IncomingProposal(val row: ProposalRow, val proposal: ChangeProposal, val changes: List<PlanChanges.Change>) {
+    val conflict: Boolean get() = row.status == ProposalStatus.CONFLICT.name
+}
+
+/**
+ * Návrhy spolupracovníků k vlastnímu plánu (H2-04): kdo navrhuje (jméno z kontaktů, jinak celá identita), co přesně
+ * se změní včetně kroků tréninku, poznámka a u konfliktu, proč návrh přijmout nejde. Přijetí se potvrzuje v dialogu,
+ * který ukáže všechny změny návrhu; jedno ťuknutí plán nezmění (audit 37).
  */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
@@ -229,36 +292,80 @@ internal fun IncomingProposalsSection(
     proposals: List<ProposalRow>,
     head: PlanRevision?,
     busy: Boolean,
-    nameOf: (String) -> String,
+    contactNames: Map<String, String>,
     onDecide: (String, Boolean) -> Unit,
 ) {
     if (proposals.isEmpty()) return
+    val shown = remember(proposals, head) {
+        proposals.mapNotNull { row ->
+            runCatchingCancellable { Wire.json.decodeFromString(ChangeProposal.serializer(), row.json) }.getOrNull()
+                ?.let { IncomingProposal(row, it, PlanChanges.describe(it.ops, head)) }
+        }
+    }
+    var acceptingId by rememberSaveable { mutableStateOf<String?>(null) }
     Spacer(Modifier.height(16.dp))
     PlanSectionTitle(stringResource(R.string.plans_incoming_title), color = PlanWarning)
-    proposals.forEach { row ->
-        val proposal = remember(row.json) {
-            runCatchingCancellable { Wire.json.decodeFromString(ChangeProposal.serializer(), row.json) }.getOrNull()
-        } ?: return@forEach
-        val conflict = row.status == ProposalStatus.CONFLICT.name
+    shown.forEach { item ->
+        val more = item.changes.size - CARD_CHANGES
         PlanSectionCard {
-            Text(stringResource(R.string.plans_incoming_from, nameOf(proposal.authorId)), fontWeight = FontWeight.Bold, color = Color.White)
-            PlanChanges.describe(proposal.ops, head).forEach { change ->
-                Text("• " + planChangeText(change), style = MaterialTheme.typography.bodySmall, color = PlanText)
+            Text(
+                stringResource(R.string.plans_incoming_from, planPersonText(PlanPeople.label(item.proposal.authorId, contactNames))),
+                fontWeight = FontWeight.Bold, color = Color.White,
+            )
+            item.changes.take(CARD_CHANGES).forEach { PlanChangeBlock(it) }
+            if (more > 0) {
+                Text(pluralStringResource(R.plurals.plans_incoming_more_changes, more, more), style = MaterialTheme.typography.bodySmall, color = PlanWarning)
             }
-            proposal.note?.let { Text(stringResource(R.string.plans_note, it), style = MaterialTheme.typography.bodySmall, color = PlanMuted) }
-            if (conflict) {
+            item.proposal.note?.let { Text(stringResource(R.string.plans_note, it), style = MaterialTheme.typography.bodySmall, color = PlanMuted) }
+            if (item.conflict) {
                 Text(stringResource(R.string.plans_incoming_conflict), style = MaterialTheme.typography.bodySmall, color = PlanWarning)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!conflict) {
-                    TextButton(enabled = !busy, onClick = { onDecide(row.id, true) }) {
+                if (!item.conflict) {
+                    TextButton(enabled = !busy, onClick = { acceptingId = item.row.id }) {
                         Text(stringResource(R.string.ui_prijmout), color = PlanOk, fontWeight = FontWeight.Bold)
                     }
                 }
-                TextButton(enabled = !busy, onClick = { onDecide(row.id, false) }) { Text(stringResource(R.string.ui_zamitnout), color = PlanDanger) }
+                TextButton(enabled = !busy, onClick = { onDecide(item.row.id, false) }) { Text(stringResource(R.string.ui_zamitnout), color = PlanDanger) }
             }
         }
     }
+    // Návrh, který mezitím zmizel nebo se dostal do konfliktu, už přijmout nejde: potvrzení se zavře samo.
+    shown.firstOrNull { it.row.id == acceptingId && !it.conflict }?.let { item ->
+        AcceptProposalDialog(
+            item = item,
+            author = planPersonText(PlanPeople.label(item.proposal.authorId, contactNames)),
+            onDismiss = { acceptingId = null },
+            onAccept = { acceptingId = null; onDecide(item.row.id, true) },
+        )
+    }
+}
+
+/** Potvrzení před přijetím návrhu: autor, všechny změny (seznam se posouvá), poznámka a co přijetí způsobí. */
+@Suppress("FunctionNaming")
+@Composable
+private fun AcceptProposalDialog(item: IncomingProposal, author: String, onDismiss: () -> Unit, onAccept: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.plans_accept_title)) },
+        text = {
+            Column {
+                Text(stringResource(R.string.plans_accept_from, author), fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                LazyColumn(Modifier.heightIn(max = 280.dp)) {
+                    items(item.changes) { change -> Column { PlanChangeBlock(change) } }
+                }
+                item.proposal.note?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(stringResource(R.string.plans_note, it), style = MaterialTheme.typography.bodySmall)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(stringResource(R.string.plans_accept_effect), style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { Button(onClick = onAccept) { Text(stringResource(R.string.ui_prijmout)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.plans_cancel)) } },
+    )
 }
 
 /**
@@ -284,9 +391,16 @@ internal fun TrainingCollaboration(
     val collabBusy by collab.busy.collectAsStateWithLifecycle()
     val notice by collab.notice.collectAsStateWithLifecycle()
     val names = remember(contacts) { contacts.associate { it.identity to it.displayName } }
-    val nameOf: (String) -> String = { id -> names[id] ?: id.take(10) }
+    val context = LocalContext.current
+    // Jméno jen u vlastního kontaktu; neznámá identita se ukáže celá, ne zkrácená (audit 37).
+    val nameOf: (String) -> String = { id ->
+        when (val label = PlanPeople.label(id, names)) {
+            is PlanPeople.Contact -> label.name
+            is PlanPeople.Unknown -> context.getString(R.string.plans_incoming_unknown_author, label.id)
+        }
+    }
 
-    IncomingProposalsSection(proposals, head, busy, nameOf, onDecide)
+    IncomingProposalsSection(proposals, head, busy, names, onDecide)
     Spacer(Modifier.height(16.dp))
     PlanSharingSection(
         shares = shares,

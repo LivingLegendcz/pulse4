@@ -142,6 +142,24 @@
     <string name="plans_proposal_declined">Návrh je zamítnutý.</string>
     <string name="plans_proposal_now_conflict">Plán se mezitím změnil a návrh je v konfliktu. Přijmout ho nejde.</string>
     <string name="plans_proposal_closed">Návrh přijmout nejde: %1$s. Je zamítnutý a autor se to dozví.</string>
+    <string name="plans_accept_title">Přijmout návrh?</string>
+    <string name="plans_accept_from">Navrhuje: %1$s</string>
+    <string name="plans_accept_effect">Změna se použije hned a dostanou ji všichni, se kterými plán sdílíte.</string>
+    <string name="plans_incoming_unknown_author">Neznámý kontakt %1$s</string>
+    <string name="plans_change_before">Dosud: %1$s</string>
+    <string name="plans_change_after">Nově: %1$s</string>
+    <string name="plans_change_steps">Kroky: %1$s</string>
+    <string name="plans_change_sport_is">Sport: %1$s</string>
+    <string name="plans_change_sport">Sport: %1$s → %2$s</string>
+    <string name="plans_sport_running">běh</string>
+    <string name="plans_sport_cycling">kolo</string>
+    <string name="plans_sport_other">jiný sport</string>
+    <plurals name="plans_incoming_more_changes">
+        <item quantity="one">a %d další změna</item>
+        <item quantity="few">a %d další změny</item>
+        <item quantity="many">a %d další změny</item>
+        <item quantity="other">a %d dalších změn</item>
+    </plurals>
 
     <!-- Proč akce spolupráce neproběhla -->
     <string name="plans_action_refused">Akce se nepovedla: %1$s</string>

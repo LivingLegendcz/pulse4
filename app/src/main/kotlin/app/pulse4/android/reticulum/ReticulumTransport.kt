@@ -398,6 +398,12 @@ class ReticulumTransport(
      * [replan] se volá po přijetí nových dat, aby se třeba schválení od rodiče projevilo ještě v témže předání.
      */
     fun exchangeNearby(link: NearbyLink, replan: () -> Unit = {}, isCancelled: () -> Boolean = { false }): NearbyExchangeStats {
+        // Zastavení nečinného mostu (úspora baterie) by zavřelo i běžící předání, proto se počítá jako použití sítě.
+        val usage = networkUsage ?: return exchangeNearbyInternal(link, replan, isCancelled)
+        return usage.use { exchangeNearbyInternal(link, replan, isCancelled) }
+    }
+
+    private fun exchangeNearbyInternal(link: NearbyLink, replan: () -> Unit, isCancelled: () -> Boolean): NearbyExchangeStats {
         val peer = link.peerHash
         // Review G-01: předaná identita už nic neposílá ani nepřijímá, tedy ani přes Bluetooth.
         if (isSuspended()) {

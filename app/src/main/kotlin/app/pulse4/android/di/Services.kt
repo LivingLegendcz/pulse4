@@ -558,7 +558,16 @@ class ServiceLocator internal constructor(
                     shareService.planAndEnqueue(System.currentTimeMillis())
                 },
                 // Předaná identita se neprokazuje ani přes Bluetooth.
-                contactKeys = { if (IdentityTransfer.suspended(settings::getRaw)) emptyList() else bridge.nearbyContactKeys() },
+                contactKeys = {
+                    if (IdentityTransfer.suspended(settings::getRaw)) {
+                        emptyList()
+                    } else {
+                        // Během hledání se nečinný most mohl zastavit a s ním i klíč identity.
+                        bridge.ensureStarted()
+                        transport.ensureContactsRegistered()
+                        bridge.nearbyContactKeys()
+                    }
+                },
                 exchange = { link, isCancelled ->
                     transport.exchangeNearby(
                         link,

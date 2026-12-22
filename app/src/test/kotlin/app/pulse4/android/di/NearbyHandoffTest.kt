@@ -7,6 +7,7 @@ import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.data.NetworkMode
 import app.pulse4.android.data.Settings
+import app.pulse4.android.reticulum.BridgeNetworkUsage
 import app.pulse4.android.reticulum.NearbyChannel
 import app.pulse4.android.reticulum.NearbyExchangeStats
 import app.pulse4.android.reticulum.ReticulumBridge
@@ -199,6 +200,25 @@ class NearbyHandoffTest {
         val before = air.connections.get()
         Thread.sleep(1_200)
         assertEquals(before, air.connections.get())
+    }
+
+    /** The idle stop of the bridge (battery) closes Bluetooth links too, so it has to wait for a running handover. */
+    @Test
+    fun idleStopOfTheBridgeWaitsForTheExchange() = twoPhones { a, b, _ ->
+        val stops = AtomicInteger()
+        var usersDuring = 0
+        val usage = BridgeNetworkUsage(50, BridgeNetworkUsage.executorScheduler()) { stops.incrementAndGet(); a.bridge.stop() }
+        a.transport.networkUsage = usage
+        a.replan = { Thread.sleep(500); usersDuring = usage.activeUsers() }
+        val fromA = a.queue(b, 3)
+        val fromB = b.queue(a, 3)
+        a.handoff.start()
+        b.handoff.start()
+        waitFor("both finished") { a.resultFor(b)?.completed == true && b.resultFor(a)?.completed == true }
+        assertEquals(1, usersDuring)
+        assertEquals(fromA.toSet(), b.applied.toSet())
+        assertEquals(fromB.toSet(), a.applied.toSet())
+        waitFor("the bridge stops afterwards") { stops.get() == 1 }
     }
 
     /** Review G-01: the identity lives on another phone now; this one must not send or confirm anything. */

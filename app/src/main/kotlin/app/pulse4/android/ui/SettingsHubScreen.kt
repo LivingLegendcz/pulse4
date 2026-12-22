@@ -3580,10 +3580,6 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
             }
         }
 
-        // Práce na pozadí, volitelné živé doručování a uspávání nepoužívané aplikace (revize I-04, G-08, G-09, G-V03).
-        BackgroundWorkCard(sl) { feedback = it }
-        NearbyHandoffCard(sl, Modifier.padding(vertical = 6.dp))
-
         Spacer(Modifier.height(14.dp))
 
         if (!advancedMode) {
@@ -3655,9 +3651,6 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        OutlinedButton(onClick = { showOnboarding = !showOnboarding }) {
-                            Text(stringResource(R.string.ui_nastavit_pripojeni))
-                        }
                         OutlinedButton(onClick = { showRelayChoice = true }) {
                             Text(stringResource(R.string.relay_settings_pick))
                         }
@@ -4109,6 +4102,11 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                 }
             }
         }
+
+        Spacer(Modifier.height(14.dp))
+        // Práce na pozadí, volitelné živé doručování a uspávání nepoužívané aplikace (revize I-04, G-08, G-09, G-V03).
+        BackgroundWorkCard(sl) { feedback = it }
+        NearbyHandoffCard(sl, Modifier.padding(vertical = 6.dp))
     }
 
     if (showRelayChoice) {

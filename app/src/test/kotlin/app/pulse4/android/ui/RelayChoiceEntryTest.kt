@@ -85,6 +85,22 @@ class RelayChoiceEntryTest {
         assertNull(entry.ownAddress())
     }
 
+    @Test fun `the reason a relay was not used belongs to that relay only`() {
+        val entry = RelayChoiceEntry(RelayPage.SOURCES)
+        entry.open(RelayPage.DIRECTORY)
+        entry.pick(ScannedRelay(relay, null))
+        entry.problem = "unreachable"
+        assertEquals("unreachable", entry.problem)
+        entry.pick(ScannedRelay(other, null))
+        assertNull(entry.problem)
+        entry.problem = "unreachable"
+        assertTrue(entry.back())
+        assertNull(entry.problem)
+        entry.problem = "unreachable"
+        entry.done(reticulum = true)
+        assertNull(entry.problem)
+    }
+
     @Test fun `the question decides the first page`() {
         assertNull(RelayChoiceEntry.forQuestion(RelayQuestion.NONE, "Petr", relay))
         val pages = RelayQuestion.entries.mapNotNull { RelayChoiceEntry.forQuestion(it, "Petr", relay)?.page }

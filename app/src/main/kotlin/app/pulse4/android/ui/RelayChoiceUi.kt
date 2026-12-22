@@ -73,7 +73,7 @@ private val CardLine = Color(0xFF334155)
 private const val DIRECTORY_PAGE = 8
 
 /** Akce společné všem stránkám výběru: [run] provede práci mimo hlavní vlákno a drží tlačítka vypnutá. */
-private class RelayActions(val busy: Boolean, val problem: String?, val verify: () -> Unit, val wifiOnly: () -> Unit, val later: () -> Unit, val close: () -> Unit)
+private class RelayActions(val busy: Boolean, val verify: () -> Unit, val wifiOnly: () -> Unit, val later: () -> Unit, val close: () -> Unit)
 
 /**
  * Výběr propojovacího serveru: kde si chcete posílat data, odkud server vzít, ověření a uložení. Stejný panel je
@@ -87,8 +87,6 @@ internal fun RelayChoicePanel(sl: ServiceLocator, entry: RelayChoiceEntry, onClo
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
     var busy by remember { mutableStateOf(false) }
-    // Důvod, proč se server neuložil, patří ke stránce a serveru, u kterých vznikl.
-    var problem by rememberSaveable(entry.page, entry.picked?.address) { mutableStateOf<String?>(null) }
 
     fun decide(action: () -> Unit) {
         if (busy) return
@@ -98,7 +96,7 @@ internal fun RelayChoicePanel(sl: ServiceLocator, entry: RelayChoiceEntry, onClo
             busy = false
             saved.onSuccess { onClose() }.onFailure { e ->
                 PLog.w("RelayChoice", e) { "Saving the relay choice failed" }
-                problem = resources.getString(R.string.relay_save_failed)
+                entry.problem = resources.getString(R.string.relay_save_failed)
             }
         }
     }
@@ -106,7 +104,7 @@ internal fun RelayChoicePanel(sl: ServiceLocator, entry: RelayChoiceEntry, onClo
     fun verify(relay: ScannedRelay) {
         if (busy) return
         busy = true
-        problem = null
+        entry.problem = null
         val listedName = entry.listed?.firstOrNull { it.address == relay.address }?.name
         scope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -115,13 +113,12 @@ internal fun RelayChoicePanel(sl: ServiceLocator, entry: RelayChoiceEntry, onClo
                 }.onFailure { PLog.w("RelayChoice", it) { "Checking or saving the relay failed" } }.getOrNull()
             }
             busy = false
-            if (result?.usable == true) entry.done(result == RelayCheck.RETICULUM) else problem = resources.getString(relayProblemText(result), relay.address.toString())
+            if (result?.usable == true) entry.done(result == RelayCheck.RETICULUM) else entry.problem = resources.getString(relayProblemText(result), relay.address.toString())
         }
     }
 
     val actions = RelayActions(
         busy = busy,
-        problem = problem,
         verify = { (entry.picked ?: entry.offered?.let { ScannedRelay(it, null) })?.let(::verify) },
         wifiOnly = { decide { sl.relaySelection.wifiOnly() } },
         later = { decide { sl.relaySelection.later() } },
@@ -140,7 +137,7 @@ internal fun RelayChoicePanel(sl: ServiceLocator, entry: RelayChoiceEntry, onClo
             RelayPage.DONE -> DonePage(entry, actions)
         }
         // V adresáři je důvod u vybraného serveru; dole pod seznamem by nebyl vidět.
-        if (entry.page != RelayPage.DIRECTORY) problem?.let { ProblemText(it) }
+        if (entry.page != RelayPage.DIRECTORY) entry.problem?.let { ProblemText(it) }
         val canGoBack = entry.page != entry.first && entry.page != RelayPage.DONE
         // Systémové Zpět jde o stránku zpět, ne rovnou pryč z párování.
         BackHandler(enabled = canGoBack) { if (!busy) entry.back() }
@@ -283,7 +280,7 @@ private fun DirectoryList(entry: RelayChoiceEntry, rows: List<ListedRelay>, acti
         // Tlačítko hned pod vybraným serverem: pod celým seznamem by ho uživatel musel hledat.
         if (relay.address == entry.picked?.address) {
             VerifyButton(actions)
-            actions.problem?.let { ProblemText(it) }
+            entry.problem?.let { ProblemText(it) }
         }
     }
     if (matching.size > shown) LinkButton(R.string.relay_directory_more) { shown += DIRECTORY_PAGE }

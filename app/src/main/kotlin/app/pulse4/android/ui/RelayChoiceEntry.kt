@@ -40,17 +40,23 @@ internal class RelayChoiceEntry(val first: RelayPage, val contactName: String? =
     var confirmedReticulum by mutableStateOf(false)
         private set
 
+    /** Proč se poslední server nebo volba neuložily; zmizí s jiným serverem i stránkou. */
+    var problem by mutableStateOf<String?>(null)
+
     fun open(next: RelayPage) {
+        problem = null
         if (next == RelayPage.SOURCES || next == RelayPage.DIRECTORY) picked = null
         page = next
     }
 
     fun pick(relay: ScannedRelay) {
+        problem = null
         picked = relay
     }
 
     /** Server z QR kódu: ukáže se a čeká na potvrzení. */
     fun scanned(relay: ScannedRelay) {
+        problem = null
         picked = relay
         page = RelayPage.CONFIRM
     }
@@ -63,6 +69,7 @@ internal class RelayChoiceEntry(val first: RelayPage, val contactName: String? =
 
     fun done(reticulum: Boolean) {
         confirmedReticulum = reticulum
+        problem = null
         page = RelayPage.DONE
     }
 
@@ -95,7 +102,7 @@ internal class RelayChoiceEntry(val first: RelayPage, val contactName: String? =
                     listOf(
                         entry.first.name, entry.contactName, entry.offered?.toString(), entry.page.name,
                         entry.picked?.address?.toString(), entry.picked?.mailbox, entry.ownHost, entry.ownPort, entry.filter,
-                        entry.listed?.let { rows -> ArrayList(rows.flatMap { listOf(it.name, it.address.toString()) }) }, entry.confirmedReticulum,
+                        entry.listed?.let { rows -> ArrayList(rows.flatMap { listOf(it.name, it.address.toString()) }) }, entry.confirmedReticulum, entry.problem,
                     )
                 }
             },
@@ -120,7 +127,8 @@ internal class RelayChoiceEntry(val first: RelayPage, val contactName: String? =
                 listed = (saved[next++] as List<*>?)?.chunked(2)?.mapNotNull { (name, at) ->
                     RelayAddress.parse(at as String)?.let { ListedRelay(name as String, it) }
                 }
-                confirmedReticulum = saved[next] as Boolean
+                confirmedReticulum = saved[next++] as Boolean
+                problem = text(next)
             }
         }
     }

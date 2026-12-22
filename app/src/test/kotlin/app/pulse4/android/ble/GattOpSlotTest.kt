@@ -8,12 +8,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 /**
  * GATT callback dokončí jen operaci, na kterou odpovídá. Dřív jeden společný slot dokončil jakýkoli callback:
@@ -33,7 +35,7 @@ class GattOpSlotTest {
         assertFalse(discovery.isCompleted, "discovery still waits for onServicesDiscovered")
 
         assertTrue(slot.complete(GattOpKind.DISCOVER_SERVICES, null, 0))
-        assertEquals(0, runBlocking { discovery.await() })
+        assertEquals(0, now(discovery))
     }
 
     @Test
@@ -49,7 +51,7 @@ class GattOpSlotTest {
 
         val value = byteArrayOf(1, 2, 3)
         assertTrue(slot.complete(GattOpKind.READ_CHARACTERISTIC, gfdiIn, value))
-        assertTrue(value.contentEquals(runBlocking { read.await() } as ByteArray))
+        assertTrue(value.contentEquals(now(read) as ByteArray))
     }
 
     @Test
@@ -72,7 +74,7 @@ class GattOpSlotTest {
 
         val write = slot.begin(GattOpKind.WRITE_CHARACTERISTIC, gfdiOut)
         slot.fail(BleException("Spojení ukončeno"))
-        assertFailsWith<BleException> { runBlocking { write.await() } }
+        assertFailsWith<BleException> { now(write) }
     }
 
     @Test
@@ -89,7 +91,7 @@ class GattOpSlotTest {
         assertEquals(null, slot.owed())
 
         assertTrue(slot.complete(GattOpKind.WRITE_CHARACTERISTIC, gfdiOut, 133))
-        assertEquals(133, runBlocking { next.await() })
+        assertEquals(133, now(next))
     }
 
     @Test
@@ -104,8 +106,12 @@ class GattOpSlotTest {
         slot.end(abandoned, callbackOwed = true)
         slot.fail(BleException("Spojení ukončeno"))
         assertEquals(null, slot.owed())
-        assertFailsWith<BleException> { runBlocking { abandoned.await() } }
+        // Bounded: if the disconnect did not settle the abandoned operation, the test must fail, not hang.
+        assertFailsWith<BleException> { now(abandoned) }
     }
+
+    /** A result that should already be there; a missing one fails the test instead of hanging it. */
+    private fun <T> now(result: Deferred<T>): T = runBlocking { withTimeout(PATIENT_MS) { result.await() } }
 
     private class Client(timeoutMs: Long) {
         @Volatile var closed = false

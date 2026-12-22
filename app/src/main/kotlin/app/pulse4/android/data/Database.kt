@@ -27,6 +27,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun grants(): GrantDao
     abstract fun outbox(): OutboxDao
     abstract fun inbox(): InboxDao
+    abstract fun sharedDays(): SharedDayDao
     abstract fun plans(): PlanDao
     abstract fun settings(): SettingDao
     abstract fun exclusions(): ExclusionDao

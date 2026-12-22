@@ -17,6 +17,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** Pořadí sdílených aktivit, čerstvost sdílených dat a žebříček kruhu (H1-V01, H1-V04, H1-V08). */
 class SharingAndCircleViewsTest {
@@ -90,8 +91,74 @@ class SharingAndCircleViewsTest {
         assertEquals("2026-03-19", SharedDataFreshness.activityDay(payload))
         assertNull(SharedDataFreshness.activityDay("{}"))
         assertNull(SharedDataFreshness.activityDay("""{"localDate":"bad"}"""))
-        assertEquals("2026-03-19", SharedDataFreshness.newestDay(listOf("2026-03-02", "x"), listOf(null, "2026-03-19", "2026-01-01")))
-        assertNull(SharedDataFreshness.newestDay(emptyList(), listOf(null)))
+        assertEquals("2026-03-19", SharedDataFreshness.newestDay(listOf("2026-03-02", "x"), listOf(null, "2026-03-19", "2026-01-01"), today))
+        assertNull(SharedDataFreshness.newestDay(emptyList(), listOf(null), today))
+    }
+
+    @Test
+    fun `a payload in another json layout still gives the day the activity list shows`() {
+        // Not the compact text this app writes: spaces after the colons and the day after the charts.
+        val spaced = """{ "activityId": "a1", "sport": "RUNNING", "charts": [], "localDate": "2026-03-19" }"""
+        assertEquals("2026-03-19", Wire.json.decodeFromString(ActivityProjection.serializer(), spaced).localDate, "precondition")
+        assertEquals("2026-03-19", SharedDataFreshness.activityDay(spaced))
+        assertNull(SharedDataFreshness.activityDay("""{ "activityId": "a1", "sport": "RUNNING", "localDate": "soon" }"""))
+        assertNull(SharedDataFreshness.activityDay("not json at all"))
+    }
+
+    @Test
+    fun `a day that cannot be true does not pass for fresh data`() {
+        // A watch set to a wrong year: without a limit the contact would read "Data z dneška · OK" for years
+        // and hide that nothing real has arrived since 5 March.
+        assertEquals("2026-03-05", SharedDataFreshness.newestDay(listOf("2026-03-05", "2099-01-01"), listOf("2027-03-20"), today))
+        assertEquals(SharedDataFreshness.Level.STALE, SharedDataFreshness.of(SharedDataFreshness.newestDay(listOf("2026-03-05", "2099-01-01"), emptyList(), today), today, fmt).level)
+        // Time zones are up to 26 hours apart, so the contact's date can be two days ahead of mine, not more.
+        assertEquals("2026-03-22", SharedDataFreshness.newestDay(listOf("2026-03-22"), emptyList(), today))
+        assertEquals("2026-03-21", SharedDataFreshness.newestDay(listOf("2026-03-10"), listOf("2026-03-21", "2026-03-23"), today))
+        assertNull(SharedDataFreshness.newestDay(listOf("2026-03-23"), listOf("2026-02-31"), today))
+        assertEquals("2026-03-22", SharedDataFreshness.latestPlausibleDay(today))
+    }
+
+    @Test
+    fun `nothing is claimed while the newest day is still being read`() {
+        assertEquals(SharedDataFreshness.Level.NONE, SharedDataFreshness.LOADING.level)
+        assertTrue(SharedDataFreshness.LOADING.text != SharedDataFreshness.of(null, today, fmt).text, "loading must not read as \"shares nothing\"")
+    }
+
+    @Test
+    fun `activity payloads are read once and again only when the object changes`() {
+        val days = SharedActivityDays()
+        val reads = mutableListOf<List<String>>()
+        val payloadDay = mutableMapOf("a" to "2026-03-10", "b" to "2026-03-12", "c" to "garbage")
+        fun stored(vararg versions: Pair<String, Long>) = versions.map { SharedActivityDays.Stored(it.first, it.second) }
+        val read: (List<String>) -> Map<String, String?> = { ids ->
+            reads += ids.sorted()
+            ids.associateWith { payloadDay[it] }
+        }
+
+        assertEquals(listOf("2026-03-10", "2026-03-12"), days.days(stored("a" to 1L, "b" to 1L, "c" to 1L), read).sorted())
+        assertEquals(listOf(listOf("a", "b", "c")), reads, "the first look reads every payload once")
+
+        assertEquals(listOf("2026-03-10", "2026-03-12"), days.days(stored("a" to 1L, "b" to 1L, "c" to 1L), read).sorted())
+        assertEquals(1, reads.size, "nothing changed, so no payload is read again; an unreadable day is remembered too")
+
+        // The sender corrected activity b and shared a new one; only those two are read.
+        payloadDay["b"] = "2026-03-13"
+        payloadDay["d"] = "2026-03-15"
+        assertEquals(
+            listOf("2026-03-10", "2026-03-13", "2026-03-15"),
+            days.days(stored("a" to 1L, "b" to 2L, "c" to 1L, "d" to 1L), read).sorted(),
+        )
+        assertEquals(listOf("b", "d"), reads.last())
+
+        // A removed activity is forgotten; when it comes back it is read again even with the same version.
+        assertEquals(listOf("2026-03-10"), days.days(stored("a" to 1L), read))
+        assertEquals(2, reads.size)
+        payloadDay["d"] = "2026-03-16"
+        assertEquals(listOf("2026-03-10", "2026-03-16"), days.days(stored("a" to 1L, "d" to 1L), read).sorted())
+        assertEquals(listOf("d"), reads.last())
+
+        assertEquals(emptyList(), days.days(emptyList(), read))
+        assertEquals(3, reads.size, "an empty inbox reads nothing")
     }
 
     // ------------------------------------------------------------------ H1-V08: circle leaderboard

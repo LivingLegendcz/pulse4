@@ -555,15 +555,16 @@ private fun IncomingSharingTab(
             }
 
             // Den nejnovějších dat místo „Aktivní příjem“: stará data od kontaktu jsou poznat (H1-V08).
-            val newestDay by produceState<String?>(null, authorDaily, authorActs) {
+            val freshness by produceState(app.pulse4.ui.SharedDataFreshness.LOADING, authorDaily, authorActs, today, fmt) {
                 value = withContext(Dispatchers.Default) {
-                    app.pulse4.ui.SharedDataFreshness.newestDay(
+                    val newestDay = app.pulse4.ui.SharedDataFreshness.newestDay(
                         authorDaily.map { it.objectId },
                         authorActs.map { app.pulse4.ui.SharedDataFreshness.activityDay(it.payload) },
+                        today,
                     )
+                    app.pulse4.ui.SharedDataFreshness.of(newestDay, today, fmt)
                 }
             }
-            val freshness = app.pulse4.ui.SharedDataFreshness.of(newestDay, today, fmt)
             val freshnessColor = if (freshness.level == app.pulse4.ui.SharedDataFreshness.Level.STALE) Color(0xFFF59E0B) else Color(0xFF38BDF8)
 
             Card(

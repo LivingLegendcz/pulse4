@@ -1,6 +1,7 @@
 package app.pulse4.android.ui
 
 import app.pulse4.android.data.ContactRow
+import app.pulse4.android.data.NewestSharedDays
 import app.pulse4.android.data.ReceivedRow
 import app.pulse4.android.data.RoomReceiverStore
 import app.pulse4.android.withJdbcRoomDb
@@ -22,6 +23,7 @@ import app.pulse4.ui.GrantEditor
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -91,7 +93,8 @@ class SharedDataFreshnessAppTest {
     @Test
     fun ackOfMyOwnMessageIsNotShownAsDataSharedWithMe() = withJdbcRoomDb { db ->
         val pill = source("OuraHorizonComponents.kt")
-        assertTrue(pill.contains("sl.db.inbox().newestSharedDayFlow(contact.identity)"), "pill reads the inbox, not the receipt log")
+        assertTrue(pill.contains("rememberSharedFreshness(sl, contact.identity, stripToday)"), "pill reads the shared data, not the receipt log")
+        assertTrue(source("SharedFreshness.kt").contains("NewestSharedDays.flow(sl.db, author, today)"))
         assertFalse(pill.contains("lastReceivedFlow(contact.identity)"))
 
         db.contacts().upsert(ContactRow("coach", "Coach", "", "", 1L))
@@ -110,24 +113,119 @@ class SharedDataFreshnessAppTest {
         assertEquals<Outcome>(Outcome.AckProcessed, receiver.receive("coach", Wire.encode(ack), now), "precondition: the ACK is processed")
         assertNotNull(db.inbox().lastReceived("coach"), "precondition: the ACK is in the replay log")
 
-        assertNull(db.inbox().newestSharedDay("coach"), "the coach shared nothing; an ACK of my message is not shared data")
+        assertNull(NewestSharedDays.of(db, "coach", today), "the coach shared nothing; an ACK of my message is not shared data")
 
         // A daily projection (day in objectId) and a default activity share (day in the payload, no exact time).
         db.inbox().putObject(ReceivedRow("coach", "daily", "2026-03-17", 1L, "{}"))
-        assertEquals("2026-03-17", db.inbox().newestSharedDay("coach"))
+        assertEquals("2026-03-17", NewestSharedDays.of(db, "coach", today))
         val payload = Wire.json.encodeToString(ActivityProjection.serializer(), defaultShareOf(run("coach-run", today.minusDays(1))))
         db.inbox().putObject(ReceivedRow("coach", "activity", "coach-run", 1L, payload))
-        assertEquals("2026-03-19", db.inbox().newestSharedDay("coach"))
+        assertEquals("2026-03-19", NewestSharedDays.of(db, "coach", today))
 
         // Another author's data and rows that carry no ISO day do not count.
         db.inbox().putObject(ReceivedRow("other", "daily", "2026-03-20", 1L, "{}"))
         db.inbox().putObject(ReceivedRow("coach", "daily", "summary-v1", 1L, "{}"))
         db.inbox().putObject(ReceivedRow("coach", "activity", "broken", 1L, """{"localDate":"soon"}"""))
-        assertEquals("2026-03-19", db.inbox().newestSharedDay("coach"))
+        assertEquals("2026-03-19", NewestSharedDays.of(db, "coach", today))
 
         // Removing all shared data brings the pill back to "Zatím nic nesdílí".
         db.inbox().removeAllFrom("coach")
-        assertNull(db.inbox().newestSharedDay("coach"))
+        assertNull(NewestSharedDays.of(db, "coach", today))
+    }
+
+    private fun activityPayload(id: String, day: LocalDate): String =
+        Wire.json.encodeToString(ActivityProjection.serializer(), defaultShareOf(run(id, day)))
+
+    /**
+     * Review of H1-V04: the newest day was a plain MAX over everything the contact sent. One record with a wrong
+     * date (a watch set to next year) then read "Data z dneška · OK" for good and hid that the contact went quiet.
+     */
+    @Test
+    fun aDateThatCannotBeTrueDoesNotHideThatTheContactWentQuiet() = withJdbcRoomDb { db ->
+        db.inbox().putObject(ReceivedRow("coach", "daily", today.minusDays(10).toString(), 1L, "{}"))
+        db.inbox().putObject(ReceivedRow("coach", "daily", "2099-01-01", 1L, "{}"))
+        db.inbox().putObject(ReceivedRow("coach", "activity", "future-run", 1L, activityPayload("future-run", today.plusDays(30))))
+        assertEquals(today.minusDays(10).toString(), NewestSharedDays.of(db, "coach", today))
+        assertEquals(
+            app.pulse4.ui.SharedDataFreshness.Level.STALE,
+            app.pulse4.ui.SharedDataFreshness.of(NewestSharedDays.of(db, "coach", today), today, app.pulse4.ui.Fmt(zone)).level,
+        )
+        // A contact east of me can be up to two calendar days ahead; that is real data.
+        db.inbox().putObject(ReceivedRow("coach", "activity", "tokyo-run", 1L, activityPayload("tokyo-run", today.plusDays(1))))
+        assertEquals(today.plusDays(1).toString(), NewestSharedDays.of(db, "coach", today))
+        db.inbox().putObject(ReceivedRow("coach", "daily", today.plusDays(2).toString(), 1L, "{}"))
+        assertEquals(today.plusDays(2).toString(), NewestSharedDays.of(db, "coach", today))
+        // The wrong date stops being wrong when its day comes.
+        assertEquals("2099-01-01", NewestSharedDays.of(db, "coach", LocalDate.of(2099, 1, 1)))
+
+        // An id that looks like a day but is not a date does not stand in front of real days.
+        db.inbox().putObject(ReceivedRow("quiet", "daily", "2026-02-31", 1L, "{}"))
+        db.inbox().putObject(ReceivedRow("quiet", "daily", "2026-02-27", 1L, "{}"))
+        assertEquals("2026-02-27", NewestSharedDays.of(db, "quiet", today))
+    }
+
+    /** The day of an activity is remembered by object version, and the memory follows what is in the database. */
+    @Test
+    fun newestDayFollowsChangedRemovedAndReturnedActivities() = withJdbcRoomDb { db ->
+        db.inbox().putObject(ReceivedRow("coach", "activity", "run-1", 1L, activityPayload("run-1", today.minusDays(5))))
+        db.inbox().putObject(ReceivedRow("coach", "activity", "run-2", 1L, activityPayload("run-2", today.minusDays(3))))
+        assertEquals(today.minusDays(3).toString(), NewestSharedDays.of(db, "coach", today))
+        // The sender corrects run-1 (a new version of the same object) to a later day.
+        db.inbox().putObject(ReceivedRow("coach", "activity", "run-1", 2L, activityPayload("run-1", today.minusDays(1))))
+        assertEquals(today.minusDays(1).toString(), NewestSharedDays.of(db, "coach", today))
+        // Sharing of run-1 ends.
+        db.inbox().removeObject("coach", "activity", "run-1")
+        assertEquals(today.minusDays(3).toString(), NewestSharedDays.of(db, "coach", today))
+        // When it is shared again, its day is read again.
+        db.inbox().putObject(ReceivedRow("coach", "activity", "run-1", 2L, activityPayload("run-1", today.minusDays(2))))
+        assertEquals(today.minusDays(2).toString(), NewestSharedDays.of(db, "coach", today))
+        // A payload written in another JSON layout counts with the day the activity list decodes from it.
+        db.inbox().putObject(
+            ReceivedRow("coach", "activity", "spaced", 1L, """{ "activityId": "spaced", "sport": "RUNNING", "localDate": "$today" }"""),
+        )
+        assertEquals(today.toString(), NewestSharedDays.of(db, "coach", today))
+        // More activities than one query takes ids for.
+        val bulkPayload = activityPayload("bulk", today.minusDays(4))
+        (1..620).forEach { db.inbox().putObject(ReceivedRow("bulk", "activity", "bulk-$it", 1L, bulkPayload)) }
+        db.inbox().putObject(ReceivedRow("bulk", "activity", "bulk-newest", 1L, activityPayload("bulk-newest", today.minusDays(1))))
+        assertEquals(today.minusDays(1).toString(), NewestSharedDays.of(db, "bulk", today))
+    }
+
+    /** What is remembered belongs to one open database: another one (restore, erased data) starts clean. */
+    @Test
+    fun rememberedDaysDoNotLeakIntoAnotherDatabase() {
+        withJdbcRoomDb { db ->
+            db.inbox().putObject(ReceivedRow("coach", "activity", "run-1", 1L, activityPayload("run-1", today.minusDays(1))))
+            assertEquals(today.minusDays(1).toString(), NewestSharedDays.of(db, "coach", today))
+        }
+        withJdbcRoomDb { db ->
+            db.inbox().putObject(ReceivedRow("coach", "activity", "run-1", 1L, activityPayload("run-1", today.minusDays(8))))
+            assertEquals(today.minusDays(8).toString(), NewestSharedDays.of(db, "coach", today))
+        }
+    }
+
+    /** The flow recomputes after every write to the received objects and stays quiet when the day is the same. */
+    @Test
+    fun newestDayFlowFollowsTheInbox() = withJdbcRoomDb { db ->
+        kotlinx.coroutines.runBlocking {
+            val seen = kotlinx.coroutines.channels.Channel<String?>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+            val job = launch(kotlinx.coroutines.Dispatchers.Default) { NewestSharedDays.flow(db, "coach", today).collect { seen.send(it) } }
+            try {
+                kotlinx.coroutines.withTimeout(20_000) {
+                    assertNull(seen.receive(), "nothing shared yet")
+                    db.inbox().putObject(ReceivedRow("coach", "daily", today.minusDays(2).toString(), 1L, "{}"))
+                    assertEquals(today.minusDays(2).toString(), seen.receive())
+                    db.inbox().putObject(ReceivedRow("coach", "activity", "run-1", 1L, activityPayload("run-1", today)))
+                    assertEquals(today.toString(), seen.receive())
+                    // An older day arrives: the newest day is unchanged, so nothing new is emitted before the removal.
+                    db.inbox().putObject(ReceivedRow("coach", "daily", today.minusDays(6).toString(), 1L, "{}"))
+                    db.inbox().removeAllFrom("coach")
+                    assertNull(seen.receive())
+                }
+            } finally {
+                job.cancel()
+            }
+        }
     }
 
     /**
@@ -170,6 +268,7 @@ class SharedDataFreshnessAppTest {
     fun incomingTabAndCircleLeaderboardShowTheDayOfTheData() {
         val overview = source("SharingOverviewScreen.kt")
         assertTrue(overview.contains("app.pulse4.ui.SharedDataFreshness.of(newestDay, today, fmt)"))
+        assertTrue(overview.contains("produceState(app.pulse4.ui.SharedDataFreshness.LOADING, authorDaily, authorActs, today, fmt)"))
         assertFalse(overview.contains("Text(stringResource(R.string.ui_aktivni_prijem)"), "no \"Aktivní příjem\" for every author")
         val groups = source("GroupsScreen.kt")
         assertTrue(groups.contains("CircleLeaderboard.build(datesAxis, members, ranked = isRanked, lowerIsBetter = activeField == Field.HR_DAILY)"))

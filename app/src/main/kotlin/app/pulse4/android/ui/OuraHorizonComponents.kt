@@ -1534,8 +1534,7 @@ fun OuraCirclesMeshSection(
                             val (c1, c2) = haloColors[idx % haloColors.size]
                             // Den nejnovějších sdílených dat, ne poslední přijatá zpráva: potvrzení mých zpráv nebo
                             // odebrání dat nejsou „sdílení“ (H1-V04). Text se přepne i o půlnoci (stripToday).
-                            val newestSharedDay by remember(sl, contact.identity) { sl.db.inbox().newestSharedDayFlow(contact.identity) }.collectAsStateWithLifecycle(initialValue = null)
-                            val freshness = app.pulse4.ui.SharedDataFreshness.of(newestSharedDay, stripToday, fmt)
+                            val freshness = rememberSharedFreshness(sl, contact.identity, stripToday)
                             val bgArt = if (idx % 2 == 0) R.drawable.img_alpine_trail_hero else R.drawable.img_motif_body_water
 
                             CompactMemberAuraPill(

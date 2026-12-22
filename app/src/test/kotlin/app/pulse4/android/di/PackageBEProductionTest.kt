@@ -224,8 +224,6 @@ class PackageBEProductionTest {
             override fun removeAllFrom(a: String) { receivedList.removeAll { it.author == a } }
             override fun lastReceived(a: String) = null
             override fun lastReceivedFlow(a: String): Flow<Long?> = emptyFlow()
-            override fun newestSharedDay(a: String): String? = null
-            override fun newestSharedDayFlow(a: String): Flow<String?> = emptyFlow()
             override fun deleteAll() { receivedList.clear() }
             override fun deleteAllReceipts() { receiptMap.clear() }
             override fun pruneReceipts(before: Long) = 0

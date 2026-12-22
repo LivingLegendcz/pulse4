@@ -141,14 +141,6 @@ interface OutboxDao {
     @Query("DELETE FROM outbox") fun deleteAll()
 }
 
-/** Den z payloadu aktivity bez dekódování JSON (kompaktní kotlinx JSON: `"localDate":"2026-03-19"`), viz InboxDao. */
-private const val NEWEST_SHARED_DAY_SQL =
-    "SELECT MAX(d) FROM (" +
-        "SELECT objectId AS d FROM received_object WHERE author = :a AND objectType = 'daily' " +
-        """UNION ALL SELECT substr(payload, instr(payload, '"localDate":"') + 13, 10) AS d FROM received_object """ +
-        """WHERE author = :a AND objectType = 'activity' AND instr(payload, '"localDate":"') > 0) """ +
-        "WHERE d GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'"
-
 @Dao
 interface InboxDao {
     @Query("SELECT contentHash FROM receipt WHERE eventId = :id") fun receiptHash(id: String): String?
@@ -180,12 +172,6 @@ interface InboxDao {
     @Query("DELETE FROM received_object WHERE author = :a") fun removeAllFrom(a: String)
     @Query("SELECT MAX(appliedAtMs) FROM receipt WHERE author = :a") fun lastReceived(a: String): Long?
     @Query("SELECT MAX(appliedAtMs) FROM receipt WHERE author = :a") fun lastReceivedFlow(a: String): Flow<Long?>
-    /**
-     * Den nejnovějších dat, která mi [a] sdílí (ISO datum), nebo `null`. Denní projekce nese den v objectId, aktivita
-     * v poli `localDate` payloadu. Na rozdíl od [lastReceived] (každé přijetí, i potvrzení mých zpráv) jen data (H1-V04).
-     */
-    @Query(NEWEST_SHARED_DAY_SQL) fun newestSharedDay(a: String): String?
-    @Query(NEWEST_SHARED_DAY_SQL) fun newestSharedDayFlow(a: String): Flow<String?>
     @Query("DELETE FROM received_object") fun deleteAll()
     @Query("DELETE FROM receipt") fun deleteAllReceipts()
     /**

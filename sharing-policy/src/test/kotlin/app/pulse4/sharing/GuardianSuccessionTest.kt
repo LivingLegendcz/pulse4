@@ -204,6 +204,22 @@ class GuardianSuccessionTest {
     }
 
     @Test
+    fun `a count carried to another phone gains nothing from that phone's clocks`() {
+        // The identity moved with a backup after one day of waiting. The second phone has been on for 40 days and its
+        // clock is 40 days ahead: taken as they are, the two clocks agree on 40 days that this count never saw.
+        val onFirst = ElapsedTallyPolicy.advance(ElapsedTallyPolicy.start(t0, 1_000L), t0 + day, 1_000L + day)
+        assertEquals(day, onFirst.accumulatedMs)
+
+        val moved = ElapsedTallyPolicy.movedToAnotherPhone(onFirst)
+        val firstSample = ElapsedTallyPolicy.advance(moved, t0 + 41 * day, 40 * day)
+        assertEquals(day, firstSample.accumulatedMs, "the first sample on the new phone adds nothing")
+        // From there the count goes on as on any phone.
+        assertEquals(day + 3_600_000L, ElapsedTallyPolicy.advance(firstSample, t0 + 41 * day + 3_600_000L, 40 * day + 3_600_000L).accumulatedMs)
+        // Without the move the same clocks were worth the whole difference.
+        assertEquals(40 * day - 1_000L, ElapsedTallyPolicy.advance(onFirst, t0 + 41 * day, 40 * day).accumulatedMs)
+    }
+
+    @Test
     fun `phones replaced through succession do not exhaust the guardian cap`() {
         // The ported review case: both parents replaced their phones once. With the succession the old links are
         // retired instead of staying VERIFIED for ever.

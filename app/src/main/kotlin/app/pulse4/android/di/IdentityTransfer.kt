@@ -229,6 +229,8 @@ internal class IdentityTransfer(
             val seed = secrets.takeoverSeed()
             if (state == null || seed == null || IdentityKeys.of(seed).id != state.identityId) {
                 if (state != null) {
+            // Review B-05: a waiting period goes on here from what it reached, with no credit for this phone's clocks.
+            FamilyContinuityService.restartCountsAfterTakeover(db)
                     PLog.e(TAG) { "Identity takeover cannot finish: the kept key is missing or does not match" }
                     settings.put(KEY_TAKEOVER, Wire.json.encodeToString(TakeoverState.serializer(), state.copy(phase = TakeoverPhase.FAILED)))
                 } else if (seed != null) {

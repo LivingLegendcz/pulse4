@@ -2,6 +2,7 @@ package app.pulse4.android.di
 
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.ContactRow
+import app.pulse4.android.data.SettingRow
 import app.pulse4.android.data.Settings
 import app.pulse4.android.ui.KEY_BIRTH_DATE
 import app.pulse4.domain.PLog
@@ -9,6 +10,7 @@ import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.ConsentStatus
 import app.pulse4.sharing.ConsentSubject
+import app.pulse4.sharing.ElapsedTallyPolicy
 import app.pulse4.sharing.FamilyLink
 import app.pulse4.sharing.FamilyLinkPolicy
 import app.pulse4.sharing.FamilyLinkStatus
@@ -22,6 +24,7 @@ import app.pulse4.sharing.MajorityStatus
 import app.pulse4.sharing.MinorityEndPolicy
 import app.pulse4.sharing.SecondGuardianPrompt
 import app.pulse4.sharing.SuccessionCheck
+import app.pulse4.sharing.SuccessionDelivery
 import app.pulse4.sharing.SuccessionStatus
 import app.pulse4.sharing.SuccessionVeto
 import app.pulse4.sync.DeliveryState
@@ -876,6 +879,35 @@ internal class FamilyContinuityService(
         }
         private val GONE = setOf(FamilyLinkStatus.REJECTED, FamilyLinkStatus.REVOKED)
         private val LINKED = setOf(FamilyLinkStatus.VERIFIED, FamilyLinkStatus.PENDING)
+
+        /**
+         * Review G-01 with B-05: the identity was taken over from a backup (inside the restore's transaction). The
+         * waiting periods count time one phone saw passing, and that count does not travel: the first sample on this
+         * phone adds nothing ([ElapsedTallyPolicy.movedToAnotherPhone]). What the other phone knew about the replaced
+         * guardian's last sign of life is bound to that phone's tables, so the guardian counts as heard from now and
+         * the mark is read from this phone's own table.
+         */
+        fun restartCountsAfterTakeover(db: AppDatabase) {
+            val settings = db.settings()
+            val successions = ListSerializer(GuardianSuccession.serializer())
+            settings.get(KEY_SUCCESSIONS)?.takeIf { it.isNotBlank() }
+                ?.let { raw -> runCatchingCancellable { Wire.json.decodeFromString(successions, raw) }.getOrNull() }
+                ?.map { if (it.status == SuccessionStatus.WAITING) movedToThisPhone(db, it) else it }
+                ?.let { settings.put(SettingRow(KEY_SUCCESSIONS, Wire.json.encodeToString(successions, it))) }
+            settings.get(KEY_MAJORITY)?.takeIf { it.isNotBlank() }
+                ?.let { raw -> runCatchingCancellable { Wire.json.decodeFromString(MajorityState.serializer(), raw) }.getOrNull() }
+                ?.let { it.copy(elapsed = ElapsedTallyPolicy.movedToAnotherPhone(it.elapsed)) }
+                ?.let { settings.put(SettingRow(KEY_MAJORITY, Wire.json.encodeToString(MajorityState.serializer(), it))) }
+        }
+
+        private fun movedToThisPhone(db: AppDatabase, s: GuardianSuccession): GuardianSuccession {
+            val elapsed = s.elapsed?.let(ElapsedTallyPolicy::movedToAnotherPhone)
+            val delivery = (s.delivery ?: SuccessionDelivery()).copy(
+                oldAliveAtMs = elapsed?.accumulatedMs ?: 0L,
+                oldReceiptMark = db.inbox().lastReceiptMark(s.oldGuardianId) ?: 0L,
+            )
+            return s.copy(elapsed = elapsed, delivery = delivery)
+        }
 
         /** For the consent service: [parentId] is the successor of a waiting succession on this phone. */
         fun isWaitingSuccessor(getRaw: (String) -> String?, parentId: String): Boolean =

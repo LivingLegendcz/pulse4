@@ -107,6 +107,49 @@ internal class FamilyContinuityHardeningTest : IdentityWorld() {
     }
 
     @Test
+    fun `moving the child's identity to another phone does not shorten the guardian's week`() {
+        // A waiting period counts what one phone saw. The count travels with the identity in a backup; the second
+        // phone's time since boot and its clock (both a month ahead here) must not be added to it.
+        val child = Phone("Kid", 1)
+        val mom = Phone("Mom", 2)
+        val other = Phone("Other", 3)
+        link(child, mom, now)
+        startAccepted(child, mom, other, now + 100)
+        val t = step(child, now + 200, hour)
+        run(child, t)
+        assertTrue(deliver(child, mom, t).any { it is Outcome.Applied })
+        run(child, t)
+        assertEquals(hour, child.family.successions().single().delivery?.informedAtMs)
+
+        child.transfer.freeze(t + 1)
+        val blob = child.backups(t + 1).export(BACKUP_PASS.copyOf(), IdentityExport.MOVE)
+        val next = Phone("Kid new phone", 21)
+        next.realtimeMs = 40 * day
+        var u = t + 40 * day
+        next.backups(u).restore(java.io.ByteArrayInputStream(blob), BACKUP_PASS.copyOf(), IdentityTakeover.MOVED)
+        assertTrue(next.restart(u + 1))
+        assertEquals(child.id, next.id)
+
+        run(next, u + 2)
+        val moved = next.family.successions().single()
+        assertEquals(SuccessionStatus.WAITING, moved.status, "forty days nobody counted are not a week")
+        assertEquals(hour, moved.elapsed?.accumulatedMs)
+        assertEquals(setOf(mom.id), next.share.verifiedGuardianIds())
+
+        // The week goes on from where the first phone left it, and mom is still alerted every day.
+        repeat(6) {
+            u = step(next, u, day)
+            run(next, u)
+            deliver(next, mom, u)
+        }
+        assertEquals(SuccessionStatus.WAITING, next.family.successions().single().status)
+        u = step(next, u, day + hour)
+        run(next, u)
+        assertEquals(SuccessionStatus.COMPLETED, next.family.successions().single().status)
+        assertEquals(setOf(other.id), next.share.verifiedGuardianIds())
+    }
+
+    @Test
     fun `a guardian's phone with an older version of the app is a phone in use and not a lost phone`() {
         val child = Phone("Kid", 1)
         val mom = Phone("Mom", 2)

@@ -43,10 +43,21 @@ object ElapsedTallyPolicy {
      * ahead for a moment costs that one sample and does not stop the count until the real time catches up.
      */
     fun advance(t: ElapsedTally, wallMs: Long, realtimeMs: Long): ElapsedTally {
+        if (t.lastWallMs == NOT_SAMPLED_HERE) return ElapsedTally(t.accumulatedMs, wallMs, realtimeMs)
         val wallDelta = (wallMs - t.lastWallMs).coerceAtLeast(0L)
         val awake = if (realtimeMs >= t.lastRealtimeMs) realtimeMs - t.lastRealtimeMs else realtimeMs.coerceAtLeast(0L)
         return ElapsedTally(t.accumulatedMs + minOf(awake, wallDelta), wallMs, realtimeMs)
     }
+
+    /**
+     * The count as it continues on another phone (the identity moved there with a backup): what it reached stays, and
+     * the first sample on the new phone adds nothing. That phone's time since boot and its clock say nothing about
+     * the time this count saw; taken as they are, a second phone that has been on for a month with its clock a month
+     * ahead would finish any waiting period at once.
+     */
+    fun movedToAnotherPhone(t: ElapsedTally): ElapsedTally = t.copy(lastWallMs = NOT_SAMPLED_HERE, lastRealtimeMs = NOT_SAMPLED_HERE)
+
+    private const val NOT_SAMPLED_HERE = Long.MAX_VALUE
 }
 
 @Serializable

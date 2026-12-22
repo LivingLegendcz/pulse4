@@ -101,7 +101,6 @@ import app.pulse4.ui.Labels
 import app.pulse4.ui.StepForm
 import app.pulse4.ui.WorkoutDraft
 import app.pulse4.ui.WorkoutText
-import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -147,7 +146,9 @@ fun TrainingScreen(sl: ServiceLocator) {
         )
     }
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
-    var dateText by rememberSaveable { mutableStateOf(LocalDate.now().plusDays(1).toString()) }
+    // „Dnes“ podle pásma z Nastavení, které se samo přepne o půlnoci; pásmo telefonu se může lišit.
+    val today by rememberCurrentDate(remember(sl.settings.zoneId) { java.time.ZoneId.of(sl.settings.zoneId) })
+    var dateText by rememberSaveable { mutableStateOf(today.plusDays(1).toString()) }
 
     // Stav plánu a akce drží TrainingViewModel (bod 41); obrazovka jen zobrazuje.
     val vm: TrainingViewModel = androidx.lifecycle.viewmodel.compose.viewModel { TrainingViewModel(sl) }
@@ -161,8 +162,7 @@ fun TrainingScreen(sl: ServiceLocator) {
     // Spolupráce na plánech (H2-04): sdílení vlastního plánu, plány od ostatních a vlastní návrhy.
     val collab: PlanCollaborationViewModel = androidx.lifecycle.viewmodel.compose.viewModel { PlanCollaborationViewModel(sl) }
     LaunchedEffect(planId) { collab.bindOwnPlan(planId) }
-    val today by rememberCurrentDate(remember(sl.settings.zoneId) { java.time.ZoneId.of(sl.settings.zoneId) })
-    val date = DateInput.parse(dateText, LocalDate.now())
+    val date = DateInput.parse(dateText, today)
     val scheduledList = head?.workouts?.sortedBy { it.date }.orEmpty()
 
     val templates = remember {

@@ -83,6 +83,8 @@ internal class GuardianConsentService(
     private val broadcastMembership: (group: Group, nowMs: Long, extraRecipients: Set<String>, self: String) -> Unit,
     /** Audit 2026-12 (4): the cleanup after a stored circle is replaced (queue to and grants of removed members). */
     private val onGroupReplaced: (previous: Group?, updated: Group, nowMs: Long) -> Unit = { _, _, _ -> },
+    /** Audit 2026-12 (7): an approval replaced an active grant in place; its queued data may need withdrawing. */
+    private val onGrantReplaced: (grantId: String) -> Unit = {},
     private val newId: () -> String = { UUID.randomUUID().toString() },
     private val newNonce: () -> String = { ByteArray(16).also { SecureRandom().nextBytes(it) }.let(::bytesToHex) },
 ) {
@@ -925,6 +927,7 @@ internal class GuardianConsentService(
                     return stale
                 }
                 data.grants().upsert(app.pulse4.android.data.GrantRow(proposed.id, !proposed.active, json.encodeToString(ShareGrant.serializer(), proposed)))
+                if (existing != null && existing.active && existing != proposed) onGrantReplaced(proposed.id)
             }
             ConsentSubject.CIRCLE_MEMBERSHIP -> applyApprovedMembership(self, item, nowMs)
             ConsentSubject.GUARDIAN_ADD -> newlyVerifiedGuardians = finalizeAwaitingLinksReturningGuardians(self, nowMs)

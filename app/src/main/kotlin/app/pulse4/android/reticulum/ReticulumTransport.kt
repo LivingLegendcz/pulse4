@@ -207,6 +207,13 @@ class ReticulumTransport(
         item.effectiveGrantRefs.any { id -> runCatchingCancellable { db.grants().get(id)?.revoked == true }.getOrDefault(true) }
 
     /**
+     * Evidence používání sítě mostu: po dobu pumpy se síť nezastaví, po ní (bez dalšího uživatele) se po krátké
+     * lhůtě zastaví. `null` v testech = most běží, dokud ho nikdo nezastaví.
+     */
+    @Volatile
+    var networkUsage: BridgeNetworkUsage? = null
+
+    /**
      * Jedno okno synchronizace: odeslat splatné, vyzvednout schránku, zpracovat události až do [windowMs].
      * Nikdy nemaže vlastní archiv; nepotvrzené položky zůstávají v outboxu.
      */
@@ -218,6 +225,16 @@ class ReticulumTransport(
         isCancelled: () -> Boolean = { false },
     ): PumpStats {
         if (isSuspended()) return PumpStats(sent = 0, received = 0, rejected = 0, pendingInFlight = 0)
+        val usage = networkUsage ?: return pumpInternal(nowMs, windowMs, onApplied, isCancelled)
+        return usage.use { pumpInternal(nowMs, windowMs, onApplied, isCancelled) }
+    }
+
+    private fun pumpInternal(
+        nowMs: Long,
+        windowMs: Long,
+        onApplied: () -> Unit,
+        isCancelled: () -> Boolean,
+    ): PumpStats {
         runCatchingCancellable { beforePump() }
         val info = bridge.ensureStarted()
         val usePropagation = settings.propagationNode.isNotBlank()

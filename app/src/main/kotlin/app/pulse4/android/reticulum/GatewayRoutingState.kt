@@ -147,6 +147,9 @@ internal class GatewayRoutingState(
         return RnsCrypto.buildPathRequestPacket(destBytes, pathRequestorId)
     }
 
+    /** `true`, když jsme se na cestu k [destHashHex] ptali (a dotaz ještě nebyl vymazán změnou spojení). */
+    fun wasPathRequested(destHashHex: String): Boolean = pathRequestTimestamps.containsKey(destHashHex.trim().lowercase())
+
     fun markPathRequested(destHashHex: String, nowMs: Long = System.currentTimeMillis()) {
         pathRequestTimestamps[destHashHex.trim().lowercase()] = nowMs
     }

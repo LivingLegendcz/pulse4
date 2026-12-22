@@ -22,6 +22,18 @@ class SettingsIntegrityTest {
     }
 
     @Test
+    fun `diagnostics tab is shown only with experimental tools and the home tab follows the same rule`() {
+        assertEquals(SettingsTabs.DIAGNOSTICS, SettingsTabs.shown(SettingsTabs.DIAGNOSTICS, diagnosticsShown = true))
+        // Without the tools the route `settings/6` lands on the first tab, and that is also where "back" returns:
+        // comparing with the raw 6 kept the back handler enabled for ever.
+        assertEquals(SettingsTabs.UNITS, SettingsTabs.shown(SettingsTabs.fromRoute("6"), diagnosticsShown = false))
+        for (tab in SettingsTabs.UNITS..SettingsTabs.FAMILY) {
+            assertEquals(tab, SettingsTabs.shown(tab, diagnosticsShown = false))
+            assertEquals(tab, SettingsTabs.shown(tab, diagnosticsShown = true))
+        }
+    }
+
+    @Test
     fun `key entered with an expiry date stays valid through that day and warns on its last day`() {
         val day = LocalDate.of(2026, 12, 20)
         val end = Status.keyExpiryEndOf(day, zone)

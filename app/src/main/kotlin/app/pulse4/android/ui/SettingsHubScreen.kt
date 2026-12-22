@@ -132,9 +132,10 @@ fun SettingsHubScreen(
     var selectedTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
     val experimentalToolsEnabled by sl.settings.experimentalToolsEnabledFlow.collectAsStateWithLifecycle()
     val showExperimental = app.pulse4.android.BuildConfig.DEBUG || experimentalToolsEnabled
-    val activeTab = if (selectedTab == 6 && !showExperimental) 0 else selectedTab
+    val activeTab = app.pulse4.ui.SettingsTabs.shown(selectedTab, showExperimental)
     // Systémové „zpět“ v jiné sekci nastavení vrací na výchozí sekci místo opuštění obrazovky.
-    androidx.activity.compose.BackHandler(enabled = activeTab != initialTab) { selectedTab = initialTab }
+    val homeTab = app.pulse4.ui.SettingsTabs.shown(initialTab, showExperimental)
+    androidx.activity.compose.BackHandler(enabled = activeTab != homeTab) { selectedTab = homeTab }
     val tabs = buildList {
         add(Triple("Jednotky & Mapy", "KALIBRACE", 0))
         add(Triple("Sdílení", "CO SDÍLÍM", 1))
@@ -1553,20 +1554,24 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
     val keyExpiryZone = rememberSettingsZone(sl)
     val keyExpiryToday by rememberToday(sl)
     val pickKeyExpiry: () -> Unit = {
-        val initial = keyExpires?.let { Status.keyExpiryDate(it, keyExpiryZone) } ?: keyExpiryToday
-        android.app.DatePickerDialog(
+        showGarminKeyExpiryPicker(
             ctx,
-            { _, year, month, dayOfMonth ->
-                val expiresAt = Status.keyExpiryEndOf(LocalDate.of(year, month + 1, dayOfMonth), keyExpiryZone)
+            initial = keyExpires?.let { Status.keyExpiryDate(it, keyExpiryZone) } ?: keyExpiryToday,
+            canClear = keyExpires != null,
+            onPicked = { date ->
+                val expiresAt = Status.keyExpiryEndOf(date, keyExpiryZone)
                 scope.launch(Dispatchers.IO) {
                     sl.secrets.putString(SecretStore.GARMIN_API_KEY_EXPIRES, expiresAt.toString())
                     tick++
                 }
             },
-            initial.year,
-            initial.monthValue - 1,
-            initial.dayOfMonth,
-        ).show()
+            onCleared = {
+                scope.launch(Dispatchers.IO) {
+                    sl.secrets.delete(SecretStore.GARMIN_API_KEY_EXPIRES)
+                    tick++
+                }
+            },
+        )
     }
     val savedGarminKey by io(tick) { sl.secrets.getString(SecretStore.GARMIN_API_KEY) }
     val hasGarminKey = !savedGarminKey.isNullOrBlank()

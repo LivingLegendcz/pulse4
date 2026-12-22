@@ -4,6 +4,7 @@
     <string name="ui2_garmin_key_validity">Platnost klíče: %1$s</string>
     <string name="ui2_garmin_key_expiry_set">Zadat datum vypršení klíče</string>
     <string name="ui2_garmin_key_expiry_change">Změnit datum vypršení</string>
+    <string name="ui2_garmin_key_expiry_clear">Smazat datum</string>
     <string name="ui2_garmin_key_expiry_help">Datum vypršení klíče najdete na portálu, API ho nesděluje. Zadejte ho u uloženého klíče a aplikace vás týden předem upozorní.</string>
     <!-- Metriky: porovnání více metrik (H1-08). -->
     <string name="ui2_relative_needs_two_points">Relativní průběh potřebuje v období aspoň dvě měření, proto se nekreslí: %1$s.</string>

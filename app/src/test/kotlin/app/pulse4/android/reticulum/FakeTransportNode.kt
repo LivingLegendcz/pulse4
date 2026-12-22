@@ -60,6 +60,8 @@ internal class FakeTransportNode(
                 val socket = try { server.accept() } catch (_: Exception) { break }
                 val client = Client(socket)
                 clients += client
+                // close() may have gone through the list just before this client got into it.
+                if (server.isClosed) runCatching { socket.close() }
                 Thread { readLoop(client) }.apply { isDaemon = true; start() }
             }
         }.apply { isDaemon = true; start() }

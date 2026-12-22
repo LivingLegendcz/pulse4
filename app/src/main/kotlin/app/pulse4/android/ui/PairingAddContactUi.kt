@@ -33,7 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,11 +59,11 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 internal fun AddContactSection(sl: ServiceLocator, entry: PairingEntry, onMessage: (String?) -> Unit, onSaved: (String) -> Unit) {
-    val ctx = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     // Brání dvojímu uložení; běžící uložení otočení obrazovky nepřežije (kontakt se pak uloží znovu, pozdrav jde jeden).
     var saving by remember { mutableStateOf(false) }
-    val check = { text: String -> onMessage(entry.check(text)?.let { ctx.getString(pairingErrorText(it)) }) }
+    val check = { text: String -> onMessage(entry.check(text)?.let { resources.getString(pairingErrorText(it)) }) }
 
     QrScanButton(
         // Párovací kód Pulse4 (i ve formátu, který tato verze nezná); jiný QR čtečku nezavře.
@@ -105,7 +105,7 @@ internal fun AddContactSection(sl: ServiceLocator, entry: PairingEntry, onMessag
                     entry.clear()
                     onSaved(outcome.name)
                 } else {
-                    onMessage(pairingFailureText(outcome)?.let { ctx.getString(it) })
+                    onMessage(pairingFailureText(outcome)?.let { resources.getString(it) })
                 }
             }
         },

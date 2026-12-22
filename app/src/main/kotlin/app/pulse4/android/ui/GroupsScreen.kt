@@ -97,6 +97,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -2860,7 +2861,7 @@ private fun CreateGroupModalDialog(
     onCreated: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val ctx = LocalContext.current
+    val resources = LocalResources.current
     // Rozepsaný kruh (název, vybraní členové, chyba) přežije otočení obrazovky.
     var name by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var members by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = AddressSetSaver) { mutableStateOf(setOf<String>()) }
@@ -2892,7 +2893,7 @@ private fun CreateGroupModalDialog(
         }
         created.onSuccess(onCreated).onFailure { e ->
             app.pulse4.domain.PLog.w("GroupsScreen", e) { "Creating a circle failed" }
-            errorMsg = ctx.getString(R.string.group_create_failed)
+            errorMsg = resources.getString(R.string.group_create_failed)
             creating = false
         }
     }
@@ -3026,7 +3027,7 @@ private fun AddFamilyLinkModalDialog(
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val ctx = LocalContext.current
+    val resources = LocalResources.current
     // Výběr i výsledek přežijí otočení obrazovky; kontakt se pamatuje adresou.
     var selectedId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(contacts.firstOrNull()?.identity) }
     val selectedContact = contacts.firstOrNull { it.identity == selectedId }
@@ -3111,10 +3112,10 @@ private fun AddFamilyLinkModalDialog(
                             sending = false
                             sent.onSuccess {
                                 errorMsg = null
-                                confirmationMessage = ctx.getString(familyRequestSentText(again))
+                                confirmationMessage = resources.getString(familyRequestSentText(again))
                             }.onFailure { e ->
                                 app.pulse4.domain.PLog.w("GroupsScreen", e) { "Sending a family link request failed" }
-                                errorMsg = ctx.getString(R.string.family_request_failed)
+                                errorMsg = resources.getString(R.string.family_request_failed)
                             }
                         }
                     }

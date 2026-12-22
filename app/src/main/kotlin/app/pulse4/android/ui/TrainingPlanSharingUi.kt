@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -393,15 +394,15 @@ internal fun TrainingCollaboration(
     val notice by collab.notice.collectAsStateWithLifecycle()
     val circleMembers by collab.circleMemberNames.collectAsStateWithLifecycle()
     val names = remember(contacts) { contacts.associate { it.identity to it.displayName } }
-    val context = LocalContext.current
+    val resources = LocalResources.current
     // Jméno jen u vlastního kontaktu; člen kruhu, kterého známe jen přes správce, se jménem od správce a s poznámkou;
     // neznámá identita se ukáže celá, ne zkrácená (audit 37).
     val labelOf: (String) -> PlanPeople.Label = { id -> PlanPeople.label(id, names, circleMembers) }
     val nameOf: (String) -> String = { id ->
         when (val label = labelOf(id)) {
             is PlanPeople.Contact -> label.name
-            is PlanPeople.CircleMember -> context.getString(R.string.plans_person_circle_member, label.name)
-            is PlanPeople.Unknown -> context.getString(R.string.plans_incoming_unknown_author, label.id)
+            is PlanPeople.CircleMember -> resources.getString(R.string.plans_person_circle_member, label.name)
+            is PlanPeople.Unknown -> resources.getString(R.string.plans_incoming_unknown_author, label.id)
         }
     }
 

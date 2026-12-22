@@ -38,4 +38,11 @@ internal object FamilyNoticeTexts {
 
     @StringRes
     val contactRotatedText: Int = R.string.identity_notice_contact_rotated_text
+
+    /** The same change by a member of a shared circle this phone never paired with (review H2-V01). */
+    @StringRes
+    val memberRotatedTitle: Int = R.string.identity_notice_member_rotated_title
+
+    @StringRes
+    val memberRotatedText: Int = R.string.identity_notice_member_rotated_text
 }

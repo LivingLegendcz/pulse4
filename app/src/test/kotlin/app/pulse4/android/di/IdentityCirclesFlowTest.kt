@@ -6,6 +6,8 @@ import app.pulse4.android.data.CircleMemberKeys
 import app.pulse4.android.data.IdentityAliasStore
 import app.pulse4.android.data.toRow
 import app.pulse4.android.notify.IncomingRequestNotifier
+import app.pulse4.android.notify.RecordingPoster
+import app.pulse4.android.notify.withFamilyNotices
 import app.pulse4.android.reticulum.PeerCapabilityExchange
 import app.pulse4.android.ui.CircleDrafts
 import app.pulse4.domain.Activity
@@ -28,6 +30,7 @@ import app.pulse4.sync.OutboxItem
 import app.pulse4.sync.Outcome
 import app.pulse4.sync.RejectReason
 import app.pulse4.sync.Wire
+import app.pulse4.ui.RequestKind
 import java.io.ByteArrayInputStream
 import java.time.LocalDate
 import java.time.ZoneId
@@ -222,6 +225,33 @@ internal class IdentityCirclesFlowTest : IdentityWorld() {
         settle(now + 22, admin, mia, petr)
         assertEquals(listOf(t.firstDay.toString(), nextDay.toString()), petr.dailyFrom(newMia))
         assertEquals(listOf(t.firstDay.toString(), nextDay.toString()), mia.dailyFrom(petr.id))
+    }
+
+    @Test
+    fun `the new key of a member that only the admin paired with is announced as a circle member's, not as a contact's`() {
+        val t = Trio()
+        val (admin, mia, petr) = Triple(t.admin, t.mia, t.petr)
+        fun notes(phone: Phone): Pair<IncomingRequestNotifier, RecordingPoster> {
+            val poster = RecordingPoster()
+            return IncomingRequestNotifier(phone.settings, poster)
+                .withFamilyNotices({ phone.family }, { phone.identity }, phone.db, { phone.id }, { phone.share.ageState() }, nowMs = { now + 12 }) to poster
+        }
+        val (petrNotes, petrShown) = notes(petr)
+        val (adminNotes, adminShown) = notes(admin)
+
+        val progress = mia.identity.startRotation(now + 10).getOrThrow()
+        assertIs<Outcome.Applied>(deliver(mia, petr, now + 11).single())
+        settle(now + 11, mia, admin)
+        petrNotes.reconcile(); adminNotes.reconcile()
+
+        // Petr never paired with Mia: the name is the one the admin passed on, and the notice has to say so.
+        val toPetr = petrShown.visible.values.single()
+        assertEquals(RequestKind.CONTACT_KEY_CHANGED, toPetr.kind)
+        assertTrue(toPetr.key.startsWith(progress.newId + "@"))
+        assertEquals("Mia" to true, toPetr.from to toPetr.fromCircleMember)
+        // The admin paired with her: a contact under the admin's own name for her.
+        val toAdmin = adminShown.visible.values.single()
+        assertEquals("Mia" to false, toAdmin.from to toAdmin.fromCircleMember)
     }
 
     /** A run of yesterday that [this] shares with the whole circle, in a sharing setting of its own. */

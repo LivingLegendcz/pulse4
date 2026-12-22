@@ -1,5 +1,7 @@
 package app.pulse4.android.di
 
+import app.pulse4.android.data.CircleMemberKey
+import app.pulse4.android.data.CircleMemberKeys
 import app.pulse4.android.data.ProposalRow
 import app.pulse4.android.data.Settings
 import app.pulse4.android.notify.IncomingRequestNotifier
@@ -205,6 +207,36 @@ class RequestNotificationSourcesTest : ConsentWorld() {
         owner.db.plans().putProposal(row("c1", "p1", "ACCEPTED"))
         assertTrue(notes.sync().visible(RequestKind.PLAN_PROPOSAL).isEmpty())
         assertEquals(listOf("PLAN_PROPOSAL:c1"), notes.poster.posted)
+    }
+
+    @Test
+    fun `a proposal from a circle member the owner never paired with is announced as a circle member's, under the name the admin passed on`() {
+        val owner = adult("owner", 3); val eva = adult("eva", 4); val ivo = adult("ivo", 5); val nobody = adult("nobody", 6)
+        // A plan shared with a circle reaches members only the admin paired with, and they may propose (H2-V01).
+        owner.settings.put(
+            CircleMemberKeys.KEY,
+            CircleMemberKeys.encode(
+                listOf(
+                    CircleMemberKey(eva.id, eva.pubB64, "Eva", vouchedBy = "admin", circleId = "c1"),
+                    CircleMemberKey(ivo.id, ivo.pubB64, "", vouchedBy = "admin", circleId = "c1"),
+                ),
+            ),
+        )
+        owner.settings.put(Settings.KEY_OWN_PLAN_ID, "p1")
+        fun propose(id: String, author: Party) = owner.db.plans().putProposal(
+            ProposalRow(id, "p1", "PENDING", Wire.json.encodeToString(ChangeProposal.serializer(), ChangeProposal(id, "p1", 1, author.id, listOf(PlanOp.Remove("sw1")), 0))),
+        )
+        propose("c1", eva); propose("c2", ivo); propose("c3", nobody)
+        val notes = Notes(owner).sync()
+        val shown = notes.visible(RequestKind.PLAN_PROPOSAL).associateBy { it.key }
+        assertEquals("Eva" to true, shown.getValue("c1").let { it.from to it.fromCircleMember }, "the name the admin passed on, marked as such")
+        assertEquals(null to true, shown.getValue("c2").let { it.from to it.fromCircleMember }, "a member without a name is still a circle member")
+        assertEquals(null to false, shown.getValue("c3").let { it.from to it.fromCircleMember }, "an identity the phone does not know at all")
+
+        // Once the owner pairs with her she is a contact, under the name the owner has for her.
+        owner.knows(eva)
+        propose("c4", eva)
+        assertEquals("eva" to false, notes.sync().visible(RequestKind.PLAN_PROPOSAL).single { it.key == "c4" }.let { it.from to it.fromCircleMember })
     }
 
     @Test

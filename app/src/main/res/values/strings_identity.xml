@@ -230,4 +230,6 @@
     <string name="family_notice_majority_objected_text">%1$s s koncem dohledu nesouhlasí. Dohled trvá, dokud vás zástupce neuvolní.</string>
     <string name="identity_notice_contact_rotated_title">Kontakt změnil klíč identity</string>
     <string name="identity_notice_contact_rotated_text">%1$s přešel na nový klíč a váš telefon ho následoval. Pokud o tom kontakt neví, mohl se jeho telefon dostat do cizích rukou: ověřte si to u něj jinou cestou.</string>
+    <string name="identity_notice_member_rotated_title">Člen kruhu změnil klíč identity</string>
+    <string name="identity_notice_member_rotated_text">%1$s přešel na nový klíč a váš telefon ho následoval. Pokud o tom neví, mohl se jeho telefon dostat do cizích rukou: ověřte si to u něj nebo u správce kruhu jinou cestou.</string>
 </resources>

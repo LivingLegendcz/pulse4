@@ -70,6 +70,7 @@
     <string name="notify_request_public_title">Pulse4</string>
     <string name="notify_request_public_text">Nová žádost čeká na vaše rozhodnutí.</string>
     <string name="notify_request_someone">Kontakt</string>
+    <string name="notify_request_circle_member">Člen kruhu</string>
     <string name="notify_pairing_title">Žádost o spárování</string>
     <string name="notify_pairing_text">%1$s vás chce přidat mezi kontakty. Před přijetím porovnejte otisk klíče.</string>
     <string name="notify_family_link_title">Žádost o rodinné propojení</string>

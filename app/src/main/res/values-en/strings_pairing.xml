@@ -70,6 +70,7 @@
     <string name="notify_request_public_title">Pulse4</string>
     <string name="notify_request_public_text">A new request is waiting for your decision.</string>
     <string name="notify_request_someone">A contact</string>
+    <string name="notify_request_circle_member">A circle member</string>
     <string name="notify_pairing_title">Pairing request</string>
     <string name="notify_pairing_text">%1$s wants to add you as a contact. Compare the key fingerprint before you accept.</string>
     <string name="notify_family_link_title">Family link request</string>

@@ -1,6 +1,7 @@
 package app.pulse4.android.notify
 
 import app.pulse4.android.data.AppDatabase
+import app.pulse4.android.data.CircleMemberKeys
 import app.pulse4.android.data.Settings
 import app.pulse4.android.di.ContactPairingService
 import app.pulse4.android.di.PlanRequests
@@ -16,6 +17,26 @@ internal const val FAMILY_LINK_ROW = "FAMILY_LINK_REQUEST"
 
 /** Kolik znaků označení se ukáže místo jména člena, jehož jméno telefon nezná. */
 private const val SHORT_ID_CHARS = 8
+
+/**
+ * Kdo za žádostí nebo zprávou stojí, jak ho smí oznámení pojmenovat (review H2-V01). Kontakt má jméno, pod kterým ho
+ * má uživatel uložený. Člen společného kruhu, se kterým telefon spárovaný není, má jen jméno, které předal správce
+ * kruhu: oznámení ho ukáže s poznámkou, odkud je ([IncomingRequest.fromCircleMember]), stejně jako obrazovky
+ * ([app.pulse4.ui.PlanPeople]).
+ */
+internal data class NoticeSender(val name: String?, val circleMember: Boolean) {
+    companion object {
+        fun of(id: String, contactNames: Map<String, String?>, passedOnNames: Map<String, String?>): NoticeSender = when (id) {
+            in contactNames -> NoticeSender(contactNames[id]?.takeIf { it.isNotBlank() }, circleMember = false)
+            in passedOnNames -> NoticeSender(passedOnNames[id]?.takeIf { it.isNotBlank() }, circleMember = true)
+            else -> NoticeSender(null, circleMember = false)
+        }
+
+        /** Jména, která předali správci kruhů, podle identity člena. */
+        fun passedOnNames(db: AppDatabase): Map<String, String?> =
+            CircleMemberKeys.decode(db.settings().get(CircleMemberKeys.KEY)).associate { it.identity to it.name }
+    }
+}
 
 /**
  * Zdroje žádostí kolem kontaktů, rodiny a kruhů (H2-03): žádosti o spárování, rodinné propojení, souhlasy zákonného
@@ -130,12 +151,16 @@ private fun IncomingRequestNotifier.withCircleSources(
 
 /**
  * Návrhy změn vlastního tréninkového plánu, které čekají na rozhodnutí vlastníka (H2-04). Jen k plánu, který ukazuje
- * obrazovka Tréninky: jinde by návrh nešel vyřídit. Plán nemá jméno, oznámení říká jen, kdo změnu navrhuje.
+ * obrazovka Tréninky: jinde by návrh nešel vyřídit. Plán nemá jméno, oznámení říká jen, kdo změnu navrhuje. Plán
+ * sdílený s kruhem dostávají i členové, se kterými telefon spárovaný není, a návrh může přijít i od nich (H2-V01).
  */
 internal fun IncomingRequestNotifier.withPlanProposals(db: AppDatabase, settings: Settings): IncomingRequestNotifier = apply {
     registerSource(setOf(RequestKind.PLAN_PROPOSAL)) {
-        val known = db.contacts().allNow().associate { it.identity to it.displayName }
-        PlanRequests.waiting(db.plans(), settings.getRaw(Settings.KEY_OWN_PLAN_ID)?.takeIf { it.isNotBlank() })
-            .map { IncomingRequest(RequestKind.PLAN_PROPOSAL, it.proposalId, from = known[it.authorId]) }
+        val known: Map<String, String?> = db.contacts().allNow().associate { it.identity to it.displayName }
+        val passedOn = NoticeSender.passedOnNames(db)
+        PlanRequests.waiting(db.plans(), settings.getRaw(Settings.KEY_OWN_PLAN_ID)?.takeIf { it.isNotBlank() }).map {
+            val author = NoticeSender.of(it.authorId, known, passedOn)
+            IncomingRequest(RequestKind.PLAN_PROPOSAL, it.proposalId, from = author.name, fromCircleMember = author.circleMember)
+        }
     }
 }

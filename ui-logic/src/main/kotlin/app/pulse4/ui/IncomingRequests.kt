@@ -67,12 +67,17 @@ enum class RequestKind(val route: String, val channel: RequestChannel, val asksF
 /**
  * Jedna čekající žádost. [key] ji určuje v rámci druhu (id žádosti, adresa, id kruhu); [from] a [subject] jsou jen
  * pro text oznámení (jméno kontaktu, název kruhu nebo plánu), nikdy zdravotní údaje.
+ *
+ * [fromCircleMember]: odesílatel není mezi vlastními kontakty, je to člen společného kruhu a [from] je jméno, které
+ * předal správce kruhu (review H2-V01). To jméno si člen zvolil sám, třeba stejné, jako má některý kontakt, proto ho
+ * oznámení neukáže bez poznámky, odkud je.
  */
 data class IncomingRequest(
     val kind: RequestKind,
     val key: String,
     val from: String? = null,
     val subject: String? = null,
+    val fromCircleMember: Boolean = false,
 ) {
     val tag: String get() = IncomingRequestPlanner.tag(kind, key)
 }

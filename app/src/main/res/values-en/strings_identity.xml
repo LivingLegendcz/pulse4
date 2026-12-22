@@ -220,4 +220,6 @@
     <string name="family_notice_majority_objected_text">%1$s does not agree with the end of the supervision. It continues until a guardian releases you.</string>
     <string name="identity_notice_contact_rotated_title">A contact changed their identity key</string>
     <string name="identity_notice_contact_rotated_text">%1$s moved to a new key and your phone followed it. If the contact does not know about it, their phone may be in the wrong hands: check with them another way.</string>
+    <string name="identity_notice_member_rotated_title">A circle member changed their identity key</string>
+    <string name="identity_notice_member_rotated_text">%1$s moved to a new key and your phone followed it. If they do not know about it, their phone may be in the wrong hands: check with them or with the circle\'s admin another way.</string>
 </resources>

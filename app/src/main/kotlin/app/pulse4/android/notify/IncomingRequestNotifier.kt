@@ -158,7 +158,12 @@ internal class AndroidPoster(private val context: Context) : IncomingRequestNoti
     }
 
     private fun build(request: IncomingRequest, channelId: String, quiet: Boolean): android.app.Notification {
-        val words = RequestNoticeTexts.of(request, context.getString(R.string.notify_request_someone))
+        val sender = SenderWords(
+            someone = context.getString(R.string.notify_request_someone),
+            circleMember = context.getString(R.string.notify_request_circle_member),
+            circleMemberNamed = { name -> context.getString(R.string.plans_person_circle_member, name) },
+        )
+        val words = RequestNoticeTexts.of(request, sender)
         val title = context.getString(words.title)
         val text = context.getString(words.text, *words.args.toTypedArray())
         val publicVersion = NotificationCompat.Builder(context, channelId)

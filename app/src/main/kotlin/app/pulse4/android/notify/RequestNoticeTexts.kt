@@ -11,14 +11,23 @@ import app.pulse4.ui.RequestKind
 internal data class RequestNoticeText(@StringRes val title: Int, @StringRes val text: Int, val args: List<String>)
 
 /**
+ * Slova za odesílatele: [someone] stojí místo jména, které telefon nezná. Člen společného kruhu, se kterým telefon
+ * spárovaný není ([IncomingRequest.fromCircleMember]), má jméno od správce kruhu; [circleMemberNamed] k němu přidá
+ * poznámku, odkud je, a [circleMember] stojí místo jména, které správce nepředal.
+ */
+internal class SenderWords(val someone: String, val circleMember: String, val circleMemberNamed: (String) -> String)
+
+/**
  * Texty oznámení o žádostech a zprávách (H2-03) bez Androidu, aby šly ověřit testem: každý druh má svůj nadpis a text
  * a text dostane právě tolik argumentů, kolik jich jeho věta bere. Jména a názvy se do věty vkládají jako jeden řádek
  * ([IncomingRequestPlanner.displayLine]): název kruhu ani jméno člena, které napsal někdo jiný, oznámení nezalomí.
  */
 internal object RequestNoticeTexts {
-    /** [someone] stojí místo jména, které telefon nezná. */
-    fun of(r: IncomingRequest, someone: String): RequestNoticeText {
-        val from = IncomingRequestPlanner.displayLine(r.from) ?: someone
+    fun of(r: IncomingRequest, words: SenderWords): RequestNoticeText {
+        val name = IncomingRequestPlanner.displayLine(r.from)
+        // Jméno od správce kruhu se nejdřív zkrátí na jeden řádek a teprve pak dostane poznámku: dlouhé jméno ji
+        // z oznámení nevytlačí.
+        val from = if (r.fromCircleMember) name?.let(words.circleMemberNamed) ?: words.circleMember else name ?: words.someone
         val subject = IncomingRequestPlanner.displayLine(r.subject).orEmpty()
         return when (r.kind) {
             RequestKind.PAIRING -> RequestNoticeText(R.string.notify_pairing_title, R.string.notify_pairing_text, listOf(from))
@@ -42,8 +51,12 @@ internal object RequestNoticeTexts {
             RequestKind.MAJORITY_RELEASED,
             RequestKind.MAJORITY_OBJECTED,
             -> family(r.kind, from)
-            RequestKind.CONTACT_KEY_CHANGED ->
+            // Člen kruhu, se kterým telefon spárovaný není, není kontakt: zpráva o něm tak nemluví.
+            RequestKind.CONTACT_KEY_CHANGED -> if (r.fromCircleMember) {
+                RequestNoticeText(FamilyNoticeTexts.memberRotatedTitle, FamilyNoticeTexts.memberRotatedText, listOf(from))
+            } else {
                 RequestNoticeText(FamilyNoticeTexts.contactRotatedTitle, FamilyNoticeTexts.contactRotatedText, listOf(from))
+            }
         }
     }
 

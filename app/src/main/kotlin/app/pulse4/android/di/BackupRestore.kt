@@ -80,7 +80,7 @@ internal class BackupRestorer(db: AppDatabase, private val selfId: String?, nowM
     /** Dokončí obnovu: vyloučená měření, vlastní plán a opravy dat, které musí nad obnovenými řádky proběhnout znovu. */
     fun finish(archiveVersion: Int): RestoreSummary {
         if (archiveVersion >= BackupArchive.VERSION && manifest == null) throw BackupException(MISSING_MANIFEST)
-        dao.deleteExcludedObservations()
+        val hidden = dao.deleteExcludedObservations()
         if (takeOverIdentity && identity.bundle == null) throw IdentityTakeoverRefused(null)
         // A takeover keeps the identity that owned the plan, so nothing is adopted.
         val adopted = plans.finish(manifest?.owner, if (takeOverIdentity) identity.bundle?.identityId else selfId)
@@ -99,6 +99,7 @@ internal class BackupRestorer(db: AppDatabase, private val selfId: String?, nowM
             alreadyPresent = counts.alreadyPresent + plans.alreadyPresent,
             skipped = counts.skipped,
             planAdopted = adopted,
+            hiddenLocally = hidden,
         )
     }
 

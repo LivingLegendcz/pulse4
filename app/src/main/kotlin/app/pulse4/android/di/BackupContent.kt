@@ -295,9 +295,29 @@ data class RestoreSummary(
     val planAdopted: Boolean = false,
     /** Review G-01: identita, kterou telefon ze zálohy převzal; platí od příštího spuštění aplikace. */
     val identityTakenOver: String? = null,
+    /**
+     * Místní měření, která obnova skryla, protože je záloha nese jako vyloučená („není moje“). Jediný případ, kdy
+     * obnova změní řádek, který v telefonu už byl; jinak místní data nepřepisuje ani nemaže.
+     */
+    val hiddenLocally: Int = 0,
 ) {
     val restored: Int get() = observations + exclusions + activities + tracks + planRevisions + templates + exportRecords + preferences
 }
+
+/**
+ * Šestý bezpečnostní audit, nález 15: co by obnova vybrané zálohy udělala, zjištěno bez jediného zápisu. Karta to
+ * ukáže a obnovu spustí až po výslovném potvrzení.
+ */
+data class RestorePlan(
+    val info: BackupInfo,
+    /** Přesně to, co by teď vrátila obnova: kolik řádků přidá, kolik jich v telefonu už je a kolik místních skryje. */
+    val changes: RestoreSummary,
+    /**
+     * Jen při převzetí identity: [TakeoverCheck.OK], nebo [TakeoverCheck.OLD_PHONE_NOT_CONFIRMED], když starý telefon
+     * identitu nepředal a uživatel musí potvrdit, že ho už nemá. Jiný stav převzetí náhled vůbec nevydá.
+     */
+    val takeover: TakeoverCheck? = null,
+)
 
 /** Co je v archivu, zjištěné bez zápisu do databáze (heslo i celistvost jsou tím ověřené). */
 data class BackupInfo(

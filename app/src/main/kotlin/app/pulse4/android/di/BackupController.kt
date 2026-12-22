@@ -26,7 +26,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Krok zálohy nebo obnovy, který právě běží. */
-enum class BackupStep { PREPARING, SAVING, RESTORING }
+enum class BackupStep {
+    PREPARING,
+    SAVING,
+
+    /** Čte vybranou zálohu a zjišťuje, co by obnova udělala; do databáze se nic nezapíše. */
+    CHECKING,
+    RESTORING,
+}
 
 /** Proč se akce nepovedla; text pro uživatele k tomu vybírá karta zálohy. */
 enum class BackupProblem {
@@ -84,10 +91,22 @@ sealed interface BackupOutcome {
 /** Záloha zapsaná a ověřená v soukromé mezipaměti, která čeká, až uživatel vybere umístění. */
 data class PreparedBackup(val path: String, val bytes: Long, val offered: Boolean, val identity: IdentityExport = IdentityExport.NONE)
 
+/**
+ * Šestý bezpečnostní audit, nález 15: vybraná záloha zkopírovaná do soukromé mezipaměti a to, co by její obnova
+ * udělala. Čeká na potvrzení uživatele; obnoví se přesně tato kopie, ne znovu přečtený dokument.
+ */
+data class RestorePreview(
+    val path: String,
+    val plan: RestorePlan,
+    /** Uživatel přišel přes „Obnovit a převzít identitu“. */
+    val takeover: Boolean,
+)
+
 data class BackupUiState(
     val step: BackupStep? = null,
     val prepared: PreparedBackup? = null,
     val outcome: BackupOutcome? = null,
+    val preview: RestorePreview? = null,
 ) {
     val busy: Boolean get() = step != null
 }
@@ -111,7 +130,9 @@ internal interface BackupDocuments {
  * - kopie do vybraného dokumentu běží v rozsahu aplikace, zapsaný dokument se přečte zpět a porovná otiskem
  *   (velikost + SHA-256) a úspěch se hlásí až potom; každá chyba je vidět a nedopsaný dokument se smaže,
  * - běží vždy jen jedna akce, další ťuknutí se ignoruje,
- * - obnova si dokument nejdřív zkopíruje, aby transakce databáze nečekala na pomalého poskytovatele.
+ * - obnova si dokument nejdřív zkopíruje, aby transakce databáze nečekala na pomalého poskytovatele,
+ * - obnova má dva kroky (šestý bezpečnostní audit, nález 15): [preview] zálohu jen přečte a řekne, co by obnova
+ *   udělala, a teprve [confirmRestore] po výslovném potvrzení uživatele něco zapíše. Jiná cesta k obnově tu není.
  */
 class BackupController internal constructor(
     private val service: BackupService,
@@ -148,9 +169,9 @@ class BackupController internal constructor(
      * obnova pak chce potvrzení, že starý telefon už není ([IdentityTakeover.OLD_PHONE_GONE]).
      */
     fun prepare(passphrase: CharArray, identity: IdentityExport = IdentityExport.NONE): Job? =
-        launchStep(BackupStep.PREPARING, passphrase, { it.prepared == null }) {
+        launchStep(BackupStep.PREPARING, passphrase, { it.prepared == null && it.preview == null }) {
             files.sweep(0)
-            val refused = if (identity == IdentityExport.NONE) null else handoverRefusal()
+            val refused = if (identity == IdentityExport.NONE) null else handoverRefusal(handover)
             if (refused != null) return@launchStep BackupUiState(outcome = BackupOutcome.Failed(BackupProblem.HANDOVER_REFUSED, refused.name))
             val moving = identity == IdentityExport.MOVE
             if (moving) handover?.freeze(nowMs())
@@ -162,12 +183,6 @@ class BackupController internal constructor(
                 },
             )
         }
-
-    /** Why the identity cannot go into a backup now; `null` when it can. */
-    private fun handoverRefusal(): HandoverCheck? {
-        val control = handover ?: return HandoverCheck.NO_IDENTITY
-        return control.handoverCheck().takeIf { it != HandoverCheck.OK }
-    }
 
     /** Karta otevřela dialog „kam uložit“: podruhé se sám neotevře, dál už jen tlačítkem. */
     fun pickerOffered() = _state.update { it.copy(prepared = it.prepared?.copy(offered = true)) }
@@ -194,22 +209,47 @@ class BackupController internal constructor(
         val before = _state.getAndUpdate { if (it.busy) it else BackupUiState() }
         if (!before.busy) {
             before.prepared?.let { files.file(it.path)?.delete() }
+            before.preview?.let { files.scratchFile(it.path)?.delete() }
             if (before.prepared?.identity == IdentityExport.MOVE) handover?.resume()
         }
     }
 
     /**
-     * Obnoví data z dokumentu, který uživatel vybral ([document] je `null`, když dialog zavřel). Heslo po použití
-     * přepíše. Prázdné heslo není „špatné heslo“: uživatel ho má jen zadat znovu.
+     * První krok obnovy z dokumentu, který uživatel vybral ([document] je `null`, když dialog zavřel): zálohu
+     * zkopíruje, ověří heslo a celistvost a zjistí, co by obnova udělala ([RestorePreview] ve stavu). Do databáze se
+     * nezapíše nic. Heslo po použití přepíše. Prázdné heslo není „špatné heslo“: uživatel ho má jen zadat znovu.
+     * [takeover]: uživatel chce ze zálohy převzít i identitu (review G-01).
      */
-    fun restore(document: String?, passphrase: CharArray, takeover: IdentityTakeover = IdentityTakeover.NONE): Job? = when {
+    fun preview(document: String?, passphrase: CharArray, takeover: Boolean = false): Job? = when {
         document == null -> null.also { passphrase.fill(WIPED) }
         passphrase.isEmpty() -> null.also {
             _state.update { if (it.busy) it else it.copy(outcome = BackupOutcome.Failed(BackupProblem.PASSPHRASE_MISSING)) }
         }
-        else -> launchStep(BackupStep.RESTORING, passphrase, { it.prepared == null }) {
-            BackupUiState(outcome = transfer.restore(document, passphrase, takeover))
+        else -> launchStep(BackupStep.CHECKING, passphrase, { it.prepared == null && it.preview == null }) {
+            transfer.preview(document, passphrase, takeover)
         }
+    }
+
+    /**
+     * Druhý krok: uživatel náhled potvrdil. Obnoví přesně tu kopii, kterou náhled četl, a smaže ji. Bez náhledu
+     * neudělá nic. [takeover] je [IdentityTakeover.NONE], pokud náhled nebyl pro převzetí identity.
+     */
+    fun confirmRestore(passphrase: CharArray, takeover: IdentityTakeover = IdentityTakeover.NONE): Job? = when {
+        passphrase.isEmpty() -> null.also {
+            _state.update { if (it.busy) it else it.copy(outcome = BackupOutcome.Failed(BackupProblem.PASSPHRASE_MISSING)) }
+        }
+        else -> launchStep(BackupStep.RESTORING, passphrase, { it.preview != null }) { before ->
+            val previewed = checkNotNull(before.preview)
+            // Co uživatel potvrdil jako prostou obnovu, identitu nepřevezme, ani kdyby si o to volající řekl.
+            val mode = if (previewed.takeover) takeover else IdentityTakeover.NONE
+            BackupUiState(outcome = transfer.restoreCopy(files.scratchFile(previewed.path), passphrase, mode))
+        }
+    }
+
+    /** Uživatel náhled zavřel: nic se neobnoví a kopie zálohy se smaže. */
+    fun cancelRestore(): Job = scope.launch {
+        val before = _state.getAndUpdate { if (it.busy) it else it.copy(preview = null) }
+        if (!before.busy) before.preview?.let { files.scratchFile(it.path)?.delete() }
     }
 
     private fun reoffer(savedPath: String?) {
@@ -256,6 +296,10 @@ class BackupController internal constructor(
         const val STALE_AFTER_MS = 24L * 60 * 60 * 1000
     }
 }
+
+/** Why the identity cannot go into a backup now; `null` when it can. */
+private fun handoverRefusal(control: IdentityHandoverControl?): HandoverCheck? =
+    if (control == null) HandoverCheck.NO_IDENTITY else control.handoverCheck().takeIf { it != HandoverCheck.OK }
 
 /** Krátký technický důvod chyby pro uživatele (hlášky archivu jsou česky, systémové tak, jak je systém vydal). */
 internal fun describeFailure(error: Throwable): String =
@@ -325,28 +369,41 @@ internal class BackupTransfer(
         }
     }
 
-    /** Zkopíruje dokument do mezipaměti a obnoví z kopie; celá obnova je jedna transakce ([BackupService.restore]). */
-    fun restore(document: String, passphrase: CharArray, takeover: IdentityTakeover = IdentityTakeover.NONE): BackupOutcome {
+    /**
+     * Zkopíruje dokument do mezipaměti a zjistí, co by jeho obnova udělala ([BackupService.preview]); nic nezapíše.
+     * Kopie zůstává jen tehdy, když je co potvrdit.
+     */
+    fun preview(document: String, passphrase: CharArray, takeover: Boolean): BackupUiState {
         val copy = files.scratch()
+        val read = runCatchingLogged(TAG, "backup read") {
+            val input = documents.openForRead(document) ?: throw IOException("Poskytovatel úložiště soubor neotevřel")
+            input.use { source -> copy.outputStream().use { source.copyTo(it, BackupArchive.CHUNK_BYTES) } }
+        }
+        val failure = read.exceptionOrNull()?.let { BackupOutcome.Failed(BackupProblem.READ_FAILED, describeFailure(it)) }
+        val plan = if (failure != null) null else runCatchingLogged(TAG, "backup preview") {
+            copy.inputStream().use { service.preview(it, passphrase, takeover) }
+        }
+        val checked = plan?.getOrNull()
+        if (checked == null) copy.delete()
+        return when {
+            failure != null -> BackupUiState(outcome = failure)
+            checked != null -> BackupUiState(preview = RestorePreview(copy.path, checked, takeover))
+            else -> BackupUiState(outcome = plan?.exceptionOrNull()?.let { BackupOutcome.Failed(restoreProblem(it), describeFailure(it)) })
+        }
+    }
+
+    /** Obnoví z kopie, kterou četl náhled, a smaže ji; celá obnova je jedna transakce ([BackupService.restore]). */
+    fun restoreCopy(copy: File?, passphrase: CharArray, takeover: IdentityTakeover): BackupOutcome {
+        if (copy == null) return BackupOutcome.Failed(BackupProblem.READ_FAILED)
         try {
-            val read = runCatchingLogged(TAG, "backup read") {
-                val input = documents.openForRead(document) ?: throw IOException("Poskytovatel úložiště soubor neotevřel")
-                input.use { source -> copy.outputStream().use { source.copyTo(it, BackupArchive.CHUNK_BYTES) } }
-            }
-            return read.fold(
-                onSuccess = { restoreFile(copy, passphrase, takeover) },
-                onFailure = { BackupOutcome.Failed(BackupProblem.READ_FAILED, describeFailure(it)) },
+            return runCatchingLogged(TAG, "backup restore") { copy.inputStream().use { service.restore(it, passphrase, takeover) } }.fold(
+                onSuccess = { BackupOutcome.Restored(it) },
+                onFailure = { BackupOutcome.Failed(restoreProblem(it), describeFailure(it)) },
             )
         } finally {
             copy.delete()
         }
     }
-
-    private fun restoreFile(file: File, passphrase: CharArray, takeover: IdentityTakeover): BackupOutcome =
-        runCatchingLogged(TAG, "backup restore") { file.inputStream().use { service.restore(it, passphrase, takeover) } }.fold(
-            onSuccess = { BackupOutcome.Restored(it) },
-            onFailure = { BackupOutcome.Failed(restoreProblem(it), describeFailure(it)) },
-        )
 
     private fun restoreProblem(error: Throwable): BackupProblem = when {
         error !is IdentityTakeoverRefused -> if (error is BackupException) BackupProblem.BAD_ARCHIVE else BackupProblem.RESTORE_FAILED
@@ -395,6 +452,14 @@ internal class BackupWorkFiles(private val dir: File, private val nowMs: () -> L
     fun scratch(): File {
         dir.mkdirs()
         return File(dir, RESTORE_PREFIX + UUID.randomUUID() + UNFINISHED_SUFFIX)
+    }
+
+    /** Pracovní kopie obnovovaného dokumentu; jen když leží v pracovní složce, má své jméno a existuje. */
+    fun scratchFile(path: String): File? {
+        val file = File(path)
+        val ours = file.name.startsWith(RESTORE_PREFIX) && file.name.endsWith(UNFINISHED_SUFFIX) &&
+            file.parentFile?.canonicalFile == dir.canonicalFile
+        return file.takeIf { ours && it.isFile }
     }
 
     /** Smaže soubory starší než [maxAgeMs]; `0` smaže všechny. */

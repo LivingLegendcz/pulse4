@@ -175,4 +175,23 @@
     <string name="majority_notice_objected">You objected; the supervision of %1$s goes on.</string>
     <string name="majority_notice_released_unexpected">The phone of %1$s ended the supervision by the birth date although this phone did not have the notice for the whole period, or you objected. The supervision no longer applies; talk to your child.</string>
     <string name="majority_notice_released">The supervision of %1$s ended by the birth date.</string>
+
+    <!-- Restore preview (sixth audit, finding 15) -->
+    <string name="backup_step_checking">Reading the backup and working out what a restore would do…</string>
+    <string name="backup_restored_hidden">Measurements on this phone hidden because the backup lists them as \"not mine\": %1$d.</string>
+    <string name="restore_preview_title">Restore this backup?</string>
+    <string name="restore_preview_title_takeover">Take over the identity from this backup?</string>
+    <string name="restore_preview_created">Backup from %1$s (app version %2$s).</string>
+    <string name="restore_preview_holds">It holds measurements: %1$d, activities: %2$d.</string>
+    <string name="restore_preview_adds">Records that will be added to this phone: %1$d.</string>
+    <string name="restore_preview_adds_nothing">Nothing will be added: everything in the backup is already here.</string>
+    <string name="restore_preview_present">Already on this phone and left unchanged: %1$d.</string>
+    <string name="restore_preview_keeps">A restore does not overwrite or delete records on this phone. Plans are merged with the ones you have here.</string>
+    <string name="restore_preview_hides">Measurements on this phone that will be hidden because the backup lists them as \"not mine\": %1$d.</string>
+    <string name="restore_preview_skips">Items that will be skipped because this version of the app cannot read them: %1$d.</string>
+    <string name="restore_preview_identity">This phone takes over the identity %1$s (%2$s) with its contacts (%3$d), family links (%4$d), sharing, circles and consents. A restart of the app completes it.</string>
+    <string name="restore_preview_identity_ignored">The backup also carries the identity %1$s. This restore does not take it over; use \"Restore and take over identity\" for that.</string>
+    <string name="restore_preview_handed_over">The old phone handed the identity over with this backup and stopped using it. Continue only if that is still true on the old phone (it shows that the identity was handed over). If it started using the identity again in the meantime, two phones with the same identity would get in each other\'s way and messages would be lost.</string>
+    <string name="restore_preview_confirm">Restore</string>
+    <string name="restore_preview_confirm_takeover">Take over the identity</string>
 </resources>

@@ -58,7 +58,6 @@ import app.pulse4.android.di.BackupOutcome
 import app.pulse4.android.di.BackupProblem
 import app.pulse4.android.di.HandoverCheck
 import app.pulse4.android.di.IdentityExport
-import app.pulse4.android.di.IdentityTakeover
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.di.TakeoverCheck
 import app.pulse4.android.di.TakeoverPhase
@@ -204,16 +203,11 @@ private fun identityReason(problem: BackupProblem, detail: String?): Int? = when
 internal fun IdentityTakeoverButton(sl: ServiceLocator, pass: String, explain: Boolean, modifier: Modifier = Modifier) {
     val controller = sl.backupController
     val state by controller.state.collectAsStateWithLifecycle()
-    var document by rememberSaveable { mutableStateOf<String?>(null) }
     var explaining by rememberSaveable { mutableStateOf(false) }
-    var confirmGone by rememberSaveable { mutableStateOf(false) }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        document = uri?.toString()
-        controller.restore(document, pass.toCharArray(), IdentityTakeover.MOVED)
-    }
-    val outcome = state.outcome
-    LaunchedEffect(outcome) {
-        if ((outcome as? BackupOutcome.Failed)?.problem == BackupProblem.TAKEOVER_NEEDS_CONFIRMATION && document != null) confirmGone = true
+        // Sixth audit, finding 15: the file is only read here. Whose identity it is, what comes with it and whether the
+        // old phone has to be confirmed gone is shown by RestorePreviewDialog; nothing is taken over before that.
+        controller.preview(uri?.toString(), pass.toCharArray(), takeover = true)
     }
     val pick = {
         try {
@@ -239,19 +233,6 @@ internal fun IdentityTakeoverButton(sl: ServiceLocator, pass: String, explain: B
                 pick()
             },
             onDismiss = { explaining = false },
-        )
-    }
-    if (confirmGone) {
-        IdentityDialog(
-            title = R.string.identity_old_phone_title,
-            text = stringResource(R.string.identity_old_phone_text),
-            confirm = R.string.identity_old_phone_confirm,
-            danger = true,
-            onConfirm = {
-                confirmGone = false
-                controller.restore(document, pass.toCharArray(), IdentityTakeover.OLD_PHONE_GONE)
-            },
-            onDismiss = { confirmGone = false },
         )
     }
 }
@@ -436,6 +417,7 @@ internal fun IdentityMoveInScreen(sl: ServiceLocator, onBack: () -> Unit) {
         } else {
             IdentityTakeoverButton(sl, pass, explain = false, modifier = Modifier.fillMaxWidth())
         }
+        RestorePreviewDialog(sl, pass)
         state.outcome?.let { outcome ->
             Spacer(Modifier.height(10.dp))
             val failed = outcome is BackupOutcome.Failed

@@ -22,6 +22,7 @@ import app.pulse4.android.di.IdentityRemap
 import app.pulse4.android.di.IdentityTakeover
 import app.pulse4.android.di.IdentityTransfer
 import app.pulse4.android.di.MemoryIdentitySecrets
+import app.pulse4.android.di.TakeoverCheck
 import app.pulse4.android.withJdbcRoomDb
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -195,13 +196,28 @@ class BackupIdentityTest {
         withJdbcRoomDb { target ->
             val secrets = MemoryIdentitySecrets(ByteArray(IdentityKeys.SEED_BYTES) { 9 })
             val c = controller(target, FakeHandover(), secrets)
-            c.restore("recovery", pass(), IdentityTakeover.MOVED).await()
+            // The preview of a backup the old phone kept using: it says whose identity it is and that the old phone has
+            // to be confirmed gone. Nothing is written and the key is not put aside.
+            c.preview("recovery", pass(), takeover = true).await()
+            val preview = checkNotNull(c.state.value.preview)
+            assertEquals(TakeoverCheck.OLD_PHONE_NOT_CONFIRMED, preview.plan.takeover)
+            assertEquals(identityId, preview.plan.info.identity?.identityId)
+            assertEquals(1, preview.plan.info.identity?.contacts)
+            assertEquals(0, target.identity().contactCount())
+            assertNull(secrets.takeover)
+            // Confirmed as "the old phone handed it over", which this backup does not say: refused, nothing written.
+            c.confirmRestore(pass(), IdentityTakeover.MOVED).await()
             assertEquals(BackupProblem.TAKEOVER_NEEDS_CONFIRMATION, (c.state.value.outcome as BackupOutcome.Failed).problem)
-            c.restore("data", pass(), IdentityTakeover.OLD_PHONE_GONE).await()
+            assertEquals(0, target.identity().contactCount())
+            assertNull(secrets.takeover)
+
+            c.preview("data", pass(), takeover = true).await()
             assertEquals(BackupProblem.NO_IDENTITY_IN_BACKUP, (c.state.value.outcome as BackupOutcome.Failed).problem)
+            assertNull(c.state.value.preview)
             assertEquals(0, target.identity().contactCount())
 
-            c.restore("recovery", pass(), IdentityTakeover.OLD_PHONE_GONE).await()
+            c.preview("recovery", pass(), takeover = true).await()
+            c.confirmRestore(pass(), IdentityTakeover.OLD_PHONE_GONE).await()
             val restored = c.state.value.outcome as BackupOutcome.Restored
             assertEquals(identityId, restored.summary.identityTakenOver)
             assertNotNull(secrets.takeover)
@@ -209,8 +225,29 @@ class BackupIdentityTest {
         withJdbcRoomDb { busy ->
             busy.knows("cc00cc00cc00cc00cc00cc00cc00cc00")
             val c = controller(busy, FakeHandover(), MemoryIdentitySecrets(ByteArray(IdentityKeys.SEED_BYTES) { 8 }))
-            c.restore("recovery", pass(), IdentityTakeover.OLD_PHONE_GONE).await()
+            c.preview("recovery", pass(), takeover = true).await()
             assertEquals(BackupOutcome.Failed(BackupProblem.TAKEOVER_REFUSED, "NOT_CLEAN"), c.state.value.outcome)
+            assertNull(c.state.value.preview)
+        }
+    }
+
+    @Test
+    fun `a plain restore of a backup with an identity never takes the identity over`(): Unit = withJdbcRoomDb { source ->
+        source.knows("bb00bb00bb00bb00bb00bb00bb00bb00")
+        documents.content["moved"] = service(source).export(pass(), IdentityExport.MOVE)
+        withJdbcRoomDb { target ->
+            val secrets = MemoryIdentitySecrets(ByteArray(IdentityKeys.SEED_BYTES) { 9 })
+            val c = controller(target, FakeHandover(), secrets)
+            c.preview("moved", pass()).await()
+            val preview = checkNotNull(c.state.value.preview)
+            assertNull("a plain restore asks nothing about the identity", preview.plan.takeover)
+            assertEquals("the preview still says that the backup carries one", identityId, preview.plan.info.identity?.identityId)
+            // Whatever the caller asks for at the confirmation: what was previewed as a plain restore stays one.
+            c.confirmRestore(pass(), IdentityTakeover.OLD_PHONE_GONE).await()
+            val restored = c.state.value.outcome as BackupOutcome.Restored
+            assertNull(restored.summary.identityTakenOver)
+            assertNull(secrets.takeover)
+            assertEquals(0, target.identity().contactCount())
         }
     }
 

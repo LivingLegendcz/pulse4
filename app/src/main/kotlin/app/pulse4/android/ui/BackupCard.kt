@@ -86,7 +86,8 @@ internal fun BackupCard(sl: ServiceLocator) {
         pendingPath = null
     }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        controller.restore(uri?.toString(), pass.toCharArray())
+        // Šestý audit, nález 15: výběr souboru zálohu jen přečte; zapíše se až po potvrzení náhledu.
+        controller.preview(uri?.toString(), pass.toCharArray())
     }
     val chooseLocation: (PreparedBackup) -> Unit = { prepared ->
         controller.pickerOffered()
@@ -120,6 +121,7 @@ internal fun BackupCard(sl: ServiceLocator) {
         }
         state.outcome?.let { BackupOutcomeText(it) }
     }
+    RestorePreviewDialog(sl, pass)
     if (confirmIdentity) {
         IdentityExportConfirmDialog(
             identity = identity,
@@ -223,6 +225,7 @@ private fun BackupProgress(step: BackupStep) {
     val text = when (step) {
         BackupStep.PREPARING -> R.string.backup_step_preparing
         BackupStep.SAVING -> R.string.backup_step_saving
+        BackupStep.CHECKING -> R.string.backup_step_checking
         BackupStep.RESTORING -> R.string.backup_step_restoring
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -268,6 +271,7 @@ private fun BackupOutcomeText(outcome: BackupOutcome) {
 internal fun restoredText(summary: RestoreSummary): String = listOfNotNull(
     if (summary.restored > 0) stringResource(R.string.backup_restored, summary.restored) else stringResource(R.string.backup_restored_nothing),
     summary.alreadyPresent.takeIf { it > 0 }?.let { stringResource(R.string.backup_restored_present, it) },
+    summary.hiddenLocally.takeIf { it > 0 }?.let { stringResource(R.string.backup_restored_hidden, it) },
     summary.skipped.takeIf { it > 0 }?.let { stringResource(R.string.backup_restored_skipped, it) },
 ).joinToString("\n")
 

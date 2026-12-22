@@ -82,16 +82,9 @@ class BackupService internal constructor(
                 identity = decodeBackupItem(IdentityBundle.serializer(), data.readBytes().toString(Charsets.UTF_8))
             }
         }
-        val summary = identity?.let {
-            IdentitySummary(
-                it.identityId, it.displayName, it.createdAtMs, it.counts[IdentityBackupWriter.COUNT_CONTACTS] ?: 0,
-                it.counts[IdentityBackupWriter.COUNT_FAMILY_LINKS] ?: 0, it.handedOver,
-            )
-        }
-        return BackupInfo(
-            archive.version, archive.entries, manifest?.createdAtMs?.takeIf { it > 0 }, manifest?.appVersion, manifest?.counts.orEmpty(), summary,
-        )
+        return backupInfo(archive, manifest, identity)
     }
+
 
     /**
      * Obnoví zálohu verze 1 i 2 z proudu. Celá obnova je jedna transakce: při špatném hesle, poškozeném archivu nebo
@@ -102,6 +95,56 @@ class BackupService internal constructor(
         inTransaction(takeover) { restorer ->
             restorer.finish(BackupArchive.read(input, passphrase, restorer::entry).version)
         }
+
+    /**
+     * Šestý bezpečnostní audit, nález 15: co by [restore] téhož archivu udělala teď, bez jediného zápisu. Obnova
+     * proběhne celá uvnitř transakce, která se pak zahodí, takže počty jsou přesné (ne odhad z manifestu) a platí i
+     * pro zálohu verze 1. S [takeover] ověří i to, jestli telefon identitu ze zálohy převzít smí; klíč identity se
+     * přitom nikam neukládá. Vyhazuje totéž co [restore].
+     */
+    fun preview(input: InputStream, passphrase: CharArray, takeover: Boolean = false): RestorePlan {
+        val db = dbProvider()
+        settings()?.flushPendingWrites()
+        var manifest: BackupManifest? = null
+        var bundle: IdentityBundle? = null
+        var plan: RestorePlan? = null
+        try {
+            db.runInTransaction {
+                val failed = if (takeover) IdentityTransfer.failedTakeover { key -> db.settings().get(key) } else null
+                if (takeover && failed == null) refuseUnlessOk(IdentityTransfer.takeoverCheck(db) { key -> db.settings().get(key) })
+                val restorer = BackupRestorer(db, selfId(), nowMs(), takeover)
+                val archive = BackupArchive.read(input, passphrase) { name, data ->
+                    // The two small entries are read once for the preview and handed on as they were.
+                    val small = name == BackupContent.MANIFEST || name == IdentityBackupContent.BUNDLE
+                    val bytes = if (small) data.readBytes() else null
+                    if (name == BackupContent.MANIFEST) manifest = ManifestReader.read(ByteArrayInputStream(checkNotNull(bytes)))
+                    if (name == IdentityBackupContent.BUNDLE) {
+                        bundle = decodeBackupItem(IdentityBundle.serializer(), checkNotNull(bytes).toString(Charsets.UTF_8))
+                    }
+                    restorer.entry(name, bytes?.let(::ByteArrayInputStream) ?: data)
+                }
+                val changes = restorer.finish(archive.version)
+                val verdict = if (takeover) previewVerdict(restorer, failed) else null
+                plan = RestorePlan(backupInfo(archive, manifest, bundle), changes, verdict)
+                throw PreviewOnly()
+            }
+        } catch (_: PreviewOnly) {
+            // The whole point: everything the restore wrote is rolled back.
+        }
+        settings()?.reloadFromDb()
+        return checkNotNull(plan)
+    }
+
+    private class PreviewOnly : RuntimeException()
+
+    /** The verdict a takeover of this archive would get before the user confirmed anything; the key copy is wiped. */
+    private fun previewVerdict(restorer: BackupRestorer, failed: String?): TakeoverCheck {
+        val (bundle, seed) = restorer.identity.takenOver()
+        seed.fill(0)
+        val verdict = takeoverVerdict(bundle, failed, IdentityTakeover.MOVED)
+        if (verdict != TakeoverCheck.OK && verdict != TakeoverCheck.OLD_PHONE_NOT_CONFIRMED) throw IdentityTakeoverRefused(verdict)
+        return verdict
+    }
 
     /** Rozbalí celý archiv do paměti; jen pro malá data a testy. */
     internal fun open(blob: ByteArray, passphrase: CharArray): Map<String, ByteArray> {
@@ -152,20 +195,6 @@ class BackupService internal constructor(
         return summary
     }
 
-    /**
-     * May the identity of [bundle] land here? After a failed takeover only the same identity; a backup the old phone
-     * kept using only when the user confirmed that phone is gone.
-     */
-    private fun takeoverVerdict(bundle: IdentityBundle, failed: String?, takeover: IdentityTakeover): TakeoverCheck = when {
-        failed != null && failed != bundle.identityId -> TakeoverCheck.NOT_CLEAN
-        !bundle.handedOver && takeover != IdentityTakeover.OLD_PHONE_GONE -> TakeoverCheck.OLD_PHONE_NOT_CONFIRMED
-        else -> TakeoverCheck.OK
-    }
-
-    private fun refuseUnlessOk(check: TakeoverCheck) {
-        if (check != TakeoverCheck.OK) throw IdentityTakeoverRefused(check)
-    }
-
     private fun exporter(identity: IdentityExport = IdentityExport.NONE): BackupExporter {
         val seed = if (identity != IdentityExport.NONE) {
             requireNotNull(identitySecrets()?.seed()) { "Telefon nemá identitu, kterou by mohl přenést" }
@@ -181,6 +210,33 @@ class BackupService internal constructor(
             if (sl.secrets.has(SecretStore.RETICULUM_IDENTITY)) ServiceMigrations.deriveSelfIdentityFromSecrets(sl.secrets)?.second else null
         }.getOrNull()
     }
+}
+
+/** What the archive says about itself, from the parts read without writing anything. */
+private fun backupInfo(archive: app.pulse4.backup.ArchiveSummary, manifest: BackupManifest?, identity: IdentityBundle?): BackupInfo {
+    val summary = identity?.let {
+        IdentitySummary(
+            it.identityId, it.displayName, it.createdAtMs, it.counts[IdentityBackupWriter.COUNT_CONTACTS] ?: 0,
+            it.counts[IdentityBackupWriter.COUNT_FAMILY_LINKS] ?: 0, it.handedOver,
+        )
+    }
+    return BackupInfo(
+        archive.version, archive.entries, manifest?.createdAtMs?.takeIf { it > 0 }, manifest?.appVersion, manifest?.counts.orEmpty(), summary,
+    )
+}
+
+/**
+ * May the identity of [bundle] land here? After a failed takeover only the same identity; a backup the old phone
+ * kept using only when the user confirmed that phone is gone.
+ */
+private fun takeoverVerdict(bundle: IdentityBundle, failed: String?, takeover: IdentityTakeover): TakeoverCheck = when {
+    failed != null && failed != bundle.identityId -> TakeoverCheck.NOT_CLEAN
+    !bundle.handedOver && takeover != IdentityTakeover.OLD_PHONE_GONE -> TakeoverCheck.OLD_PHONE_NOT_CONFIRMED
+    else -> TakeoverCheck.OK
+}
+
+private fun refuseUnlessOk(check: TakeoverCheck) {
+    if (check != TakeoverCheck.OK) throw IdentityTakeoverRefused(check)
 }
 
 /** Čtení a kontrola manifestu: cizí archiv a archiv, který potřebuje novější aplikaci, se odmítnou dřív, než se cokoli zapíše. */

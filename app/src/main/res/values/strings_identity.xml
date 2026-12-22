@@ -183,4 +183,23 @@
     <string name="majority_notice_objected">Vznesli jste námitku, dohled nad dítětem %1$s pokračuje.</string>
     <string name="majority_notice_released">Dohled nad dítětem %1$s skončil podle data narození.</string>
     <string name="majority_notice_released_unexpected">Telefon dítěte %1$s ukončil dohled podle data narození, ačkoli tento telefon neměl oznámení po celou lhůtu nebo jste vznesli námitku. Dohled už neplatí; promluvte si s dítětem.</string>
+
+    <!-- Náhled obnovy (šestý audit, nález 15) -->
+    <string name="backup_step_checking">Čtu zálohu a zjišťuji, co by obnova udělala…</string>
+    <string name="backup_restored_hidden">Skrytých měření v telefonu, která záloha vede jako „není moje“: %1$d.</string>
+    <string name="restore_preview_title">Obnovit tuto zálohu?</string>
+    <string name="restore_preview_title_takeover">Převzít identitu z této zálohy?</string>
+    <string name="restore_preview_created">Záloha z %1$s (verze aplikace %2$s).</string>
+    <string name="restore_preview_holds">Obsahuje měření: %1$d, aktivit: %2$d.</string>
+    <string name="restore_preview_adds">Do telefonu přibude záznamů: %1$d.</string>
+    <string name="restore_preview_adds_nothing">Do telefonu nepřibude nic: vše ze zálohy tu už je.</string>
+    <string name="restore_preview_present">V telefonu už je a zůstane beze změny: %1$d.</string>
+    <string name="restore_preview_keeps">Obnova záznamy v telefonu nepřepisuje ani nemaže. Plány se sloučí s těmi, které tu máte.</string>
+    <string name="restore_preview_hides">Skryje se měření v tomto telefonu, která záloha vede jako „není moje“: %1$d.</string>
+    <string name="restore_preview_skips">Přeskočí se položek, které tato verze aplikace neumí přečíst: %1$d.</string>
+    <string name="restore_preview_identity">Telefon převezme identitu %1$s (%2$s) s kontakty (%3$d), rodinnými vazbami (%4$d), sdílením, kruhy a souhlasy. Převzetí dokončí restart aplikace.</string>
+    <string name="restore_preview_identity_ignored">Záloha nese i identitu %1$s. Tato obnova ji nepřevezme; k tomu slouží „Obnovit a převzít identitu“.</string>
+    <string name="restore_preview_handed_over">Starý telefon identitu při této záloze předal a přestal ji používat. Pokračujte jen tehdy, když to na starém telefonu stále platí (ukazuje, že identitu předal). Kdyby ji mezitím začal používat znovu, dva telefony se stejnou identitou by se navzájem rušily a zprávy by se ztrácely.</string>
+    <string name="restore_preview_confirm">Obnovit</string>
+    <string name="restore_preview_confirm_takeover">Převzít identitu</string>
 </resources>

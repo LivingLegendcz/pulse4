@@ -72,9 +72,15 @@ class BackupControllerTest {
 
     private fun failure(state: BackupUiState): BackupProblem? = (state.outcome as? BackupOutcome.Failed)?.problem
 
+    /** Obnova tak, jak ji dělá karta: náhled a potom potvrzení uživatele. */
+    private fun BackupController.restoreConfirmed(document: String, passphrase: () -> CharArray = ::pass) {
+        preview(document, passphrase()).await()
+        if (state.value.preview != null) confirmRestore(passphrase()).await()
+    }
+
     private fun restoredCount(document: String): Int = withJdbcRoomDb { fresh ->
         val target = controller(fresh)
-        target.restore(document, pass()).await()
+        target.restoreConfirmed(document)
         val outcome = target.state.value.outcome
         assertTrue("obnova uloženého dokumentu selhala: $outcome", outcome is BackupOutcome.Restored)
         fresh.backup().observationCount() + fresh.backup().activityCount()
@@ -258,7 +264,8 @@ class BackupControllerTest {
         assertEquals(BackupStep.SAVING, controller.state.value.step)
 
         assertNull(controller.prepare(pass()))
-        assertNull(controller.restore("doc", pass()))
+        assertNull(controller.preview("doc", pass()))
+        assertNull(controller.confirmRestore(pass()))
         assertNull(controller.locationPicked(path, "doc"))
         controller.discard().await()
         assertTrue("běžící zálohu nejde zahodit", File(path).exists())
@@ -313,12 +320,12 @@ class BackupControllerTest {
         withJdbcRoomDb { fresh ->
             val target = controller(fresh)
             // Pole hesla bylo po znovuvytvoření aktivity prázdné: dřív „Chyba hesla nebo poškozená záloha“.
-            assertNull(target.restore("doc", CharArray(0)))
+            assertNull(target.preview("doc", CharArray(0)))
             assertEquals(BackupProblem.PASSPHRASE_MISSING, failure(target.state.value))
             assertEquals(0, fresh.backup().observationCount())
 
             // Heslo, které karta drží v uloženém stavu, obnovu dokončí.
-            target.restore("doc", pass()).await()
+            target.restoreConfirmed("doc")
             val restored = target.state.value.outcome as BackupOutcome.Restored
             assertEquals(2, restored.summary.observations)
             assertEquals(1, restored.summary.activities)
@@ -335,19 +342,124 @@ class BackupControllerTest {
 
         withJdbcRoomDb { fresh ->
             val target = controller(fresh)
-            target.restore("doc", "uplne jine heslo 123".toCharArray()).await()
+            target.preview("doc", "uplne jine heslo 123".toCharArray()).await()
             assertEquals(BackupProblem.BAD_ARCHIVE, failure(target.state.value))
+            assertNull(target.state.value.preview)
 
-            target.restore("missing", pass()).await()
+            target.preview("missing", pass()).await()
             assertEquals(BackupProblem.READ_FAILED, failure(target.state.value))
 
             documents.refuseRead = true
-            target.restore("doc", pass()).await()
+            target.preview("doc", pass()).await()
             assertEquals(BackupProblem.READ_FAILED, failure(target.state.value))
+            assertNull(target.state.value.preview)
 
             assertEquals(0, fresh.backup().observationCount())
             assertFalse(target.state.value.busy)
             assertTrue("pracovní kopie se má po obnově smazat", workDir.listFiles().orEmpty().none { it.name.startsWith("restore-") })
+        }
+    }
+
+    /** Zdrojový telefon se dvěma měřeními a aktivitou uloží zálohu do dokumentu "doc". */
+    private fun savedBackup(db: AppDatabase) {
+        seed(db)
+        val source = controller(db)
+        val path = prepared(source)
+        documents.create("doc")
+        source.locationPicked(path, "doc").await()
+    }
+
+    @Test
+    fun `picking a backup writes nothing until the preview is confirmed`(): Unit = withJdbcRoomDb { db ->
+        // Sesty bezpecnostni audit, nalez 15: vyber souboru zalohu rovnou zapsal do databaze.
+        savedBackup(db)
+        withJdbcRoomDb { fresh ->
+            // Telefon už jedno z měření má a jedno má navíc.
+            fresh.observations().upsert(listOf(obs("o1", "WEIGHT", 71.4), obs("local", "WEIGHT", 80.0)))
+            val target = controller(fresh)
+            target.preview("doc", pass()).await()
+
+            val preview = checkNotNull(target.state.value.preview) { "náhled chybí: ${target.state.value.outcome}" }
+            assertNull(target.state.value.outcome)
+            assertEquals("samotný náhled nic nezapíše", 2, fresh.backup().observationCount())
+            assertEquals(0, fresh.backup().activityCount())
+            val changes = preview.plan.changes
+            assertEquals(1, changes.observations)
+            assertEquals(1, changes.activities)
+            assertTrue("měření o1 v telefonu už je", changes.alreadyPresent >= 1)
+            assertEquals(0, changes.hiddenLocally)
+            assertEquals(2, preview.plan.info.counts["observations"])
+            assertNull(preview.plan.takeover)
+            assertTrue(File(preview.path).exists())
+            assertNull("pod otevřený náhled nejde podstrčit jiný soubor", target.preview("doc", pass()))
+            assertNull("ani připravit zálohu", target.prepare(pass()))
+
+            target.confirmRestore(pass()).await()
+            val restored = target.state.value.outcome as BackupOutcome.Restored
+            assertEquals("obnova udělá přesně to, co náhled řekl", changes, restored.summary)
+            assertEquals(3, fresh.backup().observationCount())
+            assertEquals(1, fresh.backup().activityCount())
+            assertNull(target.state.value.preview)
+            assertFalse("pracovní kopie se po obnově smaže", File(preview.path).exists())
+        }
+    }
+
+    @Test
+    fun `a cancelled preview restores nothing and removes the copy`(): Unit = withJdbcRoomDb { db ->
+        savedBackup(db)
+        withJdbcRoomDb { fresh ->
+            val target = controller(fresh)
+            assertNull("bez náhledu není co potvrdit", target.confirmRestore(pass()))
+            target.preview("doc", pass()).await()
+            val copy = File(checkNotNull(target.state.value.preview).path)
+
+            runBlocking { target.cancelRestore().join() }
+
+            assertNull(target.state.value.preview)
+            assertFalse(copy.exists())
+            assertEquals(0, fresh.backup().observationCount())
+            assertNull(target.confirmRestore(pass()))
+            assertEquals(0, fresh.backup().observationCount())
+        }
+    }
+
+    @Test
+    fun `the confirmation restores the copy that was previewed and not what the document holds later`(): Unit = withJdbcRoomDb { db ->
+        savedBackup(db)
+        withJdbcRoomDb { fresh ->
+            val target = controller(fresh)
+            target.preview("doc", pass()).await()
+            val previewed = checkNotNull(target.state.value.preview).plan.changes
+
+            // Dokument se mezi náhledem a potvrzením změnil (jiná záloha pod stejným jménem u cloudového poskytovatele).
+            withJdbcRoomDb { other ->
+                other.observations().upsert((1..5).map { obs("x$it", "WEIGHT", 60.0 + it) })
+                documents.content["doc"] = BackupFixtures.service(other).export(pass())
+            }
+            target.confirmRestore(pass()).await()
+
+            assertEquals(previewed, (target.state.value.outcome as BackupOutcome.Restored).summary)
+            assertEquals(2, fresh.backup().observationCount())
+        }
+    }
+
+    @Test
+    fun `the preview counts the local measurements a restore would hide and hides none itself`(): Unit = withJdbcRoomDb { db ->
+        // Zdrojový telefon vede měření "x" jako vyloučené (není moje); cílový ho má jako běžné měření.
+        db.observations().upsert(listOf(obs("o1", "WEIGHT", 71.4)))
+        db.backup().insertExclusions(listOf(app.pulse4.android.data.ExcludedRow("x", BackupFixtures.NOW)))
+        documents.content["doc"] = BackupFixtures.service(db).export(pass())
+        withJdbcRoomDb { fresh ->
+            fresh.observations().upsert(listOf(obs("x", "WEIGHT", 99.0)))
+            val target = controller(fresh)
+            target.preview("doc", pass()).await()
+
+            assertEquals(1, checkNotNull(target.state.value.preview).plan.changes.hiddenLocally)
+            assertEquals("náhled měření neskryl", 1, fresh.observations().countForType("WEIGHT"))
+
+            target.confirmRestore(pass()).await()
+            assertEquals(1, (target.state.value.outcome as BackupOutcome.Restored).summary.hiddenLocally)
+            assertEquals("po obnově zbývá jen obnovené o1", listOf("o1"), fresh.observations().latestRows("WEIGHT", 10).map { it.id })
         }
     }
 
@@ -356,7 +468,7 @@ class BackupControllerTest {
         val controller = controller(db)
         val secret = pass()
 
-        assertNull(controller.restore(null, secret))
+        assertNull(controller.preview(null, secret))
 
         assertEquals(BackupUiState(), controller.state.value)
         assertTrue(secret.all { it == '\u0000' })

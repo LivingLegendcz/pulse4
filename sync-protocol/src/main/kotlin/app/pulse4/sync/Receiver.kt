@@ -353,7 +353,8 @@ object BuiltInHandlers {
     private val allowedProjectionTypes = setOf("daily", "activity")
 
     /** About a century of days, and of activities at several a day: far above any real history of one person. */
-    private fun maxProjectionObjects(type: String): Int = if (type == "daily") 36_600 else 100_000
+    private const val MAX_DAILY_OBJECTS = 36_600
+    private const val MAX_OTHER_OBJECTS = 100_000
 
     /**
      * Co smí autor u příjemce odebrat: své projekce a kopii svého plánu (odvolané právo k plánu, A-02). Klíč úložiště
@@ -375,7 +376,7 @@ object BuiltInHandlers {
         if (cur != null && env.objectVersion <= cur) return@KindHandler HandlerResult.Stale
         // Audit 2026-12-22 (9, finding 43): one sender keeps a bounded number of objects of each type here. A new object
         // over the bound is refused; updates of held objects still go through.
-        if (cur == null && store.objectCount(env.author, env.objectType) >= maxProjectionObjects(env.objectType)) {
+        if (cur == null && store.objectCount(env.author, env.objectType) >= (if (env.objectType == "daily") MAX_DAILY_OBJECTS else MAX_OTHER_OBJECTS)) {
             return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
         }
         store.putObject(env.author, env.objectType, env.objectId, env.objectVersion, payload)

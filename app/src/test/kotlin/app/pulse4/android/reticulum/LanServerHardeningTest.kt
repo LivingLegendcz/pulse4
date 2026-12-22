@@ -5,6 +5,7 @@ import app.pulse4.android.data.NetworkMode
 import app.pulse4.android.data.Settings
 import app.pulse4.android.withJdbcRoomDb
 import java.io.File
+import java.io.IOException
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
@@ -73,12 +74,12 @@ class LanServerHardeningTest {
         Socket("127.0.0.1", port).use { s ->
             s.soTimeout = 5_000
             s.getOutputStream().apply {
-                write("POST /pulse4/who HTTP/1.1\r\nContent-Length: ${nonce.length}\r\n\r\n$nonce".toByteArray(Charsets.UTF_8))
+                write("POST /pulse4/who HTTP/1.1${CRLF}Content-Length: ${nonce.length}$CRLF$CRLF$nonce".toByteArray(Charsets.UTF_8))
                 flush()
             }
             val text = s.getInputStream().readBytes().toString(Charsets.UTF_8)
-            val head = text.substringBefore("\r\n\r\n")
-            val body = text.substringAfter("\r\n\r\n", "")
+            val head = text.substringBefore(CRLF + CRLF)
+            val body = text.substringAfter(CRLF + CRLF, "")
             WhoAnswer(
                 status = head.lineSequence().first().split(' ')[1].toInt(),
                 contentLength = head.lineSequence().first { it.startsWith("Content-Length:", true) }.substringAfter(':').trim().toInt(),
@@ -112,7 +113,10 @@ class LanServerHardeningTest {
             assertEquals(200, askWho(port(server), LanPeerAuth.newNonceHex())?.status, "a real question is served again")
             slow.forEach { s ->
                 s.soTimeout = 2_000
-                val closed = try { s.getInputStream().read() == -1 } catch (e: SocketTimeoutException) { false } catch (e: java.io.IOException) { true }
+                // End of stream or a reset means the server hung up; a read timeout means it is still holding the slot.
+                val closed = runCatching { s.getInputStream().read() == -1 }.getOrElse { e ->
+                    if (e is SocketTimeoutException) false else if (e is IOException) true else throw e
+                }
                 assertTrue(closed, "the server hung up on the slow client")
             }
             feeding.interrupt()
@@ -192,3 +196,6 @@ class LanServerHardeningTest {
         }
     }
 }
+
+/** HTTP line end. */
+private const val CRLF = "\r\n"

@@ -167,7 +167,7 @@ class ReadinessPillarTest {
         assertEquals(65, r.score)
         assertEquals(OuraRating.FAIR, r.rating)
         assertEquals("Snížená", r.ratingLabel)
-        assertEquals("Dnešní hodnoty jsou horší než váš běžný stav. Nejvíc se liší klidový tep: 70 bpm, obvykle 55 bpm.", r.narrative)
+        assertEquals("Připravenost je nižší než obvykle. Nejvíc se liší klidový tep: 70 bpm, obvykle 55 bpm.", r.narrative)
         val hint = checkNotNull(r.calculationHint)
         assertTrue(hint.contains("klidový tep 70 bpm (obvykle 55 bpm, −8 b.)"), hint)
         assertTrue(hint.contains("Body Battery 5/100 (obvykle 75/100, −4 b.)"), hint)

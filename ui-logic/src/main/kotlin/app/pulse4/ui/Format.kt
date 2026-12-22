@@ -167,6 +167,9 @@ class Fmt(
 
     fun number(v: Double, decimals: Int = 0): String = String.format(locale, "%.${decimals}f", v)
 
+    /** Celé číslo s oddělenými tisíci („21 300“, anglicky „21,300“). */
+    fun grouped(v: Long): String = String.format(locale, "%,d", v)
+
     /** „Před 5 min“ – stáří dat bez hrubého zaokrouhlování na „dnes“. */
     fun age(nowMs: Long, thenMs: Long?): String {
         if (thenMs == null) return "—"

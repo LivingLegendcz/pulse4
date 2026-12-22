@@ -560,6 +560,10 @@ data class TodayDashboardBundle(
     val syncByArea: Map<SyncArea, Long?> = emptyMap(),
     /** Vstupy skóre připravenosti za pevné okno; nezávisí na přepínači délky grafů. */
     val readiness: app.pulse4.analytics.Readiness.Inputs = app.pulse4.analytics.Readiness.Inputs.NONE,
+    /** Karta „Váš den“; stejně jako [readiness] z pevného okna. */
+    val daySummary: app.pulse4.ui.DaySummary? = null,
+    /** Obvyklá hodnota (medián 60 dní před posledním měřením) pro srovnání na kartách. */
+    val usualByType: Map<MetricType, Double> = emptyMap(),
 )
 
 @Composable
@@ -855,8 +859,8 @@ fun TodayScreen(
         val result = withContext(Dispatchers.IO) {
             val today = LocalDate.parse(currentDateKey)
             val obsToday = sl.db.observations().forDate(today.toString()).map { it.toDomain() }
-            val maxDays = maxOf(bgWindowDays, 30)
-            val rangeFrom = today.minusDays((maxDays - 1).toLong()).toString()
+            // Grafy i pevné okno karty „Váš den“ a obvyklých hodnot jedním dotazem.
+            val rangeFrom = minOf(today.minusDays((bgWindowDays - 1).toLong()), app.pulse4.ui.DaySummaries.firstDay(today)).toString()
             // Only the types the dashboard series actually use (not every metric type in the window).
             val rangeObs = TODAY_SERIES_TYPES
                 .flatMap { t -> sl.db.observations().forTypeInRange(t.name, rangeFrom, today.toString()) }
@@ -914,6 +918,16 @@ fun TodayScreen(
                 runCatchingCancellable { sl.withings.latestEffective(ECG_METRIC_TYPES) }.getOrDefault(emptyMap()).values.toList()
             )
 
+            val usualByType = latestMap.mapNotNull { (type, latest) ->
+                val day = latest.localDate?.let { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() } ?: return@mapNotNull null
+                val rows = when (type) {
+                    MetricType.WEIGHT -> weightObs
+                    in TODAY_SERIES_TYPES -> rangeObs
+                    else -> extRows[type].orEmpty()
+                }
+                app.pulse4.ui.UsualValue.of(type, rows, day)?.let { type to it }
+            }.toMap()
+
             TodayDashboardBundle(
                 today = today,
                 cards = TodayCards.build(obsToday, success, fmt),
@@ -926,6 +940,8 @@ fun TodayScreen(
                 latestByType = latestMap,
                 syncByArea = success,
                 readiness = loadReadinessInputs(sl, today),
+                daySummary = app.pulse4.ui.DaySummaries.of(rangeObs, today),
+                usualByType = usualByType,
             )
         }
         ScreenMemoryCache.todayDashboard = result
@@ -1260,6 +1276,19 @@ fun TodayScreen(
             Spacer(Modifier.height(10.dp))
         }
 
+        // 0. „Váš den“: co se dnes liší od obvyklého, dřív než čísla
+        loaded.daySummary?.takeIf { it.night !is app.pulse4.analytics.NightDeviation.Result.NoData }?.let { summary ->
+            item(key = "today_day_summary") {
+                DaySummaryCard(
+                    summary,
+                    readinessLowered = app.pulse4.analytics.Readiness.evaluate(loaded.readiness).lowered,
+                    lastSyncMs = loaded.garminLastSyncMs,
+                    onOpenMetric = onOpenMetric,
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+
         // 1. Hlavní atmosférická karta (4 pilíře + Living Halo prstenec) — v LazyColumn se po odscrollování automaticky pozastaví animace
         item(key = "today_hero") {
             OuraHorizonHeroCard(
@@ -1491,11 +1520,7 @@ fun TodayScreen(
                     }
 
                     val currentNumeric = rawVals.lastOrNull() ?: latestObs?.value
-                    val usual = s?.usual
-                    // Jedno pravidlo pro všechny metriky (přesnost, jednotka, znaménko), stejné jako v detailu metriky.
-                    val deltaLabel = if (usual != null && currentNumeric != null) {
-                        app.pulse4.ui.MetricDelta.vsMedian(mType, currentNumeric - usual.median, cfg.unit, fmt)
-                    } else null
+                    val comparison = usualComparison(mType, currentNumeric, loaded.usualByType[mType], isToday, cfg.unit)
 
                     val statusBadge = when {
                         reading !is Reading.Value -> null
@@ -1520,7 +1545,7 @@ fun TodayScreen(
                             app.pulse4.ui.MeasuredAt.label(mType, r.measuredAtUtcMs, day, latestObs?.zoneId, fmt)
                         },
                         windowLabel = "${bgWindowDays}d",
-                        deltaLabel = deltaLabel,
+                        subtitle = comparison,
                         statusLabel = statusBadge,
                         valueColor = valueCol,
                         onClick = { onOpenMetric(mType) }

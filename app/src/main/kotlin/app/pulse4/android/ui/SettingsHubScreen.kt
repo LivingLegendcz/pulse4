@@ -968,7 +968,7 @@ private fun GlobalSharingSection(
     val resolvedSources = remember(selectedSourceChoice, directGrants, sourceModified) {
         GrantEditor.resolveSources(selectedSourceChoice, directGrants.firstOrNull()?.sources, sourceModified)
     }
-    val today = remember(sl.settings.zoneId) { LocalDate.now(ZoneId.of(sl.settings.zoneId)) }
+    val today by rememberToday(sl)
     val currentDiff = remember(directGrants, enabledCategories, selectedRecipients, extraActivityFields, resolvedSources, today) {
         GrantEditor.computeGlobalDiff(directGrants, enabledCategories, selectedRecipients, extraActivityFields, resolvedSources, today = today)
     }

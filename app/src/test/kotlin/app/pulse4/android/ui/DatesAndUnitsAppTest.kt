@@ -73,6 +73,26 @@ class DatesAndUnitsAppTest {
         assertTrue("repeatOnLifecycle(Lifecycle.State.RESUMED)" in currentDate, "today must be re-checked when the screen resumes")
     }
 
+    /**
+     * Follow-up of H1-13: the screens outside PersonalScreens that still took "today" from the phone's clock on
+     * their own (pending consents in Sharing, the grant editor in Settings, the personal band, the disclosure
+     * sentence) use the shared helper too, so they agree with the rest of the app and move over midnight.
+     */
+    @Test
+    fun otherScreensTakeTodayFromTheSharedHelperToo() {
+        val overview = source("SharingOverviewScreen.kt")
+        assertFalse("LocalDate.now(" in overview, "the pending requests tab computes \"today\" ad hoc")
+        assertEquals(2, Regex("""HistoryDisclosure\.revealed\(grant\.scope, awaitingIds, today\)""").findAll(overview).count())
+        assertFalse("LocalDate.now(" in source("SharingDisclosureUi.kt"), "the disclosure sentence asks the clock again")
+        assertTrue("if (history.untilYesterday)" in source("SharingDisclosureUi.kt"))
+        val chip = source("MetricStatusChip.kt")
+        assertFalse("LocalDate.now(" in chip)
+        assertTrue("produceState<PersonalBand.Band?>(null, type, refreshKey, today)" in chip, "the band is recomputed after midnight")
+        val settings = source("SettingsHubScreen.kt")
+        assertFalse("remember(sl.settings.zoneId) { LocalDate.now(" in settings, "a remembered \"today\" stays yesterday after midnight")
+        assertTrue("val today by rememberToday(sl)" in settings)
+    }
+
     /** Leftover: a unit change anywhere (Settings writes `activeFmt` directly) reaches the flow and the composition. */
     @Test
     fun activeFormatterChangeReachesTheFlowAndRecomposition() {

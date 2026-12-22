@@ -653,6 +653,8 @@ private fun PendingRequestsTab(
     val isMinor by sl.settings.isMinorFlow.collectAsStateWithLifecycle()
     var pendingMinorAwaitingGrant by remember { mutableStateOf<Triple<ShareGrant, Group, Set<String>>?>(null) }
     val guardianInboxCount = rememberGuardianInboxCount(sl)
+    // Rozsah zpřístupněné historie se počítá ke „dnešku“ z Nastavení, stejně jako při uložení sdílení.
+    val today by rememberToday(sl)
 
     if (pendingFamilyRequests.isEmpty() && pendingHandoverGroups.isEmpty() && awaitingConsentGrants.isEmpty() && guardianInboxCount == 0) {
         EmptyStateCard(
@@ -872,7 +874,7 @@ private fun PendingRequestsTab(
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF94A3B8)
                 )
-                app.pulse4.ui.HistoryDisclosure.revealed(grant.scope, awaitingIds, java.time.LocalDate.now()).forEach { history ->
+                app.pulse4.ui.HistoryDisclosure.revealed(grant.scope, awaitingIds, today).forEach { history ->
                     Text(revealedHistoryText(contacts.firstOrNull { it.identity == history.recipient }?.displayName ?: history.recipient.take(10), history), style = MaterialTheme.typography.bodySmall, color = Color(0xFFF59E0B))
                 }
                 Spacer(Modifier.height(10.dp))
@@ -925,7 +927,7 @@ private fun PendingRequestsTab(
                         "Tento účet má profil nezletilého. Rozšíření sdílení v kruhu '${grp.name}' pro nové členy vyžaduje schválení zákonného zástupce na jeho zařízení. Žádost se odešle a sdílení se rozšíří až po schválení.",
                         style = MaterialTheme.typography.bodySmall
                     )
-                    app.pulse4.ui.HistoryDisclosure.revealed(grant.scope, awaitingIds, java.time.LocalDate.now()).take(1).forEach { history ->
+                    app.pulse4.ui.HistoryDisclosure.revealed(grant.scope, awaitingIds, today).take(1).forEach { history ->
                         Text(revealedHistoryText(stringResource(R.string.sharing_each_new_member), history), style = MaterialTheme.typography.bodySmall, color = Color(0xFFF59E0B))
                     }
                 }

@@ -76,6 +76,23 @@ class ShareEditorDisclosureTest {
         assertEquals(listOf("bob", "eva"), history.map { it.recipient })
         assertEquals(today.minusDays(31), history.first().to)
         assertEquals(10, history.first().days)
+        assertFalse(history.first().untilYesterday, "the sentence names the last day of a closed range")
+    }
+
+    @Test
+    fun `the range says itself whether it runs until yesterday`() {
+        // The text of the confirmation used to ask the phone's clock again, in the phone's zone, while the range
+        // was computed for "today" of the Settings zone. Around midnight the two disagreed about "yesterday".
+        val open = HistoryDisclosure.revealed(TimeScope.continuousFrom(today.minusDays(5)), listOf("bob"), today).single()
+        assertEquals(today.minusDays(1), open.to)
+        assertTrue(open.untilYesterday)
+        // A one-off share that ended yesterday or runs on is cut at yesterday as well.
+        assertTrue(HistoryDisclosure.revealed(TimeScope.once(today.minusDays(3), today.minusDays(1)), listOf("bob"), today).single().untilYesterday)
+        assertTrue(HistoryDisclosure.revealed(TimeScope.once(today.minusDays(3), today.plusDays(4)), listOf("bob"), today).single().untilYesterday)
+        assertFalse(HistoryDisclosure.revealed(TimeScope.once(today.minusDays(3), today.minusDays(2)), listOf("bob"), today).single().untilYesterday)
+        // The same range seen a day later no longer ends "yesterday".
+        val later = HistoryDisclosure.revealed(TimeScope.once(today.minusDays(3), today.minusDays(1)), listOf("bob"), today.plusDays(1)).single()
+        assertFalse(later.untilYesterday)
     }
 
     // --- Nabízená pole ---

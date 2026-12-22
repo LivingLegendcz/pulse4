@@ -2715,7 +2715,7 @@ class ShareService internal constructor(
         val self = selfIdProvider()
         // H2-12: dvojí klepnutí ani pozdější „Odeslat žádost“ nezakládá další vazbu; vlastní čekající žádost jde znovu.
         FamilyLinkPolicy.openLinkBetween(familyLinks(), self, childId)?.let { open ->
-            if (open.status == FamilyLinkStatus.PENDING && open.initiator == self) consent.emitFamilyLinkRequest(self, open, nowMs)
+            if (open.status == FamilyLinkStatus.PENDING && open.initiator == self) resendFamilyLinkRequest(self, open, nowMs)
             return@synchronized open
         }
         val link = FamilyLinkPolicy.createRequest(
@@ -2729,6 +2729,21 @@ class ShareService internal constructor(
         data.familyLinks().upsert(FamilyLinkRow(link.id, link.parentId, link.childId, link.status.name, link.version, linkJson))
         consent.emitFamilyLinkRequest(self, link, nowMs)
         link
+    }.also { scheduleUrgentShare() }
+
+    /**
+     * „Odeslat znovu“ u vlastní čekající žádosti (H2-12). Dokud zpráva s žádostí čeká v telefonu nebo je na cestě
+     * (i uložená na uzlu), další kopie nevzniká: dřív každé klepnutí přidalo do fronty tutéž zprávu znovu a příjemci
+     * odešly všechny. Čekající zpráva se jen zkusí odeslat hned. Nová zpráva (se stejným ID vazby) vzniká, až když
+     * žádná otevřená není: žádost byla doručena a dítě neodpovědělo, nebo její doručení selhalo či vypršelo.
+     */
+    private fun resendFamilyLinkRequest(self: String, link: FamilyLink, nowMs: Long) {
+        val recipient = if (self == link.parentId) link.childId else link.parentId
+        val waiting = outbox.inFlight().any {
+            it.kind == Kinds.FAMILY_LINK_REQUEST && it.recipient == recipient && it.state in app.pulse4.sync.OPEN_STATES &&
+                it.objectKey == "family_link/${link.id}"
+        }
+        if (waiting) outbox.resetBackoffFor(recipient, nowMs) else consent.emitFamilyLinkRequest(self, link, nowMs)
     }
 
     /**

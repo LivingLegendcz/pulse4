@@ -63,6 +63,45 @@ class FamilyLinkRequestOnceTest : ConsentWorld() {
     }
 
     @Test
+    fun `sending again never queues a second copy of a request that still waits to leave the phone`() {
+        val (parent, child) = parentAndChild()
+        val link = parent.share.sendFamilyLinkRequest(child.id, AgeProfile.MINOR, now)
+        // No connection: the first attempt failed and the request waits for its next try.
+        val first = parent.requestMessagesTo(child).single()
+        parent.outbox.markAttempt(first.eventId, now, waitMs = HOUR)
+        assertTrue(parent.outbox.due(now + 1).none { it.eventId == first.eventId }, "the request should be backing off")
+
+        repeat(3) { parent.share.sendFamilyLinkRequest(child.id, AgeProfile.MINOR, now + 10 + it) }
+
+        val waiting = parent.requestMessagesTo(child)
+        assertEquals(listOf(first.eventId), waiting.map { it.eventId }, "each tap on Send again queued another copy")
+        assertTrue(parent.outbox.due(now + 20).any { it.eventId == first.eventId }, "Send again must try the waiting request right away")
+        assertEquals(1, deliver(parent, child, now + 20).size, "one message for the child, not one per tap")
+        assertEquals(listOf(link.id), child.requestsFrom(parent))
+    }
+
+    @Test
+    fun `sending again after the request was delivered sends it once more with the same id`() {
+        val (parent, child) = parentAndChild()
+        val link = parent.share.sendFamilyLinkRequest(child.id, AgeProfile.MINOR, now)
+        deliver(parent, child, now + 1)
+        assertTrue(parent.requestMessagesTo(child).isEmpty(), "the delivered request is no longer open")
+
+        parent.share.sendFamilyLinkRequest(child.id, AgeProfile.MINOR, now + HOUR)
+        parent.share.sendFamilyLinkRequest(child.id, AgeProfile.MINOR, now + HOUR + 1)
+
+        val again = parent.requestMessagesTo(child)
+        assertEquals(1, again.size, "one reminder, however often the parent taps")
+        assertEquals(link.id, again.single().objectId)
+        deliver(parent, child, now + HOUR + 2)
+        assertEquals(listOf(link.id), child.requestsFrom(parent), "the child still sees the one request")
+    }
+
+    private fun Party.requestMessagesTo(other: Party) = db.outbox().all().filter {
+        it.recipient == other.id && it.kind == Kinds.FAMILY_LINK_REQUEST && it.state in OPEN
+    }
+
+    @Test
     fun `two taps at the same moment still make one link`() {
         val (parent, child) = parentAndChild()
         val pool = Executors.newFixedThreadPool(2)
@@ -97,5 +136,6 @@ class FamilyLinkRequestOnceTest : ConsentWorld() {
 
     private companion object {
         const val HOUR = 3_600_000L
+        val OPEN = setOf("QUEUED", "HANDED_TO_TRANSPORT", "STORED_IN_PROPAGATION")
     }
 }

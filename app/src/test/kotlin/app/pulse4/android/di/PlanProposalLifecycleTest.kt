@@ -3,12 +3,18 @@ package app.pulse4.android.di
 import app.pulse4.android.R
 import app.pulse4.android.data.DbMaintenance
 import app.pulse4.android.data.RoomPlanStore
+import app.pulse4.android.data.RoomReceiverStore
 import app.pulse4.android.ui.PlanMessages
 import app.pulse4.sharing.Group
 import app.pulse4.sharing.PlanRight
+import app.pulse4.sync.AckSink
+import app.pulse4.sync.BuiltInHandlers
 import app.pulse4.sync.DeliveryState
+import app.pulse4.sync.HandlerResult
+import app.pulse4.sync.KindHandler
 import app.pulse4.sync.Kinds
 import app.pulse4.sync.Outcome
+import app.pulse4.sync.Receiver
 import app.pulse4.sync.TransportResult
 import app.pulse4.sync.Wire
 import app.pulse4.training.OutgoingStatus
@@ -298,5 +304,51 @@ class PlanProposalLifecycleTest {
             PlanService.MAX_PROPOSAL_AGE_MS + PlanService.MAX_PROPOSAL_AHEAD_MS < DbMaintenance.RECEIPT_RETENTION_MS,
             "návrh musí zestárnout dřív, než příjem zapomene, že jeho zprávu už viděl",
         )
+    }
+
+    @Test
+    fun `older app that orders plan copies by revision number is not sent the same revision in every cycle`() = SharePhones().use { phones ->
+        val josef = PlanPhone(phones.phone("josef", "eva"))
+        val eva = phones.phone("eva", "josef")
+        // Příjem kopie plánu, jak ho dělala verze aplikace před A-02: řadí podle čísla revize v obsahu, ne podle obálky.
+        val oldRevisionHandler = KindHandler { env, payload, store, _ ->
+            val rev = Wire.json.decodeFromString(PlanRevision.serializer(), payload)
+            val cur = store.objectVersion(env.author, "plan", rev.planId)
+            if (cur != null && rev.revision <= cur) return@KindHandler HandlerResult.Stale
+            store.putObject(env.author, "plan", rev.planId, rev.revision, payload)
+            HandlerResult.Applied
+        }
+        val oldEva = Receiver(
+            selfId = "eva",
+            store = RoomReceiverStore(eva.db),
+            handlers = BuiltInHandlers.all() + mapOf(Kinds.PLAN_REVISION to oldRevisionHandler),
+            ackSink = AckSink { from, ack -> eva.outbox.onAck(from, ack) },
+        )
+        fun deliverToOld(nowMs: Long): List<Outcome> = josef.phone.outbox.due(nowMs, recipient = "eva").map { item ->
+            josef.phone.outbox.onTransportResult(item.eventId, TransportResult.Handed, nowMs)
+            oldEva.receive("josef", item.wire, nowMs).also { it.ack?.let { ack -> josef.receiver.receive("eva", Wire.encode(ack), nowMs) } }
+        }
+        assertIs<SubmitResult.Accepted>(josef.edit(plan, now, PlanOp.Add(unit("a", "2026-12-20"))))
+        val grant = josef.sharing.shareWith(plan, setOf("eva"), PlanRight.VIEW, today, now).getOrThrow()
+        assertTrue(deliverToOld(now).single() is Outcome.Applied)
+
+        // Jiné právo, stejná revize plánu: starší aplikace odpoví „mám novější“, ať je verze obálky jakákoli.
+        josef.sharing.changeRight(grant.id, plan, PlanRight.COPY, now + 1_000).getOrThrow()
+        var sent = 0
+        val minuteMs = 60_000L
+        for (cycle in 1..30) {
+            val at = now + 1_000 + cycle * minuteMs
+            sent += deliverToOld(at).size
+            josef.phone.share.planAndEnqueue(at + 1)
+        }
+        assertTrue(sent <= 2, "stejná revize odešla $sent× místo nejvýš dvakrát (původní verze a jeden pokus s verzí podle hodin)")
+
+        // Nová revize plánu starší aplikaci dorazí.
+        val later = now + 40 * minuteMs
+        assertIs<SubmitResult.Accepted>(josef.edit(plan, later, PlanOp.Replace(unit("a", "2026-12-22"))))
+        assertTrue(deliverToOld(later).single() is Outcome.Applied)
+        val stored = assertNotNull(eva.db.inbox().received("josef", "plan", plan))
+        assertEquals("2026-12-22", Wire.json.decodeFromString(PlanRevision.serializer(), stored.payload).workouts.single().date)
+        assertEquals(0, josef.phone.share.planAndEnqueue(later + 1))
     }
 }

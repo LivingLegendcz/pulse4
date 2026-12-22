@@ -147,6 +147,24 @@ class SentLedgerTruthTest {
     }
 
     @Test
+    fun `a recipient that answers stale even to a clock version is not sent the same content in every cycle`() {
+        val alice = phones.phone("alice", "bob")
+        val now = System.currentTimeMillis()
+        val day = alice.shareOneDayWith("bob", now)
+        alice.ackAllTo("bob", now + 1_000, status = Ack.Status.STALE)
+        assertEquals(1, alice.share.planAndEnqueue(now + 60_000), "one more try with a version above the clock")
+        // Příjemce odpoví stejně i na verzi podle hodin (kopie s časem z budoucnosti, nebo aplikace, která řadí jinak).
+        alice.ackAllTo("bob", now + 61_000, status = Ack.Status.STALE)
+
+        val hourMs = 3_600_000L
+        for (h in 1..48) assertEquals(0, alice.share.planAndEnqueue(now + h * hourMs), "the same content is sent again and again")
+
+        alice.putWeights(alice.weight("w1", alice.today.minusDays(1), 62.5))
+        assertEquals(1, alice.share.planAndEnqueue(now + 49 * hourMs), "changed content is worth another try")
+        assertEquals(day, alice.openTo("bob").single().objectId)
+    }
+
+    @Test
     fun `a recipient that deleted the contact and paired again gets the shared history back`() {
         val alice = phones.phone("alice", "bob")
         val bob = phones.phone("bob", "alice")

@@ -176,17 +176,33 @@ internal object SentLedgerOutcomes {
             dao.putSent(row.copy(version = version, contentHash = if (SentMarkers.isDeferred(row.contentHash)) SentMarkers.deferred(value) else value))
         when (outcome) {
             PeerOutcome.CONFIRMED -> put(row.version, hash)
-            // Příjemce má vyšší verzi, než evidujeme (např. po obnově ze zálohy): další pokus dostane verzi podle
-            // hodin, tedy nad čímkoli, co dřív vzniklo. Je-li už naše verze takto vysoko, víc udělat nelze.
-            PeerOutcome.STALE -> if (row.version < nowMs) {
-                put(nowMs, if (isRemoval) stored else SentMarkers.STALE)
-            } else {
-                put(row.version, hash)
-            }
+            PeerOutcome.STALE -> afterStale(row.version, stored, nowMs).let { (version, value) -> put(version, value) }
             // Stejný obsah by příjemce odmítl znovu: nabídne se až po změně obsahu nebo po uplynutí lhůty.
             PeerOutcome.REJECTED -> put(row.version, if (isRemoval) SentMarkers.REMOVED else SentMarkers.retryAfter(nowMs + REJECTED_RETRY_MS, hash))
             // Tyto dvě odpovědi řeší fronta sama (zrušení položky, žádost o nový snapshot).
             PeerOutcome.NOT_PERMITTED, PeerOutcome.NEEDS_SNAPSHOT -> Unit
+        }
+    }
+
+    /**
+     * Verze a hodnota řádku po odpovědi „mám novější“ na zařazenou verzi [version] s uloženou hodnotou [stored].
+     *
+     * Příjemce má vyšší verzi, než evidujeme (např. po obnově ze zálohy): další pokus dostane verzi podle hodin, tedy
+     * nad čímkoli, co dřív vzniklo. Je-li už naše verze takto vysoko, víc udělat nelze.
+     *
+     * Je-li verze podle hodin už z posledních dnů a příjemce odpověděl stejně, skok nepomáhá. Starší aplikace porovnává
+     * kopii plánu podle čísla revize, ne podle verze zprávy, takže stejnou revizi (změna práva, nové odeslání po žádosti
+     * o snapshot) odmítne vždy; totéž udělá příjemce s kopií označenou časem z budoucnosti. Další skok by stejný obsah
+     * posílal v každém cyklu, proto se nabídne až po změně obsahu nebo po uplynutí lhůty. Odebrání se takto
+     * neodkládá: to se musí zkoušet dál.
+     */
+    private fun afterStale(version: Long, stored: String, nowMs: Long): Pair<Long, String> {
+        val hash = stored.removePrefix(SentMarkers.PENDING_PREFIX)
+        val isRemoval = hash == SentMarkers.REMOVED
+        return when {
+            version >= nowMs -> version to hash
+            !isRemoval && version >= nowMs - REJECTED_RETRY_MS -> version to SentMarkers.retryAfter(nowMs + REJECTED_RETRY_MS, hash)
+            else -> nowMs to if (isRemoval) stored else SentMarkers.STALE
         }
     }
 }

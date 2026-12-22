@@ -123,10 +123,12 @@ class BackupIdentityTest {
     private val withTheIdentity = setOf(
         "circles.charters", "circles.memberKeys", "circles.ownTakeovers", "circles.coAdminPromptDismissed", "consent.pendingRecipientChecks",
         "consent.pendingNarrowings", "consent.pendingNarrowingsContent",
+        "connection.contactMailboxes",
     )
     private val onThisPhoneOnly = setOf(
         "notify.requests.shown", "pairing.requests", "pairing.invite", "circles.drafts", "circles.keysSent", "peer.capabilities",
         "identity.rotation", "identity.handedOverAtMs", "identity.moveBackupSavedAtMs", "identity.takeover",
+        "connection.relayServers", "connection.mailboxes",
     )
 
     @Test
@@ -159,7 +161,7 @@ class BackupIdentityTest {
         // Every literal in the namespaces that hold identities or circle ids, wherever the app's sources name one:
         // a key somebody adds later fails here until it is put on one of the lists (and into the identity remap).
         val sources = listOf(File("src/main/kotlin"), File("app/src/main/kotlin")).first { it.isDirectory }
-        val literal = Regex(""""((?:circles|consent|pairing|notify|peer|identity|share|guardian|family)\.[A-Za-z0-9_.]+)"""")
+        val literal = Regex(""""((?:circles|connection|consent|pairing|notify|peer|identity|share|guardian|family)\.[A-Za-z0-9_.]+)"""")
         val found = sources.walkTopDown().filter { it.isFile && it.extension == "kt" }
             .flatMap { file -> literal.findAll(file.readText()).map { it.groupValues[1] } }.toSortedSet()
         assertTrue("the scan finds the keys at all", found.containsAll(withTheIdentity + onThisPhoneOnly))
@@ -189,6 +191,8 @@ class BackupIdentityTest {
             "consent.guardianLinkEverVerified" to "a flag",
             "guardian.secondPrompt.dismissed" to "a flag",
             "guardian.secondPrompt.snoozedUntil" to "a date",
+            "connection.relayServers" to "servers this phone connects to",
+            "connection.mailboxes" to "mailboxes of this phone",
         )
         val unmapped = found.filterNot { key ->
             key in noSetting || key in walked || key in IdentityRemap.STRUCTURED_SETTING_KEYS ||

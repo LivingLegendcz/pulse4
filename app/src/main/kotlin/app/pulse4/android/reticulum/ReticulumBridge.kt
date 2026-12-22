@@ -12,6 +12,10 @@ import android.net.wifi.WifiManager
 import app.pulse4.android.data.NetworkMode
 import app.pulse4.android.data.usesGateway
 import app.pulse4.android.data.usesLocalNetwork
+import app.pulse4.android.data.CurrentTransport
+import app.pulse4.android.data.Mailbox
+import app.pulse4.android.data.PreferredOrder
+import app.pulse4.android.data.RelayServer
 import app.pulse4.android.data.Settings
 import app.pulse4.android.security.SecretStore
 import app.pulse4.domain.PLog
@@ -135,9 +139,28 @@ class ReticulumBridge internal constructor(
     )
 
     private fun currentNetworkMode(): NetworkMode = networkModeOverride?.invoke() ?: settings?.networkMode ?: NetworkMode.MANUAL
-    private fun currentPropagationNode(): String = propagationNodeOverride?.invoke() ?: settings?.propagationNode ?: ""
-    private fun currentGatewayHost(): String = settings?.gatewayHost ?: ""
-    private fun currentGatewayPort(): Int = settings?.gatewayPort ?: 4242
+
+    /** Pro testy bez [Settings]: vlastní schránky v pořadí uživatele. */
+    @Volatile
+    internal var ownMailboxesOverride: (() -> List<Mailbox>)? = null
+
+    /** Servery a schránky, které nedávno selhaly: do konce odkladu se místo nich zkouší další v pořadí. */
+    internal var relayCooldown = EndpointCooldown()
+    internal var mailboxCooldown = EndpointCooldown()
+
+    private fun ownMailboxes(): List<Mailbox> =
+        ownMailboxesOverride?.invoke()
+            ?: propagationNodeOverride?.invoke()?.let { listOf(Mailbox(it.trim().lowercase())) }
+            ?: settings?.mailboxes.orEmpty()
+
+    /** Vlastní schránka, která je právě na řadě; prázdné = žádná není nastavená nebo povolená na této síti. */
+    private fun currentPropagationNode(): String =
+        PreferredOrder.pick(ownMailboxes(), currentTransport(), mailboxCooldown::failedUntilMs)?.hash.orEmpty()
+
+    private fun relayServers(): List<RelayServer> = settings?.relayServers.orEmpty()
+    private fun hasRelayServer(): Boolean = relayServers().any { it.enabled }
+    private fun pickRelay(): RelayServer? = PreferredOrder.pick(relayServers(), currentTransport(), relayCooldown::failedUntilMs)
+
     private fun systemService(name: String): Any? = context?.applicationContext?.getSystemService(name)
     private fun resolveFilesDir(): java.io.File = filesDirOverride ?: context!!.filesDir
     private fun readIdentitySecret(): String? =
@@ -202,7 +225,7 @@ class ReticulumBridge internal constructor(
     @Volatile
     private var postProofGraceOverrideMs: Long? = null
     internal var postProofGraceMs: Long
-        get() = postProofGraceOverrideMs ?: computePostProofGraceMs(propagationLink)
+        get() = postProofGraceOverrideMs ?: computePostProofGraceMs(mailboxes[currentPropagationNode()]?.link)
         set(value) {
             postProofGraceOverrideMs = value
         }
@@ -215,26 +238,22 @@ class ReticulumBridge internal constructor(
     @Volatile
     private var lastCachePruneMs: Long = 0L
     private val downloadedTransientIds = LinkedHashSet<String>()
-    private val pendingPurgeIds = LinkedHashSet<String>()
-    private val getRequestLock = Any()
-    private var pendingGetResponse: CompletableFuture<GetResponse>? = null
-    private var pendingGetRequestId: ByteArray? = null
-    private val resourceCoordinator = LinkResourceCoordinator().apply {
-        accessGuard = {
-            check(onResourceThread.get() == true) {
-                "LinkResourceCoordinator accessed off resourceDispatcher on thread ${Thread.currentThread().name}"
-            }
-        }
-    }
+
+    /** Stav schránek podle hashe: vlastní i schránky kontaktů. Zakládá [mailboxSession], uklízí [dropUnusedMailboxes]. */
+    private val mailboxes = ConcurrentHashMap<String, MailboxSession>()
+
+    /** Schránky kontaktů (primární deliveryHash -> hashe v pořadí, které kontakt oznámil); jen k ukládání zpráv jemu. */
+    private val contactMailboxes = ConcurrentHashMap<String, List<String>>()
+
+    /** Kdy se naposledy vyzvedávalo z které vlastní schránky; přežije zastavení mostu, aby se zálohy neptaly pořád. */
+    private val lastInboxSyncAtMs = ConcurrentHashMap<String, Long>()
+
     private val resourceDispatcher = Dispatchers.Default.limitedParallelism(1)
     private val onResourceThread = ThreadLocal<Boolean>()
     // Audit H-8: omezený kanál místo neomezeného spouštění korutin na příchozích RNS Resource rámcích.
     private val resourceWorkLock = Any()
     private val resourceWorkChannel = Channel<() -> Unit>(capacity = 256)
     private var resourceWorkerJob: Job? = null
-    // Audit M-7: monotónní timestamp posledního ověřeného PN announce proti replayi starého announce.
-    @Volatile
-    private var lastPnAnnounceTimestampSec: Pair<String, Long>? = null
 
     private fun ensureResourceWorker() {
         synchronized(resourceWorkLock) {
@@ -288,41 +307,77 @@ class ReticulumBridge internal constructor(
             }
         }
     }
-    private var propagationKeepaliveJob: Job? = null
 
-    /** Kdy naposledy někdo propagační link skutečně použil (deposit / syncInbox / přenos resource). */
-    @Volatile
-    private var propagationLinkLastUseMs: Long = 0L
-    @Volatile
-    private var lastPropagationInboundMs: Long = 0L
-    @Volatile
-    private var propagationFractionalStampCost: Int? = null
-    @Volatile
-    private var propagationThrottledUntilMs: Long = 0L
-    @Volatile
-    private var throttleBackoffMs: Long = 0L
+    private fun mailboxSession(hash: String): MailboxSession = mailboxes.computeIfAbsent(hash) { h ->
+        MailboxSession(h).apply {
+            resources.accessGuard = {
+                check(onResourceThread.get() == true) {
+                    "LinkResourceCoordinator accessed off resourceDispatcher on thread ${Thread.currentThread().name}"
+                }
+            }
+        }
+    }
+
+    private fun sessionOfLink(linkIdHex: String): MailboxSession? =
+        mailboxes.values.firstOrNull { it.link?.linkIdHex.equals(linkIdHex, ignoreCase = true) }
+
+    /** Stav schránky; navenek se jako [propagationStatus] hlásí jen vlastní schránka, která je právě na řadě. */
+    private fun setMailboxStatus(session: MailboxSession, status: PropagationNodeStatus) {
+        session.status = status
+        if (session.hash == currentPropagationNode()) _propagationStatus.value = status
+    }
+
+    /** Je [hash] schránka, se kterou právě pracujeme (vlastní zapnutá, nebo schránka některého kontaktu)? */
+    private fun isKnownMailbox(hash: String): Boolean =
+        ownMailboxes().any { it.enabled && it.hash == hash } || contactMailboxes.values.any { hash in it }
+
+    /** Schránky, které uživatel odebral nebo vypnul a žádný kontakt je nepoužívá: spojení zavřít a stav zapomenout. */
+    private fun dropUnusedMailboxes() {
+        for (session in mailboxes.values) {
+            if (isKnownMailbox(session.hash)) continue
+            tearDownPropagationLink(session)
+            mailboxes.remove(session.hash, session)
+        }
+    }
+
+    /**
+     * Schránky, které kontakt [contactHash] oznámil jako svoje (v párovacím kódu nebo zprávou). Slouží jen k ukládání
+     * zpráv jemu; mezi vlastní schránky uživatele se nepřidávají.
+     */
+    fun setContactMailboxes(contactHash: String, hashes: List<String>) {
+        val previous = if (hashes.isEmpty()) contactMailboxes.remove(contactHash) else contactMailboxes.put(contactHash, hashes)
+        if (previous.orEmpty() == hashes || !isGatewayOnline) return
+        hashes.forEach { requestPathIfNeeded(it) }
+    }
+
+    /**
+     * Kam uložit zprávu pro [primary], v pořadí pokusů: schránky příjemce (odtud si ji opravdu vyzvedne), pak vlastní
+     * (uzly si zprávy mohou předat mezi sebou). Nedávno neúspěšné přijdou na řadu až po ostatních.
+     */
+    internal fun mailboxTargets(primary: String): List<String> {
+        val transport = currentTransport()
+        val own = PreferredOrder.usable(ownMailboxes(), transport).map { it.hash }
+        val all = (contactMailboxes[primary].orEmpty() + own).filter { it.length == 32 }.distinct()
+        val (cooling, ready) = all.partition { mailboxCooldown.isCooling(it) }
+        return ready + cooling
+    }
+
+    /** Je kam ukládat aspoň někomu: máme vlastní schránku, nebo ji má některý kontakt. */
+    fun hasAnyMailbox(): Boolean = hasOwnMailbox() || contactMailboxes.isNotEmpty()
+
+    /** Zprávy pro nás počkají ve vlastní schránce, i když je síť vypnutá. Schránka kontaktu na to nestačí. */
+    fun hasOwnMailbox(): Boolean = ownMailboxes().any { it.enabled && it.hash.length == 32 }
+
+    fun hasMailboxFor(destHash: String): Boolean = mailboxTargets(legacyToPrimaryContact[destHash] ?: destHash).isNotEmpty()
+
     private val bridgeStopped = AtomicBoolean(false)
     private val localServerSemaphore = Semaphore(4)
     @Volatile
     private var legacyDeliveryHash: String? = null
 
-    /** Info z announce propagation uzlu + hash uzlu, ke kterému patří (R4-8: při změně PN neplatí). */
-    @Volatile
-    private var propagationNodeInfoEntry: Pair<String, LxmfPropagationNodeInfo>? = null
-
+    /** Info z announce vlastní schránky, která je právě na řadě (R4-8: po změně schránky údaje té předchozí neplatí). */
     val propagationNodeInfo: LxmfPropagationNodeInfo?
-        get() {
-            val entry = propagationNodeInfoEntry ?: return null
-            if (entry.first == currentPropagationNode().trim().lowercase()) return entry.second
-            // Uživatel přepnul na jiný uzel: limity / cena stampu starého uzlu už neplatí.
-            clearPropagationNodeInfo()
-            return null
-        }
-
-    private fun clearPropagationNodeInfo() {
-        propagationNodeInfoEntry = null
-        propagationFractionalStampCost = null
-    }
+        get() = mailboxes[currentPropagationNode()]?.info
 
     /** Sekvenční fronta událostí (R4-8): HANDED / FAILED / zprávy se doručí v pořadí vzniku. */
     private val eventDispatcher = Dispatchers.IO.limitedParallelism(1)
@@ -334,23 +389,17 @@ class ReticulumBridge internal constructor(
     private val failedDuringSend = ConcurrentHashMap<String, Boolean>()
     /** C-02: uzel uložení potvrdil (STORED) dřív, než odesílající vlákno došlo k HANDED; ten se pak už nehlásí. */
     private val storedDuringSend = ConcurrentHashMap<String, Boolean>()
-    /** C-03: kolikrát po sobě příjemce zrušil přenos téže události (RESOURCE_RCL). */
-    private val transferCancelCounts = ConcurrentHashMap<String, Int>()
-    @Volatile
-    private var propagationLink: RnsLinkSession? = null
-    @Volatile
-    private var propagationLinkConnecting = false
-    /** C-06: do kdy smí rozdělaný link na propagation uzel čekat na LRPROOF (podle počtu hopů, jako RNS.Link). */
-    @Volatile
-    private var propagationLinkEstablishDeadlineMs = 0L
-    /** C-06: po marném pokusu o link nebo cestu se do této doby nezkouší znovu (další položky pumpu nečekají). */
-    @Volatile
-    private var propagationLinkRetryAtMs = 0L
-    /** Počet hopů z posledního ověřeného announce propagation uzlu (bajt hops, jak přišel od brány). */
-    @Volatile
-    private var propagationNodeHops = 1
-    private val propagationLinkLock = Any()
 
+    /** Průběh ukládání jedné zprávy do schránek; zapomene se po uložení nebo konečném stavu. */
+    private class DepositProgress {
+        /** C-03: kolikrát po sobě která schránka zrušila přenos (RESOURCE_RCL). */
+        val cancels = ConcurrentHashMap<String, Int>()
+        /** Schránky, které zprávu odmítly; zkouší se další v pořadí. */
+        val refusedBy: MutableSet<String> = ConcurrentHashMap.newKeySet()
+        val cacheKeys = ConcurrentHashMap<String, String>()
+        @Volatile var hasAlternative = false
+    }
+    private val depositProgress = ConcurrentHashMap<String, DepositProgress>()
     private var multicastLock: WifiManager.MulticastLock? = null
     private var localServerSocket: ServerSocket? = null
     private var localServerJob: Job? = null
@@ -428,7 +477,7 @@ class ReticulumBridge internal constructor(
         if (ev is BridgeEvent.Delivery && ev.state == "STORED") {
             if (storedDuringSend.size > 4096) storedDuringSend.clear()
             storedDuringSend[ev.eventId] = true
-            transferCancelCounts.remove(ev.eventId)
+            depositProgress.remove(ev.eventId)
         }
         val handler = onEventReceived
         if (handler != null) {
@@ -527,6 +576,16 @@ class ReticulumBridge internal constructor(
         internal const val PROPAGATION_LINK_MAX_WAIT_MS = 20_000L
         private const val PROPAGATION_PATH_WAIT_MS = 6_000L
         private const val PROPAGATION_LINK_RETRY_MS = 30_000L
+
+        /** Jak často se vyzvedává ze záložních schránek, když ta první funguje. */
+        internal const val BACKUP_INBOX_SYNC_MS = 30L * 60_000L
+
+        /** Čekání na údaje dosud neznámé schránky před výpočtem stampu a odstup mezi takovými čekáními. */
+        private const val MAILBOX_INFO_WAIT_MS = 3_000L
+        private const val MAILBOX_INFO_RETRY_MS = 60_000L
+
+        /** Nejkratší odstup kontrol, jestli už jde vrátit se ze záložního serveru na preferovaný. */
+        private const val RELAY_RETURN_CHECK_MS = 60_000L
         private const val CONTACT_REACHABLE_MIN_INTERVAL_MS = 30_000L
 
         /** Odklad fronty příjemce, ke kterému teď nevede žádná cesta (brána ani Wi-Fi nejsou k dispozici). */
@@ -696,16 +755,7 @@ class ReticulumBridge internal constructor(
         // Protistrany přímých linků i propagační uzel se o konci dozvědí, dokud spojení s bránou ještě žije
         // (LINKCLOSE po zavření socketu by se už neodeslal a uzel by link držel do vypršení).
         directLinks.closeAll(sendClose = true)
-        propagationKeepaliveJob?.cancel()
-        propagationKeepaliveJob = null
-        synchronized(propagationLinkLock) {
-            propagationLink?.let { link ->
-                link.buildLinkClosePacket()?.let { sendRawRnsPacket(it) }
-                link.close()
-            }
-            propagationLink = null
-            propagationLinkConnecting = false
-        }
+        for (session in mailboxes.values) closeMailboxLink(session, sendClose = true)
         tcpJob?.cancel()
         gatewayGeneration.incrementAndGet()
         tcpJob = null
@@ -716,11 +766,9 @@ class ReticulumBridge internal constructor(
         _gatewayHealth.value = GatewayHealth(state = GatewayHealthState.UNCONFIGURED)
 
         clearLinkTracking(emitFailures = false)
-        clearResourceCoordinator(emitFailures = false)
-        synchronized(getRequestLock) {
-            pendingGetResponse?.cancel(false)
-            pendingGetResponse = null
-            pendingGetRequestId = null
+        for (session in mailboxes.values) {
+            clearResourceCoordinator(session, emitFailures = false)
+            session.cancelPendingGet()
         }
         routingState.onConnectionChanged(clearEndpoint = true)
 
@@ -770,6 +818,7 @@ class ReticulumBridge internal constructor(
             // (maže se s koncem spojení); jen se povolí nové dotazy na cestu.
             override fun onAvailable(network: Network) {
                 routingState.onNetworkChanged()
+                scope.launch { runCatchingCancellable { onDefaultNetworkChanged() } }
                 networkWakeSignal.trySend(Unit)
             }
             override fun onLost(network: Network) {
@@ -1402,7 +1451,7 @@ class ReticulumBridge internal constructor(
      * @return `true`, když je spojení s uzlem k dispozici.
      */
     fun awaitGatewayReady(maxWaitMs: Long, isCancelled: () -> Boolean = { false }): Boolean {
-        if (!currentNetworkMode().usesGateway || currentGatewayHost().isBlank()) return isGatewayOnline
+        if (!currentNetworkMode().usesGateway || !hasRelayServer()) return isGatewayOnline
         val deadline = System.currentTimeMillis() + maxWaitMs
         if (isGatewayOnline && System.currentTimeMillis() - lastGatewayInboundMs > GATEWAY_STALE_MS) {
             probeQuietGatewaySocket()
@@ -1437,8 +1486,8 @@ class ReticulumBridge internal constructor(
     /** Spustí klientské spojení k Reticulum TCP uzlu v internetu */
     @Synchronized
     fun startGatewayClient() {
-        val host = currentGatewayHost().trim()
-        if (host.isBlank()) {
+        val relay = pickRelay()
+        if (!hasRelayServer()) {
             tcpJob?.cancel()
             gatewayGeneration.incrementAndGet()
             runCatchingCancellable { teardownGatewaySessionState() }
@@ -1451,13 +1500,11 @@ class ReticulumBridge internal constructor(
             runCatchingCancellable { oldSocket?.close() }
             return
         }
-        val port = currentGatewayPort().takeIf { it > 0 } ?: 4242
-
         if (tcpJob?.isActive == true &&
             isGatewayOnline &&
             tcpSocket?.isConnected == true &&
             tcpSocket?.isClosed == false &&
-            routingState.isSameGatewayEndpoint(host, port)
+            relay != null && routingState.isSameGatewayEndpoint(relay.host, relay.port)
         ) {
             return
         }
@@ -1470,15 +1517,26 @@ class ReticulumBridge internal constructor(
         isGatewayOnline = false
         // Stav starého spojení uklidit hned a synchronně; jeho dobíhající job už to po změně generace neudělá.
         runCatchingCancellable { teardownGatewaySessionState() }
-        routingState.onGatewayEndpointSelected(host, port)
         routingState.onConnectionChanged()
-        _gatewayHealth.value = GatewayHealth(host = host, port = port, state = GatewayHealthState.CONNECTING)
+        _gatewayHealth.value = if (relay != null) relayHealth(relay, GatewayHealthState.CONNECTING) else noAllowedRelayHealth()
         runCatchingCancellable { oldSocket?.close() }
 
         val gen = gatewayGeneration.incrementAndGet()
         tcpJob = scope.launch {
             var failures = 0
             while (isActive && gatewayGeneration.get() == gen) {
+                // Pořadí uživatele: první server povolený na této síti, který nedávno neselhal.
+                val target = pickRelay()
+                if (target == null) {
+                    _gatewayHealth.value = noAllowedRelayHealth()
+                    networkWakeSignal.receive()
+                    continue
+                }
+                val host = target.host
+                val port = target.port
+                if (routingState.onGatewayEndpointSelected(host, port) && failures > 0) {
+                    _gatewayHealth.value = relayHealth(target, GatewayHealthState.CONNECTING)
+                }
                 if (!hasActiveNetwork(host)) {
                     _gatewayHealth.value = GatewayHealth(
                         host = host,
@@ -1493,6 +1551,8 @@ class ReticulumBridge internal constructor(
                 var currentSocket: Socket? = null
                 var wasConnectedThisAttempt = false
                 var connectedAtMs = 0L
+                var returnWatch: Job? = null
+                val returning = AtomicBoolean(false)
                 try {
                     PLog.i("PulseSync") { "Připojování k Reticulum gateway $host:$port..." }
                     val s = Socket()
@@ -1519,12 +1579,14 @@ class ReticulumBridge internal constructor(
                     _gatewayHealth.value = GatewayHealth(host = host, port = port, state = GatewayHealthState.ONLINE)
                     PLog.i("PulseSync") { "Úspěšně připojeno k Reticulum gateway $host:$port" }
 
-                    // Odešli úvodní Announce paket a Path Request pro propagation uzel i registrované kontakty
+                    returnWatch = scope.launch { returnToPreferredRelay(target, s, returning) }
+
+                    // Odešli úvodní Announce paket a Path Request pro schránky (vlastní i kontaktů) a registrované kontakty
                     ownAnnounceSchedule.onConnected()
                     sendRnsAnnounce()
-                    val propHash = currentPropagationNode().trim()
-                    if (propHash.length == 32) {
-                        requestPathIfNeeded(propHash, force = true)
+                    val mailboxHashes = PreferredOrder.usable(ownMailboxes(), currentTransport()).map { it.hash } + contactMailboxes.values.flatten()
+                    for (hash in mailboxHashes.distinct()) {
+                        if (hash.length == 32) requestPathIfNeeded(hash, force = true)
                     }
                     for (contactDest in registeredContacts.keys) {
                         if (!legacyToPrimaryContact.containsKey(contactDest)) {
@@ -1601,6 +1663,7 @@ class ReticulumBridge internal constructor(
                     }
                     PLog.w("PulseSync") { "Chyba Reticulum gateway spojení (${e.javaClass.simpleName})" }
                 } finally {
+                    returnWatch?.cancel()
                     synchronized(this@ReticulumBridge) {
                         if (tcpSocket === currentSocket) {
                             isGatewayOnline = false
@@ -1616,6 +1679,16 @@ class ReticulumBridge internal constructor(
                     // Stabilní relace backoff nuluje; spojení, které hned spadne (i čistým EOF), ho naopak zvyšuje.
                     failures = failuresAfterSession(failures, System.currentTimeMillis() - connectedAtMs)
                 }
+                if (returning.get()) {
+                    // Záložní server se neporouchal, jen se vracíme na preferovaný.
+                    failures = 0
+                    continue
+                }
+                if (failures > 0 && hasActiveNetwork(host)) {
+                    relayCooldown.markFailed(target.key)
+                    // Další server v pořadí se zkusí hned; prodleva je až mezi celými koly.
+                    if (pickRelay()?.let { relayCooldown.isCooling(it.key) } == false) continue
+                }
                 val backoffMs = gatewayBackoffMs(failures)
                 withTimeoutOrNull(backoffMs) {
                     networkWakeSignal.receive()
@@ -1624,24 +1697,116 @@ class ReticulumBridge internal constructor(
         }
     }
 
+    private fun closeMailboxLink(session: MailboxSession, sendClose: Boolean) {
+        session.keepaliveJob?.cancel()
+        session.keepaliveJob = null
+        synchronized(session.linkLock) {
+            session.link?.let { link ->
+                if (sendClose) link.buildLinkClosePacket()?.let { sendRawRnsPacket(it) }
+                link.close()
+            }
+            session.link = null
+            session.connecting = false
+        }
+    }
+
+    private fun relayHealth(relay: RelayServer, state: GatewayHealthState) = GatewayHealth(host = relay.host, port = relay.port, state = state)
+
+    /** Servery jsou nastavené, ale žádný se nesmí použít na síti, na které telefon právě je. */
+    private fun noAllowedRelayHealth() = GatewayHealth(state = GatewayHealthState.UNREACHABLE, lastError = "Čeká na povolenou síť")
+
+    /**
+     * Dokud běží záložní server [current], občas ověří servery před ním v pořadí. Jakmile některý odpovídá a nic se
+     * nepřenáší, ukončí spojení [socket] a hlavní smyčka se připojí k preferovanému.
+     */
+    private suspend fun returnToPreferredRelay(current: RelayServer, socket: Socket, returning: AtomicBoolean) {
+        while (!socket.isClosed) {
+            val better = PreferredOrder.usable(relayServers(), currentTransport()).takeWhile { it.key != current.key }
+            if (better.isEmpty()) {
+                // Na této síti není lepší volba; na jiné (Wi-Fi místo mobilních dat) být může, i když spojení přečká.
+                relayReturnSignal.receive()
+                continue
+            }
+            val now = System.currentTimeMillis()
+            val waitMs = better.minOf { (relayCooldown.failedUntilMs(it.key) ?: now) - now }
+            delay(maxOf(waitMs, relayReturnCheckMs))
+            if (hasTransferInProgress()) continue
+            val ready = better.firstOrNull { !relayCooldown.isCooling(it.key) } ?: continue
+            if (testNodeConnection(ready.host, ready.port).reachable) {
+                PLog.i("PulseSync") { "Preferovaný server ${ready.key} zase odpovídá, vracím se ze zálohy ${current.key}" }
+                returning.set(true)
+                runCatchingCancellable { socket.close() }
+                return
+            }
+            relayCooldown.markFailed(ready.key)
+        }
+    }
+
+    @Volatile
+    internal var relayReturnCheckMs = RELAY_RETURN_CHECK_MS
+
+    /** Změnila se síť, takže se může smět použít jiný server. */
+    private val relayReturnSignal = Channel<Unit>(Channel.CONFLATED)
+
+    private fun hasTransferInProgress(): Boolean =
+        pendingLinkProofs.isNotEmpty() || pendingPostProofDeposits.isNotEmpty() || mailboxes.values.any { it.hasPendingGet() } ||
+            runOnResourceDispatcher { mailboxes.values.any { it.resources.activeOutboundCount() + it.resources.activeInboundCount() > 0 } }
+
+    /** Čím je telefon připojený; rozhoduje o serverech a schránkách omezených na Wi-Fi nebo mobilní data. */
+    @Volatile
+    internal var transportOverride: (() -> CurrentTransport)? = null
+
+    private fun currentTransport(): CurrentTransport {
+        transportOverride?.let { return it() }
+        val cm = systemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return CurrentTransport.UNKNOWN
+        val caps = cm.activeNetwork?.let(cm::getNetworkCapabilities) ?: return CurrentTransport.NONE
+        return when {
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ->
+                CurrentTransport.WIFI_LIKE
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> CurrentTransport.CELLULAR
+            else -> CurrentTransport.UNKNOWN
+        }
+    }
+
+    /**
+     * Telefon přešel na jinou síť: dřívější neúspěchy už neplatí a server povolený jen na té předchozí se nesmí dál
+     * používat. Spojení, které zůstává první volbou, se nechává být (C-10).
+     */
+    internal fun onDefaultNetworkChanged() {
+        relayCooldown.clear()
+        mailboxCooldown.clear()
+        relayReturnSignal.trySend(Unit)
+        if (!isGatewayOnline || !currentNetworkMode().usesGateway) return
+        val active = _gatewayHealth.value
+        val stillAllowed = PreferredOrder.usable(relayServers(), currentTransport()).any { it.host == active.host && it.port == active.port }
+        if (!stillAllowed) startGatewayClient()
+    }
+
+    /** Které položky seznamů se právě používají a které nedávno selhaly; pro obrazovku Připojení. */
+    data class EndpointUse(val activeKey: String?, val failedKeys: Set<String>)
+
+    fun relayUse(): EndpointUse {
+        val health = _gatewayHealth.value
+        val active = relayServers().firstOrNull { it.host == health.host && it.port == health.port && isGatewayOnline }
+        return EndpointUse(active?.key, relayServers().map { it.key }.filterTo(HashSet()) { relayCooldown.isCooling(it) })
+    }
+
+    fun mailboxUse(): EndpointUse {
+        val own = ownMailboxes()
+        val active = currentPropagationNode().takeIf { it.isNotEmpty() && isGatewayOnline && !mailboxCooldown.isCooling(it) }
+        return EndpointUse(active, own.map { it.hash }.filterTo(HashSet()) { mailboxCooldown.isCooling(it) })
+    }
+
     /** Úklid stavu vázaného na jedno TCP spojení s bránou; volá jen aktuální generace klienta. */
     private fun teardownGatewaySessionState() {
-        propagationKeepaliveJob?.cancel()
-        propagationKeepaliveJob = null
-        synchronized(propagationLinkLock) {
-            propagationLink?.close()
-            propagationLink = null
-            propagationLinkConnecting = false
-            propagationLinkRetryAtMs = 0L
+        for (session in mailboxes.values) {
+            closeMailboxLink(session, sendClose = false)
+            session.retryAtMs = 0L
         }
         clearLinkTracking(emitFailures = true, failureReason = "LINK_CLOSED")
-        clearResourceCoordinator(emitFailures = true, failureReason = "LINK_CLOSED")
+        for (session in mailboxes.values) clearResourceCoordinator(session, emitFailures = true, failureReason = "LINK_CLOSED")
         directLinks.closeAll(sendClose = false)
-        synchronized(getRequestLock) {
-            pendingGetResponse?.cancel(false)
-            pendingGetResponse = null
-            pendingGetRequestId = null
-        }
+        for (session in mailboxes.values) session.cancelPendingGet()
         routingState.onConnectionChanged(clearEndpoint = true)
     }
 
@@ -1674,14 +1839,53 @@ class ReticulumBridge internal constructor(
     }
 
     /**
-     * Announce, který stojí za ověření: náš propagační uzel, registrovaný kontakt (i jeho legacy cíl) nebo cíl, na
+     * Announce, který stojí za ověření: známá schránka (naše i kontaktu), registrovaný kontakt (i jeho legacy cíl) nebo cíl, na
      * jehož cestu jsme se nedávno ptali. Nic jiného z announce nečteme (viz zpracování níže).
      */
     private fun isAnnounceRelevant(destLower: String): Boolean =
-        destLower == currentPropagationNode().trim().lowercase() ||
+        isKnownMailbox(destLower) ||
             registeredContacts.containsKey(destLower) ||
             legacyToPrimaryContact.containsKey(destLower) ||
             routingState.wasPathRequested(destLower)
+
+    /** Ověřený announce vlastní schránky nebo schránky kontaktu: limity, cena stampu a dostupnost. */
+    private fun onMailboxAnnounce(session: MailboxSession, parsed: ParsedRnsAnnounce) {
+        // Audit M-7: odmítnout starší / přehrátý PN announce (monotónní 5B timestamp z randomHash).
+        val prevSec = session.lastAnnounceSec
+        if (prevSec != null && parsed.announceTimestampSec > 0L && parsed.announceTimestampSec < prevSec) return
+        val info = LxmfCodec.parsePropagationAnnounceAppData(parsed.appData) ?: return
+        val prevInfo = session.info
+        if (prevInfo != null && info.timebaseSec > 0L && prevInfo.timebaseSec > 0L && info.timebaseSec < prevInfo.timebaseSec) return
+        if (parsed.announceTimestampSec > 0L) session.lastAnnounceSec = parsed.announceTimestampSec
+        session.info = info
+        val prevMaxBytes = prevInfo?.maxDepositBytes()
+        val newMaxBytes = info.maxDepositBytes()
+        if (prevMaxBytes != null && (newMaxBytes == null || newMaxBytes > prevMaxBytes)) {
+            runCatchingCancellable { onPropagationChanged?.invoke() }
+        }
+        val rawList = runCatchingCancellable { MsgPack.decode(parsed.appData).first as? List<*> }.getOrNull()
+        val fracCost = ((rawList?.getOrNull(7) as? List<*>)?.getOrNull(0) as? Number)?.toDouble()
+        session.fractionalStampCost = fracCost?.let { kotlin.math.ceil(it).toInt() }
+        val effectiveCost = effectiveRequiredStampCost(session)
+        if (effectiveCost > LxmfStamper.MAX_ACCEPTABLE_STAMP_COST) {
+            setMailboxStatus(session, unusableStampCost(effectiveCost))
+            mailboxCooldown.markFailed(session.hash)
+        } else {
+            mailboxCooldown.markOk(session.hash)
+            if (session.status.state == PropagationAccessState.UNUSABLE_STAMP_COST) {
+                setMailboxStatus(session, PropagationNodeStatus(state = PropagationAccessState.UNKNOWN, stampCost = effectiveCost))
+            }
+        }
+        PLog.i("PulseSync") {
+            "Aktualizováno info LXMF propagation uzlu: accepting=${info.acceptingMessages}, stampCost=${info.stampCost}, transferLimit=${info.perTransferLimitKb}KB, syncLimit=${info.perSyncLimitKb}KB"
+        }
+    }
+
+    private fun unusableStampCost(cost: Int) = PropagationNodeStatus(
+        state = PropagationAccessState.UNUSABLE_STAMP_COST,
+        detail = "Požadovaná cena stampu ($cost) překračuje limit ${LxmfStamper.MAX_ACCEPTABLE_STAMP_COST}",
+        stampCost = cost,
+    )
 
     private fun handleIncomingRnsPacket(packet: ByteArray, dispatchResourceAsync: Boolean = false) {
         if (packet.size < 19) return
@@ -1700,12 +1904,12 @@ class ReticulumBridge internal constructor(
             val parsed = RnsAnnounceParser.parse(packet)
             if (parsed != null && parsed.verified) {
                 val destLower = parsed.destinationHash.lowercase()
-                val propLower = currentPropagationNode().trim().lowercase()
+                val mailbox = destLower.takeIf(::isKnownMailbox)?.let(::mailboxSession)
                 // Audit H-9: gatewayTransportId nastavíme jen z kryptograficky ověřeného HEADER_2 ANNOUNCE
-                // našeho propagation uzlu nebo registrovaného kontaktu, a po dobu TCP spojení ho zamkneme.
+                // známé schránky nebo registrovaného kontaktu, a po dobu TCP spojení ho zamkneme.
                 if (headerType == RnsHeaderType.HEADER_2 && packet.size >= 18 &&
                     routingState.gatewayTransportId == null &&
-                    (destLower == propLower || registeredContacts.containsKey(destLower))
+                    (mailbox != null || registeredContacts.containsKey(destLower))
                 ) {
                     val tId = packet.copyOfRange(2, 18)
                     if (routingState.updateGatewayTransportId(tId)) {
@@ -1714,57 +1918,15 @@ class ReticulumBridge internal constructor(
                 }
                 routingState.recordDiscoveredDestination(destLower, parsed.publicKey64, parsed.linkCost)
                 ownAnnounceSchedule.onAnnounceReceived(destLower)
-                if (destLower == propLower) {
-                    propagationNodeHops = packet[1].toInt() and 0xFF
-                    propagationLinkRetryAtMs = 0L
+                if (mailbox != null) {
+                    mailbox.hops = packet[1].toInt() and 0xFF
+                    mailbox.retryAtMs = 0L
                 }
                 parsed.ratchetPub32?.let { rememberPeerRatchet(destLower, parsed.publicKey64, it, parsed.announceTimestampSec) }
                 if (registeredContacts.containsKey(destLower)) {
                     onContactAnnounce(destLower, packet, headerType, dispatchResourceAsync)
                 }
-                if (destLower == propLower) {
-                    // Audit M-7: odmítnout starší / přehrátý PN announce (monotónní 5B timestamp z randomHash).
-                    val prevTs = lastPnAnnounceTimestampSec
-                    val isStaleAnnounce = prevTs != null && prevTs.first == destLower &&
-                        parsed.announceTimestampSec > 0L && parsed.announceTimestampSec < prevTs.second
-                    if (!isStaleAnnounce) {
-                        LxmfCodec.parsePropagationAnnounceAppData(parsed.appData)?.let { info ->
-                            val prevInfo = propagationNodeInfoEntry?.takeIf { it.first == destLower }?.second
-                            if (prevInfo != null && info.timebaseSec > 0L && prevInfo.timebaseSec > 0L && info.timebaseSec < prevInfo.timebaseSec) {
-                                return
-                            }
-                            val prevMaxBytes = prevInfo?.maxDepositBytes()
-                            val newMaxBytes = info.maxDepositBytes()
-                            if (parsed.announceTimestampSec > 0L) {
-                                lastPnAnnounceTimestampSec = destLower to parsed.announceTimestampSec
-                            }
-                            propagationNodeInfoEntry = destLower to info
-                            if (prevMaxBytes != null && (newMaxBytes == null || newMaxBytes > prevMaxBytes)) {
-                                runCatchingCancellable { onPropagationChanged?.invoke() }
-                            }
-                            val rawList = runCatchingCancellable { MsgPack.decode(parsed.appData).first as? List<*> }.getOrNull()
-                            val fracList = rawList?.getOrNull(7) as? List<*>
-                            val fracCost = (fracList?.getOrNull(0) as? Number)?.toDouble()
-                            propagationFractionalStampCost = fracCost?.let { kotlin.math.ceil(it).toInt() }
-                            val effectiveCost = effectiveRequiredStampCost(info)
-                            if (effectiveCost > LxmfStamper.MAX_ACCEPTABLE_STAMP_COST) {
-                                _propagationStatus.value = PropagationNodeStatus(
-                                    state = PropagationAccessState.UNUSABLE_STAMP_COST,
-                                    detail = "Požadovaná cena stampu ($effectiveCost) překračuje limit ${LxmfStamper.MAX_ACCEPTABLE_STAMP_COST}",
-                                    stampCost = effectiveCost,
-                                )
-                            } else if (_propagationStatus.value.state == PropagationAccessState.UNUSABLE_STAMP_COST) {
-                                _propagationStatus.value = PropagationNodeStatus(
-                                    state = PropagationAccessState.UNKNOWN,
-                                    stampCost = effectiveCost,
-                                )
-                            }
-                            PLog.i("PulseSync") {
-                                "Aktualizováno info LXMF propagation uzlu: accepting=${info.acceptingMessages}, stampCost=${info.stampCost}, transferLimit=${info.perTransferLimitKb}KB, syncLimit=${info.perSyncLimitKb}KB"
-                            }
-                        }
-                    }
-                }
+                if (mailbox != null) onMailboxAnnounce(mailbox, parsed)
             }
             return
         }
@@ -1794,21 +1956,20 @@ class ReticulumBridge internal constructor(
         }
 
         if (packetType == RnsPacketType.PROOF) { // PROOF (0x03: LRPROOF nebo packet proof)
-            val link = propagationLink
-            if (link != null && destHex.equals(link.linkIdHex, ignoreCase = true)) {
+            val session = sessionOfLink(destHex)
+            val link = session?.link
+            if (session != null && link != null) {
                 if (contextByte == RnsContext.LRPROOF) {
                     val rttPkt = link.handleLinkProof(payload)
                     if (rttPkt != null) {
-                        lastPropagationInboundMs = link.lastInboundMs
                         sendRawRnsPacket(rttPkt)
-                        startPropagationKeepalive(link)
+                        startPropagationKeepalive(session, link)
                         PLog.i("PulseSync") { "RNS Link k LXMF uzlu aktivní (id=${link.linkIdHex}, mtu=${link.negotiatedMtu})" }
                     }
                 } else if (contextByte == RnsContext.NONE && payload.size >= 96) {
                     val pktHashHex = bytesToHex(payload.copyOfRange(0, 32))
                     val pending = pendingLinkProofs.remove(pktHashHex)
                     if (pending != null && pending.linkIdHex == link.linkIdHex && link.verifyPacketProof(payload, pending.packetHash32)) {
-                        lastPropagationInboundMs = link.lastInboundMs
                         removeActivePacketDeposit(link.linkIdHex, pending.eventId)
                         // C-V05: uložený deposit se nemaže. Opakování po 6 h pošle stejné bajty, které uzel pozná
                         // jako duplikát; maže se až po aplikačním ACK nebo konečném stavu (purgeDepositCache).
@@ -1817,7 +1978,7 @@ class ReticulumBridge internal constructor(
                 } else if (contextByte == RnsContext.RESOURCE_PRF) {
                     val handlePrf = {
                         try {
-                            handleInboundResourceProof(link, contextByte, payload)
+                            handleInboundResourceProof(session, link, contextByte, payload)
                         } catch (t: Throwable) {
                             PLog.e("PulseSync", t) { "Chyba zpracování RESOURCE_PRF" }
                         }
@@ -1834,12 +1995,12 @@ class ReticulumBridge internal constructor(
 
         if (packetType != RnsPacketType.DATA) return // LINKREQUEST / jiné řídicí pakety
 
-        val activeLink = propagationLink
-        if (activeLink != null && destHex.equals(activeLink.linkIdHex, ignoreCase = true)) {
+        val session = sessionOfLink(destHex)
+        val activeLink = session?.link
+        if (session != null && activeLink != null) {
             if (contextByte == RnsContext.KEEPALIVE) { // KEEPALIVE (0xFA) - nešifrovaný
                 if (payload.size == 1 && (payload[0] == 0xFF.toByte() || payload[0] == 0xFE.toByte())) {
                     activeLink.touchInbound()
-                    lastPropagationInboundMs = activeLink.lastInboundMs
                     if (payload[0] == 0xFF.toByte()) {
                         activeLink.buildKeepaliveResponsePacket()?.let { sendRawRnsPacket(it) }
                     }
@@ -1850,8 +2011,7 @@ class ReticulumBridge internal constructor(
                 val handleClose = {
                     try {
                         if (activeLink.verifyAndHandleLinkClose(payload)) {
-                            lastPropagationInboundMs = activeLink.lastInboundMs
-                            tearDownPropagationLink(activeLink, remoteClosed = true)
+                            tearDownPropagationLink(session, activeLink, remoteClosed = true)
                         }
                     } catch (t: Throwable) {
                         PLog.e("PulseSync", t) { "Chyba zpracování LINKCLOSE" }
@@ -1868,19 +2028,18 @@ class ReticulumBridge internal constructor(
                 val pktHash = runCatchingCancellable { RnsCrypto.packetHash(packet) }.getOrNull()
                 val handleRes = {
                     try {
-                        // Audit H-6: na propagationLink přijímat jen odpovědi na /get (adv.isResponse == true).
-                        val (consumedResource, completedResource) = resourceCoordinator.handleLinkData(
+                        // Audit H-6: na link schránky přijímat jen odpovědi na /get (adv.isResponse == true).
+                        val (consumedResource, completedResource) = session.resources.handleLinkData(
                             link = activeLink,
                             contextByte = contextByte,
                             rawPayload = payload,
                             packetHash = pktHash,
                             allowUnsolicitedDirectInbound = false,
-                            onFailure = ::handleResourceFailure,
+                            onFailure = { handleResourceFailure(session, it) },
                             sendPacket = ::sendRawRnsPacket,
                         )
                         if (consumedResource) {
-                            lastPropagationInboundMs = activeLink.lastInboundMs
-                            completedResource?.let { handleCompletedInboundResource(it) }
+                            completedResource?.let { handleCompletedInboundResource(session, it) }
                         }
                     } catch (t: Throwable) {
                         PLog.e("PulseSync", t) { "Chyba zpracování RNS Resource paketu" }
@@ -1894,8 +2053,7 @@ class ReticulumBridge internal constructor(
                 return
             }
             val decrypted = activeLink.decryptLinkPayload(payload, enforceReplayProtection = true) ?: return
-            lastPropagationInboundMs = activeLink.lastInboundMs
-            handlePropagationLinkPayload(activeLink, contextByte, decrypted)
+            handlePropagationLinkPayload(session, activeLink, contextByte, decrypted)
             return
         }
 
@@ -1912,14 +2070,14 @@ class ReticulumBridge internal constructor(
         }
     }
 
-    private fun handleInboundResourceProof(link: RnsLinkSession, contextByte: Byte, payload: ByteArray) {
-        val resProof = resourceCoordinator.handleProof(
+    private fun handleInboundResourceProof(session: MailboxSession, link: RnsLinkSession, contextByte: Byte, payload: ByteArray) {
+        val resProof = session.resources.handleProof(
             contextByte = contextByte,
             payload = payload,
-            onFailure = ::handleResourceFailure,
+            onFailure = { handleResourceFailure(session, it) },
             sendPacket = ::sendRawRnsPacket,
         ) ?: return
-        val cacheKey = eventToCacheKeys[resProof.eventId]?.firstOrNull() ?: ""
+        val cacheKey = depositProgress[resProof.eventId]?.cacheKeys?.get(session.hash).orEmpty()
         val postProof = PostProofDeposit(
             eventId = resProof.eventId,
             linkIdHex = link.linkIdHex,
@@ -1930,14 +2088,14 @@ class ReticulumBridge internal constructor(
         val graceMs = postProofGraceOverrideMs ?: computePostProofGraceMs(link)
         if (graceMs <= 0L) {
             pendingPostProofDeposits.remove(resProof.resourceHashHex)
-            if (link.state == RnsLinkSession.State.ACTIVE && propagationLink === link) {
+            if (link.state == RnsLinkSession.State.ACTIVE && session.link === link) {
                 emitEvent(BridgeEvent.Delivery(resProof.eventId, "STORED", null))
             }
         } else {
             scope.launch {
                 delay(graceMs)
                 val stillPending = pendingPostProofDeposits.remove(resProof.resourceHashHex) ?: return@launch
-                val currentLink = propagationLink
+                val currentLink = session.link
                 if (currentLink != null &&
                     currentLink === link &&
                     currentLink.linkIdHex == stillPending.linkIdHex &&
@@ -1957,7 +2115,22 @@ class ReticulumBridge internal constructor(
         }
     }
 
-    private fun handleCompletedInboundResource(result: LinkResourceCoordinator.ResourceInboundResult) {
+    /** Předá odpověď na `/get` čekajícímu volání, když patří k jeho požadavku. */
+    private fun completePendingGet(session: MailboxSession, requestId: ByteArray?, response: GetResponse) {
+        val matched = synchronized(session.getLock) {
+            val expectedId = session.pendingGetRequestId
+            val matches = expectedId != null && requestId != null && MessageDigest.isEqual(expectedId, requestId)
+            if (matches) {
+                session.pendingGetRequestId = null
+                session.pendingGetResponse?.complete(response)
+                session.pendingGetResponse = null
+            }
+            matches
+        }
+        if (matched) runOnResourceDispatcher { session.resources.clearPendingResponse(requestId) }
+    }
+
+    private fun handleCompletedInboundResource(session: MailboxSession, result: LinkResourceCoordinator.ResourceInboundResult) {
         if (result.isResponse) {
             val decoded = runCatchingCancellable { MsgPack.decode(result.data).first }.getOrNull()
             val decodedList = decoded as? List<*>
@@ -1969,19 +2142,7 @@ class ReticulumBridge internal constructor(
                 decoded
             }
             val parsedResponse = parseGetResponseValue(payloadValue)
-            var matched = false
-            synchronized(getRequestLock) {
-                val expectedId = pendingGetRequestId
-                if (expectedId != null && actualId != null && MessageDigest.isEqual(expectedId, actualId)) {
-                    pendingGetRequestId = null
-                    pendingGetResponse?.complete(parsedResponse)
-                    pendingGetResponse = null
-                    matched = true
-                }
-            }
-            if (matched) {
-                runOnResourceDispatcher { resourceCoordinator.clearPendingResponse(actualId) }
-            }
+            completePendingGet(session, actualId, parsedResponse)
             return
         }
 
@@ -2000,7 +2161,7 @@ class ReticulumBridge internal constructor(
         processIncomingEncryptedEnvelope(String(result.data, Charsets.UTF_8), selfHash)
     }
 
-    private fun handlePropagationLinkPayload(link: RnsLinkSession, contextByte: Byte, plaintext: ByteArray) {
+    private fun handlePropagationLinkPayload(session: MailboxSession, link: RnsLinkSession, contextByte: Byte, plaintext: ByteArray) {
         if (contextByte == RnsContext.NONE) {
             val list = runCatchingCancellable { MsgPack.decode(plaintext).first as? List<*> }.getOrNull()
             val code = (list?.firstOrNull() as? Number)?.toInt()
@@ -2031,19 +2192,7 @@ class ReticulumBridge internal constructor(
             val decoded = runCatchingCancellable { MsgPack.decode(plaintext).first }.getOrNull() as? List<*> ?: return
             val respReqId = decoded.getOrNull(0) as? ByteArray
             val parsedResponse = parseGetResponseValue(decoded.getOrNull(1))
-            var matched = false
-            synchronized(getRequestLock) {
-                val expectedId = pendingGetRequestId
-                if (expectedId != null && respReqId != null && MessageDigest.isEqual(expectedId, respReqId)) {
-                    pendingGetRequestId = null
-                    pendingGetResponse?.complete(parsedResponse)
-                    pendingGetResponse = null
-                    matched = true
-                }
-            }
-            if (matched) {
-                runOnResourceDispatcher { resourceCoordinator.clearPendingResponse(respReqId) }
-            }
+            completePendingGet(session, respReqId, parsedResponse)
         }
     }
 
@@ -2133,19 +2282,15 @@ class ReticulumBridge internal constructor(
         }
     }
 
-    private fun handleResourceFailure(f: LinkResourceCoordinator.ResourceFailedResult) {
+    private fun handleResourceFailure(session: MailboxSession, f: LinkResourceCoordinator.ResourceFailedResult) {
         if (f.eventId != null) {
             pendingPostProofDeposits.entries.removeIf { it.value.eventId == f.eventId }
-            emitEvent(BridgeEvent.Delivery(f.eventId, "FAILED", depositFailureReason(f.eventId, f.reason)))
+            emitEvent(BridgeEvent.Delivery(f.eventId, "FAILED", depositFailureReason(session, f.eventId, f.reason)))
         }
         if (f.isResponse) {
-            synchronized(getRequestLock) {
-                val expectedId = pendingGetRequestId
-                if (expectedId != null && f.requestId != null && MessageDigest.isEqual(expectedId, f.requestId)) {
-                    pendingGetResponse?.cancel(false)
-                    pendingGetResponse = null
-                    pendingGetRequestId = null
-                }
+            synchronized(session.getLock) {
+                val expectedId = session.pendingGetRequestId
+                if (expectedId != null && f.requestId != null && MessageDigest.isEqual(expectedId, f.requestId)) session.cancelPendingGet()
             }
         }
     }
@@ -2155,36 +2300,41 @@ class ReticulumBridge internal constructor(
      * chodit části. Trvalé odmítnutí se z něj stane, až když uzel tutéž zprávu zruší [MAX_TRANSFER_CANCELS]×
      * po sobě (uzel se skutečným limitem nižším, než ohlašuje).
      */
-    private fun depositFailureReason(eventId: String, reason: String): String {
+    private fun depositFailureReason(session: MailboxSession, eventId: String, reason: String): String {
         if (reason != TransportReasons.TRANSFER_CANCELLED) return reason
-        if (transferCancelCounts.size > 4096) transferCancelCounts.clear()
-        val count = transferCancelCounts.merge(eventId, 1, Int::plus) ?: 1
+        val progress = depositProgress.computeIfAbsent(eventId) { DepositProgress() }
+        val count = progress.cancels.merge(session.hash, 1, Int::plus) ?: 1
         if (count < MAX_TRANSFER_CANCELS) return reason
-        transferCancelCounts.remove(eventId)
+        if (progress.hasAlternative) {
+            // Zbývá jiná schránka: odmítnutí jednou z nich není konečné, další pokus půjde do té další.
+            progress.refusedBy += session.hash
+            return reason
+        }
+        depositProgress.remove(eventId)
         return app.pulse4.sync.TransportResult.REJECTED_BY_NODE
     }
 
-    private fun clearResourceCoordinator(emitFailures: Boolean, failureReason: String = "LINK_TEARDOWN") {
-        val cancelled = runOnResourceDispatcher { resourceCoordinator.clear(failureReason) }
+    private fun clearResourceCoordinator(session: MailboxSession, emitFailures: Boolean, failureReason: String = "LINK_TEARDOWN") {
+        val cancelled = runOnResourceDispatcher { session.resources.clear(failureReason) }
         if (emitFailures) {
             for (f in cancelled) {
-                handleResourceFailure(f)
+                handleResourceFailure(session, f)
             }
         }
     }
 
-    private fun tearDownPropagationLink(link: RnsLinkSession? = null, remoteClosed: Boolean = false) {
+    private fun tearDownPropagationLink(session: MailboxSession, link: RnsLinkSession? = null, remoteClosed: Boolean = false) {
         val closedLinkId: String?
-        synchronized(propagationLinkLock) {
-            val current = propagationLink ?: return
+        synchronized(session.linkLock) {
+            val current = session.link ?: return
             if (link != null && current !== link) return
             closedLinkId = current.linkIdHex
             if (!remoteClosed && current.state == RnsLinkSession.State.ACTIVE) {
                 current.buildLinkClosePacket()?.let { sendRawRnsPacket(it) }
             }
             current.close()
-            propagationLink = null
-            propagationLinkConnecting = false
+            session.link = null
+            session.connecting = false
         }
         val reason = if (remoteClosed) "LINK_CLOSED_AFTER_PROOF" else "LINK_TEARDOWN"
         clearLinkTracking(
@@ -2193,28 +2343,23 @@ class ReticulumBridge internal constructor(
             failureReason = reason,
             deleteCacheOnPostProofFailure = remoteClosed,
         )
-        clearResourceCoordinator(emitFailures = true, failureReason = reason)
-        synchronized(getRequestLock) {
-            pendingGetResponse?.cancel(false)
-            pendingGetResponse = null
-            pendingGetRequestId = null
-        }
-        propagationKeepaliveJob?.cancel()
-        propagationKeepaliveJob = null
+        clearResourceCoordinator(session, emitFailures = true, failureReason = reason)
+        session.cancelPendingGet()
+        session.keepaliveJob?.cancel()
+        session.keepaliveJob = null
     }
 
-    private fun startPropagationKeepalive(link: RnsLinkSession) {
-        lastPropagationInboundMs = link.lastInboundMs
-        propagationLinkLastUseMs = System.currentTimeMillis()
-        propagationKeepaliveJob?.cancel()
-        propagationKeepaliveJob = scope.launch {
-            while (isActive && link.state == RnsLinkSession.State.ACTIVE && propagationLink === link) {
+    private fun startPropagationKeepalive(session: MailboxSession, link: RnsLinkSession) {
+        session.linkLastUseMs = System.currentTimeMillis()
+        session.keepaliveJob?.cancel()
+        session.keepaliveJob = scope.launch {
+            while (isActive && link.state == RnsLinkSession.State.ACTIVE && session.link === link) {
                 val now = System.currentTimeMillis()
                 val intervalMs = link.keepaliveIntervalMs.coerceAtLeast(5_000L)
                 // NEW-4 / N-13: rely on RnsLinkSession.lastInboundMs for stale detection
                 val inboundIdleMs = now - link.lastInboundMs
                 if (inboundIdleMs > intervalMs * 2 + 10_000L) {
-                    tearDownPropagationLink(link)
+                    tearDownPropagationLink(session, link)
                     break
                 }
                 // NEW-4: tear down link if an outbound deposit PROOF is missing beyond 30s on THIS link
@@ -2224,26 +2369,26 @@ class ReticulumBridge internal constructor(
                 if (staleProof != null) {
                     pendingLinkProofs.remove(staleProof.key)
                     emitEvent(BridgeEvent.Delivery(staleProof.value.eventId, "FAILED", "PROOF_TIMEOUT"))
-                    tearDownPropagationLink(link)
+                    tearDownPropagationLink(session, link)
                     break
                 }
                 // R3-10 / N-10: Resource watchdog tick exclusively on single-threaded resourceDispatcher
                 val (resourceFailures, hasActiveResources) = withResourceDispatcher {
-                    val failures = resourceCoordinator.tickWatchdog(now, ::sendRawRnsPacket)
-                    val active = resourceCoordinator.activeOutboundCount() > 0 || resourceCoordinator.activeInboundCount() > 0
+                    val failures = session.resources.tickWatchdog(now, ::sendRawRnsPacket)
+                    val active = session.resources.activeOutboundCount() > 0 || session.resources.activeInboundCount() > 0
                     failures to active
                 }
                 for (f in resourceFailures) {
-                    handleResourceFailure(f)
+                    handleResourceFailure(session, f)
                 }
-                if (hasActiveResources) propagationLinkLastUseMs = now
+                if (hasActiveResources) session.linkLastUseMs = now
                 // Úspora baterie: nevyužitý link zavřít. Další deposit / syncInbox ho levně otevře znovu.
                 val busy = hasActiveResources ||
                     pendingLinkProofs.values.any { it.linkIdHex == link.linkIdHex } ||
-                    synchronized(getRequestLock) { pendingGetResponse != null }
-                if (!busy && now - propagationLinkLastUseMs >= PROPAGATION_LINK_IDLE_MS) {
+                    session.hasPendingGet()
+                if (!busy && now - session.linkLastUseMs >= PROPAGATION_LINK_IDLE_MS) {
                     PLog.i("PulseSync") { "Propagační link nečinný, zavírám" }
-                    tearDownPropagationLink(link)
+                    tearDownPropagationLink(session, link)
                     break
                 }
                 if (now - link.lastActivityMs >= intervalMs) {
@@ -2259,21 +2404,31 @@ class ReticulumBridge internal constructor(
         }
     }
 
-    private fun ensurePropagationLink(timeoutMs: Long = PROPAGATION_LINK_MAX_WAIT_MS): RnsLinkSession? {
-        propagationLinkLastUseMs = System.currentTimeMillis()
-        return ensurePropagationLinkInternal(timeoutMs)?.also { propagationLinkLastUseMs = System.currentTimeMillis() }
+    private fun ensurePropagationLink(session: MailboxSession, timeoutMs: Long = PROPAGATION_LINK_MAX_WAIT_MS): RnsLinkSession? {
+        session.linkLastUseMs = System.currentTimeMillis()
+        dropUnusedMailboxes()
+        return ensurePropagationLinkInternal(session, timeoutMs)?.also {
+            session.linkLastUseMs = System.currentTimeMillis()
+            mailboxCooldown.markOk(session.hash)
+        }
     }
 
-    private fun ensurePropagationLinkInternal(timeoutMs: Long): RnsLinkSession? {
-        val propHash = currentPropagationNode().trim().lowercase()
+    /** Schránka neodpovídá: chvíli ji nezkoušet a mezitím použít další v pořadí. Výpadek spojení se serverem za to nemůže. */
+    private fun markMailboxUnreachable(session: MailboxSession) {
+        session.retryAtMs = System.currentTimeMillis() + PROPAGATION_LINK_RETRY_MS
+        if (isGatewayOnline) mailboxCooldown.markFailed(session.hash)
+    }
+
+    private fun ensurePropagationLinkInternal(session: MailboxSession, timeoutMs: Long): RnsLinkSession? {
+        val propHash = session.hash
         if (propHash.length != 32 || !isGatewayOnline) return null
 
-        val active = propagationLink?.takeIf {
+        val active = session.link?.takeIf {
             it.state == RnsLinkSession.State.ACTIVE && it.destinationHash.equals(propHash, ignoreCase = true)
         }
         if (active != null) return active
         // C-06: po marném pokusu chvíli nezkoušet znovu, aby každá další položka pumpu nečekala celý timeout.
-        if (System.currentTimeMillis() < propagationLinkRetryAtMs) return null
+        if (System.currentTimeMillis() < session.retryAtMs) return null
 
         var propPubKey = routingState.getDiscoveredPublicKey(propHash)
         if (propPubKey == null) {
@@ -2286,16 +2441,16 @@ class ReticulumBridge internal constructor(
                 Thread.sleep(50)
             }
             if (propPubKey == null) {
-                propagationLinkRetryAtMs = System.currentTimeMillis() + PROPAGATION_LINK_RETRY_MS
+                markMailboxUnreachable(session)
                 return null
             }
         }
 
         // RNS 1.6+: efemérní klíč link requestu musí splnit keystamp (link cost uzlu). Generování může trvat,
-        // proto klíče připravíme mimo propagationLinkLock, a jen když se bude nový link opravdu navazovat.
-        val reusable = propagationLink?.let {
+        // proto klíče připravíme mimo linkLock, a jen když se bude nový link opravdu navazovat.
+        val reusable = session.link?.let {
             it.destinationHash.equals(propHash, ignoreCase = true) && it.state == RnsLinkSession.State.PENDING &&
-                propagationLinkConnecting && System.currentTimeMillis() < propagationLinkEstablishDeadlineMs
+                session.connecting && System.currentTimeMillis() < session.establishDeadlineMs
         } == true
         val linkCost = routingState.linkCostFor(propHash)
         val preparedKeys = if (reusable) {
@@ -2307,21 +2462,21 @@ class ReticulumBridge internal constructor(
             PLog.w("PulseSync") { "Keystamp pro link na propagation uzel (cost $linkCost) nestihl vzniknout, uzel na RNS 1.6.2+ link odmítne" }
         }
 
-        var session: RnsLinkSession? = null
+        var candidate: RnsLinkSession? = null
         var isInitiator = false
         while (true) {
             var oldLinkToTearDown: RnsLinkSession? = null
-            synchronized(propagationLinkLock) {
-                val existing = propagationLink
+            synchronized(session.linkLock) {
+                val existing = session.link
                 if (existing != null && existing.destinationHash.equals(propHash, ignoreCase = true)) {
                     if (existing.state == RnsLinkSession.State.ACTIVE) {
                         return existing
                     }
                     // C-06: rozdělaný link, kterému ještě běží lhůta na LRPROOF, se nezahazuje; čeká se na něj dál.
-                    val stillEstablishing = existing.state == RnsLinkSession.State.PENDING && propagationLinkConnecting &&
-                        System.currentTimeMillis() < propagationLinkEstablishDeadlineMs
+                    val stillEstablishing = existing.state == RnsLinkSession.State.PENDING && session.connecting &&
+                        System.currentTimeMillis() < session.establishDeadlineMs
                     if (stillEstablishing) {
-                        session = existing
+                        candidate = existing
                     } else {
                         oldLinkToTearDown = existing
                     }
@@ -2329,46 +2484,46 @@ class ReticulumBridge internal constructor(
                     oldLinkToTearDown = existing
                 } else {
                     val newSession = RnsLinkSession(propHash, propPubKey, linkCost = linkCost, keys = preparedKeys)
-                    propagationLink = newSession
-                    propagationLinkConnecting = true
-                    propagationLinkEstablishDeadlineMs =
-                        System.currentTimeMillis() + DirectLinkManager.establishmentTimeoutMs(propagationNodeHops)
-                    session = newSession
+                    session.link = newSession
+                    session.connecting = true
+                    session.establishDeadlineMs =
+                        System.currentTimeMillis() + DirectLinkManager.establishmentTimeoutMs(session.hops)
+                    candidate = newSession
                     isInitiator = true
                 }
                 if (isInitiator) {
-                    val reqPkt = session!!.buildLinkRequestPacket(gatewayTransportId)
+                    val reqPkt = candidate!!.buildLinkRequestPacket(gatewayTransportId)
                     if (!sendRawRnsPacket(reqPkt)) {
-                        propagationLinkConnecting = false
-                        propagationLink = null
+                        session.connecting = false
+                        session.link = null
                         return null
                     }
                 }
             }
             if (oldLinkToTearDown != null) {
-                tearDownPropagationLink(oldLinkToTearDown)
+                tearDownPropagationLink(session, oldLinkToTearDown)
                 continue
             }
             break
         }
-        val activeSession = session ?: return null
+        val activeSession = candidate ?: return null
         // C-06: čeká se do lhůty linku (první hop + 6 s na hop, jako RNS.Link), nejdéle [timeoutMs] na jedno volání.
         val callerDeadline = System.currentTimeMillis() + timeoutMs
         while (activeSession.state == RnsLinkSession.State.PENDING &&
-            System.currentTimeMillis() < minOf(callerDeadline, propagationLinkEstablishDeadlineMs)
+            System.currentTimeMillis() < minOf(callerDeadline, session.establishDeadlineMs)
         ) {
             Thread.sleep(50)
         }
-        synchronized(propagationLinkLock) {
-            if (propagationLink === activeSession) {
+        synchronized(session.linkLock) {
+            if (session.link === activeSession) {
                 when {
-                    activeSession.state == RnsLinkSession.State.ACTIVE -> propagationLinkConnecting = false
-                    System.currentTimeMillis() >= propagationLinkEstablishDeadlineMs -> {
+                    activeSession.state == RnsLinkSession.State.ACTIVE -> session.connecting = false
+                    System.currentTimeMillis() >= session.establishDeadlineMs -> {
                         // Uzel v lhůtě neodpověděl: link zahodit a chvíli to nezkoušet.
-                        propagationLinkConnecting = false
+                        session.connecting = false
                         activeSession.close()
-                        propagationLink = null
-                        propagationLinkRetryAtMs = System.currentTimeMillis() + PROPAGATION_LINK_RETRY_MS
+                        session.link = null
+                        markMailboxUnreachable(session)
                     }
                     // Jinak vypršelo jen čekání volajícího: link zůstává rozdělaný a pozdní LRPROOF ho aktivuje.
                     else -> Unit
@@ -2409,8 +2564,6 @@ class ReticulumBridge internal constructor(
         }
     }
 
-    private fun propagationConfigured(): Boolean = currentPropagationNode().trim().length == 32
-
     @Suppress("TooManyFunctions") // implementace portu DirectLinkManager.Env
     private inner class DirectLinkEnv : DirectLinkManager.Env {
         override fun sendPacket(raw: ByteArray): Boolean = sendRawRnsPacket(raw)
@@ -2435,7 +2588,7 @@ class ReticulumBridge internal constructor(
 
         override fun onLinkUnanswered(peerHash: String) {
             // Bez schránky zbývá pro starší verzi aplikace u příjemce nepotvrzený paket: zkusit frontu hned.
-            if (!propagationConfigured()) notifyContactReachable(peerHash)
+            if (!hasMailboxFor(peerHash)) notifyContactReachable(peerHash)
         }
 
         override fun onLinksChanged() = ensureDirectLinkTicker()
@@ -2521,7 +2674,7 @@ class ReticulumBridge internal constructor(
     private fun sendOverInternet(destHash: String, payload: ByteArray, propagated: Boolean, eventId: String): Boolean {
         if (!isGatewayOnline) return false
         val primary = legacyToPrimaryContact[destHash] ?: destHash
-        val mailbox = propagated && propagationConfigured()
+        val mailbox = propagated && hasMailboxFor(primary)
         val linked = directLinks.hasUsableLink(primary) || (!mailbox && directLinks.awaitLink(primary, DIRECT_LINK_WAIT_MS))
         val handled = (linked && deliverOverDirectLink(primary, destHash, payload, propagated, eventId)) ||
             depositToMailbox(destHash, payload, propagated, eventId) ||
@@ -2557,7 +2710,7 @@ class ReticulumBridge internal constructor(
      * @return `true`, když byl výsledek ohlášen (HANDED a později STORED, nebo FAILED s důvodem).
      */
     private fun depositToMailbox(destHash: String, payload: ByteArray, propagated: Boolean, eventId: String): Boolean {
-        if (!propagated || !propagationConfigured() || !isGatewayOnline) return false
+        if (!propagated || !isGatewayOnline || !hasMailboxFor(destHash)) return false
         return when (sendViaLxmfPropagationDetailed(destHash, payload, eventId)) {
             DepositAttemptResult.SKIPPED -> false
             DepositAttemptResult.FAILED_EMITTED -> true
@@ -2772,7 +2925,12 @@ class ReticulumBridge internal constructor(
         return signer.generateSignature()
     }
 
+    /** Uplatní změnu režimu připojení nebo seznamu serverů a schránek. */
     fun applyPropagationNode() {
+        relayCooldown.clear()
+        mailboxCooldown.clear()
+        dropUnusedMailboxes()
+        _propagationStatus.value = mailboxes[currentPropagationNode()]?.status ?: PropagationNodeStatus()
         val mode = currentNetworkMode()
         // H2-07: „Vlastní vybraný uzel“ se připojuje jen k nastavenému uzlu; na místní Wi-Fi se neohlašuje ani nehledá.
         if (mode.usesLocalNetwork) resumeLocalNetworkPresence() else stopLocalNetworkPresence()
@@ -2850,6 +3008,7 @@ class ReticulumBridge internal constructor(
         lanServiceToPeer.entries.removeIf { it.value == primary }
         lanPairKeys.forget(primary)
         if (peerRatchets.remove(primary) != null) persistPeerRatchets()
+        contactMailboxes.remove(primary)
         directLinks.closePeer(primary)
     }
 
@@ -2892,7 +3051,7 @@ class ReticulumBridge internal constructor(
             )
         }
         requestPathIfNeeded(destHash)
-        val propReady = usePropagation && propagationConfigured()
+        val propReady = usePropagation && hasMailboxFor(destHash)
         val primary = legacyToPrimaryContact[destHash] ?: destHash
         val isContact = registeredContacts.containsKey(primary)
         // Přímý link ke kontaktu; se schránkou má jen krátký náskok, bez ní je to jediná cesta.
@@ -3006,16 +3165,15 @@ class ReticulumBridge internal constructor(
     }
 
     fun purgeDepositCache(eventId: String, recipientHash: String? = null) {
-        transferCancelCounts.remove(eventId)
+        depositProgress.remove(eventId)
         eventToCacheKeys.remove(eventId)?.forEach { key ->
             removeCachedDepositByKey(key, eventId)
         }
         if (recipientHash != null) {
             val primaryDest = legacyToPrimaryContact[recipientHash] ?: recipientHash
-            val pnHash = currentPropagationNode().trim().lowercase()
-            if (pnHash.isNotEmpty()) {
-                val key = depositCacheKey(eventId, primaryDest, pnHash)
-                removeCachedDepositByKey(key, eventId)
+            // Po restartu procesu paměťová evidence chybí: klíče se dopočítají pro všechny schránky, kam zpráva mohla jít.
+            for (hash in (mailboxTargets(primaryDest) + ownMailboxes().map { it.hash }).distinct()) {
+                removeCachedDepositByKey(depositCacheKey(eventId, primaryDest, hash), eventId)
             }
         }
     }
@@ -3046,93 +3204,111 @@ class ReticulumBridge internal constructor(
         runCatchingCancellable { pruneDepositCache(nowMs) }
     }
 
-    private fun effectiveRequiredStampCost(info: LxmfPropagationNodeInfo? = propagationNodeInfo): Int {
-        if (info != null) return maxOf(0, info.stampCost - info.stampCostFlexibility)
-        return propagationFractionalStampCost ?: 13
+    private fun effectiveRequiredStampCost(session: MailboxSession): Int {
+        val info = session.info ?: return session.fractionalStampCost ?: 13
+        return maxOf(0, info.stampCost - info.stampCostFlexibility)
     }
 
     /**
-     * Pre-computes encrypted LXMF + PoW stamp for [eventId] outside `pumpLock` (NEW-5, NEW-7).
+     * Pre-computes encrypted LXMF + PoW stamp for [eventId] outside `pumpLock` (NEW-5, NEW-7), for the mailbox the message
+     * will be offered to first.
      */
     fun preparePropagationDeposit(destHash: String, content: String, eventId: String) {
         val selfInfo = info ?: return
         val primaryDestHash = legacyToPrimaryContact[destHash] ?: destHash
-        val pnHash = currentPropagationNode().trim().lowercase()
-        val cacheKey = depositCacheKey(eventId, primaryDestHash, pnHash)
-        if (getCachedDepositByKey(cacheKey, eventId) != null) return
+        val targets = mailboxTargets(primaryDestHash).map(::mailboxSession)
+        val first = targets.firstOrNull() ?: return
+        // Cena stampu je v announce schránky; bez něj by se práce mohla spočítat zbytečně levně a uzel by ji odmítl.
+        awaitMailboxInfo(first)
+        val session = targets.firstOrNull { it.info != null } ?: first
+        if (getCachedDepositByKey(depositCacheKey(eventId, primaryDestHash, session.hash), eventId) != null) return
         val encryptedEnvelope = runCatchingCancellable { encryptPayload(selfInfo.deliveryHash, primaryDestHash, content, eventId) }.getOrNull()
             ?: return
         val payloadBytes = BridgeEnvelopeCrypto.encode(encryptedEnvelope).toByteArray(Charsets.UTF_8)
-        buildOrLoadPropagationLxd(primaryDestHash, payloadBytes, eventId)
+        buildOrLoadPropagationLxd(session, primaryDestHash, payloadBytes, eventId)
     }
 
-    private fun buildOrLoadPropagationLxd(destHash: String, payloadBytes: ByteArray, eventId: String): ByteArray? {
-        val primaryDestHash = legacyToPrimaryContact[destHash] ?: destHash
-        val pnHash = currentPropagationNode().trim().lowercase()
-        val cacheKey = depositCacheKey(eventId, primaryDestHash, pnHash)
+    /** Krátce počká na announce schránky, o které ještě nic nevíme; nejvýš jednou za [MAILBOX_INFO_RETRY_MS]. */
+    private fun awaitMailboxInfo(session: MailboxSession) {
+        val now = System.currentTimeMillis()
+        if (session.info != null || !isGatewayOnline || now < session.infoWaitAfterMs) return
+        session.infoWaitAfterMs = now + MAILBOX_INFO_RETRY_MS
+        requestPathIfNeeded(session.hash)
+        while (session.info == null && isGatewayOnline && System.currentTimeMillis() < now + MAILBOX_INFO_WAIT_MS) Thread.sleep(50)
+    }
+
+    private fun buildOrLoadPropagationLxd(session: MailboxSession, primaryDestHash: String, payloadBytes: ByteArray, eventId: String): ByteArray? {
+        val cacheKey = depositCacheKey(eventId, primaryDestHash, session.hash)
         val lock = depositBuildLocks.computeIfAbsent(eventId) { Any() }
         return synchronized(lock) {
             getCachedDepositByKey(cacheKey, eventId)?.let { return@synchronized it }
-            val selfInfo = info ?: return@synchronized null
-            val edPriv = ed25519PrivKey ?: return@synchronized null
-            val recPub64B64 = registeredContacts[primaryDestHash] ?: return@synchronized null
-            val recPubBytes = Base64.getDecoder().decode(recPub64B64)
-            if (recPubBytes.size < 64) return@synchronized null
-            // Bezpečnostní audit M5: na ratchet příjemce, pokud ho známe z čerstvého announce (jako RNS Identity.encrypt).
-            val recXPub32 = freshPeerRatchet(primaryDestHash) ?: recPubBytes.copyOfRange(0, 32)
-            val recIdent16 = MessageDigest.getInstance("SHA-256").digest(recPubBytes.copyOf(64)).copyOf(16)
-
-            val targetCost = effectiveRequiredStampCost()
+            val targetCost = effectiveRequiredStampCost(session)
             if (targetCost > LxmfStamper.MAX_ACCEPTABLE_STAMP_COST) {
-                _propagationStatus.value = PropagationNodeStatus(
-                    state = PropagationAccessState.UNUSABLE_STAMP_COST,
-                    detail = "Požadovaná cena stampu ($targetCost) překračuje limit ${LxmfStamper.MAX_ACCEPTABLE_STAMP_COST}",
-                    stampCost = targetCost,
-                )
+                setMailboxStatus(session, unusableStampCost(targetCost))
                 return@synchronized null
             }
-
-            val lxmfWire = LxmfCodec.pack(
-                destinationHash = primaryDestHash,
-                sourceHash = selfInfo.deliveryHash,
-                edPriv = edPriv,
-                content = payloadBytes,
-            )
-            val encrypted = LxmfCodec.encryptPropagationPayload(
-                lxmfWire = lxmfWire,
-                recipientX25519Pub32 = recXPub32,
-                recipientIdentityHash16 = recIdent16,
-            )
-            val transientId = LxmfStamper.transientId(encrypted)
+            // Zpráva připravená pro jinou schránku se použije znovu: stejné bajty = stejný identifikátor, takže
+            // schránky, které si zprávy předávají mezi sebou, ji nedrží dvakrát. Počítá se jen nový stamp.
+            val encrypted = encryptedForAnotherMailbox(session, primaryDestHash, eventId)
+                ?: encryptForMailbox(primaryDestHash, payloadBytes)
+                ?: return@synchronized null
             val stamp = runBlocking(Dispatchers.Default) {
                 LxmfStamper.generateStamp(
-                    material = transientId,
+                    material = LxmfStamper.transientId(encrypted),
                     targetCost = targetCost,
                     // LXMF 1.3.2: lxmd ≥ 1.3.1 přijímá stamp bez rozšířeného workblocku, starší jen s 1000 koly.
-                    expandRounds = propagationNodeInfo?.propagationStampWorkblockRounds() ?: LxmfStamper.PN_WORKBLOCK_ROUNDS,
-                    isCancelled = {
-                        bridgeStopped.get() ||
-                            !scope.isActive ||
-                            currentPropagationNode().trim().lowercase() != pnHash
-                    },
+                    expandRounds = session.info?.propagationStampWorkblockRounds() ?: LxmfStamper.PN_WORKBLOCK_ROUNDS,
+                    isCancelled = { bridgeStopped.get() || !scope.isActive || !isKnownMailbox(session.hash) },
                 )
             } ?: return@synchronized null
             (encrypted + stamp).also { putCachedDepositByKey(cacheKey, eventId, it) }
         }
     }
 
+    private fun encryptedForAnotherMailbox(session: MailboxSession, primaryDestHash: String, eventId: String): ByteArray? =
+        mailboxTargets(primaryDestHash).asSequence()
+            .filter { it != session.hash }
+            .mapNotNull { getCachedDepositByKey(depositCacheKey(eventId, primaryDestHash, it), eventId) }
+            .firstOrNull { it.size > LxmfStamper.STAMP_SIZE }
+            ?.let { it.copyOf(it.size - LxmfStamper.STAMP_SIZE) }
+
+    private fun encryptForMailbox(primaryDestHash: String, payloadBytes: ByteArray): ByteArray? {
+        val selfInfo = info ?: return null
+        val edPriv = ed25519PrivKey ?: return null
+        val recPubBytes = registeredContacts[primaryDestHash]?.let { Base64.getDecoder().decode(it) }?.takeIf { it.size >= 64 } ?: return null
+        // Bezpečnostní audit M5: na ratchet příjemce, pokud ho známe z čerstvého announce (jako RNS Identity.encrypt).
+        val recXPub32 = freshPeerRatchet(primaryDestHash) ?: recPubBytes.copyOfRange(0, 32)
+        val recIdent16 = MessageDigest.getInstance("SHA-256").digest(recPubBytes.copyOf(64)).copyOf(16)
+        val lxmfWire = LxmfCodec.pack(
+            destinationHash = primaryDestHash,
+            sourceHash = selfInfo.deliveryHash,
+            edPriv = edPriv,
+            content = payloadBytes,
+        )
+        return LxmfCodec.encryptPropagationPayload(
+            lxmfWire = lxmfWire,
+            recipientX25519Pub32 = recXPub32,
+            recipientIdentityHash16 = recIdent16,
+        )
+    }
+
     private enum class DepositAttemptResult { STARTED, SKIPPED, FAILED_EMITTED }
+
+    /** Výsledek pokusu u jedné schránky; konečné selhání se hlásí, až když nezbývá žádná jiná. */
+    private sealed interface MailboxAttempt {
+        data object Started : MailboxAttempt
+        data object Unavailable : MailboxAttempt
+        data class TooLarge(val actualBytes: Int, val maxBytes: Long) : MailboxAttempt
+    }
 
     /** Největší deposit, který uzel přijme: per-sync limit `[4]` (LXMRouter.py:2555-2559), viz [LxmfPropagationNodeInfo.maxDepositBytes]. */
     internal fun maxPropagationEnvelopeBytes(pnInfo: LxmfPropagationNodeInfo? = propagationNodeInfo): Long? =
         pnInfo?.maxDepositBytes()
 
-    private fun failDepositOverPnLimit(eventId: String, actualBytes: Int, maxBytes: Long): DepositAttemptResult {
-        val sizeKb = (actualBytes.toLong() + 999L) / 1000L
-        val limitKb = maxBytes / 1000L
-        val detail = "Zpráva překračuje limit propagation uzlu (${sizeKb} KB > ${limitKb} KB)"
-        PLog.w("PulseSync") { "LXMF deposit $eventId překročil limit uzlu: ${actualBytes}B > ${maxBytes}B" }
-        _propagationStatus.value = _propagationStatus.value.copy(detail = detail)
+    private fun failDepositOverPnLimit(eventId: String, attempt: MailboxAttempt.TooLarge): DepositAttemptResult {
+        val sizeKb = (attempt.actualBytes.toLong() + 999L) / 1000L
+        val limitKb = attempt.maxBytes / 1000L
+        PLog.w("PulseSync") { "LXMF deposit $eventId překročil limit uzlu: ${attempt.actualBytes}B > ${attempt.maxBytes}B" }
         // TOO_LARGE = trvalé selhání: outbox položku neopakuje (FAILED_PERMANENT) a UI ukáže důvod.
         emitEvent(BridgeEvent.Delivery(eventId, "FAILED", "${app.pulse4.sync.TransportResult.TOO_LARGE}: ${sizeKb} KB > ${limitKb} KB"))
         return DepositAttemptResult.FAILED_EMITTED
@@ -3141,42 +3317,73 @@ class ReticulumBridge internal constructor(
     private fun sendViaLxmfPropagation(destHash: String, payloadBytes: ByteArray, eventId: String): Boolean =
         sendViaLxmfPropagationDetailed(destHash, payloadBytes, eventId) == DepositAttemptResult.STARTED
 
+    /** Nabídne zprávu schránkám podle [mailboxTargets], dokud ji některá nezačne přijímat. */
     private fun sendViaLxmfPropagationDetailed(
         destHash: String,
         payloadBytes: ByteArray,
         eventId: String,
-    ): DepositAttemptResult = runCatchingCancellable {
+    ): DepositAttemptResult {
         val primaryDestHash = legacyToPrimaryContact[destHash] ?: destHash
-        val maxEnvelopeBytes = maxPropagationEnvelopeBytes()
-        if (maxEnvelopeBytes != null && payloadBytes.size.toLong() > maxEnvelopeBytes) {
-            return@runCatchingCancellable failDepositOverPnLimit(eventId, payloadBytes.size, maxEnvelopeBytes)
+        if (depositProgress.size > 4096) depositProgress.clear()
+        val progress = depositProgress.computeIfAbsent(eventId) { DepositProgress() }
+        val targets = mailboxTargets(primaryDestHash).filter { it !in progress.refusedBy }
+        var tooLarge: MailboxAttempt.TooLarge? = null
+        var unavailable = false
+        for ((index, hash) in targets.withIndex()) {
+            progress.hasAlternative = index < targets.lastIndex
+            val attempt = runCatchingCancellable { depositTo(mailboxSession(hash), progress, primaryDestHash, payloadBytes, eventId) }
+                .getOrDefault(MailboxAttempt.Unavailable)
+            when (attempt) {
+                MailboxAttempt.Started -> return DepositAttemptResult.STARTED
+                MailboxAttempt.Unavailable -> unavailable = true
+                is MailboxAttempt.TooLarge -> tooLarge = attempt
+            }
         }
-        val pnHash = currentPropagationNode().trim().lowercase()
-        val cacheKey = depositCacheKey(eventId, primaryDestHash, pnHash)
-        val lxd = buildOrLoadPropagationLxd(primaryDestHash, payloadBytes, eventId)
-            ?: return@runCatchingCancellable DepositAttemptResult.SKIPPED
+        return tooLarge?.takeIf { !unavailable }?.let { failDepositOverPnLimit(eventId, it) } ?: DepositAttemptResult.SKIPPED
+    }
+
+    private fun depositTo(
+        session: MailboxSession,
+        progress: DepositProgress,
+        primaryDestHash: String,
+        payloadBytes: ByteArray,
+        eventId: String,
+    ): MailboxAttempt {
+        val maxEnvelopeBytes = maxPropagationEnvelopeBytes(session.info)
+        if (maxEnvelopeBytes != null && payloadBytes.size.toLong() > maxEnvelopeBytes) return overLimit(session, payloadBytes.size, maxEnvelopeBytes)
+        val cacheKey = depositCacheKey(eventId, primaryDestHash, session.hash)
+        val lxd = buildOrLoadPropagationLxd(session, primaryDestHash, payloadBytes, eventId) ?: return MailboxAttempt.Unavailable
+        progress.cacheKeys[session.hash] = cacheKey
 
         val depositEnvelope = LxmfCodec.packPropagationDepositRaw(lxd)
         if (maxEnvelopeBytes != null && depositEnvelope.size.toLong() > maxEnvelopeBytes) {
-            return@runCatchingCancellable failDepositOverPnLimit(eventId, depositEnvelope.size, maxEnvelopeBytes)
+            return overLimit(session, depositEnvelope.size, maxEnvelopeBytes)
         }
-        val link = ensurePropagationLink() ?: return@runCatchingCancellable DepositAttemptResult.SKIPPED
-        if (depositEnvelope.size > link.mdu) {
-            val resHashHex = runOnResourceDispatcher {
-                resourceCoordinator.startOutbound(
-                    link = link,
-                    data = depositEnvelope,
-                    eventId = eventId,
-                    sendPacket = ::sendRawRnsPacket,
-                )
-            } ?: return@runCatchingCancellable DepositAttemptResult.SKIPPED
-            PLog.i("PulseSync") {
-                "Zahájen RNS Resource deposit pro $primaryDestHash (${depositEnvelope.size}B > MDU ${link.mdu}B, res=${resHashHex.take(8)})"
-            }
-            return@runCatchingCancellable DepositAttemptResult.STARTED
+        val link = ensurePropagationLink(session) ?: return MailboxAttempt.Unavailable
+        val started = if (depositEnvelope.size > link.mdu) {
+            startResourceDeposit(session, link, depositEnvelope, eventId)
+        } else {
+            sendPacketDeposit(link, depositEnvelope, eventId, cacheKey)
         }
-        val pkt = link.buildEncryptedLinkPacket(context = RnsContext.NONE, plaintext = depositEnvelope)
-            ?: return@runCatchingCancellable DepositAttemptResult.SKIPPED
+        return if (started) MailboxAttempt.Started else MailboxAttempt.Unavailable
+    }
+
+    private fun overLimit(session: MailboxSession, actualBytes: Int, maxBytes: Long): MailboxAttempt.TooLarge {
+        val detail = "Zpráva překračuje limit propagation uzlu (${(actualBytes.toLong() + 999L) / 1000L} KB > ${maxBytes / 1000L} KB)"
+        setMailboxStatus(session, session.status.copy(detail = detail))
+        return MailboxAttempt.TooLarge(actualBytes, maxBytes)
+    }
+
+    private fun startResourceDeposit(session: MailboxSession, link: RnsLinkSession, deposit: ByteArray, eventId: String): Boolean {
+        val resHashHex = runOnResourceDispatcher {
+            session.resources.startOutbound(link = link, data = deposit, eventId = eventId, sendPacket = ::sendRawRnsPacket)
+        } ?: return false
+        PLog.i("PulseSync") { "Zahájen RNS Resource deposit (${deposit.size}B > MDU ${link.mdu}B, res=${resHashHex.take(8)})" }
+        return true
+    }
+
+    private fun sendPacketDeposit(link: RnsLinkSession, deposit: ByteArray, eventId: String, cacheKey: String): Boolean {
+        val pkt = link.buildEncryptedLinkPacket(context = RnsContext.NONE, plaintext = deposit) ?: return false
         val pktHash = RnsCrypto.packetHash(pkt)
         val pktHashHex = bytesToHex(pktHash)
         pendingLinkProofs[pktHashHex] = PendingDeposit(
@@ -3187,18 +3394,16 @@ class ReticulumBridge internal constructor(
             cacheKey = cacheKey,
         )
         val linkList = activeLinkPacketDeposits.computeIfAbsent(link.linkIdHex) { mutableListOf() }
-        synchronized(linkList) {
-            linkList.add(eventId to cacheKey)
-        }
-        if (sendRawRnsPacket(pkt)) {
-            PLog.i("PulseSync") { "Odeslán LXMF deposit pro $primaryDestHash (${depositEnvelope.size}B, čeká na PROOF)" }
-            DepositAttemptResult.STARTED
+        synchronized(linkList) { linkList.add(eventId to cacheKey) }
+        val sent = sendRawRnsPacket(pkt)
+        if (sent) {
+            PLog.i("PulseSync") { "Odeslán LXMF deposit (${deposit.size}B, čeká na PROOF)" }
         } else {
             pendingLinkProofs.remove(pktHashHex)
             removeActivePacketDeposit(link.linkIdHex, eventId)
-            DepositAttemptResult.SKIPPED
         }
-    }.getOrDefault(DepositAttemptResult.SKIPPED)
+        return sent
+    }
 
     private fun sendIdentifyOnLink(link: RnsLinkSession, force: Boolean = false): Boolean {
         if (!force && link.identified) return true
@@ -3210,7 +3415,7 @@ class ReticulumBridge internal constructor(
         return sendRawRnsPacket(idPkt)
     }
 
-    private fun awaitGetResponse(link: RnsLinkSession, reqData: List<Any?>, timeoutMs: Long = 15_000L): GetResponse? {
+    private fun awaitGetResponse(session: MailboxSession, link: RnsLinkSession, reqData: List<Any?>, timeoutMs: Long = 15_000L): GetResponse? {
         val future = CompletableFuture<GetResponse>()
         val request = link.buildRequestPacket(LxmfCodec.MESSAGE_GET_PATH, reqData)
         if (request == null) {
@@ -3219,59 +3424,63 @@ class ReticulumBridge internal constructor(
             return null
         }
         val (reqId, reqPkt) = request
-        synchronized(getRequestLock) {
-            pendingGetResponse?.cancel(false)
-            pendingGetResponse = future
-            pendingGetRequestId = reqId
+        synchronized(session.getLock) {
+            session.pendingGetResponse?.cancel(false)
+            session.pendingGetResponse = future
+            session.pendingGetRequestId = reqId
         }
         runOnResourceDispatcher {
-            resourceCoordinator.registerPendingResponse(reqId, maxResponseSize = RnsResourceConstants.DEFAULT_MAX_DECOMPRESSED_SIZE)
+            session.resources.registerPendingResponse(reqId, maxResponseSize = RnsResourceConstants.DEFAULT_MAX_DECOMPRESSED_SIZE)
         }
         if (!sendRawRnsPacket(reqPkt)) {
-            synchronized(getRequestLock) {
-                if (pendingGetResponse === future) {
-                    pendingGetResponse = null
-                    pendingGetRequestId = null
+            synchronized(session.getLock) {
+                if (session.pendingGetResponse === future) {
+                    session.pendingGetResponse = null
+                    session.pendingGetRequestId = null
                 }
             }
-            runOnResourceDispatcher { resourceCoordinator.clearPendingResponse(reqId) }
-            tearDownPropagationLink(link)
+            runOnResourceDispatcher { session.resources.clearPendingResponse(reqId) }
+            tearDownPropagationLink(session, link)
             return null
         }
 
         // R4-8: místo pevného 60s stropu idle timeout – postupující stahování (až 2 MB) se neutne.
         val result: GetResponse? = IdleTimeoutWaiter.await(
             future = future,
-            lastActivityMs = { runOnResourceDispatcher { resourceCoordinator.activeResponseLastActivityMs(reqId) } },
+            lastActivityMs = { runOnResourceDispatcher { session.resources.activeResponseLastActivityMs(reqId) } },
             responseTimeoutMs = timeoutMs,
         )
-        synchronized(getRequestLock) {
-            if (pendingGetResponse === future) {
-                pendingGetResponse = null
-                pendingGetRequestId = null
+        synchronized(session.getLock) {
+            if (session.pendingGetResponse === future) {
+                session.pendingGetResponse = null
+                session.pendingGetRequestId = null
             }
         }
-        runOnResourceDispatcher { resourceCoordinator.clearPendingResponse(reqId) }
+        runOnResourceDispatcher { session.resources.clearPendingResponse(reqId) }
         if (result == null) {
-            tearDownPropagationLink(link)
+            tearDownPropagationLink(session, link)
         }
         return result
     }
 
     private fun executeGetWithErrorHandling(
+        session: MailboxSession,
         link: RnsLinkSession,
         reqData: List<Any?>,
         allowRetryOnNoIdentity: Boolean = true,
     ): GetResponse.Messages? {
-        val resp = awaitGetResponse(link, reqData) ?: return null
+        val resp = awaitGetResponse(session, link, reqData) ?: return null
         return when (resp) {
             is GetResponse.Messages -> {
-                throttleBackoffMs = 0L
-                propagationThrottledUntilMs = 0L
-                if (_propagationStatus.value.state != PropagationAccessState.UNUSABLE_STAMP_COST) {
-                    _propagationStatus.value = PropagationNodeStatus(
-                        state = PropagationAccessState.OK,
-                        stampCost = effectiveRequiredStampCost(),
+                session.throttleBackoffMs = 0L
+                session.throttledUntilMs = 0L
+                if (session.status.state != PropagationAccessState.UNUSABLE_STAMP_COST) {
+                    setMailboxStatus(
+                        session,
+                        PropagationNodeStatus(
+                            state = PropagationAccessState.OK,
+                            stampCost = effectiveRequiredStampCost(session),
+                        ),
                     )
                 }
                 resp
@@ -3282,35 +3491,45 @@ class ReticulumBridge internal constructor(
             }
             is GetResponse.Error -> when (resp.code) {
                 LxmfCodec.ERROR_NO_IDENTITY -> {
-                    _propagationStatus.value = PropagationNodeStatus(
-                        state = PropagationAccessState.NO_IDENTITY,
-                        detail = "Uzel požaduje identifikaci linku (NO_IDENTITY)",
+                    setMailboxStatus(
+                        session,
+                        PropagationNodeStatus(
+                            state = PropagationAccessState.NO_IDENTITY,
+                            detail = "Uzel požaduje identifikaci linku (NO_IDENTITY)",
+                        ),
                     )
                     if (allowRetryOnNoIdentity && sendIdentifyOnLink(link, force = true)) {
-                        executeGetWithErrorHandling(link, reqData, allowRetryOnNoIdentity = false)
+                        executeGetWithErrorHandling(session, link, reqData, allowRetryOnNoIdentity = false)
                     } else {
-                        tearDownPropagationLink(link)
+                        tearDownPropagationLink(session, link)
                         null
                     }
                 }
                 LxmfCodec.ERROR_NO_ACCESS -> {
-                    _propagationStatus.value = PropagationNodeStatus(
-                        state = PropagationAccessState.NO_ACCESS,
-                        detail = "Uzel odepřel přístup ke schránce (NO_ACCESS)",
+                    setMailboxStatus(
+                        session,
+                        PropagationNodeStatus(
+                            state = PropagationAccessState.NO_ACCESS,
+                            detail = "Uzel odepřel přístup ke schránce (NO_ACCESS)",
+                        ),
                     )
                     PLog.w("PulseSync") { "LXMF propagation node vrátil ERROR_NO_ACCESS (0xF1)" }
-                    tearDownPropagationLink(link)
+                    mailboxCooldown.markFailed(session.hash)
+                    tearDownPropagationLink(session, link)
                     null
                 }
                 LxmfCodec.ERROR_THROTTLED -> {
-                    val nextBackoff = if (throttleBackoffMs <= 0L) 30_000L else minOf(throttleBackoffMs * 2L, 300_000L)
-                    throttleBackoffMs = nextBackoff
+                    val nextBackoff = if (session.throttleBackoffMs <= 0L) 30_000L else minOf(session.throttleBackoffMs * 2L, 300_000L)
+                    session.throttleBackoffMs = nextBackoff
                     val untilMs = System.currentTimeMillis() + nextBackoff
-                    propagationThrottledUntilMs = untilMs
-                    _propagationStatus.value = PropagationNodeStatus(
-                        state = PropagationAccessState.THROTTLED,
-                        detail = "Uzel omezil rychlost požadavků (THROTTLED)",
-                        throttledUntilMs = untilMs,
+                    session.throttledUntilMs = untilMs
+                    setMailboxStatus(
+                        session,
+                        PropagationNodeStatus(
+                            state = PropagationAccessState.THROTTLED,
+                            detail = "Uzel omezil rychlost požadavků (THROTTLED)",
+                            throttledUntilMs = untilMs,
+                        ),
                     )
                     PLog.w("PulseSync") { "LXMF propagation node vrátil ERROR_THROTTLED (0xF6), backoff ${nextBackoff}ms" }
                     null
@@ -3324,31 +3543,53 @@ class ReticulumBridge internal constructor(
     }
 
     /**
-     * Vyzvedne čekající zašifrované zprávy z LXMF propagation uzlu přes aktivní RNS Link (dvoufázový /get + purge).
-     *
-     * Po jednom výpisu (fáze 1) stahuje po dávkách, dokud něco zbývá a stačí [budgetMs] (C-08); každá dávka se
-     * ořízne na MDU linku (C-01) a stažené zprávy se na uzlu mažou hned v dalším kole, ne až při příštím pumpu.
+     * Vyzvedne čekající zašifrované zprávy z vlastních schránek. Ze schránky, která je na řadě, při každém volání;
+     * z ostatních jednou za [BACKUP_INBOX_SYNC_MS], protože tam kontakty ukládají, jen když se k první nedostanou.
      */
     fun syncInbox(budgetMs: Long = INBOX_SYNC_BUDGET_MS, onEnvelope: ((BridgeEvent.Message) -> Boolean)? = null) {
-        if (currentNetworkMode() == NetworkMode.LOCAL_ONLY) return
-        val propHash = currentPropagationNode().trim()
-        if (propHash.length != 32 || !isGatewayOnline) return
-        val now = System.currentTimeMillis()
-        if (now < propagationThrottledUntilMs) return
-        if (info == null) return
-        val link = ensurePropagationLink() ?: return
+        if (currentNetworkMode() == NetworkMode.LOCAL_ONLY || !isGatewayOnline || info == null) return
+        val deadline = System.currentTimeMillis() + budgetMs
+        val visited = HashSet<String>()
+        var next = currentPropagationNode()
+        while (next.length == 32 && visited.add(next)) {
+            syncMailbox(mailboxSession(next), deadline, onEnvelope)
+            // Když schránka na řadě právě selhala, je na řadě další; jinak se dojde k zálohám níže.
+            next = currentPropagationNode()
+        }
+        for (backup in PreferredOrder.usable(ownMailboxes(), currentTransport())) {
+            val now = System.currentTimeMillis()
+            if (now >= deadline) return
+            val due = now - (lastInboxSyncAtMs[backup.hash] ?: 0L) >= BACKUP_INBOX_SYNC_MS
+            if (due && !mailboxCooldown.isCooling(backup.hash) && visited.add(backup.hash)) {
+                syncMailbox(mailboxSession(backup.hash), deadline, onEnvelope)
+            }
+        }
+    }
+
+    /**
+     * Jedna schránka přes aktivní RNS Link (dvoufázový /get + purge).
+     *
+     * Po jednom výpisu (fáze 1) stahuje po dávkách, dokud něco zbývá a není [deadline] (C-08); každá dávka se
+     * ořízne na MDU linku (C-01) a stažené zprávy se na uzlu mažou hned v dalším kole, ne až při příštím pumpu.
+     */
+    private fun syncMailbox(session: MailboxSession, deadline: Long, onEnvelope: ((BridgeEvent.Message) -> Boolean)?) {
+        if (System.currentTimeMillis() < session.throttledUntilMs) return
+        val link = ensurePropagationLink(session) ?: return
         sendIdentifyOnLink(link, force = false)
 
         // Fáze 1: [null, null] -> seznam dostupných transient ID
-        val phase1 = executeGetWithErrorHandling(link, LxmfCodec.buildGetMessagesRequest(null, null)) ?: return
+        val phase1 = executeGetWithErrorHandling(session, link, LxmfCodec.buildGetMessagesRequest(null, null)) ?: return
+        lastInboxSyncAtMs[session.hash] = System.currentTimeMillis()
         val availableIds = phase1.items.mapNotNull { it as? ByteArray }
+        // Tutéž zprávu mohla mít i jiná schránka: co je stažené odjinud, se tady jen smaže.
+        val alreadyHere = synchronized(downloadedTransientIds) { availableIds.map(::bytesToHex).filter { it in downloadedTransientIds } }
+        synchronized(session.pendingPurgeIds) { session.pendingPurgeIds.addAll(alreadyHere) }
         val queue = ArrayDeque(
             synchronized(downloadedTransientIds) { availableIds.filter { bytesToHex(it) !in downloadedTransientIds } },
         )
         // Zprávy, které uzel v odpovědi vynechal (nevešly se do limitu odpovědi): zkusí se znovu po ostatních.
         val skipped = ArrayList<ByteArray>()
         var progressInPass = false
-        val deadline = now + budgetMs
         while (true) {
             if (System.currentTimeMillis() >= deadline) {
                 // Čas vypršel: už jen smazat na uzlu, co je stažené; zbytek počká na další pump.
@@ -3360,15 +3601,15 @@ class ReticulumBridge internal constructor(
                 skipped.clear()
                 progressInPass = false
             }
-            val haves = synchronized(pendingPurgeIds) { pendingPurgeIds.map { hexToBytes(it) } }
+            val haves = synchronized(session.pendingPurgeIds) { session.pendingPurgeIds.map { hexToBytes(it) } }
             // Fáze 2: [wants, haves, limit] -> stažení nových zpráv (limit v KB dle LXMRouter.py:1746) a purge zpracovaných
             val batch = LxmfInboxBatch.plan(queue, haves, INBOX_TRANSFER_LIMIT_KB, link.mdu)
             if (batch.isEmpty) return
-            val phase2 = executeGetWithErrorHandling(link, batch.requestData(INBOX_TRANSFER_LIMIT_KB)) ?: return
+            val phase2 = executeGetWithErrorHandling(session, link, batch.requestData(INBOX_TRANSFER_LIMIT_KB)) ?: return
             // N-4: purge IDs only after Phase 2 succeeds without error
             if (batch.haves.isNotEmpty()) {
-                synchronized(pendingPurgeIds) {
-                    batch.haves.forEach { pendingPurgeIds.remove(bytesToHex(it)) }
+                synchronized(session.pendingPurgeIds) {
+                    batch.haves.forEach { session.pendingPurgeIds.remove(bytesToHex(it)) }
                 }
             }
             repeat(batch.wants.size) { queue.removeFirst() }
@@ -3377,24 +3618,24 @@ class ReticulumBridge internal constructor(
                 val storedBytes = item as? ByteArray ?: continue
                 val tidHex = bytesToHex(LxmfStamper.transientId(storedBytes))
                 returned += tidHex
-                if (processInboxMessage(storedBytes, onEnvelope)) markInboxMessageForPurge(tidHex)
+                if (processInboxMessage(storedBytes, onEnvelope)) markInboxMessageForPurge(session, tidHex)
             }
             batch.wants.filterTo(skipped) { bytesToHex(it) !in returned }
             if (returned.isNotEmpty()) progressInPass = true
         }
     }
 
-    private fun markInboxMessageForPurge(tidHex: String) {
+    private fun markInboxMessageForPurge(session: MailboxSession, tidHex: String) {
         synchronized(downloadedTransientIds) {
             downloadedTransientIds.add(tidHex)
             if (downloadedTransientIds.size > 1024) {
                 downloadedTransientIds.iterator().let { it.next(); it.remove() }
             }
         }
-        synchronized(pendingPurgeIds) {
-            pendingPurgeIds.add(tidHex)
-            if (pendingPurgeIds.size > 1024) {
-                pendingPurgeIds.iterator().let { it.next(); it.remove() }
+        synchronized(session.pendingPurgeIds) {
+            session.pendingPurgeIds.add(tidHex)
+            if (session.pendingPurgeIds.size > 1024) {
+                session.pendingPurgeIds.iterator().let { it.next(); it.remove() }
             }
         }
     }
@@ -3545,40 +3786,41 @@ class ReticulumBridge internal constructor(
     }
 
     internal fun setPropagationLinkForTest(link: RnsLinkSession?) {
-        synchronized(propagationLinkLock) {
-            propagationLink = link
-        }
+        val session = mailboxSession(link?.destinationHash?.lowercase() ?: currentPropagationNode())
+        synchronized(session.linkLock) { session.link = link }
     }
 
     internal fun addPendingPurgeIdForTest(tidHex: String) {
-        synchronized(pendingPurgeIds) {
-            pendingPurgeIds.add(tidHex)
-        }
+        val session = mailboxSession(currentPropagationNode())
+        synchronized(session.pendingPurgeIds) { session.pendingPurgeIds.add(tidHex) }
     }
 
-    internal fun pendingPurgeIdsSnapshotForTest(): Set<String> = synchronized(pendingPurgeIds) {
-        pendingPurgeIds.toSet()
+    internal fun pendingPurgeIdsSnapshotForTest(): Set<String> {
+        val session = mailboxSession(currentPropagationNode())
+        return synchronized(session.pendingPurgeIds) { session.pendingPurgeIds.toSet() }
     }
 
     internal fun pendingLinkProofsCountForTest(): Int = pendingLinkProofs.size
     internal fun pendingPostProofsCountForTest(): Int = pendingPostProofDeposits.size
     internal fun activeOutboundResourceCountForTest(): Int = runOnResourceDispatcher {
-        resourceCoordinator.activeOutboundCount()
+        mailboxes.values.sumOf { it.resources.activeOutboundCount() }
     }
 
     internal fun sendViaLxmfPropagationForTest(destHash: String, payloadBytes: ByteArray, eventId: String): Boolean =
         sendViaLxmfPropagation(destHash, payloadBytes, eventId)
 
     internal fun resetThrottleForTest() {
-        propagationThrottledUntilMs = 0L
-        throttleBackoffMs = 0L
+        for (session in mailboxes.values) {
+            session.throttledUntilMs = 0L
+            session.throttleBackoffMs = 0L
+        }
     }
 
     fun statusJson(): String {
         val hasLocal = localServerSocket != null && !localServerSocket!!.isClosed
         val peerCount = localPeerMap.size
         val gwOnline = isGatewayOnline
-        val lxmfReady = propagationLink?.state == RnsLinkSession.State.ACTIVE
+        val lxmfReady = mailboxes[currentPropagationNode()]?.link?.state == RnsLinkSession.State.ACTIVE
         val propStatus = _propagationStatus.value
         return """{"status":"online","propagationAccess":"${propStatus.state.name}","interfaces":[{"name":"Local Wi-Fi (mDNS)","online":$hasLocal,"peers":$peerCount},{"name":"Reticulum TCP Gateway","online":$gwOnline},{"name":"LXMF Propagation","online":$lxmfReady,"accessState":"${propStatus.state.name}"}]}"""
     }

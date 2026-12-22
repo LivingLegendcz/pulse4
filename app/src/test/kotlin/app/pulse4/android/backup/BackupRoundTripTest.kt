@@ -261,7 +261,8 @@ class BackupRoundTripTest {
     fun `backup never carries age consent tokens device pairing or migration state`(): Unit = withJdbcRoomDb { src ->
         val secretLooking = listOf(
             "ageProfile.v2", "consent.grandfatheredGrantIds", "migration.lxmf_identity_v1", "hcToken", "ble.hr.address",
-            "childRecipientIdentity", "acceptWeightFromParent", "gatewayHost", "mapStyleUrl", "withings.web.session",
+            "childRecipientIdentity", "acceptWeightFromParent", "gatewayHost", "connection.relayServers", "connection.mailboxes",
+            "connection.contactMailboxes", "mapStyleUrl", "withings.web.session",
             // Stav a volby vázané na zařízení, které přibyly s dalšími opravami: věk, živé doručování, síť, mapa,
             // evidence sdílení a mazání, účet Garmin, kurzory a příznaky.
             "age.birthDate", "age.birthDateCorrections", "liveDelivery.enabled", "liveDelivery.legacyNotice", "networkMode",

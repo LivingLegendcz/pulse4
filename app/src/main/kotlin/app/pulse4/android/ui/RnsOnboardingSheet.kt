@@ -192,9 +192,7 @@ fun RnsOnboardingCard(
                                 }
                                 scope.launch(Dispatchers.IO) {
                                     val combined = "$h:$p"
-                                    sl.settings.savedGatewayNodes = (sl.settings.savedGatewayNodes + combined).distinct()
-                                    sl.settings.gatewayHost = h
-                                    sl.settings.gatewayPort = p
+                                    sl.settings.addRelayServer(h, p)
                                     if (sl.settings.networkMode == NetworkMode.LOCAL_ONLY) {
                                         sl.settings.networkMode = NetworkMode.AUTO
                                     }
@@ -239,7 +237,7 @@ fun RnsOnboardingCard(
                 onClick = {
                     scope.launch(Dispatchers.IO) {
                         sl.settings.networkMode = NetworkMode.LOCAL_ONLY
-                        sl.settings.gatewayHost = ""
+                        sl.settings.disableRelayServers()
                         sl.settings.rnsOnboardingCompleted = true
                         runCatchingCancellable { sl.bridge.applyPropagationNode() }
                         withContext(Dispatchers.Main) {
@@ -263,9 +261,7 @@ fun RnsOnboardingCard(
             onSelectNode = { host, port ->
                 scope.launch(Dispatchers.IO) {
                     val combined = "$host:$port"
-                    sl.settings.savedGatewayNodes = (sl.settings.savedGatewayNodes + combined).distinct()
-                    sl.settings.gatewayHost = host
-                    sl.settings.gatewayPort = port
+                    sl.settings.addRelayServer(host, port)
                     if (sl.settings.networkMode == NetworkMode.LOCAL_ONLY) {
                         sl.settings.networkMode = NetworkMode.AUTO
                     }
@@ -680,11 +676,9 @@ fun RnsQrImportDialog(
                                 onClick = {
                                     saving = true
                                     scope.launch(Dispatchers.IO) {
-                                        val combined = "${cfg.host}:${cfg.port}"
-                                        sl.settings.savedGatewayNodes = (sl.settings.savedGatewayNodes + combined).distinct()
-                                        sl.settings.gatewayHost = cfg.host
-                                        sl.settings.gatewayPort = cfg.port
-                                        sl.settings.propagationNode = cfg.propagationNode.orEmpty()
+                                        sl.settings.addRelayServer(cfg.host, cfg.port, cfg.name.takeIf { it.isNotBlank() && it != cfg.host })
+                                        // Kód bez schránky dosavadní schránky nemaže.
+                                        cfg.propagationNode?.let { sl.settings.addMailbox(it) }
                                         sl.settings.rnsOnboardingCompleted = true
                                         if (sl.settings.networkMode == NetworkMode.LOCAL_ONLY) {
                                             sl.settings.networkMode = NetworkMode.AUTO

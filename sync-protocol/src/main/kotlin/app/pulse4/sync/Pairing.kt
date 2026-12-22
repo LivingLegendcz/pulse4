@@ -21,6 +21,8 @@ data class PairingPayload(
      * něco odemykalo: žádost i s pozvánkou přijme jen uživatel po porovnání otisku. Starší verze pole ignorují.
      */
     val t: String? = null,
+    /** Schránka, do které mi má druhá strana ukládat zprávy; `null` = žádnou nemám. Starší verze pole přeskočí. */
+    val mailbox: String? = null,
 )
 
 /** Proč kód nejde použít; text k němu má aplikace ve svých řetězcích. */
@@ -44,8 +46,8 @@ object Pairing {
      * Vlastní párovací kód. Jméno v něm je [ownName]: v nastavení nemá žádnou mez a kód s delším jménem, než kolik
      * přijímající telefon dovolí, dřív nešel naskenovat vůbec (protistrana viděla jen „neplatné jméno“).
      */
-    fun ownCode(pub: String, address: String, name: String, invite: String?): String =
-        encode(PairingPayload(FORMAT, pub, address, ownName(name, pub), cleanInvite(invite)))
+    fun ownCode(pub: String, address: String, name: String, invite: String?, mailbox: String? = null): String =
+        encode(PairingPayload(FORMAT, pub, address, ownName(name, pub), cleanInvite(invite), cleanMailbox(mailbox)))
 
     /**
      * Jméno, pod kterým se telefon představuje v kódu i v pozdravu: jeden řádek, nejvýš tolik znaků, kolik přijme
@@ -69,8 +71,9 @@ object Pairing {
         // s dlouhým jménem by se s ní nespároval. Délku celého kódu hlídá [MAX_CHARS].
         val name = ContactHello.cleanName(p.name)
         if (name.isEmpty()) return PairingResult.Invalid(PairingError.BAD_NAME)
+        // Vadná adresa schránky také ne: zprávy pak půjdou jako kontaktu, který schránku neoznámil.
         // Poškozená pozvánka kód neznehodnotí: spárovat jde i bez ní, jen žádost u protistrany nebude mít přednost.
-        return PairingResult.Ok(p.copy(name = name, t = cleanInvite(p.t)), fingerprint(p.pub))
+        return PairingResult.Ok(p.copy(name = name, t = cleanInvite(p.t), mailbox = cleanMailbox(p.mailbox)), fingerprint(p.pub))
     }
 
     /** Otisk k nezávislému porovnání osobně nebo jiným kanálem (např. telefonem): `ab12 cd34 ef56 7890 …`. */
@@ -86,6 +89,8 @@ object Pairing {
 
     /** Pozvánka v podobě, v jaké ji vydává [newInvite]; cokoli jiného (cizí text, příliš dlouhé) je `null`. */
     fun cleanInvite(raw: String?): String? = raw?.takeIf(INVITE::matches)
+
+    private fun cleanMailbox(raw: String?): String? = raw?.lowercase()?.takeIf(ContactMailboxes::isValidHash)
 
     /** Porovnání pozvánek v konstantním čase (odesílatel nesmí pozvánku hádat podle doby odpovědi). */
     fun sameInvite(a: String?, b: String?): Boolean =

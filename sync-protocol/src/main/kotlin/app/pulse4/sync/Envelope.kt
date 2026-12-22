@@ -108,6 +108,9 @@ object Kinds {
      */
     const val CIRCLE_MEMBERS_NOTICE = "circle.members.notice"
 
+    /** Kontaktům: do kterých schránek mi mají ukládat zprávy ([ContactMailboxes]). Starší verze druh nezná a odmítne ho. */
+    const val CONTACT_MAILBOX = "contact.mailbox"
+
     /**
      * Zprávy nesoucí celý stav objektu: novější verze nahradí starší nedoručenou a nepotvrzená po lhůtě vypršení
      * se vytvoří znovu z aktuálního stavu. Kopie plánu a odpověď na návrh jsou také úplný stav (A-02); návrhy plánu

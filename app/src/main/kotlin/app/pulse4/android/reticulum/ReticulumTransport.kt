@@ -140,7 +140,7 @@ class ReticulumTransport(
                 ensureContactsRegistered()
                 val info = bridge.ensureStarted()
                 val rx = receiver(info.deliveryHash)
-                val usePropagation = settings.propagationNode.isNotBlank()
+                val usePropagation = bridge.hasAnyMailbox()
                 PLog.i("Pulse4Sync") { "INCOMING MESSAGE from ${ev.source}, validated=${ev.validated}, len=${ev.content.length}" }
                 if (!ev.validated) {
                     PLog.w("Pulse4Sync") { "REJECTED: ev.validated is false!" }
@@ -226,7 +226,7 @@ class ReticulumTransport(
     ): PumpStats {
         runCatchingCancellable { beforePump() }
         val info = bridge.ensureStarted()
-        val usePropagation = settings.propagationNode.isNotBlank()
+        val usePropagation = bridge.hasAnyMailbox()
         ensureContactsRegistered()
         // I-09: vlastní schopnosti kontaktům, které je ještě nemají; zprávy, jejichž druh příjemce nezná, se neposílají.
         runCatchingCancellable { capabilities.advertise(info.deliveryHash, nowMs) }

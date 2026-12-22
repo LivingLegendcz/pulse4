@@ -10,6 +10,7 @@ import app.pulse4.sharing.isPlanOnly
 import app.pulse4.training.PlanOp
 import app.pulse4.training.PlanRevision
 import app.pulse4.training.ScheduledWorkout
+import app.pulse4.training.Workout
 import java.time.LocalDate
 
 /**
@@ -64,6 +65,26 @@ object PlanShareEditor {
     }
 }
 
+/**
+ * Kdo je autorem návrhu nebo vlastníkem plánu, jak to smí obrazovka říct: jméno jen u člověka z vlastních kontaktů,
+ * jinak celá identita. Zkrácená identita se nezobrazuje, protože začátek otisku si protistrana umí vybrat tak, aby
+ * vypadal jako cizí (audit 37).
+ */
+object PlanPeople {
+    sealed interface Label {
+        val id: String
+    }
+
+    /** Člověk z vlastních kontaktů pod jménem, které u něj máme. */
+    data class Contact(override val id: String, val name: String) : Label
+
+    /** Identita, kterou mezi kontakty nemáme. */
+    data class Unknown(override val id: String) : Label
+
+    fun label(id: String, contactNames: Map<String, String>): Label =
+        contactNames[id]?.trim()?.takeIf { it.isNotEmpty() }?.let { Contact(id, it) } ?: Unknown(id)
+}
+
 /** Co smí spolupracovník s cizím plánem dělat podle práva, které mu vlastník dal. */
 object PlanRightActions {
     /** Zkopírovat trénink do vlastního plánu. */
@@ -116,8 +137,14 @@ object PlanChanges {
 
     data class Removed(override val workoutId: String, val before: ScheduledWorkout?) : Change
 
-    fun describe(ops: List<PlanOp>, plan: PlanRevision?): List<Change> {
-        val current = plan?.workouts.orEmpty().associateBy { it.id }
+    fun describe(ops: List<PlanOp>, plan: PlanRevision?): List<Change> = describe(ops, plan?.workouts.orEmpty())
+
+    /**
+     * Změny vůči tréninkům [known]: u vlastníka je to plán, jak vypadá teď; u autora návrhu tréninky, jak je viděl
+     * při odeslání (po přijetí návrhu už plán vypadá jinak a „přesun z 9. na 9.“ by nic neřekl).
+     */
+    fun describe(ops: List<PlanOp>, known: Collection<ScheduledWorkout>): List<Change> {
+        val current = known.associateBy { it.id }
         return ops.map { op ->
             when (op) {
                 is PlanOp.Add -> Added(op.workout)
@@ -129,6 +156,15 @@ object PlanChanges {
             }
         }
     }
+
+    /**
+     * Obsah tréninku jednou řádkou (kroky, jak je ukazuje editor). Schvalovací karta jím říká, co přesně návrh přidává
+     * nebo čím trénink nahrazuje; samotný název a den by změnu kroků skryly.
+     */
+    fun steps(workout: Workout): String = workout.nodes.joinToString("; ") { WorkoutText.describe(it) }
+
+    /** Trénink pro řádek „dosud / nově“: název, den a kroky. */
+    fun summary(unit: ScheduledWorkout): String = listOf(unit.workout.name, unit.date, steps(unit.workout)).filter { it.isNotBlank() }.joinToString(" · ")
 
     /** Přesun tréninku na jiný den; `null`, když je den stejný nebo neplatný. */
     fun reschedule(workout: ScheduledWorkout, date: LocalDate): PlanOp? =

@@ -141,4 +141,67 @@ class PlanChangesTest {
         assertNull(PlanChanges.reschedule(a, LocalDate.parse("2026-12-20")))
         assertEquals(PlanOp.Replace(a.copy(date = "2026-12-23")), PlanChanges.reschedule(a, LocalDate.parse("2026-12-23")))
     }
+
+    @Test
+    fun `own proposal is described against the workouts as they were when it was sent`() {
+        val ops = listOf(PlanOp.Replace(unit("a", "2026-12-22")), PlanOp.Remove("b"))
+        val whenSent = plan.workouts
+        // Vlastník návrh přijal: plán už má trénink na novém dni a druhý v něm není.
+        val accepted = plan.copy(revision = 5, workouts = listOf(unit("a", "2026-12-22")))
+
+        val againstNow = PlanChanges.describe(ops, accepted)
+        assertEquals("2026-12-22", (againstNow[0] as PlanChanges.Moved).before?.date, "proti dnešnímu plánu by přesun vypadal jako z 22. na 22.")
+        assertNull((againstNow[1] as PlanChanges.Removed).before)
+
+        val asSent = PlanChanges.describe(ops, whenSent)
+        assertEquals("2026-12-20", (asSent[0] as PlanChanges.Moved).before?.date)
+        assertEquals("2026-12-21", (asSent[1] as PlanChanges.Removed).before?.date)
+    }
+
+    @Test
+    fun `workout content is spelled out so a change of steps cannot hide behind the same name and day`() {
+        val easy = unit("a", "2026-12-20")
+        val hard = easy.copy(
+            workout = easy.workout.copy(
+                nodes = listOf(
+                    WorkoutNode.Step(StepType.WARMUP, DurationSpec.Time(600)),
+                    WorkoutNode.Repeat(8, listOf(WorkoutNode.Step(StepType.WORK, DurationSpec.Distance(1000)), WorkoutNode.Step(StepType.RECOVERY, DurationSpec.Time(60)))),
+                ),
+            ),
+        )
+        val change = PlanChanges.describe(listOf(PlanOp.Replace(hard)), plan).single() as PlanChanges.Edited
+
+        val before = PlanChanges.summary(assertNotNull(change.before))
+        val after = PlanChanges.summary(change.after)
+        assertTrue(before.startsWith("Klus · 2026-12-20 · "))
+        assertTrue(after.startsWith("Klus · 2026-12-20 · "))
+        assertTrue(before != after, "stejný název a den, jiné kroky: řádky se musí lišit")
+        assertTrue("8×" in after && "1000 m" in after, after)
+        assertEquals(PlanChanges.steps(hard.workout), after.removePrefix("Klus · 2026-12-20 · "))
+    }
+}
+
+/** Kdo je autorem návrhu, jak to smí schvalovací karta říct (šestý audit, nález 37). */
+class PlanPeopleTest {
+    private val eva = "a3f1c2d4e5f60718293a4b5c6d7e8f90"
+    private val names = mapOf(eva to "Eva")
+
+    @Test
+    fun `a contact is shown by the name we keep for it`() {
+        assertEquals(PlanPeople.Contact(eva, "Eva"), PlanPeople.label(eva, names))
+    }
+
+    @Test
+    fun `an identity that only starts like a contact's is unknown and keeps its whole id`() {
+        // Stejných prvních deset znaků jako Eva: zkrácený otisk by je nerozlišil.
+        val lookalike = eva.take(10) + "ffffffffffffffffffffff"
+        val label = PlanPeople.label(lookalike, names)
+        assertEquals(PlanPeople.Unknown(lookalike), label)
+        assertEquals(lookalike, label.id)
+    }
+
+    @Test
+    fun `a contact without a usable name is shown by its whole id`() {
+        assertEquals(PlanPeople.Unknown(eva), PlanPeople.label(eva, mapOf(eva to "  ")))
+    }
 }

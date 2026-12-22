@@ -28,10 +28,14 @@
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 
     <!-- Bluetooth Heart Rate profil (ranní měření HRV). Zařízení se vybírá přes CompanionDeviceManager,
-         takže není potřeba BLUETOOTH_SCAN ani poloha; na Androidu 12+ stačí BLUETOOTH_CONNECT. -->
+         takže není potřeba poloha; na Androidu 12+ k tomu stačí BLUETOOTH_CONNECT. -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Předání dat mezi dvěma telefony přes Bluetooth: hledání a ohlášení jen při otevřené obrazovce předání.
+         Z nalezených zařízení se poloha neodvozuje. Android 10 a 11 hledá přes CompanionDeviceManager, tedy bez polohy. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" tools:targetApi="s" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
 

@@ -112,6 +112,15 @@ If you grant permission, the app reads **weight and body fat** from Android Heal
 
 For the optional morning HRV test the app connects directly to a chest strap or watch over the standard Bluetooth Heart Rate profile. The device is chosen in Android's own companion-device dialog, so the app needs neither location nor Bluetooth scanning permission. Beat-to-beat intervals are processed only in memory on your phone; only the result (RMSSD, average heart rate, beat count, duration and the device's name) is saved locally. Nothing is sent to the device maker or anyone else.
 
+### 5.3b Handing data over between phones via Bluetooth
+
+When you and your contact both open "Hand over via Bluetooth", the phones find each other and pass the data directly, without internet or Wi-Fi.
+
+- **What is passed on.** Only what you already share with that contact (section 6), with the same end-to-end encryption as on every other route. On a phone set up for a child the same guardian approvals apply.
+- **What others nearby can see.** While the screen is open, the phone broadcasts that it offers a Pulse4 handover, plus a random number that changes with every handover. It does not broadcast your name, a permanent address or any health data. A phone you are not paired with receives no data and does not learn who you are.
+- **When.** Only when you start it and only while the screen is open. The app never broadcasts or searches this way in the background.
+- **Location.** The app does not derive your location from the devices it finds and does not store a list of them.
+
 ### 5.4 Map tile providers
 
 **By default the app draws routes on a plain canvas and contacts no map server.** Online maps are a choice: the first time an adult opens a route with GPS data, the app explains what a map server learns and lets you pick a source or stay without a map. On a phone set up for a child the offline canvas stays the default and no such offer is shown; a map source can only be chosen deliberately in settings.
@@ -276,7 +285,7 @@ If you write to the contact in section 2, the provider will tell you what it can
 | Internet, network state | Download from Garmin and Withings, map tiles (only if you choose an online map), Reticulum gateways |
 | Wi-Fi state, multicast, local network | Find and reach other Pulse4 phones on the same Wi-Fi |
 | Health Connect read: weight, body fat, background read | Optional import of weight and body fat |
-| Nearby devices (Bluetooth connect; on Android 11 and older the legacy Bluetooth permission) | Optional morning HRV test with a Bluetooth chest strap or watch, and optional experimental direct Garmin BLE sync |
+| Nearby devices (Bluetooth connect, scan and advertise; on Android 11 and older the legacy Bluetooth permission) | Optional morning HRV test with a Bluetooth chest strap or watch, optional experimental direct Garmin BLE sync, and handing data over between phones via Bluetooth. Scanning and advertising are used only while the handover screen is open, never to determine location |
 | Notifications | Sync status, incoming-share notices and the notification of a running foreground service |
 | Foreground service (special use) | Only if you turn on "live delivery": keeps the peer-to-peer connection open so that shared data arrives without waiting for the next scheduled job. Off by default; the notification has a "Turn off" button |
 | Foreground service (connected device) | Only while a Bluetooth session you started is running: a manual watch sync or the morning HRV test |

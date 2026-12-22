@@ -405,7 +405,42 @@ class ReticulumBridge internal constructor(
     /** A5-7: Vyvoláno po změně propagation uzlu nebo zvýšení jeho limitu velikosti, aby outbox přeplánoval FAILED_PERMANENT. */
     var onPropagationChanged: (() -> Unit)? = null
 
-    fun localPeerHashes(): Set<String> = localPeerMap.keys.toSet()
+    fun localPeerHashes(): Set<String> = localPeerMap.keys + nearbyLinks.keys
+
+    /** Ověřená spojení přes Bluetooth, která právě běží (deliveryHash -> spojení); viz [NearbyLink]. */
+    private val nearbyLinks = ConcurrentHashMap<String, NearbyLink>()
+
+    /** Párové klíče kontaktů pro vzájemné ověření při předání přes Bluetooth. */
+    internal fun nearbyContactKeys(): List<Pair<String, ByteArray>> =
+        primaryContactHashes().mapNotNull { h -> lanPairKeyFor(h)?.let { h to it } }
+
+    /**
+     * Po dobu předání jdou zprávy kontaktu ([send]) přes [link], včetně aplikačních ACK. Spojení je šifrované stejnou
+     * obálkou E2EE jako ostatní cesty; na režimu sítě nezávisí, protože ho uživatel spustil sám.
+     */
+    fun attachNearby(link: NearbyLink): Boolean {
+        val selfHash = ensureStarted().deliveryHash
+        if (!registeredContacts.containsKey(link.peerHash)) return false
+        nearbyLinks.put(link.peerHash, link)?.takeIf { it !== link }?.close()
+        link.start { body ->
+            val msg = decodeIncomingEncryptedEnvelope(body.toString(Charsets.UTF_8), selfHash)
+            // Spojení patří jednomu ověřenému kontaktu; obálku od někoho jiného po něm nepřijmout.
+            val ok = msg != null && msg.source == link.peerHash
+            if (ok) emitEvent(msg!!)
+            ok
+        }
+        return true
+    }
+
+    fun detachNearby(link: NearbyLink) {
+        nearbyLinks.remove(link.peerHash, link)
+        link.close()
+    }
+
+    private fun closeNearbyLinks() {
+        for (link in nearbyLinks.values.toList()) detachNearby(link)
+    }
+
     fun hasRegisteredContacts(): Boolean = registeredContacts.isNotEmpty()
 
     internal fun emitEvent(ev: BridgeEvent) {
@@ -693,6 +728,7 @@ class ReticulumBridge internal constructor(
         runCatchingCancellable { localServerSocket?.close() }
         localServerSocket = null
 
+        closeNearbyLinks()
         localPeerMap.clear()
         info = null
         scope.cancel()
@@ -2749,6 +2785,7 @@ class ReticulumBridge internal constructor(
         lanPairKeys.remove(primary)
         if (peerRatchets.remove(primary) != null) persistPeerRatchets()
         directLinks.closePeer(primary)
+        nearbyLinks[primary]?.let(::detachNearby)
     }
 
     /**
@@ -2764,6 +2801,7 @@ class ReticulumBridge internal constructor(
      * se příjemce ozve).
      */
     fun probeRecipientDetailed(destHash: String, usePropagation: Boolean, timeoutMs: Int = 1200): RecipientProbe {
+        if (nearbyLinks[destHash]?.isOpen == true) return RecipientProbe(reachable = true)
         val localEndpoint = localPeerMap[destHash]
         if (localEndpoint != null) {
             val reachable = runCatchingCancellable {
@@ -2812,6 +2850,13 @@ class ReticulumBridge internal constructor(
         storedDuringSend.remove(eventId)
         val encryptedEnvelope = encryptPayload(selfInfo.deliveryHash, destHash, content, eventId)
         val jsonPayload = BridgeEnvelopeCrypto.encode(encryptedEnvelope)
+
+        // 0. Právě běžící předání přes Bluetooth, které uživatel spustil.
+        val nearby = if (forceGateway) null else nearbyLinks[destHash]
+        if (nearby != null && nearby.send(jsonPayload.toByteArray(Charsets.UTF_8))) {
+            emitEvent(BridgeEvent.Delivery(eventId, "HANDED", null))
+            return
+        }
 
         // 1. Zkouška přímého přenosu po lokální Wi-Fi (raw Socket, nepodléhá Android cleartext HTTP omezení)
         val localEndpoint = if (forceGateway) null else localPeerMap[destHash]

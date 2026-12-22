@@ -52,6 +52,17 @@ Dva telefony (A a B), ideálně jeden s Androidem 14 nebo novějším. Stačí i
 - [ ] Ruční synchronizace hodinek a ranní měření HRV: po dobu spojení je vidět oznámení, po skončení zmizí. Měření doběhne i se zamčenou obrazovkou.
 - [ ] Aplikace nikde nežádá o výjimku z optimalizace baterie.
 
+### Předání přes Bluetooth (dva spárované telefony, oba bez Wi-Fi a mobilních dat)
+
+- [ ] Kruhy → „Předat přes Bluetooth“ na obou telefonech: systém se jednou zeptá na „Zařízení v okolí“, telefony se do půl minuty najdou a na obou je vidět jméno druhého a počet předaných zpráv. Nová hodnota je na druhém telefonu vidět.
+- [ ] Žádný systémový dialog párování Bluetooth se neukáže a v nastavení Bluetooth nepřibude nové zařízení.
+- [ ] Oddálení telefonů uprostřed přenosu a návrat: předání se dokončí, nic nechybí ani není dvakrát.
+- [ ] Nespárovaný telefon s otevřeným předáním: ukáže se, že nejste spárovaní, a nic se nepředá.
+- [ ] Vypnutý Bluetooth, odmítnuté oprávnění: obrazovka řekne proč a nabídne nápravu.
+- [ ] Odchod z aplikace předání ukončí (`adb shell dumpsys bluetooth_manager` nemá ohlášení ani hledání od aplikace).
+- [ ] Telefon s Androidem 10 nebo 11: najde ho novější telefon; se dvěma staršími funguje „Vybrat telefon ručně“.
+- [ ] Telefon dítěte: předá jen to, co schválil rodič.
+
 ### Sdílení, okruhy, děti
 
 - [ ] Spárování A a B, vytvoření sdílení, hodnota dorazí. Odvolání sdílení zastaví další odesílání.

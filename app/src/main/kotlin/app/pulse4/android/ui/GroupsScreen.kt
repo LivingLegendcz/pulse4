@@ -549,6 +549,7 @@ private fun GroupsTreeRootView(
 
         // Souhlas rodiče u kruhů a zaparkované pozvánky (jen účet nezletilého)
         CircleConsentSection(sl)
+        NearbyHandoffCard(sl, Modifier.padding(top = 12.dp))
 
         Spacer(Modifier.height(18.dp))
 

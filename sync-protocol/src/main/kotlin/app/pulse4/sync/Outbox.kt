@@ -171,6 +171,13 @@ class OutboxManager(
         store.openItems().any { it.recipient == recipient && it.state in open }
     }
 
+    fun stateOf(eventId: String): DeliveryState? = synchronized(this) { store.find(eventId)?.state }
+
+    /** Čeká některá z položek [eventIds] předaných příjemci na jeho potvrzení? (předání přes Bluetooth) */
+    fun awaitingAckFrom(recipient: String, eventIds: Set<String>): Boolean = synchronized(this) {
+        store.openItems().any { it.recipient == recipient && it.state == DeliveryState.HANDED_TO_TRANSPORT && it.eventId in eventIds }
+    }
+
     /** Počet položek čekajících na odeslání z telefonu (mimo již uložené v LXMF propagaci). */
     fun pendingCountFor(recipient: String): Int = synchronized(this) {
         store.openItems().count {

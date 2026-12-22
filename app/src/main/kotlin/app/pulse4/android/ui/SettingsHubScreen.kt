@@ -3583,6 +3583,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
 
         // Práce na pozadí, volitelné živé doručování a uspávání nepoužívané aplikace (revize I-04, G-08, G-09, G-V03).
         BackgroundWorkCard(sl) { feedback = it }
+        NearbyHandoffCard(sl, Modifier.padding(vertical = 6.dp))
 
         Spacer(Modifier.height(14.dp))
 

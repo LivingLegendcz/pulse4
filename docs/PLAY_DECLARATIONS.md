@@ -20,6 +20,7 @@ Play counts data as **collected** when the app, or a library in it, sends it off
 | Reticulum gateway and propagation node | a node the user chose (onboarding offers two public nodes); none preconfigured | IP address, the installation's pseudonymous address and public key, timing and size; contents end-to-end encrypted | user configures a gateway; off by default | 5.5 | declare |
 | Local network (listening port, mDNS) | devices on the same Wi-Fi | a random per-session service name and a port | whenever the network layer runs; advert skipped in manual mode | 5.5 | on device: not collected |
 | Peer-to-peer shares, plans, guardian consent | contacts and circles the user chose | the granted fields, activity tracks, plans, consent messages | user creates a share grant; off by default; a minor needs a guardian's approval | 5.5, 6, 8 | end-to-end encrypted: exempt |
+| Bluetooth handover between two phones | a paired contact's phone nearby; a random session number is visible to devices in range | the same end-to-end encrypted messages as peer-to-peer shares; a random number that changes every time | both users open the handover screen; never in the background | 5.3b | end-to-end encrypted: exempt |
 | Diagnostics ZIP | whoever the user sends it to (meant for the developer) | device and app info, decrypted watch Bluetooth log, app log, optionally raw FIT files (health data, GPS tracks) | user builds and shares it after a consent dialog | 5.8 | owner decides (conservative answer listed) |
 | Encrypted backup file | a location the user picks in the system file picker | an archive encrypted with the user's passphrase | user exports a backup | 9 | user-initiated transfer: exempt |
 | Google code scanner (ML Kit) | Google | device information, package name and version, per-installation identifier, performance figures, error codes | an adult scans a pairing code; not offered to minors | 5.6 | declare |
@@ -81,7 +82,11 @@ If the owner prefers the first production release without any Play review of a `
 - **Permission.** `BLUETOOTH_CONNECT` (granted before the service starts). The device is chosen in Android's companion-device dialog.
 - **Demo video script.** Open the morning HRV test, start the measurement with a strap, show the notification, lock the screen, show that the measurement finishes and the notification disappears.
 
-### 2.3 Not requested
+### 2.3 Bluetooth handover between phones: no foreground service
+
+The handover ("Předat přes Bluetooth") runs only while its screen is visible and stops when the user leaves the app, so it needs no foreground service. `BLUETOOTH_SCAN` is declared with `neverForLocation`: scan results are matched against the app's own service identifier and used only to connect to a paired contact. `BLUETOOTH_ADVERTISE` makes the phone findable while the screen is open. On Android 10 and 11 the app does not scan by itself (that would require location); the user picks the phone in Android's companion-device dialog.
+
+### 2.4 Not requested
 
 No exemption from battery optimisation (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` was removed), no exact alarms, no `remoteMessaging` or `dataSync` service.
 

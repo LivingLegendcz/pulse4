@@ -93,10 +93,26 @@ data class WholeBody3DSnapshot(
     val weightKg: Double,
     val fatPct: Double? = null,
     val muscleKg: Double? = null,
-    val waterKg: Double? = null,
+    /** Voda v % tělesné hmotnosti, jak ji ukládá Withings (H1-V02); kg se dopočítají z váhy téhož dne. */
+    val waterPct: Double? = null,
     val boneKg: Double? = null,
     val visceralFat: Double? = null,
-)
+    /** Den měření (ISO) složek převzatých z dřívějšího rozboru; chybí = změřeno v [dateLabel] (H1-07). */
+    val fatOn: String? = null,
+    val muscleOn: String? = null,
+    val waterOn: String? = null,
+    val boneOn: String? = null,
+    val visceralOn: String? = null,
+    /** Váhy dnů, ze kterých jsou složky převzaté (den měření → kg), viz `BodyCompositionDays.carriedWeights`. */
+    val carriedWeights: Map<String, Double> = emptyMap(),
+) {
+    /**
+     * Váha, ke které patří složka změřená v [measuredOn], pro přepočet mezi kg a %. Dřívější rozbor se přepočítává
+     * váhou svého dne, ne dne snímku; `null`, když se ten den nevážilo.
+     */
+    fun weightOn(measuredOn: String?): Double? =
+        if (measuredOn == null || measuredOn == dateLabel) weightKg else carriedWeights[measuredOn]
+}
 
 private val SEAM_STROKE = Stroke(width = 0.9f)
 private val PEDESTAL_STROKE = Stroke(width = 1.2f)
@@ -1285,12 +1301,95 @@ private fun layoutCallouts(
     return relaxColumn(leftItems, isLeft = true) + relaxColumn(rightItems, isLeft = false)
 }
 
-private data class WholeBodyPillData(
+internal data class WholeBodyPillData(
     val label: String,
     val primary: String,
     val secondary: String,
     val color: Color,
 )
+
+/** Druhý řádek pilulky: hodnota převzatá z dřívějšího rozboru nese den měření místo podílu (H1-07). */
+private fun carriedOr(measuredOn: String?, snap: WholeBody3DSnapshot, detail: String?): String =
+    if (measuredOn != null && measuredOn != snap.dateLabel) "naposledy ${fmt.date(measuredOn)}" else detail.orEmpty()
+
+/**
+ * Pilulka složky uložené v kilogramech (svaly, kosti). Procenta se počítají z váhy dne měření; když ten den vážení
+ * není, zůstane hodnota v kilogramech i v režimu procent, než aby se ukázal podíl, který nikdo nezměřil.
+ */
+private fun massPill(
+    label: String,
+    kg: Double,
+    measuredOn: String?,
+    snap: WholeBody3DSnapshot,
+    unitMode: BodyUnitMode,
+    pctSuffix: String,
+    color: Color,
+): WholeBodyPillData {
+    val pct = snap.weightOn(measuredOn)?.let { "${fmt.number(kg / it.coerceAtLeast(1.0) * 100.0, 1)} %" }
+    val mass = fmt.weight(kg, 1)
+    return WholeBodyPillData(
+        label = label,
+        primary = if (unitMode == BodyUnitMode.KG || pct == null) mass else pct,
+        secondary = carriedOr(measuredOn, snap, if (unitMode == BodyUnitMode.KG) pct?.let { it + pctSuffix } else mass),
+        color = color,
+    )
+}
+
+/** Pilulka složky uložené v procentech hmotnosti (tuk, voda); kilogramy stejným pravidlem jako u [massPill]. */
+private fun sharePill(
+    label: String,
+    pct: Double,
+    measuredOn: String?,
+    snap: WholeBody3DSnapshot,
+    unitMode: BodyUnitMode,
+    pctSuffix: String,
+    color: Color,
+): WholeBodyPillData {
+    val mass = snap.weightOn(measuredOn)?.let { fmt.weight(it * (pct / 100.0), 1) }
+    val share = "${fmt.number(pct, 1)} %"
+    return WholeBodyPillData(
+        label = label,
+        primary = if (unitMode == BodyUnitMode.PERCENT || mass == null) share else mass,
+        secondary = carriedOr(measuredOn, snap, if (unitMode == BodyUnitMode.PERCENT) mass else share + pctSuffix),
+        color = color,
+    )
+}
+
+internal fun wholeBodyLeftPills(
+    snap: WholeBody3DSnapshot,
+    firstSnap: WholeBody3DSnapshot,
+    snapshotCount: Int,
+    unitMode: BodyUnitMode,
+): List<WholeBodyPillData> = buildList {
+    val dW = snap.weightKg - firstSnap.weightKg
+    add(
+        WholeBodyPillData(
+            label = "Váha",
+            primary = fmt.weight(snap.weightKg, 1),
+            secondary = if (snapshotCount >= 2) signedKg(dW) else "celkem",
+            color = MetricPalette.Weight,
+        ),
+    )
+    snap.muscleKg?.let { add(massPill("Svaly", it, snap.muscleOn, snap, unitMode, " těla", MetricPalette.Muscle)) }
+    snap.boneKg?.let { add(massPill("Kosti", it, snap.boneOn, snap, unitMode, "", MetricPalette.Bone)) }
+}
+
+internal fun wholeBodyRightPills(snap: WholeBody3DSnapshot, unitMode: BodyUnitMode): List<WholeBodyPillData> = buildList {
+    snap.fatPct?.let { add(sharePill("Tělesný tuk", it, snap.fatOn, snap, unitMode, " těla", MetricPalette.Fat)) }
+    // Withings ukládá vodu v % hmotnosti; dřív se procenta vydávala za kilogramy (55 % → „55,0 kg · 68,8 %“).
+    snap.waterPct?.let { add(sharePill("Voda", it, snap.waterOn, snap, unitMode, "", MetricPalette.Water)) }
+    snap.visceralFat?.let { vf ->
+        val vfColor = if (VisceralFatScale.isNormal(vf)) SagePrimaryDark else MetricPalette.VisceralFat
+        add(
+            WholeBodyPillData(
+                label = "Viscerální",
+                primary = fmt.number(vf, 1),
+                secondary = carriedOr(snap.visceralOn, snap, if (VisceralFatScale.isNormal(vf)) "normální (0–5)" else "vysoký (nad 5)"),
+                color = vfColor,
+            ),
+        )
+    }
+}
 
 /**
  * Interactive 3D human figure driven by whole-body scale measurements (standard Withings Body+/Smart/Comp,
@@ -1400,79 +1499,8 @@ fun InteractiveWholeBody3DFigure(
     }
 
     // Whole-body metric pills split cleanly into left and right columns
-    val leftPills = remember(snap, firstSnap, unitMode) {
-        buildList {
-            val dW = snap.weightKg - firstSnap.weightKg
-            add(
-                WholeBodyPillData(
-                    label = "Váha",
-                    primary = fmt.weight(snap.weightKg, 1),
-                    secondary = if (snapshots.size >= 2) signedKg(dW) else "celkem",
-                    color = MetricPalette.Weight,
-                ),
-            )
-            snap.muscleKg?.let { mKg ->
-                val mPct = (mKg / snap.weightKg.coerceAtLeast(1.0)) * 100.0
-                add(
-                    WholeBodyPillData(
-                        label = "Svaly",
-                        primary = if (unitMode == BodyUnitMode.KG) fmt.weight(mKg, 1) else "${fmt.number(mPct, 1)} %",
-                        secondary = if (unitMode == BodyUnitMode.KG) "${fmt.number(mPct, 1)} % těla" else fmt.weight(mKg, 1),
-                        color = MetricPalette.Muscle,
-                    ),
-                )
-            }
-            snap.boneKg?.let { bKg ->
-                val bPct = (bKg / snap.weightKg.coerceAtLeast(1.0)) * 100.0
-                add(
-                    WholeBodyPillData(
-                        label = "Kosti",
-                        primary = if (unitMode == BodyUnitMode.KG) fmt.weight(bKg, 1) else "${fmt.number(bPct, 1)} %",
-                        secondary = if (unitMode == BodyUnitMode.KG) "${fmt.number(bPct, 1)} %" else fmt.weight(bKg, 1),
-                        color = MetricPalette.Bone,
-                    ),
-                )
-            }
-        }
-    }
-
-    val rightPills = remember(snap, unitMode) {
-        buildList {
-            snap.fatPct?.let { fPct ->
-                val fKg = snap.weightKg * (fPct / 100.0)
-                add(
-                    WholeBodyPillData(
-                        label = "Tělesný tuk",
-                        primary = if (unitMode == BodyUnitMode.PERCENT) "${fmt.number(fPct, 1)} %" else fmt.weight(fKg, 1),
-                        secondary = if (unitMode == BodyUnitMode.PERCENT) fmt.weight(fKg, 1) else "${fmt.number(fPct, 1)} % těla",
-                        color = MetricPalette.Fat,
-                    ),
-                )
-            }
-            snap.waterKg?.let { wKg ->
-                val wPct = (wKg / snap.weightKg.coerceAtLeast(1.0)) * 100.0
-                add(
-                    WholeBodyPillData(
-                        label = "Voda",
-                        primary = if (unitMode == BodyUnitMode.PERCENT) "${fmt.number(wPct, 1)} %" else fmt.weight(wKg, 1),
-                        secondary = if (unitMode == BodyUnitMode.PERCENT) fmt.weight(wKg, 1) else "${fmt.number(wPct, 1)} %",
-                        color = MetricPalette.Water,
-                    ),
-                )
-            }
-            snap.visceralFat?.let { vf ->
-                val vfColor = if (VisceralFatScale.isNormal(vf)) SagePrimaryDark else MetricPalette.VisceralFat
-                add(
-                    WholeBodyPillData(
-                        label = "Viscerální",
-                        primary = fmt.number(vf, 1),
-                        secondary = if (VisceralFatScale.isNormal(vf)) "normální (0–5)" else "vysoký (nad 5)",
-                        color = vfColor,
-                    ),
-                )
-            }
-        }
-    }
+    val leftPills = remember(snap, firstSnap, unitMode, snapshots.size) { wholeBodyLeftPills(snap, firstSnap, snapshots.size, unitMode) }
+    val rightPills = remember(snap, unitMode) { wholeBodyRightPills(snap, unitMode) }
 
     Column(
         modifier = Modifier.fillMaxWidth(),

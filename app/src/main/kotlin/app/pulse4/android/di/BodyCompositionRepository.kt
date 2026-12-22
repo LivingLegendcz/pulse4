@@ -46,7 +46,8 @@ class BodyCompositionRepository internal constructor(
     fun view(): Weighings.View = Weighings.View(
         activeWithingsAccount = activeWithingsAccount(),
         weightRangeKg = if (settings.weightFilterEnabled) settings.weightFilterMinKg..settings.weightFilterMaxKg else null,
-        preference = settings.weightPreference.mapNotNull { runCatchingCancellable { Provider.valueOf(it) }.getOrNull() },
+        // Pořadí zdrojů je konstanta společná s projekcí pro sdílení (dřívější nastavení bez UI, H2-11).
+        preference = app.pulse4.domain.Weighings.DEFAULT_PREFERENCE,
         confirmed = settings.confirmedWeighings.toHashSet(),
         rejected = db().exclusions().allIds().toHashSet(),
         withingsConnected = withingsConnected(),

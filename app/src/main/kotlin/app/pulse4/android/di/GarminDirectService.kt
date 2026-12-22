@@ -221,9 +221,9 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
 
     private fun describe(r: GarminDirectResult): String = buildString {
         append("${r.device.deviceName.ifBlank { r.device.deviceModel }}: ")
-        if (r.files.downloaded == 0 && r.files.failed.isEmpty()) append("nic nového") else append("${r.files.downloaded} souborů, ${r.observations} měření, ${r.activities} aktivit")
-        if (r.files.failed.isNotEmpty()) append(", ${r.files.failed.size} souborů selhalo")
-        if (r.unparsedFiles.isNotEmpty()) append(", ${r.unparsedFiles.size} nerozpoznáno")
+        if (r.files.downloaded == 0 && r.files.failed.isEmpty()) append("nic nového") else append("${app.pulse4.ui.CzechPlural.files(r.files.downloaded)}, ${r.observations} měření, ${app.pulse4.ui.CzechPlural.activities(r.activities)}")
+        if (r.files.failed.isNotEmpty()) append(", ${app.pulse4.ui.CzechPlural.filesFailed(r.files.failed.size)}")
+        if (r.unparsedFiles.isNotEmpty()) append(", ${app.pulse4.ui.CzechPlural.filesUnrecognized(r.unparsedFiles.size)}")
         GarminDirectStore.sleepNote(context, r.sleepFilesWithoutStages, r.sleepFilesUnreadable)?.let { append(". ").append(it) }
     }
 

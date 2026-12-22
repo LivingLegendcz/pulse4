@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Garmin: datum vypršení osobního API klíče zadává uživatel (H2-11). -->
+    <string name="ui2_garmin_key_validity">Platnost klíče: %1$s</string>
+    <string name="ui2_garmin_key_expiry_set">Zadat datum vypršení klíče</string>
+    <string name="ui2_garmin_key_expiry_change">Změnit datum vypršení</string>
+    <string name="ui2_garmin_key_expiry_clear">Smazat datum</string>
+    <string name="ui2_garmin_key_expiry_help">Datum vypršení klíče najdete na portálu, API ho nesděluje. Zadejte ho u uloženého klíče a aplikace vás týden předem upozorní.</string>
+    <!-- Metriky: porovnání více metrik (H1-08). -->
+    <string name="ui2_relative_needs_two_points">Relativní průběh potřebuje v období aspoň dvě měření, proto se nekreslí: %1$s.</string>
+    <!-- Metriky: ruční zápis váhy v jednotkách uživatele (H1-11). -->
+    <string name="ui2_manual_weight_label">Hmotnost v %1$s (např. %2$s)</string>
+    <string name="ui2_manual_weight_out_of_range">Zadejte hmotnost od %1$s do %2$s.</string>
+    <string name="ui2_manual_weight_not_number">Zadejte číslo, například %1$s.</string>
+    <!-- Záloha: heslo nové zálohy se píše dvakrát (zbytek dávky 2). -->
+    <string name="ui2_backup_passphrase_repeat_label">Heslo znovu (pro novou zálohu)</string>
+    <string name="ui2_backup_passphrase_mismatch">Hesla se neshodují.</string>
+    <!-- Ranní HRV: výsledek se ukládá sám, odchod z běžícího měření se potvrzuje (H2-V02). -->
+    <string name="ui2_hrv_saved_auto">Uloženo automaticky</string>
+    <string name="ui2_hrv_saving">Ukládám…</string>
+    <string name="ui2_hrv_save_failed">Uložení se nepovedlo.</string>
+    <string name="ui2_hrv_deleted">Měření je smazané.</string>
+    <string name="ui2_hrv_delete">Smazat</string>
+    <string name="ui2_hrv_save_again">Uložit znovu</string>
+    <string name="ui2_hrv_done">Hotovo</string>
+    <string name="ui2_hrv_leave_title">Ukončit měření?</string>
+    <string name="ui2_hrv_leave_text">Měření ještě běží. Když obrazovku opustíte, měření se zruší a nic se neuloží.</string>
+    <string name="ui2_hrv_leave_keep">Pokračovat v měření</string>
+    <string name="ui2_hrv_leave_cancel">Zrušit měření a odejít</string>
+    <!-- Počty v UI: české tvary po číslovce (H2-09). -->
+    <plurals name="ui2_members">
+        <item quantity="one">%d člen</item>
+        <item quantity="few">%d členové</item>
+        <item quantity="many">%d člena</item>
+        <item quantity="other">%d členů</item>
+    </plurals>
+    <plurals name="ui2_activities">
+        <item quantity="one">%d aktivita</item>
+        <item quantity="few">%d aktivity</item>
+        <item quantity="many">%d aktivity</item>
+        <item quantity="other">%d aktivit</item>
+    </plurals>
+    <plurals name="ui2_sharing_sections">
+        <item quantity="one">Sdílím %d sekci</item>
+        <item quantity="few">Sdílím %d sekce</item>
+        <item quantity="many">Sdílím %d sekce</item>
+        <item quantity="other">Sdílím %d sekcí</item>
+    </plurals>
+    <plurals name="ui2_members_receiving_otherwise">
+        <item quantity="one">%d člen už tato data dostává jinak</item>
+        <item quantity="few">%d členové už tato data dostávají jinak</item>
+        <item quantity="many">%d člena už tato data dostává jinak</item>
+        <item quantity="other">%d členů už tato data dostává jinak</item>
+    </plurals>
+    <plurals name="ui2_child_requests_waiting">
+        <item quantity="one">%d žádost dítěte čeká na schválení.</item>
+        <item quantity="few">%d žádosti dětí čekají na schválení.</item>
+        <item quantity="many">%d žádosti dětí čeká na schválení.</item>
+        <item quantity="other">%d žádostí dětí čeká na schválení.</item>
+    </plurals>
+    <plurals name="ui2_all_records_loaded">
+        <item quantity="one">Načten %d záznam</item>
+        <item quantity="few">Načteny všechny %d záznamy</item>
+        <item quantity="many">Načteno všech %d záznamu</item>
+        <item quantity="other">Načteno všech %d záznamů</item>
+    </plurals>
+    <plurals name="ui2_records">
+        <item quantity="one">%d záznam</item>
+        <item quantity="few">%d záznamy</item>
+        <item quantity="many">%d záznamu</item>
+        <item quantity="other">%d záznamů</item>
+    </plurals>
+    <plurals name="ui2_activities_downloaded">
+        <item quantity="one">Stažena %d aktivita z Garminu.</item>
+        <item quantity="few">Staženy %d aktivity z Garminu.</item>
+        <item quantity="many">Staženo %d aktivity z Garminu.</item>
+        <item quantity="other">Staženo %d aktivit z Garminu.</item>
+    </plurals>
+    <plurals name="ui2_steps">
+        <item quantity="one">%d krok</item>
+        <item quantity="few">%d kroky</item>
+        <item quantity="many">%d kroku</item>
+        <item quantity="other">%d kroků</item>
+    </plurals>
+    <plurals name="ui2_points">
+        <item quantity="one">%d bod</item>
+        <item quantity="few">%d body</item>
+        <item quantity="many">%d bodu</item>
+        <item quantity="other">%d bodů</item>
+    </plurals>
+    <plurals name="ui2_changes">
+        <item quantity="one">%d změna</item>
+        <item quantity="few">%d změny</item>
+        <item quantity="many">%d změny</item>
+        <item quantity="other">%d změn</item>
+    </plurals>
+    <plurals name="ui2_recipients">
+        <item quantity="one">%d příjemce</item>
+        <item quantity="few">%d příjemci</item>
+        <item quantity="many">%d příjemce</item>
+        <item quantity="other">%d příjemců</item>
+    </plurals>
+    <plurals name="ui2_fields">
+        <item quantity="one">%d pole</item>
+        <item quantity="few">%d pole</item>
+        <item quantity="many">%d pole</item>
+        <item quantity="other">%d polí</item>
+    </plurals>
+    <plurals name="ui2_metrics">
+        <item quantity="one">%d metrika</item>
+        <item quantity="few">%d metriky</item>
+        <item quantity="many">%d metriky</item>
+        <item quantity="other">%d metrik</item>
+    </plurals>
+    <plurals name="ui2_daily_records">
+        <item quantity="one">%d denní záznam</item>
+        <item quantity="few">%d denní záznamy</item>
+        <item quantity="many">%d denního záznamu</item>
+        <item quantity="other">%d denních záznamů</item>
+    </plurals>
+    <!-- Schránka: citlivý text z ní po chvíli sám zmizí (šestý bezpečnostní audit, nález 14). -->
+    <string name="ui2_pairing_code_copied">Párovací kód zkopírován do schránky.</string>
+    <string name="ui2_clipboard_unavailable">Schránka není dostupná, nic se nezkopírovalo.</string>
+    <plurals name="ui2_clipboard_auto_clear">
+        <item quantity="one">Zkopírovaný text ze schránky asi za %d minutu sám zmizí.</item>
+        <item quantity="few">Zkopírovaný text ze schránky asi za %d minuty sám zmizí.</item>
+        <item quantity="many">Zkopírovaný text ze schránky asi za %d minuty sám zmizí.</item>
+        <item quantity="other">Zkopírovaný text ze schránky asi za %d minut sám zmizí.</item>
+    </plurals>
+</resources>

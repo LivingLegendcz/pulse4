@@ -4,6 +4,7 @@ package app.pulse4.android.ui
 
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.android.R
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -914,7 +915,7 @@ internal fun GuardianInboxBanner(sl: ServiceLocator, onOpen: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                if (count == 1) "1 žádost dítěte čeká na schválení." else "$count žádostí dětí čeká na schválení.",
+                pluralStringResource(R.plurals.ui2_child_requests_waiting, count, count),
                 modifier = Modifier.weight(1f),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,

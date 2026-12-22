@@ -3,12 +3,18 @@ package app.pulse4.android.ble
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.pulse4.android.data.toRow
 import app.pulse4.android.work.BleSessions
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.physio.MorningHrvConfig
 import app.pulse4.physio.MorningHrvPhase
+import app.pulse4.physio.MorningHrvRecord
 import app.pulse4.physio.MorningHrvSession
 import app.pulse4.physio.MorningHrvSnapshot
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,16 +23,47 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Drží [HeartRateBleClient] a [MorningHrvController] přes změnu konfigurace (otočení displeje),
  * aby rozběhnuté ranní měření nespadlo. Při odchodu z obrazovky [onCleared] spojení ukončí.
+ * Přijatý výsledek uloží [result] hned po vyhodnocení (H2-V02), takže ho odchod z obrazovky nezahodí.
  */
 class MorningHrvViewModel(application: Application) : AndroidViewModel(application) {
     val client = HeartRateBleClient(application)
     val controller = MorningHrvController(client, viewModelScope)
 
+    /** Název zařízení posledního spuštěného měření (do původu uloženého záznamu). */
+    private var deviceName: String? = null
+
+    private fun services() = (getApplication<Application>() as app.pulse4.android.Pulse4App).services
+
+    val result = MorningHrvResultKeeper(
+        record = { accepted ->
+            val zone = runCatchingCancellable { ZoneId.of(services().settings.zoneId) }.getOrDefault(ZoneId.systemDefault())
+            val localDate = Instant.ofEpochMilli(accepted.startUtcMs).atZone(zone).toLocalDate().toString()
+            MorningHrvRecord.observation(accepted, deviceName, zone.id, localDate)
+        },
+        save = { obs -> withContext(Dispatchers.IO) { services().db.observations().upsert(listOf(obs.toRow())) } },
+        delete = { id -> withContext(Dispatchers.IO) { services().db.observations().markDeleted(listOf(id)) } },
+    )
+
+    fun start(device: PickedHrDevice, config: MorningHrvConfig) {
+        deviceName = device.name
+        controller.start(device, config)
+    }
+
+    fun deleteResult() {
+        viewModelScope.launch { result.deleteSaved() }
+    }
+
+    fun saveResultAgain() {
+        viewModelScope.launch { result.saveAgain() }
+    }
+
     init {
+        viewModelScope.launch { controller.snapshot.collect { result.onSnapshot(it) } }
         // Po dobu měření běží služba v popředí (connectedDevice), aby měření doběhlo i se zhasnutým displejem
         // (revize I-04). Měření spouští uživatel na obrazovce, takže start služby je vždy z popředí.
         viewModelScope.launch {

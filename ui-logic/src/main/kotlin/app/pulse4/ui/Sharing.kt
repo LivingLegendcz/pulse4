@@ -30,7 +30,7 @@ class ProjectionView(val date: String, val measuredAtUtcMs: Long?, val rows: Lis
             Field.HRV_DAILY -> num(e)?.let { fmt.number(it) + " ms" }
             Field.WEIGHT -> num(e)?.let(fmt::weight)
             Field.BODY_FAT -> num(e)?.let { fmt.number(it, 1) + " %" }
-            Field.BB_SERIES, Field.HR_SERIES, Field.HRV_SERIES -> (e as? JsonArray)?.let { "${it.size} bodů" }
+            Field.BB_SERIES, Field.HR_SERIES, Field.HRV_SERIES -> (e as? JsonArray)?.let { CzechPlural.points(it.size) }
             else -> null
         } ?: "—"
     }

@@ -91,7 +91,7 @@ class WithingsAuthDiagnostics(
             }.trimEnd()
         }
         return buildString {
-            appendLine("Diagnostika Withings (${list.size} záznamů, ${zone.id} $offset, nejnovější nahoře)")
+            appendLine("Diagnostika Withings (${app.pulse4.ui.CzechPlural.records(list.size)}, ${zone.id} $offset, nejnovější nahoře)")
             safeStatus?.let { appendLine(it) }
             for (e in list.asReversed()) {
                 val ts = Instant.ofEpochMilli(e.atMs).atZone(zone).format(LOCAL_TS_FMT)

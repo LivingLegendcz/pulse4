@@ -37,4 +37,20 @@ object SyncSchedule {
         minutes % 60 == 0 -> "${minutes / 60} h"
         else -> "${minutes / 60} h ${minutes % 60} min"
     }
+
+    /**
+     * Interval ve větě „stahují se …“ se správným tvarem po číslovce (H2-09): každou hodinu, každé 3 h,
+     * každých 6 h, každých 15 min. Nesoudělný interval (např. 90 min ze zálohy) se uvede v minutách.
+     */
+    fun every(minutes: Int): String = when {
+        minutes <= OFF -> label(minutes)
+        minutes % 60 == 0 -> everyOf(minutes / 60, "každou hodinu", "h")
+        else -> everyOf(minutes, "každou minutu", "min")
+    }
+
+    private fun everyOf(n: Int, single: String, unit: String): String = when (CzechPlural.form(n)) {
+        CzechPlural.Form.ONE -> single
+        CzechPlural.Form.FEW -> "každé $n $unit"
+        CzechPlural.Form.OTHER -> "každých $n $unit"
+    }
 }

@@ -820,16 +820,17 @@ class WithingsService internal constructor(
         }
     }
 
-    /** CSV export z aplikace Withings – nouzová a referenční cesta. Vrací počet přijatých záznamů a chyby po řádcích. */
-    fun importCsv(bytes: ByteArray): CsvImportResult {
+    /** CSV export z aplikace Withings – nouzová a referenční cesta. Vrací přečtené i opravdu uložené řádky a chyby po řádcích. */
+    fun importCsv(bytes: ByteArray): CsvImportOutcome {
         val r = WithingsCsv.parse(bytes, sl.settings.zoneId)
         val ex = sl.bodyComposition.importExclusions()
+        val stored = app.pulse4.domain.ImportFilter.apply(r.items, ex)
         sl.db.runInTransaction {
-            sl.db.observations().upsert(app.pulse4.domain.ImportFilter.apply(r.items, ex).map { it.toRow() })
+            sl.db.observations().upsert(stored.map { it.toRow() })
             // Tytéž řádky uložené starší verzí pod ID odvozeným z okamžiku: nahrazeny, aby nevznikly dvojice.
             r.supersededIds.chunked(SQL_ID_CHUNK).forEach { sl.db.observations().markDeleted(it) }
         }
-        return r
+        return CsvImportOutcome(r, stored)
     }
 
     /**
@@ -902,8 +903,8 @@ class WithingsService internal constructor(
     }
 
     /**
-     * Stáhne vážení z připojeného dětského profilu ve Withings a také zkontroluje dětská vážení
-     * zachycená v dětském váhovém pásmu (`childWeightMinKg..childWeightMaxKg`) a odešle je přes P2P do telefonu dítěte.
+     * Stáhne vážení z připojeného dětského profilu ve Withings a také vážení tohoto profilu uložená v DB
+     * a odešle je přes P2P do telefonu dítěte.
      */
     fun syncAndForwardChildWeights(nowMs: Long): Int {
         val childRecipient = sl.settings.childRecipientIdentity
@@ -938,11 +939,10 @@ class WithingsService internal constructor(
             }
         }
 
-        // 2. Pokud je zapnuté automatické přeposílání dětského váhového pásma z Withings (např. 12–45 kg):
+        // 2. Vážení navázaného dětského profilu uložená v DB. Profil určuje účet, ne váhové pásmo: dřívější pevné
+        //    pásmo 12–45 kg bez nastavení v UI zahazovalo vážení starších dětí (H2-11), zbývá jen kontrola věrohodnosti.
         val childWebUid = boundUid
-        if (sl.settings.childWeightAutoForward) {
-            val cMin = sl.settings.childWeightMinKg
-            val cMax = sl.settings.childWeightMaxKg
+        run {
             val today = LocalDate.now(ZoneId.of(sl.settings.zoneId))
             val recent = sl.db.observations()
                 .ofTypesIncludingDeleted(listOf(MetricType.WEIGHT.name), today.minusDays(30).toString(), today.toString())
@@ -951,7 +951,7 @@ class WithingsService internal constructor(
                     !it.deleted &&
                         it.provider == Provider.WITHINGS_API &&
                         it.accountId == childWebUid &&
-                        it.value in cMin..cMax
+                        isValidChildBodyComposition(it.type, it.value)
                 }
             recent.forEach { obs ->
                 toForward += obs
@@ -1016,20 +1016,16 @@ class WithingsService internal constructor(
             .map { it.toDomain() }
         val tombstonedIds = dbRows.filter { it.deleted && it.id !in excludedIds }.mapTo(HashSet()) { it.id }
 
-        if (sl.settings.childWeightAutoForward) {
-            val cMin = sl.settings.childWeightMinKg
-            val cMax = sl.settings.childWeightMaxKg
-            dbRows
-                .filter {
-                    it.type == MetricType.WEIGHT &&
-                        it.id !in tombstonedIds &&
-                        it.startUtcMs >= cutoffMs &&
-                        it.provider == Provider.WITHINGS_API &&
-                        it.accountId == childWebUid &&
-                        it.value in cMin..cMax
-                }
-                .forEach { collected[it.id] = it.copy(deleted = false) }
-        }
+        dbRows
+            .filter {
+                it.type == MetricType.WEIGHT &&
+                    it.id !in tombstonedIds &&
+                    it.startUtcMs >= cutoffMs &&
+                    it.provider == Provider.WITHINGS_API &&
+                    it.accountId == childWebUid &&
+                    isValidChildBodyComposition(it.type, it.value)
+            }
+            .forEach { collected[it.id] = it.copy(deleted = false) }
 
         // Záložní obnova z předchozích položek outboxu (např. po restartu aplikace v offline režimu)
         runCatchingCancellable {
@@ -1352,4 +1348,22 @@ class WithingsService internal constructor(
             return queued
         }
     }
+}
+
+/**
+ * Výsledek importu CSV (H1-V11): co parser přečetl ([parsed]) a co se po uživatelových vyřazeních uložilo ([stored];
+ * vyřazené řádky v něm jsou se `deleted = true`, do trendu nevstoupí).
+ */
+class CsvImportOutcome(val parsed: CsvImportResult, val stored: List<app.pulse4.domain.MetricObservation>) {
+    val counts: app.pulse4.ui.CsvImportSummary.Counts
+        get() = app.pulse4.ui.CsvImportSummary.Counts(
+            storedWeighings = stored.count { !it.deleted && it.type == MetricType.WEIGHT },
+            storedValues = stored.count { !it.deleted },
+            excludedWeighings = stored.count { it.deleted && it.type == MetricType.WEIGHT },
+            excludedValues = stored.count { it.deleted },
+        )
+
+    /** Zpráva pro uživatele: uložená vážení a hodnoty, vynechaná cizí vážení, první chybné řádky s čísly. */
+    fun summary(): String =
+        app.pulse4.ui.CsvImportSummary.text(counts, parsed.errors.map { app.pulse4.ui.CsvImportSummary.RowError(it.line, it.reason) })
 }

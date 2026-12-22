@@ -4,6 +4,7 @@ package app.pulse4.android.ui
 
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.android.R
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.pulse4.ui.GrantEditor
 
@@ -59,6 +60,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -140,7 +142,7 @@ fun SharingOverviewScreen(
     val grantStates by grantStateFlow.collectAsStateWithLifecycle(emptyMap())
     val totalPendingCount = pendingFamilyRequests.size + pendingHandoverGroups.size + awaitingConsentGrants.size + guardianInboxCount
 
-    var selectedTab by remember { mutableStateOf(initialTab) } // 0 = Sdílím s ostatními, 1 = Ostatní sdílejí se mnou, 2 = Čekající žádosti
+    var selectedTab by rememberSaveable { mutableStateOf(initialTab) } // 0 = Sdílím s ostatními, 1 = Ostatní sdílejí se mnou, 2 = Čekající žádosti
     var notice by remember { mutableStateOf<String?>(null) }
     var revocationPlanDialog by remember { mutableStateOf<RevocationPlan?>(null) }
     var editingGrant by remember { mutableStateOf<ShareGrant?>(null) }
@@ -345,7 +347,8 @@ fun SharingOverviewScreen(
                 1 -> IncomingSharingTab(
                     contacts = contacts,
                     receivedDaily = receivedDaily,
-                    receivedActs = receivedActs
+                    receivedActs = receivedActs,
+                    today = rememberToday(sl).value,
                 )
                 else -> PendingRequestsTab(
                     sl = sl,
@@ -511,6 +514,7 @@ private fun IncomingSharingTab(
     contacts: List<ContactRow>,
     receivedDaily: List<ReceivedRow>,
     receivedActs: List<ReceivedRow>,
+    today: java.time.LocalDate,
 ) {
     val contactsById = remember(contacts) { contacts.associateBy { it.identity } }
     val (dailyByAuthor, actsByAuthor, authors) = remember(receivedDaily, receivedActs) {
@@ -550,6 +554,19 @@ private fun IncomingSharingTab(
                 }
             }
 
+            // Den nejnovějších dat místo „Aktivní příjem“: stará data od kontaktu jsou poznat (H1-V08).
+            val freshness by produceState(app.pulse4.ui.SharedDataFreshness.LOADING, authorDaily, authorActs, today, fmt) {
+                value = withContext(Dispatchers.Default) {
+                    val newestDay = app.pulse4.ui.SharedDataFreshness.newestDay(
+                        authorDaily.map { it.objectId },
+                        authorActs.map { app.pulse4.ui.SharedDataFreshness.activityDay(it.payload) },
+                        today,
+                    )
+                    app.pulse4.ui.SharedDataFreshness.of(newestDay, today, fmt)
+                }
+            }
+            val freshnessColor = if (freshness.level == app.pulse4.ui.SharedDataFreshness.Level.STALE) Color(0xFFF59E0B) else Color(0xFF38BDF8)
+
             Card(
                 shape = RoundedCornerShape(18.dp),
                 border = BorderStroke(1.dp, Color(0xFF232A3B)),
@@ -575,7 +592,8 @@ private fun IncomingSharingTab(
                                     color = Color.White
                                 )
                                 Text(
-                                    "${authorDaily.size} denních záznamů · ${authorActs.size} aktivit",
+                                    "${pluralStringResource(R.plurals.ui2_daily_records, authorDaily.size, authorDaily.size)} · " +
+                                        pluralStringResource(R.plurals.ui2_activities, authorActs.size, authorActs.size),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF94A3B8)
                                 )
@@ -584,13 +602,13 @@ private fun IncomingSharingTab(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF38BDF8).copy(alpha = 0.16f))
+                                .background(freshnessColor.copy(alpha = 0.16f))
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
-                            Text(stringResource(R.string.ui_aktivni_prijem),
+                            Text(freshness.text,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF38BDF8)
+                                color = freshnessColor
                             )
                         }
                     }
@@ -635,6 +653,8 @@ private fun PendingRequestsTab(
     val isMinor by sl.settings.isMinorFlow.collectAsStateWithLifecycle()
     var pendingMinorAwaitingGrant by remember { mutableStateOf<Triple<ShareGrant, Group, Set<String>>?>(null) }
     val guardianInboxCount = rememberGuardianInboxCount(sl)
+    // Rozsah zpřístupněné historie se počítá ke „dnešku“ z Nastavení, stejně jako při uložení sdílení.
+    val today by rememberToday(sl)
 
     if (pendingFamilyRequests.isEmpty() && pendingHandoverGroups.isEmpty() && awaitingConsentGrants.isEmpty() && guardianInboxCount == 0) {
         EmptyStateCard(
@@ -854,7 +874,7 @@ private fun PendingRequestsTab(
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF94A3B8)
                 )
-                app.pulse4.ui.HistoryDisclosure.revealed(grant.scope, awaitingIds, java.time.LocalDate.now()).forEach { history ->
+                app.pulse4.ui.HistoryDisclosure.revealed(grant.scope, awaitingIds, today).forEach { history ->
                     Text(revealedHistoryText(contacts.firstOrNull { it.identity == history.recipient }?.displayName ?: history.recipient.take(10), history), style = MaterialTheme.typography.bodySmall, color = Color(0xFFF59E0B))
                 }
                 Spacer(Modifier.height(10.dp))
@@ -907,7 +927,7 @@ private fun PendingRequestsTab(
                         "Tento účet má profil nezletilého. Rozšíření sdílení v kruhu '${grp.name}' pro nové členy vyžaduje schválení zákonného zástupce na jeho zařízení. Žádost se odešle a sdílení se rozšíří až po schválení.",
                         style = MaterialTheme.typography.bodySmall
                     )
-                    app.pulse4.ui.HistoryDisclosure.revealed(grant.scope, awaitingIds, java.time.LocalDate.now()).take(1).forEach { history ->
+                    app.pulse4.ui.HistoryDisclosure.revealed(grant.scope, awaitingIds, today).take(1).forEach { history ->
                         Text(revealedHistoryText(stringResource(R.string.sharing_each_new_member), history), style = MaterialTheme.typography.bodySmall, color = Color(0xFFF59E0B))
                     }
                 }

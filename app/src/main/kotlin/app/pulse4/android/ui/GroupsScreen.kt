@@ -3,6 +3,7 @@
 package app.pulse4.android.ui
 
 import app.pulse4.domain.runCatchingCancellable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.pulse4.domain.czechName
 
@@ -84,6 +85,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -129,6 +131,7 @@ import app.pulse4.sync.PairingResult
 import app.pulse4.sync.Wire
 import app.pulse4.ui.Aggregation
 import app.pulse4.ui.ChartKey
+import app.pulse4.ui.CircleLeaderboard
 import app.pulse4.ui.GrantEditor
 import app.pulse4.ui.Labels
 import androidx.compose.ui.graphics.FilterQuality
@@ -1009,7 +1012,7 @@ private fun GroupTreeFolderCard(
                     }
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "${memberNames.size} členů: ${memberNames.joinToString(", ")}",
+                        "${pluralStringResource(R.plurals.ui2_members, memberNames.size, memberNames.size)}: ${memberNames.joinToString(", ")}",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFE2E8F0),
                         maxLines = 1,
@@ -1052,7 +1055,7 @@ private fun GroupTreeFolderCard(
                             Icon(Icons.AutoMirrored.Outlined.DirectionsRun, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(13.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                "$sharedActivitiesCount aktivit",
+                                pluralStringResource(R.plurals.ui2_activities, sharedActivitiesCount, sharedActivitiesCount),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = JetBrainsMonoFamily,
                                 color = Color(0xFF10B981),
@@ -1072,7 +1075,7 @@ private fun GroupTreeFolderCard(
                                 Icon(Icons.Outlined.Share, contentDescription = null, tint = accentColor, modifier = Modifier.size(13.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text(
-                                    "Sdílím $activeCategoriesCount sekcí",
+                                    pluralStringResource(R.plurals.ui2_sharing_sections, activeCategoriesCount, activeCategoriesCount),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = accentColor,
@@ -1114,7 +1117,7 @@ private fun GroupDetailBranchView(
     onOpenActivity: (String) -> Unit,
     onCompareActivities: (List<String>) -> Unit,
 ) {
-    var activeTab by remember { mutableStateOf(0) } // 0 = Metriky, 1 = Aktivity, 2 = Členové & Sdílení
+    var activeTab by rememberSaveable { mutableStateOf(0) } // 0 = Metriky, 1 = Aktivity, 2 = Členové & Sdílení
 
     val participantIds = remember(currentGroup, contacts, meId, receivedDaily) {
         if (currentGroup != null) {
@@ -1201,7 +1204,7 @@ private fun GroupDetailBranchView(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                "${participantIds.size} členů · ${memberNames.joinToString(", ")}",
+                                "${pluralStringResource(R.plurals.ui2_members, participantIds.size, participantIds.size)} · ${memberNames.joinToString(", ")}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFFCBD5E1),
                                 maxLines = 1,
@@ -1316,8 +1319,8 @@ private fun GroupMetricsComparisonSection(
     receivedDaily: List<ReceivedRow>,
 ) {
     val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
-    var activeField by remember { mutableStateOf(Field.HRV_DAILY) }
-    var windowDays by remember { mutableStateOf(7) }
+    var activeField by rememberSaveable { mutableStateOf(Field.HRV_DAILY) }
+    var windowDays by rememberSaveable { mutableStateOf(7) }
 
     val palette = listOf(
         Color(0xFF10B981), // Emerald (Já)
@@ -1346,8 +1349,10 @@ private fun GroupMetricsComparisonSection(
         else -> ""
     }
 
-    val myDataByDate by io(Triple(activeField, windowDays, units)) {
-        val today = LocalDate.now(ZoneId.of(sl.settings.zoneId))
+    // Stejný „dnes“ jako ostatní obrazovky (pásmo z Nastavení, přepnutí o půlnoci), H1-13.
+    val groupToday by rememberToday(sl)
+    val myDataByDate by io(listOf(activeField, windowDays, units, groupToday)) {
+        val today = groupToday
         val obs = if (metricTypeForField == MetricType.WEIGHT) {
             runCatchingCancellable { sl.withings.trend(MetricType.WEIGHT, windowDays) }.getOrDefault(emptyList())
         } else {
@@ -1359,7 +1364,7 @@ private fun GroupMetricsComparisonSection(
     }
 
     val datesAxis = myDataByDate?.first ?: (0 until windowDays).map {
-        LocalDate.now().minusDays((windowDays - 1 - it).toLong()).toString()
+        groupToday.minusDays((windowDays - 1 - it).toLong()).toString()
     }
     val myMap = myDataByDate?.second.orEmpty()
 
@@ -1477,7 +1482,7 @@ private fun GroupMetricsComparisonSection(
         MultiSeriesLineChart(
             series = multiSeries,
             xLabels = datesAxis.map { it.takeLast(5) },
-            title = "$groupTitle · ${windowDays} dní",
+            title = "$groupTitle · ${pluralStringResource(R.plurals.sharing_days, windowDays, windowDays)}",
             infoKey = ChartKey.GROUP_COMPARE,
             defaultIndependentScale = false
         )
@@ -1490,44 +1495,53 @@ private fun GroupMetricsComparisonSection(
             icon = if (isRanked) Icons.Outlined.EmojiEvents else Icons.Outlined.People
         )
 
-        val orderedParticipants = remember(participantIds, multiSeries, activeField, contacts, meId, isRanked) {
-            val items = participantIds.mapIndexed { idx, memberId ->
-                val seriesItem = multiSeries.firstOrNull { it.id == memberId }
-                val finiteVals = seriesItem?.values?.filterNotNull().orEmpty()
-                val latestVal = finiteVals.lastOrNull()
-                val avgVal = if (finiteVals.isNotEmpty()) finiteVals.average() else null
-                Triple(idx, memberId, Pair(latestVal, avgVal))
+        // Pořadí podle hodnot jednoho dne (posledního, kdy mají data všichni), jinak podle průměru za okno; u člena
+        // den poslední hodnoty a důvod prázdného stavu (H1-V08, CircleLeaderboard).
+        val leaderboard = remember(participantIds, multiSeries, dailyFieldsByAuthor, datesAxis, activeField, meId, isRanked) {
+            val members = participantIds.map { memberId ->
+                val values = multiSeries.firstOrNull { it.id == memberId }?.values.orEmpty()
+                val byDay = if (memberId == meId) null else dailyFieldsByAuthor[memberId].orEmpty()
+                val lastWithField = byDay?.filterValues { activeField in it }?.keys?.maxOrNull()
+                val gap = when {
+                    byDay == null -> CircleLeaderboard.Gap.NONE
+                    byDay.isEmpty() -> CircleLeaderboard.Gap.NOTHING_SHARED
+                    lastWithField == null -> CircleLeaderboard.Gap.NOT_SHARING_FIELD
+                    else -> CircleLeaderboard.Gap.NO_DATA_IN_WINDOW
+                }
+                CircleLeaderboard.Member(memberId, values, gap, lastWithField)
             }
+            CircleLeaderboard.build(datesAxis, members, ranked = isRanked, lowerIsBetter = activeField == Field.HR_DAILY)
+        }
+        CircleLeaderboard.basisNote(leaderboard, fmt)?.let { note ->
+            Text(note, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+        }
+
+        val orderedParticipants = remember(leaderboard, participantIds, contacts, meId, isRanked) {
+            val origIndex = participantIds.withIndex().associate { (i, id) -> id to i }
+            val items = leaderboard.entries.map { (origIndex[it.memberId] ?: 0) to it }
             if (isRanked) {
-                items.sortedWith(
-                    compareByDescending<Triple<Int, String, Pair<Double?, Double?>>> { it.third.first != null }
-                        .thenBy {
-                            val v = it.third.first ?: 0.0
-                            if (activeField == Field.HR_DAILY) v else -v
-                        }
-                )
+                items
             } else {
                 // U tělesných / individuálních metrik (např. váha) bez pořadí: nejdřív Já, pak podle jména.
                 items.sortedWith(
-                    compareByDescending<Triple<Int, String, Pair<Double?, Double?>>> { it.second == meId }
-                        .thenByDescending { it.third.first != null }
-                        .thenBy { (_, id, _) ->
-                            (contacts.firstOrNull { it.identity == id }?.displayName ?: id).lowercase()
+                    compareByDescending<Pair<Int, CircleLeaderboard.Entry>> { it.second.memberId == meId }
+                        .thenByDescending { it.second.shown != null }
+                        .thenBy { (_, e) ->
+                            (contacts.firstOrNull { it.identity == e.memberId }?.displayName ?: e.memberId).lowercase()
                         }
                 )
             }
         }
 
-        orderedParticipants.forEachIndexed { rankIdx, (origIdx, memberId, stats) ->
+        orderedParticipants.forEach { (origIdx, entry) ->
+            val memberId = entry.memberId
             val isMe = memberId == meId
             val contact = contacts.firstOrNull { it.identity == memberId }
             val displayShort = if (isMe) "Já" else contact?.displayName ?: memberId.take(8)
             val memberName = if (isMe) "Já (vlastník)" else contact?.displayName ?: (memberId.take(8) + "…")
             val memberColor = palette[origIdx % palette.size]
-            val seriesItem = multiSeries.firstOrNull { it.id == memberId }
-            val finiteVals = seriesItem?.values?.filterNotNull().orEmpty()
-            val latestVal = stats.first
-            val avgVal = stats.second
+            val latestVal = entry.shown
+            val avgVal = entry.average
 
             Card(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
@@ -1557,7 +1571,7 @@ private fun GroupMetricsComparisonSection(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                             val badgeText = when {
-                                isRanked -> if (latestVal != null) "#${rankIdx + 1}" else "—"
+                                isRanked -> entry.rank?.let { "#$it" } ?: "—"
                                 isMe -> "Já"
                                 else -> memberInitials(displayShort)
                             }
@@ -1588,9 +1602,7 @@ private fun GroupMetricsComparisonSection(
                                     )
                                 }
                                 Text(
-                                    if (isMe) "Moje lokální měření"
-                                    else if (finiteVals.isNotEmpty()) "P2P synchronizováno (${finiteVals.size}/${windowDays} dní)"
-                                    else "Čeká na sdílená P2P data",
+                                    CircleLeaderboard.memberStatus(entry, isMe, windowDays, fmt),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF94A3B8)
                                 )
@@ -1608,10 +1620,13 @@ private fun GroupMetricsComparisonSection(
                                 fontWeight = FontWeight.ExtraBold,
                                 color = if (latestVal != null) memberColor else Color(0xFF64748B)
                             )
-                            if (avgVal != null && finiteVals.size >= 2) {
+                            CircleLeaderboard.valueNote(entry, fmt)?.let { note ->
+                                Text(note, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 10.sp)
+                            }
+                            if (avgVal != null && entry.count >= 2) {
                                 val rangeDecimals = if (activeField == Field.WEIGHT || activeField == Field.SLEEP_DURATION) 1 else 0
                                 Text(
-                                    "Ø ${formatGroupFieldValue(activeField, avgVal)} · ${fmt.number(finiteVals.min(), rangeDecimals)}–${fmt.number(finiteVals.max(), rangeDecimals)}",
+                                    "Ø ${formatGroupFieldValue(activeField, avgVal)} · ${fmt.number(entry.min ?: avgVal, rangeDecimals)}–${fmt.number(entry.max ?: avgVal, rangeDecimals)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = JetBrainsMonoFamily,
                                     color = Color(0xFFCBD5E1),
@@ -1665,8 +1680,8 @@ private fun GroupSharedActivitiesSection(
     onOpenActivity: (String) -> Unit,
     onCompareActivities: (List<String>) -> Unit,
 ) {
-    var filterMode by remember { mutableStateOf(0) } // 0 = Vše v kruhu, 1 = Od členů kruhu, 2 = Moje
-    var selectedActsForCompare by remember { mutableStateOf(setOf<String>()) }
+    var filterMode by rememberSaveable { mutableStateOf(0) } // 0 = Vše v kruhu, 1 = Od členů kruhu, 2 = Moje
+    var selectedActsForCompare by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf(setOf<String>()) }
 
     val contactsMap = remember(contacts) { contacts.associate { it.identity to it.displayName } }
     val participantSet = remember(participantIds) { participantIds.toSet() }
@@ -1722,7 +1737,8 @@ private fun GroupSharedActivitiesSection(
                         maxHeartRate = row.maxHeartRate,
                         caloriesKcal = row.caloriesKcal,
                         aerobicTe = row.aerobicTe,
-                        trainingLoad = row.trainingLoad
+                        trainingLoad = row.trainingLoad,
+                        zoneId = row.zoneId,
                     )
                 } else {
                     val a = row.json?.let { js -> runCatchingCancellable { Wire.json.decodeFromString(Activity.serializer(), js) }.getOrNull() } ?: return@mapNotNull null
@@ -1742,11 +1758,13 @@ private fun GroupSharedActivitiesSection(
                         maxHeartRate = a.maxHeartRate,
                         caloriesKcal = a.caloriesKcal,
                         aerobicTe = a.aerobicTrainingEffect,
-                        trainingLoad = a.trainingLoad
+                        trainingLoad = a.trainingLoad,
+                        zoneId = a.zoneId,
                     )
                 }
             }
-            (shared + mine).sortedByDescending { it.startUtcMs ?: 0L }
+            // Sdílená aktivita bez přesného času na svém dni, ne pod všemi mými (H1-V01).
+            sortActivitiesNewestFirst(shared + mine, defaultZone)
         }
     }
 
@@ -1881,7 +1899,7 @@ private fun GroupBranchMembersAndSharingSection(
 ) {
     val scope = rememberCoroutineScope()
     var notice by remember { mutableStateOf<String?>(null) }
-    var selectedSourceMode by remember { mutableStateOf(0) } // 0 = Všechny zdroje, 1 = Withings, 2 = Garmin
+    var selectedSourceMode by rememberSaveable { mutableStateOf(0) } // 0 = Všechny zdroje, 1 = Withings, 2 = Garmin
     var showHandoverDialog by remember { mutableStateOf(false) }
     var showDissolveConfirmDialog by remember { mutableStateOf(false) }
     val confirm = rememberConfirmAction()
@@ -1993,13 +2011,14 @@ private fun GroupBranchMembersAndSharingSection(
         )
     }
 
+    // Popisek pod názvem se počítá z polí grantu (SharingCategoryText), aby říkal, co se opravdu sdílí.
     val categories = listOf(
-        Triple(Category.SLEEP, "Spánek" to "Doba spánku, skóre a fáze", R.drawable.img_motif_sleep_night),
-        Triple(Category.HRV, "HRV & Regenerace" to "Noční variabilita tepu rMSSD", R.drawable.img_motif_hrv_autonomic),
-        Triple(Category.BODY_BATTERY, "Body Battery" to "Nabití energie a denní průběh", R.drawable.img_motif_body_battery),
-        Triple(Category.HEART_RATE, "Klidový tep" to "Klidová tepová frekvence", R.drawable.img_motif_heart_pulse),
-        Triple(Category.ACTIVITY, "Aktivity & GPS trasy" to "Souhrny aktivit, tempo a trasy", R.drawable.img_alpine_trail_hero),
-        Triple(Category.BODY_COMPOSITION, "Váha & Tělo" to "Hmotnost a procento tuku", R.drawable.img_motif_body_silhouette)
+        Triple(Category.SLEEP, "Spánek", R.drawable.img_motif_sleep_night),
+        Triple(Category.HRV, "HRV & Regenerace", R.drawable.img_motif_hrv_autonomic),
+        Triple(Category.BODY_BATTERY, "Body Battery", R.drawable.img_motif_body_battery),
+        Triple(Category.HEART_RATE, "Klidový tep", R.drawable.img_motif_heart_pulse),
+        Triple(Category.ACTIVITY, "Aktivity & GPS trasy", R.drawable.img_alpine_trail_hero),
+        Triple(Category.BODY_COMPOSITION, "Váha & Tělo", R.drawable.img_motif_body_silhouette)
     )
 
     val targetRecipients = remember(currentGroup, contacts, meId) {
@@ -2165,11 +2184,11 @@ private fun GroupBranchMembersAndSharingSection(
                     }
                 }
 
-                var pendingGroupEnableCat by remember { mutableStateOf<Pair<Category, String>?>(null) }
-                var pendingGroupDisableCat by remember { mutableStateOf<Pair<Category, String>?>(null) }
-                var includeActRoute by remember { mutableStateOf(false) }
-                var includeActExactTime by remember { mutableStateOf(false) }
-                var includeActCharts by remember { mutableStateOf(false) }
+                var pendingGroupEnableCat by rememberSaveable { mutableStateOf<Pair<Category, String>?>(null) }
+                var pendingGroupDisableCat by rememberSaveable { mutableStateOf<Pair<Category, String>?>(null) }
+                var includeActRoute by rememberSaveable { mutableStateOf(false) }
+                var includeActExactTime by rememberSaveable { mutableStateOf(false) }
+                var includeActCharts by rememberSaveable { mutableStateOf(false) }
 
                 pendingGroupEnableCat?.let { (cat, catTitle) ->
                     AlertDialog(
@@ -2319,8 +2338,8 @@ private fun GroupBranchMembersAndSharingSection(
                         color = Color(0xFFF59E0B)
                     )
                 } else {
-                    categories.forEach { (cat, info, bgRes) ->
-                        val (title, subtitle) = info
+                    categories.forEach { (cat, title, bgRes) ->
+                        val subtitle = app.pulse4.ui.SharingCategoryText.forCircle(activeGrants, currentGroup.id, cat)
                         val catColor = cat.unifiedColor()
                         val matchingGrant = GrantEditor.findGroupCategoryGrant(activeGrants, currentGroup?.id, cat)
                         val isEnabled = matchingGrant != null
@@ -2330,7 +2349,7 @@ private fun GroupBranchMembersAndSharingSection(
                                 (consentUiLabel(grantStates[g.id] ?: ConsentUiState.NOT_REQUIRED)?.let { " · $it" } ?: "")
                         }.orEmpty()
                         val otherInfoText = if (!isEnabled && otherCoverage.isNotEmpty()) {
-                            " · ${otherCoverage.size} členů už tato data dostává jinak"
+                            " · " + pluralStringResource(R.plurals.ui2_members_receiving_otherwise, otherCoverage.size, otherCoverage.size)
                         } else {
                             ""
                         }
@@ -2743,8 +2762,7 @@ internal fun PairingModalDialog(
                             Spacer(Modifier.height(8.dp))
                             Button(
                                 onClick = {
-                                    copySensitiveToClipboard(ctx, "Pulse4 párovací kód", text)
-                                    msg = "Párovací kód zkopírován do schránky."
+                                    msg = sensitiveCopyMessage(ctx, R.string.ui2_pairing_code_copied, copySensitiveToClipboard(ctx, "Pulse4 párovací kód", text))
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {

@@ -107,10 +107,16 @@ internal object BackupContent {
      */
     val preferenceKeys: List<String> = listOf(
         "displayName", PRIVACY_ZONES, "unitSystem", "showChartPoints", "showAllTodayWidgets", "todayWidgetOrder",
-        "metricsFilterState", "weightFilterEnabled", "weightFilterMinKg", "weightFilterMaxKg", "weightPref",
-        CONFIRMED_WEIGHINGS, "body3dGenderOverride", "hcHiddenOrigins", "childWeightAutoForward", "childWeightMinKg",
-        "childWeightMaxKg", "ble.hr.morningDurationMs", ZONE_MODE, FIXED_ZONE,
+        "metricsFilterState", "weightFilterEnabled", "weightFilterMinKg", "weightFilterMaxKg",
+        CONFIRMED_WEIGHINGS, "body3dGenderOverride", "hcHiddenOrigins", "ble.hr.morningDurationMs", ZONE_MODE, FIXED_ZONE,
     ) + SyncProvider.entries.map { "sync.${it.key}.intervalMin" }
+
+    /**
+     * Nastavení, která záloha dřív nesla a aplikace je už nemá (H2-11: neměla žádný zápis ani UI, chovala se jako
+     * konstanty). Starší záloha je může obsahovat: obnova je mlčky vynechá a nepočítá je mezi položky, „které tato
+     * verze neumí přečíst“. Ta hláška uživatele posílá aktualizovat aplikaci, a tady není co aktualizovat.
+     */
+    val retiredPreferenceKeys: Set<String> = setOf("weightPref", "childWeightAutoForward", "childWeightMinKg", "childWeightMaxKg")
 
     const val PRIVACY_ZONES = "privacyZones"
 

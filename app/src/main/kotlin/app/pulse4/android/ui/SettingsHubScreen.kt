@@ -3,6 +3,7 @@
 package app.pulse4.android.ui
 
 import app.pulse4.domain.runCatchingCancellable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -99,6 +100,7 @@ import app.pulse4.sharing.ShareGrant
 import app.pulse4.sharing.TimeScope
 import app.pulse4.sync.DeliveryState
 import app.pulse4.sync.Wire
+import app.pulse4.ui.CzechPlural
 import app.pulse4.ui.Fmt
 import app.pulse4.ui.GrantEditor
 import app.pulse4.ui.Labels
@@ -130,9 +132,10 @@ fun SettingsHubScreen(
     var selectedTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
     val experimentalToolsEnabled by sl.settings.experimentalToolsEnabledFlow.collectAsStateWithLifecycle()
     val showExperimental = app.pulse4.android.BuildConfig.DEBUG || experimentalToolsEnabled
-    val activeTab = if (selectedTab == 6 && !showExperimental) 0 else selectedTab
+    val activeTab = app.pulse4.ui.SettingsTabs.shown(selectedTab, showExperimental)
     // Systémové „zpět“ v jiné sekci nastavení vrací na výchozí sekci místo opuštění obrazovky.
-    androidx.activity.compose.BackHandler(enabled = activeTab != initialTab) { selectedTab = initialTab }
+    val homeTab = app.pulse4.ui.SettingsTabs.shown(initialTab, showExperimental)
+    androidx.activity.compose.BackHandler(enabled = activeTab != homeTab) { selectedTab = homeTab }
     val tabs = buildList {
         add(Triple("Jednotky & Mapy", "KALIBRACE", 0))
         add(Triple("Sdílení", "CO SDÍLÍM", 1))
@@ -922,7 +925,10 @@ private fun GlobalSharingSection(
     onOpenSharingOverview: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
-    val grants by remember(sl) { sl.db.grants().all() }.collectAsStateWithLifecycle(emptyList())
+    // null = oprávnění se z databáze ještě nenačetla. Potvrzení obnovené po otočení nebo obnově procesu se do té doby
+    // neukáže: počítalo by změny proti prázdnému seznamu a uložení by stará oprávnění nenahradilo.
+    val grantRows by remember(sl) { sl.db.grants().all() }.collectAsStateWithLifecycle(null)
+    val grants = grantRows.orEmpty()
     val contacts by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(emptyList())
     val groups by remember(sl) { sl.db.grants().groups() }.collectAsStateWithLifecycle(emptyList())
     val grantStateFlow = remember(sl) { sl.shareService.consentStateByGrant() }
@@ -966,21 +972,24 @@ private fun GlobalSharingSection(
     val resolvedSources = remember(selectedSourceChoice, directGrants, sourceModified) {
         GrantEditor.resolveSources(selectedSourceChoice, directGrants.firstOrNull()?.sources, sourceModified)
     }
-    val today = remember(sl.settings.zoneId) { LocalDate.now(ZoneId.of(sl.settings.zoneId)) }
+    val today by rememberToday(sl)
     val currentDiff = remember(directGrants, enabledCategories, selectedRecipients, extraActivityFields, resolvedSources, today) {
         GrantEditor.computeGlobalDiff(directGrants, enabledCategories, selectedRecipients, extraActivityFields, resolvedSources, today = today)
     }
-    var showConfirmSaveDialog by remember { mutableStateOf(false) }
-    var pendingRevokeGrant by remember { mutableStateOf<ShareGrant?>(null) }
+    // Otevřená potvrzení přežijí otočení (H1-V10). Grant k odvolání se pamatuje přes id a hledá se mezi aktivními,
+    // takže dialog nad grantem, který mezitím zanikl, sám zmizí.
+    var showConfirmSaveDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingRevokeGrantId by rememberSaveable { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
 
+    // Popisek pod názvem se počítá z polí, která uložení nasdílí (SharingCategoryText), ne z pevného textu.
     val sectionDefs = listOf(
-        Triple(Category.SLEEP, "Spánek" to "Délka spánku, skóre kvality a fáze spánku", R.drawable.img_motif_sleep_night),
-        Triple(Category.BODY_BATTERY, "Body Battery & Regenerace" to "Denní maximum energie, denní min/max a křivka", R.drawable.img_motif_body_battery),
-        Triple(Category.HEART_RATE, "Kardio & Klidový tep" to "Klidová tepová frekvence a denní průběh", R.drawable.img_motif_heart_pulse),
-        Triple(Category.HRV, "Variabilita tepu (HRV)" to "Noční rMSSD průměr a průběh regenerace", R.drawable.img_motif_hrv_autonomic),
-        Triple(Category.ACTIVITY, "Aktivity & Trasy" to "Sportovní záznamy, souhrny, křivky a sanitizované GPS trasy", R.drawable.img_alpine_trail_hero),
-        Triple(Category.BODY_COMPOSITION, "Tělesné složení & Váha" to "Tělesná hmotnost a procento tělesného tuku", R.drawable.img_motif_body_silhouette)
+        Triple(Category.SLEEP, "Spánek", R.drawable.img_motif_sleep_night),
+        Triple(Category.BODY_BATTERY, "Body Battery & Regenerace", R.drawable.img_motif_body_battery),
+        Triple(Category.HEART_RATE, "Kardio & Klidový tep", R.drawable.img_motif_heart_pulse),
+        Triple(Category.HRV, "Variabilita tepu (HRV)", R.drawable.img_motif_hrv_autonomic),
+        Triple(Category.ACTIVITY, "Aktivity & Trasy", R.drawable.img_alpine_trail_hero),
+        Triple(Category.BODY_COMPOSITION, "Tělesné složení & Váha", R.drawable.img_motif_body_silhouette)
     )
 
     Column(
@@ -1042,8 +1051,8 @@ private fun GlobalSharingSection(
 
                 Spacer(Modifier.height(10.dp))
 
-                sectionDefs.forEach { (cat, texts, bgRes) ->
-                    val (title, subtitle) = texts
+                sectionDefs.forEach { (cat, title, bgRes) ->
+                    val subtitle = app.pulse4.ui.SharingCategoryText.forDirect(directGrants, cat, extraActivityFields)
                     val isOn = cat in enabledCategories
                     val catColor = cat.unifiedColor()
                     Card(
@@ -1216,16 +1225,19 @@ private fun GlobalSharingSection(
                     Text(stringResource(R.string.ui_ulozit_globalni_profil_sdileni))
                 }
 
-                if (showConfirmSaveDialog) {
+                if (showConfirmSaveDialog && grantRows != null) {
                     val diff = currentDiff
                     val isMinor = sl.settings.ageState != app.pulse4.sharing.AgeState.ADULT
                     val isRevokingAll = selectedRecipients.isEmpty() || enabledCategories.isEmpty()
                     val needsWideningConfirm = !isRevokingAll && (diff.scopeWidened || diff.planRightsWidened)
                     val needsGuardianConsent = isMinor && !isRevokingAll &&
                         (diff.addedByRecipient.isNotEmpty() || diff.scopeWidened || diff.planRightsWidened)
-                    var wideningConfirmed by remember(showConfirmSaveDialog) { mutableStateOf(false) }
+                    // Zaškrtnutí platí jen pro změny, které dialog právě ukazuje (WideningConsent): otočení ho zachová,
+                    // jiný rozdíl ne. Po zavření dialogu stav zaniká, nové otevření začíná nezaškrtnuté.
+                    var confirmedWidening by rememberSaveable { mutableStateOf<Int?>(null) }
+                    val wideningConfirmed = app.pulse4.ui.WideningConsent.holds(confirmedWidening, diff)
                     fun contactName(id: String) = contacts.firstOrNull { it.identity == id }?.displayName ?: id.take(10)
-                    fun categoryLabel(cat: Category) = sectionDefs.firstOrNull { it.first == cat }?.second?.first ?: cat.name
+                    fun categoryLabel(cat: Category) = sectionDefs.firstOrNull { it.first == cat }?.second ?: cat.name
                     fun formatScope(scope: TimeScope): String = when (scope.kind) {
                         TimeScope.Kind.ONCE -> "Jednorázově (${scope.from ?: "?"}–${scope.to ?: "?"})"
                         TimeScope.Kind.FROM -> "Od ${scope.from ?: "?"}"
@@ -1307,7 +1319,10 @@ private fun GlobalSharingSection(
                                 }
                                 if (needsWideningConfirm) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Checkbox(checked = wideningConfirmed, onCheckedChange = { wideningConfirmed = it })
+                                        Checkbox(
+                                            checked = wideningConfirmed,
+                                            onCheckedChange = { confirmedWidening = if (it) app.pulse4.ui.WideningConsent.keyOf(diff) else null },
+                                        )
                                         Spacer(Modifier.width(6.dp))
                                         Text(stringResource(R.string.ui_potvrzuji_rozsireni_casoveho_rozsahu_nebo_prav),
                                             style = MaterialTheme.typography.labelSmall,
@@ -1355,7 +1370,8 @@ private fun GlobalSharingSection(
                                                 onSuccess = { saved ->
                                                     isDirty = false
                                                     if (saved != null) {
-                                                        "Globální sdílení uloženo (${enabledCategories.size} sekcí, ${saved.fields.size} polí) a zařazeno k odeslání."
+                                                        "Globální sdílení uloženo (${CzechPlural.count(enabledCategories.size, "sekce", "sekce", "sekcí")}, " +
+                                                            "${CzechPlural.count(saved.fields.size, "pole", "pole", "polí")}) a zařazeno k odeslání."
                                                     } else {
                                                         "Přímé globální sdílení bylo vypnuto. Kruhy zůstaly beze změny."
                                                     }
@@ -1423,12 +1439,13 @@ private fun GlobalSharingSection(
                 Column(Modifier.padding(14.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "Aktivní grant · ${g.recipients.size} příjemců · ${g.fields.size} polí",
+                            "Aktivní grant · ${pluralStringResource(R.plurals.ui2_recipients, g.recipients.size, g.recipients.size)} · " +
+                                "${pluralStringResource(R.plurals.ui2_fields, g.fields.size, g.fields.size)}",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White
                         )
-                        TextButton(onClick = { pendingRevokeGrant = g }) {
+                        TextButton(onClick = { pendingRevokeGrantId = g.id }) {
                             Text(stringResource(R.string.ui_odvolat), color = MaterialTheme.colorScheme.error)
                         }
                     }
@@ -1441,23 +1458,23 @@ private fun GlobalSharingSection(
             }
         }
 
-        pendingRevokeGrant?.let { g ->
+        pendingRevokeGrantId?.let { id -> activeGrants.firstOrNull { it.id == id } }?.let { g ->
             AlertDialog(
-                onDismissRequest = { pendingRevokeGrant = null },
+                onDismissRequest = { pendingRevokeGrantId = null },
                 containerColor = Color(0xFF0A101B),
                 titleContentColor = Color.White,
                 textContentColor = Color(0xFFCBD5E1),
                 title = { Text(stringResource(R.string.ui_odvolat_opravneni), fontWeight = FontWeight.ExtraBold) },
                 text = {
                     Text(
-                        "Sdílení pro ${g.recipients.size} příjemců (${g.fields.size} polí) se okamžitě zastaví a data, která nesdílí jiný grant, budou u příjemce smazána.",
+                        "Sdílení pro ${CzechPlural.count(g.recipients.size, "příjemce", "příjemce", "příjemců")} (${CzechPlural.count(g.fields.size, "pole", "pole", "polí")}) se okamžitě zastaví a data, která nesdílí jiný grant, budou u příjemce smazána.",
                         style = MaterialTheme.typography.bodySmall
                     )
                 },
                 confirmButton = {
                     Button(onClick = {
                         val targetId = g.id
-                        pendingRevokeGrant = null
+                        pendingRevokeGrantId = null
                         scope.launch {
                             withContext(Dispatchers.IO) {
                                 val now = System.currentTimeMillis()
@@ -1470,7 +1487,7 @@ private fun GlobalSharingSection(
                     }) { Text(stringResource(R.string.ui_odvolat)) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { pendingRevokeGrant = null }) { Text(stringResource(R.string.ui_zrusit), color = Color(0xFF94A3B8)) }
+                    TextButton(onClick = { pendingRevokeGrantId = null }) { Text(stringResource(R.string.ui_zrusit), color = Color(0xFF94A3B8)) }
                 }
             )
         }
@@ -1540,19 +1557,33 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
             minKg = sl.settings.weightFilterMinKg,
             maxKg = sl.settings.weightFilterMaxKg,
             childRecipientIdentity = sl.settings.childRecipientIdentity,
-            childAutoForward = sl.settings.childWeightAutoForward,
-            childMinKg = sl.settings.childWeightMinKg,
-            childMaxKg = sl.settings.childWeightMaxKg,
             acceptFromParent = sl.settings.acceptWeightFromParent,
             childWithingsUserId = sl.withings.childUserId()
         )
     }
-    val keyExpires by io(tick + states.size) {
-        val raw = sl.secrets.getString(SecretStore.GARMIN_API_KEY_EXPIRES)?.toLongOrNull()
-        if (raw != null && raw <= System.currentTimeMillis() + 2L * 86_400_000L) {
-            sl.secrets.delete(SecretStore.GARMIN_API_KEY_EXPIRES)
-            null
-        } else raw
+    // Datum vypršení klíče zadává uživatel podle portálu Garminu; API sděluje jen platnost access tokenu (H2-11).
+    val keyExpires by io(tick + states.size) { sl.secrets.getString(SecretStore.GARMIN_API_KEY_EXPIRES)?.toLongOrNull() }
+    val keyExpiryZone = rememberSettingsZone(sl)
+    val keyExpiryToday by rememberToday(sl)
+    val pickKeyExpiry: () -> Unit = {
+        showGarminKeyExpiryPicker(
+            ctx,
+            initial = keyExpires?.let { Status.keyExpiryDate(it, keyExpiryZone) } ?: keyExpiryToday,
+            canClear = keyExpires != null,
+            onPicked = { date ->
+                val expiresAt = Status.keyExpiryEndOf(date, keyExpiryZone)
+                scope.launch(Dispatchers.IO) {
+                    sl.secrets.putString(SecretStore.GARMIN_API_KEY_EXPIRES, expiresAt.toString())
+                    tick++
+                }
+            },
+            onCleared = {
+                scope.launch(Dispatchers.IO) {
+                    sl.secrets.delete(SecretStore.GARMIN_API_KEY_EXPIRES)
+                    tick++
+                }
+            },
+        )
     }
     val savedGarminKey by io(tick) { sl.secrets.getString(SecretStore.GARMIN_API_KEY) }
     val hasGarminKey = !savedGarminKey.isNullOrBlank()
@@ -1591,9 +1622,8 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
             notice = withContext(Dispatchers.IO) {
                 val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: return@withContext "Soubor nelze přečíst."
-                val r = sl.withings.importCsv(bytes)
-                "Naimportováno ${r.items.size} měření" +
-                    if (r.errors.isNotEmpty()) " (přeskočeno ${r.errors.size})" else ""
+                // Vážení a hodnoty opravdu uložené po vyřazeních a důvody přeskočených řádků (H1-V11).
+                sl.withings.importCsv(bytes).summary()
             }
             tick++
         }
@@ -1731,25 +1761,8 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
         when (sub) {
             // ───────────────────────── GARMIN ─────────────────────────
             0 -> {
-                fun summarizeGarminSync(res: Map<SyncArea, app.pulse4.provider.AreaResult>?): String {
-                    if (res == null) return "Synchronizace již probíhá."
-                    val okAreas = res.values.filterIsInstance<app.pulse4.provider.AreaResult.Success>()
-                    val failedAreas = res.entries.mapNotNull { (a, r) ->
-                        when (r) {
-                            is app.pulse4.provider.AreaResult.Failed -> "${a.name}: ${Labels.error(r.error)}"
-                            is app.pulse4.provider.AreaResult.NeedsUser -> "${a.name}: vyžaduje přihlášení/klíč"
-                            else -> null
-                        }
-                    }
-                    val totalSaved = okAreas.sumOf { it.saved }
-                    return if (okAreas.isNotEmpty() && failedAreas.isEmpty()) {
-                        "Garmin synchronizován (${okAreas.size} oblastí, uloženo $totalSaved záznamů)."
-                    } else if (okAreas.isNotEmpty()) {
-                        "Garmin částečně synchronizován (${okAreas.size}/${res.size} oblastí, $totalSaved záznamů). Chyby: ${failedAreas.joinToString(", ")}"
-                    } else {
-                        "Synchronizace Garmin selhala (${failedAreas.joinToString(", ")}). Zkontrolujte klíč nebo přihlášení."
-                    }
-                }
+                fun summarizeGarminSync(res: Map<SyncArea, app.pulse4.provider.AreaResult>?): String =
+                    app.pulse4.ui.GarminSyncSummary.summarize(res, fmt)
 
                 AccountCard("Přihlášení Garmin Connect", if (garminLoggedIn == true) "Přihlášeno" else null) {
                     Text(stringResource(R.string.ui_pro_prime_stahovani_metrik_aktivit_a),
@@ -1944,7 +1957,8 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             listOf(
                                 "Přihlaste se na Garmin Developer Portal.",
                                 "V sekci Personal API vygenerujte klíč (začíná GCDC_).",
-                                "Vložte ho sem a klikněte na Uložit a synchronizovat."
+                                "Vložte ho sem a klikněte na Uložit a synchronizovat.",
+                                stringResource(R.string.ui2_garmin_key_expiry_help),
                             )
                         ) {
                             OutlinedButton(
@@ -1973,7 +1987,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                 )
                                 Status.keyExpiry(keyExpires, System.currentTimeMillis())?.let { exp ->
                                     Text(
-                                        "Platnost z API: ${exp.text}",
+                                        stringResource(R.string.ui2_garmin_key_validity, exp.text),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (exp.warn) MaterialTheme.colorScheme.error else Color(0xFF10B981)
@@ -1982,6 +1996,12 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF10B981)
                                 )
+                                TextButton(onClick = pickKeyExpiry, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp)) {
+                                    Text(
+                                        stringResource(if (keyExpires == null) R.string.ui2_garmin_key_expiry_set else R.string.ui2_garmin_key_expiry_change),
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                }
                             }
                             Box(
                                 modifier = Modifier
@@ -2076,7 +2096,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                                 }
                                             } else {
                                                 sl.secrets.putString(SecretStore.GARMIN_API_KEY, trimmed)
-                                                // Smažeme případnou umělou expiraci – nastaví se pouze tehdy, když ji vrátí samo API
+                                                // Datum vypršení patřilo předchozímu klíči; u nového ho uživatel zadá znovu.
                                                 sl.secrets.delete(SecretStore.GARMIN_API_KEY_EXPIRES)
                                                 apiKey = ""
                                                 editingGarminKey = false
@@ -2262,7 +2282,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                 }
                                 if (summaryParts.isNotEmpty()) {
                                     Text(
-                                        "Poslední měření (${summaryParts.size} metrik): ${summaryParts.joinToString(" · ")}",
+                                        "Poslední měření (${pluralStringResource(R.plurals.ui2_metrics, summaryParts.size, summaryParts.size)}): ${summaryParts.joinToString(" · ")}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color(0xFFCBD5E1)
                                     )
@@ -2638,7 +2658,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                             onClick = {
                                                 scope.launch(Dispatchers.IO) {
                                                     val sent = sl.withings.syncAndForwardChildWeights(System.currentTimeMillis())
-                                                    notice = if (sent > 0) "Odesláno $sent vážení dítěte."
+                                                    notice = if (sent > 0) "${CzechPlural.word(sent, "Odesláno", "Odeslána", "Odesláno")} $sent vážení dítěte."
                                                     else if ((wCfg?.childRecipientIdentity ?: "").isBlank()) "Vyberte, komu posílat."
                                                     else "Nic nového k odeslání."
                                                     tick++
@@ -3210,7 +3230,7 @@ private fun SyncIntervalCard(provider: SyncProvider, sl: ServiceLocator) {
                 when {
                     current == null -> "Načítám…"
                     current == SyncSchedule.OFF -> "Automatické stahování dat z $name je vypnuté. Tlačítko „Synchronizovat“ funguje dál."
-                    else -> "Data z $name se na pozadí stahují zhruba každých ${SyncSchedule.label(current)} " +
+                    else -> "Data z $name se na pozadí stahují zhruba ${SyncSchedule.every(current)} " +
                         "(výchozí: ${SyncSchedule.label(provider.defaultMinutes)}). Je to nejkratší odstup, ne záruka: když telefon spí " +
                         "nebo aplikaci dlouho neotevřete, Android práci na pozadí odkládá i o hodiny. Otevření aplikace data dožene."
                 },
@@ -4598,9 +4618,6 @@ private data class WithingsSettingsSnapshot(
     val minKg: Double,
     val maxKg: Double,
     val childRecipientIdentity: String,
-    val childAutoForward: Boolean,
-    val childMinKg: Double,
-    val childMaxKg: Double,
     val acceptFromParent: Boolean,
     val childWithingsUserId: String?,
 )

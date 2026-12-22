@@ -5,8 +5,12 @@ import app.pulse4.sharing.TimeScope
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
-/** Starší dny, které uložení sdílení jednomu příjemci hned zpřístupní ([from] až [to] včetně, vše před dneškem). */
-data class RevealedHistory(val recipient: String, val from: LocalDate, val to: LocalDate) {
+/**
+ * Starší dny, které uložení sdílení jednomu příjemci hned zpřístupní ([from] až [to] včetně, vše před dneškem).
+ * [untilYesterday] říká, že rozsah končí včerejškem toho „dnes“, ze kterého byl spočítán; text potvrzení se tak
+ * nemusí ptát hodin znovu (a jinak, než jak se ptal výpočet).
+ */
+data class RevealedHistory(val recipient: String, val from: LocalDate, val to: LocalDate, val untilYesterday: Boolean) {
     val days: Long get() = ChronoUnit.DAYS.between(from, to) + 1
 }
 
@@ -21,6 +25,6 @@ object HistoryDisclosure {
         val end = scope?.to?.takeIf { scope.kind == TimeScope.Kind.ONCE }
             ?.let { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() }
         val to = if (end != null && end.isBefore(yesterday)) end else yesterday
-        return if (from == null || from.isAfter(to)) emptyList() else recipients.sorted().map { RevealedHistory(it, from, to) }
+        return if (from == null || from.isAfter(to)) emptyList() else recipients.sorted().map { RevealedHistory(it, from, to, untilYesterday = to == yesterday) }
     }
 }

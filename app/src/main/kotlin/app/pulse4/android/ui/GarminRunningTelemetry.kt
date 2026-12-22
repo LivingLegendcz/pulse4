@@ -190,12 +190,12 @@ fun getTelemetryTopicContent(topic: TelemetryTopic): TelemetryInfoContent = when
     )
     TelemetryTopic.SPEED -> TelemetryInfoContent(
         title = "Tempo a Rychlost",
-        subtitle = "Minuty na kilometr (min/km) a km/h",
+        subtitle = if (fmt.isImperial) "Minuty na míli (min/mi) a mph" else "Minuty na kilometr (min/km) a km/h",
         description = "Tempo udává čas potřebný k uběhnutí jednoho kilometru. Plynulé rovnoměrné tempo bez prudkých výkyvů šetří svalový glykogen."
     )
     TelemetryTopic.ELEVATION -> TelemetryInfoContent(
         title = "Nadmořská výška",
-        subtitle = "Výškový profil trasy v metrech",
+        subtitle = if (fmt.isImperial) "Výškový profil trasy ve stopách (ft)" else "Výškový profil trasy v metrech",
         description = "Zobrazuje stoupání a klesání v průběhu trasy zaznamenané barometrem nebo GPS. Pomáhá vysvětlit výkyvy v tepu a tempu."
     )
     TelemetryTopic.POWER -> TelemetryInfoContent(
@@ -1452,8 +1452,8 @@ fun GapCard(
 
     fun fmtP(p: Double): String = fmt.pace(p)
 
-    val deltaS = realPaceSPerKm - gapPaceSPerKm
-    val deltaStr = if (deltaS > 0) "-%d s/km".format(deltaS.toInt()) else "+%d s/km".format(-deltaS.toInt())
+    // Rozdíl v jednotkách tempa uživatele (s/km nebo s/mi) a z týchž zaokrouhlených temp, která karta ukazuje (H1-14).
+    val deltaStr = fmt.paceDelta(realPaceSPerKm, gapPaceSPerKm)
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -1554,7 +1554,7 @@ fun GapCard(
                 }
 
                 Spacer(Modifier.height(8.dp))
-                val ascStr = ascentM?.let { "+%.0f m".format(it) } ?: "převýšení"
+                val ascStr = ascentM?.let { "+${fmt.elevation(it)}" } ?: "převýšení"
                 Text(
                     if (fromDevice) stringResource(R.string.physio_gap_note_device, fmtP(gapPaceSPerKm))
                     else stringResource(R.string.physio_gap_note_model, ascStr, fmtP(gapPaceSPerKm)),

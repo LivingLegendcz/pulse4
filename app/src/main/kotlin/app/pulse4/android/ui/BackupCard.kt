@@ -75,6 +75,7 @@ internal fun BackupCard(sl: ServiceLocator) {
     val controller = sl.backupController
     val state by controller.state.collectAsStateWithLifecycle()
     var pass by rememberSaveable { mutableStateOf("") }
+    var passRepeat by rememberSaveable { mutableStateOf("") }
     var pendingPath by rememberSaveable { mutableStateOf<String?>(null) }
 
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BACKUP_MIME)) { uri: Uri? ->
@@ -104,6 +105,8 @@ internal fun BackupCard(sl: ServiceLocator) {
             else -> BackupForm(
                 pass = pass,
                 onPassChange = { pass = it },
+                passRepeat = passRepeat,
+                onPassRepeatChange = { passRepeat = it },
                 onSave = { controller.prepare(pass.toCharArray()) },
                 onRestore = { controller.launchPicker { open.launch(arrayOf("*/*")) } },
             )
@@ -164,7 +167,14 @@ private fun BackupCardFrame(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun BackupForm(pass: String, onPassChange: (String) -> Unit, onSave: () -> Unit, onRestore: () -> Unit) {
+private fun BackupForm(
+    pass: String,
+    onPassChange: (String) -> Unit,
+    passRepeat: String,
+    onPassRepeatChange: (String) -> Unit,
+    onSave: () -> Unit,
+    onRestore: () -> Unit,
+) {
     OutlinedTextField(
         value = pass,
         onValueChange = onPassChange,
@@ -174,10 +184,23 @@ private fun BackupForm(pass: String, onPassChange: (String) -> Unit, onSave: () 
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
+    // Nová záloha: heslo podruhé, překlep by udělal zálohu, kterou nejde otevřít (BackupPassphraseRule).
+    val mismatch = app.pulse4.ui.BackupPassphraseRule.showMismatch(pass, passRepeat)
+    OutlinedTextField(
+        value = passRepeat,
+        onValueChange = onPassRepeatChange,
+        label = { Text(stringResource(R.string.ui2_backup_passphrase_repeat_label)) },
+        isError = mismatch,
+        supportingText = if (mismatch) { { Text(stringResource(R.string.ui2_backup_passphrase_mismatch)) } } else null,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
     Spacer(Modifier.height(8.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(
-            enabled = pass.length >= BackupCodec.MIN_PASSPHRASE_CHARS,
+            enabled = app.pulse4.ui.BackupPassphraseRule.canSave(pass, passRepeat, BackupCodec.MIN_PASSPHRASE_CHARS),
             onClick = onSave,
             modifier = Modifier.weight(1f),
         ) { Text(stringResource(R.string.ui_ulozit_zalohu), maxLines = 1, softWrap = false) }

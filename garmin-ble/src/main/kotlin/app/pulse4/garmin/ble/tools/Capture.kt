@@ -282,10 +282,17 @@ object CaptureDecoder {
                 out.append("$t ${p.dir} $tag ${msg.name}${msg.sequence?.let { " seq=$it" } ?: ""} [${msg.payload.size} B] $detail\n")
             }
         }
-        out.append("\n# Souhrn: ${stats.packets} paketů, ${stats.messages} zpráv GFDI, ${stats.badFrames} chybných rámců\n")
+        out.append("\n# ${summaryLine(stats)}\n")
         stats.counts.forEach { (k, n) -> out.append("#   $k: $n\n") }
         return stats
     }
+
+    /**
+     * Souhrn výpisu. Počet stojí za popiskem, takže věta platí pro každé číslo; dřívější „1 paketů, 2 zpráv GFDI,
+     * 1 chybných rámců“ mělo tvar jen pro pět a víc.
+     */
+    internal fun summaryLine(stats: Stats): String =
+        "Souhrn: pakety: ${stats.packets}, zprávy GFDI: ${stats.messages}, chybné rámce: ${stats.badFrames}"
 
     private fun formatDetail(msg: app.pulse4.garmin.ble.GfdiMessage): String = when (msg.id) {
         GfdiId.RESPONSE -> runCatchingCancellable { GfdiResponse.parse(msg) }.getOrNull()?.let {

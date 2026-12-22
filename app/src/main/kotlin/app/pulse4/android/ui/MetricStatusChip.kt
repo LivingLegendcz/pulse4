@@ -72,12 +72,11 @@ internal fun rememberMetricStatus(sl: ServiceLocator, type: MetricType, latestOb
 /** Osobní pásmo k dnešku pro tečky v historii. */
 @Composable
 internal fun rememberPersonalBand(sl: ServiceLocator, type: MetricType, refreshKey: Any? = null): PersonalBand.Band? {
-    val band by produceState<PersonalBand.Band?>(null, type, refreshKey) {
+    // „Dnes“ ze společného pomocníka: po půlnoci se pásmo přepočítá samo.
+    val today by rememberToday(sl)
+    val band by produceState<PersonalBand.Band?>(null, type, refreshKey, today) {
         value = withContext(Dispatchers.IO) {
-            runCatchingCancellable {
-                val today = LocalDate.now(runCatchingCancellable { java.time.ZoneId.of(sl.settings.zoneId) }.getOrDefault(java.time.ZoneId.systemDefault()))
-                MetricStatuses.band(type, loadStatusRows(sl, type, today), today.plusDays(1))
-            }.getOrNull()
+            runCatchingCancellable { MetricStatuses.band(type, loadStatusRows(sl, type, today), today.plusDays(1)) }.getOrNull()
         }
     }
     return band

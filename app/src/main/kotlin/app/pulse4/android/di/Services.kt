@@ -1035,7 +1035,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                                 ascentM = ascentM,
                                 descentM = descentM,
                                 caloriesKcal = caloriesKcal,
-                                title = "Multisport (${parsed.sessions.size} úseky)",
+                                title = "Multisport (${app.pulse4.ui.CzechPlural.legs(parsed.sessions.size)})",
                             )
                         }
                         store.upsert(parentAct.toRow(json.encodeToString(Activity.serializer(), parentAct)))
@@ -1177,7 +1177,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 ascentM = ascentM,
                 descentM = descentM,
                 caloriesKcal = caloriesKcal,
-                title = "Multisport (${legs.size} úseky)",
+                title = "Multisport (${app.pulse4.ui.CzechPlural.legs(legs.size)})",
                 tags = setOf("multisport-summary-pending"),
             )
         }
@@ -1578,49 +1578,6 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
     private fun config(): GarminEndpointsConfig =
         GarminEndpointsConfig.parse(context.assets.open("garmin_endpoints.json").bufferedReader().use { it.readText() })
 
-    /**
-     * Pokusí se vyčíst skutečnou dobu platnosti osobního API klíče přímo z odpovědi API.
-     * Krátkodobá expirace Bearer access tokenu (<= 48 h, vyměňovaného automaticky z 1letého klíče) se ignoruje,
-     * aby se neukazovalo "Klíč vyprší za 0 dní".
-     */
-    fun extractApiReportedExpiryMs(tokenOrJson: String, nowMs: Long = System.currentTimeMillis()): Long? {
-        val trimmed = tokenOrJson.trim().removeSurrounding("\"")
-        if (trimmed.isBlank()) return null
-        val minKeyHorizonMs = nowMs + 2L * 86_400_000L
-
-        // 1. JSON objekt s expires_at / expires_in
-        if (trimmed.startsWith("{")) {
-            runCatchingCancellable {
-                val obj = kotlinx.serialization.json.Json.parseToJsonElement(trimmed) as? kotlinx.serialization.json.JsonObject
-                val expAt = (obj?.get("expires_at") as? kotlinx.serialization.json.JsonPrimitive)?.doubleOrNull
-                if (expAt != null && expAt > 1_000_000_000.0) {
-                    val ms = (expAt * 1000.0).toLong()
-                    if (ms > minKeyHorizonMs) return ms
-                }
-                val expIn = (obj?.get("expires_in") as? kotlinx.serialization.json.JsonPrimitive)?.doubleOrNull
-                if (expIn != null && expIn > 0.0) {
-                    val ms = nowMs + (expIn * 1000.0).toLong()
-                    if (ms > minKeyHorizonMs) return ms
-                }
-            }
-        }
-
-        // 2. JWT token (header.payload.signature) -> pole `exp`
-        val parts = trimmed.split('.')
-        if (parts.size == 3) {
-            runCatchingCancellable {
-                val payloadBytes = java.util.Base64.getUrlDecoder().decode(parts[1])
-                val payloadObj = kotlinx.serialization.json.Json.parseToJsonElement(String(payloadBytes, Charsets.UTF_8)) as? kotlinx.serialization.json.JsonObject
-                val expSec = (payloadObj?.get("exp") as? kotlinx.serialization.json.JsonPrimitive)?.doubleOrNull
-                if (expSec != null && expSec > 1_000_000_000.0) {
-                    val ms = (expSec * 1000.0).toLong()
-                    if (ms > minKeyHorizonMs) return ms
-                }
-            }
-        }
-        return null
-    }
-
     /** True, pokud má uživatel zadaný alespoň jeden zdroj pro Garmin (osobní API klíč nebo přihlášení Garmin Connect). */
     fun hasGarminCredentials(): Boolean {
         val key = sl.secrets.getString(SecretStore.GARMIN_API_KEY)?.trim()?.removePrefix("ApiKey ")?.trim()
@@ -1678,24 +1635,14 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         }
         val cfg = config()
         val settings = sl.settings
-        // Pokud je v GARMIN_API_KEY_EXPIRES uložena krátkodobá expirace access tokenu (<= 48 h), vyčistíme ji:
-        sl.secrets.getString(SecretStore.GARMIN_API_KEY_EXPIRES)?.toLongOrNull()?.let { expMs ->
-            if (expMs <= nowMs + 2L * 86_400_000L) {
-                sl.secrets.delete(SecretStore.GARMIN_API_KEY_EXPIRES)
-            }
-        }
         val baseHttp = OkHttpGateway()
         val smartHttp = object : app.pulse4.provider.HttpGateway {
             override fun postForm(url: String, form: Map<String, String>, headers: Map<String, String>): app.pulse4.provider.HttpResponse {
                 val rawKey = sl.secrets.getString(SecretStore.GARMIN_API_KEY)?.trim()?.removePrefix("ApiKey ")?.trim()
                 if (!rawKey.isNullOrBlank()) {
                     val res = runCatchingCancellable { baseHttp.postForm(url, form, headers) }.getOrNull()
-                    if (res != null && res.code in 200..299 && res.body.isNotBlank()) {
-                        extractApiReportedExpiryMs(res.body, nowMs)?.let { expMs ->
-                            sl.secrets.putString(SecretStore.GARMIN_API_KEY_EXPIRES, expMs.toString())
-                        }
-                        return res
-                    }
+                    // Odpověď nese jen access token s platností do 24 h; datum vypršení klíče zadává uživatel (H2-11).
+                    if (res != null && res.code in 200..299 && res.body.isNotBlank()) return res
                     // Pokud není přihlášený Garmin Connect účet, vrátíme skutečnou chybu API klíče
                     if (sl.secrets.getString(SecretStore.GARMIN_EXT_TOKENS) == null && res != null) {
                         return res

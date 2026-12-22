@@ -19,8 +19,14 @@
     <string name="withings_sub_workouts">Workouts</string>
     <string name="withings_sub_last_good">%1$s: last loaded %2$s</string>
     <string name="withings_sub_never_good">%1$s: not loaded yet</string>
-    <string name="withings_sync_imported">Withings sync finished. Measurements downloaded: %1$d.</string>
-    <string name="withings_sync_imported_partial">Withings sync finished. Measurements downloaded: %1$d. Some areas were not downloaded this time, see the details above.</string>
+    <plurals name="withings_sync_imported">
+        <item quantity="one">Withings sync finished. Measurements downloaded: %1$d.</item>
+        <item quantity="other">Withings sync finished. Measurements downloaded: %1$d.</item>
+    </plurals>
+    <plurals name="withings_sync_imported_partial">
+        <item quantity="one">Withings sync finished. Measurements downloaded: %1$d. Some areas were not downloaded this time, see the details above.</item>
+        <item quantity="other">Withings sync finished. Measurements downloaded: %1$d. Some areas were not downloaded this time, see the details above.</item>
+    </plurals>
     <string name="withings_sync_offline">The Withings server cannot be reached. Check your internet connection and try again; you stay signed in.</string>
     <string name="withings_sync_rate_limited_until">Withings is temporarily limiting requests. The next attempt is possible at %1$s at the earliest.</string>
     <string name="withings_sync_rate_limited">Withings is temporarily limiting requests. Please try again later.</string>

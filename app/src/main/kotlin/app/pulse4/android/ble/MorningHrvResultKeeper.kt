@@ -5,11 +5,13 @@ import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.physio.MorningHrvOutcome
 import app.pulse4.physio.MorningHrvPhase
 import app.pulse4.physio.MorningHrvSnapshot
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Výsledek ranního měření HRV (H2-V02). Přijatý výsledek se uloží hned po vyhodnocení, ne až tlačítkem „Uložit“:
@@ -61,9 +63,14 @@ class MorningHrvResultKeeper(
         current?.let { persist(it) }
     }
 
+    /**
+     * Zápis se nedá zrušit: kdo odejde z obrazovky ve chvíli, kdy měření právě skončilo, zruší obor ViewModelu
+     * dřív, než zápis doběhne (nebo než vůbec začne), a tři minuty měření by byly pryč.
+     */
     private suspend fun persist(accepted: MorningHrvOutcome.Accepted) {
         _state.value = State(Status.SAVING)
         val obs = record(accepted)
-        _state.value = if (runCatchingCancellable { save(obs) }.isSuccess) State(Status.SAVED, obs.id) else State(Status.FAILED)
+        val saved = withContext(NonCancellable) { runCatchingCancellable { save(obs) }.isSuccess }
+        _state.value = if (saved) State(Status.SAVED, obs.id) else State(Status.FAILED)
     }
 }

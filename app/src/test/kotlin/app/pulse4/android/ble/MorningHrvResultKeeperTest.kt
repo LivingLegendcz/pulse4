@@ -16,6 +16,12 @@ import app.pulse4.physio.SensorContact
 import java.io.File
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -131,6 +137,36 @@ class MorningHrvResultKeeperTest {
         // A new run resets the state before its own result arrives.
         keeper.onSnapshot(measuredSnapshots().first())
         assertEquals(MorningHrvResultKeeper.State(), keeper.state.value)
+    }
+
+    /**
+     * Review: the result is saved from the scope of the screen's ViewModel. Leaving the screen at the moment the
+     * measurement finishes cancelled that scope while the write was still waiting, and the measurement was gone.
+     */
+    @Test
+    fun leavingTheScreenWhileTheResultIsBeingSavedDoesNotLoseIt() = runBlocking {
+        val writeMayFinish = CompletableDeferred<Unit>()
+        val writeStarted = CompletableDeferred<Unit>()
+        val saved = mutableListOf<MetricObservation>()
+        val keeper = MorningHrvResultKeeper(
+            ::record,
+            save = {
+                writeStarted.complete(Unit)
+                writeMayFinish.await() // the database is busy
+                saved += it
+            },
+            delete = {},
+        )
+        val finished = measuredSnapshots().last()
+        val screen = CoroutineScope(Dispatchers.Default + Job())
+        val collecting = screen.launch { keeper.onSnapshot(finished) }
+        writeStarted.await()
+        screen.cancel() // back, a tab tap, the ViewModel is cleared
+        writeMayFinish.complete(Unit)
+        collecting.join()
+
+        assertEquals(1, saved.size, "the measurement was thrown away with the screen")
+        assertEquals(MorningHrvResultKeeper.Status.SAVED, keeper.state.value.status)
     }
 
     @Test

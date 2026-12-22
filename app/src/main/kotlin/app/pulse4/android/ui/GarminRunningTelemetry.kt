@@ -1452,8 +1452,8 @@ fun GapCard(
 
     fun fmtP(p: Double): String = fmt.pace(p)
 
-    // Rozdíl v jednotkách tempa uživatele (s/km nebo s/mi), H1-14.
-    val deltaStr = fmt.paceDelta(gapPaceSPerKm - realPaceSPerKm)
+    // Rozdíl v jednotkách tempa uživatele (s/km nebo s/mi) a z týchž zaokrouhlených temp, která karta ukazuje (H1-14).
+    val deltaStr = fmt.paceDelta(realPaceSPerKm, gapPaceSPerKm)
 
     Card(
         modifier = modifier.fillMaxWidth(),

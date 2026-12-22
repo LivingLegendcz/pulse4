@@ -100,14 +100,12 @@ class Fmt(
 
     fun pace(secPerKm: Double?): String =
         secPerKm?.takeIf { it.isFinite() && it > 0 }?.let {
-            if (isImperial) {
-                val secPerMi = kotlin.math.round(it * 1.609344).toInt()
-                String.format(locale, "%d:%02d /mi", secPerMi / 60, secPerMi % 60)
-            } else {
-                val sec = kotlin.math.round(it).toInt()
-                String.format(locale, "%d:%02d /km", sec / 60, sec % 60)
-            }
+            val sec = paceSeconds(it)
+            String.format(locale, "%d:%02d /%s", sec / 60, sec % 60, distanceUnit())
         } ?: "—"
+
+    /** Tempo v celých sekundách na jednotku vzdálenosti uživatele; z téhož čísla se píše tempo i rozdíl temp. */
+    private fun paceSeconds(secPerKm: Double): Int = kotlin.math.round(if (isImperial) secPerKm * MI_KM else secPerKm).toInt()
 
     fun km(m: Double?): String = m?.takeIf { it.isFinite() && it >= 0 }?.let {
         if (isImperial) String.format(locale, "%.2f mi", it / 1609.344)
@@ -135,10 +133,21 @@ class Fmt(
     } ?: "—"
 
     /** Rozdíl tempa se znaménkem („-12 s/km“, „+19 s/mi“); záporný = rychlejší. */
-    fun paceDelta(secPerKm: Double): String {
-        val v = kotlin.math.round(if (isImperial) secPerKm * MI_KM else secPerKm).toInt()
-        val sign = if (v < 0) "-" else "+"
-        return "$sign${kotlin.math.abs(v)} s/${distanceUnit()}"
+    fun paceDelta(secPerKm: Double): String = signedPace(paceSeconds(secPerKm))
+
+    /**
+     * Rozdíl dvou temp, která stojí vedle sebe (skutečné a přepočtené na rovinu). Počítá se ze zaokrouhlených temp
+     * v jednotkách uživatele: z „5:00 /km“ a „4:49 /km“ je „-11 s/km“, ne „-12 s/km“ ze surových hodnot.
+     */
+    fun paceDelta(fromSecPerKm: Double, toSecPerKm: Double): String = signedPace(paceSeconds(toSecPerKm) - paceSeconds(fromSecPerKm))
+
+    private fun signedPace(seconds: Int): String {
+        val sign = when {
+            seconds < 0 -> "-"
+            seconds > 0 -> "+"
+            else -> "±"
+        }
+        return "$sign${kotlin.math.abs(seconds)} s/${distanceUnit()}"
     }
 
     fun weightUnit(): String = if (isImperial) "lb" else "kg"

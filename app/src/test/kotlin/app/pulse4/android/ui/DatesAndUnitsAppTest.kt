@@ -127,4 +127,28 @@ class DatesAndUnitsAppTest {
         assertFalse("s/km\".format" in telemetry)
         assertFalse("\"+%.0f m\"" in telemetry)
     }
+
+    /**
+     * Review of H1-14: the chart values were converted to the user's units inside the call of the chart, so every
+     * move of the cursor (a recomposition per frame) built a new list for every stacked chart. The conversion is
+     * remembered per channel, chart data and unit system.
+     */
+    @Test
+    fun chartUnitConversionIsNotRepeatedOnEveryRecomposition() {
+        val personal = source("PersonalScreens.kt")
+        assertFalse(
+            Regex("""LineChart\(\s*(values = )?app\.pulse4\.ui\.ActivityChannelUnits\.convert\(""").containsMatchIn(personal),
+            "a chart converts its values on every recomposition",
+        )
+        val remembered = Regex("""remember\((ch|channel), (chChart|chart), (chUnits|chartUnits)\) \{ app\.pulse4\.ui\.ActivityChannelUnits\.convert\(""")
+        assertEquals(2, remembered.findAll(personal).count())
+    }
+
+    /** Review of H1-14: the GAP card takes the difference from the two paces it shows, not from the raw values. */
+    @Test
+    fun gapDifferenceComesFromTheShownPaces() {
+        val telemetry = source("GarminRunningTelemetry.kt")
+        assertTrue("val deltaStr = fmt.paceDelta(realPaceSPerKm, gapPaceSPerKm)" in telemetry)
+        assertFalse("fmt.paceDelta(gapPaceSPerKm - realPaceSPerKm)" in telemetry)
+    }
 }

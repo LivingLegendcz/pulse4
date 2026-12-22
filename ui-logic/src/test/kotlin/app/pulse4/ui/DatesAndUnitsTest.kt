@@ -101,6 +101,19 @@ class DatesAndUnitsTest {
         assertEquals("-12 s/km", metric.paceDelta(-12.0))
         assertEquals("-19 s/mi", imperial.paceDelta(-12.0))
         assertEquals("+5 s/km", metric.paceDelta(5.0))
+        // Review: the card shows the real pace, the adjusted pace and their difference next to each other, so the
+        // difference is the difference of the two shown paces (300.4 s and 288.6 s are "5:00" and "4:49").
+        assertEquals("5:00 /km", metric.pace(300.4))
+        assertEquals("4:49 /km", metric.pace(288.6))
+        assertEquals("-11 s/km", metric.paceDelta(300.4, 288.6))
+        assertEquals("-12 s/km", metric.paceDelta(288.6 - 300.4), "the raw difference rounds to another number")
+        assertEquals("8:03 /mi", imperial.pace(300.4))
+        assertEquals("7:44 /mi", imperial.pace(288.6))
+        assertEquals("-19 s/mi", imperial.paceDelta(300.4, 288.6))
+        assertEquals("+11 s/km", metric.paceDelta(288.6, 300.4))
+        // No difference has no direction.
+        assertEquals("±0 s/km", metric.paceDelta(300.4, 300.2))
+        assertEquals("±0 s/mi", imperial.paceDelta(0.2))
 
         assertEquals("mph", ActivityChannelUnits.unit(Channel.SPEED, imperial))
         assertEquals("km/h", ActivityChannelUnits.unit(Channel.SPEED, metric))

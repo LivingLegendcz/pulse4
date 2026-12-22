@@ -8973,8 +8973,11 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                                     chChart.trackIndex.map { ti -> track.getOrNull(ti)?.staminaPotentialPct }
                                                 } else null
                                             }
+                                            // Převod jednotek jen při změně dat nebo soustavy, ne při každém pohybu kurzoru.
+                                            val chUnits = fmt
+                                            val chValues = remember(ch, chChart, chUnits) { app.pulse4.ui.ActivityChannelUnits.convert(ch, chChart.values, chUnits) }
                                             LineChart(
-                                                values = app.pulse4.ui.ActivityChannelUnits.convert(ch, chChart.values, fmt),
+                                                values = chValues,
                                                 cursor = cursor,
                                                 color = ch.color(),
                                                 isScatter = ch.isScatter(),
@@ -9072,8 +9075,11 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                     chart.trackIndex.map { ti -> track.getOrNull(ti)?.staminaPotentialPct }
                                 } else null
                             }
+                            // Převod jednotek jen při změně dat nebo soustavy, ne při každém pohybu kurzoru.
+                            val chartUnits = fmt
+                            val chartValues = remember(channel, chart, chartUnits) { app.pulse4.ui.ActivityChannelUnits.convert(channel, chart.values, chartUnits) }
                             LineChart(
-                                app.pulse4.ui.ActivityChannelUnits.convert(channel, chart.values, fmt),
+                                chartValues,
                                 cursor = cursor,
                                 range = range,
                                 selectMode = select,

@@ -159,7 +159,8 @@ internal class RemapSigners(val old: (ByteArray) -> ByteArray, val new: (ByteArr
  *
  * A signed circle history that travels inside other JSON (a parked invitation, a queued membership update) is never
  * rewritten either ([JsonIds.OPAQUE_KEYS]). Settings that name people but are left alone on purpose are listed in
- * [NOT_REMAPPED_SETTING_KEYS] with the reason.
+ * [NOT_REMAPPED_SETTING_KEYS] with the reason; so are the notes about sharing that hold grant ids only (which
+ * recipients to check again, which narrowed sharing still has to be cleaned up).
  *
  * Further steps (e.g. new circle tables) are added to [STEPS]; each gets the same [Ctx].
  */
@@ -242,6 +243,8 @@ internal class IdentityRemap(private val db: AppDatabase) {
             CircleSuccessionService.PROMPT_DISMISSED_KEY to "circle ids only",
             CircleDrafts.KEY to "dialog and circle ids only",
             RecipientRecheck.KEY to "grant ids only",
+            "consent.pendingNarrowings" to "grant ids only",
+            "consent.pendingNarrowingsContent" to "grant ids only",
             PendingContactRemovals.KEY to "contacts that were removed and are being cleaned up; they are no contacts any more, " +
                 "and what is still queued for them follows through the outbox",
             IdentityAliasStore.KEY to "the record of the changes themselves; the caller adds to it",

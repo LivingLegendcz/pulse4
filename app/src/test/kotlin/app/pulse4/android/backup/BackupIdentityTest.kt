@@ -116,9 +116,13 @@ class BackupIdentityTest {
         assertFalse(IdentityBackupContent.isIdentitySetting(IdentityTransfer.KEY_TAKEOVER))
     }
 
-    /** Where each setting of batch 2 about people, circles or the identity goes: with the identity, or nowhere. */
+    /**
+     * Where each setting of batch 2 about people, circles or the identity goes: with the identity, or nowhere. The
+     * same for the two notes of main's audit fixes (rounds 7 and 8) about a sharing narrowed in place.
+     */
     private val withTheIdentity = setOf(
         "circles.charters", "circles.memberKeys", "circles.ownTakeovers", "circles.coAdminPromptDismissed", "consent.pendingRecipientChecks",
+        "consent.pendingNarrowings", "consent.pendingNarrowingsContent",
     )
     private val onThisPhoneOnly = setOf(
         "notify.requests.shown", "pairing.requests", "pairing.invite", "circles.drafts", "circles.keysSent", "peer.capabilities",
@@ -377,6 +381,33 @@ class BackupIdentityTest {
             c.preview("recovery", pass(), takeover = true).await()
             assertEquals(BackupOutcome.Failed(BackupProblem.TAKEOVER_REFUSED, "NOT_CLEAN"), c.state.value.outcome)
             assertNull(c.state.value.preview)
+        }
+    }
+
+    @Test
+    fun `the clean-up a narrowed sharing still owes moves to the new phone with the identity`(): Unit = withJdbcRoomDb { source ->
+        // Audit 2026-12 (7, 8) with the identity move of batch 2: the grant, the queue and the record of what was sent
+        // move, so the note that says "this sharing was narrowed, cancel and take back what it no longer covers" has
+        // to move too. Without it the new phone would send the wider messages that moved with the queue.
+        source.knows("bb00bb00bb00bb00bb00bb00bb00bb00")
+        source.settings().put(SettingRow("consent.pendingNarrowings", """["grant-1","grant-2"]"""))
+        source.settings().put(SettingRow("consent.pendingNarrowingsContent", """["grant-2"]"""))
+        source.settings().put(SettingRow("consent.pendingRevokes", """{"grant-3":"OWNER"}"""))
+        documents.content["recovery"] = service(source).export(pass(), IdentityExport.RECOVERY)
+        documents.content["data"] = service(source).export(pass())
+
+        assertTrue(
+            "a backup of the data alone carries no note about sharing",
+            service(source).open(checkNotNull(documents.content["data"]), pass()).values.none { it.toString(Charsets.UTF_8).contains("grant-1") },
+        )
+        withJdbcRoomDb { target ->
+            val c = controller(target, FakeHandover(), MemoryIdentitySecrets(ByteArray(IdentityKeys.SEED_BYTES) { 9 }))
+            c.preview("recovery", pass(), takeover = true).await()
+            c.confirmRestore(pass(), IdentityTakeover.OLD_PHONE_GONE).await()
+            assertEquals(identityId, (c.state.value.outcome as BackupOutcome.Restored).summary.identityTakenOver)
+            assertEquals("""["grant-1","grant-2"]""", target.settings().get("consent.pendingNarrowings"))
+            assertEquals("""["grant-2"]""", target.settings().get("consent.pendingNarrowingsContent"))
+            assertEquals("""{"grant-3":"OWNER"}""", target.settings().get("consent.pendingRevokes"))
         }
     }
 

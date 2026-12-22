@@ -509,6 +509,7 @@ class IdentityRemapBatch2Test {
         val rewritten = setOf("circles.memberKeys", "peer.capabilities", "circles.charters")
         val leftAlone = setOf(
             "circles.ownTakeovers", "circles.keysSent", "circles.coAdminPromptDismissed", "consent.pendingRecipientChecks",
+            "consent.pendingNarrowings", "consent.pendingNarrowingsContent",
             "pairing.invite", "pairing.requests", "circles.drafts", "notify.requests.shown", "share.pendingContactRemovals",
             "identity.aliases", "identity.rotation", "identity.handedOverAtMs", "identity.moveBackupSavedAtMs", "identity.takeover",
         )

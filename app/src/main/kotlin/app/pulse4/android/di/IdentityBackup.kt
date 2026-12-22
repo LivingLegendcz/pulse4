@@ -93,6 +93,10 @@ internal object IdentityBackupContent {
      * dismissed co-admin prompts (review B-13), and the grants whose queued messages still have to be checked
      * against their recipients (sixth audit, 31: the queue moves too).
      *
+     * The clean-up a narrowed sharing still owes moves as well (audit 2026-12, 7 and 8): the grant, the queue and
+     * the record of what was sent move, so the new phone has to cancel and take back what the narrower terms no
+     * longer cover, exactly like a revocation that was not finished (`consent.pendingRevokes`).
+     *
      * Deliberately not here, although they name people or circles ([deviceBoundSettingKeys]): they describe this
      * phone, not the identity.
      */
@@ -104,6 +108,8 @@ internal object IdentityBackupContent {
         AgeProfileManager.KEY_EVER_VERIFIED,
         AgeProfileManager.KEY_RELEASE_NONCES,
         "consent.pendingRevokes",
+        "consent.pendingNarrowings",
+        "consent.pendingNarrowingsContent",
         IdentityAliasStore.KEY,
         IdentityRemap.CHILD_RECIPIENT_KEY,
         IdentityRemap.PLANNER_STATE_KEY,

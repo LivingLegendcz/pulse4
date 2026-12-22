@@ -225,23 +225,238 @@ internal class IdentityRotationFlowTest : IdentityWorld() {
     }
 
     @Test
-    fun `a rotation nobody took can be cancelled and contacts paired meanwhile get the notice`() {
+    fun `a rotation can be cancelled only before its notices leave the phone`() {
+        rotationCancelWindowMs = IdentityService.CANCEL_WINDOW_MS
         val alice = Phone("Alice", 1)
         val bob = Phone("Bob", 2)
         val carol = Phone("Carol", 3)
         adults(alice, bob, carol)
         alice.knows(bob)
-        alice.identity.startRotation(now).getOrThrow()
+        val started = alice.identity.startRotation(now).getOrThrow()
+        assertEquals(now + IdentityService.CANCEL_WINDOW_MS, started.cancellableUntilMs)
+        // A contact paired meanwhile gets the notice too, and it waits like the others.
         alice.knows(carol)
         alice.share.planAndEnqueue(now + 1)
-        assertTrue(alice.outbox.due(now + 2).any { it.kind == Kinds.IDENTITY_ROTATE && it.recipient == carol.id })
-        assertEquals(2, alice.identity.rotationProgress()?.waiting)
-        assertFalse(alice.identity.requestSwitch(force = false), "nobody took it yet")
+        assertEquals(2, alice.identity.rotationProgress(now + 2)?.waiting)
+        assertTrue(alice.outbox.due(now + 2).none { it.kind == Kinds.IDENTITY_ROTATE }, "nothing about the rotation leaves during the time to cancel")
+        assertFalse(alice.identity.requestSwitch(force = true, nowMs = now + 2), "a switch now would throw the notices away unsent")
 
-        assertTrue(alice.identity.cancelRotation())
+        assertTrue(alice.identity.cancelRotation(now + 3))
         assertNull(alice.identity.ownRotation())
         assertNull(alice.secrets.pending)
         assertTrue(alice.db.outbox().all().filter { it.kind == Kinds.IDENTITY_ROTATE }.all { it.state == DeliveryState.CANCELLED.name })
+        assertTrue(alice.outbox.due(now + 10 * IdentityService.CANCEL_WINDOW_MS).none { it.kind == Kinds.IDENTITY_ROTATE })
         assertEquals(RotationBlock.NONE, alice.identity.rotationBlock())
+    }
+
+    @Test
+    fun `a rotation whose notice may have left cannot be cancelled even when nobody answered`() {
+        // A notice handed to the network cannot be called back: the contact may take it days later from a propagation
+        // node. Cancelling then threw the new key away and the contact followed a key that no longer existed.
+        rotationCancelWindowMs = IdentityService.CANCEL_WINDOW_MS
+        val alice = Phone("Alice", 1)
+        val bob = Phone("Bob", 2)
+        adults(alice, bob)
+        alice.knows(bob); bob.knows(alice)
+        val started = alice.identity.startRotation(now).getOrThrow()
+        val due = now + IdentityService.CANCEL_WINDOW_MS
+
+        // The time to cancel is over: the notice is due and may be on its way, although the outbox row looks untouched.
+        assertTrue(alice.outbox.due(due).any { it.kind == Kinds.IDENTITY_ROTATE && it.recipient == bob.id })
+        assertEquals(false, alice.identity.rotationProgress(due)?.cancellable)
+        assertFalse(alice.identity.cancelRotation(due))
+        assertNotNull(alice.secrets.pending, "the new key stays: a contact may already follow it")
+
+        // Bob takes it; the answer has not come back yet, and Alice's phone still must not cancel.
+        val notice = alice.outbox.due(due).single { it.kind == Kinds.IDENTITY_ROTATE }
+        assertIs<Outcome.Applied>(bob.receiver.receive(alice.id, notice.wire, due + 1))
+        assertEquals(0, alice.identity.rotationProgress(due + 2)?.applied)
+        assertFalse(alice.identity.cancelRotation(due + 2))
+        assertNotNull(bob.db.contacts().get(started.newId))
+        assertEquals(started.newId, IdentityKeys.of(assertNotNull(alice.secrets.pending)).id)
+    }
+
+    @Test
+    fun `a manual sync during the time to cancel ends it`() {
+        rotationCancelWindowMs = IdentityService.CANCEL_WINDOW_MS
+        val alice = Phone("Alice", 1)
+        val bob = Phone("Bob", 2)
+        adults(alice, bob)
+        alice.knows(bob)
+        alice.identity.startRotation(now).getOrThrow()
+        assertEquals(true, alice.identity.rotationProgress(now + 1)?.cancellable)
+
+        // "Synchronise now" makes every waiting message due at once, the notice included.
+        alice.outbox.resetBackoffForManualSync(now + 2)
+        assertTrue(alice.outbox.due(now + 3).any { it.kind == Kinds.IDENTITY_ROTATE })
+
+        assertEquals(false, alice.identity.rotationProgress(now + 3)?.cancellable)
+        assertFalse(alice.identity.cancelRotation(now + 3))
+        assertNotNull(alice.secrets.pending)
+    }
+
+    @Test
+    fun `a rotation to an identity somebody gave up is refused`() {
+        val alice = Phone("Alice", 1)
+        val bob = Phone("Bob", 2)
+        val carol = Phone("Carol", 3)
+        adults(alice, bob, carol)
+        alice.knows(bob); bob.knows(alice, carol)
+        val oldAlice = alice.id
+        val oldAliceKeys = alice.keys
+        alice.identity.startRotation(now).getOrThrow()
+        assertIs<Outcome.Applied>(deliver(alice, bob, now + 1).single())
+        assertNotNull(bob.identity.aliases().aliasOf(oldAlice))
+
+        // Whoever still holds Alice's old key (an old backup, a stolen phone) signs it in as Carol's "new" key.
+        val unsigned = IdentityRotationPolicy.unsigned(carol.id, carol.keys.publicKeyB64, oldAlice, oldAliceKeys.publicKeyB64, now + 2)
+        val bytes = IdentityRotationCanonical.bytes(unsigned)
+        val record = unsigned.copy(oldSignatureHex = bytesToHex(carol.keys.sign(bytes)), newSignatureHex = bytesToHex(oldAliceKeys.sign(bytes)))
+        val payload = Wire.json.encodeToString(IdentityRotationNotice.serializer(), IdentityRotationNotice(rotation = record))
+        val msg = MessageBuilder(carol.id).build(bob.id, Kinds.IDENTITY_ROTATE, "identity", carol.id, now + 2, payload, now + 2)
+
+        assertIs<Outcome.Rejected>(bob.receiver.receive(carol.id, Wire.encode(msg), now + 3))
+        assertNotNull(bob.db.contacts().get(carol.id), "Carol stays who she was")
+        assertNull(bob.db.contacts().get(oldAlice), "the retired identity does not come back")
+        assertNull(bob.identity.aliases().aliasOf(carol.id))
+    }
+
+    @Test
+    fun `the own switch supersedes the requests that ask the old identity and no others`() {
+        val dad = Phone("Dad", 1)
+        val bob = Phone("Bob", 2)
+        adults(dad, bob)
+        dad.knows(bob); bob.knows(dad)
+        val oldDad = dad.id
+        fun pending(id: String, asked: String, name: String) {
+            val request = app.pulse4.sharing.GuardianConsentPolicy.newGuardianAddRequest(
+                requestId = id, nonce = "n-$id", existingGuardianIds = setOf(asked), childId = "kid", newGuardianId = "aunt",
+                newGuardianName = name, newGuardianKeyDigest = "d", permissionVersion = 1L, nowMs = now,
+            )
+            dad.db.guardianConsents().upsert(
+                app.pulse4.android.data.GuardianConsentRow(
+                    id, ConsentRole.GUARDIAN_IN.name, "kid", request.subject.name, request.subjectId, null, 1L,
+                    app.pulse4.sharing.ConsentStatus.PENDING.name, now, request.expiresAtMs, null,
+                    Wire.json.encodeToString(app.pulse4.sharing.GuardianConsentRequest.serializer(), request), null, null,
+                ),
+            )
+        }
+        pending("asks-me", asked = oldDad, name = "Aunt")
+        // The old id is only part of a name here; the request asks somebody else.
+        pending("asks-another", asked = "another-guardian", name = "Aunt of $oldDad")
+
+        dad.identity.startRotation(now).getOrThrow()
+        deliver(dad, bob, now + 1)
+        assertTrue(dad.identity.requestSwitch(force = false))
+        assertTrue(dad.restart(now + 2))
+
+        val status = dad.db.guardianConsents().byRole(ConsentRole.GUARDIAN_IN.name).associate { it.requestId to it.status }
+        assertEquals(app.pulse4.sharing.ConsentStatus.SUPERSEDED.name, status["asks-me"], "the old key can no longer sign an answer")
+        assertEquals(app.pulse4.sharing.ConsentStatus.PENDING.name, status["asks-another"])
+    }
+
+    @Test
+    fun `an alias left behind by a change that never happened does not answer for it`() {
+        // A receive that is rolled back after the handler ran leaves the alias in the settings cache while the contact
+        // is still there under its old id. The notice then got "already applied" for an answer and nothing moved.
+        val alice = Phone("Alice", 1)
+        val bob = Phone("Bob", 2)
+        adults(alice, bob)
+        alice.knows(bob); bob.knows(alice)
+        val oldAlice = alice.id
+        val started = alice.identity.startRotation(now).getOrThrow()
+        app.pulse4.android.data.IdentityAliasStore.add(
+            bob.settings::getRaw, bob.settings::put,
+            app.pulse4.sharing.IdentityAlias(oldAlice, started.newId, alice.keys.publicKeyB64, IdentityChangeKind.SIGNED_ROTATION, now),
+        )
+
+        assertIs<Outcome.Applied>(deliver(alice, bob, now + 1).single())
+        assertNull(bob.db.contacts().get(oldAlice))
+        assertNotNull(bob.db.contacts().get(started.newId))
+        // The same notice once more is the ordinary "already applied".
+        val again = alice.db.outbox().all().single { it.kind == Kinds.IDENTITY_ROTATE }
+        assertIs<Outcome.Duplicate>(bob.receiver.receive(oldAlice, again.wire, now + 2))
+    }
+
+    @Test
+    fun `a notice repeated after its answer was lost is answered again`() {
+        // The answer to a notice goes out once. When it got lost, the repeated notice came from an identity that was no
+        // longer a contact and was dropped without a word: the contact had followed and this phone never learned it.
+        val alice = Phone("Alice", 1)
+        val bob = Phone("Bob", 2)
+        adults(alice, bob)
+        alice.knows(bob); bob.knows(alice)
+        val oldAlice = alice.id
+        alice.identity.startRotation(now).getOrThrow()
+        val notice = alice.db.outbox().all().single { it.kind == Kinds.IDENTITY_ROTATE }
+
+        assertIs<Outcome.Applied>(bob.receiver.receive(oldAlice, notice.wire, now + 1))
+        assertEquals(RotationContactState.WAITING, assertNotNull(alice.identity.rotationProgress(now + 2)).contacts.single().state)
+
+        val again = assertIs<Outcome.Duplicate>(bob.receiver.receive(oldAlice, notice.wire, now + 3))
+        alice.outbox.onAck(bob.id, Wire.json.decodeFromString(app.pulse4.sync.Ack.serializer(), assertNotNull(again.ack).payload))
+        assertTrue(assertNotNull(alice.identity.rotationProgress(now + 4)).complete, "Alice learns that Bob followed")
+    }
+
+    @Test
+    fun `an identity somebody gave up gets nothing but the answer to its own change`() {
+        val alice = Phone("Alice", 1)
+        val bob = Phone("Bob", 2)
+        val carol = Phone("Carol", 3)
+        adults(alice, bob, carol)
+        alice.knows(bob); bob.knows(alice, carol)
+        val oldAlice = alice.id
+        val started = alice.identity.startRotation(now).getOrThrow()
+        val state = assertNotNull(alice.identity.ownRotation())
+        assertIs<Outcome.Applied>(deliver(alice, bob, now + 1).single())
+        fun rotate(from: String, payload: IdentityRotationNotice, at: Long) = bob.receiver.receive(
+            from,
+            Wire.encode(
+                MessageBuilder(from).build(
+                    recipient = bob.id, kind = Kinds.IDENTITY_ROTATE, objectType = "identity", objectId = payload.rotation.oldId,
+                    objectVersion = at, payload = Wire.json.encodeToString(IdentityRotationNotice.serializer(), payload), nowMs = at,
+                ),
+            ),
+            at,
+        )
+
+        // The same change in a new message: already applied, and said so.
+        assertIs<Outcome.Stale>(rotate(oldAlice, IdentityRotationNotice(rotation = state.rotation), now + 2))
+        // The same ids with a signature that does not hold: no answer at all.
+        val forged = state.rotation.copy(newSignatureHex = state.rotation.oldSignatureHex)
+        assertNull(assertIs<Outcome.Rejected>(rotate(oldAlice, IdentityRotationNotice(rotation = forged), now + 3)).ack)
+        // Another kind of message from the old identity: an unknown sender, as before.
+        val other = MessageBuilder(oldAlice).build(
+            recipient = bob.id, kind = Kinds.MEMBERSHIP_UPDATE, objectType = "group", objectId = "c1", objectVersion = 1, payload = "{}", nowMs = now + 4,
+        )
+        val refused = assertIs<Outcome.Rejected>(bob.receiver.receive(oldAlice, Wire.encode(other), now + 4))
+        assertEquals(app.pulse4.sync.RejectReason.UNKNOWN_CONTACT to null, refused.reason to refused.ack)
+        // A contact that names somebody else's change learns nothing from the answer: it is the same refusal whether
+        // this phone knows that change or not.
+        val known = assertIs<Outcome.Rejected>(rotate(carol.id, IdentityRotationNotice(rotation = state.rotation), now + 5))
+        val unknown = assertIs<Outcome.Rejected>(
+            rotate(carol.id, IdentityRotationNotice(rotation = state.rotation.copy(oldId = "nobody", newId = "nobody-new")), now + 6),
+        )
+        assertEquals(app.pulse4.sync.RejectReason.NOT_PERMITTED, known.reason)
+        assertEquals(known.reason, unknown.reason)
+        assertNotNull(bob.db.contacts().get(started.newId), "and nothing moved")
+    }
+
+    @Test
+    fun `a change of identity that is rolled back leaves no alias behind`() {
+        val kid = Phone("Kid", 1)
+        val mom = Phone("Mom", 2)
+        val next = Phone("Mom new phone", 3)
+        kid.knows(mom, next)
+
+        assertFailsWith<IllegalStateException> {
+            kid.identity.applyGuardianSuccession(
+                kid.id, mom.id, mom.keys.publicKeyB64, next.contact(), now,
+                before = {}, retire = {}, after = { error("the end of the change failed") },
+            )
+        }
+
+        assertNotNull(kid.db.contacts().get(mom.id), "the database rolled the change back")
+        assertNull(kid.identity.aliases().aliasOf(mom.id), "and the settings cache must not keep answering for it")
     }
 }

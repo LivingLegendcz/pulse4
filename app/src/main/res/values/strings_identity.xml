@@ -99,6 +99,7 @@
     <string name="identity_rotation_finishing">Dokončuji změnu klíče…</string>
     <string name="identity_rotation_done">Klíč je změněný. Starší zálohy s identitou nesou starý klíč, vytvořte novou.</string>
 
+    <string name="identity_rotation_cancel_until">Kontaktům se oznámení začne rozesílat v %1$s. Do té doby můžete změnu zrušit; potom už ne, ani kdyby ji ještě nikdo nepřijal.</string>
     <!-- Nová identita kontaktu (osobně) -->
     <string name="identity_inperson_title">Kontakt má nový telefon</string>
     <string name="identity_inperson_text">Když někdo přišel o telefon bez zálohy, spárujte se s jeho novým telefonem osobně (QR kód) jako s novým kontaktem. Pak tady potvrďte, kterého kontaktu je to nová identita: sdílení a kruhy přejdou na ni.</string>

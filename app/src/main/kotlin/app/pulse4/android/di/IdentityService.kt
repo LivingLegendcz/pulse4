@@ -160,6 +160,11 @@ internal data class OwnRotation(
     /** Circles this phone administered at the switch, as they were before it (the follow-up broadcasts the change). */
     val circlesBefore: Map<String, String> = emptyMap(),
     val followUpDone: Boolean = false,
+    /**
+     * The notices wait in the queue until this moment; only until then can the rotation be cancelled
+     * ([IdentityService.cancelRotation]). `0` in a record written before this field existed: never cancellable.
+     */
+    val sendNotBeforeMs: Long = 0,
 )
 
 data class RotationContact(val id: String, val name: String, val state: RotationContactState, val ward: Boolean)
@@ -170,6 +175,8 @@ data class RotationProgress(
     val newId: String,
     val startedAtMs: Long,
     val contacts: List<RotationContact>,
+    /** Until when the rotation can still be cancelled: no notice has left the phone yet. `null` once one may have. */
+    val cancellableUntilMs: Long? = null,
 ) {
     val applied: Int get() = contacts.count { it.state == RotationContactState.APPLIED }
     val waiting: Int get() = contacts.count { it.state == RotationContactState.WAITING }
@@ -179,8 +186,11 @@ data class RotationProgress(
     /** A child of this guardian has not taken the change: its supervision would break with the switch. */
     val wardBehind: Boolean get() = contacts.any { it.ward && it.state != RotationContactState.APPLIED }
 
-    /** The rotation can no longer be undone once anyone took it. */
-    val cancellable: Boolean get() = phase == OwnRotationPhase.SENDING && applied == 0
+    /**
+     * The rotation can be undone only while no notice has left the phone. A notice that left cannot be called back:
+     * a contact may take it days later from a propagation node, and it would then follow a key this phone threw away.
+     */
+    val cancellable: Boolean get() = phase == OwnRotationPhase.SENDING && cancellableUntilMs != null
 }
 
 /** Why the own identity cannot rotate now. */
@@ -221,6 +231,8 @@ internal class IdentityService(
     private val random: SecureRandom = SecureRandom(),
     /** Review B-05: guardian succession and the end of minority, ticked from [maintenance]. */
     private val familyMaintenance: (self: String, nowMs: Long) -> Unit = { _, _ -> },
+    /** How long the notices of a started rotation wait before they leave the phone (the time to cancel it). */
+    private val cancelWindowMs: () -> Long = { CANCEL_WINDOW_MS },
 ) {
     private val json = Wire.json
     private val lock = Any()
@@ -273,11 +285,11 @@ internal class IdentityService(
         val check = IdentityRotationPolicy.verify(rotation, self, selfKey, IdentityKeys::idOfKey, IdentityKeys::verify, nowMs)
         if (!check.ok) return Result.failure(IllegalStateException("Own rotation record does not verify: $check"))
         db.runInTransaction {
-            val state = OwnRotation(rotation = rotation, startedAtMs = nowMs)
+            val state = OwnRotation(rotation = rotation, startedAtMs = nowMs, sendNotBeforeMs = nowMs + cancelWindowMs().coerceAtLeast(0L))
             saveRotation(sendNotices(state, self, nowMs))
         }
         onUrgent()
-        Result.success(checkNotNull(rotationProgress()))
+        Result.success(checkNotNull(rotationProgress(nowMs)))
     }
 
     /** Sends the notice to every contact that has none yet (also to contacts paired after the start). */
@@ -301,10 +313,29 @@ internal class IdentityService(
                 nowMs = nowMs,
             )
             val e = msg.envelope
-            outbox.enqueue(OutboxItem(e.eventId, e.recipient, e.kind, e.objectType, e.objectId, e.objectVersion, null, Wire.encode(msg), nowMs))
+            // Not before the time to cancel has passed: until then nothing about the rotation leaves the phone.
+            outbox.enqueue(
+                OutboxItem(
+                    e.eventId, e.recipient, e.kind, e.objectType, e.objectId, e.objectVersion, null, Wire.encode(msg), nowMs,
+                    nextAttemptAtMs = state.sendNotBeforeMs.takeIf { it > nowMs } ?: 0L,
+                ),
+            )
             notices[contact.identity] = e.eventId
         }
         return state.copy(notices = notices)
+    }
+
+    /**
+     * No notice has left the phone and none can before [OwnRotation.sendNotBeforeMs]: every one of them is queued as
+     * it was written, never handed to the transport and never rescheduled (a manual sync or a deferral changes the
+     * time and from then on the notice counts as possibly sent).
+     */
+    private fun nothingLeft(state: OwnRotation, nowMs: Long): Boolean {
+        if (state.phase != OwnRotationPhase.SENDING || nowMs >= state.sendNotBeforeMs) return false
+        return state.notices.values.all { eventId ->
+            val row = db.outbox().find(eventId)
+            row != null && row.state == DeliveryState.QUEUED.name && row.attempts == 0 && row.nextAttemptAtMs == state.sendNotBeforeMs
+        }
     }
 
     /** Children of this guardian (VERIFIED MINOR links where this phone is the parent), by child id. */
@@ -329,7 +360,7 @@ internal class IdentityService(
         return GuardianCarryOver(request, unsigned.copy(signatureHex = bytesToHex(signWithOwnKey(ConsentCanonical.decision(unsigned)))))
     }
 
-    fun rotationProgress(): RotationProgress? = synchronized(lock) {
+    fun rotationProgress(nowMs: Long = System.currentTimeMillis()): RotationProgress? = synchronized(lock) {
         val state = ownRotation() ?: return null
         val updated = state.copy(answers = state.answers + freshAnswers(state))
         if (updated != state) saveRotation(updated)
@@ -343,6 +374,7 @@ internal class IdentityService(
             contacts = updated.notices.keys.sorted().map { id ->
                 RotationContact(id, names[id] ?: names[aliases().current(id)].orEmpty(), updated.answers[id] ?: RotationContactState.WAITING, id in wards)
             },
+            cancellableUntilMs = updated.sendNotBeforeMs.takeIf { nothingLeft(updated, nowMs) },
         )
     }
 
@@ -356,30 +388,42 @@ internal class IdentityService(
             }
         }.toMap()
 
-    /** Undo before anyone took the change: the notices are cancelled and the new key is forgotten. */
-    fun cancelRotation(): Boolean = synchronized(lock) {
-        val progress = rotationProgress() ?: return false
-        if (!progress.cancellable) return false
+    /**
+     * Undo while nothing has left the phone: the notices are cancelled and the new key is forgotten. Later there is no
+     * way back, even when no contact answered yet. The check and the cancellation run in one transaction and under
+     * the outbox's own lock, so no notice can be handed to the transport in between.
+     */
+    fun cancelRotation(nowMs: Long = System.currentTimeMillis()): Boolean = synchronized(lock) {
         val state = ownRotation() ?: return false
-        db.runInTransaction {
-            for (eventId in state.notices.values) {
-                val row = db.outbox().find(eventId) ?: continue
-                if (row.state in OPEN_STATES) db.outbox().update(row.copy(state = DeliveryState.CANCELLED.name, lastError = "rotation cancelled"))
-            }
-            saveRotation(null)
-        }
-        secrets.deletePendingSeed()
-        true
+        val cancelled = db.runInTransaction(
+            java.util.concurrent.Callable {
+                synchronized(outbox) {
+                    val open = nothingLeft(state, nowMs)
+                    if (open) {
+                        for (eventId in state.notices.values) {
+                            val row = db.outbox().find(eventId) ?: continue
+                            db.outbox().update(row.copy(state = DeliveryState.CANCELLED.name, lastError = "rotation cancelled"))
+                        }
+                        saveRotation(null)
+                    }
+                    open
+                }
+            },
+        )
+        if (cancelled) secrets.deletePendingSeed()
+        cancelled
     }
 
     /**
      * The user switches to the new identity: with every contact on board, or anyway ([force]); contacts that did not
      * take the change pair again in person. The switch itself runs at the next start ([completePendingSwitch]).
      */
-    fun requestSwitch(force: Boolean): Boolean = synchronized(lock) {
-        val progress = rotationProgress() ?: return false
+    fun requestSwitch(force: Boolean, nowMs: Long = System.currentTimeMillis()): Boolean = synchronized(lock) {
+        val progress = rotationProgress(nowMs) ?: return false
         if (progress.phase != OwnRotationPhase.SENDING) return progress.phase == OwnRotationPhase.SWITCH_REQUESTED
         if (!progress.complete && !force) return false
+        // While the notices still wait for the time to cancel, a switch would throw them away unsent.
+        if (progress.cancellable && progress.contacts.isNotEmpty()) return false
         val state = ownRotation() ?: return false
         if (secrets.pendingSeed()?.let { IdentityKeys.of(it).id } != state.rotation.newId) return false
         saveRotation(state.copy(phase = OwnRotationPhase.SWITCH_REQUESTED))
@@ -395,11 +439,17 @@ internal class IdentityService(
         val notice = runCatchingCancellable { json.decodeFromString(IdentityRotationNotice.serializer(), payload) }.getOrNull()
             ?: return HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         val r = notice.rotation
-        val known = aliases().aliasOf(r.oldId)
-        if (known != null) {
-            return if (known.newId == r.newId) HandlerResult.Stale else HandlerResult.Rejected(RejectReason.ID_CONFLICT)
-        }
-        if (r.newId == self) return HandlerResult.Rejected(RejectReason.ID_CONFLICT)
+        // Only the identity that changes speaks about its change: a contact naming somebody else's ids would otherwise
+        // learn from the answer what this phone knows about that person's change.
+        if (r.oldId != author) return HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+        // The contact is gone under the old id and an alias says where it went: this record was applied before (the
+        // same notice again), or another change of that identity won. An alias next to a contact that is still there
+        // proves nothing (a receive that was rolled back leaves it in the settings cache; the old key may also have
+        // been paired again): the record is then checked and applied like any other.
+        val known = aliases().aliasOf(r.oldId)?.takeIf { db.contacts().get(r.oldId) == null }
+        if (known != null) return repeatedNotice(r, known, nowMs)
+        // Neither this phone's own identity nor an identity somebody already gave up: a retired key never comes back.
+        if (r.newId == self || aliases().aliasOf(r.newId) != null) return HandlerResult.Rejected(RejectReason.ID_CONFLICT)
         val stored = db.contacts().get(author)?.publicKeyB64
         val check = IdentityRotationPolicy.verify(r, author, stored, IdentityKeys::idOfKey, IdentityKeys::verify, nowMs)
         if (!check.ok) {
@@ -420,6 +470,17 @@ internal class IdentityService(
     }
 
     /** The rotating guardian's own approval of its new identity, stored as an ordinary approved `GUARDIAN_ADD`. */
+    /**
+     * A notice from an identity this phone already followed elsewhere (the receiver lets a retired identity repeat only
+     * this kind, see `ReceiverStore.followedIdentity`). The record of the change that was applied, valid under the key
+     * the alias kept, is "already applied": its sender gets the answer the first copy may have lost. Any other
+     * record of a retired identity is a conflict and changes nothing.
+     */
+    private fun repeatedNotice(r: IdentityRotation, known: IdentityAlias, nowMs: Long): HandlerResult {
+        val valid = IdentityRotationPolicy.verify(r, r.oldId, known.oldPublicKeyB64, IdentityKeys::idOfKey, IdentityKeys::verify, nowMs).ok
+        return if (valid && known.newId == r.newId) HandlerResult.Stale else HandlerResult.Rejected(RejectReason.ID_CONFLICT)
+    }
+
     private fun storeCarryOver(self: String, r: IdentityRotation, carry: GuardianCarryOver, nowMs: Long) {
         if (carry.request.childId != self) return
         val consent = share.consent
@@ -559,7 +620,7 @@ internal class IdentityService(
             }
             val change = IdentityChange(oldIdentity, newIdentity, old.publicKeyB64, new.publicKeyB64)
             synchronized(lock) {
-                db.runInTransaction {
+                inTransactionOrForget {
                     val report = IdentityRemap(db).apply(change, RemapScope.IN_PERSON, self, nowMs)
                     settings.invalidate(report.settingKeys)
                     addAlias(IdentityAlias(oldIdentity, newIdentity, old.publicKeyB64, IdentityChangeKind.IN_PERSON, nowMs))
@@ -592,7 +653,7 @@ internal class IdentityService(
         after: () -> Unit,
     ) = synchronized(lock) {
         val change = IdentityChange(oldId, newContact.identity, oldKeyB64.takeIf { it.isNotBlank() }, newContact.publicKeyB64)
-        db.runInTransaction {
+        inTransactionOrForget {
             before()
             if (oldKeyB64.isNotBlank()) {
                 addAlias(IdentityAlias(oldId, newContact.identity, oldKeyB64, IdentityChangeKind.GUARDIAN_SUCCESSION, nowMs))
@@ -603,6 +664,15 @@ internal class IdentityService(
             afterRemap(self, change, report, IdentityChangeKind.GUARDIAN_SUCCESSION, nowMs)
             after()
         }
+    }
+
+    /**
+     * One database transaction around an identity change. The settings cache shows what the change wrote (the alias,
+     * the remapped keys) before the transaction commits; when it rolls back, the cache is read again from the
+     * database, so nothing keeps answering for a change that did not happen.
+     */
+    private fun inTransactionOrForget(change: () -> Unit) {
+        runCatchingCancellable { db.runInTransaction { change() } }.onFailure { settings.reloadFromDb() }.getOrThrow()
     }
 
     // ------------------------------------------------------------------ maintenance
@@ -650,6 +720,12 @@ internal class IdentityService(
         const val ROTATION_KEY = "identity.rotation"
         const val OBJECT_TYPE = "identity"
         private const val NONCE_BYTES = 16
+
+        /**
+         * The notices of a started rotation leave the phone only after this time, and only until then can the user
+         * cancel it. Short on purpose: it is there for a change started by mistake, not as a waiting period.
+         */
+        const val CANCEL_WINDOW_MS = 2L * 60 * 1000
         private val OPEN_STATES = setOf(
             DeliveryState.QUEUED.name, DeliveryState.HANDED_TO_TRANSPORT.name, DeliveryState.STORED_IN_PROPAGATION.name,
         )
@@ -690,6 +766,8 @@ internal class IdentityService(
                             state.copy(phase = OwnRotationPhase.SWITCHED, switchedAtMs = nowMs, circlesBefore = circlesBefore),
                         ),
                     )
+                    // A saved backup that moved the old key no longer takes over what the contacts now follow.
+                    if (!settings.getRaw(IdentityTransfer.KEY_MOVE_SAVED).isNullOrBlank()) settings.put(IdentityTransfer.KEY_MOVE_SAVED, "")
                 }
             }
             if (secrets.seed()?.let { IdentityKeys.of(it).id } != r.newId) secrets.replaceIdentity(pending)
@@ -714,11 +792,21 @@ internal class IdentityService(
         /** Requests addressed to the old identity that it can no longer decide: the child asks the new one again. */
         private fun supersedeUndecidable(db: AppDatabase, oldId: String) {
             for (row in db.guardianConsents().byRole(ConsentRole.GUARDIAN_IN.name)) {
-                if (row.status != ConsentStatus.PENDING.name || !row.requestJson.contains(oldId)) continue
+                if (row.status != ConsentStatus.PENDING.name || !asksGuardian(row.requestJson, oldId)) continue
                 db.guardianConsents().upsert(row.copy(status = ConsentStatus.SUPERSEDED.name))
             }
         }
+
+        /**
+         * Is [guardianId] one of the guardians the stored request asks? The ids of the request are compared, not the
+         * text searched: a request that only mentions the id elsewhere (a name, another field) is somebody else's. A
+         * request that cannot be read cannot be decided either.
+         */
+        private fun asksGuardian(requestJson: String, guardianId: String): Boolean {
+            val request = runCatchingCancellable {
+                Wire.json.decodeFromString(app.pulse4.sharing.GuardianConsentRequest.serializer(), requestJson)
+            }.getOrNull()
+            return request == null || guardianId in request.guardianIds
+        }
     }
 }
-                    // A saved backup that moved the old key no longer takes over what the contacts now follow.
-                    if (!settings.getRaw(IdentityTransfer.KEY_MOVE_SAVED).isNullOrBlank()) settings.put(IdentityTransfer.KEY_MOVE_SAVED, "")

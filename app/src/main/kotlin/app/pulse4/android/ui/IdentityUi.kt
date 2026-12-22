@@ -233,6 +233,9 @@ private fun RotationProgressView(sl: ServiceLocator, progress: RotationProgress,
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             val ward = if (c.ward) " (" + stringResource(R.string.identity_rotation_ward) + ")" else ""
             Text(c.name.ifBlank { c.id.take(SHORT_ID) } + ward, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = CardSoft)
+    // Nothing has left the phone yet: the change can still be cancelled, and a switch would throw the notices away.
+    val waitingToSend = progress.cancellableUntilMs?.takeIf { progress.cancellable && total > 0 }
+    waitingToSend?.let { CancelWindowNote(it) }
             Text(stringResource(label), style = MaterialTheme.typography.labelSmall, color = color)
         }
     }
@@ -244,10 +247,10 @@ private fun RotationProgressView(sl: ServiceLocator, progress: RotationProgress,
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (progress.complete) {
-            Button(onClick = { switch(false) }) { Text(stringResource(R.string.identity_rotation_switch)) }
-        } else {
-            OutlinedButton(onClick = { forcing = true }) { Text(stringResource(R.string.identity_rotation_force)) }
+        when {
+            waitingToSend != null -> Unit
+            progress.complete -> Button(onClick = { switch(false) }) { Text(stringResource(R.string.identity_rotation_switch)) }
+            else -> OutlinedButton(onClick = { forcing = true }) { Text(stringResource(R.string.identity_rotation_force)) }
         }
         if (progress.cancellable) {
             TextButton(onClick = {
@@ -263,6 +266,13 @@ private fun RotationProgressView(sl: ServiceLocator, progress: RotationProgress,
             title = R.string.identity_rotation_force_title,
             text = stringResource(R.string.identity_rotation_force_text),
             confirm = R.string.identity_rotation_force,
+/** Until when the started change of the key can still be cancelled (the notices leave the phone then). */
+@Composable
+private fun CancelWindowNote(untilMs: Long) {
+    val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(untilMs))
+    Text(stringResource(R.string.identity_rotation_cancel_until, time), style = MaterialTheme.typography.bodySmall, color = CardWarn)
+}
+
             danger = true,
             onConfirm = {
                 forcing = false

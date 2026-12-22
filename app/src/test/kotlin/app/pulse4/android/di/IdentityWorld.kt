@@ -64,6 +64,9 @@ internal abstract class IdentityWorld {
     private val openDbs = mutableListOf<Pair<AppDatabase, File>>()
     protected val now = System.currentTimeMillis()
 
+    /** How long the notices of a rotation wait before they leave; `0` sends them at once (the app waits two minutes). */
+    protected var rotationCancelWindowMs = 0L
+
     @AfterTest
     fun closeDatabases() {
         openDbs.forEach { (db, f) ->
@@ -121,6 +124,7 @@ internal abstract class IdentityWorld {
             dropContactKey = { droppedKeys += it },
             handedOver = { IdentityTransfer.handedOverAtMs(settings::getRaw) != null },
             familyMaintenance = { self, nowMs -> family.maintenance(self, nowMs) },
+            cancelWindowMs = { rotationCancelWindowMs },
         )
         val transfer = IdentityTransfer(db, settings, secrets)
 

@@ -97,6 +97,7 @@
     <string name="identity_rotation_finishing">Finishing the key change…</string>
     <string name="identity_rotation_done">The key is changed. Older backups with the identity carry the old key, so make a new one.</string>
 
+    <string name="identity_rotation_cancel_until">The notices start going out to your contacts at %1$s. Until then you can cancel the change; afterwards you cannot, even if nobody has accepted it yet.</string>
     <!-- A contact's new identity (in person) -->
     <string name="identity_inperson_title">A contact has a new phone</string>
     <string name="identity_inperson_text">If someone lost a phone without a backup, pair with the new phone in person (QR code) as a new contact. Then confirm here whose new identity it is: sharing and circles move to it.</string>

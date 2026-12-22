@@ -2011,13 +2011,14 @@ private fun GroupBranchMembersAndSharingSection(
         )
     }
 
+    // Popisek pod názvem se počítá z polí grantu (SharingCategoryText), aby říkal, co se opravdu sdílí.
     val categories = listOf(
-        Triple(Category.SLEEP, "Spánek" to "Doba spánku, skóre a fáze", R.drawable.img_motif_sleep_night),
-        Triple(Category.HRV, "HRV & Regenerace" to "Noční variabilita tepu rMSSD", R.drawable.img_motif_hrv_autonomic),
-        Triple(Category.BODY_BATTERY, "Body Battery" to "Nabití energie a denní průběh", R.drawable.img_motif_body_battery),
-        Triple(Category.HEART_RATE, "Klidový tep" to "Klidová tepová frekvence", R.drawable.img_motif_heart_pulse),
-        Triple(Category.ACTIVITY, "Aktivity & GPS trasy" to "Souhrny aktivit, tempo a trasy", R.drawable.img_alpine_trail_hero),
-        Triple(Category.BODY_COMPOSITION, "Váha & Tělo" to "Hmotnost a procento tuku", R.drawable.img_motif_body_silhouette)
+        Triple(Category.SLEEP, "Spánek", R.drawable.img_motif_sleep_night),
+        Triple(Category.HRV, "HRV & Regenerace", R.drawable.img_motif_hrv_autonomic),
+        Triple(Category.BODY_BATTERY, "Body Battery", R.drawable.img_motif_body_battery),
+        Triple(Category.HEART_RATE, "Klidový tep", R.drawable.img_motif_heart_pulse),
+        Triple(Category.ACTIVITY, "Aktivity & GPS trasy", R.drawable.img_alpine_trail_hero),
+        Triple(Category.BODY_COMPOSITION, "Váha & Tělo", R.drawable.img_motif_body_silhouette)
     )
 
     val targetRecipients = remember(currentGroup, contacts, meId) {
@@ -2337,8 +2338,8 @@ private fun GroupBranchMembersAndSharingSection(
                         color = Color(0xFFF59E0B)
                     )
                 } else {
-                    categories.forEach { (cat, info, bgRes) ->
-                        val (title, subtitle) = info
+                    categories.forEach { (cat, title, bgRes) ->
+                        val subtitle = app.pulse4.ui.SharingCategoryText.forCircle(activeGrants, currentGroup.id, cat)
                         val catColor = cat.unifiedColor()
                         val matchingGrant = GrantEditor.findGroupCategoryGrant(activeGrants, currentGroup?.id, cat)
                         val isEnabled = matchingGrant != null

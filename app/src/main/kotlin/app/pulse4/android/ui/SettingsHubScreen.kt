@@ -977,13 +977,14 @@ private fun GlobalSharingSection(
     var pendingRevokeGrant by remember { mutableStateOf<ShareGrant?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
 
+    // Popisek pod názvem se počítá z polí, která uložení nasdílí (SharingCategoryText), ne z pevného textu.
     val sectionDefs = listOf(
-        Triple(Category.SLEEP, "Spánek" to "Délka spánku, skóre kvality a fáze spánku", R.drawable.img_motif_sleep_night),
-        Triple(Category.BODY_BATTERY, "Body Battery & Regenerace" to "Denní maximum energie, denní min/max a křivka", R.drawable.img_motif_body_battery),
-        Triple(Category.HEART_RATE, "Kardio & Klidový tep" to "Klidová tepová frekvence a denní průběh", R.drawable.img_motif_heart_pulse),
-        Triple(Category.HRV, "Variabilita tepu (HRV)" to "Noční rMSSD průměr a průběh regenerace", R.drawable.img_motif_hrv_autonomic),
-        Triple(Category.ACTIVITY, "Aktivity & Trasy" to "Sportovní záznamy, souhrny, křivky a sanitizované GPS trasy", R.drawable.img_alpine_trail_hero),
-        Triple(Category.BODY_COMPOSITION, "Tělesné složení & Váha" to "Tělesná hmotnost a procento tělesného tuku", R.drawable.img_motif_body_silhouette)
+        Triple(Category.SLEEP, "Spánek", R.drawable.img_motif_sleep_night),
+        Triple(Category.BODY_BATTERY, "Body Battery & Regenerace", R.drawable.img_motif_body_battery),
+        Triple(Category.HEART_RATE, "Kardio & Klidový tep", R.drawable.img_motif_heart_pulse),
+        Triple(Category.HRV, "Variabilita tepu (HRV)", R.drawable.img_motif_hrv_autonomic),
+        Triple(Category.ACTIVITY, "Aktivity & Trasy", R.drawable.img_alpine_trail_hero),
+        Triple(Category.BODY_COMPOSITION, "Tělesné složení & Váha", R.drawable.img_motif_body_silhouette)
     )
 
     Column(
@@ -1045,8 +1046,8 @@ private fun GlobalSharingSection(
 
                 Spacer(Modifier.height(10.dp))
 
-                sectionDefs.forEach { (cat, texts, bgRes) ->
-                    val (title, subtitle) = texts
+                sectionDefs.forEach { (cat, title, bgRes) ->
+                    val subtitle = app.pulse4.ui.SharingCategoryText.forDirect(directGrants, cat, extraActivityFields)
                     val isOn = cat in enabledCategories
                     val catColor = cat.unifiedColor()
                     Card(
@@ -1228,7 +1229,7 @@ private fun GlobalSharingSection(
                         (diff.addedByRecipient.isNotEmpty() || diff.scopeWidened || diff.planRightsWidened)
                     var wideningConfirmed by remember(showConfirmSaveDialog) { mutableStateOf(false) }
                     fun contactName(id: String) = contacts.firstOrNull { it.identity == id }?.displayName ?: id.take(10)
-                    fun categoryLabel(cat: Category) = sectionDefs.firstOrNull { it.first == cat }?.second?.first ?: cat.name
+                    fun categoryLabel(cat: Category) = sectionDefs.firstOrNull { it.first == cat }?.second ?: cat.name
                     fun formatScope(scope: TimeScope): String = when (scope.kind) {
                         TimeScope.Kind.ONCE -> "Jednorázově (${scope.from ?: "?"}–${scope.to ?: "?"})"
                         TimeScope.Kind.FROM -> "Od ${scope.from ?: "?"}"

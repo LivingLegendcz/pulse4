@@ -32,4 +32,22 @@ class BodyBatteryWordingTest {
         }
         assertTrue(offending.isEmpty(), "Body Battery is the day maximum, not the last value:\n" + offending.joinToString("\n"))
     }
+
+    /**
+     * The circle sharing editor described Body Battery as "Nabití energie a denní průběh": it did not say that the
+     * value is the day maximum, and it promised a curve that the switch does not share. The line under each
+     * category now comes from the fields that are (or would be) shared.
+     */
+    @Test
+    fun circleSharingEditorDescribesWhatIsReallyShared() {
+        val root = dir("src/main/kotlin") ?: error("sources not found")
+        val groups = File(root, "app/pulse4/android/ui/GroupsScreen.kt").readText()
+        assertTrue("Nabití energie" !in groups, "the old Body Battery text is back")
+        assertTrue("val subtitle = app.pulse4.ui.SharingCategoryText.forCircle(activeGrants, currentGroup.id, cat)" in groups)
+        val settings = File(root, "app/pulse4/android/ui/SettingsHubScreen.kt").readText()
+        assertTrue("val subtitle = app.pulse4.ui.SharingCategoryText.forDirect(directGrants, cat, extraActivityFields)" in settings)
+        for (promise in listOf("skóre a fáze", "procento tuku", "tempo a trasy", "skóre kvality", "min/max a křivka", "procento tělesného tuku")) {
+            assertTrue(promise !in groups && promise !in settings, "a fixed text promises \"$promise\" whatever the grant shares")
+        }
+    }
 }

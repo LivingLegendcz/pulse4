@@ -2,6 +2,7 @@ package app.pulse4.android.notify
 
 import app.pulse4.android.data.AgeProfileManager
 import app.pulse4.android.data.AppDatabase
+import app.pulse4.android.data.CircleMemberKeys
 import app.pulse4.android.data.IdentityAliasStore
 import app.pulse4.android.di.FamilyContinuityService
 import app.pulse4.android.di.FamilyNoticeKind
@@ -143,7 +144,9 @@ internal fun IncomingRequestNotifier.withFamilyNotices(
         FamilyNoticeRequests.childSide(fc.successions(), fc.majority(), ageState() == AgeState.MINOR, known::get, nowMs())
     }
     registerSource(setOf(RequestKind.CONTACT_KEY_CHANGED)) {
-        val known = names()
+        // Review H2-V01: also a member of a shared circle whose key an admin passed on, under the name that came with it.
+        val passedOn = CircleMemberKeys.decode(db.settings().get(CircleMemberKeys.KEY)).associate { it.identity to it.name.takeIf { n -> n.isNotBlank() } }
+        val known = passedOn + names()
         FamilyNoticeRequests.rotations(identity().aliases(), known::get, nowMs())
     }
 }

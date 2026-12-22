@@ -140,6 +140,12 @@ internal class CircleGuardianNotices(
 
         fun rowId(childId: String, circleId: String) = "circle-members-$childId-$circleId"
 
+        /** The id of a notice row after the child [oldId] became [newId] (review I-01): the id names the child. */
+        fun rowIdAfter(id: String, oldId: String, newId: String): String {
+            val prefix = rowId(oldId, "")
+            return if (id.startsWith(prefix)) rowId(newId, id.removePrefix(prefix)) else id
+        }
+
         private fun decodeRow(row: PendingRequestRow): CircleMembersNotice? =
             runCatchingCancellable { rowJson.decodeFromString(CircleMembersNotice.serializer(), row.json) }.getOrNull()
 

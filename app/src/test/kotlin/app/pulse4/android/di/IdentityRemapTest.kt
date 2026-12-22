@@ -72,7 +72,8 @@ class IdentityRemapTest {
         val link = FamilyLink("fl", parentId = self, childId = old, status = FamilyLinkStatus.VERIFIED, childAgeProfile = AgeProfile.MINOR, createdAtMs = 1L, verifiedAtMs = 2L, initiatorId = old)
         db.familyLinks().upsert(FamilyLinkRow("fl", self, old, "VERIFIED", 2L, Wire.json.encodeToString(FamilyLink.serializer(), link)))
         db.pendingRequests().upsert(PendingRequestRow("p-circle", "CIRCLE_INVITE", old, self, "PENDING", 1L, """{"from":"$old"}"""))
-        db.pendingRequests().upsert(PendingRequestRow("p-family", "FAMILY_LINK", old, self, "PENDING", 1L, """{"from":"$old"}"""))
+        // The kind the app really writes for a request for a family link (`GuardianConsentService`).
+        db.pendingRequests().upsert(PendingRequestRow("p-family", "FAMILY_LINK_REQUEST", old, self, "PENDING", 1L, """{"from":"$old"}"""))
         db.plans().insertRevision(PlanRevisionRow("plan-x", 1L, """{"planId":"plan-x","ownerId":"$old","authorId":"$old","n":1}"""))
         db.outbox().insert(outboxRow("e-data", old, Kinds.MEMBERSHIP_UPDATE, """{"members":["$old","$self"]}""", state = DeliveryState.STORED_IN_PROPAGATION))
         db.outbox().insert(outboxRow("e-proj", old, Kinds.PROJECTION_UPSERT, """{"x":1}"""))

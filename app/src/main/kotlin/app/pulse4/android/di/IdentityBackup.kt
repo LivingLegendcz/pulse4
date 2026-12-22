@@ -2,6 +2,8 @@ package app.pulse4.android.di
 
 import app.pulse4.android.data.AgeProfileManager
 import app.pulse4.android.data.AppDatabase
+import app.pulse4.android.data.CircleCharterStore
+import app.pulse4.android.data.CircleMemberKeys
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.data.DeliveredKeyRow
 import app.pulse4.android.data.FamilyLinkRow
@@ -19,6 +21,9 @@ import app.pulse4.android.data.ReceivedTombstoneRow
 import app.pulse4.android.data.SentRow
 import app.pulse4.android.data.SettingRow
 import app.pulse4.android.data.Settings
+import app.pulse4.android.notify.IncomingRequestNotifier
+import app.pulse4.android.reticulum.PeerCapabilityExchange
+import app.pulse4.android.ui.CircleDrafts
 import app.pulse4.backup.ArchiveWriter
 import app.pulse4.backup.BackupException
 import app.pulse4.domain.runCatchingCancellable
@@ -80,6 +85,16 @@ internal object IdentityBackupContent {
      * Settings bound to the identity. They move with it and on the new phone replace what is there (the phone is
      * clean, see [IdentityTransfer.takeoverCheck]). Not here: the birth date (never leaves the phone), device and
      * network settings, tokens.
+     *
+     * With the circles of the identity go what they cannot work without on another phone: the signed admin
+     * histories (sixth audit, 2: without them an admin could neither prove its role to a new member nor sign a
+     * change), the keys of members the identity never paired with (review H2-V01: an admin sends them again only
+     * when they change, so the new phone would not reach those members), the dates of its own takeovers and the
+     * dismissed co-admin prompts (review B-13), and the grants whose queued messages still have to be checked
+     * against their recipients (sixth audit, 31: the queue moves too).
+     *
+     * Deliberately not here, although they name people or circles ([deviceBoundSettingKeys]): they describe this
+     * phone, not the identity.
      */
     val settingKeys: List<String> = listOf(
         AgeProfileManager.KEY_AGE_V2,
@@ -98,7 +113,30 @@ internal object IdentityBackupContent {
         Settings.KEY_OWN_PLAN_ID,
         FamilyContinuityService.KEY_PROMPT_DISMISSED,
         FamilyContinuityService.KEY_PROMPT_SNOOZED_UNTIL,
+        CircleCharterStore.KEY,
+        CircleMemberKeys.KEY,
+        CircleSuccessionService.TAKEOVERS_KEY,
+        CircleSuccessionService.PROMPT_DISMISSED_KEY,
+        RecipientRecheck.KEY,
     ) + FamilyContinuityService.REMAPPED_KEYS
+
+    /**
+     * Settings about people, circles or the identity that stay on the phone that wrote them, in no part of any
+     * backup, each with the reason. `BackupIdentityTest` lists them by name and keeps this list, [settingKeys]
+     * and the data backup's list apart.
+     */
+    val deviceBoundSettingKeys: Map<String, String> = mapOf(
+        IncomingRequestNotifier.KEY_SHOWN to "which notifications this phone has posted",
+        ContactPairingService.KEY to "pairing requests that arrived at this phone and wait for its user",
+        ContactPairingService.KEY_INVITE to "the token of the pairing code this phone shows; the new phone makes its own",
+        CircleDrafts.KEY to "which circle a dialog that was open on this phone has made",
+        CircleKeyring.KEYS_SENT_KEY to "what this phone sent; the new phone sends the member keys once more",
+        PeerCapabilityExchange.KEY to "what the contacts' apps understand; exchanged again, the new phone may run another version",
+        IdentityService.ROTATION_KEY to "a rotation in progress blocks the backup; a finished one is history of this phone",
+        IdentityTransfer.KEY_HANDED_OVER to "what this phone did with its identity",
+        IdentityTransfer.KEY_MOVE_SAVED to "what this phone did with a backup",
+        IdentityTransfer.KEY_TAKEOVER to "what this phone took over",
+    )
 
     /** Settings whose key names a contact (a guardian's Withings user of each child). */
     val settingPrefixes: List<String> = listOf(IdentityRemap.WITHINGS_CHILD_PREFIX)

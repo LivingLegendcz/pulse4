@@ -134,14 +134,24 @@ object Kinds {
      * Review H2-V01: what a circle member that this device never paired with may send, once an admin of a circle
      * both belong to passed on its key ([CircleWire.KEYS_KEY]): data shared to the circle, the circle's own messages
      * and acknowledgements. Family links and guardian consent still need a contact paired in person.
+     *
+     * Two kinds that say nothing about health come with them, because the circle's traffic does not work without:
+     * - [CAPABILITIES] (review I-09): which kinds the member's app understands. Without it a message of a kind the
+     *   member does not know would be refused for good instead of waiting for the member's update.
+     * - [IDENTITY_ROTATE] (review I-01): the member's signed change of key. It is checked against the key the admin
+     *   passed on, like a contact's against the key from the pairing. Without it this device would take the member
+     *   under its new key for somebody new and would lose what it shared before.
      */
     val circleScoped = setOf(
         ACK, PROJECTION_UPSERT, PROJECTION_REMOVE, SNAPSHOT_REQUEST, MEMBERSHIP_UPDATE, MEMBERSHIP_RESPONSE,
-        ADMIN_HANDOVER_REQUEST, ADMIN_HANDOVER_ACCEPT,
+        ADMIN_HANDOVER_REQUEST, ADMIN_HANDOVER_ACCEPT, CAPABILITIES, IDENTITY_ROTATE,
     )
 
-    /** What such a member may still send after it left the last shared circle: the clean-up of what it shared. */
-    val circleCleanup = setOf(ACK, PROJECTION_REMOVE)
+    /**
+     * What such a member may still send after it left the last shared circle: the clean-up of what it shared, and
+     * its change of key, because the clean-up that follows comes from the new key.
+     */
+    val circleCleanup = setOf(ACK, PROJECTION_REMOVE, IDENTITY_ROTATE)
 }
 
 /**

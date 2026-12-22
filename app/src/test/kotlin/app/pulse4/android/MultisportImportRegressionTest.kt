@@ -452,6 +452,7 @@ class MultisportImportRegressionTest {
                 override fun purgeFinished(before: Long) = 0
                 override fun purgeParked(before: Long) = 0
                 override fun countAwaitingPeerUpgrade() = 0
+                override fun awaitingPeerUpgrade() = emptyList<OutboxRow>()
                 override fun openRows() = all().filter { it.state in setOf("QUEUED", "HANDED_TO_TRANSPORT", "STORED_IN_PROPAGATION") }
                 override fun terminalKeys() = emptyList<app.pulse4.android.data.OutboxKey>()
                 override fun deleteAcked(): Int {

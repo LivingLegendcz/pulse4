@@ -1,7 +1,10 @@
 package app.pulse4.android.reticulum
 
 import app.pulse4.android.data.AppDatabase
+import app.pulse4.android.data.CircleMemberKeys
 import app.pulse4.android.data.Settings
+import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.sharing.Group
 import app.pulse4.sync.Ack
 import app.pulse4.sync.CapabilityExchange
 import app.pulse4.sync.EnqueueResult
@@ -12,6 +15,7 @@ import app.pulse4.sync.OPEN_STATES
 import app.pulse4.sync.OutboxManager
 import app.pulse4.sync.PeerCapabilities
 import app.pulse4.sync.PeerCapabilityBook
+import app.pulse4.sync.Wire
 import app.pulse4.ui.ProtocolStatus
 
 /**
@@ -20,7 +24,11 @@ import app.pulse4.ui.ProtocolStatus
  * aplikace, kontakt oznámil, že je nezná). Přijaté schopnosti kontaktu vrátí do fronty zprávy, které dřív odmítl jako
  * neznámé, a zprávy druhů, které kontakt podle oznámených schopností nezná, se mu neposílají.
  *
- * Evidence leží v nastavení pod [KEY] (identity kontaktů a jejich druhy zpráv, mimo zálohu).
+ * Totéž platí pro členy společných kruhů, se kterými se telefon nikdy nespároval a jejichž klíč předal správce
+ * (review H2-V01, [peers]): data sdílená do kruhu jim chodí stejně jako kontaktům, takže i u nich musí zpráva
+ * neznámého druhu počkat na aktualizaci jejich aplikace, a ne skončit odmítnutá.
+ *
+ * Evidence leží v nastavení pod [KEY] (identity kontaktů a členů kruhů a jejich druhy zpráv, mimo zálohu).
  */
 internal class PeerCapabilityExchange(
     private val settings: Settings,
@@ -45,8 +53,7 @@ internal class PeerCapabilityExchange(
      * posledního odebraného kontaktu zůstala, dokud nepřibyl jiný).
      */
     fun advertise(selfId: String, nowMs: Long): Int {
-        val contacts = db.contacts().allNow().map { it.identity }
-        val candidates = book.toAdvertise(contacts, own)
+        val candidates = book.toAdvertise(peers(selfId), own)
         val targets = if (candidates.isEmpty()) candidates else waitingRecipients().let { waiting -> candidates.filter { it.first !in waiting } }
         if (targets.isEmpty()) return 0
         val builder = MessageBuilder(selfId)
@@ -54,6 +61,21 @@ internal class PeerCapabilityExchange(
         return targets.count { (peer, seen) ->
             outbox.enqueue(CapabilityExchange.outboxItem(builder, peer, own, seen, nowMs, version)) is EnqueueResult.Queued
         }
+    }
+
+    /**
+     * S kým se schopnosti vyměňují: kontakty a členové společných kruhů, jejichž klíč předal správce. Člen, se kterým
+     * telefon už žádný kruh nesdílí (jeho klíč se ještě chvíli drží kvůli úklidu), mezi ně nepatří: přijímá od nás
+     * už jen odebrání sdílených dat a zprávu se schopnostmi by odmítl.
+     */
+    private fun peers(selfId: String): List<String> {
+        val contacts = db.contacts().allNow().map { it.identity }
+        val keyed = CircleMemberKeys.decode(settings.getRaw(CircleMemberKeys.KEY)).map { it.identity }.filter { it !in contacts }
+        if (keyed.isEmpty()) return contacts
+        val circles = db.grants().groupsNow().mapNotNull { row ->
+            runCatchingCancellable { Wire.json.decodeFromString(Group.serializer(), row.json) }.getOrNull()
+        }
+        return contacts + keyed.filter { id -> circles.any { CircleMemberKeys.shareCircle(it, id, selfId) } }
     }
 
     /** Kontakty, kterým už zpráva se schopnostmi čeká ve frontě nebo je na cestě. */

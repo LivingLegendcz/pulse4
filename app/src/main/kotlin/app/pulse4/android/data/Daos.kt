@@ -145,6 +145,8 @@ interface OutboxDao {
     @Query("DELETE FROM outbox WHERE state IN ('ACKED','FAILED_PERMANENT','EXPIRED_NEEDS_SNAPSHOT','REJECTED_BY_PEER') AND createdAtMs < :before AND NOT (state = 'REJECTED_BY_PEER' AND lastError IS 'UNKNOWN_SCHEMA')") fun purgeFinished(before: Long): Int
     /** I-09: zprávy, které na aktualizaci aplikace příjemce čekaly déle, než by je držel propagation uzel. */
     @Query("DELETE FROM outbox WHERE state = 'REJECTED_BY_PEER' AND lastError IS 'UNKNOWN_SCHEMA' AND createdAtMs < :before") fun purgeParked(before: Long): Int
+    /** I-09: zprávy, které čekají na aktualizaci aplikace příjemce; při změně identity jdou s ní (review I-01). */
+    @Query("SELECT * FROM outbox WHERE state = 'REJECTED_BY_PEER' AND lastError IS 'UNKNOWN_SCHEMA'") fun awaitingPeerUpgrade(): List<OutboxRow>
     /** I-09: kolik zpráv čeká na aktualizaci aplikace příjemce (pro zprávu o stavu). */
     @Query("SELECT COUNT(*) FROM outbox WHERE state = 'REJECTED_BY_PEER' AND lastError IS 'UNKNOWN_SCHEMA'") fun countAwaitingPeerUpgrade(): Int
     @Query("DELETE FROM outbox WHERE state = 'ACKED'") fun deleteAcked(): Int

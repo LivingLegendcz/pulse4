@@ -87,6 +87,10 @@
         <item quantity="one">%1$d of %2$d contact took the new key.</item>
         <item quantity="other">%1$d of %2$d contacts took the new key.</item>
     </plurals>
+    <plurals name="identity_rotation_circle_members">
+        <item quantity="one">%d member of your circles that you are not paired with gets the notice too. The switch does not wait for them.</item>
+        <item quantity="other">%d members of your circles that you are not paired with get the notice too. The switch does not wait for them.</item>
+    </plurals>
     <string name="identity_rotation_waiting">waiting</string>
     <string name="identity_rotation_applied">taken</string>
     <string name="identity_rotation_refused">not delivered</string>

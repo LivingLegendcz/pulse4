@@ -1,11 +1,15 @@
 package app.pulse4.android.reticulum
 
 import app.pulse4.android.data.AppDatabase
+import app.pulse4.android.data.CircleMemberKey
+import app.pulse4.android.data.CircleMemberKeys
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.data.RoomOutboxStore
 import app.pulse4.android.data.RoomReceiverStore
 import app.pulse4.android.data.Settings
+import app.pulse4.android.data.groupRowWithAuthor
 import app.pulse4.android.withJdbcRoomDb
+import app.pulse4.sharing.Group
 import app.pulse4.sync.Ack
 import app.pulse4.sync.CapabilityExchange
 import app.pulse4.sync.DeliveryState
@@ -114,6 +118,83 @@ class PeerCapabilityExchangeTest {
         val second = db.outbox().all().single { it.recipient == "carol" }
         assertTrue(second.objectVersion > first.objectVersion, "version ${second.objectVersion} after ${first.objectVersion}")
         assertEquals(now - day, second.createdAtMs)
+    }
+
+    private fun passedOn(settings: Settings, vararg members: String) = settings.put(
+        CircleMemberKeys.KEY,
+        CircleMemberKeys.encode(members.map { CircleMemberKey(identity = it, publicKeyB64 = "pk-$it", name = it, vouchedBy = "bob", circleId = "c1") }),
+    )
+
+    private fun circle(db: AppDatabase, id: String, members: Set<String>, invited: Set<String> = emptySet(), dissolved: Boolean = false) =
+        db.grants().upsertGroup(groupRowWithAuthor(Group(id, id, "bob", "bob", members, 1L, invited = invited, dissolved = dissolved), "bob"))
+
+    @Test
+    fun `a circle member this phone never paired with is told what the app understands like a contact`(): Unit = withJdbcRoomDb { db ->
+        // Review H2-V01 with I-09: Bob, a contact, runs a circle with Dana, whose key he passed on. What is shared
+        // with the circle goes to Dana too, so a message her app does not know yet has to wait for her update too.
+        contact(db, "bob")
+        val settings = Settings(db)
+        passedOn(settings, "dana", "erik", "filip", "gita")
+        circle(db, "c1", setOf("alice", "bob", "dana", "filip"), invited = setOf("filip"))
+        circle(db, "c2", setOf("bob", "erik"))
+        circle(db, "c3", setOf("alice", "bob", "gita"), dissolved = true)
+        val store = RoomOutboxStore(db)
+        val outbox = OutboxManager(store)
+        val exchange = PeerCapabilityExchange(settings, db, outbox) { setOf(Kinds.PROJECTION_UPSERT, newKind) }
+
+        assertEquals(2, exchange.advertise("alice", now))
+        val sent = db.outbox().all().associate { it.recipient to it.eventId }
+        assertEquals(
+            setOf("bob", "dana"),
+            sent.keys,
+            "not Erik (no circle with this phone), Filip (only invited) or Gita (the circle was dissolved): they would refuse it",
+        )
+
+        // Dana's app is older: what it refuses as unknown waits for her, and her announcement brings it back.
+        store.insert(item("for-dana", newKind, DeliveryState.QUEUED, null, now, recipient = "dana"))
+        val refused = Ack("for-dana", Ack.Status.REJECTED, RejectReason.UNKNOWN_SCHEMA.name)
+        outbox.onAck("dana", refused, now + 1)
+        exchange.onAck("dana", refused)
+        assertEquals(listOf("for-dana"), db.outbox().awaitingPeerUpgrade().map { it.eventId })
+        val caps = Wire.json.encodeToString(PeerCapabilities.serializer(), PeerCapabilities(1, listOf(Kinds.ACK, Kinds.CAPABILITIES, newKind)))
+        val env = MessageBuilder("dana").build("alice", Kinds.CAPABILITIES, "capabilities", "self", now + 2, caps, now + 2).envelope
+        assertEquals(HandlerResult.Applied, exchange.handler().handle(env, caps, RoomReceiverStore(db), now + 2))
+        assertEquals(DeliveryState.QUEUED, store.find("for-dana")?.state)
+        assertTrue("dana" in checkNotNull(settings.getRaw(PeerCapabilityExchange.KEY)))
+
+        // A kind her announcement does not list is held back for her as it is for a contact.
+        store.insert(item("day-for-dana", Kinds.PROJECTION_UPSERT, DeliveryState.QUEUED, null, now + 3, recipient = "dana"))
+        assertEquals(1, exchange.parkUnsupported(now + 3))
+        assertEquals(DeliveryState.REJECTED_BY_PEER, store.find("day-for-dana")?.state)
+    }
+
+    @Test
+    fun `a member that left the shared circle is forgotten although its key is still kept for the clean-up`(): Unit = withJdbcRoomDb { db ->
+        contact(db, "bob")
+        val settings = Settings(db)
+        passedOn(settings, "dana")
+        circle(db, "c1", setOf("alice", "bob", "dana"))
+        val outbox = OutboxManager(RoomOutboxStore(db))
+        val exchange = PeerCapabilityExchange(settings, db, outbox) { setOf(Kinds.PROJECTION_UPSERT, newKind) }
+        assertEquals(2, exchange.advertise("alice", now))
+        db.outbox().all().forEach { row ->
+            val confirmed = Ack(row.eventId, Ack.Status.ACCEPTED)
+            outbox.onAck(row.recipient, confirmed, now)
+            exchange.onAck(row.recipient, confirmed)
+        }
+        exchange.book.onReceived("dana", PeerCapabilities(1, listOf(newKind)), 1, CapabilityExchange.own(setOf(newKind)), now)
+        assertTrue("dana" in checkNotNull(settings.getRaw(PeerCapabilityExchange.KEY)))
+
+        // Dana leaves the circle. Her key stays for two weeks (removals still have to reach her), her entry does not.
+        circle(db, "c1", setOf("alice", "bob"))
+        assertEquals(0, exchange.advertise("alice", now + 1))
+        assertFalse("dana" in checkNotNull(settings.getRaw(PeerCapabilityExchange.KEY)))
+        assertEquals(listOf("dana"), CircleMemberKeys.decode(settings.getRaw(CircleMemberKeys.KEY)).map { it.identity })
+
+        // She comes back: she is told again, as somebody new would be.
+        circle(db, "c1", setOf("alice", "bob", "dana"))
+        assertEquals(1, exchange.advertise("alice", now + 2))
+        assertEquals("dana", db.outbox().all().single { it.state == DeliveryState.QUEUED.name }.recipient)
     }
 
     @Test

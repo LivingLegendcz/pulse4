@@ -35,6 +35,7 @@ import app.pulse4.sync.MessageBuilder
 import app.pulse4.sync.OutboxItem
 import app.pulse4.sync.OutboxManager
 import app.pulse4.sync.RejectReason
+import app.pulse4.sync.SentMarkers
 import app.pulse4.sync.Wire
 import java.io.File
 import java.security.MessageDigest
@@ -154,7 +155,7 @@ internal data class OwnRotation(
     val startedAtMs: Long,
     /** Contact id -> event id of the notice sent to it. */
     val notices: Map<String, String> = emptyMap(),
-    /** Answers already seen (the outbox may purge finished rows). */
+    /** Answers already seen, of contacts and of the circle members in [circleNotices] (the outbox may purge finished rows). */
     val answers: Map<String, RotationContactState> = emptyMap(),
     val switchedAtMs: Long? = null,
     /** Circles this phone administered at the switch, as they were before it (the follow-up broadcasts the change). */
@@ -165,6 +166,13 @@ internal data class OwnRotation(
      * ([IdentityService.cancelRotation]). `0` in a record written before this field existed: never cancellable.
      */
     val sendNotBeforeMs: Long = 0,
+    /**
+     * Review H2-V01: member id -> event id of the notice sent to a member of a shared circle this phone never
+     * paired with (an admin passed its key on). Such members are told too, so that they keep what this phone shared
+     * with them under the new key, but the switch does not wait for them: the person cannot reach them the way it
+     * reaches a contact, and an admin of the circle passes the new key on in any case.
+     */
+    val circleNotices: Map<String, String> = emptyMap(),
 )
 
 data class RotationContact(val id: String, val name: String, val state: RotationContactState, val ward: Boolean)
@@ -177,7 +185,11 @@ data class RotationProgress(
     val contacts: List<RotationContact>,
     /** Until when the rotation can still be cancelled: no notice has left the phone yet. `null` once one may have. */
     val cancellableUntilMs: Long? = null,
+    /** Members of shared circles this phone never paired with that get the notice too ([OwnRotation.circleNotices]). */
+    val circleMembers: Int = 0,
 ) {
+    /** Everybody a notice was written for. */
+    val recipients: Int get() = contacts.size + circleMembers
     val applied: Int get() = contacts.count { it.state == RotationContactState.APPLIED }
     val waiting: Int get() = contacts.count { it.state == RotationContactState.WAITING }
     val refused: Int get() = contacts.count { it.state == RotationContactState.REFUSED }
@@ -299,37 +311,50 @@ internal class IdentityService(
         Result.success(checkNotNull(rotationProgress(nowMs)))
     }
 
-    /** Sends the notice to every contact that has none yet (also to contacts paired after the start). */
+    /**
+     * Sends the notice to every contact that has none yet (also to contacts paired after the start), and to the
+     * members of shared circles whose key an admin passed on (review H2-V01, [OwnRotation.circleNotices]).
+     */
     private fun sendNotices(state: OwnRotation, self: String, nowMs: Long): OwnRotation {
         val notices = state.notices.toMutableMap()
+        val circleNotices = state.circleNotices.toMutableMap()
         val wards = wardsOf(self)
         val builder = MessageBuilder(self)
-        for (contact in db.contacts().allNow()) {
-            if (contact.identity in notices || contact.identity == state.rotation.newId) continue
-            val notice = IdentityRotationNotice(
-                rotation = state.rotation,
-                guardianCarryOver = wards[contact.identity]?.let { carryOver(state.rotation, it, nowMs) },
-            )
-            val msg = builder.build(
-                recipient = contact.identity,
-                kind = Kinds.IDENTITY_ROTATE,
-                objectType = OBJECT_TYPE,
-                objectId = state.rotation.oldId,
-                objectVersion = state.rotation.issuedAtMs,
-                payload = json.encodeToString(IdentityRotationNotice.serializer(), notice),
-                nowMs = nowMs,
-            )
-            val e = msg.envelope
-            // Not before the time to cancel has passed: until then nothing about the rotation leaves the phone.
-            outbox.enqueue(
-                OutboxItem(
-                    e.eventId, e.recipient, e.kind, e.objectType, e.objectId, e.objectVersion, null, Wire.encode(msg), nowMs,
-                    nextAttemptAtMs = state.sendNotBeforeMs.takeIf { it > nowMs } ?: 0L,
-                ),
-            )
-            notices[contact.identity] = e.eventId
+        val contacts = db.contacts().allNow().mapTo(LinkedHashSet()) { it.identity }
+        for (id in contacts) {
+            if (id in notices || id == state.rotation.newId) continue
+            // A circle member that was told already and paired since: the one notice now counts as a contact's.
+            notices[id] = circleNotices.remove(id)
+                ?: enqueueNotice(builder, state, id, wards[id]?.let { carryOver(state.rotation, it, nowMs) }, nowMs)
         }
-        return state.copy(notices = notices)
+        for (id in share.circleKeys.byIdentity().keys) {
+            if (id in contacts || id in circleNotices || id == state.rotation.newId || id == self) continue
+            circleNotices[id] = enqueueNotice(builder, state, id, null, nowMs)
+        }
+        return state.copy(notices = notices, circleNotices = circleNotices)
+    }
+
+    /** Queues the notice for [recipient] and returns its event id. */
+    private fun enqueueNotice(builder: MessageBuilder, state: OwnRotation, recipient: String, carryOver: GuardianCarryOver?, nowMs: Long): String {
+        val notice = IdentityRotationNotice(rotation = state.rotation, guardianCarryOver = carryOver)
+        val msg = builder.build(
+            recipient = recipient,
+            kind = Kinds.IDENTITY_ROTATE,
+            objectType = OBJECT_TYPE,
+            objectId = state.rotation.oldId,
+            objectVersion = state.rotation.issuedAtMs,
+            payload = json.encodeToString(IdentityRotationNotice.serializer(), notice),
+            nowMs = nowMs,
+        )
+        val e = msg.envelope
+        // Not before the time to cancel has passed: until then nothing about the rotation leaves the phone.
+        outbox.enqueue(
+            OutboxItem(
+                e.eventId, e.recipient, e.kind, e.objectType, e.objectId, e.objectVersion, null, Wire.encode(msg), nowMs,
+                nextAttemptAtMs = state.sendNotBeforeMs.takeIf { it > nowMs } ?: 0L,
+            ),
+        )
+        return e.eventId
     }
 
     /**
@@ -339,7 +364,7 @@ internal class IdentityService(
      */
     private fun nothingLeft(state: OwnRotation, nowMs: Long): Boolean {
         if (state.phase != OwnRotationPhase.SENDING || nowMs >= state.sendNotBeforeMs) return false
-        return state.notices.values.all { eventId ->
+        return (state.notices.values + state.circleNotices.values).all { eventId ->
             val row = db.outbox().find(eventId)
             row != null && row.state == DeliveryState.QUEUED.name && row.attempts == 0 && row.nextAttemptAtMs == state.sendNotBeforeMs
         }
@@ -382,18 +407,11 @@ internal class IdentityService(
                 RotationContact(id, names[id] ?: names[aliases().current(id)].orEmpty(), updated.answers[id] ?: RotationContactState.WAITING, id in wards)
             },
             cancellableUntilMs = updated.sendNotBeforeMs.takeIf { nothingLeft(updated, nowMs) },
+            circleMembers = updated.circleNotices.size,
         )
     }
 
-    private fun freshAnswers(state: OwnRotation): Map<String, RotationContactState> =
-        state.notices.filterKeys { it !in state.answers }.mapNotNull { (contact, eventId) ->
-            val row = db.outbox().find(eventId) ?: return@mapNotNull null
-            when (row.state) {
-                DeliveryState.ACKED.name -> contact to RotationContactState.APPLIED
-                DeliveryState.QUEUED.name, DeliveryState.HANDED_TO_TRANSPORT.name, DeliveryState.STORED_IN_PROPAGATION.name -> null
-                else -> contact to RotationContactState.REFUSED
-            }
-        }.toMap()
+    private fun freshAnswers(state: OwnRotation): Map<String, RotationContactState> = freshAnswers(db, state)
 
     /**
      * Undo while nothing has left the phone: the notices are cancelled and the new key is forgotten. Later there is no
@@ -407,7 +425,7 @@ internal class IdentityService(
                 synchronized(outbox) {
                     val open = nothingLeft(state, nowMs)
                     if (open) {
-                        for (eventId in state.notices.values) {
+                        for (eventId in state.notices.values + state.circleNotices.values) {
                             val row = db.outbox().find(eventId) ?: continue
                             db.outbox().update(row.copy(state = DeliveryState.CANCELLED.name, lastError = "rotation cancelled"))
                         }
@@ -430,7 +448,7 @@ internal class IdentityService(
         if (progress.phase != OwnRotationPhase.SENDING) return progress.phase == OwnRotationPhase.SWITCH_REQUESTED
         if (!progress.complete && !force) return false
         // While the notices still wait for the time to cancel, a switch would throw them away unsent.
-        if (progress.cancellable && progress.contacts.isNotEmpty()) return false
+        if (progress.cancellable && progress.recipients > 0) return false
         val state = ownRotation() ?: return false
         if (secrets.pendingSeed()?.let { IdentityKeys.of(it).id } != state.rotation.newId) return false
         saveRotation(state.copy(phase = OwnRotationPhase.SWITCH_REQUESTED))
@@ -455,11 +473,14 @@ internal class IdentityService(
         // nothing, leaves nothing behind and, the sender being no contact, gets no answer. An alias next to a contact
         // that is still there proves nothing (a receive that was rolled back leaves it in the settings cache; the old
         // key may also have been paired again): the record is then checked and applied like any other.
-        val followed = aliases().aliasOf(r.oldId) != null && db.contacts().get(r.oldId) == null
+        // Review H2-V01: a member of a shared circle that this phone never paired with is known by the key an admin
+        // passed on. Its change is checked against that key, as a contact's is against the key from the pairing.
+        val circleKey = if (db.contacts().get(r.oldId) != null) null else share.circleKeys.byIdentity()[r.oldId]?.publicKeyB64
+        val followed = aliases().aliasOf(r.oldId) != null && db.contacts().get(r.oldId) == null && circleKey == null
         if (followed) return HandlerResult.Rejected(RejectReason.ID_CONFLICT)
         // Neither this phone's own identity nor an identity somebody already gave up: a retired key never comes back.
         if (r.newId == self || aliases().aliasOf(r.newId) != null) return HandlerResult.Rejected(RejectReason.ID_CONFLICT)
-        val stored = db.contacts().get(author)?.publicKeyB64
+        val stored = db.contacts().get(author)?.publicKeyB64 ?: circleKey
         val check = IdentityRotationPolicy.verify(r, author, stored, IdentityKeys::idOfKey, IdentityKeys::verify, nowMs)
         if (!check.ok) {
             PLog.w(TAG) { "Rotation of a contact refused: $check" }
@@ -710,8 +731,23 @@ internal class IdentityService(
                 share.broadcastMembershipUpdate(next, nowMs, selfOverride = self)
             }.onFailure { e -> PLog.w(TAG, e) { "Circle after own rotation not sent" } }
         }
+        resendToMembersThatMissed(state)
         share.requestFullSharePlan()
         saveRotation(state.copy(followUpDone = true))
+    }
+
+    /**
+     * Review H2-V01: a circle member this phone never paired with that did not take the notice before the switch
+     * (the switch does not wait for it) learns the new identity from an admin of the circle, as a member that came
+     * in place of the old one. It cannot tell that the two are one person, so what the old identity shared with it
+     * stays under the old id and goes away with that member's key. A shared day names its owner and is sent again
+     * to everybody anyway; an activity does not, and by this phone's records the member holds it. Everything
+     * shared with such a member is therefore compared and sent again. A member that answered holds it under the
+     * new id already ([OwnRotation.answers], written down for the last time just before the switch).
+     */
+    private fun resendToMembersThatMissed(state: OwnRotation) {
+        val missed = state.circleNotices.keys.filter { state.answers[it] != RotationContactState.APPLIED }
+        missed.forEach { db.sharePlan().markRecipient(it, SentMarkers.RESET) }
     }
 
     internal companion object {
@@ -734,6 +770,20 @@ internal class IdentityService(
                 ?.let { runCatchingCancellable { Wire.json.decodeFromString(OwnRotation.serializer(), it) }.getOrNull() }
 
         /**
+         * Answers to the notices that are not written down yet, of contacts and of circle members alike (the queue
+         * may purge finished rows, so each answer is kept in the record once it was seen).
+         */
+        private fun freshAnswers(db: AppDatabase, state: OwnRotation): Map<String, RotationContactState> =
+            (state.notices + state.circleNotices).filterKeys { it !in state.answers }.mapNotNull { (recipient, eventId) ->
+                val row = db.outbox().find(eventId) ?: return@mapNotNull null
+                when (row.state) {
+                    DeliveryState.ACKED.name -> recipient to RotationContactState.APPLIED
+                    DeliveryState.QUEUED.name, DeliveryState.HANDED_TO_TRANSPORT.name, DeliveryState.STORED_IN_PROPAGATION.name -> null
+                    else -> recipient to RotationContactState.REFUSED
+                }
+            }.toMap()
+
+        /**
          * Startup, before the bridge reads the identity: a requested switch is carried out. The database moves first
          * (one transaction, phase SWITCHED), the secret second; a crash in between is finished at the next start
          * because the pending seed is deleted only after the identity secret was replaced.
@@ -749,8 +799,12 @@ internal class IdentityService(
                         val g = runCatchingCancellable { Wire.json.decodeFromString(app.pulse4.sharing.Group.serializer(), row.json) }.getOrNull()
                         if (g != null && r.oldId in g.effectiveAdmins && !g.dissolved) g.id to row.json else null
                     }.toMap()
+                    // Who answered is written down now: the notices that are still open go away with the old key.
+                    val answers = state.answers + freshAnswers(db, state)
+                    // The last thing the old key signs: the admin role in its circles goes to the new identity.
+                    val signers = secrets.seed()?.let { RemapSigners(old = IdentityKeys.of(it)::sign, new = IdentityKeys.of(pending)::sign) }
                     val report = IdentityRemap(db).apply(
-                        IdentityChange(r.oldId, r.newId, r.oldPublicKeyB64, r.newPublicKeyB64), RemapScope.OWN, r.oldId, nowMs,
+                        IdentityChange(r.oldId, r.newId, r.oldPublicKeyB64, r.newPublicKeyB64), RemapScope.OWN, r.oldId, nowMs, signers,
                     )
                     supersedeUndecidable(db, r.oldId)
                     settings.invalidate(report.settingKeys)
@@ -762,7 +816,7 @@ internal class IdentityService(
                         ROTATION_KEY,
                         Wire.json.encodeToString(
                             OwnRotation.serializer(),
-                            state.copy(phase = OwnRotationPhase.SWITCHED, switchedAtMs = nowMs, circlesBefore = circlesBefore),
+                            state.copy(phase = OwnRotationPhase.SWITCHED, switchedAtMs = nowMs, circlesBefore = circlesBefore, answers = answers),
                         ),
                     )
                     // A saved backup that moved the old key no longer takes over what the contacts now follow.

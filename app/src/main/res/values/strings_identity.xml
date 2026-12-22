@@ -89,6 +89,12 @@
         <item quantity="many">Nový klíč přijalo %1$d z %2$d kontaktů.</item>
         <item quantity="other">Nový klíč přijalo %1$d z %2$d kontaktů.</item>
     </plurals>
+    <plurals name="identity_rotation_circle_members">
+        <item quantity="one">Oznámení dostane i %d člen vašich kruhů, se kterým nejste spárovaní. Přepnutí na něj nečeká.</item>
+        <item quantity="few">Oznámení dostanou i %d členové vašich kruhů, se kterými nejste spárovaní. Přepnutí na ně nečeká.</item>
+        <item quantity="many">Oznámení dostane i %d člena vašich kruhů, se kterými nejste spárovaní. Přepnutí na ně nečeká.</item>
+        <item quantity="other">Oznámení dostane i %d členů vašich kruhů, se kterými nejste spárovaní. Přepnutí na ně nečeká.</item>
+    </plurals>
     <string name="identity_rotation_waiting">čeká</string>
     <string name="identity_rotation_applied">přijato</string>
     <string name="identity_rotation_refused">nedoručeno</string>

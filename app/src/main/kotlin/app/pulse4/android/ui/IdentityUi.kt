@@ -227,6 +227,13 @@ private fun RotationProgressView(sl: ServiceLocator, progress: RotationProgress,
         }
     }
     if (progress.wardBehind) Note(R.string.identity_rotation_ward_behind, CardWarn)
+    // Review H2-V01: members of shared circles reached through an admin's keys are told too; the switch does not wait for them.
+    if (progress.circleMembers > 0) {
+        Text(
+            pluralStringResource(R.plurals.identity_rotation_circle_members, progress.circleMembers, progress.circleMembers),
+            style = MaterialTheme.typography.bodySmall, color = CardMuted,
+        )
+    }
     val switch: (Boolean) -> Unit = { force ->
         scope.launch {
             withContext(Dispatchers.IO) { sl.identity.requestSwitch(force) }
@@ -234,7 +241,7 @@ private fun RotationProgressView(sl: ServiceLocator, progress: RotationProgress,
         }
     }
     // Nothing has left the phone yet: the change can still be cancelled, and a switch would throw the notices away.
-    val waitingToSend = progress.cancellableUntilMs?.takeIf { progress.cancellable && total > 0 }
+    val waitingToSend = progress.cancellableUntilMs?.takeIf { progress.cancellable && progress.recipients > 0 }
     waitingToSend?.let { CancelWindowNote(it) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         when {

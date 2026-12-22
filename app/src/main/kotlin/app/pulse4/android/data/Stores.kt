@@ -41,11 +41,17 @@ class RoomReceiverStore(private val db: AppDatabase) : ReceiverStore {
     override fun acceptsAckFrom(identity: String) =
         PendingContactRemovals.contains(db.settings().get(PendingContactRemovals.KEY), identity)
 
-    /** Review I-01: jen podepsaná změna klíče (ne osobní potvrzení ani náhrada zástupce) a jen dokud kontakt trvá. */
+    /**
+     * Review I-01: jen podepsaná změna klíče (ne osobní potvrzení ani náhrada zástupce) a jen dokud kontakt trvá.
+     * Totéž platí pro člena společného kruhu, jehož klíč předal správce (review H2-V01): i jeho změnu klíče telefon
+     * následuje, a dokud jeho nový klíč drží, smí mu bývalá identita oznámení zopakovat.
+     */
     override fun followedIdentity(identity: String): Boolean {
         val aliases = IdentityAliasStore.load { key -> db.settings().get(key) }
         val alias = aliases.aliasOf(identity) ?: return false
-        return alias.kind == app.pulse4.sharing.IdentityChangeKind.SIGNED_ROTATION && db.contacts().count(aliases.current(identity)) > 0
+        if (alias.kind != app.pulse4.sharing.IdentityChangeKind.SIGNED_ROTATION) return false
+        val current = aliases.current(identity)
+        return db.contacts().count(current) > 0 || CircleMemberKeys.decode(db.settings().get(CircleMemberKeys.KEY)).any { it.identity == current }
     }
 
     // Review H2-V01: a circle member whose key an admin passed on; read from the database inside the transaction.

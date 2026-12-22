@@ -185,3 +185,92 @@ internal class CircleCharterBook(
         const val NONCE_BYTES = 16
     }
 }
+
+/**
+ * Review I-01 with the sixth audit (2): the signed admin history when this device's own identity changes.
+ *
+ * The history of a circle says which identities are its admins, and every record is signed by an identity the
+ * history already shows as one. After a key rotation this device is an identity no record names. It could sign
+ * nothing any more ([CircleCharters.missing] has only a proven admin sign), so a circle it administers alone would
+ * be left without an admin anybody can verify: every new member would be asked whether to trust an invitation its
+ * phone cannot check, and a circle with the same id from somebody else would no longer be refused.
+ *
+ * So, in the transaction of the switch and while the old key is still there, the old identity does what an admin
+ * does for a successor:
+ * - it signs the admin role of the new identity, as the remapped copy of the circle has it, and the end of its own;
+ * - where its role rests on a takeover it made itself (review B-13: nobody else signed that record, and it counts
+ *   only on a device whose own copy of the circle agrees), the new identity states the takeover again under its own
+ *   key, because the devices that follow the rotation no longer have the old identity in their copy;
+ * - a circle it founded and never signed gets its first record, which only the founder's key can make.
+ *
+ * The members get the records with the circle the new identity sends after the switch, and keep them
+ * ([CircleCharterBook.absorb]). Nothing is signed for a circle whose history does not show the old identity as an
+ * admin (a circle older than the history, an admin promoted by a co-admin on an older release): there another admin
+ * signs, as before the rotation. A contact's rotation needs nothing here: a co-admin signs the role of the new
+ * identity like any other it finds missing ([CircleCharterBook.cover]), and a plain member has no record.
+ */
+internal object CircleCharterHandover {
+    /** `circles.charters` after the hand-over ([raw] is the value now), or `null` when no circle needs one. */
+    @Suppress("LongParameterList")
+    fun apply(
+        raw: String?,
+        /** The circles as they are after the change: they name the new identity. */
+        groups: Collection<Group>,
+        change: IdentityChange,
+        signers: RemapSigners,
+        crypto: CharterCrypto,
+        nowMs: Long,
+    ): String? {
+        val oldKey = change.oldPublicKeyB64?.takeIf { crypto.identityOf(it) == change.oldId }
+        val newKey = change.newPublicKeyB64?.takeIf { crypto.identityOf(it) == change.newId }
+        if (oldKey == null || newKey == null) return null
+        val before = CircleCharterStore.decode(raw)
+        val after = before.toMutableMap()
+        for (g in groups) {
+            val kept = before[g.id]?.takeIf { CircleIds.isFounderBound(g.id) && !g.dissolved && change.newId in g.effectiveAdmins } ?: continue
+            after[g.id] = Circle(g, change, oldKey, newKey, signers, crypto, nowMs).handOver(kept)
+        }
+        return if (after == before) null else CircleCharterStore.encode(after)
+    }
+
+    @Suppress("LongParameterList")
+    private class Circle(
+        private val g: Group,
+        private val change: IdentityChange,
+        private val oldKey: String,
+        private val newKey: String,
+        private val signers: RemapSigners,
+        private val crypto: CharterCrypto,
+        private val nowMs: Long,
+    ) {
+        private val old = change.oldId
+        private val new = change.newId
+
+        fun handOver(kept: StoredCircleCharter): StoredCircleCharter {
+            var charter = kept.charter
+            val founded = kept.nonce.isNotEmpty() && CircleIds.derive(old, kept.nonce) == g.id
+            if (founded && charter.records.none { it.type == CircleCharters.GENESIS }) {
+                charter = charter.with(old, oldKey, CircleCharters.genesis(old, kept.nonce, nowMs), signers.old)
+            }
+            // The role of the old identity as others can check it, and as it is with this device's own takeover
+            // (which the copy of the circle now knows under the new id).
+            val proven = CircleCharters.evaluate(g.id, charter, crypto) { r -> r.subject != old && g.roleLength(r.subject) >= r.step }.step(old)
+            val withOwnTakeover = CircleCharters.evaluate(g.id, charter, crypto) { r -> g.roleLength(if (r.subject == old) new else r.subject) >= r.step }.step(old)
+            val role = g.roleLength(new)
+            charter = when {
+                proven % 2 == 1 -> charter
+                    .with(old, oldKey, CharterRecord(CircleCharters.ROLE, new, role, old, proven, atMs = nowMs), signers.old)
+                    .with(old, oldKey, CharterRecord(CircleCharters.ROLE, old, proven + 1, old, proven, atMs = nowMs), signers.old)
+                withOwnTakeover % 2 == 1 -> charter.with(new, newKey, CircleCharters.takeover(new, role, nowMs), signers.new)
+                else -> charter
+            }
+            return if (charter.records.size == kept.records.size) kept else kept.copy(keys = charter.keys, records = charter.records)
+        }
+
+        private fun CircleCharter.with(signer: String, key: String, draft: CharterRecord, sign: (ByteArray) -> ByteArray): CircleCharter {
+            if (records.any { it.fact == draft.fact }) return this
+            val record = draft.copy(sig = Base64.getEncoder().encodeToString(sign(draft.canonical(g.id))))
+            return CircleCharter(keys + (signer to key), records + record)
+        }
+    }
+}

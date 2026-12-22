@@ -226,6 +226,13 @@ internal class CircleInvitations(
 
         fun rowId(circleId: String, author: String) = prefix(circleId) + author
 
+        /**
+         * The id of an invitation row after the inviter [oldId] became [newId] (review I-01): the id names the
+         * inviter, and [declinedBefore] and a later copy from the new identity look the row up by it.
+         */
+        fun rowIdAfter(id: String, oldId: String, newId: String): String =
+            if (id.startsWith("circle-join-") && id.endsWith("|$oldId")) id.dropLast(oldId.length) + newId else id
+
         private fun decode(raw: String): ParkedInvitation? =
             runCatchingCancellable { json.decodeFromString(ParkedInvitation.serializer(), raw) }.getOrNull()
     }

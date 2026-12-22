@@ -135,4 +135,48 @@ class CircleMemberKeysTest {
         assertIs<Outcome.Applied>(rx.receive(carol, from(carol, Kinds.PROJECTION_REMOVE, payload = "{}", version = 3), 11))
         assertEquals(3L, store.objectVersion(carol, "daily", "2026-12-01"))
     }
+
+    /** The handlers the app adds for the two kinds; here they only say that the message got through the gate. */
+    private val appHandlers = mapOf(
+        Kinds.CAPABILITIES to KindHandler { _, _, _, _ -> HandlerResult.Applied },
+        Kinds.IDENTITY_ROTATE to KindHandler { _, _, _, _ -> HandlerResult.Applied },
+    )
+
+    @Test
+    fun `a member reached through the admin's keys may say what its app understands and that its key changed`() {
+        // Review I-09 and I-01 with H2-V01: without the first a message of a kind the member does not know is refused
+        // for good, without the second the member under its new key is somebody new and what it shared is lost.
+        val store = CircleStore(contacts = setOf(alice), members = setOf(carol))
+        val rx = Receiver(bob, store, BuiltInHandlers.all() + appHandlers, AckSink { _, _ -> })
+
+        val capabilities = rx.receive(carol, from(carol, Kinds.CAPABILITIES, "capabilities", """{"wire":1,"kinds":["ack"]}"""), 10)
+        assertNotNull(assertIs<Outcome.Applied>(capabilities).ack)
+        val rotation = rx.receive(carol, from(carol, Kinds.IDENTITY_ROTATE, "identity", "{}"), 11)
+        assertNotNull(assertIs<Outcome.Applied>(rotation).ack)
+
+        // Still nothing that needs a contact paired in person.
+        for (kind in listOf(Kinds.FAMILY_LINK_REQUEST, Kinds.GUARDIAN_CONSENT_REQUEST, Kinds.CONTACT_HELLO, Kinds.PLAN_PROPOSAL)) {
+            val refused = rx.receive(carol, from(carol, kind, "x", "{}"), 12)
+            assertEquals(RejectReason.UNKNOWN_CONTACT, assertIs<Outcome.Rejected>(refused).reason, kind)
+        }
+    }
+
+    @Test
+    fun `a member that left may still say that its key changed but not what its app understands`() {
+        // The removals of what it shared come from the new key afterwards; without the change they would be refused.
+        val store = CircleStore(contacts = setOf(alice), members = emptySet(), former = setOf(carol))
+        val rx = Receiver(bob, store, BuiltInHandlers.all() + appHandlers, AckSink { _, _ -> })
+
+        assertIs<Outcome.Applied>(rx.receive(carol, from(carol, Kinds.IDENTITY_ROTATE, "identity", "{}"), 10))
+        val capabilities = rx.receive(carol, from(carol, Kinds.CAPABILITIES, "capabilities", """{"wire":1,"kinds":["ack"]}"""), 11)
+        assertEquals(RejectReason.UNKNOWN_CONTACT, assertIs<Outcome.Rejected>(capabilities).reason)
+        assertEquals(setOf(Kinds.ACK, Kinds.PROJECTION_REMOVE, Kinds.IDENTITY_ROTATE), Kinds.circleCleanup)
+    }
+
+    @Test
+    fun `what a member without a pairing may send never includes family or consent traffic`() {
+        val needPairing = Kinds.circleScoped.filter { it.startsWith("guardian.") || it.startsWith("family.") || it.startsWith("contact.") }
+        assertEquals(emptyList(), needPairing)
+        assertTrue(Kinds.circleScoped.containsAll(Kinds.circleCleanup))
+    }
 }

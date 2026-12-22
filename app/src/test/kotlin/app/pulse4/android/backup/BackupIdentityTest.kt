@@ -116,6 +116,83 @@ class BackupIdentityTest {
         assertFalse(IdentityBackupContent.isIdentitySetting(IdentityTransfer.KEY_TAKEOVER))
     }
 
+    /** Where each setting of batch 2 about people, circles or the identity goes: with the identity, or nowhere. */
+    private val withTheIdentity = setOf(
+        "circles.charters", "circles.memberKeys", "circles.ownTakeovers", "circles.coAdminPromptDismissed", "consent.pendingRecipientChecks",
+    )
+    private val onThisPhoneOnly = setOf(
+        "notify.requests.shown", "pairing.requests", "pairing.invite", "circles.drafts", "circles.keysSent", "peer.capabilities",
+        "identity.rotation", "identity.handedOverAtMs", "identity.moveBackupSavedAtMs", "identity.takeover",
+    )
+
+    @Test
+    fun `every setting batch 2 added has a decided place in the backups`() {
+        val identity = IdentityBackupContent.settingKeys.toSet()
+        val data = BackupContent.preferenceKeys.toSet()
+        val deviceBound = IdentityBackupContent.deviceBoundSettingKeys
+        assertEquals(emptySet<String>(), withTheIdentity - identity)
+        assertEquals("exactly these stay behind, and each one says why", onThisPhoneOnly, deviceBound.keys)
+        assertTrue(deviceBound.values.all { it.isNotBlank() })
+        assertEquals("nothing that stays on the phone travels after all", emptySet<String>(), deviceBound.keys intersect (identity + data))
+        assertEquals(emptyList<String>(), deviceBound.keys.filter(IdentityBackupContent::isIdentitySetting))
+        // The remap and the backup agree: what the remap rewrites for a change of key lives where the identity
+        // lives, except for what the phones tell each other again anyway.
+        assertEquals(setOf("peer.capabilities"), IdentityRemap.STRUCTURED_SETTING_KEYS.toSet() - identity)
+        assertEquals(
+            "a setting the remap leaves alone on purpose is still either moved or left behind on purpose",
+            emptySet<String>(),
+            IdentityRemap.NOT_REMAPPED_SETTING_KEYS.keys - identity - deviceBound.keys,
+        )
+        // Personal settings without any identity go with the data; what only describes this installation goes nowhere.
+        assertTrue("profile.hrMaxBpm" in data && "ble.hr.morningDurationMs" in data)
+        for (key in listOf("perm.notifications.requests.asked", "onboarding.welcome.sharing", "migration.fabricated_activity_cleanup_failures")) {
+            assertFalse(key, key in data || IdentityBackupContent.isIdentitySetting(key) || key in deviceBound)
+        }
+    }
+
+    @Test
+    fun `no setting about people, circles or the identity is written without a decision where it goes`() {
+        // Every literal in the namespaces that hold identities or circle ids, wherever the app's sources name one:
+        // a key somebody adds later fails here until it is put on one of the lists (and into the identity remap).
+        val sources = listOf(File("src/main/kotlin"), File("app/src/main/kotlin")).first { it.isDirectory }
+        val literal = Regex(""""((?:circles|consent|pairing|notify|peer|identity|share|guardian|family)\.[A-Za-z0-9_.]+)"""")
+        val found = sources.walkTopDown().filter { it.isFile && it.extension == "kt" }
+            .flatMap { file -> literal.findAll(file.readText()).map { it.groupValues[1] } }.toSortedSet()
+        assertTrue("the scan finds the keys at all", found.containsAll(withTheIdentity + onThisPhoneOnly))
+        val noSetting = mapOf(
+            "identity.json" to "the name of the identity part in a backup",
+            "identity.rotation.next" to "a seed in the key store, never in the database",
+            "identity.takeover.next" to "a seed in the key store, never in the database",
+            "family.weight.push" to "a kind of message",
+            "family.WEIGHT" to "the name of a sync area",
+        )
+        val undecided = found.filterNot { key ->
+            key in noSetting || IdentityBackupContent.isIdentitySetting(key) || key in IdentityBackupContent.deviceBoundSettingKeys ||
+                key == IdentityRemap.WITHINGS_CHILD_PREFIX
+        }
+        assertEquals("decide: with the identity (settingKeys) or on this phone only (deviceBoundSettingKeys)", emptyList<String>(), undecided)
+
+        // And the same keys in the identity remap: walked through, rewritten by a step of their own, left alone
+        // with a reason, or holding no identity at all.
+        val walked = IdentityRemap.JSON_SETTING_KEYS + listOf(
+            IdentityRemap.CHILD_RECIPIENT_KEY, IdentityRemap.LEGACY_CIRCLE_BINDINGS_KEY, IdentityRemap.AGE_PROFILE_KEY,
+            IdentityRemap.PLANNER_STATE_KEY, IdentityRemap.WITHINGS_CHILD_PREFIX,
+        )
+        val namesNobody = mapOf(
+            "consent.ageReleaseNonces" to "random numbers of releases that were used",
+            "consent.grandfatheredCircleIds" to "circle ids",
+            "consent.grandfatheredGrantIds" to "ids of sharing settings",
+            "consent.guardianLinkEverVerified" to "a flag",
+            "guardian.secondPrompt.dismissed" to "a flag",
+            "guardian.secondPrompt.snoozedUntil" to "a date",
+        )
+        val unmapped = found.filterNot { key ->
+            key in noSetting || key in walked || key in IdentityRemap.STRUCTURED_SETTING_KEYS ||
+                key in IdentityRemap.NOT_REMAPPED_SETTING_KEYS || key in namesNobody
+        }
+        assertEquals("decide what a change of identity does with it (IdentityRemap)", emptyList<String>(), unmapped)
+    }
+
     @Test
     fun `only a backup with the identity carries the key and never the birth date`(): Unit = withJdbcRoomDb { db ->
         db.observations().upsert(listOf(obs("o1", "WEIGHT", 71.4)))

@@ -1,13 +1,28 @@
 package app.pulse4.android.di
 
 import app.pulse4.android.data.AppDatabase
+import app.pulse4.android.data.CircleCharterStore
+import app.pulse4.android.data.CircleMemberKeys
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.data.GroupRow
+import app.pulse4.android.data.IdentityAliasStore
 import app.pulse4.android.data.OutboxRow
+import app.pulse4.android.data.PendingContactRemovals
+import app.pulse4.android.data.PendingRequestRow
 import app.pulse4.android.data.SettingRow
+import app.pulse4.android.data.groupJsonAuthor
+import app.pulse4.android.data.groupJsonOp
+import app.pulse4.android.data.groupRowWithAuthor
+import app.pulse4.android.data.groupRowWithOp
+import app.pulse4.android.notify.FAMILY_LINK_ROW
+import app.pulse4.android.notify.IncomingRequestNotifier
+import app.pulse4.android.reticulum.PeerCapabilityExchange
+import app.pulse4.android.ui.CircleDrafts
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.AgeProfileRecord
+import app.pulse4.sharing.CircleMerge
 import app.pulse4.sharing.Group
+import app.pulse4.sync.CircleWire
 import app.pulse4.sync.DeliveryState
 import app.pulse4.sync.Kinds
 import app.pulse4.sync.Pairing
@@ -98,29 +113,53 @@ internal data class RemapReport(
 }
 
 /**
+ * The keys of this device's own change of identity ([RemapScope.ownIdentity]): what only the old key can still sign
+ * (the hand-over of an admin role in a circle's signed history, [CircleCharterHandover]) and what the new one signs.
+ */
+internal class RemapSigners(val old: (ByteArray) -> ByteArray, val new: (ByteArray) -> ByteArray)
+
+/**
  * Review I-01 / G-01 / B-05: replaces an identity id by another everywhere this device keeps it, in one transaction.
  *
  * Tables and settings keys covered, in the order of [STEPS]:
  * - `contact`: the old row is merged into the new id (key of the new identity, display name of the old row, the
  *   earlier verification time); a new row is created from the old one when the new identity was not paired yet.
  * - `share_grant`: owner and recipients (every id in the grant JSON).
- * - `grp`: every id in the circle JSON (owner, admin and admins, members, invited, a pending admin handover, the
- *   stored author `_receivedFrom`, and any map keyed by member id); with [GroupRemap.ADMINISTERED] only circles this
- *   device administers, which are returned for a broadcast with a higher version.
+ * - `grp`: every id in the circle JSON (owner, admin and admins, members, invited, a pending admin handover, an
+ *   admin claim and the stored author `_receivedFrom`). In the circle's history (review B-03) the old identity
+ *   leaves once more where it was a member or an admin, and the new one goes on with the counts of removals and
+ *   demotions the old one had, so that devices which could not follow the change still take the old identity out
+ *   when the admin's copy reaches them. A change recorded with a local copy (`_op`) becomes "nothing changed",
+ *   because it describes a copy that no longer exists. With [GroupRemap.ADMINISTERED] only circles this device
+ *   administers, which are returned for a broadcast with a higher version.
  * - `family_link`: parent/child columns and every id in the link JSON (only with [RemapScope.familyLinks]).
- * - `pending_request`: from/to columns and every id in the JSON (family requests only with family links).
+ * - `pending_request`: from/to columns and every id in the JSON (requests and notices of a family link only with
+ *   family links); a row whose id names the identity (an invitation to a circle, a notice about a child's circle)
+ *   moves to the id of the new identity.
  * - `plan_revision`, `proposal`: owner, author and athlete ids in the plan JSON.
  * - `outbox`: open messages to the old id are addressed to the new one and queued again; their payload ids are
  *   remapped unless the payload is signed (guardian consent and identity messages stay as they are). With the own
  *   identity the author changes too and signed messages of the old key are cancelled. Projection messages are
- *   cancelled when the ledger is reset (the planner sends them again).
+ *   cancelled when the ledger is reset (the planner sends them again). Messages that wait for the recipient's app
+ *   to be updated (review I-09) follow the same rules and keep waiting.
  * - `received_object`, `received_tombstone`: author (the higher version wins on a clash) and ids in the payload.
  * - `receipt`: author and the author-scoped receipt key.
  * - `delivered_key`, `sent_projection`: recipient; with [LedgerRemap.MOVE_AND_RESET] shared rows are marked RESET.
  * - `setting`: `childRecipientIdentity`, `share.recipientSilence`, `share.snapshotServed`, `consent.pendingRevokes`,
  *   `consent.legacyCircleBindings` (with groups), `share.planner.state` (with [LedgerRemap.MOVE]), `ageProfile.v2`
  *   guardian lock and `family.child_withings_uid.<id>` (with family links).
+ * - `circles.memberKeys` ([CircleMemberKeys]): the key an admin passed on for the old identity moves to the new one
+ *   when the change names its new key (a signed rotation); otherwise it is dropped and an admin passes the new
+ *   key on. The admin that vouched for a key follows its new id.
+ * - `peer.capabilities` (review I-09): what the old identity announced moves with it when the app behind it stays
+ *   the same ([LedgerRemap.MOVE]); otherwise it is forgotten and exchanged again.
+ * - `circles.charters` (sixth audit, 2): signed, never rewritten. With the own identity the old key signs the role
+ *   over to the new identity ([CircleCharterHandover]); it is the last thing only that key can do.
  * - `guardian_consent`: never rewritten; the caller records an [app.pulse4.sharing.IdentityAlias] with the old key.
+ *
+ * A signed circle history that travels inside other JSON (a parked invitation, a queued membership update) is never
+ * rewritten either ([JsonIds.OPAQUE_KEYS]). Settings that name people but are left alone on purpose are listed in
+ * [NOT_REMAPPED_SETTING_KEYS] with the reason.
  *
  * Further steps (e.g. new circle tables) are added to [STEPS]; each gets the same [Ctx].
  */
@@ -131,19 +170,31 @@ internal class IdentityRemap(private val db: AppDatabase) {
         val scope: RemapScope,
         val selfId: String,
         val nowMs: Long,
+        val signers: RemapSigners? = null,
     ) {
         val administered = ArrayList<AdministeredChange>()
         val changedGrants = LinkedHashSet<String>()
         val settingKeys = LinkedHashSet<String>()
         fun json(raw: String): String = JsonIds.remap(raw, change.replacements)
+
+        fun after(id: String): String = if (id == change.oldId) change.newId else id
+
+        fun writeSetting(key: String, value: String) {
+            db.settings().put(SettingRow(key, value))
+            settingKeys += key
+        }
     }
 
     internal fun interface Step {
         fun run(ctx: Ctx): Int
     }
 
-    fun apply(change: IdentityChange, scope: RemapScope, selfId: String, nowMs: Long): RemapReport {
-        val ctx = Ctx(db, change, scope, selfId, nowMs)
+    /**
+     * [signers] only with this device's own change ([RemapScope.ownIdentity]): without them the signed history of
+     * the circles it administers cannot be handed over to the new identity.
+     */
+    fun apply(change: IdentityChange, scope: RemapScope, selfId: String, nowMs: Long, signers: RemapSigners? = null): RemapReport {
+        val ctx = Ctx(db, change, scope, selfId, nowMs, signers)
         val counts = LinkedHashMap<String, Int>()
         db.runInTransaction {
             for ((name, step) in STEPS) counts[name] = step.run(ctx)
@@ -158,7 +209,13 @@ internal class IdentityRemap(private val db: AppDatabase) {
         private val OPEN = setOf(
             DeliveryState.QUEUED.name, DeliveryState.HANDED_TO_TRANSPORT.name, DeliveryState.STORED_IN_PROPAGATION.name,
         )
-        private val FAMILY_REQUEST_KINDS = setOf("GUARDIAN_LINK_AWAITING_ADD", "FAMILY_LINK")
+
+        /**
+         * `pending_request` rows that belong to a family link: they stay with the link when it stays
+         * ([RemapScope.familyLinks]). The request for a link, the marker of a link that waits for a guardian's
+         * approval, and what a child told its guardian about a circle.
+         */
+        val FAMILY_REQUEST_KINDS = setOf("GUARDIAN_LINK_AWAITING_ADD", FAMILY_LINK_ROW, CircleGuardianNotices.KIND)
         const val CHILD_RECIPIENT_KEY = "childRecipientIdentity"
         const val WITHINGS_CHILD_PREFIX = "family.child_withings_uid."
         val JSON_SETTING_KEYS = listOf("share.recipientSilence", "share.snapshotServed", "consent.pendingRevokes") +
@@ -166,6 +223,32 @@ internal class IdentityRemap(private val db: AppDatabase) {
         const val LEGACY_CIRCLE_BINDINGS_KEY = "consent.legacyCircleBindings"
         const val AGE_PROFILE_KEY = "ageProfile.v2"
         const val PLANNER_STATE_KEY = "share.planner.state"
+
+        /** Settings a step of its own rewrites (not through the generic JSON walk of [JSON_SETTING_KEYS]). */
+        val STRUCTURED_SETTING_KEYS = listOf(CircleMemberKeys.KEY, PeerCapabilityExchange.KEY, CircleCharterStore.KEY)
+
+        /**
+         * Settings that name people or circles and are left alone on purpose, each with the reason. A setting that
+         * holds an identity belongs here, to [STRUCTURED_SETTING_KEYS] or to the keys the settings step walks
+         * through; `IdentityRemapBatch2Test` lists them by name and checks that the ones here stay as they are.
+         */
+        val NOT_REMAPPED_SETTING_KEYS: Map<String, String> = mapOf(
+            IncomingRequestNotifier.KEY_SHOWN to "the labels must match the notifications that are posted: the old one is " +
+                "taken down and the request is announced under its new label",
+            ContactPairingService.KEY to "requests of people who are no contacts; nobody who is no contact can announce a new key",
+            ContactPairingService.KEY_INVITE to "a random token of this phone's own pairing code, no identity in it",
+            CircleKeyring.KEYS_SENT_KEY to "digests by circle id; a changed member changes the digest and the keys go out again",
+            CircleSuccessionService.TAKEOVERS_KEY to "dates by circle id, no identity",
+            CircleSuccessionService.PROMPT_DISMISSED_KEY to "circle ids only",
+            CircleDrafts.KEY to "dialog and circle ids only",
+            RecipientRecheck.KEY to "grant ids only",
+            PendingContactRemovals.KEY to "contacts that were removed and are being cleaned up; they are no contacts any more, " +
+                "and what is still queued for them follows through the outbox",
+            IdentityAliasStore.KEY to "the record of the changes themselves; the caller adds to it",
+            IdentityService.ROTATION_KEY to "the record of this phone's own rotation, which names both ids on purpose",
+            IdentityTransfer.KEY_HANDED_OVER to "a date", IdentityTransfer.KEY_MOVE_SAVED to "a date",
+            IdentityTransfer.KEY_TAKEOVER to "what a restore prepared for the next start, read once",
+        )
 
         fun isSigned(kind: String): Boolean = SIGNED_PREFIXES.any { kind.startsWith(it) }
 
@@ -181,6 +264,9 @@ internal class IdentityRemap(private val db: AppDatabase) {
             "receipt" to Step(::receipts),
             "ledger" to Step(::ledger),
             "setting" to Step(::settings),
+            "circle_key" to Step(::circleKeys),
+            "capability" to Step(::capabilities),
+            "circle_charter" to Step(::charters),
         )
 
         private fun contacts(c: Ctx): Int {
@@ -217,17 +303,65 @@ internal class IdentityRemap(private val db: AppDatabase) {
         private fun groups(c: Ctx): Int =
             if (c.scope.groups == GroupRemap.NONE) 0 else c.db.grants().groupsNow().count { remapGroup(c, it) }
 
-        /** Rewrites one circle; `false` when it does not name the old identity or the scope leaves it alone. */
+        /**
+         * Rewrites one circle; `false` when it does not name the old identity, nothing of it changes or the scope
+         * leaves it alone.
+         */
         private fun remapGroup(c: Ctx, row: GroupRow): Boolean {
             val json = c.json(row.json)
-            val group = if (json == row.json) null else decodeGroup(json)
-            val selfAdmin = group != null &&
-                (c.selfId in group.effectiveAdmins || (c.scope.ownIdentity && c.change.newId in group.effectiveAdmins))
-            if (group == null || (c.scope.groups == GroupRemap.ADMINISTERED && !selfAdmin)) return false
-            c.db.grants().upsertGroup(row.copy(json = json))
-            val before = decodeGroup(row.json)
-            if (selfAdmin && !group.dissolved && before != null) c.administered += AdministeredChange(before, group)
+            val before = if (json == row.json) null else decodeGroup(row.json)
+            val renamed = if (before == null) null else decodeGroup(json)
+            if (before == null || renamed == null) return false
+            val old = c.change.oldId
+            val group = renamed.copy(
+                removals = causalCounts(c, before.removals, held = old in before.members),
+                demotions = causalCounts(c, before.demotions, held = old in before.effectiveAdmins),
+            )
+            // The old identity is named only by the mark that it left, or by the change this device made last (it
+            // removed that member): both describe what happened to the old identity and stay as they are.
+            if (group == before && groupJsonAuthor(json) == groupJsonAuthor(row.json)) return false
+            val selfAdmin = c.selfId in group.effectiveAdmins || (c.scope.ownIdentity && c.change.newId in group.effectiveAdmins)
+            if (c.scope.groups == GroupRemap.ADMINISTERED && !selfAdmin) return false
+            c.db.grants().upsertGroup(remappedGroupRow(row, json, group))
+            if (selfAdmin && !group.dissolved) c.administered += AdministeredChange(before, group)
             return true
+        }
+
+        /**
+         * [Group.removals] or [Group.demotions] after the change. Members and admins of a circle are merged by their
+         * causal length (review B-03): a copy that knows nothing about an identity loses against a copy that lists
+         * it. So the old identity cannot just be renamed away. Where it [held] the place (it was a member, or an
+         * admin), it leaves it once more, as when an admin removes a member, and the new identity goes on with the
+         * history the old one had (or with its own, where that is longer: it sat in the circle by itself before).
+         *
+         * Every device that applies the change gets the same counts, so their copies stay equal. A device that
+         * could not apply it (it never got the notice, or the change was confirmed in person on the admin's phone
+         * only) takes the old identity out when the admin's copy arrives, instead of keeping it next to the new one
+         * for good, and a copy from before the change that arrives late brings the old identity back nowhere.
+         * Where the old identity held nothing, the counts stay: its mark is not handed to the new identity.
+         */
+        private fun causalCounts(c: Ctx, counts: Map<String, Int>, held: Boolean): Map<String, Int> {
+            if (!held) return counts
+            val left = counts[c.change.oldId] ?: 0
+            val merged = LinkedHashMap(counts)
+            merged[c.change.oldId] = left + 1
+            maxOf(left, counts[c.change.newId] ?: 0).takeIf { it > 0 }?.let { merged[c.change.newId] = it }
+            return merged
+        }
+
+        /**
+         * The stored row of the remapped circle: a peer's copy keeps its (remapped) author; a copy this device saved
+         * itself keeps being one, with a change that changes nothing. The change it was saved with names a base
+         * copy by its digest ([app.pulse4.sharing.CircleOp.baseDigest]) that no device has any more once the ids
+         * moved, and sending it again could re-add or remove a member under a stale id.
+         */
+        private fun remappedGroupRow(row: GroupRow, json: String, group: Group): GroupRow {
+            val author = groupJsonAuthor(json)
+            return when {
+                !author.isNullOrBlank() -> groupRowWithAuthor(group, author)
+                groupJsonOp(row.json) != null -> groupRowWithOp(group, CircleMerge.unchanged(group))
+                else -> groupRowWithOp(group, null)
+            }
         }
 
         private fun decodeGroup(json: String): Group? =
@@ -250,17 +384,39 @@ internal class IdentityRemap(private val db: AppDatabase) {
 
         private fun pendingRequests(c: Ctx): Int {
             var n = 0
-            for (row in c.db.pendingRequests().allNow()) {
+            val dao = c.db.pendingRequests()
+            for (row in dao.allNow()) {
                 if (!c.scope.familyLinks && row.kind in FAMILY_REQUEST_KINDS) continue
-                val json = c.json(row.json)
-                val from = if (row.fromId == c.change.oldId) c.change.newId else row.fromId
-                val to = if (row.toId == c.change.oldId) c.change.newId else row.toId
-                if (json != row.json || from != row.fromId || to != row.toId) {
-                    c.db.pendingRequests().upsert(row.copy(fromId = from, toId = to, json = json))
-                    n++
+                val moved = row.copy(id = pendingRequestId(c, row), fromId = c.after(row.fromId), toId = c.after(row.toId), json = c.json(row.json))
+                if (moved == row) continue
+                if (moved.id == row.id) {
+                    dao.upsert(moved)
+                } else {
+                    // The id names the identity: the row moves. A row the new identity already has there stays
+                    // when it is the one that still waits for the user, or the newer of two that do not.
+                    val existing = dao.get(moved.id)
+                    if (existing == null || supersedes(moved, existing)) dao.upsert(moved)
+                    dao.delete(row.id)
                 }
+                n++
             }
             return n
+        }
+
+        /** The id of a `pending_request` row after the change, for the kinds whose id names an identity. */
+        private fun pendingRequestId(c: Ctx, row: PendingRequestRow): String = when (row.kind) {
+            CircleInvitations.KIND -> CircleInvitations.rowIdAfter(row.id, c.change.oldId, c.change.newId)
+            CircleGuardianNotices.KIND -> CircleGuardianNotices.rowIdAfter(row.id, c.change.oldId, c.change.newId)
+            else -> row.id
+        }
+
+        private val WAITING_STATUSES = setOf("PENDING", CircleGuardianNotices.UNSEEN)
+
+        /** Does the moved row [a] replace the row [b] that already sits under its new id? */
+        private fun supersedes(a: PendingRequestRow, b: PendingRequestRow): Boolean {
+            val aWaits = a.status in WAITING_STATUSES
+            val bWaits = b.status in WAITING_STATUSES
+            return if (aWaits != bWaits) aWaits else a.createdAtMs > b.createdAtMs
         }
 
         private fun plans(c: Ctx): Int {
@@ -277,9 +433,26 @@ internal class IdentityRemap(private val db: AppDatabase) {
         }
 
         private fun outbox(c: Ctx): Int {
-            val updated = c.db.outbox().openRows().filter { it.state in OPEN }.mapNotNull { remapOutboxRow(c, it) }
+            val updated = c.db.outbox().openRows().filter { it.state in OPEN }.mapNotNull { remapOutboxRow(c, it) } +
+                c.db.outbox().awaitingPeerUpgrade().mapNotNull { remapWaitingRow(c, it) }
             updated.forEach { c.db.outbox().update(it) }
             return updated.size
+        }
+
+        /**
+         * Review I-09: a message the recipient's app did not understand waits until that app is updated
+         * ([app.pulse4.sync.OutboxManager.requeueRejectedByPeer] looks for it by recipient and sends it as it is).
+         * It follows the identities like an open message, but keeps waiting: its recipient still has to say that
+         * it understands the kind. Without this it would wait for an identity that no longer exists, or leave
+         * later under an author its recipient has stopped listening to.
+         */
+        private fun remapWaitingRow(c: Ctx, row: OutboxRow): OutboxRow? {
+            val moved = remapOutboxRow(c, row.copy(state = DeliveryState.QUEUED.name)) ?: return null
+            return if (moved.state == DeliveryState.CANCELLED.name) {
+                moved
+            } else {
+                moved.copy(state = row.state, attempts = row.attempts, nextAttemptAtMs = row.nextAttemptAtMs, lastError = row.lastError)
+            }
         }
 
         /** The open message after the change, `null` when it stays as it is. */
@@ -385,7 +558,7 @@ internal class IdentityRemap(private val db: AppDatabase) {
         private fun settings(c: Ctx): Int {
             val s = c.db.settings()
             var n = 0
-            fun write(key: String, value: String) { s.put(SettingRow(key, value)); c.settingKeys += key; n++ }
+            fun write(key: String, value: String) { c.writeSetting(key, value); n++ }
             if (s.get(CHILD_RECIPIENT_KEY) == c.change.oldId) write(CHILD_RECIPIENT_KEY, c.change.newId)
             val jsonKeys = JSON_SETTING_KEYS +
                 (if (c.scope.groups == GroupRemap.ALL) listOf(LEGACY_CIRCLE_BINDINGS_KEY) else emptyList()) +
@@ -410,12 +583,95 @@ internal class IdentityRemap(private val db: AppDatabase) {
             }
             return n
         }
+
+        /**
+         * Review H2-V01: `circles.memberKeys`, the keys of circle members this device never paired with. A key is
+         * bound to its identity, so the entry of the old identity cannot stay. When the change names the key of the
+         * new identity (a signed rotation: the same member under a new key) and that identity is neither a contact
+         * nor kept already, the entry moves to it with the new key; in every other case it is dropped and an admin
+         * of the shared circle passes the new key on. The admin that vouched for an entry follows its new id.
+         */
+        private fun circleKeys(c: Ctx): Int {
+            val raw = c.db.settings().get(CircleMemberKeys.KEY) ?: return 0
+            val before = CircleMemberKeys.decode(raw)
+            val taken = before.mapTo(HashSet()) { it.identity }
+            // The key the entry moves to: the one the change names, when it is that identity's and nobody keeps it yet.
+            val newKey = c.change.newPublicKeyB64?.takeIf { IdentityKeys.idOfKey(it) == c.change.newId }
+                ?.takeIf { c.change.newId != c.selfId && c.change.newId !in taken && c.db.contacts().get(c.change.newId) == null }
+            val after = before.mapNotNull { e ->
+                val entry = when {
+                    e.identity != c.change.oldId -> e
+                    newKey != null -> e.copy(identity = c.change.newId, publicKeyB64 = newKey)
+                    else -> null
+                }
+                entry?.copy(vouchedBy = c.after(entry.vouchedBy))
+            }
+            if (after == before) return 0
+            c.writeSetting(CircleMemberKeys.KEY, CircleMemberKeys.encode(after))
+            return 1
+        }
+
+        /**
+         * Review I-09: `peer.capabilities`, what each contact's app understands and which of this app's capabilities
+         * it has seen. With [LedgerRemap.MOVE] the same app keeps running behind the new id, so its entry moves
+         * (the newer announcement stays when both ids had one). Otherwise the new identity may sit on another phone
+         * with another version of the app: the entry of the old one is forgotten and the capabilities are exchanged
+         * again; until then messages are sent as before the exchange existed.
+         */
+        private fun capabilities(c: Ctx): Int {
+            val raw = c.db.settings().get(PeerCapabilityExchange.KEY) ?: return 0
+            val state = runCatchingCancellable { parser.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+            val peers = state?.get(PEERS_KEY) as? JsonObject
+            val old = peers?.get(c.change.oldId)
+            if (state == null || peers == null || old == null) return 0
+            val kept = peers[c.change.newId]
+            val moved = if (c.scope.ledger == LedgerRemap.MOVE && versionOf(old) >= versionOf(kept)) old else kept
+            val next = LinkedHashMap<String, JsonElement>(peers).apply {
+                remove(c.change.oldId)
+                if (moved != null) put(c.change.newId, moved)
+            }
+            c.writeSetting(PeerCapabilityExchange.KEY, JsonObject(state + (PEERS_KEY to JsonObject(next))).toString())
+            return 1
+        }
+
+        private val parser = Json { ignoreUnknownKeys = true }
+        private const val PEERS_KEY = "peers"
+        private const val VERSION_KEY = "version"
+
+        /** The version of one stored announcement; an entry without one is older than any. */
+        private fun versionOf(peer: JsonElement?): Long =
+            ((peer as? JsonObject)?.get(VERSION_KEY) as? JsonPrimitive)?.content?.toLongOrNull() ?: if (peer == null) Long.MIN_VALUE else 0L
+
+        /**
+         * Sixth audit (2): `circles.charters`. The records are signed and are never rewritten: on every device the
+         * history keeps saying what the old identity signed. Only this device's own change adds to it, while the
+         * old key is still there ([RemapSigners]): see [CircleCharterHandover].
+         */
+        private fun charters(c: Ctx): Int {
+            val signers = c.signers
+            if (!c.scope.ownIdentity || signers == null) return 0
+            val groups = c.db.grants().groupsNow().mapNotNull { decodeGroup(it.json) }
+            val raw = c.db.settings().get(CircleCharterStore.KEY)
+            val next = CircleCharterHandover.apply(raw, groups, c.change, signers, CharterSignatures(), c.nowMs) ?: return 0
+            c.writeSetting(CircleCharterStore.KEY, next)
+            return 1
+        }
     }
 }
 
-/** Exact replacement of string values and object keys in a JSON document; text that is not JSON stays unchanged. */
+/**
+ * Exact replacement of string values and object keys in a JSON document; text that is not JSON stays unchanged.
+ * What sits under one of [OPAQUE_KEYS] is signed and is copied as it is.
+ */
 internal object JsonIds {
     private val parser = Json { ignoreUnknownKeys = true }
+
+    /**
+     * Object keys whose value is never rewritten: the signed admin history of a circle (sixth audit, 2), as it
+     * travels in a membership update and waits in a parked invitation. A renamed signer or subject would make
+     * every record fail its signature, and the history would prove nothing any more.
+     */
+    val OPAQUE_KEYS: Set<String> = setOf(CircleWire.CHARTER_KEY)
 
     fun remap(raw: String, replacements: Map<String, String>): String {
         val element = if (replacements.keys.none { raw.contains(it) }) null else runCatchingCancellable { parser.parseToJsonElement(raw) }.getOrNull()
@@ -424,7 +680,9 @@ internal object JsonIds {
     }
 
     private fun walk(e: JsonElement, r: Map<String, String>): JsonElement = when (e) {
-        is JsonObject -> JsonObject(LinkedHashMap<String, JsonElement>().also { m -> e.forEach { (k, v) -> m[r[k] ?: k] = walk(v, r) } })
+        is JsonObject -> JsonObject(
+            LinkedHashMap<String, JsonElement>().also { m -> e.forEach { (k, v) -> m[r[k] ?: k] = if (k in OPAQUE_KEYS) v else walk(v, r) } },
+        )
         is JsonArray -> JsonArray(e.map { walk(it, r) })
         is JsonPrimitive -> if (e.isString) r[e.content]?.let(::JsonPrimitive) ?: e else e
     }

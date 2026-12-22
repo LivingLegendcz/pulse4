@@ -95,9 +95,13 @@ interface IdentityDao {
     )
     fun deliveredKeysAfter(grantId: String, recipient: String, key: String, limit: Int): List<DeliveredKeyRow>
 
+    /**
+     * Zprávy na cestě a zprávy, které čekají na aktualizaci aplikace příjemce (I-09): na novém telefonu čekají dál
+     * a do fronty je vrátí oznámení schopností příjemce.
+     */
     @Query(
-        "SELECT * FROM outbox WHERE eventId > :after AND state IN ('QUEUED','HANDED_TO_TRANSPORT','STORED_IN_PROPAGATION') " +
-            "ORDER BY eventId LIMIT :limit",
+        "SELECT * FROM outbox WHERE eventId > :after AND (state IN ('QUEUED','HANDED_TO_TRANSPORT','STORED_IN_PROPAGATION') " +
+            "OR (state = 'REJECTED_BY_PEER' AND lastError IS 'UNKNOWN_SCHEMA')) ORDER BY eventId LIMIT :limit",
     )
     fun openOutboxAfter(after: String, limit: Int): List<OutboxRow>
 

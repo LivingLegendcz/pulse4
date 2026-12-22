@@ -53,6 +53,21 @@ class StrangerHelloTriageTest {
     }
 
     @Test
+    fun `a hello from a phone with an overlong or invisible name still arrives as a request`() {
+        val bob = Phone("Bob")
+        // The name in the settings has no limit; the hello carries the same cut name as the pairing code.
+        val long = Phone("Bartoloměj Schwarzenberg-Hohenzollernský mladší")
+        val item = long.hello(bob, now)
+        assertEquals("Bartoloměj Schwarzenberg-Hohenzollernský", assertIs<StrangerMessage.Hello>(triage(long.seal(bob, item.wire, item.eventId), bob)).name)
+
+        // Only direction marks: nothing would be left of the name and the receiver refuses a hello with an empty one.
+        val unnamed = Phone("\u200E\u200F")
+        val blank = unnamed.hello(bob, now)
+        val seen = assertIs<StrangerMessage.Hello>(triage(unnamed.seal(bob, blank.wire, blank.eventId), bob))
+        assertEquals(Pairing.fingerprint(unnamed.pub), seen.name)
+    }
+
+    @Test
     fun `a hello that carries someone else's key or address is never offered for pairing`() {
         val alice = Phone("Alice")
         val bob = Phone("Bob")

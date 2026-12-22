@@ -2686,7 +2686,7 @@ internal fun PairingModalDialog(
     val invite by sl.contactPairing.invite.collectAsStateWithLifecycle()
     val mine by io(invite) {
         val info = sl.bridge.ensureStarted()
-        val text = Pairing.encode(PairingPayload(Pairing.FORMAT, info.publicKeyB64, info.deliveryHash, sl.settings.displayName, invite))
+        val text = Pairing.ownCode(info.publicKeyB64, info.deliveryHash, sl.settings.displayName, invite)
         Triple(text, Pairing.fingerprint(info.publicKeyB64), qrBitmap(text))
     }
 

@@ -76,7 +76,29 @@ class PairingTest {
         assertEquals("Máma Otisk klíče: 1111 2222 3333", parsed.payload.name)
         assertFalse(parsed.payload.name.any { it.isISOControl() })
         assertEquals(PairingError.BAD_NAME, assertIs<PairingResult.Invalid>(Pairing.parse(Pairing.encode(ok.copy(name = "\n\t ")))).error)
-        assertEquals(PairingError.BAD_NAME, assertIs<PairingResult.Invalid>(Pairing.parse(Pairing.encode(ok.copy(name = "x".repeat(41))))).error)
+    }
+
+    @Test fun `my own code can be scanned even when my name is longer than a code may carry`() {
+        // The name in the settings has no limit, and every release refuses a code whose name is over 40 characters.
+        val long = "Bartoloměj Schwarzenberg-Hohenzollernský mladší"
+        assertTrue(long.length > 40)
+        val code = Pairing.ownCode(pub, "a".repeat(32), "  $long\n", Pairing.newInvite())
+
+        val sent = Wire.json.decodeFromString(PairingPayload.serializer(), code)
+        assertEquals("Bartoloměj Schwarzenberg-Hohenzollernský", sent.name, "one line, cut to what an older scanner accepts")
+        assertTrue(sent.name.length <= 40)
+        assertEquals(sent, assertIs<PairingResult.Ok>(Pairing.parse(code)).payload)
+
+        // A name made only of invisible characters would leave nothing to show: the code then names the key instead.
+        val unnamed = assertIs<PairingResult.Ok>(Pairing.parse(Pairing.ownCode(pub, "a".repeat(32), "\u200E\u200F", null)))
+        assertEquals(Pairing.fingerprint(pub), unnamed.payload.name)
+        assertEquals(null, unnamed.payload.t)
+    }
+
+    @Test fun `a code with a longer name from an older version still pairs and the name is cut`() {
+        // An older release writes the whole name into its code; refusing it left that person impossible to add.
+        val parsed = assertIs<PairingResult.Ok>(Pairing.parse(Pairing.encode(ok.copy(name = "x".repeat(41) + "\nOtisk: 1111"))))
+        assertEquals("x".repeat(40), parsed.payload.name)
     }
 
     @Test fun `a name cannot break the line or turn the text around with characters outside ASCII`() {

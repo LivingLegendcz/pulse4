@@ -81,7 +81,7 @@ object ContactHello {
      */
     fun message(self: String, selfPub: String, selfName: String, recipient: String, nowMs: Long, invite: String? = null): OutboxItem {
         val payload = Wire.json.encodeToString(
-            ContactHelloPayload(pub = selfPub, name = cleanName(selfName), t = Pairing.cleanInvite(invite)),
+            ContactHelloPayload(pub = selfPub, name = Pairing.ownName(selfName, selfPub), t = Pairing.cleanInvite(invite)),
         )
         val msg = MessageBuilder(self).build(
             recipient, Kinds.CONTACT_HELLO, OBJECT_TYPE, self, nowMs, payload, nowMs, expiresAtMs = nowMs + TTL_MS,

@@ -34,12 +34,25 @@ sealed interface PairingResult {
 object Pairing {
     const val FORMAT = 1
     const val MAX_CHARS = 1024
-    private const val MAX_NAME_CHARS = 40
     private const val INVITE_BYTES = 16
     private val INVITE = Regex("[A-Za-z0-9_-]{16,64}")
     private val ADDRESS = Regex("[0-9a-f]{32}")
 
     fun encode(p: PairingPayload): String = Wire.json.encodeToString(p)
+
+    /**
+     * Vlastní párovací kód. Jméno v něm je [ownName]: v nastavení nemá žádnou mez a kód s delším jménem, než kolik
+     * přijímající telefon dovolí, dřív nešel naskenovat vůbec (protistrana viděla jen „neplatné jméno“).
+     */
+    fun ownCode(pub: String, address: String, name: String, invite: String?): String =
+        encode(PairingPayload(FORMAT, pub, address, ownName(name, pub), cleanInvite(invite)))
+
+    /**
+     * Jméno, pod kterým se telefon představuje v kódu i v pozdravu: jeden řádek, nejvýš tolik znaků, kolik přijme
+     * i starší verze ([ContactHello.cleanName]). Kdyby z něj nic nezbylo (samé neviditelné znaky), je to otisk klíče;
+     * prázdné jméno by protistrana odmítla.
+     */
+    fun ownName(name: String, pub: String): String = ContactHello.cleanName(name).ifEmpty { fingerprint(pub) }
 
     fun parse(text: String): PairingResult {
         if (text.length > MAX_CHARS) return PairingResult.Invalid(PairingError.TOO_LONG)
@@ -52,8 +65,10 @@ object Pairing {
         if (!ADDRESS.matches(p.addr)) return PairingResult.Invalid(PairingError.BAD_ADDRESS)
         // Jméno si píše protistrana sama a aplikace ho ukazuje vedle otisku klíče: zalomení ani řídicí znaky v něm
         // nesmí zůstat (jméno „X⏎Otisk klíče: …“ by na kartě kontaktu předstíralo další řádek s cizím otiskem).
+        // Delší jméno se zkrátí, kód se kvůli němu neodmítá: starší verze ho do svého kódu píše celé a člověk
+        // s dlouhým jménem by se s ní nespároval. Délku celého kódu hlídá [MAX_CHARS].
         val name = ContactHello.cleanName(p.name)
-        if (name.isEmpty() || p.name.length > MAX_NAME_CHARS) return PairingResult.Invalid(PairingError.BAD_NAME)
+        if (name.isEmpty()) return PairingResult.Invalid(PairingError.BAD_NAME)
         // Poškozená pozvánka kód neznehodnotí: spárovat jde i bez ní, jen žádost u protistrany nebude mít přednost.
         return PairingResult.Ok(p.copy(name = name, t = cleanInvite(p.t)), fingerprint(p.pub))
     }

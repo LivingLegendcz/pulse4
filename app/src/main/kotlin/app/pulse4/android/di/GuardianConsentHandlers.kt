@@ -52,7 +52,7 @@ internal fun buildGuardianConsentHandlers(shareService: ShareService): Map<Strin
         // Sixth audit (2): the first copy of a circle is taken only from somebody its signed history proves an admin;
         // a copy nothing can verify waits for the user ([CircleInvitations]) or, on a minor's phone, the guardian.
         Kinds.MEMBERSHIP_UPDATE to KindHandler { env, payload, store, nowMs ->
-            val capture = c.circles.capture(store, env.objectId, env.author, env.recipient)
+            val capture = c.circles.capture(store, env.objectId, env.author, env.recipient, payload)
             val result = BuiltInHandlers.membershipUpdate.handle(env, payload, capture, nowMs)
             val g = capture.group
             if (result == HandlerResult.Applied && g != null) {

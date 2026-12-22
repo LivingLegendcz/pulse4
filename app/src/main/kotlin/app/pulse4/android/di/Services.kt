@@ -2267,7 +2267,7 @@ internal fun buildAdminHandoverHandlers(
 ): Map<String, KindHandler> = mapOf(
     Kinds.ADMIN_HANDOVER_REQUEST to KindHandler { env, payload, rawStore, nowMs ->
         // Review B-01: on a non-ADULT device the request is checked against the newest authentic copy.
-        val store = shareService.consent.circles.capture(rawStore, env.objectId, env.author, env.recipient)
+        val store = shareService.consent.circles.capture(rawStore, env.objectId, env.author, env.recipient, payload)
         val g = runCatchingCancellable {
             Wire.json.decodeFromString(Group.serializer(), payload)
         }.getOrNull()?.let {
@@ -2328,7 +2328,7 @@ internal fun buildAdminHandoverHandlers(
         HandlerResult.Applied
     },
     Kinds.ADMIN_HANDOVER_ACCEPT to KindHandler { env, payload, rawStore, nowMs ->
-        val store = shareService.consent.circles.capture(rawStore, env.objectId, env.author, env.recipient)
+        val store = shareService.consent.circles.capture(rawStore, env.objectId, env.author, env.recipient, payload)
         val g = runCatchingCancellable {
             Wire.json.decodeFromString(Group.serializer(), payload)
         }.getOrNull()?.let {

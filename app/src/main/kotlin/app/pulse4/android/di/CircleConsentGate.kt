@@ -153,6 +153,8 @@ internal class CircleConsentGate(
         val nowMs: Long,
         /** The circle as its author sent it, when [group] is this device's merge of it. */
         val sent: Group? = null,
+        /** The copy was checked against nothing: this device took it as the first copy of its circle. */
+        val first: Boolean = false,
     )
 
     private fun decode(raw: String): Group? =
@@ -186,19 +188,23 @@ internal class CircleConsentGate(
     // ------------------------------------------------------------------ receiving
 
     /**
-     * The store view for one incoming circle message. On a non-adult device the message is checked against the
-     * newest authentic copy, which may be the parked one: a new admin's later removal of a member then passes the
-     * authority check, and an invitation that was taken back or a dissolved circle is recognised (review B-V06).
+     * The store view for one incoming circle message ([payload]: the circle it carries). On a non-adult device the
+     * message is checked against the newest authentic copy, which may be the parked one: a new admin's later
+     * removal of a member then passes the authority check, and an invitation that was taken back or a dissolved
+     * circle is recognised (review B-V06).
      */
-    fun capture(store: ReceiverStore, circleId: String, author: String, self: String): CircleCapture {
+    fun capture(store: ReceiverStore, circleId: String, author: String, self: String, payload: String): CircleCapture {
         val uncertain = { g: Group, from: String, replaces: Boolean -> uncertain(self, g, from, replaces) }
         if (c.age.state == AgeState.ADULT) {
             // Sixth audit (2): an update of a circle that still waits for the user is checked against the invited copy.
-            val invited = if (store.group(circleId) == null) invitations.base(circleId, author) else null
+            // Eighth audit (4): against the copy of the invitation it continues, not of any that lists its author.
+            val invited = if (store.group(circleId) == null) invitations.base(circleId, author, self, payload) else null
             return CircleCapture(store, circleId, invited?.second, invited?.first, charters?.crypto, uncertain)
         }
         val stored = store.group(circleId)
         val base = head(circleId)?.takeIf { stored == null || it.group.version >= stored.version }
+            // Eighth audit (4): a proven circle is not merged into, or refused for, another version that only waits.
+            ?.takeUnless { stored == null && invitations.provenOther(it.group, it.from, author, self, payload) }
         return CircleCapture(store, circleId, base, null, charters?.crypto, uncertain)
     }
 
@@ -236,7 +242,7 @@ internal class CircleConsentGate(
         capture: CircleCapture? = null,
     ): Boolean {
         val sent = payload?.takeIf { !peerCopy }?.let { decode(it) }
-        val update = Incoming(self, author, g, peerCopy, store.group(g.id), nowMs, sent)
+        val update = Incoming(self, author, g, peerCopy, store.group(g.id), nowMs, sent, first = capture != null && capture.before == null)
         return when {
             // Sixth audit (2): a copy nothing can verify, or an update of one, waits for the user's word.
             c.age.state == AgeState.ADULT && capture?.invitation == true -> invite(update, capture, payload)
@@ -272,7 +278,10 @@ internal class CircleConsentGate(
      * as the newest copy of the invitation it was checked against.
      */
     private fun invite(u: Incoming, capture: CircleCapture, payload: String?): Boolean {
-        val extras = InvitationExtras(payload?.let { CircleWire.readCharter(it) }, payload?.let { CircleWire.readKeys(it) }.orEmpty())
+        val extras = InvitationExtras(
+            payload?.let { CircleWire.readCharter(it) }, payload?.let { CircleWire.readKeys(it) }.orEmpty(),
+            oldRelease = payload != null && CircleWire.readOp(payload) == CircleWire.OpRead.None,
+        )
         invitations.park(u.self, u.author, u.group, extras, capture.invitationId.takeIf { !capture.asked }, u.nowMs)
         return false
     }
@@ -317,7 +326,12 @@ internal class CircleConsentGate(
      */
     private fun park(u: Incoming, store: ReceiverStore): Boolean {
         val previous = u.previous?.takeIf { u.self in it.members && !it.dissolved }
-        val before = head(u.group.id)
+        val waiting = head(u.group.id)
+        // Eighth audit (4): a proven circle that was taken as a first copy while another version waited for the
+        // guardian ([capture]) takes its place. The request about that version is void; the guardian is asked anew.
+        val other = waiting != null && previous == null && u.first && firstInvitation(u.group, u.self, u.author)
+        if (other) endInvitation(u)
+        val before = waiting.takeUnless { other }
         val g = when {
             previous != null -> u.group
             before == null -> u.group.takeIf { firstInvitation(it, u.self, u.author) }

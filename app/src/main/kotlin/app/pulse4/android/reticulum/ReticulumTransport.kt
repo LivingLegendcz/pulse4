@@ -44,6 +44,8 @@ class ReticulumTransport(
     private val onNotAContact: (source: String, content: String) -> Unit = { _, _ -> },
     /** Runs after a received message committed (e.g. completing guardian revocations queued by handlers). */
     private val afterReceive: (Outcome) -> Unit = {},
+    /** Review G-01: the identity was handed over to another phone (or waits for a takeover): no sending, no receiving. */
+    private val suspended: () -> Boolean = { false },
     private val extraHandlers: () -> Map<String, KindHandler>,
 ) {
     private var receiver: Receiver? = null
@@ -106,6 +108,11 @@ class ReticulumTransport(
             }
 
             is BridgeEvent.Message -> {
+                if (isSuspended()) {
+                    // Bez ACK: odesílatel to zkusí znovu a zprávu dostane telefon, který identitu používá.
+                    PLog.w("Pulse4Sync") { "Message from ${ev.source} dropped: identity handed over" }
+                    return null
+                }
                 ensureContactsRegistered()
                 val info = bridge.ensureStarted()
                 val rx = receiver(info.deliveryHash)
@@ -123,7 +130,8 @@ class ReticulumTransport(
                     runCatchingCancellable { onNotAContact(ev.source, ev.content) }
                 }
                 // ACK až po commitu transakce; ztracené ACK vyvolá opakování, které se znovu potvrdí.
-                outcome.ack?.let { ack ->
+                // Review G-01: po předání identity se nepotvrzuje nic, co zpracování ještě stihlo (dostane to nový telefon).
+                outcome.ack?.takeUnless { isSuspended() }?.let { ack ->
                     if (deferredAcks != null) {
                         deferredAcks.add(ack)
                     } else {
@@ -167,6 +175,7 @@ class ReticulumTransport(
         /** Kooperativní zrušení (např. `CoroutineWorker.isStopped`): příjmové okno skončí do ~0,5 s. */
         isCancelled: () -> Boolean = { false },
     ): PumpStats {
+        if (isSuspended()) return PumpStats(sent = 0, received = 0, rejected = 0, pendingInFlight = 0)
         runCatchingCancellable { beforePump() }
         val info = bridge.ensureStarted()
         val usePropagation = settings.propagationNode.isNotBlank()
@@ -297,7 +306,7 @@ class ReticulumTransport(
             }
         }
         // NEW-5: Run ACK stamp PoW & dispatch outside pumpLock
-        if (deferredAcks.isNotEmpty()) {
+        if (deferredAcks.isNotEmpty() && !isSuspended()) {
             val postLocalPeers = if (forceGateway) emptySet() else bridge.localPeerHashes()
             for (ack in deferredAcks) {
                 val ackJson = Wire.encode(ack).toString(Charsets.UTF_8)
@@ -318,6 +327,8 @@ class ReticulumTransport(
             pendingInFlight = stats.pendingInFlight,
         )
     }
+
+    private fun isSuspended(): Boolean = runCatchingCancellable { suspended() }.getOrDefault(false)
 
     companion object {
         /** Jak dlouho zůstávají potvrzené / trvale neúspěšné položky v outboxu pro přehled v UI. */

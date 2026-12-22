@@ -89,6 +89,16 @@ internal class GuardianConsentService(
     applyOwnCircleChange: (change: OwnCircleChange, nowMs: Long) -> Unit = { _, _ -> },
     /** Review B-V05: a verified link in which this device is the parent ended; what hangs on it is cleaned up. */
     private val onChildLinkEnded: (childId: String) -> Unit = {},
+    /**
+     * Review I-01 / B-05: the public key an id had before it was replaced ([app.pulse4.android.data.IdentityAliasStore]).
+     * What that key signed while it was in use stays verifiable after its contact row moved to the new id.
+     */
+    private val retiredKey: (id: String) -> String? = { null },
+    /**
+     * Review B-05: [parentId] is the new identity of a guardian that a waiting guardian succession replaces. Its
+     * accepted link waits even at the guardian cap: the replaced guardian's slot becomes free at the end.
+     */
+    private val waitingSuccessor: (parentId: String) -> Boolean = { false },
     private val newId: () -> String = { UUID.randomUUID().toString() },
     private val newNonce: () -> String = { ByteArray(16).also { SecureRandom().nextBytes(it) }.let(::bytesToHex) },
 ) {
@@ -108,7 +118,11 @@ internal class GuardianConsentService(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean = size > 512
     }
 
-    val verifierFor: SignatureVerifierResolver = contactVerifierResolver { data.contacts().get(it) }
+    val verifierFor: SignatureVerifierResolver = contactVerifierResolver(::signerKey)
+
+    /** The contact row of a signer, or the key of a retired id (review I-01: never instead of a live contact). */
+    private fun signerKey(id: String): ContactRow? =
+        data.contacts().get(id) ?: retiredKey(id)?.let { ContactRow(id, "", it, "", 0L) }
 
     /** Everything that stores, parks or sends a circle on this device. */
     val circles = CircleConsentGate(this, data, CircleHooks(onGroupReplaced, broadcastMembership, applyOwnCircleChange))
@@ -174,7 +188,7 @@ internal class GuardianConsentService(
             val rec = item.record()
             if (rec.status != ConsentStatus.APPROVED) return@mapNotNull rec
             val signer = rec.decision?.guardianId
-            val keyFp = signer?.let { data.contacts().get(it)?.publicKeyB64 }.orEmpty()
+            val keyFp = signer?.let { signerKey(it)?.publicKeyB64 }.orEmpty()
             // SHA-256 klíč + omezená LRU cache místo 32-bit hashCode() (Audit M-10).
             val cacheKey = ConsentCanonical.sha256Hex(
                 buildString {
@@ -398,13 +412,15 @@ internal class GuardianConsentService(
         payload: String,
         nowMs: Long,
         expiresAtMs: Long? = null,
-    ) {
+    ): String {
         val msg = MessageBuilder(self).build(
             recipient, kind, objectType, objectId, objectVersion, payload, nowMs, expiresAtMs = expiresAtMs,
         )
         val e = msg.envelope
         // grantId stays null on purpose: revoke() would otherwise treat these as delivered projections.
         outbox.enqueue(OutboxItem(e.eventId, e.recipient, e.kind, e.objectType, e.objectId, e.objectVersion, null, Wire.encode(msg), nowMs))
+        // The id lets a caller follow what the recipient's phone answered (review B-05: notices that must be seen).
+        return e.eventId
     }
 
     private fun emitRequest(self: String, req: GuardianConsentRequest, recipient: String, nowMs: Long) =
@@ -499,7 +515,7 @@ internal class GuardianConsentService(
      * Audit H-4: Sends the child's currently active (verified, non-superseded) APPROVED consents to a newly
      * verified guardian so that they can see and revoke previously approved sharing and circles.
      */
-    private fun syncApprovedConsentsToGuardian(self: String, guardianId: String, nowMs: Long) {
+    internal fun syncApprovedConsentsToGuardian(self: String, guardianId: String, nowMs: Long) {
         val verified = verifiedChildRecords(self)
         val activeApproved = verified
             .filter { it.status == ConsentStatus.APPROVED }
@@ -1440,6 +1456,14 @@ internal class GuardianConsentService(
                     data.contacts().get(ex.parentId)?.let { requestGuardianAdd(it, nowMs) }
                     return applied
                 }
+                ConsentCheck.TOO_MANY_GUARDIANS -> {
+                    if (!waitingSuccessor(ex.parentId)) {
+                        return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
+                    }
+                    // Review B-05: kept until the succession retires the guardian it replaces; then asked for as usual.
+                    parkAwaitingGuardianAdd(verified, nowMs)
+                    return applied
+                }
                 else -> return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
             }
             markChildLinkVerified(self, verified, nowMs)
@@ -1469,6 +1493,51 @@ internal class GuardianConsentService(
         }
         return Result.success(data.inTransaction { removeLinkLocally(self, link, nowMs, notifyCounterparty = true) })
     }
+
+    /**
+     * Review B-05: the end of a guardian succession on the child's phone ([app.pulse4.sharing.GuardianSuccessionPolicy])
+     * retires the replaced guardian's link, with the ordinary fallout and notice. A separate entry: the rule that only
+     * the parent ends a verified link ([revokeFamilyLink]) and the checks of a guardian's return stay as they are.
+     */
+    internal fun retireReplacedGuardian(self: String, link: FamilyLink, nowMs: Long): FamilyLink =
+        data.inTransaction { removeLinkLocally(self, link, nowMs, notifyCounterparty = true) }
+
+    /**
+     * Review B-05: the successor of the only guardian takes over as the founding guardian. Called once by the guardian
+     * succession after its veto period, right before the replaced guardian's link is retired: the parked acceptance of
+     * [linkId] waited for a `GUARDIAN_ADD` of exactly the guardian being replaced. No other caller and no other link:
+     * a successor next to other guardians still needs their ordinary approval.
+     */
+    internal fun verifySuccessorLink(self: String, linkId: String, nowMs: Long): FamilyLink? {
+        // A guardian link is verified on a minor's phone only: an adult is never put (back) under a guardian this way.
+        val marker = data.pendingRequests().get(markerId(linkId))
+            ?.takeIf { it.kind == "GUARDIAN_LINK_AWAITING_ADD" && it.status == "AWAITING" && it.toId == self && age.state == AgeState.MINOR }
+        val accepted = marker?.let { runCatchingCancellable { json.decodeFromString(FamilyLink.serializer(), it.json) }.getOrNull() }
+            ?.takeIf { it.childAgeProfile == AgeProfile.MINOR }
+        val current = accepted?.let { a ->
+            links().firstOrNull { it.id == linkId }?.takeIf {
+                it.status == FamilyLinkStatus.PENDING && it.childId == self && it.parentId == a.parentId && it.childAgeProfile == AgeProfile.MINOR
+            }
+        }
+        if (marker == null || accepted == null || current == null) return null
+        val verified = current.copy(
+            status = FamilyLinkStatus.VERIFIED, verifiedAtMs = verifiedStamp(current, nowMs), version = maxOf(accepted.version, current.version + 1),
+        )
+        putLink(verified)
+        markChildLinkVerified(self, verified, nowMs)
+        data.pendingRequests().upsert(marker.copy(status = "DONE"))
+        if (current.initiator != self) {
+            emit(
+                self, current.parentId, Kinds.FAMILY_LINK_RESPONSE, "family_link", verified.id, verified.version,
+                json.encodeToString(FamilyLink.serializer(), verified), nowMs,
+            )
+        }
+        return verified
+    }
+
+    /** Review B-05: whether the counterparty of [linkId] accepted it and only the guardian's approval is missing. */
+    internal fun isAcceptanceParked(linkId: String): Boolean =
+        data.pendingRequests().get(markerId(linkId))?.let { it.kind == "GUARDIAN_LINK_AWAITING_ADD" && it.status == "AWAITING" } == true
 
     /** Inbound `family.link.revoke`: only the other party may remove it; a child cannot remove a VERIFIED link. */
     fun onFamilyLinkRevoke(self: String, author: String, payload: String, nowMs: Long): app.pulse4.sync.HandlerResult {

@@ -386,6 +386,8 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
         SecretRecoveryOverlay(issue = issue, sl = sl)
         return
     }
+    // Review G-01: převzetí identity čekající na restart, nepovedené převzetí a telefon, jehož identita je jinde.
+    if (IdentityStateGate(sl)) return
 
     // H2-03: oznámení o čekajících žádostech sledují stav, dokud je aplikace vidět (i na obrazovce čekání dítěte).
     RequestNotificationsSync(sl)

@@ -171,9 +171,13 @@ interface InboxDao {
     @Query("SELECT * FROM sent_projection WHERE recipient = :r AND objectKey = :k") fun sent(r: String, k: String): SentRow?
     @Query("SELECT * FROM sent_projection") fun allSentNow(): List<SentRow>
     @Query("SELECT * FROM received_object") fun allReceivedNow(): List<ReceivedRow>
-    /** Audit 2026-12 (4): also moves the author-scoped receipt keys (ReceiptKey `author|eventId`) to the new author. */
+    /**
+     * Audit 2026-12 (4): also moves the author-scoped receipt keys (ReceiptKey `author|eventId`) to the new author.
+     * A receipt the new author already has for the same event is replaced (a person who re-sent their queue from a
+     * new identity that was paired on its own): both say the same, and a clash must not abort the identity change.
+     */
     @Query(
-        "UPDATE receipt SET author = :newAuthor, eventId = CASE WHEN substr(eventId, 1, length(:oldAuthor) + 1) = :oldAuthor || '|' " +
+        "UPDATE OR REPLACE receipt SET author = :newAuthor, eventId = CASE WHEN substr(eventId, 1, length(:oldAuthor) + 1) = :oldAuthor || '|' " +
             "THEN :newAuthor || '|' || substr(eventId, length(:oldAuthor) + 2) ELSE eventId END WHERE author = :oldAuthor",
     )
     fun updateReceiptAuthor(oldAuthor: String, newAuthor: String)
@@ -181,6 +185,11 @@ interface InboxDao {
     @Query("DELETE FROM sent_projection WHERE recipient = :r AND objectKey = :k") fun deleteSent(r: String, k: String)
     @Query("DELETE FROM received_object WHERE author = :a") fun removeAllFrom(a: String)
     @Query("SELECT MAX(appliedAtMs) FROM receipt WHERE author = :a") fun lastReceived(a: String): Long?
+    /**
+     * A mark that grows with every message or ACK taken from [a], whatever this phone's clock says (the row number of
+     * the newest receipt). "Did this identity say anything since?" must not depend on a clock its asker can move.
+     */
+    @Query("SELECT MAX(rowid) FROM receipt WHERE author = :a") fun lastReceiptMark(a: String): Long?
     @Query("SELECT MAX(appliedAtMs) FROM receipt WHERE author = :a") fun lastReceivedFlow(a: String): Flow<Long?>
     @Query("DELETE FROM received_object") fun deleteAll()
     @Query("DELETE FROM receipt") fun deleteAllReceipts()

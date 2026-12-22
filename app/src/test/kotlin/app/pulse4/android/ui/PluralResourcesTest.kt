@@ -49,13 +49,17 @@ class PluralResourcesTest {
         assertTrue(cs.keys.containsAll(setOf("ui2_records", "withings_sync_imported", "withings_sync_imported_partial")), "${cs.keys}")
         assertEquals(cs.keys, en.keys, "Czech and English plurals differ")
         val count = Regex("""%(\d+\$)?d""")
+        // „X z Y kontaktů“: tvar řídí druhé číslo (celek), první je kolik z něj; takové texty nesou čísla dvě.
+        val partOfWhole = setOf("identity_rotation_progress")
+        assertTrue(cs.keys.containsAll(partOfWhole), "a plural listed as part-of-whole no longer exists")
+        fun numbers(name: String) = if (name in partOfWhole) 2 else 1
         cs.forEach { (name, q) ->
             assertEquals(setOf("one", "few", "many", "other"), q.keys, "cs $name")
-            q.values.forEach { assertEquals(1, count.findAll(it).count(), "cs $name: $it") }
+            q.values.forEach { assertEquals(numbers(name), count.findAll(it).count(), "cs $name: $it") }
         }
         en.forEach { (name, q) ->
             assertEquals(setOf("one", "other"), q.keys, "en $name")
-            q.values.forEach { assertEquals(1, count.findAll(it).count(), "en $name: $it") }
+            q.values.forEach { assertEquals(numbers(name), count.findAll(it).count(), "en $name: $it") }
         }
         assertEquals("%d záznamy", cs.getValue("ui2_records").getValue("few"))
         assertEquals("%d žádosti dětí čekají na schválení.", cs.getValue("ui2_child_requests_waiting").getValue("few"))

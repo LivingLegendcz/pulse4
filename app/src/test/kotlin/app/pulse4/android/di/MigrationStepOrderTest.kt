@@ -52,6 +52,46 @@ class MigrationStepOrderTest {
     }
 
     @Test
+    fun `pending control messages are re-emitted only after the identity remap and then under the new address`(): Unit =
+        withJdbcRoomDb { db ->
+            val settings = Settings(db)
+            val (selfLxmf, selfLegacy) = ServiceMigrations.deriveDeliveryHashes(selfPub)
+            val (parentLxmf, parentLegacy) = ServiceMigrations.deriveDeliveryHashes(parentPub)
+            db.contacts().upsert(ContactRow(parentLegacy, "Rodič", parentPub, "fp", 1L))
+            // Žádost o vazbu, kterou poslalo toto zařízení ještě pod starou adresou; její zpráva se zrušila.
+            val link = FamilyLink(
+                id = "link-pending", parentId = parentLegacy, childId = selfLegacy, status = FamilyLinkStatus.PENDING,
+                childAgeProfile = AgeProfile.MINOR, createdAtMs = 1L, initiatorId = selfLegacy,
+            )
+            db.familyLinks().upsert(
+                FamilyLinkRow(link.id, link.parentId, link.childId, link.status.name, link.version, Wire.json.encodeToString(FamilyLink.serializer(), link)),
+            )
+            val emitted = mutableListOf<FamilyLink>()
+            val reemit = {
+                ServiceMigrations.reemitPendingControlMessages(
+                    db = db, selfId = selfLxmf, nowMs = 10L,
+                    emitFamilyLinkRequest = { l, _ -> emitted += l },
+                    emitAdminHandoverRequest = { _, _, _ -> },
+                    broadcastMembershipUpdate = { _, _, _ -> },
+                )
+                Unit
+            }
+
+            // Start 1: přemapování selže; znovuodeslání počká a nezapíše si „hotovo“.
+            assertFalse(ServiceMigrations.runMigrationStep(db, settings, "identity") { error("database or disk is full") })
+            assertFalse(ServiceMigrations.runReemitAfterRemap(db, settings, reemit))
+            assertTrue(emitted.isEmpty())
+            assertEquals(null, settings.getRaw("migration.r3_5_reemit_v1"), "the re-emit stays pending for the next start")
+            assertTrue(ServiceMigrations.needsDeferredMigration(settings))
+
+            // Start 2: po přemapování najde žádost pod novou adresou a pošle ji rodiči na jeho LXMF adresu.
+            ServiceMigrations.runMigrationStep(db, settings, "identity") { ServiceMigrations.migrateLegacyPulseIdentities(db, settings, selfPub) }
+            assertTrue(ServiceMigrations.runReemitAfterRemap(db, settings, reemit))
+            assertEquals(listOf(selfLxmf to parentLxmf), emitted.map { it.childId to it.parentId })
+            assertEquals("1", settings.getRaw("migration.r3_5_reemit_v1"))
+        }
+
+    @Test
     fun `dependent steps run once and are not repeated after they finished`(): Unit = withJdbcRoomDb { db ->
         val settings = Settings(db)
         val (selfLxmf, _) = ServiceMigrations.deriveDeliveryHashes(selfPub)

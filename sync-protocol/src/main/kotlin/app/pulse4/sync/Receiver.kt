@@ -33,6 +33,13 @@ interface ReceiverStore {
      * o odebrání dat a zrušení vazby): její potvrzení těchto žádostí se přijímají, žádná jiná zpráva od ní ne.
      */
     fun acceptsAckFrom(identity: String): Boolean = false
+
+    /**
+     * Review I-01: [identity] je bývalá identita kontaktu, který podepsaně změnil klíč, a kontakt pod novou identitou
+     * trvá. Smí jen zopakovat oznámení o té změně (odpověď na první doručení se mohla ztratit, a odesílatel by se
+     * jinak nikdy nedozvěděl, že ho kontakt následoval); žádná jiná zpráva od ní se nepřijímá.
+     */
+    fun followedIdentity(identity: String): Boolean = false
     fun receiptHash(eventId: String): String?
     fun recordReceipt(eventId: String, contentHash: String, author: String, appliedAtMs: Long)
 
@@ -200,12 +207,16 @@ class Receiver(
 
     /**
      * Smí se od [source] přijmout zpráva druhu [kind]? Od ověřeného kontaktu cokoli; od odebraného kontaktu, po kterém
-     * se ještě uklízí, jen potvrzení našich zpráv. Jediné místo, které o přijetí podle odesílatele rozhoduje: volá se
-     * před transakcí (neznámý odesílatel nestojí zápis a nedostane odpověď) a znovu uvnitř ní, kde už nemůže
-     * proběhnout souběžné odebrání kontaktu (audit 2026-12 (32, 42)).
+     * se ještě uklízí, jen potvrzení našich zpráv; od bývalé identity kontaktu, který podepsaně změnil klíč, jen
+     * zopakované oznámení o té změně (review I-01: dál projde stejnými kontrolami, na odmítnutí se jí neodpovídá,
+     * protože [reject] odpovídá jen kontaktu, a platnost změny řeší obsluha). Jediné místo, které o přijetí podle
+     * odesílatele rozhoduje: volá se před transakcí (neznámý odesílatel nestojí zápis a nedostane odpověď) a znovu
+     * uvnitř ní, kde už nemůže proběhnout souběžné odebrání kontaktu (audit 2026-12 (32, 42)).
      */
     private fun admits(source: String, kind: String): Boolean =
-        store.isVerifiedContact(source) || (kind == Kinds.ACK && store.acceptsAckFrom(source))
+        store.isVerifiedContact(source) ||
+            (kind == Kinds.ACK && store.acceptsAckFrom(source)) ||
+            (kind == Kinds.IDENTITY_ROTATE && store.followedIdentity(source))
 
     private sealed interface Result {
         data object Ok : Result

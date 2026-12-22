@@ -295,6 +295,7 @@ class DebugCommandReceiver : BroadcastReceiver() {
             val res = share.releaseAge(childId.trim())
             Log.i("Pulse4Consent", "RELEASE_AGE child=$childId ok=${res.isSuccess} err=${res.exceptionOrNull()?.message}")
         }
+        handleFamilyContinuityCommands(sl, intent)
         if (intent.getBooleanExtra("dump_consent", false)) {
             val rows = sl.db.guardianConsents().allNow().map {
                 "${it.role}:${it.subject}:${it.subjectId.take(8)}#${it.permissionVersion}:${it.status}(req=${it.requestId})"
@@ -305,6 +306,39 @@ class DebugCommandReceiver : BroadcastReceiver() {
                 "Pulse4Consent",
                 "DUMP_CONSENT age=${share.ageState()} onboarding=${share.onboardingStateNow()} guardians=${share.verifiedGuardianIds().map { it.take(8) }} " +
                     "links=$links rows=$rows effectiveGrants=$effective inbox=${share.pendingGuardianInboxNow().map { it.requestId }}"
+            )
+        }
+    }
+
+    /**
+     * Manual two-phone test of guardian succession and the end of minority (review B-05). `family_window_minutes`
+     * shortens the veto period of new successions and the objection period of a new majority claim on this phone
+     * ("0" restores 7 and 30 days); `dump_family` logs what is waiting and how long is left.
+     */
+    private fun handleFamilyContinuityCommands(sl: app.pulse4.android.di.ServiceLocator, intent: Intent) {
+        intent.getStringExtra("family_window_minutes")?.let { raw ->
+            val minutes = raw.trim().toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+            sl.settings.put(app.pulse4.android.di.FamilyWindows.DEBUG_KEY, if (minutes > 0) (minutes * 60_000L).toString() else "")
+            Log.i("Pulse4Consent", "FAMILY_WINDOW minutes=$minutes")
+        }
+        if (intent.getBooleanExtra("dump_family", false)) {
+            val family = sl.familyContinuity
+            val successions = family.successions().map {
+                "${it.id.take(8)}:${it.status}:old=${it.oldGuardianId.take(8)}:new=${it.newGuardianId.take(8)}:" +
+                    "leftMs=${app.pulse4.sharing.GuardianSuccessionPolicy.remainingMs(it)}:informed=${it.delivery?.informedAtMs != null}:reminder=${it.reminder}"
+            }
+            val notices = family.successionNotices().map { "${it.succession.id.take(8)}:${it.succession.status}:vetoed=${it.vetoedAtMs != null}" }
+            val majority = family.majority()?.let {
+                "${it.claim.status}:leftMs=${app.pulse4.sharing.MinorityEndPolicy.remainingMs(it, family.majorityGuardians())}:" +
+                    "heard=${it.heard.keys.map { g -> g.take(8) }}:reminder=${it.claim.reminder}:objectedBy=${it.objectedBy?.take(8)}"
+            }
+            val majorityNotices = family.majorityNotices().map {
+                "${it.claim.childId.take(8)}:${it.claim.status}:objected=${it.objectedAtMs != null}:released=${it.releasedAtMs != null}"
+            }
+            Log.i(
+                "Pulse4Consent",
+                "DUMP_FAMILY age=${sl.shareService.ageState()} successions=$successions notices=$notices majority=$majority " +
+                    "majorityNotices=$majorityNotices secondGuardianPrompt=${family.secondGuardianPromptVisible()}"
             )
         }
     }

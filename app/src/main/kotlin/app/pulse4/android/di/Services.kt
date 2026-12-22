@@ -403,7 +403,15 @@ class ServiceLocator internal constructor(
     }
     val sentLedger by lazy { RoomSentLedger(db) }
     val bridge by lazy {
-        ReticulumBridge(context, secrets, settings, beforeStart = { awaitMigrationsBlockingForBridge() }).also { b ->
+        ReticulumBridge(
+            context = context, secrets = secrets, settings = settings,
+            filesDirOverride = null, identitySeedOverride = null, propagationNodeOverride = null,
+            // Review G-01: identita předaná jinému telefonu (nebo čekající na restart, který ji převezme) zůstává mimo síť.
+            networkModeOverride = {
+                if (IdentityTransfer.suspended(settings::getRaw)) app.pulse4.android.data.NetworkMode.MANUAL else settings.networkMode
+            },
+            beforeStart = { awaitMigrationsBlockingForBridge() },
+        ).also { b ->
             gatewayHealthScope.launch {
                 b.gatewayHealth.collect { _gatewayHealth.value = it }
             }
@@ -432,9 +440,10 @@ class ServiceLocator internal constructor(
                 }.getOrDefault(false)
                 if (hasUrgent) shareService.scheduleUrgentShare()
             },
+            suspended = { IdentityTransfer.suspended(settings::getRaw) },
         ) {
             (
-            planHandlers.handlers() + buildGuardianConsentHandlers(shareService) + buildFamilyAndWeightHandlers(
+            planHandlers.handlers() + buildGuardianConsentHandlers(shareService) + buildIdentityHandlers({ identity }, { familyContinuity }) + buildFamilyAndWeightHandlers(
                 data = RoomPulseDataAccess(db),
                 settings = RealShareSettingsAccess(settings),
                 onSnapshotRequest = { childId, nowMs ->
@@ -512,6 +521,40 @@ class ServiceLocator internal constructor(
     val backupService by lazy { BackupService(this) }
     val backupController by lazy { BackupController(this) }
     val recovery by lazy { RecoveryCoordinator(this) }
+
+    /** Review I-01 / G-01 / B-05: rotace vlastního klíče, nová identita kontaktu a převzetí identity jiným telefonem. */
+    internal val identitySecrets: IdentitySecrets by lazy { SecretStoreIdentitySecrets(secrets) { context.filesDir } }
+    internal val identity: IdentityService by lazy {
+        IdentityService(
+            db = db,
+            settings = settings,
+            share = shareService,
+            outbox = outbox,
+            selfId = { bridge.ensureStarted().deliveryHash },
+            selfPublicKey = { bridge.ensureStarted().publicKeyB64 },
+            signWithOwnKey = { bridge.signDetached(it) },
+            secrets = identitySecrets,
+            dropContactKey = { id -> runCatchingCancellable { bridge.removeContact(id) } },
+            onUrgent = { shareService.scheduleUrgentShare() },
+            handedOver = { IdentityTransfer.handedOverAtMs(settings::getRaw) != null },
+            familyMaintenance = { self, nowMs -> familyContinuity.maintenance(self, nowMs) },
+        )
+    }
+    internal val identityTransfer: IdentityTransfer by lazy {
+        IdentityTransfer(db, settings, identitySecrets, stopTransport = { bridge.stop() }, afterResume = { shareService.scheduleShare() })
+    }
+    internal val familyContinuity: FamilyContinuityService by lazy {
+        FamilyContinuityService(
+            db = db,
+            settings = settings,
+            share = shareService,
+            identity = identity,
+            selfId = { bridge.ensureStarted().deliveryHash },
+            realtime = { android.os.SystemClock.elapsedRealtime() },
+            onUrgent = { shareService.scheduleUrgentShare() },
+            windows = { FamilyWindows.of(app.pulse4.android.BuildConfig.DEBUG, settings::getRaw) },
+        )
+    }
 
     /**
      * Okamžitá ruční synchronizace s kruhem: naplánuje změny (volitelně vynutí znovuodeslání všech aktivně
@@ -2431,6 +2474,10 @@ class ShareService internal constructor(
     ) -> List<app.pulse4.domain.MetricObservation> = { o, _, _ -> o },
     /** Otisk nastavení, ze kterých [ownerBodyView] vychází; po jeho změně plánovač porovná všechny dny znovu. */
     private val ownerBodyViewVersion: () -> String = { "" },
+    /** Review I-01 / B-05: změny identity a nástupnictví zástupce, které čekají na čas nebo na běžící most. */
+    private val identityMaintenance: (self: String, nowMs: Long) -> Unit = { _, _ -> },
+    /** Review G-01: identita je předaná jinému telefonu nebo čeká na převzetí; nic se neplánuje ani neodesílá. */
+    private val identitySuspended: () -> Boolean = { false },
 ) {
     constructor(sl: ServiceLocator) : this(
         data = RoomPulseDataAccess(sl.db),
@@ -2472,6 +2519,8 @@ class ShareService internal constructor(
         onChildLinkEnded = { id -> runCatchingCancellable { sl.withings.removeChild(id) } },
         ownerBodyView = { o, from, to -> sl.bodyComposition.forSharing(o, from, to) },
         ownerBodyViewVersion = { sl.bodyComposition.sharingViewSignature() },
+        identityMaintenance = { self, nowMs -> sl.identity.maintenance(self, nowMs) },
+        identitySuspended = { IdentityTransfer.suspended(sl.settings::getRaw) },
     )
 
     fun scheduleShare() = onScheduleShare()
@@ -2496,6 +2545,8 @@ class ShareService internal constructor(
         broadcastMembership = { group, nowMs, extra, self -> broadcastMembershipUpdate(group, nowMs, extra, selfOverride = self) },
         applyOwnCircleChange = { change, nowMs -> applyApprovedCircleChange(change, nowMs) },
         onChildLinkEnded = onChildLinkEnded,
+        retiredKey = { id -> app.pulse4.android.data.IdentityAliasStore.load(settings::getRaw).retiredKey(id) },
+        waitingSuccessor = { id -> FamilyContinuityService.isWaitingSuccessor(settings::getRaw, id) },
     )
 
     fun grants(): List<ShareGrant> = data.grants().allNow().map { json.decodeFromString(ShareGrant.serializer(), it.json) }
@@ -3159,9 +3210,11 @@ class ShareService internal constructor(
 
     /** Vytvoří projekce změněných dat pro každého skutečného příjemce a zařadí je do outboxu. Vrací počet zařazených. */
     fun planAndEnqueue(nowMs: Long): Int = synchronized(planLock) {
+        if (identitySuspended()) return@synchronized 0
         runMigrations()
         val self = selfIdProvider()
         drainPendingRevokes(nowMs)
+        runCatchingCancellable { identityMaintenance(self, nowMs) }.onFailure { e -> PLog.w("ShareService", e) { "Identity maintenance failed" } }
         consent.maintenance(self, nowMs)
         contactCleanup.finishDue(nowMs)
         // Send-time enforcement: only grants that are effective (age rule + signature-verified guardian approval).
@@ -3689,11 +3742,13 @@ object ServiceMigrations {
     internal fun hasSelfIdentity(secrets: SecretStore): Boolean =
         secrets.has(SecretStore.RETICULUM_IDENTITY)
 
-    internal fun needsDeferredMigration(sl: ServiceLocator): Boolean =
-        sl.settings.getRaw(KEY_IDENTITY_V1) == null ||
-            sl.settings.getRaw(KEY_ACCEPT_WEIGHT_V1) == null ||
-            sl.settings.getRaw(KEY_R3_5_REEMIT_V1) == null ||
-            sl.settings.getRaw(KEY_GUARDIAN_CONSENT_V1) == null
+    internal fun needsDeferredMigration(sl: ServiceLocator): Boolean = needsDeferredMigration(sl.settings)
+
+    internal fun needsDeferredMigration(settings: Settings): Boolean =
+        settings.getRaw(KEY_IDENTITY_V1) == null ||
+            settings.getRaw(KEY_ACCEPT_WEIGHT_V1) == null ||
+            settings.getRaw(KEY_R3_5_REEMIT_V1) == null ||
+            settings.getRaw(KEY_GUARDIAN_CONSENT_V1) == null
 
     internal fun deriveSelfIdentityFromSecrets(secrets: SecretStore): Pair<String, String>? {
         val privateKeyB64 = secrets.getString(SecretStore.RETICULUM_IDENTITY) ?: return null
@@ -4503,8 +4558,30 @@ object ServiceMigrations {
         return remapped
     }
 
+    /**
+     * Znovuodeslání čekajících řídicích zpráv hledá vazby, kruhy a předání podle vlastního LXMF id, stejně jako kroky
+     * v [runIdentityDependentSteps]. Bez dokončeného přemapování nenašlo nic, přesto si zapsalo „hotovo“, takže žádost
+     * o vazbu nebo změna kruhu zrušená kvůli staré adrese už nikdy neodešla. Teď čeká na přemapování; `false` = odloženo.
+     */
+    internal fun runReemitAfterRemap(db: AppDatabase, settings: Settings, reemit: () -> Unit): Boolean {
+        if (settings.getRaw(KEY_IDENTITY_V1) == null) {
+            PLog.w("ServiceMigrations") { "Identity remap not finished; control-message re-emit waits for the next attempt" }
+            return false
+        }
+        return runMigrationStep(db, settings, "reemit") {
+            reemit()
+            settings.put(KEY_R3_5_REEMIT_V1, "1")
+        }
+    }
+
     fun runOnce(sl: ServiceLocator) {
         synchronized(identityMigrationLock) {
+            // Review I-01: a switch to a rotated identity is carried out before anything reads the identity.
+            runCatchingCancellable { IdentityService.completePendingSwitch(sl.db, sl.settings, sl.identitySecrets, System.currentTimeMillis()) }
+                .onFailure { e -> PLog.e("ServiceMigrations", e) { "Identity switch failed; retried at the next start" } }
+            // Review G-01: so is an identity taken over from a backup.
+            runCatchingCancellable { IdentityTransfer.completePendingTakeover(sl.db, sl.settings, sl.identitySecrets, System.currentTimeMillis()) }
+                .onFailure { e -> PLog.e("ServiceMigrations", e) { "Identity takeover failed; retried at the next start" } }
             runCatchingCancellable {
                 val needsIdentity = sl.settings.getRaw(KEY_IDENTITY_V1) == null
                 val needsWeight = sl.settings.getRaw(KEY_ACCEPT_WEIGHT_V1) == null
@@ -4522,13 +4599,8 @@ object ServiceMigrations {
                         }
                         if (needsWeight || needsConsent) runIdentityDependentSteps(sl.db, sl.settings, selfLxmf)
                         if (needsReemit) {
-                            runMigrationStep(sl.db, sl.settings, "reemit") {
-                                reemitPendingControlMessages(
-                                    db = sl.db,
-                                    selfId = selfLxmf,
-                                    shareService = sl.shareService,
-                                )
-                                sl.settings.put(KEY_R3_5_REEMIT_V1, "1")
+                            runReemitAfterRemap(sl.db, sl.settings) {
+                                reemitPendingControlMessages(db = sl.db, selfId = selfLxmf, shareService = sl.shareService)
                             }
                         }
                     }

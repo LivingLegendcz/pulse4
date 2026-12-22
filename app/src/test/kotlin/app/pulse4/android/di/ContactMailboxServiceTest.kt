@@ -1,0 +1,194 @@
+package app.pulse4.android.di
+
+import app.pulse4.android.data.Mailbox
+import app.pulse4.android.data.NetworkRestriction
+import app.pulse4.android.data.RoomReceiverStore
+import app.pulse4.sync.Ack
+import app.pulse4.sync.AckSink
+import app.pulse4.sync.Kinds
+import app.pulse4.sync.Outcome
+import app.pulse4.sync.Receiver
+import app.pulse4.sync.TransportResult
+import app.pulse4.sync.Wire
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlinx.serialization.json.Json
+
+/** Two phones telling each other their mailboxes, over real databases, outbox and receiver. */
+class ContactMailboxServiceTest {
+    private val phones = SharePhones()
+    private val first = "a1".repeat(16)
+    private val second = "b2".repeat(16)
+    private val day = 24 * 3_600_000L
+
+    @AfterTest
+    fun tearDown() = phones.close()
+
+    private inner class Side(val phone: SharePhone) {
+        val registered = HashMap<String, List<String>>()
+        var queuedSignals = 0
+        fun service() = ContactMailboxService(
+            { phone.db }, phone.settings, phone.outbox, { phone.self },
+            { contact, boxes -> registered[contact] = boxes }, { queuedSignals++ },
+        )
+        var mailboxes = service()
+        val receiver get() = Receiver(phone.self, RoomReceiverStore(phone.db), mailboxes.handlers(), AckSink { from, ack -> phone.outbox.onAck(from, ack) })
+
+        fun waiting() = phone.db.outbox().openRows().filter { it.kind == Kinds.CONTACT_MAILBOX }
+
+        fun deliverTo(other: Side, nowMs: Long): List<Outcome> = phone.outbox.due(nowMs, recipient = other.phone.self).map { item ->
+            phone.outbox.onTransportResult(item.eventId, TransportResult.Handed, nowMs)
+            other.receiver.receive(phone.self, item.wire, nowMs).also { outcome ->
+                outcome.ack?.let { receiver.receive(other.phone.self, Wire.encode(it), nowMs) }
+                other.mailboxes.afterReceive(nowMs)
+            }
+        }
+    }
+
+    private fun pair() = Side(phones.phone("alice", "bob")) to Side(phones.phone("bob", "alice"))
+
+    @Test
+    fun `contact learns the list and every later change but nothing is repeated`() {
+        val (alice, bob) = pair()
+        val t = System.currentTimeMillis()
+        alice.mailboxes.maintain(t)
+        assertTrue(alice.waiting().isEmpty(), "a user without a mailbox has nothing to announce")
+
+        alice.phone.settings.addMailbox(first)
+        alice.mailboxes.maintain(t + 1)
+        assertIs<Outcome.Applied>(alice.deliverTo(bob, t + 1).single())
+        assertEquals(listOf(first), bob.registered["alice"])
+
+        repeat(3) { alice.mailboxes.maintain(t + 30 * day * (it + 1)) }
+        assertTrue(alice.waiting().isEmpty(), "an acknowledged list is not sent again")
+
+        alice.phone.settings.addMailbox(second)
+        val later = t + 100 * day
+        alice.mailboxes.maintain(later)
+        alice.deliverTo(bob, later)
+        assertEquals(listOf(second, first), bob.registered["alice"])
+
+        alice.phone.settings.updateMailboxes { emptyList() }
+        alice.mailboxes.maintain(later + 1)
+        alice.deliverTo(bob, later + 1)
+        assertEquals(emptyList(), bob.registered["alice"])
+        assertEquals(emptyList(), bob.phone.settings.mailboxes, "a contact's mailbox never becomes the user's own")
+    }
+
+    @Test
+    fun `what was learned survives a restart`() {
+        val (alice, bob) = pair()
+        val t = System.currentTimeMillis()
+        alice.phone.settings.addMailbox(first)
+        alice.mailboxes.maintain(t)
+        alice.deliverTo(bob, t)
+
+        bob.registered.clear()
+        bob.mailboxes = bob.service()
+        bob.mailboxes.maintain(t + 1)
+        assertEquals(listOf(first), bob.registered["alice"])
+    }
+
+    @Test
+    fun `older message arriving late does not replace the newer one`() {
+        val (alice, bob) = pair()
+        val t = System.currentTimeMillis()
+        alice.phone.settings.addMailbox(first)
+        alice.mailboxes.maintain(t)
+        val old = alice.phone.outbox.due(t, recipient = "bob").single().wire
+        alice.phone.settings.updateMailboxes { listOf(Mailbox(second)) }
+        alice.mailboxes.maintain(t + 1)
+        val new = alice.phone.outbox.due(t + 1, recipient = "bob").map { it.wire }.first { !it.contentEquals(old) }
+
+        bob.receiver.receive("alice", new, t + 2)
+        bob.receiver.receive("alice", old, t + 3)
+        assertEquals(listOf(second), bob.mailboxes.mailboxesOf("alice"))
+    }
+
+    @Test
+    fun `list refused by an older app waits for its update instead of being sent again`() {
+        val (alice, _) = pair()
+        val t = System.currentTimeMillis()
+        alice.phone.settings.addMailbox(first)
+        alice.mailboxes.maintain(t)
+        val sent = alice.waiting().single()
+        alice.phone.outbox.onTransportResult(sent.eventId, TransportResult.Handed, t)
+        alice.phone.outbox.onAck("bob", Ack(sent.eventId, Ack.Status.REJECTED, "UNKNOWN_SCHEMA"), t)
+
+        alice.mailboxes.maintain(t + day)
+        assertTrue(alice.waiting().isEmpty(), "waiting: ${alice.waiting().map { it.state }}")
+        alice.mailboxes.maintain(t + 8 * day)
+        assertTrue(alice.waiting().isEmpty())
+        alice.phone.outbox.requeueRejectedByPeer("bob", setOf(Kinds.CONTACT_MAILBOX), t + 9 * day)
+        assertEquals(1, alice.waiting().size, "the updated app gets it")
+    }
+
+    @Test
+    fun `contact who paired again is told the mailbox again`() {
+        val (alice, bob) = pair()
+        val t = System.currentTimeMillis()
+        alice.phone.settings.addMailbox(first)
+        alice.mailboxes.maintain(t)
+        alice.deliverTo(bob, t)
+        assertTrue(alice.waiting().isEmpty())
+
+        // Bob removed Alice and added her again: his phone knows nothing about her any more.
+        alice.mailboxes.onPaired("bob", null)
+        alice.mailboxes.maintain(t + 1)
+        assertEquals(1, alice.waiting().size)
+    }
+
+    @Test
+    fun `only the latest unsent list stays in the queue`() {
+        val (alice, _) = pair()
+        val t = System.currentTimeMillis()
+        alice.phone.settings.addMailbox(first)
+        alice.mailboxes.maintain(t)
+        alice.phone.settings.addMailbox(second)
+        alice.mailboxes.maintain(t + 1)
+        assertEquals(1, alice.waiting().size)
+    }
+
+    @Test
+    fun `mailboxes follow a signed change of key and are forgotten for another phone`() {
+        val (alice, bob) = pair()
+        val t = System.currentTimeMillis()
+        alice.phone.settings.addMailbox(first)
+        alice.mailboxes.maintain(t)
+        alice.deliverTo(bob, t)
+        bob.phone.settings.addMailbox(second)
+        bob.mailboxes.maintain(t)
+        val raw = bob.phone.settings.getRaw(ContactMailboxService.KEY)
+
+        fun after(sameApp: Boolean, own: Boolean = false) =
+            Json.decodeFromString<ContactMailboxService.State>(ContactMailboxService.remap(raw, "alice", "alice2", sameApp, own)!!)
+        assertEquals(listOf(first), after(sameApp = true).received["alice2"]?.mailboxes)
+        assertTrue(after(sameApp = false).received.isEmpty())
+        assertTrue(after(sameApp = true).sent.isEmpty(), "the new identity gets our list")
+        assertEquals(null, ContactMailboxService.remap(raw, "nobody", "other", sameApp = true, own = false))
+    }
+
+    @Test
+    fun `mailbox from the pairing code is used at once and a later message replaces it`() {
+        val (alice, bob) = pair()
+        bob.mailboxes.onPaired("alice", first)
+        assertEquals(listOf(first), bob.registered["alice"])
+
+        val t = System.currentTimeMillis()
+        alice.phone.settings.addMailbox(second)
+        alice.mailboxes.maintain(t)
+        alice.deliverTo(bob, t)
+        assertEquals(listOf(second), bob.registered["alice"])
+    }
+
+    @Test
+    fun `mailboxes limited to one network are announced last and disabled ones not at all`() {
+        val list = listOf(
+            Mailbox(first, network = NetworkRestriction.WIFI_ONLY), Mailbox("c3".repeat(16), enabled = false), Mailbox(second),
+        )
+        assertEquals(listOf(second, first), ContactMailboxService.advertised(list))
+    }
+}

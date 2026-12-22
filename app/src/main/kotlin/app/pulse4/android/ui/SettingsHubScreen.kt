@@ -74,6 +74,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
@@ -83,6 +84,7 @@ import androidx.compose.ui.unit.sp
 import app.pulse4.android.R
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
 import app.pulse4.android.data.MapProvider
+import app.pulse4.android.data.ConnectionLists
 import app.pulse4.android.data.NetworkMode
 import app.pulse4.android.data.toRow
 import app.pulse4.android.di.ServiceLocator
@@ -3347,7 +3349,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
             sl.settings.gatewayHost,
             sl.settings.gatewayPort.toString(),
             sl.settings.propagationNode,
-            sl.settings.savedGatewayNodes.joinToString(","),
+            sl.settings.relayServers.size.toString(),
             sl.settings.rnsOnboardingCompleted.toString(),
             sl.settings.rnsAdvancedMode.toString(),
         )
@@ -3361,10 +3363,10 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
     }
     var host by remember(netData) { mutableStateOf(netData?.getOrNull(1) ?: "") }
     var port by remember(netData) { mutableStateOf(netData?.getOrNull(2) ?: "4242") }
-    var propagationNode by remember(netData) { mutableStateOf(netData?.getOrNull(3) ?: "") }
-    val savedNodes = remember(netData) {
-        netData?.getOrNull(4)?.split(',')?.filter { it.isNotBlank() } ?: emptyList()
-    }
+    val propagationNode = netData?.getOrNull(3) ?: ""
+    var newMailbox by remember { mutableStateOf("") }
+    val relayCount = netData?.getOrNull(4)?.toIntOrNull() ?: 0
+    val resources = LocalResources.current
     val onboardingCompleted = netData?.getOrNull(5)?.toBooleanStrictOrNull() ?: true
     var advancedMode by remember(netData) {
         mutableStateOf(netData?.getOrNull(6)?.toBooleanStrictOrNull() ?: false)
@@ -3815,7 +3817,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                "ULOŽENÉ PROPOJOVACÍ UZLY (${savedNodes.size})",
+                                stringResource(R.string.connection_relays_title, relayCount),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(0xFF38BDF8),
@@ -3887,115 +3889,14 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
 
                     Spacer(Modifier.height(8.dp))
 
-                    if (savedNodes.isEmpty()) {
-                        Text(stringResource(R.string.ui_nemate_ulozene_zadne_uzly_aplikace_komunikuje),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF94A3B8)
-                        )
-                    } else {
-                        savedNodes.forEach { entry ->
-                            val parts = entry.split(':')
-                            val nHost = parts.getOrNull(0) ?: entry
-                            val nPort = parts.getOrNull(1)?.toIntOrNull() ?: 4242
-                            val isActive = host == nHost && port == nPort.toString()
-
-                            Card(
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, if (isActive) Color(0xFF10B981).copy(alpha = 0.65f) else Color(0xFF1E293B)),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1524)),
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
-                            ) {
-                                Row(
-                                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(
-                                            "$nHost:$nPort",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontFamily = JetBrainsMonoFamily,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isActive) Color(0xFF10B981) else Color.White
-                                        )
-                                        Text(
-                                            if (isActive) "Právě používaný uzel" else "Uložený uzel",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (isActive) Color(0xFF10B981) else Color(0xFF94A3B8)
-                                        )
-                                        val nodeRes = nodeTestResults["$nHost:$nPort"]
-                                        if (nodeRes != null) {
-                                            Text(
-                                                if (nodeRes.reachable) "✓ ${nodeRes.detail}" else "✕ ${nodeRes.detail}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = if (nodeRes.reachable) Color(0xFF10B981) else Color(0xFFF87171),
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                        }
-                                    }
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        TextButton(
-                                            enabled = testingNodeKey != "$nHost:$nPort",
-                                            onClick = {
-                                                val k = "$nHost:$nPort"
-                                                testingNodeKey = k
-                                                scope.launch(Dispatchers.IO) {
-                                                    nodeTestResults[k] = sl.bridge.testNodeConnection(nHost, nPort)
-                                                    testingNodeKey = null
-                                                }
-                                            }
-                                        ) {
-                                            Text(if (testingNodeKey == "$nHost:$nPort") "…" else "Test", maxLines = 1, softWrap = false)
-                                        }
-                                        if (!isActive) {
-                                            TextButton(
-                                                onClick = {
-                                                    host = nHost
-                                                    port = nPort.toString()
-                                                    scope.launch(Dispatchers.IO) {
-                                                        sl.settings.gatewayHost = nHost
-                                                        sl.settings.gatewayPort = nPort
-                                                        sl.settings.rnsOnboardingCompleted = true
-                                                        // H2-07: vybraný uzel se musí opravdu použít (jako při přidání nového).
-                                                        sl.settings.networkMode = modeAfterChoosingNode(sl.settings.networkMode)
-                                                        runCatchingCancellable { sl.bridge.applyPropagationNode() }
-                                                        feedback = "Přepnuto na uzel $nHost:$nPort"
-                                                        tick++
-                                                    }
-                                                }
-                                            ) {
-                                                Text(stringResource(R.string.ui_pouzit), maxLines = 1, softWrap = false)
-                                            }
-                                        }
-                                        TextButton(
-                                            onClick = {
-                                                scope.launch(Dispatchers.IO) {
-                                                    val remaining = savedNodes.filterNot { it == entry }
-                                                    sl.settings.savedGatewayNodes = remaining
-                                                    if (isActive) {
-                                                        val next = remaining.firstOrNull()
-                                                        if (next != null) {
-                                                            val np = next.split(':')
-                                                            sl.settings.gatewayHost = np.getOrNull(0) ?: ""
-                                                            sl.settings.gatewayPort = np.getOrNull(1)?.toIntOrNull() ?: 4242
-                                                        } else {
-                                                            sl.settings.gatewayHost = ""
-                                                            sl.settings.networkMode = modeAfterRemovingLastNode(sl.settings.networkMode)
-                                                        }
-                                                        runCatchingCancellable { sl.bridge.applyPropagationNode() }
-                                                    }
-                                                    feedback = "Uzel $entry byl odebrán."
-                                                    tick++
-                                                }
-                                            }
-                                        ) {
-                                            Text(stringResource(R.string.ui_odebrat), color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    RelayServerList(
+                        sl = sl,
+                        testResults = nodeTestResults,
+                        onChanged = { message ->
+                            feedback = message
+                            tick++
+                        },
+                    )
 
                     Spacer(Modifier.height(10.dp))
                     Text(stringResource(R.string.ui_pridat_novy_uzel_do_seznamu), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
@@ -4027,16 +3928,15 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                 val p = newNodePort.toIntOrNull() ?: 4242
                                 val combined = "$h:$p"
                                 scope.launch(Dispatchers.IO) {
-                                    sl.settings.savedGatewayNodes = (savedNodes + combined).distinct()
-                                    sl.settings.gatewayHost = h
-                                    sl.settings.gatewayPort = p
+                                    // Nový server je záloha na konci seznamu; první se používá hned, protože žádný jiný není.
+                                    sl.settings.addRelayServer(h, p, first = false)
                                     sl.settings.rnsOnboardingCompleted = true
                                     if (sl.settings.networkMode == NetworkMode.LOCAL_ONLY) {
                                         sl.settings.networkMode = NetworkMode.AUTO
                                     }
                                     runCatchingCancellable { sl.bridge.applyPropagationNode() }
                                     newNodeHost = ""
-                                    feedback = "Uzel $combined přidán a aktivován."
+                                    feedback = resources.getString(R.string.connection_relay_added, combined)
                                     tick++
                                 }
                             }
@@ -4119,45 +4019,40 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                         )
 
                         Spacer(Modifier.height(8.dp))
-                        Text(stringResource(R.string.ui_schranka_pro_offline_zpravy_propagation_node), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                        Text(stringResource(R.string.connection_mailboxes_title), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                        MailboxList(
+                            sl = sl,
+                            onChanged = { message ->
+                                feedback = message
+                                tick++
+                            },
+                        )
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             OutlinedTextField(
-                                value = propagationNode,
-                                onValueChange = { propagationNode = it.trim() },
-                                label = { Text(stringResource(R.string.ui_hash_schranky_volitelne)) },
+                                value = newMailbox,
+                                onValueChange = { newMailbox = it.trim().lowercase() },
+                                label = { Text(stringResource(R.string.connection_mailbox_address)) },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
-                            if (propagationNode.isNotBlank()) {
-                                TextButton(
-                                    onClick = {
-                                        propagationNode = ""
-                                        scope.launch(Dispatchers.IO) {
-                                            sl.settings.propagationNode = ""
-                                            runCatchingCancellable { sl.bridge.applyPropagationNode() }
-                                            feedback = "Offline schránka odebrána."
-                                            tick++
-                                        }
-                                    }
-                                ) {
-                                    Text(stringResource(R.string.ui_odebrat), color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
-                                }
-                            }
                             Button(
+                                enabled = ConnectionLists.isMailboxHash(newMailbox),
                                 onClick = {
+                                    val hash = newMailbox
                                     scope.launch(Dispatchers.IO) {
-                                        sl.settings.propagationNode = propagationNode
+                                        sl.settings.addMailbox(hash, first = false)
                                         runCatchingCancellable { sl.bridge.applyPropagationNode() }
-                                        feedback = "Nastavení offline schránky uloženo."
+                                        newMailbox = ""
+                                        feedback = resources.getString(R.string.connection_mailbox_added)
                                         tick++
                                     }
                                 }
                             ) {
-                                Text(stringResource(R.string.ui_ulozit), maxLines = 1, softWrap = false)
+                                Text(stringResource(R.string.ui_pridat), maxLines = 1, softWrap = false)
                             }
                         }
 
@@ -4238,9 +4133,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
             onSelectNode = { chosenHost, chosenPort ->
                 scope.launch(Dispatchers.IO) {
                     val combined = "$chosenHost:$chosenPort"
-                    sl.settings.savedGatewayNodes = (sl.settings.savedGatewayNodes + combined).distinct()
-                    sl.settings.gatewayHost = chosenHost
-                    sl.settings.gatewayPort = chosenPort
+                    sl.settings.addRelayServer(chosenHost, chosenPort)
                     if (sl.settings.networkMode == NetworkMode.LOCAL_ONLY) {
                         sl.settings.networkMode = NetworkMode.AUTO
                     }

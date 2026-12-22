@@ -3348,6 +3348,9 @@ class ShareService internal constructor(
             if (identity.isBlank()) return@synchronized Result.failure(IllegalArgumentException("Prázdná identita kontaktu."))
             val self = selfIdProvider()
             if (identity == self) return@synchronized Result.failure(IllegalArgumentException("Nelze odebrat vlastní identitu."))
+            // Druhé volání pro tentýž kontakt (dvojí klepnutí v dialogu): kontakt už odebraný je a úklid po něm běží.
+            // Další průchod by jeho klíč zahodil dřív, než odejdou žádosti o odebrání dat, které na něj ještě čekají.
+            if (contactCleanup.underWay(identity)) return@synchronized Result.success(ContactDeleteSummary(0, 0, 0, 0, 0))
             // Review B-V08: only a minor is kept from deleting its guardian; adults delete any contact.
             val hasVerifiedGuardianLink = ageState() != AgeState.ADULT && familyLinks().any {
                 it.status == FamilyLinkStatus.VERIFIED && it.parentId == identity && it.childId == self

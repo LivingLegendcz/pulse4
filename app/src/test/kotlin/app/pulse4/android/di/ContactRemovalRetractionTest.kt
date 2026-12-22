@@ -163,6 +163,30 @@ class ContactRemovalRetractionTest {
     }
 
     @Test
+    fun `deleting the same contact a second time keeps the key the waiting removal requests need`() {
+        val alice = phones.phone("alice", "bob", "carol")
+        val bob = phones.phone("bob", "alice")
+        val day = alice.today.minusDays(1)
+        alice.putWeights(alice.weight("w1", day, 61.0))
+        assertTrue(alice.share.saveGrantWithPolicy(alice.grant("g1", "bob", "carol")).isSuccess)
+        alice.share.planAndEnqueue(now)
+        assertTrue(exchange(alice, bob, now).all { it is Outcome.Applied })
+
+        alice.share.deleteContact("bob", now + 1_000).getOrThrow()
+        // Druhé klepnutí na „Odebrat“, než dialog zmizí: kontakt už mezi kontakty není, úklid po něm ale teprve běží.
+        val second = alice.share.deleteContact("bob", now + 1_001)
+
+        assertTrue(second.isSuccess, "the contact is gone, which is what was asked for")
+        assertTrue(alice.droppedKeys.isEmpty(), "the second call threw the key away: the removal request can never be encrypted")
+        assertTrue(PendingContactRemovals.contains(alice.settings.getRaw(PendingContactRemovals.KEY), "bob"))
+        assertEquals(listOf(day.toString()), alice.removalsTo("bob").map { it.objectId })
+        assertTrue(exchange(alice, bob, now + 2_000).all { it is Outcome.Applied })
+        assertTrue(bob.receivedFrom("alice").isEmpty(), "Bob's app still holds the day")
+        assertEquals(0, alice.share.planAndEnqueue(now + 3_000))
+        assertEquals(listOf("bob"), alice.droppedKeys, "the key goes once everything is confirmed")
+    }
+
+    @Test
     fun `a day still waiting in the queue for the deleted contact never leaves the phone`() {
         val alice = phones.phone("alice", "bob", "carol")
         val day = alice.today.minusDays(1)

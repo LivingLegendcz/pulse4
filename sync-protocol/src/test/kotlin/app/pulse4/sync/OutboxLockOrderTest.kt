@@ -89,6 +89,9 @@ class OutboxLockOrderTest {
         "queuedBytes" to { ob, _ -> ob.queuedBytes() },
         "hasPendingFor" to { ob, sent -> ob.hasPendingFor(sent.recipient) },
         "pendingCountFor" to { ob, sent -> ob.pendingCountFor(sent.recipient) },
+        // Předání přes Bluetooth.
+        "stateOf" to { ob, sent -> ob.stateOf(sent.eventId) },
+        "awaitingAckFrom" to { ob, sent -> ob.awaitingAckFrom(sent.recipient, setOf(sent.eventId)) },
         // Metody z ostatních větví dávky 2 (párování, výměna schopností). Parkování a návrat z něj jsou poslední,
         // protože mění stav všech čekajících položek.
         "find" to { ob, sent -> ob.find(sent.eventId) },

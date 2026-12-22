@@ -23,6 +23,7 @@ Texty pro formuláře Google Play (deklarace služeb v popředí) jsou v `docs/P
 | Sdílení s kontakty při zavřené aplikaci (výchozí) | WorkManager: periodická úloha po 15 minutách a jednorázová úloha po změně dat | `ShareWorker`, `Scheduler.shareNow` |
 | Živé doručování (volitelné) | služba v popředí `specialUse`; krok po 10 minutách, příchozí data průběžně přes otevřené spojení | `PulseSyncService`, `ExchangeLoop` (hostitel `LIVE_SERVICE`) |
 | Ruční synchronizace hodinek, ranní měření HRV | služba v popředí `connectedDevice` jen po dobu spojení | `BleSessionService`, `BleSessions` |
+| Předání dat přes Bluetooth mezi telefony | jen při otevřené obrazovce předání, bez služby; na pozadí se nikdy nevysílá ani nehledá | `NearbyHandoff`, `BluetoothNearbyRadio` |
 | Periodická synchronizace hodinek | WorkManager: periodická úloha po 2 hodinách, baterie ne slabá | `GarminBleSyncWorker` |
 | Úklid diagnostického balíčku | WorkManager: jednorázová úloha se zpožděním a úklid při každém startu procesu | `DiagnosticsCleanupWorker` |
 | Smazání citlivého textu ze schránky (párovací kód, diagnostika Withings) | časovač v procesu po 2 minutách; WorkManager: jednorázová úloha se zpožděním jako záloha, když systém proces mezitím uspí nebo ukončí | `SensitiveClipboardGuard`, `SensitiveClipboardClearWorker` |

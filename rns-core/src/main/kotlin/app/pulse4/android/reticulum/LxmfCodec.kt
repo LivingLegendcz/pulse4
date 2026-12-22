@@ -32,6 +32,8 @@ data class LxmfPropagationNodeInfo(
     val stampCostFlexibility: Int,
     val peeringCost: Int,
     val metadata: Map<Any?, Any?>,
+    /** Nejnižší cena stampu, kterou uzel přijme (cena bez tolerance), přesně podle zlomkových hodnot z `[7]`. */
+    val minimumStampCost: Double = maxOf(0, stampCost - stampCostFlexibility).toDouble(),
 ) {
     /**
      * Největší deposit (data Resource), který uzel přijme. Uzel odmítá příchozí propagation Resource
@@ -197,9 +199,9 @@ object LxmfCodec {
             ?: (costs.getOrNull(0) as? Number)?.toDouble()
             ?: 0.0
         val stampCost = kotlin.math.ceil(rawStampCost).toInt()
-        val stampFlex = (extCosts.getOrNull(1) as? Number)?.toInt()
-            ?: (costs.getOrNull(1) as? Number)?.toInt()
-            ?: 0
+        val rawStampFlex = (extCosts.getOrNull(1) as? Number)?.toDouble()
+            ?: (costs.getOrNull(1) as? Number)?.toDouble()
+            ?: 0.0
         val peeringCost = (extCosts.getOrNull(2) as? Number)?.toInt()
             ?: (costs.getOrNull(2) as? Number)?.toInt()
             ?: 0
@@ -212,9 +214,10 @@ object LxmfCodec {
             perTransferLimitKb = transferKb,
             perSyncLimitKb = syncKb,
             stampCost = stampCost,
-            stampCostFlexibility = stampFlex,
+            stampCostFlexibility = rawStampFlex.toInt(),
             peeringCost = peeringCost,
             metadata = metadata,
+            minimumStampCost = maxOf(0.0, rawStampCost - rawStampFlex),
         )
     }.getOrNull()
 
@@ -403,39 +406,32 @@ object LxmfStamper {
         maxAttempts: Long = defaultMaxAttemptsForCost(targetCost),
         isCancelled: () -> Boolean = { false },
         maxDurationMs: Long = 30_000L,
+    ): ByteArray? = generateStamp(material, targetCost.toDouble(), expandRounds, maxAttempts, isCancelled, maxDurationMs)
+
+    /** [targetCost] může být zlomková (LXMF 1.3.2 ji tak ohlašuje i ověřuje); hledá se přesně podle ní, ne zaokrouhleně nahoru. */
+    fun generateStamp(
+        material: ByteArray,
+        targetCost: Double,
+        expandRounds: Int,
+        maxAttempts: Long = defaultMaxAttemptsForCost(kotlin.math.ceil(targetCost).toInt()),
+        isCancelled: () -> Boolean = { false },
+        maxDurationMs: Long = 30_000L,
     ): ByteArray? {
-        if (isCancelled()) return null
-        if (targetCost > MAX_ACCEPTABLE_STAMP_COST) return null
-        if (targetCost <= 0) return ByteArray(STAMP_SIZE).also { SecureRandom().nextBytes(it) }
+        if (isCancelled() || targetCost > MAX_ACCEPTABLE_STAMP_COST) return null
+        if (targetCost <= 0.0) return ByteArray(STAMP_SIZE).also { SecureRandom().nextBytes(it) }
         val wb = workblock(material, expandRounds, isCancelled)
-        if (wb.isEmpty() || isCancelled()) return null
-        // Audit M-7: před-hashujeme workblock jednou a klonujeme MessageDigest (bez alokace 256 KB na každý pokus) + časový strop.
-        val baseDigest = MessageDigest.getInstance("SHA-256").apply { update(wb) }
-        val canClone = runCatching { baseDigest.clone() is MessageDigest }.getOrDefault(false)
+        if (wb.isEmpty()) return null
+        val search = StampSearch(wb, targetCost)
         val deadlineNs = if (maxDurationMs > 0L) System.nanoTime() + maxDurationMs * 1_000_000L else Long.MAX_VALUE
-        val rng = SecureRandom()
-        val candidate = ByteArray(STAMP_SIZE)
-        var attempt = 0L
-        while (attempt < maxAttempts) {
-            if ((attempt and 0xFFL) == 0L) {
-                if (isCancelled() || System.nanoTime() >= deadlineNs) return null
-            }
-            rng.nextBytes(candidate)
-            val hash = if (canClone) {
-                val md = baseDigest.clone() as MessageDigest
-                md.update(candidate)
-                md.digest()
-            } else {
-                val md = MessageDigest.getInstance("SHA-256")
-                md.update(wb)
-                md.update(candidate)
-                md.digest()
-            }
-            if (leadingZeroBits(hash) >= targetCost) {
-                return candidate.copyOf()
-            }
-            attempt++
+        var left = maxAttempts
+        while (left > 0 && !isCancelled() && System.nanoTime() < deadlineNs) {
+            val batch = minOf(left, SEARCH_BATCH)
+            search.next(batch.toInt())?.let { return it }
+            left -= batch
         }
         return null
     }
+
+    /** Pokusů mezi kontrolami zrušení a času (jednotky milisekund). */
+    private const val SEARCH_BATCH = 4_096L
 }

@@ -5,6 +5,7 @@ import app.pulse4.android.data.Mailbox
 import app.pulse4.android.data.RelayServer
 import app.pulse4.android.data.Settings
 import app.pulse4.android.withJdbcRoomDb
+import app.pulse4.sync.ProtocolLimits
 import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -112,10 +113,16 @@ class TwoMailboxesReferenceTest {
             }
 
             val small = """{"size":"small"}"""
-            val large = """{"size":"${"x".repeat(60_000)}"}"""
+            // The largest event the app can create; the node announces a 256 KB message limit (LXMF default).
+            val large = """{"size":"${"x".repeat(ProtocolLimits().maxEventBytes - 11)}"}"""
+            assertEquals(ProtocolLimits().maxEventBytes, large.length)
             deposit(a, destB, "small", small)
             deposit(a, destB, "large", large)
             waitUntil(10_000, "both messages on the recipient's node") { recipientNode.entries() == 2 }
+            val stored = File(dirs.first(), "rns_deposit_cache").listFiles().orEmpty().maxOf { it.length() }
+            val limit = a.maxPropagationEnvelopeBytes()
+            println("largest message in the mailbox: $stored B, limits: $limit B per transfer")
+            assertTrue(stored < 256_000, "the node passes only messages up to 256 KB on to other mailboxes, this one has $stored B")
             assertEquals(0, senderNode.entries(), "the sender's mailbox is not needed")
             a.stop()
 

@@ -40,6 +40,7 @@ import javax.crypto.Cipher
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
+import kotlin.math.ceil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -616,6 +617,8 @@ class ReticulumBridge internal constructor(
         internal const val BACKUP_INBOX_SYNC_MS = 30L * 60_000L
 
         /** Čekání na údaje dosud neznámé schránky před výpočtem stampu a odstup mezi takovými čekáními. */
+        /** Schránka bez přijatého announce: výchozí nejnižší cena lxmd (22,5 s tolerancí 3). */
+        private const val UNKNOWN_MAILBOX_STAMP_COST = 19.5
         private const val MAILBOX_INFO_WAIT_MS = 3_000L
         private const val MAILBOX_INFO_RETRY_MS = 60_000L
 
@@ -1899,9 +1902,6 @@ class ReticulumBridge internal constructor(
         if (prevMaxBytes != null && (newMaxBytes == null || newMaxBytes > prevMaxBytes)) {
             runCatchingCancellable { onPropagationChanged?.invoke() }
         }
-        val rawList = runCatchingCancellable { MsgPack.decode(parsed.appData).first as? List<*> }.getOrNull()
-        val fracCost = ((rawList?.getOrNull(7) as? List<*>)?.getOrNull(0) as? Number)?.toDouble()
-        session.fractionalStampCost = fracCost?.let { kotlin.math.ceil(it).toInt() }
         val effectiveCost = effectiveRequiredStampCost(session)
         if (effectiveCost > LxmfStamper.MAX_ACCEPTABLE_STAMP_COST) {
             setMailboxStatus(session, unusableStampCost(effectiveCost))
@@ -1909,7 +1909,7 @@ class ReticulumBridge internal constructor(
         } else {
             mailboxCooldown.markOk(session.hash)
             if (session.status.state == PropagationAccessState.UNUSABLE_STAMP_COST) {
-                setMailboxStatus(session, PropagationNodeStatus(state = PropagationAccessState.UNKNOWN, stampCost = effectiveCost))
+                setMailboxStatus(session, PropagationNodeStatus(state = PropagationAccessState.UNKNOWN, stampCost = ceil(effectiveCost).toInt()))
             }
         }
         PLog.i("PulseSync") {
@@ -1917,10 +1917,10 @@ class ReticulumBridge internal constructor(
         }
     }
 
-    private fun unusableStampCost(cost: Int) = PropagationNodeStatus(
+    private fun unusableStampCost(cost: Double) = PropagationNodeStatus(
         state = PropagationAccessState.UNUSABLE_STAMP_COST,
         detail = "Požadovaná cena stampu ($cost) překračuje limit ${LxmfStamper.MAX_ACCEPTABLE_STAMP_COST}",
-        stampCost = cost,
+        stampCost = ceil(cost).toInt(),
     )
 
     private fun handleIncomingRnsPacket(packet: ByteArray, dispatchResourceAsync: Boolean = false) {
@@ -3249,10 +3249,8 @@ class ReticulumBridge internal constructor(
         runCatchingCancellable { pruneDepositCache(nowMs) }
     }
 
-    private fun effectiveRequiredStampCost(session: MailboxSession): Int {
-        val info = session.info ?: return session.fractionalStampCost ?: 13
-        return maxOf(0, info.stampCost - info.stampCostFlexibility)
-    }
+    private fun effectiveRequiredStampCost(session: MailboxSession): Double =
+        session.info?.minimumStampCost ?: UNKNOWN_MAILBOX_STAMP_COST
 
     /**
      * Pre-computes encrypted LXMF + PoW stamp for [eventId] outside `pumpLock` (NEW-5, NEW-7), for the mailbox the message
@@ -3261,6 +3259,8 @@ class ReticulumBridge internal constructor(
     fun preparePropagationDeposit(destHash: String, content: String, eventId: String) {
         val selfInfo = info ?: return
         val primaryDestHash = legacyToPrimaryContact[destHash] ?: destHash
+        // Přímé spojení má při odeslání přednost, stamp by byl zbytečná práce. Když nevyjde, spočítá se až pro zálohu.
+        if (directLinks.hasUsableLink(primaryDestHash)) return
         val targets = mailboxTargets(primaryDestHash).map(::mailboxSession)
         val first = targets.firstOrNull() ?: return
         // Cena stampu je v announce schránky; bez něj by se práce mohla spočítat zbytečně levně a uzel by ji odmítl.
@@ -3524,7 +3524,7 @@ class ReticulumBridge internal constructor(
                         session,
                         PropagationNodeStatus(
                             state = PropagationAccessState.OK,
-                            stampCost = effectiveRequiredStampCost(session),
+                            stampCost = ceil(effectiveRequiredStampCost(session)).toInt(),
                         ),
                     )
                 }

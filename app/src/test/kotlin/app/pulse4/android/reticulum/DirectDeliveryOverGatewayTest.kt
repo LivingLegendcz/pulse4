@@ -171,6 +171,23 @@ class DirectDeliveryOverGatewayTest {
         assertTrue(node.count(RnsPacketType.DATA, RnsDestType.LINK) > 15, "a 6 KB event needs many 431 B parts")
     }
 
+    /** A mailbox stamp costs the phone real work; a contact that is linked right now gets the message without it. */
+    @Test
+    fun noMailboxStampIsComputedWhileTheContactIsLinked() = withJdbcRoomDb { db ->
+        val settings = settings(db)
+        val b = bridge(settings, seedB)
+        val a = bridge(settings, seedA)
+        pairUp(a, b)
+        val inboxA = Inbox(a)
+        a.send(hashOf(seedB), text(50, 4), propagated = false, eventId = "evt-link")
+        waitUntil(30_000, "proven over the link") { "HANDED" in inboxA.states("evt-link") }
+
+        a.setContactMailboxes(hashOf(seedB), listOf("ab".repeat(16)))
+        a.preparePropagationDeposit(hashOf(seedB), text(50, 5), "evt-next")
+        val prepared = dirs.flatMap { File(it, "rns_deposit_cache").listFiles().orEmpty().toList() }
+        assertEquals(emptyList(), prepared)
+    }
+
     @Test
     fun answerUsesTheLinkTheSenderOpened() = withJdbcRoomDb { db ->
         val settings = settings(db)

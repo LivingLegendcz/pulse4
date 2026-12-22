@@ -99,11 +99,11 @@
     <string name="identity_rotation_force_title">Přepnout bez všech kontaktů?</string>
     <string name="identity_rotation_force_text">Kontakty, které změnu nepřijaly, vás pod novým klíčem nepoznají. Bude potřeba se s nimi znovu spárovat osobně a potvrdit, že jde o vaši novou identitu.</string>
     <string name="identity_rotation_cancel">Zrušit změnu</string>
+    <string name="identity_rotation_cancel_until">Kontaktům se oznámení začne rozesílat v %1$s. Do té doby můžete změnu zrušit; potom už ne, ani kdyby ji ještě nikdo nepřijal.</string>
     <string name="identity_rotation_restart">Klíč se změní při příštím spuštění aplikace.</string>
     <string name="identity_rotation_finishing">Dokončuji změnu klíče…</string>
     <string name="identity_rotation_done">Klíč je změněný. Starší zálohy s identitou nesou starý klíč, vytvořte novou.</string>
 
-    <string name="identity_rotation_cancel_until">Kontaktům se oznámení začne rozesílat v %1$s. Do té doby můžete změnu zrušit; potom už ne, ani kdyby ji ještě nikdo nepřijal.</string>
     <!-- Nová identita kontaktu (osobně) -->
     <string name="identity_inperson_title">Kontakt má nový telefon</string>
     <string name="identity_inperson_text">Když někdo přišel o telefon bez zálohy, spárujte se s jeho novým telefonem osobně (QR kód) jako s novým kontaktem. Pak tady potvrďte, kterého kontaktu je to nová identita: sdílení a kruhy přejdou na ni.</string>
@@ -111,7 +111,7 @@
     <string name="identity_inperson_new">Nová identita (spárovaná osobně)</string>
     <string name="identity_inperson_old">Nahrazuje kontakt</string>
     <string name="identity_inperson_confirm_title">Je %1$s nová identita kontaktu %2$s?</string>
-    <string name="identity_inperson_confirm_text">Potvrďte jen tehdy, když jste se spárovali osobně. Vše, co jste sdíleli s kontaktem %1$s, přejde na novou identitu a starý klíč přestane platit.</string>
+    <string name="identity_inperson_confirm_text">Potvrďte jen tehdy, když jste se s novým telefonem spárovali osobně a víte, že patří kontaktu %1$s. Všechno, co s ním sdílíte, i jeho místo v kruzích, které spravujete, přejde na novou identitu a starý klíč přestane platit. Nejde to vzít zpět: kdyby nová identita patřila někomu jinému, dostával by vaše data on.</string>
     <string name="identity_inperson_confirm">Potvrdit</string>
     <string name="identity_inperson_done">Hotovo, kontakt přešel na novou identitu.</string>
     <string name="identity_inperson_done_child">Hotovo. Rodinná vazba, ve které jste dohlíželi na původní identitu, skončila; dítě vás z nového telefonu přidá znovu.</string>

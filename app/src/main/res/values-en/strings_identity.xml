@@ -97,11 +97,11 @@
     <string name="identity_rotation_force_title">Switch without all contacts?</string>
     <string name="identity_rotation_force_text">Contacts that did not take the change will not know you under the new key. You will need to pair with them again in person and confirm that it is your new identity.</string>
     <string name="identity_rotation_cancel">Cancel the change</string>
+    <string name="identity_rotation_cancel_until">The notices start going out to your contacts at %1$s. Until then you can cancel the change; afterwards you cannot, even if nobody has accepted it yet.</string>
     <string name="identity_rotation_restart">The key changes at the next start of the app.</string>
     <string name="identity_rotation_finishing">Finishing the key change…</string>
     <string name="identity_rotation_done">The key is changed. Older backups with the identity carry the old key, so make a new one.</string>
 
-    <string name="identity_rotation_cancel_until">The notices start going out to your contacts at %1$s. Until then you can cancel the change; afterwards you cannot, even if nobody has accepted it yet.</string>
     <!-- A contact's new identity (in person) -->
     <string name="identity_inperson_title">A contact has a new phone</string>
     <string name="identity_inperson_text">If someone lost a phone without a backup, pair with the new phone in person (QR code) as a new contact. Then confirm here whose new identity it is: sharing and circles move to it.</string>
@@ -109,7 +109,7 @@
     <string name="identity_inperson_new">New identity (paired in person)</string>
     <string name="identity_inperson_old">Replaces the contact</string>
     <string name="identity_inperson_confirm_title">Is %1$s the new identity of %2$s?</string>
-    <string name="identity_inperson_confirm_text">Confirm only if you paired in person. Everything you shared with %1$s moves to the new identity and the old key stops working.</string>
+    <string name="identity_inperson_confirm_text">Confirm only if you paired with the new phone in person and know it belongs to %1$s. Everything you share with them, and their place in the circles you administer, moves to the new identity, and the old key stops working. This cannot be undone: if the new identity belonged to somebody else, that person would receive your data.</string>
     <string name="identity_inperson_confirm">Confirm</string>
     <string name="identity_inperson_done">Done, the contact moved to the new identity.</string>
     <string name="identity_inperson_done_child">Done. The family link in which you supervised the old identity ended; the child adds you again from the new phone.</string>

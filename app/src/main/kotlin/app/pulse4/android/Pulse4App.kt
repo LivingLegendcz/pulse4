@@ -109,10 +109,11 @@ class Pulse4App : Application() {
         appScope.launch {
             // Withings heslo (volitelně zapamatované uživatelem) zůstává šifrované v SecretStore (Keystore);
             // maže se pouze při odpojení účtu nebo při odmítnutí heslem.
-            // Inicializace P2P transportu a mostu (nejprve transport zaregistruje kontakty pro dešifrování příchozích zpráv)
+            // Inicializace P2P transportu (zaregistruje kontakty pro dešifrování příchozích zpráv). Síť mostu se tu
+            // nespouští: start procesu kvůli workeru by jinak pokaždé navázal spojení s bránou, poslal announce a spustil
+            // hledání na Wi-Fi. Most spustí až ten, kdo síť potřebuje (pumpa transportu, smyčka výměny při viditelném UI).
             runCatchingCancellable {
                 services.transport
-                services.bridge.ensureStarted()
                 services.runDeferredMigrationsIfNeeded()
             }.onFailure { e ->
                 PLog.e("Pulse4App", e) { "Startup initialization failed" }

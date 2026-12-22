@@ -529,6 +529,15 @@ class ReticulumBridge internal constructor(
 
         fun hdlcEscape(data: ByteArray): ByteArray = RnsCrypto.hdlcEscape(data)
 
+        /** Cílový hash ANNOUNCE paketu (malými písmeny) bez ověřování podpisu, `null` u zkráceného paketu. */
+        internal fun announceDestinationHex(packet: ByteArray): String? {
+            if (packet.isEmpty()) return null
+            val headerType = ((packet[0].toInt() and 0xFF) and 0x40) shr 6
+            val offset = if (headerType == RnsHeaderType.HEADER_2) 18 else 2
+            if (packet.size < offset + 16) return null
+            return bytesToHex(packet.copyOfRange(offset, offset + 16)).lowercase()
+        }
+
         fun hdlcUnescape(data: ByteArray): ByteArray = RnsCrypto.hdlcUnescape(data)
 
         fun hexToBytes(hex: String): ByteArray = RnsCrypto.hexToBytes(hex)
@@ -565,8 +574,20 @@ class ReticulumBridge internal constructor(
     fun ensureStarted(): BridgeInfo {
         info?.let { return it }
         beforeStart()
-        return ensureStartedLocked()
+        val bi = ensureStartedLocked()
+        // Mimo zámek mostu: posluchač ([BridgeNetworkUsage.onStarted]) může most zase zastavit.
+        if (startedSinceNotify.getAndSet(false)) runCatchingCancellable { afterStart?.invoke() }
+        return bi
     }
+
+    /** Volá se po každém skutečném startu sítě mostu (i po restartu po [stop]). */
+    @Volatile
+    var afterStart: (() -> Unit)? = null
+    private val startedSinceNotify = AtomicBoolean(false)
+
+    /** Kolik announce z hubu se zahodilo bez ověření podpisu (nikoho z nich neznáme); pro diagnostiku a testy. */
+    private val ignoredAnnounceCount = java.util.concurrent.atomic.AtomicLong(0L)
+    internal val ignoredAnnounces: Long get() = ignoredAnnounceCount.get()
 
     @Synchronized
     private fun ensureStartedLocked(): BridgeInfo {
@@ -635,6 +656,7 @@ class ReticulumBridge internal constructor(
             startGatewayClient()
         }
 
+        startedSinceNotify.set(true)
         return bi
     }
 
@@ -1580,6 +1602,16 @@ class ReticulumBridge internal constructor(
         else -> false
     }
 
+    /**
+     * Announce, který stojí za ověření: náš propagační uzel, registrovaný kontakt (i jeho legacy cíl) nebo cíl, na
+     * jehož cestu jsme se nedávno ptali. Nic jiného z announce nečteme (viz zpracování níže).
+     */
+    private fun isAnnounceRelevant(destLower: String): Boolean =
+        destLower == currentPropagationNode().trim().lowercase() ||
+            registeredContacts.containsKey(destLower) ||
+            legacyToPrimaryContact.containsKey(destLower) ||
+            routingState.wasPathRequested(destLower)
+
     private fun handleIncomingRnsPacket(packet: ByteArray, dispatchResourceAsync: Boolean = false) {
         if (packet.size < 19) return
         val flags = packet[0].toInt() and 0xFF
@@ -1587,6 +1619,13 @@ class ReticulumBridge internal constructor(
 
         val packetType = flags and 0x03
         if (packetType == RnsPacketType.ANNOUNCE) {
+            // Úspora baterie: veřejný hub přeposílá announce všech cílů v síti (i desítky za minutu). Ověření podpisu
+            // Ed25519 je drahé, a tak se ověřují jen announce cílů, které nás zajímají; ostatní se zahodí hned.
+            val announcedDest = announceDestinationHex(packet)
+            if (announcedDest == null || !isAnnounceRelevant(announcedDest)) {
+                ignoredAnnounceCount.incrementAndGet()
+                return
+            }
             val parsed = RnsAnnounceParser.parse(packet)
             if (parsed != null && parsed.verified) {
                 val destLower = parsed.destinationHash.lowercase()

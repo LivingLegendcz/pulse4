@@ -9,6 +9,7 @@ import app.pulse4.android.net.OkHttpGateway
 import app.pulse4.android.net.readBytesBounded
 import app.pulse4.android.net.readStringBounded
 import app.pulse4.android.reticulum.BridgeInfo
+import app.pulse4.android.reticulum.BridgeNetworkUsage
 import app.pulse4.android.reticulum.ExtendedGarminApi
 import app.pulse4.android.reticulum.GatewayHealth
 import app.pulse4.android.reticulum.ReticulumBridge
@@ -348,6 +349,12 @@ class ServiceLocator internal constructor(
         /** R4-10: maximum neúspěšných pokusů o odloženou migraci za proces; další pokus až po restartu. */
         internal const val MAX_MIGRATION_FAILURES = 3
 
+        /**
+         * Jak dlouho po posledním uživateli sítě (pumpa, smyčka výměny) zůstane most připojený. Krátký dojezd stačí
+         * na doběhnutí odpovědí (ACK, proof) po skončení pumpy; delší držení by zbytečně budilo telefon.
+         */
+        internal const val BRIDGE_IDLE_STOP_MS = 30_000L
+
         /** Typy zpráv rodičovského souhlasu a rodinných vazeb, které se doručují okamžitým pumpem. */
         internal val URGENT_GUARDIAN_KINDS = setOf(
             Kinds.GUARDIAN_CONSENT_REQUEST,
@@ -399,12 +406,24 @@ class ServiceLocator internal constructor(
         )
     }
     val sentLedger by lazy { RoomSentLedger(db) }
-    val bridge by lazy {
+    val bridge: ReticulumBridge by lazy {
         ReticulumBridge(context, secrets, settings, beforeStart = { awaitMigrationsBlockingForBridge() }).also { b ->
+            b.afterStart = { bridgeNetworkUsage.onStarted() }
             gatewayHealthScope.launch {
                 b.gatewayHealth.collect { _gatewayHealth.value = it }
             }
         }
+    }
+
+    /** Kdo právě potřebuje síť Reticula; bez uživatele se most po [BRIDGE_IDLE_STOP_MS] zastaví (úspora baterie). */
+    val bridgeNetworkUsage: BridgeNetworkUsage by lazy {
+        BridgeNetworkUsage(
+            graceMs = BRIDGE_IDLE_STOP_MS,
+            scheduler = BridgeNetworkUsage.executorScheduler(),
+            // Se schránkou počkají zprávy na uzlu do dalšího běhu pumpy; bez kontaktů nám nemá kdo psát. Kontakty bez
+            // schránky si zprávy předávají jen přímo, a tak tam spojení zůstává jako dřív (doručení má přednost).
+            canStopWhenIdle = { settings.propagationNode.isNotBlank() || db.contacts().allNow().isEmpty() },
+        ) { bridge.stop() }
     }
     val planService by lazy {
         PlanService(RoomPlanStore(db) { shareService.effectiveGrants(System.currentTimeMillis()) })
@@ -437,6 +456,7 @@ class ServiceLocator internal constructor(
             )
             ).withProjectionSnapshotRequests(shareService)
         }.also { t ->
+            t.networkUsage = bridgeNetworkUsage
             t.ensureContactsRegistered()
             bridge.onEventReceived = { ev -> t.processEvent(ev) }
             bridge.onLocalPeerDiscovered = { peerHash ->

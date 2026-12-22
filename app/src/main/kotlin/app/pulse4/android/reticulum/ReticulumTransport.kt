@@ -121,12 +121,29 @@ class ReticulumTransport(
      * Jedno okno synchronizace: odeslat splatné, vyzvednout schránku, zpracovat události až do [windowMs].
      * Nikdy nemaže vlastní archiv; nepotvrzené položky zůstávají v outboxu.
      */
+    /**
+     * Evidence používání sítě mostu: po dobu pumpy se síť nezastaví, po ní (bez dalšího uživatele) se po krátké
+     * lhůtě zastaví. `null` v testech = most běží, dokud ho nikdo nezastaví.
+     */
+    @Volatile
+    var networkUsage: BridgeNetworkUsage? = null
+
     fun pump(
         nowMs: Long,
         windowMs: Long,
         onApplied: () -> Unit = {},
         /** Kooperativní zrušení (např. `CoroutineWorker.isStopped`): příjmové okno skončí do ~0,5 s. */
         isCancelled: () -> Boolean = { false },
+    ): PumpStats {
+        val usage = networkUsage ?: return pumpInternal(nowMs, windowMs, onApplied, isCancelled)
+        return usage.use { pumpInternal(nowMs, windowMs, onApplied, isCancelled) }
+    }
+
+    private fun pumpInternal(
+        nowMs: Long,
+        windowMs: Long,
+        onApplied: () -> Unit,
+        isCancelled: () -> Boolean,
     ): PumpStats {
         runCatchingCancellable { beforePump() }
         val info = bridge.ensureStarted()

@@ -157,6 +157,19 @@ internal object ExchangeLoop {
         }
         ready = true
         val env = ServicesEnv(services)
+        // Po celou dobu, kdy smyčku drží UI nebo živé doručování, zůstává síť mostu zapnutá (příjem v reálném čase).
+        // Bez hostitele ji most po krátké lhůtě zastaví (BridgeNetworkUsage) a práci převezme WorkManager.
+        val usage = services.bridgeNetworkUsage
+        usage.acquire()
+        try {
+            runCatchingCancellable { env.ensureBridgeStarted() }
+            runLoop(appContext, env)
+        } finally {
+            usage.release()
+        }
+    }
+
+    private suspend fun runLoop(appContext: Context, env: Env) {
         var nextTickAt = ExchangeCadence.firstTickAt(SystemClock.elapsedRealtime(), lastTickElapsedMs)
         var seen: Set<Host> = emptySet()
         // Přijatá žádost, kterou ještě žádný krok neobsloužil.

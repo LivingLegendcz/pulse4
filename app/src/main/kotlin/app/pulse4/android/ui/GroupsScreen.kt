@@ -574,6 +574,7 @@ private fun GroupsTreeRootView(
         CircleConsentSection(sl)
         // Šestý audit (2): pozvánky do kruhů, které telefon nemůže ověřit, čekají na rozhodnutí uživatele.
         CircleInvitationSection(sl, contacts, onJoined = onOpenGroup)
+        NearbyHandoffCard(sl, Modifier.padding(top = 12.dp))
 
         Spacer(Modifier.height(18.dp))
 

@@ -113,6 +113,15 @@ Pokud udělíte oprávnění, aplikace čte z Android Health Connect **váhu a t
 
 Pro volitelný ranní test HRV se aplikace připojuje přímo k hrudnímu pásu nebo hodinkám přes standardní Bluetooth Heart Rate profil. Zařízení se vybírá v systémovém dialogu Androidu pro doprovodná zařízení, takže aplikace nepotřebuje oprávnění k poloze ani k vyhledávání Bluetooth. Intervaly mezi údery se zpracují jen v paměti telefonu; místně se uloží pouze výsledek (RMSSD, průměrný tep, počet úderů, délka a název zařízení). Nic se neposílá výrobci zařízení ani nikomu dalšímu.
 
+### 5.3b Předání dat mezi telefony přes Bluetooth
+
+Když vy a váš kontakt otevřete „Předat přes Bluetooth“, telefony se najdou a předají si data přímo, bez internetu a bez Wi-Fi.
+
+- **Co se předává.** Jen to, co s daným kontaktem už sdílíte (oddíl 6), se stejným koncovým šifrováním jako u ostatních cest. V telefonu nastaveném pro dítě platí stejná schválení rodiče.
+- **Co vidí ostatní v okolí.** Po dobu otevřené obrazovky telefon vysílá, že nabízí předání v Pulse4, a náhodné číslo, které se při každém předání mění. Jméno, trvalou adresu ani zdravotní údaje nevysílá. Telefon, se kterým nejste spárovaní, nedostane žádná data ani se nedozví, kdo jste.
+- **Kdy.** Jen na váš pokyn a jen při otevřené obrazovce. Na pozadí aplikace takto nic nevysílá ani nehledá.
+- **Poloha.** Z nalezených zařízení aplikace polohu neodvozuje a seznam zařízení neukládá.
+
 ### 5.4 Poskytovatelé mapových dlaždic
 
 **Ve výchozím stavu aplikace kreslí trasy na prázdné plátno a žádný mapový server nekontaktuje.** Online mapa je volba: když dospělý poprvé otevře trasu s GPS daty, aplikace vysvětlí, co se mapový server dozví, a nechá vás vybrat zdroj nebo zůstat bez mapy. V telefonu nastaveném pro dítě zůstává výchozí offline plátno a nabídka se nezobrazuje; mapový zdroj lze zvolit jen záměrně v nastavení.
@@ -293,7 +302,7 @@ Napíšete-li na kontakt z oddílu 2, poskytovatel vám sdělí, co může a nem
 | Internet, stav sítě | Stahování z Garminu a Withings, mapové dlaždice (jen když zvolíte online mapu), brány Reticulum |
 | Stav Wi-Fi, multicast, místní síť | Hledání dalších telefonů s Pulse4 ve stejné Wi-Fi a spojení s nimi |
 | Čtení Health Connect: váha, tělesný tuk, čtení na pozadí | Volitelný import váhy a tělesného tuku |
-| Zařízení v okolí (připojení Bluetooth; na Androidu 11 a starším klasické oprávnění Bluetooth) | Volitelný ranní test HRV s Bluetooth hrudním pásem nebo hodinkami a volitelná experimentální přímá BLE synchronizace Garmin |
+| Zařízení v okolí (připojení, vyhledání a ohlášení přes Bluetooth; na Androidu 11 a starším klasické oprávnění Bluetooth) | Volitelný ranní test HRV s Bluetooth hrudním pásem nebo hodinkami, volitelná experimentální přímá BLE synchronizace Garmin a předání dat mezi telefony přes Bluetooth. Vyhledání a ohlášení se používá jen při otevřené obrazovce předání, ne ke zjišťování polohy |
 | Fotoaparát | Jen když je otevřená čtečka QR kódů (párování kontaktu, přidání uzlu Reticulum); aplikace o něj požádá při prvním klepnutí na čtečku. Obraz se přečte v telefonu a hned zahodí; nic se neukládá ani neodesílá. Bez oprávnění můžete kód vložit jako text |
 | Oznámení | Upozornění na žádosti, které čekají na vaše rozhodnutí (spárování, rodinné propojení, žádost dítěte o souhlas, pozvánka do kruhu nebo nový člen kruhu, předání nebo převzetí správy kruhu, návrh změny tréninkového plánu, náhrada zástupce a plnoletost ohlášená telefonem dítěte), na zprávy, které máte vidět (noví členové v kruhu dítěte, konec dohledu, odmítnutá náhrada zástupce, námitka zástupce proti konci dohledu, kontakt, který přešel na nový klíč), a oznámení běžící služby (živé doručování, relace Bluetooth, jednorázová optimalizace dat po aktualizaci). Upozornění jmenuje osobu nebo kruh, nikdy ale neobsahuje zdravotní údaje; na zamčené obrazovce, která skrývá citlivý obsah, říká jen, že čeká nová žádost nebo zpráva. Aby se stejná žádost neohlásila dvakrát, pamatuje si telefon označení ohlášených žádostí (nejvýš 400; jen v tomto telefonu, mimo zálohu). Každá skupina upozornění má vlastní kanál, který lze vypnout v nastavení Androidu |
 | Služba v popředí (zvláštní použití) | Jen když zapnete „živé doručování“: drží otevřené P2P spojení, aby sdílená data dorazila bez čekání na další plánovanou úlohu. Ve výchozím stavu vypnuto; oznámení má tlačítko „Vypnout“ |

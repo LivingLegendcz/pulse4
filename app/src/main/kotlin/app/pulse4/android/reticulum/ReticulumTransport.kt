@@ -21,6 +21,17 @@ import app.pulse4.sync.TransportResult
 import app.pulse4.sync.Wire
 import app.pulse4.sync.WireMessage
 
+/** Výsledek předání jednomu kontaktu přes Bluetooth; [delivered] = potvrzeno aplikací příjemce. */
+data class NearbyExchangeStats(
+    val sent: Int = 0,
+    val delivered: Int = 0,
+    val received: Int = 0,
+    val rejected: Int = 0,
+    val pending: Int = 0,
+    /** Obě strany si předaly vše, co měly; `false` = spojení skončilo dřív. */
+    val completed: Boolean = false,
+)
+
 data class PumpStats(val sent: Int, val received: Int, val rejected: Int, val pendingInFlight: Int)
 
 /**
@@ -57,7 +68,7 @@ class ReticulumTransport(
     private val syncInboxLock = Any()
     private val inFlightWaitMs = 15_000L
     /** Posluchači výsledků příjmu aktivních pumpů; každý pump má vlastní počítadla (souběžné pumpy se nepřepisují). */
-    private val pumpListeners = java.util.concurrent.CopyOnWriteArrayList<(Outcome) -> Unit>()
+    private val pumpListeners = java.util.concurrent.CopyOnWriteArrayList<(String, Outcome) -> Unit>()
     @Volatile
     var forceGateway: Boolean = false
 
@@ -156,7 +167,7 @@ class ReticulumTransport(
                 // Review H2-V01: an admin's update may have passed on keys of members; they are usable right away.
                 if (outcome is Outcome.Applied || outcome is Outcome.Stale) ensureContactsRegistered()
                 PLog.i("Pulse4Sync") { "OUTCOME: $outcome" }
-                for (listener in pumpListeners) runCatchingCancellable { listener(outcome) }
+                for (listener in pumpListeners) runCatchingCancellable { listener(ev.source, outcome) }
                 if ((outcome as? Outcome.Rejected)?.reason == RejectReason.UNKNOWN_CONTACT) {
                     runCatchingCancellable { onNotAContact(ev.source, ev.content) }
                 }
@@ -302,7 +313,7 @@ class ReticulumTransport(
         val (sent, localPeers) = sendPhase
 
         // Příjmové okno bez pumpLock: souběžný pump (urgentní odeslání, ruční sync) může mezitím odeslat své položky.
-        val listener: (Outcome) -> Unit = { outcome ->
+        val listener: (String, Outcome) -> Unit = { _, outcome ->
             when (outcome) {
                 is Outcome.Rejected -> rejected.incrementAndGet()
                 is Outcome.AckProcessed, is Outcome.Duplicate, is Outcome.Stale, is Outcome.Retry -> Unit
@@ -378,7 +389,130 @@ class ReticulumTransport(
 
     private fun isSuspended(): Boolean = runCatchingCancellable { suspended() }.getOrDefault(false)
 
+    /**
+     * Přímé předání s jedním kontaktem po ověřeném spojení přes Bluetooth ([NearbyLink]): odešle vše, co na něj ve
+     * frontě čeká (bez ohledu na odklady po neúspěšných pokusech jinou cestou), přijme, co čeká u něj, a skončí,
+     * jakmile obě strany nemají co poslat. O obsahu fronty rozhodují jen udělená sdílení, stejně jako u ostatních
+     * cest. Ostatních kontaktů ani sítě se nedotýká, takže funguje i s vypnutou sítí.
+     *
+     * [replan] se volá po přijetí nových dat, aby se třeba schválení od rodiče projevilo ještě v témže předání.
+     */
+    fun exchangeNearby(link: NearbyLink, replan: () -> Unit = {}, isCancelled: () -> Boolean = { false }): NearbyExchangeStats {
+        // Zastavení nečinného mostu (úspora baterie) by zavřelo i běžící předání, proto se počítá jako použití sítě.
+        val usage = networkUsage ?: return exchangeNearbyInternal(link, replan, isCancelled)
+        return usage.use { exchangeNearbyInternal(link, replan, isCancelled) }
+    }
+
+    private fun exchangeNearbyInternal(link: NearbyLink, replan: () -> Unit, isCancelled: () -> Boolean): NearbyExchangeStats {
+        val peer = link.peerHash
+        // Review G-01: předaná identita už nic neposílá ani nepřijímá, tedy ani přes Bluetooth.
+        if (isSuspended()) {
+            link.close()
+            return NearbyExchangeStats()
+        }
+        bridge.ensureStarted()
+        ensureContactsRegistered()
+        val received = java.util.concurrent.atomic.AtomicInteger()
+        val rejected = java.util.concurrent.atomic.AtomicInteger()
+        val replanNeeded = java.util.concurrent.atomic.AtomicBoolean(false)
+        val listener: (String, Outcome) -> Unit = { source, outcome ->
+            if (source == peer) {
+                when (outcome) {
+                    is Outcome.Rejected -> rejected.incrementAndGet()
+                    is Outcome.Applied, is Outcome.NeedSnapshot -> { received.incrementAndGet(); replanNeeded.set(true) }
+                    else -> Unit
+                }
+            }
+        }
+        pumpListeners += listener
+        val sentIds = LinkedHashSet<String>()
+        var allOffered = false
+        try {
+            if (!bridge.attachNearby(link)) return NearbyExchangeStats()
+            outbox.requeuePermanentFailures(System.currentTimeMillis(), recipient = peer)
+            allOffered = exchangeUntilQuiet(link, sentIds, replanNeeded, replan, isCancelled)
+        } finally {
+            bridge.detachNearby(link)
+            pumpListeners -= listener
+        }
+        return NearbyExchangeStats(
+            sent = sentIds.size,
+            delivered = sentIds.count { outbox.stateOf(it) == DeliveryState.ACKED },
+            received = received.get(),
+            rejected = rejected.get(),
+            pending = outbox.pendingCountFor(peer),
+            completed = allOffered && link.remoteDone,
+        )
+    }
+
+    /** @return `true`, když jsme stihli odeslat vše, co na kontakt čekalo. */
+    private fun exchangeUntilQuiet(
+        link: NearbyLink,
+        sentIds: MutableSet<String>,
+        replanNeeded: java.util.concurrent.atomic.AtomicBoolean,
+        replan: () -> Unit,
+        isCancelled: () -> Boolean,
+    ): Boolean {
+        val deadline = System.currentTimeMillis() + NEARBY_MAX_MS
+        var lastWork = System.currentTimeMillis()
+        var doneSent = false
+        while (link.isOpen && !isCancelled() && !isSuspended() && System.currentTimeMillis() < deadline) {
+            for (ev in bridge.drainEvents()) processEventInternal(ev, deferredAcks = null)
+            if (doneSent && replanNeeded.get()) { link.announceDone(false); doneSent = false }
+            // „Splatné kdykoli“: odklad kvůli nedostupné síti tady neplatí, kontakt je právě teď u nás.
+            val batch = outbox.due(Long.MAX_VALUE / 2, recipient = link.peerHash, localPeers = setOf(link.peerHash))
+                .filter { it.eventId !in sentIds }
+            for (item in batch) {
+                if (!link.isOpen || isCancelled()) break
+                sentIds += item.eventId
+                outbox.markAttempt(item.eventId, System.currentTimeMillis(), inFlightWaitMs)
+                runCatchingCancellable {
+                    bridge.send(item.recipient, item.wire.toString(Charsets.UTF_8), propagated = false, eventId = item.eventId)
+                }.onFailure { e ->
+                    outbox.onTransportResult(item.eventId, TransportResult.Failed(e.javaClass.simpleName), System.currentTimeMillis())
+                }
+                lastWork = System.currentTimeMillis()
+            }
+            if (batch.isNotEmpty()) continue
+            val quietMs = System.currentTimeMillis() - maxOf(lastWork, link.lastDataMs)
+            if (replanNeeded.get()) {
+                // Přepočet je drahý: až když přestanou chodit zprávy, ne po každé z nich.
+                if (quietMs >= NEARBY_REPLAN_QUIET_MS && replanNeeded.getAndSet(false)) {
+                    runCatchingCancellable { replan() }
+                    lastWork = System.currentTimeMillis()
+                    continue
+                }
+            } else if (!doneSent) {
+                link.announceDone(true)
+                doneSent = true
+            }
+            val waiting = outbox.awaitingAckFrom(link.peerHash, sentIds)
+            val limit = when {
+                replanNeeded.get() -> Long.MAX_VALUE
+                !link.remoteDone -> NEARBY_PEER_SILENT_MS
+                waiting -> NEARBY_ACK_WAIT_MS
+                else -> NEARBY_SETTLE_MS
+            }
+            if (quietMs >= limit) break
+            try {
+                Thread.sleep(NEARBY_POLL_MS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                break
+            }
+        }
+        return doneSent
+    }
+
     companion object {
+        /** Nejdelší předání jednomu kontaktu přes Bluetooth; zbytek fronty počká na příště nebo jinou cestu. */
+        internal const val NEARBY_MAX_MS = 10L * 60_000L
+        private const val NEARBY_PEER_SILENT_MS = 30_000L
+        private const val NEARBY_ACK_WAIT_MS = 6_000L
+        private const val NEARBY_REPLAN_QUIET_MS = 600L
+        private const val NEARBY_SETTLE_MS = 1_200L
+        private const val NEARBY_POLL_MS = 150L
+
         /** Jak dlouho zůstávají potvrzené / trvale neúspěšné položky v outboxu pro přehled v UI. */
         internal const val FINISHED_RETENTION_MS = 7L * 24 * 3600 * 1000
 

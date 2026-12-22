@@ -139,6 +139,14 @@ internal object PrivacyDocsCatalog {
             playClass = PlayClass.E2EE,
         ),
         DataFlow(
+            name = "Bluetooth handover between two phones",
+            destination = "a paired contact's phone nearby; a random session number is visible to devices in range",
+            leaves = "the same end-to-end encrypted messages as peer-to-peer shares; a random number that changes every time",
+            trigger = "both users open the handover screen; never in the background",
+            policySection = "5.3b",
+            playClass = PlayClass.E2EE,
+        ),
+        DataFlow(
             name = "Supported message types between contacts",
             destination = "every contact, including contacts the user shares nothing with",
             leaves = "the protocol version and the list of message types this app version understands (the same for every user of that version)",

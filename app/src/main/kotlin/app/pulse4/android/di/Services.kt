@@ -561,6 +561,43 @@ class ServiceLocator internal constructor(
     val garminUsb by lazy { GarminUsbMtpService(context, this) }
     /** Balíček diagnostiky (záznamy BLE, surové FIT, log aplikace) pro ladění na skutečných hodinkách. */
     val diagnostics by lazy { DiagnosticsService(context, this) }
+    /** Předání dat přes Bluetooth mezi dvěma telefony; `null`, když to telefon neumí (Android 9, bez Bluetooth LE). */
+    val nearbyHandoff: NearbyHandoff? by lazy {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q ||
+            !app.pulse4.android.ble.NearbyBluetooth.isSupported(context)
+        ) {
+            null
+        } else {
+            NearbyHandoff(
+                radio = app.pulse4.android.ble.BluetoothNearbyRadio(context),
+                prepare = {
+                    if (!isMigrationsCompleted()) runBlocking { awaitMigrations() }
+                    transport.ensureContactsRegistered()
+                    bridge.ensureStarted()
+                    // Plánovač vynucuje platné souhlasy; do fronty se nedostane nic, co by neodešlo i jinou cestou.
+                    shareService.planAndEnqueue(System.currentTimeMillis())
+                },
+                // Předaná identita se neprokazuje ani přes Bluetooth.
+                contactKeys = {
+                    if (IdentityTransfer.suspended(settings::getRaw)) {
+                        emptyList()
+                    } else {
+                        // Během hledání se nečinný most mohl zastavit a s ním i klíč identity.
+                        bridge.ensureStarted()
+                        transport.ensureContactsRegistered()
+                        bridge.nearbyContactKeys()
+                    }
+                },
+                exchange = { link, isCancelled ->
+                    transport.exchangeNearby(
+                        link,
+                        replan = { shareService.planAndEnqueue(System.currentTimeMillis()) },
+                        isCancelled = isCancelled,
+                    ).also { shareService.flushPlanNotifications(System.currentTimeMillis()) }
+                },
+            )
+        }
+    }
     val backupService by lazy { BackupService(this) }
     val backupController by lazy { BackupController(this) }
     val recovery by lazy { RecoveryCoordinator(this) }

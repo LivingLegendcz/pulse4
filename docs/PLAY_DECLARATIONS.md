@@ -21,6 +21,7 @@ Play counts data as **collected** when the app, or a library in it, sends it off
 | Reticulum gateway directory | directory.rns.recipes (run by the Reticulum community) | IP address and time of the request | user taps "Find a server"; never on its own | 5.5 | user-initiated transfer: exempt |
 | Local network (listening port, mDNS) | devices on the same Wi-Fi | a random per-session service name and a port | whenever the network layer runs; advert skipped in manual mode | 5.5 | on device: not collected |
 | Peer-to-peer shares, plans, guardian consent | contacts and circles the user chose | the granted fields, activity tracks, plans, consent messages, signed key changes, guardian replacement and coming-of-age notices (no date of birth); to circle members also the members' public keys and pairing names and the signed history of the circle's admins (their identifiers and public keys) | user creates a share grant; off by default; a minor needs a guardian's approval | 5.5, 6, 8 | end-to-end encrypted: exempt |
+| Bluetooth handover between two phones | a paired contact's phone nearby; a random session number is visible to devices in range | the same end-to-end encrypted messages as peer-to-peer shares; a random number that changes every time | both users open the handover screen; never in the background | 5.3b | end-to-end encrypted: exempt |
 | Supported message types between contacts | every contact, including contacts the user shares nothing with | the protocol version and the list of message types this app version understands (the same for every user of that version) | a contact is added, or the list changes (usually after an app update) | 5.5 | end-to-end encrypted: exempt |
 | Diagnostics ZIP | whoever the user sends it to (meant for the developer) | device and app info, decrypted watch Bluetooth log, app log, optionally raw FIT files (health data, GPS tracks) | user builds and shares it after a consent dialog | 5.8 | owner decides (conservative answer listed) |
 | Encrypted backup file | a location the user picks in the system file picker | an archive encrypted with the user's passphrase; optionally the identity (private key, contacts, sharing, family links, approvals, data received from others), never the date of birth | user exports a backup | 9 | user-initiated transfer: exempt |
@@ -84,7 +85,11 @@ If the owner prefers the first production release without any Play review of a `
 - **Permission.** `BLUETOOTH_CONNECT` (granted before the service starts). The device is chosen in Android's companion-device dialog.
 - **Demo video script.** Open the morning HRV test, start the measurement with a strap, show the notification, lock the screen, show that the measurement finishes and the notification disappears.
 
-### 2.3 Not requested
+### 2.3 Bluetooth handover between phones: no foreground service
+
+The handover ("Předat přes Bluetooth") runs only while its screen is visible and stops when the user leaves the app, so it needs no foreground service. `BLUETOOTH_SCAN` is declared with `neverForLocation`: scan results are matched against the app's own service identifier and used only to connect to a paired contact. `BLUETOOTH_ADVERTISE` makes the phone findable while the screen is open. On Android 10 and 11 the app does not scan by itself (that would require location); the user picks the phone in Android's companion-device dialog.
+
+### 2.4 Not requested
 
 No exemption from battery optimisation (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` was removed), no exact alarms, no `remoteMessaging` or `dataSync` service.
 

@@ -29,6 +29,7 @@ object LanPeerAuth {
     private const val WHO_LABEL = "pulse4-lan-who-v1:"
     private const val WHO_BOUND_LABEL = "pulse4-lan-who-v2:"
     private const val ACK_LABEL = "pulse4-lan-ack-v1:"
+    private const val NEARBY_LABEL = "pulse4-nearby-v1:"
     private const val DECOY_SALT = "pulse4-lan-decoy-v1"
     private const val DECOY_LABEL = "pulse4-lan-who-decoy-v1:"
     private const val TAG_BYTES = TAG_HEX_LEN / 2
@@ -120,6 +121,22 @@ object LanPeerAuth {
         val bodyHash = MessageDigest.getInstance("SHA-256").digest(body)
         return tagHex(pairKey, ACK_LABEL.toByteArray(Charsets.UTF_8) + bodyHash)
     }
+
+    /**
+     * Přímé předání přes Bluetooth: tag dokazuje znalost párového klíče pro jedno konkrétní spojení. [transcript]
+     * jsou úvodní zprávy obou stran (s jejich náhodnými čísly), takže starý tag nejde přehrát; [role] odlišuje
+     * strany, takže nejde vrátit ani tag, který protistrana sama poslala.
+     */
+    fun nearbyTag(pairKey: ByteArray, role: String, transcript: ByteArray): String {
+        val hash = MessageDigest.getInstance("SHA-256").digest(transcript)
+        return tagHex(pairKey, (NEARBY_LABEL + role + ":").toByteArray(Charsets.UTF_8) + hash)
+    }
+
+    /**
+     * Náhodná výplň ve tvaru tagu pro předání přes Bluetooth. Na rozdíl od [whoResponseBody] nemusí vyjít při opakování
+     * stejně: do [nearbyTag] vstupuje i čerstvé náhodné číslo odpovídajícího, takže se neopakují ani skutečné tagy.
+     */
+    fun decoyTag(): String = randomHex(TAG_BYTES)
 
     /** Porovnání tagů v konstantním čase. */
     fun tagsEqual(expected: String, actual: String?): Boolean {

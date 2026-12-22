@@ -246,10 +246,10 @@ class OutboxManager(
         if (item.kind in Kinds.supersedable || isProjectionMutation(item)) {
             // Nahrazuje se jen to, co ještě neopustilo telefon; co už leží na cizím uzlu, vyřeší pořadí verzí u příjemce.
             // Zároveň nový upsert ruší neodeslaný PROJECTION_REMOVE stejného klíče a naopak (N-2).
-            store.openItems().filter { existing ->
+            // Cílený dotaz na položky téhož objektu: se čtením celé fronty při každém zařazení stálo zařazení N žádostí
+            // o odebrání (odvolané sdílení, odebraný kontakt) N² přečtených zpráv.
+            store.openFor(item.recipient, item.objectKey).filter { existing ->
                 existing.state == DeliveryState.QUEUED &&
-                    existing.recipient == item.recipient &&
-                    existing.objectKey == item.objectKey &&
                     (
                         (existing.kind == item.kind && existing.objectVersion < item.objectVersion) ||
                             (existing.kind != item.kind && replaces(item, existing))

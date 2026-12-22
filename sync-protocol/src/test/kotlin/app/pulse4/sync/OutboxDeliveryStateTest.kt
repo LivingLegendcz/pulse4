@@ -307,6 +307,32 @@ class OutboxDeliveryStateTest {
     }
 
     @Test
+    fun `enqueueing a removal reads only the open items of its own object, not the whole queue`() {
+        val inner = InMemoryOutboxStore()
+        var wholeQueueReads = 0
+        val store = object : OutboxStore by inner {
+            override fun all(): List<OutboxItem> = inner.all().also { wholeQueueReads++ }
+            override fun openItems(): List<OutboxItem> = inner.openItems().also { wholeQueueReads++ }
+
+            // Cílené čtení, jak ho databáze dělá dotazem na jeden objekt jednoho příjemce.
+            override fun openFor(recipient: String, objectKey: String): List<OutboxItem> = inner.openFor(recipient, objectKey)
+        }
+        val ob = OutboxManager(store)
+        val days = (1..20).map { "2026-10-%02d".format(it) }
+        val upserts = days.associateWith { josef.build("bob", Kinds.PROJECTION_UPSERT, "daily", it, 1, "{}", 0) }
+        upserts.values.forEach { ob.enqueue(item(it)) }
+
+        // Odvolané sdílení nebo odebraný kontakt: žádost o odebrání za každý den. Se čtením celé fronty při každém
+        // zařazení to bylo N² přečtených zpráv.
+        wholeQueueReads = 0
+        days.forEach { assertTrue(ob.enqueue(item(josef.build("bob", Kinds.PROJECTION_REMOVE, "daily", it, 2, "{}", 0))) is EnqueueResult.Queued) }
+
+        assertEquals(0, wholeQueueReads)
+        assertTrue(upserts.values.all { inner.find(it.envelope.eventId)!!.state == DeliveryState.SUPERSEDED }, "each removal still replaces the queued day")
+        assertEquals(days.size, inner.openItems().count { it.kind == Kinds.PROJECTION_REMOVE && it.state == DeliveryState.QUEUED })
+    }
+
+    @Test
     fun `the store learns what the recipient answered in the same step as the state change`() {
         val outcomes = mutableListOf<Triple<String, PeerOutcome, Long>>()
         val store = object : OutboxStore by InMemoryOutboxStore() {

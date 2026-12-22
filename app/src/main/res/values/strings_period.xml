@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="period_last_week">minulý týden touto dobou</string>
+    <string name="period_last_month">minulý měsíc touto dobou</string>
+    <string name="period_last_year">loni touto dobou</string>
+    <string name="period_more">O %1$s víc než %2$s</string>
+    <string name="period_less">O %1$s méně než %2$s</string>
+    <string name="period_similar">Podobně jako %1$s</string>
+    <string name="period_none_then">Víc než %1$s, tehdy jste neměli žádnou aktivitu</string>
+    <string name="period_time_more">čas o %1$s delší</string>
+    <string name="period_time_less">čas o %1$s kratší</string>
+    <string name="period_ascent_more">převýšení o %1$s větší</string>
+    <string name="period_ascent_less">převýšení o %1$s menší</string>
+    <string name="period_energy_more">energie o %1$s víc</string>
+    <string name="period_energy_less">energie o %1$s méně</string>
+    <string name="period_steps">%1$s kroků</string>
+    <string name="period_metric_more">Za posledních %1$d dní průměrně %2$s, o %3$s víc než předchozích %1$d dní.</string>
+    <string name="period_metric_less">Za posledních %1$d dní průměrně %2$s, o %3$s méně než předchozích %1$d dní.</string>
+    <string name="period_metric_same">Za posledních %1$d dní průměrně %2$s, podobně jako předchozích %1$d dní.</string>
+    <string name="period_fat_more">Tuku průměrně o %1$s víc.</string>
+    <string name="period_fat_less">Tuku průměrně o %1$s méně.</string>
+    <string name="period_fat_same">Tuku průměrně podobně.</string>
+    <string name="period_within_swing">Rozdíl je menší, než kolik běžně kolísají jednotlivé dny.</string>
+    <string name="period_beyond_swing">Rozdíl je větší, než kolik běžně kolísají jednotlivé dny.</string>
+    <string name="period_without_today">Dnešek se nepočítá, ještě neskončil.</string>
+</resources>

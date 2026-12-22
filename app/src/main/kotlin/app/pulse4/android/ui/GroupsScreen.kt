@@ -2815,8 +2815,9 @@ private fun CreateGroupModalDialog(
     var members by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = AddressSetSaver) { mutableStateOf(setOf<String>()) }
     var errorMsg by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val isMinorAccount by sl.settings.isMinorFlow.collectAsStateWithLifecycle()
-    // H2-12: dvojí klepnutí nezaloží dva kruhy (a nepošle rodiči dvě žádosti). Kruh se zakládá pod ID uloženým ve stavu
-    // dialogu: zakládání přerušené otočením obrazovky se v obnoveném dialogu dokončí a druhý kruh nevznikne.
+    // H2-12: dvojí klepnutí nezaloží dva kruhy (a nepošle rodiči dvě žádosti). Dialog má označení uložené ve svém stavu:
+    // zakládání přerušené otočením obrazovky nebo ukončením aplikace na pozadí se v obnoveném dialogu dokončí a druhý
+    // kruh nevznikne ([CircleDrafts]).
     val draftId = androidx.compose.runtime.saveable.rememberSaveable { UUID.randomUUID().toString() }
     var creating by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(creating) {
@@ -2825,10 +2826,14 @@ private fun CreateGroupModalDialog(
         val created = withContext(Dispatchers.IO) {
             runCatchingCancellable {
                 val self = sl.bridge.ensureStarted().deliveryHash
-                CircleDrafts.once(
+                CircleDrafts(sl.settings).once(
                     draftId,
-                    existing = { sl.shareService.groups()[it] },
-                    create = { id -> Group(id, groupName, self, self, members + self, 1).also { sl.shareService.saveAndBroadcastGroup(it) } },
+                    find = { sl.shareService.groups()[it] },
+                    create = {
+                        Group(UUID.randomUUID().toString(), groupName, self, self, members + self, 1)
+                            .also { sl.shareService.saveAndBroadcastGroup(it) }
+                    },
+                    idOf = { it.id },
                 ) { g ->
                     // A non-ADULT sends no membership message until a guardian approves the new circle.
                     if (sl.shareService.ageState() != app.pulse4.sharing.AgeState.ADULT) {

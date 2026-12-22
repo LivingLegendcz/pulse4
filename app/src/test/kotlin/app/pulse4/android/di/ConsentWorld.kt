@@ -89,6 +89,9 @@ abstract class ConsentWorld {
         val outbox = OutboxManager(RoomOutboxStore(db))
         val removedContacts = mutableListOf<String>()
         val endedChildLinks = mutableListOf<String>()
+
+        /** Runs in the middle of a share run, after the planner read grants and circles (a test stops the run there). */
+        var duringPlan: () -> Unit = {}
         val share = ShareService(
             data = RoomPulseDataAccess(db),
             settings = RealShareSettingsAccess(settings),
@@ -99,6 +102,8 @@ abstract class ConsentWorld {
             signDetached = { E2eeCrypto.signDetached(priv, it) },
             onRemoveContact = { removedContacts += it },
             onChildLinkEnded = { endedChildLinks += it },
+            ownerBodyView = { observations, _, _ -> duringPlan(); observations },
+            ownPublicKey = { pubB64 },
         )
         val receiver = Receiver(
             selfId = id,
@@ -112,6 +117,13 @@ abstract class ConsentWorld {
         fun contact() = ContactRow(id, name, pubB64, "fp-$name", 1L)
         fun knows(vararg others: Party) = others.forEach { db.contacts().upsert(it.contact()) }
         fun group(id: String): Group? = share.groups()[id]
+
+        /**
+         * Sixth audit (2): the user taps "Připojit se" on every circle invitation that waits. The circles of these
+         * tests have plain ids, like circles from releases before the signed history, so an adult is asked before
+         * the phone takes one. Returns how many were joined.
+         */
+        fun joinInvited(at: Long = now): Int = share.circleInvitations().count { share.acceptCircleInvitation(it.id, at).isSuccess }
     }
 
     /** Delivers everything [from] has queued for [to], with the acks going back. */
@@ -122,11 +134,15 @@ abstract class ConsentWorld {
             out
         }
 
-    /** Delivers between all [parties] until nothing is queued any more. */
+    /**
+     * Delivers between all [parties] until nothing is queued any more. Adults confirm the circle invitations they
+     * get on the way ([Party.joinInvited]).
+     */
     protected fun settle(at: Long, vararg parties: Party) {
         repeat(8) { round ->
             var moved = false
             for (a in parties) for (b in parties) if (a !== b && deliver(a, b, at + round).isNotEmpty()) moved = true
+            for (p in parties) if (p.joinInvited(at + round) > 0) moved = true
             if (!moved) return
         }
     }

@@ -36,6 +36,11 @@ class PlanContext(
      * pro něj jen odebrání.
      */
     val mayReceiveData: (recipient: String) -> Boolean = canSendTo,
+    /**
+     * Smí příjemce dostávat data právě tohoto grantu? Review H2-V01: člen kruhu, jehož klíč předal správce, není
+     * kontakt a dostává jen data grantů svého kruhu.
+     */
+    val mayReceiveGrant: (grant: ShareGrant, recipient: String) -> Boolean = { _, r -> mayReceiveData(r) },
     /** Je verze objektu ještě ve frontě nebo na cestě? */
     val inFlight: (recipient: String, objectKey: String, version: Long) -> Boolean = { _, _, _ -> false },
     /** Smí se pro příjemce znovu vytvořit zpráva, která se ztratila? (Ne, když se příjemce dlouho neozval.) */
@@ -68,7 +73,7 @@ class ShareBuilder(private val selfId: String, private val builder: MessageBuild
             val byRecipient = sortedMapOf<String, MutableList<ShareGrant>>()
             for (g in activeGrants) {
                 for (r in MembershipPolicy.effectiveRecipients(g, g.groupId?.let(groups::get))) {
-                    if (context.mayReceiveData(r)) byRecipient.getOrPut(r) { mutableListOf() } += g
+                    if (context.mayReceiveGrant(g, r)) byRecipient.getOrPut(r) { mutableListOf() } += g
                 }
             }
             grantsByRecipient = byRecipient

@@ -7,6 +7,7 @@ import app.pulse4.sharing.ConsentStatus
 import app.pulse4.sharing.FamilyLink
 import app.pulse4.sharing.FamilyLinkStatus
 import app.pulse4.sharing.GuardianAgeRelease
+import app.pulse4.sharing.MajorityClaim
 import app.pulse4.sync.HandlerResult
 import app.pulse4.sync.Kinds
 import app.pulse4.sync.RejectReason
@@ -35,19 +36,69 @@ internal class AgeReleaseEffects(
 
     /** Child side, right after [release] was applied and this device became ADULT. */
     fun afterRelease(self: String, release: GuardianAgeRelease, nowMs: Long) {
+        val payload = json.encodeToString(GuardianAgeRelease.serializer(), release)
+        released(self, nowMs) { guardian ->
+            c.emit(self, guardian, Kinds.GUARDIAN_AGE_RELEASED, "age_release", release.nonce, nowMs, payload, nowMs)
+        }
+    }
+
+    /**
+     * Review B-05: child side, after the phone ended the supervision by the stored birth date
+     * ([app.pulse4.sharing.MinorityEndPolicy]). The former guardians get the RELEASED claim instead of a signed
+     * release; everything else is [released], the same as after a guardian's release.
+     */
+    fun afterMajority(self: String, released: MajorityClaim, nowMs: Long) {
+        val payload = json.encodeToString(MajorityClaim.serializer(), released)
+        // Messages of one moment leave the queue by their version. With the version a guardian's release gives its
+        // notice (the time of the release) this one leaves after everything [released] queues before it. With the
+        // older "claim + 1" it left first, and the former guardian's phone, no guardian's phone any more by then,
+        // refused the word that its approval of a further guardian is void.
+        val version = maxOf(released.claimedAtMs + 1, nowMs)
+        released(self, nowMs) { guardian ->
+            c.emit(self, guardian, Kinds.GUARDIAN_AGE_MAJORITY, "age_majority", self, version, payload, nowMs)
+        }
+    }
+
+    /**
+     * THE one path of "this phone became ADULT by a release", whoever released it: a guardian's signature
+     * ([afterRelease]) or the birth date ([afterMajority]). Everything a release has to do besides the age record
+     * belongs here and nowhere else, so that both kinds of release always do the same. `AgeReleaseParityTest` releases
+     * two identical families, one each way, and fails when either release leaves something behind that the other
+     * clears. That includes the sixth security audit's finding 1, the adult's own open requests for a guardian: they
+     * are withdrawn here for both (the release by the birth date used to do it on its own, after the links had
+     * become links between adults, when no guardian could be told any more).
+     */
+    private fun released(self: String, nowMs: Long, tell: (guardian: String) -> Unit) {
         // Audit 2026-12 (6): no link still on its way may verify later and put the adult back under a guardian. First,
         // while the guardians are still guardians and can be told about the approvals that end with those links.
         c.withdrawOwnPendingGuardianLinks(self, nowMs)
+        endSupervision(self, nowMs).forEach(tell)
+    }
+
+    /** The links become links between adults and nothing waits for a guardian any more; returns the former guardians. */
+    private fun endSupervision(self: String, nowMs: Long): List<String> {
         val links = guardianLinks(self)
         links.forEach { c.putLink(it.copy(childAgeProfile = AgeProfile.ADULT)) }
         // Nothing waits for a guardian any more: an adult decides alone.
         c.items(ConsentRole.CHILD_OUT).filter { it.status == ConsentStatus.PENDING }
             .forEach { c.setStatus(it.requestId, ConsentStatus.SUPERSEDED) }
         c.circles.releaseParked(self, nowMs)
-        val payload = json.encodeToString(GuardianAgeRelease.serializer(), release)
-        links.map { it.parentId }.distinct().forEach { guardian ->
-            c.emit(self, guardian, Kinds.GUARDIAN_AGE_RELEASED, "age_release", release.nonce, nowMs, payload, nowMs)
-        }
+        return links.map { it.parentId }.distinct()
+    }
+
+    /** Review B-05: guardian side of [afterMajority]; [MajorityClaim] was checked by the caller. */
+    fun onMajorityRelease(self: String, childId: String): Boolean {
+        val links = guardianLinks(childId, self)
+        if (links.isEmpty()) return false
+        endGuardianSide(childId, links)
+        return true
+    }
+
+    private fun endGuardianSide(childId: String, links: List<FamilyLink>) {
+        links.forEach { c.putLink(it.copy(childAgeProfile = AgeProfile.ADULT)) }
+        c.items(ConsentRole.GUARDIAN_IN)
+            .filter { it.request.childId == childId && it.status == ConsentStatus.PENDING }
+            .forEach { c.setStatus(it.requestId, ConsentStatus.SUPERSEDED) }
     }
 
     /**
@@ -63,10 +114,7 @@ internal class AgeReleaseEffects(
             links.isEmpty() -> HandlerResult.Stale
             !signedByGuardian(self, release) -> HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
             else -> {
-                links.forEach { c.putLink(it.copy(childAgeProfile = AgeProfile.ADULT)) }
-                c.items(ConsentRole.GUARDIAN_IN)
-                    .filter { it.request.childId == author && it.status == ConsentStatus.PENDING }
-                    .forEach { c.setStatus(it.requestId, ConsentStatus.SUPERSEDED) }
+                endGuardianSide(author, links)
                 HandlerResult.Applied
             }
         }

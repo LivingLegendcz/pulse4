@@ -34,6 +34,14 @@ data class ProtocolLimits(
 }
 
 object Kinds {
+    /**
+     * Pozdrav nového kontaktu (H2-01): odesílatel si příjemce přidal z QR kódu a posílá mu svůj veřejný klíč a jméno
+     * ([ContactHello]). Příjemce, který odesílatele nezná, ho ukáže jako žádost o spárování s otiskem klíče a nikdy ho
+     * nepřijme sám; od známého kontaktu potvrzuje, že spárování je oboustranné. Starší verze ho od kontaktu odmítnou
+     * jako neznámý druh, od neznámého odesílatele ho zahodí jako dřív.
+     */
+    const val CONTACT_HELLO = "contact.hello"
+
     const val PROJECTION_UPSERT = "projection.upsert"
     const val PROJECTION_REMOVE = "projection.remove"
     const val MEMBERSHIP_UPDATE = "membership.update"
@@ -42,6 +50,13 @@ object Kinds {
     const val PLAN_DECISION = "plan.decision"
     const val SNAPSHOT_REQUEST = "snapshot.request"
     const val ACK = "ack"
+
+    /**
+     * Kontakt -> kontakt: verze drátového formátu a druhy zpráv, kterým aplikace rozumí (I-09, [PeerCapabilities]).
+     * Starší verze ji odmítne jako neznámý druh (ACK REJECTED, UNKNOWN_SCHEMA); odesílatel si ji pak vede jako verzi
+     * bez výměny schopností a nic dalšího se nemění.
+     */
+    const val CAPABILITIES = "peer.capabilities"
     const val FAMILY_LINK_REQUEST = "family.link.request"
     const val FAMILY_LINK_RESPONSE = "family.link.response"
     const val ADMIN_HANDOVER_REQUEST = "admin.handover.request"
@@ -57,11 +72,48 @@ object Kinds {
     /** Child -> its guardians: the release was applied, supervision is over (review B-02). */
     const val GUARDIAN_AGE_RELEASED = "guardian.age.released"
 
+    /**
+     * Review I-01: the author moves to a new identity; the payload is a rotation record signed by the old and the new
+     * key (`IdentityRotationNotice`). A version without this kind refuses it as unknown (ACK REJECTED): the sender
+     * then shows that contact as one that has to pair with the new identity in person.
+     */
+    const val IDENTITY_ROTATE = "identity.rotate"
+
+    /**
+     * Review B-05: child -> the guardian being replaced and the other guardians: a new identity will take over this
+     * guardian's role after a waiting period, unless one of them objects with [GUARDIAN_SUCCESSION_VETO]. The notice
+     * is repeated while the child waits, and the veto period runs from the first ACK ACCEPTED of a guardian's phone.
+     * An older version refuses both as unknown kinds (ACK REJECTED): that is no confirmation, the child's phone then
+     * waits several times longer and counts the wait again from every sign of life of the replaced phone.
+     */
+    const val GUARDIAN_SUCCESSION_NOTICE = "guardian.succession.notice"
+    const val GUARDIAN_SUCCESSION_VETO = "guardian.succession.veto"
+
+    /**
+     * Review B-05: child -> its guardians: the stored date of birth says the child is of age (claim, then release
+     * after the objection period); a guardian answers with [GUARDIAN_AGE_MAJORITY_OBJECTION] when the date is wrong.
+     * The claim is repeated, and the objection period of a guardian runs from that phone's ACK ACCEPTED. An older
+     * guardian version refuses both as unknown kinds: its period never starts, and the supervision ends only by that
+     * guardian's ordinary signed release (or after the guardian's app was updated and the period passed).
+     */
+    const val GUARDIAN_AGE_MAJORITY = "guardian.age.majority"
+    const val GUARDIAN_AGE_MAJORITY_OBJECTION = "guardian.age.majority.objection"
+
     /** Member -> admins of a circle: the invitation waits for a guardian, is accepted, or is declined (review B-08). */
     const val MEMBERSHIP_RESPONSE = "membership.response"
 
-    /** Novější souhrn může nahradit starší nedoručený; revize plánů a odvolání se nikdy neslučují. */
-    val supersedable = setOf(PROJECTION_UPSERT)
+    /**
+     * Child -> its guardians: members joined a circle the guardian approved, which needs no new approval (review
+     * B-08). Releases up to 0.2.15 do not know it and reject it for good (`UNKNOWN_SCHEMA`).
+     */
+    const val CIRCLE_MEMBERS_NOTICE = "circle.members.notice"
+
+    /**
+     * Zprávy nesoucí celý stav objektu: novější verze nahradí starší nedoručenou a nepotvrzená po lhůtě vypršení
+     * se vytvoří znovu z aktuálního stavu. Kopie plánu a odpověď na návrh jsou také úplný stav (A-02); návrhy plánu
+     * a odvolání se nikdy neslučují.
+     */
+    val supersedable = setOf(PROJECTION_UPSERT, PLAN_REVISION, PLAN_DECISION)
 
     /**
      * Řídicí zprávy: nenesou data ke sdílení, ale říkají protistraně, aby něco odebrala nebo přestala používat.
@@ -77,6 +129,34 @@ object Kinds {
      * kruhu (jinak by ho v kruhu vedli dál). Na rozdíl od řídicích zpráv nemají vlastní dobu platnosti.
      */
     val keptOnContactRemoval = control + setOf(GUARDIAN_AGE_RELEASE, GUARDIAN_AGE_RELEASED, MEMBERSHIP_RESPONSE)
+
+    /**
+     * Review H2-V01: what a circle member that this device never paired with may send, once an admin of a circle
+     * both belong to passed on its key ([CircleWire.KEYS_KEY]): data shared to the circle, the circle's own messages
+     * and acknowledgements. Family links and guardian consent still need a contact paired in person.
+     *
+     * A training plan shared with the circle is such data too (review H2-04): its owner sends the copy
+     * ([PLAN_REVISION]) and the answers to proposals ([PLAN_DECISION]), a member with the right to propose sends
+     * [PLAN_PROPOSAL]. Each handler checks the rest: a copy only of the sender's own plan, a proposal only by the
+     * right its recipient gave, an answer only to a proposal this device sent to that owner.
+     *
+     * Two kinds that say nothing about health come with them, because the circle's traffic does not work without:
+     * - [CAPABILITIES] (review I-09): which kinds the member's app understands. Without it a message of a kind the
+     *   member does not know would be refused for good instead of waiting for the member's update.
+     * - [IDENTITY_ROTATE] (review I-01): the member's signed change of key. It is checked against the key the admin
+     *   passed on, like a contact's against the key from the pairing. Without it this device would take the member
+     *   under its new key for somebody new and would lose what it shared before.
+     */
+    val circleScoped = setOf(
+        ACK, PROJECTION_UPSERT, PROJECTION_REMOVE, SNAPSHOT_REQUEST, MEMBERSHIP_UPDATE, MEMBERSHIP_RESPONSE,
+        ADMIN_HANDOVER_REQUEST, ADMIN_HANDOVER_ACCEPT, PLAN_REVISION, PLAN_PROPOSAL, PLAN_DECISION, CAPABILITIES, IDENTITY_ROTATE,
+    )
+
+    /**
+     * What such a member may still send after it left the last shared circle: the clean-up of what it shared, and
+     * its change of key, because the clean-up that follows comes from the new key.
+     */
+    val circleCleanup = setOf(ACK, PROJECTION_REMOVE, IDENTITY_ROTATE)
 }
 
 /**

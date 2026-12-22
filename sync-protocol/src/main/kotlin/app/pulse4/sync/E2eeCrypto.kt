@@ -87,6 +87,12 @@ data class PeerKeys(
         31 * x25519Pub32.contentHashCode() + ed25519Pub32.contentHashCode()
 }
 
+/**
+ * Obálka od odesílatele, jehož klíč příjemce nezná (H2-01), viz [E2eeCrypto.openFromUnknownSender].
+ * Bez [verified] je [sender] i [content] jen tvrzení odesílatele: slouží nanejvýš k nápovědě „kdo se ozval“.
+ */
+data class UnknownSenderEnvelope(val sender: String, val content: String, val verified: Boolean)
+
 /** Result of decrypting and authenticating an [E2eeEnvelope] (v2 or v3). */
 data class DecryptedEnvelope(
     val version: Int,
@@ -402,6 +408,33 @@ object E2eeCrypto {
         return decrypt(env, recipientX25519Priv32, lookupPeerKeys, expectedRecipients, minVersionForSender, ratchetPrivForId)
     }
 
+    /**
+     * H2-01: obálka od odesílatele, jehož klíč neznáme. Je šifrovaná pro nás, takže ji dešifrovat jde; podpis se
+     * ověří klíčem, který z dešifrovaného obsahu vybere [keysFromContent] (pozdrav kontaktu nese klíč odesílatele).
+     * Vrací `null`, když obálka není platná v3 zpráva pro [expectedRecipients].
+     */
+    fun openFromUnknownSender(
+        rawJson: String,
+        recipientX25519Priv32: ByteArray,
+        expectedRecipients: Set<String>,
+        ratchetPrivForId: (ridHex: String) -> ByteArray? = { null },
+        keysFromContent: (sender: String, content: String) -> PeerKeys?,
+    ): UnknownSenderEnvelope? {
+        val envelope = if (rawJson.length > MAX_CIPHERTEXT_B64_CHARS + 4096 || expectedRecipients.isEmpty()) {
+            null
+        } else {
+            decodeEnvelope(rawJson)?.takeIf { it.v == VERSION_V3 && it.ciphertext.length <= MAX_CIPHERTEXT_B64_CHARS }
+        }
+        var opened: Pair<String, String>? = null
+        val verified = envelope != null && runCatchingCancellable {
+            decryptV3(envelope, recipientX25519Priv32, { null }, expectedRecipients, ratchetPrivForId) { sender, content ->
+                opened = sender to content
+                keysFromContent(sender, content)
+            }
+        }.getOrNull() != null
+        return opened?.let { (sender, content) -> UnknownSenderEnvelope(sender, content, verified) }
+    }
+
     fun encodeEnvelope(envelope: E2eeEnvelope): String = Wire.json.encodeToString(envelope)
 
     fun decodeEnvelope(rawJson: String): E2eeEnvelope? =
@@ -413,6 +446,8 @@ object E2eeCrypto {
         lookupPeerKeys: (senderId: String) -> PeerKeys?,
         expectedRecipients: Set<String>?,
         ratchetPrivForId: (ridHex: String) -> ByteArray?,
+        /** Jen [openFromUnknownSender]: klíč odesílatele z obsahu, když ho [lookupPeerKeys] nezná. */
+        keysFromContent: ((sender: String, content: String) -> PeerKeys?)? = null,
     ): DecryptedEnvelope? {
         val eventId = envelope.eventId?.takeIf { it.isNotBlank() } ?: return null
         val epkB64 = envelope.epk?.takeIf { it.isNotBlank() } ?: return null
@@ -458,7 +493,7 @@ object E2eeCrypto {
         if (envelope.recipient != null && envelope.recipient != inner.recipient) return null
         if (expectedRecipients != null && inner.recipient !in expectedRecipients) return null
 
-        val peerKeys = lookupPeerKeys(inner.sender) ?: return null
+        val peerKeys = lookupPeerKeys(inner.sender) ?: keysFromContent?.invoke(inner.sender, inner.content) ?: return null
         val sigBytes = hexToBytesOrNull(inner.sig) ?: return null
         if (sigBytes.size != ED25519_SIG_BYTES) return null
 

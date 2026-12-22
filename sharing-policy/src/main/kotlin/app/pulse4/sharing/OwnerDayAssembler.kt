@@ -1,5 +1,6 @@
 package app.pulse4.sharing
 
+import app.pulse4.domain.DailySources
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
@@ -15,15 +16,6 @@ import kotlinx.serialization.json.put
 
 /** Z pozorování jednoho místního dne sestaví hodnoty polí. Pole bez dat se vynechá, nikdy se nenahradí nulou. */
 object OwnerDayAssembler {
-    /** Pořadí zdrojů spánku: když den hlásí víc zdrojů, sečte se jen ten první z tohoto seznamu. */
-    private val SLEEP_PROVIDER_ORDER = listOf(
-        Provider.GARMIN_PERSONAL,
-        Provider.GARMIN_EXTENDED, Provider.GARMIN_DIRECT,
-        Provider.WITHINGS_API,
-        Provider.HEALTH_CONNECT,
-        Provider.MANUAL,
-    )
-
     /**
      * Váha a tělesný tuk jdou přes stejný výběr jako trend: jedno měření na shluk duplicit napříč zdroji a bez nejednoznačných
      * (podezřelých) měření. [weightPreference] je priorita zdrojů, výchozí je stejná jako u vlastníkova trendu.
@@ -44,13 +36,15 @@ object OwnerDayAssembler {
         val values = LinkedHashMap<Field, JsonElement>()
         val fieldTimestamps = LinkedHashMap<Field, Long>()
 
+        // Zdroj hodnoty dne vybírá stejné pravidlo jako vlastníkův souhrn ([DailySources], E-V03): když den hlásí víc
+        // zdrojů, sečte se spánek jen toho prvního a denní souhrny (skóre spánku, klidový tep) se berou jen z něj.
         // Překrývající se okna téhož zdroje jsou tatáž noc uložená dvakrát: do součtu jde jen jedno z nich.
-        val sleepDur = SleepWindows.distinctNights(selectPreferredProvider(of(MetricType.SLEEP_DURATION), SLEEP_PROVIDER_ORDER))
+        val sleepDur = SleepWindows.distinctNights(DailySources.ofPreferredProvider(of(MetricType.SLEEP_DURATION)))
         if (sleepDur.isNotEmpty()) {
             values[Field.SLEEP_DURATION] = JsonPrimitive(sleepDur.sumOf { it.value })
             fieldTimestamps[Field.SLEEP_DURATION] = sleepDur.maxOf(::tsOf)
         }
-        of(MetricType.SLEEP_SCORE).lastOrNull()?.let {
+        DailySources.summaryOf(of(MetricType.SLEEP_SCORE))?.let {
             values[Field.SLEEP_SCORE] = JsonPrimitive(it.value)
             fieldTimestamps[Field.SLEEP_SCORE] = tsOf(it)
         }
@@ -69,7 +63,7 @@ object OwnerDayAssembler {
             values[Field.BB_SERIES] = series(bb)
             fieldTimestamps[Field.BB_SERIES] = bbMaxTs
         }
-        of(MetricType.RESTING_HEART_RATE).lastOrNull()?.let {
+        DailySources.summaryOf(of(MetricType.RESTING_HEART_RATE))?.let {
             values[Field.HR_DAILY] = JsonPrimitive(it.value)
             fieldTimestamps[Field.HR_DAILY] = tsOf(it)
         }
@@ -96,17 +90,6 @@ object OwnerDayAssembler {
         }
 
         return OwnerDay(date, values, day.maxOfOrNull(::tsOf), fieldTimestamps)
-    }
-
-    private fun selectPreferredProvider(
-        samples: List<MetricObservation>,
-        preference: List<Provider>,
-    ): List<MetricObservation> {
-        if (samples.isEmpty()) return emptyList()
-        val byProvider = samples.groupBy { it.provider }
-        if (byProvider.size <= 1) return samples
-        val chosen = preference.firstOrNull { it in byProvider } ?: samples.first().provider
-        return byProvider[chosen].orEmpty()
     }
 
     /** Sestaví den jen z pozorování povolených zdrojovým filtrem grantu (`ShareGrant.sources`). */

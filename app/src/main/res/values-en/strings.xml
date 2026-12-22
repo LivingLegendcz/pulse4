@@ -8,7 +8,6 @@
     <string name="ui_aktivity_trasy">Activities &amp; Routes</string>
     <string name="ui_aktivni">ACTIVE</string>
     <string name="ui_aktivni_2">Active</string>
-    <string name="ui_aktivni_prijem">Active receiving</string>
     <string name="ui_aktivni_vyrez_useku_na_grafu">ACTIVE CHART SEGMENT SELECTION</string>
     <string name="ui_anaerobni_kapacita_3_0">Anaerobic capacity (3.0+)</string>
     <string name="ui_atleticke_milniky_best_efforts">ATHLETIC MILESTONES · BEST EFFORTS</string>
@@ -32,7 +31,6 @@
     <string name="ui_casove_okno_telemetrie">Telemetry time window</string>
     <string name="ui_casove_pasmo_roleta">Time zone (dropdown):</string>
     <string name="ui_cast_tela">Body part</string>
-    <string name="ui_cekajici_p2p_navrhy_zmen_planu">PENDING P2P PLAN CHANGE PROPOSALS</string>
     <string name="ui_cekajici_zpravy">PENDING MESSAGES</string>
     <string name="ui_cekame_na_rodice">Waiting for a parent</string>
     <string name="ui_cele_obdobi">All time</string>
@@ -92,7 +90,6 @@
     <string name="ui_heslo_k_zaloze_p4bk">Backup password (.p4bk)</string>
     <string name="ui_heslo_withings">Withings password</string>
     <string name="ui_hledat_mesto_nebo_zonu">Search city or zone…</string>
-    <string name="ui_hmotnost_v_kg_napr_75_2">Weight in kg (e.g. 75.2)</string>
     <string name="ui_hodnota">Value</string>
     <string name="ui_hotovo">Done</string>
     <string name="ui_hrv_vrchol">HRV PEAK</string>
@@ -189,8 +186,8 @@
     <string name="ui_nazev_treninku_v_hodinkach_garmin">Workout name on the Garmin watch</string>
     <string name="ui_nebo_rucni_vaha_ditete_kg">Or the child\'s manual weight (kg)</string>
     <string name="ui_nebo_vlozte_text_kodu_kontaktu">Or paste the contact\'s code text</string>
-    <string name="ui_nechte_pritele_naskenovat_tento_qr_kod">Let your friend scan this QR code or copy them the pairing string.</string>
-    <string name="ui_nejdriv_sparujte_zarizeni_rodice_pres_qr">First pair the parent\'s device via QR code (the parent shows their QR code in the app).</string>
+    <string name="ui_nechte_pritele_naskenovat_tento_qr_kod">Let the other person scan this code (or copy them the pairing string). Pairing has to work both ways: scan their code too, or confirm the pairing request that arrives from them.</string>
+    <string name="ui_nejdriv_sparujte_zarizeni_rodice_pres_qr">First pair with your parent by QR code: scan the code your parent shows in Pulse4. Your parent then gets a pairing request with a key fingerprint; once they confirm it (or scan your code too), they also receive your request.</string>
     <string name="ui_nelze_vygenerovat_qr_kod_nejprve_nastavte">Cannot generate QR code: first set a valid connection node address and port.</string>
     <string name="ui_nemate_propojene_zadne_dite_dospele_kontakty">You have no linked child. Adult contacts from sharing are not shown here; add a child in the Circles → Add child tab.</string>
     <string name="ui_nemate_ulozene_zadne_uzly_aplikace_komunikuje">You have no saved nodes. The app communicates only directly over local Wi-Fi.</string>

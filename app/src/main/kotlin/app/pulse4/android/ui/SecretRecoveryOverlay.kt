@@ -92,8 +92,10 @@ fun SecretRecoveryOverlay(issue: CorruptedSecretIssue, sl: ServiceLocator) {
     val actions = resolveRecoveryActions(issue)
     var pass by rememberSaveable { mutableStateOf("") }
     var confirm by rememberSaveable { mutableStateOf<RecoveryConfirm?>(null) }
+    // Druh selhání, pro který uživatel mazání potvrzuje; když se stav mezitím změní, potvrzení neplatí.
+    var confirmFor by rememberSaveable { mutableStateOf<CriticalSecretKind?>(null) }
     val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        recovery.restoreBackup(uri?.toString(), pass.toCharArray())
+        recovery.restoreBackup(uri?.toString(), pass.toCharArray(), confirmed = confirmFor ?: issue.kind)
     }
     val pickBackup = {
         try {
@@ -123,17 +125,25 @@ fun SecretRecoveryOverlay(issue: CorruptedSecretIssue, sl: ServiceLocator) {
                 if (actions.allowBackupRestore) {
                     RestoreFromBackup(pass, state.busy, onPassChange = { pass = it }) {
                         // Databáze už nahrazená novou se znovu nemaže, proto bez dalšího potvrzení.
+                        confirmFor = issue.kind
                         if (state.databaseReplaced) pickBackup() else confirm = RecoveryConfirm.RESTORE
                     }
                 }
                 if (actions.allowIdentityReset || actions.allowDatabaseReset) {
                     OutlinedButton(
-                        onClick = { confirm = RecoveryConfirm.CREATE_NEW },
+                        onClick = {
+                            confirmFor = issue.kind
+                            confirm = RecoveryConfirm.CREATE_NEW
+                        },
                         enabled = !state.busy,
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = RecoveryDanger),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        val label = if (actions.allowIdentityReset) R.string.ui_vytvorit_novou_identitu_ztrata_parovani else R.string.ui_vytvorit_novou_databazi_zachova_identitu
+                        val label = when {
+                            actions.allowIdentityReset -> R.string.ui_vytvorit_novou_identitu_ztrata_parovani
+                            issue.kind == CriticalSecretKind.MASTER_KEY_LOST -> R.string.misc_recovery_master_key_start_over
+                            else -> R.string.ui_vytvorit_novou_databazi_zachova_identitu
+                        }
                         Text(stringResource(label))
                     }
                 }
@@ -142,35 +152,45 @@ fun SecretRecoveryOverlay(issue: CorruptedSecretIssue, sl: ServiceLocator) {
         }
     }
 
-    confirm?.takeIf { !actions.showRetryOnly }?.let { pending ->
-        RecoveryConfirmDialog(pending, identity = actions.allowIdentityReset, onDismiss = { confirm = null }) {
+    // Dialog platí jen pro selhání, u kterého ho uživatel otevřel: text i to, co se smaže, se s druhem selhání mění.
+    confirm?.takeIf { !actions.showRetryOnly && confirmFor == issue.kind }?.let { pending ->
+        val masterKeyLost = issue.kind == CriticalSecretKind.MASTER_KEY_LOST
+        RecoveryConfirmDialog(pending, identity = actions.allowIdentityReset, masterKeyLost = masterKeyLost, onDismiss = { confirm = null }) {
             confirm = null
-            if (pending == RecoveryConfirm.RESTORE) pickBackup() else recovery.createNew()
+            if (pending == RecoveryConfirm.RESTORE) pickBackup() else recovery.createNew(confirmed = issue.kind)
         }
     }
 }
 
 @Composable
 private fun RecoveryExplanation(issue: CorruptedSecretIssue, actions: SecretRecoveryActions) {
+    val masterKeyLost = issue.kind == CriticalSecretKind.MASTER_KEY_LOST
     val title = when {
         issue.kind == CriticalSecretKind.DB_UNREADABLE -> R.string.recovery_db_unreadable_title
+        masterKeyLost -> R.string.misc_recovery_master_key_title
         issue.recoverable -> R.string.ui_uloziste_klicu_je_docasne_nedostupne
         else -> R.string.ui_obnova_poskozeneho_sifrovaciho_klice
     }
-    val text = when {
-        issue.kind == CriticalSecretKind.DB_UNREADABLE -> stringResource(R.string.recovery_db_unreadable_text, issue.detail ?: issue.error)
-        issue.recoverable -> stringResource(R.string.recovery_transient_text, issue.secretName, issue.error)
-        issue.kind == CriticalSecretKind.DB_KEY -> stringResource(R.string.recovery_db_key_text, issue.secretName, issue.error)
-        else -> stringResource(R.string.recovery_identity_text, issue.secretName, issue.error)
-    }
+    val text = recoveryText(issue)
     val hint = when {
+        RecoveryPolicy.waitingForReboot(issue) -> R.string.misc_recovery_restart_phone_hint
         actions.showRetryOnly -> R.string.recovery_wait_hint
         actions.allowIdentityReset -> R.string.recovery_identity_options_hint
+        masterKeyLost -> R.string.misc_recovery_master_key_options_hint
         else -> R.string.recovery_db_options_hint
     }
     Text(stringResource(title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MineralOnSurfaceVariantDark)
     Text(stringResource(hint), style = MaterialTheme.typography.bodyMedium, color = MineralOnSurfaceVariantDark)
+}
+
+@Composable
+private fun recoveryText(issue: CorruptedSecretIssue): String = when {
+    issue.kind == CriticalSecretKind.DB_UNREADABLE -> stringResource(R.string.recovery_db_unreadable_text, issue.detail ?: issue.error)
+    issue.kind == CriticalSecretKind.MASTER_KEY_LOST -> stringResource(R.string.misc_recovery_master_key_text)
+    issue.recoverable -> stringResource(R.string.recovery_transient_text, issue.secretName, issue.error)
+    issue.kind == CriticalSecretKind.DB_KEY -> stringResource(R.string.recovery_db_key_text, issue.secretName, issue.error)
+    else -> stringResource(R.string.recovery_identity_text, issue.secretName, issue.error)
 }
 
 @Composable
@@ -221,13 +241,24 @@ internal fun recoveryProblemText(problem: RecoveryProblem): Int = when (problem)
     RecoveryProblem.BACKUP_REJECTED -> R.string.recovery_problem_backup_rejected
     RecoveryProblem.RESTORE_FAILED -> R.string.recovery_problem_restore_failed
     RecoveryProblem.RESET_FAILED -> R.string.recovery_problem_reset_failed
+    RecoveryProblem.KEYSTORE_UNAVAILABLE -> R.string.misc_recovery_problem_keystore_unavailable
 }
 
 @Composable
-private fun RecoveryConfirmDialog(pending: RecoveryConfirm, identity: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+private fun RecoveryConfirmDialog(
+    pending: RecoveryConfirm,
+    identity: Boolean,
+    masterKeyLost: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
     val (title, text, action) = when {
+        pending == RecoveryConfirm.RESTORE && masterKeyLost ->
+            Triple(R.string.recovery_restore_confirm_title, R.string.misc_recovery_master_key_restore_confirm_text, R.string.recovery_choose_backup)
         pending == RecoveryConfirm.RESTORE ->
             Triple(R.string.recovery_restore_confirm_title, R.string.recovery_restore_confirm_text, R.string.recovery_choose_backup)
+        masterKeyLost ->
+            Triple(R.string.misc_recovery_master_key_start_over_title, R.string.misc_recovery_master_key_start_over_text, R.string.recovery_new_db_confirm)
         identity ->
             Triple(R.string.recovery_new_identity_confirm_title, R.string.recovery_new_identity_confirm_text, R.string.recovery_new_identity_confirm)
         else -> Triple(R.string.recovery_new_db_confirm_title, R.string.recovery_new_db_confirm_text, R.string.recovery_new_db_confirm)

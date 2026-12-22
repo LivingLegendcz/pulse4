@@ -1,6 +1,8 @@
 package app.pulse4.android.di
 
 import app.pulse4.android.data.DbMaintenance
+import app.pulse4.android.ui.hrMaxUserBpm
+import app.pulse4.android.ui.setHrMaxUserBpm
 import app.pulse4.sharing.Field
 import app.pulse4.sharing.Group
 import app.pulse4.sharing.ShareGrant
@@ -11,6 +13,7 @@ import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -51,7 +54,7 @@ class DataErasureTest {
         assertEquals(2, bob.receivedFrom("alice").size, "precondition: bob holds two days")
         val erasure = erasureOf(alice)
         assertNull(erasure.progress(), "nothing has started")
-        assertEquals(ErasurePreview(ownGrants = 2, circlesToLeave = 1, circlesToDissolve = 0), erasure.preview())
+        assertEquals(ErasurePreview(ownGrants = 2, circlesToLeave = 1, circlesToHandOver = 0), erasure.preview())
 
         now += 60_000
         assertEquals(emptyList(), erasure.begin(now))
@@ -78,15 +81,19 @@ class DataErasureTest {
     }
 
     @Test
-    fun `a circle whose only admin erases their data is dissolved`() {
+    fun `a circle whose only admin erases their data goes on with another member as its admin`() {
         val alice = phones.phone("alice", "bob")
         alice.share.saveGroup(Group("c1", "Rodina", "alice", "alice", setOf("alice", "bob"), 1L))
         val erasure = erasureOf(alice)
-        assertEquals(ErasurePreview(ownGrants = 0, circlesToLeave = 0, circlesToDissolve = 1), erasure.preview())
+        assertEquals(ErasurePreview(ownGrants = 0, circlesToLeave = 0, circlesToHandOver = 1), erasure.preview())
 
         assertEquals(emptyList(), erasure.begin(System.currentTimeMillis()))
 
-        assertTrue(alice.share.groups().getValue("c1").dissolved)
+        // review B-13: the circle is handed to bob instead of being dissolved for everybody
+        val left = alice.share.groups().getValue("c1")
+        assertFalse(left.dissolved)
+        assertEquals(setOf("bob"), left.members)
+        assertEquals(setOf("bob"), left.effectiveAdmins)
         assertTrue(alice.openTo("bob").any { it.kind == Kinds.MEMBERSHIP_UPDATE }, "bob is not told")
         // Opakované spuštění nic nepokazí a počet žádostí nezmenší.
         val total = assertNotNull(erasure.progress()).total
@@ -158,6 +165,7 @@ class DataErasureTest {
     fun `wiping a minor's health data also removes copies kept outside the database and decisions about weighings`() {
         val alice = phones.phone("alice", "parent")
         alice.settings.confirmedWeighings = listOf("wg-1", "wg-2")
+        alice.settings.setHrMaxUserBpm(186)
         alice.settings.displayName = "Alice"
         val root = java.nio.file.Files.createTempDirectory("pulse4-erasure-").toFile()
         try {
@@ -178,6 +186,7 @@ class DataErasureTest {
             assertEquals(emptyList(), copies.filter { it.exists() }, "kopie zdravotních dat mimo databázi")
             assertEquals(kept, kept.filter { it.exists() })
             assertEquals(emptyList(), alice.settings.confirmedWeighings, "rozhodnutí „Moje“ patří k měřením stejně jako vyloučení")
+            assertNull(alice.settings.hrMaxUserBpm(), "the personal maximum heart rate is a health value and goes with the data")
             assertEquals("Alice", alice.settings.displayName)
         } finally {
             root.deleteRecursively()

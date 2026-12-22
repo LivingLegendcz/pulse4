@@ -31,7 +31,7 @@ object Labels {
         DeliveryState.SUPERSEDED -> "Nahrazeno novější verzí"
         DeliveryState.EXPIRED_NEEDS_SNAPSHOT -> "Vypršelo / odmítnuto – pošle se nový snapshot"
         DeliveryState.FAILED_PERMANENT -> "Neodesláno – odmítnuto uzlem (zkusí se znovu po změně uzlu, na Wi-Fi nebo ručním syncu)"
-        DeliveryState.REJECTED_BY_PEER -> "Odmítnuto aplikací příjemce – stejná zpráva se znovu neposílá"
+        DeliveryState.REJECTED_BY_PEER -> "Odmítnuto aplikací příjemce – sama se znovu neposílá"
     }
 
     /** Čitelný důvod chyby doručení (kódy z transportní vrstvy přeloží, ostatní nechá). */
@@ -42,7 +42,7 @@ object Labels {
         reason.startsWith(app.pulse4.sync.TransportResult.REJECTED_BY_NODE) ->
             "propagation uzel zprávu odmítl (limit velikosti, politika uzlu nebo stamp)"
         reason == app.pulse4.sync.RejectReason.UNKNOWN_SCHEMA.name ->
-            "aplikace příjemce této zprávě nerozumí (nejspíš starší verze aplikace)"
+            "aplikace příjemce této zprávě nerozumí (starší verze aplikace); odejde, až si ji příjemce aktualizuje"
         reason == app.pulse4.sync.RejectReason.INVALID_PAYLOAD.name ->
             "aplikace příjemce obsah zprávy nepřijala"
         else -> TransportReasonLabels.describe(reason) ?: reason
@@ -236,7 +236,7 @@ object Labels {
 
     fun result(r: AreaResult?) = when (r) {
         null -> "Nespuštěno"
-        is AreaResult.Success -> "Staženo ${r.saved} záznamů"
+        is AreaResult.Success -> "${CzechPlural.word(r.saved, "Stažen", "Staženy", "Staženo")} ${CzechPlural.records(r.saved)}"
         is AreaResult.Deferred -> "Odloženo (limit služby)"
         is AreaResult.NeedsUser -> action(r.action)
         is AreaResult.Failed -> error(r.error)

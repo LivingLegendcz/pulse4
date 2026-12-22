@@ -163,6 +163,20 @@ class OutboxManager(
     private var snapshotResetsLoaded = false
     private val inFlightLocalFastTrackUntil = HashMap<String, Long>()
 
+    /**
+     * Zámek fronty se bere vždy až uvnitř transakce úložiště: pořadí je databáze → zámek fronty. Stejné pořadí má
+     * každý, kdo do fronty řadí zevnitř vlastní transakce (příjem zprávy, plánovač, návrh k plánu). Metody, které si
+     * zámek braly napřed a teprve pod ním sahaly do databáze (výsledek odeslání, odložení příjemce, rušení položek,
+     * na zařízení bez WAL i pouhé čtení), s ním mohly uváznout: jedno vlákno drželo zámek fronty a čekalo na databázi,
+     * druhé drželo transakci a čekalo na zámek fronty. Na telefonu se na spojení k databázi čeká bez časového limitu.
+     *
+     * Funkce záměrně nese jméno `synchronized`: v této třídě zastiňuje tu ze standardní knihovny, takže stejné pořadí
+     * dodrží každé `synchronized(this) { … }` zde, i to, které teprve přibude. Čtení se tím řadí za probíhající
+     * zápisy; fronta se volá jen z vláken na pozadí. Hlídá to OutboxLockOrderTest.
+     */
+    private inline fun <T> synchronized(lock: Any, crossinline block: () -> T): T =
+        store.inTransaction { kotlin.synchronized(lock) { block() } }
+
     fun queuedBytes(): Long = synchronized(this) {
         store.openItems().filter { it.state in open }.sumOf { it.sizeBytes.toLong() }
     }
@@ -188,6 +202,38 @@ class OutboxManager(
                 it.nextAttemptAtMs < until
         }.forEach {
             store.update(it.copy(nextAttemptAtMs = until))
+            count++
+        }
+        count
+    }
+
+    /**
+     * Příjemce se právě ozval (objevil se v místní síti, poslal čerstvý announce, navázal link) nebo nás právě
+     * spároval: odložení po jeho nedostupnosti ([deferRecipient], 5 min) a backoff jeho čekajících položek končí
+     * a fronta se zkusí hned. Jediná funkce pro oba podněty (dřív `resumeRecipient` a `resetBackoffFor`), liší se jen
+     * tím, co se stane s položkou, která je podle evidence právě na cestě:
+     *
+     *  - [resendInFlight] = `false` (příjemce se jen ozval): položka na cestě se znovu neposílá, aby nevznikl duplikát
+     *    v letu. Ani ta, u které se čeká na výsledek transportu ([markAttempt]), ani ta, kterou transport převzal před
+     *    chvílí a příjemce ji teprve potvrzuje ([HANDED_ACK_GRACE_MS]). Právě navázaný link totiž ohlásí „příjemce se
+     *    ozval“ pár vteřin po odeslání.
+     *  - [resendInFlight] = `true` (H2-01: příjemce nás právě spároval, nebo uživatel výslovně žádá „Odeslat znovu“):
+     *    jde znovu i to, co vypadá jako na cestě. Dokud nás příjemce neznal, takovou zprávu po přijetí zahodil
+     *    a potvrzení na ni nikdy nepřijde; čekat na něj nemá smysl. Příjemce je idempotentní, případný duplikát zahodí.
+     *
+     * Položky uložené na propagation uzlu sem nepatří (viz [redepositStored]) a uzavřené se nemění.
+     */
+    fun resumeRecipient(recipient: String, nowMs: Long, resendInFlight: Boolean = false): Int = synchronized(this) {
+        var count = 0
+        store.openItems().filter {
+            it.recipient == recipient &&
+                (it.state == DeliveryState.QUEUED || it.state == DeliveryState.HANDED_TO_TRANSPORT) &&
+                it.nextAttemptAtMs > nowMs &&
+                (resendInFlight || (inFlightLocalFastTrackUntil[it.eventId] ?: 0L) <= nowMs)
+        }.forEach {
+            if (resendInFlight) inFlightLocalFastTrackUntil.remove(it.eventId)
+            // 0 = „hned“ bez ohledu na to, čí hodiny se čtou příště (volající a pumpa mohou mít každý své „teď“).
+            store.update(it.copy(nextAttemptAtMs = 0L))
             count++
         }
         count
@@ -233,10 +279,90 @@ class OutboxManager(
     }
 
     /**
+     * I-09: příjemce oznámil, že rozumí druhům [supportedKinds] (aktualizoval aplikaci). Jeho zprávy, které dřív odmítl
+     * jako neznámý druh (nebo je aplikace kvůli jeho schopnostem neposlala, [parkUnsupported]), se vrátí do fronty.
+     * Jen ty, které by na propagation uzlu ještě ležely ([PEER_UPGRADE_WAIT_MS]): starší zprávu by příjemce dostal
+     * později, než síť vůbec doručuje.
+     */
+    fun requeueRejectedByPeer(recipient: String, supportedKinds: Set<String>, nowMs: Long): Int =
+        store.inTransaction { synchronized(this) { requeueRejectedByPeerLocked(recipient, supportedKinds, nowMs) } }
+
+    private fun requeueRejectedByPeerLocked(recipient: String, supportedKinds: Set<String>, nowMs: Long): Int {
+        val waiting = store.all().filter {
+            it.recipient == recipient && awaitsPeerUpgrade(it) && it.kind in supportedKinds &&
+                nowMs - it.createdAtMs <= PEER_UPGRADE_WAIT_MS
+        }
+        if (waiting.isEmpty()) return 0
+        // Za měsíc čekání se u jednoho objektu sejde víc verzí (plánovač nabízí odmítnutý obsah znovu). Ven jde jen
+        // ta nejnovější; starší by příjemce stejně zahodil podle verze, jen by se zbytečně posílaly.
+        val candidates = waiting + store.openItems().filter { it.recipient == recipient }
+        var count = 0
+        for (item in waiting) {
+            inFlightLocalFastTrackUntil.remove(item.eventId)
+            if (candidates.any { other -> other.eventId != item.eventId && outdates(other, item) }) {
+                store.update(item.copy(state = DeliveryState.SUPERSEDED, lastError = null))
+            } else {
+                store.update(item.copy(state = DeliveryState.QUEUED, nextAttemptAtMs = 0L, lastError = null))
+                count++
+            }
+        }
+        return count
+    }
+
+    /** Dělá [newer] zprávu [older] téhož objektu zbytečnou? Stejná pravidla jako při zařazení ([enqueueLocked]). */
+    private fun outdates(newer: OutboxItem, older: OutboxItem): Boolean = when {
+        newer.recipient != older.recipient || newer.objectKey != older.objectKey -> false
+        newer.kind == older.kind -> older.kind in Kinds.supersedable && older.objectVersion < newer.objectVersion
+        else -> replaces(newer, older)
+    }
+
+    /**
+     * I-09: zprávy pro příjemce, jehož verze aplikace podle oznámených schopností jejich druh nezná ([supports] vrací
+     * `false`), se neposílají: skončí jako odmítnuté s [RejectReason.UNKNOWN_SCHEMA], stejně jako by je příjemce
+     * odmítl, jen bez cesty po síti. Vrátí je [requeueRejectedByPeer]. `null` (schopnosti neznámé) nic nemění.
+     */
+    fun parkUnsupported(nowMs: Long, supports: (recipient: String, kind: String) -> Boolean?): Int =
+        store.inTransaction {
+            synchronized(this) {
+                var count = 0
+                store.openItems().filter { it.state == DeliveryState.QUEUED && supports(it.recipient, it.kind) == false }.forEach {
+                    inFlightLocalFastTrackUntil.remove(it.eventId)
+                    store.update(it.copy(state = DeliveryState.REJECTED_BY_PEER, lastError = RejectReason.UNKNOWN_SCHEMA.name))
+                    store.onPeerOutcome(it, PeerOutcome.REJECTED, nowMs)
+                    count++
+                }
+                count
+            }
+        }
+
+    /** Položka fronty podle id (např. k čemu patří přijaté potvrzení). */
+    fun find(eventId: String): OutboxItem? = synchronized(this) { store.find(eventId) }
+
+    /**
      * Nahrazení starších verzí a vložení nové položky proběhne v jedné transakci (žádný stav „nahrazeno, ale nové
      * chybí“). Pořadí zámků DB → monitor odpovídá handlerům příjmu, které volají enqueue uvnitř transakce.
      */
     fun enqueue(item: OutboxItem): EnqueueResult = store.inTransaction { synchronized(this) { enqueueLocked(item) } }
+
+    /**
+     * Zařadí [item] a nahradí jím dosud neodeslané položky téhož druhu a objektu pro téhož příjemce bez ohledu na
+     * verzi. Pro zprávy, u kterých platí jen ta poslední (pozdrav kontaktu při opakovaném uložení téhož kontaktu):
+     * bez toho by příjemci odešla jedna kopie za každé uložení. Co už telefon opustilo, zůstává.
+     */
+    fun enqueueReplacing(item: OutboxItem): EnqueueResult = store.inTransaction {
+        synchronized(this) {
+            val replaced = store.openItems().filter {
+                it.state == DeliveryState.QUEUED && it.recipient == item.recipient && it.kind == item.kind && it.objectKey == item.objectKey
+            }
+            when (val result = enqueueLocked(item)) {
+                is EnqueueResult.Queued -> {
+                    replaced.forEach { store.update(it.copy(state = DeliveryState.SUPERSEDED)) }
+                    EnqueueResult.Queued(result.superseded + replaced.map { it.eventId })
+                }
+                else -> result
+            }
+        }
+    }
 
     private fun enqueueLocked(item: OutboxItem): EnqueueResult {
         if (item.sizeBytes > limits.maxEventBytes) return EnqueueResult.OverQuota
@@ -246,10 +372,10 @@ class OutboxManager(
         if (item.kind in Kinds.supersedable || isProjectionMutation(item)) {
             // Nahrazuje se jen to, co ještě neopustilo telefon; co už leží na cizím uzlu, vyřeší pořadí verzí u příjemce.
             // Zároveň nový upsert ruší neodeslaný PROJECTION_REMOVE stejného klíče a naopak (N-2).
-            store.openItems().filter { existing ->
+            // Cílený dotaz na položky téhož objektu: se čtením celé fronty při každém zařazení stálo zařazení N žádostí
+            // o odebrání (odvolané sdílení, odebraný kontakt) N² přečtených zpráv.
+            store.openFor(item.recipient, item.objectKey).filter { existing ->
                 existing.state == DeliveryState.QUEUED &&
-                    existing.recipient == item.recipient &&
-                    existing.objectKey == item.objectKey &&
                     (
                         (existing.kind == item.kind && existing.objectVersion < item.objectVersion) ||
                             (existing.kind != item.kind && replaces(item, existing))
@@ -264,6 +390,16 @@ class OutboxManager(
     }
 
     /**
+     * Zařadí víc položek v jedné transakci a pod jedním držením zámku fronty; výsledky jsou ve stejném pořadí jako
+     * [items]. Je pro volajícího, který je sám v transakci a zapisuje v ní i jinam (žádosti o odebrání a evidence
+     * odeslaného): o zámek fronty tak žádá jen jednou, na začátku. Kdyby o něj žádal pro každou položku zvlášť, mohlo
+     * by ho mezi dvěma položkami získat jiné vlákno, které pod ním čeká na zápis do databáze (výsledek odeslání,
+     * rušení položek), tedy na konec transakce volajícího, a obě vlákna by čekala na sebe.
+     */
+    fun enqueueAll(items: List<OutboxItem>): List<EnqueueResult> =
+        store.inTransaction { synchronized(this) { items.map(::enqueueLocked) } }
+
+    /**
      * Nahrazuje [newer] starší položku [older] téhož objektu? Rozhoduje verze objektu, ne hodiny telefonu (ty se
      * mohou posunout zpět). Při shodě verzí vyhrává odebrání, stejně jako u příjemce: upsert se stejnou verzí je
      * zastaralý, odebrání ne.
@@ -272,11 +408,12 @@ class OutboxManager(
         !isProjectionMutation(newer) || !isProjectionMutation(older) -> false
         older.objectVersion < newer.objectVersion -> true
         older.objectVersion > newer.objectVersion -> false
-        else -> newer.kind == Kinds.PROJECTION_REMOVE && older.kind == Kinds.PROJECTION_UPSERT
+        else -> newer.kind == Kinds.PROJECTION_REMOVE && older.kind in Kinds.supersedable
     }
 
+    /** Nová verze stavu objektu (projekce, kopie plánu, odpověď na návrh) nebo jeho odebrání. */
     private fun isProjectionMutation(item: OutboxItem): Boolean =
-        item.kind == Kinds.PROJECTION_UPSERT || item.kind == Kinds.PROJECTION_REMOVE
+        item.kind in Kinds.supersedable || item.kind == Kinds.PROJECTION_REMOVE
 
     /**
      * Jakmile novější verze objektu opustí telefon, starší otevřené verze téhož objektu už nemá smysl držet ani
@@ -312,7 +449,7 @@ class OutboxManager(
                 it.recipient in localPeers &&
                 (inFlightLocalFastTrackUntil[it.eventId] ?: 0L) <= nowMs
             val isStoredRetry = it.state == DeliveryState.STORED_IN_PROPAGATION && it.nextAttemptAtMs <= nowMs
-            val maskedByNewerRemove = it.kind == Kinds.PROJECTION_UPSERT &&
+            val maskedByNewerRemove = it.kind in Kinds.supersedable &&
                 newestOpenRemoveVersion[it.recipient to it.objectKey]?.let { rmVersion -> it.objectVersion <= rmVersion } == true
             !maskedByNewerRemove &&
                 (it.state == DeliveryState.QUEUED || it.state == DeliveryState.HANDED_TO_TRANSPORT || isLocalFastTrack || isStoredRetry) &&
@@ -334,14 +471,21 @@ class OutboxManager(
                 val attempts = it.attempts + 1
                 // Pokud aplikační ACK nedorazí do timeoutu, umožníme bezpečné opakování (idempotentní příjemce duplikát zahodí).
                 val retryAt = nowMs + maxOf(60_000L, backoff(attempts))
-                store.update(it.copy(state = DeliveryState.HANDED_TO_TRANSPORT, attempts = attempts, nextAttemptAtMs = retryAt))
+                // Chyba dřívějšího pokusu už neplatí: tento pokus síť převzala (jinak by ji UI i diagnostika ukazovaly dál).
+                store.update(
+                    it.copy(state = DeliveryState.HANDED_TO_TRANSPORT, attempts = attempts, nextAttemptAtMs = retryAt, lastError = null)
+                )
+                // Potvrzení příjemce je teprve na cestě: [resumeRecipient] položku po tuto dobu znovu nenabídne.
+                inFlightLocalFastTrackUntil[eventId] = nowMs + HANDED_ACK_GRACE_MS
                 retireOlderVersions(it)
             }
             TransportResult.StoredInPropagation -> {
                 // C-02: STORED po HANDED je výsledek téhož odeslání, ne další pokus.
                 val attempts = if (it.state == DeliveryState.HANDED_TO_TRANSPORT) it.attempts else it.attempts + 1
                 val retryAt = nowMs + limits.storedPropagationRetryMs
-                store.update(it.copy(state = DeliveryState.STORED_IN_PROPAGATION, attempts = attempts, nextAttemptAtMs = retryAt))
+                store.update(
+                    it.copy(state = DeliveryState.STORED_IN_PROPAGATION, attempts = attempts, nextAttemptAtMs = retryAt, lastError = null)
+                )
                 retireOlderVersions(it)
             }
             is TransportResult.Failed -> {
@@ -356,15 +500,25 @@ class OutboxManager(
     }
 
     /**
-     * Položka byla předána transportu a čeká se na výsledek: do [waitMs] se neodesílá znovu (bez duplicit v letu),
+     * Položka se právě předává transportu a čeká se na výsledek: do [waitMs] se neodesílá znovu (bez duplicit v letu),
      * pak ji `due` vrátí k dalšímu pokusu. Stav zůstává „čeká na spojení“ – nic se netvrdí o doručení.
+     *
+     * Vrací `false`, když položka odejít nesmí: od výběru v [due] ji zrušilo odvolání sdílení nebo odebrání kontaktu,
+     * nahradila ji novější verze, nebo ji zakrylo novější odebrání téhož objektu. Volající ji pak transportu nepředá
+     * (audit 2026-12 (11): dřív se zrušená položka odeslala, protože tady o jejím stavu nikdo nedal vědět).
      */
-    fun markAttempt(eventId: String, nowMs: Long, waitMs: Long) = synchronized(this) {
-        val it = store.find(eventId) ?: return@synchronized
-        if (it.state != DeliveryState.QUEUED && it.state != DeliveryState.HANDED_TO_TRANSPORT && it.state != DeliveryState.STORED_IN_PROPAGATION) return@synchronized
+    fun markAttempt(eventId: String, nowMs: Long, waitMs: Long): Boolean = synchronized(this) {
+        val it = store.find(eventId)?.takeIf { it.state in open && !maskedByNewerRemove(it) } ?: return@synchronized false
         inFlightLocalFastTrackUntil[eventId] = nowMs + waitMs
         store.update(it.copy(nextAttemptAtMs = nowMs + waitMs))
+        true
     }
+
+    /** Souhrn, k jehož objektu čeká novější (nebo stejně staré) odebrání, už neodchází; stejně ho skrývá [due]. */
+    private fun maskedByNewerRemove(item: OutboxItem): Boolean =
+        item.kind in Kinds.supersedable && store.openFor(item.recipient, item.objectKey).any {
+            it.kind == Kinds.PROJECTION_REMOVE && it.state in open && item.objectVersion <= it.objectVersion
+        }
 
     /**
      * Přijetí ACK platí jen od příjemce dané události; cizí identita cizí událost nepotvrdí. Změna stavu položky
@@ -373,24 +527,37 @@ class OutboxManager(
     fun onAck(from: String, ack: Ack, nowMs: Long = System.currentTimeMillis()): Boolean =
         store.inTransaction { synchronized(this) { onAckLocked(from, ack, nowMs) } }
 
+    /**
+     * Audit 2026-12 (21): odpověď příjemce mění jen položku, která na ni ještě čeká.
+     *
+     * Odmítnutí a žádost o snapshot spouštějí práci (nový snapshot, vynulování evidence, zrušení položky), proto
+     * platí jen pro otevřenou položku. Dřív je příjemce mohl uplatnit i na položku zrušenou odvoláním sdílení,
+     * nahrazenou nebo vypršelou. Zrušená a vypršelá položka se odpovědí příjemce nemění vůbec.
+     *
+     * Potvrzení doručení nic nespouští a příjemce ho umí poslat jen k události, kterou opravdu dostal (id události je
+     * náhodné). Proto ještě uzavře položku odloženou ([DeliveryState.FAILED_PERMANENT],
+     * [DeliveryState.REJECTED_BY_PEER]; kopie mohla dojít jinou cestou a zbytečně by se posílala znovu) a starší
+     * verzi staženou poté, co telefon opustila novější.
+     */
     private fun onAckLocked(from: String, ack: Ack, nowMs: Long): Boolean {
         val it = store.find(ack.refEventId)?.takeIf { it.recipient == from } ?: return false
-        if (it.state != DeliveryState.ACKED) {
-            when (ack.status) {
-                Ack.Status.ACCEPTED, Ack.Status.DUPLICATE, Ack.Status.STALE -> onDelivered(it, ack.status, nowMs)
-                Ack.Status.REJECTED, Ack.Status.NEED_SNAPSHOT -> onRefused(it, ack, nowMs)
-            }
+        val delivered = ack.status in DELIVERED_STATUSES
+        when {
+            it.state in open -> if (delivered) onDelivered(it, ack.status, nowMs) else onRefused(it, ack, nowMs)
+            it.state in CONFIRMABLE_WHEN_CLOSED && delivered -> onDelivered(it, ack.status, nowMs)
+            else -> Unit
         }
         return true
     }
 
     private fun onDelivered(it: OutboxItem, status: Ack.Status, nowMs: Long) {
-        store.update(it.copy(state = DeliveryState.ACKED))
+        inFlightLocalFastTrackUntil.remove(it.eventId)
+        store.update(it.copy(state = DeliveryState.ACKED, lastError = null))
         store.onPeerOutcome(it, if (status == Ack.Status.STALE) PeerOutcome.STALE else PeerOutcome.CONFIRMED, nowMs)
         if (it.kind != Kinds.PROJECTION_REMOVE) return
         store.openItems().filter { old ->
             old.state in open &&
-                old.kind == Kinds.PROJECTION_UPSERT &&
+                old.kind in Kinds.supersedable &&
                 old.recipient == it.recipient &&
                 old.objectKey == it.objectKey &&
                 replaces(it, old)
@@ -400,6 +567,7 @@ class OutboxManager(
     }
 
     private fun onRefused(it: OutboxItem, ack: Ack, nowMs: Long) {
+        inFlightLocalFastTrackUntil.remove(it.eventId)
         val rejected = ack.status == Ack.Status.REJECTED
         when {
             rejected && ack.reason == RejectReason.NOT_PERMITTED.name -> {
@@ -442,13 +610,22 @@ class OutboxManager(
     /**
      * Po změně propagation uzlu: položky uložené na původním uzlu se nabídnou k odeslání hned, protože nový uzel
      * je nemá. Jinak se uložená položka znovu nenahrává ([ProtocolLimits.storedPropagationRetryMs]).
+     *
+     * H2-01: totéž pro příjemce, který nás právě spároval a dřívější kopie na uzlu smazal, protože nás neznal. Stejný
+     * uzel stejnou zprávu podruhé nepřijme, proto [onRedeposit] dostane každou takovou položku, aby transport zahodil
+     * hotový vklad a zprávu zabalil znovu.
      */
-    fun redepositStored(@Suppress("UNUSED_PARAMETER") nowMs: Long, recipient: String? = null): Int = synchronized(this) {
+    fun redepositStored(
+        @Suppress("UNUSED_PARAMETER") nowMs: Long,
+        recipient: String? = null,
+        onRedeposit: (OutboxItem) -> Unit = {},
+    ): Int = synchronized(this) {
         var count = 0
         store.openItems().filter {
             it.state == DeliveryState.STORED_IN_PROPAGATION && (recipient == null || it.recipient == recipient) && it.nextAttemptAtMs > 0L
         }.forEach {
             inFlightLocalFastTrackUntil.remove(it.eventId)
+            runCatchingCancellable { onRedeposit(it) }
             store.update(it.copy(nextAttemptAtMs = 0L))
             count++
         }
@@ -458,9 +635,12 @@ class OutboxManager(
     /** Odvolání před odesláním: zruší se čekající položky grantu. Vrací počet těch, které už opustily telefon. */
     data class CancelResult(val cancelled: Int, val alreadyLeft: Int)
 
-    /** Open items plus parked permanent failures: both can still reach the recipient (the latter after a requeue). */
+    /**
+     * Open items plus parked permanent failures and items waiting for the recipient's update (I-09): all of them can
+     * still reach the recipient after a requeue, so a revoked grant or a removed contact must cancel them too.
+     */
     private fun cancellable(): List<OutboxItem> =
-        store.openItems() + store.all().filter { it.state == DeliveryState.FAILED_PERMANENT }
+        store.openItems() + store.all().filter { it.state == DeliveryState.FAILED_PERMANENT || awaitsPeerUpgrade(it) }
 
     fun cancelForGrant(grantId: String): CancelResult = synchronized(this) {
         var c = 0; var left = 0
@@ -481,7 +661,7 @@ class OutboxManager(
                     cancelledIds += it.eventId
                     left++
                 }
-                DeliveryState.FAILED_PERMANENT -> {
+                DeliveryState.FAILED_PERMANENT, DeliveryState.REJECTED_BY_PEER -> {
                     // Audit 2026-12 (2): a parked permanent failure would be put back to QUEUED by
                     // requeuePermanentFailures and delivered to a revoked grant or removed contact.
                     store.update(it.copy(state = DeliveryState.CANCELLED))
@@ -516,7 +696,7 @@ class OutboxManager(
                     cancelledIds += it.eventId
                     left++
                 }
-                DeliveryState.FAILED_PERMANENT -> {
+                DeliveryState.FAILED_PERMANENT, DeliveryState.REJECTED_BY_PEER -> {
                     // Audit 2026-12 (2): a parked permanent failure would be put back to QUEUED by
                     // requeuePermanentFailures and delivered to a revoked grant or removed contact.
                     store.update(it.copy(state = DeliveryState.CANCELLED))
@@ -531,8 +711,37 @@ class OutboxManager(
     }
 
     /**
-     * Nepotvrzený souhrn starší než TTL se nahradí aktuálním snapshotem. Revize plánů a odvolání zůstávají
-     * čekat. Vrací klíče objektů, pro které má aplikace vygenerovat nový snapshot.
+     * Zruší položky, které vybere [select], a vrátí je tak, jak byly před zrušením. Vybírá se ze všeho, co ještě může
+     * příjemci odejít ([cancellable]): otevřené položky, odložená trvalá selhání i zprávy, které čekají na aktualizaci
+     * aplikace příjemce (I-09). Uzavřených položek se nedotkne.
+     *
+     * Je pro volající mimo tuto třídu, kteří ruší podle vlastního pravidla (člen vyřazený z kruhu, stažená žádost
+     * o souhlas, přijetí vazby, které předběhlo její zrušení). Dřív si brali zámek fronty sami (`synchronized(outbox)`)
+     * a teprve pod ním četli a přepisovali řádky v databázi, tedy v opačném pořadí, než jaké drží tato třída, a s vláknem,
+     * které do fronty řadí zevnitř transakce, mohli uváznout. Každý z nich si navíc vedl vlastní seznam stavů, které
+     * ještě mohou odejít, a zprávy čekající na aktualizaci příjemce v něm chyběly.
+     */
+    fun cancelWhere(select: (OutboxItem) -> Boolean): List<OutboxItem> = synchronized(this) {
+        val cancelled = cancellable().filter(select)
+        cancelled.forEach {
+            store.update(it.copy(state = DeliveryState.CANCELLED))
+            inFlightLocalFastTrackUntil.remove(it.eventId)
+        }
+        cancelled.forEach { runCatchingCancellable { onItemCancelled?.invoke(it.eventId) } }
+        cancelled
+    }
+
+    /**
+     * Provede [block] ve stejném pořadí zámků jako metody fronty: v transakci úložiště a pod zámkem fronty. Je pro
+     * volajícího, který musí v jednom kroku ověřit vlastní stav a podle něj změnit řádky fronty (zrušení výměny klíče,
+     * dokud žádné oznámení neodešlo): mezi ověřením a změnou pak fronta nic neodešle ani nezařadí. Zámek fronty si
+     * nikdo mimo tuto třídu nebere přímo (`synchronized(outbox)`); hlídá to OutboxQueueLockUseTest.
+     */
+    fun <T> exclusively(block: () -> T): T = synchronized(this) { block() }
+
+    /**
+     * Nepotvrzený souhrn (a kopie plánu či odpověď na návrh) starší než TTL se nahradí aktuálním snapshotem. Návrhy
+     * plánů a odvolání zůstávají čekat. Vrací klíče objektů, pro které má aplikace vygenerovat nový snapshot.
      */
     fun expireStale(nowMs: Long): List<Pair<String, String>> = store.inTransaction { synchronized(this) { expireStaleLocked(nowMs) } }
 
@@ -548,7 +757,7 @@ class OutboxManager(
                 }
                 // Řídicí zprávy a žádosti pro příjemce, který si je nevyzvedl: po vypršení se už nedrží ve frontě. Klíč se
                 // nevrací jako žádost o snapshot; odebrání znovu vytvoří plánovač z evidence, až bude příjemce k zastižení.
-                (it.kind in Kinds.control || it.kind == Kinds.SNAPSHOT_REQUEST) && age > limits.controlTtlMs -> {
+                (it.kind in Kinds.control || it.kind in EXPIRING_REQUESTS) && age > limits.controlTtlMs -> {
                     store.update(it.copy(state = DeliveryState.EXPIRED_NEEDS_SNAPSHOT, lastError = CONTROL_TTL_EXPIRED))
                     inFlightLocalFastTrackUntil.remove(it.eventId)
                     runCatchingCancellable { onItemCancelled?.invoke(it.eventId) }
@@ -580,11 +789,40 @@ class OutboxManager(
     }
 
     companion object {
+        /**
+         * Zprávy, které po [ProtocolLimits.controlTtlMs] bez vyzvednutí ztrácejí smysl, stejně jako řídicí zprávy:
+         * žádost o snapshot, pozdrav kontaktu (H2-01) a oznámení schopností (I-09; nové vznikne při další změně).
+         */
+        private val EXPIRING_REQUESTS = setOf(Kinds.SNAPSHOT_REQUEST, Kinds.CONTACT_HELLO, Kinds.CAPABILITIES)
+
         /** Značka v `nextAttemptAtMs` položky ve stavu EXPIRED_NEEDS_SNAPSHOT: žádost o snapshot ještě nebyla předána aplikaci. */
         const val SNAPSHOT_RESET_PENDING: Long = Long.MAX_VALUE
 
         /** `lastError` řídicí zprávy, která vypršela nevyzvednutá. */
         const val CONTROL_TTL_EXPIRED = "CONTROL_TTL_EXPIRED"
+
+        /**
+         * Jak dlouho zpráva odmítnutá jako neznámý druh čeká na aktualizaci aplikace příjemce (I-09): stejně dlouho,
+         * jako by ji držel propagation uzel. Potom se z fronty smaže.
+         */
+        const val PEER_UPGRADE_WAIT_MS: Long = ProtocolLimits.NODE_MESSAGE_EXPIRY_MS
+
+        /**
+         * Jak dlouho po předání transportu se čeká na potvrzení příjemce, než položku smí znovu nabídnout
+         * [resumeRecipient]. Příjemce potvrzuje až po uložení a během svého okna synchronizace potvrzení odkládá.
+         */
+        const val HANDED_ACK_GRACE_MS: Long = 30_000
+
+        /** Odpovědi příjemce, které znamenají, že zprávu má (uložil ji, už ji měl, nebo má novější verzi). */
+        private val DELIVERED_STATUSES = setOf(Ack.Status.ACCEPTED, Ack.Status.DUPLICATE, Ack.Status.STALE)
+
+        /** Uzavřené stavy, ve kterých se ještě zapíše potvrzení doručení ([onAckLocked]); odmítnutí už ne. */
+        private val CONFIRMABLE_WHEN_CLOSED =
+            setOf(DeliveryState.FAILED_PERMANENT, DeliveryState.REJECTED_BY_PEER, DeliveryState.SUPERSEDED)
+
+        /** Odmítnutá zpráva, kterou může vrátit do fronty aktualizace aplikace příjemce ([requeueRejectedByPeer]). */
+        fun awaitsPeerUpgrade(item: OutboxItem): Boolean =
+            item.state == DeliveryState.REJECTED_BY_PEER && item.lastError == RejectReason.UNKNOWN_SCHEMA.name
 
         /** Důvody odmítnutí příjemcem, které se opakováním stejné zprávy nezmění. */
         val DETERMINISTIC_REJECTIONS: Set<String> = setOf(

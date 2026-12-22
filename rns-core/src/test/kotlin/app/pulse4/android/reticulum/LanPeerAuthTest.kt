@@ -57,6 +57,51 @@ class LanPeerAuthTest {
     }
 
     @Test
+    fun `the who answer has the same shape for any number of contacts (audit 6, finding 10)`() {
+        val self = key()
+        val decoyKey = LanPeerAuth.decoyKey(self)
+        val nonce = LanPeerAuth.newNonceHex()
+        val endpoint = LanPeerAuth.endpointKey(byteArrayOf(192.toByte(), 168.toByte(), 1, 20), 40123)
+        fun realTags(n: Int) = List(n) { LanPeerAuth.whoTagBound(LanPeerAuth.pairKey(self, key().generatePublicKey().encoded), nonce, endpoint) }
+
+        val bodies = listOf(0, 1, 7, LanPeerAuth.MAX_TAGS, LanPeerAuth.MAX_TAGS + 40).map { n ->
+            val real = realTags(n)
+            val body = LanPeerAuth.whoResponseBody(real, decoyKey, nonce, endpoint)
+            val offered = LanPeerAuth.parseTags(body)
+            assertEquals(LanPeerAuth.MAX_TAGS, offered.size, "$n contacts")
+            assertEquals(LanPeerAuth.MAX_TAGS, offered.toSet().size, "no tag twice")
+            assertTrue(offered.containsAll(real.take(LanPeerAuth.MAX_TAGS)), "every contact still finds its tag")
+            body
+        }
+        assertEquals(1, bodies.map { it.length }.toSet().size, "the length says nothing about the number of contacts")
+        assertEquals(1, bodies.map { it.lines().size }.toSet().size)
+    }
+
+    @Test
+    fun `asking the same question again does not single out the real tags`() {
+        val self = key()
+        val decoyKey = LanPeerAuth.decoyKey(self)
+        assertTrue(decoyKey.contentEquals(LanPeerAuth.decoyKey(self)), "the same after an app restart")
+        assertFalse(decoyKey.contentEquals(LanPeerAuth.decoyKey(key())))
+        val nonce = LanPeerAuth.newNonceHex()
+        val endpoint = LanPeerAuth.endpointKey(byteArrayOf(10, 0, 0, 7), 5000)
+        val real = List(3) { LanPeerAuth.whoTagBound(LanPeerAuth.pairKey(self, key().generatePublicKey().encoded), nonce, endpoint) }
+
+        val first = LanPeerAuth.parseTags(LanPeerAuth.whoResponseBody(real, decoyKey, nonce, endpoint))
+        val again = LanPeerAuth.parseTags(LanPeerAuth.whoResponseBody(real, decoyKey, nonce, endpoint))
+        // Random decoys would differ between the two answers and leave exactly the three real tags in common.
+        assertEquals(first.toSet(), again.toSet())
+        assertNotEquals(first, again, "the order is random")
+
+        // Another question (or the same one asked at another address) gets entirely different tags.
+        val other = LanPeerAuth.parseTags(LanPeerAuth.whoResponseBody(emptyList(), decoyKey, LanPeerAuth.newNonceHex(), endpoint))
+        assertTrue(first.intersect(other.toSet()).isEmpty())
+        val elsewhere = LanPeerAuth.endpointKey(byteArrayOf(10, 0, 0, 8), 5000)
+        val moved = LanPeerAuth.parseTags(LanPeerAuth.whoResponseBody(emptyList(), decoyKey, nonce, elsewhere))
+        assertTrue(first.intersect(moved.toSet()).isEmpty())
+    }
+
+    @Test
     fun `ack tag binds the body`() {
         val a = key(); val b = key()
         val k = LanPeerAuth.pairKey(a, b.generatePublicKey().encoded)

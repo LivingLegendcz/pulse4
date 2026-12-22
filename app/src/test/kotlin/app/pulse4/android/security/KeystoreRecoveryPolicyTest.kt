@@ -43,11 +43,13 @@ class KeystoreRecoveryPolicyTest {
         var opens = 0
         var failures = ArrayDeque<Throwable>()
         var always: (() -> Throwable)? = null
+
+        /** Chyba jen pro konkrétní zapečetěný blok (poškozený nebo nečitelný soubor při fungujícím klíči). */
+        var failFor: ((ByteArray) -> Throwable?)? = null
         override fun seal(plain: ByteArray): ByteArray = ByteArray(12) { 1 } + plain + ByteArray(16) { 2 }
         override fun open(sealed: ByteArray): ByteArray {
             opens++
-            always?.let { throw it() }
-            failures.removeFirstOrNull()?.let { throw it }
+            (always?.invoke() ?: failFor?.invoke(sealed) ?: failures.removeFirstOrNull())?.let { throw it }
             return sealed.copyOfRange(12, sealed.size - 16)
         }
         override fun hasMasterKey(): Boolean = true
@@ -141,15 +143,15 @@ class KeystoreRecoveryPolicyTest {
 
     @Test
     fun `retry is always offered and destructive options need the failure to repeat in later process starts`() {
-        fun issue(kind: CriticalSecretKind, recoverable: Boolean, starts: Int) =
-            CorruptedSecretIssue(kind, "x", "E", recoverable = recoverable, failedStarts = starts)
+        fun issue(kind: CriticalSecretKind, recoverable: Boolean, starts: Int, boots: Int = RecoveryPolicy.KEYSTORE_BOOTS) =
+            CorruptedSecretIssue(kind, "x", "E", recoverable = recoverable, failedStarts = starts, failedBoots = boots)
         // Výslovné poškození: dva starty. Přechodné nebo nezařaditelné (i nečitelná databáze): tři starty.
         assertTrue(resolveRecoveryActions(issue(CriticalSecretKind.DB_KEY, false, 1)).showRetryOnly)
         assertFalse(resolveRecoveryActions(issue(CriticalSecretKind.DB_KEY, false, 2)).showRetryOnly)
         assertTrue(resolveRecoveryActions(issue(CriticalSecretKind.DB_KEY, true, 2)).showRetryOnly)
         assertFalse(resolveRecoveryActions(issue(CriticalSecretKind.DB_KEY, true, 3)).showRetryOnly)
         assertTrue(resolveRecoveryActions(issue(CriticalSecretKind.DB_UNREADABLE, true, 2)).showRetryOnly)
-        val unreadable = resolveRecoveryActions(issue(CriticalSecretKind.DB_UNREADABLE, true, 3))
+        val unreadable = resolveRecoveryActions(issue(CriticalSecretKind.DB_UNREADABLE, true, 3, boots = 1))
         assertTrue(unreadable.allowBackupRestore && unreadable.allowDatabaseReset && !unreadable.allowIdentityReset)
     }
 
@@ -165,7 +167,9 @@ class KeystoreRecoveryPolicyTest {
                 assertFalse(actions.allowDatabaseReset)
             }
         }
-        val escalated = CorruptedSecretIssue(CriticalSecretKind.RETICULUM_IDENTITY, SecretStore.RETICULUM_IDENTITY, "E", failedStarts = 2)
+        val escalated = CorruptedSecretIssue(
+            CriticalSecretKind.RETICULUM_IDENTITY, SecretStore.RETICULUM_IDENTITY, "E", failedStarts = 2, failedBoots = RecoveryPolicy.KEYSTORE_BOOTS,
+        )
         assertTrue(resolveRecoveryActions(escalated).allowIdentityReset)
     }
 
@@ -173,18 +177,18 @@ class KeystoreRecoveryPolicyTest {
     fun `ledger counts distinct process starts survives a restart and is cleared by a healthy start`() {
         val file = File(newTempDir(), RecoveryLedger.FILE_NAME)
         var token = "start-1"
-        val ledger = RecoveryLedger(file) { token }
-        assertEquals(1, ledger.recordFailure("DB_KEY"))
-        assertEquals(1, ledger.recordFailure("DB_KEY"), "the same process start counts once")
+        val ledger = RecoveryLedger(file, token = { token })
+        assertEquals(1, ledger.recordFailure("DB_KEY").starts)
+        assertEquals(1, ledger.recordFailure("DB_KEY").starts, "the same process start counts once")
         token = "start-2"
         // Nový proces čte soubor znovu.
-        val afterRestart = RecoveryLedger(file) { token }
+        val afterRestart = RecoveryLedger(file, token = { token })
         assertEquals(1, afterRestart.failedStarts("DB_KEY"))
-        assertEquals(2, afterRestart.recordFailure("DB_KEY"))
-        assertEquals(1, afterRestart.recordFailure("RETICULUM_IDENTITY"), "each kind is counted on its own")
-        assertEquals(2, RecoveryLedger(file) { "start-3" }.failedStarts("DB_KEY"))
+        assertEquals(2, afterRestart.recordFailure("DB_KEY").starts)
+        assertEquals(1, afterRestart.recordFailure("RETICULUM_IDENTITY").starts, "each kind is counted on its own")
+        assertEquals(2, RecoveryLedger(file, token = { "start-3" }).failedStarts("DB_KEY"))
         afterRestart.clear()
-        assertEquals(0, RecoveryLedger(file) { "start-3" }.failedStarts("DB_KEY"))
+        assertEquals(0, RecoveryLedger(file, token = { "start-3" }).failedStarts("DB_KEY"))
     }
 
     @Test
@@ -193,26 +197,31 @@ class KeystoreRecoveryPolicyTest {
         val file = File(dir, RecoveryLedger.FILE_NAME).apply {
             printWriter().use { out -> listOf("garbage", "DB_KEY;x;y", ";;", "DB_KEY;2;old").forEach(out::println) }
         }
-        assertEquals(2, RecoveryLedger(file) { "new" }.failedStarts("DB_KEY"))
+        assertEquals(2, RecoveryLedger(file, token = { "new" }).failedStarts("DB_KEY"))
         var token = "a"
-        val unwritable = RecoveryLedger(File(File(dir, "missing-folder"), RecoveryLedger.FILE_NAME)) { token }
-        assertEquals(1, unwritable.recordFailure("DB_KEY"))
+        val unwritable = RecoveryLedger(File(File(dir, "missing-folder"), RecoveryLedger.FILE_NAME), token = { token })
+        assertEquals(1, unwritable.recordFailure("DB_KEY").starts)
         token = "b"
-        assertEquals(2, unwritable.recordFailure("DB_KEY"))
+        assertEquals(2, unwritable.recordFailure("DB_KEY").starts)
     }
 
     @Test
-    fun `a transient failure that lasts three process starts allows a new database and keeps the identity`() {
+    fun `a transient failure that lasts three process starts and a phone restart allows a new database and keeps the identity`() {
         val dir = newTempDir()
         val dbFile = File(dir, "pulse4.db")
-        val vault = vault(dir, CountingSealer(), dbFile)
+        val sealer = CountingSealer()
+        val vault = vault(dir, sealer, dbFile)
         val secrets = SecretStore(dir, vault, MapOperationalStore())
         vault.databasePassphrase()
         dbFile.writeText("encrypted-db")
         secrets.putString(SecretStore.RETICULUM_IDENTITY, "identity")
+        // Klíč databáze nejde otevřít chybou, kterou neumíme zařadit; hlavní klíč jinak funguje.
+        val dbKey = File(dir, KeyVault.DB_KEY_NAME).readBytes()
+        sealer.failFor = { blob -> if (blob.contentEquals(dbKey)) ProviderException("busy") else null }
 
         repeat(RecoveryPolicy.TRANSIENT_STARTS) { start ->
-            ProcessStart.renewForTest()
+            // Restart telefonu až před posledním startem: do té doby se nesmí nic smazat ani po třech startech procesu.
+            if (start + 1 == RecoveryPolicy.TRANSIENT_STARTS) ProcessStart.rebootForTest() else ProcessStart.renewForTest()
             SecretRecoveryState.clear()
             vault.reportCriticalFailure(CriticalSecretKind.DB_KEY, KeyVault.DB_KEY_NAME, ProviderException("busy"), recoverable = true)
             val issue = assertNotNull(vault.recoveryIssue.value)

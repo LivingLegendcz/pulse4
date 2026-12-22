@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Contact pairing, QR scanner and request notifications (review, batch 2). Czech is in values/. -->
+<resources>
+    <!-- QR scanner: CameraX + ZXing on the phone only, the same for adults and minors -->
+    <string name="pairing_scan_rationale">The camera is only used to read the code. The image is processed on this phone, never stored and never sent anywhere.</string>
+    <string name="pairing_scan_permission_title">Camera access</string>
+    <string name="pairing_scan_permission_body">Pulse4 needs the camera to read the QR code. The image is processed only on this phone, never stored and never sent anywhere. You can paste the code as text instead.</string>
+    <string name="pairing_scan_permission_allow">Allow camera</string>
+    <string name="pairing_scan_permission_denied">Without camera access, paste the code as text below.</string>
+    <string name="pairing_scan_permission_blocked">Camera access is turned off in the system settings. Turn it on there, or paste the code as text below.</string>
+    <string name="pairing_scan_open_settings">Open app settings</string>
+    <string name="pairing_scan_hint">Point the camera at the QR code</string>
+    <string name="pairing_scan_no_camera">The camera could not be started. Close the scanner and paste the code as text.</string>
+    <string name="pairing_scan_no_camera_hardware">This device has no camera. Paste the code as text below.</string>
+    <string name="pairing_scan_close">Close scanner</string>
+    <string name="pairing_scan_torch_on">Turn on the light</string>
+    <string name="pairing_scan_torch_off">Turn off the light</string>
+    <string name="pairing_scan_wrong_contact_code">This is not a Pulse4 pairing code. Point the camera at the code on the My QR code tab of the other phone.</string>
+    <string name="pairing_scan_wrong_node_code">This is not a usable Reticulum node configuration.</string>
+
+    <!-- Two-way pairing (H2-01): pairing requests, traces of unpaired phones, wizard step 2 -->
+    <string name="pairing_request_title">Pairing request</string>
+    <string name="pairing_request_body">%1$s added you as a contact and wants to pair with you. Accept only if you know this person and the key fingerprint matches.</string>
+    <string name="pairing_request_fingerprint">Key fingerprint: %1$s</string>
+    <string name="pairing_request_compare">Compare the fingerprint with the one the other person sees in Pulse4 on the My QR code tab.</string>
+    <string name="pairing_request_waiting">Waiting for pairing: %1$s</string>
+    <string name="pairing_request_accept">Add contact</string>
+    <string name="pairing_request_decline">Decline</string>
+    <string name="pairing_request_accepted">Contact %1$s is saved and pairing now works both ways. Whatever this contact sent you arrives at the next connection.</string>
+    <string name="pairing_request_declined">The request is declined. Further requests from this phone will not be shown; you can still pair by QR code.</string>
+    <string name="pairing_request_gone">The request is no longer valid.</string>
+    <string name="pairing_request_uninvited">This request did not come through your current pairing code. Anyone who knows your phone\'s address from the network can send one. Accept it only if you know the sender and the key fingerprint matches.</string>
+    <string name="pairing_request_declined_code_changed">The request was declined. Further requests from that phone will not be shown; you can still pair by QR code. Your pairing code has changed: a request sent with the old code will no longer arrive with a notification.</string>
+    <string name="pairing_code_too_long">This is not a Pulse4 pairing code: the text is too long.</string>
+    <string name="pairing_code_unreadable">The code could not be read. Paste the whole pairing code text from the other phone.</string>
+    <string name="pairing_code_unsupported_version">This pairing code comes from a newer version of Pulse4. Update the app on this phone.</string>
+    <string name="pairing_code_bad_key">The pairing code contains an invalid public key.</string>
+    <string name="pairing_code_bad_address">The pairing code contains an invalid address.</string>
+    <string name="pairing_code_bad_name">The pairing code contains an invalid name.</string>
+    <string name="pairing_save_failed">The contact could not be saved. Please try again.</string>
+    <string name="pairing_request_action_failed">The action could not be completed. Please try again.</string>
+    <string name="pairing_qr_code_description">My pairing QR code</string>
+    <string name="pairing_trace_title">An unpaired phone tried to reach you</string>
+    <string name="pairing_trace_body">It sent you: %1$s. Messages from phones you are not paired with are discarded. If you know whose phone it is, scan their QR code (Contact pairing, Add contact); the message is then sent again.</string>
+    <string name="pairing_trace_dismiss">Hide</string>
+    <string name="pairing_trace_dismissed">Hidden. Further messages from this phone will not show up here any more; you can still pair with it using a QR code.</string>
+    <string name="pairing_kind_family_link">a family-link request</string>
+    <string name="pairing_kind_guardian_consent">a guardian consent request</string>
+    <string name="pairing_kind_circle">a circle invitation or change</string>
+    <string name="pairing_kind_shared_data">shared data</string>
+    <string name="pairing_kind_plan">a training plan</string>
+    <string name="pairing_kind_snapshot">a request for current data</string>
+    <string name="pairing_kind_admin_handover">a circle admin handover</string>
+    <string name="pairing_kind_hello">an unverified pairing request</string>
+    <string name="pairing_kind_other">a message</string>
+    <string name="pairing_step_two_title">Step 2 of 2: now the other phone</string>
+    <string name="pairing_step_two_body">Contact %1$s is saved. On the other phone, now scan this code, or confirm there the pairing request Pulse4 has just sent it (after comparing the fingerprint). Until then the other phone will not accept your messages.</string>
+    <string name="pairing_step_two_body_local">Contact %1$s is saved. On the other phone, now scan this code. Pulse4 is set to local Wi-Fi only, and there your phone can reach the other phone only after the other phone has scanned you; until then your messages do not arrive.</string>
+    <string name="pairing_step_scan_other">Scan the other side\'s code</string>
+    <string name="pairing_own_code">This is this phone\'s own code. Scan the code on the other phone.</string>
+    <string name="pairing_address_mismatch">The address in the code does not match the key. The code is damaged or forged.</string>
+
+    <!-- Notifications about requests waiting for the user (H2-03); never any health data -->
+    <string name="notify_channel_family">Family and approvals</string>
+    <string name="notify_channel_family_description">Family link requests, children\'s requests for approval, new members of children\'s circles, guardian replacement and the end of supervision.</string>
+    <string name="notify_channel_contacts">Contacts</string>
+    <string name="notify_channel_contacts_description">Pairing requests from people who scanned your QR code, and key changes of your contacts.</string>
+    <string name="notify_channel_circles">Circles and plans</string>
+    <string name="notify_channel_circles_description">Circle invitations, new circle members, circle admin handovers and takeovers, and plan change proposals.</string>
+    <string name="notify_request_public_title">Pulse4</string>
+    <string name="notify_request_public_text">A new request is waiting for your decision.</string>
+    <string name="notify_request_someone">A contact</string>
+    <string name="notify_request_circle_member">A circle member</string>
+    <string name="notify_pairing_title">Pairing request</string>
+    <string name="notify_pairing_text">%1$s wants to add you as a contact. Compare the key fingerprint before you accept.</string>
+    <string name="notify_family_link_title">Family link request</string>
+    <string name="notify_family_link_text">%1$s sent a family link request. Confirm or decline it.</string>
+    <string name="notify_guardian_consent_title">Your child asks for approval</string>
+    <string name="notify_guardian_consent_text">%1$s is waiting for your approval.</string>
+    <string name="notify_circle_invitation_title">Circle invitation</string>
+    <string name="notify_circle_invitation_text">An invitation to the circle %1$s is waiting for your decision.</string>
+    <string name="notify_circle_member_title">A circle waits for your confirmation</string>
+    <string name="notify_circle_member_text">Circle %2$s – extending your sharing waits for your confirmation: %1$s.</string>
+    <string name="notify_admin_handover_title">Circle admin handover</string>
+    <string name="notify_admin_handover_text">%1$s offers you the administration of the circle %2$s.</string>
+    <string name="notify_plan_proposal_title">Plan change proposal</string>
+    <string name="notify_plan_proposal_text">%1$s proposes a change to your training plan.</string>
+    <!-- Batch 2 integration: notices about a circle takeover (B-13), new members of a child's circle (B-08) and the public version of informative notices -->
+    <string name="notify_notice_public_text">A new message. Unlock the phone to see the details.</string>
+    <string name="notify_admin_claim_title">Request to take over a circle</string>
+    <string name="notify_admin_claim_text">%1$s wants to take over the administration of the circle %2$s. To stay its admin, confirm it in the circle\'s detail.</string>
+    <string name="notify_child_circle_members_title">New members in your child\'s circle</string>
+    <string name="notify_child_circle_members_text">%1$s: more members joined the circle %2$s. See who they are in Settings → Family.</string>
+    <plurals name="requests_waiting_banner">
+        <item quantity="one">%d request is waiting for your decision.</item>
+        <item quantity="other">%d requests are waiting for your decision.</item>
+    </plurals>
+
+    <!-- Double taps and gaps in flows (H2-12) -->
+    <string name="family_request_waiting_for_them">Your request to this contact is already waiting for confirmation. You can send it again; no new link is created.</string>
+    <string name="family_request_waiting_for_me">This contact has already sent you a family link request. Confirm it in Waiting requests.</string>
+    <string name="family_request_linked">You already have a family link with this contact.</string>
+    <string name="family_request_resent">The family link request was sent again. No new link was created.</string>
+    <string name="family_request_sent">Family link request sent. Confirming it does not share any health data automatically; permissions are set separately.</string>
+    <string name="family_request_failed">The request could not be sent. Please try again.</string>
+    <string name="group_create_and_open">Create and open</string>
+    <string name="group_create_and_ask_parent">Create and ask a parent</string>
+    <string name="group_create_failed">The circle could not be created. Please try again.</string>
+    <string name="garmin_logout_title">Sign out of Garmin Connect?</string>
+    <string name="garmin_logout_text">Pulse4 stops downloading data from the Garmin Connect account. Data already downloaded stays. To download again you will have to sign in with your Garmin email and password.</string>
+    <string name="welcome_sources_title">Where does your data come from?</string>
+    <string name="welcome_sources_body">Pulse4 shows sleep, heart rate, steps, weight and activities from your devices. Connect Garmin, Withings or Health Connect so that data appears on the Today screen.</string>
+    <string name="welcome_sources_connect">Connect a data source</string>
+    <string name="welcome_sources_later">Later</string>
+    <string name="welcome_sharing_title">Sharing with family and friends</string>
+    <string name="welcome_sharing_body">You can share selected data with your family or a coach in circles. Data travels encrypted straight between your devices, with no central server. Nothing is shared until you allow it yourself.</string>
+    <string name="welcome_sharing_set_up">Set up sharing</string>
+    <string name="welcome_sharing_skip">Skip</string>
+</resources>

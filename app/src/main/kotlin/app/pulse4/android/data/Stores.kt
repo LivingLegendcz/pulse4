@@ -20,10 +20,18 @@ import app.pulse4.sync.SentLedger
 import app.pulse4.sync.SentMarkers
 import app.pulse4.sync.Wire
 import app.pulse4.training.ChangeProposal
+import app.pulse4.training.PlanHistory
+import app.pulse4.training.PlanRejection
 import app.pulse4.training.PlanRevision
 import app.pulse4.training.PlanStore
+import app.pulse4.training.ProposalRetention
 import app.pulse4.training.ProposalStatus
 import java.util.concurrent.Callable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.longOrNull
 
 /** Přijatá data a záznam přijetí se mění v jedné databázové transakci; ACK odchází až po commitu. */
 class RoomReceiverStore(private val db: AppDatabase) : ReceiverStore {
@@ -32,6 +40,28 @@ class RoomReceiverStore(private val db: AppDatabase) : ReceiverStore {
     override fun isVerifiedContact(identity: String) = db.contacts().count(identity) > 0
     override fun acceptsAckFrom(identity: String) =
         PendingContactRemovals.contains(db.settings().get(PendingContactRemovals.KEY), identity)
+
+    /**
+     * Review I-01: jen podepsaná změna klíče (ne osobní potvrzení ani náhrada zástupce) a jen dokud kontakt trvá.
+     * Totéž platí pro člena společného kruhu, jehož klíč předal správce (review H2-V01): i jeho změnu klíče telefon
+     * následuje, a dokud jeho nový klíč drží, smí mu bývalá identita oznámení zopakovat.
+     */
+    override fun followedIdentity(identity: String): Boolean {
+        val aliases = IdentityAliasStore.load { key -> db.settings().get(key) }
+        if (aliases.aliasOf(identity)?.kind != app.pulse4.sharing.IdentityChangeKind.SIGNED_ROTATION) return false
+        val current = aliases.current(identity)
+        return db.contacts().count(current) > 0 || CircleMemberKeys.decode(db.settings().get(CircleMemberKeys.KEY)).any { it.identity == current }
+    }
+
+    // Review H2-V01: a circle member whose key an admin passed on; read from the database inside the transaction.
+    override fun kindsFromCircleMember(identity: String, selfId: String): Set<String> =
+        CircleMemberKeys.kindsFrom(identity, selfId, db.settings().get(CircleMemberKeys.KEY)) {
+            db.grants().groupsNow().mapNotNull { row ->
+                runCatchingCancellable { Wire.json.decodeFromString(Group.serializer(), row.json) }.getOrNull()
+            }
+        }
+    // Review B-13: the newest message taken from any of them (receipts keep the newest one per author).
+    override fun lastHeardFrom(identities: Set<String>): Long? = identities.mapNotNull { db.inbox().lastReceived(it) }.maxOrNull()
     override fun receiptHash(eventId: String) = db.inbox().receiptHash(eventId)
     override fun legacyReceiptHash(eventId: String, author: String) = db.inbox().receiptHashBy(eventId, author)
     override fun recordReceipt(eventId: String, contentHash: String, author: String, appliedAtMs: Long) =
@@ -57,6 +87,9 @@ class RoomReceiverStore(private val db: AppDatabase) : ReceiverStore {
         db.inbox().removeObject(author, objectType, objectId)
         db.inbox().putTombstone(ReceivedTombstoneRow(author, objectType, objectId, version, System.currentTimeMillis()))
     }
+
+    // Dotaz je v PlanDao: InboxDao mají testy jako ruční náhražky a nová povinná metoda by je rozbila.
+    override fun objectIds(author: String, objectType: String): Collection<String> = db.plans().receivedObjectIds(author, objectType)
 
     override fun group(groupId: String): Group? =
         db.grants().group(groupId)?.let { Wire.json.decodeFromString(Group.serializer(), it.json) }
@@ -145,15 +178,16 @@ class RoomSentLedger(private val db: AppDatabase) : SentLedger {
 }
 
 /**
- * Promítnutí odpovědi příjemce do evidence odeslaného. Týká se jen sdílených projekcí a jen řádku, který popisuje
- * právě tu verzi, na kterou příjemce odpověděl, a ještě čeká na potvrzení.
+ * Promítnutí odpovědi příjemce do evidence odeslaného. Týká se jen sdílených projekcí a kopií plánů a jen řádku,
+ * který popisuje právě tu verzi, na kterou příjemce odpověděl, a ještě čeká na potvrzení.
  */
 internal object SentLedgerOutcomes {
     /** Jak dlouho se příjemci znovu nenabízí obsah, který jeho aplikace odmítla z důvodu, jenž se opakováním nezmění. */
     const val REJECTED_RETRY_MS: Long = 7L * 24 * 3600 * 1000
 
     fun apply(dao: InboxDao, item: OutboxItem, outcome: PeerOutcome, nowMs: Long) {
-        if (item.kind != Kinds.PROJECTION_UPSERT && item.kind != Kinds.PROJECTION_REMOVE) return
+        // Kopie plánu a odpovědi na návrhy vede plánovač ve stejné evidenci jako projekce (A-02).
+        if (item.kind !in Kinds.supersedable && item.kind != Kinds.PROJECTION_REMOVE) return
         val row = dao.sent(item.recipient, item.objectKey) ?: return
         // Značka „novější verze odložena“ se zachovává: odpověď se týká verze, která je na cestě.
         val stored = SentMarkers.withoutDeferral(row.contentHash)
@@ -164,22 +198,43 @@ internal object SentLedgerOutcomes {
             dao.putSent(row.copy(version = version, contentHash = if (SentMarkers.isDeferred(row.contentHash)) SentMarkers.deferred(value) else value))
         when (outcome) {
             PeerOutcome.CONFIRMED -> put(row.version, hash)
-            // Příjemce má vyšší verzi, než evidujeme (např. po obnově ze zálohy): další pokus dostane verzi podle
-            // hodin, tedy nad čímkoli, co dřív vzniklo. Je-li už naše verze takto vysoko, víc udělat nelze.
-            PeerOutcome.STALE -> if (row.version < nowMs) {
-                put(nowMs, if (isRemoval) stored else SentMarkers.STALE)
-            } else {
-                put(row.version, hash)
-            }
+            PeerOutcome.STALE -> afterStale(row.version, stored, nowMs).let { (version, value) -> put(version, value) }
             // Stejný obsah by příjemce odmítl znovu: nabídne se až po změně obsahu nebo po uplynutí lhůty.
-            PeerOutcome.REJECTED -> put(row.version, if (isRemoval) SentMarkers.REMOVED else SentMarkers.retryAfter(nowMs + REJECTED_RETRY_MS, hash))
-            // Tyto dvě odpovědi řeší fronta sama (zrušení položky, žádost o nový snapshot).
-            PeerOutcome.NOT_PERMITTED, PeerOutcome.NEEDS_SNAPSHOT -> Unit
+            // Totéž platí, když příjemce obsah nesmí přijmout (vypnutý příjem, chybějící souhlas): řádek dřív zůstal
+            // „na cestě“ ke zrušené položce, plánovač ho vyhodnotil jako neodeslaný a den nabízel každý den znovu.
+            // Když příjemce příjem zapne, vyžádá si snapshot a evidence se vynuluje.
+            PeerOutcome.REJECTED, PeerOutcome.NOT_PERMITTED ->
+                put(row.version, if (isRemoval) SentMarkers.REMOVED else SentMarkers.retryAfter(nowMs + REJECTED_RETRY_MS, hash))
+            // Žádost o nový snapshot řeší fronta sama.
+            PeerOutcome.NEEDS_SNAPSHOT -> Unit
+        }
+    }
+
+    /**
+     * Verze a hodnota řádku po odpovědi „mám novější“ na zařazenou verzi [version] s uloženou hodnotou [stored].
+     *
+     * Příjemce má vyšší verzi, než evidujeme (např. po obnově ze zálohy): další pokus dostane verzi podle hodin, tedy
+     * nad čímkoli, co dřív vzniklo. Je-li už naše verze takto vysoko, víc udělat nelze.
+     *
+     * Je-li verze podle hodin už z posledních dnů a příjemce odpověděl stejně, skok nepomáhá. Starší aplikace porovnává
+     * kopii plánu podle čísla revize, ne podle verze zprávy, takže stejnou revizi (změna práva, nové odeslání po žádosti
+     * o snapshot) odmítne vždy; totéž udělá příjemce s kopií označenou časem z budoucnosti. Další skok by stejný obsah
+     * posílal v každém cyklu, proto se nabídne až po změně obsahu nebo po uplynutí lhůty. Odebrání se takto
+     * neodkládá: to se musí zkoušet dál.
+     */
+    private fun afterStale(version: Long, stored: String, nowMs: Long): Pair<Long, String> {
+        val hash = stored.removePrefix(SentMarkers.PENDING_PREFIX)
+        val isRemoval = hash == SentMarkers.REMOVED
+        return when {
+            version >= nowMs -> version to hash
+            !isRemoval && version >= nowMs - REJECTED_RETRY_MS -> version to SentMarkers.retryAfter(nowMs + REJECTED_RETRY_MS, hash)
+            else -> nowMs to if (isRemoval) stored else SentMarkers.STALE
         }
     }
 }
 
 /** Stav plánů u vlastníka (autority). Oprávnění se odvozují z aktuálních účinných grantů a členství v kruzích (Audit H-3). */
+@Suppress("TooManyFunctions") // úplná implementace [PlanStore]: revize, návrhy a jejich úklid
 class RoomPlanStore(
     private val db: AppDatabase,
     private val effectiveGrantsProvider: (() -> List<ShareGrant>)? = null,
@@ -189,14 +244,64 @@ class RoomPlanStore(
     override fun head(planId: String) = db.plans().head(planId)?.let { json.decodeFromString(PlanRevision.serializer(), it.json) }
     override fun revisions(planId: String) = db.plans().revisions(planId).map { json.decodeFromString(PlanRevision.serializer(), it.json) }
 
-    override fun saveRevision(r: PlanRevision) =
+    /** Uloží novou hlavu plánu a smaže revize starší než okno [PlanHistory] (každá revize nese celý plán). */
+    override fun saveRevision(r: PlanRevision) {
         db.plans().insertRevision(PlanRevisionRow(r.planId, r.revision, json.encodeToString(PlanRevision.serializer(), r)))
+        db.plans().pruneRevisions(r.planId, PlanHistory.oldestKept(r.revision))
+    }
 
     override fun saveProposal(p: ChangeProposal, status: ProposalStatus) =
         db.plans().putProposal(ProposalRow(p.id, p.planId, status.name, json.encodeToString(ChangeProposal.serializer(), p)))
 
-    override fun proposal(id: String): Pair<ChangeProposal, ProposalStatus>? =
-        db.plans().proposal(id)?.let { json.decodeFromString(ChangeProposal.serializer(), it.json) to ProposalStatus.valueOf(it.status) }
+    /**
+     * Čas změny stavu a důvod zamítnutí se ukládají jako další klíče JSON návrhu ([PROPOSAL_AT_KEY],
+     * [PROPOSAL_WHY_KEY]); kdo čte jen návrh, je přeskočí. Sloupec navíc by znamenal změnu schématu databáze.
+     */
+    override fun record(p: ChangeProposal, status: ProposalStatus, nowMs: Long, why: PlanRejection?) {
+        val extra = buildMap {
+            put(PROPOSAL_AT_KEY, JsonPrimitive(nowMs))
+            if (why != null && status == ProposalStatus.REJECTED) put(PROPOSAL_WHY_KEY, JsonPrimitive(why.name))
+        }
+        val stored = JsonObject(json.encodeToJsonElement(ChangeProposal.serializer(), p).jsonObject + extra)
+        db.plans().putProposal(ProposalRow(p.id, p.planId, status.name, stored.toString()))
+    }
+
+    override fun rejections(planId: String): Map<String, PlanRejection> =
+        db.plans().decidedProposals(planId).filter { it.status == ProposalStatus.REJECTED.name }.mapNotNull { row ->
+            PlanRejection.of((stored(row)?.get(PROPOSAL_WHY_KEY) as? JsonPrimitive)?.contentOrNull)?.let { row.id to it }
+        }.toMap()
+
+    override fun decided(planId: String, nowMs: Long): List<ProposalRetention.Decided> =
+        db.plans().decidedProposals(planId).mapNotNull { row ->
+            val obj = stored(row) ?: return@mapNotNull null
+            val author = (obj["authorId"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+            val at = (obj[PROPOSAL_AT_KEY] as? JsonPrimitive)?.longOrNull ?: nowMs.also {
+                // Návrh vyřízený starší verzí čas nemá: doba uchování mu běží odteď.
+                db.plans().putProposal(row.copy(json = JsonObject(obj + (PROPOSAL_AT_KEY to JsonPrimitive(it))).toString()))
+            }
+            ProposalRetention.Decided(row.id, author, at)
+        }
+
+    override fun deleteProposals(ids: Collection<String>) {
+        ids.chunked(SQL_IN_CHUNK).forEach { db.plans().deleteProposals(it) }
+    }
+
+    /** Uložený návrh jako JSON objekt; vlastní odeslané návrhy (jiný tvar) a nečitelné řádky sem nepatří. */
+    private fun stored(row: ProposalRow): JsonObject? =
+        runCatchingCancellable { json.parseToJsonElement(row.json).jsonObject }.getOrNull()
+
+    override fun proposal(id: String): Pair<ChangeProposal, ProposalStatus>? = db.plans().proposal(id)?.let(::decodeProposal)
+
+    override fun proposals(planId: String): List<Pair<ChangeProposal, ProposalStatus>> =
+        db.plans().proposalsFor(planId).mapNotNull(::decodeProposal)
+
+    override fun planIds(): List<String> = db.plans().planIds()
+
+    /** Návrh v plánu vlastníka; vlastní odeslané návrhy (stav `OUTGOING`) a nečitelné řádky sem nepatří. */
+    private fun decodeProposal(row: ProposalRow): Pair<ChangeProposal, ProposalStatus>? {
+        val status = ProposalStatus.entries.firstOrNull { it.name == row.status } ?: return null
+        return runCatchingCancellable { json.decodeFromString(ChangeProposal.serializer(), row.json) }.getOrNull()?.let { it to status }
+    }
 
     override fun rightOf(planId: String, authorId: String): PlanRight? {
         val ownerId = head(planId)?.ownerId
@@ -215,6 +320,14 @@ class RoomPlanStore(
             .maxByOrNull { it.ordinal }
     }
 }
+
+/** Klíč času poslední změny stavu v uloženém JSON návrhu (viz [RoomPlanStore.record]). */
+internal const val PROPOSAL_AT_KEY = "_at"
+
+/** Klíč důvodu zamítnutí ([PlanRejection]) v uloženém JSON návrhu. */
+internal const val PROPOSAL_WHY_KEY = "_why"
+
+private const val SQL_IN_CHUNK = 500
 
 /** Key of the peer author kept in a stored circle's JSON (see [RoomReceiverStore.groupAuthor]). */
 internal const val GROUP_AUTHOR_KEY = "_receivedFrom"

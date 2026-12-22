@@ -142,7 +142,9 @@ class MinorCircleChangeTest : ConsentWorld() {
         assertEquals(2L, invite.group.version)
         child.share.requestCircleMembership(invite.group, MembershipAction.JOIN, now + 41, inviterId = invite.fromId).getOrThrow()
         approveAll(child, guardian, now + 42)
-        assertEquals(v2, child.group("c1"))
+        // the child's own leave stays counted; the admin's full copy (an older release) lists it again, which counts
+        // as added back (review B-03)
+        assertEquals(v2.copy(removals = mapOf(child.id to 1)), child.group("c1"))
         assertEquals(ConsentUiState.APPROVED, child.share.consent.circleStates(listOf("c1"), child.id, now + 50)["c1"])
     }
 
@@ -165,7 +167,7 @@ class MinorCircleChangeTest : ConsentWorld() {
         val req = child.share.requestCircleMembership(invite.group, MembershipAction.JOIN, now + 41, inviterId = invite.fromId).getOrThrow()
         assertEquals(setOf(admin.id, coach.id), req.approvedCircleAdmins)
         approveAll(child, guardian, now + 42)
-        assertEquals(v3, child.group("c1"))
+        assertEquals(v3.copy(removals = v3.removals + (child.id to 1)), child.group("c1"))
         assertEquals(ConsentUiState.APPROVED, child.share.consent.circleStates(listOf("c1"), child.id, now + 50)["c1"])
     }
 

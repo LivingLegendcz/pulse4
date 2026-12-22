@@ -6,8 +6,11 @@ import app.pulse4.android.data.groupJsonOp
 import app.pulse4.android.data.groupRowWithAuthor
 import app.pulse4.android.data.groupRowWithOp
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.sharing.AdminClaim
 import app.pulse4.sharing.AgeState
+import app.pulse4.sharing.CharterCrypto
 import app.pulse4.sharing.CircleAdminPolicy
+import app.pulse4.sharing.CircleAdmissions
 import app.pulse4.sharing.CircleConsentPolicy
 import app.pulse4.sharing.CircleMerge
 import app.pulse4.sharing.ConsentStatus
@@ -19,8 +22,10 @@ import app.pulse4.sharing.MembershipResponseStatus
 import app.pulse4.sync.CircleWire
 import app.pulse4.sync.HandlerResult
 import app.pulse4.sync.Kinds
+import app.pulse4.sync.MemberKey
 import app.pulse4.sync.ReceiverStore
 import app.pulse4.sync.RejectReason
+import app.pulse4.sync.UncertainCircle
 import app.pulse4.sync.Wire
 import kotlinx.serialization.Serializable
 
@@ -59,13 +64,28 @@ internal class CircleCapture(
     private val store: ReceiverStore,
     private val circleId: String,
     private val base: ParkedCircle?,
+    /** The adult's invitation that [base] is the copy of ([CircleInvitations]); `null` otherwise. */
+    val invitationId: String? = null,
+    override val charterCrypto: CharterCrypto? = null,
+    /** What this device does with a copy the handler cannot decide about ([CircleConsentGate.uncertain]). */
+    private val uncertain: (group: Group, author: String, replacesStored: Boolean) -> UncertainCircle = { _, _, _ -> UncertainCircle.REFUSE },
 ) : ReceiverStore by store {
     var group: Group? = null
         private set
 
+    /** The copy the message is checked against, as it was before the handler ran. */
+    val before: Group? = base?.group ?: store.group(circleId)
+
     /** True when the handler stored the copy as its peer sent it; false for a copy this device merged. */
     var peerCopy: Boolean = false
         private set
+
+    /** True when the handler handed the copy over as an invitation the user has to confirm (sixth audit, 2). */
+    var asked: Boolean = false
+        private set
+
+    /** The copy belongs to an invitation of an adult: a new one, or an update of one that waits. */
+    val invitation: Boolean get() = asked || invitationId != null
 
     override fun group(groupId: String): Group? =
         if (base != null && groupId == circleId) base.group else store.group(groupId)
@@ -84,6 +104,15 @@ internal class CircleCapture(
     override fun putGroup(group: Group, author: String) {
         this.group = group
         peerCopy = true
+    }
+
+    override fun uncertainCircle(group: Group, author: String, replacesStored: Boolean): UncertainCircle =
+        uncertain(group, author, replacesStored)
+
+    override fun putInvitation(group: Group, author: String) {
+        this.group = group
+        peerCopy = true
+        asked = true
     }
 }
 
@@ -105,8 +134,15 @@ internal class CircleConsentGate(
     private val c: GuardianConsentService,
     private val data: PulseDataAccess,
     private val hooks: CircleHooks,
+    /** The signed admin histories of the circles (sixth audit, finding 2); `null` = this device keeps none. */
+    private val charters: CircleCharterBook? = null,
 ) {
     private val json = Wire.json
+
+    /** Invitations an adult has to confirm, because nothing can verify the circle (sixth audit, finding 2). */
+    val invitations = CircleInvitations(data, charters, hooks.onGroupReplaced) { self, group, status, nowMs, except ->
+        sendResponse(self, group, status, nowMs, except)
+    }
 
     private class Incoming(
         val self: String,
@@ -117,6 +153,8 @@ internal class CircleConsentGate(
         val nowMs: Long,
         /** The circle as its author sent it, when [group] is this device's merge of it. */
         val sent: Group? = null,
+        /** The copy was checked against nothing: this device took it as the first copy of its circle. */
+        val first: Boolean = false,
     )
 
     private fun decode(raw: String): Group? =
@@ -150,32 +188,102 @@ internal class CircleConsentGate(
     // ------------------------------------------------------------------ receiving
 
     /**
-     * The store view for one incoming circle message. On a non-adult device the message is checked against the
-     * newest authentic copy, which may be the parked one: a new admin's later removal of a member then passes the
-     * authority check, and an invitation that was taken back or a dissolved circle is recognised (review B-V06).
+     * The store view for one incoming circle message ([payload]: the circle it carries). On a non-adult device the
+     * message is checked against the newest authentic copy, which may be the parked one: a new admin's later
+     * removal of a member then passes the authority check, and an invitation that was taken back or a dissolved
+     * circle is recognised (review B-V06).
      */
-    fun capture(store: ReceiverStore, circleId: String): CircleCapture {
-        if (c.age.state == AgeState.ADULT) return CircleCapture(store, circleId, null)
+    fun capture(store: ReceiverStore, circleId: String, author: String, self: String, payload: String): CircleCapture {
+        val uncertain = { g: Group, from: String, replaces: Boolean -> uncertain(self, g, from, replaces) }
+        if (c.age.state == AgeState.ADULT) {
+            // Sixth audit (2): an update of a circle that still waits for the user is checked against the invited copy.
+            // Eighth audit (4): against the copy of the invitation it continues, not of any that lists its author.
+            val invited = if (store.group(circleId) == null) invitations.base(circleId, author, self, payload) else null
+            return CircleCapture(store, circleId, invited?.second, invited?.first, charters?.crypto, uncertain)
+        }
         val stored = store.group(circleId)
         val base = head(circleId)?.takeIf { stored == null || it.group.version >= stored.version }
-        return CircleCapture(store, circleId, base)
+            // Eighth audit (4): a proven circle is not merged into, or refused for, another version that only waits.
+            ?.takeUnless { stored == null && invitations.provenOther(it.group, it.from, author, self, payload) }
+        return CircleCapture(store, circleId, base, null, charters?.crypto, uncertain)
+    }
+
+    /**
+     * Sixth audit (2): what this device does with a copy of a circle from [author] that the handler cannot decide
+     * about ([app.pulse4.sync.ReceiverStore.uncertainCircle]).
+     * - A minor's first copy goes the usual way: it is parked until the guardian, who sees who invites, approves.
+     *   Another version of a circle the minor is in or is invited to, stored or parked, is refused (finding 28). A
+     *   circle the minor left or was removed from counts as a first copy again: its admins may have changed since.
+     * - An adult is asked ([CircleInvitations]): about a first copy always; about another version of a circle the
+     *   phone keeps only when that circle is not proven either and the user does not administer it. An invitation
+     *   the user already declined is refused.
+     */
+    @Suppress("ReturnCount")
+    fun uncertain(self: String, g: Group, author: String, replacesStored: Boolean): UncertainCircle {
+        if (c.age.state != AgeState.ADULT) {
+            val current = head(g.id)?.group ?: stored(g.id)
+            val inIt = current != null && !current.dissolved && self in current.members
+            return if (replacesStored && inIt) UncertainCircle.REFUSE else UncertainCircle.TAKE
+        }
+        if (invitations.declinedBefore(self, g, author)) return UncertainCircle.REFUSE
+        if (!replacesStored) return UncertainCircle.ASK
+        val kept = stored(g.id) ?: return UncertainCircle.ASK
+        val mayAsk = !CircleAdminPolicy.hasAuthority(kept, self) && charters?.verified(kept) != true
+        return if (mayAsk) UncertainCircle.ASK else UncertainCircle.REFUSE
     }
 
     /**
      * Takes [g], an authentic copy of a circle received from [author] (it passed the protocol checks against
      * [capture]). Returns true when [g] itself is now the stored copy, false when it was parked or dropped.
      */
+    @Suppress("LongParameterList")
     fun accept(
         self: String, author: String, g: Group, peerCopy: Boolean, store: ReceiverStore, nowMs: Long, payload: String? = null,
+        capture: CircleCapture? = null,
     ): Boolean {
         val sent = payload?.takeIf { !peerCopy }?.let { decode(it) }
-        val update = Incoming(self, author, g, peerCopy, store.group(g.id), nowMs, sent)
+        val update = Incoming(self, author, g, peerCopy, store.group(g.id), nowMs, sent, first = capture != null && capture.before == null)
         return when {
+            // Sixth audit (2): a copy nothing can verify, or an update of one, waits for the user's word.
+            c.age.state == AgeState.ADULT && capture?.invitation == true -> invite(update, capture, payload)
             c.age.state == AgeState.ADULT -> storeCopy(update, store)
             g.dissolved || self !in g.members -> takeBack(update, store)
             c.isMembershipAllowed(self, g.id, nowMs, g) -> storeCopy(update, store).also { clearHead(g.id) }
             else -> park(update, store)
         }
+    }
+
+    /**
+     * After a membership update of [author] about [circleId] was handled: what its signed history adds is kept (also
+     * for a copy that waits for the guardian), and invitations to a circle that is now proven end
+     * ([CircleInvitations.settle]). Not for a copy that only waits for the user's word: its history stays with the
+     * invitation.
+     *
+     * The history is kept only from somebody who is an admin of the copy this device keeps, or was one until this
+     * very update (an admin that hands the circle over and leaves). A former admin can still sign records with the
+     * role it once had; sent with a message that every member takes (its own leaving), they would make the kept
+     * history say that the real admins lost the role.
+     */
+    fun afterUpdate(self: String, circleId: String, author: String, payload: String, capture: CircleCapture) {
+        if (capture.invitation || charters == null) return
+        val kept = stored(circleId)
+        val current = kept ?: head(circleId)?.group
+        val hasSay = listOfNotNull(capture.before, current).any { CircleAdminPolicy.hasAuthority(it, author) }
+        if (current != null && hasSay) charters.absorb(current, CircleWire.readCharter(payload))
+        if (c.age.state == AgeState.ADULT) invitations.settle(self, kept)
+    }
+
+    /**
+     * [u] waits for the user's word: as the sender's own invitation when the handler just asked about it, otherwise
+     * as the newest copy of the invitation it was checked against.
+     */
+    private fun invite(u: Incoming, capture: CircleCapture, payload: String?): Boolean {
+        val extras = InvitationExtras(
+            payload?.let { CircleWire.readCharter(it) }, payload?.let { CircleWire.readKeys(it) }.orEmpty(),
+            oldRelease = payload != null && CircleWire.readOp(payload) == CircleWire.OpRead.None,
+        )
+        invitations.park(u.self, u.author, u.group, extras, capture.invitationId.takeIf { !capture.asked }, u.nowMs)
+        return false
     }
 
     private fun storeCopy(u: Incoming, store: ReceiverStore): Boolean {
@@ -209,16 +317,40 @@ internal class CircleConsentGate(
      * [u] is not covered by a guardian approval. It becomes the parked copy; what it removes is applied to the
      * stored copy at once. A first invitation must come from a member-admin and must not name this device as an
      * admin (audit 2026-12: a stranger's circle would look like the child's own one to the guardian).
+     *
+     * Eighth audit (1, 33): once an invitation waits, every authentic update of it is kept, whoever sent it. An
+     * update whose author has no say in its result (an admin or a member that left by its own message, an admin
+     * that gave the role up) and one that names this device as an admin used to be acknowledged and dropped. The
+     * guardian's approval then stored the circle as it was before: with the one that left still a member, and with
+     * the former admin still able to change the circle on this device.
      */
     private fun park(u: Incoming, store: ReceiverStore): Boolean {
-        val g = u.group
         val previous = u.previous?.takeIf { u.self in it.members && !it.dissolved }
-        val invitation = u.self !in g.effectiveAdmins && g.adminId != u.self && CircleAdminPolicy.hasAuthority(g, u.author)
-        if (previous == null && !invitation) return false
-        val before = head(g.id)
+        val waiting = head(u.group.id)
+        // Eighth audit (4): a proven circle that was taken as a first copy while another version waited for the
+        // guardian ([capture]) takes its place. The request about that version is void; the guardian is asked anew.
+        val other = waiting != null && previous == null && u.first && firstInvitation(u.group, u.self, u.author)
+        if (other) endInvitation(u)
+        val before = waiting.takeUnless { other }
+        val g = when {
+            previous != null -> u.group
+            before == null -> u.group.takeIf { firstInvitation(it, u.self, u.author) }
+            else -> CircleConsentPolicy.asInvitation(u.group, u.self)
+        }
+        when {
+            g != null -> keepParked(u, g, previous, before, store)
+            // Only an invitation that waits can end here: a member's copy is always kept, a first copy just dropped.
+            before != null -> endInvitation(u)
+        }
+        return false
+    }
+
+    /** [g], which is [u] as this device may keep it, becomes the parked copy of its circle. */
+    private fun keepParked(u: Incoming, g: Group, previous: Group?, before: ParkedCircle?, store: ReceiverStore) {
         val from = listOfNotNull(u.author, before?.from).firstOrNull { CircleAdminPolicy.hasAuthority(g, it) }
             ?: g.effectiveAdmins.filter { it in g.members }.minOrNull() ?: u.author
-        val row = if (u.peerCopy) groupRowWithAuthor(g, u.author) else groupRowWithOp(g, CircleMerge.unchanged(g))
+        // A copy kept without the admin role for this device is no longer what its peer sent.
+        val row = if (u.peerCopy && g == u.group) groupRowWithAuthor(g, u.author) else groupRowWithOp(g, CircleMerge.unchanged(g))
         data.pendingRequests().upsert(
             PendingRequestRow(
                 id = c.inviteId(g.id), kind = KIND_INVITE, fromId = from, toId = u.self, status = PENDING,
@@ -231,7 +363,20 @@ internal class CircleConsentGate(
             // Review B-08: the admins learn that this member cannot join by itself yet.
             sendResponse(u.self, g, MembershipResponseStatus.PENDING, u.nowMs)
         }
-        return false
+    }
+
+    /** May [g] from [author] start an invitation of this device: sent by a member-admin, and no admin role for [self]? */
+    private fun firstInvitation(g: Group, self: String, author: String): Boolean =
+        self !in g.effectiveAdmins && g.adminId != self && CircleAdminPolicy.hasAuthority(g, author)
+
+    /**
+     * Eighth audit (1): after [u] nobody who is a member administers the circle this device is only invited to
+     * (the last admin left, or handed the circle to the invited child itself). Nobody invites any more: the
+     * invitation and the request to the guardian end, so a late approval cannot bring the circle back as it was.
+     */
+    private fun endInvitation(u: Incoming) {
+        clearHead(u.group.id)
+        c.withdrawCircleRequests(u.self, u.group.id, u.nowMs)
     }
 
     private fun narrowStored(previous: Group, head: Group, store: ReceiverStore, nowMs: Long) {
@@ -248,19 +393,25 @@ internal class CircleConsentGate(
      * Stores a circle this device changed itself, with the change against [base] next to it, so that the membership
      * update carries the change and not only the full state (review B-03). An unchanged circle is not rewritten.
      */
-    fun saveLocal(g: Group, base: Group? = null) {
+    fun saveLocal(self: String, g: Group, base: Group? = null) {
         val current = stored(g.id)
         if (current == g) return
         val from = (base ?: current)?.takeIf { it.id == g.id } ?: g
         data.grants().upsertGroup(groupRowWithOp(g, CircleMerge.between(from, g)))
+        // Sixth audit (2): what this device changes about the admins as an admin, it signs.
+        charters?.cover(self, from.takeIf { it !== g }, g, System.currentTimeMillis())
     }
 
-    /** Payload of a membership update about [group]: the circle and the change that led to it. */
-    fun wirePayload(group: Group): String {
+    /**
+     * Payload of a membership update about [group]: the circle and the change that led to it, plus the member
+     * [keys] an admin passes on (review H2-V01), the signed admin history of the circle (sixth audit, 2) and the
+     * claim on which this device took the circle over, when it did ([takeover], review B-13).
+     */
+    fun wirePayload(group: Group, keys: Map<String, MemberKey> = emptyMap(), takeover: AdminClaim? = null): String {
         val row = data.grants().group(group.id)
         val recorded = row?.takeIf { decode(it.json) == group }?.let { groupJsonOp(it.json) }
         // Without a recorded change the message only says "this is my copy": a device that is behind takes it.
-        return CircleWire.encode(group, recorded ?: CircleMerge.unchanged(group))
+        return CircleWire.encode(group, recorded ?: CircleMerge.unchanged(group), keys, charters?.charter(group.id), takeover)
     }
 
     /**
@@ -288,7 +439,7 @@ internal class CircleConsentGate(
 
     /** This device leaves or dissolves a circle by its own action; nothing of it waits for the guardian afterwards. */
     fun saveOwnExit(self: String, base: Group, updated: Group, nowMs: Long) {
-        saveLocal(updated, base)
+        saveLocal(self, updated, base)
         if (c.age.state != AgeState.ADULT) {
             clearHead(base.id)
             c.withdrawCircleRequests(self, base.id, nowMs)
@@ -315,7 +466,7 @@ internal class CircleConsentGate(
         val member = stored != null && self in stored.members
         if (member && CircleAdminPolicy.hasAuthority(base, self)) {
             val updated = CircleAdminPolicy.forcedLeave(base, self) ?: return
-            saveLocal(updated, base)
+            saveLocal(self, updated, base)
             hooks.broadcast(updated, nowMs, base.members - self - updated.members, self)
             return
         }
@@ -350,23 +501,26 @@ internal class CircleConsentGate(
     /**
      * Stores what the approval covers. When the parked copy still matches it (same name, no admin the guardian was
      * not shown), that newest copy is stored, with every member change made while the guardian decided. When it
-     * moved beyond the approval, the copy the request was made from is stored, narrowed by the parked one, and the
-     * rest keeps waiting. An approval that matches neither is void (audit 2026-12).
+     * moved beyond the approval, the copy the request was made from is stored, narrowed by the parked one and with
+     * the members the device already keeps ([CircleConsentPolicy.approvedPart]), and the rest keeps waiting. An
+     * approval that matches neither is void (audit 2026-12).
      */
     private fun joinParked(self: String, item: ConsentItem, parked: ParkedCircle, snapshot: Group?, nowMs: Long): Boolean {
         val req = item.request
         val full = GuardianConsentPolicy.matchesApprovedCircle(req, parked.group)
+        val previous = stored(parked.group.id)
         val target = when {
             full -> parked.group
             snapshot != null && self in snapshot.members && GuardianConsentPolicy.matchesApprovedCircle(req, snapshot) ->
-                CircleConsentPolicy.narrowed(snapshot, parked.group)
+                // Eighth audit (2): what the device already keeps of the circle is not lost with the answer to an
+                // older request (a member that joined meanwhile under the approval before stays).
+                CircleConsentPolicy.approvedPart(snapshot, previous?.takeIf { self in it.members && !it.dissolved }, parked.group)
             else -> null
         }
         if (target == null) {
             c.setStatus(item.requestId, ConsentStatus.SUPERSEDED)
             return false
         }
-        val previous = stored(target.id)
         val author = parked.peerAuthor
         data.grants().upsertGroup(if (author.isNullOrBlank()) groupRowWithOp(target, null) else groupRowWithAuthor(target, author))
         hooks.onGroupReplaced(previous, target, nowMs)
@@ -409,6 +563,16 @@ internal class CircleConsentGate(
             }
             val previous = stored(g.id)
             val author = groupJsonAuthor(row.json)
+            val first = previous == null || previous.dissolved || self !in previous.members
+            // Sixth audit (2): the guardian who would have judged an invitation nothing proves is gone, so the
+            // user, now an adult, confirms it like any other adult ([CircleInvitations]).
+            if (first && charters != null && !CircleAdmissions.proves(g.id, row.fromId, charters.charter(g.id), charters.crypto)) {
+                data.pendingRequests().upsert(row.copy(status = CANCELLED))
+                if (data.contacts().get(row.fromId) != null) {
+                    invitations.park(self, row.fromId, g, InvitationExtras(charters.charter(g.id)), null, nowMs)
+                }
+                return@forEach
+            }
             data.grants().upsertGroup(if (author.isNullOrBlank()) groupRowWithOp(g, null) else groupRowWithAuthor(g, author))
             hooks.onGroupReplaced(previous, g, nowMs)
             data.pendingRequests().upsert(row.copy(status = ACCEPTED))
@@ -424,12 +588,15 @@ internal class CircleConsentGate(
 
     // ------------------------------------------------------------------ member answers (review B-08)
 
-    /** Tells the admins of [group] where this member stands. Admins on an older release ignore the message. */
-    fun sendResponse(self: String, group: Group, status: MembershipResponseStatus, nowMs: Long) {
+    /**
+     * Tells the admins of [group], [except] some, where this member stands. Admins on an older release ignore the
+     * message.
+     */
+    fun sendResponse(self: String, group: Group, status: MembershipResponseStatus, nowMs: Long, except: Set<String> = emptySet()) {
         val payload = json.encodeToString(
             MembershipResponse.serializer(), MembershipResponse(group.id, status, group.version, nowMs),
         )
-        for (admin in group.effectiveAdmins - self) {
+        for (admin in group.effectiveAdmins - self - except) {
             if (admin in group.members) c.emit(self, admin, Kinds.MEMBERSHIP_RESPONSE, RESPONSE_TYPE, group.id, nowMs, payload, nowMs)
         }
     }
@@ -451,7 +618,7 @@ internal class CircleConsentGate(
         if (old || group == null || head(answer.circleId) != null) return HandlerResult.Stale
         store.removeObject(author, RESPONSE_TYPE, answer.circleId, answer.sentAtMs)
         val updated = MembershipResponsePolicy.apply(group, self, author, answer.status) ?: return HandlerResult.Stale
-        saveLocal(updated, group)
+        saveLocal(self, updated, group)
         hooks.onGroupReplaced(group, updated, nowMs)
         val gone = if (answer.status == MembershipResponseStatus.DECLINED) setOf(author) else emptySet()
         hooks.broadcast(updated, nowMs, gone, self)

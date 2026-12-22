@@ -183,7 +183,7 @@ internal fun DataErasureCard(sl: ServiceLocator) {
             title = { Text(stringResource(R.string.sharing_erase_title), fontWeight = FontWeight.ExtraBold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(stringResource(R.string.sharing_erase_confirm_steps, p.ownGrants, p.circlesToLeave, p.circlesToDissolve))
+                    Text(stringResource(R.string.sharing_erase_confirm_steps, p.ownGrants, p.circlesToLeave, p.circlesToHandOver))
                     Text(stringResource(R.string.sharing_erase_confirm_backup), style = MaterialTheme.typography.bodySmall)
                     Text(stringResource(R.string.sharing_erase_confirm_irreversible), style = MaterialTheme.typography.bodySmall, color = warning)
                 }

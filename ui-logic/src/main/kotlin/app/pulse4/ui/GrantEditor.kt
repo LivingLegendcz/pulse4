@@ -7,6 +7,7 @@ import app.pulse4.sharing.Field
 import app.pulse4.sharing.PlanRight
 import app.pulse4.sharing.ShareGrant
 import app.pulse4.sharing.TimeScope
+import app.pulse4.sharing.isPlanOnly
 import java.time.LocalDate
 
 /**
@@ -186,6 +187,12 @@ object GrantEditor {
         val widenedFromScopes: List<TimeScope> = emptyList(),
         val planRightsWidened: Boolean = false,
         val widenedPlanIds: Set<String> = emptySet(),
+        /**
+         * Komu uložení dá vyšší právo k tréninkovému plánu, než měl dosud (příjemce → plán → nové právo). Sloučený
+         * grant nese jedna práva pro všechny příjemce, takže nově přidaný příjemce by práva těch dosavadních dostal
+         * také; potvrzení to musí říct jmenovitě (šestý audit, nález 43).
+         */
+        val planRightsGained: Map<String, Map<String, PlanRight>> = emptyMap(),
         /** Starší dny, které uložení zpřístupní příjemcům, kteří nově něco uvidí (prázdné bez dnešního data). */
         val revealedHistory: List<RevealedHistory> = emptyList(),
     )
@@ -257,10 +264,13 @@ object GrantEditor {
         return merged
     }
 
-    /** S2: Pracuje výhradně s přímými granty (`groupId == null`). */
+    /**
+     * S2: Pracuje výhradně s přímými granty (`groupId == null`). Sdílení tréninkového plánu ([isPlanOnly]) sem nepatří:
+     * globální profil by ho jinak sloučil se sdílením dat a při uložení odvolal.
+     */
     fun directGrants(activeGrants: List<ShareGrant>, ownerId: String? = null): List<ShareGrant> =
         activeGrants.filter { g ->
-            g.active && g.groupId == null && (ownerId == null || g.ownerId == ownerId)
+            g.active && g.groupId == null && !g.isPlanOnly && (ownerId == null || g.ownerId == ownerId)
         }
 
     /**
@@ -355,10 +365,14 @@ object GrantEditor {
         val scopeChanged = (oldScope != null && newScope != null && oldScope != newScope) || scopeWidened
 
         val resultingPlanRights = mergedPlanRights(existingDirectGrants)
-        val widenedPlanIds = if (effectiveNewRecipients.isNotEmpty() && effectiveNewCategories.isNotEmpty()) {
+        val saving = effectiveNewRecipients.isNotEmpty() && effectiveNewCategories.isNotEmpty()
+        // Práva se porovnávají i po příjemcích: kdo v žádném z dosavadních grantů nebyl (nebo v něm měl míň), by
+        // sloučením získal práva ostatních, i když se žádný grant sám o sobě nerozšiřuje.
+        val planRightsGained = if (saving) planRightsGainedBy(existingDirectGrants, effectiveNewRecipients, resultingPlanRights) else emptyMap()
+        val widenedPlanIds = if (saving) {
             existingDirectGrants.flatMapTo(LinkedHashSet()) { g ->
                 widenedPlanIdsAgainst(resultingPlanRights, g.planRights)
-            }
+            } + planRightsGained.values.flatMap { it.keys }
         } else {
             emptySet()
         }
@@ -388,7 +402,24 @@ object GrantEditor {
             widenedFromScopes = widenedFromScopes,
             planRightsWidened = planRightsWidened,
             widenedPlanIds = widenedPlanIds,
+            planRightsGained = planRightsGained,
         )
+    }
+
+    /** Příjemci z [recipients], kterým by práva [resulting] dala k některému plánu víc, než mají v [existing] teď. */
+    private fun planRightsGainedBy(
+        existing: List<ShareGrant>,
+        recipients: Set<String>,
+        resulting: Map<String, PlanRight>,
+    ): Map<String, Map<String, PlanRight>> {
+        if (resulting.isEmpty()) return emptyMap()
+        val out = sortedMapOf<String, Map<String, PlanRight>>()
+        for (r in recipients) {
+            val had = mergedPlanRights(existing.filter { r in it.recipients })
+            val gained = resulting.filter { (planId, right) -> had[planId].let { it == null || right.ordinal > it.ordinal } }
+            if (gained.isNotEmpty()) out[r] = gained.toSortedMap()
+        }
+        return out
     }
 
     fun buildGlobalGrant(

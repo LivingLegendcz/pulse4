@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Garmin: the user enters the personal API key expiry date (H2-11). -->
+    <string name="ui2_garmin_key_validity">Key validity: %1$s</string>
+    <string name="ui2_garmin_key_expiry_set">Enter key expiry date</string>
+    <string name="ui2_garmin_key_expiry_change">Change expiry date</string>
+    <string name="ui2_garmin_key_expiry_clear">Remove date</string>
+    <string name="ui2_garmin_key_expiry_help">You can find the key expiry date on the portal; the API does not report it. Enter it for the saved key and the app warns you a week in advance.</string>
+    <!-- Metrics: comparing several metrics (H1-08). -->
+    <string name="ui2_relative_needs_two_points">A relative trend needs at least two measurements in the period, so it is not drawn: %1$s.</string>
+    <!-- Metrics: manual weight entry in the user's units (H1-11). -->
+    <string name="ui2_manual_weight_label">Weight in %1$s (e.g. %2$s)</string>
+    <string name="ui2_manual_weight_out_of_range">Enter a weight between %1$s and %2$s.</string>
+    <string name="ui2_manual_weight_not_number">Enter a number, for example %1$s.</string>
+    <!-- Backup: the passphrase of a new backup is typed twice. -->
+    <string name="ui2_backup_passphrase_repeat_label">Repeat passphrase (for a new backup)</string>
+    <string name="ui2_backup_passphrase_mismatch">The passphrases do not match.</string>
+    <!-- Morning HRV: the result is saved automatically, leaving a running measurement asks first. -->
+    <string name="ui2_hrv_saved_auto">Saved automatically</string>
+    <string name="ui2_hrv_saving">Saving…</string>
+    <string name="ui2_hrv_save_failed">Saving failed.</string>
+    <string name="ui2_hrv_deleted">The measurement was deleted.</string>
+    <string name="ui2_hrv_delete">Delete</string>
+    <string name="ui2_hrv_save_again">Save again</string>
+    <string name="ui2_hrv_done">Done</string>
+    <string name="ui2_hrv_leave_title">Stop the measurement?</string>
+    <string name="ui2_hrv_leave_text">The measurement is still running. If you leave this screen, it is cancelled and nothing is saved.</string>
+    <string name="ui2_hrv_leave_keep">Keep measuring</string>
+    <string name="ui2_hrv_leave_cancel">Cancel and leave</string>
+    <!-- Counts in the UI (H2-09). -->
+    <plurals name="ui2_members">
+        <item quantity="one">%d member</item>
+        <item quantity="other">%d members</item>
+    </plurals>
+    <plurals name="ui2_activities">
+        <item quantity="one">%d activity</item>
+        <item quantity="other">%d activities</item>
+    </plurals>
+    <plurals name="ui2_sharing_sections">
+        <item quantity="one">Sharing %d section</item>
+        <item quantity="other">Sharing %d sections</item>
+    </plurals>
+    <plurals name="ui2_members_receiving_otherwise">
+        <item quantity="one">%d member already receives this data another way</item>
+        <item quantity="other">%d members already receive this data another way</item>
+    </plurals>
+    <plurals name="ui2_all_records_loaded">
+        <item quantity="one">%d record loaded</item>
+        <item quantity="other">All %d records loaded</item>
+    </plurals>
+    <plurals name="ui2_records">
+        <item quantity="one">%d record</item>
+        <item quantity="other">%d records</item>
+    </plurals>
+    <plurals name="ui2_activities_downloaded">
+        <item quantity="one">Downloaded %d activity from Garmin.</item>
+        <item quantity="other">Downloaded %d activities from Garmin.</item>
+    </plurals>
+    <plurals name="ui2_steps">
+        <item quantity="one">%d step</item>
+        <item quantity="other">%d steps</item>
+    </plurals>
+    <plurals name="ui2_points">
+        <item quantity="one">%d point</item>
+        <item quantity="other">%d points</item>
+    </plurals>
+    <plurals name="ui2_recipients">
+        <item quantity="one">%d recipient</item>
+        <item quantity="other">%d recipients</item>
+    </plurals>
+    <plurals name="ui2_fields">
+        <item quantity="one">%d field</item>
+        <item quantity="other">%d fields</item>
+    </plurals>
+    <plurals name="ui2_metrics">
+        <item quantity="one">%d metric</item>
+        <item quantity="other">%d metrics</item>
+    </plurals>
+    <plurals name="ui2_daily_records">
+        <item quantity="one">%d daily record</item>
+        <item quantity="other">%d daily records</item>
+    </plurals>
+    <!-- Clipboard: a sensitive text disappears from it after a while (sixth security audit, finding 14). -->
+    <string name="ui2_pairing_code_copied">Pairing code copied to the clipboard.</string>
+    <string name="ui2_clipboard_unavailable">The clipboard is not available, nothing was copied.</string>
+    <plurals name="ui2_clipboard_auto_clear">
+        <item quantity="one">The copied text disappears from the clipboard by itself in about %d minute.</item>
+        <item quantity="other">The copied text disappears from the clipboard by itself in about %d minutes.</item>
+    </plurals>
+</resources>

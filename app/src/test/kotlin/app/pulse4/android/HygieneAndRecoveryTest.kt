@@ -51,12 +51,19 @@ class HygieneAndRecoveryTest {
 
     private fun newTempDir(): File = Files.createTempDirectory("pulse4-pkg-g-").toFile().also { tempDirs += it }
 
-    /** G-05: the same failure seen again in a new process start; only then may anything be deleted. */
+    /**
+     * G-05: the same failure seen again after the phone was restarted (a new boot and with it a new process start);
+     * only then may anything be deleted. A Keystore failure that only lasts until the next reboot looks exactly like
+     * permanent damage in every process start.
+     */
     private fun failAgainAfterRestart(fail: () -> Unit) {
-        ProcessStart.renewForTest()
+        ProcessStart.rebootForTest()
         SecretRecoveryState.clear()
         fail()
     }
+
+    /** Damage of one sealed file: bytes that the sealer did not produce do not verify (bad AEAD tag). */
+    private fun corrupt(file: File) = file.writeBytes(ByteArray(64) { 7 })
 
     private class MapOperationalStore : OperationalStateStore {
         private val data = LinkedHashMap<String, String>()
@@ -73,8 +80,10 @@ class HygieneAndRecoveryTest {
         override fun seal(plain: ByteArray): ByteArray = ByteArray(12) { 1 } + plain + ByteArray(16) { 2 }
         override fun open(sealed: ByteArray): ByteArray {
             customError?.invoke()?.let { throw it }
-            if (failOpen) throw AEADBadTagException("Tag mismatch")
             require(sealed.size > 28)
+            // Model of the AEAD tag: a blob this sealer did not produce does not verify.
+            val foreign = sealed.take(12).any { it != 1.toByte() } || sealed.takeLast(16).any { it != 2.toByte() }
+            if (failOpen || foreign) throw AEADBadTagException("Tag mismatch")
             return sealed.copyOfRange(12, sealed.size - 16)
         }
         override fun hasMasterKey(): Boolean = masterPresent
@@ -95,8 +104,8 @@ class HygieneAndRecoveryTest {
         assertEquals(32, initialPass.size)
         assertNull(vault.probeCriticalSecrets(secrets))
 
-        // Corrupt / invalidate AEAD key
-        sealer.failOpen = true
+        // Corrupt the sealed db.key file; the master key itself keeps working
+        corrupt(File(dir, KeyVault.DB_KEY_NAME))
         assertFailsWith<CorruptedSecretException> { vault.databasePassphrase() }
         val issue = vault.recoveryIssue.value
         assertNotNull(issue)
@@ -112,9 +121,8 @@ class HygieneAndRecoveryTest {
         assertTrue(File(dir, KeyVault.DB_KEY_NAME).exists())
         assertNotNull(vault.recoveryIssue.value)
 
-        // The failure repeats in the next process start: recovery reset clears issue and lets a fresh db.key be created
+        // The failure repeats after a phone restart: recovery reset clears issue and lets a fresh db.key be created
         failAgainAfterRestart { assertFailsWith<CorruptedSecretException> { vault.databasePassphrase() } }
-        sealer.failOpen = false
         assertTrue(vault.resetCorruptedForRecovery(secrets, vault.recoveryIssue.value))
         assertNull(vault.recoveryIssue.value)
         assertFalse(dbFile.exists())
@@ -131,7 +139,8 @@ class HygieneAndRecoveryTest {
         secrets.putString(SecretStore.RETICULUM_IDENTITY, "ed25519-priv-b64")
         secrets.putString(SecretStore.GARMIN_API_KEY, "api-key-123")
 
-        sealer.failOpen = true
+        corrupt(File(dir, "secrets/${SecretStore.GARMIN_API_KEY}"))
+        corrupt(File(dir, "secrets/${SecretStore.RETICULUM_IDENTITY}"))
         // Non-critical secret still returns null on corruption
         assertNull(secrets.getString(SecretStore.GARMIN_API_KEY))
         assertNull(vault.recoveryIssue.value)
@@ -147,9 +156,8 @@ class HygieneAndRecoveryTest {
         assertFalse(vault.resetCorruptedForRecovery(secrets, issue))
         assertTrue(secrets.has(SecretStore.RETICULUM_IDENTITY))
 
-        // Repeated in the next process start: reset allows fresh identity creation
+        // Repeated after a phone restart: reset allows fresh identity creation
         failAgainAfterRestart { assertFailsWith<CorruptedSecretException> { secrets.getString(SecretStore.RETICULUM_IDENTITY) } }
-        sealer.failOpen = false
         assertTrue(vault.resetCorruptedForRecovery(secrets, vault.recoveryIssue.value))
         assertNull(vault.recoveryIssue.value)
         assertNull(secrets.getString(SecretStore.RETICULUM_IDENTITY))
@@ -297,9 +305,8 @@ class HygieneAndRecoveryTest {
         secrets.putString(SecretStore.RETICULUM_IDENTITY, "ed25519-priv-b64")
         secrets.putString(SecretStore.GARMIN_API_KEY, "api-key-123")
 
-        // Corrupt ONLY db.key with AEADBadTagException
-        File(dir, KeyVault.DB_KEY_NAME).writeBytes(ByteArray(32) { 7 })
-        sealer.customError = { AEADBadTagException("Corrupted db.key") }
+        // Corrupt ONLY db.key (bad AEAD tag); the master key keeps working for everything else
+        corrupt(File(dir, KeyVault.DB_KEY_NAME))
         assertFailsWith<CorruptedSecretException> { vault.databasePassphrase() }
         // G-05: the first failure offers only the retry; the destructive options come after a repeat in the next start
         assertTrue(resolveRecoveryActions(vault.recoveryIssue.value!!).showRetryOnly)
@@ -314,14 +321,13 @@ class HygieneAndRecoveryTest {
 
         // Resetting db.key MUST preserve RETICULUM_IDENTITY and GARMIN_API_KEY
         assertTrue(vault.resetCorruptedForRecovery(secrets, dbIssue))
-        sealer.customError = null
         assertFalse(dbFile.exists())
         assertEquals("ed25519-priv-b64", secrets.getString(SecretStore.RETICULUM_IDENTITY))
         assertEquals("api-key-123", secrets.getString(SecretStore.GARMIN_API_KEY))
 
         // Now corrupt ONLY RETICULUM_IDENTITY -> allowIdentityReset=true, reset preserves db.key and GARMIN_API_KEY
         val freshDbPass = vault.databasePassphrase()
-        sealer.customError = { AEADBadTagException("Corrupted identity") }
+        corrupt(File(dir, "secrets/${SecretStore.RETICULUM_IDENTITY}"))
         assertFailsWith<CorruptedSecretException> { secrets.getString(SecretStore.RETICULUM_IDENTITY) }
         assertFalse(resolveRecoveryActions(vault.recoveryIssue.value!!).allowIdentityReset)
         failAgainAfterRestart { assertFailsWith<CorruptedSecretException> { secrets.getString(SecretStore.RETICULUM_IDENTITY) } }
@@ -332,7 +338,6 @@ class HygieneAndRecoveryTest {
         assertFalse(resolveRecoveryActions(idIssue).allowBackupRestore)
 
         assertTrue(vault.resetCorruptedForRecovery(secrets, idIssue))
-        sealer.customError = null
         assertNull(secrets.getString(SecretStore.RETICULUM_IDENTITY))
         assertEquals(freshDbPass.toList(), vault.databasePassphrase().toList())
         assertEquals("api-key-123", secrets.getString(SecretStore.GARMIN_API_KEY))

@@ -58,7 +58,32 @@ class FakeGarminWatch(
     private val requireAuthNegotiation: Boolean = false,
     /** Po SYNC_READY poslat zprávu s číslem, které telefon nezná; musí přijít odpověď „nepodporováno“. */
     private val sendUnknownMessage: Boolean = false,
+    /** Jak hodinky odpoví na žádost o pokračování přerušeného stažení (`newTransfer` = false). */
+    private val resumeBehavior: ResumeBehavior = ResumeBehavior.CONTINUE,
+    /** Po tolika odeslaných blocích souborů (bez adresáře) hodinky spojení ukončí, jako při ztrátě signálu. */
+    private val disconnectAfterFileChunks: Int? = null,
 ) : GattLink {
+    /**
+     * Chování skutečných hodinek při pokračování zatím nikdo neověřil (Gadgetbridge pokračování nepoužívá), proto
+     * simulátor umí všechny varianty, se kterými si klient musí poradit.
+     */
+    enum class ResumeBehavior {
+        /** Pokračuje od posunu, ověří semínko CRC a hlásí celkovou velikost. */
+        CONTINUE,
+        /** Jako [CONTINUE], ale v odpovědi hlásí jen zbývající velikost. */
+        CONTINUE_REPORTING_REMAINING,
+        /** Žádost o pokračování vezme jako nové stažení od nuly. */
+        RESTART_FROM_ZERO,
+        /** Pokračování odmítne chybovým stavem. */
+        REFUSE,
+        /** Pokračuje od posunu a průběžné CRC naváže na semínko telefonu, aniž ho ověří proti svému souboru. */
+        CONTINUE_TRUSTING_SEED,
+        /** Žádost o pokračování přijme, ale žádná data nepošle. */
+        ACCEPT_THEN_SILENT,
+        /** Na žádost o pokračování neodpoví vůbec. */
+        NO_ANSWER,
+    }
+
     data class SimFile(val dataType: Int, val subType: Int, val fileNumber: Int, val garminDate: Long, val bytes: ByteArray)
 
     private val notifications = Channel<ByteArray>(Channel.UNLIMITED)
@@ -96,11 +121,24 @@ class FakeGarminWatch(
     var downloadsStarted = 0
         private set
 
+    /** Žádosti o stažení v pořadí, jak přišly (pro aserce pokračování). */
+    val downloadRequests = ArrayList<DownloadRequest>()
+
+    /** Bajty souborů (bez adresáře) odeslané v blocích dat, včetně opakování. */
+    var fileBytesSent = 0L
+        private set
+
+    /** Přenosy, které telefon ukončil potvrzením „přerušit“. */
+    var transfersAborted = 0
+        private set
+    private var fileChunksSent = 0
+
     val directory: List<DirectoryEntry> = files.mapIndexed { i, f ->
         DirectoryEntry(i + 1, f.dataType, f.subType, f.fileNumber, 0, 0, f.bytes.size.toLong(), f.garminDate)
     }
 
-    private class Transfer(val data: ByteArray, var offset: Int = 0)
+    /** @param crcFrom posun, od kterého hodinky počítají průběžné CRC, a [crcSeed] jeho výchozí hodnota. */
+    private class Transfer(val fileIndex: Int, val data: ByteArray, var offset: Int = 0, val crcFrom: Int = 0, val crcSeed: Int = 0)
 
     fun disconnect() {
         notifications.close()
@@ -231,18 +269,57 @@ class FakeGarminWatch(
 
     private fun onDownload(req: DownloadRequest) {
         downloadsStarted++
+        downloadRequests += req
         val data = if (req.fileIndex == 0) {
             DirectoryEntry.encodeAll(directory)
         } else {
             files.getOrNull(req.fileIndex - 1)?.bytes
         }
         if (data == null) {
-            send(GfdiResponse(GfdiId.DOWNLOAD_REQUEST, GfdiStatus.ACK.code, LeWriter().u8(1).u32(0).toByteArray()).toMessage())
+            refuseDownload(DOWNLOAD_INDEX_UNKNOWN)
+            return
+        }
+        if (req.newTransfer && (req.dataOffset != 0L || req.crcSeed != 0)) {
+            violation("DOWNLOAD_REQUEST: nové stažení s posunem ${req.dataOffset} nebo semínkem CRC ${req.crcSeed}")
+        }
+        if (!req.newTransfer && req.fileIndex != 0) {
+            continueDownload(req, data)
             return
         }
         send(DownloadResponse.ok(data.size.toLong()).toMessage())
-        transfer = Transfer(data)
+        transfer = Transfer(req.fileIndex, data, 0)
         sendNextChunk()
+    }
+
+    /** Žádost o pokračování rozpracovaného souboru: hodinky se zachovají podle [resumeBehavior]. */
+    private fun continueDownload(req: DownloadRequest, data: ByteArray) {
+        val offset = resumeOffset(req, data) ?: return
+        val reported = if (resumeBehavior == ResumeBehavior.CONTINUE_REPORTING_REMAINING) data.size - offset else data.size
+        send(DownloadResponse.ok(reported.toLong()).toMessage())
+        transfer = if (resumeBehavior == ResumeBehavior.CONTINUE_TRUSTING_SEED) {
+            Transfer(req.fileIndex, data, offset, crcFrom = offset, crcSeed = req.crcSeed)
+        } else {
+            Transfer(req.fileIndex, data, offset)
+        }
+        if (resumeBehavior != ResumeBehavior.ACCEPT_THEN_SILENT) sendNextChunk()
+    }
+
+    /** Posun, od kterého hodinky pokračují; `null` = žádost odmítnuta (odpověď už odešla) nebo ponechána bez odpovědi. */
+    private fun resumeOffset(req: DownloadRequest, data: ByteArray): Int? = when (resumeBehavior) {
+        ResumeBehavior.REFUSE -> null.also { refuseDownload(DOWNLOAD_INVALID) }
+        ResumeBehavior.NO_ANSWER -> null
+        ResumeBehavior.RESTART_FROM_ZERO -> 0
+        ResumeBehavior.CONTINUE_TRUSTING_SEED, ResumeBehavior.ACCEPT_THEN_SILENT ->
+            req.dataOffset.takeIf { it in 1 until data.size }?.toInt() ?: null.also { refuseDownload(DOWNLOAD_INVALID) }
+        ResumeBehavior.CONTINUE, ResumeBehavior.CONTINUE_REPORTING_REMAINING -> {
+            val o = req.dataOffset
+            val valid = o in 1 until data.size && req.crcSeed == GarminCrc.of(data, 0, o.toInt())
+            if (valid) o.toInt() else null.also { refuseDownload(DOWNLOAD_CRC_INCORRECT) }
+        }
+    }
+
+    private fun refuseDownload(downloadStatus: Int) {
+        send(GfdiResponse(GfdiId.DOWNLOAD_REQUEST, GfdiStatus.ACK.code, LeWriter().u8(downloadStatus).u32(0).toByteArray()).toMessage())
     }
 
     /** Odpověď telefonu: `číslo původní zprávy u16 | stav u8 | data podle zprávy`. */
@@ -311,6 +388,7 @@ class FakeGarminWatch(
         val next = rd.u32().toInt()
         if (status == FileTransferData.TRANSFER_ABORT) {
             transfer = null
+            transfersAborted++
         } else {
             t.offset = next
             if (t.offset >= t.data.size) transfer = null else sendNextChunk()
@@ -321,13 +399,17 @@ class FakeGarminWatch(
         val t = transfer ?: return
         val end = minOf(t.data.size, t.offset + chunkSize)
         val chunk = t.data.copyOfRange(t.offset, end)
-        var crc = GarminCrc.update(GarminCrc.of(t.data, 0, t.offset), chunk)
+        var crc = GarminCrc.update(GarminCrc.update(t.crcSeed, t.data, t.crcFrom, t.offset), chunk)
         if (corruptChunkOnce != null && chunksSent == corruptChunkOnce && !corrupted) {
             corrupted = true
             crc = crc xor 0x5A5A
         }
         chunksSent++
         send(FileTransferData(0, crc, t.offset.toLong(), chunk).toMessage())
+        if (t.fileIndex != 0) {
+            fileBytesSent += chunk.size
+            if (++fileChunksSent == disconnectAfterFileChunks) disconnect()
+        }
     }
 
     /** Test odolnosti: hodinky posílají nevyžádané zprávy (např. zaplavení schránky). */
@@ -368,5 +450,8 @@ class FakeGarminWatch(
         private const val SYSTEM_EVENT_BYTES = 2
         private const val DOWNLOAD_REQUEST_BYTES = 13
         private const val SET_FILE_FLAG_BYTES = 3
+        private const val DOWNLOAD_INDEX_UNKNOWN = 1
+        private const val DOWNLOAD_INVALID = 4
+        private const val DOWNLOAD_CRC_INCORRECT = 6
     }
 }

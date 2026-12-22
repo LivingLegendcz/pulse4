@@ -11,6 +11,7 @@ import app.pulse4.android.data.TemplateRow
 import app.pulse4.android.data.TrackRow
 import app.pulse4.android.data.ZoneMode
 import app.pulse4.android.data.ZoneModes
+import app.pulse4.android.ui.KEY_HR_MAX
 import app.pulse4.ui.SyncProvider
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.SerialDescriptor
@@ -23,8 +24,10 @@ import kotlinx.serialization.json.Json
  * všemi sloupci). Čtení neznámé položky i neznámá pole ignoruje, takže pozdější verze může obsah rozšířit (například
  * o volitelnou část s identitou); [BackupManifest.minReaderSchema] řekne starší aplikaci, zda archiv ještě smí obnovit.
  *
- * Nezálohuje se nic, co je vázané na identitu nebo zařízení: tokeny a klíče, soukromá Reticulum identita, věk,
- * souhlasy zástupců, rodinné vazby, kontakty, sdílení ani kruhy (viz [excludedTables]).
+ * Datová část nenese nic, co je vázané na identitu nebo zařízení: tokeny a klíče, soukromá Reticulum identita, věk,
+ * souhlasy zástupců, rodinné vazby, kontakty, sdílení ani kruhy (viz [excludedTables]). Review G-01: to, co patří
+ * k identitě, nese jen volitelná část s identitou pro přesun na nový telefon ([IdentityBackupContent]); bez ní je
+ * obnovený telefon novou identitou jako dosud.
  */
 internal object BackupContent {
     /** Verze obsahu. Zvyšuje se se změnou, kterou starší čtení nesmí přehlédnout (pak roste i `minReaderSchema`). */
@@ -74,9 +77,9 @@ internal object BackupContent {
     val excludedTables: Map<String, String> = mapOf(
         "source_record" to "surové odpovědi poskytovatelů slouží jen k diagnostice posledních importů",
         "area_state" to "kurzory synchronizace patří k účtu připojenému na tomto zařízení; nový telefon stahuje od začátku",
-        "contact" to "nová identita nedědí starou důvěru, kontakty se ověřují znovu",
-        "share_grant" to "sdílení se po obnově potvrzuje znovu, nikdy se neobnovuje jako aktivní",
-        "grp" to "kruhy jsou vázané na identity členů; po obnově se zakládají nebo přijímají znovu",
+        "contact" to "nová identita nedědí starou důvěru, kontakty se ověřují znovu; s identitou je nese jen část s identitou",
+        "share_grant" to "sdílení se po obnově potvrzuje znovu, nikdy se neobnovuje jako aktivní; s identitou ho nese jen část s identitou",
+        "grp" to "kruhy jsou vázané na identity členů; po obnově se zakládají nebo přijímají znovu; s identitou je nese jen část s identitou",
         "outbox" to "fronta zpráv podepsaných starou identitou",
         "receipt" to "evidence přijatých zpráv staré identity",
         "received_object" to "data sdílená jinými lidmi; po obnovení sdílení přijdou znovu",
@@ -84,9 +87,9 @@ internal object BackupContent {
         "sent_projection" to "evidence odeslaného sdílení staré identity",
         "delivered_key" to "evidence odeslaného sdílení staré identity",
         "proposal" to "návrhy změn plánu od lidí, se kterými se sdílení potvrzuje znovu",
-        "family_link" to "rodinné vazby jsou vázané na podpisové klíče a zařízení",
+        "family_link" to "rodinné vazby jsou vázané na podpisové klíče a identitu; přenáší je jen část s identitou",
         "pending_request" to "čekající žádosti rodinných vazeb staré identity",
-        "guardian_consent" to "souhlas zástupce je vázán na klíče zástupců a konkrétní zařízení",
+        "guardian_consent" to "souhlas zástupce je vázán na klíče zástupců a na identitu dítěte; přenáší ho jen část s identitou",
     )
 
     /**
@@ -107,10 +110,17 @@ internal object BackupContent {
      */
     val preferenceKeys: List<String> = listOf(
         "displayName", PRIVACY_ZONES, "unitSystem", "showChartPoints", "showAllTodayWidgets", "todayWidgetOrder",
-        "metricsFilterState", "weightFilterEnabled", "weightFilterMinKg", "weightFilterMaxKg", "weightPref",
-        CONFIRMED_WEIGHINGS, "body3dGenderOverride", "hcHiddenOrigins", "childWeightAutoForward", "childWeightMinKg",
-        "childWeightMaxKg", "ble.hr.morningDurationMs", ZONE_MODE, FIXED_ZONE,
+        "metricsFilterState", "weightFilterEnabled", "weightFilterMinKg", "weightFilterMaxKg",
+        CONFIRMED_WEIGHINGS, "body3dGenderOverride", "hcHiddenOrigins", "ble.hr.morningDurationMs", KEY_HR_MAX, ZONE_MODE,
+        FIXED_ZONE,
     ) + SyncProvider.entries.map { "sync.${it.key}.intervalMin" }
+
+    /**
+     * Nastavení, která záloha dřív nesla a aplikace je už nemá (H2-11: neměla žádný zápis ani UI, chovala se jako
+     * konstanty). Starší záloha je může obsahovat: obnova je mlčky vynechá a nepočítá je mezi položky, „které tato
+     * verze neumí přečíst“. Ta hláška uživatele posílá aktualizovat aplikaci, a tady není co aktualizovat.
+     */
+    val retiredPreferenceKeys: Set<String> = setOf("weightPref", "childWeightAutoForward", "childWeightMinKg", "childWeightMaxKg")
 
     const val PRIVACY_ZONES = "privacyZones"
 
@@ -291,9 +301,39 @@ data class RestoreSummary(
     val skipped: Int = 0,
     /** Vlastní tréninkový plán byl převeden na současnou identitu. */
     val planAdopted: Boolean = false,
+    /** Review G-01: identita, kterou telefon ze zálohy převzal; platí od příštího spuštění aplikace. */
+    val identityTakenOver: String? = null,
+    /**
+     * Místní měření, která obnova skryla, protože je záloha nese jako vyloučená („není moje“). Jediný případ, kdy
+     * obnova změní řádek, který v telefonu už byl; jinak místní data nepřepisuje ani nemaže.
+     */
+    val hiddenLocally: Int = 0,
 ) {
     val restored: Int get() = observations + exclusions + activities + tracks + planRevisions + templates + exportRecords + preferences
 }
 
+/**
+ * Šestý bezpečnostní audit, nález 15: co by obnova vybrané zálohy udělala, zjištěno bez jediného zápisu. Karta to
+ * ukáže a obnovu spustí až po výslovném potvrzení.
+ */
+data class RestorePlan(
+    val info: BackupInfo,
+    /** Přesně to, co by teď vrátila obnova: kolik řádků přidá, kolik jich v telefonu už je a kolik místních skryje. */
+    val changes: RestoreSummary,
+    /**
+     * Jen při převzetí identity: [TakeoverCheck.OK], nebo [TakeoverCheck.OLD_PHONE_NOT_CONFIRMED], když starý telefon
+     * identitu nepředal a uživatel musí potvrdit, že ho už nemá. Jiný stav převzetí náhled vůbec nevydá.
+     */
+    val takeover: TakeoverCheck? = null,
+)
+
 /** Co je v archivu, zjištěné bez zápisu do databáze (heslo i celistvost jsou tím ověřené). */
-data class BackupInfo(val archiveVersion: Int, val entries: Int, val createdAtMs: Long?, val appVersion: String?, val counts: Map<String, Int>)
+data class BackupInfo(
+    val archiveVersion: Int,
+    val entries: Int,
+    val createdAtMs: Long?,
+    val appVersion: String?,
+    val counts: Map<String, Int>,
+    /** Review G-01: archiv nese i identitu (přesun na nový telefon). */
+    val identity: IdentitySummary? = null,
+)

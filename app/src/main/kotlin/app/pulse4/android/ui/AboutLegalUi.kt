@@ -10,12 +10,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -23,9 +25,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.android.BuildConfig
 import app.pulse4.android.R
+import app.pulse4.android.di.MaintenanceReport
 import app.pulse4.android.di.ServiceLocator
+import app.pulse4.android.diagnostics.CrashRecorder
+import app.pulse4.android.reticulum.PeerCapabilityExchange
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.ui.AreaSyncStatus
+import app.pulse4.ui.CrashRecord
+import app.pulse4.ui.MaintenanceStatus
 import app.pulse4.ui.ProcessExit
 import app.pulse4.ui.SupportReport
 import kotlinx.coroutines.Dispatchers
@@ -81,6 +88,17 @@ internal fun SupportReportRow(sl: ServiceLocator, onFeedback: (String) -> Unit) 
     val rows by remember(sl) { sl.db.areaStates().all() }.collectAsStateWithLifecycle(emptyList())
     val areas = rows.map { AreaSyncStatus(it.area, it.lastSuccessMs, it.lastAttemptMs, it.lastError) }
     val failing = SupportReport.failing(areas)
+    // G-07: vzdaná údržba dat se nezapisuje jako hotová, ale musí být vidět i tady.
+    val maintenance by produceState(emptyList<MaintenanceStatus>(), sl) {
+        value = withContext(Dispatchers.IO) { runCatchingCancellable { MaintenanceReport.statuses(sl.settings::getRaw) }.getOrDefault(emptyList()) }
+    }
+    // I-09: pády zaznamenané v telefonu; upozorní se na ty z aktuálního sestavení.
+    val crashes by produceState(emptyList<CrashRecord>(), sl) {
+        value = withContext(Dispatchers.IO) {
+            runCatchingCancellable { CrashRecorder.records(java.io.File(ctx.noBackupFilesDir, "diagnostics")) }.getOrDefault(emptyList())
+        }
+    }
+    val crashesNow = SupportReport.crashesIn(BuildConfig.VERSION_CODE, crashes)
     val copied = stringResource(R.string.play_support_report_copied)
     Column(Modifier.fillMaxWidth()) {
         if (failing.isNotEmpty()) {
@@ -90,13 +108,20 @@ internal fun SupportReportRow(sl: ServiceLocator, onFeedback: (String) -> Unit) 
                 color = LegalWarn,
             )
         }
+        if (SupportReport.abandoned(maintenance).isNotEmpty()) {
+            Text(stringResource(R.string.misc_support_report_maintenance_abandoned), style = MaterialTheme.typography.labelSmall, color = LegalWarn)
+        }
+        if (crashesNow > 0) {
+            Text(pluralStringResource(R.plurals.misc_support_report_crashes, crashesNow, crashesNow), style = MaterialTheme.typography.labelSmall, color = LegalWarn)
+        }
         TextButton(
             onClick = {
                 scope.launch {
                     val exits = withContext(Dispatchers.IO) { ctx.recentProcessExits() }
+                    val protocol = withContext(Dispatchers.IO) { runCatchingCancellable { PeerCapabilityExchange.status(sl.db, sl.settings) }.getOrNull() }
                     val report = SupportReport.build(
                         BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, android.os.Build.VERSION.SDK_INT,
-                        System.currentTimeMillis(), areas, exits,
+                        System.currentTimeMillis(), areas, exits, maintenance, protocol, crashes,
                     )
                     clipboard.setText(AnnotatedString(report))
                     onFeedback(copied)

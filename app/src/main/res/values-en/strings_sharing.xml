@@ -12,7 +12,7 @@
         <item quantity="one">You are not paired with %d circle member</item>
         <item quantity="other">You are not paired with %d circle members</item>
     </plurals>
-    <string name="sharing_unpaired_members_explanation">Your data is not sent to these members until you pair with them via QR code. Circle membership alone does not give a verified key.</string>
+    <string name="sharing_unpaired_members_explanation">Your data is not sent to these members: you are not paired with them and the circle admin has not passed their key on to you yet. Pair via QR code, or wait until the admin sends the circle again.</string>
     <string name="sharing_pair_now">Pair</string>
     <string name="sharing_silent_title">%1$s has been silent for a long time</string>
     <string name="sharing_silent_explanation">The recipient\'s app has not fetched any message for %1$s, so new messages for them are no longer created. When they return, everything missing is sent automatically.</string>
@@ -23,7 +23,7 @@
     <string name="sharing_erase_title">Delete all my data</string>
     <string name="sharing_erase_intro">Revokes all your shares, leaves your circles and asks the recipients\' apps to remove what they have from you. Then deletes the data on this phone. If you only uninstall the app, recipients keep your data.</string>
     <string name="sharing_erase_start">Start deleting…</string>
-    <string name="sharing_erase_confirm_steps">Your shares will be revoked (%1$d), you will leave circles (%2$d) and circles where you are the only admin will be dissolved (%3$d).</string>
+    <string name="sharing_erase_confirm_steps">Your shares will be revoked (%1$d), you will leave circles (%2$d) and circles where you are the only admin will be handed to another member (%3$d).</string>
     <string name="sharing_erase_confirm_backup">To keep your data, create an encrypted backup above first.</string>
     <string name="sharing_erase_confirm_irreversible">Revoking cannot be undone. The app cannot remove data that recipients have saved elsewhere in the meantime.</string>
     <string name="sharing_erase_confirm_button">Revoke and leave</string>

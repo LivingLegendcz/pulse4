@@ -80,8 +80,6 @@ import app.pulse4.ui.ParentLinkStatus
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -188,15 +186,15 @@ private fun rememberContacts(sl: ServiceLocator): List<ContactRow> {
     return contacts
 }
 
-/** The device-local onboarding gate; `null` until the first value is known (a short splash is shown meanwhile). */
+/**
+ * The device-local onboarding gate; `null` until the first read finished (a short splash is shown meanwhile).
+ * Fail-closed (Audit Low): a read error never grants ADULT and is not "age not declared" either; the last known
+ * state stays and the gate is read again ([OnboardingReads]).
+ */
 @Composable
-internal fun rememberOnboardingState(sl: ServiceLocator): State<app.pulse4.android.di.OnboardingState?> =
-    produceState<app.pulse4.android.di.OnboardingState?>(initialValue = null) {
-        sl.shareService.onboardingState
-            .map<app.pulse4.android.di.OnboardingState, app.pulse4.android.di.OnboardingState?> { it }
-            // Fail-closed: při chybě čtení stavu neudělovat ADULT (Audit Low).
-            .catch { emit(app.pulse4.android.di.OnboardingState.UNKNOWN) }
-            .collect { value = it }
+internal fun rememberOnboardingState(sl: ServiceLocator): State<OnboardingRead?> =
+    produceState<OnboardingRead?>(initialValue = null) {
+        OnboardingReads.of(sl.shareService.onboardingState).collect { value = it }
     }
 
 internal fun consentUiLabel(s: ConsentUiState): String? = when (s) {
@@ -307,7 +305,8 @@ private fun NoticeText(text: String?) {
  */
 @Composable
 internal fun FirstRunAgeScreen(sl: ServiceLocator) {
-    BirthDateEntryScreen(sl, correction = false)
+    // Review G-01: nový telefon může místo nastavení převzít identitu ze zálohy starého telefonu.
+    IdentityMoveInHost(sl) { BirthDateEntryScreen(sl, correction = false) }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -318,6 +317,7 @@ internal fun FirstRunAgeScreen(sl: ServiceLocator) {
 internal fun ChildGateScreen(sl: ServiceLocator) {
     var notice by remember { mutableStateOf<String?>(null) }
     var correcting by remember { mutableStateOf(false) }
+    var movingIn by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val links = rememberFamilyLinks(sl)
     val everVerified by io(links) { sl.settings.ageProfileManager.guardianLinkEverVerified() }
     val corrections by io(links to correcting) { sl.settings.birthDateCorrections() }
@@ -334,6 +334,10 @@ internal fun ChildGateScreen(sl: ServiceLocator) {
                 if (outcome == BirthDateOutcome.REJECTED) notice = correctionRejected
             },
         )
+        return
+    }
+    if (movingIn) {
+        IdentityMoveInScreen(sl, onBack = { movingIn = false })
         return
     }
 
@@ -358,9 +362,12 @@ internal fun ChildGateScreen(sl: ServiceLocator) {
             color = Soft,
         )
         Spacer(Modifier.height(12.dp))
+        // H2-01: rodič, který naskenoval kód dítěte, se tu ukáže jako žádost o spárování
+        PairingRequestsSection(sl, Modifier.padding(bottom = 12.dp))
         ParentLinksPanel(sl = sl, gated = true)
         NoticeText(notice)
         BirthDateCorrectionEntry(everVerified, corrections) { correcting = true }
+        IdentityMoveInLink { movingIn = true }
     }
 }
 
@@ -378,7 +385,7 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
     val consents = rememberConsentItems(sl)
     val nameOf = remember(contacts) { nameResolver(contacts) }
 
-    var showPairing by remember { mutableStateOf(false) }
+    var showPairing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var selectedContact by remember { mutableStateOf<String?>(null) }
     var cancelTarget by remember { mutableStateOf<FamilyLink?>(null) }
     var localNotice by remember { mutableStateOf<String?>(null) }
@@ -908,29 +915,6 @@ internal fun rememberGuardianInboxCount(sl: ServiceLocator): Int {
     return rememberInbox(sl).size
 }
 
-/** Thin banner shown on every main screen while a child's request waits for this guardian. */
-@Composable
-internal fun GuardianInboxBanner(sl: ServiceLocator, onOpen: () -> Unit) {
-    val count = rememberGuardianInboxCount(sl)
-    if (count == 0) return
-    androidx.compose.material3.Surface(color = Color(0xFF0F2942), modifier = Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                if (count == 1) "1 žádost dítěte čeká na schválení." else "$count žádostí dětí čeká na schválení.",
-                modifier = Modifier.weight(1f),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Color(0xFFE0F2FE),
-            )
-            TextButton(onClick = onOpen) { Text(stringResource(R.string.ui_otevrit), color = Sky, fontWeight = FontWeight.Bold) }
-        }
-    }
-}
-
 // ---------------------------------------------------------------------------------------------------------------------
 // Guardian: "Moje děti"
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1020,6 +1004,8 @@ internal fun MyChildrenSection(sl: ServiceLocator, onNotice: (String) -> Unit = 
                 Text(nameOf(link.childId), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
             }
             Spacer(Modifier.height(6.dp))
+            // Review B-08: who joined an approved circle later (no new approval needed; the approval can be revoked below).
+            CircleMembersNoticeCards(sl, link.childId, contacts)
             if (approved.isEmpty()) {
                 Text(stringResource(R.string.ui_zatim_nemate_schvalene_zadne_sdileni_tohoto), style = MaterialTheme.typography.bodySmall, color = Muted)
             }
@@ -1130,6 +1116,9 @@ internal fun FamilySettingsSection(sl: ServiceLocator) {
                 )
             }
         }
+
+        // Review B-05: náhrada zástupce, druhý zástupce a konec dohledu podle data narození.
+        FamilyContinuitySections(sl, ageState) { notice = it }
 
         // Review B-V08: links between adults are listed too, and either side can end them.
         AdultFamilyLinksSection(sl, selfId, links, nameResolver(rememberContacts(sl))) { notice = it }

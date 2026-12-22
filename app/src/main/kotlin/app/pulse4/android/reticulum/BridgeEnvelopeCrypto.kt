@@ -1,10 +1,12 @@
 package app.pulse4.android.reticulum
 
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.sync.ContactHello
 import app.pulse4.sync.DecryptedEnvelope
 import app.pulse4.sync.E2eeCrypto
 import app.pulse4.sync.E2eeEnvelope
 import app.pulse4.sync.PeerKeys
+import app.pulse4.sync.StrangerMessage
 import java.util.Base64
 import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
 import org.bouncycastle.crypto.params.X25519PrivateKeyParameters
@@ -77,6 +79,23 @@ internal object BridgeEnvelopeCrypto {
                 minVersionForSender = minVersionForSender,
                 ratchetPrivForId = ratchetPrivForId,
             )
+        } finally {
+            xBytes.fill(0)
+        }
+    }
+
+    /** H2-01: obálka od odesílatele mimo kontakty: ověřený pozdrav, nebo jen stopa ([ContactHello.triage]). */
+    fun triageUnknownSender(
+        rawJson: String,
+        xPriv: X25519PrivateKeyParameters,
+        expectedRecipients: Set<String>,
+        nowMs: Long,
+        addressOf: (pubB64: String) -> String,
+        ratchetPrivForId: (String) -> ByteArray? = { null },
+    ): StrangerMessage? {
+        val xBytes = xPriv.encoded
+        return try {
+            ContactHello.triage(rawJson, xBytes, expectedRecipients, nowMs, addressOf, ratchetPrivForId)
         } finally {
             xBytes.fill(0)
         }

@@ -16,6 +16,7 @@ import app.pulse4.android.data.Settings
 import app.pulse4.android.security.SecretStore
 import app.pulse4.domain.PLog
 import app.pulse4.sync.E2eeEnvelope
+import app.pulse4.sync.StrangerMessage
 import app.pulse4.sync.TransportReasons
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -361,9 +362,18 @@ class ReticulumBridge internal constructor(
     @Volatile
     private var lanServiceName: String? = null
     private val lanServiceToPeer = ConcurrentHashMap<String, String>()
-    private val lanPairKeys = ConcurrentHashMap<String, ByteArray>()
+    // Osmý audit (36): vydaný klíč je neměnný a nikdy se nenuluje, viz LanPairKeyCache.
+    private val lanPairKeys = LanPairKeyCache()
+    // Telefony z mDNS, které zatím nešlo ověřit jako kontakt; znovu se zkusí s novým kontaktem (viz LanPendingPeers).
+    internal val lanPendingPeers = LanPendingPeers()
+    private val lanPendingRetry = CoalescingTrigger({ block -> scope.launch { block() } }) { retryPendingLanPeers() }
     // Nonce našich vlastních dotazů: když se dotaz vrátí na náš server (např. přejmenovaná služba), neodpovídat tagy.
     private val ownWhoNonces: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    // Klíč výplně odpovědi /pulse4/who pro chvíli, kdy identita ještě není načtená (jinak se odvozuje od ní).
+    private val lanDecoyFallbackKey: ByteArray by lazy { ByteArray(32).also { SecureRandom().nextBytes(it) } }
+    /** Celková lhůta jednoho příchozího spojení místního serveru; mění ji jen test. */
+    @Volatile
+    internal var lanServerDeadlineMs: Long = LAN_SERVER_DEADLINE_MS
     // Bezpečnostní audit M5: vlastní RNS ratchety (nejnovější první) a poslední ratchety kontaktů z jejich announce.
     @Volatile
     private var ownRatchets: List<RnsRatchets.Key> = emptyList()
@@ -404,6 +414,8 @@ class ReticulumBridge internal constructor(
     var onLocalPeerDiscovered: ((String) -> Unit)? = null
     /** A5-7: Vyvoláno po změně propagation uzlu nebo zvýšení jeho limitu velikosti, aby outbox přeplánoval FAILED_PERMANENT. */
     var onPropagationChanged: (() -> Unit)? = null
+    /** H2-01: zpráva od odesílatele mimo kontakty (ověřený pozdrav, nebo jen stopa); zpráva sama se dál zahazuje. */
+    var onUnknownSender: ((StrangerMessage) -> Unit)? = null
 
     fun localPeerHashes(): Set<String> = localPeerMap.keys.toSet()
     fun hasRegisteredContacts(): Boolean = registeredContacts.isNotEmpty()
@@ -448,6 +460,7 @@ class ReticulumBridge internal constructor(
         const val MAX_LOCAL_HEADER_LINES = 64
         internal const val LAN_WHO_PATH = "/pulse4/who"
         internal const val LAN_POST_DEADLINE_MS = 15_000L
+        internal const val LAN_SERVER_DEADLINE_MS = 10_000L
         internal const val LAN_ACK_HEADER = "X-Pulse4-Ack"
         private val GATEWAY_BACKOFF_MS = longArrayOf(5_000L, 15_000L, 45_000L, 120_000L, 300_000L)
         private const val NSD_BURST_MS = 15_000L
@@ -658,17 +671,9 @@ class ReticulumBridge internal constructor(
         defaultNetworkCallback?.let { cb -> runCatchingCancellable { cm?.unregisterNetworkCallback(cb) } }
         defaultNetworkCallback = null
 
-        // Protistrany přímých linků se o konci dozvědí, dokud spojení s bránou ještě žije.
+        // Protistrany přímých linků i propagační uzel se o konci dozvědí, dokud spojení s bránou ještě žije
+        // (LINKCLOSE po zavření socketu by se už neodeslal a uzel by link držel do vypršení).
         directLinks.closeAll(sendClose = true)
-        tcpJob?.cancel()
-        gatewayGeneration.incrementAndGet()
-        tcpJob = null
-        runCatchingCancellable { tcpSocket?.close() }
-        tcpSocket = null
-        tcpWriter = null
-        isGatewayOnline = false
-        _gatewayHealth.value = GatewayHealth(state = GatewayHealthState.UNCONFIGURED)
-
         propagationKeepaliveJob?.cancel()
         propagationKeepaliveJob = null
         synchronized(propagationLinkLock) {
@@ -679,6 +684,15 @@ class ReticulumBridge internal constructor(
             propagationLink = null
             propagationLinkConnecting = false
         }
+        tcpJob?.cancel()
+        gatewayGeneration.incrementAndGet()
+        tcpJob = null
+        runCatchingCancellable { tcpSocket?.close() }
+        tcpSocket = null
+        tcpWriter = null
+        isGatewayOnline = false
+        _gatewayHealth.value = GatewayHealth(state = GatewayHealthState.UNCONFIGURED)
+
         clearLinkTracking(emitFailures = false)
         clearResourceCoordinator(emitFailures = false)
         synchronized(getRequestLock) {
@@ -694,6 +708,7 @@ class ReticulumBridge internal constructor(
         localServerSocket = null
 
         localPeerMap.clear()
+        lanPendingPeers.clear()
         info = null
         scope.cancel()
     }
@@ -714,6 +729,8 @@ class ReticulumBridge internal constructor(
             override fun onLost(network: Network) {
                 localPeerMap.clear()
                 lanServiceToPeer.clear()
+                // Adresy zapamatované z této sítě v jiné síti patří jiným zařízením: neptat se jich.
+                lanPendingPeers.clear()
                 // Nová síť = nové náhodné jméno služby, aby se zařízení nedalo sledovat napříč sítěmi.
                 lanServiceName = null
                 releaseMulticast()
@@ -812,7 +829,7 @@ class ReticulumBridge internal constructor(
     private fun handleLocalSocket(socket: Socket, selfHash: String) {
         try {
             // Audit M-4: celkový monotonní deadline na celé spojení (ochrana proti Slowloris).
-            val deadlineNs = System.nanoTime() + 10_000_000_000L
+            val deadlineNs = System.nanoTime() + lanServerDeadlineMs * 1_000_000L
             fun refreshSoTimeout(): Boolean {
                 val remMs = ((deadlineNs - System.nanoTime()) / 1_000_000L).toInt()
                 if (remMs <= 0) return false
@@ -820,7 +837,9 @@ class ReticulumBridge internal constructor(
                 return true
             }
             if (!refreshSoTimeout()) return
-            val input = socket.getInputStream()
+            // Šestý audit (9): lhůta se hlídá u každého čtení. Dřív se čekání nastavovalo jen před každým řádkem, takže
+            // hlavička posílaná po bajtech držela jedno ze čtyř míst serveru celé hodiny.
+            val input = DeadlineInputStream(socket, socket.getInputStream(), deadlineNs)
             val out: OutputStream = socket.getOutputStream()
             var totalHeaderBytes = 0
             var headerLines = 0
@@ -886,8 +905,11 @@ class ReticulumBridge internal constructor(
             }
             val sender = processIncomingEncryptedEnvelope(body, selfHash)
             // C-V04: kontakt nás na Wi-Fi našel, my jeho adresu neznáme (naše hledání dávno skončilo): hledat znovu.
-            if (sender != null && !localPeerMap.containsKey(sender)) requestLanDiscoveryBurst()
-            val ackTag = sender?.let { lanPairKeyFor(it) }?.let { LanPeerAuth.ackTag(it, buf) }
+            if (sender != null && !localPeerMap.containsKey(sender)) {
+                requestLanDiscoveryBurst()
+                lanPendingRetry.fire()
+            }
+            val ackTag = sender?.let { lanPairKeyFor(it) }?.ackTag(buf)
             val resp = if (sender != null && ackTag != null) {
                 "HTTP/1.1 200 OK\r\n$LAN_ACK_HEADER: $ackTag\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
             } else if (sender != null) {
@@ -958,6 +980,7 @@ class ReticulumBridge internal constructor(
                 }
             }
             override fun onServiceLost(serviceInfo: NsdServiceInfo) {
+                lanPendingPeers.forget(serviceInfo.serviceName)
                 lanServiceToPeer.remove(serviceInfo.serviceName)?.let { lostHash ->
                     localPeerMap.remove(lostHash)
                 }
@@ -1027,12 +1050,55 @@ class ReticulumBridge internal constructor(
         // Jen telefony nalezené přes mDNS; ručně zaregistrované endpointy (registerLocalPeer) zůstávají.
         for (peerHash in lanServiceToPeer.values.toList()) localPeerMap.remove(peerHash)
         lanServiceToPeer.clear()
+        lanPendingPeers.clear()
     }
 
     /** Návrat do režimu s místní sítí za běhu: ohlášení a hledání se obnoví hned, ne až po restartu aplikace. */
     private fun resumeLocalNetworkPresence() {
         val selfHash = info?.deliveryHash ?: return
         if (registrationListener == null) startNsd(selfHash)
+    }
+
+    /**
+     * Telefon nalezený na Wi-Fi. Bez jediného kontaktu se mu nic neposílá a jen se zapamatuje; nepovedené ověření
+     * (protistrana nás ještě nemá) taky. Kontakt musí prokázat znalost párového klíče (audit M2, challenge-response).
+     */
+    internal fun onLanServiceResolved(endpoint: LanPendingPeers.Endpoint, selfHash: String) {
+        if (registeredContacts.isEmpty()) {
+            lanPendingPeers.remember(endpoint)
+            return
+        }
+        scope.launch { identifyAndAcceptLanPeer(endpoint, selfHash) }
+    }
+
+    private fun identifyAndAcceptLanPeer(found: LanPendingPeers.Endpoint, selfHash: String, sighted: Boolean = true) {
+        val peerHash = identifyLanPeer(found.host, found.port)
+        if (peerHash == null) {
+            // Jen čerstvý nález z hledání; nepovedený opakovaný pokus stáří položky neobnovuje (jinak by nevypršela
+            // nikdy a vrátila by se i služba, která mezitím ze sítě zmizela).
+            if (sighted) lanPendingPeers.remember(found)
+            return
+        }
+        lanPendingPeers.forget(found.serviceName)
+        val full = !localPeerMap.containsKey(peerHash) && localPeerMap.size >= LanPendingPeers.MAX_LAN_PEERS
+        if (peerHash != selfHash && !full) acceptLanPeer(found, peerHash)
+    }
+
+    private fun acceptLanPeer(found: LanPendingPeers.Endpoint, peerHash: String) {
+        val hostPart = if (':' in found.host) "[${found.host}]" else found.host
+        val endpoint = "http://$hostPart:${found.port}"
+        lanServiceToPeer[found.serviceName] = peerHash
+        val prev = localPeerMap.put(peerHash, endpoint)
+        if (prev != endpoint) {
+            onLocalPeerDiscovered?.invoke(peerHash)
+        }
+    }
+
+    /** Nový kontakt nebo zpráva od kontaktu bez známé adresy: dosud neověřené telefony z Wi-Fi zkusit znovu. */
+    private suspend fun retryPendingLanPeers() {
+        val selfHash = info?.deliveryHash ?: return
+        if (!currentNetworkMode().usesLocalNetwork || registeredContacts.isEmpty()) return
+        LanPendingPeers.retryAll(lanPendingPeers.snapshot()) { identifyAndAcceptLanPeer(it, selfHash, sighted = false) }
     }
 
     private fun drainNsdResolveQueue(nsd: NsdManager, selfHash: String) {
@@ -1056,22 +1122,8 @@ class ReticulumBridge internal constructor(
                         val serviceName = serviceInfo.serviceName
                         // Audit M-3: jen privátní LAN IP (RFC1918/ULA; zákaz loopback/link-local).
                         val isAllowedLanHost = inetAddr != null && isPrivateLanAddress(inetAddr)
-                        if (isAllowedLanHost && !host.isNullOrBlank() && peerPort in 1..65535 &&
-                            serviceName != lanServiceName && registeredContacts.isNotEmpty()
-                        ) {
-                            val hostPart = if (':' in host) "[$host]" else host
-                            val endpoint = "http://$hostPart:$peerPort"
-                            // Bezpečnostní audit M2: kontakt musí prokázat znalost párového klíče (challenge-response).
-                            scope.launch {
-                                val peerHash = identifyLanPeer(host, peerPort) ?: return@launch
-                                if (peerHash == selfHash) return@launch
-                                if (!localPeerMap.containsKey(peerHash) && localPeerMap.size >= 128) return@launch
-                                lanServiceToPeer[serviceName] = peerHash
-                                val prev = localPeerMap.put(peerHash, endpoint)
-                                if (prev != endpoint) {
-                                    onLocalPeerDiscovered?.invoke(peerHash)
-                                }
-                            }
+                        if (isAllowedLanHost && !host.isNullOrBlank() && peerPort in 1..65535 && serviceName != lanServiceName) {
+                            onLanServiceResolved(LanPendingPeers.Endpoint(serviceName, host, peerPort), selfHash)
                         }
                     }
                     synchronized(nsdResolveLock) { nsdResolving = false }
@@ -1189,18 +1241,24 @@ class ReticulumBridge internal constructor(
     private fun primaryContactHashes(): List<String> =
         registeredContacts.keys.filter { !legacyToPrimaryContact.containsKey(it) }
 
-    /** Párový LAN klíč s kontaktem (cache v paměti; zahazuje se při změně kontaktů). */
-    private fun lanPairKeyFor(contactHash: String): ByteArray? {
+    /**
+     * Párový LAN klíč s kontaktem. Osmý audit (36): volající s ním umí jen spočítat tag, nic mu ho pod rukama
+     * nezmění, a dostane ho jen pro klíč, pod kterým je kontakt právě registrovaný ([LanPairKeyCache]).
+     */
+    private fun lanPairKeyFor(contactHash: String): LanPairKey? {
         val primary = legacyToPrimaryContact[contactHash] ?: contactHash
-        lanPairKeys[primary]?.let { return it }
         val xPriv = x25519PrivKey ?: return null
-        val pub = registeredContacts[primary]?.let { BridgeEnvelopeCrypto.decodePeerKeys64(it) } ?: return null
-        val key = runCatchingCancellable { LanPeerAuth.pairKey(xPriv, pub.x25519Pub32) }.getOrNull() ?: return null
-        lanPairKeys[primary] = key
-        return key
+        return lanPairKeys.get(primary, xPriv, { registeredContacts[primary] }) { contactKey ->
+            BridgeEnvelopeCrypto.decodePeerKeys64(contactKey)?.let { pub ->
+                runCatchingCancellable { LanPeerAuth.pairKey(xPriv, pub.x25519Pub32) }.getOrNull()
+            }
+        }
     }
 
-    /** Odpověď na `/pulse4/who`: HMAC tag pro každý kontakt nad nonce klienta, v náhodném pořadí. */
+    /**
+     * Odpověď na `/pulse4/who`: HMAC tag pro každý kontakt nad nonce klienta, doplněný výplní na pevný počet tagů
+     * a v náhodném pořadí, aby odpověď neprozradila počet kontaktů (šestý audit, nález 10).
+     */
     private fun buildWhoResponse(nonceHex: String, endpointKey: String): ByteArray {
         if (!LanPeerAuth.isValidNonceHex(nonceHex) || nonceHex in ownWhoNonces) {
             return "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray(Charsets.UTF_8)
@@ -1208,8 +1266,9 @@ class ReticulumBridge internal constructor(
         val tags = primaryContactHashes()
             .shuffled(SecureRandom())
             .take(LanPeerAuth.MAX_TAGS)
-            .mapNotNull { h -> lanPairKeyFor(h)?.let { LanPeerAuth.whoTagBound(it, nonceHex, endpointKey) } }
-        val body = tags.joinToString("\n").toByteArray(Charsets.UTF_8)
+            .mapNotNull { h -> lanPairKeyFor(h)?.whoTagBound(nonceHex, endpointKey) }
+        val decoyKey = x25519PrivKey?.let { LanPeerAuth.decoyKey(it) } ?: lanDecoyFallbackKey
+        val body = LanPeerAuth.whoResponseBody(tags, decoyKey, nonceHex, endpointKey).toByteArray(Charsets.UTF_8)
         val header = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n"
         return header.toByteArray(Charsets.UTF_8) + body
     }
@@ -1234,7 +1293,7 @@ class ReticulumBridge internal constructor(
         if (offered.isEmpty()) return null
         primaryContactHashes().firstOrNull { contact ->
             val key = lanPairKeyFor(contact) ?: return@firstOrNull false
-            val expected = LanPeerAuth.whoTagBound(key, nonce, endpointKey)
+            val expected = key.whoTagBound(nonce, endpointKey)
             offered.any { LanPeerAuth.tagsEqual(expected, it) }
         }
     }.getOrNull()
@@ -1894,6 +1953,8 @@ class ReticulumBridge internal constructor(
             val verified = senderPub?.let { LxmfCodec.unpack(result.data, it.second.encoded)?.signatureValid } ?: false
             if (senderPub != null && verified) {
                 processIncomingEncryptedEnvelope(String(lxmfMsg.content, Charsets.UTF_8), selfHash)
+            } else if (senderPub == null) {
+                noteUnknownSender(String(lxmfMsg.content, Charsets.UTF_8), selfHash, lxmfMsg.sourceHash)
             }
             return
         }
@@ -2729,8 +2790,10 @@ class ReticulumBridge internal constructor(
         legacyToPrimaryContact[legacyDestHex] = destHex
         // C-V03: registrace běží při každém pumpu i přijaté zprávě. Odvozený klíč pro Wi-Fi se zahodí jen při změně
         // klíče kontaktu a nikdy se nenuluje: jiné vlákno s ním může právě počítat ACK tag (nulový klíč = neplatný
-        // ACK a odesílatel by Wi-Fi cestu zahodil).
-        if (previousKey != null && previousKey != publicKeyB64) lanPairKeys.remove(destHex)
+        // ACK a odesílatel by Wi-Fi cestu zahodil; osmý audit, nález 36: a tag pod nulovým klíčem umí spočítat kdokoli).
+        if (previousKey != null && previousKey != publicKeyB64) lanPairKeys.forget(destHex)
+        // Nový kontakt: telefon z Wi-Fi, který dosud nešel ověřit, může být právě on (párování po startu aplikace).
+        if (previousKey == null) lanPendingRetry.fire()
         if (isGatewayOnline && currentNetworkMode() != NetworkMode.LOCAL_ONLY) {
             requestPathIfNeeded(destHex)
         }
@@ -2746,7 +2809,7 @@ class ReticulumBridge internal constructor(
         }
         localPeerMap.remove(primary)
         lanServiceToPeer.entries.removeIf { it.value == primary }
-        lanPairKeys.remove(primary)
+        lanPairKeys.forget(primary)
         if (peerRatchets.remove(primary) != null) persistPeerRatchets()
         directLinks.closePeer(primary)
     }
@@ -2854,7 +2917,7 @@ class ReticulumBridge internal constructor(
                 attempt++
                 val (status, headers, _) = lanHttpPost(host, port, "/pulse4/sync", bodyBytes) ?: return false
                 if (status != 200 && status != 204) return false
-                ok = LanPeerAuth.tagsEqual(LanPeerAuth.ackTag(key, bodyBytes), headers[LAN_ACK_HEADER.lowercase()])
+                ok = LanPeerAuth.tagsEqual(key.ackTag(bodyBytes), headers[LAN_ACK_HEADER.lowercase()])
             }
             if (!ok) PLog.w("PulseSync") { "LAN peer nepotvrdil doručení platným ACK, pokračuji přes bránu" }
             ok
@@ -3319,6 +3382,7 @@ class ReticulumBridge internal constructor(
         ) {
             decodeIncomingEncryptedEnvelope(String(msg.content, Charsets.UTF_8), selfInfo.deliveryHash)
         } else {
+            noteInboxStranger(msg?.takeIf { senderEdPub == null }, selfInfo.deliveryHash)
             null
         }
         return when {
@@ -3351,8 +3415,37 @@ class ReticulumBridge internal constructor(
             msg
         } else {
             PLog.w("PulseSync") { "Dešifrování nebo ověření podpisu příchozí obálky selhalo" }
+            noteUnknownSender(rawJson, selfHash)
             null
         }
+    }
+
+    /**
+     * H2-01: zprávu od odesílatele mimo kontakty nejde přijmout ani nechat ve schránce (audit H-7), ale aplikace se o ní
+     * dozví: ověřený pozdrav jako žádost o spárování, cokoli jiného jako stopa „ozval se neznámý odesílatel“.
+     */
+    private fun noteUnknownSender(rawJson: String, selfHash: String, lxmfSource: String? = null) {
+        val handler = onUnknownSender
+        val xPriv = x25519PrivKey
+        if (handler == null || xPriv == null) return
+        val expectedRecipients = buildSet {
+            add(selfHash)
+            legacyDeliveryHash?.let(::add)
+        }
+        val stranger = runCatchingCancellable {
+            BridgeEnvelopeCrypto.triageUnknownSender(
+                rawJson, xPriv, expectedRecipients, System.currentTimeMillis(), { derivePrimaryDeliveryHash(it) }, ::ownRatchetPrivForId,
+            )
+        }.getOrNull() ?: return
+        val known = registeredContacts.containsKey(stranger.address)
+        if (!known && (lxmfSource == null || lxmfSource.equals(stranger.address, ignoreCase = true))) {
+            runCatchingCancellable { handler(stranger) }
+        }
+    }
+
+    /** Zpráva ze schránky od odesílatele, jehož klíč neznáme (podpis proto ověřit nejde); `null` = není co hlásit. */
+    private fun noteInboxStranger(msg: LxmfMessage?, selfHash: String) {
+        if (msg != null) noteUnknownSender(String(msg.content, Charsets.UTF_8), selfHash, msg.sourceHash)
     }
 
     /** Vrací primární hash ověřeného odesílatele, nebo null. */

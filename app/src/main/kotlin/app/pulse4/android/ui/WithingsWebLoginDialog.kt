@@ -1553,6 +1553,9 @@ fun WithingsDiagnosticsCard(sl: ServiceLocator, refreshKey: Any? = null) {
                         }
                     ) { Text(stringResource(R.string.ui_vymazat), color = Color(0xFFF87171), maxLines = 1, softWrap = false) }
                 }
+                if (copied) {
+                    Text(sensitiveClipLifetimeNote(ctx), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                }
                 refreshedAt?.let { ts ->
                     Text(
                         "Obnoveno $ts (místní čas)",

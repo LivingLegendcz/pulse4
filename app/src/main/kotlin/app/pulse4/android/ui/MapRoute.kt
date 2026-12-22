@@ -286,10 +286,14 @@ object MapTrackAnalytics {
         )
     }
 
+    /**
+     * [hrZoneLowerBounds] jsou spodní hranice Z1–Z5 z osobního maxima tepu (stejný zdroj jako karta zón, F-06);
+     * `null` = barvit tep jen relativně v rámci aktivity, bez zón.
+     */
     fun buildColoredSegments(
         track: List<TrackPoint>,
         mode: MapMetricMode,
-        maxHr: Int?,
+        hrZoneLowerBounds: List<Int>?,
         defaultColor: String
     ): FeatureCollection {
         val pts = track.filter { it.hasPosition }
@@ -312,7 +316,7 @@ object MapTrackAnalytics {
             )
         } else doubleArrayOf(1.8, 2.4, 3.0, 3.6)
 
-        val targetMaxHr = maxHr ?: 190
+        val heartRateColor = HeartRateMapColors.scale(pts.mapNotNull { it.heartRate }, hrZoneLowerBounds)
         val elevations = pts.mapNotNull { it.elevationM }
         val minAlt = elevations.minOrNull() ?: 0.0
         val maxAlt = elevations.maxOrNull() ?: 100.0
@@ -329,16 +333,7 @@ object MapTrackAnalytics {
                     else -> "#EF4444"         // Pomalé / stoupání (Červená)
                 }
             }
-            MapMetricMode.HEART_RATE -> {
-                val hr = p.heartRate ?: return "#94A3B8"
-                when {
-                    hr >= (targetMaxHr * 0.90) -> "#EF4444" // Z5 Max (Červená)
-                    hr >= (targetMaxHr * 0.80) -> "#F97316" // Z4 Práh (Oranžová)
-                    hr >= (targetMaxHr * 0.70) -> "#EAB308" // Z3 Aerobní (Žlutá)
-                    hr >= (targetMaxHr * 0.60) -> "#22C55E" // Z2 Vytrvalost (Zelená)
-                    else -> "#38BDF8"                       // Z1 Regenerace (Světle modrá)
-                }
-            }
+            MapMetricMode.HEART_RATE -> heartRateColor(p.heartRate)
             MapMetricMode.RUN_WALK -> {
                 val spd = p.speedMps ?: 0.0
                 val cad = p.cadence ?: 0
@@ -498,7 +493,7 @@ fun MapLibreRoute(
     metricMode: MapMetricMode = MapMetricMode.PACE,
     showKmMarkers: Boolean = true,
     showPauses: Boolean = true,
-    maxHeartRate: Int? = null,
+    hrZoneLowerBounds: List<Int>? = null,
     cursorCoord: Pair<Double, Double>? = null,
     highlightSegment: List<Pair<Double, Double>> = emptyList(),
     selectedCoordinate: Pair<Double, Double>? = null,
@@ -546,8 +541,8 @@ fun MapLibreRoute(
     }
 
     val validPoints = remember(track) { track.filter { it.hasPosition } }
-    val routeGeoJson = remember(validPoints, metricMode, maxHeartRate, defaultLineColor) {
-        if (validPoints.size >= 2) MapTrackAnalytics.buildColoredSegments(validPoints, metricMode, maxHeartRate, defaultLineColor) else null
+    val routeGeoJson = remember(validPoints, metricMode, hrZoneLowerBounds, defaultLineColor) {
+        if (validPoints.size >= 2) MapTrackAnalytics.buildColoredSegments(validPoints, metricMode, hrZoneLowerBounds, defaultLineColor) else null
     }
     val lastStyleKey = remember { mutableStateOf<Pair<MapProvider, String?>?>(null) }
     val lastRouteGeoJson = remember { mutableStateOf<FeatureCollection?>(null) }
@@ -575,7 +570,7 @@ fun MapLibreRoute(
                             style = loadedStyle,
                             validPoints = validPoints,
                             metricMode = metricMode,
-                            maxHr = maxHeartRate,
+                            hrZoneLowerBounds = hrZoneLowerBounds,
                             defaultColor = defaultLineColor,
                             pauses = pauses,
                             splits = splits,
@@ -615,7 +610,8 @@ fun MapLibreRoute(
                     mode = metricMode,
                     breakdown = breakdown,
                     elevations = validPoints.mapNotNull { it.elevationM },
-                    modifier = Modifier.padding(8.dp)
+                    modifier = Modifier.padding(8.dp),
+                    personalHrZones = hrZoneLowerBounds != null,
                 )
             } else {
                 Spacer(Modifier.width(1.dp))
@@ -631,7 +627,8 @@ fun FloatingMapLegend(
     mode: MapMetricMode,
     breakdown: RunWalkBreakdown?,
     elevations: List<Double>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    personalHrZones: Boolean = false,
 ) {
     Box(
         modifier = modifier
@@ -659,7 +656,18 @@ fun FloatingMapLegend(
                     }
                 }
             }
-            MapMetricMode.HEART_RATE -> {
+            MapMetricMode.HEART_RATE -> if (!personalHrZones) {
+                // Bez osobního maxima jen relativní škála: zóny Z1–Z5 by tvrdily něco, co z aktivity nevyplývá.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).background(Color(0xFF38BDF8), CircleShape))
+                    Spacer(Modifier.width(3.dp))
+                    Text(stringResource(R.string.misc_map_hr_relative_low), fontSize = 11.sp, color = Color.White)
+                    Text(" ➔ ", fontSize = 10.sp, color = Color(0xFF64748B))
+                    Box(Modifier.size(8.dp).background(Color(0xFFEF4444), CircleShape))
+                    Spacer(Modifier.width(3.dp))
+                    Text(stringResource(R.string.misc_map_hr_relative_high), fontSize = 11.sp, color = Color.White)
+                }
+            } else {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf(
                         "Z1" to Color(0xFF38BDF8),
@@ -677,6 +685,8 @@ fun FloatingMapLegend(
                             Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = col)
                         }
                     }
+                    // Hranice jsou z osobního maxima tepu (zadaného nebo podle věku), ne zóny z hodinek (F-06).
+                    Text(stringResource(R.string.misc_map_hr_zones_estimate), fontSize = 10.sp, color = Color.LightGray)
                 }
             }
             MapMetricMode.RUN_WALK -> {
@@ -691,26 +701,27 @@ fun FloatingMapLegend(
                         Spacer(Modifier.width(3.dp))
                         Text("Chůze ${breakdown?.walkPct ?: 0}%", fontSize = 11.sp, color = Color.White)
                     }
-                    if ((breakdown?.standPct ?: 0) > 0) {
+                    breakdown?.standPct?.takeIf { it > 0 }?.let { standPct ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(8.dp).background(Color(0xFF64748B), CircleShape))
                             Spacer(Modifier.width(3.dp))
-                            Text("Stání ${breakdown?.standPct}%", fontSize = 11.sp, color = Color(0xFF94A3B8))
+                            Text("Stání $standPct%", fontSize = 11.sp, color = Color(0xFF94A3B8))
                         }
                     }
                 }
             }
             MapMetricMode.ELEVATION -> {
-                val minM = elevations.minOrNull()?.toInt() ?: 0
-                val maxM = elevations.maxOrNull()?.toInt() ?: 0
+                // Výšky v jednotkách uživatele, stejně jako graf a souhrn aktivity (H1-14).
+                val unitFmt = fmt
+                val span = remember(elevations, unitFmt) { app.pulse4.ui.ActivityClimb.span(elevations, unitFmt) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).background(Color(0xFF06B6D4), CircleShape))
                     Spacer(Modifier.width(3.dp))
-                    Text("$minM m", fontSize = 11.sp, color = Color.White)
+                    Text(span?.low ?: "—", fontSize = 11.sp, color = Color.White)
                     Text(" ➔ ", fontSize = 10.sp, color = Color(0xFF64748B))
                     Box(Modifier.size(8.dp).background(Color(0xFFEC4899), CircleShape))
                     Spacer(Modifier.width(3.dp))
-                    Text("$maxM m (+${maxM - minM} m)", fontSize = 11.sp, color = Color.White)
+                    Text(span?.let { "${it.high} (${it.gain})" } ?: "—", fontSize = 11.sp, color = Color.White)
                 }
             }
             MapMetricMode.UNIFORM -> {
@@ -725,7 +736,7 @@ private fun setupMapLayers(
     style: Style,
     validPoints: List<TrackPoint>,
     metricMode: MapMetricMode,
-    maxHr: Int?,
+    hrZoneLowerBounds: List<Int>?,
     defaultColor: String,
     pauses: List<ActivityPause>,
     splits: List<ActivityKmSplit>,
@@ -745,7 +756,7 @@ private fun setupMapLayers(
     }
 
     // 2. Zdroj pro křivku trasy (segmentovaný GeoJSON)
-    val routeGeoJson = MapTrackAnalytics.buildColoredSegments(validPoints, metricMode, maxHr, defaultColor)
+    val routeGeoJson = MapTrackAnalytics.buildColoredSegments(validPoints, metricMode, hrZoneLowerBounds, defaultColor)
     style.addSource(GeoJsonSource("route", routeGeoJson))
 
     // Tmavé kontrastní lemování

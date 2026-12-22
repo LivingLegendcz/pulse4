@@ -193,6 +193,6 @@ class BodyCompositionOwnerViewTest {
     fun `default source preference is the same for the owner's trend and for sharing`() {
         val env = newEnv()
 
-        assertEquals(Weighings.DEFAULT_PREFERENCE.map { it.name }, env.sl.settings.weightPreference)
+        assertEquals(Weighings.DEFAULT_PREFERENCE, env.sl.bodyComposition.view().preference)
     }
 }

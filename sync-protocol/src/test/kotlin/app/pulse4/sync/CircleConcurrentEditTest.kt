@@ -97,10 +97,12 @@ class CircleConcurrentEditTest {
         assertIs<Outcome.Applied>(alice.receive("bob", v4, bobRename, 100))
         assertIs<Outcome.Applied>(alice.receive("bob", bobRename, bobPromote, 102))
 
-        // bob's device learns of the removal last: his copy is already past v5, so he gets it with alice's merged copy
+        // bob's device learns of the removal last: his copy is already past v5, so the change of alice's v5 is not
+        // applied, but the removal it carries is (causal lengths); alice's merged copy then changes nothing
         val bob = Device("bob", setOf("alice", "carol")).apply { store.putGroup(bobPromote) }
-        assertIs<Outcome.Stale>(bob.receive("alice", v4, aliceRemoval, 103))
-        assertIs<Outcome.Applied>(bob.receive("alice", bobPromote, alice.group, 104))
+        assertIs<Outcome.Applied>(bob.receive("alice", v4, aliceRemoval, 103))
+        assertFalse("mallory" in bob.group.members)
+        bob.receive("alice", bobPromote, alice.group, 104)
 
         for (d in listOf(alice, bob, carol)) {
             assertFalse("mallory" in d.group.members, "${d.id}: ${view(d.group)}")
@@ -110,6 +112,60 @@ class CircleConcurrentEditTest {
         assertEquals(view(alice.group), view(carol.group))
         assertEquals(view(alice.group), view(bob.group))
     }
+
+    /**
+     * Review B-03 (rest): admins send every merged copy on, as the app does. Whatever the order in which the
+     * network delivers the updates, every device ends with the same circle: the removed member never comes back, the
+     * demoted admin stays demoted and the promoted one stays promoted.
+     */
+    @Test
+    fun `in any order of delivery the circle converges and a removed member stays out`() {
+        val base = v4.copy(admins = setOf("alice", "bob", "carol"))
+        val aliceRemoval = CircleAdminPolicy.withoutMember(base, "mallory") // alice v5
+        val aliceAddErin = CircleAdminPolicy.addMember(aliceRemoval, "alice", "erin")!! // alice v6
+        val alicePromoteErin = CircleAdminPolicy.promoteAdmin(aliceAddErin, "alice", "erin")!! // alice v7
+        val bobDemoteCarol = CircleAdminPolicy.demoteAdmin(base, "bob", "carol")!! // bob v5, unaware of the removal
+        val bobAddDave = CircleAdminPolicy.addMember(bobDemoteCarol, "bob", "dave")!! // bob v6, still lists mallory
+        val everyone = listOf("alice", "bob", "carol", "dave", "erin", "mallory")
+        repeat(SEEDS) { seed ->
+            val random = kotlin.random.Random(seed)
+            val devices = everyone.associateWith { id -> Device(id, everyone.toSet() - id) }
+            devices.getValue("alice").store.putGroup(alicePromoteErin)
+            devices.getValue("bob").store.putGroup(bobAddDave)
+            for (id in listOf("carol", "mallory")) devices.getValue(id).store.putGroup(base, "alice")
+            // dave and erin are not in the base copy: they learn of the circle from the admins
+            data class Msg(val from: String, val to: String, val base: Group, val updated: Group)
+            val queue = mutableListOf<Msg>()
+            fun send(from: String, base: Group, updated: Group) { for (to in everyone - from) queue += Msg(from, to, base, updated) }
+            send("alice", base, aliceRemoval)
+            send("alice", aliceRemoval, aliceAddErin)
+            send("alice", aliceAddErin, alicePromoteErin)
+            send("bob", base, bobDemoteCarol)
+            send("bob", bobDemoteCarol, bobAddDave)
+            var steps = 0
+            while (queue.isNotEmpty() && steps++ < MAX_STEPS) {
+                val m = queue.removeAt(random.nextInt(queue.size))
+                val device = devices.getValue(m.to)
+                val before = device.store.group("c1")
+                val out = device.receive(m.from, m.base, m.updated, 100L + steps)
+                val after = device.store.group("c1") ?: continue
+                // a merged copy is stored without an author; an admin sends it on with what it added to the author's
+                val merged = out is Outcome.Applied && device.store.groupAuthor("c1") == null && after != before
+                if (merged && CircleAdminPolicy.hasAuthority(after, m.to)) send(m.to, m.updated, after)
+            }
+            assertTrue(queue.isEmpty(), "seed $seed: the admins stop sending once they agree")
+            val circles = everyone.filter { it != "mallory" }.associateWith { content(devices.getValue(it).group) }
+            assertEquals(1, circles.values.toSet().size, "seed $seed: $circles")
+            val final = devices.getValue("alice").group
+            assertEquals(setOf("alice", "bob", "carol", "dave", "erin"), final.members, "seed $seed")
+            assertEquals(setOf("alice", "bob", "erin"), final.effectiveAdmins, "seed $seed")
+        }
+    }
+
+    /** Everything that makes the circle, without the version (each device counts its own merges). */
+    private fun content(g: Group) =
+        "members=${g.members.sorted()} admins=${g.effectiveAdmins.sorted()} adminId=${g.adminId} invited=${g.invited.sorted()} " +
+            "removals=${g.removals.toSortedMap()} demotions=${g.demotions.toSortedMap()} name=${g.name}"
 
     @Test
     fun `an old update that arrives late does not put a removed member back`() {
@@ -124,15 +180,17 @@ class CircleConcurrentEditTest {
     }
 
     @Test
-    fun `a concurrent change with a lower version is brought back by its author's merged copy`() {
+    fun `a concurrent change with a lower version still reaches the device that is ahead`() {
         // alice removes mallory (v5) and adds dave (v6); bob, on v4, promotes carol (v5)
         val a1 = CircleAdminPolicy.withoutMember(v4, "mallory")
         val a2 = CircleAdminPolicy.addMember(a1, "alice", "dave")!!
         val b1 = CircleAdminPolicy.promoteAdmin(v4, "bob", "carol")!!
         val alice = Device("alice", setOf("bob", "carol", "dave")).apply { store.putGroup(a2) }
         val bob = Device("bob", setOf("alice", "carol", "dave", "mallory")).apply { store.putGroup(b1) }
-        // alice's copy is already at v6: bob's v5 is not applied there
-        assertIs<Outcome.Stale>(alice.receive("bob", v4, b1, 100))
+        // alice's copy is already at v6: bob's v5 change is not applied as such, but the promotion it carries is
+        // joined at once (review B-03), and bob's merged copies below change nothing more
+        assertIs<Outcome.Applied>(alice.receive("bob", v4, b1, 100))
+        assertTrue("carol" in alice.group.effectiveAdmins)
         // bob merges alice's two updates and, as an admin, sends each merged copy on with what it added to hers
         assertIs<Outcome.Applied>(bob.receive("alice", v4, a1, 101))
         val merged1 = bob.group
@@ -212,6 +270,26 @@ class CircleConcurrentEditTest {
     }
 
     @Test
+    fun `a plain member that leaves is dropped on every device and nothing else of its copy is taken`() {
+        val carol = Device("carol", setOf("alice", "bob", "mallory")).apply { store.putGroup(v4, "alice") }
+        // mallory's copy is older than carol's in one respect: she never saw bob become admin
+        val malloryBase = v4.copy(admins = setOf("alice"))
+        val left = CircleAdminPolicy.leaveCircle(malloryBase, "mallory")!!
+        assertIs<Outcome.Applied>(carol.receive("mallory", malloryBase, left, 100))
+        assertFalse("mallory" in carol.group.members)
+        assertEquals(setOf("alice", "bob"), carol.group.effectiveAdmins, "only the departure is taken")
+        assertEquals(mapOf("mallory" to 1), carol.group.removals)
+        assertEquals(5L, carol.group.version)
+        assertEquals(null, carol.store.groupAuthor("c1"), "the result is carol's own combination, an admin sends it on")
+        // the same leave again, or one that also changes something else, is not taken
+        assertIs<Outcome.Stale>(carol.receive("mallory", malloryBase, left, 101))
+        val sneaky = left.copy(members = left.members - "carol")
+        val out = Device("bob", setOf("alice", "carol", "mallory")).apply { store.putGroup(v4, "alice") }
+            .receive("mallory", malloryBase, sneaky, 102)
+        assertEquals(RejectReason.NOT_PERMITTED, assertIs<Outcome.Rejected>(out).reason)
+    }
+
+    @Test
     fun `an author without authority on the stored copy is refused whatever change it sends`() {
         val carol = Device("carol", setOf("alice", "bob", "mallory")).apply { store.putGroup(v4, "alice") }
         val byMember = v4.copy(members = v4.members - "carol", version = 5)
@@ -219,5 +297,10 @@ class CircleConcurrentEditTest {
         assertIs<Outcome.Rejected>(out)
         assertEquals(RejectReason.NOT_PERMITTED, out.reason)
         assertEquals(v4, carol.group)
+    }
+
+    private companion object {
+        const val SEEDS = 300
+        const val MAX_STEPS = 5_000
     }
 }

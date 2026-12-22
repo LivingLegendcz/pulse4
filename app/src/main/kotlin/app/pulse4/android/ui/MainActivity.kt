@@ -100,7 +100,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val navRequestFlow = MutableStateFlow<String?>(null)
-private val activeFmtFlow = MutableStateFlow(activeFmt)
 private val playUpdateDownloadedFlow = MutableStateFlow(false)
 
 class MainActivity : ComponentActivity() {
@@ -147,7 +146,8 @@ class MainActivity : ComponentActivity() {
             }
         }
         zoneWatcher = PhoneZoneWatcher.register(this) { refreshActiveFmt(sl) }
-        handleCallback(intent)
+        // H2-03: cíl z oznámení jen při novém spuštění; po otočení obrazovky se už nenaviguje znovu.
+        if (savedInstanceState == null) handleCallback(intent)
         // Kontrola aktualizace přes Google Play (IPC do Play Store) až po prvním snímku,
         // aby nebrzdila studený start. Dialog se nabízí jen při novém spuštění, ne po otočení obrazovky (G-V05).
         val freshStart = savedInstanceState == null
@@ -238,15 +238,16 @@ class MainActivity : ComponentActivity() {
 
     /** Povolená navigace z notifikací a intentů. */
     private fun handleCallback(intent: android.content.Intent?) {
+        // Spuštění z posledních aplikací nese původní intent znovu: oznámení už jednou navigovalo.
+        if (intent != null && intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         if (intent?.action == android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED) {
             app.pulse4.android.di.GarminUsbMtpService.notifyUsbEvent()
             navRequestFlow.value = "settings_sources"
             return
         }
-        intent?.getStringExtra("navigate_to")?.let { route ->
-            if (isAllowedNavigationRoute(route)) {
-                navRequestFlow.value = route
-            }
+        intent?.getStringExtra(app.pulse4.android.notify.EXTRA_NAVIGATE_TO)?.let { route ->
+            intent.removeExtra(app.pulse4.android.notify.EXTRA_NAVIGATE_TO)
+            notificationRoute(intent.component?.className, route)?.let { navRequestFlow.value = it }
         }
     }
 }
@@ -255,9 +256,8 @@ class MainActivity : ComponentActivity() {
 internal fun refreshActiveFmt(sl: app.pulse4.android.di.ServiceLocator) {
     val u = sl.settings.unitSystem
     val z = runCatchingCancellable { ZoneId.of(sl.settings.refreshZone()) }.getOrDefault(ZoneId.systemDefault())
-    val updatedFmt = Fmt(z, units = u)
-    activeFmt = updatedFmt
-    activeFmtFlow.value = updatedFmt
+    // Setter aktualizuje snapshot stav i activeFmtFlow (Common.kt), takže se překreslí i obrazovky mimo Root.
+    activeFmt = Fmt(z, units = u)
 }
 
 /**
@@ -288,8 +288,21 @@ internal fun resolveRootContent(hasRecoveryIssue: Boolean, migrationsCompleted: 
 }
 
 private val ALLOWED_STATIC_ROUTES = setOf(
-    "today", "metrics", "activities", "training", "groups", "sharing_overview", "settings", "settings_sources", "morning_hrv"
+    "today", "metrics", "activities", "training", "groups", "sharing_overview", "settings", "settings_sources", "morning_hrv",
+    "guardian_requests",
+    // Oznámení o náhradě zástupce, konci dohledu a nových členech kruhů dětí vedou do Nastavení → Rodina. Jiné záložky
+    // Nastavení (Diagnostika) oznámení otevřít nesmí.
+    app.pulse4.ui.FAMILY_ROUTE,
 )
+
+/**
+ * Cíl navigace z intentu, nebo `null`. Určit ho smí jen vlastní oznámení: to přichází neexportovaným vstupem
+ * [app.pulse4.android.notify.REQUEST_NOTIFICATION_ENTRY], který jiná aplikace spustit nemůže ([entryClass] je
+ * komponenta, přes kterou intent přišel). Aktivita sama je exportovaná, takže extra z jiného vstupu se ignoruje;
+ * cesta navíc musí být v seznamu povolených.
+ */
+internal fun notificationRoute(entryClass: String?, route: String?): String? =
+    route?.takeIf { entryClass == app.pulse4.android.notify.REQUEST_NOTIFICATION_ENTRY && isAllowedNavigationRoute(it) }
 
 internal fun isAllowedNavigationRoute(route: String): Boolean {
     if (route in ALLOWED_STATIC_ROUTES) return true
@@ -377,24 +390,37 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
         SecretRecoveryOverlay(issue = issue, sl = sl)
         return
     }
+    // Review G-01: převzetí identity čekající na restart, nepovedené převzetí a telefon, jehož identita je jinde.
+    if (IdentityStateGate(sl)) return
+
+    // H2-03: oznámení o čekajících žádostech sledují stav, dokud je aplikace vidět (i na obrazovce čekání dítěte).
+    RequestNotificationsSync(sl)
 
     // Age gate (UI only; Reticulum transport and the share pump are started in Pulse4App / the workers and keep
     // running): first run asks child or adult, a MINOR without a verified guardian sees only the waiting screen.
-    val onboarding by rememberOnboardingState(sl)
+    val onboardingRead by rememberOnboardingState(sl)
+    val onboarding = onboardingRead?.state
     // Start je hotový, jakmile je vidět první skutečná obrazovka (věková brána nebo hlavní UI);
     // ukládá se jako timeToFullDisplay pro Play vitals a StartupBenchmark.
-    ReportDrawnWhen { onboarding != null }
+    ReportDrawnWhen { onboardingRead != null }
+    // Stav věku zatím nejde přečíst: ani úvodní volba věku, ani aplikace; čtení se opakuje samo.
+    if (onboarding == null && onboardingRead?.unreadable == true) { AgeStateUnreadableScreen(); return }
     when (onboarding) {
         null -> { StartupSplash(); return }
         app.pulse4.android.di.OnboardingState.UNKNOWN -> { FirstRunAgeScreen(sl); return }
-        app.pulse4.android.di.OnboardingState.MINOR_WAITING_FOR_GUARDIAN -> { ChildGateScreen(sl); return }
+        app.pulse4.android.di.OnboardingState.MINOR_WAITING_FOR_GUARDIAN -> {
+            ChildGateScreen(sl)
+            // H2-03: dítě čeká na rodiče a rodičovu žádost o propojení nebo spárování potvrzuje samo: i tady oznámení.
+            StartupPermissionPrompts(sl.settings, sl.settings.networkMode, requestsPossible = true)
+            return
+        }
         app.pulse4.android.di.OnboardingState.ADULT, app.pulse4.android.di.OnboardingState.MINOR_READY -> Unit
     }
 
     // Uvítání po první volbě věku: připojit zdroj dat a sdílení, obojí přeskočitelné (bod 35).
     var welcomePending by remember { mutableStateOf(sl.settings.isWelcomePending()) }
     if (welcomePending) {
-        WelcomeSetupScreen(onFinish = { route ->
+        WelcomeSetupScreen(sl.settings, onFinish = { route ->
             sl.settings.markWelcomePending(false)
             welcomePending = false
             if (route != null) navRequestFlow.value = route
@@ -430,7 +456,9 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
 
     // Oznámení (Android 13+) a místní síť (Android 17+) se žádají jednou, s vysvětlením (bod 34 analýzy).
     // Po nich jednorázová upozornění k práci na pozadí (změna po staré službě, uspávání nepoužívané aplikace).
-    StartupPermissionPrompts(sl.settings, networkMode) { StartupBackgroundNotices(sl) }
+    StartupPermissionPrompts(sl.settings, networkMode, requestsPossible = rememberRequestNotificationsUseful(sl)) {
+        StartupBackgroundNotices(sl)
+    }
 
     val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
     // Společný Snackbar pro celé UI (bod 38); odsazení obsahu ponecháno kvůli menším konfliktům.
@@ -556,7 +584,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                     }
                 }
             }
-            GuardianInboxBanner(sl) {
+            WaitingRequestsBanner(sl) {
                 nav.navigate("guardian_requests") { launchSingleTop = true }
             }
             if (showUnreachableBar) {
@@ -603,8 +631,11 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
             val areaStatesFlow = remember { sl.db.areaStates().all() }
             val areaStatesNow by areaStatesFlow.collectAsStateWithLifecycle(initialValue = null)
             var sourceBannerHidden by remember { mutableStateOf(sl.settings.getRaw(KEY_SOURCE_BANNER_HIDDEN) == "true") }
-            val neverSynced = areaStatesNow?.none { it.lastSuccessMs != null } == true
-            if (entry?.destination?.route == "today" && neverSynced && !sourceBannerHidden) {
+            // H2-12: data z hodinek přes Bluetooth, ze zálohy, z importu nebo zadaná ručně výzvu také umlčí.
+            val anySourceSynced = areaStatesNow?.any { it.lastSuccessMs != null }
+            val hasOwnData = rememberHasOwnData(sl)
+            val onToday = entry?.destination?.route == "today"
+            if (app.pulse4.ui.ConnectSourcePrompt.show(onToday, sourceBannerHidden, anySourceSynced, hasOwnData)) {
                 ConnectSourceBanner(
                     onConnect = { nav.navigate(ROUTE_SETTINGS_SOURCES) { launchSingleTop = true } },
                     onDismiss = {
@@ -613,6 +644,8 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                     },
                 )
             }
+            // H2-12: kdo v uvítání šel rovnou připojit zdroj, uvidí krok „Sdílení s blízkými“ po návratu na Dnes.
+            WelcomeSharingReminder(sl.settings, entry?.destination?.route) { nav.navigate("groups") { launchSingleTop = true } }
             // The default NavHost transition is a 700 ms cross-fade during which both destinations are composed;
             // tab switches should feel instant, so every transition is disabled.
             NavHost(
@@ -709,7 +742,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
             composable("settings/{tab}") { backStack ->
                 SettingsHubScreen(
                     sl = sl,
-                    initialTab = backStack.arguments?.getString("tab")?.toIntOrNull()?.coerceIn(0, 5) ?: 0,
+                    initialTab = app.pulse4.ui.SettingsTabs.fromRoute(backStack.arguments?.getString("tab")),
                     onOpenSharingOverview = { nav.navigate("sharing_overview") }
                 )
             }

@@ -110,6 +110,7 @@ class PackageBEProductionTest {
                 obsList.values.filter { !it.deleted && it.type == type }.sortedByDescending { it.startUtcMs }.take(limit)
             override fun pagedForType(type: String, limit: Int, offset: Int) = emptyList<ObservationRow>()
             override fun countForType(type: String) = obsList.values.count { !it.deleted && it.type == type }
+            override fun anyFlow(): Flow<Boolean> = emptyFlow()
             override fun series(type: String, from: String, to: String): Flow<List<ObservationRow>> = emptyFlow()
             override fun observeRevisionSince(from: String): Flow<String> = emptyFlow()
             override fun markDeleted(ids: List<String>) { ids.forEach { id -> obsList[id]?.let { obsList[id] = it.copy(deleted = true) } } }
@@ -151,6 +152,7 @@ class PackageBEProductionTest {
             override fun allIds() = actMap.values.sortedByDescending { it.startUtcMs }.map { it.id }
             override fun track(id: String) = trackMap[id]
             override fun count() = actMap.size
+            override fun anyFlow(): Flow<Boolean> = emptyFlow()
             override fun deleteAll() { actMap.clear() }
             override fun deleteAllTracks() { trackMap.clear() }
             override fun between(fromMs: Long, toMs: Long) = actMap.values.filter { it.startUtcMs in fromMs..toMs }
@@ -187,6 +189,9 @@ class PackageBEProductionTest {
             override fun recent(): Flow<List<OutboxRow>> = emptyFlow()
             override fun purge(before: Long) {}
             override fun purgeFinished(before: Long) = 0
+            override fun purgeParked(before: Long) = 0
+            override fun countAwaitingPeerUpgrade() = 0
+            override fun awaitingPeerUpgrade() = emptyList<OutboxRow>()
             override fun openRows() = all().filter { it.state in setOf("QUEUED", "HANDED_TO_TRANSPORT", "STORED_IN_PROPAGATION") }
             override fun terminalKeys() = emptyList<app.pulse4.android.data.OutboxKey>()
             override fun deleteAcked(): Int {
@@ -223,6 +228,7 @@ class PackageBEProductionTest {
             override fun deleteSent(r: String, k: String) { sentMap.remove(r to k) }
             override fun removeAllFrom(a: String) { receivedList.removeAll { it.author == a } }
             override fun lastReceived(a: String) = null
+            override fun lastReceiptMark(a: String) = null
             override fun lastReceivedFlow(a: String): Flow<Long?> = emptyFlow()
             override fun deleteAll() { receivedList.clear() }
             override fun deleteAllReceipts() { receiptMap.clear() }

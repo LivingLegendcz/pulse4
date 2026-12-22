@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sdílení vlastního tréninkového plánu (H2-04) -->
+    <string name="plans_sharing_title">Sdílení plánu</string>
+    <string name="plans_sharing_none">Plán zatím s nikým nesdílíte. Sdílí se jen plán, žádná zdravotní data.</string>
+    <string name="plans_sharing_add">Sdílet plán…</string>
+    <string name="plans_sharing_with_circle">Kruh %1$s</string>
+    <string name="plans_sharing_change_right">Změnit právo</string>
+    <string name="plans_sharing_stop">Zastavit sdílení</string>
+    <string name="plans_sharing_stop_title">Zastavit sdílení plánu?</string>
+    <string name="plans_sharing_stop_text">%1$s přestane plán vidět a jeho kopie se z telefonu příjemce odebere.</string>
+    <string name="plans_share_saved">Plán je sdílený. Příjemci ho dostanou při příštím spojení.</string>
+    <string name="plans_share_right_changed">Právo k plánu je změněné.</string>
+    <string name="plans_share_stopped">Sdílení plánu je zastavené.</string>
+    <string name="plans_share_dialog_title">Sdílet tréninkový plán</string>
+    <string name="plans_share_target_contacts">Kontakty</string>
+    <string name="plans_share_target_circle">Kruh</string>
+    <string name="plans_share_no_contacts">Nemáte žádné spárované kontakty.</string>
+    <string name="plans_share_no_circles">Nejste potvrzeným členem žádného kruhu.</string>
+    <string name="plans_share_right_label">Co smí s plánem dělat</string>
+    <string name="plans_share_confirm">Sdílet</string>
+    <string name="plans_share_edit_in_training">Sdílení tréninkového plánu změníte na obrazovce Tréninky.</string>
+    <string name="plans_share_chip">Tréninkový plán</string>
+    <string name="plans_save">Uložit</string>
+    <string name="plans_cancel">Zrušit</string>
+
+    <string name="plans_right_view">Zobrazit</string>
+    <string name="plans_right_copy">Kopírovat</string>
+    <string name="plans_right_propose">Navrhovat změny</string>
+    <string name="plans_right_edit">Upravovat</string>
+    <string name="plans_right_view_hint">Vidí plán, nic v něm nemění.</string>
+    <string name="plans_right_copy_hint">Vidí plán a tréninky si může zkopírovat do svého plánu.</string>
+    <string name="plans_right_propose_hint">Navrhuje přesun, smazání nebo nový trénink. Vy návrh přijmete, nebo zamítnete.</string>
+    <string name="plans_right_edit_hint">Změna z aktuální verze plánu se použije hned. Změna ze starší verze skončí jako konflikt a nic nepřepíše.</string>
+
+    <!-- Úpravy vlastního plánu -->
+    <string name="plans_workout_move">Přesunout</string>
+    <string name="plans_workout_delete">Smazat</string>
+    <string name="plans_workout_delete_title">Smazat trénink z plánu?</string>
+    <string name="plans_workout_delete_text">%1$s (%2$s) zmizí z vašeho plánu i z kopií u lidí, se kterými plán sdílíte.</string>
+    <string name="plans_workout_moved">Trénink je přesunutý.</string>
+    <string name="plans_workout_deleted">Trénink je smazaný z plánu.</string>
+    <string name="plans_workout_delete_garmin">Kopie v Garmin Connect zůstane; pokud ji nechcete, smažte ji tam ručně.</string>
+    <string name="plans_garmin_moved">V kalendáři Garmin Connect je trénink pořád na %1$s. Exportujte ho znovu, aby se přesunul i tam.</string>
+    <plurals name="plans_garmin_left_on_old_days">
+        <item quantity="one">V kalendáři Garmin Connect zůstal trénink i na původním dni (%1$s). Smažte ho tam ručně, další export to ověří.</item>
+        <item quantity="few">V kalendáři Garmin Connect zůstal trénink i na původních dnech (%1$s). Smažte ho tam ručně, další export to ověří.</item>
+        <item quantity="many">V kalendáři Garmin Connect zůstal trénink i na původních dnech (%1$s). Smažte ho tam ručně, další export to ověří.</item>
+        <item quantity="other">V kalendáři Garmin Connect zůstal trénink i na původních dnech (%1$s). Smažte ho tam ručně, další export to ověří.</item>
+    </plurals>
+    <string name="plans_change_failed">Změna se neuložila: %1$s</string>
+
+    <!-- Návrhy spolupracovníků k vlastnímu plánu -->
+    <string name="plans_incoming_title">Návrhy změn vašeho plánu</string>
+    <string name="plans_incoming_from">Od: %1$s</string>
+    <string name="plans_incoming_conflict">Návrh vychází ze starší verze plánu a mění tréninky, které se mezitím změnily. Přijmout ho nejde; autor uvidí, že je v konfliktu, a může poslat nový.</string>
+    <string name="plans_change_added">Nový trénink %1$s · %2$s</string>
+    <string name="plans_change_moved">Přesun %1$s: %2$s → %3$s</string>
+    <string name="plans_change_edited">Úprava tréninku %1$s · %2$s</string>
+    <string name="plans_change_removed">Smazání %1$s · %2$s</string>
+    <string name="plans_change_unknown_workout">tréninku, který už v plánu není</string>
+    <string name="plans_note">Poznámka: %1$s</string>
+
+    <!-- Plány od ostatních a vlastní návrhy -->
+    <string name="plans_shared_title">Plány od ostatních</string>
+    <string name="plans_shared_owner">Plán: %1$s</string>
+    <string name="plans_shared_right">Vaše právo: %1$s</string>
+    <string name="plans_shared_trimmed">Plán je dlouhý: nejstarší tréninky se do kopie nevešly.</string>
+    <string name="plans_shared_applies_directly">Smíte plán upravovat: změna se použije hned, pokud plán mezitím nikdo nezměnil.</string>
+    <string name="plans_shared_empty">V plánu nejsou žádné nadcházející tréninky.</string>
+    <string name="plans_shared_copy">Kopírovat k sobě</string>
+    <string name="plans_shared_propose_move">Navrhnout přesun</string>
+    <string name="plans_shared_propose_delete">Navrhnout smazání</string>
+    <string name="plans_shared_propose_new">Navrhnout trénink z editoru: %1$s</string>
+    <plurals name="plans_past_workouts">
+        <item quantity="one">%d proběhlý trénink</item>
+        <item quantity="few">%d proběhlé tréninky</item>
+        <item quantity="many">%d proběhlého tréninku</item>
+        <item quantity="other">%d proběhlých tréninků</item>
+    </plurals>
+    <string name="plans_propose_title">Návrh pro %1$s</string>
+    <string name="plans_propose_note">Poznámka (nepovinná)</string>
+    <string name="plans_propose_send">Odeslat návrh</string>
+    <string name="plans_proposal_sent">Návrh je zařazený k odeslání vlastníkovi plánu.</string>
+    <string name="plans_copied">Trénink je zkopírovaný do vašeho plánu.</string>
+    <string name="plans_own_plan_missing">Váš plán ještě není připravený. Zkuste to za chvíli.</string>
+    <string name="plans_action_failed">Akce se nepovedla.</string>
+    <string name="plans_outgoing_title">Moje návrhy</string>
+    <string name="plans_outgoing_to">Pro: %1$s</string>
+    <string name="plans_outgoing_dismiss">Skrýt</string>
+    <string name="plans_outgoing_dismiss_finished">Skrýt vyřízené</string>
+    <string name="plans_status_sending">Odesílá se</string>
+    <string name="plans_status_delivered">Doručeno, odpověď zatím nepřišla</string>
+    <string name="plans_status_pending">Čeká na rozhodnutí vlastníka</string>
+    <string name="plans_status_accepted">Přijato</string>
+    <string name="plans_status_rejected">Zamítnuto</string>
+    <string name="plans_status_conflict">Konflikt: plán se mezitím změnil. Podívejte se na aktuální plán a pošlete nový návrh.</string>
+    <string name="plans_status_refused">Aplikace vlastníka návrh nepřijala: právo navrhovat už nemáte, nebo je návrh neplatný.</string>
+    <string name="plans_status_undelivered">Návrh se nepodařilo doručit.</string>
+    <string name="plans_status_unknown">Stav doručení neznámý</string>
+
+    <!-- Vlastní šablony tréninků -->
+    <string name="plans_templates_title">Moje šablony</string>
+    <string name="plans_template_save">Uložit jako šablonu</string>
+    <string name="plans_template_saved">Šablona „%1$s“ je uložená.</string>
+    <string name="plans_template_unnamed">Trénink bez názvu</string>
+    <string name="plans_template_delete_title">Smazat šablonu?</string>
+    <string name="plans_template_delete_text">Šablona „%1$s“ se smaže. Tréninky už uložené v plánu zůstanou.</string>
+
+    <!-- Výsledky úprav vlastního plánu a exportu do Garmin Connect -->
+    <string name="plans_workout_saved">Trénink je uložený v plánu.</string>
+    <string name="plans_workout_not_saved">Trénink se neuložil: %1$s</string>
+    <string name="plans_change_waiting">Změna čeká na schválení.</string>
+    <string name="plans_export_finished">Export do Garmin Connect je dokončený.</string>
+    <string name="plans_export_needs_check">Výsledek exportu je nejistý. Ověřte trénink v Garmin Connect a spusťte export znovu.</string>
+    <string name="plans_export_external_change">Trénink byl v Garmin Connect změněn mimo aplikaci. Nic se nepřepsalo.</string>
+    <string name="plans_export_failed">Export selhal: %1$s</string>
+    <string name="plans_export_failed_unknown">Export selhal.</string>
+
+    <!-- Důvody, proč změna plánu neprošla (část věty za dvojtečkou) -->
+    <string name="plans_reason_unknown_plan">plán nebyl nalezen</string>
+    <string name="plans_reason_no_right">nemáte právo plán měnit</string>
+    <string name="plans_reason_right_withdrawn">autor už nemá právo plán měnit</string>
+    <string name="plans_reason_invalid_id">neplatné označení</string>
+    <string name="plans_reason_empty">chybí změna</string>
+    <string name="plans_reason_too_many_ops">příliš mnoho změn najednou</string>
+    <string name="plans_reason_invalid_workout">trénink není platný</string>
+    <string name="plans_reason_invalid_date">neplatný den</string>
+    <string name="plans_reason_note_too_long">poznámka je příliš dlouhá</string>
+    <string name="plans_reason_bad_time">návrh je příliš starý nebo má chybný čas vytvoření</string>
+    <string name="plans_reason_too_many_open">příliš mnoho nevyřízených návrhů</string>
+    <string name="plans_reason_plan_full">plán má příliš mnoho tréninků</string>
+    <string name="plans_reason_plan_changed">plán se mezitím změnil, zkuste to znovu</string>
+    <string name="plans_reason_id_taken">návrh s tímto označením už existuje</string>
+    <string name="plans_reason_unknown_proposal">návrh nebyl nalezen</string>
+    <string name="plans_reason_already_decided">návrh už je vyřízený</string>
+    <string name="plans_reason_not_owner">rozhodovat smí jen vlastník plánu</string>
+    <string name="plans_reason_declined">návrh byl zamítnut</string>
+    <string name="plans_reason_not_applicable">změnu už na plán nejde použít</string>
+
+    <!-- Rozhodnutí vlastníka o návrhu -->
+    <string name="plans_proposal_accepted">Návrh je přijatý a plán změněný.</string>
+    <string name="plans_proposal_declined">Návrh je zamítnutý.</string>
+    <string name="plans_proposal_now_conflict">Plán se mezitím změnil a návrh je v konfliktu. Přijmout ho nejde.</string>
+    <string name="plans_proposal_closed">Návrh přijmout nejde: %1$s. Je zamítnutý a autor se to dozví.</string>
+    <string name="plans_accept_title">Přijmout návrh?</string>
+    <string name="plans_accept_from">Navrhuje: %1$s</string>
+    <string name="plans_accept_effect">Změna se použije hned a dostanou ji všichni, se kterými plán sdílíte.</string>
+    <string name="plans_incoming_unknown_author">Neznámý kontakt %1$s</string>
+    <string name="plans_person_circle_member">%1$s (člen kruhu, jméno předal správce)</string>
+    <string name="plans_change_before">Dosud: %1$s</string>
+    <string name="plans_change_after">Nově: %1$s</string>
+    <string name="plans_change_steps">Kroky: %1$s</string>
+    <string name="plans_change_sport_is">Sport: %1$s</string>
+    <string name="plans_change_sport">Sport: %1$s → %2$s</string>
+    <string name="plans_sport_running">běh</string>
+    <string name="plans_sport_cycling">kolo</string>
+    <string name="plans_sport_other">jiný sport</string>
+    <plurals name="plans_incoming_more_changes">
+        <item quantity="one">a %d další změna</item>
+        <item quantity="few">a %d další změny</item>
+        <item quantity="many">a %d další změny</item>
+        <item quantity="other">a %d dalších změn</item>
+    </plurals>
+
+    <!-- Proč akce spolupráce neproběhla -->
+    <string name="plans_action_refused">Akce se nepovedla: %1$s</string>
+    <string name="plans_problem_propose_not_allowed">Vlastník plánu vám návrhy nepovolil.</string>
+    <string name="plans_problem_copy_not_allowed">Vlastník plánu vám kopírování nepovolil.</string>
+    <string name="plans_problem_queue_full">Fronta odchozích zpráv je plná. Zkuste to později.</string>
+    <string name="plans_problem_no_recipient">Vyberte aspoň jeden kontakt.</string>
+    <string name="plans_problem_empty_circle">V kruhu není nikdo, s kým by šlo plán sdílet.</string>
+    <string name="plans_problem_share_not_found">Sdílení plánu nebylo nalezeno.</string>
+    <string name="plans_share_consent_pending">Žádost je odeslaná zákonnému zástupci. Plán se začne sdílet až po jeho souhlasu.</string>
+    <string name="plans_share_age_unknown">Nejdřív potvrďte svůj věk. Do té doby sdílení rozšiřovat nejde.</string>
+    <string name="plans_share_no_guardian">Sdílení plánu musí schválit ověřený zákonný zástupce.</string>
+
+    <!-- Důvod zamítnutí vlastního návrhu, jak ho poslala aplikace vlastníka -->
+    <string name="plans_status_rejected_right">Zamítnuto: vlastník vám mezitím odebral právo plán měnit.</string>
+    <string name="plans_status_rejected_unusable">Zamítnuto: návrh už na plán nejde použít.</string>
+    <string name="plans_status_rejected_full">Zamítnuto: plán má příliš mnoho tréninků.</string>
+
+    <!-- Globální profil sdílení: práva k plánu, která by získal nový příjemce -->
+    <string name="plans_global_right_gained">%1$s nově získá právo k vašemu tréninkovému plánu: %2$s</string>
+</resources>

@@ -1,0 +1,166 @@
+package app.pulse4.android.notify
+
+import app.pulse4.android.data.AppDatabase
+import app.pulse4.android.data.CircleMemberKeys
+import app.pulse4.android.data.Settings
+import app.pulse4.android.di.ContactPairingService
+import app.pulse4.android.di.PlanRequests
+import app.pulse4.android.di.ShareService
+import app.pulse4.android.di.SuccessionView
+import app.pulse4.sharing.CircleAdminPolicy
+import app.pulse4.sharing.MembershipPolicy
+import app.pulse4.ui.IncomingRequest
+import app.pulse4.ui.RequestKind
+
+/** Typ řádku `pending_request` s příchozí žádostí o rodinné propojení. */
+internal const val FAMILY_LINK_ROW = "FAMILY_LINK_REQUEST"
+
+/** Kolik znaků označení se ukáže místo jména člena, jehož jméno telefon nezná. */
+private const val SHORT_ID_CHARS = 8
+
+/**
+ * Kdo za žádostí nebo zprávou stojí, jak ho smí oznámení pojmenovat (review H2-V01). Kontakt má jméno, pod kterým ho
+ * má uživatel uložený. Člen společného kruhu, se kterým telefon spárovaný není, má jen jméno, které předal správce
+ * kruhu: oznámení ho ukáže s poznámkou, odkud je ([IncomingRequest.fromCircleMember]), stejně jako obrazovky
+ * ([app.pulse4.ui.PlanPeople]).
+ */
+internal data class NoticeSender(val name: String?, val circleMember: Boolean) {
+    companion object {
+        fun of(id: String, contactNames: Map<String, String?>, passedOnNames: Map<String, String?>): NoticeSender = when (id) {
+            in contactNames -> NoticeSender(contactNames[id]?.takeIf { it.isNotBlank() }, circleMember = false)
+            in passedOnNames -> NoticeSender(passedOnNames[id]?.takeIf { it.isNotBlank() }, circleMember = true)
+            else -> NoticeSender(null, circleMember = false)
+        }
+
+        /** Jména, která předali správci kruhů, podle identity člena. */
+        fun passedOnNames(db: AppDatabase): Map<String, String?> =
+            CircleMemberKeys.decode(db.settings().get(CircleMemberKeys.KEY)).associate { it.identity to it.name }
+    }
+}
+
+/**
+ * Zdroje žádostí kolem kontaktů, rodiny a kruhů (H2-03): žádosti o spárování, rodinné propojení, souhlasy zákonného
+ * zástupce, pozvánky do kruhu (nezletilému čekají na souhlas zástupce, dospělý potvrzuje kruh, který telefon nemůže
+ * ověřit), noví členové kruhu čekající na potvrzení sdílení, nabídky předání správy kruhu, žádosti členů o převzetí
+ * správy a zprávy dětí o nových členech jejich kruhů. Návrhy plánů zapojuje [withPlanProposals], zprávy o náhradě
+ * zástupce, konci dohledu a změně klíče kontaktu [withFamilyNotices].
+ */
+internal fun IncomingRequestNotifier.withBuiltInSources(
+    pairing: ContactPairingService,
+    db: AppDatabase,
+    share: ShareService,
+    selfId: () -> String,
+    nowMs: () -> Long = System::currentTimeMillis,
+): IncomingRequestNotifier = apply {
+    val names = { db.contacts().allNow().associate { it.identity to it.displayName } }
+    registerSource(setOf(RequestKind.PAIRING)) {
+        // Jen žádosti s pozvánkou z vlastního kódu: pozdrav bez ní pošle kdokoli, kdo zná adresu telefonu ze sítě,
+        // a oznámení (ani počet v banneru) nesmí jít vyvolat na dálku. V seznamu žádostí zůstává vidět.
+        pairing.requests.value.pending.filter { it.invited }.map { IncomingRequest(RequestKind.PAIRING, it.address, from = it.name) }
+    }
+    registerSource(setOf(RequestKind.FAMILY_LINK)) {
+        val self = selfId()
+        val known = names()
+        db.pendingRequests().pendingNow()
+            .filter { it.kind == FAMILY_LINK_ROW && it.toId == self && it.fromId != self }
+            .map { IncomingRequest(RequestKind.FAMILY_LINK, it.id, from = known[it.fromId]) }
+    }
+    registerSource(setOf(RequestKind.GUARDIAN_CONSENT)) {
+        val known = names()
+        share.pendingGuardianInboxNow().map { IncomingRequest(RequestKind.GUARDIAN_CONSENT, it.requestId, from = known[it.peerId]) }
+    }
+    withCircleSources(share, names, selfId, nowMs)
+}
+
+/** Zdroje žádostí kolem kruhů; popis u [withBuiltInSources]. */
+private fun IncomingRequestNotifier.withCircleSources(
+    share: ShareService,
+    names: () -> Map<String, String>,
+    selfId: () -> String,
+    nowMs: () -> Long,
+) {
+    // Review H2-V01: člen kruhu, jehož klíč předal správce, se jmenuje tak, jak se spároval se správcem.
+    val memberNames = {
+        val known = names()
+        share.circleKeys.byIdentity().filterKeys { it !in known }.mapValues { (id, key) -> key.name.ifBlank { id.take(SHORT_ID_CHARS) } } + known
+    }
+    registerSource(setOf(RequestKind.CIRCLE_INVITATION)) {
+        val known = names()
+        val parked = share.circleInvites().map {
+            IncomingRequest(RequestKind.CIRCLE_INVITATION, it.group.id, from = known[it.fromId], subject = it.group.name)
+        }
+        // Šestý audit (2): kruh, u kterého telefon nemůže ověřit správce, čeká na slovo dospělého uživatele. Každý
+        // zvoucí má svou pozvánku (i když zvou do kruhu se stejným označením), proto i své oznámení.
+        val unverified = share.circleInvitations().map {
+            IncomingRequest(RequestKind.CIRCLE_INVITATION, it.id, from = known[it.inviterId], subject = it.circleName)
+        }
+        parked + unverified
+    }
+    registerSource(setOf(RequestKind.CIRCLE_MEMBER)) {
+        val self = selfId()
+        val groups = share.groups()
+        val known = memberNames()
+        share.grants().filter { it.active && it.ownerId == self }.mapNotNull { grant ->
+            val group = grant.groupId?.let { groups[it] }?.takeUnless { it.dissolved } ?: return@mapNotNull null
+            // Jen členové, ke kterým se sdílení dostane (H2-V01): spárovaní a ti, jejichž klíč předal správce. Ostatním
+            // by nic nedoručilo; karta „Čekající žádosti“ nabízí tytéž.
+            val waiting = MembershipPolicy.awaitingConsent(grant, group, known.keys).sorted()
+            // Jedno rozhodnutí na sdílení (jako karta „Čekající žádosti“); další nový člen je nová žádost.
+            waiting.takeIf { it.isNotEmpty() }?.let {
+                IncomingRequest(
+                    RequestKind.CIRCLE_MEMBER,
+                    "${grant.id}:${it.joinToString(",")}",
+                    from = it.mapNotNull(known::get).joinToString(", "),
+                    subject = group.name,
+                )
+            }
+        }
+    }
+    registerSource(setOf(RequestKind.ADMIN_HANDOVER)) {
+        val self = selfId()
+        val now = nowMs()
+        val known = names()
+        share.groups().values.mapNotNull { g ->
+            CircleAdminPolicy.openHandoverFor(g, self, now)?.let { h ->
+                // Nová nabídka téhož kruhu (po odmítnutí nebo vypršení) je nová žádost.
+                IncomingRequest(RequestKind.ADMIN_HANDOVER, "${g.id}@${h.initiatedAtMs}", from = known[h.initiatedBy], subject = g.name)
+            }
+        }
+    }
+    registerSource(setOf(RequestKind.ADMIN_CLAIM)) {
+        val self = selfId()
+        val now = nowMs()
+        val known = memberNames()
+        // Review B-13: člen žádá o převzetí správy a tento telefon je správce, který si roli může ponechat. Stejné
+        // pravidlo jako karta v detailu kruhu; nová žádost v témže kruhu je nová žádost.
+        share.groups().values.mapNotNull { g ->
+            (share.succession.view(g, self, now) as? SuccessionView.Claimed)?.takeIf { !it.byMe && it.canKeep }?.let { v ->
+                IncomingRequest(RequestKind.ADMIN_CLAIM, "${g.id}@${v.claim.claimedAtMs}", from = known[v.claim.claimantId], subject = g.name)
+            }
+        }
+    }
+    registerSource(setOf(RequestKind.CHILD_CIRCLE_MEMBERS)) {
+        val known = names()
+        // Review B-08: dítě hlásí, kdo přibyl do kruhu, který zástupce schválil. Zpráva čeká, dokud ji zástupce
+        // nevezme na vědomí; další noví členové téhož kruhu (pozdější zpráva) se ohlásí znovu.
+        share.guardianNotices.notices().map {
+            IncomingRequest(RequestKind.CHILD_CIRCLE_MEMBERS, "${it.id}@${it.notice.sentAtMs}", from = known[it.childId], subject = it.notice.circleName)
+        }
+    }
+}
+
+/**
+ * Návrhy změn vlastního tréninkového plánu, které čekají na rozhodnutí vlastníka (H2-04). Jen k plánu, který ukazuje
+ * obrazovka Tréninky: jinde by návrh nešel vyřídit. Plán nemá jméno, oznámení říká jen, kdo změnu navrhuje. Plán
+ * sdílený s kruhem dostávají i členové, se kterými telefon spárovaný není, a návrh může přijít i od nich (H2-V01).
+ */
+internal fun IncomingRequestNotifier.withPlanProposals(db: AppDatabase, settings: Settings): IncomingRequestNotifier = apply {
+    registerSource(setOf(RequestKind.PLAN_PROPOSAL)) {
+        val known: Map<String, String?> = db.contacts().allNow().associate { it.identity to it.displayName }
+        val passedOn = NoticeSender.passedOnNames(db)
+        PlanRequests.waiting(db.plans(), settings.getRaw(Settings.KEY_OWN_PLAN_ID)?.takeIf { it.isNotBlank() }).map {
+            val author = NoticeSender.of(it.authorId, known, passedOn)
+            IncomingRequest(RequestKind.PLAN_PROPOSAL, it.proposalId, from = author.name, fromCircleMember = author.circleMember)
+        }
+    }
+}

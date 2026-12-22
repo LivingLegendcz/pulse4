@@ -16,6 +16,8 @@ interface ObservationDao {
     @Query("SELECT * FROM observation WHERE deleted = 0 AND type = :type ORDER BY startUtcMs DESC LIMIT :limit") fun latestRows(type: String, limit: Int): List<ObservationRow>
     @Query("SELECT * FROM observation WHERE deleted = 0 AND type = :type ORDER BY startUtcMs DESC LIMIT :limit OFFSET :offset") fun pagedForType(type: String, limit: Int, offset: Int): List<ObservationRow>
     @Query("SELECT COUNT(*) FROM observation WHERE deleted = 0 AND type = :type") fun countForType(type: String): Int
+    /** Je v telefonu aspoň jedno vlastní měření (z jakéhokoli zdroje)? Pro výzvu „Připojit zdroj“ (H2-12). */
+    @Query("SELECT EXISTS(SELECT 1 FROM observation WHERE deleted = 0)") fun anyFlow(): Flow<Boolean>
     @Query("SELECT * FROM observation WHERE deleted = 0 AND type = :type AND localDate BETWEEN :from AND :to ORDER BY startUtcMs") fun series(type: String, from: String, to: String): Flow<List<ObservationRow>>
     /** Lehký reaktivní otisk změn v tabulce observation od data :from (mění se při každém vložení, aktualizaci hodnoty/času, potvrzení či smazání). */
     @Query("SELECT COUNT(*) || '|' || COALESCE(SUM(value), 0) || '|' || COALESCE(MAX(startUtcMs), 0) || '|' || COALESCE(MAX(endUtcMs), 0) || '|' || COALESCE(SUM(CASE WHEN quality = 'OK' THEN 1 ELSE 0 END), 0) FROM observation WHERE deleted = 0 AND localDate >= :from")
@@ -83,6 +85,7 @@ interface ActivityDao {
 
     fun track(id: String): TrackRow? = trackStored(id)?.let { it.copy(json = TrackCodec.decode(it.json)) }
     @Query("SELECT COUNT(*) FROM activity") fun count(): Int
+    @Query("SELECT EXISTS(SELECT 1 FROM activity)") fun anyFlow(): Flow<Boolean>
     @Query("SELECT * FROM activity WHERE startUtcMs BETWEEN :fromMs AND :toMs") fun between(fromMs: Long, toMs: Long): List<ActivityRow>
     @Query("DELETE FROM activity WHERE id = :id") fun delete(id: String)
     @Query("DELETE FROM track WHERE activityId = :id") fun deleteTrack(id: String)
@@ -135,8 +138,17 @@ interface OutboxDao {
     @Query("SELECT eventId, recipient FROM outbox WHERE state IN ('CANCELLED','SUPERSEDED','ACKED','FAILED_PERMANENT','REJECTED_BY_PEER')") fun terminalKeys(): List<OutboxKey>
     @Query("SELECT * FROM outbox ORDER BY createdAtMs DESC LIMIT 1000") fun recent(): Flow<List<OutboxRow>>
     @Query("DELETE FROM outbox WHERE state IN ('SUPERSEDED','CANCELLED') AND createdAtMs < :before") fun purge(before: Long)
-    /** Potvrzené a trvale/definitivně neúspěšné položky se drží jen pro přehled v UI; po [before] se mažou (outbox jinak roste donekonečna). */
-    @Query("DELETE FROM outbox WHERE state IN ('ACKED','FAILED_PERMANENT','EXPIRED_NEEDS_SNAPSHOT','REJECTED_BY_PEER') AND createdAtMs < :before") fun purgeFinished(before: Long): Int
+    /**
+     * Potvrzené a trvale/definitivně neúspěšné položky se drží jen pro přehled v UI; po [before] se mažou (outbox jinak
+     * roste donekonečna). Zprávy odmítnuté jako neznámý druh čekají na aktualizaci aplikace příjemce (I-09) déle, ty maže [purgeParked].
+     */
+    @Query("DELETE FROM outbox WHERE state IN ('ACKED','FAILED_PERMANENT','EXPIRED_NEEDS_SNAPSHOT','REJECTED_BY_PEER') AND createdAtMs < :before AND NOT (state = 'REJECTED_BY_PEER' AND lastError IS 'UNKNOWN_SCHEMA')") fun purgeFinished(before: Long): Int
+    /** I-09: zprávy, které na aktualizaci aplikace příjemce čekaly déle, než by je držel propagation uzel. */
+    @Query("DELETE FROM outbox WHERE state = 'REJECTED_BY_PEER' AND lastError IS 'UNKNOWN_SCHEMA' AND createdAtMs < :before") fun purgeParked(before: Long): Int
+    /** I-09: zprávy, které čekají na aktualizaci aplikace příjemce; při změně identity jdou s ní (review I-01). */
+    @Query("SELECT * FROM outbox WHERE state = 'REJECTED_BY_PEER' AND lastError IS 'UNKNOWN_SCHEMA'") fun awaitingPeerUpgrade(): List<OutboxRow>
+    /** I-09: kolik zpráv čeká na aktualizaci aplikace příjemce (pro zprávu o stavu). */
+    @Query("SELECT COUNT(*) FROM outbox WHERE state = 'REJECTED_BY_PEER' AND lastError IS 'UNKNOWN_SCHEMA'") fun countAwaitingPeerUpgrade(): Int
     @Query("DELETE FROM outbox WHERE state = 'ACKED'") fun deleteAcked(): Int
     @Query("DELETE FROM outbox") fun deleteAll()
 }
@@ -161,9 +173,13 @@ interface InboxDao {
     @Query("SELECT * FROM sent_projection WHERE recipient = :r AND objectKey = :k") fun sent(r: String, k: String): SentRow?
     @Query("SELECT * FROM sent_projection") fun allSentNow(): List<SentRow>
     @Query("SELECT * FROM received_object") fun allReceivedNow(): List<ReceivedRow>
-    /** Audit 2026-12 (4): also moves the author-scoped receipt keys (ReceiptKey `author|eventId`) to the new author. */
+    /**
+     * Audit 2026-12 (4): also moves the author-scoped receipt keys (ReceiptKey `author|eventId`) to the new author.
+     * A receipt the new author already has for the same event is replaced (a person who re-sent their queue from a
+     * new identity that was paired on its own): both say the same, and a clash must not abort the identity change.
+     */
     @Query(
-        "UPDATE receipt SET author = :newAuthor, eventId = CASE WHEN substr(eventId, 1, length(:oldAuthor) + 1) = :oldAuthor || '|' " +
+        "UPDATE OR REPLACE receipt SET author = :newAuthor, eventId = CASE WHEN substr(eventId, 1, length(:oldAuthor) + 1) = :oldAuthor || '|' " +
             "THEN :newAuthor || '|' || substr(eventId, length(:oldAuthor) + 2) ELSE eventId END WHERE author = :oldAuthor",
     )
     fun updateReceiptAuthor(oldAuthor: String, newAuthor: String)
@@ -171,6 +187,11 @@ interface InboxDao {
     @Query("DELETE FROM sent_projection WHERE recipient = :r AND objectKey = :k") fun deleteSent(r: String, k: String)
     @Query("DELETE FROM received_object WHERE author = :a") fun removeAllFrom(a: String)
     @Query("SELECT MAX(appliedAtMs) FROM receipt WHERE author = :a") fun lastReceived(a: String): Long?
+    /**
+     * A mark that grows with every message or ACK taken from [a], whatever this phone's clock says (the row number of
+     * the newest receipt). "Did this identity say anything since?" must not depend on a clock its asker can move.
+     */
+    @Query("SELECT MAX(rowid) FROM receipt WHERE author = :a") fun lastReceiptMark(a: String): Long?
     @Query("SELECT MAX(appliedAtMs) FROM receipt WHERE author = :a") fun lastReceivedFlow(a: String): Flow<Long?>
     @Query("DELETE FROM received_object") fun deleteAll()
     @Query("DELETE FROM receipt") fun deleteAllReceipts()
@@ -209,12 +230,31 @@ interface PlanDao {
     @Query("SELECT * FROM proposal WHERE id = :id") fun proposal(id: String): ProposalRow?
     @Query("SELECT * FROM proposal") fun allProposalsNow(): List<ProposalRow>
     @Query("SELECT * FROM proposal WHERE status IN ('PENDING','CONFLICT') ORDER BY id") fun openProposals(): Flow<List<ProposalRow>>
+    @Query("SELECT * FROM proposal WHERE status IN ('PENDING','CONFLICT') ORDER BY id") fun openProposalsNow(): List<ProposalRow>
+    @Query("SELECT DISTINCT planId FROM plan_revision ORDER BY planId") fun planIds(): List<String>
+    /** Číslo hlavy plánu; mění se s každou úpravou, i s tou, kterou přinesla zpráva spolupracovníka. */
+    @Query("SELECT MAX(revision) FROM plan_revision WHERE planId = :planId") fun headRevisionFlow(planId: String): Flow<Long?>
+    /** Revize plánu starší než [below]; každá nese celý plán, proto se drží jen posledních několik ([app.pulse4.training.PlanHistory]). */
+    @Query("DELETE FROM plan_revision WHERE planId = :planId AND revision < :below") fun pruneRevisions(planId: String, below: Long): Int
+    @Query("SELECT * FROM proposal WHERE planId = :planId ORDER BY id") fun proposalsFor(planId: String): List<ProposalRow>
+    /** Vlastní návrhy odeslané do cizích plánů (stav `OUTGOING`, viz [app.pulse4.android.di.PlanCollaboration]). */
+    @Query("SELECT * FROM proposal WHERE status = 'OUTGOING' ORDER BY id") fun outgoingProposals(): Flow<List<ProposalRow>>
+    @Query("SELECT * FROM proposal WHERE status = 'OUTGOING' ORDER BY id") fun outgoingProposalsNow(): List<ProposalRow>
+    @Query("DELETE FROM proposal WHERE id = :id") fun deleteProposal(id: String): Int
+    /** Přepíše uložený vlastní návrh; smazaný (skrytý) řádek tím nevznikne znovu. */
+    @Query("UPDATE proposal SET json = :json WHERE id = :id AND status = 'OUTGOING'") fun updateOutgoing(id: String, json: String): Int
+    /** Vyřízené návrhy spolupracovníků k plánu (přijaté a zamítnuté); vlastní odeslané návrhy mají stav `OUTGOING`. */
+    @Query("SELECT * FROM proposal WHERE planId = :planId AND status IN ('ACCEPTED','REJECTED') ORDER BY id") fun decidedProposals(planId: String): List<ProposalRow>
+    @Query("DELETE FROM proposal WHERE id IN (:ids)") fun deleteProposals(ids: List<String>): Int
+    /** ID objektů druhu [type], které držíme od autora [author] (kolik kopií plánů nám kdo poslal). */
+    @Query("SELECT objectId FROM received_object WHERE author = :author AND objectType = :type") fun receivedObjectIds(author: String, type: String): List<String>
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun putExport(row: ExportRow)
     @Query("SELECT * FROM export_record WHERE planId = :planId") fun exports(planId: String): List<ExportRow>
     @Query("SELECT * FROM export_record") fun exportsFlow(): Flow<List<ExportRow>>
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun putTemplate(row: TemplateRow)
     @Query("SELECT * FROM workout_template ORDER BY name") fun templates(): Flow<List<TemplateRow>>
     @Query("SELECT * FROM workout_template WHERE id = :id") fun template(id: String): TemplateRow?
+    @Query("DELETE FROM workout_template WHERE id = :id") fun deleteTemplate(id: String): Int
 }
 
 @Dao
@@ -223,6 +263,9 @@ interface SettingDao {
     @Query("SELECT value FROM setting WHERE `key` = :key") fun get(key: String): String?
     @Query("SELECT * FROM setting") fun all(): Flow<List<SettingRow>>
     @Query("SELECT * FROM setting") fun allNow(): List<SettingRow>
+
+    /** Řádky vybraných klíčů; vydají se po každém zápisu do tabulky, i když se nezměnily (odliší si to volající). */
+    @Query("SELECT * FROM setting WHERE `key` IN (:keys) ORDER BY `key`") fun observe(keys: List<String>): Flow<List<SettingRow>>
 }
 
 @Dao

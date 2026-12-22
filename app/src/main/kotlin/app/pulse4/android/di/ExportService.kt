@@ -49,7 +49,8 @@ class ExportService internal constructor(
         val existing = records(planId).firstOrNull { it.scheduledWorkoutId == scheduledWorkoutId }
         val rec = existing ?: ExportRecord(UUID.randomUUID().toString(), planId, revision, scheduledWorkoutId, date)
         if (!ensureSession()) throw ProviderError.Unauthorized()
-        var last = rec.copy(revision = revision, date = date)
+        // Trénink přesunutý v plánu: položka kalendáře ze starého dne neplatí a nový den se musí naplánovat znovu.
+        var last = rec.movedTo(date).copy(revision = revision)
         try {
             ExportRunner(api(), save = { last = it; store(it) }).run(last, w, forceOverwrite)
         } catch (e: CancellationException) {

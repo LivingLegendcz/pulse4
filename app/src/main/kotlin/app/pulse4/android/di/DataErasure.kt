@@ -4,6 +4,7 @@ import androidx.room.execSQL
 import androidx.room.useWriterConnection
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.ShareChangeLog
+import app.pulse4.android.ui.KEY_HR_MAX
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.CircleAdminPolicy
 import app.pulse4.sync.DeliveryState
@@ -15,7 +16,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 
 /** Co „Smazat všechna moje data“ udělá, než se uživatel rozhodne. */
-data class ErasurePreview(val ownGrants: Int, val circlesToLeave: Int, val circlesToDissolve: Int)
+data class ErasurePreview(val ownGrants: Int, val circlesToLeave: Int, val circlesToHandOver: Int)
 
 /**
  * Jak daleko jsou žádosti o odebrání, které mazání rozeslalo.
@@ -55,13 +56,14 @@ class DataErasure internal constructor(
     fun preview(): ErasurePreview {
         val self = selfId()
         val circles = share.groups().values.filter { !it.dissolved && self in it.members }
-        val (leave, dissolve) = circles.partition { CircleAdminPolicy.canLeaveDirectly(it, self) }
-        return ErasurePreview(share.grants().count { it.active && it.ownerId == self }, leave.size, dissolve.size)
+        val (leave, handOver) = circles.partition { CircleAdminPolicy.canLeaveDirectly(it, self) }
+        return ErasurePreview(share.grants().count { it.active && it.ownerId == self }, leave.size, handOver.size)
     }
 
     /**
-     * Odvolá vlastní sdílení a opustí kruhy. Kruh, kde je uživatel posledním správcem, se rozpustí (jinak by v něm
-     * zůstal jako člen, kterého už nikdo nemůže odebrat). Volání lze opakovat; co je hotové, se přeskočí.
+     * Odvolá vlastní sdílení a opustí kruhy. Kruh, kde je uživatel posledním správcem, předá jinému členovi a teprve
+     * pak ho opustí (review B-13: kruh přežije ztrátu správce; dřív se rozpustil všem). Volání lze opakovat; co je
+     * hotové, se přeskočí.
      *
      * @return chyby jednotlivých kroků (prázdné = vše proběhlo)
      */
@@ -69,7 +71,7 @@ class DataErasure internal constructor(
         val self = selfId()
         val failures = mutableListOf<String>()
         for (group in share.groups().values.filter { !it.dissolved && self in it.members }) {
-            val result = if (CircleAdminPolicy.canLeaveDirectly(group, self)) share.leaveCircle(group.id) else share.dissolveCircle(group.id)
+            val result = share.leaveCircle(group.id, handOver = true)
             result.exceptionOrNull()?.let { failures += "${group.name}: ${it.message}" }
         }
         for (grant in share.grants().filter { it.active && it.ownerId == self }) {
@@ -125,8 +127,11 @@ class DataErasure internal constructor(
             "plan_revision", "proposal", "export_record", "workout_template",
         )
 
-        /** Rozhodnutí nad jednotlivými měřeními uložená v nastavení; mažou se s daty stejně jako vyloučení měření. */
-        private val HEALTH_SETTINGS = listOf(BackupContent.CONFIRMED_WEIGHINGS)
+        /**
+         * Zdravotní údaje uložené v nastavení; mažou se s daty: rozhodnutí nad jednotlivými měřeními (stejně jako
+         * vyloučení měření) a osobní maximální tep, který uživatel zadal (F-06).
+         */
+        private val HEALTH_SETTINGS = listOf(BackupContent.CONFIRMED_WEIGHINGS, KEY_HR_MAX)
 
         /**
          * Složky se zdravotními daty mimo databázi: zapečetěné soubory aktivit z importu, kopie souborů a záznamy
@@ -138,6 +143,7 @@ class DataErasure internal constructor(
             File(noBackupDir, "fit"),
             File(noBackupDir, "garmin-ble/fit"),
             File(noBackupDir, "garmin-ble/logs"),
+            File(noBackupDir, "garmin-ble/partial"), // rozpracovaná stažení z hodinek (začátky FIT souborů)
             File(cacheDir, "backup"),
             File(cacheDir, "diagnostics"),
         )

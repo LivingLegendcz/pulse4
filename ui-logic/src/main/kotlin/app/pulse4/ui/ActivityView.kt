@@ -132,17 +132,17 @@ class ActivityView(val track: List<TrackPoint>) {
         return SummaryView(if (movingOnly) s.movingTimeS else s.totalTimeS, s.distanceM.takeIf { it > 0 }, s.avgPaceSPerKm, s.ascentM, s.descentM)
     }
 
-    /** Hodnoty vybraného bodu; chybějící údaj je pomlčka, nikdy „0“. */
+    /** Hodnoty vybraného bodu v jednotkách uživatele (H1-14); chybějící údaj je pomlčka, nikdy „0“. */
     fun point(i: Int, f: Fmt = Fmt.default): List<Pair<String, String>> {
         val p = track.getOrNull(i) ?: return emptyList()
         val list = mutableListOf(
             "Tep" to (p.heartRate?.toString() ?: "—"),
-            "Rychlost" to (p.speedMps?.let { f.number(it, 1) + " m/s" } ?: "—"),
-            "Výška" to (p.elevationM?.let { f.number(it) + " m" } ?: "—"),
+            "Rychlost" to f.speed(p.speedMps),
+            "Výška" to f.elevation(p.elevationM),
             "Kadence" to (p.cadence?.toString() ?: "—"),
             "Výkon" to (p.powerW?.let { "$it W" } ?: "—"),
         )
-        p.strideLengthM?.let { list += "Délka kroku" to "${f.number(it, 2)} m" }
+        p.strideLengthM?.let { list += "Délka kroku" to f.stride(it) }
         p.groundContactTimeMs?.let { list += "Doba kontaktu" to "${f.number(it, 0)} ms" }
         p.groundContactBalancePct?.let { list += "Vyváženost kontaktu" to "${f.number(it, 1)} % L" }
         p.verticalOscillationCm?.let { list += "Vert. oscilace" to "${f.number(it, 1)} cm" }

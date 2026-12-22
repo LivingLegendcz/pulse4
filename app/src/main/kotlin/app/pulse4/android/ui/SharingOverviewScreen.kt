@@ -4,6 +4,7 @@ package app.pulse4.android.ui
 
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.android.R
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.pulse4.ui.GrantEditor
 
@@ -59,6 +60,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -86,6 +88,7 @@ import app.pulse4.sharing.RevocationLimit
 import app.pulse4.sharing.RevocationPlan
 import app.pulse4.sharing.ShareGrant
 import app.pulse4.sharing.SharedProjection
+import app.pulse4.sharing.isPlanOnly
 import app.pulse4.sync.Wire
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -127,20 +130,27 @@ fun SharingOverviewScreen(
         // Review B-12: an expired offer cannot be accepted any more, so it is neither shown nor counted.
         decodedGroups.filter { app.pulse4.sharing.CircleAdminPolicy.openHandoverFor(it, meId, System.currentTimeMillis()) != null }
     }
-    val awaitingConsentGrants = remember(myActiveGrants, groupsById) {
+    // Review H2-V01: only members this phone can reach are offered (paired, or the key passed on by an admin), and
+    // members reached through an admin are named after the name they paired with the admin with.
+    val passedOn by io(groupsById) { sl.shareService.circleKeys.byIdentity() }
+    val namedContacts = remember(contacts, passedOn) { withPassedOnMembers(contacts, passedOn.orEmpty().values) }
+    val awaitingConsentGrants = remember(myActiveGrants, groupsById, contacts, passedOn) {
+        val reachable = contacts.mapTo(HashSet()) { it.identity } + passedOn.orEmpty().keys
         myActiveGrants.mapNotNull { g ->
             val grp = g.groupId?.let { groupsById[it] } ?: return@mapNotNull null
             if (grp.dissolved) return@mapNotNull null
-            val awaiting = MembershipPolicy.awaitingConsent(g, grp)
+            val awaiting = MembershipPolicy.awaitingConsent(g, grp, reachable)
             if (awaiting.isEmpty()) null else Triple(g, grp, awaiting)
         }
     }
     val guardianInboxCount = rememberGuardianInboxCount(sl)
     val grantStateFlow = remember(sl) { sl.shareService.consentStateByGrant() }
     val grantStates by grantStateFlow.collectAsStateWithLifecycle(emptyMap())
-    val totalPendingCount = pendingFamilyRequests.size + pendingHandoverGroups.size + awaitingConsentGrants.size + guardianInboxCount
+    val pairingRequests by sl.contactPairing.requests.collectAsStateWithLifecycle()
+    val totalPendingCount = pendingFamilyRequests.size + pendingHandoverGroups.size + awaitingConsentGrants.size + guardianInboxCount +
+        pairingRequests.pending.size
 
-    var selectedTab by remember { mutableStateOf(initialTab) } // 0 = Sdílím s ostatními, 1 = Ostatní sdílejí se mnou, 2 = Čekající žádosti
+    var selectedTab by rememberSaveable { mutableStateOf(initialTab) } // 0 = Sdílím s ostatními, 1 = Ostatní sdílejí se mnou, 2 = Čekající žádosti
     var notice by remember { mutableStateOf<String?>(null) }
     var revocationPlanDialog by remember { mutableStateOf<RevocationPlan?>(null) }
     var editingGrant by remember { mutableStateOf<ShareGrant?>(null) }
@@ -331,6 +341,7 @@ fun SharingOverviewScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
         ) {
+            val planShareNotice = stringResource(R.string.plans_share_edit_in_training)
             when (selectedTab) {
                 0 -> OutgoingGrantsTab(
                     sl = sl,
@@ -339,17 +350,19 @@ fun SharingOverviewScreen(
                     grants = myActiveGrants,
                     groupsById = groupsById,
                     contacts = contacts,
-                    onEdit = { editingGrant = it },
+                    // Sdílení tréninkového plánu se mění na obrazovce Tréninky, editor dat by z něj udělal sdílení dat.
+                    onEdit = { if (it.isPlanOnly) notice = planShareNotice else editingGrant = it },
                     onRevoke = { grant -> pendingRevokeGrant = grant }
                 )
                 1 -> IncomingSharingTab(
-                    contacts = contacts,
+                    contacts = namedContacts,
                     receivedDaily = receivedDaily,
-                    receivedActs = receivedActs
+                    receivedActs = receivedActs,
+                    today = rememberToday(sl).value,
                 )
                 else -> PendingRequestsTab(
                     sl = sl,
-                    contacts = contacts,
+                    contacts = namedContacts,
                     pendingFamilyRequests = pendingFamilyRequests,
                     pendingHandoverGroups = pendingHandoverGroups,
                     awaitingConsentGrants = awaitingConsentGrants,
@@ -440,6 +453,7 @@ private fun OutgoingGrantsTab(
                 Spacer(Modifier.height(8.dp))
 
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PlanShareChip(visible = grant.isPlanOnly)
                     categories.forEach { cat ->
                         val catColor = cat.unifiedColor()
                         Box(
@@ -511,6 +525,7 @@ private fun IncomingSharingTab(
     contacts: List<ContactRow>,
     receivedDaily: List<ReceivedRow>,
     receivedActs: List<ReceivedRow>,
+    today: java.time.LocalDate,
 ) {
     val contactsById = remember(contacts) { contacts.associateBy { it.identity } }
     val (dailyByAuthor, actsByAuthor, authors) = remember(receivedDaily, receivedActs) {
@@ -550,6 +565,19 @@ private fun IncomingSharingTab(
                 }
             }
 
+            // Den nejnovějších dat místo „Aktivní příjem“: stará data od kontaktu jsou poznat (H1-V08).
+            val freshness by produceState(app.pulse4.ui.SharedDataFreshness.LOADING, authorDaily, authorActs, today, fmt) {
+                value = withContext(Dispatchers.Default) {
+                    val newestDay = app.pulse4.ui.SharedDataFreshness.newestDay(
+                        authorDaily.map { it.objectId },
+                        authorActs.map { app.pulse4.ui.SharedDataFreshness.activityDay(it.payload) },
+                        today,
+                    )
+                    app.pulse4.ui.SharedDataFreshness.of(newestDay, today, fmt)
+                }
+            }
+            val freshnessColor = if (freshness.level == app.pulse4.ui.SharedDataFreshness.Level.STALE) Color(0xFFF59E0B) else Color(0xFF38BDF8)
+
             Card(
                 shape = RoundedCornerShape(18.dp),
                 border = BorderStroke(1.dp, Color(0xFF232A3B)),
@@ -575,7 +603,8 @@ private fun IncomingSharingTab(
                                     color = Color.White
                                 )
                                 Text(
-                                    "${authorDaily.size} denních záznamů · ${authorActs.size} aktivit",
+                                    "${pluralStringResource(R.plurals.ui2_daily_records, authorDaily.size, authorDaily.size)} · " +
+                                        pluralStringResource(R.plurals.ui2_activities, authorActs.size, authorActs.size),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF94A3B8)
                                 )
@@ -584,13 +613,13 @@ private fun IncomingSharingTab(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF38BDF8).copy(alpha = 0.16f))
+                                .background(freshnessColor.copy(alpha = 0.16f))
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
-                            Text(stringResource(R.string.ui_aktivni_prijem),
+                            Text(freshness.text,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF38BDF8)
+                                color = freshnessColor
                             )
                         }
                     }
@@ -635,14 +664,22 @@ private fun PendingRequestsTab(
     val isMinor by sl.settings.isMinorFlow.collectAsStateWithLifecycle()
     var pendingMinorAwaitingGrant by remember { mutableStateOf<Triple<ShareGrant, Group, Set<String>>?>(null) }
     val guardianInboxCount = rememberGuardianInboxCount(sl)
+    // Rozsah zpřístupněné historie se počítá ke „dnešku“ z Nastavení, stejně jako při uložení sdílení.
+    val today by rememberToday(sl)
 
-    if (pendingFamilyRequests.isEmpty() && pendingHandoverGroups.isEmpty() && awaitingConsentGrants.isEmpty() && guardianInboxCount == 0) {
+    val pairingRequests by sl.contactPairing.requests.collectAsStateWithLifecycle()
+    val noRequests = guardianInboxCount == 0 && pairingRequests.requests.isEmpty()
+    val noLinksOrGrants = pendingFamilyRequests.isEmpty() && pendingHandoverGroups.isEmpty() && awaitingConsentGrants.isEmpty()
+    if (noRequests && noLinksOrGrants) {
         EmptyStateCard(
             title = "Žádné čekající žádosti",
             subtitle = "Všechny rodinné vazby, předání správy kruhů, žádosti dětí i potvrzení nových členů jsou vyřízené."
         )
         return
     }
+
+    // H2-01/H2-03: kdo nás naskenoval a chce se spárovat (oznámení i banner vedou sem)
+    PairingRequestsSection(sl, Modifier.padding(bottom = 8.dp))
 
     // 0. Žádosti dětí o souhlas (zákonný zástupce): schválit / zamítnout
     GuardianInboxSection(sl = sl, onNotice = onNotice)
@@ -823,7 +860,7 @@ private fun PendingRequestsTab(
         val awaitingNames = awaitingIds.map { id ->
             contacts.firstOrNull { it.identity == id }?.displayName ?: id.take(10)
         }
-        val cats = grant.fields.map { categoryLabel(it.category) }.distinct().joinToString(", ")
+        val cats = grant.fields.map { categoryLabel(it.category) }.distinct().joinToString(", ").ifEmpty { stringResource(R.string.plans_share_chip) }
 
         Card(
             shape = RoundedCornerShape(18.dp),
@@ -854,7 +891,7 @@ private fun PendingRequestsTab(
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF94A3B8)
                 )
-                app.pulse4.ui.HistoryDisclosure.revealed(grant.scope, awaitingIds, java.time.LocalDate.now()).forEach { history ->
+                app.pulse4.ui.HistoryDisclosure.revealed(grant.scope, awaitingIds, today).forEach { history ->
                     Text(revealedHistoryText(contacts.firstOrNull { it.identity == history.recipient }?.displayName ?: history.recipient.take(10), history), style = MaterialTheme.typography.bodySmall, color = Color(0xFFF59E0B))
                 }
                 Spacer(Modifier.height(10.dp))
@@ -907,7 +944,7 @@ private fun PendingRequestsTab(
                         "Tento účet má profil nezletilého. Rozšíření sdílení v kruhu '${grp.name}' pro nové členy vyžaduje schválení zákonného zástupce na jeho zařízení. Žádost se odešle a sdílení se rozšíří až po schválení.",
                         style = MaterialTheme.typography.bodySmall
                     )
-                    app.pulse4.ui.HistoryDisclosure.revealed(grant.scope, awaitingIds, java.time.LocalDate.now()).take(1).forEach { history ->
+                    app.pulse4.ui.HistoryDisclosure.revealed(grant.scope, awaitingIds, today).take(1).forEach { history ->
                         Text(revealedHistoryText(stringResource(R.string.sharing_each_new_member), history), style = MaterialTheme.typography.bodySmall, color = Color(0xFFF59E0B))
                     }
                 }

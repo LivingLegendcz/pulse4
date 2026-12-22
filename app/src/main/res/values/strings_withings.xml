@@ -19,8 +19,18 @@
     <string name="withings_sub_workouts">Tréninky</string>
     <string name="withings_sub_last_good">%1$s: naposledy načteno %2$s</string>
     <string name="withings_sub_never_good">%1$s: zatím se nepodařilo načíst</string>
-    <string name="withings_sync_imported">Staženo %1$d měření z Withings.</string>
-    <string name="withings_sync_imported_partial">Staženo %1$d měření z Withings. Některé oblasti se tentokrát nestáhly, podrobnosti jsou výše.</string>
+    <plurals name="withings_sync_imported">
+        <item quantity="one">Staženo %1$d měření z Withings.</item>
+        <item quantity="few">Stažena %1$d měření z Withings.</item>
+        <item quantity="many">Staženo %1$d měření z Withings.</item>
+        <item quantity="other">Staženo %1$d měření z Withings.</item>
+    </plurals>
+    <plurals name="withings_sync_imported_partial">
+        <item quantity="one">Staženo %1$d měření z Withings. Některé oblasti se tentokrát nestáhly, podrobnosti jsou výše.</item>
+        <item quantity="few">Stažena %1$d měření z Withings. Některé oblasti se tentokrát nestáhly, podrobnosti jsou výše.</item>
+        <item quantity="many">Staženo %1$d měření z Withings. Některé oblasti se tentokrát nestáhly, podrobnosti jsou výše.</item>
+        <item quantity="other">Staženo %1$d měření z Withings. Některé oblasti se tentokrát nestáhly, podrobnosti jsou výše.</item>
+    </plurals>
     <string name="withings_sync_offline">Server Withings není dosažitelný. Zkontrolujte připojení k internetu a zkuste to znovu; přihlášení zůstává platné.</string>
     <string name="withings_sync_rate_limited_until">Withings dočasně omezil počet požadavků. Další pokus bude možný nejdříve %1$s.</string>
     <string name="withings_sync_rate_limited">Withings dočasně omezil počet požadavků. Zkuste to prosím později.</string>

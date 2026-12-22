@@ -3438,8 +3438,11 @@ class ShareService internal constructor(
                     narrowedGrants++
                 }
             }
-            consent.withdrawRequestsNaming(identity)
-            // The narrowing cleanup runs now, so its items to the deleted contact are cancelled below with the rest.
+            // A pending request that names the contact is withdrawn (and the guardians are told): a later approval
+            // would bring the removed contact back among the recipients.
+            consent.withdrawRequestsNaming(identity, nowMs)
+            // The narrowing cleanup runs now, while the contact still exists: the removal requests it queues for the
+            // contact are among the kinds that still go out below, its other items to the contact are cancelled there.
             drainPendingNarrowingsLocked(nowMs)
 
             var updatedGroups = 0
@@ -3461,12 +3464,6 @@ class ShareService internal constructor(
                     revokedLinks++
                 }
             }
-
-            // První žádost o sdílení s tímto kontaktem, která ještě čeká na rodiče, se stahuje: pozdější schválení
-            // by odebraný kontakt vrátilo mezi příjemce.
-            consent.items(ConsentRole.CHILD_OUT)
-                .filter { it.status == ConsentStatus.PENDING && identity in it.proposedGrant?.recipients.orEmpty() }
-                .forEach { consent.withdrawRequest(it.requestId) }
 
             // Žádosti o odebrání dat, zrušení vazby a změny členství, které tento úklid sám zařadil, musí ještě odejít.
             // Stejně tak propuštění z dohledu, oznámení o něm a odpověď správci kruhu, pokud na kontakt ještě čekají.

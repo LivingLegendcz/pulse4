@@ -592,8 +592,9 @@ internal class GuardianConsentService(
      * Audit 2026-12 (5): a GUARDIAN_ADD approval belongs to the link it was asked for. When that link ends before it
      * was verified (the child cancels it or the parent rejects it) and no other live link to [parentId] remains, the
      * pending or approved GUARDIAN_ADD rows for that parent are retired, so a later link cannot reuse the old approval.
+     * The guardians that hold such a request are told that it is void (review B-11).
      */
-    private fun retireGuardianAddFor(self: String, parentId: String, endedLinkId: String) {
+    private fun retireGuardianAddFor(self: String, parentId: String, endedLinkId: String, nowMs: Long) {
         val stillLinked = links().any {
             it.id != endedLinkId && it.childId == self && it.parentId == parentId &&
                 (it.status == FamilyLinkStatus.PENDING || it.status == FamilyLinkStatus.VERIFIED)
@@ -601,7 +602,7 @@ internal class GuardianConsentService(
         if (stillLinked) return
         val live = childSubjectItems(ConsentSubject.GUARDIAN_ADD, parentId)
             .filter { it.status == ConsentStatus.PENDING || it.status == ConsentStatus.APPROVED }
-        if (live.isNotEmpty()) supersedePending(live)
+        supersedeAndTell(self, live, nowMs)
     }
 
     fun requestGuardianConsent(grant: ShareGrant, nowMs: Long): Result<GuardianConsentRequest> {
@@ -795,20 +796,21 @@ internal class GuardianConsentService(
         }
     }
 
-    /** Withdraws a still pending outgoing request (nothing was approved yet). */
     /**
      * Audit 2026-12 (8): deleting a contact withdraws the child's pending share requests that name it, so a late
-     * guardian approval cannot start sharing with the deleted contact. Returns how many were withdrawn.
+     * guardian approval cannot start sharing with the deleted contact. Returns how many were withdrawn. The guardians
+     * are told, like after any other withdrawal (review B-11).
      */
-    fun withdrawRequestsNaming(identity: String): Int {
+    fun withdrawRequestsNaming(identity: String, nowMs: Long = System.currentTimeMillis()): Int {
         val naming = items(ConsentRole.CHILD_OUT).filter {
             it.status == ConsentStatus.PENDING && it.subject == ConsentSubject.SHARE_GRANT &&
                 it.proposedGrant?.recipients?.contains(identity) == true
         }
-        if (naming.isNotEmpty()) supersedePending(naming)
+        supersedeAndTell(selfIdProvider(), naming, nowMs)
         return naming.size
     }
 
+    /** Withdraws a still pending outgoing request (nothing was approved yet). */
     fun withdrawRequest(requestId: String): Boolean {
         val it = item(requestId) ?: return false
         if (it.role != ConsentRole.CHILD_OUT || it.status != ConsentStatus.PENDING) return false
@@ -1134,13 +1136,14 @@ internal class GuardianConsentService(
             setStatus(item.requestId, ConsentStatus.REJECTED, dec, nowMs)
             if (item.subject == ConsentSubject.CIRCLE_MEMBERSHIP) circles.onRejected(self, item, nowMs)
             if (item.subject == ConsentSubject.GUARDIAN_ADD) {
-                // Audit 2026-12 (5): a newer rejection of the same parent overrides an older approval (and cancels queued requests).
+                // Audit 2026-12 (5): a newer rejection of the same parent overrides an older approval (and cancels queued
+                // requests). Review B-11: the guardians that hold the older request are told that it is void.
                 val older = childSubjectItems(item.subject, item.subjectId)
                     .filter {
                         it.requestId != item.requestId && it.permissionVersion < item.permissionVersion &&
                             (it.status == ConsentStatus.PENDING || it.status == ConsentStatus.APPROVED)
                     }
-                if (older.isNotEmpty()) supersedePending(older)
+                supersedeAndTell(self, older, nowMs)
             }
             val otherGuardians = verifiedGuardianIds(self) - author
             emitConsentSync(self, otherGuardians, listOf(ConsentRecord(item.request, ConsentStatus.REJECTED, dec)), nowMs)
@@ -1409,7 +1412,7 @@ internal class GuardianConsentService(
             markPendingLinkInbox(linkId, if (accept) "ACCEPTED" else "REJECTED")
             if (!accept && self == updated.childId) {
                 data.pendingRequests().get(markerId(updated.id))?.let { data.pendingRequests().upsert(it.copy(status = "CANCELLED")) }
-                retireGuardianAddFor(self, updated.parentId, updated.id)
+                retireGuardianAddFor(self, updated.parentId, updated.id, nowMs)
             }
             emit(
                 self, link.initiator, Kinds.FAMILY_LINK_RESPONSE, "family_link", updated.id, updated.version,
@@ -1521,7 +1524,7 @@ internal class GuardianConsentService(
         if (link.status == FamilyLinkStatus.REJECTED) {
             putLink(ex.copy(status = FamilyLinkStatus.REJECTED, version = link.version))
             data.pendingRequests().get(markerId(ex.id))?.let { data.pendingRequests().upsert(it.copy(status = "CANCELLED")) }
-            if (self == ex.childId && ex.status != FamilyLinkStatus.VERIFIED) retireGuardianAddFor(self, ex.parentId, ex.id)
+            if (self == ex.childId && ex.status != FamilyLinkStatus.VERIFIED) retireGuardianAddFor(self, ex.parentId, ex.id, nowMs)
             return applied
         }
         val verified = ex.copy(status = FamilyLinkStatus.VERIFIED, verifiedAtMs = verifiedStamp(ex, nowMs), version = link.version)
@@ -1646,7 +1649,7 @@ internal class GuardianConsentService(
                 if (age.state != AgeState.ADULT) applyChildLinkRemovalFallout(self, removed, nowMs)
             } else {
                 // Audit 2026-12 (5): the approval asked for this link ends with it.
-                retireGuardianAddFor(self, removed.parentId, removed.id)
+                retireGuardianAddFor(self, removed.parentId, removed.id, nowMs)
             }
             cancelQueuedRequestMessages(emptySet(), recipient = removed.parentId)
         } else {

@@ -20,8 +20,6 @@ import androidx.core.content.ContextCompat
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 
 /** Chyba Bluetooth spojení (odpojení, odmítnutá operace, vypršení času). */
@@ -53,7 +51,7 @@ object BlePermissions {
 
 /**
  * Tenká korutinová vrstva nad [BluetoothGatt]. Android dovolí jen jednu GATT operaci naráz, proto jsou všechny
- * operace serializované přes [opMutex] a každá čeká na svůj callback. Notifikace jdou do [notifications] v pořadí
+ * operace serializované přes [GattOpRunner] a každá čeká na svůj callback. Notifikace jdou do [notifications] v pořadí
  * příchodu, odpojení kanál uzavře.
  *
  * Všechna volání předpokládají udělené BLUETOOTH_CONNECT; [connect] ho ověří a jinak skončí [BleException].
@@ -62,8 +60,8 @@ object BlePermissions {
 @Suppress("TooManyFunctions") // jedna funkce na GATT operaci
 class BleGattClient(private val context: Context, private val device: BluetoothDevice) {
     private var gatt: BluetoothGatt? = null
-    private val opMutex = Mutex()
-    private val pending = GattOpSlot()
+    private val ops = GattOpRunner(OP_TIMEOUT_MS, isClosed = { closed }, onStuck = ::fail)
+    private val pending get() = ops.slot
     private val connected = CompletableDeferred<Unit>()
 
     /** Omezená fronta: zahlcení notifikacemi spojení ukončí místo neomezeného růstu paměti. */
@@ -298,20 +296,7 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
     private fun characteristic(service: UUID, characteristic: UUID): BluetoothGattCharacteristic =
         requireGatt().getService(service)?.getCharacteristic(characteristic) ?: throw BleException("Chybí charakteristika $characteristic")
 
-    private suspend fun op(kind: GattOpKind, target: UUID? = null, start: () -> Boolean): Any? = opMutex.withLock {
-        val d = pending.begin(kind, target)
-        try {
-            // Po odpojení by operace jen čekala na vypršení; odpojení během čekání ji ukončí přes pending.fail().
-            if (closed) throw BleException("Spojení ukončeno")
-            if (!start()) throw BleException("Bluetooth operaci odmítl systém")
-            // Vypršení je chyba spojení, ne zrušení korutiny: jinak by synchronizace skončila mlčky bez hlášení.
-            val done = kotlinx.coroutines.withTimeoutOrNull(OP_TIMEOUT_MS) { listOf(d.await()) }
-                ?: throw BleException("Zařízení neodpovědělo na Bluetooth operaci (${OP_TIMEOUT_MS / MS_PER_S} s)")
-            done.single()
-        } finally {
-            pending.end(d)
-        }
-    }
+    private suspend fun op(kind: GattOpKind, target: UUID? = null, start: () -> Boolean): Any? = ops.run(kind, target, start)
 
     companion object {
         const val DEFAULT_MTU = 23

@@ -11,6 +11,9 @@
     <string name="identity_handover_rotation">Právě probíhá změna klíče. Dokončete ji nebo ji zrušte a zálohu vytvořte potom.</string>
     <string name="identity_handover_takeover">Telefon ještě dokončuje převzetí identity. Restartujte aplikaci.</string>
     <string name="identity_handover_already">Identita už je předaná jinému telefonu.</string>
+    <string name="identity_handover_in_use_again">Identitu zase používá tento telefon, a tak byla připravená záloha, která ji přesouvá, smazána. Chcete-li identitu přesunout, vytvořte zálohu znovu.</string>
+    <string name="identity_move_backup_at_large">Záloha, kterou jste %1$s uložili pro přesun identity, dál platí: kdo ji obnoví, převezme vaši identitu bez další otázky, i když ji používáte tady. Soubor smažte a změňte klíč, záloha tím přestane platit.</string>
+    <string name="identity_move_backup_at_large_no_rotation">Záloha, kterou jste %1$s uložili pro přesun identity, dál platí: kdo ji obnoví, převezme vaši identitu bez další otázky, i když ji používáte tady. Soubor smažte všude, kde je uložený.</string>
     <string name="identity_takeover_not_clean">Telefon už má vlastní kontakty, sdílení, kruhy nebo rodinné vazby. Identitu převezme jen telefon bez nich: smažte data aplikace (nebo ji nainstalujte znovu) a zálohu obnovte hned na začátku.</string>
     <string name="identity_takeover_rotation">Na tomto telefonu probíhá změna klíče.</string>
     <string name="identity_takeover_pending">Telefon už převzetí identity dokončuje. Restartujte aplikaci.</string>

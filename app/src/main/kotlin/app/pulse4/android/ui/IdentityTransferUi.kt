@@ -180,6 +180,7 @@ private fun identityReason(problem: BackupProblem, detail: String?): Int? = when
         HandoverCheck.ROTATION_IN_PROGRESS.name -> R.string.identity_handover_rotation
         HandoverCheck.TAKEOVER_PENDING.name -> R.string.identity_handover_takeover
         HandoverCheck.ALREADY_HANDED_OVER.name -> R.string.identity_handover_already
+        HandoverCheck.IN_USE_AGAIN.name -> R.string.identity_handover_in_use_again
         else -> R.string.identity_handover_no_identity
     }
     BackupProblem.TAKEOVER_REFUSED -> when (detail) {
@@ -243,7 +244,7 @@ internal fun IdentityTakeoverButton(sl: ServiceLocator, pass: String, explain: B
 
 /** Inside the backup and identity cards: this phone handed its identity over; it can take it back. */
 @Composable
-internal fun IdentityAwayBanner(sl: ServiceLocator) {
+internal fun IdentityAwayBanner(sl: ServiceLocator, onResumed: () -> Unit = {}) {
     val state by sl.backupController.state.collectAsStateWithLifecycle()
     var tick by rememberSaveable { mutableStateOf(0) }
     val away by io(state.outcome to tick) { sl.identityTransfer.handedOverAtMs() }
@@ -258,7 +259,10 @@ internal fun IdentityAwayBanner(sl: ServiceLocator) {
         Column(Modifier.padding(12.dp)) {
             Text(stringResource(R.string.identity_away_title), fontWeight = FontWeight.ExtraBold, color = IdAccent)
             Text(stringResource(R.string.identity_away_text, formatIdentityDate(since)), style = MaterialTheme.typography.bodySmall, color = IdSoft)
-            ResumeIdentityButton(sl) { tick++ }
+            ResumeIdentityButton(sl) {
+                tick++
+                onResumed()
+            }
         }
     }
 }
@@ -277,7 +281,8 @@ private fun ResumeIdentityButton(sl: ServiceLocator, onResumed: () -> Unit) {
             onConfirm = {
                 asking = false
                 scope.launch {
-                    withContext(Dispatchers.IO) { sl.identityTransfer.resume() }
+                    // Through the backup controller: a prepared backup that moves the identity is deleted first.
+                    sl.backupController.resumeIdentity().join()
                     onResumed()
                 }
             },

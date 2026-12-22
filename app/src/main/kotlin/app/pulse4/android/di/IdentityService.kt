@@ -720,3 +720,5 @@ internal class IdentityService(
         }
     }
 }
+                    // A saved backup that moved the old key no longer takes over what the contacts now follow.
+                    if (!settings.getRaw(IdentityTransfer.KEY_MOVE_SAVED).isNullOrBlank()) settings.put(IdentityTransfer.KEY_MOVE_SAVED, "")

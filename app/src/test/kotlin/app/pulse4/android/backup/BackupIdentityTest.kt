@@ -112,6 +112,7 @@ class BackupIdentityTest {
         assertTrue(IdentityBackupContent.isIdentitySetting(IdentityRemap.WITHINGS_CHILD_PREFIX + "child"))
         assertFalse("the birth date never leaves the phone", IdentityBackupContent.isIdentitySetting("age.birthDate"))
         assertFalse(IdentityBackupContent.isIdentitySetting(IdentityTransfer.KEY_HANDED_OVER))
+        assertFalse("what this phone did with a backup stays on this phone", IdentityBackupContent.isIdentitySetting(IdentityTransfer.KEY_MOVE_SAVED))
         assertFalse(IdentityBackupContent.isIdentitySetting(IdentityTransfer.KEY_TAKEOVER))
     }
 
@@ -155,6 +156,77 @@ class BackupIdentityTest {
         c.locationPicked(path, "content://doc/move").await()
         assertEquals(BackupOutcome.Saved(assertNotNull(documents.content["content://doc/move"]).size.toLong(), IdentityExport.MOVE), c.state.value.outcome)
         assertEquals("a saved backup keeps the old phone stopped", listOf("freeze", "resume", "freeze"), handover.calls)
+    }
+
+    @Test
+    fun `a moving backup found again after the app was killed still moves the identity`(): Unit = withJdbcRoomDb { db ->
+        // The system often kills the app while its file dialog is open. The card finds the prepared backup again by
+        // its path; it used to come back as a plain data backup, so discarding it left the phone stopped and saving it
+        // said nothing about the identity.
+        val handover = FakeHandover()
+        controller(db, handover).prepare(pass(), IdentityExport.MOVE).also { it.await() }
+        val path = workDir.listFiles().orEmpty().single { it.name.endsWith(".p4bk") }.path
+
+        val reborn = controller(db, handover)
+        reborn.locationPicked(path, null).await()
+        assertEquals(IdentityExport.MOVE, assertNotNull(reborn.state.value.prepared).identity)
+        reborn.discard().await()
+        assertEquals("a discarded moving backup gives the identity back", listOf("freeze", "resume"), handover.calls)
+        assertFalse(File(path).exists())
+
+        controller(db, handover).prepare(pass(), IdentityExport.MOVE).also { it.await() }
+        val second = workDir.listFiles().orEmpty().single { it.name.endsWith(".p4bk") }.path
+        val saving = controller(db, handover)
+        saving.locationPicked(second, "content://doc/move").await()
+        assertEquals(BackupOutcome.Saved(assertNotNull(documents.content["content://doc/move"]).size.toLong(), IdentityExport.MOVE), saving.state.value.outcome)
+        assertEquals("the phone remembers that such a file exists outside the app", NOW, handover.moveSavedAtMs)
+        assertTrue(handover.away)
+    }
+
+    @Test
+    fun `a moving backup is never saved once the phone uses the identity again`(): Unit = withJdbcRoomDb { db ->
+        // Two live phones must never share one identity: a file that says "the old phone stopped" must not leave a
+        // phone that did not stop.
+        val handover = FakeHandover()
+        val c = controller(db, handover)
+        c.prepare(pass(), IdentityExport.MOVE).await()
+        val path = assertNotNull(c.state.value.prepared).path
+        // The identity was taken back behind the controller's back (the gate screen at the next start of the app).
+        handover.resume()
+
+        val reborn = controller(db, handover)
+        documents.content["content://doc/move"] = ByteArray(0)
+        reborn.locationPicked(path, "content://doc/move").await()
+
+        assertEquals(BackupOutcome.Failed(BackupProblem.HANDOVER_REFUSED, "IN_USE_AGAIN"), reborn.state.value.outcome)
+        assertNull(reborn.state.value.prepared)
+        assertFalse("the prepared file is gone", File(path).exists())
+        assertNull("the empty document the file dialog created is removed", documents.content["content://doc/move"])
+        assertNull(handover.moveSavedAtMs)
+    }
+
+    @Test
+    fun `taking the identity back deletes a moving backup that still waits in the phone`(): Unit = withJdbcRoomDb { db ->
+        val handover = FakeHandover()
+        val c = controller(db, handover)
+        c.prepare(pass(), IdentityExport.MOVE).await()
+        val path = assertNotNull(c.state.value.prepared).path
+
+        runBlocking { c.resumeIdentity().join() }
+
+        assertEquals(listOf("freeze", "resume"), handover.calls)
+        assertNull(c.state.value.prepared)
+        assertFalse(File(path).exists())
+        c.locationPicked(path, "content://doc/late").await()
+        assertNull("there is nothing left to save", documents.content["content://doc/late"])
+        assertEquals(BackupProblem.PREPARED_MISSING, (c.state.value.outcome as BackupOutcome.Failed).problem)
+
+        // A backup kept for a lost phone does not stop the phone and is not touched by this.
+        c.prepare(pass(), IdentityExport.RECOVERY).await()
+        val kept = assertNotNull(c.state.value.prepared).path
+        runBlocking { c.resumeIdentity().join() }
+        assertTrue(File(kept).exists())
+        assertEquals(IdentityExport.RECOVERY, c.state.value.prepared?.identity)
     }
 
     @Test
@@ -253,13 +325,24 @@ class BackupIdentityTest {
 
     private class FakeHandover(private val check: HandoverCheck = HandoverCheck.OK) : IdentityHandoverControl {
         val calls = mutableListOf<String>()
+
+        /** The identity is away: between `freeze` and `resume`. */
+        var away = false
+        var moveSavedAtMs: Long? = null
         override fun handoverCheck() = check
         override fun freeze(nowMs: Long) {
             calls += "freeze"
+            away = true
         }
 
         override fun resume() {
             calls += "resume"
+            away = false
+        }
+
+        override fun handedOver() = away
+        override fun moveSaved(nowMs: Long) {
+            moveSavedAtMs = nowMs
         }
     }
 

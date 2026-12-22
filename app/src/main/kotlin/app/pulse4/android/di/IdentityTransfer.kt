@@ -56,7 +56,16 @@ enum class IdentityTakeover {
 }
 
 /** May this phone put its identity into a backup? */
-enum class HandoverCheck { OK, NO_IDENTITY, ROTATION_IN_PROGRESS, TAKEOVER_PENDING, ALREADY_HANDED_OVER }
+enum class HandoverCheck {
+    OK,
+    NO_IDENTITY,
+    ROTATION_IN_PROGRESS,
+    TAKEOVER_PENDING,
+    ALREADY_HANDED_OVER,
+
+    /** A prepared backup that moves the identity, on a phone that uses the identity again: it must not leave the phone. */
+    IN_USE_AGAIN,
+}
 
 /** May this phone take over the identity of a backup? */
 enum class TakeoverCheck {
@@ -83,6 +92,12 @@ internal interface IdentityHandoverControl {
 
     /** The identity is used here again (the backup never left the phone, or the user takes it back). */
     fun resume()
+
+    /** The identity is away now: handed over and not taken back. */
+    fun handedOver(): Boolean
+
+    /** A backup that moves the identity was saved outside the app: it works elsewhere until the key changes. */
+    fun moveSaved(nowMs: Long)
 }
 
 /**
@@ -132,6 +147,18 @@ internal class IdentityTransfer(
         PLog.i(TAG) { "Identity used on this phone again" }
     }
 
+    override fun handedOver(): Boolean = handedOverAtMs() != null
+
+    override fun moveSaved(nowMs: Long) {
+        settings.put(KEY_MOVE_SAVED, nowMs.toString())
+        settings.flushPendingWrites()
+    }
+
+    /** The user read the advice about the saved backup. */
+    fun acknowledgeMoveBackup() {
+        settings.put(KEY_MOVE_SAVED, "")
+    }
+
     fun takeoverCheck(): TakeoverCheck = takeoverCheck(db, settings::getRaw)
 
     /** The user read the advice shown after a takeover. */
@@ -145,7 +172,18 @@ internal class IdentityTransfer(
         const val KEY_HANDED_OVER = "identity.handedOverAtMs"
         const val KEY_TAKEOVER = "identity.takeover"
 
+        /** When a backup that moves the identity left this phone (a time, no ids); cleared by a change of the key. */
+        const val KEY_MOVE_SAVED = "identity.moveBackupSavedAtMs"
+
         fun handedOverAtMs(getRaw: (String) -> String?): Long? = getRaw(KEY_HANDED_OVER)?.toLongOrNull()
+
+        /**
+         * When a backup that moves the identity was saved, on a phone that uses the identity again: that file lets
+         * another phone take the identity over without any question, so the user is told to delete it and to change
+         * the key. `null` while the identity is away, after the key changed and once the user dismissed the advice.
+         */
+        fun moveBackupAtLarge(getRaw: (String) -> String?): Long? =
+            getRaw(KEY_MOVE_SAVED)?.toLongOrNull()?.takeIf { handedOverAtMs(getRaw) == null }
 
         fun loadTakeover(getRaw: (String) -> String?): TakeoverState? =
             getRaw(KEY_TAKEOVER)?.takeIf { it.isNotBlank() }
@@ -191,6 +229,8 @@ internal class IdentityTransfer(
             )
             db.settings().put(SettingRow(KEY_TAKEOVER, Wire.json.encodeToString(TakeoverState.serializer(), state)))
             forgetBirthDateOfSupervisedIdentity(db)
+            // Review B-05: a waiting period goes on here from what it reached, with no credit for this phone's clocks.
+            FamilyContinuityService.restartCountsAfterTakeover(db)
         }
 
         /**
@@ -229,8 +269,6 @@ internal class IdentityTransfer(
             val seed = secrets.takeoverSeed()
             if (state == null || seed == null || IdentityKeys.of(seed).id != state.identityId) {
                 if (state != null) {
-            // Review B-05: a waiting period goes on here from what it reached, with no credit for this phone's clocks.
-            FamilyContinuityService.restartCountsAfterTakeover(db)
                     PLog.e(TAG) { "Identity takeover cannot finish: the kept key is missing or does not match" }
                     settings.put(KEY_TAKEOVER, Wire.json.encodeToString(TakeoverState.serializer(), state.copy(phase = TakeoverPhase.FAILED)))
                 } else if (seed != null) {

@@ -11,6 +11,9 @@
     <string name="identity_handover_rotation">A key change is in progress. Finish or cancel it, then make the backup.</string>
     <string name="identity_handover_takeover">The phone is still finishing an identity takeover. Restart the app.</string>
     <string name="identity_handover_already">The identity was already handed over to another phone.</string>
+    <string name="identity_handover_in_use_again">This phone uses the identity again, so the prepared backup that moves it was deleted. To move the identity, create the backup again.</string>
+    <string name="identity_move_backup_at_large">The backup you saved on %1$s to move your identity still works: whoever restores it takes your identity over without being asked anything, even though you use it here. Delete the file and change the key; the backup stops working then.</string>
+    <string name="identity_move_backup_at_large_no_rotation">The backup you saved on %1$s to move your identity still works: whoever restores it takes your identity over without being asked anything, even though you use it here. Delete the file wherever it is stored.</string>
     <string name="identity_takeover_not_clean">The phone already has its own contacts, sharing, circles or family links. Only a phone without them can take over an identity: clear the app\'s data (or reinstall it) and restore the backup right at the start.</string>
     <string name="identity_takeover_rotation">A key change is in progress on this phone.</string>
     <string name="identity_takeover_pending">The phone is already finishing an identity takeover. Restart the app.</string>

@@ -76,6 +76,8 @@ private data class IdentityCardInfo(
     val progress: RotationProgress?,
     val switchedAtMs: Long?,
     val contacts: List<ContactRow>,
+    /** A backup that moves the identity was saved and the phone uses the identity again (review G-01). */
+    val moveBackupAtMs: Long? = null,
 )
 
 private fun loadIdentityCard(sl: ServiceLocator): IdentityCardInfo {
@@ -87,6 +89,7 @@ private fun loadIdentityCard(sl: ServiceLocator): IdentityCardInfo {
         progress = sl.identity.rotationProgress(),
         switchedAtMs = sl.identity.ownRotation()?.takeIf { it.followUpDone }?.switchedAtMs,
         contacts = sl.db.contacts().allNow().filter { it.identity != selfId },
+        moveBackupAtMs = app.pulse4.android.di.IdentityTransfer.moveBackupAtLarge(sl.settings::getRaw),
     )
 }
 
@@ -113,7 +116,8 @@ internal fun IdentityCard(sl: ServiceLocator) {
             Text(stringResource(R.string.identity_card_text, it.take(SHORT_ID)), style = MaterialTheme.typography.bodySmall, color = CardSoft)
         }
         Spacer(Modifier.height(8.dp))
-        IdentityAwayBanner(sl)
+        IdentityAwayBanner(sl) { refresh(null) }
+        current.moveBackupAtMs?.let { MoveBackupAdvice(sl, it, current.block, refresh) }
         current.takeover?.takeIf { it.phase == TakeoverPhase.DONE && !it.acknowledged }?.let { TakeoverAdvice(sl, it, current.block, refresh) }
         RotationSection(sl, current, refresh)
         notice?.let {
@@ -141,6 +145,24 @@ private fun TakeoverAdvice(sl: ServiceLocator, takeover: TakeoverState, block: R
         }) { Text(stringResource(R.string.identity_ok), color = CardMuted) }
         if (takeover.recovered && block == RotationBlock.NONE) StartRotationButton(sl, refresh)
     }
+    Spacer(Modifier.height(6.dp))
+}
+
+/**
+ * Review G-01: a backup that moves the identity was saved and the phone took the identity back. The file still lets
+ * another phone take the identity over without a question; only a new key (offered right below) ends that.
+ */
+@Composable
+private fun MoveBackupAdvice(sl: ServiceLocator, savedAtMs: Long, block: RotationBlock, refresh: (String?) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val text = if (block == RotationBlock.NONE) R.string.identity_move_backup_at_large else R.string.identity_move_backup_at_large_no_rotation
+    Text(stringResource(text, formatIdentityDate(savedAtMs)), style = MaterialTheme.typography.bodySmall, color = CardWarn)
+    TextButton(onClick = {
+        scope.launch {
+            withContext(Dispatchers.IO) { sl.identityTransfer.acknowledgeMoveBackup() }
+            refresh(null)
+        }
+    }) { Text(stringResource(R.string.identity_ok), color = CardMuted) }
     Spacer(Modifier.height(6.dp))
 }
 

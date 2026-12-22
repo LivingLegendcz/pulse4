@@ -175,8 +175,8 @@ class BackupController internal constructor(
             if (refused != null) return@launchStep BackupUiState(outcome = BackupOutcome.Failed(BackupProblem.HANDOVER_REFUSED, refused.name))
             val moving = identity == IdentityExport.MOVE
             if (moving) handover?.freeze(nowMs())
-            runCatchingLogged(TAG, "backup export") { files.create { file -> service.exportTo(file, passphrase, identity) } }.fold(
-                onSuccess = { BackupUiState(prepared = it.copy(identity = identity)) },
+            runCatchingLogged(TAG, "backup export") { files.create(identity) { file -> service.exportTo(file, passphrase, identity) } }.fold(
+                onSuccess = { BackupUiState(prepared = it) },
                 onFailure = {
                     if (moving) handover?.resume()
                     BackupUiState(outcome = BackupOutcome.Failed(BackupProblem.EXPORT_FAILED, describeFailure(it)))
@@ -197,10 +197,31 @@ class BackupController internal constructor(
      * procesu; [document] je `null`, když uživatel dialog zavřel (připravená záloha pak zůstává k dispozici).
      */
     fun locationPicked(savedPath: String?, document: String?): Job? = if (document == null) {
-        scope.launch { reoffer(savedPath) }
+        scope.launch {
+            val found = savedPath?.let(files::find)
+            if (found != null) _state.update { if (it.busy || it.prepared != null) it else it.copy(prepared = found) }
+        }
     } else {
         launchStep(BackupStep.SAVING, null, { true }) { before ->
-            transfer.save(before.prepared ?: savedPath?.let(files::find), document)
+            // Review G-01: a backup that moves the identity leaves the phone only while the phone stays stopped.
+            val saved = transfer.save(before.prepared ?: savedPath?.let(files::find), document, identityAway = handover?.handedOver() != false)
+            if ((saved.outcome as? BackupOutcome.Saved)?.identity == IdentityExport.MOVE) handover?.moveSaved(nowMs())
+            saved
+        }
+    }
+
+    /**
+     * Review G-01: „Používat identitu zase tady“. Připravená záloha s přesunem identity, která v telefonu ještě čeká,
+     * se nejdřív smaže: uložená později by dala identitu jinému telefonu bez jediné otázky, zatímco ji používá tento.
+     * Když zrovna běží jiná akce (třeba se ta záloha ukládá), neudělá nic.
+     */
+    fun resumeIdentity(): Job = scope.launch {
+        val before = _state.getAndUpdate { state ->
+            if (state.busy) state else state.copy(prepared = state.prepared?.takeIf { it.identity != IdentityExport.MOVE })
+        }
+        if (!before.busy) {
+            files.deleteMoves()
+            handover?.resume()
         }
     }
 
@@ -250,11 +271,6 @@ class BackupController internal constructor(
     fun cancelRestore(): Job = scope.launch {
         val before = _state.getAndUpdate { if (it.busy) it else it.copy(preview = null) }
         if (!before.busy) before.preview?.let { files.scratchFile(it.path)?.delete() }
-    }
-
-    private fun reoffer(savedPath: String?) {
-        val found = savedPath?.let(files::find) ?: return
-        _state.update { if (it.busy || it.prepared != null) it else it.copy(prepared = found) }
     }
 
     private fun launchStep(
@@ -314,17 +330,26 @@ internal class BackupTransfer(
     private val files: BackupWorkFiles,
 ) {
     /** Zkopíruje připravenou zálohu do [document] a ověří ji. Při neúspěchu připravená záloha zůstává pro další pokus. */
-    fun save(prepared: PreparedBackup?, document: String): BackupUiState {
+    fun save(prepared: PreparedBackup?, document: String, identityAway: Boolean = true): BackupUiState {
         val file = prepared?.let { files.file(it.path) }
-        val failure = if (file == null) SaveFailure(BackupProblem.PREPARED_MISSING) else copyAndVerify(file, document)
-        if (failure != null) discardUnusable(document, failure) else file?.delete()
-        return when (failure) {
-            null -> BackupUiState(outcome = BackupOutcome.Saved(prepared?.bytes ?: 0, identity = prepared?.identity ?: IdentityExport.NONE))
-            else -> BackupUiState(
-                prepared = prepared?.takeIf { file != null }?.copy(offered = true),
-                outcome = BackupOutcome.Failed(failure.problem, failure.detail),
-            )
+        // Review G-01: the phone uses the identity again (it was taken back while this file waited). Saved now, the
+        // file would say "the old phone stopped" and another phone would take the identity over without a question.
+        val stale = file != null && prepared.identity == IdentityExport.MOVE && !identityAway
+        val failure = when {
+            file == null -> SaveFailure(BackupProblem.PREPARED_MISSING)
+            stale -> SaveFailure(BackupProblem.HANDOVER_REFUSED, HandoverCheck.IN_USE_AGAIN.name)
+            else -> copyAndVerify(file, document)
         }
+        if (failure != null) discardUnusable(document, failure)
+        if (failure == null || stale) file?.delete()
+        return saved(prepared?.takeIf { file != null && !stale }, failure, prepared)
+    }
+
+    /** The state after a save: [retry] is the prepared backup that stays on offer after a failure. */
+    private fun saved(retry: PreparedBackup?, failure: SaveFailure?, prepared: PreparedBackup?): BackupUiState = if (failure == null) {
+        BackupUiState(outcome = BackupOutcome.Saved(prepared?.bytes ?: 0, identity = prepared?.identity ?: IdentityExport.NONE))
+    } else {
+        BackupUiState(prepared = retry?.copy(offered = true), outcome = BackupOutcome.Failed(failure.problem, failure.detail))
     }
 
     private class SaveFailure(val problem: BackupProblem, val detail: String? = null, val documentWritten: Boolean = false)
@@ -422,19 +447,39 @@ internal class BackupTransfer(
  * umístění; pracovní kopie slouží obnově. Hotové jméno dostane jen úplný a ověřený archiv.
  */
 internal class BackupWorkFiles(private val dir: File, private val nowMs: () -> Long) {
-    /** Zapíše zálohu do dočasného souboru a teprve ověřenou ji přejmenuje. */
-    fun create(write: (File) -> WrittenArchive): PreparedBackup {
+    /**
+     * Zapíše zálohu do dočasného souboru a teprve ověřenou ji přejmenuje. Co záloha nese z identity ([identity]), je
+     * vidět ze jména souboru: po znovuvytvoření procesu z něj karta pozná zálohu, která identitu přesouvá.
+     */
+    fun create(identity: IdentityExport = IdentityExport.NONE, write: (File) -> WrittenArchive): PreparedBackup {
         dir.mkdirs()
-        val id = UUID.randomUUID().toString()
+        val id = kindTag(identity) + UUID.randomUUID().toString()
         val unfinished = File(dir, PENDING_PREFIX + id + UNFINISHED_SUFFIX)
         try {
             write(unfinished)
             val ready = File(dir, PENDING_PREFIX + id + READY_SUFFIX)
             if (!unfinished.renameTo(ready)) throw IOException("Připravenou zálohu se nepodařilo uložit do mezipaměti")
-            return PreparedBackup(ready.path, ready.length(), offered = false)
+            return PreparedBackup(ready.path, ready.length(), offered = false, identity = identity)
         } finally {
             unfinished.delete()
         }
+    }
+
+    private fun kindTag(identity: IdentityExport): String = when (identity) {
+        IdentityExport.NONE -> ""
+        IdentityExport.MOVE -> MOVE_TAG
+        IdentityExport.RECOVERY -> RECOVERY_TAG
+    }
+
+    private fun kindOf(file: File): IdentityExport = when {
+        file.name.startsWith(PENDING_PREFIX + MOVE_TAG) -> IdentityExport.MOVE
+        file.name.startsWith(PENDING_PREFIX + RECOVERY_TAG) -> IdentityExport.RECOVERY
+        else -> IdentityExport.NONE
+    }
+
+    /** Smaže připravené zálohy, které přesouvají identitu (telefon ji zase používá, viz [BackupController.resumeIdentity]). */
+    fun deleteMoves() {
+        dir.listFiles()?.filter { it.name.startsWith(PENDING_PREFIX + MOVE_TAG) }?.forEach { it.delete() }
     }
 
     /** Soubor připravené zálohy; jen když leží v pracovní složce, má hotové jméno a existuje. */
@@ -446,7 +491,7 @@ internal class BackupWorkFiles(private val dir: File, private val nowMs: () -> L
     }
 
     /** Připravená záloha nalezená podle uložené cesty (po znovuvytvoření procesu); dialog pro ni už jednou byl otevřen. */
-    fun find(path: String): PreparedBackup? = file(path)?.let { PreparedBackup(it.path, it.length(), offered = true) }
+    fun find(path: String): PreparedBackup? = file(path)?.let { PreparedBackup(it.path, it.length(), offered = true, identity = kindOf(it)) }
 
     /** Nový soubor pro pracovní kopii obnovovaného dokumentu. */
     fun scratch(): File {
@@ -470,6 +515,8 @@ internal class BackupWorkFiles(private val dir: File, private val nowMs: () -> L
 
     private companion object {
         const val PENDING_PREFIX = "pending-"
+        const val MOVE_TAG = "move-"
+        const val RECOVERY_TAG = "recovery-"
         const val RESTORE_PREFIX = "restore-"
         const val READY_SUFFIX = ".p4bk"
         const val UNFINISHED_SUFFIX = ".tmp"

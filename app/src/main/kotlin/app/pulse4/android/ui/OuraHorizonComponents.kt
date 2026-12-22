@@ -1,5 +1,6 @@
 package app.pulse4.android.ui
 
+import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.domain.runCatchingCancellable
 import androidx.compose.ui.res.stringResource
 import androidx.annotation.DrawableRes
@@ -156,7 +157,7 @@ enum class OuraRating(val label: String, val color: Color) {
     GOOD("Dobré", Color(0xFF2DD4BF)),
     FAIR("Přijatelné", Color(0xFFF59E0B)),
     ATTENTION("Odpočinek", Color(0xFFEF4444)),
-    NO_DATA("Bez dat", Color(0xFF64748B))
+    NO_DATA("Bez dat", MutedText)
 }
 
 data class OuraContributor(
@@ -721,7 +722,7 @@ fun OuraHorizonHeroCard(
                                         Text(
                                             text = if (showCalcHint) "▴" else "▾",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = Color(0xFF64748B)
+                                            color = MutedText
                                         )
                                     }
                                 }
@@ -730,7 +731,7 @@ fun OuraHorizonHeroCard(
                                 Text(
                                     text = if (showCalcHint) "▴" else "▾",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF64748B),
+                                    color = MutedText,
                                     modifier = Modifier.padding(top = 2.dp)
                                 )
                             }
@@ -1336,7 +1337,7 @@ fun OuraHaloGauge(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = rating.color,
-                        fontSize = 9.5.sp,
+                        fontSize = 10.sp,
                         letterSpacing = 0.8.sp
                     )
                 }
@@ -1387,7 +1388,7 @@ fun Oura24hBiometricHorizon(
                         .background(Brush.horizontalGradient(listOf(Color(0xFF4338CA), Color(0xFF818CF8)))),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(stringResource(R.string.ui_spanek), fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(stringResource(R.string.ui_spanek), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 }
                 Box(
                     Modifier
@@ -1396,7 +1397,7 @@ fun Oura24hBiometricHorizon(
                         .background(Brush.horizontalGradient(listOf(Color(0xFF0F766E), Color(0xFF2DD4BF)))),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(stringResource(R.string.ui_hrv_vrchol), fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFF042F2E))
+                    Text(stringResource(R.string.ui_hrv_vrchol), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF042F2E))
                 }
                 Box(
                     Modifier
@@ -1405,7 +1406,7 @@ fun Oura24hBiometricHorizon(
                         .background(Brush.horizontalGradient(listOf(Color(0xFFB45309), Color(0xFFF59E0B)))),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(stringResource(R.string.ui_aktivita), fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3B1D00))
+                    Text(stringResource(R.string.ui_aktivita), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3B1D00))
                 }
                 Box(
                     Modifier
@@ -1414,7 +1415,7 @@ fun Oura24hBiometricHorizon(
                         .background(Brush.horizontalGradient(listOf(Color(0xFF1E293B), Color(0xFF334155)))),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(stringResource(R.string.ui_zklidneni), fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFFCBD5E1))
+                    Text(stringResource(R.string.ui_zklidneni), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFCBD5E1))
                 }
             }
 
@@ -1431,11 +1432,11 @@ fun Oura24hBiometricHorizon(
         }
         Spacer(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("00:00", fontSize = 8.5.sp, color = Color(0xFF94A3B8))
-            Text("06:00", fontSize = 8.5.sp, color = Color(0xFF94A3B8))
-            Text("12:00", fontSize = 8.5.sp, color = Color(0xFF94A3B8))
-            Text("18:00", fontSize = 8.5.sp, color = Color(0xFF94A3B8))
-            Text("24:00", fontSize = 8.5.sp, color = Color(0xFF94A3B8))
+            Text("00:00", fontSize = 10.sp, color = Color(0xFF94A3B8))
+            Text("06:00", fontSize = 10.sp, color = Color(0xFF94A3B8))
+            Text("12:00", fontSize = 10.sp, color = Color(0xFF94A3B8))
+            Text("18:00", fontSize = 10.sp, color = Color(0xFF94A3B8))
+            Text("24:00", fontSize = 10.sp, color = Color(0xFF94A3B8))
         }
     }
 }
@@ -1721,7 +1722,7 @@ fun OuraFeaturedActivityBanner(
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = atmo.secondaryColor,
-                            fontSize = 9.5.sp,
+                            fontSize = 10.sp,
                             letterSpacing = 1.sp
                         )
                     }
@@ -1769,7 +1770,7 @@ private fun ProviderBadgeMini(label: String, color: Color) {
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = color,
-            fontSize = 9.sp
+            fontSize = 10.sp
         )
     }
 }

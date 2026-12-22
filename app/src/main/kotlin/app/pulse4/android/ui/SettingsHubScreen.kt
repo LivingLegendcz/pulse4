@@ -82,6 +82,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pulse4.android.R
+import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
 import app.pulse4.android.data.MapProvider
 import app.pulse4.android.data.ConnectionLists
@@ -253,7 +254,7 @@ fun SettingsHubScreen(
                                 fontWeight = FontWeight.ExtraBold,
                                 color = heroAccent,
                                 letterSpacing = 1.2.sp,
-                                fontSize = 9.sp,
+                                fontSize = 10.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -264,7 +265,7 @@ fun SettingsHubScreen(
                             fontFamily = JetBrainsMonoFamily,
                             fontWeight = FontWeight.Bold,
                             color = heroAccent.copy(alpha = 0.85f),
-                            fontSize = 9.5.sp,
+                            fontSize = 10.sp,
                             maxLines = 1,
                             softWrap = false,
                             modifier = Modifier.padding(start = 8.dp)
@@ -314,8 +315,8 @@ fun SettingsHubScreen(
                                         style = MaterialTheme.typography.labelSmall,
                                         fontFamily = JetBrainsMonoFamily,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isSelected) heroAccent else Color(0xFF64748B),
-                                        fontSize = 8.5.sp
+                                        color = if (isSelected) heroAccent else MutedText,
+                                        fontSize = 10.sp
                                     )
                                     Text(
                                         label,
@@ -863,7 +864,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                                 "Zobrazí neověřené přímé BLE čtení Garmin hodinek a sekci Diagnostika."
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF64748B),
+                            color = MutedText,
                         )
                     }
                     Switch(
@@ -885,7 +886,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                 Spacer(Modifier.height(8.dp))
                 Text(stringResource(R.string.ui_klepnutim_zkopirujete_verzi_a_podrobnosti_do),
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF64748B),
+                    color = MutedText,
                     fontSize = 11.sp
                 )
             }
@@ -1087,7 +1088,7 @@ private fun GlobalSharingSection(
                                         Icon(
                                             imageVector = cat.unifiedIcon(),
                                             contentDescription = null,
-                                            tint = if (isOn) catColor else Color(0xFF64748B),
+                                            tint = if (isOn) catColor else MutedText,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -2347,7 +2348,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             ) {
                                 Text(stringResource(R.string.ui_odebrani_propojeni_uctu),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF64748B)
+                                    color = MutedText
                                 )
                                 OutlinedButton(
                                     onClick = disconnectWithings,
@@ -2893,11 +2894,11 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
         val garminHasError = garminConnected && garminStatesList.any { !it.second?.lastError.isNullOrBlank() }
         val garminAllSynced = garminConnected && garminStatesList.all { it.second?.lastSuccessMs != null && it.second?.lastError.isNullOrBlank() }
         val garminBarColor = when {
-            !garminConnected -> Color(0xFF64748B)
+            !garminConnected -> MutedText
             garminHasError -> Color(0xFFEF4444)
             garminAllSynced -> Color(0xFF10B981)
             garminLastSyncMs != null -> Color(0xFFF59E0B)
-            else -> Color(0xFF64748B)
+            else -> MutedText
         }
 
         Card(
@@ -3038,7 +3039,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
             wLastError != null -> Color(0xFFEF4444)
             wLastSyncMs != null && !latestBody.isNullOrEmpty() -> Color(0xFF10B981)
             wConnected || wLastSyncMs != null -> Color(0xFFF59E0B)
-            else -> Color(0xFF64748B)
+            else -> MutedText
         }
 
         Card(
@@ -3241,7 +3242,7 @@ private fun SyncIntervalCard(provider: SyncProvider, sl: ServiceLocator) {
             if (provider == SyncProvider.WITHINGS) {
                 Text(stringResource(R.string.ui_prihlaseni_k_withings_se_udrzuje_samostatne),
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF64748B)
+                    color = MutedText
                 )
             }
         }
@@ -3518,7 +3519,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = JetBrainsMonoFamily,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (selected) Color(0xFF38BDF8) else Color(0xFF64748B),
+                                    color = if (selected) Color(0xFF38BDF8) else MutedText,
                                     maxLines = 1,
                                     softWrap = false,
                                     modifier = Modifier.padding(start = 8.dp)

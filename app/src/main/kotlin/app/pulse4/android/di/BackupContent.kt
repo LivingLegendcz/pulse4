@@ -6,6 +6,7 @@ import app.pulse4.android.data.ExportRow
 import app.pulse4.android.data.ObservationRow
 import app.pulse4.android.data.PlanRevisionRow
 import app.pulse4.android.data.SettingRow
+import app.pulse4.android.data.Settings
 import app.pulse4.android.data.ShareChangeLog
 import app.pulse4.android.data.TemplateRow
 import app.pulse4.android.data.TrackRow
@@ -112,7 +113,7 @@ internal object BackupContent {
         "displayName", PRIVACY_ZONES, "unitSystem", "showChartPoints", "showAllTodayWidgets", "todayWidgetOrder",
         "metricsFilterState", "weightFilterEnabled", "weightFilterMinKg", "weightFilterMaxKg",
         CONFIRMED_WEIGHINGS, "body3dGenderOverride", "hcHiddenOrigins", "ble.hr.morningDurationMs", KEY_HR_MAX, ZONE_MODE,
-        FIXED_ZONE,
+        FIXED_ZONE, Settings.KEY_THRESHOLD_PACE, Settings.KEY_FTP,
     ) + SyncProvider.entries.map { "sync.${it.key}.intervalMin" }
 
     /**

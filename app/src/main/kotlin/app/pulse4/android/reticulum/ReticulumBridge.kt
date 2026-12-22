@@ -361,7 +361,8 @@ class ReticulumBridge internal constructor(
     @Volatile
     private var lanServiceName: String? = null
     private val lanServiceToPeer = ConcurrentHashMap<String, String>()
-    private val lanPairKeys = ConcurrentHashMap<String, ByteArray>()
+    // Osmý audit (36): vydaný klíč je neměnný a nikdy se nenuluje, viz LanPairKeyCache.
+    private val lanPairKeys = LanPairKeyCache()
     // Telefony z mDNS, které zatím nešlo ověřit jako kontakt; znovu se zkusí s novým kontaktem (viz LanPendingPeers).
     internal val lanPendingPeers = LanPendingPeers()
     private val lanPendingRetry = CoalescingTrigger({ block -> scope.launch { block() } }) { retryPendingLanPeers() }
@@ -905,7 +906,7 @@ class ReticulumBridge internal constructor(
                 requestLanDiscoveryBurst()
                 lanPendingRetry.fire()
             }
-            val ackTag = sender?.let { lanPairKeyFor(it) }?.let { LanPeerAuth.ackTag(it, buf) }
+            val ackTag = sender?.let { lanPairKeyFor(it) }?.ackTag(buf)
             val resp = if (sender != null && ackTag != null) {
                 "HTTP/1.1 200 OK\r\n$LAN_ACK_HEADER: $ackTag\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
             } else if (sender != null) {
@@ -1225,15 +1226,18 @@ class ReticulumBridge internal constructor(
     private fun primaryContactHashes(): List<String> =
         registeredContacts.keys.filter { !legacyToPrimaryContact.containsKey(it) }
 
-    /** Párový LAN klíč s kontaktem (cache v paměti; zahazuje se při změně kontaktů). */
-    private fun lanPairKeyFor(contactHash: String): ByteArray? {
+    /**
+     * Párový LAN klíč s kontaktem. Osmý audit (36): volající s ním umí jen spočítat tag, nic mu ho pod rukama
+     * nezmění, a dostane ho jen pro klíč, pod kterým je kontakt právě registrovaný ([LanPairKeyCache]).
+     */
+    private fun lanPairKeyFor(contactHash: String): LanPairKey? {
         val primary = legacyToPrimaryContact[contactHash] ?: contactHash
-        lanPairKeys[primary]?.let { return it }
         val xPriv = x25519PrivKey ?: return null
-        val pub = registeredContacts[primary]?.let { BridgeEnvelopeCrypto.decodePeerKeys64(it) } ?: return null
-        val key = runCatchingCancellable { LanPeerAuth.pairKey(xPriv, pub.x25519Pub32) }.getOrNull() ?: return null
-        lanPairKeys[primary] = key
-        return key
+        return lanPairKeys.get(primary, xPriv, { registeredContacts[primary] }) { contactKey ->
+            BridgeEnvelopeCrypto.decodePeerKeys64(contactKey)?.let { pub ->
+                runCatchingCancellable { LanPeerAuth.pairKey(xPriv, pub.x25519Pub32) }.getOrNull()
+            }
+        }
     }
 
     /**
@@ -1247,7 +1251,7 @@ class ReticulumBridge internal constructor(
         val tags = primaryContactHashes()
             .shuffled(SecureRandom())
             .take(LanPeerAuth.MAX_TAGS)
-            .mapNotNull { h -> lanPairKeyFor(h)?.let { LanPeerAuth.whoTagBound(it, nonceHex, endpointKey) } }
+            .mapNotNull { h -> lanPairKeyFor(h)?.whoTagBound(nonceHex, endpointKey) }
         val decoyKey = x25519PrivKey?.let { LanPeerAuth.decoyKey(it) } ?: lanDecoyFallbackKey
         val body = LanPeerAuth.whoResponseBody(tags, decoyKey, nonceHex, endpointKey).toByteArray(Charsets.UTF_8)
         val header = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n"
@@ -1274,7 +1278,7 @@ class ReticulumBridge internal constructor(
         if (offered.isEmpty()) return null
         primaryContactHashes().firstOrNull { contact ->
             val key = lanPairKeyFor(contact) ?: return@firstOrNull false
-            val expected = LanPeerAuth.whoTagBound(key, nonce, endpointKey)
+            val expected = key.whoTagBound(nonce, endpointKey)
             offered.any { LanPeerAuth.tagsEqual(expected, it) }
         }
     }.getOrNull()
@@ -2769,8 +2773,8 @@ class ReticulumBridge internal constructor(
         legacyToPrimaryContact[legacyDestHex] = destHex
         // C-V03: registrace běží při každém pumpu i přijaté zprávě. Odvozený klíč pro Wi-Fi se zahodí jen při změně
         // klíče kontaktu a nikdy se nenuluje: jiné vlákno s ním může právě počítat ACK tag (nulový klíč = neplatný
-        // ACK a odesílatel by Wi-Fi cestu zahodil).
-        if (previousKey != null && previousKey != publicKeyB64) lanPairKeys.remove(destHex)
+        // ACK a odesílatel by Wi-Fi cestu zahodil; osmý audit, nález 36: a tag pod nulovým klíčem umí spočítat kdokoli).
+        if (previousKey != null && previousKey != publicKeyB64) lanPairKeys.forget(destHex)
         // Nový kontakt: telefon z Wi-Fi, který dosud nešel ověřit, může být právě on (párování po startu aplikace).
         if (previousKey == null) lanPendingRetry.fire()
         if (isGatewayOnline && currentNetworkMode() != NetworkMode.LOCAL_ONLY) {
@@ -2788,7 +2792,7 @@ class ReticulumBridge internal constructor(
         }
         localPeerMap.remove(primary)
         lanServiceToPeer.entries.removeIf { it.value == primary }
-        lanPairKeys.remove(primary)
+        lanPairKeys.forget(primary)
         if (peerRatchets.remove(primary) != null) persistPeerRatchets()
         directLinks.closePeer(primary)
     }
@@ -2896,7 +2900,7 @@ class ReticulumBridge internal constructor(
                 attempt++
                 val (status, headers, _) = lanHttpPost(host, port, "/pulse4/sync", bodyBytes) ?: return false
                 if (status != 200 && status != 204) return false
-                ok = LanPeerAuth.tagsEqual(LanPeerAuth.ackTag(key, bodyBytes), headers[LAN_ACK_HEADER.lowercase()])
+                ok = LanPeerAuth.tagsEqual(key.ackTag(bodyBytes), headers[LAN_ACK_HEADER.lowercase()])
             }
             if (!ok) PLog.w("PulseSync") { "LAN peer nepotvrdil doručení platným ACK, pokračuji přes bránu" }
             ok

@@ -3797,7 +3797,12 @@ class ShareService internal constructor(
         val stillRecipient = app.pulse4.sharing.MembershipPolicy.effectiveRecipients(g, g.groupId?.let(groups()::get))
         val pairs = delivered.flatMap { (recipient, keys) -> keys.map { recipient to it } }
         val (coveredPairs, notCovered) = pairs.partition { (recipient, key) ->
-            val known = key.startsWith("daily/") || key.startsWith("activity/")
+            // A plan copy (batch 2, A-02) is judged like a day or an activity: by what the active grants give the
+            // recipient now. The recipient list of this grant alone says too little in both directions: another
+            // grant may still give the plan to someone this one dropped, and a recipient who stays may have lost
+            // the right to the plan.
+            val known = key.startsWith("daily/") || key.startsWith("activity/") ||
+                key.startsWith(app.pulse4.training.PlanPublication.PLAN_KEY_PREFIX)
             if (known) isCovered(recipient, key) else recipient in stillRecipient
         }
         // Audit 2026-12 (8): a key that stays covered may now carry fewer fields or sources. Its open upserts under
@@ -3836,8 +3841,8 @@ class ShareService internal constructor(
     }
 
     /**
-     * Is (recipient, object key) still shared by one of [coveringGrants]? Daily and activity keys only; other keys
-     * are never covered. Results are cached for the returned function's lifetime.
+     * Is (recipient, object key) still shared by one of [coveringGrants]? Daily, activity and plan-copy keys only;
+     * other keys are never covered. Results are cached for the returned function's lifetime.
      */
     private fun coverageChecker(coveringGrants: List<ShareGrant>, nowMs: Long): (String, String) -> Boolean {
         val allGroups = groups()

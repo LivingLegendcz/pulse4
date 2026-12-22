@@ -63,8 +63,17 @@ class CircleSuccessionAudit9Test : ConsentWorld() {
         // alice's phone does not repeat the circle because of it ...
         assertEquals(emptyList(), deliver(alice, carol, later + 1), "nothing goes to carol")
         assertNull(carol.group("c1")!!.adminClaim)
-        // ... and her next change does not carry the claim either
-        aliceTalksToCarol(alice, carol, later + 2)
+        // ... and her next change does not carry the claim either: not in what her phone sends ...
+        alice.share.saveAndBroadcastGroup(alice.group("c1")!!.let { it.copy(name = it.name + "!", version = it.version + 1) })
+        val sent = alice.outbox.due(later + 2).filter { it.recipient == carol.id && it.kind == Kinds.MEMBERSHIP_UPDATE }
+            .map { checkNotNull(Wire.decode(it.wire)).payload }
+        assertTrue(sent.isNotEmpty(), "precondition: the change is queued for carol")
+        sent.forEach { payload ->
+            assertNull(Wire.json.decodeFromString(Group.serializer(), payload).adminClaim, "an open claim of a member is not sent as the admin's word")
+            assertNull((CircleWire.readOp(payload) as? CircleWire.OpRead.Present)?.op?.claim, "nor as a change of the claim")
+        }
+        // ... and not in what carol's phone keeps
+        deliver(alice, carol, later + 2)
         assertEquals(alice.group("c1")!!.name, carol.group("c1")!!.name, "precondition: carol took alice's change")
         assertNull(carol.group("c1")!!.adminClaim, "the claim alice's phone shows is not carol's")
         assertEquals(bob.id, alice.group("c1")!!.adminClaim?.claimantId, "alice still sees it and can keep the role")

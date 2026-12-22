@@ -75,7 +75,8 @@ sealed interface FitHealthResult {
 }
 
 object FitHealthImporter {
-    private const val MAX_SAMPLES = 2_000_000
+    // Audit 2026-12 (8): sized to real files (a day of 1 Hz data is ~86k samples per type), not to the heap limit.
+    private const val MAX_SAMPLES = 400_000
     private const val SLEEP_TAIL_MS = 60_000L
     private const val MAX_SLEEP_GAP_MS = 30 * 60_000L
     private const val TS16_MASK = 0xFFFF
@@ -97,6 +98,8 @@ object FitHealthImporter {
             val c = Collector()
             Decode().read(ByteArrayInputStream(bytes), c)
             FitHealthResult.Ok(c.result())
+        } catch (_: OutOfMemoryError) {
+            FitHealthResult.Invalid("Soubor je příliš velký")
         } catch (_: LimitExceeded) {
             FitHealthResult.Invalid("Příliš mnoho záznamů")
         } catch (e: FitRuntimeException) {

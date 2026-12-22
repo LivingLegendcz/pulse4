@@ -32,7 +32,8 @@ data class CapturedPacket(val tMs: Long, val dir: Dir, val attHandle: Int?, val 
 class GfdiLogRecorder(private val out: Writer, private val clock: () -> Long = System::currentTimeMillis) : TrafficRecorder {
     @Synchronized override fun tx(packet: ByteArray) = line("TX", packet.toHex())
     @Synchronized override fun rx(packet: ByteArray) = line("RX", packet.toHex())
-    @Synchronized override fun note(text: String) = line("NOTE", text.replace('\n', ' '))
+    // Audit 2026-12 (8): every control character (CR too) would start a forged record in parse().
+    @Synchronized override fun note(text: String) = line("NOTE", text.map { if (it.isISOControl()) ' ' else it }.joinToString(""))
 
     private fun line(kind: String, body: String) {
         out.write("${clock()} $kind $body\n")

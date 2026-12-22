@@ -2966,6 +2966,8 @@ fun DedicatedMetricDetailScreen(
             return@Column
         }
 
+        MetricPeriodComparisonCard(sl, type, daysCount, detailToday, obsRevision)
+
         // Specifický obsah podle typu metriky
         when (type) {
             MetricType.ECG, MetricType.ECG_HR, MetricType.ECG_QTC, MetricType.ECG_QRS, MetricType.ECG_AFIB -> {
@@ -6968,6 +6970,7 @@ fun ActivitiesScreen(
                                 }
                             }
                         }
+                        ActivityPeriodComparison(summarySource, unifiedList, summaryPeriod, today, wholeHistory = dateFilter == ActivityDateFilter.ALL)
                     }
                 }
             }

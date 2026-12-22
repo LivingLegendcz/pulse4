@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="period_last_week">at this point last week</string>
+    <string name="period_last_month">at this point last month</string>
+    <string name="period_last_year">at this point last year</string>
+    <string name="period_more">%1$s more than %2$s</string>
+    <string name="period_less">%1$s less than %2$s</string>
+    <string name="period_similar">About the same as %1$s</string>
+    <string name="period_none_then">More than %1$s, when you had no activity</string>
+    <string name="period_time_more">time %1$s longer</string>
+    <string name="period_time_less">time %1$s shorter</string>
+    <string name="period_ascent_more">climb %1$s more</string>
+    <string name="period_ascent_less">climb %1$s less</string>
+    <string name="period_energy_more">energy %1$s more</string>
+    <string name="period_energy_less">energy %1$s less</string>
+    <string name="period_steps">%1$s steps</string>
+    <string name="period_metric_more">Last %1$d days: %2$s on average, %3$s more than the previous %1$d days.</string>
+    <string name="period_metric_less">Last %1$d days: %2$s on average, %3$s less than the previous %1$d days.</string>
+    <string name="period_metric_same">Last %1$d days: %2$s on average, about the same as the previous %1$d days.</string>
+    <string name="period_fat_more">Fat: %1$s more on average.</string>
+    <string name="period_fat_less">Fat: %1$s less on average.</string>
+    <string name="period_fat_same">Fat: about the same on average.</string>
+    <string name="period_within_swing">The difference is smaller than the usual day-to-day variation.</string>
+    <string name="period_beyond_swing">The difference is larger than the usual day-to-day variation.</string>
+    <string name="period_without_today">Today is not counted, it is not over yet.</string>
+</resources>

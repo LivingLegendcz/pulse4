@@ -637,10 +637,10 @@ private fun PendingRequestsTab(
     val isMinor by sl.settings.isMinorFlow.collectAsStateWithLifecycle()
     var pendingMinorAwaitingGrant by remember { mutableStateOf<Triple<ShareGrant, Group, Set<String>>?>(null) }
     val guardianInboxCount = rememberGuardianInboxCount(sl)
+
     val pairingRequests by sl.contactPairing.requests.collectAsStateWithLifecycle()
     val noRequests = guardianInboxCount == 0 && pairingRequests.requests.isEmpty()
     val noLinksOrGrants = pendingFamilyRequests.isEmpty() && pendingHandoverGroups.isEmpty() && awaitingConsentGrants.isEmpty()
-
     if (noRequests && noLinksOrGrants) {
         EmptyStateCard(
             title = "Žádné čekající žádosti",

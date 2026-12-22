@@ -35,13 +35,13 @@ class ReticulumTransport(
     private val outbox: OutboxManager,
     /** Runs at the start of every [pump] (e.g. consent expiry sweep). Failures never break the pump. */
     private val beforePump: () -> Unit = {},
-    /** Runs after a received message committed (e.g. completing guardian revocations queued by handlers). */
-    private val afterReceive: (Outcome) -> Unit = {},
     /**
      * H2-01: the bridge could read the message (it knows the sender's key) but the receiver refused it because the
      * sender is not a contact; gets the authenticated sender and the message (a contact hello becomes a pairing request).
      */
     private val onNotAContact: (source: String, content: String) -> Unit = { _, _ -> },
+    /** Runs after a received message committed (e.g. completing guardian revocations queued by handlers). */
+    private val afterReceive: (Outcome) -> Unit = {},
     private val extraHandlers: () -> Map<String, KindHandler>,
 ) {
     private var receiver: Receiver? = null

@@ -419,6 +419,7 @@ class ServiceLocator internal constructor(
                 shareService.expireStaleConsents()
                 requestNotifier.reconcileSoon()
             },
+            onNotAContact = { source, content -> contactPairing.onRefusedHello(source, content) },
             afterReceive = {
                 shareService.drainPendingRevokes()
                 contactPairing.afterReceive()
@@ -430,7 +431,6 @@ class ServiceLocator internal constructor(
                 }.getOrDefault(false)
                 if (hasUrgent) shareService.scheduleUrgentShare()
             },
-            onNotAContact = { source, content -> contactPairing.onRefusedHello(source, content) },
         ) {
             (
             planHandlers.handlers() + buildGuardianConsentHandlers(shareService) + buildFamilyAndWeightHandlers(

@@ -549,10 +549,11 @@ private fun GroupsTreeRootView(
             }
         }
 
-        // Souhlas rodiče u kruhů a zaparkované pozvánky (jen účet nezletilého)
-        CircleConsentSection(sl)
         // H2-01: žádosti o spárování a stopy nespárovaných telefonů
         PairingRequestsSection(sl, Modifier.padding(top = 12.dp))
+
+        // Souhlas rodiče u kruhů a zaparkované pozvánky (jen účet nezletilého)
+        CircleConsentSection(sl)
 
         Spacer(Modifier.height(18.dp))
 

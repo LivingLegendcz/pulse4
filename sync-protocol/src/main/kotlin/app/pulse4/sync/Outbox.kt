@@ -627,14 +627,14 @@ class OutboxManager(
     }
 
     companion object {
+        /** Žádosti, které po [ProtocolLimits.controlTtlMs] bez vyzvednutí ztrácejí smysl (snapshot, pozdrav kontaktu). */
+        private val EXPIRING_REQUESTS = setOf(Kinds.SNAPSHOT_REQUEST, Kinds.CONTACT_HELLO)
+
         /** Značka v `nextAttemptAtMs` položky ve stavu EXPIRED_NEEDS_SNAPSHOT: žádost o snapshot ještě nebyla předána aplikaci. */
         const val SNAPSHOT_RESET_PENDING: Long = Long.MAX_VALUE
 
         /** `lastError` řídicí zprávy, která vypršela nevyzvednutá. */
         const val CONTROL_TTL_EXPIRED = "CONTROL_TTL_EXPIRED"
-
-        /** Žádosti, které po [ProtocolLimits.controlTtlMs] bez vyzvednutí ztrácejí smysl (snapshot, pozdrav kontaktu). */
-        private val EXPIRING_REQUESTS = setOf(Kinds.SNAPSHOT_REQUEST, Kinds.CONTACT_HELLO)
 
         /** Důvody odmítnutí příjemcem, které se opakováním stejné zprávy nezmění. */
         val DETERMINISTIC_REJECTIONS: Set<String> = setOf(

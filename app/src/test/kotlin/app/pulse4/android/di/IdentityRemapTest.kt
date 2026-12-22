@@ -207,6 +207,34 @@ class IdentityRemapTest {
     }
 
     @Test
+    fun `rows kept under both identities are merged and do not stop the change`() = withJdbcRoomDb { db ->
+        seed(db)
+        // The new identity was paired on its own before the change: it is a contact, sits in the same circle and grant,
+        // and the same event was taken from both identities (the person sent their queue again from the new one).
+        db.contacts().upsert(ContactRow(new, "", newKey, "fp-new", 200L))
+        db.grants().upsert(GrantRow("g-both", false, Wire.json.encodeToString(ShareGrant.serializer(), grant("g-both", setOf(old, new)))))
+        val both = Group("c-both", "Both", self, self, setOf(self, old, new), 2L, admins = setOf(self))
+        db.grants().upsertGroup(GroupRow(both.id, both.version, Wire.json.encodeToString(Group.serializer(), both)))
+        db.inbox().insertReceipt(ReceiptRow(ReceiptKey.of(new, "ev1"), "h", new, now + 1))
+        db.deliveredKeys().insert(DeliveredKeyRow("g-anna", new, "daily/2026-01-01"))
+        db.settings().put(SettingRow("share.recipientSilence", """{"$old":{"since":1},"$new":{"since":2}}"""))
+
+        IdentityRemap(db).apply(change, RemapScope.IN_PERSON, self, now)
+
+        val contact = assertNotNull(db.contacts().get(new))
+        assertEquals("Anna" to 100L, contact.displayName to contact.verifiedAtMs, "the name of the old contact and the earlier pairing stay")
+        assertNull(db.contacts().get(old))
+        val grant = Wire.json.decodeFromString(ShareGrant.serializer(), db.grants().allNow().single { it.id == "g-both" }.json)
+        assertEquals(setOf(new), grant.recipients)
+        val circle = Wire.json.decodeFromString(Group.serializer(), db.grants().groupsNow().single { it.id == "c-both" }.json)
+        assertEquals(setOf(self, new), circle.members)
+        assertNull(db.inbox().receiptHashBy(ReceiptKey.of(old, "ev1"), old))
+        assertNotNull(db.inbox().receiptHashBy(ReceiptKey.of(new, "ev1"), new))
+        assertEquals(listOf(new), db.deliveredKeys().forGrant("g-anna").map { it.recipient })
+        assertTrue(old !in db.settings().get("share.recipientSilence").orEmpty())
+    }
+
+    @Test
     fun `json remap replaces exact ids and keys only`() {
         val raw = """{"a":"$old","plan":"plan-${old.take(8)}","map":{"$old":1},"list":["$old","x"],"n":12}"""
         val out = JsonIds.remap(raw, mapOf(old to new))

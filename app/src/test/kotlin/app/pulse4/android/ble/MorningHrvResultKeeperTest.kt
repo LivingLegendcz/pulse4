@@ -196,6 +196,10 @@ class MorningHrvResultKeeperTest {
         val rel = "src/main/kotlin/app/pulse4/android/ui/MorningHrvScreen.kt"
         val screen = listOf(File(rel), File("app/$rel")).first { it.isFile }.readText()
         assertTrue("BackHandler(enabled = running) { confirmLeave = true }" in screen)
+        // The question says "nothing will be saved". Once the measurement has finished under it (the result is then
+        // saved on its own), or the screen comes back without a measurement, it closes itself.
+        assertTrue("LaunchedEffect(running) { if (!running) confirmLeave = false }" in screen)
+        assertTrue("if (confirmLeave && running) {" in screen)
         assertTrue("TextButton(onClick = leave)" in screen)
         assertTrue("val resultState by vm.result.state.collectAsStateWithLifecycle()" in screen)
         assertTrue("vm.start(d, MorningHrvConfig(measureMs = durationMs))" in screen)

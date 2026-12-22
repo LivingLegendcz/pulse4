@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -127,7 +128,10 @@ fun MorningHrvScreen(sl: ServiceLocator, onBack: () -> Unit) {
     var confirmLeave by rememberSaveable { mutableStateOf(false) }
     val leave: () -> Unit = { if (running) confirmLeave = true else onBack() }
     BackHandler(enabled = running) { confirmLeave = true }
-    if (confirmLeave) {
+    // Otázka patří k běžícímu měření. Když měření pod ní doběhne (výsledek se pak uloží sám) nebo se obrazovka obnoví
+    // bez měření, zavře se sama: její „nic se neuloží“ by už nebyla pravda.
+    LaunchedEffect(running) { if (!running) confirmLeave = false }
+    if (confirmLeave && running) {
         LeaveMeasurementDialog(
             onKeepMeasuring = { confirmLeave = false },
             onCancelAndLeave = {

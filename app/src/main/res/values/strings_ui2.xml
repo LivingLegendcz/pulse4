@@ -52,12 +52,6 @@
         <item quantity="many">%d člena už tato data dostává jinak</item>
         <item quantity="other">%d členů už tato data dostává jinak</item>
     </plurals>
-    <plurals name="ui2_child_requests_waiting">
-        <item quantity="one">%d žádost dítěte čeká na schválení.</item>
-        <item quantity="few">%d žádosti dětí čekají na schválení.</item>
-        <item quantity="many">%d žádosti dětí čeká na schválení.</item>
-        <item quantity="other">%d žádostí dětí čeká na schválení.</item>
-    </plurals>
     <plurals name="ui2_all_records_loaded">
         <item quantity="one">Načten %d záznam</item>
         <item quantity="few">Načteny všechny %d záznamy</item>
@@ -87,12 +81,6 @@
         <item quantity="few">%d body</item>
         <item quantity="many">%d bodu</item>
         <item quantity="other">%d bodů</item>
-    </plurals>
-    <plurals name="ui2_changes">
-        <item quantity="one">%d změna</item>
-        <item quantity="few">%d změny</item>
-        <item quantity="many">%d změny</item>
-        <item quantity="other">%d změn</item>
     </plurals>
     <plurals name="ui2_recipients">
         <item quantity="one">%d příjemce</item>

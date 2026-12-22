@@ -44,10 +44,6 @@
         <item quantity="one">%d member already receives this data another way</item>
         <item quantity="other">%d members already receive this data another way</item>
     </plurals>
-    <plurals name="ui2_child_requests_waiting">
-        <item quantity="one">%d child request is waiting for approval.</item>
-        <item quantity="other">%d child requests are waiting for approval.</item>
-    </plurals>
     <plurals name="ui2_all_records_loaded">
         <item quantity="one">%d record loaded</item>
         <item quantity="other">All %d records loaded</item>
@@ -67,10 +63,6 @@
     <plurals name="ui2_points">
         <item quantity="one">%d point</item>
         <item quantity="other">%d points</item>
-    </plurals>
-    <plurals name="ui2_changes">
-        <item quantity="one">%d change</item>
-        <item quantity="other">%d changes</item>
     </plurals>
     <plurals name="ui2_recipients">
         <item quantity="one">%d recipient</item>

@@ -73,7 +73,6 @@ class PluralResourcesTest {
             q.values.forEach { assertEquals(numbers(name), count.findAll(it).count(), "en $name: $it") }
         }
         assertEquals("%d záznamy", cs.getValue("ui2_records").getValue("few"))
-        assertEquals("%d žádosti dětí čekají na schválení.", cs.getValue("ui2_child_requests_waiting").getValue("few"))
     }
 
     @Test

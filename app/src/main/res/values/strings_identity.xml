@@ -114,21 +114,23 @@
     <!-- Nástupnictví zástupce (dítě) -->
     <string name="succession_title">Zástupce přišel o telefon</string>
     <plurals name="succession_text">
-        <item quantity="one">Když rodič nebo zákonný zástupce přijde o telefon, spárujte se s jeho novým telefonem osobně (QR kód) a vyberte ho tady. Ostatní zástupci i starý telefon dostanou oznámení a mají %d den na odmítnutí; pak nový telefon převezme vše, co starý schválil.</item>
-        <item quantity="few">Když rodič nebo zákonný zástupce přijde o telefon, spárujte se s jeho novým telefonem osobně (QR kód) a vyberte ho tady. Ostatní zástupci i starý telefon dostanou oznámení a mají %d dny na odmítnutí; pak nový telefon převezme vše, co starý schválil.</item>
-        <item quantity="many">Když rodič nebo zákonný zástupce přijde o telefon, spárujte se s jeho novým telefonem osobně (QR kód) a vyberte ho tady. Ostatní zástupci i starý telefon dostanou oznámení a mají %d dne na odmítnutí; pak nový telefon převezme vše, co starý schválil.</item>
-        <item quantity="other">Když rodič nebo zákonný zástupce přijde o telefon, spárujte se s jeho novým telefonem osobně (QR kód) a vyberte ho tady. Ostatní zástupci i starý telefon dostanou oznámení a mají %d dní na odmítnutí; pak nový telefon převezme vše, co starý schválil.</item>
+        <item quantity="one">Když rodič nebo zákonný zástupce přijde o telefon, spárujte se s jeho novým telefonem osobně (QR kód) a vyberte ho tady. Ostatní zástupci i starý telefon dostávají oznámení opakovaně a mají %d den na odmítnutí od chvíle, kdy ho telefon některého z nich zobrazí. Dokud oznámení žádný telefon zástupce nepotvrdí, čeká se čtyřikrát déle. Pak nový telefon převezme vše, co starý schválil.</item>
+        <item quantity="few">Když rodič nebo zákonný zástupce přijde o telefon, spárujte se s jeho novým telefonem osobně (QR kód) a vyberte ho tady. Ostatní zástupci i starý telefon dostávají oznámení opakovaně a mají %d dny na odmítnutí od chvíle, kdy ho telefon některého z nich zobrazí. Dokud oznámení žádný telefon zástupce nepotvrdí, čeká se čtyřikrát déle. Pak nový telefon převezme vše, co starý schválil.</item>
+        <item quantity="many">Když rodič nebo zákonný zástupce přijde o telefon, spárujte se s jeho novým telefonem osobně (QR kód) a vyberte ho tady. Ostatní zástupci i starý telefon dostávají oznámení opakovaně a mají %d dne na odmítnutí od chvíle, kdy ho telefon některého z nich zobrazí. Dokud oznámení žádný telefon zástupce nepotvrdí, čeká se čtyřikrát déle. Pak nový telefon převezme vše, co starý schválil.</item>
+        <item quantity="other">Když rodič nebo zákonný zástupce přijde o telefon, spárujte se s jeho novým telefonem osobně (QR kód) a vyberte ho tady. Ostatní zástupci i starý telefon dostávají oznámení opakovaně a mají %d dní na odmítnutí od chvíle, kdy ho telefon některého z nich zobrazí. Dokud oznámení žádný telefon zástupce nepotvrdí, čeká se čtyřikrát déle. Pak nový telefon převezme vše, co starý schválil.</item>
     </plurals>
     <string name="succession_action">Nahradit zástupce…</string>
     <string name="succession_old">Zástupce, který přišel o telefon</string>
     <string name="succession_new">Jeho nový telefon (spárovaný osobně)</string>
     <string name="succession_start">Zahájit náhradu</string>
-    <string name="succession_started">Náhrada je zahájená a zástupci dostali oznámení.</string>
+    <string name="succession_started">Náhrada je zahájená. Zástupcům telefon posílá oznámení, dokud čeká.</string>
     <string name="succession_check_not_a_minor">Náhrada zástupce je jen pro nezletilé.</string>
     <string name="succession_check_not_a_guardian">Vybraná osoba není vaším ověřeným zástupcem.</string>
     <string name="succession_check_invalid_successor">Nová identita nemůže být vaše ani původního zástupce.</string>
     <string name="succession_check_previously_removed">Tato identita už vaším zástupcem byla a vazba byla zrušena. Vrátit se může jen běžnou žádostí o přidání rodiče.</string>
     <string name="succession_check_already_waiting">Náhrada tohoto zástupce už probíhá.</string>
+    <string name="succession_check_recently_refused">Náhradu tohoto zástupce nedávno některý zástupce odmítl. Znovu ji lze zahájit nejdříve za 30 dní od odmítnutí.</string>
+    <string name="succession_check_refused_as_guardian">Tuto identitu jako dalšího zástupce odmítl váš zástupce. Nahradit jí zástupce nejde.</string>
     <plurals name="succession_days_left">
         <item quantity="one">zbývá asi %d den</item>
         <item quantity="few">zbývají asi %d dny</item>
@@ -136,7 +138,8 @@
         <item quantity="other">zbývá asi %d dní</item>
     </plurals>
     <string name="succession_row">%1$s → %2$s</string>
-    <string name="succession_status_waiting">čeká, %1$s</string>
+    <string name="succession_status_waiting">zástupce o náhradě ví, %1$s</string>
+    <string name="succession_status_unconfirmed">žádný telefon zástupce zatím oznámení nepotvrdil, proto se čeká déle; %1$s</string>
     <string name="succession_status_confirming">čeká na potvrzení nového telefonu nebo dalšího zástupce</string>
     <string name="succession_status_completed">dokončeno</string>
     <string name="succession_status_vetoed">odmítnuto</string>
@@ -146,13 +149,15 @@
     <!-- Nástupnictví zástupce (telefon zástupce) -->
     <string name="succession_notice_title">Náhrada zástupce</string>
     <string name="succession_notice_waiting">Dítě %1$s nahrazuje zástupce %2$s novou identitou %3$s. Pokud to není v pořádku, odmítněte to.</string>
-    <string name="succession_notice_you_new">Dítě %1$s vás po čekací době přidá jako zástupce místo identity %2$s.</string>
+    <string name="succession_notice_you_new">Dítě %1$s vás po čekací době přidá jako zástupce místo identity %2$s. Pokud to nejste vy nebo zástupcem být nemáte, odmítněte to.</string>
     <string name="succession_notice_you_old">Dítě %1$s vás nahrazuje novou identitou %2$s, jako byste přišli o telefon. Pokud to není pravda, odmítněte to.</string>
     <string name="succession_notice_finished">Dítě %1$s: náhrada %2$s → %3$s, %4$s.</string>
     <string name="succession_veto">Odmítnout</string>
     <string name="succession_veto_title">Odmítnout náhradu zástupce?</string>
     <string name="succession_veto_text">Náhrada se zastaví a nic se nezmění. Odmítněte, pokud nová identita nepatří původnímu zástupci nebo pokud jeho telefon ztracený není.</string>
     <string name="succession_vetoed_by_you">Odmítli jste.</string>
+    <string name="succession_decline_title">Odmítnout roli zástupce?</string>
+    <string name="succession_decline_text">Náhrada se zastaví a zástupcem dítěte se nestanete. Odmítněte, pokud nejste nový telefon původního zástupce.</string>
 
     <!-- Druhý zástupce -->
     <string name="second_guardian_title">Přidejte druhého zástupce</string>
@@ -162,18 +167,20 @@
 
     <!-- Konec nezletilosti -->
     <plurals name="majority_claimed">
-        <item quantity="one">Podle data narození v tomto telefonu je vám 18 let. Zástupci dostali oznámení; když nikdo nevznese námitku, dohled skončí asi za %d den.</item>
-        <item quantity="few">Podle data narození v tomto telefonu je vám 18 let. Zástupci dostali oznámení; když nikdo nevznese námitku, dohled skončí asi za %d dny.</item>
-        <item quantity="many">Podle data narození v tomto telefonu je vám 18 let. Zástupci dostali oznámení; když nikdo nevznese námitku, dohled skončí asi za %d dne.</item>
-        <item quantity="other">Podle data narození v tomto telefonu je vám 18 let. Zástupci dostali oznámení; když nikdo nevznese námitku, dohled skončí asi za %d dní.</item>
+        <item quantity="one">Podle data narození v tomto telefonu je vám 18 let. Telefony zástupců oznámení zobrazily; když nikdo nevznese námitku, dohled skončí asi za %d den.</item>
+        <item quantity="few">Podle data narození v tomto telefonu je vám 18 let. Telefony zástupců oznámení zobrazily; když nikdo nevznese námitku, dohled skončí asi za %d dny.</item>
+        <item quantity="many">Podle data narození v tomto telefonu je vám 18 let. Telefony zástupců oznámení zobrazily; když nikdo nevznese námitku, dohled skončí asi za %d dne.</item>
+        <item quantity="other">Podle data narození v tomto telefonu je vám 18 let. Telefony zástupců oznámení zobrazily; když nikdo nevznese námitku, dohled skončí asi za %d dní.</item>
     </plurals>
+    <string name="majority_waiting_for">Podle data narození v tomto telefonu je vám 18 let. Lhůta pro námitku začne běžet, až oznámení zobrazí telefon každého zástupce. Zatím chybí: %1$s. Telefon oznámení posílá opakovaně; zástupce vás může uvolnit i hned.</string>
     <string name="majority_objected">Zástupce vznesl námitku proti konci dohledu. Uvolnit vás teď může jen zástupce.</string>
     <string name="majority_released">Dohled skončil podle data narození.</string>
     <string name="majority_notice_title">Konec dohledu podle data narození</string>
-    <string name="majority_notice_claimed">Telefon dítěte %1$s hlásí 18 let podle zadaného data narození. Když do %2$s nevznesete námitku, dohled skončí.</string>
+    <string name="majority_notice_claimed">Telefon dítěte %1$s hlásí 18 let podle zadaného data narození. Když nevznesete námitku, dohled skončí nejdříve %2$s.</string>
     <string name="majority_object">Vznést námitku</string>
     <string name="majority_object_title">Vznést námitku proti konci dohledu?</string>
     <string name="majority_object_text">Datum narození v telefonu dítěte podle vás nesedí. Dohled pokračuje a později ho můžete ukončit sami uvolněním dítěte.</string>
     <string name="majority_notice_objected">Vznesli jste námitku, dohled nad dítětem %1$s pokračuje.</string>
     <string name="majority_notice_released">Dohled nad dítětem %1$s skončil podle data narození.</string>
+    <string name="majority_notice_released_unexpected">Telefon dítěte %1$s ukončil dohled podle data narození, ačkoli tento telefon neměl oznámení po celou lhůtu nebo jste vznesli námitku. Dohled už neplatí; promluvte si s dítětem.</string>
 </resources>

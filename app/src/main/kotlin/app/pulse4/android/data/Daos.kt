@@ -171,6 +171,11 @@ interface InboxDao {
     @Query("DELETE FROM sent_projection WHERE recipient = :r AND objectKey = :k") fun deleteSent(r: String, k: String)
     @Query("DELETE FROM received_object WHERE author = :a") fun removeAllFrom(a: String)
     @Query("SELECT MAX(appliedAtMs) FROM receipt WHERE author = :a") fun lastReceived(a: String): Long?
+    /**
+     * A mark that grows with every message or ACK taken from [a], whatever this phone's clock says (the row number of
+     * the newest receipt). "Did this identity say anything since?" must not depend on a clock its asker can move.
+     */
+    @Query("SELECT MAX(rowid) FROM receipt WHERE author = :a") fun lastReceiptMark(a: String): Long?
     @Query("SELECT MAX(appliedAtMs) FROM receipt WHERE author = :a") fun lastReceivedFlow(a: String): Flow<Long?>
     @Query("DELETE FROM received_object") fun deleteAll()
     @Query("DELETE FROM receipt") fun deleteAllReceipts()

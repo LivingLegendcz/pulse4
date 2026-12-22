@@ -412,13 +412,15 @@ internal class GuardianConsentService(
         payload: String,
         nowMs: Long,
         expiresAtMs: Long? = null,
-    ) {
+    ): String {
         val msg = MessageBuilder(self).build(
             recipient, kind, objectType, objectId, objectVersion, payload, nowMs, expiresAtMs = expiresAtMs,
         )
         val e = msg.envelope
         // grantId stays null on purpose: revoke() would otherwise treat these as delivered projections.
         outbox.enqueue(OutboxItem(e.eventId, e.recipient, e.kind, e.objectType, e.objectId, e.objectVersion, null, Wire.encode(msg), nowMs))
+        // The id lets a caller follow what the recipient's phone answered (review B-05: notices that must be seen).
+        return e.eventId
     }
 
     private fun emitRequest(self: String, req: GuardianConsentRequest, recipient: String, nowMs: Long) =
@@ -1507,8 +1509,9 @@ internal class GuardianConsentService(
      * a successor next to other guardians still needs their ordinary approval.
      */
     internal fun verifySuccessorLink(self: String, linkId: String, nowMs: Long): FamilyLink? {
+        // A guardian link is verified on a minor's phone only: an adult is never put (back) under a guardian this way.
         val marker = data.pendingRequests().get(markerId(linkId))
-            ?.takeIf { it.kind == "GUARDIAN_LINK_AWAITING_ADD" && it.status == "AWAITING" && it.toId == self }
+            ?.takeIf { it.kind == "GUARDIAN_LINK_AWAITING_ADD" && it.status == "AWAITING" && it.toId == self && age.state == AgeState.MINOR }
         val accepted = marker?.let { runCatchingCancellable { json.decodeFromString(FamilyLink.serializer(), it.json) }.getOrNull() }
             ?.takeIf { it.childAgeProfile == AgeProfile.MINOR }
         val current = accepted?.let { a ->

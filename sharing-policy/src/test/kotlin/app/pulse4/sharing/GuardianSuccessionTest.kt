@@ -21,13 +21,15 @@ class GuardianSuccessionTest {
         realtime: Long = 1_000L,
     ) = GuardianSuccessionPolicy.start("s1", Fx.CHILD, old, "Mum", new, "Mum (new phone)", newLinkId, t0, realtime)
 
-    /** Samples the clocks once per hour, both clocks moving together, for [days] days. */
-    private fun waitDays(s: GuardianSuccession, days: Int, realtimeStart: Long = 1_000L): GuardianSuccession {
+    /** Samples the clocks once per hour, both clocks moving together, for [days] days (from day [fromDay] on). */
+    private fun waitDays(s: GuardianSuccession, days: Int, realtimeStart: Long = 1_000L, fromDay: Int = 0): GuardianSuccession {
         var cur = s
-        val hours = days * 24
-        for (h in 1..hours) cur = GuardianSuccessionPolicy.tick(cur, t0 + h * 3_600_000L, realtimeStart + h * 3_600_000L)
+        for (h in fromDay * 24 + 1..(fromDay + days) * 24) cur = GuardianSuccessionPolicy.tick(cur, t0 + h * 3_600_000L, realtimeStart + h * 3_600_000L)
         return cur
     }
+
+    /** A guardian's phone confirmed the notice right at the start. */
+    private fun informed(s: GuardianSuccession) = GuardianSuccessionPolicy.noteInformed(s)
 
     @Test
     fun `a child gets its only guardian back after the guardian changed phones`() {
@@ -42,7 +44,11 @@ class GuardianSuccessionTest {
         )
         val started = succession()
         assertFalse(GuardianSuccessionPolicy.canComplete(started, links, newLinkAccepted = true), "not before the veto period")
-        val waited = waitDays(started, 7)
+        // The lost phone never confirms the notice: silence alone takes four times the veto period.
+        val week = waitDays(started, 7)
+        assertFalse(GuardianSuccessionPolicy.canComplete(week, links, newLinkAccepted = true), "a week of silence is not enough")
+        assertEquals(21 * day, GuardianSuccessionPolicy.remainingMs(week))
+        val waited = waitDays(week, 21, fromDay = 7)
         assertTrue(GuardianSuccessionPolicy.canComplete(waited, links, newLinkAccepted = true))
         assertFalse(GuardianSuccessionPolicy.canComplete(waited, links, newLinkAccepted = false), "the new phone has to accept the link")
 
@@ -54,14 +60,77 @@ class GuardianSuccessionTest {
     }
 
     @Test
-    fun `the old key or a co-guardian can veto, the child and the new identity cannot`() {
+    fun `the old key or a co-guardian can veto and the proposed identity can decline, nobody else`() {
         val links = listOf(Fx.founderLink, Fx.secondLink)
         val s = succession()
         assertTrue(GuardianSuccessionPolicy.mayVeto(s, Fx.GUARDIAN, links), "the old phone is not lost after all")
         assertTrue(GuardianSuccessionPolicy.mayVeto(s, Fx.GUARDIAN2, links), "a co-guardian knows the new phone is not the parent's")
-        assertFalse(GuardianSuccessionPolicy.mayVeto(s, "guardian-new-phone", links))
+        assertTrue(GuardianSuccessionPolicy.mayVeto(s, "guardian-new-phone", links), "a stranger put up as the new guardian says no")
         assertFalse(GuardianSuccessionPolicy.mayVeto(s, Fx.STRANGER, links))
+        assertFalse(GuardianSuccessionPolicy.mayVeto(s, Fx.CHILD, links))
         assertFalse(GuardianSuccessionPolicy.mayVeto(s.copy(status = SuccessionStatus.COMPLETED), Fx.GUARDIAN, links))
+    }
+
+    @Test
+    fun `the veto period runs from the first confirmation of a guardian's phone`() {
+        val links = listOf(Fx.founderLink, Fx.secondLink)
+        assertEquals(setOf(Fx.GUARDIAN, Fx.GUARDIAN2), GuardianSuccessionPolicy.informers(succession(), links), "the new identity's own answer does not count")
+        // Nobody confirmed for three days; then the co-guardian's phone shows the notice.
+        val quiet = waitDays(succession(), 3)
+        assertEquals(25 * day, GuardianSuccessionPolicy.remainingMs(quiet))
+        val told = GuardianSuccessionPolicy.noteInformed(quiet)
+        assertEquals(3 * day, told.delivery!!.informedAtMs)
+        assertEquals(7 * day, GuardianSuccessionPolicy.remainingMs(told), "the whole veto period from the confirmation")
+        val sixDays = waitDays(told, 6, fromDay = 3)
+        assertFalse(GuardianSuccessionPolicy.canComplete(sixDays, links, newLinkAccepted = true))
+        // A later confirmation of another phone does not move the start.
+        assertEquals(3 * day, GuardianSuccessionPolicy.noteInformed(sixDays).delivery!!.informedAtMs)
+        assertTrue(GuardianSuccessionPolicy.canComplete(waitDays(sixDays, 1, fromDay = 9), links, newLinkAccepted = true))
+    }
+
+    @Test
+    fun `a sign of life of the replaced phone starts the long wait again`() {
+        val links = listOf(Fx.founderLink)
+        // The guardian's phone runs an older version: it answers, but it cannot show the notice.
+        val alive = GuardianSuccessionPolicy.noteOldAlive(waitDays(GuardianSuccessionPolicy.withReceiptMark(succession(), 41L), 20), receiptMark = 57L)
+        assertEquals(20 * day, alive.delivery!!.oldAliveAtMs)
+        assertEquals(57L, alive.delivery.oldReceiptMark)
+        assertEquals(28 * day, GuardianSuccessionPolicy.remainingMs(alive), "a phone in use is not a lost phone")
+        val later = waitDays(alive, 27, fromDay = 20)
+        assertFalse(GuardianSuccessionPolicy.canComplete(later, links, newLinkAccepted = true))
+        assertTrue(GuardianSuccessionPolicy.canComplete(waitDays(later, 1, fromDay = 47), links, newLinkAccepted = true))
+    }
+
+    @Test
+    fun `the notice is repeated every day while the succession waits`() {
+        val sent = GuardianSuccessionPolicy.noteSent(succession(), Fx.GUARDIAN, "e1")
+        assertFalse(GuardianSuccessionPolicy.reminderDue(sent))
+        assertFalse(GuardianSuccessionPolicy.reminderDue(sent.copy(elapsed = ElapsedTally(day - 1, t0, 0L))))
+        val nextDay = waitDays(sent, 1)
+        assertTrue(GuardianSuccessionPolicy.reminderDue(nextDay))
+        val again = GuardianSuccessionPolicy.noteSent(nextDay.copy(reminder = 1), Fx.GUARDIAN, "e2")
+        assertEquals(listOf("e1", "e2"), again.delivery!!.sent[Fx.GUARDIAN])
+        assertFalse(GuardianSuccessionPolicy.reminderDue(again), "not again before another day passed")
+        assertFalse(GuardianSuccessionPolicy.reminderDue(nextDay.copy(status = SuccessionStatus.VETOED)), "a finished succession is not repeated")
+        // Only the last few ids per phone are kept.
+        var many = sent
+        for (i in 2..9) many = GuardianSuccessionPolicy.noteSent(many, Fx.GUARDIAN, "e$i")
+        assertEquals(listOf("e6", "e7", "e8", "e9"), many.delivery!!.sent[Fx.GUARDIAN])
+    }
+
+    @Test
+    fun `after a guardian refused, the same guardian cannot be put up for replacement for thirty days`() {
+        val links = listOf(Fx.founderLink)
+        val refused = succession().copy(status = SuccessionStatus.VETOED, vetoedBy = Fx.GUARDIAN, finishedAtMs = t0)
+        fun check(nowMs: Long, past: GuardianSuccession = refused) =
+            GuardianSuccessionPolicy.canStart(AgeState.MINOR, Fx.CHILD, Fx.GUARDIAN, "another-phone", links, listOf(past), nowMs)
+        assertEquals(SuccessionCheck.RECENTLY_REFUSED, check(t0 + day))
+        assertEquals(SuccessionCheck.RECENTLY_REFUSED, check(t0 + 30 * day - 1))
+        assertEquals(SuccessionCheck.RECENTLY_REFUSED, check(t0 - 5 * day), "a clock set back does not end the pause")
+        assertEquals(SuccessionCheck.OK, check(t0 + 30 * day))
+        // The proposed phone that only declined, or the child's own cancellation, starts no pause.
+        assertEquals(SuccessionCheck.OK, check(t0 + day, refused.copy(vetoedBy = "guardian-new-phone")))
+        assertEquals(SuccessionCheck.OK, check(t0 + day, refused.copy(status = SuccessionStatus.CANCELLED, vetoedBy = null)))
     }
 
     @Test
@@ -73,11 +142,14 @@ class GuardianSuccessionTest {
             vetoWindowMs = 120_000L,
         )
         assertEquals(t0 + 120_000L, short.vetoUntilEstimateMs)
-        val early = GuardianSuccessionPolicy.tick(short, t0 + 60_000L, 61_000L)
+        val early = GuardianSuccessionPolicy.tick(informed(short), t0 + 60_000L, 61_000L)
         assertFalse(GuardianSuccessionPolicy.canComplete(early, links, newLinkAccepted = true))
         val done = GuardianSuccessionPolicy.tick(early, t0 + 120_000L, 121_000L)
         assertEquals(0L, GuardianSuccessionPolicy.remainingMs(done))
         assertTrue(GuardianSuccessionPolicy.canComplete(done, links, newLinkAccepted = true))
+        // Without a confirmation the short period is multiplied as well.
+        val silent = GuardianSuccessionPolicy.tick(short, t0 + 120_000L, 121_000L)
+        assertEquals(360_000L, GuardianSuccessionPolicy.remainingMs(silent))
         assertFailsWith<IllegalArgumentException> {
             GuardianSuccessionPolicy.start("s3", Fx.CHILD, Fx.GUARDIAN, "", "n", "", "fl", t0, 0L, vetoWindowMs = 0L)
         }
@@ -93,13 +165,42 @@ class GuardianSuccessionTest {
     }
 
     @Test
-    fun `a reboot counts the time since boot plus at most an hour`() {
+    fun `a reboot counts only the time since boot`() {
         val t = ElapsedTallyPolicy.start(t0, 50_000_000L)
         // Rebooted (monotonic clock restarted at 0, now 10 minutes since boot) with the wall clock 5 days later.
         val after = ElapsedTallyPolicy.advance(t, t0 + 5 * day, 600_000L)
-        assertEquals(600_000L + ElapsedTallyPolicy.REBOOT_GAP_CREDIT_MS, after.accumulatedMs)
+        assertEquals(600_000L, after.accumulatedMs, "how long the phone was off is unknown: no credit for it")
         // A clock set back never counts negative time.
         assertEquals(after.accumulatedMs, ElapsedTallyPolicy.advance(after, t0, 700_000L).accumulatedMs)
+    }
+
+    @Test
+    fun `restarting the phone again and again with the clock moved ahead gains nothing`() {
+        // The review's attack on the first version: every restart was worth an hour, so 168 restarts with the date
+        // moved ahead made a week. Each restart here takes one minute of real time.
+        var t = ElapsedTallyPolicy.start(t0, 1_000L)
+        var s = succession().let(::informed)
+        for (i in 1..200) {
+            // Sampled one and two minutes after each restart, the date moved a day ahead every time.
+            t = ElapsedTallyPolicy.advance(t, t0 + i * day, 60_000L)
+            t = ElapsedTallyPolicy.advance(t, t0 + i * day + 60_000L, 120_000L)
+            s = GuardianSuccessionPolicy.tick(s, t0 + i * day, 60_000L)
+            s = GuardianSuccessionPolicy.tick(s, t0 + i * day + 60_000L, 120_000L)
+        }
+        assertTrue(t.accumulatedMs <= 200 * 120_000L, "never more than the time the phone was really on")
+        assertFalse(GuardianSuccessionPolicy.canComplete(s, listOf(Fx.founderLink), newLinkAccepted = true))
+    }
+
+    @Test
+    fun `a clock that was ahead for a moment does not stop the count`() {
+        // The date was a month ahead for one sample (a wrong network time, or the child trying). Once it is right
+        // again, real time counts as before; the first version waited until the real date caught up with the wrong one.
+        val wrong = ElapsedTallyPolicy.advance(ElapsedTallyPolicy.start(t0, 1_000L), t0 + 30 * day, 61_000L)
+        assertEquals(60_000L, wrong.accumulatedMs)
+        val back = ElapsedTallyPolicy.advance(wrong, t0 + 120_000L, 121_000L)
+        assertEquals(60_000L, back.accumulatedMs, "the sample at which the clock went back counts nothing")
+        val hourLater = ElapsedTallyPolicy.advance(back, t0 + 120_000L + 3_600_000L, 121_000L + 3_600_000L)
+        assertEquals(60_000L + 3_600_000L, hourLater.accumulatedMs)
     }
 
     @Test

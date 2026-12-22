@@ -112,25 +112,28 @@
     <!-- Guardian succession (child) -->
     <string name="succession_title">A guardian lost their phone</string>
     <plurals name="succession_text">
-        <item quantity="one">If a parent or legal guardian loses their phone, pair with the new phone in person (QR code) and choose it here. The other guardians and the old phone get a notice and have %d day to refuse; then the new phone takes over everything the old one approved.</item>
-        <item quantity="other">If a parent or legal guardian loses their phone, pair with the new phone in person (QR code) and choose it here. The other guardians and the old phone get a notice and have %d days to refuse; then the new phone takes over everything the old one approved.</item>
+        <item quantity="one">If a parent or legal guardian loses their phone, pair with the new phone in person (QR code) and choose it here. The other guardians and the old phone keep getting a notice and have %d day to refuse from the moment one of their phones shows it. Until a guardian\'s phone confirms the notice, the wait is four times as long. Then the new phone takes over everything the old one approved.</item>
+        <item quantity="other">If a parent or legal guardian loses their phone, pair with the new phone in person (QR code) and choose it here. The other guardians and the old phone keep getting a notice and have %d days to refuse from the moment one of their phones shows it. Until a guardian\'s phone confirms the notice, the wait is four times as long. Then the new phone takes over everything the old one approved.</item>
     </plurals>
     <string name="succession_action">Replace a guardian…</string>
     <string name="succession_old">Guardian who lost the phone</string>
     <string name="succession_new">Their new phone (paired in person)</string>
     <string name="succession_start">Start the replacement</string>
-    <string name="succession_started">The replacement started and the guardians got a notice.</string>
+    <string name="succession_started">The replacement has started. The phone keeps sending the notice to the guardians while it waits.</string>
     <string name="succession_check_not_a_minor">Replacing a guardian is only for minors.</string>
     <string name="succession_check_not_a_guardian">The chosen person is not your verified guardian.</string>
     <string name="succession_check_invalid_successor">The new identity cannot be yours or the old guardian\'s.</string>
     <string name="succession_check_previously_removed">This identity was your guardian before and the link was ended. It can come back only through the ordinary request to add a parent.</string>
     <string name="succession_check_already_waiting">A replacement of this guardian is already under way.</string>
+    <string name="succession_check_recently_refused">A guardian refused a replacement of this guardian a short time ago. It can be started again 30 days after the refusal at the earliest.</string>
+    <string name="succession_check_refused_as_guardian">Your guardian refused this identity as a further guardian. It cannot replace a guardian.</string>
     <plurals name="succession_days_left">
         <item quantity="one">about %d day left</item>
         <item quantity="other">about %d days left</item>
     </plurals>
     <string name="succession_row">%1$s → %2$s</string>
-    <string name="succession_status_waiting">waiting, %1$s</string>
+    <string name="succession_status_waiting">a guardian knows about it, %1$s</string>
+    <string name="succession_status_unconfirmed">no guardian\'s phone has confirmed the notice yet, so the wait is longer; %1$s</string>
     <string name="succession_status_confirming">waiting for the new phone or another guardian to confirm</string>
     <string name="succession_status_completed">done</string>
     <string name="succession_status_vetoed">refused</string>
@@ -140,13 +143,15 @@
     <!-- Guardian succession (guardian phone) -->
     <string name="succession_notice_title">Guardian replacement</string>
     <string name="succession_notice_waiting">%1$s is replacing the guardian %2$s with the new identity %3$s. If this is not right, refuse it.</string>
-    <string name="succession_notice_you_new">After the waiting period, %1$s adds you as a guardian in place of the identity %2$s.</string>
+    <string name="succession_notice_you_new">After the waiting period, %1$s adds you as a guardian in place of the identity %2$s. If this is not you, or you should not be a guardian, refuse.</string>
     <string name="succession_notice_you_old">%1$s is replacing you with the new identity %2$s, as if you had lost your phone. If that is not true, refuse it.</string>
     <string name="succession_notice_finished">%1$s: replacement %2$s → %3$s, %4$s.</string>
     <string name="succession_veto">Refuse</string>
     <string name="succession_veto_title">Refuse the guardian replacement?</string>
     <string name="succession_veto_text">The replacement stops and nothing changes. Refuse it if the new identity does not belong to the old guardian, or if their phone is not lost.</string>
     <string name="succession_vetoed_by_you">You refused it.</string>
+    <string name="succession_decline_title">Decline the guardian role?</string>
+    <string name="succession_decline_text">The replacement stops and you do not become the child\'s guardian. Decline if you are not the new phone of the original guardian.</string>
 
     <!-- Second guardian -->
     <string name="second_guardian_title">Add a second guardian</string>
@@ -156,9 +161,10 @@
 
     <!-- End of minority -->
     <plurals name="majority_claimed">
-        <item quantity="one">By the birth date on this phone you are 18. Your guardians got a notice; if nobody objects, the supervision ends in about %d day.</item>
-        <item quantity="other">By the birth date on this phone you are 18. Your guardians got a notice; if nobody objects, the supervision ends in about %d days.</item>
+        <item quantity="one">By the birth date on this phone you are 18. Your guardians\' phones have shown the notice; if nobody objects, the supervision ends in about %d day.</item>
+        <item quantity="other">By the birth date on this phone you are 18. Your guardians\' phones have shown the notice; if nobody objects, the supervision ends in about %d days.</item>
     </plurals>
+    <string name="majority_waiting_for">By the birth date on this phone you are 18. The period for objections starts once every guardian\'s phone has shown the notice. Still missing: %1$s. The phone keeps sending the notice; a guardian can also release you right away.</string>
     <string name="majority_objected">A guardian objected to the end of the supervision. Only a guardian can release you now.</string>
     <string name="majority_released">The supervision ended by your birth date.</string>
     <string name="majority_notice_title">End of supervision by birth date</string>
@@ -167,5 +173,6 @@
     <string name="majority_object_title">Object to the end of the supervision?</string>
     <string name="majority_object_text">You think the birth date on the child\'s phone is wrong. The supervision goes on, and you can end it yourself later by releasing the child.</string>
     <string name="majority_notice_objected">You objected; the supervision of %1$s goes on.</string>
+    <string name="majority_notice_released_unexpected">The phone of %1$s ended the supervision by the birth date although this phone did not have the notice for the whole period, or you objected. The supervision no longer applies; talk to your child.</string>
     <string name="majority_notice_released">The supervision of %1$s ended by the birth date.</string>
 </resources>

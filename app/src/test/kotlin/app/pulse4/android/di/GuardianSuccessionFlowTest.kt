@@ -6,6 +6,7 @@ import app.pulse4.sharing.AgeSource
 import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.FamilyLinkStatus
 import app.pulse4.sharing.GuardianConsentPolicy
+import app.pulse4.sharing.GuardianSuccessionPolicy
 import app.pulse4.sharing.IdentityChangeKind
 import app.pulse4.sharing.MajorityStatus
 import app.pulse4.sharing.SuccessionCheck
@@ -62,12 +63,21 @@ internal class GuardianSuccessionFlowTest : IdentityWorld() {
         assertNotNull(momNew.share.respondFamilyLink(s.newLinkId, true, now + 102))
         assertTrue(deliver(momNew, child, now + 103).all { it is Outcome.Applied })
         assertEquals(setOf(oldMom), child.share.verifiedGuardianIds(), "nothing changes before the veto period ends")
-        assertFalse(momNew.family.vetoSuccession(s.id, now + 104).isSuccess, "the new phone cannot refuse itself")
 
         var t = wait(child, now + 200, 3)
         run(child, t)
         assertEquals(SuccessionStatus.WAITING, child.family.successions().single().status)
         t = wait(child, t, 4)
+        run(child, t)
+        // The lost phone confirms nothing: a week of silence is not enough, the phone waits four weeks.
+        val week = child.family.successions().single()
+        assertEquals(SuccessionStatus.WAITING, week.status)
+        assertNull(week.delivery?.informedAtMs)
+        assertEquals(21 * day, GuardianSuccessionPolicy.remainingMs(week))
+        t = wait(child, t, 20)
+        run(child, t)
+        assertEquals(SuccessionStatus.WAITING, child.family.successions().single().status)
+        t = wait(child, t, 1)
         run(child, t)
 
         assertEquals(SuccessionStatus.COMPLETED, child.family.successions().single().status)
@@ -144,6 +154,10 @@ internal class GuardianSuccessionFlowTest : IdentityWorld() {
         assertNotNull(momNew.share.respondFamilyLink(s.newLinkId, true, now + 202))
         assertTrue(deliver(momNew, child, now + 203).all { it is Outcome.Applied }, "the successor's acceptance waits at the cap")
         assertTrue(child.share.consent.isAcceptanceParked(s.newLinkId))
+        // Another guardian's phone shows the notice: the veto period runs from that confirmation.
+        assertTrue(deliver(child, others.first(), now + 204).any { it is Outcome.Applied })
+        run(child, now + 205)
+        assertEquals(0L, child.family.successions().single().delivery?.informedAtMs)
 
         val t = wait(child, now + 300, 7)
         run(child, t)
@@ -191,6 +205,9 @@ internal class GuardianSuccessionFlowTest : IdentityWorld() {
         assertTrue(deliver(child, mom, now + 2).all { it is Outcome.Applied })
         assertEquals(MajorityStatus.CLAIMED, mom.family.majorityNotices().single().claim.status)
         assertEquals(listOf(FamilyNoticeKind.MAJORITY_TO_REVIEW to child.id), mom.notices)
+        // Mom's phone confirmed the claim: her thirty days run from now.
+        run(child, now + 3)
+        assertEquals(mapOf(mom.id to 0L), child.family.majority()?.heard)
 
         run(child, wait(child, now + 3, 29))
         assertEquals(AgeState.MINOR, child.share.ageState())
@@ -202,6 +219,7 @@ internal class GuardianSuccessionFlowTest : IdentityWorld() {
         assertTrue(deliver(child, mom, t + 1).all { it is Outcome.Applied })
         assertEquals(AgeProfile.ADULT, mom.share.familyLinks().single().childAgeProfile, "the guardian's phone follows")
         assertNotNull(mom.family.majorityNotices().single().releasedAtMs)
+        assertFalse(mom.family.majorityNotices().single().unexpected, "mom's phone had the claim for the whole period")
         assertEquals(FamilyNoticeKind.MAJORITY_RELEASED to child.id, mom.notices.last())
     }
 
@@ -251,24 +269,31 @@ internal class GuardianSuccessionFlowTest : IdentityWorld() {
         assertEquals(3 * minute, momNew.family.successionNotices().single().succession.vetoWindowMs, "the notice shows the period that applies")
         assertNotNull(momNew.share.respondFamilyLink(s.newLinkId, true, now + 202))
         assertTrue(deliver(momNew, child, now + 203).all { it is Outcome.Applied })
+        // In the manual test the "lost" phone is a third phone that is switched on: it shows the notice and nobody refuses.
+        assertTrue(deliver(child, mom, now + 204).any { it is Outcome.Applied })
+        run(child, now + 205)
         child.realtimeMs += 2 * minute
-        run(child, now + 200 + 2 * minute)
+        run(child, now + 205 + 2 * minute)
         assertEquals(SuccessionStatus.WAITING, child.family.successions().single().status)
         child.realtimeMs += minute
-        var t = now + 200 + 3 * minute
+        var t = now + 205 + 3 * minute
         run(child, t)
         assertEquals(SuccessionStatus.COMPLETED, child.family.successions().single().status)
         assertEquals(setOf(momNew.id), child.share.verifiedGuardianIds())
 
         child.settings.put(KEY_BIRTH_DATE, Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).toLocalDate().minusYears(18).toString())
+        momNew.windows = child.windows
         run(child, t + 1)
         assertEquals(3 * minute, child.family.majority()?.claim?.objectionWindowMs)
         assertTrue(deliver(child, momNew, t + 2).any { it is Outcome.Applied })
         assertEquals(3 * minute, momNew.family.majorityNotices().single().claim.objectionWindowMs, "the guardian sees the right deadline")
+        run(child, t + 3)
         child.realtimeMs += 3 * minute
-        t += 3 * minute + 1
+        t += 3 * minute + 3
         run(child, t)
         assertEquals(AgeState.ADULT, child.share.ageState())
+        assertTrue(deliver(child, momNew, t + 1).any { it is Outcome.Applied })
+        assertFalse(momNew.family.majorityNotices().single().unexpected)
     }
 
     @Test

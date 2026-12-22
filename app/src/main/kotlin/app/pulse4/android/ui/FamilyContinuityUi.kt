@@ -81,6 +81,8 @@ private data class FamilyContinuityInfo(
     val guardians: List<String>,
     val successions: List<GuardianSuccession>,
     val majority: MajorityState?,
+    /** Child: the guardians whose phones have to confirm the claim before the objection period can run out. */
+    val majorityGuardians: Set<String>,
     val successionNotices: List<SuccessionNotice>,
     val majorityNotices: List<MajorityNotice>,
     val contacts: List<ContactRow>,
@@ -101,6 +103,7 @@ private fun loadFamilyContinuity(sl: ServiceLocator, ageState: AgeState): Family
         guardians = if (minor) fc.guardianLinks(self).map { it.parentId }.distinct() else emptyList(),
         successions = fc.successions(),
         majority = fc.majority(),
+        majorityGuardians = if (minor) fc.majorityGuardians(self) else emptySet(),
         successionNotices = fc.successionNotices(),
         majorityNotices = fc.majorityNotices(),
         contacts = sl.db.contacts().allNow(),
@@ -130,7 +133,7 @@ internal fun FamilyContinuitySections(sl: ServiceLocator, ageState: AgeState, on
         if (current.secondPrompt) SecondGuardianCard(sl, refresh)
         if (current.guardians.isNotEmpty() || current.successions.isNotEmpty()) SuccessionCard(sl, current, now, refresh)
     }
-    MajorityChildCard(current.majority, ageState, now)
+    MajorityChildCard(current, ageState, now)
     SuccessionNoticesCard(sl, current, now, refresh)
     MajorityNoticesCard(sl, current, now, refresh)
 }
@@ -207,11 +210,13 @@ private fun SuccessionStatusText(s: GuardianSuccession) {
     val (text, color) = when (s.status) {
         SuccessionStatus.WAITING -> {
             val left = GuardianSuccessionPolicy.remainingMs(s)
-            if (left > 0L) {
-                val days = daysLeft(left)
-                stringResource(R.string.succession_status_waiting, pluralStringResource(R.plurals.succession_days_left, days, days)) to FcWarn
-            } else {
-                stringResource(R.string.succession_status_confirming) to FcWarn
+            val days = daysLeft(left)
+            val daysText = pluralStringResource(R.plurals.succession_days_left, days, days)
+            when {
+                left == 0L -> stringResource(R.string.succession_status_confirming) to FcWarn
+                // No guardian's phone confirmed the notice yet: the wait is the long one, and the child should know why.
+                s.delivery?.informedAtMs == null -> stringResource(R.string.succession_status_unconfirmed, daysText) to FcWarn
+                else -> stringResource(R.string.succession_status_waiting, daysText) to FcWarn
             }
         }
         SuccessionStatus.COMPLETED -> stringResource(R.string.succession_status_completed) to FcAccent
@@ -228,6 +233,8 @@ private fun successionCheckText(check: SuccessionCheck): Int? = when (check) {
     SuccessionCheck.INVALID_SUCCESSOR -> R.string.succession_check_invalid_successor
     SuccessionCheck.PREVIOUSLY_REMOVED -> R.string.succession_check_previously_removed
     SuccessionCheck.ALREADY_WAITING -> R.string.succession_check_already_waiting
+    SuccessionCheck.RECENTLY_REFUSED -> R.string.succession_check_recently_refused
+    SuccessionCheck.REFUSED_AS_GUARDIAN -> R.string.succession_check_refused_as_guardian
 }
 
 @Composable
@@ -358,15 +365,23 @@ private fun majorityChildState(state: MajorityState, ageState: AgeState, now: Lo
 }
 
 @Composable
-private fun MajorityChildCard(state: MajorityState?, ageState: AgeState, now: Long) {
+private fun MajorityChildCard(info: FamilyContinuityInfo, ageState: AgeState, now: Long) {
+    val state = info.majority
     val shown = state?.let { majorityChildState(it, ageState, now) }
     if (state == null || shown == null) return
     val (text, color) = when (shown) {
         MajorityChildState.RELEASED -> stringResource(R.string.majority_released) to FcAccent
         MajorityChildState.OBJECTED -> stringResource(R.string.majority_objected) to FcWarn
         MajorityChildState.CLAIMED -> {
-            val days = daysLeft(MinorityEndPolicy.remainingMs(state))
-            pluralStringResource(R.plurals.majority_claimed, days, days) to FcSoft
+            // The period runs only once every guardian's phone confirmed the claim; until then the card names who is missing.
+            val left = MinorityEndPolicy.remainingMs(state, info.majorityGuardians)
+            if (left == null) {
+                val missing = MinorityEndPolicy.waitingFor(state, info.majorityGuardians).joinToString(", ") { info.name(it) }
+                stringResource(R.string.majority_waiting_for, missing) to FcWarn
+            } else {
+                val days = daysLeft(left)
+                pluralStringResource(R.plurals.majority_claimed, days, days) to FcSoft
+            }
         }
     }
     IdentityPanel {
@@ -388,6 +403,8 @@ private fun SuccessionNoticesCard(sl: ServiceLocator, info: FamilyContinuityInfo
     var vetoing by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val failed = stringResource(R.string.identity_action_failed, "%s")
+    // The proposed identity declines ("not me"); a guardian refuses ("this must not happen").
+    val declining = shown.any { it.succession.id == vetoing && it.succession.newGuardianId == info.selfId }
     IdentityPanel(FcWarn.copy(alpha = 0.45f)) {
         Title(R.string.succession_notice_title)
         shown.forEach { n ->
@@ -397,8 +414,8 @@ private fun SuccessionNoticesCard(sl: ServiceLocator, info: FamilyContinuityInfo
     }
     vetoing?.let { id ->
         IdentityDialog(
-            title = R.string.succession_veto_title,
-            text = stringResource(R.string.succession_veto_text),
+            title = if (declining) R.string.succession_decline_title else R.string.succession_veto_title,
+            text = stringResource(if (declining) R.string.succession_decline_text else R.string.succession_veto_text),
             confirm = R.string.succession_veto,
             danger = true,
             onConfirm = {
@@ -433,7 +450,7 @@ private fun SuccessionNoticeRow(info: FamilyContinuityInfo, n: SuccessionNotice,
     }
     Text(text, style = MaterialTheme.typography.bodySmall, color = FcSoft)
     when {
-        status != null || info.selfId == s.newGuardianId -> Unit
+        status != null -> Unit
         n.vetoedAtMs != null -> Text(stringResource(R.string.succession_vetoed_by_you), style = MaterialTheme.typography.labelSmall, color = FcMuted)
         else -> TextButton(onClick = { onVeto(s.id) }) { Text(stringResource(R.string.succession_veto), color = FcDanger) }
     }
@@ -455,11 +472,14 @@ private fun MajorityNoticesCard(sl: ServiceLocator, info: FamilyContinuityInfo, 
             val child = info.name(n.claim.childId)
             Spacer(Modifier.height(6.dp))
             when {
+                n.releasedAtMs != null && n.unexpected ->
+                    Text(stringResource(R.string.majority_notice_released_unexpected, child), style = MaterialTheme.typography.bodySmall, color = FcWarn)
                 n.releasedAtMs != null ->
                     Text(stringResource(R.string.majority_notice_released, child), style = MaterialTheme.typography.bodySmall, color = FcSoft)
                 n.objectedAtMs != null ->
                     Text(stringResource(R.string.majority_notice_objected, child), style = MaterialTheme.typography.bodySmall, color = FcSoft)
                 else -> {
+                    // The earliest end: the child's phone counts the period from this phone's confirmation, by its own clock.
                     val deadline = formatIdentityDate(n.receivedAtMs + n.claim.objectionWindowMs)
                     Text(stringResource(R.string.majority_notice_claimed, child, deadline), style = MaterialTheme.typography.bodySmall, color = FcSoft)
                     TextButton(onClick = { objecting = n.claim.childId }) { Text(stringResource(R.string.majority_object), color = FcDanger) }

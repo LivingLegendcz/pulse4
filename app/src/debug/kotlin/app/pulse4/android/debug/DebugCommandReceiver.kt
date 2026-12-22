@@ -331,11 +331,12 @@ class DebugCommandReceiver : BroadcastReceiver() {
             val family = sl.familyContinuity
             val successions = family.successions().map {
                 "${it.id.take(8)}:${it.status}:old=${it.oldGuardianId.take(8)}:new=${it.newGuardianId.take(8)}:" +
-                    "leftMs=${app.pulse4.sharing.GuardianSuccessionPolicy.remainingMs(it)}"
+                    "leftMs=${app.pulse4.sharing.GuardianSuccessionPolicy.remainingMs(it)}:informed=${it.delivery?.informedAtMs != null}:reminder=${it.reminder}"
             }
             val notices = family.successionNotices().map { "${it.succession.id.take(8)}:${it.succession.status}:vetoed=${it.vetoedAtMs != null}" }
             val majority = family.majority()?.let {
-                "${it.claim.status}:leftMs=${app.pulse4.sharing.MinorityEndPolicy.remainingMs(it)}:objectedBy=${it.objectedBy?.take(8)}"
+                "${it.claim.status}:leftMs=${app.pulse4.sharing.MinorityEndPolicy.remainingMs(it, family.majorityGuardians())}:" +
+                    "heard=${it.heard.keys.map { g -> g.take(8) }}:reminder=${it.claim.reminder}:objectedBy=${it.objectedBy?.take(8)}"
             }
             val majorityNotices = family.majorityNotices().map {
                 "${it.claim.childId.take(8)}:${it.claim.status}:objected=${it.objectedAtMs != null}:released=${it.releasedAtMs != null}"

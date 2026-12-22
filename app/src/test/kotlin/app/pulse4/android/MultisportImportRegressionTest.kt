@@ -476,6 +476,7 @@ class MultisportImportRegressionTest {
                 override fun deleteSent(r: String, k: String) { sentMap.remove(r to k) }
                 override fun removeAllFrom(a: String) {}
                 override fun lastReceived(a: String): Long? = null
+                override fun lastReceiptMark(a: String): Long? = null
                 override fun lastReceivedFlow(a: String): Flow<Long?> = emptyFlow()
                 override fun deleteAll() {}
                 override fun deleteAllReceipts() {}

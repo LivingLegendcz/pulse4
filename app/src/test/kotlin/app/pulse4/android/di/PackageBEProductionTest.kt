@@ -223,6 +223,7 @@ class PackageBEProductionTest {
             override fun deleteSent(r: String, k: String) { sentMap.remove(r to k) }
             override fun removeAllFrom(a: String) { receivedList.removeAll { it.author == a } }
             override fun lastReceived(a: String) = null
+            override fun lastReceiptMark(a: String) = null
             override fun lastReceivedFlow(a: String): Flow<Long?> = emptyFlow()
             override fun deleteAll() { receivedList.clear() }
             override fun deleteAllReceipts() { receiptMap.clear() }

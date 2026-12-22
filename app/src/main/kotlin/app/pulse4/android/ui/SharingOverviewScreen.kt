@@ -140,7 +140,9 @@ fun SharingOverviewScreen(
     val guardianInboxCount = rememberGuardianInboxCount(sl)
     val grantStateFlow = remember(sl) { sl.shareService.consentStateByGrant() }
     val grantStates by grantStateFlow.collectAsStateWithLifecycle(emptyMap())
-    val totalPendingCount = pendingFamilyRequests.size + pendingHandoverGroups.size + awaitingConsentGrants.size + guardianInboxCount
+    val pairingRequests by sl.contactPairing.requests.collectAsStateWithLifecycle()
+    val totalPendingCount = pendingFamilyRequests.size + pendingHandoverGroups.size + awaitingConsentGrants.size + guardianInboxCount +
+        pairingRequests.pending.size
 
     var selectedTab by rememberSaveable { mutableStateOf(initialTab) } // 0 = Sdílím s ostatními, 1 = Ostatní sdílejí se mnou, 2 = Čekající žádosti
     var notice by remember { mutableStateOf<String?>(null) }
@@ -656,13 +658,19 @@ private fun PendingRequestsTab(
     // Rozsah zpřístupněné historie se počítá ke „dnešku“ z Nastavení, stejně jako při uložení sdílení.
     val today by rememberToday(sl)
 
-    if (pendingFamilyRequests.isEmpty() && pendingHandoverGroups.isEmpty() && awaitingConsentGrants.isEmpty() && guardianInboxCount == 0) {
+    val pairingRequests by sl.contactPairing.requests.collectAsStateWithLifecycle()
+    val noRequests = guardianInboxCount == 0 && pairingRequests.requests.isEmpty()
+    val noLinksOrGrants = pendingFamilyRequests.isEmpty() && pendingHandoverGroups.isEmpty() && awaitingConsentGrants.isEmpty()
+    if (noRequests && noLinksOrGrants) {
         EmptyStateCard(
             title = "Žádné čekající žádosti",
             subtitle = "Všechny rodinné vazby, předání správy kruhů, žádosti dětí i potvrzení nových členů jsou vyřízené."
         )
         return
     }
+
+    // H2-01/H2-03: kdo nás naskenoval a chce se spárovat (oznámení i banner vedou sem)
+    PairingRequestsSection(sl, Modifier.padding(bottom = 8.dp))
 
     // 0. Žádosti dětí o souhlas (zákonný zástupce): schválit / zamítnout
     GuardianInboxSection(sl = sl, onNotice = onNotice)

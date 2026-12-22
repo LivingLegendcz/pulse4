@@ -155,6 +155,29 @@ class ContactRemovalTest {
     }
 
     @Test
+    fun `deleting the same contact a second time keeps the key and the clean-up of the first`() {
+        val alice = phones.phone("alice", "bob")
+        val day = alice.shareOneDayWith("bob")
+        alice.ackAllTo("bob", now)
+        alice.share.deleteContact("bob", now + 1_000).getOrThrow()
+        val firstCleanUp = PendingContactRemovals.decode(alice.settings.getRaw(PendingContactRemovals.KEY))
+
+        // "Odebrat" tapped twice before the dialog went away, or the bin tapped again before the list caught up.
+        alice.share.deleteContact("bob", now + 1_500).getOrThrow()
+
+        assertTrue(alice.droppedKeys.isEmpty(), "the second deletion dropped the key the removal request still needs")
+        assertEquals(firstCleanUp, PendingContactRemovals.decode(alice.settings.getRaw(PendingContactRemovals.KEY)))
+        assertTrue(
+            alice.rowsTo("bob", day.toString()).any { it.kind == Kinds.PROJECTION_REMOVE && it.state == DeliveryState.QUEUED.name },
+            "the removal request no longer waits: ${alice.rowsTo("bob").map { it.kind to it.state }}",
+        )
+        // The clean-up still ends as usual once the removed contact has confirmed.
+        alice.ackAllTo("bob", now + 2_000)
+        alice.share.planAndEnqueue(now + 3_000)
+        assertEquals(listOf("bob"), alice.droppedKeys)
+    }
+
+    @Test
     fun `pairing again during the clean-up keeps the key and still delivers the removal`() {
         val alice = phones.phone("alice", "bob")
         val day = alice.shareOneDayWith("bob")

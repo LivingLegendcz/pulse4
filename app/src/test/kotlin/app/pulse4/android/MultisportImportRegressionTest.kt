@@ -380,6 +380,7 @@ class MultisportImportRegressionTest {
                 override fun latestRows(type: String, limit: Int) = emptyList<ObservationRow>()
                 override fun pagedForType(type: String, limit: Int, offset: Int) = emptyList<ObservationRow>()
                 override fun countForType(type: String) = 0
+                override fun anyFlow(): Flow<Boolean> = emptyFlow()
                 override fun series(type: String, from: String, to: String): Flow<List<ObservationRow>> = emptyFlow()
                 override fun observeRevisionSince(from: String): Flow<String> = emptyFlow()
                 override fun markDeleted(ids: List<String>) {}
@@ -415,6 +416,7 @@ class MultisportImportRegressionTest {
                 override fun get(id: String) = actMap[id]
                 override fun track(id: String) = trackMap[id]
                 override fun count() = actMap.size
+                override fun anyFlow(): Flow<Boolean> = emptyFlow()
                 override fun deleteAll() = actMap.clear()
                 override fun deleteAllTracks() = trackMap.clear()
                 override fun between(fromMs: Long, toMs: Long) = actMap.values.filter { it.startUtcMs in fromMs..toMs }

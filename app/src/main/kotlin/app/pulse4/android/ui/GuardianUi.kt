@@ -4,7 +4,6 @@ package app.pulse4.android.ui
 
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.android.R
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -357,6 +356,8 @@ internal fun ChildGateScreen(sl: ServiceLocator) {
             color = Soft,
         )
         Spacer(Modifier.height(12.dp))
+        // H2-01: rodič, který naskenoval kód dítěte, se tu ukáže jako žádost o spárování
+        PairingRequestsSection(sl, Modifier.padding(bottom = 12.dp))
         ParentLinksPanel(sl = sl, gated = true)
         NoticeText(notice)
         BirthDateCorrectionEntry(everVerified, corrections) { correcting = true }
@@ -377,7 +378,7 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
     val consents = rememberConsentItems(sl)
     val nameOf = remember(contacts) { nameResolver(contacts) }
 
-    var showPairing by remember { mutableStateOf(false) }
+    var showPairing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var selectedContact by remember { mutableStateOf<String?>(null) }
     var cancelTarget by remember { mutableStateOf<FamilyLink?>(null) }
     var localNotice by remember { mutableStateOf<String?>(null) }
@@ -899,29 +900,6 @@ internal fun GuardianInboxSection(sl: ServiceLocator, onNotice: (String) -> Unit
 @Composable
 internal fun rememberGuardianInboxCount(sl: ServiceLocator): Int {
     return rememberInbox(sl).size
-}
-
-/** Thin banner shown on every main screen while a child's request waits for this guardian. */
-@Composable
-internal fun GuardianInboxBanner(sl: ServiceLocator, onOpen: () -> Unit) {
-    val count = rememberGuardianInboxCount(sl)
-    if (count == 0) return
-    androidx.compose.material3.Surface(color = Color(0xFF0F2942), modifier = Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                pluralStringResource(R.plurals.ui2_child_requests_waiting, count, count),
-                modifier = Modifier.weight(1f),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Color(0xFFE0F2FE),
-            )
-            TextButton(onClick = onOpen) { Text(stringResource(R.string.ui_otevrit), color = Sky, fontWeight = FontWeight.Bold) }
-        }
-    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

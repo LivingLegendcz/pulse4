@@ -194,21 +194,32 @@ class OutboxManager(
     }
 
     /**
-     * Příjemce se právě ozval (objevil se v místní síti, poslal čerstvý announce, navázal link): odložení po jeho
-     * nedostupnosti ([deferRecipient], 5 min) a backoff jeho čekajících položek končí a fronta se zkusí hned.
-     * Položka, která je právě na cestě, se znovu neposílá, aby nevznikl duplikát v letu: ani ta, u které se čeká na
-     * výsledek transportu ([markAttempt]), ani ta, kterou transport převzal před chvílí a příjemce ji teprve
-     * potvrzuje ([HANDED_ACK_GRACE_MS]). Právě navázaný link totiž ohlásí „příjemce se ozval“ pár vteřin po odeslání.
+     * Příjemce se právě ozval (objevil se v místní síti, poslal čerstvý announce, navázal link) nebo nás právě
+     * spároval: odložení po jeho nedostupnosti ([deferRecipient], 5 min) a backoff jeho čekajících položek končí
+     * a fronta se zkusí hned. Jediná funkce pro oba podněty (dřív `resumeRecipient` a `resetBackoffFor`), liší se jen
+     * tím, co se stane s položkou, která je podle evidence právě na cestě:
+     *
+     *  - [resendInFlight] = `false` (příjemce se jen ozval): položka na cestě se znovu neposílá, aby nevznikl duplikát
+     *    v letu. Ani ta, u které se čeká na výsledek transportu ([markAttempt]), ani ta, kterou transport převzal před
+     *    chvílí a příjemce ji teprve potvrzuje ([HANDED_ACK_GRACE_MS]). Právě navázaný link totiž ohlásí „příjemce se
+     *    ozval“ pár vteřin po odeslání.
+     *  - [resendInFlight] = `true` (H2-01: příjemce nás právě spároval, nebo uživatel výslovně žádá „Odeslat znovu“):
+     *    jde znovu i to, co vypadá jako na cestě. Dokud nás příjemce neznal, takovou zprávu po přijetí zahodil
+     *    a potvrzení na ni nikdy nepřijde; čekat na něj nemá smysl. Příjemce je idempotentní, případný duplikát zahodí.
+     *
+     * Položky uložené na propagation uzlu sem nepatří (viz [redepositStored]) a uzavřené se nemění.
      */
-    fun resumeRecipient(recipient: String, nowMs: Long): Int = synchronized(this) {
+    fun resumeRecipient(recipient: String, nowMs: Long, resendInFlight: Boolean = false): Int = synchronized(this) {
         var count = 0
         store.openItems().filter {
             it.recipient == recipient &&
                 (it.state == DeliveryState.QUEUED || it.state == DeliveryState.HANDED_TO_TRANSPORT) &&
                 it.nextAttemptAtMs > nowMs &&
-                (inFlightLocalFastTrackUntil[it.eventId] ?: 0L) <= nowMs
+                (resendInFlight || (inFlightLocalFastTrackUntil[it.eventId] ?: 0L) <= nowMs)
         }.forEach {
-            store.update(it.copy(nextAttemptAtMs = nowMs))
+            if (resendInFlight) inFlightLocalFastTrackUntil.remove(it.eventId)
+            // 0 = „hned“ bez ohledu na to, čí hodiny se čtou příště (volající a pumpa mohou mít každý své „teď“).
+            store.update(it.copy(nextAttemptAtMs = 0L))
             count++
         }
         count
@@ -318,6 +329,26 @@ class OutboxManager(
      * chybí“). Pořadí zámků DB → monitor odpovídá handlerům příjmu, které volají enqueue uvnitř transakce.
      */
     fun enqueue(item: OutboxItem): EnqueueResult = store.inTransaction { synchronized(this) { enqueueLocked(item) } }
+
+    /**
+     * Zařadí [item] a nahradí jím dosud neodeslané položky téhož druhu a objektu pro téhož příjemce bez ohledu na
+     * verzi. Pro zprávy, u kterých platí jen ta poslední (pozdrav kontaktu při opakovaném uložení téhož kontaktu):
+     * bez toho by příjemci odešla jedna kopie za každé uložení. Co už telefon opustilo, zůstává.
+     */
+    fun enqueueReplacing(item: OutboxItem): EnqueueResult = store.inTransaction {
+        synchronized(this) {
+            val replaced = store.openItems().filter {
+                it.state == DeliveryState.QUEUED && it.recipient == item.recipient && it.kind == item.kind && it.objectKey == item.objectKey
+            }
+            when (val result = enqueueLocked(item)) {
+                is EnqueueResult.Queued -> {
+                    replaced.forEach { store.update(it.copy(state = DeliveryState.SUPERSEDED)) }
+                    EnqueueResult.Queued(result.superseded + replaced.map { it.eventId })
+                }
+                else -> result
+            }
+        }
+    }
 
     private fun enqueueLocked(item: OutboxItem): EnqueueResult {
         if (item.sizeBytes > limits.maxEventBytes) return EnqueueResult.OverQuota
@@ -554,13 +585,22 @@ class OutboxManager(
     /**
      * Po změně propagation uzlu: položky uložené na původním uzlu se nabídnou k odeslání hned, protože nový uzel
      * je nemá. Jinak se uložená položka znovu nenahrává ([ProtocolLimits.storedPropagationRetryMs]).
+     *
+     * H2-01: totéž pro příjemce, který nás právě spároval a dřívější kopie na uzlu smazal, protože nás neznal. Stejný
+     * uzel stejnou zprávu podruhé nepřijme, proto [onRedeposit] dostane každou takovou položku, aby transport zahodil
+     * hotový vklad a zprávu zabalil znovu.
      */
-    fun redepositStored(@Suppress("UNUSED_PARAMETER") nowMs: Long, recipient: String? = null): Int = synchronized(this) {
+    fun redepositStored(
+        @Suppress("UNUSED_PARAMETER") nowMs: Long,
+        recipient: String? = null,
+        onRedeposit: (OutboxItem) -> Unit = {},
+    ): Int = synchronized(this) {
         var count = 0
         store.openItems().filter {
             it.state == DeliveryState.STORED_IN_PROPAGATION && (recipient == null || it.recipient == recipient) && it.nextAttemptAtMs > 0L
         }.forEach {
             inFlightLocalFastTrackUntil.remove(it.eventId)
+            runCatchingCancellable { onRedeposit(it) }
             store.update(it.copy(nextAttemptAtMs = 0L))
             count++
         }
@@ -663,8 +703,7 @@ class OutboxManager(
                 }
                 // Řídicí zprávy a žádosti pro příjemce, který si je nevyzvedl: po vypršení se už nedrží ve frontě. Klíč se
                 // nevrací jako žádost o snapshot; odebrání znovu vytvoří plánovač z evidence, až bude příjemce k zastižení.
-                (it.kind in Kinds.control || it.kind == Kinds.SNAPSHOT_REQUEST || it.kind == Kinds.CAPABILITIES) &&
-                    age > limits.controlTtlMs -> {
+                (it.kind in Kinds.control || it.kind in EXPIRING_REQUESTS) && age > limits.controlTtlMs -> {
                     store.update(it.copy(state = DeliveryState.EXPIRED_NEEDS_SNAPSHOT, lastError = CONTROL_TTL_EXPIRED))
                     inFlightLocalFastTrackUntil.remove(it.eventId)
                     runCatchingCancellable { onItemCancelled?.invoke(it.eventId) }
@@ -696,6 +735,12 @@ class OutboxManager(
     }
 
     companion object {
+        /**
+         * Zprávy, které po [ProtocolLimits.controlTtlMs] bez vyzvednutí ztrácejí smysl, stejně jako řídicí zprávy:
+         * žádost o snapshot, pozdrav kontaktu (H2-01) a oznámení schopností (I-09; nové vznikne při další změně).
+         */
+        private val EXPIRING_REQUESTS = setOf(Kinds.SNAPSHOT_REQUEST, Kinds.CONTACT_HELLO, Kinds.CAPABILITIES)
+
         /** Značka v `nextAttemptAtMs` položky ve stavu EXPIRED_NEEDS_SNAPSHOT: žádost o snapshot ještě nebyla předána aplikaci. */
         const val SNAPSHOT_RESET_PENDING: Long = Long.MAX_VALUE
 

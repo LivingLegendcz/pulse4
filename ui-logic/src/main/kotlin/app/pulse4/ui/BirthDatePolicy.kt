@@ -89,12 +89,3 @@ object BirthDatePolicy {
             null
         }
 }
-
-/** Co se v režimu nezletilého nespouští. */
-object MinorModePolicy {
-    /**
-     * Google code scanner (Google Play services) posílá Googlu identifikátor instalace a metriky použití.
-     * Spouští se proto jen u potvrzeně dospělého; nezletilý ukáže svůj kód dospělému nebo kód vloží jako text.
-     */
-    fun googleScannerAllowed(state: AgeState): Boolean = state == AgeState.ADULT
-}

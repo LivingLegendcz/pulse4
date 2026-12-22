@@ -50,7 +50,7 @@
 
     <!-- Notifications are requested only where the app really shows them -->
     <string name="play_prompt_notifications_title">Allow notifications?</string>
-    <string name="play_prompt_notifications_body">Live delivery runs as a service with a notification. Without the notification permission Android hides it, and you can then turn the service off only in Settings.</string>
+    <string name="play_prompt_notifications_body">Pulse4 tells you about new requests that wait for your decision (pairing, family link, guardian approval, circle invitation) and shows the notification of the live delivery service if you turn it on. Notifications never contain health data, and on a lock screen that hides sensitive content they show no names.</string>
 
     <!-- Map background: attribution inside the map, source choice and custom source (I-V01) -->
     <string name="play_map_attribution_custom">Custom source: %1$s</string>
@@ -81,8 +81,6 @@
     <string name="play_birth_correct">Correct the date of birth</string>
     <string name="play_birth_correct_used">The date of birth has already been corrected once. Only a parent or legal guardian can unlock the app now.</string>
     <string name="play_birth_correct_rejected">The date can no longer be changed: a family link has been confirmed, or the correction has already been used. Only a parent can release you.</string>
-    <string name="play_pairing_no_scanner">In the mode for minors, codes are not scanned with the camera. Show your code on the My QR code tab to the adult so they can scan it, and paste their code here as text.</string>
-    <string name="play_node_qr_no_scanner">In the mode for minors, codes are not scanned with the camera. Paste the node configuration as text.</string>
 
     <!-- Privacy policy and the not-a-medical-device statement (I-V02, I-10) -->
     <string name="play_privacy_policy">Privacy policy</string>

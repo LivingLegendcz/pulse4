@@ -73,9 +73,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -798,7 +796,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
         Spacer(Modifier.height(14.dp))
 
         // O aplikaci & Informace o sestavení
-        val clipboardManager = LocalClipboardManager.current
+        val clipboardContext = LocalContext.current
         Card(
             shape = RoundedCornerShape(22.dp),
             border = BorderStroke(1.dp, Color(0xFF64748B).copy(alpha = 0.35f)),
@@ -807,7 +805,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                 .fillMaxWidth()
                 .clickable {
                     val info = "Pulse4 v${app.pulse4.android.BuildConfig.VERSION_NAME} (build ${app.pulse4.android.BuildConfig.VERSION_CODE}) · SDK ${android.os.Build.VERSION.SDK_INT}"
-                    clipboardManager.setText(AnnotatedString(info))
+                    copyPlainText(clipboardContext, info)
                     feedback = "Informace o verzi zkopírovány do schránky."
                 }
         ) {
@@ -1500,7 +1498,6 @@ private fun GlobalSharingSection(
 private fun SourcesSettingsSection(sl: ServiceLocator) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboardManager.current
     val states by remember(sl) { sl.db.areaStates().all() }.collectAsStateWithLifecycle(emptyList())
     val wState by sl.withings.state.collectAsStateWithLifecycle()
     var sub by rememberSaveable { mutableStateOf(0) }
@@ -1673,7 +1670,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val withingsFailed = wState is app.pulse4.android.di.WithingsUiState.Failed
             listOf(
-                Triple(R.drawable.img_motif_heart_pulse, "Garmin Connect", garminOk),
+                Triple(R.drawable.img_motif_heart_pulse, "Garmin", garminOk),
                 Triple(R.drawable.img_motif_body_silhouette, "Withings & Váha", wConnected && !withingsFailed)
             ).forEachIndexed { i, (bgRes, label, ok) ->
                 val selected = sub == i
@@ -1823,16 +1820,22 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             ) { Text(stringResource(R.string.ui_prepojit_ucet), maxLines = 1, softWrap = false) }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            // H2-12: odhlášení jako odebrání klíče nebo odpojení Withings potvrzuje uživatel.
+                            val logoutTitle = stringResource(R.string.garmin_logout_title)
+                            val logoutText = stringResource(R.string.garmin_logout_text)
+                            val logoutLabel = stringResource(R.string.ui_odhlasit)
                             TextButton(onClick = {
-                                garminLoggedInImmediate = false
-                                editingGarminLogin = false
-                                scope.launch(Dispatchers.IO) {
-                                    sl.garminExt.logout()
-                                    sl.importService.clearUnconfiguredGarminErrors()
-                                    tick++
+                                confirm.ask(logoutTitle, logoutText, logoutLabel) {
+                                    garminLoggedInImmediate = false
+                                    editingGarminLogin = false
+                                    scope.launch(Dispatchers.IO) {
+                                        sl.garminExt.logout()
+                                        sl.importService.clearUnconfiguredGarminErrors()
+                                        tick++
+                                    }
+                                    notice = "Odhlášeno z Garmin Connect."
                                 }
-                                notice = "Odhlášeno z Garmin Connect."
-                            }) { Text(stringResource(R.string.ui_odhlasit), color = MaterialTheme.colorScheme.error) }
+                            }) { Text(logoutLabel, color = MaterialTheme.colorScheme.error) }
                         }
                     } else {
                         OutlinedTextField(
@@ -2123,6 +2126,16 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                         }
                     }
                 }
+
+                // H2-12: hodinky přes USB a Bluetooth patří ke Garminu (dřív byly pod „Withings & Váha“).
+                Spacer(Modifier.height(12.dp))
+                GarminUsbMtpCard(sl)
+                val showExperimentalSources by sl.settings.experimentalToolsEnabledFlow.collectAsStateWithLifecycle()
+                val garminBlePaired by io(Unit) { sl.garminDirect.address != null }
+                if (app.pulse4.android.BuildConfig.DEBUG || showExperimentalSources || garminBlePaired == true) {
+                    Spacer(Modifier.height(12.dp))
+                    GarminDirectCard(sl)
+                }
             }
 
             // ───────────────────────── WITHINGS ─────────────────────────
@@ -2253,11 +2266,11 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             }
                             if (!wSyncState?.lastError.isNullOrBlank()) {
                                 Text(
-                                    "Poslední chyba: ${Labels.syncError(wSyncState?.lastError.orEmpty())}",
+                                    "Poslední chyba: ${Labels.syncError(wSyncState.lastError.orEmpty())}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFFF87171)
                                 )
-                                WithingsPartialSyncDetails(wSyncState?.lastError, states) { fmt.time(it) }
+                                WithingsPartialSyncDetails(wSyncState.lastError, states) { fmt.time(it) }
                             }
 
                             // Adult profiles are intentionally never listed or switchable here: Withings shares data
@@ -2593,7 +2606,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                                         Text(stringResource(R.string.ui_priradit_vahu), style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
                                                     }
                                                 }
-                                                if (bound && binding != null) {
+                                                if (bound) {
                                                     Text(
                                                         "Withings profil: ${binding.profileName ?: "ID ${binding.withingsUid}"}",
                                                         style = MaterialTheme.typography.bodySmall,
@@ -2818,17 +2831,6 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
 
                 Spacer(Modifier.height(12.dp))
 
-                GarminUsbMtpCard(sl)
-
-                val showExperimentalSources by sl.settings.experimentalToolsEnabledFlow.collectAsStateWithLifecycle()
-                val garminBlePaired by io(Unit) { sl.garminDirect.address != null }
-                if (app.pulse4.android.BuildConfig.DEBUG || showExperimentalSources || garminBlePaired == true) {
-                    Spacer(Modifier.height(12.dp))
-                    GarminDirectCard(sl)
-                }
-
-                Spacer(Modifier.height(12.dp))
-
                 AccountCard("Bez připojení", null) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(
@@ -2988,7 +2990,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             }
                             if (hasErr) {
                                 Text(
-                                    "Chyba: ${Labels.syncError(st?.lastError.orEmpty())}",
+                                    "Chyba: ${Labels.syncError(st.lastError.orEmpty())}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFFF87171)
                                 )
@@ -3034,7 +3036,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
         val wAreaState = states.firstOrNull { it.area == "withings.WEIGHT" }
         val wLastSyncMs = wAreaState?.lastSuccessMs ?: wConn?.lastSyncMs ?: webSession?.lastSyncMs
         val wLastError = wAreaState?.lastError?.takeIf {
-            it.isNotBlank() && (wAreaState.lastSuccessMs == null || (wAreaState.lastAttemptMs ?: 0L) > (wAreaState.lastSuccessMs ?: 0L))
+            it.isNotBlank() && (wAreaState.lastSuccessMs == null || (wAreaState.lastAttemptMs ?: 0L) > wAreaState.lastSuccessMs)
         }
         val wErrorText = wFailed?.message ?: wLastError?.let { Labels.syncError(it) }
         val withingsBarColor = when {
@@ -3337,7 +3339,6 @@ private fun HelpBox(steps: List<String>, actions: @Composable () -> Unit) {
 private fun ReticulumSettingsSection(sl: ServiceLocator) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboardManager.current
     val outbox by remember(sl) { sl.db.outbox().recent() }.collectAsStateWithLifecycle(emptyList())
     var tick by remember { mutableStateOf(0) }
     var feedback by remember { mutableStateOf<String?>(null) }
@@ -4110,7 +4111,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                             TextButton(
                                 onClick = {
                                     myInfo?.deliveryHash?.let {
-                                        clipboard.setText(AnnotatedString(it))
+                                        copyPlainText(ctx, it)
                                         feedback = "Adresa zkopírována do schránky"
                                     }
                                 }

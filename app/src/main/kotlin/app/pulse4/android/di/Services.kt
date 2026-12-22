@@ -8,6 +8,8 @@ import app.pulse4.ui.SyncProvider
 import app.pulse4.android.net.OkHttpGateway
 import app.pulse4.android.net.readBytesBounded
 import app.pulse4.android.net.readStringBounded
+import app.pulse4.android.notify.IncomingRequestNotifier
+import app.pulse4.android.notify.withBuiltInSources
 import app.pulse4.android.reticulum.BridgeInfo
 import app.pulse4.android.reticulum.ExtendedGarminApi
 import app.pulse4.android.reticulum.GatewayHealth
@@ -414,9 +416,15 @@ class ServiceLocator internal constructor(
     val transport by lazy {
         ReticulumTransport(
             bridge, settings, db, outbox,
-            beforePump = { shareService.expireStaleConsents() },
+            beforePump = {
+                shareService.expireStaleConsents()
+                requestNotifier.reconcileSoon()
+            },
+            onNotAContact = { source, content -> contactPairing.onRefusedHello(source, content) },
             afterReceive = {
                 shareService.drainPendingRevokes()
+                contactPairing.afterReceive()
+                requestNotifier.reconcileSoon()
                 val hasUrgent = runCatchingCancellable {
                     db.outbox().all().any {
                         it.state == app.pulse4.sync.DeliveryState.QUEUED.name && it.kind in URGENT_GUARDIAN_KINDS
@@ -435,11 +443,12 @@ class ServiceLocator internal constructor(
             ) + buildAdminHandoverHandlers(
                 data = RoomPulseDataAccess(db),
                 shareService = shareService,
-            )
+            ) + contactPairing.handlers()
             ).withProjectionSnapshotRequests(shareService)
         }.also { t ->
             t.ensureContactsRegistered()
             bridge.onEventReceived = { ev -> t.processEvent(ev) }
+            bridge.onUnknownSender = { contactPairing.onUnknownSender(it) }
             bridge.onLocalPeerDiscovered = { peerHash ->
                 val requeued = outbox.requeuePermanentFailures(System.currentTimeMillis(), recipient = peerHash)
                 // Odložení „příjemce nedostupný“ končí, jakmile se ozval; jinak by ho shareNow v due() nenašel.
@@ -458,6 +467,25 @@ class ServiceLocator internal constructor(
                 }
             }
         }
+    }
+    /** H2-01: oboustranné párování kontaktů (pozdrav s klíčem, žádosti o spárování, stopy neznámých odesílatelů). */
+    val contactPairing by lazy {
+        ContactPairingService(
+            contactDao = { db.contacts() },
+            settings = settings,
+            outbox = outbox,
+            self = { bridge.ensureStarted().let { PairingSelf(it.deliveryHash, it.publicKeyB64, settings.displayName) } },
+            registerKey = { bridge.addContact(it) },
+            unregisterKey = { bridge.removeContact(it) },
+            onQueued = { shareService.scheduleUrgentShare() },
+            forgetDeposit = { eventId, recipient -> bridge.purgeDepositCache(eventId, recipient) },
+            onRequestChanged = { _, _ -> requestNotifier.reconcileSoon() },
+        )
+    }
+    /** H2-03: systémová oznámení o žádostech, které čekají na rozhodnutí uživatele. */
+    val requestNotifier: IncomingRequestNotifier by lazy {
+        IncomingRequestNotifier(context, settings)
+            .withBuiltInSources(contactPairing, db, shareService, selfId = { bridge.ensureStarted().deliveryHash })
     }
     val garminExt by lazy { ExtendedGarminApi(context, secrets) }
 
@@ -1978,7 +2006,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                                     .get()
                                     .build()
                                 client.newCall(req).execute().use { resp ->
-                                    if (resp.isSuccessful) resp.body?.string().orEmpty() else ""
+                                    if (resp.isSuccessful) resp.body.string() else ""
                                 }
                             } else ""
                         }.getOrDefault("").ifBlank {
@@ -2437,6 +2465,8 @@ class ShareService internal constructor(
         onCancelDepositCache = { evId, r -> runCatchingCancellable { sl.bridge.purgeDepositCache(evId, r) } },
         onRemoveContact = { id ->
             runCatchingCancellable { sl.withings.removeChild(id) }
+            // H2-01: co odebraný kontakt posílá dál, už není „neznámý odesílatel“, a jeho znalost párovacího kódu končí.
+            runCatchingCancellable { sl.contactPairing.onContactRemoved(id) }
         },
         onDropContactKey = { id -> runCatchingCancellable { sl.bridge.removeContact(id) } },
         onChildLinkEnded = { id -> runCatchingCancellable { sl.withings.removeChild(id) } },
@@ -2633,8 +2663,13 @@ class ShareService internal constructor(
         childId: String,
         childAgeProfile: AgeProfile = AgeProfile.MINOR,
         nowMs: Long = System.currentTimeMillis(),
-    ): FamilyLink {
+    ): FamilyLink = synchronized(planLock) {
         val self = selfIdProvider()
+        // H2-12: dvojí klepnutí ani pozdější „Odeslat žádost“ nezakládá další vazbu; vlastní čekající žádost jde znovu.
+        FamilyLinkPolicy.openLinkBetween(familyLinks(), self, childId)?.let { open ->
+            if (open.status == FamilyLinkStatus.PENDING && open.initiator == self) resendFamilyLinkRequest(self, open, nowMs)
+            return@synchronized open
+        }
         val link = FamilyLinkPolicy.createRequest(
             id = java.util.UUID.randomUUID().toString(),
             parentId = self,
@@ -2645,7 +2680,22 @@ class ShareService internal constructor(
         val linkJson = json.encodeToString(FamilyLink.serializer(), link)
         data.familyLinks().upsert(FamilyLinkRow(link.id, link.parentId, link.childId, link.status.name, link.version, linkJson))
         consent.emitFamilyLinkRequest(self, link, nowMs)
-        return link
+        link
+    }.also { scheduleUrgentShare() }
+
+    /**
+     * „Odeslat znovu“ u vlastní čekající žádosti (H2-12). Dokud zpráva s žádostí čeká v telefonu nebo je na cestě
+     * (i uložená na uzlu), další kopie nevzniká: dřív každé klepnutí přidalo do fronty tutéž zprávu znovu a příjemci
+     * odešly všechny. Čekající zpráva se jen zkusí odeslat hned. Nová zpráva (se stejným ID vazby) vzniká, až když
+     * žádná otevřená není: žádost byla doručena a dítě neodpovědělo, nebo její doručení selhalo či vypršelo.
+     */
+    private fun resendFamilyLinkRequest(self: String, link: FamilyLink, nowMs: Long) {
+        val recipient = if (self == link.parentId) link.childId else link.parentId
+        val waiting = outbox.inFlight().any {
+            it.kind == Kinds.FAMILY_LINK_REQUEST && it.recipient == recipient && it.state in app.pulse4.sync.OPEN_STATES &&
+                it.objectKey == "family_link/${link.id}"
+        }
+        if (waiting) outbox.resumeRecipient(recipient, nowMs, resendInFlight = true) else consent.emitFamilyLinkRequest(self, link, nowMs)
     }
 
     /**
@@ -3330,69 +3380,88 @@ class ShareService internal constructor(
                 )
             }
 
-            var revokedGrants = 0
-            var narrowedGrants = 0
-            for (g in grants().filter { it.active }) {
-                if (identity !in g.recipients) continue
-                if (g.recipients.size <= 1) {
-                    revokeLocked(g.id, nowMs)
-                    revokedGrants++
-                } else {
-                    saveGrantDirect(g.copy(recipients = g.recipients - identity))
-                    narrowedGrants++
-                }
-            }
-
-            var updatedGroups = 0
-            for (g in groups().values) {
-                // Audit 2026-12: drop the identity from admins and any handover too, and act as any co-admin.
-                if ((identity in g.members || identity in g.effectiveAdmins) && CircleAdminPolicy.hasAuthority(g, self)) {
-                    val updated = CircleAdminPolicy.withoutMember(g, identity)
-                    saveGroup(updated)
-                    broadcastMembershipUpdate(updated, nowMs, selfOverride = self)
-                    updatedGroups++
-                }
-            }
-
-            var revokedLinks = 0
-            for (link in familyLinks().filter {
-                it.status != FamilyLinkStatus.REVOKED && (it.parentId == identity || it.childId == identity)
-            }) {
-                if (consent.revokeFamilyLink(link.id, nowMs).isSuccess) {
-                    revokedLinks++
-                }
-            }
-
-            // První žádost o sdílení s tímto kontaktem, která ještě čeká na rodiče, se stahuje: pozdější schválení
-            // by odebraný kontakt vrátilo mezi příjemce.
-            consent.items(ConsentRole.CHILD_OUT)
-                .filter { it.status == ConsentStatus.PENDING && identity in it.proposedGrant?.recipients.orEmpty() }
-                .forEach { consent.withdrawRequest(it.requestId) }
-
+            val swept = sweepContactRelations(identity, self, nowMs)
             // Žádosti o odebrání dat, zrušení vazby a změny členství, které tento úklid sám zařadil, musí ještě odejít.
             // Stejně tak propuštění z dohledu, oznámení o něm a odpověď správci kruhu, pokud na kontakt ještě čekají.
+            outbox.cancelForRecipient(identity, keepKinds = Kinds.keptOnContactRemoval)
+            // Audit 2026-12 (32, 42): přijatá data, řádek kontaktu a značka úklidu se mění v jedné krátké transakci
+            // (jen databáze, žádná fronta ani transport). Příjem kontrolu kontaktu opakuje uvnitř své transakce, takže
+            // zpráva od kontaktu se buď zapsala dřív (a tady se smaže), nebo ji příjem po smazání odmítne. Klíč kontaktu
+            // se podrží, dokud úklidové zprávy neodejdou; do té doby se od něj přijímá jen jejich potvrzení.
+            data.inTransaction {
+                val contact = data.contacts().get(identity)
+                data.inbox().removeAllFrom(identity)
+                data.contacts().delete(identity)
+                contactCleanup.mark(contact, identity, nowMs)
+            }
+            // Co příjem stihl zapsat mezi prvním úklidem a smazáním kontaktu (třeba žádost o rodinnou vazbu), uklidí
+            // druhý průchod: od smazaného kontaktu už nic dalšího nepřibude.
+            val late = sweepContactRelations(identity, self, nowMs)
             outbox.cancelForRecipient(identity, keepKinds = Kinds.keptOnContactRemoval)
             val cancelledRows = data.outbox().all().filter { it.recipient == identity && it.state == app.pulse4.sync.DeliveryState.CANCELLED.name }
             for (row in cancelledRows) {
                 runCatchingCancellable { onCancelDepositCache(row.eventId, identity) }
             }
-            val contact = data.contacts().get(identity)
-            data.inbox().removeAllFrom(identity)
-            data.contacts().delete(identity)
             onRemoveContact(identity)
-            // Klíč kontaktu se zahodí, až budou doručeny (nebo vyprší); do té doby se od něj přijímá jen potvrzení.
-            contactCleanup.begin(contact, identity, nowMs)
+            contactCleanup.settle(identity)
 
             Result.success(
                 ContactDeleteSummary(
-                    revokedGrants = revokedGrants,
-                    narrowedGrants = narrowedGrants,
-                    updatedGroups = updatedGroups,
-                    revokedLinks = revokedLinks,
+                    revokedGrants = swept.revokedGrants + late.revokedGrants,
+                    narrowedGrants = swept.narrowedGrants + late.narrowedGrants,
+                    updatedGroups = swept.updatedGroups + late.updatedGroups,
+                    revokedLinks = swept.revokedLinks + late.revokedLinks,
                     cancelledOutbox = cancelledRows.size,
                 )
             )
         }
+
+    private class ContactSweep(val revokedGrants: Int, val narrowedGrants: Int, val updatedGroups: Int, val revokedLinks: Int)
+
+    /**
+     * Vazby na kontakt [identity], které odebrání kontaktu ruší: sdílení pro něj, členství v kruzích, které spravuji,
+     * rodinné vazby a žádosti o souhlas, které ho jmenují. Průchod je opakovatelný; co už je zrušené, nechá být.
+     */
+    private fun sweepContactRelations(identity: String, self: String, nowMs: Long): ContactSweep {
+        var revokedGrants = 0
+        var narrowedGrants = 0
+        for (g in grants().filter { it.active }) {
+            if (identity !in g.recipients) continue
+            if (g.recipients.size <= 1) {
+                revokeLocked(g.id, nowMs)
+                revokedGrants++
+            } else {
+                saveGrantDirect(g.copy(recipients = g.recipients - identity))
+                narrowedGrants++
+            }
+        }
+
+        var updatedGroups = 0
+        for (g in groups().values) {
+            // Audit 2026-12: drop the identity from admins and any handover too, and act as any co-admin.
+            if ((identity in g.members || identity in g.effectiveAdmins) && CircleAdminPolicy.hasAuthority(g, self)) {
+                val updated = CircleAdminPolicy.withoutMember(g, identity)
+                saveGroup(updated)
+                broadcastMembershipUpdate(updated, nowMs, selfOverride = self)
+                updatedGroups++
+            }
+        }
+
+        val revokedLinks = revokeFamilyLinksWith(identity, nowMs)
+
+        // První žádost o sdílení s tímto kontaktem, která ještě čeká na rodiče, se stahuje: pozdější schválení
+        // by odebraný kontakt vrátilo mezi příjemce.
+        consent.items(ConsentRole.CHILD_OUT)
+            .filter { it.status == ConsentStatus.PENDING && identity in it.proposedGrant?.recipients.orEmpty() }
+            .forEach { consent.withdrawRequest(it.requestId) }
+        return ContactSweep(revokedGrants, narrowedGrants, updatedGroups, revokedLinks)
+    }
+
+    /** Zruší rodinné vazby (i čekající žádosti) s kontaktem [identity]; vrací, kolik jich bylo. */
+    private fun revokeFamilyLinksWith(identity: String, nowMs: Long): Int =
+        familyLinks()
+            .filter { it.status != FamilyLinkStatus.REVOKED && (it.parentId == identity || it.childId == identity) }
+            .count { consent.revokeFamilyLink(it.id, nowMs).isSuccess }
 
     private val pendingRevokeSerializer = kotlinx.serialization.builtins.MapSerializer(String.serializer(), String.serializer())
 

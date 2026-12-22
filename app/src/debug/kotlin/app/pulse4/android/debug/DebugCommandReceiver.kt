@@ -23,7 +23,6 @@ import app.pulse4.sync.Kinds
 import app.pulse4.sync.MessageBuilder
 import app.pulse4.sync.OutboxItem
 import app.pulse4.sync.Pairing
-import app.pulse4.sync.PairingPayload
 import app.pulse4.sync.PairingResult
 import app.pulse4.sync.Wire
 import java.io.File
@@ -193,13 +192,8 @@ class DebugCommandReceiver : BroadcastReceiver() {
 
                 if (intent.getBooleanExtra("dump_pairing", false)) {
                     val info = sl.bridge.ensureStarted()
-                    val p = PairingPayload(
-                        Pairing.FORMAT,
-                        info.publicKeyB64,
-                        info.deliveryHash,
-                        sl.settings.displayName
-                    )
-                    val json = Pairing.encode(p)
+                    // Stejný kód, jaký ukazuje obrazovka párování (jméno v mezích, s pozvánkou).
+                    val json = Pairing.ownCode(info.publicKeyB64, info.deliveryHash, sl.settings.displayName, sl.contactPairing.invite.value)
                     Log.i("Pulse4Pairing", "PAIRING_PAYLOAD:$json, port=${info.localPort}")
                 }
 
@@ -337,7 +331,7 @@ class DebugCommandReceiver : BroadcastReceiver() {
                 }
             }
             is PairingResult.Invalid -> {
-                Log.e("Pulse4Contact", "Invalid pairing payload: ${r.reason}")
+                Log.e("Pulse4Contact", "Invalid pairing payload: ${r.error}")
             }
         }
     }

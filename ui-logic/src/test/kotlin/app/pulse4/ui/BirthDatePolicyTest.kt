@@ -88,11 +88,4 @@ class BirthDatePolicyTest {
         assertNull(BirthDatePolicy.fromStored(" "))
         assertNull(BirthDatePolicy.fromStored("5.3.2012"))
     }
-
-    @Test
-    fun `the Google code scanner runs only for a confirmed adult`() {
-        assertTrue(MinorModePolicy.googleScannerAllowed(AgeState.ADULT))
-        assertFalse(MinorModePolicy.googleScannerAllowed(AgeState.MINOR))
-        assertFalse(MinorModePolicy.googleScannerAllowed(AgeState.UNKNOWN), "before the age is known nothing is sent to Google")
-    }
 }

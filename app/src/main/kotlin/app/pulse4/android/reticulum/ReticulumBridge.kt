@@ -16,6 +16,7 @@ import app.pulse4.android.data.Settings
 import app.pulse4.android.security.SecretStore
 import app.pulse4.domain.PLog
 import app.pulse4.sync.E2eeEnvelope
+import app.pulse4.sync.StrangerMessage
 import app.pulse4.sync.TransportReasons
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -412,6 +413,8 @@ class ReticulumBridge internal constructor(
     var onLocalPeerDiscovered: ((String) -> Unit)? = null
     /** A5-7: Vyvoláno po změně propagation uzlu nebo zvýšení jeho limitu velikosti, aby outbox přeplánoval FAILED_PERMANENT. */
     var onPropagationChanged: (() -> Unit)? = null
+    /** H2-01: zpráva od odesílatele mimo kontakty (ověřený pozdrav, nebo jen stopa); zpráva sama se dál zahazuje. */
+    var onUnknownSender: ((StrangerMessage) -> Unit)? = null
 
     fun localPeerHashes(): Set<String> = localPeerMap.keys.toSet()
     fun hasRegisteredContacts(): Boolean = registeredContacts.isNotEmpty()
@@ -1934,6 +1937,8 @@ class ReticulumBridge internal constructor(
             val verified = senderPub?.let { LxmfCodec.unpack(result.data, it.second.encoded)?.signatureValid } ?: false
             if (senderPub != null && verified) {
                 processIncomingEncryptedEnvelope(String(lxmfMsg.content, Charsets.UTF_8), selfHash)
+            } else if (senderPub == null) {
+                noteUnknownSender(String(lxmfMsg.content, Charsets.UTF_8), selfHash, lxmfMsg.sourceHash)
             }
             return
         }
@@ -3361,6 +3366,7 @@ class ReticulumBridge internal constructor(
         ) {
             decodeIncomingEncryptedEnvelope(String(msg.content, Charsets.UTF_8), selfInfo.deliveryHash)
         } else {
+            noteInboxStranger(msg?.takeIf { senderEdPub == null }, selfInfo.deliveryHash)
             null
         }
         return when {
@@ -3393,8 +3399,37 @@ class ReticulumBridge internal constructor(
             msg
         } else {
             PLog.w("PulseSync") { "Dešifrování nebo ověření podpisu příchozí obálky selhalo" }
+            noteUnknownSender(rawJson, selfHash)
             null
         }
+    }
+
+    /**
+     * H2-01: zprávu od odesílatele mimo kontakty nejde přijmout ani nechat ve schránce (audit H-7), ale aplikace se o ní
+     * dozví: ověřený pozdrav jako žádost o spárování, cokoli jiného jako stopa „ozval se neznámý odesílatel“.
+     */
+    private fun noteUnknownSender(rawJson: String, selfHash: String, lxmfSource: String? = null) {
+        val handler = onUnknownSender
+        val xPriv = x25519PrivKey
+        if (handler == null || xPriv == null) return
+        val expectedRecipients = buildSet {
+            add(selfHash)
+            legacyDeliveryHash?.let(::add)
+        }
+        val stranger = runCatchingCancellable {
+            BridgeEnvelopeCrypto.triageUnknownSender(
+                rawJson, xPriv, expectedRecipients, System.currentTimeMillis(), { derivePrimaryDeliveryHash(it) }, ::ownRatchetPrivForId,
+            )
+        }.getOrNull() ?: return
+        val known = registeredContacts.containsKey(stranger.address)
+        if (!known && (lxmfSource == null || lxmfSource.equals(stranger.address, ignoreCase = true))) {
+            runCatchingCancellable { handler(stranger) }
+        }
+    }
+
+    /** Zpráva ze schránky od odesílatele, jehož klíč neznáme (podpis proto ověřit nejde); `null` = není co hlásit. */
+    private fun noteInboxStranger(msg: LxmfMessage?, selfHash: String) {
+        if (msg != null) noteUnknownSender(String(msg.content, Charsets.UTF_8), selfHash, msg.sourceHash)
     }
 
     /** Vrací primární hash ověřeného odesílatele, nebo null. */

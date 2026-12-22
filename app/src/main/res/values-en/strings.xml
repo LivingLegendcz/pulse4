@@ -187,8 +187,8 @@
     <string name="ui_nazev_treninku_v_hodinkach_garmin">Workout name on the Garmin watch</string>
     <string name="ui_nebo_rucni_vaha_ditete_kg">Or the child\'s manual weight (kg)</string>
     <string name="ui_nebo_vlozte_text_kodu_kontaktu">Or paste the contact\'s code text</string>
-    <string name="ui_nechte_pritele_naskenovat_tento_qr_kod">Let your friend scan this QR code or copy them the pairing string.</string>
-    <string name="ui_nejdriv_sparujte_zarizeni_rodice_pres_qr">First pair the parent\'s device via QR code (the parent shows their QR code in the app).</string>
+    <string name="ui_nechte_pritele_naskenovat_tento_qr_kod">Let the other person scan this code (or copy them the pairing string). Pairing has to work both ways: scan their code too, or confirm the pairing request that arrives from them.</string>
+    <string name="ui_nejdriv_sparujte_zarizeni_rodice_pres_qr">First pair with your parent by QR code: scan the code your parent shows in Pulse4. Your parent then gets a pairing request with a key fingerprint; once they confirm it (or scan your code too), they also receive your request.</string>
     <string name="ui_nelze_vygenerovat_qr_kod_nejprve_nastavte">Cannot generate QR code: first set a valid connection node address and port.</string>
     <string name="ui_nemate_propojene_zadne_dite_dospele_kontakty">You have no linked child. Adult contacts from sharing are not shown here; add a child in the Circles → Add child tab.</string>
     <string name="ui_nemate_ulozene_zadne_uzly_aplikace_komunikuje">You have no saved nodes. The app communicates only directly over local Wi-Fi.</string>

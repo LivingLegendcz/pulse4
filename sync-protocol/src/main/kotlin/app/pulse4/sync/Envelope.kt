@@ -34,6 +34,14 @@ data class ProtocolLimits(
 }
 
 object Kinds {
+    /**
+     * Pozdrav nového kontaktu (H2-01): odesílatel si příjemce přidal z QR kódu a posílá mu svůj veřejný klíč a jméno
+     * ([ContactHello]). Příjemce, který odesílatele nezná, ho ukáže jako žádost o spárování s otiskem klíče a nikdy ho
+     * nepřijme sám; od známého kontaktu potvrzuje, že spárování je oboustranné. Starší verze ho od kontaktu odmítnou
+     * jako neznámý druh, od neznámého odesílatele ho zahodí jako dřív.
+     */
+    const val CONTACT_HELLO = "contact.hello"
+
     const val PROJECTION_UPSERT = "projection.upsert"
     const val PROJECTION_REMOVE = "projection.remove"
     const val MEMBERSHIP_UPDATE = "membership.update"

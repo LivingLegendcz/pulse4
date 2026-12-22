@@ -100,4 +100,12 @@
     <string name="group_create_failed">The circle could not be created. Please try again.</string>
     <string name="garmin_logout_title">Sign out of Garmin Connect?</string>
     <string name="garmin_logout_text">Pulse4 stops downloading data from the Garmin Connect account. Data already downloaded stays. To download again you will have to sign in with your Garmin email and password.</string>
+    <string name="welcome_sources_title">Where does your data come from?</string>
+    <string name="welcome_sources_body">Pulse4 shows sleep, heart rate, steps, weight and activities from your devices. Connect Garmin, Withings or Health Connect so that data appears on the Today screen.</string>
+    <string name="welcome_sources_connect">Connect a data source</string>
+    <string name="welcome_sources_later">Later</string>
+    <string name="welcome_sharing_title">Sharing with family and friends</string>
+    <string name="welcome_sharing_body">You can share selected data with your family or a coach in circles. Data travels encrypted straight between your devices, with no central server. Nothing is shared until you allow it yourself.</string>
+    <string name="welcome_sharing_set_up">Set up sharing</string>
+    <string name="welcome_sharing_skip">Skip</string>
 </resources>

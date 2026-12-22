@@ -57,13 +57,6 @@ internal const val KEY_SOURCE_BANNER_HIDDEN = "onboarding.sourceBanner.hidden"
 /** H2-12: z uvítání odešel rovnou připojit zdroj; krok „Sdílení s blízkými“ ho čeká po návratu na Dnes. */
 internal const val KEY_WELCOME_SHARING_PENDING = "onboarding.welcome.sharing"
 
-private const val SHARING_TITLE = "Sdílení s blízkými"
-private const val SHARING_BODY = "Vybrané údaje můžete sdílet s rodinou nebo trenérem v kruzích. " +
-    "Data jdou šifrovaně přímo mezi vašimi zařízeními, bez centrálního serveru. " +
-    "Nic se nesdílí, dokud to sami nepovolíte."
-private const val SHARING_PRIMARY = "Nastavit sdílení"
-private const val SHARING_SKIP = "Přeskočit"
-
 internal fun Settings.isWelcomePending(): Boolean = getRaw(KEY_WELCOME_PENDING) == "true"
 
 internal fun Settings.markWelcomePending(pending: Boolean) = put(KEY_WELCOME_PENDING, pending.toString())
@@ -90,25 +83,24 @@ internal fun WelcomeSetupScreen(settings: Settings, onFinish: (String?) -> Unit)
         if (step == 0) {
             WelcomeStep(
                 icon = { Icon(Icons.Outlined.Sync, contentDescription = null, modifier = Modifier.size(44.dp)) },
-                title = "Odkud bereme vaše data?",
-                body = "Pulse4 zobrazuje spánek, tep, kroky, váhu a aktivity z vašich zařízení. " +
-                    "Připojte Garmin, Withings nebo Health Connect, aby se na obrazovce Dnes objevila data.",
-                primary = "Připojit zdroj dat",
+                title = stringResource(R.string.welcome_sources_title),
+                body = stringResource(R.string.welcome_sources_body),
+                primary = stringResource(R.string.welcome_sources_connect),
                 onPrimary = {
                     settings.put(KEY_WELCOME_SHARING_PENDING, WelcomeSharingStep.WAITING)
                     onFinish(ROUTE_SETTINGS_SOURCES)
                 },
-                secondary = "Později",
+                secondary = stringResource(R.string.welcome_sources_later),
                 onSecondary = { step = 1 },
             )
         } else {
             WelcomeStep(
                 icon = { Icon(Icons.Outlined.Group, contentDescription = null, modifier = Modifier.size(44.dp)) },
-                title = SHARING_TITLE,
-                body = SHARING_BODY,
-                primary = SHARING_PRIMARY,
+                title = stringResource(R.string.welcome_sharing_title),
+                body = stringResource(R.string.welcome_sharing_body),
+                primary = stringResource(R.string.welcome_sharing_set_up),
                 onPrimary = { onFinish("groups") },
-                secondary = SHARING_SKIP,
+                secondary = stringResource(R.string.welcome_sharing_skip),
                 onSecondary = { onFinish(null) },
             )
         }
@@ -137,12 +129,12 @@ internal fun WelcomeSharingReminder(settings: Settings, route: String?, onSetUp:
     AlertDialog(
         onDismissRequest = { close() },
         icon = { Icon(Icons.Outlined.Group, contentDescription = null) },
-        title = { Text(SHARING_TITLE, textAlign = TextAlign.Center) },
-        text = { Text(SHARING_BODY) },
+        title = { Text(stringResource(R.string.welcome_sharing_title), textAlign = TextAlign.Center) },
+        text = { Text(stringResource(R.string.welcome_sharing_body)) },
         confirmButton = {
-            Button(onClick = { close(); onSetUp() }) { Text(SHARING_PRIMARY, fontWeight = FontWeight.Bold) }
+            Button(onClick = { close(); onSetUp() }) { Text(stringResource(R.string.welcome_sharing_set_up), fontWeight = FontWeight.Bold) }
         },
-        dismissButton = { TextButton(onClick = { close() }) { Text(SHARING_SKIP) } },
+        dismissButton = { TextButton(onClick = { close() }) { Text(stringResource(R.string.welcome_sharing_skip)) } },
     )
 }
 

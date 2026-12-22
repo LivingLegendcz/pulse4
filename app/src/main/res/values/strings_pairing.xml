@@ -102,4 +102,12 @@
     <string name="group_create_failed">Kruh se nepodařilo vytvořit. Zkuste to prosím znovu.</string>
     <string name="garmin_logout_title">Odhlásit z Garmin Connect?</string>
     <string name="garmin_logout_text">Pulse4 přestane stahovat data z účtu Garmin Connect. Už stažená data zůstanou. Pro další stahování se budete muset znovu přihlásit e-mailem a heslem Garmin.</string>
+    <string name="welcome_sources_title">Odkud bereme vaše data?</string>
+    <string name="welcome_sources_body">Pulse4 zobrazuje spánek, tep, kroky, váhu a aktivity z vašich zařízení. Připojte Garmin, Withings nebo Health Connect, aby se na obrazovce Dnes objevila data.</string>
+    <string name="welcome_sources_connect">Připojit zdroj dat</string>
+    <string name="welcome_sources_later">Později</string>
+    <string name="welcome_sharing_title">Sdílení s blízkými</string>
+    <string name="welcome_sharing_body">Vybrané údaje můžete sdílet s rodinou nebo trenérem v kruzích. Data jdou šifrovaně přímo mezi vašimi zařízeními, bez centrálního serveru. Nic se nesdílí, dokud to sami nepovolíte.</string>
+    <string name="welcome_sharing_set_up">Nastavit sdílení</string>
+    <string name="welcome_sharing_skip">Přeskočit</string>
 </resources>

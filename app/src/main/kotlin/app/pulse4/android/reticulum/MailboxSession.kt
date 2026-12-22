@@ -44,9 +44,6 @@ internal class MailboxSession(val hash: String) {
     @Volatile
     var infoWaitAfterMs = 0L
 
-    @Volatile
-    var fractionalStampCost: Int? = null
-
     /** Audit M-7: monotónní timestamp posledního ověřeného announce proti přehrání staršího. */
     @Volatile
     var lastAnnounceSec: Long? = null

@@ -39,6 +39,22 @@ class CrashRecorderTest {
     }
 
     @Test
+    fun `the record stays small whatever the exception and whatever is in the file`() = withDir { dir ->
+        val file = File(dir, CrashRecorder.FILE_NAME)
+        // A file that is not ours (damaged, written by something else) is not read into memory while crashing.
+        file.writeText("x".repeat(200_000))
+        assertTrue(CrashRecorder.records(dir).isEmpty())
+
+        val error = RuntimeException("a")
+        error.stackTrace = Array(600) { StackTraceElement("app.pulse4." + "Long".repeat(120) + it, "method" + "M".repeat(200), "File.kt", it) }
+        repeat(7) { CrashRecorder.record(file, error, onMainThread = true, atMs = it.toLong(), versionCode = 21) }
+
+        assertEquals(5, CrashRecorder.records(dir).size)
+        assertTrue(file.readLines().all { it.length <= 1_000 }, "longest line: ${file.readLines().maxOf { it.length }}")
+        assertTrue(file.length() < 8_000, "the whole file: ${file.length()} B")
+    }
+
+    @Test
     fun `broken lines are skipped`() = withDir { dir ->
         val lines = listOf("garbage", row("12", "x", "summary"), row("5", "21", ""), row("9", "21", "java.lang.Error"))
         File(dir, CrashRecorder.FILE_NAME).writeText(lines.joinToString("\n", postfix = "\n"))

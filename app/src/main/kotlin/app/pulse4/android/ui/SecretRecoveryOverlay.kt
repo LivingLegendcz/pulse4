@@ -92,8 +92,10 @@ fun SecretRecoveryOverlay(issue: CorruptedSecretIssue, sl: ServiceLocator) {
     val actions = resolveRecoveryActions(issue)
     var pass by rememberSaveable { mutableStateOf("") }
     var confirm by rememberSaveable { mutableStateOf<RecoveryConfirm?>(null) }
+    // Druh selhání, pro který uživatel mazání potvrzuje; když se stav mezitím změní, potvrzení neplatí.
+    var confirmFor by rememberSaveable { mutableStateOf<CriticalSecretKind?>(null) }
     val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        recovery.restoreBackup(uri?.toString(), pass.toCharArray())
+        recovery.restoreBackup(uri?.toString(), pass.toCharArray(), confirmed = confirmFor ?: issue.kind)
     }
     val pickBackup = {
         try {
@@ -123,12 +125,16 @@ fun SecretRecoveryOverlay(issue: CorruptedSecretIssue, sl: ServiceLocator) {
                 if (actions.allowBackupRestore) {
                     RestoreFromBackup(pass, state.busy, onPassChange = { pass = it }) {
                         // Databáze už nahrazená novou se znovu nemaže, proto bez dalšího potvrzení.
+                        confirmFor = issue.kind
                         if (state.databaseReplaced) pickBackup() else confirm = RecoveryConfirm.RESTORE
                     }
                 }
                 if (actions.allowIdentityReset || actions.allowDatabaseReset) {
                     OutlinedButton(
-                        onClick = { confirm = RecoveryConfirm.CREATE_NEW },
+                        onClick = {
+                            confirmFor = issue.kind
+                            confirm = RecoveryConfirm.CREATE_NEW
+                        },
                         enabled = !state.busy,
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = RecoveryDanger),
                         modifier = Modifier.fillMaxWidth(),
@@ -146,11 +152,12 @@ fun SecretRecoveryOverlay(issue: CorruptedSecretIssue, sl: ServiceLocator) {
         }
     }
 
-    confirm?.takeIf { !actions.showRetryOnly }?.let { pending ->
+    // Dialog platí jen pro selhání, u kterého ho uživatel otevřel: text i to, co se smaže, se s druhem selhání mění.
+    confirm?.takeIf { !actions.showRetryOnly && confirmFor == issue.kind }?.let { pending ->
         val masterKeyLost = issue.kind == CriticalSecretKind.MASTER_KEY_LOST
         RecoveryConfirmDialog(pending, identity = actions.allowIdentityReset, masterKeyLost = masterKeyLost, onDismiss = { confirm = null }) {
             confirm = null
-            if (pending == RecoveryConfirm.RESTORE) pickBackup() else recovery.createNew()
+            if (pending == RecoveryConfirm.RESTORE) pickBackup() else recovery.createNew(confirmed = issue.kind)
         }
     }
 }
@@ -166,6 +173,7 @@ private fun RecoveryExplanation(issue: CorruptedSecretIssue, actions: SecretReco
     }
     val text = recoveryText(issue)
     val hint = when {
+        RecoveryPolicy.waitingForReboot(issue) -> R.string.misc_recovery_restart_phone_hint
         actions.showRetryOnly -> R.string.recovery_wait_hint
         actions.allowIdentityReset -> R.string.recovery_identity_options_hint
         masterKeyLost -> R.string.misc_recovery_master_key_options_hint
@@ -233,6 +241,7 @@ internal fun recoveryProblemText(problem: RecoveryProblem): Int = when (problem)
     RecoveryProblem.BACKUP_REJECTED -> R.string.recovery_problem_backup_rejected
     RecoveryProblem.RESTORE_FAILED -> R.string.recovery_problem_restore_failed
     RecoveryProblem.RESET_FAILED -> R.string.recovery_problem_reset_failed
+    RecoveryProblem.KEYSTORE_UNAVAILABLE -> R.string.misc_recovery_problem_keystore_unavailable
 }
 
 @Composable

@@ -8,6 +8,13 @@ import javax.crypto.AEADBadTagException
 /** Hlavní klíč v Keystore chybí, přestože existují soubory jím zapečetěné: žádný z nich už nejde dešifrovat. */
 class MasterKeyMissingException(message: String) : IllegalStateException(message)
 
+/**
+ * Android Keystore právě neodpovídá spolehlivě: hlavní klíč nevrátil a neprošla ani zkouška se zkušebním klíčem
+ * ([MasterKeyGuard]). Je to přechodná chyba, ne důkaz ztráty klíče; schválně nenese příčinu, aby ji
+ * [classifyKeystoreFailure] nikdy nezařadil jako poškození.
+ */
+class KeystoreUnavailableException(message: String) : IllegalStateException(message)
+
 /** Zapečetěný klíčový soubor (například `db.key`) chybí, přestože data, která odemyká, existují; hlavní klíč je v pořádku. */
 class SealedKeyFileMissingException(message: String) : IllegalStateException(message)
 

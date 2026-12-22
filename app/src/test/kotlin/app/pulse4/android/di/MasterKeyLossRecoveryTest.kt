@@ -9,6 +9,7 @@ import app.pulse4.android.backup.BackupFixtures
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.security.CriticalSecretKind
 import app.pulse4.android.security.KeyVault
+import app.pulse4.android.security.KeystoreUnavailableException
 import app.pulse4.android.security.MasterKeyMissingException
 import app.pulse4.android.security.ProcessStart
 import app.pulse4.android.security.RecoveryPolicy
@@ -68,6 +69,10 @@ class MasterKeyLossRecoveryTest {
     private class KeystoreModel(private val dir: File) : SecretSealer {
         @Volatile var generation: Int? = null
         private var next = 1
+        private var lost: Int? = null
+
+        /** Služba keystore neodpovídá: klíč nejde přečíst a nejde ani ověřit, jestli existuje. */
+        @Volatile var unavailable = false
 
         private fun sealedFilesExist(): Boolean =
             File(dir, KeyVault.DB_KEY_NAME).exists() || File(dir, SealedFiles.KEY_NAME).exists() ||
@@ -75,6 +80,7 @@ class MasterKeyLossRecoveryTest {
 
         @Synchronized
         private fun masterKey(): Int {
+            if (unavailable) throw KeystoreUnavailableException("Android Keystore právě neodpovídá")
             generation?.let { return it }
             if (sealedFilesExist()) throw MasterKeyMissingException("Hlavní klíč v Keystore chybí, ale existují zapečetěné soubory")
             return next++.also { generation = it }
@@ -88,10 +94,18 @@ class MasterKeyLossRecoveryTest {
             return sealed.copyOfRange(12, sealed.size - 16)
         }
 
-        override fun hasMasterKey(): Boolean = generation != null
+        override fun hasMasterKey(): Boolean = !unavailable && generation != null
+
+        override fun masterKeyProvablyLost(): Boolean = !unavailable && generation == null
 
         fun loseKey() {
+            lost = generation
             generation = null
+        }
+
+        /** Výpadek skončil: Keystore zase vrací původní klíč. */
+        fun returnKey() {
+            generation = lost
         }
     }
 
@@ -149,15 +163,34 @@ class MasterKeyLossRecoveryTest {
 
         fun startAndRunActivity(): ServiceLocator = start().also { sl -> runBlocking { runActivityStartup(sl) } }
 
+        /** Selhání se musí zopakovat i po restartu telefonu, proto se mezi starty „restartuje telefon“. */
         fun startUntilEscalated(): ServiceLocator {
             var sl = startAndRunActivity()
             var starts = 1
             while (resolveRecoveryActions(assertNotNull(sl.recoveryIssue.value)).showRetryOnly) {
                 check(starts++ < RecoveryPolicy.TRANSIENT_STARTS) { "setup: no escalation after $starts starts" }
+                ProcessStart.rebootForTest()
                 sl = startAndRunActivity()
             }
             return sl
         }
+
+        /** Nezapečetěný stav vázaný na starou databázi a identitu. */
+        val garminLedger = File(dir, "garmin-ble/synced.txt")
+        val legacyUsbLedger = File(dir, "garmin-ble/usb-synced.txt")
+        val peerRatchets = File(dir, "rns_peer_ratchets.json")
+        val depositCache = File(dir, "rns_deposit_cache/abc.lxd")
+
+        fun seedPlainState() {
+            listOf(garminLedger, legacyUsbLedger, peerRatchets, depositCache).forEach { f ->
+                f.parentFile?.mkdirs()
+                f.writeText("128/4/7/1000/2048 1700000000000\n")
+            }
+        }
+
+        fun nothingDeleted(): Boolean =
+            File(dir, KeyVault.DB_KEY_NAME).exists() && File(dir, SealedFiles.KEY_NAME).exists() && dbFile.exists() &&
+                File(dir, "secrets/${SecretStore.RETICULUM_IDENTITY}").exists() && File(dir, "fit/abc.fit.enc").exists()
     }
 
     private fun Job?.await() = runBlocking { checkNotNull(this@await) { "akce se nespustila" }.join() }
@@ -233,6 +266,129 @@ class MasterKeyLossRecoveryTest {
         assertNull(recovery.state.value.problem)
         assertEquals(listOf("from-backup"), observationIds(sl))
     }
+
+    @Test
+    fun `restarting the app never unlocks deletion after a lost master key and a phone restart does`() {
+        val install = Install().apply { seed() }
+        install.keystore.loseKey()
+
+        // Aplikaci jde zavřít a otevřít kolikrát chce (i úlohy na pozadí startují proces): mazání se nenabídne.
+        var sl = install.startAndRunActivity()
+        repeat(5) { sl = install.startAndRunActivity() }
+        val waiting = assertNotNull(sl.recoveryIssue.value)
+        assertEquals(CriticalSecretKind.MASTER_KEY_LOST, waiting.kind)
+        assertEquals(6, waiting.failedStarts)
+        assertEquals(1, waiting.failedBoots)
+        assertTrue(resolveRecoveryActions(waiting).showRetryOnly)
+        assertTrue(RecoveryPolicy.waitingForReboot(waiting), "the screen asks for a phone restart")
+        sl.recovery.createNew().await()
+        assertEquals(RecoveryProblem.NOT_ALLOWED, sl.recovery.state.value.problem)
+        assertTrue(install.nothingDeleted())
+
+        // Po restartu telefonu chyba trvá: teprve teď se nabídne začít znovu.
+        ProcessStart.rebootForTest()
+        sl = install.startAndRunActivity()
+        val escalated = assertNotNull(sl.recoveryIssue.value)
+        assertEquals(RecoveryPolicy.KEYSTORE_BOOTS, escalated.failedBoots)
+        assertFalse(resolveRecoveryActions(escalated).showRetryOnly)
+        assertTrue(install.nothingDeleted(), "still nothing deleted without the user's choice")
+    }
+
+    @Test
+    fun `start over deletes nothing when the keystore returns the key again before the user confirms`() {
+        val install = Install().apply { seed() }
+        install.keystore.loseKey()
+        val sl = install.startUntilEscalated()
+        assertFalse(resolveRecoveryActions(assertNotNull(sl.recoveryIssue.value)).showRetryOnly)
+
+        // Výpadek skončil, zatímco obrazovka pořád nabízí „Začít znovu“.
+        install.keystore.returnKey()
+        sl.recovery.createNew(confirmed = CriticalSecretKind.MASTER_KEY_LOST).await()
+
+        assertTrue(install.nothingDeleted())
+        assertNull(sl.recoveryIssue.value, "the app simply starts")
+        assertNull(sl.recovery.state.value.problem)
+        assertEquals(listOf("seed-1"), observationIds(sl))
+    }
+
+    @Test
+    fun `start over and restore delete nothing while the keystore does not respond`() {
+        val backup = app.pulse4.android.withJdbcRoomDb { source ->
+            source.observations().upsert(listOf(BackupFixtures.obs("from-backup", "WEIGHT", 79.5)))
+            java.io.ByteArrayOutputStream().also { BackupFixtures.service(source).export(it, BackupFixtures.pass.copyOf()) }.toByteArray()
+        }
+        val install = Install().apply { seed() }
+        install.keystore.loseKey()
+        val sl = install.startUntilEscalated()
+
+        // Klíč se „ztratil“ jen proto, že služba keystore neodpovídala; teď neodpovídá vůbec.
+        install.keystore.returnKey()
+        install.keystore.unavailable = true
+        sl.recovery.createNew(confirmed = CriticalSecretKind.MASTER_KEY_LOST).await()
+        assertEquals(RecoveryProblem.KEYSTORE_UNAVAILABLE, sl.recovery.state.value.problem)
+        assertTrue(install.nothingDeleted())
+
+        val recovery = coordinator(sl, install, backup)
+        recovery.restoreBackup("content://backup", BackupFixtures.pass.copyOf(), confirmed = CriticalSecretKind.MASTER_KEY_LOST).await()
+        assertEquals(RecoveryProblem.KEYSTORE_UNAVAILABLE, recovery.state.value.problem)
+        assertTrue(install.nothingDeleted())
+
+        // Keystore se vzpamatuje: „Zkusit znovu“ aplikaci spustí s původními daty.
+        install.keystore.unavailable = false
+        sl.recovery.retry().await()
+        assertNull(sl.recoveryIssue.value)
+        assertEquals(listOf("seed-1"), observationIds(sl))
+    }
+
+    @Test
+    fun `a confirmation given for another failure deletes nothing`() {
+        val install = Install().apply { seed() }
+        install.keystore.loseKey()
+        val sl = install.startUntilEscalated()
+
+        // Uživatel potvrdil „novou databázi, identita zůstane“; mezitím se stav změnil na ztracený hlavní klíč.
+        sl.recovery.createNew(confirmed = CriticalSecretKind.DB_KEY).await()
+
+        assertEquals(RecoveryProblem.NOT_ALLOWED, sl.recovery.state.value.problem)
+        assertTrue(install.nothingDeleted())
+        assertEquals(CriticalSecretKind.MASTER_KEY_LOST, sl.recoveryIssue.value?.kind)
+    }
+
+    @Test
+    fun `starting over forgets which watch files were downloaded and the old identity's plain state`() {
+        val install = Install().apply { seed() }
+        install.seedPlainState()
+        // Evidence stažených souborů je načtená v paměti procesu, jako po běžné synchronizaci.
+        val ledger = GarminSyncLedger.forDir(install.garminLedger.parentFile!!)
+        ledger.markSynced("128/4/7/2000/4096", 1_700_000_000_000)
+        assertTrue(ledger.isSynced("128/4/7/1000/2048"), "setup: the legacy USB ledger was merged")
+        install.keystore.loseKey()
+        val sl = install.startUntilEscalated()
+
+        sl.recovery.createNew(confirmed = CriticalSecretKind.MASTER_KEY_LOST).await()
+
+        assertNull(sl.recoveryIssue.value)
+        // Soubory, které v hodinkách ještě jsou, se do nové databáze načtou znovu.
+        assertFalse(install.garminLedger.exists())
+        assertFalse(install.legacyUsbLedger.exists())
+        assertFalse(ledger.isSynced("128/4/7/1000/2048"))
+        assertFalse(ledger.isSynced("128/4/7/2000/4096"))
+        assertFalse(install.peerRatchets.exists(), "addresses of the old identity's contacts are gone")
+        assertFalse(install.depositCache.exists())
+    }
+
+    private fun coordinator(sl: ServiceLocator, install: Install, backup: ByteArray) = RecoveryCoordinator(
+        sl = sl,
+        scope = scope,
+        documents = {
+            object : BackupDocuments {
+                override fun openForWrite(document: String): OutputStream? = null
+                override fun openForRead(document: String): InputStream = ByteArrayInputStream(backup)
+                override fun delete(document: String): Boolean = false
+            }
+        },
+        workDir = { File(install.dir, "backup") },
+    )
 
     private class MemoryPrefs : SharedPreferences {
         private val data = LinkedHashMap<String, Any?>()

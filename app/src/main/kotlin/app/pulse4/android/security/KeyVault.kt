@@ -3,6 +3,7 @@ package app.pulse4.android.security
 import app.pulse4.domain.runCatchingCancellable
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
@@ -59,6 +60,8 @@ data class CorruptedSecretIssue(
     val recoverable: Boolean = false,
     /** V kolika různých startech procesu se toto selhání objevilo, včetně současného (viz [RecoveryPolicy]). */
     val failedStarts: Int = 1,
+    /** V kolika různých startech zařízení (mezi nimi restart telefonu) se objevilo, včetně současného. */
+    val failedBoots: Int = 1,
     /** Krátký technický důvod (jen u nečitelné databáze: například plné úložiště nebo chybějící migrace). */
     val detail: String? = null,
 )
@@ -79,6 +82,7 @@ object SecretRecoveryState {
         recoverable: Boolean = isRecoverableKeystoreFailure(error),
         failedStarts: Int = 1,
         detail: String? = null,
+        failedBoots: Int = 1,
     ) {
         val prev = _issue.value
         // Ztracený hlavní klíč je příčinou všech ostatních selhání téhož startu, proto má přednost a nic ho nepřepíše.
@@ -95,6 +99,7 @@ object SecretRecoveryState {
                 error = error::class.simpleName ?: if (recoverable) "TransientKeystoreFailure" else "CorruptedSecret",
                 recoverable = recoverable,
                 failedStarts = failedStarts,
+                failedBoots = failedBoots,
                 detail = detail,
             )
         }
@@ -109,6 +114,13 @@ interface SecretSealer {
     fun seal(plain: ByteArray): ByteArray
     fun open(sealed: ByteArray): ByteArray
     fun hasMasterKey(): Boolean
+
+    /**
+     * Čerstvé ověření těsně před obnovou, která maže všechno zapečetěné: `true` jen tehdy, když úložiště klíčů teď
+     * prokazatelně funguje a hlavní klíč v něm není. Klíč, který se mezitím vrátil, i úložiště, které zrovna
+     * neodpovídá, znamenají `false`.
+     */
+    fun masterKeyProvablyLost(): Boolean = !hasMasterKey()
 }
 
 interface OperationalStateStore {
@@ -129,16 +141,22 @@ class KeyVault internal constructor(
     private val dbPathProvider: () -> File?,
     private val sealerOverride: SecretSealer? = null,
     private val recoveryState: SecretRecoveryState = SecretRecoveryState,
+    /** Složka `filesDir`: nezapečetěný stav vázaný na identitu, který se maže se ztraceným hlavním klíčem. */
+    private val filesDir: File? = null,
+    /** Značka startu zařízení ([DeviceBoot]); mimo Android ji řídí test. */
+    bootId: () -> String = { ProcessStart.boot },
 ) {
     constructor(context: Context) : this(
         noBackupDir = context.noBackupFilesDir,
         dbPathProvider = { context.getDatabasePath("pulse4.db") },
         sealerOverride = null,
         recoveryState = SecretRecoveryState,
+        filesDir = context.filesDir,
+        bootId = { DeviceBoot.id(context.applicationContext ?: context) },
     )
 
     private val alias = "pulse4.master.v1"
-    private val ledger = RecoveryLedger(File(noBackupDir, RecoveryLedger.FILE_NAME))
+    private val ledger = RecoveryLedger(File(noBackupDir, RecoveryLedger.FILE_NAME), boot = bootId)
 
     /** Prodleva před jediným tichým opakováním přechodné chyby Keystore (G-05); test ji zkracuje. */
     internal var transientRetryDelayMs = TRANSIENT_RETRY_DELAY_MS
@@ -155,7 +173,8 @@ class KeyVault internal constructor(
     ) {
         // Chybějící hlavní klíč se hlásí jako vlastní druh: obnova musí smazat všechno, co zapečetil (viz MASTER_KEY_LOST).
         val effective = if (kind != CriticalSecretKind.DB_UNREADABLE && isMasterKeyLoss(error)) CriticalSecretKind.MASTER_KEY_LOST else kind
-        recoveryState.report(effective, secretName, error, recoverable, ledger.recordFailure(effective.name), detail)
+        val count = ledger.recordFailure(effective.name)
+        recoveryState.report(effective, secretName, error, recoverable, count.starts, detail, count.boots)
     }
 
     /** Tajemství i databáze jsou čitelné: evidence selhání se nuluje. */
@@ -169,27 +188,15 @@ class KeyVault internal constructor(
 
     private val androidSealer: SecretSealer by lazy {
         object : SecretSealer {
-            @Synchronized
-            private fun masterKey(): SecretKey {
-                val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-                (ks.getKey(alias, null) as? SecretKey)?.let { return it }
-                if (hasSealedFiles()) throw MasterKeyMissingException("Hlavní klíč v Keystore chybí, ale existují zapečetěné soubory")
-                fun spec(strongBox: Boolean) = KeyGenParameterSpec.Builder(
-                    alias,
-                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-                )
-                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                    .setKeySize(256)
-                    .apply { if (strongBox && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) setIsStrongBoxBacked(true) }
-                    .build()
-                val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-                return try {
-                    gen.init(spec(strongBox = true)); gen.generateKey()
-                } catch (_: StrongBoxUnavailableException) {
-                    gen.init(spec(strongBox = false)); gen.generateKey()
-                }
-            }
+            /**
+             * Hlavní klíč se za ztracený prohlásí až po zkoušce, že Keystore funguje ([MasterKeyGuard]): samotné
+             * `null` z `getKey` na Androidu 9 až 11 znamená i spadlou službu keystore.
+             */
+            private val guard = MasterKeyGuard(AndroidKeystoreAccess, alias, PROBE_ALIAS, ::hasSealedFiles, SystemClock::elapsedRealtime)
+
+            private fun masterKey(): SecretKey = guard.key()
+
+            override fun masterKeyProvablyLost(): Boolean = guard.provablyLost()
 
             override fun seal(plain: ByteArray): ByteArray {
                 val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, masterKey()) }
@@ -299,9 +306,13 @@ class KeyVault internal constructor(
 
     /**
      * Vymaže výhradně to, co obnova nahrazuje: poškozenou identitu, nebo databázi i s jejím klíčem. Smaže něco až
-     * tehdy, když se selhání opakovalo v dalších startech procesu ([RecoveryPolicy]); jinak vrátí `false`, protože
-     * jediné selhání Keystore není důkaz poškození (G-05). Co se maže, určuje jen druh selhání: selhání klíče
-     * databáze nebo databáze samotné nikdy nemaže identitu ani ostatní tajemství a naopak (R3-8).
+     * tehdy, když se selhání opakovalo v dalších startech procesu a u selhání Keystore i po restartu telefonu
+     * ([RecoveryPolicy]); jinak vrátí `false`, protože jediné selhání Keystore není důkaz poškození (G-05). Co se
+     * maže, určuje jen druh selhání: selhání klíče databáze nebo databáze samotné nikdy nemaže identitu ani ostatní
+     * tajemství a naopak (R3-8).
+     *
+     * Těsně před mazáním se selhání ověří znovu ([stillFailing]): verdikt na obrazovce může být minuty starý
+     * a úložiště klíčů se mezitím mohlo vzpamatovat. Co jde teď přečíst, se nemaže.
      *
      * Databáze se maže dřív než její klíč (G-11): po pádu uprostřed zůstane klíč bez databáze, což další start
      * zvládne, nikdy databáze bez klíče. [clearIssue] = `false` nechá stav obnovy nastavený, dokud volající nezná
@@ -312,8 +323,9 @@ class KeyVault internal constructor(
         issue: CorruptedSecretIssue? = recoveryState.issue.value,
         clearIssue: Boolean = true,
     ): Boolean {
-        if (issue == null || ledger.failedStarts(issue.kind.name) < RecoveryPolicy.startsNeeded(issue.recoverable)) {
-            PLog.w("KeyVault") { "Odmítnuto mazání: selhání ${issue?.secretName} se zatím neopakovalo v dalším startu aplikace" }
+        val check = if (issue == null) ResetCheck.NOT_REPEATED else checkBeforeReset(issue)
+        if (issue == null || check != ResetCheck.PROCEED) {
+            PLog.w("KeyVault") { "Odmítnuto mazání pro ${issue?.secretName} (${issue?.kind}): $check" }
             return false
         }
         if (issue.kind == CriticalSecretKind.RETICULUM_IDENTITY) {
@@ -324,8 +336,7 @@ class KeyVault internal constructor(
         } else if (issue.kind == CriticalSecretKind.MASTER_KEY_LOST) {
             // Bez hlavního klíče nejde přečíst nic, co zapečetil; dokud něco z toho zůstane, nový klíč nevznikne.
             secrets.evictAll()
-            dbPathProvider()?.let { dbFile -> DB_FILE_SUFFIXES.forEach { File(dbFile.absolutePath + it).delete() } }
-            deleteEverythingSealedByLostKey(noBackupDir)
+            deleteEverythingSealedByLostKey(noBackupDir, filesDir, dbPathProvider())
         } else {
             secrets.evictAll()
             dbPathProvider()?.let { dbFile -> DB_FILE_SUFFIXES.forEach { File(dbFile.absolutePath + it).delete() } }
@@ -336,10 +347,70 @@ class KeyVault internal constructor(
         return true
     }
 
+    /**
+     * Smí obnova pro [issue] něco smazat? Kromě opakování v dalších startech ([RecoveryPolicy]) se selhání těsně
+     * před mazáním ověří znovu, bez zápisu do evidence ([ResetVerifier]).
+     */
+    internal fun checkBeforeReset(issue: CorruptedSecretIssue): ResetCheck =
+        ResetVerifier(noBackupDir, sealer, ::seal, ::open).check(issue, ledger.failures(issue.kind.name))
+
     companion object {
         const val DB_KEY_NAME = "db.key"
+        private const val PROBE_ALIAS = "pulse4.probe.v1"
         private const val TRANSIENT_RETRY_DELAY_MS = 80L
-        private val DB_FILE_SUFFIXES = listOf("", "-wal", "-shm", "-journal")
+        internal val DB_FILE_SUFFIXES = listOf("", "-wal", "-shm", "-journal")
+    }
+}
+
+/** Skutečný Android Keystore pro [MasterKeyGuard]. */
+private object AndroidKeystoreAccess : KeystoreAccess<SecretKey> {
+    private const val PROVIDER = "AndroidKeyStore"
+    private const val TRANSFORMATION = "AES/GCM/NoPadding"
+    private const val KEY_BITS = 256
+    private const val TAG_BITS = 128
+    private val PROBE_PLAIN = ByteArray(16) { it.toByte() }
+
+    private fun store(): KeyStore = KeyStore.getInstance(PROVIDER).apply { load(null) }
+
+    override fun find(alias: String): SecretKey? = store().getKey(alias, null) as? SecretKey
+
+    private fun spec(alias: String, strongBox: Boolean) = KeyGenParameterSpec.Builder(
+        alias,
+        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+    )
+        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+        .setKeySize(KEY_BITS)
+        .apply { if (strongBox && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) setIsStrongBoxBacked(true) }
+        .build()
+
+    override fun create(alias: String): SecretKey {
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER)
+        return try {
+            gen.init(spec(alias, strongBox = true)); gen.generateKey()
+        } catch (_: StrongBoxUnavailableException) {
+            gen.init(spec(alias, strongBox = false)); gen.generateKey()
+        }
+    }
+
+    /**
+     * Zkušební klíč je vždy softwarově/TEE krytý (bez StrongBoxu): jde o to, jestli služba keystore odpovídá. Klíč
+     * se po zkoušce smaže; zbylý po pádu procesu přepíše další zkouška (stejný alias).
+     */
+    override fun probe(alias: String) {
+        val ks = store()
+        try {
+            val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER)
+            gen.init(spec(alias, strongBox = false))
+            gen.generateKey()
+            val key = ks.getKey(alias, null) as? SecretKey ?: throw ProviderException("Zkušební klíč nejde přečíst")
+            val enc = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key) }
+            val sealed = enc.doFinal(PROBE_PLAIN)
+            val dec = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, enc.iv)) }
+            if (!dec.doFinal(sealed).contentEquals(PROBE_PLAIN)) throw ProviderException("Zkušební klíč vrátil jiná data")
+        } finally {
+            runCatchingCancellable { ks.deleteEntry(alias) }
+        }
     }
 }
 
@@ -584,10 +655,35 @@ private const val SEALED_FILE_SUFFIX = ".enc"
 private fun isMasterKeyLoss(error: Throwable): Boolean =
     generateSequence(error) { it.cause }.take(MAX_CAUSES).any { it is MasterKeyMissingException }
 
-/** Klíč databáze, klíč souborů, všechna tajemství a soubory zapečetěné klíčem souborů (`*.enc`). */
-private fun deleteEverythingSealedByLostKey(noBackupDir: File) {
-    val keyFiles = listOf(KeyVault.DB_KEY_NAME, "${KeyVault.DB_KEY_NAME}.tmp", SealedFiles.KEY_NAME, "${SealedFiles.KEY_NAME}.tmp")
-    keyFiles.forEach { File(noBackupDir, it).delete() }
-    File(noBackupDir, "secrets").listFiles()?.forEach { if (it.isFile) it.delete() }
+/**
+ * Nezapečetěný stav, který patří ke ztracené databázi a identitě a po „Začít znovu“ by jen škodil:
+ * - evidence souborů už stažených z Garmin hodinek (`garmin-ble/synced.txt` a starší `usb-synced.txt`): s ní by se
+ *   soubory, které v hodinkách ještě jsou, do nové databáze už nikdy nenačetly;
+ * - ratchety kontaktů staré identity a rozpracované zásilky pro propagation uzel (`filesDir`): seznam adres bývalých
+ *   kontaktů a zprávy, které už nemá kdo odeslat.
+ */
+internal fun lostKeyLeftovers(noBackupDir: File, filesDir: File?): List<File> = listOfNotNull(
+    File(noBackupDir, "garmin-ble/synced.txt"),
+    File(noBackupDir, "garmin-ble/usb-synced.txt"),
+    filesDir?.let { File(it, "rns_peer_ratchets.json") },
+    filesDir?.let { File(it, "rns_peer_ratchets.json.tmp") },
+    filesDir?.let { File(it, "rns_deposit_cache") },
+)
+
+/**
+ * Smaže databázi, klíč databáze, klíč souborů, všechna tajemství, soubory zapečetěné klíčem souborů (`*.enc`)
+ * a nezapečetěný stav vázaný na ztracenou databázi a identitu ([lostKeyLeftovers]).
+ *
+ * Pořadí je kvůli pádu uprostřed: klíčové soubory, podle kterých se ztráta hlavního klíče pozná (`secrets`,
+ * klíč souborů, klíč databáze), jdou až nakonec a klíč databáze úplně poslední (databáze nikdy nezůstane bez
+ * klíče, G-11). Přerušené mazání tak další start znovu ohlásí jako ztracený hlavní klíč a obnova ho dokončí;
+ * dřív zůstaly po pádu soubory `*.enc`, které už nic nepřečte ani nesmaže.
+ */
+private fun deleteEverythingSealedByLostKey(noBackupDir: File, filesDir: File?, dbFile: File?) {
+    lostKeyLeftovers(noBackupDir, filesDir).forEach { it.deleteRecursively() }
     noBackupDir.walkBottomUp().filter { it.isFile && it.name.endsWith(SEALED_FILE_SUFFIX) }.forEach { it.delete() }
+    dbFile?.let { db -> KeyVault.DB_FILE_SUFFIXES.forEach { File(db.absolutePath + it).delete() } }
+    File(noBackupDir, "secrets").listFiles()?.forEach { if (it.isFile) it.delete() }
+    listOf("${SealedFiles.KEY_NAME}.tmp", SealedFiles.KEY_NAME, "${KeyVault.DB_KEY_NAME}.tmp", KeyVault.DB_KEY_NAME)
+        .forEach { File(noBackupDir, it).delete() }
 }

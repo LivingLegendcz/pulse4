@@ -120,6 +120,7 @@ class ServiceLocator internal constructor(
                 noBackupDir = context.noBackupFilesDir,
                 dbPathProvider = { context.getDatabasePath("pulse4.db") },
                 sealerOverride = sealerOverride,
+                filesDir = context.filesDir,
             )
         } else {
             KeyVault(context)

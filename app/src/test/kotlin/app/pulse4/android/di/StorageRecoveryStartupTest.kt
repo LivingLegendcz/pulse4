@@ -142,12 +142,16 @@ class StorageRecoveryStartupTest {
 
         fun startAndRunActivity(): ServiceLocator = start().also { sl -> runBlocking { runActivityStartup(sl) } }
 
-        /** Spouští aplikaci, dokud obrazovka obnovy nenabídne akce, které něco mažou. */
+        /**
+         * Spouští aplikaci, dokud obrazovka obnovy nenabídne akce, které něco mažou. Selhání, za kterým může být
+         * Keystore, se musí zopakovat i po restartu telefonu, proto se mezi starty „restartuje telefon“.
+         */
         fun startUntilEscalated(): ServiceLocator {
             var sl = startAndRunActivity()
             var starts = 1
             while (resolveRecoveryActions(assertNotNull(sl.recoveryIssue.value)).showRetryOnly) {
                 check(starts++ < RecoveryPolicy.TRANSIENT_STARTS) { "setup: no escalation after $starts starts" }
+                if (RecoveryPolicy.bootsNeeded(assertNotNull(sl.recoveryIssue.value).kind) > 1) ProcessStart.rebootForTest()
                 sl = startAndRunActivity()
             }
             return sl

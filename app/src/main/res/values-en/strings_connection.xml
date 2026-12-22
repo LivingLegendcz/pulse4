@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lists of relay servers and mailboxes (Settings, Connection). -->
+<resources>
+    <string name="connection_relays_title">RELAY SERVERS (%1$d)</string>
+    <string name="connection_relays_empty">You have no relay server saved. Data is exchanged only on a shared Wi-Fi.</string>
+    <string name="connection_relay_added">Server %1$s is in the list.</string>
+    <string name="connection_relay_removed">The server has been removed.</string>
+    <string name="connection_mailboxes_title">Mailboxes for messages while the phone is off:</string>
+    <string name="connection_mailboxes_empty">You have no mailbox. Messages arrive only when both phones are connected at the same time.</string>
+    <string name="connection_mailbox_address">Mailbox address (32 characters)</string>
+    <string name="connection_mailbox_added">The mailbox is in the list. Your contacts will learn about it at the next sync.</string>
+    <string name="connection_mailbox_removed">The mailbox has been removed.</string>
+    <string name="connection_order_hint">The first one that works is used. If it goes down, the next in order takes over.</string>
+    <string name="connection_status_in_use">In use now</string>
+    <string name="connection_status_failed">Not responding, will be tried later</string>
+    <string name="connection_status_ready">Ready as a backup</string>
+    <string name="connection_status_off">Off</string>
+    <string name="connection_network_any">Wi-Fi and mobile data</string>
+    <string name="connection_network_wifi">Wi-Fi only</string>
+    <string name="connection_network_cellular">Mobile data only</string>
+    <string name="connection_enable">Use %1$s</string>
+    <string name="connection_test">Test</string>
+    <string name="connection_test_ok">Responds (%1$d ms)</string>
+    <string name="connection_test_failed">Not responding</string>
+    <string name="connection_move_up">Move %1$s up</string>
+    <string name="connection_move_down">Move %1$s down</string>
+    <string name="connection_remove">Remove %1$s</string>
+</resources>

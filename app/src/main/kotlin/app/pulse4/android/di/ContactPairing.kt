@@ -73,6 +73,11 @@ class ContactPairingService(
     private val onRequestChanged: (PairingRequests.Change, PairingRequest) -> Unit = { _, _ -> },
     /** Adresa (lxmf.delivery) odvozená z veřejného klíče, bez registrace v transportu. */
     private val addressOf: (pubB64: String) -> String = { ReticulumBridge.derivePrimaryDeliveryHash(it) },
+    /**
+     * Kontakt se právě uložil, nebo nás spároval on; protistrana o nás nemusí nic vědět, takže se jí naše schránka
+     * oznámí znovu. `mailbox` je schránka z jejího kódu, pokud ji kód nesl ([ContactMailboxService.onPaired]).
+     */
+    private val onPaired: (address: String, mailbox: String?) -> Unit = { _, _ -> },
     /** Nová pozvánka do vlastního párovacího kódu. */
     newInvite: () -> String = { Pairing.newInvite() },
 ) {
@@ -100,6 +105,7 @@ class ContactPairingService(
      * na něj. [claimedAddress] je adresa uvedená v kódu; musí odpovídat adrese odvozené z klíče.
      *
      * @param invite pozvánka z kódu protistrany; pozdrav ji vrátí, aby protistrana poznala, že jde o její kód
+     * @param mailbox schránka z kódu protistrany; ukládá se do ní už pozdrav
      */
     fun saveContact(
         pub: String,
@@ -107,6 +113,7 @@ class ContactPairingService(
         name: String,
         invite: String? = null,
         nowMs: Long = System.currentTimeMillis(),
+        mailbox: String? = null,
     ): PairingOutcome {
         val me = self()
         // Adresa se odvodí dřív, než se klíč zapíše do transportu: podvržený kód v něm nesmí nic změnit. Dřív se klíč
@@ -115,27 +122,33 @@ class ContactPairingService(
         return when {
             pub == me.pub || address == me.id -> PairingOutcome.OwnCode
             address == null || (claimedAddress != null && !Pairing.addressMatches(claimedAddress, address)) -> PairingOutcome.AddressMismatch
-            else -> storeContact(me, pub, address, ContactHello.cleanName(name).ifEmpty { Pairing.fingerprint(pub) }, invite, nowMs)
+            else -> {
+                val contact = ContactRow(address, ContactHello.cleanName(name).ifEmpty { Pairing.fingerprint(pub) }, pub, Pairing.fingerprint(pub), nowMs)
+                storeContact(me, contact, invite, mailbox)
+            }
         }
     }
 
     /** Zapíše ověřený kontakt (klíč do transportu, řádek do databáze), pošle mu pozdrav a hned zkusí, co pro něj čeká. */
-    private fun storeContact(me: PairingSelf, pub: String, address: String, name: String, invite: String?, nowMs: Long): PairingOutcome {
-        val registered = registerKey(pub)
+    private fun storeContact(me: PairingSelf, contact: ContactRow, invite: String?, mailbox: String?): PairingOutcome {
+        val address = contact.identity
+        val nowMs = contact.verifiedAtMs
+        val registered = registerKey(contact.publicKeyB64)
         if (!Pairing.addressMatches(registered, address)) {
             // Transport z klíče odvodil jinou adresu než aplikace: takový kontakt by nešel oslovit. Co se právě
             // zapsalo, se z transportu vrátí (klíč skutečného kontaktu se stejnou adresou zůstává).
             if (contacts.get(registered) == null) unregisterKey(registered)
             return PairingOutcome.AddressMismatch
         }
-        contacts.upsert(ContactRow(address, name, pub, Pairing.fingerprint(pub), nowMs))
+        contacts.upsert(contact)
+        runCatchingCancellable { onPaired(address, mailbox) }
         update { it.paired(address, nowMs) }
         // Vlastní uložení kontaktu se nebrzdí (na rozdíl od podnětů protistrany v [afterReceive]).
         outbox.sendWaitingNow(address, nowMs, forgetDeposit)
         // Opakované uložení téhož kontaktu neposílá další pozdrav vedle toho, který ještě neodešel.
         outbox.enqueueReplacing(ContactHello.message(me.id, me.pub, me.name, address, nowMs, invite))
         runCatchingCancellable { onQueued() }
-        return PairingOutcome.Saved(address, name)
+        return PairingOutcome.Saved(address, contact.displayName)
     }
 
     /** Uživatel porovnal otisk a žádost přijal: kontakt se uloží stejně jako z QR kódu. */
@@ -228,7 +241,10 @@ class ContactPairingService(
         update { greeted.entries.fold(it) { acc, (address, at) -> acc.paired(address, nowMs).helloHandled(address, at, nowMs) } }
         // Z podnětu protistrany nejvýš jednou za [RESEND_MIN_INTERVAL_MS]: kontakt, který posílá pozdravy dokola, tím
         // nevynutí opakované nahrávání všeho, co pro něj na uzlu leží.
-        val resent = greeted.keys.filter { peerResends.allows(it, nowMs) }.onEach { outbox.sendWaitingNow(it, nowMs, forgetDeposit) }
+        val resent = greeted.keys.filter { peerResends.allows(it, nowMs) }.onEach {
+            runCatchingCancellable { onPaired(it, null) }
+            outbox.sendWaitingNow(it, nowMs, forgetDeposit)
+        }
         if (resent.isNotEmpty()) runCatchingCancellable { onQueued() }
     }
 

@@ -232,19 +232,23 @@ class OutboxSendGateAndAckGuardTest {
         val v2 = parked("2026-12-10", 2)
         val v3 = parked("2026-12-10", 3)
         val otherDay = parked("2026-12-11", 1)
-        // Zprávy, které se neslučují (zde revize plánu), se vracejí všechny a ve svém pořadí.
+        // Zprávy, které se neslučují (zde návrhy k plánu), se vracejí všechny a ve svém pořadí.
+        val prop1 = parked("proposal", 1, Kinds.PLAN_PROPOSAL)
+        val prop2 = parked("proposal", 2, Kinds.PLAN_PROPOSAL)
+        // Kopie plánu nese celý stav plánu (A-02), takže se chová jako souhrn dne: vrací se jen nejnovější.
         val rev1 = parked("plan", 1, Kinds.PLAN_REVISION)
         val rev2 = parked("plan", 2, Kinds.PLAN_REVISION)
         // Den, ke kterému mezitím čeká novější verze ve frontě.
         val stale = parked("2026-12-12", 1)
         val fresh = ob.queue("2026-12-12", 5)
 
-        val kinds = setOf(Kinds.PROJECTION_UPSERT, Kinds.PLAN_REVISION)
-        assertEquals(4, ob.requeueRejectedByPeer("bob", kinds, 1_000L))
+        val kinds = setOf(Kinds.PROJECTION_UPSERT, Kinds.PLAN_REVISION, Kinds.PLAN_PROPOSAL)
+        assertEquals(5, ob.requeueRejectedByPeer("bob", kinds, 1_000L))
 
         assertEquals(DeliveryState.SUPERSEDED, store.find(v1)!!.state)
         assertEquals(DeliveryState.SUPERSEDED, store.find(v2)!!.state)
+        assertEquals(DeliveryState.SUPERSEDED, store.find(rev1)!!.state)
         assertEquals(DeliveryState.SUPERSEDED, store.find(stale)!!.state)
-        assertEquals(setOf(v3, otherDay, rev1, rev2, fresh), ob.due(1_000L).map { it.eventId }.toSet())
+        assertEquals(setOf(v3, otherDay, prop1, prop2, rev2, fresh), ob.due(1_000L).map { it.eventId }.toSet())
     }
 }

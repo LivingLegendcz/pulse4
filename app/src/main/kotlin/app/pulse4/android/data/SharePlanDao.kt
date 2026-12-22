@@ -17,6 +17,7 @@ data class InFlightRow(
  * Dotazy plánovače sdílení nad evidencí odeslaného a frontou. Jsou tu zvlášť, aby plánovač při běžném běhu
  * nečetl celou evidenci ani těla zpráv ve frontě.
  */
+@Suppress("TooManyFunctions") // jedna funkce na dotaz
 @Dao
 interface SharePlanDao {
     /**
@@ -33,15 +34,35 @@ interface SharePlanDao {
     @Query("SELECT * FROM sent_projection WHERE objectKey LIKE 'daily/%' OR objectKey LIKE 'activity/%'")
     fun shared(): List<SentRow>
 
+    /** Evidence kopií sdílených plánů a odpovědí na návrhy (A-02); plánovač ji porovnává celou při každém běhu. */
+    @Query("SELECT * FROM sent_projection WHERE objectKey LIKE 'plan/%' OR objectKey LIKE 'decision/%'")
+    fun planLedger(): List<SentRow>
+
     /**
      * Příjemce o svou kopii mohl přijít: vše, co u něj podle evidence může být, se označí k opětovnému porovnání.
      * Odebrání (potvrzené `''` i čekající `'pending:'`) zůstávají, jak jsou.
      */
     @Query(
         "UPDATE sent_projection SET contentHash = :marker WHERE recipient = :recipient " +
-            "AND contentHash NOT IN ('', 'pending:') AND (objectKey LIKE 'daily/%' OR objectKey LIKE 'activity/%')",
+            "AND contentHash NOT IN ('', 'pending:') AND (objectKey LIKE 'daily/%' OR objectKey LIKE 'activity/%' " +
+            "OR objectKey LIKE 'plan/%' OR objectKey LIKE 'decision/%')",
     )
     fun markRecipient(recipient: String, marker: String): Int
+
+    /** Evidence všeho sdíleného u jednoho příjemce: dny, aktivity a kopie plánů (odpovědi na návrhy se neodebírají). */
+    @Query(
+        "SELECT * FROM sent_projection WHERE recipient = :recipient " +
+            "AND (objectKey LIKE 'daily/%' OR objectKey LIKE 'activity/%' OR objectKey LIKE 'plan/%')",
+    )
+    fun copiesOf(recipient: String): List<SentRow>
+
+    /** Smaže evidenci odpovědí na návrhy příjemce, který už není kontaktem; odpovědi se nikdy neodebírají. */
+    @Query("DELETE FROM sent_projection WHERE recipient = :recipient AND objectKey LIKE 'decision/%'")
+    fun forgetDecisionsFor(recipient: String): Int
+
+    /** Smaže evidenci objektů [keys] u všech příjemců (odpovědi na návrhy, které už vlastník nedrží). */
+    @Query("DELETE FROM sent_projection WHERE objectKey IN (:keys)")
+    fun forgetKeys(keys: List<String>): Int
 
     /** Zruší záznam o odložení u objektu, který se příjemci nikdy nezařadil (verze 0) a už se mu posílat nemá. */
     @Query("DELETE FROM sent_projection WHERE recipient = :recipient AND objectKey = :objectKey AND version <= 0")

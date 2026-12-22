@@ -56,6 +56,12 @@ interface ReceiverStore {
      * jinak by pozdě doručený starší upsert odvolaná data znovu uložil.
      */
     fun removeObject(author: String, objectType: String, objectId: String, version: Long)
+
+    /**
+     * ID objektů typu [objectType], které od [author] právě držíme (bez odebraných). Slouží handlerům, které omezují,
+     * kolik objektů smí jeden kontakt uložit; úložiště, které to neumí, nevrací nic a limit se neuplatní.
+     */
+    fun objectIds(author: String, objectType: String): Collection<String> = emptyList()
     fun group(groupId: String): Group?
     fun putGroup(group: Group)
 
@@ -284,6 +290,13 @@ object BuiltInHandlers {
     private val allowedProjectionTypes = setOf("daily", "activity")
 
     /**
+     * Co smí autor u příjemce odebrat: své projekce a kopii svého plánu (odvolané právo k plánu, A-02). Klíč úložiště
+     * obsahuje autora, takže nikdo nemůže odebrat cizí objekt. Starší verze aplikace odebrání plánu odmítnou jako
+     * neplatné; kopii plánu ale nikde nezobrazovaly.
+     */
+    private val removableTypes = allowedProjectionTypes + "plan"
+
+    /**
      * Projekce o autorovi smí publikovat jen on sám: klíč úložiště vždy obsahuje autora z ověřené obálky,
      * takže cizí objekt nelze přepsat. Starší verze nikdy nevrací stav zpět.
      */
@@ -299,7 +312,7 @@ object BuiltInHandlers {
     }
 
     val projectionRemove = KindHandler { env, _, store, _ ->
-        if (env.objectType !in allowedProjectionTypes || env.objectId.isBlank() || env.objectId.length > 128) {
+        if (env.objectType !in removableTypes || env.objectId.isBlank() || env.objectId.length > 128) {
             return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         }
         val cur = store.objectVersion(env.author, env.objectType, env.objectId)

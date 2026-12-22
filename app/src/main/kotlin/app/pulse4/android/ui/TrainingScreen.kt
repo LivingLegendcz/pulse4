@@ -86,8 +86,6 @@ import app.pulse4.android.di.ServiceMigrations
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
 import app.pulse4.domain.Sport
 import app.pulse4.provider.ProviderError
-import app.pulse4.sync.Wire
-import app.pulse4.training.ChangeProposal
 import app.pulse4.training.ExportLevel
 import app.pulse4.training.ExportOutcome
 import app.pulse4.training.ExportRunner
@@ -98,12 +96,12 @@ import app.pulse4.training.StepType
 import app.pulse4.training.SubmitResult
 import app.pulse4.training.WorkoutNode
 import app.pulse4.ui.DateInput
+import app.pulse4.ui.GarminCalendarHint
 import app.pulse4.ui.IntervalForm
 import app.pulse4.ui.Labels
 import app.pulse4.ui.StepForm
 import app.pulse4.ui.WorkoutDraft
 import app.pulse4.ui.WorkoutText
-import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -149,7 +147,9 @@ fun TrainingScreen(sl: ServiceLocator) {
         )
     }
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
-    var dateText by rememberSaveable { mutableStateOf(LocalDate.now().plusDays(1).toString()) }
+    // „Dnes“ podle pásma z Nastavení, které se samo přepne o půlnoci; pásmo telefonu se může lišit.
+    val today by rememberCurrentDate(remember(sl.settings.zoneId) { java.time.ZoneId.of(sl.settings.zoneId) })
+    var dateText by rememberSaveable { mutableStateOf(today.plusDays(1).toString()) }
 
     // Stav plánu a akce drží TrainingViewModel (bod 41); obrazovka jen zobrazuje.
     val vm: TrainingViewModel = androidx.lifecycle.viewmodel.compose.viewModel { TrainingViewModel(sl) }
@@ -158,7 +158,12 @@ fun TrainingScreen(sl: ServiceLocator) {
     val exportRecords by vm.records.collectAsStateWithLifecycle()
     val status by vm.status.collectAsStateWithLifecycle()
     val proposals by vm.proposals.collectAsStateWithLifecycle()
-    val date = DateInput.parse(dateText, LocalDate.now())
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    val userTemplates by vm.templates.collectAsStateWithLifecycle()
+    // Spolupráce na plánech (H2-04): sdílení vlastního plánu, plány od ostatních a vlastní návrhy.
+    val collab: PlanCollaborationViewModel = androidx.lifecycle.viewmodel.compose.viewModel { PlanCollaborationViewModel(sl) }
+    LaunchedEffect(planId) { collab.bindOwnPlan(planId) }
+    val date = DateInput.parse(dateText, today)
     val scheduledList = head?.workouts?.sortedBy { it.date }.orEmpty()
 
     val templates = remember {
@@ -580,6 +585,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                 }
             }
         }
+        UserTemplatesRow(userTemplates, onLoad = { draft = WorkoutDraft(it) }, onDelete = { vm.deleteTemplate(it.id) })
 
         Spacer(Modifier.height(16.dp))
 
@@ -807,7 +813,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                         singleLine = true
                     )
                     Button(
-                        enabled = draft.valid && planId != null && date is DateInput.Parsed.Ok,
+                        enabled = draft.valid && planId != null && date is DateInput.Parsed.Ok && !busy,
                         onClick = {
                             val picked = (date as DateInput.Parsed.Ok).date.toString()
                             vm.saveToPlan(draft.workout, picked)
@@ -822,6 +828,9 @@ fun TrainingScreen(sl: ServiceLocator) {
                 when (val d = date) {
                     DateInput.Parsed.Invalid -> Text(stringResource(R.string.ui_neplatne_datum_pouzijte_format_rrrr_mm), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     is DateInput.Parsed.Ok -> if (d.inPast) Text(stringResource(R.string.ui_poznamka_zvolene_datum_je_v_minulosti), style = MaterialTheme.typography.labelSmall, color = Color(0xFFF59E0B))
+                }
+                TextButton(enabled = draft.valid, onClick = { vm.saveTemplate(draft.workout) }) {
+                    Text(stringResource(R.string.plans_template_save), color = Color(0xFF94A3B8))
                 }
 
                 status?.let {
@@ -880,7 +889,9 @@ fun TrainingScreen(sl: ServiceLocator) {
             }
         } else {
             scheduledList.forEach { sw ->
-                val rec = exportRecords[sw.id]
+                val stored = exportRecords[sw.id]
+                // Trénink přesunutý v plánu: starý stav kalendáře neplatí, dokud se znovu neexportuje (ExportRecord.movedTo).
+                val rec = stored?.movedTo(sw.date)
                 val swAccent = if (sw.workout.sport == Sport.CYCLING) Color(0xFF38BDF8) else Color(0xFF2DD4BF)
                 val swArt = if (sw.workout.sport == Sport.CYCLING) R.drawable.img_sport_cycling_hero else R.drawable.img_motif_running_stride
 
@@ -978,6 +989,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                                     )
                                 }
                             }
+                            GarminCalendarHintText(GarminCalendarHint.of(stored, sw.date))
 
                             Spacer(Modifier.height(10.dp))
 
@@ -985,6 +997,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                             // a teprve při jednoznačném výsledku pokračuje (ExportRunner.resolveUncertain).
                             OutlinedButton(
                                 onClick = { vm.export(sw) },
+                                enabled = !busy,
                                 shape = RoundedCornerShape(10.dp),
                                 border = BorderStroke(1.dp, swAccent.copy(alpha = 0.60f))
                             ) {
@@ -999,44 +1012,17 @@ fun TrainingScreen(sl: ServiceLocator) {
                                     fontWeight = FontWeight.Bold,
                                 )
                             }
+                            OwnWorkoutActions(
+                                sw, today, busy, inGarmin = stored?.garminWorkoutId != null,
+                                onMove = { vm.moveWorkout(sw, it) }, onDelete = { vm.deleteWorkout(sw) },
+                            )
                         }
                     }
                 }
             }
         }
 
-        if (proposals.isNotEmpty()) {
-            Spacer(Modifier.height(16.dp))
-            Text(stringResource(R.string.ui_cekajici_p2p_navrhy_zmen_planu),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFFF59E0B),
-                letterSpacing = 1.1.sp
-            )
-            Spacer(Modifier.height(6.dp))
-            proposals.forEach { p ->
-                val prop = remember(p.json) { Wire.json.decodeFromString(ChangeProposal.serializer(), p.json) }
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1724)),
-                    border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.4f)),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
-                ) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(
-                            "Od ${prop.authorId.take(8)} · ${pluralStringResource(R.plurals.ui2_changes, prop.ops.size, prop.ops.size)} · ${Labels.proposal(app.pulse4.training.ProposalStatus.valueOf(p.status))}",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMonoFamily),
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton({ vm.decide(p.id, accept = true) }) { Text(stringResource(R.string.ui_prijmout), color = Color(0xFF2DD4BF), fontWeight = FontWeight.Bold) }
-                            TextButton({ vm.decide(p.id, accept = false) }) { Text(stringResource(R.string.ui_zamitnout), color = Color(0xFFEF4444)) }
-                        }
-                    }
-                }
-            }
-        }
+        TrainingCollaboration(collab, head, proposals, busy, today, draft.workout.takeIf { draft.valid }, onDecide = vm::decide)
     }
 
     when (dialog) {

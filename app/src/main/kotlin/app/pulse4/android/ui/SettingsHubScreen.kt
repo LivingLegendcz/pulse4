@@ -1299,6 +1299,7 @@ private fun GlobalSharingSection(
                                         color = Color(0xFF38BDF8)
                                     )
                                 }
+                                PlanRightsGainedLines(diff.planRightsGained, ::contactName)
                                 if (diff.planRightsWidened) {
                                     Text(
                                         "Rozšíření oprávnění k tréninkovým plánům (${diff.widenedPlanIds.sorted().joinToString(", ")}) oproti některému slučovanému grantu.",

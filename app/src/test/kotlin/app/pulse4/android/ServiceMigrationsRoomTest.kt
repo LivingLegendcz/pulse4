@@ -46,6 +46,7 @@ import app.pulse4.training.ChangeProposal
 import app.pulse4.training.DurationSpec
 import app.pulse4.training.PlanOp
 import app.pulse4.training.PlanRevision
+import app.pulse4.training.PlanWire
 import app.pulse4.training.ScheduledWorkout
 import app.pulse4.training.StepType
 import app.pulse4.training.TargetSpec
@@ -68,10 +69,49 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
 import org.bouncycastle.crypto.params.X25519PrivateKeyParameters
 
 class ServiceMigrationsRoomTest {
+
+    @Test
+    fun `queued plan copy keeps the viewer's right when the legacy identity migration rewrites it`() {
+        val (_, selfPubB64) = testPublicKey(10)
+        val (_, peerPubB64) = testPublicKey(42)
+        val (selfLxmf, selfLegacy) = ServiceMigrations.deriveDeliveryHashes(selfPubB64)
+        val (peerLxmf, peerLegacy) = ServiceMigrations.deriveDeliveryHashes(peerPubB64)
+        val planId = "plan-${selfLegacy.take(8)}"
+        withTempDb { _, db ->
+            val workout = Workout("w-1", "Klus", Sport.RUNNING, listOf(WorkoutNode.Step(StepType.WORK, DurationSpec.Time(1800), TargetSpec.None)), selfLegacy)
+            val rev = PlanRevision(planId, selfLegacy, 1L, null, selfLegacy, 1_000L, listOf(ScheduledWorkout("sw-1", workout, selfLegacy, "2026-11-18")))
+            db.plans().insertRevision(PlanRevisionRow(planId, 1L, Wire.json.encodeToString(PlanRevision.serializer(), rev)))
+            db.contacts().upsert(ContactRow(peerLegacy, "Máma", peerPubB64, "fp-1", verifiedAtMs = 1_000L))
+            // Kopie plánu pro diváka nese i jeho právo (A-02); verze obálky se tu shoduje s číslem revize.
+            val copy = JsonObject(Wire.json.encodeToJsonElement(PlanRevision.serializer(), rev).jsonObject + ("right" to JsonPrimitive("PROPOSE")))
+            val msg = MessageBuilder(selfLegacy) { "ev-plan" }.build(peerLegacy, Kinds.PLAN_REVISION, "plan", planId, 1L, copy.toString(), 3_000L)
+            db.outbox().insert(
+                OutboxRow(
+                    eventId = "ev-plan", recipient = peerLegacy, kind = Kinds.PLAN_REVISION, objectType = "plan", objectId = planId,
+                    objectVersion = 1L, grantId = null, wire = Wire.encode(msg), createdAtMs = 3_000L, state = DeliveryState.QUEUED.name,
+                    attempts = 0, nextAttemptAtMs = 0L, lastError = null,
+                ),
+            )
+            val settings = Settings(db)
+            runBlocking { settings.warmUp() }
+
+            ServiceMigrations.migrateLegacyPulseIdentities(db, settings, selfPubB64)
+
+            val rewritten = assertNotNull(Wire.decode(assertNotNull(db.outbox().find("ev-plan")).wire))
+            val replica = assertNotNull(PlanWire.decodeReplica(rewritten.payload))
+            assertEquals(PlanRight.PROPOSE, replica.right, "the right given to the viewer must survive the rewrite")
+            assertEquals(selfLxmf, replica.revision.ownerId)
+            assertEquals(peerLxmf, rewritten.envelope.recipient)
+            assertEquals(Wire.hashOf(rewritten.payload), rewritten.envelope.contentHash)
+        }
+    }
 
     private fun testPublicKey(seedByte: Byte): Pair<String, String> {
         val privBytes = ByteArray(32) { (it + seedByte.toInt()).toByte() }

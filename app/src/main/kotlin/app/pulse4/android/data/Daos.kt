@@ -228,12 +228,31 @@ interface PlanDao {
     @Query("SELECT * FROM proposal WHERE id = :id") fun proposal(id: String): ProposalRow?
     @Query("SELECT * FROM proposal") fun allProposalsNow(): List<ProposalRow>
     @Query("SELECT * FROM proposal WHERE status IN ('PENDING','CONFLICT') ORDER BY id") fun openProposals(): Flow<List<ProposalRow>>
+    @Query("SELECT * FROM proposal WHERE status IN ('PENDING','CONFLICT') ORDER BY id") fun openProposalsNow(): List<ProposalRow>
+    @Query("SELECT DISTINCT planId FROM plan_revision ORDER BY planId") fun planIds(): List<String>
+    /** Číslo hlavy plánu; mění se s každou úpravou, i s tou, kterou přinesla zpráva spolupracovníka. */
+    @Query("SELECT MAX(revision) FROM plan_revision WHERE planId = :planId") fun headRevisionFlow(planId: String): Flow<Long?>
+    /** Revize plánu starší než [below]; každá nese celý plán, proto se drží jen posledních několik ([app.pulse4.training.PlanHistory]). */
+    @Query("DELETE FROM plan_revision WHERE planId = :planId AND revision < :below") fun pruneRevisions(planId: String, below: Long): Int
+    @Query("SELECT * FROM proposal WHERE planId = :planId ORDER BY id") fun proposalsFor(planId: String): List<ProposalRow>
+    /** Vlastní návrhy odeslané do cizích plánů (stav `OUTGOING`, viz [app.pulse4.android.di.PlanCollaboration]). */
+    @Query("SELECT * FROM proposal WHERE status = 'OUTGOING' ORDER BY id") fun outgoingProposals(): Flow<List<ProposalRow>>
+    @Query("SELECT * FROM proposal WHERE status = 'OUTGOING' ORDER BY id") fun outgoingProposalsNow(): List<ProposalRow>
+    @Query("DELETE FROM proposal WHERE id = :id") fun deleteProposal(id: String): Int
+    /** Přepíše uložený vlastní návrh; smazaný (skrytý) řádek tím nevznikne znovu. */
+    @Query("UPDATE proposal SET json = :json WHERE id = :id AND status = 'OUTGOING'") fun updateOutgoing(id: String, json: String): Int
+    /** Vyřízené návrhy spolupracovníků k plánu (přijaté a zamítnuté); vlastní odeslané návrhy mají stav `OUTGOING`. */
+    @Query("SELECT * FROM proposal WHERE planId = :planId AND status IN ('ACCEPTED','REJECTED') ORDER BY id") fun decidedProposals(planId: String): List<ProposalRow>
+    @Query("DELETE FROM proposal WHERE id IN (:ids)") fun deleteProposals(ids: List<String>): Int
+    /** ID objektů druhu [type], které držíme od autora [author] (kolik kopií plánů nám kdo poslal). */
+    @Query("SELECT objectId FROM received_object WHERE author = :author AND objectType = :type") fun receivedObjectIds(author: String, type: String): List<String>
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun putExport(row: ExportRow)
     @Query("SELECT * FROM export_record WHERE planId = :planId") fun exports(planId: String): List<ExportRow>
     @Query("SELECT * FROM export_record") fun exportsFlow(): Flow<List<ExportRow>>
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun putTemplate(row: TemplateRow)
     @Query("SELECT * FROM workout_template ORDER BY name") fun templates(): Flow<List<TemplateRow>>
     @Query("SELECT * FROM workout_template WHERE id = :id") fun template(id: String): TemplateRow?
+    @Query("DELETE FROM workout_template WHERE id = :id") fun deleteTemplate(id: String): Int
 }
 
 @Dao

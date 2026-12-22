@@ -163,6 +163,20 @@ class OutboxManager(
     private var snapshotResetsLoaded = false
     private val inFlightLocalFastTrackUntil = HashMap<String, Long>()
 
+    /**
+     * Zámek fronty se bere vždy až uvnitř transakce úložiště: pořadí je databáze → zámek fronty. Stejné pořadí má
+     * každý, kdo do fronty řadí zevnitř vlastní transakce (příjem zprávy, plánovač, návrh k plánu). Metody, které si
+     * zámek braly napřed a teprve pod ním sahaly do databáze (výsledek odeslání, odložení příjemce, rušení položek,
+     * na zařízení bez WAL i pouhé čtení), s ním mohly uváznout: jedno vlákno drželo zámek fronty a čekalo na databázi,
+     * druhé drželo transakci a čekalo na zámek fronty. Na telefonu se na spojení k databázi čeká bez časového limitu.
+     *
+     * Funkce záměrně nese jméno `synchronized`: v této třídě zastiňuje tu ze standardní knihovny, takže stejné pořadí
+     * dodrží každé `synchronized(this) { … }` zde, i to, které teprve přibude. Čtení se tím řadí za probíhající
+     * zápisy; fronta se volá jen z vláken na pozadí. Hlídá to OutboxLockOrderTest.
+     */
+    private inline fun <T> synchronized(lock: Any, crossinline block: () -> T): T =
+        store.inTransaction { kotlin.synchronized(lock) { block() } }
+
     fun queuedBytes(): Long = synchronized(this) {
         store.openItems().filter { it.state in open }.sumOf { it.sizeBytes.toLong() }
     }
@@ -358,10 +372,10 @@ class OutboxManager(
         if (item.kind in Kinds.supersedable || isProjectionMutation(item)) {
             // Nahrazuje se jen to, co ještě neopustilo telefon; co už leží na cizím uzlu, vyřeší pořadí verzí u příjemce.
             // Zároveň nový upsert ruší neodeslaný PROJECTION_REMOVE stejného klíče a naopak (N-2).
-            store.openItems().filter { existing ->
+            // Cílený dotaz na položky téhož objektu: se čtením celé fronty při každém zařazení stálo zařazení N žádostí
+            // o odebrání (odvolané sdílení, odebraný kontakt) N² přečtených zpráv.
+            store.openFor(item.recipient, item.objectKey).filter { existing ->
                 existing.state == DeliveryState.QUEUED &&
-                    existing.recipient == item.recipient &&
-                    existing.objectKey == item.objectKey &&
                     (
                         (existing.kind == item.kind && existing.objectVersion < item.objectVersion) ||
                             (existing.kind != item.kind && replaces(item, existing))
@@ -376,6 +390,16 @@ class OutboxManager(
     }
 
     /**
+     * Zařadí víc položek v jedné transakci a pod jedním držením zámku fronty; výsledky jsou ve stejném pořadí jako
+     * [items]. Je pro volajícího, který je sám v transakci a zapisuje v ní i jinam (žádosti o odebrání a evidence
+     * odeslaného): o zámek fronty tak žádá jen jednou, na začátku. Kdyby o něj žádal pro každou položku zvlášť, mohlo
+     * by ho mezi dvěma položkami získat jiné vlákno, které pod ním čeká na zápis do databáze (výsledek odeslání,
+     * rušení položek), tedy na konec transakce volajícího, a obě vlákna by čekala na sebe.
+     */
+    fun enqueueAll(items: List<OutboxItem>): List<EnqueueResult> =
+        store.inTransaction { synchronized(this) { items.map(::enqueueLocked) } }
+
+    /**
      * Nahrazuje [newer] starší položku [older] téhož objektu? Rozhoduje verze objektu, ne hodiny telefonu (ty se
      * mohou posunout zpět). Při shodě verzí vyhrává odebrání, stejně jako u příjemce: upsert se stejnou verzí je
      * zastaralý, odebrání ne.
@@ -384,11 +408,12 @@ class OutboxManager(
         !isProjectionMutation(newer) || !isProjectionMutation(older) -> false
         older.objectVersion < newer.objectVersion -> true
         older.objectVersion > newer.objectVersion -> false
-        else -> newer.kind == Kinds.PROJECTION_REMOVE && older.kind == Kinds.PROJECTION_UPSERT
+        else -> newer.kind == Kinds.PROJECTION_REMOVE && older.kind in Kinds.supersedable
     }
 
+    /** Nová verze stavu objektu (projekce, kopie plánu, odpověď na návrh) nebo jeho odebrání. */
     private fun isProjectionMutation(item: OutboxItem): Boolean =
-        item.kind == Kinds.PROJECTION_UPSERT || item.kind == Kinds.PROJECTION_REMOVE
+        item.kind in Kinds.supersedable || item.kind == Kinds.PROJECTION_REMOVE
 
     /**
      * Jakmile novější verze objektu opustí telefon, starší otevřené verze téhož objektu už nemá smysl držet ani
@@ -424,7 +449,7 @@ class OutboxManager(
                 it.recipient in localPeers &&
                 (inFlightLocalFastTrackUntil[it.eventId] ?: 0L) <= nowMs
             val isStoredRetry = it.state == DeliveryState.STORED_IN_PROPAGATION && it.nextAttemptAtMs <= nowMs
-            val maskedByNewerRemove = it.kind == Kinds.PROJECTION_UPSERT &&
+            val maskedByNewerRemove = it.kind in Kinds.supersedable &&
                 newestOpenRemoveVersion[it.recipient to it.objectKey]?.let { rmVersion -> it.objectVersion <= rmVersion } == true
             !maskedByNewerRemove &&
                 (it.state == DeliveryState.QUEUED || it.state == DeliveryState.HANDED_TO_TRANSPORT || isLocalFastTrack || isStoredRetry) &&
@@ -532,7 +557,7 @@ class OutboxManager(
         if (it.kind != Kinds.PROJECTION_REMOVE) return
         store.openItems().filter { old ->
             old.state in open &&
-                old.kind == Kinds.PROJECTION_UPSERT &&
+                old.kind in Kinds.supersedable &&
                 old.recipient == it.recipient &&
                 old.objectKey == it.objectKey &&
                 replaces(it, old)
@@ -686,8 +711,8 @@ class OutboxManager(
     }
 
     /**
-     * Nepotvrzený souhrn starší než TTL se nahradí aktuálním snapshotem. Revize plánů a odvolání zůstávají
-     * čekat. Vrací klíče objektů, pro které má aplikace vygenerovat nový snapshot.
+     * Nepotvrzený souhrn (a kopie plánu či odpověď na návrh) starší než TTL se nahradí aktuálním snapshotem. Návrhy
+     * plánů a odvolání zůstávají čekat. Vrací klíče objektů, pro které má aplikace vygenerovat nový snapshot.
      */
     fun expireStale(nowMs: Long): List<Pair<String, String>> = store.inTransaction { synchronized(this) { expireStaleLocked(nowMs) } }
 

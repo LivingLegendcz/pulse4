@@ -18,6 +18,12 @@ interface GarminWorkoutApi {
     fun upsertWorkout(w: Workout, marker: String, existingId: String?): String
     fun listCalendar(date: String): List<RemoteScheduled>
     fun schedule(workoutId: String, date: String): String
+
+    /**
+     * Odebere položku kalendáře (trénink se v plánu přesunul na jiný den). Konektor, který to neumí, vyhodí
+     * [UnsupportedOperationException]: starou položku pak uživatel smaže v Garmin Connect sám a export mu řekne kterou.
+     */
+    fun unschedule(calendarId: String): Unit = throw UnsupportedOperationException("Konektor neumí odebrat položku kalendáře")
     /** Požádá o odeslání do zařízení. Konektor, který to neumí, vyhodí [UnsupportedOperationException]; není to chyba exportu. */
     fun requestDeviceSync()
 }
@@ -49,6 +55,12 @@ data class ExportRecord(
      * vzniknout bez našeho vědomí (pád procesu mezi odpovědí a uložením), proto se před dalším vytvořením hledá značka.
      */
     val createAttempted: Boolean = false,
+    /**
+     * Dny, na které byl trénink v kalendáři Garmin Connect naplánovaný, než se v plánu přesunul. Položka tam mohla
+     * zůstat: export ji po naplánování na nový den zkusí odebrat a den, kde se to nepovedlo, tu nechá, aby uživatel
+     * věděl, co smazat ručně. Záznam ze starší verze pole nemá (prázdný seznam).
+     */
+    val staleDates: List<String> = emptyList(),
 ) {
     val blocked: Boolean get() = steps.values.any { it == StepState.UNCERTAIN }
     val level: ExportLevel get() = when {
@@ -59,7 +71,31 @@ data class ExportRecord(
         else -> ExportLevel.LOCAL_ONLY
     }
     val marker: String get() = "[p4-${exportId.take(6)}]"
+
+    /**
+     * Může mít trénink v kalendáři Garmin Connect položku na dni [date]? Ano, když známe její ID, nebo když se
+     * plánování aspoň zkusilo (selhalo nebo skončilo nejistě) a položka tak mohla vzniknout bez našeho vědomí.
+     */
+    val mayHaveCalendarEntry: Boolean
+        get() = garminCalendarId != null || (garminWorkoutId != null && steps[ExportStep.SCHEDULE] != StepState.PENDING)
     fun with(step: ExportStep, s: StepState, msg: String? = message) = copy(steps = steps + (step to s), message = msg)
+
+    /**
+     * Záznam pro trénink, který je v plánu na dni [newDate]. Když se den změnil, položka kalendáře z původního dne
+     * už neplatí: kalendář i požadavek na zařízení se udělají znovu a původní den se zapamatuje k úklidu
+     * ([staleDates]). Dřív se uložené ID položky přeneslo i na nový den a trénink se tam nikdy nenaplánoval.
+     */
+    fun movedTo(newDate: String): ExportRecord {
+        if (newDate == date) return this
+        return copy(
+            date = newDate,
+            garminCalendarId = null,
+            staleDates = (if (mayHaveCalendarEntry) staleDates + date else staleDates).distinct().filter { it != newDate },
+            steps = steps + (ExportStep.SCHEDULE to StepState.PENDING) + (ExportStep.REQUEST_DEVICE to StepState.PENDING),
+            deviceVerifiedEvidence = null,
+            message = null,
+        )
+    }
 }
 
 sealed interface ExportOutcome {
@@ -105,19 +141,23 @@ class ExportRunner(
             ExportOutcome.Failed(p.r.copy(message = e.message))
         } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
             // Např. nečekaný tvar odpovědi: poslední známý stav se uloží, aby další pokus nezaložil druhý trénink.
-            ExportOutcome.Failed(p.r.copy(message = "Neočekávaná chyba: ${e.message ?: e.javaClass.simpleName}"))
+            // Jen technický detail; větu kolem něj skládá obrazovka v jazyce aplikace.
+            ExportOutcome.Failed(p.r.copy(message = e.message ?: e.javaClass.simpleName))
         }
         save(out.record)
         return out
     }
 
-    private fun steps(p: Progress, w: Workout, forceOverwriteExternal: Boolean): ExportOutcome =
-        stillUncertain(p, w)
+    private fun steps(p: Progress, w: Workout, forceOverwriteExternal: Boolean): ExportOutcome {
+        val stopped = stillUncertain(p, w)
             ?: validate(p, w)
             ?: upsert(p, w, forceOverwriteExternal)
             ?: verifyStored(p, w)
             ?: schedule(p)
-            ?: requestDevice(p)
+        if (stopped != null) return stopped
+        cleanStale(p)
+        return requestDevice(p)
+    }
 
     /** Nejednoznačný výsledek z minula: nejdřív ho jen čtením porovnat; dokud to nejde, žádná další mutace. */
     private fun stillUncertain(p: Progress, w: Workout): ExportOutcome? =
@@ -185,8 +225,9 @@ class ExportRunner(
         val remote = api.getWorkout(requireNotNull(p.r.garminWorkoutId))
         when {
             // Trénink v Garminu už není (smazán mimo aplikaci): staré ID by blokovalo každý další export.
+            // Se smazaným tréninkem zmizely i jeho položky v kalendáři; staré dny už nejde podle čeho dohledat.
             remote == null -> ExportOutcome.Failed(
-                p.r.copy(garminWorkoutId = null, garminCalendarId = null, exportedSignature = null, createAttempted = true)
+                p.r.copy(garminWorkoutId = null, garminCalendarId = null, exportedSignature = null, createAttempted = true, staleDates = emptyList())
                     .with(ExportStep.UPSERT, StepState.PENDING)
                     .with(ExportStep.SCHEDULE, StepState.PENDING)
                     .with(ExportStep.VERIFY_STORED, StepState.FAILED, "Trénink v Garmin Connect nebyl nalezen; exportujte jej znovu"),
@@ -202,27 +243,53 @@ class ExportRunner(
         ExportOutcome.Failed(p.r.with(ExportStep.VERIFY_STORED, StepState.FAILED, e.message))
     }
 
-    /** 4) kalendář (nejdřív zjistit, zda položka už není, aby nevznikl duplikát) */
-    private fun schedule(p: Progress): ExportOutcome? {
-        if (p.r.garminCalendarId != null) {
-            p.set(p.r.with(ExportStep.SCHEDULE, StepState.DONE, null))
-            return null
+    /**
+     * 4) kalendář. Nejdřív se podívá, co na daném dni už je, aby nevznikl duplikát. Uložená položka platí, jen dokud
+     * v kalendáři opravdu je (uživatel ji mohl v Garmin Connect smazat); jinak se přijme jediná položka tohoto
+     * tréninku, nebo se naplánuje nová.
+     */
+    private fun schedule(p: Progress): ExportOutcome? = try {
+        val workoutId = requireNotNull(p.r.garminWorkoutId)
+        val existing = api.listCalendar(p.r.date).filter { it.workoutId == workoutId }
+        val kept = existing.firstOrNull { it.calendarId == p.r.garminCalendarId } ?: existing.singleOrNull()
+        if (kept == null && existing.size > 1) {
+            ExportOutcome.NeedsVerification(p.r.with(ExportStep.SCHEDULE, StepState.UNCERTAIN, "V kalendáři je více položek"))
+        } else {
+            val calendarId = kept?.calendarId ?: api.schedule(workoutId, p.r.date)
+            p.set(p.r.copy(garminCalendarId = calendarId).with(ExportStep.SCHEDULE, StepState.DONE, null))
+            null
         }
-        return try {
-            val workoutId = requireNotNull(p.r.garminWorkoutId)
-            val existing = api.listCalendar(p.r.date).filter { it.workoutId == workoutId }
-            if (existing.size > 1) {
-                ExportOutcome.NeedsVerification(p.r.with(ExportStep.SCHEDULE, StepState.UNCERTAIN, "V kalendáři je více položek"))
-            } else {
-                val calendarId = existing.singleOrNull()?.calendarId ?: api.schedule(workoutId, p.r.date)
-                p.set(p.r.copy(garminCalendarId = calendarId).with(ExportStep.SCHEDULE, StepState.DONE, null))
-                null
-            }
-        } catch (e: ProviderError.Timeout) {
-            afterScheduleTimeout(p)
-        } catch (e: ProviderError) {
-            ExportOutcome.Failed(p.r.with(ExportStep.SCHEDULE, StepState.FAILED, e.message))
-        }
+    } catch (e: ProviderError.Timeout) {
+        afterScheduleTimeout(p)
+    } catch (e: ProviderError) {
+        ExportOutcome.Failed(p.r.with(ExportStep.SCHEDULE, StepState.FAILED, e.message))
+    }
+
+    /**
+     * Úklid po přesunutí tréninku: jeho položky na dřívějších dnech ([ExportRecord.staleDates]). Export nikdy
+     * nezastaví, trénink už je naplánovaný na novém dni. Den, kde položku odebrat nejde (konektor to neumí, Garmin
+     * neodpovídá), v záznamu zůstane a další export ho zkontroluje znovu; den, kde už nic není, se zapomene.
+     */
+    private fun cleanStale(p: Progress) {
+        val workoutId = p.r.garminWorkoutId
+        if (p.r.staleDates.isEmpty() || workoutId == null) return
+        val left = p.r.staleDates.filter { day -> day != p.r.date && !clearDay(workoutId, day) }
+        if (left != p.r.staleDates) p.set(p.r.copy(staleDates = left))
+    }
+
+    /**
+     * `true`, když na dni [day] už žádná položka tréninku [workoutId] není. Úklid export nezastaví, ať selže jakkoli:
+     * chyba služby, konektor, který odebrání neumí, i nečekaný tvar odpovědi nechají den v záznamu k příští kontrole.
+     */
+    private fun clearDay(workoutId: String, day: String): Boolean = try {
+        api.listCalendar(day).filter { it.workoutId == workoutId }.forEach { api.unschedule(it.calendarId) }
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (@Suppress("SwallowedException") e: ProviderError) {
+        false
+    } catch (@Suppress("SwallowedException", "TooGenericExceptionCaught") e: RuntimeException) {
+        false
     }
 
     /** 5) požadavek na zařízení (idempotentní; neznamená přijetí hodinkami) */

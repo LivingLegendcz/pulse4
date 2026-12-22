@@ -420,7 +420,7 @@ class ServiceLocator internal constructor(
     val planService by lazy {
         PlanService(RoomPlanStore(db) { shareService.effectiveGrants(System.currentTimeMillis()) })
     }
-    val planHandlers by lazy { PlanSyncHandlers(planService) }
+    val planHandlers by lazy { PlanSyncHandlers(planService) { owner, proposalId -> PlanCollaboration.awaitsDecision(db, owner, proposalId) } }
     val transport by lazy {
         ReticulumTransport(
             bridge, settings, db, outbox,
@@ -2240,6 +2240,12 @@ internal interface PulseDataAccess {
     fun shareChanges(): app.pulse4.android.data.ShareChangeLog? = null
     fun sharePlan(): app.pulse4.android.data.SharePlanDao? = null
 
+    /** Tréninkové plány vlastníka pro kopie u diváků a odpovědi na návrhy (A-02); `null` (paměťové fakes) = žádné. */
+    fun planStore(): app.pulse4.training.PlanStore? = null
+
+    /** Tabulky plánů a návrhů pro úklid po odebraném kontaktu; `null` (paměťové fakes) = žádné. */
+    fun plans(): app.pulse4.android.data.PlanDao? = null
+
     /** ID měření, která uživatel vyřadil („Cizí“); paměťové fakes nemusejí nic vracet. */
     fun excludedIds(): Set<String> = emptySet()
 
@@ -2264,6 +2270,8 @@ internal class RoomPulseDataAccess(private val db: AppDatabase) : PulseDataAcces
     private val shareChangeLog = app.pulse4.android.data.ShareChangeLog(db)
     override fun shareChanges() = shareChangeLog
     override fun sharePlan() = db.sharePlan()
+    override fun planStore() = app.pulse4.android.data.RoomPlanStore(db)
+    override fun plans() = db.plans()
     override fun excludedIds(): Set<String> = db.exclusions().allIds().toHashSet()
 }
 
@@ -2454,7 +2462,6 @@ class ShareService internal constructor(
     private val runMigrations: () -> Unit = {},
     private val onScheduleShare: () -> Unit = {},
     private val onUrgentShare: () -> Unit = onScheduleShare,
-    private val drainPlanNotifications: () -> List<app.pulse4.training.PlanNotification> = { emptyList() },
     /** Detached Ed25519 signature with the own identity key (guardian decisions / revocations / releases). */
     private val signDetached: (ByteArray) -> ByteArray = { error("No signing key available") },
     private val onCancelDepositCache: (eventId: String, recipient: String) -> Unit = { _, _ -> },
@@ -2507,7 +2514,6 @@ class ShareService internal constructor(
                 sl.triggerImmediatePump()
             }
         },
-        drainPlanNotifications = { sl.planHandlers.drainNotifications() },
         signDetached = { sl.bridge.signDetached(it) },
         onCancelDepositCache = { evId, r -> runCatchingCancellable { sl.bridge.purgeDepositCache(evId, r) } },
         onRemoveContact = { id ->
@@ -3261,40 +3267,17 @@ class ShareService internal constructor(
     }
 
     /**
-     * Po zpracování návrhů plánů odešle rozhodnutí navrhovateli a nové revize všem, kdo mají k plánu právo.
-     * Běží po commitu transakce příjmu (handler nic neodesílá).
+     * Kopie sdílených plánů a odpovědi na návrhy (A-02) po přijetí zpráv nebo po úpravě plánu: stav plánů se porovná
+     * s evidencí odeslaného a rozdíl se zařadí ([SharePlanner.runPlans]). Nic se nebere z paměti procesu, takže
+     * odpověď na návrh ani nová verze plánu se neztratí, ani když aplikace mezitím skončí. Vrací počet zařazených zpráv.
      */
     fun flushPlanNotifications(nowMs: Long): Int {
-        val notes = drainPlanNotifications()
-        if (notes.isEmpty()) return 0
-        val self = selfIdProvider()
-        val b = MessageBuilder(self)
-        var n = 0
-        fun put(msg: app.pulse4.sync.WireMessage) {
-            val e = msg.envelope
-            if (outbox.enqueue(OutboxItem(e.eventId, e.recipient, e.kind, e.objectType, e.objectId, e.objectVersion, null, Wire.encode(msg), nowMs)) is EnqueueResult.Queued) n++
+        val queued = synchronized(planLock) {
+            runMigrations()
+            sharePlanner.runPlans(selfIdProvider(), nowMs, effectiveGrants(nowMs), groups())
         }
-        for (note in notes) {
-            // Verze rozhodnutí roste s „vyřízeností“, aby starší stav nepřepsal novější.
-            val rank = when (note.decision.status) {
-                app.pulse4.training.ProposalStatus.PENDING -> 1L
-                app.pulse4.training.ProposalStatus.CONFLICT -> 2L
-                else -> 3L
-            }
-            put(b.build(note.toIdentity, Kinds.PLAN_DECISION, "decision", note.decision.proposalId, rank,
-                json.encodeToString(app.pulse4.training.ProposalDecision.serializer(), note.decision), nowMs))
-            note.revision?.let { rev ->
-                val allGroups = groups()
-                // Audit H-3: neposílat PlanRevision bezpodmínečně note.toIdentity – jen příjemcům s efektivním právem k plánu.
-                val viewers = effectiveGrants(nowMs)
-                    .filter { it.active && it.planRight(rev.planId) != null }
-                    .flatMap { app.pulse4.sharing.MembershipPolicy.effectiveRecipients(it, it.groupId?.let(allGroups::get)) }
-                    .toSet()
-                for (v in viewers) put(b.build(v, Kinds.PLAN_REVISION, "plan", rev.planId, rev.revision,
-                    json.encodeToString(app.pulse4.training.PlanRevision.serializer(), rev), nowMs))
-            }
-        }
-        return n
+        if (queued > 0) scheduleShare()
+        return queued
     }
 
     private val deliveredKeysSerializer = kotlinx.serialization.builtins.MapSerializer(
@@ -3423,6 +3406,9 @@ class ShareService internal constructor(
             if (identity.isBlank()) return@synchronized Result.failure(IllegalArgumentException("Prázdná identita kontaktu."))
             val self = selfIdProvider()
             if (identity == self) return@synchronized Result.failure(IllegalArgumentException("Nelze odebrat vlastní identitu."))
+            // Druhé volání pro tentýž kontakt (dvojí klepnutí v dialogu): kontakt už odebraný je a úklid po něm běží.
+            // Další průchod by jeho klíč zahodil dřív, než odejdou žádosti o odebrání dat, které na něj ještě čekají.
+            if (contactCleanup.underWay(identity)) return@synchronized Result.success(ContactDeleteSummary(0, 0, 0, 0, 0))
             // Review B-V08: only a minor is kept from deleting its guardian; adults delete any contact.
             val hasVerifiedGuardianLink = ageState() != AgeState.ADULT && familyLinks().any {
                 it.status == FamilyLinkStatus.VERIFIED && it.parentId == identity && it.childId == self
@@ -3473,7 +3459,8 @@ class ShareService internal constructor(
 
     /**
      * Vazby na kontakt [identity], které odebrání kontaktu ruší: sdílení pro něj, členství v kruzích, které spravuji,
-     * rodinné vazby a žádosti o souhlas, které ho jmenují. Průchod je opakovatelný; co už je zrušené, nechá být.
+     * rodinné vazby, žádosti o souhlas, které ho jmenují, sdílená data, která u sebe podle evidence ještě má, a návrhy
+     * k plánům mezi námi. Průchod je opakovatelný; co už je zrušené, nechá být.
      */
     private fun sweepContactRelations(identity: String, self: String, nowMs: Long): ContactSweep {
         var revokedGrants = 0
@@ -3507,6 +3494,10 @@ class ShareService internal constructor(
         consent.items(ConsentRole.CHILD_OUT)
             .filter { it.status == ConsentStatus.PENDING && identity in it.proposedGrant?.recipients.orEmpty() }
             .forEach { consent.withdrawRequest(it.requestId) }
+
+        // Vše sdílené, co u odebraného kontaktu podle evidence zůstalo, a návrhy mezi námi: viz [ContactShareCleanup].
+        // Až po odvolání a zúžení sdílení výše; opakované volání (druhý průchod) nic nepřidá.
+        ContactShareCleanup.forget(data, sharePlanner, self, identity, nowMs)
         return ContactSweep(revokedGrants, narrowedGrants, updatedGroups, revokedLinks)
     }
 
@@ -3602,6 +3593,9 @@ class ShareService internal constructor(
                             }
                             app.pulse4.sharing.Projector.project(other, date, dayObs, nowMs) != null
                         }
+                        // Kopie plánu: kryje ji jiný grant, který příjemci k plánu dává nějaké právo (A-02).
+                        objectKey.startsWith(app.pulse4.training.PlanPublication.PLAN_KEY_PREFIX) ->
+                            other.planRight(objectKey.removePrefix(app.pulse4.training.PlanPublication.PLAN_KEY_PREFIX)) != null
                         objectKey.startsWith("activity/") -> {
                             val actId = objectKey.removePrefix("activity/")
                             val actAndTrack = actCache.getOrPut(actId) {
@@ -3794,10 +3788,8 @@ object ServiceMigrations {
             val linkRow = db.familyLinks().get(env.objectId)
             if (linkRow != null && linkRow.version == env.objectVersion) linkRow.json else mapJsonHashes(fallbackPayload)
         }
-        Kinds.PLAN_REVISION -> {
-            db.plans().revisions(env.objectId).firstOrNull { it.revision == env.objectVersion }?.json
-                ?: mapJsonHashes(fallbackPayload)
-        }
+        // PLAN_REVISION nese kopii plánu pro konkrétního diváka (jeho právo, případné zkrácení; A-02), ne uloženou
+        // revizi: přepíší se jen ID v ní (větev else).
         Kinds.PLAN_PROPOSAL -> {
             db.plans().proposal(env.objectId)?.json ?: mapJsonHashes(fallbackPayload)
         }

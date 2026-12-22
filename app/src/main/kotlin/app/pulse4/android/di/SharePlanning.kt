@@ -37,6 +37,9 @@ import app.pulse4.sync.SentMarkers
 import app.pulse4.sync.SentRecord
 import app.pulse4.sync.ShareBuilder
 import app.pulse4.sync.Wire
+import app.pulse4.training.PlanPublication
+import app.pulse4.training.PlanService
+import app.pulse4.training.PlanStore
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -225,7 +228,9 @@ internal class SharePlanner(
         // Nepotvrzené souhrny po lhůtě a žádosti příjemců o snapshot.
         outbox.expireStale(nowMs).forEach { (recipient, key) -> markForResend(recipient, key, SentMarkers.EXPIRED) }
 
-        val activeGrants = effectiveGrants.filter { it.active && it.ownerId == self }.sortedBy { it.id }
+        val ownGrants = effectiveGrants.filter { it.active && it.ownerId == self }.sortedBy { it.id }
+        // Grant, který sdílí jen tréninkový plán, nenese denní souhrny ani aktivity; plány řeší [planPlans] (A-02).
+        val activeGrants = ownGrants.filter { it.fields.isNotEmpty() }
         val recipientsByGrant = activeGrants.associateWith { g ->
             MembershipPolicy.effectiveRecipients(g, g.groupId?.let(groups::get)).filterTo(sortedSetOf()) { it in contactIds }
         }
@@ -241,12 +246,13 @@ internal class SharePlanner(
             dailyRefresh || planDao == null -> planDao?.shared() ?: data.inbox().allSentNow().filter { isShared(it.objectKey) }
             else -> (dirty + unsettled.map { it.objectKey }).distinct().chunked(SQL_IN_CHUNK).flatMap { planDao.forKeys(it) }
         }
+        val allLedgerRows = ledgerRows + planDao?.planLedger().orEmpty()
         val run = Run(
-            self, nowMs, today, zone, activeGrants, groups, contactIds, contactIds + cleaningUp, Ledger(ledgerRows),
+            self, nowMs, today, zone, activeGrants, groups, contactIds, contactIds + cleaningUp, Ledger(allLedgerRows),
             inFlightItems.filter { isShared(it.objectKey) }.mapTo(HashSet()) { Triple(it.recipient, it.objectKey, it.version) },
             Capacity(inFlightItems, liveness), liveness,
         )
-        ledgerRows.filter { SentMarkers.isDeferred(it.contentHash) || it.version <= 0L }.associateByTo(run.parked) { it.recipient to it.objectKey }
+        allLedgerRows.filter { SentMarkers.isDeferred(it.contentHash) || it.version <= 0L }.associateByTo(run.parked) { it.recipient to it.objectKey }
         var plannedDays: Set<String>? = emptySet()
         var plannedActivities: Set<String>? = emptySet()
         val hasRecipients = recipientsByGrant.values.any { it.isNotEmpty() }
@@ -262,12 +268,13 @@ internal class SharePlanner(
             planDays(run, from, days)
             if (!run.queueFull) planActivities(run, from, activities)
         }
+        planPlans(run, ownGrants)
         if (run.queueFull) {
             // Fronta je plná: vlastní archiv zůstává, uživatel uvidí stav. Převzaté změny se neuzavřou a příští běh začne znovu.
             return run.queued
         }
         changes?.release(keep = emptySet())
-        settleParked(run) { key -> (if (key.startsWith(DAILY)) plannedDays else plannedActivities)?.contains(key) ?: true }
+        settleParked(run) { key -> wasPlanned(key, plannedDays, plannedActivities) }
         saveState(
             SharePlannerState(
                 fingerprint = fingerprint,
@@ -275,6 +282,27 @@ internal class SharePlanner(
                 lastFullAtMs = if (dailyRefresh) nowMs else state.lastFullAtMs,
             ),
         )
+        return run.queued
+    }
+
+    /**
+     * Jen kopie sdílených plánů a odpovědi na návrhy (A-02), bez denních souhrnů a aktivit: po přijetí návrhu nebo po
+     * úpravě plánu. Vrací počet zařazených zpráv.
+     */
+    fun runPlans(self: String, nowMs: Long, effectiveGrants: List<ShareGrant>, groups: Map<String, Group>): Int {
+        val planDao = data.sharePlan() ?: return 0
+        val zone = ZoneId.of(settings.zoneId)
+        val contactIds = data.contacts().allNow().mapTo(HashSet()) { it.identity }
+        val cleaningUp = PendingContactRemovals.decode(settings.getRaw(PendingContactRemovals.KEY)).map { it.identity }
+        val inFlightItems = outbox.inFlight()
+        val liveness = updateLiveness(inFlightItems, nowMs)
+        val run = Run(
+            self, nowMs, TimeRules.localDate(nowMs, settings.zoneId), zone, emptyList(), groups, contactIds, contactIds + cleaningUp,
+            Ledger(planDao.planLedger()),
+            inFlightItems.filter { PlanPublication.isPlanKey(it.objectKey) }.mapTo(HashSet()) { Triple(it.recipient, it.objectKey, it.version) },
+            Capacity(inFlightItems, liveness), liveness,
+        )
+        planPlans(run, effectiveGrants.filter { it.active && it.ownerId == self })
         return run.queued
     }
 
@@ -312,6 +340,14 @@ internal class SharePlanner(
             ?: SentRow(recipient, objectKey, 0L, SentMarkers.DEFERRED_PREFIX)
         recordSent(recipient, objectKey, deferred.version, deferred.contentHash)
         run.parked[pair] = deferred
+    }
+
+    /** Prošel objekt [key] tímto během plánování? `null` = prošly všechny objekty toho druhu. */
+    private fun wasPlanned(key: String, plannedDays: Set<String>?, plannedActivities: Set<String>?): Boolean = when {
+        key.startsWith(DAILY) -> plannedDays?.contains(key) ?: true
+        key.startsWith(ACTIVITY) -> plannedActivities?.contains(key) ?: true
+        // Kopie plánů a odpovědi na návrhy se porovnávají v každém běhu celé.
+        else -> true
     }
 
     /**
@@ -503,6 +539,88 @@ internal class SharePlanner(
         }
     }
 
+    // ---- Sdílené tréninkové plány (A-02) ----
+
+    private fun planPlans(run: Run, grants: List<ShareGrant>) {
+        val store = data.planStore()
+        if (store == null || run.queueFull) return
+        tidyProposals(run, store, grants)
+        val ctx = PlanPublisher.Context(
+            self = run.self,
+            nowMs = run.nowMs,
+            ledger = run.ledger,
+            heldPlanKeys = run.ledger.keysWithHolders(PlanPublication.PLAN_KEY_PREFIX),
+            inFlight = { r, key, version -> Triple(r, key, version) in run.inFlight },
+            canSendTo = { it in run.reachable },
+            mayReceiveData = { it in run.contactIds },
+            mayResendLost = { !run.liveness.isDormant(it) },
+        )
+        val recipientsOf = { g: ShareGrant -> MembershipPolicy.effectiveRecipients(g, g.groupId?.let(run.groups::get)) }
+        for (p in PlanPublisher.plan(store, grants, recipientsOf, ctx)) {
+            if (enqueue(run, p, historical = false) == Enqueued.QUEUE_FULL) return
+        }
+    }
+
+    /**
+     * Úklid návrhů k vlastním plánům před tím, než se z nich odvodí odpovědi (šestý audit, nálezy 22 a 23): čekající
+     * návrh autora, který už plán měnit nesmí (odvolané sdílení, odebrání z kruhu, smazaný kontakt), se zamítne a autor
+     * dostane odpověď; vyřízené návrhy po době uchování se smažou i s evidencí odeslaných odpovědí. Právo se bere ze
+     * stejných grantů a příjemců, podle kterých se posílají kopie plánu. Čtení a zápis jsou v jedné transakci, aby se
+     * úklid nepotkal s rozhodnutím vlastníka na obrazovce.
+     */
+    private fun tidyProposals(run: Run, store: PlanStore, grants: List<ShareGrant>) {
+        val service = PlanService(store)
+        for (planId in store.planIds()) {
+            data.inTransaction {
+                val viewers = PlanPublication.viewers(planId, grants) { g ->
+                    MembershipPolicy.effectiveRecipients(g, g.groupId?.let(run.groups::get)).filterTo(HashSet()) { it in run.contactIds }
+                }
+                val done = service.upkeep(planId, run.self, run.nowMs) { viewers[it]?.right }
+                val answered = done.deleted.map(PlanPublication::decisionKey)
+                answered.chunked(SQL_IN_CHUNK).forEach { data.sharePlan()?.forgetKeys(it) }
+            }
+        }
+    }
+
+    /**
+     * Vezme zpět vše, co u příjemce [recipient], který přestává být kontaktem, podle evidence odeslaného může být:
+     * sdílené dny, aktivity a kopie plánů, ať je dostal kterýmkoli sdílením. Odvolání sdílení jen pro něj o odebrání
+     * požádá samo, ale jen u objektů, které v té chvíli nekryje jiné sdílení; sdílení s více lidmi se při odebrání
+     * kontaktu jen zúží a kruh, který nespravujeme, se nemění vůbec. Odebranému kontaktu navíc plánovač nic nového
+     * nevytváří, takže by mu bez toho kopie zůstaly napořád.
+     *
+     * Rozhoduje stejné pravidlo jako v běžném běhu ([LedgerReconciler], příjemce nemá mít nic): odebrání, které už je
+     * na cestě nebo je potvrzené, se neopakuje, takže opakované volání nic nepřidá. Volá se pod zámkem plánovače před
+     * smazáním kontaktu, dokud mu ještě jde něco poslat. Žádost a řádek evidence se zapisují společně; dlouhá historie
+     * (tisíce objektů) jde po částech, aby jedna transakce na tu dobu nezastavila ostatní zápisy. Vrací počet žádostí.
+     */
+    fun retractFrom(self: String, recipient: String, nowMs: Long): Int {
+        val planDao = data.sharePlan() ?: return 0
+        val inFlight = outbox.inFlight().filter { it.recipient == recipient }.mapTo(HashSet()) { it.objectKey to it.version }
+        val builder = ShareBuilder(self)
+        val stored = if (outbox.tracksPeerOutcomes) SentMarkers.pending(SentMarkers.REMOVED) else SentMarkers.REMOVED
+        fun removal(row: SentRow): OutboxItem? {
+            val last = SentMarkers.decode(row.version, row.contentHash)
+            val decision = LedgerReconciler.decide(null, last, (row.objectKey to last.version) in inFlight, nowMs)
+            if (decision !is LedgerReconciler.Decision.Remove) return null
+            val removal = builder.removal(recipient, row.objectKey.substringBefore('/'), row.objectKey.substringAfter('/'), decision.version, nowMs)
+            val e = removal.message.envelope
+            return OutboxItem(e.eventId, e.recipient, e.kind, e.objectType, e.objectId, e.objectVersion, null, Wire.encode(removal.message), nowMs)
+        }
+        return planDao.copiesOf(recipient).chunked(RETRACT_CHUNK).sumOf { rows ->
+            val items = rows.mapNotNull(::removal)
+            // Fronta se v transakci zamyká jednou pro celou část ([OutboxManager.enqueueAll]), evidence se zapisuje až
+            // po ní: uprostřed transakce se o zámek fronty už nežádá, takže ji nezablokuje vlákno, které pod tím zámkem
+            // čeká na zápis do databáze.
+            if (items.isEmpty()) return@sumOf 0
+            data.inTransaction {
+                val queued = items.zip(outbox.enqueueAll(items)).filter { it.second is EnqueueResult.Queued }.map { it.first }
+                queued.forEach { recordSent(recipient, it.objectKey, it.objectVersion, stored) }
+                queued.size
+            }
+        }
+    }
+
     // ---- Zařazení a evidence ----
 
     private fun enqueue(run: Run, p: PlannedSend, historical: Boolean): Enqueued {
@@ -657,7 +775,8 @@ internal class SharePlanner(
     private val silenceSerializer = MapSerializer(String.serializer(), RecipientSilence.serializer())
     private val servedSerializer = MapSerializer(String.serializer(), Long.serializer())
 
-    private fun isShared(objectKey: String): Boolean = objectKey.startsWith(DAILY) || objectKey.startsWith(ACTIVITY)
+    private fun isShared(objectKey: String): Boolean =
+        objectKey.startsWith(DAILY) || objectKey.startsWith(ACTIVITY) || PlanPublication.isPlanKey(objectKey)
 
     companion object {
         const val STATE_KEY = "share.planner.state"
@@ -681,6 +800,9 @@ internal class SharePlanner(
         private const val DEFAULT_WINDOW_DAYS = 60L
         private const val DAYS_PER_CHUNK = 31
         private const val SQL_IN_CHUNK = 500
+
+        /** Tolik žádostí o odebrání pro odebraný kontakt se zařadí v jedné transakci ([retractFrom]). */
+        private const val RETRACT_CHUNK = 200
         private const val DAILY = "daily/"
         private const val ACTIVITY = "activity/"
 

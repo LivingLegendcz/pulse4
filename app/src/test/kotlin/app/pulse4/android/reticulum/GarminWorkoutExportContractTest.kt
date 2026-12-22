@@ -1,6 +1,8 @@
 package app.pulse4.android.reticulum
 
-import app.pulse4.android.ui.TrainingViewModel
+import app.pulse4.android.R
+import app.pulse4.android.ui.PlanMessage
+import app.pulse4.android.ui.PlanMessages
 import app.pulse4.domain.Sport
 import app.pulse4.provider.ProviderError
 import app.pulse4.training.DurationSpec
@@ -274,7 +276,7 @@ class GarminWorkoutExportContractTest {
         assertEquals("777", r.garminCalendarId)
         assertEquals(StepState.DONE, r.steps[ExportStep.VERIFY_STORED])
         assertEquals(ExportRunner.DEVICE_SYNC_HINT, r.message)
-        assertEquals("Export do Garmin Connect dokončen", TrainingViewModel.exportMessage(out))
+        assertEquals(PlanMessage(R.string.plans_export_finished), PlanMessages.exported(out))
         assertEquals(listOf("POST /workout-service/workout", "POST /workout-service/schedule/4242"), g.mutations().map { "${it.method} ${it.path}" })
         assertTrue(
             g.seen.any { it.method == "GET" && it.path == "/workout-service/schedule/workoutScheduleByPeriod?startDate=2026-12-20&endDate=2026-12-20" },
@@ -335,6 +337,33 @@ class GarminWorkoutExportContractTest {
         assertIs<ExportOutcome.Finished>(out, "message '${out.record.message}'")
         assertEquals(calendarId, out.record.garminCalendarId)
         assertEquals(2, g.schedule.size, "no further calendar entry")
+    }
+
+    @Test
+    fun `moved workout is scheduled on its new day and the old entry is left for the user to delete`() = withGarminStandIn { g ->
+        val first = ExportRunner(g.api).run(record(), workout).record
+
+        val out = ExportRunner(g.api).run(first.movedTo("2026-12-22"), workout)
+
+        assertIs<ExportOutcome.Finished>(out, "message '${out.record.message}'")
+        assertEquals(listOf("2026-12-20", "2026-12-22"), g.schedule.map { it.getValue("calendarDate").jsonPrimitive.content })
+        assertEquals("778", out.record.garminCalendarId)
+        assertEquals(ExportLevel.SCHEDULED, out.record.level)
+        // Neoficiální konektor položky kalendáře neodebírá (rozhodnutí I-05: konektory beze změny); den zůstane v záznamu.
+        assertEquals(listOf("2026-12-20"), out.record.staleDates)
+        assertEquals(listOf("POST", "POST", "POST"), g.mutations().map { it.method })
+    }
+
+    @Test
+    fun `calendar entry removed in Garmin Connect is scheduled again on the next export`() = withGarminStandIn { g ->
+        val first = ExportRunner(g.api).run(record(), workout).record
+        g.schedule.clear()
+
+        val out = ExportRunner(g.api).run(first, workout)
+
+        assertIs<ExportOutcome.Finished>(out, "message '${out.record.message}'")
+        assertEquals(1, g.schedule.size)
+        assertEquals("778", out.record.garminCalendarId)
     }
 
     @Test

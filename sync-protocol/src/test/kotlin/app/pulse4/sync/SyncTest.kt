@@ -170,7 +170,7 @@ class SyncTest {
         m.envelope.objectVersion, grant, Wire.encode(m), at,
     )
 
-    @Test fun `newer summary supersedes only queued older ones, plan revisions are never merged`() {
+    @Test fun `newer summary or plan copy supersedes only queued older ones, plan proposals are never merged`() {
         val store = InMemoryOutboxStore(); val ob = OutboxManager(store)
         val a = upsert(1); val b = upsert(2); val c = upsert(3)
         ob.enqueue(item(a))
@@ -180,8 +180,11 @@ class SyncTest {
         assertEquals(listOf(b.envelope.eventId), res.superseded)
         assertEquals(DeliveryState.SUPERSEDED, store.find(b.envelope.eventId)!!.state)
         assertEquals(DeliveryState.STORED_IN_PROPAGATION, store.find(a.envelope.eventId)!!.state)
+        val q1 = josef.build("bob", Kinds.PLAN_PROPOSAL, "proposal", "c1", 1, "{}", 1); val q2 = josef.build("bob", Kinds.PLAN_PROPOSAL, "proposal", "c1", 2, "{}", 2)
+        ob.enqueue(item(q1)); assertEquals(emptyList(), (ob.enqueue(item(q2)) as EnqueueResult.Queued).superseded)
+        // Kopie plánu nese celý plán (A-02): starší nedoručenou kopii nahradí novější.
         val p1 = josef.build("bob", Kinds.PLAN_REVISION, "plan", "p", 1, "{}", 1); val p2 = josef.build("bob", Kinds.PLAN_REVISION, "plan", "p", 2, "{}", 2)
-        ob.enqueue(item(p1)); assertEquals(emptyList(), (ob.enqueue(item(p2)) as EnqueueResult.Queued).superseded)
+        ob.enqueue(item(p1)); assertEquals(listOf(p1.envelope.eventId), (ob.enqueue(item(p2)) as EnqueueResult.Queued).superseded)
     }
 
     @Test fun `failure backs off with growing jittered delay and keeps the item`() {

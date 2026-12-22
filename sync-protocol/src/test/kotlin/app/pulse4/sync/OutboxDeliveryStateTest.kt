@@ -258,8 +258,8 @@ class OutboxDeliveryStateTest {
         val day = 24L * 3600 * 1000
         val rm = josef.build("gone", Kinds.PROJECTION_REMOVE, "daily", "2026-10-20", 2, "{}", 0)
         val membership = josef.build("gone", Kinds.MEMBERSHIP_UPDATE, "group", "g1", 3, "{}", 0)
-        val revision = josef.build("gone", Kinds.PLAN_REVISION, "plan", "p1", 1, "{}", 0)
-        listOf(rm, membership, revision).forEach {
+        val proposal = josef.build("gone", Kinds.PLAN_PROPOSAL, "proposal", "c1", 1, "{}", 0)
+        listOf(rm, membership, proposal).forEach {
             ob.enqueue(item(it, at = 0))
             ob.onTransportResult(it.envelope.eventId, TransportResult.StoredInPropagation, 1_000L)
         }
@@ -271,7 +271,7 @@ class OutboxDeliveryStateTest {
         assertEquals(DeliveryState.EXPIRED_NEEDS_SNAPSHOT, store.find(rm.envelope.eventId)!!.state)
         assertEquals(OutboxManager.CONTROL_TTL_EXPIRED, store.find(rm.envelope.eventId)!!.lastError)
         assertEquals(DeliveryState.EXPIRED_NEEDS_SNAPSHOT, store.find(membership.envelope.eventId)!!.state)
-        assertEquals(DeliveryState.STORED_IN_PROPAGATION, store.find(revision.envelope.eventId)!!.state, "plan revisions keep waiting")
+        assertEquals(DeliveryState.STORED_IN_PROPAGATION, store.find(proposal.envelope.eventId)!!.state, "plan proposals keep waiting")
     }
 
     @Test
@@ -304,6 +304,73 @@ class OutboxDeliveryStateTest {
 
         val remove = josef.build("bob", Kinds.PROJECTION_REMOVE, "daily", "2026-10-20", 2, "{}", 0)
         assertTrue(ob.enqueue(item(remove, at = 0)) is EnqueueResult.Queued)
+    }
+
+    @Test
+    fun `enqueueing a removal reads only the open items of its own object, not the whole queue`() {
+        val inner = InMemoryOutboxStore()
+        var wholeQueueReads = 0
+        val store = object : OutboxStore by inner {
+            override fun all(): List<OutboxItem> = inner.all().also { wholeQueueReads++ }
+            override fun openItems(): List<OutboxItem> = inner.openItems().also { wholeQueueReads++ }
+
+            // Cílené čtení, jak ho databáze dělá dotazem na jeden objekt jednoho příjemce.
+            override fun openFor(recipient: String, objectKey: String): List<OutboxItem> = inner.openFor(recipient, objectKey)
+        }
+        val ob = OutboxManager(store)
+        val days = (1..20).map { "2026-10-%02d".format(it) }
+        val upserts = days.associateWith { josef.build("bob", Kinds.PROJECTION_UPSERT, "daily", it, 1, "{}", 0) }
+        upserts.values.forEach { ob.enqueue(item(it)) }
+
+        // Odvolané sdílení nebo odebraný kontakt: žádost o odebrání za každý den. Se čtením celé fronty při každém
+        // zařazení to bylo N² přečtených zpráv.
+        wholeQueueReads = 0
+        days.forEach { assertTrue(ob.enqueue(item(josef.build("bob", Kinds.PROJECTION_REMOVE, "daily", it, 2, "{}", 0))) is EnqueueResult.Queued) }
+
+        assertEquals(0, wholeQueueReads)
+        assertTrue(upserts.values.all { inner.find(it.envelope.eventId)!!.state == DeliveryState.SUPERSEDED }, "each removal still replaces the queued day")
+        assertEquals(days.size, inner.openItems().count { it.kind == Kinds.PROJECTION_REMOVE && it.state == DeliveryState.QUEUED })
+    }
+
+    @Test
+    fun `a batch is enqueued in one transaction under one hold of the queue lock and behaves like single enqueues`() {
+        val inner = InMemoryOutboxStore()
+        var transactions = 0
+        var depth = 0
+        val insertedUnder = mutableListOf<Pair<Boolean, Boolean>>()
+        lateinit var ob: OutboxManager
+        val store = object : OutboxStore by inner {
+            override fun <T> inTransaction(block: () -> T): T {
+                if (depth++ == 0) transactions++
+                try { return block() } finally { depth-- }
+            }
+
+            override fun insert(item: OutboxItem) {
+                insertedUnder += (depth > 0) to Thread.holdsLock(ob)
+                inner.insert(item)
+            }
+        }
+        val big = josef.build("bob", Kinds.PROJECTION_UPSERT, "daily", "2026-10-21", 1, """{"x":"${"a".repeat(300)}"}""", 0)
+        ob = OutboxManager(store, ProtocolLimits(maxQueueBytes = item(big).sizeBytes + 10L))
+        assertTrue(ob.enqueue(item(big, at = 0)) is EnqueueResult.Queued)
+        transactions = 0
+        insertedUnder.clear()
+
+        val removal = josef.build("bob", Kinds.PROJECTION_REMOVE, "daily", "2026-10-21", 2, "{}", 0)
+        val overQuota = josef.build("bob", Kinds.PROJECTION_UPSERT, "daily", "2026-10-22", 1, """{"x":"${"a".repeat(300)}"}""", 0)
+        val other = josef.build("bob", Kinds.PROJECTION_REMOVE, "activity", "a1", 5, "{}", 0)
+        val results = ob.enqueueAll(listOf(item(removal), item(overQuota), item(other)))
+
+        assertEquals(1, transactions, "one transaction for the whole batch")
+        assertEquals(listOf(true to true, true to true), insertedUnder, "every insert inside the transaction and under the queue lock")
+        // Stejné výsledky jako tři samostatná zařazení, ve stejném pořadí: odebrání nahradí den ve frontě, den přes
+        // limit fronty se nezařadí, další odebrání ano.
+        assertEquals(listOf(big.envelope.eventId), (results[0] as EnqueueResult.Queued).superseded)
+        assertEquals(EnqueueResult.OverQuota, results[1])
+        assertTrue(results[2] is EnqueueResult.Queued)
+        assertEquals(DeliveryState.SUPERSEDED, inner.find(big.envelope.eventId)!!.state)
+        assertEquals(null, inner.find(overQuota.envelope.eventId))
+        assertTrue(ob.enqueueAll(emptyList()).isEmpty())
     }
 
     @Test

@@ -90,6 +90,13 @@ internal class ContactRemovalCleanup(
     /** Odebrané kontakty, po kterých se ještě uklízí. */
     fun pending(): List<PendingContactRemoval> = load()
 
+    /**
+     * Úklid po kontaktu [identity] už běží: mezi kontakty není a jeho klíč se drží kvůli zprávám, které na něj čekají.
+     * Opakované odebrání téhož kontaktu pak nemá co dělat. Nové [begin] bez řádku kontaktu by jeho klíč zahodilo
+     * a žádosti o odebrání dat ve frontě by už nešlo zašifrovat.
+     */
+    fun underWay(identity: String): Boolean = data.contacts().count(identity) == 0 && load().any { it.identity == identity }
+
     private fun hasOpenMessages(identity: String): Boolean = outbox.inFlight().any { it.recipient == identity }
 
     private fun load(): List<PendingContactRemoval> = PendingContactRemovals.decode(settings.getRaw(PendingContactRemovals.KEY))

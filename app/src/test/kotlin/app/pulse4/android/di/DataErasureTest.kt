@@ -1,5 +1,6 @@
 package app.pulse4.android.di
 
+import app.pulse4.android.data.DbMaintenance
 import app.pulse4.android.ui.hrMaxUserBpm
 import app.pulse4.android.ui.setHrMaxUserBpm
 import app.pulse4.sharing.Field
@@ -7,6 +8,7 @@ import app.pulse4.sharing.Group
 import app.pulse4.sharing.ShareGrant
 import app.pulse4.sharing.TimeScope
 import app.pulse4.sync.Kinds
+import app.pulse4.sync.Outcome
 import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -123,6 +125,40 @@ class DataErasureTest {
         assertNull(erasure.progress())
         // Plánovač po smazání běží dál bez chyby a nic neposílá.
         assertEquals(0, alice.share.planAndEnqueue(System.currentTimeMillis() + 60_000))
+    }
+
+    /**
+     * Sloučení s main (audit 2026-12, kolo 8): evidence odebraných sdílených objektů se nikdy nemaže, protože záznamy
+     * přijetí vyprší a starou zprávu doručenou znovu pak zastaví už jen verze odebrání. Smazání dat nezletilého ji
+     * proto nesmí odnést s sebou.
+     */
+    @Test
+    fun `wiping a minor's health data keeps the record of what senders withdrew, so an old message cannot bring it back`() {
+        val parent = phones.phone("parent", "alice")
+        val alice = phones.phone("alice", "parent")
+        parent.putWeights(parent.weight("w1", parent.today.minusDays(1), 80.0))
+        parent.shareWeightWith("alice")
+        var now = System.currentTimeMillis()
+        parent.share.planAndEnqueue(now)
+        // Zpráva s daty tak, jak ji viděla síť; kdokoli po cestě ji může později doručit znovu.
+        val oldUpsert = parent.outbox.due(now, recipient = "alice").single { it.kind == Kinds.PROJECTION_UPSERT }.wire
+        exchange(parent, alice, now)
+        assertEquals(1, alice.receivedFrom("parent").size, "precondition: alice holds the day")
+        now += 60_000
+        parent.share.revoke("g-alice", now)
+        parent.share.planAndEnqueue(now)
+        exchange(parent, alice, now)
+        assertTrue(alice.receivedFrom("parent").isEmpty(), "precondition: the withdrawal removed the day")
+
+        assertEquals(emptyList(), DataErasure.wipeHealthData(alice.db, dataDirs = emptyList()))
+        // Za půl roku záznamy přijetí vyprší (zůstává jen poslední od každého kontaktu).
+        now += DbMaintenance.RECEIPT_RETENTION_MS + 24L * 3600 * 1000
+        DbMaintenance.run(alice.db, now)
+
+        val outcome = alice.receiver.receive("parent", oldUpsert, now)
+
+        assertTrue(outcome is Outcome.Stale, "the old message was not refused as stale: $outcome")
+        assertTrue(alice.receivedFrom("parent").isEmpty(), "withdrawn data came back: ${alice.receivedFrom("parent")}")
     }
 
     @Test

@@ -87,7 +87,10 @@ internal class GuardianConsentService(
     private val onGroupReplaced: (previous: Group?, updated: Group, nowMs: Long) -> Unit = { _, _, _ -> },
     /** Review B-01: runs a circle change of this device once its guardian approved it. */
     applyOwnCircleChange: (change: OwnCircleChange, nowMs: Long) -> Unit = { _, _ -> },
-    /** Review B-V05: a verified link in which this device is the parent ended; what hangs on it is cleaned up. */
+    /**
+     * Review B-V05 + audit 2026-12 (8): a VERIFIED link in which this device is the parent ended and no other
+     * verified link to the same child remains; what hangs on it (the child's Withings binding) is cleaned up.
+     */
     private val onChildLinkEnded: (childId: String) -> Unit = {},
     /**
      * Review I-01 / B-05: the public key an id had before it was replaced ([app.pulse4.android.data.IdentityAliasStore]).
@@ -99,6 +102,8 @@ internal class GuardianConsentService(
      * accepted link waits even at the guardian cap: the replaced guardian's slot becomes free at the end.
      */
     private val waitingSuccessor: (parentId: String) -> Boolean = { false },
+    /** Audit 2026-12 (7): an approval replaced an active grant in place; its queued data may need withdrawing. */
+    private val onGrantReplaced: (grantId: String, contentChanged: Boolean) -> Unit = { _, _ -> },
     private val newId: () -> String = { UUID.randomUUID().toString() },
     private val newNonce: () -> String = { ByteArray(16).also { SecureRandom().nextBytes(it) }.let(::bytesToHex) },
     /** Sixth audit (2): the signed admin histories of the circles; `null` = this device keeps none. */
@@ -601,6 +606,23 @@ internal class GuardianConsentService(
         circles.cancelProposals(circleId)
     }
 
+    /**
+     * Audit 2026-12 (5): a GUARDIAN_ADD approval belongs to the link it was asked for. When that link ends before it
+     * was verified (the child cancels it or the parent rejects it) and no other live link to [parentId] remains, the
+     * pending or approved GUARDIAN_ADD rows for that parent are retired, so a later link cannot reuse the old approval.
+     * The guardians that hold such a request are told that it is void (review B-11).
+     */
+    private fun retireGuardianAddFor(self: String, parentId: String, endedLinkId: String, nowMs: Long) {
+        val stillLinked = links().any {
+            it.id != endedLinkId && it.childId == self && it.parentId == parentId &&
+                (it.status == FamilyLinkStatus.PENDING || it.status == FamilyLinkStatus.VERIFIED)
+        }
+        if (stillLinked) return
+        val live = childSubjectItems(ConsentSubject.GUARDIAN_ADD, parentId)
+            .filter { it.status == ConsentStatus.PENDING || it.status == ConsentStatus.APPROVED }
+        supersedeAndTell(self, live, nowMs)
+    }
+
     fun requestGuardianConsent(grant: ShareGrant, nowMs: Long): Result<GuardianConsentRequest> {
         val self = selfIdProvider()
         if (grant.ownerId != self || !grant.active) return Result.failure(IllegalArgumentException("Neplatné sdílení."))
@@ -792,6 +814,20 @@ internal class GuardianConsentService(
         }
     }
 
+    /**
+     * Audit 2026-12 (8): deleting a contact withdraws the child's pending share requests that name it, so a late
+     * guardian approval cannot start sharing with the deleted contact. Returns how many were withdrawn. The guardians
+     * are told, like after any other withdrawal (review B-11).
+     */
+    fun withdrawRequestsNaming(identity: String, nowMs: Long = System.currentTimeMillis()): Int {
+        val naming = items(ConsentRole.CHILD_OUT).filter {
+            it.status == ConsentStatus.PENDING && it.subject == ConsentSubject.SHARE_GRANT &&
+                it.proposedGrant?.recipients?.contains(identity) == true
+        }
+        supersedeAndTell(selfIdProvider(), naming, nowMs)
+        return naming.size
+    }
+
     /** Withdraws a still pending outgoing request (nothing was approved yet). */
     fun withdrawRequest(requestId: String): Boolean {
         val it = item(requestId) ?: return false
@@ -838,9 +874,11 @@ internal class GuardianConsentService(
         val pending = items(ConsentRole.CHILD_OUT).filter { it.status == ConsentStatus.PENDING && nowMs <= it.expiresAtMs }
         if (pending.isEmpty()) return 0
         val rows = data.outbox().all().filter { it.kind == Kinds.GUARDIAN_CONSENT_REQUEST }
+        // Audit 2026-12 (8): only to guardians still linked; a removed guardian's cancelled request stays cancelled.
+        val current = verifiedGuardianIds(self)
         var n = 0
         for (p in pending) {
-            for (g in p.request.guardianIds) {
+            for (g in p.request.guardianIds.filter { it in current }) {
                 val sent = rows.filter { it.objectId == p.requestId && it.recipient == g }
                 val refusals = sent.count { it.state in refusedOutbox }
                 val recent = sent.any { nowMs - it.createdAtMs < REEMIT_PAUSE_MS }
@@ -999,6 +1037,9 @@ internal class GuardianConsentService(
         for (rec in sync.records) {
             val check = GuardianConsentPolicy.verifyConsentSyncRecord(self, author, rec, allLinks, verifierFor)
             if (!check.ok) return failure(check)
+            // Audit 2026-12 (8): a decision in this guardian's own name is taken only from its own records; the child
+            // cannot assert one (the own key is not a contact, so no signature check would catch it).
+            if (rec.decision?.guardianId == self && item(rec.request.requestId)?.decision != rec.decision) continue
             val mergedNames = mergeDisplayNames(rec.request.displayNames, sync.displayNames)
             val req = if (mergedNames == rec.request.displayNames) rec.request else rec.request.copy(displayNames = mergedNames)
             val stored = item(req.requestId)
@@ -1171,6 +1212,16 @@ internal class GuardianConsentService(
         if (dec.verdict == ConsentVerdict.REJECTED) {
             setStatus(item.requestId, ConsentStatus.REJECTED, dec, nowMs)
             if (item.subject == ConsentSubject.CIRCLE_MEMBERSHIP) circles.onRejected(self, item, nowMs)
+            if (item.subject == ConsentSubject.GUARDIAN_ADD) {
+                // Audit 2026-12 (5): a newer rejection of the same parent overrides an older approval (and cancels queued
+                // requests). Review B-11: the guardians that hold the older request are told that it is void.
+                val older = childSubjectItems(item.subject, item.subjectId)
+                    .filter {
+                        it.requestId != item.requestId && it.permissionVersion < item.permissionVersion &&
+                            (it.status == ConsentStatus.PENDING || it.status == ConsentStatus.APPROVED)
+                    }
+                supersedeAndTell(self, older, nowMs)
+            }
             val otherGuardians = verifiedGuardianIds(self) - author
             emitConsentSync(self, otherGuardians, listOf(ConsentRecord(item.request, ConsentStatus.REJECTED, dec)), nowMs)
             return applied
@@ -1192,6 +1243,11 @@ internal class GuardianConsentService(
                     return stale
                 }
                 data.grants().upsert(app.pulse4.android.data.GrantRow(proposed.id, !proposed.active, json.encodeToString(ShareGrant.serializer(), proposed)))
+                // Audit 2026-12 (7): the approval replaced an active grant in place; what the new terms no longer
+                // cover is withdrawn (deferred: this runs inside the receive transaction).
+                if (existing != null && existing.active && existing != proposed) {
+                    onGrantReplaced(proposed.id, existing.fields != proposed.fields || existing.sources != proposed.sources)
+                }
                 // Review B-V02: the approved profile replaces the other grants it was made from.
                 replacedOnApproval(item.requestId).forEach { revokeGrantHook(it, nowMs, RevocationReason.OWNER) }
             }
@@ -1267,6 +1323,8 @@ internal class GuardianConsentService(
         val rel = runCatchingCancellable { json.decodeFromString(GuardianAgeRelease.serializer(), payload) }.getOrNull()
             ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.INVALID_PAYLOAD)
         return when (val out = age.applyRelease(self, author, rel, links(), verifiedChildRecords(self), nowMs, verifierFor)) {
+            // The release's follow-up (links between adults, pending guardian links withdrawn: audit 2026-12 (6),
+            // open requests void, guardians told) lives in [AgeReleaseEffects.afterRelease].
             is app.pulse4.sharing.ReleaseOutcome.Released -> applied.also { ageRelease.afterRelease(self, rel, nowMs) }
             is app.pulse4.sharing.ReleaseOutcome.Rejected -> when (out.reason) {
                 app.pulse4.sharing.ReleaseRejection.NOT_MINOR, app.pulse4.sharing.ReleaseRejection.NONCE_REUSED -> stale
@@ -1278,6 +1336,21 @@ internal class GuardianConsentService(
                 else -> app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
             }
         }
+    }
+
+    /**
+     * Audit 2026-12 (6): after a guardian released this user to ADULT, no link that is still on its way may verify
+     * later and put the user back under a new guardian's MINOR lock. The user's own pending child requests and the
+     * links accepted on the child side that wait for a GUARDIAN_ADD approval are withdrawn (the other side is told).
+     */
+    internal fun withdrawOwnPendingGuardianLinks(self: String, nowMs: Long) {
+        val awaiting = data.pendingRequests().allNow()
+            .filter { it.kind == "GUARDIAN_LINK_AWAITING_ADD" && it.status == "AWAITING" }
+            .mapNotNull { runCatchingCancellable { json.decodeFromString(FamilyLink.serializer(), it.json).id }.getOrNull() }
+            .toSet()
+        links()
+            .filter { it.childId == self && it.status == FamilyLinkStatus.PENDING && (it.initiator == self || it.id in awaiting) }
+            .forEach { removeLinkLocally(self, it, nowMs, notifyCounterparty = true) }
     }
 
     // ------------------------------------------------------------------ circles
@@ -1336,6 +1409,11 @@ internal class GuardianConsentService(
             val current = accepted?.let { data.familyLinks().get(it.id) }?.let { runCatchingCancellable { json.decodeFromString(FamilyLink.serializer(), it.json) }.getOrNull() }
             if (accepted == null || current == null || current.status != FamilyLinkStatus.PENDING || current.childId != self) {
                 data.pendingRequests().upsert(marker.copy(status = "CANCELLED"))
+                continue
+            }
+            // Audit 2026-12 (6): a released (ADULT) user is never verified as someone's child again.
+            if (age.state == AgeState.ADULT) {
+                removeLinkLocally(self, current, nowMs, notifyCounterparty = true)
                 continue
             }
             if (childAcceptCheck(self, accepted) != ConsentCheck.OK) continue
@@ -1409,6 +1487,10 @@ internal class GuardianConsentService(
             }
             putLink(updated)
             markPendingLinkInbox(linkId, if (accept) "ACCEPTED" else "REJECTED")
+            if (!accept && self == updated.childId) {
+                data.pendingRequests().get(markerId(updated.id))?.let { data.pendingRequests().upsert(it.copy(status = "CANCELLED")) }
+                retireGuardianAddFor(self, updated.parentId, updated.id, nowMs)
+            }
             emit(
                 self, link.initiator, Kinds.FAMILY_LINK_RESPONSE, "family_link", updated.id, updated.version,
                 json.encodeToString(FamilyLink.serializer(), updated), nowMs,
@@ -1447,7 +1529,22 @@ internal class GuardianConsentService(
             ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.INVALID_PAYLOAD)
         val normalized = FamilyLinkPolicy.acceptIncomingRequest(link, self, author)
             ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
+        // Audit 2026-12 (8): the link id keys a pending_request row next to the prefixed circle and marker rows. An id
+        // in their namespace, or one that already keys a row of another kind, would overwrite (or later be
+        // overwritten by) that row.
+        val clash = data.pendingRequests().get(link.id)?.let { it.kind != "FAMILY_LINK_REQUEST" } == true
+        if (clash || RESERVED_PENDING_PREFIXES.any { link.id.startsWith(it) } || link.id.isBlank() || link.id.length > 64) {
+            return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.INVALID_PAYLOAD)
+        }
         val existingRow = data.familyLinks().get(link.id)
+        if (existingRow == null) {
+            // Audit 2026-12 (8): one open inbound request per pair, and a cap per author.
+            val openFromAuthor = links().filter { it.status == FamilyLinkStatus.PENDING && it.initiator == author }
+            if (openFromAuthor.any { it.parentId == normalized.parentId && it.childId == normalized.childId }) return stale
+            if (openFromAuthor.size >= MAX_OPEN_INBOUND_LINKS_PER_AUTHOR) {
+                return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
+            }
+        }
         if (existingRow != null) {
             val ex = runCatchingCancellable { json.decodeFromString(FamilyLink.serializer(), existingRow.json) }.getOrNull()
             // SEC-2 / Audit M-10: nobody takes over an existing link by UUID; VERIFIED, REJECTED and REVOKED links are terminal.
@@ -1506,10 +1603,17 @@ internal class GuardianConsentService(
         if (link.status == FamilyLinkStatus.REJECTED) {
             putLink(ex.copy(status = FamilyLinkStatus.REJECTED, version = link.version))
             data.pendingRequests().get(markerId(ex.id))?.let { data.pendingRequests().upsert(it.copy(status = "CANCELLED")) }
+            if (self == ex.childId && ex.status != FamilyLinkStatus.VERIFIED) retireGuardianAddFor(self, ex.parentId, ex.id, nowMs)
             return applied
         }
         val verified = ex.copy(status = FamilyLinkStatus.VERIFIED, verifiedAtMs = verifiedStamp(ex, nowMs), version = link.version)
         if (self == ex.childId) {
+            // Audit 2026-12 (6): a released (ADULT) user is never verified as someone's child again; the late
+            // acceptance withdraws the link instead (not a rejection, so the withdrawal is kept and sent).
+            if (age.state == AgeState.ADULT) {
+                removeLinkLocally(self, ex, nowMs, notifyCounterparty = true)
+                return applied
+            }
             // Child-initiated link accepted by the parent: the child verifies it only when policy allows.
             when (childAcceptCheck(self, verified)) {
                 ConsentCheck.OK -> Unit
@@ -1667,15 +1771,22 @@ internal class GuardianConsentService(
         data.pendingRequests().get(markerId(link.id))?.let { data.pendingRequests().upsert(it.copy(status = "CANCELLED")) }
         if (notifyCounterparty) emitLinkRevoke(self, removed.counterpartyOf(self), removed, nowMs)
         if (self == removed.childId) {
-            // Review B-02: for an adult the end of a link is bookkeeping; none of its sharing depends on a guardian.
-            if (wasVerified && age.state != AgeState.ADULT) applyChildLinkRemovalFallout(self, removed, nowMs)
+            if (wasVerified) {
+                // Review B-02: for an adult the end of a link is bookkeeping; none of its sharing depends on a guardian.
+                if (age.state != AgeState.ADULT) applyChildLinkRemovalFallout(self, removed, nowMs)
+            } else {
+                // Audit 2026-12 (5): the approval asked for this link ends with it.
+                retireGuardianAddFor(self, removed.parentId, removed.id, nowMs)
+            }
             cancelQueuedRequestMessages(emptySet(), recipient = removed.parentId)
         } else {
-            if (wasVerified) onChildLinkEnded(removed.childId)
             // guardian side: its own undecided rows for this child are void
             items(ConsentRole.GUARDIAN_IN)
                 .filter { it.request.childId == removed.childId && it.status == ConsentStatus.PENDING }
                 .forEach { setStatus(it.requestId, ConsentStatus.REVOKED) }
+            // Review B-V05 + audit 2026-12 (8): one hook, fired once the last verified link to this child is gone.
+            val stillLinked = links().any { it.id != removed.id && it.parentId == self && it.childId == removed.childId && it.status == FamilyLinkStatus.VERIFIED }
+            if (wasVerified && !stillLinked) onChildLinkEnded(removed.childId)
         }
         return removed
     }
@@ -1710,3 +1821,12 @@ internal class GuardianConsentService(
         const val UNUSED_DECISION_WINDOW_MS = 30L * 24 * 3600 * 1000
     }
 }
+
+/** Audit 2026-12 (8): open inbound family-link requests kept per author. */
+internal const val MAX_OPEN_INBOUND_LINKS_PER_AUTHOR = 3
+
+/**
+ * Audit 2026-12 (8): id prefixes of the non-family-link rows in pending_request. A family-link request with such an
+ * id is refused, so it can never overwrite or pose as one of them ("circle-invite-" also covers "circle-invite-snap-").
+ */
+internal val RESERVED_PENDING_PREFIXES = listOf("circle-invite-", "circle-proposal-", "grant-replace-", "gadd-await-", "handover-")

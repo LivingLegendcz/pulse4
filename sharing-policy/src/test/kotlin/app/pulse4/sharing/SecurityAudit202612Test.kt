@@ -168,4 +168,21 @@ class SecurityAudit202612Test {
         assertFalse(CircleAdminPolicy.removalSupersedes(stored, "b", stored.copy(name = "x", version = 6), "a"))
         assertFalse(CircleAdminPolicy.removalSupersedes(stored, "b", removal, "c"))
     }
+
+    @Test
+    fun `newer guardian add rejection overrides older approval in both verifiedGuardians and canVerifyGuardianLink`() {
+        val links = listOf(Fx.founderLink, Fx.secondLink)
+        val newerReq = Fx.addApproved.request.copy(requestId = "add-req-2", nonce = "n-add-2", permissionVersion = Fx.addApproved.request.permissionVersion + 1)
+        val newerRejected = ConsentRecord(
+            request = newerReq,
+            status = ConsentStatus.REJECTED,
+            decision = Fx.decide(newerReq, verdict = ConsentVerdict.REJECTED),
+        )
+        val records = listOf(Fx.addApproved, newerRejected)
+        assertEquals(setOf(Fx.GUARDIAN), GuardianConsentPolicy.verifiedGuardians(Fx.CHILD, links, records))
+        assertEquals(
+            ConsentCheck.GUARDIAN_ADD_MISSING,
+            GuardianConsentPolicy.canVerifyGuardianLink(Fx.secondLink, Fx.CHILD, links, records),
+        )
+    }
 }

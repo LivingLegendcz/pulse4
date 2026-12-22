@@ -241,6 +241,7 @@ class MainActivity : ComponentActivity() {
         // Spuštění z posledních aplikací nese původní intent znovu: oznámení už jednou navigovalo.
         if (intent != null && intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         if (intent?.action == android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED) {
+            app.pulse4.android.di.GarminUsbMtpService.notifyUsbEvent()
             navRequestFlow.value = "settings_sources"
             return
         }
@@ -491,6 +492,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                         val isSelected = when (d.route) {
                             "today" -> curRoute == "today" || curRoute.startsWith("today_metric/")
                             "activities" -> curRoute == "activities" || curRoute.startsWith("activity/") || curRoute.startsWith("compare/")
+                            "settings" -> curRoute == "settings" || curRoute == "settings_sources" || curRoute.startsWith("settings/")
                             else -> curRoute == d.route || curRoute.startsWith("${d.route}/")
                         }
                         NavigationBarItem(

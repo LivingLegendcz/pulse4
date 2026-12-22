@@ -155,13 +155,20 @@ object ActivityProjector {
             // Původní FIT nelze sanitizovat; při zónách soukromí se nepřikládá vůbec.
             if (zones.isNotEmpty()) omitted += "Původní FIT soubor se nepřikládá, protože je nastavena zóna soukromí."
             else if (originalFit != null) {
-                val safeName = originalFit.name
-                    .substringAfterLast('/')
-                    .substringAfterLast('\\')
-                    .replace("..", "_")
-                    .take(128)
-                    .ifBlank { "attachment.fit" }
-                attachments = listOf(originalFit.copy(name = safeName))
+                // Audit 2026-12 (8): the FIT holds absolute timestamps, so it also needs the exact-time permission.
+                // The note is added only when a file is really withheld: without one, the full record sends exactly
+                // what the route does (FieldCatalogue.withoutProducer) and must not change the shared content.
+                if (!grant.allows(Field.ACT_EXACT_TIME)) {
+                    omitted += "Původní FIT soubor se nepřikládá, protože sdílení nezahrnuje přesný čas."
+                } else {
+                    val safeName = originalFit.name
+                        .substringAfterLast('/')
+                        .substringAfterLast('\\')
+                        .replace("..", "_")
+                        .take(128)
+                        .ifBlank { "attachment.fit" }
+                    attachments = listOf(originalFit.copy(name = safeName))
+                }
             }
         }
 

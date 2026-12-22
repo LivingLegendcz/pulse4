@@ -115,10 +115,15 @@ class DataErasure internal constructor(
         /**
          * Tabulky s vlastními i přijatými zdravotními daty a s frontou. Zůstávají kontakty, kruhy, rodinné vazby,
          * souhlasy zástupce a nastavení: u účtu nezletilého nesmí mazání dat zrušit věkový zámek ani vazbu na rodiče.
+         *
+         * Zůstává také evidence odebraných sdílených objektů (`received_tombstone`). Nenese žádný obsah, jen verzi,
+         * kterou odesílatel svá data odvolal. Záznamy přijetí časem vyprší a starou zprávu doručenou znovu pak zastaví
+         * už jen tato verze ([app.pulse4.android.data.DbMaintenance] ji proto nikdy nemaže); bez ní by se odvolaná
+         * data po smazání mohla do telefonu vrátit.
          */
         private val HEALTH_TABLES = listOf(
             "observation", "source_record", "activity", "track", "area_state", "excluded_measurement",
-            "received_object", "received_tombstone", "sent_projection", "delivered_key", "outbox",
+            "received_object", "sent_projection", "delivered_key", "outbox",
             "plan_revision", "proposal", "export_record", "workout_template",
         )
 

@@ -41,6 +41,36 @@ object ConsentDiff {
         ConsentSubject.GUARDIAN_ADD -> describeGuardianAdd(request, nameOf)
     }
 
+    /**
+     * Audit 2026-12 (8): the guardian's view of a request. The "already approved" state is the guardian's own
+     * approval ([approvedBaseline], null when it approved nothing yet), not the baseline the child put in the
+     * request; a differing claim is flagged. For a new guardian the fingerprint comes from the guardian's own
+     * contact ([ownKeyDigest]) when it has one, and the child's value is shown as unverified otherwise.
+     */
+    fun describeForGuardian(
+        request: GuardianConsentRequest,
+        approvedBaseline: GrantTerms?,
+        ownKeyDigest: String?,
+        nameOf: (String) -> String,
+        planNameOf: (String) -> String = { it },
+    ): Description = when (request.subject) {
+        ConsentSubject.SHARE_GRANT -> {
+            val d = describeGrant(request.copy(baseline = approvedBaseline), nameOf, planNameOf)
+            if (request.baseline != null && request.baseline != approvedBaseline) {
+                d.copy(
+                    lines = d.lines + Line(
+                        Kind.INFO, "Upozornění",
+                        "Dítě v žádosti uvádí jiné schválené sdílení, než jaké máte schválené vy. Rozdíl je proti vašemu schválení.",
+                    ),
+                )
+            } else {
+                d
+            }
+        }
+        ConsentSubject.GUARDIAN_ADD -> describeGuardianAdd(request, nameOf, ownKeyDigest, verifiedSource = true)
+        else -> describe(request, nameOf, planNameOf)
+    }
+
     private const val FINGERPRINT_CHARS = 16
     private const val FINGERPRINT_GROUP = 4
 
@@ -53,10 +83,23 @@ object ConsentDiff {
      * Audit 2026-12: the name the child typed is not an identity. The guardian also sees how the new parent's id
      * resolves in the guardian's OWN contacts and the key fingerprint, to compare with the person in real life.
      */
-    private fun describeGuardianAdd(r: GuardianConsentRequest, nameOf: (String) -> String): Description {
+    private fun describeGuardianAdd(
+        r: GuardianConsentRequest,
+        nameOf: (String) -> String,
+        ownKeyDigest: String? = null,
+        verifiedSource: Boolean = false,
+    ): Description {
         val name = r.subjectName.orEmpty().ifBlank { "neznámý kontakt" }
         val resolved = nameOf(r.subjectId)
-        val fingerprint = keyFingerprint(r.subjectKeyDigest)
+        val own = keyFingerprint(ownKeyDigest)
+        val claimed = keyFingerprint(r.subjectKeyDigest)
+        val mismatch = own.isNotEmpty() && claimed.isNotEmpty() && !ownKeyDigest.equals(r.subjectKeyDigest, ignoreCase = true)
+        val fingerprint = own.ifEmpty { claimed }
+        val fingerprintLabel = when {
+            !verifiedSource -> "Otisk klíče"
+            own.isNotEmpty() -> "Otisk klíče (z vašich kontaktů)"
+            else -> "Otisk klíče (jen podle dítěte, neověřený)"
+        }
         return Description(
             title = Labels.consentSubject(r.subject),
             headline = "Dítě chce přidat dalšího rodiče: $name.",
@@ -64,7 +107,10 @@ object ConsentDiff {
             lines = buildList {
                 add(Line(Kind.ADDED, "Nový rodič (jméno od dítěte)", name))
                 add(Line(Kind.INFO, "Ve vašich kontaktech", resolved))
-                if (fingerprint.isNotEmpty()) add(Line(Kind.INFO, "Otisk klíče", fingerprint))
+                if (fingerprint.isNotEmpty()) add(Line(Kind.INFO, fingerprintLabel, fingerprint))
+                if (mismatch) {
+                    add(Line(Kind.INFO, "Upozornění", "Otisk klíče od dítěte nesouhlasí s vaším kontaktem ($claimed). Neschvalujte."))
+                }
                 add(Line(Kind.INFO, "Ověření", "Otisk klíče si s druhým rodičem porovnejte osobně nebo telefonem. Neschvalujte, pokud ho neznáte."))
                 add(Line(Kind.INFO, "Důsledek", "Nový rodič bude moci stejně jako vy schvalovat žádosti dítěte. Rodiče jsou si rovni a nemohou se navzájem odebrat."))
             },

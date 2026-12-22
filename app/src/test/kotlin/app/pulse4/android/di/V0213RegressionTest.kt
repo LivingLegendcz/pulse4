@@ -217,6 +217,7 @@ class V0213RegressionTest {
             childId = "kid",
             initiatorId = "parent",
             status = FamilyLinkStatus.VERIFIED,
+            childAgeProfile = app.pulse4.sharing.AgeProfile.MINOR,
             createdAtMs = now,
             version = 2,
         )

@@ -104,4 +104,24 @@ class RnsRatchetsTest {
         assertTrue(plain.verified)
         assertNull(plain.ratchetPub32)
     }
+
+    @Test
+    fun `a replayed older announce does not replace the peer ratchet (audit 2026-12 round 5)`() {
+        val old = ByteArray(32) { 1 }
+        val current = ByteArray(32) { 2 }
+        val now = 2_000_000L
+        // first announce: age counts from the announce time, never from the future
+        kotlin.test.assertEquals(now - 100, RnsRatchets.peerRatchetUpdate(null, 0L, current, now - 100, now))
+        kotlin.test.assertEquals(now, RnsRatchets.peerRatchetUpdate(null, 0L, current, now + 500, now))
+        // a replay of an older (or equally old) announce is ignored
+        kotlin.test.assertNull(RnsRatchets.peerRatchetUpdate(current, now - 100, old, now - 90_000, now))
+        kotlin.test.assertNull(RnsRatchets.peerRatchetUpdate(current, now - 100, old, now - 100, now))
+        kotlin.test.assertNull(RnsRatchets.peerRatchetUpdate(current, now - 100, old, 0L, now))
+        // a replayed old announce on a fresh install is already stale by its own time stamp
+        val stale = RnsRatchets.peerRatchetUpdate(null, 0L, old, now - RnsRatchets.PEER_RATCHET_MAX_AGE_SEC - 1, now)!!
+        kotlin.test.assertTrue(now - stale > RnsRatchets.PEER_RATCHET_MAX_AGE_SEC)
+        // a newer announce wins, also with the same ratchet (it refreshes its age)
+        kotlin.test.assertEquals(now - 10, RnsRatchets.peerRatchetUpdate(current, now - 100, current, now - 10, now))
+        kotlin.test.assertEquals(now - 10, RnsRatchets.peerRatchetUpdate(old, now - 100, current, now - 10, now))
+    }
 }

@@ -214,6 +214,7 @@ class Pulse4App : Application() {
         if (!lastHealthConnectElapsedMs.compareAndSet(last, now)) return
         appScope.launch {
             if (!services.awaitStartupReady()) return@launch
+            // Stejná brána jako ImportWorker: čtení dat poskytovatele se při chybě brány neprovede.
             if (runCatchingCancellable { services.shareService.isAppGatedForGuardian() }.getOrDefault(true)) return@launch
             if (!services.settings.healthConnectEnabled) return@launch
             runCatchingCancellable { services.healthConnect.sync(System.currentTimeMillis(), background = false) }

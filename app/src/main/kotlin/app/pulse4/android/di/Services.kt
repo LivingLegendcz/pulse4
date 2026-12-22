@@ -2454,6 +2454,11 @@ internal fun buildFamilyAndWeightHandlers(
         if (configuredChild.isBlank() || configuredChild != env.author) {
             return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
         }
+        // Audit 2026-12 (8): the child binding alone is not enough; the family link must still be VERIFIED.
+        val linked = data.familyLinks().allNow().any { row ->
+            row.status == FamilyLinkStatus.VERIFIED.name && row.childId == env.author && row.parentId == env.recipient
+        }
+        if (!linked) return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
         for (sent in data.inbox().allSentNow()) {
             if (sent.recipient == env.author && sent.objectKey.startsWith("own_weight/") && sent.contentHash.isNotEmpty()) {
                 data.inbox().putSent(sent.copy(contentHash = ""))
@@ -2484,7 +2489,10 @@ class ShareService internal constructor(
     private val onRemoveContact: (identity: String) -> Unit = {},
     /** Zahodí klíč odebraného kontaktu v transportu; volá se až po doručení úklidových zpráv ([ContactRemovalCleanup]). */
     private val onDropContactKey: (identity: String) -> Unit = {},
-    /** Review B-V05: a verified link in which this device is the parent ended (here or by the other side). */
+    /**
+     * Review B-V05 + audit 2026-12 (8): the last verified link in which this device is the parent of [childId] ended
+     * (here or by the other side); the child's Withings binding is dropped.
+     */
     private val onChildLinkEnded: (childId: String) -> Unit = {},
     /**
      * Vlastníkův pohled na váhu a složení těla (aktivní profil, ochranný filtr, vyřazená a nerozhodnutá vážení)
@@ -2577,6 +2585,7 @@ class ShareService internal constructor(
             resendToReturnedMembers(previous, updated)
             guardianNotices.onCircleChanged(selfIdProvider(), previous, updated, nowMs)
         },
+        onGrantReplaced = { grantId, contentChanged -> markGrantNarrowed(grantId, contentChanged) },
         broadcastMembership = { group, nowMs, extra, self -> broadcastMembershipUpdate(group, nowMs, extra, selfOverride = self) },
         applyOwnCircleChange = { change, nowMs -> applyApprovedCircleChange(change, nowMs) },
         onChildLinkEnded = onChildLinkEnded,
@@ -2607,6 +2616,11 @@ class ShareService internal constructor(
         // guardian request for this grant outdated; a late approval must not write the old proposal over it.
         if (previous != null && (previous.terms() != g.terms() || previous.active != g.active || previous.groupId != g.groupId)) {
             consent.onGrantChangedDirectly(g)
+        }
+        // Audit 2026-12 (7): an active grant rewritten in place (same id, other terms) gets the cleanup of a revoke for
+        // what the new terms no longer cover. Deferred like [deferRevoke]: this may run inside a receive transaction.
+        if (previous != null && previous.active && g.active && (previous.terms() != g.terms() || previous.groupId != g.groupId)) {
+            markGrantNarrowed(g.id, contentChanged = previous.fields != g.fields || previous.sources != g.sources)
         }
     }
 
@@ -2660,6 +2674,7 @@ class ShareService internal constructor(
             (existingSame != null && existingSame.active && isGrantNarrowing(listOf(existingSame), grant))
         ) {
             saveGrantDirect(grant)
+            drainPendingRevokes(now)
             return Result.success(grant)
         }
         return failWithConsent(grant, now)
@@ -3112,6 +3127,17 @@ class ShareService internal constructor(
     }
 
     /**
+     * Audit 2026-12 (8): a new privacy zone must also reach activities that are already queued with the old route.
+     * Open activity upserts are cancelled (any open state), then the plan runs again. The zones are part of the
+     * planner's fingerprint, so it compares every activity: a cancelled one is queued again with what the recipient
+     * may see now, and a delivered one whose projection changed is replaced by the redacted version.
+     */
+    fun onPrivacyZonesChanged(nowMs: Long = System.currentTimeMillis()): Int = synchronized(planLock) {
+        markCancelledForResend(cancelQueuedItems { it.kind == Kinds.PROJECTION_UPSERT && it.objectType == "activity" })
+        planAndEnqueue(nowMs)
+    }
+
+    /**
      * Odebere člena ze skupiny, zruší jeho čekající položky v outboxu, vyřadí ho z vlastních grantů a rozešle aktualizaci členství.
      * Review B-07: only an admin of the circle can do this. For anybody else nothing changes and a failure is returned
      * (the other devices would refuse the update anyway, and the caller used to report a success).
@@ -3138,6 +3164,7 @@ class ShareService internal constructor(
             }
         }
         saveGroup(updated)
+        drainPendingRevokes()
         broadcastMembershipUpdate(updated, System.currentTimeMillis(), extraRecipients = setOf(memberId))
         return Result.success(updated)
     }
@@ -3173,8 +3200,34 @@ class ShareService internal constructor(
      */
     private fun cancelQueuedToRecipients(recipients: Set<String>, grantIds: Set<String>) {
         if (recipients.isEmpty() || grantIds.isEmpty()) return
-        val cancelled = outbox.cancelWhere { it.recipient in recipients && it.effectiveGrantRefs.any { gid -> gid in grantIds } }
+        cancelQueuedItems { it.recipient in recipients && it.effectiveGrantRefs.any { gid -> gid in grantIds } }
+    }
+
+    /**
+     * Cancels this device's items that match [matches] and can still leave the phone (open ones, parked permanent
+     * failures, messages that wait for the recipient's app update); returns the cancelled items as they were before.
+     * The queue does it in its own lock order ([OutboxManager.cancelWhere]): the database first, then the queue.
+     */
+    private fun cancelQueuedItems(matches: (OutboxItem) -> Boolean): List<OutboxItem> {
+        val cancelled = outbox.cancelWhere(matches)
         cancelled.forEach { onCancelDepositCache(it.eventId, it.recipient) }
+        return cancelled
+    }
+
+    /**
+     * Projections cancelled by [cancelQueuedItems] whose content is still meant for the recipient. Where the sent
+     * ledger describes exactly the cancelled version, the row is marked like an expired message: the planner then
+     * sends what the recipient may hold now (or a removal) with a higher version. The row is never cleared: an
+     * empty hash means "removed" there, and the recipient may hold an older version. Runs under `planLock`.
+     */
+    private fun markCancelledForResend(cancelled: List<OutboxItem>) {
+        for (item in cancelled) {
+            val sent = data.inbox().sent(item.recipient, item.objectKey) ?: continue
+            val removal = app.pulse4.sync.SentMarkers.decode(sent.version, sent.contentHash).contentHash == app.pulse4.sync.SentMarkers.REMOVED
+            if (sent.version == item.objectVersion && !removal) {
+                data.inbox().putSent(sent.copy(contentHash = app.pulse4.sync.SentMarkers.EXPIRED))
+            }
+        }
     }
 
     /**
@@ -3371,6 +3424,8 @@ class ShareService internal constructor(
 
     private companion object {
         const val PENDING_REVOKES_KEY = "consent.pendingRevokes"
+        const val PENDING_NARROWINGS_KEY = "consent.pendingNarrowings"
+        const val PENDING_NARROWINGS_CONTENT_KEY = "consent.pendingNarrowingsContent"
     }
 
     /**
@@ -3518,9 +3573,10 @@ class ShareService internal constructor(
             // Druhé volání pro tentýž kontakt (dvojí klepnutí v dialogu): kontakt už odebraný je a úklid po něm běží.
             // Další průchod by jeho klíč zahodil dřív, než odejdou žádosti o odebrání dat, které na něj ještě čekají.
             if (contactCleanup.underWay(identity)) return@synchronized Result.success(ContactDeleteSummary(0, 0, 0, 0, 0))
-            // Review B-V08: only a minor is kept from deleting its guardian; adults delete any contact.
+            // Review B-V08 + audit 2026-12 (8): only a minor is kept from deleting its guardian, and only a guardian
+            // link (verified, child profile MINOR) counts as one; adults delete any contact.
             val hasVerifiedGuardianLink = ageState() != AgeState.ADULT && familyLinks().any {
-                it.status == FamilyLinkStatus.VERIFIED && it.parentId == identity && it.childId == self
+                it.parentId == identity && GuardianConsentPolicy.isGuardianLink(it, self)
             }
             if (hasVerifiedGuardianLink) {
                 return@synchronized Result.failure(
@@ -3584,6 +3640,12 @@ class ShareService internal constructor(
                 narrowedGrants++
             }
         }
+        // A pending request that names the contact is withdrawn (and the guardians are told): a later approval
+        // would bring the removed contact back among the recipients.
+        consent.withdrawRequestsNaming(identity, nowMs)
+        // The narrowing cleanup runs now, while the contact's key is still held: the removal requests it queues for
+        // the contact are among the kinds that still go out, its other items to the contact are cancelled by the caller.
+        drainPendingNarrowingsLocked(nowMs)
 
         var updatedGroups = 0
         for (g in groups().values) {
@@ -3598,11 +3660,6 @@ class ShareService internal constructor(
 
         val revokedLinks = revokeFamilyLinksWith(identity, nowMs)
 
-        // První žádost o sdílení s tímto kontaktem, která ještě čeká na rodiče, se stahuje: pozdější schválení
-        // by odebraný kontakt vrátilo mezi příjemce.
-        consent.items(ConsentRole.CHILD_OUT)
-            .filter { it.status == ConsentStatus.PENDING && identity in it.proposedGrant?.recipients.orEmpty() }
-            .forEach { consent.withdrawRequest(it.requestId) }
         // Sixth audit (2): an invitation to a circle from this contact that still waits for the user goes with it.
         consent.circles.invitations.forgetFrom(identity)
 
@@ -3640,9 +3697,15 @@ class ShareService internal constructor(
         // Eighth audit (7): what a handler could only note inside its (rolled back) transaction is sent now.
         if (!identitySuspended()) consent.sendEndedLinkReminders(selfIdProvider(), nowMs)
         recipientRecheck.run(grants(), groups())
-        val raw = settings.getRaw(PENDING_REVOKES_KEY) ?: return@synchronized 0
+        val revoked = drainPendingRevokesLocked(nowMs)
+        drainPendingNarrowingsLocked(nowMs)
+        revoked
+    }
+
+    private fun drainPendingRevokesLocked(nowMs: Long): Int {
+        val raw = settings.getRaw(PENDING_REVOKES_KEY) ?: return 0
         val pending = runCatchingCancellable { json.decodeFromString(pendingRevokeSerializer, raw) }.getOrNull().orEmpty()
-        if (pending.isEmpty()) return@synchronized 0
+        if (pending.isEmpty()) return 0
         // Audit H-1: odebíráme každý grantId z PENDING_REVOKES_KEY až po úspěšném dokončení revokeLocked().
         val remaining = pending.toMutableMap()
         var completed = 0
@@ -3657,42 +3720,137 @@ class ShareService internal constructor(
             }
         }
         settings.put(PENDING_REVOKES_KEY, json.encodeToString(pendingRevokeSerializer, remaining))
-        completed
+        return completed
     }
 
-    // R4-7: běží výhradně pod `planLock` – souběžný `planAndEnqueue` nesmí přepsat ledger `(R, "")` zpět na hash.
-    private fun revokeLocked(grantId: String, nowMs: Long, reason: RevocationReason? = null): RevocationPlan? {
-        val row = data.grants().get(grantId) ?: return null
+    private val pendingNarrowingSerializer = kotlinx.serialization.builtins.ListSerializer(String.serializer())
+
+    private fun pendingNarrowings(): List<String> = settings.getRaw(PENDING_NARROWINGS_KEY)
+        ?.let { runCatchingCancellable { json.decodeFromString(pendingNarrowingSerializer, it) }.getOrNull() }.orEmpty()
+
+    private fun pendingContentNarrowings(): List<String> = settings.getRaw(PENDING_NARROWINGS_CONTENT_KEY)
+        ?.let { runCatchingCancellable { json.decodeFromString(pendingNarrowingSerializer, it) }.getOrNull() }.orEmpty()
+
+    /**
+     * Records that the active grant [grantId] was rewritten in place; [drainPendingNarrowingsLocked] cleans up.
+     * [contentChanged]: its fields or sources changed, so even keys it still covers carry other content now.
+     */
+    private fun markGrantNarrowed(grantId: String, contentChanged: Boolean) {
+        val pending = pendingNarrowings()
+        if (grantId !in pending) settings.put(PENDING_NARROWINGS_KEY, json.encodeToString(pendingNarrowingSerializer, pending + grantId))
+        if (contentChanged) {
+            val content = pendingContentNarrowings()
+            if (grantId !in content) {
+                settings.put(PENDING_NARROWINGS_CONTENT_KEY, json.encodeToString(pendingNarrowingSerializer, content + grantId))
+            }
+        }
+    }
+
+    /** Runs [narrowInPlaceLocked] for each grant recorded by [markGrantNarrowed]; returns how many ran. */
+    private fun drainPendingNarrowingsLocked(nowMs: Long): Int {
+        val pending = pendingNarrowings()
+        if (pending.isEmpty()) return 0
+        val content = pendingContentNarrowings()
+        val remaining = pending.toMutableList()
+        var completed = 0
+        for (id in pending) {
+            val ok = runCatchingCancellable { narrowInPlaceLocked(id, nowMs, contentChanged = id in content) }.isSuccess
+            if (ok) {
+                remaining.remove(id)
+                completed++
+            }
+        }
+        settings.put(PENDING_NARROWINGS_KEY, json.encodeToString(pendingNarrowingSerializer, remaining))
+        settings.put(PENDING_NARROWINGS_CONTENT_KEY, json.encodeToString(pendingNarrowingSerializer, content.filter { it in remaining }))
+        return completed
+    }
+
+    /**
+     * Audit 2026-12 (7): the cleanup for an active grant whose terms changed under the same id (global profile
+     * narrowing, recipient removal, a guardian approval that replaces the grant). For every key queued or delivered
+     * under this grant that no active grant covers any more for that recipient, the queued items are cancelled and
+     * a projection.remove is queued, as [revokeLocked] does for a revoked grant. Keys still covered are left to
+     * [planAndEnqueue]: a changed projection gets a higher version, which supersedes the queued one. An inactive or
+     * missing grant needs nothing here: [revokeLocked] does the full cleanup.
+     */
+    private fun narrowInPlaceLocked(grantId: String, nowMs: Long, contentChanged: Boolean): Int {
+        val row = data.grants().get(grantId) ?: return 0
         val g = json.decodeFromString(ShareGrant.serializer(), row.json)
-        val self = selfIdProvider()
+        if (!g.active) return 0
         val allOutbox = data.outbox().all()
-        val outboxSentRows = allOutbox.filter {
+        val grantRows = allOutbox.filter {
             grantId in parseGrantRefs(it.grantId) && it.state !in setOf("CANCELLED", "SUPERSEDED")
         }
-        val durableDelivered = deliveredKeysForGrant(grantId)
-        val allRecipients = (g.recipients + durableDelivered.keys + outboxSentRows.map { it.recipient }).distinct()
-        val delivered = allRecipients.associateWith { r ->
-            val fromOutbox = outboxSentRows.filter { it.recipient == r }.map { "${it.objectType}/${it.objectId}" }
-            val fromDurable = durableDelivered[r].orEmpty()
-            (fromOutbox + fromDurable).distinct()
+        val delivered = deliveredForGrant(grantId, grantRows)
+        if (delivered.isEmpty()) return 0
+        // A key withdrawn before (the sent ledger holds a removal, confirmed or still on its way, at a version above
+        // every item of this grant) is not removed again: removals carry no grant ref in the outbox, so the old upsert
+        // rows would repeat them. A removal that got lost is sent again by the planner.
+        val newestItem = grantRows.groupBy { it.recipient to "${it.objectType}/${it.objectId}" }
+            .mapValues { (_, rows) -> rows.maxOf { it.objectVersion } }
+        fun alreadyRemoved(recipient: String, key: String): Boolean {
+            val sent = data.inbox().sent(recipient, key) ?: return false
+            val removal = app.pulse4.sync.SentMarkers.decode(sent.version, sent.contentHash).contentHash == app.pulse4.sync.SentMarkers.REMOVED
+            return removal && sent.version > (newestItem[recipient to key] ?: 0L)
         }
-        val inNode = allOutbox.any { grantId in parseGrantRefs(it.grantId) && it.state == "STORED_IN_PROPAGATION" }
-        val plan = Revocation.plan(g, nowMs, delivered, inNode, reason)
-        saveGrantDirect(plan.revokedGrant)
-        outbox.cancelForGrant(plan.cancelQueuedForGrantId)
-        clearDeliveredKeys(grantId)
+        val isCovered = coverageChecker(effectiveGrants(nowMs), nowMs)
+        val stillRecipient = app.pulse4.sharing.MembershipPolicy.effectiveRecipients(g, g.groupId?.let(groups()::get))
+        val pairs = delivered.flatMap { (recipient, keys) -> keys.map { recipient to it } }
+        val (coveredPairs, notCovered) = pairs.partition { (recipient, key) ->
+            val known = key.startsWith("daily/") || key.startsWith("activity/")
+            if (known) isCovered(recipient, key) else recipient in stillRecipient
+        }
+        // Audit 2026-12 (8): a key that stays covered may now carry fewer fields or sources. Its open upserts under
+        // this grant (any open state, not only QUEUED) are cancelled, so the wider content cannot leave the phone any
+        // more, and the plan sends the narrowed projection with a higher version. What the recipient already holds
+        // needs no mark: the grant is part of the planner's fingerprint, so the next plan compares every key and
+        // replaces each copy whose content changed.
+        val covered = if (contentChanged) coveredPairs.toSet() else emptySet()
+        if (covered.isNotEmpty()) {
+            markCancelledForResend(
+                cancelQueuedItems { r ->
+                    (r.recipient to r.objectKey) in covered && r.kind == Kinds.PROJECTION_UPSERT && grantId in r.effectiveGrantRefs
+                },
+            )
+        }
+        val uncovered = notCovered.filterNot { (recipient, key) -> alreadyRemoved(recipient, key) }.toSet()
+        if (uncovered.isEmpty()) return 0
+        cancelQueuedItems { r ->
+            (r.recipient to r.objectKey) in uncovered && r.kind != Kinds.PROJECTION_REMOVE && grantId in r.effectiveGrantRefs
+        }
+        val self = selfIdProvider()
+        for ((recipient, key) in uncovered) {
+            val existingSent = data.inbox().sent(recipient, key)
+            val removeVersion = maxOf(nowMs, (existingSent?.version ?: 0L) + 1L)
+            // As in [revokeLocked]: the removal is recorded as waiting for the recipient's confirmation.
+            updateSentRowOnRevoke(
+                existingSent, recipient, key, isCoveredByOtherGrant = false, removeVersion = removeVersion,
+                tracksPeerOutcomes = outbox.tracksPeerOutcomes,
+            )?.let { data.inbox().putSent(it) }
+            val (type, id) = key.split('/', limit = 2)
+            val msg = MessageBuilder(self).build(recipient, Kinds.PROJECTION_REMOVE, type, id, removeVersion, "{}", nowMs, grantRef = grantId)
+            val e = msg.envelope
+            outbox.enqueue(OutboxItem(e.eventId, recipient, e.kind, e.objectType, e.objectId, e.objectVersion, null, Wire.encode(msg), nowMs))
+        }
+        return uncovered.size
+    }
+
+    /**
+     * Is (recipient, object key) still shared by one of [coveringGrants]? Daily and activity keys only; other keys
+     * are never covered. Results are cached for the returned function's lifetime.
+     */
+    private fun coverageChecker(coveringGrants: List<ShareGrant>, nowMs: Long): (String, String) -> Boolean {
         val allGroups = groups()
-        val otherActiveGrants = effectiveGrants(nowMs).filter { it.id != grantId }
-        val effectiveRecipientsByGrant = otherActiveGrants.associateWith { other ->
+        val effectiveRecipientsByGrant = coveringGrants.associateWith { other ->
             app.pulse4.sharing.MembershipPolicy.effectiveRecipients(other, other.groupId?.let(allGroups::get))
         }
         val zones = settings.privacyZones
         val dayObsCache = HashMap<LocalDate, List<app.pulse4.domain.MetricObservation>>()
         val actCache = HashMap<String, Pair<Activity, List<TrackPoint>>?>()
         val coveredCache = HashMap<Pair<String, String>, Boolean>()
-        fun isCoveredByOtherGrant(recipient: String, objectKey: String): Boolean =
+        return { recipient: String, objectKey: String ->
             coveredCache.getOrPut(recipient to objectKey) {
-                otherActiveGrants.any { other ->
+                coveringGrants.any { other ->
                     if (recipient !in effectiveRecipientsByGrant.getValue(other)) return@any false
                     when {
                         objectKey.startsWith("daily/") -> {
@@ -3729,6 +3887,42 @@ class ShareService internal constructor(
                     }
                 }
             }
+        }
+    }
+
+    /** Recipients and object keys queued or delivered under [grantId]: from the outbox rows and the durable ledger. */
+    private fun deliveredForGrant(grantId: String, grantRows: List<OutboxRow>): Map<String, List<String>> {
+        val durableDelivered = deliveredKeysForGrant(grantId)
+        val allRecipients = (durableDelivered.keys + grantRows.map { it.recipient }).distinct()
+        return allRecipients.associateWith { r ->
+            val fromOutbox = grantRows.filter { it.recipient == r }.map { "${it.objectType}/${it.objectId}" }
+            (fromOutbox + durableDelivered[r].orEmpty()).distinct()
+        }.filterValues { it.isNotEmpty() }
+    }
+
+    // R4-7: běží výhradně pod `planLock` – souběžný `planAndEnqueue` nesmí přepsat ledger `(R, "")` zpět na hash.
+    private fun revokeLocked(grantId: String, nowMs: Long, reason: RevocationReason? = null): RevocationPlan? {
+        val row = data.grants().get(grantId) ?: return null
+        val g = json.decodeFromString(ShareGrant.serializer(), row.json)
+        val self = selfIdProvider()
+        val allOutbox = data.outbox().all()
+        val outboxSentRows = allOutbox.filter {
+            grantId in parseGrantRefs(it.grantId) && it.state !in setOf("CANCELLED", "SUPERSEDED")
+        }
+        val durableDelivered = deliveredKeysForGrant(grantId)
+        val allRecipients = (g.recipients + durableDelivered.keys + outboxSentRows.map { it.recipient }).distinct()
+        val delivered = allRecipients.associateWith { r ->
+            val fromOutbox = outboxSentRows.filter { it.recipient == r }.map { "${it.objectType}/${it.objectId}" }
+            val fromDurable = durableDelivered[r].orEmpty()
+            (fromOutbox + fromDurable).distinct()
+        }
+        val inNode = allOutbox.any { grantId in parseGrantRefs(it.grantId) && it.state == "STORED_IN_PROPAGATION" }
+        val plan = Revocation.plan(g, nowMs, delivered, inNode, reason)
+        saveGrantDirect(plan.revokedGrant)
+        outbox.cancelForGrant(plan.cancelQueuedForGrantId)
+        clearDeliveredKeys(grantId)
+        val otherActiveGrants = effectiveGrants(nowMs).filter { it.id != grantId }
+        val isCoveredByOtherGrant = coverageChecker(otherActiveGrants, nowMs)
         // R3-3: sent_projection řádek nemažeme ani u nekrytého klíče; nastavíme version = removeVersion a contentHash = "",
         // aby následný re-grant/upsert dostal removeVersion + 1 (> vN příjemce) a čistě nahradil případný REMOVE ve frontě.
         val sentVersions = HashMap<Pair<String, String>, Long>()

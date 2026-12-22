@@ -3,6 +3,8 @@ package app.pulse4.ui
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.ceil
+import kotlin.math.floor
 
 /**
  * Rychlý ruční zápis váhy (H1-11). Uživatel píše v jednotkách, které aplikace ukazuje (kg nebo lb); uloží se vždy kg.
@@ -24,16 +26,21 @@ object ManualWeightEntry {
         data class OutOfRange(val min: String, val max: String) : Parsed
     }
 
-    /** Text pole („75,2“ nebo „165.8“) v jednotkách formátovače [fmt] převedený na kg. */
+    /**
+     * Text pole („75,2“ nebo „165.8“) v jednotkách formátovače [fmt] převedený na kg. Meze platí v jednotkách
+     * uživatele a jsou zaokrouhlené dovnitř: 5 kg je 11,02 lb, takže hláška „od 11 lb“ by jmenovala hodnotu,
+     * kterou pole odmítne.
+     */
     fun parse(text: String, fmt: Fmt): Parsed {
         val trimmed = text.trim().replace(" ", "")
         val shown = trimmed.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
-        val kg = shown?.let(fmt::weightToKg)
+        val min = ceil(fmt.convertWeight(MIN_KG))
+        val max = floor(fmt.convertWeight(MAX_KG))
         return when {
             trimmed.isEmpty() -> Parsed.Empty
-            kg == null -> Parsed.NotANumber
-            kg in MIN_KG..MAX_KG -> Parsed.Ok(kg)
-            else -> Parsed.OutOfRange(fmt.weight(MIN_KG, 0), fmt.weight(MAX_KG, 0))
+            shown == null -> Parsed.NotANumber
+            shown in min..max -> Parsed.Ok(fmt.weightToKg(shown))
+            else -> Parsed.OutOfRange("${fmt.number(min)} ${fmt.weightUnit()}", "${fmt.number(max)} ${fmt.weightUnit()}")
         }
     }
 

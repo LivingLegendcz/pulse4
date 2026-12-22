@@ -3323,7 +3323,7 @@ fun DedicatedMetricDetailScreen(
             MetricType.WEIGHT -> {
                 var manualWeightInput by rememberSaveable { mutableStateOf("") }
                 var weightSavedMsg by remember { mutableStateOf<String?>(null) }
-                var weightInputError by remember { mutableStateOf<String?>(null) }
+                var weightInputError by rememberSaveable { mutableStateOf<String?>(null) }
                 val latestBf = b.bodyFatSeries?.values?.lastOrNull { it != null }
                 val finiteW = series.values.filterNotNull()
                 val firstW = finiteW.firstOrNull()

@@ -24,6 +24,9 @@ class RotationStateTest {
         "PersonalScreens.kt" to listOf(
             "selectedForCompare", "daysCount", "bodyUnitMode", "manualWeightInput", "channel", "axis", "movingOnly",
             "showAllChartsStacked", "detailSectionTab", "internalUnitMode", "selectedSegmentPos", "isExpanded",
+            // The message under the weight field belongs to the text in it: both survive, or the field keeps a
+            // refused value with nothing saying why.
+            "weightInputError",
         ),
         "GroupsScreen.kt" to listOf("activeTab", "activeField", "windowDays", "filterMode", "selectedActsForCompare"),
         "Common.kt" to listOf("hiddenIds", "absoluteZeroScale"),

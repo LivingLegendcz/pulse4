@@ -1899,7 +1899,7 @@ private fun GroupBranchMembersAndSharingSection(
 ) {
     val scope = rememberCoroutineScope()
     var notice by remember { mutableStateOf<String?>(null) }
-    var selectedSourceMode by remember { mutableStateOf(0) } // 0 = Všechny zdroje, 1 = Withings, 2 = Garmin
+    var selectedSourceMode by rememberSaveable { mutableStateOf(0) } // 0 = Všechny zdroje, 1 = Withings, 2 = Garmin
     var showHandoverDialog by remember { mutableStateOf(false) }
     var showDissolveConfirmDialog by remember { mutableStateOf(false) }
     val confirm = rememberConfirmAction()
@@ -2184,11 +2184,11 @@ private fun GroupBranchMembersAndSharingSection(
                     }
                 }
 
-                var pendingGroupEnableCat by remember { mutableStateOf<Pair<Category, String>?>(null) }
-                var pendingGroupDisableCat by remember { mutableStateOf<Pair<Category, String>?>(null) }
-                var includeActRoute by remember { mutableStateOf(false) }
-                var includeActExactTime by remember { mutableStateOf(false) }
-                var includeActCharts by remember { mutableStateOf(false) }
+                var pendingGroupEnableCat by rememberSaveable { mutableStateOf<Pair<Category, String>?>(null) }
+                var pendingGroupDisableCat by rememberSaveable { mutableStateOf<Pair<Category, String>?>(null) }
+                var includeActRoute by rememberSaveable { mutableStateOf(false) }
+                var includeActExactTime by rememberSaveable { mutableStateOf(false) }
+                var includeActCharts by rememberSaveable { mutableStateOf(false) }
 
                 pendingGroupEnableCat?.let { (cat, catTitle) ->
                     AlertDialog(

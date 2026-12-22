@@ -28,7 +28,13 @@ class RotationStateTest {
             // refused value with nothing saying why.
             "weightInputError",
         ),
-        "GroupsScreen.kt" to listOf("activeTab", "activeField", "windowDays", "filterMode", "selectedActsForCompare"),
+        "GroupsScreen.kt" to listOf(
+            "activeTab", "activeField", "windowDays", "filterMode", "selectedActsForCompare",
+            // Circle sharing editor: the chosen sources decide what is shared, so a rotation must not quietly put
+            // them back to "all sources"; the open confirmation keeps its ticked options.
+            "selectedSourceMode", "pendingGroupEnableCat", "pendingGroupDisableCat", "includeActRoute", "includeActExactTime",
+            "includeActCharts",
+        ),
         "Common.kt" to listOf("hiddenIds", "absoluteZeroScale"),
         "SharingOverviewScreen.kt" to listOf("selectedTab"),
         "MorningHrvScreen.kt" to listOf("anyDevice", "message", "confirmLeave"),
@@ -64,6 +70,9 @@ class RotationStateTest {
         for (type in listOf(Channel::class.java, Axis::class.java, BodyUnitMode::class.java, Field::class.java)) {
             assertTrue(Serializable::class.java.isAssignableFrom(type), "${type.simpleName} must be Bundle-saveable")
         }
+        // The open circle-sharing confirmation is a category with its title.
+        val pending: Any = app.pulse4.sharing.Category.BODY_BATTERY to "Body Battery"
+        assertTrue(scope.canBeSaved(pending) && Serializable::class.java.isAssignableFrom(app.pulse4.sharing.Category::class.java))
     }
 
     private fun assertNotNullList(v: ArrayList<String>?): ArrayList<String> = v ?: error("saver returned null")

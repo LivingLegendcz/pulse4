@@ -87,14 +87,15 @@ object PaceInput {
     val PACE_RANGE = 120..900
     val FTP_RANGE = 40..600
     private val CLOCK = Regex("""(\d{1,2}):([0-5]\d)""")
+    private const val SEC_PER_MIN = 60
 
     fun parse(text: String): Int? {
         val t = text.trim()
-        CLOCK.matchEntire(t)?.let { return it.groupValues[1].toInt() * 60 + it.groupValues[2].toInt() }
+        CLOCK.matchEntire(t)?.let { return it.groupValues[1].toInt() * SEC_PER_MIN + it.groupValues[2].toInt() }
         return t.toIntOrNull()
     }
 
-    fun format(secPerKm: Int): String = "%d:%02d".format(secPerKm / 60, secPerKm % 60)
+    fun format(secPerKm: Int): String = "%d:%02d".format(secPerKm / SEC_PER_MIN, secPerKm % SEC_PER_MIN)
 
     fun allowed(c: Char): Boolean = c.isDigit() || c == ':'
 }

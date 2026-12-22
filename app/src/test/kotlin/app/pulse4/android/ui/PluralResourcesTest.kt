@@ -135,4 +135,54 @@ class PluralResourcesTest {
         val physio = file("src/main/res/values/strings_physio.xml").readText()
         assertTrue("po %1\$d dnech měření" in physio && "při aspoň %1\$d měřeních" in physio && "(%1\$d dní)" in physio)
     }
+
+    /**
+     * Review: texts in ui-logic take their forms from `CzechPlural`, texts in the app from `<plurals>`. The same noun
+     * must read the same in both, for every count Android can ask about (cs: 1 = one, 2-4 = few, the rest = other).
+     */
+    @Test
+    fun `czech plural helper agrees with the resources`() {
+        val cs = allPlurals("values")
+        val twins: Map<String, (Int) -> String> = mapOf(
+            "sharing_days" to { n -> app.pulse4.ui.CzechPlural.days(n) },
+            "ui2_records" to { n -> app.pulse4.ui.CzechPlural.records(n) },
+            "ui2_points" to { n -> app.pulse4.ui.CzechPlural.points(n) },
+            "ui2_activities" to { n -> app.pulse4.ui.CzechPlural.activities(n) },
+        )
+        fun quantity(n: Int) = when (n) {
+            1 -> "one"
+            in 2..4 -> "few"
+            else -> "other"
+        }
+        for ((name, helper) in twins) {
+            val forms = cs.getValue(name)
+            for (n in listOf(0, 1, 2, 3, 4, 5, 11, 12, 14, 21, 22, 24, 25, 100, 101, 102)) {
+                assertEquals(forms.getValue(quantity(n)).replace("%d", n.toString()), helper(n), "$name for $n")
+            }
+        }
+        // The helper has no decimal form; a decimal count must go through <plurals> (quantity "many").
+        cs.forEach { (name, q) -> assertTrue(q.getValue("many").isNotBlank(), "cs $name lacks the form for decimals") }
+    }
+
+    /** Follow-up: the two strings that the changes of this batch left without a user are gone in both languages. */
+    @Test
+    fun `strings without a user are removed in both languages`() {
+        val removed = listOf("ui_aktivni_prijem", "ui_hmotnost_v_kg_napr_75_2")
+        for (dir in listOf("values", "values-en")) {
+            val text = file("src/main/res/$dir/strings.xml").readText()
+            removed.forEach { assertTrue("name=\"$it\"" !in text, "$dir still carries $it") }
+        }
+        val used = file("src/main/kotlin").walkTopDown().filter { it.extension == "kt" }
+            .flatMap { f -> removed.filter { "R.string.$it" in f.readText() }.map { "${f.name}: $it" } }.toList()
+        assertEquals(emptyList(), used)
+    }
+
+    /** "Načteno všech 0 záznamů" under an empty list: the empty state has its own sentence. */
+    @Test
+    fun `an empty list does not announce that all zero records are loaded`() {
+        val src = file("src/main/kotlin/app/pulse4/android/ui/PersonalScreens.kt").readText()
+        val empty = src.indexOf("shownItems.isEmpty() -> stringResource(R.string.ui_zatim_zadne_historicke_hodnoty)")
+        val loaded = src.indexOf("else -> pluralStringResource(R.plurals.ui2_all_records_loaded, shownItems.size, shownItems.size)")
+        assertTrue(empty in 0 until loaded, "the empty case must be decided before the count is formatted")
+    }
 }

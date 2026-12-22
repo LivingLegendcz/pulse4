@@ -9,7 +9,6 @@
     <string name="ui_aktivity_trasy">Aktivity &amp; Trasy</string>
     <string name="ui_aktivni">AKTIVNÍ</string>
     <string name="ui_aktivni_2">Aktivní</string>
-    <string name="ui_aktivni_prijem">Aktivní příjem</string>
     <string name="ui_aktivni_vyrez_useku_na_grafu">AKTIVNÍ VÝŘEZ ÚSEKU NA GRAFU</string>
     <string name="ui_anaerobni_kapacita_3_0">Anaerobní kapacita (3.0+)</string>
     <string name="ui_atleticke_milniky_best_efforts">ATLETICKÉ MILNÍKY · BEST EFFORTS</string>
@@ -93,7 +92,6 @@
     <string name="ui_heslo_k_zaloze_p4bk">Heslo k záloze (.p4bk)</string>
     <string name="ui_heslo_withings">Heslo Withings</string>
     <string name="ui_hledat_mesto_nebo_zonu">Hledat město nebo zónu…</string>
-    <string name="ui_hmotnost_v_kg_napr_75_2">Hmotnost v kg (např. 75.2)</string>
     <string name="ui_hodnota">Hodnota</string>
     <string name="ui_hotovo">Hotovo</string>
     <string name="ui_hrv_vrchol">HRV VRCHOL</string>

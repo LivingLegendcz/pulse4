@@ -8,7 +8,6 @@
     <string name="ui_aktivity_trasy">Activities &amp; Routes</string>
     <string name="ui_aktivni">ACTIVE</string>
     <string name="ui_aktivni_2">Active</string>
-    <string name="ui_aktivni_prijem">Active receiving</string>
     <string name="ui_aktivni_vyrez_useku_na_grafu">ACTIVE CHART SEGMENT SELECTION</string>
     <string name="ui_anaerobni_kapacita_3_0">Anaerobic capacity (3.0+)</string>
     <string name="ui_atleticke_milniky_best_efforts">ATHLETIC MILESTONES · BEST EFFORTS</string>
@@ -92,7 +91,6 @@
     <string name="ui_heslo_k_zaloze_p4bk">Backup password (.p4bk)</string>
     <string name="ui_heslo_withings">Withings password</string>
     <string name="ui_hledat_mesto_nebo_zonu">Search city or zone…</string>
-    <string name="ui_hmotnost_v_kg_napr_75_2">Weight in kg (e.g. 75.2)</string>
     <string name="ui_hodnota">Value</string>
     <string name="ui_hotovo">Done</string>
     <string name="ui_hrv_vrchol">HRV PEAK</string>

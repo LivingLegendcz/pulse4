@@ -3977,6 +3977,7 @@ fun LazyMetricHistoryListCard(
                                 !isExpanded -> "Klepnutím rozbalíte a načtete jednotlivé hodnoty"
                                 isInitialLoading && loadedItems.isEmpty() -> "Načítání záznamů…"
                                 hasMore -> "Zobrazeno ${shownItems.size} z $totalCount · rolujte pro starší"
+                                shownItems.isEmpty() -> stringResource(R.string.ui_zatim_zadne_historicke_hodnoty)
                                 else -> pluralStringResource(R.plurals.ui2_all_records_loaded, shownItems.size, shownItems.size)
                             },
                             style = MaterialTheme.typography.labelSmall,

@@ -162,6 +162,34 @@ class CircleSuccessionFlowTest : ConsentWorld() {
     }
 
     @Test
+    fun `an admin that erases its data hands the circle to a member it paired with, and the others take it`() {
+        val alice = adult("alice", 3); val bob = adult("bob", 4); val carol = adult("carol", 5)
+        circleOf(alice, bob, carol)
+        // alice never paired with carol: an admin that left meanwhile added her, and alice only has the key it passed on
+        alice.db.contacts().delete(carol.id)
+        assertEquals(bob.id, alice.share.succession.successorFor(alice.group("c1")!!, alice.id), "the member alice knows in person")
+        alice.knows(carol)
+        val after = alice.share.leaveCircle("c1", handOver = true).getOrThrow()
+        val heir = after.effectiveAdmins.single()
+        settle(now + 1, alice, bob, carol)
+        for (p in listOf(bob, carol)) {
+            assertEquals(setOf(heir), p.group("c1")!!.effectiveAdmins, p.name)
+            assertEquals(setOf(bob.id, carol.id), p.group("c1")!!.members, p.name)
+        }
+    }
+
+    @Test
+    fun `an admin that erases its data does not leave the circle to a child`() {
+        val alice = adult("alice", 3); val kid = Party("kid", 9)
+        link(kid, alice)
+        val g = Group("c1", "Rodina", alice.id, alice.id, setOf(alice.id, kid.id), 1L, admins = setOf(alice.id))
+        alice.share.saveAndBroadcastGroup(g)
+        assertNull(alice.share.succession.successorFor(g, alice.id))
+        val after = alice.share.leaveCircle("c1", handOver = true).getOrThrow()
+        assertTrue(after.dissolved, "nobody is left to run it: $after")
+    }
+
+    @Test
     fun `an admin who is still there keeps the role and the claim ends`() {
         val alice = adult("alice", 3); val bob = adult("bob", 4); val carol = adult("carol", 5)
         circleOf(alice, bob, carol)

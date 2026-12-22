@@ -81,14 +81,18 @@ internal class CircleSuccessionService(
 
     /**
      * Whom the last admin [self] hands [g] to when it leaves for good (erasing all data): the confirmed member this
-     * device heard from most recently, not one of its own children if anybody else is there; an invited member only
-     * when nobody else is left. `null` when [self] can simply leave, or is alone.
+     * device heard from most recently. A member the user paired with in person comes before one whose key only an
+     * admin passed on (the user never checked who that is); an invited member is taken only when nobody else is
+     * left. Never somebody this device knows as a child (any family link names it): an admin must be an adult.
+     * `null` when [self] can simply leave, or nobody is left to take the circle (it is then dissolved).
      */
     fun successorFor(g: Group, self: String): String? {
         if (g.dissolved || CircleAdminPolicy.canLeaveDirectly(g, self)) return null
-        val children = data.familyLinks().allNow().mapNotNullTo(HashSet()) { row -> row.childId.takeIf { row.parentId == self } }
-        val confirmed = g.activeMembers - self
-        val pool = (confirmed - children).ifEmpty { confirmed }.ifEmpty { g.members - self }
+        val children = data.familyLinks().allNow().mapTo(HashSet()) { it.childId }
+        val adults = g.members - self - children
+        val confirmed = adults - g.invited
+        val paired = confirmed.filterTo(HashSet()) { data.contacts().get(it) != null }
+        val pool = paired.ifEmpty { confirmed }.ifEmpty { adults }
         return pool.maxWithOrNull(compareBy<String> { data.inbox().lastReceived(it) ?: Long.MIN_VALUE }.thenByDescending { it })
     }
 

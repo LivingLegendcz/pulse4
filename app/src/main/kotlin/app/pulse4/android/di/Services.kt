@@ -2996,6 +2996,8 @@ class ShareService internal constructor(
         // Review B-13: with [handOver] (erasing all data) the last admin hands the circle to a member instead.
         val successor = if (handOver) succession.successorFor(group, self) else null
         if (successor == null && !CircleAdminPolicy.canLeaveDirectly(group, self)) {
+            // Nobody who could run the circle is left (only children, or nobody): it ends, as before review B-13.
+            if (handOver) return dissolveCircle(groupId)
             return Result.failure(
                 IllegalStateException("Jste poslední správce kruhu. Před odchodem musíte nejprve předat roli správce jinému členovi.")
             )

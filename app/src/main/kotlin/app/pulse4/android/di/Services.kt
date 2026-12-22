@@ -3731,38 +3731,49 @@ class ShareService internal constructor(
     private fun pendingContentNarrowings(): List<String> = settings.getRaw(PENDING_NARROWINGS_CONTENT_KEY)
         ?.let { runCatchingCancellable { json.decodeFromString(pendingNarrowingSerializer, it) }.getOrNull() }.orEmpty()
 
+    private fun putNarrowings(key: String, ids: List<String>) = settings.put(key, json.encodeToString(pendingNarrowingSerializer, ids))
+
     /**
      * Records that the active grant [grantId] was rewritten in place; [drainPendingNarrowingsLocked] cleans up.
      * [contentChanged]: its fields or sources changed, so even keys it still covers carry other content now.
+     *
+     * The note is read and written in one transaction. It is made under the plan lock (a change on this phone) as
+     * well as inside receive transactions, which cannot take that lock: two writers that each put back the list they
+     * had read would lose one of the notes.
      */
-    private fun markGrantNarrowed(grantId: String, contentChanged: Boolean) {
+    private fun markGrantNarrowed(grantId: String, contentChanged: Boolean) = data.inTransaction {
         val pending = pendingNarrowings()
-        if (grantId !in pending) settings.put(PENDING_NARROWINGS_KEY, json.encodeToString(pendingNarrowingSerializer, pending + grantId))
+        if (grantId !in pending) putNarrowings(PENDING_NARROWINGS_KEY, pending + grantId)
         if (contentChanged) {
             val content = pendingContentNarrowings()
-            if (grantId !in content) {
-                settings.put(PENDING_NARROWINGS_CONTENT_KEY, json.encodeToString(pendingNarrowingSerializer, content + grantId))
-            }
+            if (grantId !in content) putNarrowings(PENDING_NARROWINGS_CONTENT_KEY, content + grantId)
         }
     }
 
-    /** Runs [narrowInPlaceLocked] for each grant recorded by [markGrantNarrowed]; returns how many ran. */
+    /**
+     * Runs [narrowInPlaceLocked] for each grant recorded by [markGrantNarrowed]; returns how many ran.
+     *
+     * A receive transaction may narrow a grant and note it while this runs (it does not wait for the plan lock).
+     * So nothing read at the start is written back at the end: a note is cleared only for a clean-up that ran, and
+     * only while the grant still is what that clean-up started from. A grant narrowed again meanwhile keeps its
+     * note (and what the note says about its content) for the next run.
+     */
     private fun drainPendingNarrowingsLocked(nowMs: Long): Int {
         val pending = pendingNarrowings()
         if (pending.isEmpty()) return 0
-        val content = pendingContentNarrowings()
-        val remaining = pending.toMutableList()
-        var completed = 0
+        val cleaned = LinkedHashMap<String, String?>()
         for (id in pending) {
-            val ok = runCatchingCancellable { narrowInPlaceLocked(id, nowMs, contentChanged = id in content) }.isSuccess
-            if (ok) {
-                remaining.remove(id)
-                completed++
-            }
+            // The grant and its note as one state: a change of either that commits later shows in the stored grant.
+            val (seen, contentChanged) = data.inTransaction { data.grants().get(id)?.json to (id in pendingContentNarrowings()) }
+            val ok = runCatchingCancellable { narrowInPlaceLocked(id, nowMs, contentChanged) }.isSuccess
+            if (ok) cleaned[id] = seen
         }
-        settings.put(PENDING_NARROWINGS_KEY, json.encodeToString(pendingNarrowingSerializer, remaining))
-        settings.put(PENDING_NARROWINGS_CONTENT_KEY, json.encodeToString(pendingNarrowingSerializer, content.filter { it in remaining }))
-        return completed
+        data.inTransaction {
+            val done = cleaned.filter { (id, seen) -> data.grants().get(id)?.json == seen }.keys
+            putNarrowings(PENDING_NARROWINGS_KEY, pendingNarrowings().filterNot { it in done })
+            putNarrowings(PENDING_NARROWINGS_CONTENT_KEY, pendingContentNarrowings().filterNot { it in done })
+        }
+        return cleaned.size
     }
 
     /**

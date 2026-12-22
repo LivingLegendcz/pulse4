@@ -111,6 +111,13 @@ internal object BackupContent {
         CONFIRMED_WEIGHINGS, "body3dGenderOverride", "hcHiddenOrigins", "ble.hr.morningDurationMs", ZONE_MODE, FIXED_ZONE,
     ) + SyncProvider.entries.map { "sync.${it.key}.intervalMin" }
 
+    /**
+     * Nastavení, která záloha dřív nesla a aplikace je už nemá (H2-11: neměla žádný zápis ani UI, chovala se jako
+     * konstanty). Starší záloha je může obsahovat: obnova je mlčky vynechá a nepočítá je mezi položky, „které tato
+     * verze neumí přečíst“. Ta hláška uživatele posílá aktualizovat aplikaci, a tady není co aktualizovat.
+     */
+    val retiredPreferenceKeys: Set<String> = setOf("weightPref", "childWeightAutoForward", "childWeightMinKg", "childWeightMaxKg")
+
     const val PRIVACY_ZONES = "privacyZones"
 
     /** Vážení potvrzená jako „Moje“: seznam rozhodnutí, obnova ho sjednocuje s místním. */

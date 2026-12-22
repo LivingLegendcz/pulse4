@@ -201,6 +201,7 @@ internal class RowRestorer(private val db: AppDatabase, private val counts: Rest
 
     fun preference(line: SettingLine) {
         when (line.key) {
+            in BackupContent.retiredPreferenceKeys -> Unit
             !in BackupContent.preferenceKeys -> counts.skipped++
             BackupContent.PRIVACY_ZONES -> mergePrivacyZones(line.value)
             BackupContent.CONFIRMED_WEIGHINGS -> mergeConfirmedWeighings(line.value)

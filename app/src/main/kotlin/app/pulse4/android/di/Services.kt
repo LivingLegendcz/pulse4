@@ -3677,19 +3677,22 @@ class ShareService internal constructor(
 
     private val pendingRevokeSerializer = kotlinx.serialization.builtins.MapSerializer(String.serializer(), String.serializer())
 
+    private fun pendingRevokes(): Map<String, String> = settings.getRaw(PENDING_REVOKES_KEY)
+        ?.let { runCatchingCancellable { json.decodeFromString(pendingRevokeSerializer, it) }.getOrNull() }.orEmpty()
+
     /**
      * Called from receive handlers (inside the receive transaction, no planLock): the grant is deactivated right
      * away, the heavy part of [revoke] (cancel queued items, removal requests) is queued and done by
-     * [drainPendingRevokes] under `planLock` right after the transaction commits.
+     * [drainPendingRevokes] under `planLock` right after the transaction commits. The note is read and written in
+     * one transaction, like the note of a narrowed grant ([markGrantNarrowed]).
      */
     private fun deferRevoke(grantId: String, nowMs: Long, reason: RevocationReason) {
         val row = data.grants().get(grantId) ?: return
         val g = runCatchingCancellable { json.decodeFromString(ShareGrant.serializer(), row.json) }.getOrNull() ?: return
         if (g.active) saveGrantDirect(g.copy(revokedAtMs = nowMs))
-        val pending = settings.getRaw(PENDING_REVOKES_KEY)
-            ?.let { runCatchingCancellable { json.decodeFromString(pendingRevokeSerializer, it) }.getOrNull() }.orEmpty().toMutableMap()
-        pending[grantId] = reason.name
-        settings.put(PENDING_REVOKES_KEY, json.encodeToString(pendingRevokeSerializer, pending))
+        data.inTransaction {
+            settings.put(PENDING_REVOKES_KEY, json.encodeToString(pendingRevokeSerializer, pendingRevokes() + (grantId to reason.name)))
+        }
     }
 
     /** Completes revocations queued by receive handlers (removal requests, queued items); returns how many ran. */
@@ -3702,25 +3705,28 @@ class ShareService internal constructor(
         revoked
     }
 
+    /**
+     * A receive transaction may switch another grant off and note it while this runs (it does not wait for the plan
+     * lock). So what was read at the start is not written back at the end: only the notes whose revocation ran are
+     * cleared, from what is stored then. A note written again meanwhile with another reason stays for the next run.
+     */
     private fun drainPendingRevokesLocked(nowMs: Long): Int {
-        val raw = settings.getRaw(PENDING_REVOKES_KEY) ?: return 0
-        val pending = runCatchingCancellable { json.decodeFromString(pendingRevokeSerializer, raw) }.getOrNull().orEmpty()
+        val pending = pendingRevokes()
         if (pending.isEmpty()) return 0
         // Audit H-1: odebíráme každý grantId z PENDING_REVOKES_KEY až po úspěšném dokončení revokeLocked().
-        val remaining = pending.toMutableMap()
-        var completed = 0
+        val completed = HashMap<String, String>()
         for ((id, reason) in pending) {
             val ok = runCatchingCancellable {
                 val parsedReason = runCatchingCancellable { RevocationReason.valueOf(reason) }.getOrNull()
                 revokeLocked(id, nowMs, parsedReason)
             }.isSuccess
-            if (ok) {
-                remaining.remove(id)
-                completed++
-            }
+            if (ok) completed[id] = reason
         }
-        settings.put(PENDING_REVOKES_KEY, json.encodeToString(pendingRevokeSerializer, remaining))
-        return completed
+        data.inTransaction {
+            val remaining = pendingRevokes().filterNot { (id, reason) -> completed[id] == reason }
+            settings.put(PENDING_REVOKES_KEY, json.encodeToString(pendingRevokeSerializer, remaining))
+        }
+        return completed.size
     }
 
     private val pendingNarrowingSerializer = kotlinx.serialization.builtins.ListSerializer(String.serializer())

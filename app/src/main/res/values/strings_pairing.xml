@@ -43,6 +43,7 @@
     <string name="pairing_trace_title">Ozval se nespárovaný telefon</string>
     <string name="pairing_trace_body">Poslal vám: %1$s. Zprávy od telefonů, se kterými nejste spárovaní, se zahazují. Pokud víte, čí telefon to je, naskenujte jeho QR kód (Párování kontaktů, Přidat kontakt); zpráva pak přijde znovu.</string>
     <string name="pairing_trace_dismiss">Skrýt</string>
+    <string name="pairing_trace_dismissed">Skryto. Další zprávy z tohoto telefonu se tu už neukážou; spárovat se s ním jde dál QR kódem.</string>
     <string name="pairing_kind_family_link">žádost o rodinnou vazbu</string>
     <string name="pairing_kind_guardian_consent">žádost o souhlas rodiče</string>
     <string name="pairing_kind_circle">pozvánku do kruhu nebo jeho změnu</string>

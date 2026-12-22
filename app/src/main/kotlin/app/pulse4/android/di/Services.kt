@@ -2515,6 +2515,8 @@ class ShareService internal constructor(
         onCancelDepositCache = { evId, r -> runCatchingCancellable { sl.bridge.purgeDepositCache(evId, r) } },
         onRemoveContact = { id ->
             runCatchingCancellable { sl.withings.removeChild(id) }
+            // H2-01: co odebraný kontakt posílá dál, už není „neznámý odesílatel“, a jeho znalost párovacího kódu končí.
+            runCatchingCancellable { sl.contactPairing.onContactRemoved(id) }
         },
         onDropContactKey = { id -> runCatchingCancellable { sl.bridge.removeContact(id) } },
         onChildLinkEnded = { id -> runCatchingCancellable { sl.withings.removeChild(id) } },

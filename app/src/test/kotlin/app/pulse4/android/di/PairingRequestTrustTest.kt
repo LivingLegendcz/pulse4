@@ -164,6 +164,71 @@ class PairingRequestTrustTest {
     }
 
     @Test
+    fun `removing a contact silences what its phone keeps sending and ends its knowledge of the code`(): Unit = withJdbcRoomDb { db ->
+        val me = Phone(db)
+        val peer = addressOf(pub(7))
+        val oldCode = me.pairing.invite.value
+        assertIs<PairingOutcome.Saved>(me.pairing.saveContact(pub(7), null, "Petr", nowMs = t0))
+
+        // What deleting a contact does on the pairing side: the row is gone and the service is told.
+        me.contacts.delete(peer)
+        me.pairing.onContactRemoved(peer, t0 + minute)
+        me.changes.clear()
+
+        // The removed phone does not know and keeps sharing. That is no "unknown phone, scan its code" prompt.
+        me.pairing.onUnknownSender(StrangerMessage.Unknown(peer, Kinds.PROJECTION_UPSERT), t0 + 2 * minute)
+        me.pairing.onUnknownSender(StrangerMessage.Unknown(peer, Kinds.FAMILY_LINK_REQUEST), t0 + 24 * 60 * minute)
+        assertTrue(me.pairing.requests.value.requests.isEmpty(), "a removed contact came back as a trace: ${me.pairing.requests.value}")
+        assertTrue(me.changes.isEmpty(), "nothing to announce: ${me.changes}")
+        // A phone the user never knew is still reported.
+        me.pairing.onUnknownSender(StrangerMessage.Unknown(addressOf(pub(8)), Kinds.PROJECTION_UPSERT), t0 + 25 * 60 * minute)
+        assertEquals(listOf(addressOf(pub(8))), me.pairing.requests.value.traces.map { it.address })
+        me.pairing.dismiss(addressOf(pub(8)), t0 + 25 * 60 * minute)
+
+        // The removed contact still holds the code it once scanned: asking with it no longer counts as invited.
+        assertNotEquals(oldCode, me.pairing.invite.value)
+        assertEquals(me.pairing.invite.value, me.settings.getRaw(ContactPairingService.KEY_INVITE))
+        me.pairing.onUnknownSender(hello(7, invite = oldCode, sentAtMs = t0 + 26 * 60 * minute), t0 + 26 * 60 * minute)
+        val again = me.pairing.requests.value.pending.single()
+        assertEquals(peer, again.address)
+        assertEquals(false, again.invited)
+
+        // The silence is stored (a restart keeps it) and ends when the user pairs with that phone again.
+        val onDisk = PairingRequests.decode(me.settings.getRaw(ContactPairingService.KEY))
+        assertEquals(setOf(peer, addressOf(pub(8))), onDisk.muted.map { it.address }.toSet())
+        assertIs<PairingOutcome.Saved>(me.pairing.accept(peer, t0 + 27 * 60 * minute))
+        assertEquals(listOf(addressOf(pub(8))), me.pairing.requests.value.muted.map { it.address })
+    }
+
+    @Test
+    fun `a hidden trace does not come back with the next message from that phone`(): Unit = withJdbcRoomDb { db ->
+        val me = Phone(db)
+        val stranger = addressOf(pub(9))
+        me.pairing.onUnknownSender(StrangerMessage.Unknown(stranger, Kinds.PROJECTION_UPSERT), t0)
+        assertEquals(1, me.pairing.requests.value.traces.size)
+
+        me.pairing.dismiss(stranger, t0 + minute)
+        me.pairing.onUnknownSender(StrangerMessage.Unknown(stranger, Kinds.PROJECTION_UPSERT), t0 + 10 * minute)
+
+        assertTrue(me.pairing.requests.value.requests.isEmpty(), "the hidden trace is back: ${me.pairing.requests.value}")
+        // Its owner can still ask properly, with the key the address comes from.
+        me.pairing.onUnknownSender(hello(9, sentAtMs = t0 + 11 * minute), t0 + 11 * minute)
+        assertEquals(listOf(stranger), me.pairing.requests.value.pending.map { it.address })
+    }
+
+    @Test
+    fun `deleting a contact reaches the pairing service`() {
+        // ShareService gets its app wiring in the constructor that takes the ServiceLocator, which a JVM test cannot
+        // build; the two ends are pinned in the source instead, so that a merge cannot drop the call unnoticed.
+        val root = generateSequence(java.io.File("").absoluteFile) { it.parentFile }.first { java.io.File(it, "settings.gradle.kts").exists() }
+        val services = java.io.File(root, "app/src/main/kotlin/app/pulse4/android/di/Services.kt").readText()
+        val wiring = services.substringAfter("onRemoveContact = { id ->").substringBefore("onDropContactKey =")
+        assertTrue("sl.contactPairing.onContactRemoved(id)" in wiring, "contact removal no longer tells the pairing service")
+        val delete = services.substringAfter("fun deleteContact(").substringBefore("private class ContactSweep")
+        assertTrue("onRemoveContact(identity)" in delete, "deleteContact no longer runs the removal callback")
+    }
+
+    @Test
     fun `the invitation of the own code survives a restart and stays on the phone`(): Unit = withJdbcRoomDb { db ->
         val first = Phone(db).pairing.invite.value
         assertNotNull(Pairing.cleanInvite(first), "the invitation must fit the code format: $first")

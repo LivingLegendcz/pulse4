@@ -116,7 +116,15 @@ internal fun PairingRequestsSection(sl: ServiceLocator, modifier: Modifier = Mod
             )
         }
         state.traces.forEach { trace ->
-            UnknownSenderCard(trace, onDismiss = { act(trace.address) { sl.contactPairing.dismiss(trace.address); "" } })
+            UnknownSenderCard(
+                trace,
+                onDismiss = {
+                    act(trace.address) {
+                        sl.contactPairing.dismiss(trace.address)
+                        res.getString(R.string.pairing_trace_dismissed)
+                    }
+                },
+            )
         }
         notice?.takeIf { it.isNotEmpty() }?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = Teal)

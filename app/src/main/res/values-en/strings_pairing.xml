@@ -43,6 +43,7 @@
     <string name="pairing_trace_title">An unpaired phone tried to reach you</string>
     <string name="pairing_trace_body">It sent you: %1$s. Messages from phones you are not paired with are discarded. If you know whose phone it is, scan their QR code (Contact pairing, Add contact); the message is then sent again.</string>
     <string name="pairing_trace_dismiss">Hide</string>
+    <string name="pairing_trace_dismissed">Hidden. Further messages from this phone will not show up here any more; you can still pair with it using a QR code.</string>
     <string name="pairing_kind_family_link">a family-link request</string>
     <string name="pairing_kind_guardian_consent">a guardian consent request</string>
     <string name="pairing_kind_circle">a circle invitation or change</string>

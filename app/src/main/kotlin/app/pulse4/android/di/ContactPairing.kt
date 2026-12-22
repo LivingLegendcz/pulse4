@@ -49,12 +49,14 @@ sealed interface PairingOutcome {
  * Pozdrav může poslat kdokoli, kdo zná adresu a klíč tohoto telefonu ze sítě. Proto vlastní párovací kód nese
  * pozvánku ([invite]) a pozdrav ji vrací: jen žádost s platnou pozvánkou (od někoho, komu uživatel kód ukázal) se
  * ohlašuje oznámením a nejde vytlačit jinými. Odmítnutí takové žádosti pozvánku vymění, takže ten, kdo kód zneužil,
- * s ním další žádost s předností nepošle. Seznam žádostí i pozvánka jsou jen v tomto telefonu (nastavení mimo zálohu).
+ * s ním další žádost s předností nepošle; stejně ji vymění odebrání kontaktu ([onContactRemoved]). Co posílá dál
+ * odebraný kontakt nebo telefon, jehož stopu uživatel skryl, už stopu nezakládá. Seznam žádostí i pozvánka jsou jen
+ * v tomto telefonu (nastavení mimo zálohu).
  */
 class ContactPairingService(
     /** Poskytovatel, ne instance: databáze se po obnově ze zálohy otevírá znovu. */
     private val contactDao: () -> ContactDao,
-    private val settings: Settings,
+    settings: Settings,
     private val outbox: OutboxManager,
     private val self: () -> PairingSelf,
     /** Zaregistruje klíč v transportu a vrátí z něj odvozenou adresu (`ReticulumBridge.addContact`). */
@@ -72,15 +74,11 @@ class ContactPairingService(
     /** Adresa (lxmf.delivery) odvozená z veřejného klíče, bez registrace v transportu. */
     private val addressOf: (pubB64: String) -> String = { ReticulumBridge.derivePrimaryDeliveryHash(it) },
     /** Nová pozvánka do vlastního párovacího kódu. */
-    private val newInvite: () -> String = { Pairing.newInvite() },
+    newInvite: () -> String = { Pairing.newInvite() },
 ) {
     private val lock = Any()
-    private val state: MutableStateFlow<PairingRequests> by lazy {
-        MutableStateFlow(PairingRequests.decode(settings.getRaw(KEY)).expire(System.currentTimeMillis()))
-    }
-    private val inviteState: MutableStateFlow<String> by lazy {
-        MutableStateFlow(Pairing.cleanInvite(settings.getRaw(KEY_INVITE)) ?: newInvite().also { settings.put(KEY_INVITE, it) })
-    }
+    private val stored = StoredPairingRequests(settings)
+    private val ownInvite = OwnInvite(settings, newInvite)
 
     /** Kontakty, jejichž pozdrav příjem právě zapsal, a čas vzniku toho pozdravu podle hodin odesílatele. */
     private val pairedBack = ConcurrentHashMap<String, Long>()
@@ -89,13 +87,13 @@ class ContactPairingService(
     private val contacts: ContactDao get() = contactDao()
 
     /** Žádosti o spárování a stopy neznámých odesílatelů (žádosti s pozvánkou, pak ostatní ověřené, pak stopy). */
-    val requests: StateFlow<PairingRequests> get() = state.asStateFlow()
+    val requests: StateFlow<PairingRequests> get() = stored.flow
 
     /**
      * Pozvánka, kterou nese vlastní párovací kód ([app.pulse4.sync.PairingPayload.t]). Mění se, když uživatel odmítne
-     * žádost, která ji použila; kód zobrazený na obrazovce se má překreslit s novou hodnotou.
+     * žádost, která ji použila, nebo odebere kontakt; kód zobrazený na obrazovce se má překreslit s novou hodnotou.
      */
-    val invite: StateFlow<String> get() = inviteState.asStateFlow()
+    val invite: StateFlow<String> get() = ownInvite.flow
 
     /**
      * Uloží kontakt s klíčem [pub] (QR kód, vložený text nebo přijatá žádost), pošle mu pozdrav a zruší čekání fronty
@@ -154,30 +152,42 @@ class ContactPairingService(
      */
     fun decline(address: String) {
         synchronized(lock) {
-            val invited = state.value.requests.firstOrNull { it.address == address.lowercase() }?.invited == true
+            val invited = stored.value.requests.firstOrNull { it.address == address.lowercase() }?.invited == true
             update { it.decline(address) }
-            if (invited) {
-                val next = newInvite()
-                settings.put(KEY_INVITE, next)
-                inviteState.value = next
-            }
+            if (invited) ownInvite.rotate()
         }
     }
 
-    /** Skrytí stopy neznámého odesílatele. Adresa není ověřená, takže se neblokuje (mohla by patřit někomu jinému). */
-    fun dismiss(address: String) = update { it.dismiss(address) }
+    /**
+     * Skrytí stopy neznámého odesílatele: zmizí a další neověřené zprávy z téže adresy ji už nevrátí. Adresa není
+     * ověřená, takže se neblokuje (mohla by patřit někomu jinému): žádost o spárování s klíčem z ní projde dál.
+     */
+    fun dismiss(address: String, nowMs: Long = System.currentTimeMillis()) = update { it.dismiss(address, nowMs) }
+
+    /**
+     * Kontakt [address] byl odebrán. Jeho telefon o tom neví a posílá dál (sdílená data, žádosti), dokud mu nedojde,
+     * že nikdo neodpovídá; ty zprávy se už neukazují jako neznámý odesílatel, kterého má uživatel naskenovat. Odebraný
+     * kontakt navíc zná kód tohoto telefonu, proto se vymění pozvánka: žádost, kterou by poslal podle starého kódu,
+     * přijde potichu a s upozorněním, ne s oznámením. Spárovat se s ním jde dál (jeho kód, nebo nový kód tohoto telefonu).
+     */
+    fun onContactRemoved(address: String, nowMs: Long = System.currentTimeMillis()) {
+        synchronized(lock) {
+            update { it.removed(address, nowMs) }
+            ownInvite.rotate()
+        }
+    }
 
     /** Z transportu (`ReticulumBridge.onUnknownSender`): zpráva od odesílatele mimo kontakty, sama se zahodila. */
     fun onUnknownSender(msg: StrangerMessage, nowMs: Long = System.currentTimeMillis()) {
         if (contacts.get(msg.address) != null) return
-        val invited = msg is StrangerMessage.Hello && Pairing.sameInvite(msg.invite, inviteState.value)
+        val invited = msg is StrangerMessage.Hello && Pairing.sameInvite(msg.invite, ownInvite.current)
         val (change, entry) = synchronized(lock) {
             // Záplava zpráv od mnoha neznámých adres nesmí zahltit zápisy: nejvýš [MAX_RECORDS_PER_MINUTE] za minutu.
             // Pozdrav s platnou pozvánkou se do limitu nepočítá (záplava cizích zpráv ho nesmí zahodit); takových
             // žádostí je nejvýš [PairingRequests.MAX_REQUESTS] a další se nezapisují.
             if (!invited && !strangerRecords.allows(nowMs)) return
-            val (next, change) = state.value.record(msg, nowMs, invited)
-            if (next != state.value) store(next)
+            val (next, change) = stored.value.record(msg, nowMs, invited)
+            stored.put(next)
             change to next.requests.firstOrNull { it.address == msg.address }
         }
         if (change != PairingRequests.Change.IGNORED && entry != null) runCatchingCancellable { onRequestChanged(change, entry) }
@@ -222,15 +232,7 @@ class ContactPairingService(
         if (resent.isNotEmpty()) runCatchingCancellable { onQueued() }
     }
 
-    private fun update(change: (PairingRequests) -> PairingRequests) = synchronized(lock) {
-        val next = change(state.value)
-        if (next != state.value) store(next)
-    }
-
-    private fun store(next: PairingRequests) {
-        settings.put(KEY, next.encode())
-        state.value = next
-    }
+    private fun update(change: (PairingRequests) -> PairingRequests) = synchronized(lock) { stored.put(change(stored.value)) }
 
     companion object {
         /** Jen v tomto telefonu: do zálohy nastavení nepatří (seznam se tvoří ze zpráv, které právě přišly). */
@@ -241,6 +243,40 @@ class ContactPairingService(
         const val MAX_RECORDS_PER_MINUTE = 20
         const val RESEND_MIN_INTERVAL_MS = 5 * 60_000L
         private const val RATE_WINDOW_MS = 60_000L
+    }
+}
+
+/** Seznam žádostí o spárování uložený v nastavení tohoto telefonu; zapisuje se pod zámkem služby. */
+private class StoredPairingRequests(private val settings: Settings) {
+    private val state: MutableStateFlow<PairingRequests> by lazy {
+        MutableStateFlow(PairingRequests.decode(settings.getRaw(ContactPairingService.KEY)).expire(System.currentTimeMillis()))
+    }
+    val flow: StateFlow<PairingRequests> get() = state.asStateFlow()
+    val value: PairingRequests get() = state.value
+
+    fun put(next: PairingRequests) {
+        if (next == state.value) return
+        settings.put(ContactPairingService.KEY, next.encode())
+        state.value = next
+    }
+}
+
+/** Pozvánka vlastního párovacího kódu uložená v nastavení tohoto telefonu; první čtení ji založí. */
+private class OwnInvite(private val settings: Settings, private val create: () -> String) {
+    private val state: MutableStateFlow<String> by lazy {
+        MutableStateFlow(
+            Pairing.cleanInvite(settings.getRaw(ContactPairingService.KEY_INVITE))
+                ?: create().also { settings.put(ContactPairingService.KEY_INVITE, it) },
+        )
+    }
+    val flow: StateFlow<String> get() = state.asStateFlow()
+    val current: String get() = state.value
+
+    /** Nová pozvánka: kdo zná dosavadní kód, už podle něj žádost s předností nepošle. */
+    fun rotate() {
+        val next = create()
+        settings.put(ContactPairingService.KEY_INVITE, next)
+        state.value = next
     }
 }
 

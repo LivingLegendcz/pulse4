@@ -176,7 +176,7 @@ class PairingRequestListTest {
 
     @Test
     fun `hiding a trace does not block the claimed address, whose owner may still say hello`() {
-        val hidden = PairingRequests().record(trace(4), t0).first.dismiss(address(4))
+        val hidden = PairingRequests().record(trace(4), t0).first.dismiss(address(4), t0)
 
         assertTrue(hidden.requests.isEmpty())
         assertTrue(hidden.declined.isEmpty())
@@ -184,10 +184,54 @@ class PairingRequestListTest {
     }
 
     @Test
+    fun `a hidden trace stays hidden while the same phone keeps sending`() {
+        // The other phone retries for days; the card used to come back with its next message, so it could not be hidden.
+        val hidden = PairingRequests().record(trace(4), t0).first.dismiss(address(4).uppercase(), t0)
+
+        val (later, change) = hidden.record(trace(4, Kinds.FAMILY_LINK_REQUEST), t0 + 5 * minute)
+        assertEquals(PairingRequests.Change.IGNORED, change)
+        assertTrue(later.requests.isEmpty(), "the hidden trace came back: $later")
+        // Somebody else's trace is not affected, and the list of hidden addresses is bounded.
+        assertEquals(PairingRequests.Change.NEW_TRACE, hidden.record(trace(5), t0 + 5 * minute).second)
+        var many = hidden
+        repeat(PairingRequests.MAX_MUTED + 10) { i -> many = many.dismiss(address(100 + i), t0 + i) }
+        assertEquals(PairingRequests.MAX_MUTED, many.muted.size)
+        // The address is kept only as long as the other phone may plausibly go on sending.
+        val after = t0 + PairingRequests.MUTED_KEEP_MS + 1
+        assertTrue(hidden.expire(after).muted.isEmpty())
+        assertEquals(PairingRequests.Change.NEW_TRACE, hidden.record(trace(4), after).second)
+    }
+
+    @Test
+    fun `what a removed contact keeps sending leaves no trace but its request to pair again is shown`() {
+        // The removed contact's phone does not know and goes on sharing; the user knows who that is and does not want a prompt.
+        val list = PairingRequests().removed(address(7), t0)
+
+        assertEquals(PairingRequests.Change.IGNORED, list.record(trace(7), t0 + minute).second)
+        assertEquals(PairingRequests.Change.IGNORED, list.record(trace(7, Kinds.FAMILY_LINK_REQUEST), t0 + day).second)
+        assertTrue(list.record(trace(7), t0 + day).first.requests.isEmpty())
+
+        // A hello is signed with the key the address comes from: the former contact may ask to pair again.
+        val (asked, change) = list.record(hello(7, sentAtMs = t0 + day), t0 + day)
+        assertEquals(PairingRequests.Change.NEW_REQUEST, change)
+        assertEquals(listOf(address(7)), asked.pending.map { it.address })
+        // Pairing again ends the silence: a later removal starts from a clean state.
+        assertTrue(asked.paired(address(7), t0 + 2 * day).muted.isEmpty())
+        // A trace recorded before the removal (a race with the receive path) goes away with it.
+        val raced = PairingRequests().record(trace(7), t0).first.removed(address(7), t0 + 1)
+        assertTrue(raced.requests.isEmpty())
+    }
+
+    @Test
     fun `the stored list survives a round trip and a damaged value reads as empty`() {
         val list = PairingRequests().record(hello(1), t0).first.record(trace(2), t0 + 1).first.decline(address(9))
+            .removed(address(8), t0 + 2).dismiss(address(7), t0 + 3)
 
         assertEquals(list, PairingRequests.decode(list.encode()))
+        assertEquals(listOf(address(8), address(7)), PairingRequests.decode(list.encode()).muted.map { it.address })
+        // A list stored before hidden addresses existed still reads.
+        val older = """{"requests":[],"declined":["${address(9)}"],"handled":[]}"""
+        assertEquals(PairingRequests(declined = listOf(address(9))), PairingRequests.decode(older))
         assertEquals(PairingRequests(), PairingRequests.decode("{broken"))
         assertEquals(PairingRequests(), PairingRequests.decode(null))
     }

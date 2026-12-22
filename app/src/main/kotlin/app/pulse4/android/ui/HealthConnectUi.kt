@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.HealthConnectClient
@@ -83,6 +84,7 @@ internal object HealthConnectTexts {
 @Composable
 internal fun HealthConnectCard(sl: ServiceLocator) {
     val ctx = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -103,7 +105,7 @@ internal fun HealthConnectCard(sl: ServiceLocator) {
                     val result = sl.healthConnect.sync(System.currentTimeMillis(), background = false)
                     val skipped = (result as? HcResult.Done)?.skipped ?: 0
                     HealthConnectTexts.result(result) +
-                        if (skipped > 0) " " + ctx.getString(R.string.hc_skipped_invalid, skipped) else ""
+                        if (skipped > 0) " " + resources.getString(R.string.hc_skipped_invalid, skipped) else ""
                 }
                     .getOrElse { e ->
                         if (e is kotlinx.coroutines.CancellationException) throw e

@@ -7963,6 +7963,8 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
     val scope = rememberCoroutineScope()
     val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
     val mapProvider by sl.settings.mapProviderFlow.collectAsStateWithLifecycle()
+    // Nabídka podkladů závisí na věku účtu; stav se sleduje, aby se po změně věku překreslila.
+    val isMinorAccount by sl.settings.isMinorFlow.collectAsStateWithLifecycle()
     val customStyleUrl by io(mapProvider) { sl.settings.mapStyleUrl }
 
     val loaded by io(id to units) {
@@ -8484,7 +8486,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        MapProvider.quickChoices(mapProvider, sl.settings.isMinorFlow.value).forEach { mp ->
+                        MapProvider.quickChoices(mapProvider, isMinorAccount).forEach { mp ->
                             val isSelected = mapProvider == mp
                             androidx.compose.material3.Surface(
                                 shape = RoundedCornerShape(50),

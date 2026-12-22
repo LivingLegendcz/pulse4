@@ -126,11 +126,13 @@ private fun LiveDeliverySection(sl: ServiceLocator, refresh: Int, onRefresh: () 
     val state by remember(sl) { LiveDelivery.stateFlow(sl) }.collectAsStateWithLifecycle(initialValue = null)
     val enabled = state != null && state != LiveDeliveryState.OFF
     val notificationsGranted = remember(refresh) { ctx.notificationsGranted() }
+    val feedbackOn = stringResource(R.string.play_live_feedback_on)
+    val feedbackOff = stringResource(R.string.play_live_feedback_off)
 
     fun switchLive(on: Boolean) {
         scope.launch(Dispatchers.IO) {
             setLiveDelivery(ctx, sl, on)
-            onFeedback(ctx.getString(if (on) R.string.play_live_feedback_on else R.string.play_live_feedback_off))
+            onFeedback(if (on) feedbackOn else feedbackOff)
         }
     }
     // Zapnout lze i bez oznámení; služba pak běží, jen ji Android v liště neukazuje (karta to říká).

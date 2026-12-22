@@ -1031,7 +1031,10 @@ internal class GuardianConsentService(
         val rel = runCatchingCancellable { json.decodeFromString(GuardianAgeRelease.serializer(), payload) }.getOrNull()
             ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.INVALID_PAYLOAD)
         return when (val out = age.applyRelease(self, author, rel, links(), verifiedChildRecords(self), nowMs, verifierFor)) {
-            is app.pulse4.sharing.ReleaseOutcome.Released -> applied
+            is app.pulse4.sharing.ReleaseOutcome.Released -> {
+                withdrawOwnPendingGuardianLinks(self, nowMs)
+                applied
+            }
             is app.pulse4.sharing.ReleaseOutcome.Rejected -> when (out.reason) {
                 app.pulse4.sharing.ReleaseRejection.NOT_MINOR, app.pulse4.sharing.ReleaseRejection.NONCE_REUSED -> stale
                 app.pulse4.sharing.ReleaseRejection.EXPIRED ->
@@ -1042,6 +1045,21 @@ internal class GuardianConsentService(
                 else -> app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
             }
         }
+    }
+
+    /**
+     * Audit 2026-12 (6): after a guardian released this user to ADULT, no link that is still on its way may verify
+     * later and put the user back under a new guardian's MINOR lock. The user's own pending child requests and the
+     * links accepted on the child side that wait for a GUARDIAN_ADD approval are withdrawn (the other side is told).
+     */
+    private fun withdrawOwnPendingGuardianLinks(self: String, nowMs: Long) {
+        val awaiting = data.pendingRequests().allNow()
+            .filter { it.kind == "GUARDIAN_LINK_AWAITING_ADD" && it.status == "AWAITING" }
+            .mapNotNull { runCatchingCancellable { json.decodeFromString(FamilyLink.serializer(), it.json).id }.getOrNull() }
+            .toSet()
+        links()
+            .filter { it.childId == self && it.status == FamilyLinkStatus.PENDING && (it.initiator == self || it.id in awaiting) }
+            .forEach { removeLinkLocally(self, it, nowMs, notifyCounterparty = true) }
     }
 
     // ------------------------------------------------------------------ circles
@@ -1104,6 +1122,11 @@ internal class GuardianConsentService(
             val current = accepted?.let { data.familyLinks().get(it.id) }?.let { runCatchingCancellable { json.decodeFromString(FamilyLink.serializer(), it.json) }.getOrNull() }
             if (accepted == null || current == null || current.status != FamilyLinkStatus.PENDING || current.childId != self) {
                 data.pendingRequests().upsert(marker.copy(status = "CANCELLED"))
+                continue
+            }
+            // Audit 2026-12 (6): a released (ADULT) user is never verified as someone's child again.
+            if (age.state == AgeState.ADULT) {
+                removeLinkLocally(self, current, nowMs, notifyCounterparty = true)
                 continue
             }
             if (childAcceptCheck(self, accepted) != ConsentCheck.OK) continue
@@ -1259,6 +1282,12 @@ internal class GuardianConsentService(
         }
         val verified = ex.copy(status = FamilyLinkStatus.VERIFIED, verifiedAtMs = verifiedStamp(ex, nowMs), version = link.version)
         if (self == ex.childId) {
+            // Audit 2026-12 (6): a released (ADULT) user is never verified as someone's child again; the late
+            // acceptance withdraws the link instead (not a rejection, so the withdrawal is kept and sent).
+            if (age.state == AgeState.ADULT) {
+                removeLinkLocally(self, ex, nowMs, notifyCounterparty = true)
+                return applied
+            }
             // Child-initiated link accepted by the parent: the child verifies it only when policy allows.
             when (childAcceptCheck(self, verified)) {
                 ConsentCheck.OK -> Unit

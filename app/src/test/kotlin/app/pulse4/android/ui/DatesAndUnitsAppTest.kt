@@ -151,4 +151,22 @@ class DatesAndUnitsAppTest {
         assertTrue("val deltaStr = fmt.paceDelta(realPaceSPerKm, gapPaceSPerKm)" in telemetry)
         assertFalse("fmt.paceDelta(gapPaceSPerKm - realPaceSPerKm)" in telemetry)
     }
+
+    /**
+     * Review of H1-10: the tile on Today and the metric detail built "… vs medián" by hand for most metrics, each with
+     * its own sign and precision ("-0,0 kg" for a difference that rounds away, one decimal for bone mass on the tile
+     * and two in the detail, kilograms under a value shown in percent). Both go through one rule now.
+     */
+    @Test
+    fun differenceFromTheMedianHasOneRuleOnTodayAndInTheDetail() {
+        val personal = source("PersonalScreens.kt")
+        assertTrue("app.pulse4.ui.MetricDelta.vsMedian(mType, currentNumeric - usual.median, cfg.unit, fmt)" in personal)
+        assertTrue("app.pulse4.ui.MetricDelta.vsMedian(type, diff, cfg.unit, fmt, bodyMode)" in personal)
+        assertTrue(
+            "app.pulse4.ui.MetricDelta.BodyMode(asShare = bodyUnitMode == BodyUnitMode.PERCENT, refWeightKg = rw)" in personal,
+        )
+        assertTrue("metricDeltaColor(type, if (app.pulse4.ui.MetricDelta.vanished(text)) 0.0 else diff)" in personal)
+        val handBuilt = personal.lines().filter { "vs medián\"" in it }
+        assertEquals(emptyList(), handBuilt, "a hand-built difference from the median")
+    }
 }

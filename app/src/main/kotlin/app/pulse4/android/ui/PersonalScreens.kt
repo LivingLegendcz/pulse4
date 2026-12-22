@@ -1492,25 +1492,9 @@ fun TodayScreen(
 
                     val currentNumeric = rawVals.lastOrNull() ?: latestObs?.value
                     val usual = s?.usual
+                    // Jedno pravidlo pro všechny metriky (přesnost, jednotka, znaménko), stejné jako v detailu metriky.
                     val deltaLabel = if (usual != null && currentNumeric != null) {
-                        when {
-                            mType == MetricType.SLEEP_DURATION -> {
-                                val diff = currentNumeric - usual.median
-                                val sign = if (diff >= 0) "+" else ""
-                                "$sign${(diff / 60).toLong()} min vs medián"
-                            }
-                            isWeightUnitMetric -> {
-                                val diff = fmt.convertWeight(currentNumeric - usual.median)
-                                val sign = if (diff >= 0) "+" else ""
-                                "$sign${fmt.number(diff, 1)} ${fmt.weightUnit()} vs medián"
-                            }
-                            mType in setOf(MetricType.BODY_FAT, MetricType.BODY_WATER, MetricType.PULSE_WAVE_VELOCITY, MetricType.RESPIRATION) -> {
-                                val diff = currentNumeric - usual.median
-                                val sign = if (diff >= 0) "+" else ""
-                                "$sign${fmt.number(diff, 1)} ${cfg.unit} vs medián"
-                            }
-                            else -> app.pulse4.ui.MetricDelta.vsMedian(mType, currentNumeric - usual.median, cfg.unit, fmt)
-                        }
+                        app.pulse4.ui.MetricDelta.vsMedian(mType, currentNumeric - usual.median, cfg.unit, fmt)
                     } else null
 
                     val statusBadge = when {
@@ -5763,29 +5747,10 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
 
                 val (deltaText, deltaColor) = if (usual != null && MetricStatuses.direction(type) != MetricDirection.CATEGORICAL) {
                     val diff = latestValue - usual.median
-                    val text = when (type) {
-                        MetricType.SLEEP_DURATION -> {
-                            val sign = if (diff >= 0) "+" else ""
-                            "$sign${(diff / 60).toLong()} min vs medián"
-                        }
-                        MetricType.WEIGHT -> {
-                            val conv = fmt.convertWeight(diff)
-                            val sign = if (conv >= 0) "+" else ""
-                            "$sign${fmt.number(conv, 1)} ${fmt.weightUnit()} vs medián"
-                        }
-                        MetricType.BODY_FAT -> {
-                            if (bodyUnitMode == BodyUnitMode.KG && rw != null) {
-                                val diffKg = fmt.convertWeight(rw * (diff / 100.0))
-                                val sign = if (diffKg >= 0) "+" else ""
-                                "$sign${fmt.number(diffKg, 1)} ${fmt.weightUnit()} vs medián"
-                            } else {
-                                val sign = if (diff >= 0) "+" else ""
-                                "$sign${fmt.number(diff, 1)} % vs medián"
-                            }
-                        }
-                        else -> app.pulse4.ui.MetricDelta.vsMedian(type, diff, cfg.unit, fmt)
-                    }
-                    text to metricDeltaColor(type, diff)
+                    // Rozdíl je ve stejné jednotce jako hodnota nad ním (kg ↔ % váhy); rozdíl ztracený zaokrouhlením nemá barvu směru.
+                    val bodyMode = app.pulse4.ui.MetricDelta.BodyMode(asShare = bodyUnitMode == BodyUnitMode.PERCENT, refWeightKg = rw)
+                    val text = app.pulse4.ui.MetricDelta.vsMedian(type, diff, cfg.unit, fmt, bodyMode)
+                    text to metricDeltaColor(type, if (app.pulse4.ui.MetricDelta.vanished(text)) 0.0 else diff)
                 } else null to Color.Transparent
 
                 val finite = series.values.filterNotNull()

@@ -2761,8 +2761,7 @@ internal fun PairingModalDialog(
                             Spacer(Modifier.height(8.dp))
                             Button(
                                 onClick = {
-                                    copySensitiveToClipboard(ctx, "Pulse4 párovací kód", text)
-                                    msg = "Párovací kód zkopírován do schránky."
+                                    msg = sensitiveCopyMessage(ctx, R.string.ui2_pairing_code_copied, copySensitiveToClipboard(ctx, "Pulse4 párovací kód", text))
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {

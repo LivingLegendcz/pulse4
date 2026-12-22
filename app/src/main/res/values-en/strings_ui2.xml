@@ -87,4 +87,11 @@
         <item quantity="one">%d daily record</item>
         <item quantity="other">%d daily records</item>
     </plurals>
+    <!-- Clipboard: a sensitive text disappears from it after a while (sixth security audit, finding 14). -->
+    <string name="ui2_pairing_code_copied">Pairing code copied to the clipboard.</string>
+    <string name="ui2_clipboard_unavailable">The clipboard is not available, nothing was copied.</string>
+    <plurals name="ui2_clipboard_auto_clear">
+        <item quantity="one">The copied text disappears from the clipboard by itself in about %d minute.</item>
+        <item quantity="other">The copied text disappears from the clipboard by itself in about %d minutes.</item>
+    </plurals>
 </resources>

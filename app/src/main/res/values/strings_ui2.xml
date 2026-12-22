@@ -117,4 +117,13 @@
         <item quantity="many">%d denního záznamu</item>
         <item quantity="other">%d denních záznamů</item>
     </plurals>
+    <!-- Schránka: citlivý text z ní po chvíli sám zmizí (šestý bezpečnostní audit, nález 14). -->
+    <string name="ui2_pairing_code_copied">Párovací kód zkopírován do schránky.</string>
+    <string name="ui2_clipboard_unavailable">Schránka není dostupná, nic se nezkopírovalo.</string>
+    <plurals name="ui2_clipboard_auto_clear">
+        <item quantity="one">Zkopírovaný text ze schránky asi za %d minutu sám zmizí.</item>
+        <item quantity="few">Zkopírovaný text ze schránky asi za %d minuty sám zmizí.</item>
+        <item quantity="many">Zkopírovaný text ze schránky asi za %d minuty sám zmizí.</item>
+        <item quantity="other">Zkopírovaný text ze schránky asi za %d minut sám zmizí.</item>
+    </plurals>
 </resources>

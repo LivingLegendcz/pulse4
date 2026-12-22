@@ -149,7 +149,7 @@ class BackupIdentityTest {
         )
         // Personal settings without any identity go with the data; what only describes this installation goes nowhere.
         assertTrue("profile.hrMaxBpm" in data && "ble.hr.morningDurationMs" in data)
-        for (key in listOf("perm.notifications.requests.asked", "onboarding.welcome.sharing", "migration.fabricated_activity_cleanup_failures")) {
+        for (key in listOf("perm.notifications.requests.asked", "onboarding.welcome.sharing", "relay.postponed", "relay.reminded", "migration.fabricated_activity_cleanup_failures")) {
             assertFalse(key, key in data || IdentityBackupContent.isIdentitySetting(key) || key in deviceBound)
         }
     }

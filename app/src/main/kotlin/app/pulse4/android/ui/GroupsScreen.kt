@@ -129,6 +129,9 @@ import app.pulse4.sync.MessageBuilder
 import app.pulse4.sync.OutboxItem
 import app.pulse4.sync.Pairing
 import app.pulse4.sync.PairingPayload
+import app.pulse4.sync.RelayAddress
+import app.pulse4.ui.RelayChoice
+import app.pulse4.ui.RelayQuestion
 import app.pulse4.sync.PairingResult
 import app.pulse4.sync.Wire
 import app.pulse4.ui.Aggregation
@@ -268,6 +271,7 @@ fun GroupsScreen(
         GroupsTreeRootView(
             sl = sl,
             contacts = contacts,
+            pairingOpen = showPairingDialog,
             decodedGroups = decodedGroups,
             activeGrants = activeGrants,
             receivedDaily = receivedDaily,
@@ -310,6 +314,7 @@ fun GroupsScreen(
 private fun GroupsTreeRootView(
     sl: ServiceLocator,
     contacts: List<ContactRow>,
+    pairingOpen: Boolean,
     decodedGroups: List<Group>,
     activeGrants: List<ShareGrant>,
     receivedDaily: List<ReceivedRow>,
@@ -555,6 +560,9 @@ private fun GroupsTreeRootView(
 
         // H2-01: žádosti o spárování a stopy nespárovaných telefonů
         PairingRequestsSection(sl, Modifier.padding(top = 12.dp))
+
+        // Bez propojovacího serveru: jak se teď posílá a kde to změnit
+        RelayStatusSection(sl, contacts.isNotEmpty(), refreshKey = pairingOpen, Modifier.padding(top = 12.dp))
 
         // Souhlas rodiče u kruhů a zaparkované pozvánky (jen účet nezletilého)
         CircleConsentSection(sl)
@@ -2720,14 +2728,20 @@ private fun GroupBranchMembersAndSharingSection(
 }
 
 /**
- * Čistý modální dialog pro QR párování kontaktů (Můj QR kód / Přidat kontakt).
+ * Čistý modální dialog pro QR párování kontaktů (Můj QR kód / Přidat kontakt). Po uložení kontaktu se jednou zeptá,
+ * kde si chce uživatel data posílat ([RelayChoice.afterPairing]); teprve pak ukáže krok 2 s vlastním kódem, který už
+ * nese vybraný propojovací server.
+ *
+ * @param waitingForParent účet dítěte čeká na potvrzení rodiče (server vybírá rodič)
  */
 @Composable
 internal fun PairingModalDialog(
     sl: ServiceLocator,
     onDismiss: () -> Unit,
+    waitingForParent: Boolean = false,
 ) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     // Stav dialogu přežije otočení obrazovky (rozpracovaný kód, zpráva, krok 2 po uložení kontaktu).
     var mode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) } // 0 = Můj QR kód, 1 = Přidat kontakt
     val entry = androidx.compose.runtime.saveable.rememberSaveable(saver = PairingEntry.Saver) { PairingEntry() }
@@ -2735,11 +2749,23 @@ internal fun PairingModalDialog(
     // H2-01: po uložení kontaktu krok 2 (ať druhá strana naskenuje náš kód).
     var savedName by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
 
-    // Kód nese pozvánku; po odmítnutí žádosti se pozvánka mění a kód se překreslí.
+    // Otevřený výběr propojovacího serveru; `null` = žádná otázka.
+    var relayChoice by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = RelayChoiceEntry.Saver) { mutableStateOf<RelayChoiceEntry?>(null) }
+    val askForRelay = { name: String, offered: RelayAddress? ->
+        scope.launch {
+            val question = withContext(Dispatchers.IO) {
+                runCatchingCancellable { RelayChoice.afterPairing(sl.relaySelection.state(waitingForParent), offered) }.getOrDefault(RelayQuestion.NONE)
+            }
+            relayChoice = RelayChoiceEntry.forQuestion(question, name, offered)
+        }
+        Unit
+    }
+
+    // Kód nese pozvánku a vybraný server; po odmítnutí žádosti nebo výběru serveru se překreslí.
     val invite by sl.contactPairing.invite.collectAsStateWithLifecycle()
-    val mine by io(invite) {
+    val mine by io(invite to (relayChoice == null)) {
         val info = sl.bridge.ensureStarted()
-        val text = Pairing.ownCode(info.publicKeyB64, info.deliveryHash, sl.settings.displayName, invite)
+        val text = Pairing.ownCode(info.publicKeyB64, info.deliveryHash, sl.settings.displayName, invite, sl.relaySelection.state().current)
         Triple(text, Pairing.fingerprint(info.publicKeyB64), qrBitmap(text))
     }
 
@@ -2757,6 +2783,10 @@ internal fun PairingModalDialog(
         },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                relayChoice?.let { choice ->
+                    RelayChoicePanel(sl, choice, onClose = { relayChoice = null })
+                    return@Column
+                }
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -2776,7 +2806,7 @@ internal fun PairingModalDialog(
                 }
 
                 Spacer(Modifier.height(8.dp))
-                PairingRequestsSection(sl, Modifier.padding(bottom = 8.dp))
+                PairingRequestsSection(sl, Modifier.padding(bottom = 8.dp)) { name -> askForRelay(name, null) }
 
                 if (mode == 0) {
                     savedName?.let { PairingStepTwoNotice(sl, it) }
@@ -2829,10 +2859,11 @@ internal fun PairingModalDialog(
                         sl = sl,
                         entry = entry,
                         onMessage = { msg = it },
-                        onSaved = { name ->
+                        onSaved = { name, relay ->
                             msg = null
                             savedName = name
                             mode = 0
+                            askForRelay(name, relay)
                         },
                     )
                 }

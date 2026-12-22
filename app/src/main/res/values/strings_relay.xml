@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vyber propojovaciho serveru pri parovani, v Kruzich a v Nastaveni. Anglictina je ve values-en/. -->
+<resources>
+    <string name="relay_where_title">Kde si chcete posílat data?</string>
+    <string name="relay_where_remote">I na dálku, přes internet</string>
+    <string name="relay_where_remote_note">Když je každý jinde, data předá propojovací server, který si vyberete. Přečíst je nemůže.</string>
+    <string name="relay_where_wifi">Jen na společné Wi-Fi</string>
+    <string name="relay_where_wifi_note">Data dorazí, až budou oba telefony na stejné síti. Internet není potřeba.</string>
+    <string name="relay_later">Rozhodnu se později</string>
+    <string name="relay_where_foot">Volbu změníte kdykoli v Nastavení, záložka Připojení.</string>
+
+    <string name="relay_same_title">%1$s používá propojovací server</string>
+    <string name="relay_same_note">Aby se vaše telefony na dálku našly, je nejjistější použít stejný server.</string>
+    <string name="relay_same_use">Ověřit a použít stejný</string>
+    <string name="relay_pick_other">Vybrat jiný</string>
+    <string name="relay_different_title">%1$s používá jiný server než vy</string>
+    <string name="relay_different_note">Vy máte %1$s. Data mezi vámi projdou jen tehdy, když jsou oba servery vzájemně propojené. Jistější je mít stejný.</string>
+    <string name="relay_different_keep">Nechat můj server</string>
+    <string name="relay_parent_title">Posílání na dálku nastaví rodič</string>
+    <string name="relay_parent_note">Na společné Wi-Fi se telefony spojí samy. Aby to šlo i na dálku, požádejte rodiče, ať vybere propojovací server na svém telefonu. Pak naskenujte jeho párovací kód znovu.</string>
+    <string name="relay_parent_ok">Rozumím</string>
+
+    <string name="relay_sources_title">Vyberte propojovací server</string>
+    <string name="relay_sources_note">Funguje jako pošta: zásilku předá, ale neotevře. Uvidí vaši IP adresu, síťovou adresu příjemce a kdy a kolik dat posíláte.</string>
+    <string name="relay_from_close_title">Od někoho blízkého</string>
+    <string name="relay_from_close_note">Kdo už server používá, ukáže vám svůj párovací QR kód nebo kód z Nastavení, Sdílet připojení.</string>
+    <string name="relay_scan_wrong_code">V tomto kódu žádný propojovací server není.</string>
+    <string name="relay_from_directory_title">Z adresáře komunity</string>
+    <string name="relay_from_directory_note">Veřejné servery, které provozují dobrovolníci. Seznam se stáhne z directory.rns.recipes; adresář přitom uvidí vaši IP adresu.</string>
+    <string name="relay_from_directory_find">Najít server</string>
+    <string name="relay_own_enter">Zadat vlastní server</string>
+    <string name="relay_sources_foot">Vybraný server aplikace před použitím vyzkouší. Pulse4 žádný server neprovozuje a za dostupnost neručí.</string>
+
+    <string name="relay_directory_title">Servery z adresáře</string>
+    <string name="relay_directory_note">Pořadí je náhodné a aplikace žádný nedoporučuje. Vhodný bývá server z vaší země nebo z okolí.</string>
+    <string name="relay_directory_loading">Načítám adresář…</string>
+    <string name="relay_directory_failed">Adresář se nepodařilo načíst. Zkontrolujte internet a zkuste to znovu, nebo si server najděte na webu a zadejte ho ručně.</string>
+    <string name="relay_directory_empty">Adresář teď nenabízí žádný server, který by šel použít.</string>
+    <string name="relay_directory_retry">Zkusit znovu</string>
+    <string name="relay_directory_browser">Otevřít adresář v prohlížeči</string>
+    <string name="relay_directory_filter">Hledat podle názvu nebo adresy</string>
+    <string name="relay_directory_no_match">Tomuto hledání žádný server neodpovídá.</string>
+    <string name="relay_directory_more">Zobrazit další</string>
+
+    <string name="relay_own_title">Vlastní propojovací server</string>
+    <string name="relay_own_note">Adresa uzlu Reticulum s rozhraním TCP. Dostanete ji od toho, kdo ho provozuje.</string>
+    <string name="relay_own_host">Adresa serveru</string>
+    <string name="relay_own_port">Port (obvykle 4242)</string>
+    <string name="relay_own_invalid">Zadejte adresu bez https:// a mezer, například server.example.cz, a port od 1 do 65535.</string>
+    <string name="relay_own_only_home">Tahle adresa platí jen ve vaší domácí síti. Mimo domov se na ni telefon nepřipojí.</string>
+
+    <string name="relay_confirm_title">Použít tento server?</string>
+    <string name="relay_confirm_mailbox">Kód obsahuje i schránku pro nedoručené zprávy. Nastaví se spolu se serverem.</string>
+    <string name="relay_verify_and_use">Ověřit a použít</string>
+    <string name="relay_verifying">Ověřuji…</string>
+    <string name="relay_back">Zpět</string>
+    <string name="relay_unreachable">Server %1$s neodpovídá, proto se neuložil. Zkuste to znovu, nebo vyberte jiný.</string>
+    <string name="relay_not_reticulum">Na adrese %1$s něco běží, ale není to propojovací server. Nic se neuložilo.</string>
+    <string name="relay_save_failed">Volbu se nepodařilo uložit. Zkuste to prosím znovu.</string>
+
+    <string name="relay_done_title">Hotovo</string>
+    <string name="relay_done_note">Server odpovídá. Data na dálku dorazí, když budou oba telefony připojené k internetu.</string>
+    <string name="relay_done_connected">Spojení se serverem funguje. Že data opravdu procházejí, poznáte podle první zprávy, která na dálku dorazí. Oba telefony musí být připojené k internetu.</string>
+    <string name="relay_done_share">Server je teď i ve vašem párovacím kódu. Kdo ho naskenuje, může použít stejný.</string>
+    <string name="relay_continue">Pokračovat</string>
+
+    <string name="relay_line_wifi">Posílání: jen na společné Wi-Fi</string>
+    <string name="relay_line_set_up">Nastavit na dálku</string>
+    <string name="relay_line_change">Změnit</string>
+    <string name="relay_remind_title">Data čekají v telefonu déle než den</string>
+    <string name="relay_remind_note">Odešlou se, až budete na stejné Wi-Fi. Nebo si nastavte posílání na dálku.</string>
+    <string name="relay_remind_wait">Počkám na Wi-Fi</string>
+
+    <string name="relay_bar_title">Propojovací server neodpovídá</string>
+    <string name="relay_bar_note">Data počkají v telefonu. Nastavený je %1$s.</string>
+    <string name="relay_bar_pick">Vybrat jiný server</string>
+    <string name="relay_settings_pick">Vybrat server</string>
+    <string name="relay_settings_none">Žádný server není vybraný, data se posílají jen na společné Wi-Fi.</string>
+    <string name="relay_mode_auto_no_relay">Na společné Wi-Fi vás spojí hned. Přes internet až po výběru propojovacího serveru.</string>
+    <string name="relay_mode_auto">Spojí vás s blízkými na stejné Wi-Fi i přes internet, když jste každý jinde.</string>
+</resources>

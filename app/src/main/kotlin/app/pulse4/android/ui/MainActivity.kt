@@ -602,12 +602,12 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                "Připojovací uzel ${gwHealth.host}:${gwHealth.port} je nedostupný",
+                                stringResource(R.string.relay_bar_title),
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.sp,
                                 color = Color(0xFFFEE2E2)
                             )
-                            Text(stringResource(R.string.ui_zkontrolujte_sit_nebo_si_v_nastaveni),
+                            Text(stringResource(R.string.relay_bar_note, "${gwHealth.host}:${gwHealth.port}"),
                                 fontSize = 11.sp,
                                 color = Color(0xFFFCA5A5)
                             )
@@ -617,7 +617,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                                 nav.navigate("settings/3") { launchSingleTop = true }
                             }
                         ) {
-                            Text(stringResource(R.string.ui_vybrat_uzel), color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.relay_bar_pick), color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
                         }
                         TextButton(
                             onClick = { dismissedUnreachableKey = healthKey }

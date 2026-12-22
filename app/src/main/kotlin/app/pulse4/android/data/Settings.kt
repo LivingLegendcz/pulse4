@@ -454,7 +454,6 @@ class Settings(private val dbProvider: () -> AppDatabase) {
 
     /** Nastavení běží na pozadí v pracovních vláknech; volejte mimo hlavní vlákno. */
     companion object {
-        const val GATEWAY_DEFAULT_NAME = "Jihlava WoD Gateway – CZE"
         const val KEY_OWN_PLAN_ID = "training.ownPlanId"
         const val KEY_LIVE_DELIVERY = "liveDelivery.enabled"
         const val KEY_LEGACY_BACKGROUND_SERVICE = "backgroundServiceEnabled"

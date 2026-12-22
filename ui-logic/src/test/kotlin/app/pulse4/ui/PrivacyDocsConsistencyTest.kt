@@ -132,6 +132,18 @@ class PrivacyDocsConsistencyTest {
     }
 
     @Test
+    fun `no relay server is built into the app`() {
+        // The owner's rule: the user picks the relay, the app names none. A host added for the gateway flow would let
+        // the scan below pass, so the flow itself must stay without hosts.
+        assertEquals(emptyList(), PrivacyDocsCatalog.flows.single { it.name == "Reticulum gateway and propagation node" }.hosts)
+        val named = Regex("""dublin\.connect|betweentheborders|connect\.reticulum\.network|gatewayHost\s*=\s*"[^"$]""", RegexOption.IGNORE_CASE)
+        val found = root.listFiles().orEmpty().map { File(it, "src/main") }.filter { it.isDirectory }
+            .flatMap { dir -> dir.walkTopDown().filter { it.isFile && it.extension in setOf("kt", "xml", "json") }.toList() }
+            .filter { named.containsMatchIn(it.readText()) }.map { it.name }
+        assertEquals(emptyList(), found)
+    }
+
+    @Test
     fun `no server name is hard-coded in the app without a row in the catalogue`() {
         val allowed = PrivacyDocsCatalog.flows.flatMap { it.hosts }
         val urlHost = Regex("""https?://([A-Za-z0-9.-]+\.[a-z]{2,})""")

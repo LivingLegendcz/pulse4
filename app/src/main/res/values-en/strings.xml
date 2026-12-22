@@ -3,7 +3,6 @@
 <resources>
     <string name="ui_adresa_ip_uzlu">Server address</string>
     <string name="ui_adresa_pro_prijem_dat">Address for receiving data:</string>
-    <string name="ui_adresa_serveru">Server address</string>
     <string name="ui_aktivita">ACTIVITY</string>
     <string name="ui_aktivity_trasy">Activities &amp; Routes</string>
     <string name="ui_aktivni">ACTIVE</string>
@@ -48,7 +47,6 @@
     <string name="ui_delka_lon">Longitude (lon)</string>
     <string name="ui_delka_pracovniho_useku">Work segment length</string>
     <string name="ui_diagnostika_withings">Withings diagnostics</string>
-    <string name="ui_directory_rns_recipes">directory.rns.recipes ↗</string>
     <string name="ui_dite_nezletily">Child / minor</string>
     <string name="ui_dlouhodoby_glykogenovy_strop">Energy for the whole activity</string>
     <string name="ui_dlouhy_beh_vytrvalost">Long run / Endurance</string>
@@ -181,7 +179,6 @@
     <string name="ui_nastaveni_site_reticulum">Connection to your people</string>
     <string name="ui_nastaveni_widgetu_na_dnes">Arrange cards on Today</string>
     <string name="ui_nastavit_automaticky_podle_startu_posledni_aktivity">Set automatically from the start of the last activity</string>
-    <string name="ui_nastavit_pripojeni">Set up connection</string>
     <string name="ui_nazev_kruhu_napr_bezci_rodina">Circle name (e.g. Runners, Family)</string>
     <string name="ui_nazev_treninku_v_hodinkach_garmin">Workout name on the Garmin watch</string>
     <string name="ui_nebo_rucni_vaha_ditete_kg">Or the child\'s manual weight (kg)</string>
@@ -238,7 +235,6 @@
     <string name="ui_otevrit_sdileni_a_opravneni">Open Sharing and permissions</string>
     <string name="ui_otisk_souhlasi_s_protistranou">The check code is the same on both phones</string>
     <string name="ui_otisk_verejneho_klice">Check code:</string>
-    <string name="ui_overit_dostupnost">Check availability</string>
     <string name="ui_overit_konfiguraci">Verify configuration</string>
     <string name="ui_overit_vlozeny_kod">Verify pasted code</string>
     <string name="ui_overovaci_kod_overovaci_aplikace_totp_e">Verification code (authenticator app (TOTP) / email / SMS)</string>
@@ -257,7 +253,6 @@
     <string name="ui_pokud_ve_withings_aplikaci_vytvorite_detsky">If you create a child profile in the Withings app, Pulse4 recognizes it automatically and offers it for forwarding. Meanwhile you can use the child\'s weight band.</string>
     <string name="ui_porovnavane_rady">Compared series:</string>
     <string name="ui_port">Port</string>
-    <string name="ui_port_vychozi_4242">Port (default 4242)</string>
     <string name="ui_poslat">Send</string>
     <string name="ui_poslat_diteti">Send to child</string>
     <string name="ui_posledni_synchronizace">Last sync:</string>
@@ -321,11 +316,9 @@
     <string name="ui_prumer">Average</string>
     <string name="ui_prumerny">AVERAGE</string>
     <string name="ui_pruvodce">Guide</string>
-    <string name="ui_pruvodce_pripojenim_k_siti">Guide to connecting with your people</string>
     <string name="ui_pulse4">Pulse4</string>
     <string name="ui_pulse4_apache_license_2_0">• Pulse4 — Apache License 2.0</string>
     <string name="ui_pulse4_je_licencovan_pod_apache_license">Pulse4 is licensed under the Apache License 2.0. Show an overview of the open-source libraries, map layers and the proprietary Garmin FIT SDK license used.</string>
-    <string name="ui_pulse4_nema_zadny_centralni_server_data">Pulse4 has no central server; it sends data encrypted directly to your loved ones. Choose how your devices should connect:</string>
     <string name="ui_pulse4_sovereign_biometrics">Your health data under your control</string>
     <string name="ui_puvodni_nastaveni_profilu_zustane_zachovano">Original profile settings will be kept</string>
     <string name="ui_qr_kod_obsahuje_pouze_verejnou_adresu">The QR code contains only the public server address. It holds no passwords or private keys.</string>
@@ -335,7 +328,6 @@
     <string name="ui_relativni_0100">Shape of changes only (0–100 %)</string>
     <string name="ui_restartovat">Restart</string>
     <string name="ui_reticulum_p2p_mesh_e2ee">ENCRYPTED SHARING</string>
-    <string name="ui_rmap_world">rmap.world ↗</string>
     <string name="ui_rodina_detsky_profil">Family &amp; Child profile</string>
     <string name="ui_rozpad_fazi_pohybu_garmin_split_summaries">RUN, WALK AND BREAKS · GARMIN</string>
     <string name="ui_rozumim">Got it</string>
@@ -397,19 +389,15 @@
     <string name="ui_t_1_km_rekord">1 KM RECORD</string>
     <string name="ui_t_1_mile_rekord">1 MILE RECORD</string>
     <string name="ui_t_1_vyberte_sparovany_kontakt">1. Choose a paired contact:</string>
-    <string name="ui_t_1_zadat_vlastni_propojovaci_server">1. Enter your own relay server</string>
     <string name="ui_t_2_0_zaklad">2.0 Base</string>
     <string name="ui_t_2_detsky_profil_pro_automaticke_p2p">2. Child profile whose weight should be sent to the child\'s phone (optional):</string>
     <string name="ui_t_2_telefon_ditete_jen_overene_deti">2. Child\'s phone (only verified children from Circles):</string>
     <string name="ui_t_2_vekovy_profil_uctu">2. Account age profile:</string>
-    <string name="ui_t_2_vybrat_verejny_propojovaci_server">2. Choose a public relay server</string>
     <string name="ui_t_2d_matice_vlivu_na_vykonnost_aerobni">WHAT THE WORKOUT IMPROVED (ENDURANCE × SPEED)</string>
     <string name="ui_t_3_0_tempo">3.0 Tempo</string>
-    <string name="ui_t_3_nacist_nastaveni_z_qr_kodu">3. Load settings from a QR code</string>
     <string name="ui_t_3d_mix">Muscle and fat</string>
     <string name="ui_t_3d_postava_vaha_a_slozeni_tela">3D FIGURE · WEIGHT AND BODY COMPOSITION</string>
     <string name="ui_t_4_05_0_prah">4.0–5.0 Threshold</string>
-    <string name="ui_t_4_jen_doma_na_stejne_wi">4. Only at home on the same Wi-Fi (no server)</string>
     <string name="ui_t_5_km_rekord">5 KM RECORD</string>
     <string name="ui_t_5_spicka">+5 Peak</string>
     <string name="ui_t_5_unava">-5 Fatigue</string>
@@ -428,18 +416,14 @@
     <string name="ui_treninkova_architektura">Workout planner</string>
     <string name="ui_treninkova_zatez">Training load</string>
     <string name="ui_tuk">Fat</string>
-    <string name="ui_tyto_uzly_provozuje_komunita_reticulum_pulse4">These servers are run by volunteers of the Reticulum network. Pulse4 does not guarantee their availability and never picks one for you.</string>
     <string name="ui_ucet_withings">Withings account</string>
     <string name="ui_ucet_withings_je_pripojen">The Withings account is connected.</string>
     <string name="ui_ucet_withings_pripojen">Withings account connected</string>
-    <string name="ui_udrzovane_komunitni_katalogy">Lists of public servers:</string>
     <string name="ui_udrzovani_anaerobni_baze_1_02_9">Maintaining speed and power (1.0–2.9)</string>
-    <string name="ui_ukazkove_komunitni_uzly">Example public servers:</string>
     <string name="ui_ulozen">SAVED</string>
     <string name="ui_ulozi_vsechna_vase_namerena_zdravotni_data">Saves your measured health data (including deleted and excluded measurements), activities with tracks, training plans and selected settings such as privacy zones into one encrypted file (e.g. before moving to a new phone). Your identity, contacts, sharing, circles and account sign-ins are not included: you set them up again on the new phone.</string>
     <string name="ui_uloziste_klicu_je_docasne_nedostupne">The phone\'s secure storage is temporarily unavailable</string>
     <string name="ui_ulozit">Save</string>
-    <string name="ui_ulozit_a_pouzit_server">Save and use server</string>
     <string name="ui_ulozit_do_planu">Save to plan</string>
     <string name="ui_ulozit_globalni_profil_sdileni">Save sharing</string>
     <string name="ui_ulozit_kontakt">Save contact</string>
@@ -460,10 +444,6 @@
     <string name="ui_vaha_svaly_a_tuk_v_case">WEIGHT, MUSCLE AND FAT OVER TIME</string>
     <string name="ui_vazeni_mimo_rozsah_dite_na_vaze">Weigh-ins out of range (child on the scale, child in your arms) are not counted in your trend.</string>
     <string name="ui_vekovy_profil">Age profile</string>
-    <string name="ui_verejne_komunitni_uzly">Public servers run by volunteers</string>
-    <string name="ui_verejne_komunitni_uzly_infrastruktura_tretich_stran">Public servers run by volunteers (operated by others, availability is not guaranteed)</string>
-    <string name="ui_verejne_rns_zdroje">Where to find public servers:</string>
-    <string name="ui_verejne_uzly">Public servers</string>
     <string name="ui_vertikalni_oscilace">UP AND DOWN MOVEMENT</string>
     <string name="ui_veskera_fyziologicka_telemetrie_srdecni_tep_vykon">You will find heart rate, power, cadence, calories and training effect in the cards below and in the Charts and zones tab.</string>
     <string name="ui_vlastni_url_stylu_mapy_style_json">Style address (style.json) or tile template</string>
@@ -477,9 +457,7 @@
     <string name="ui_vyberte_jak_si_vas_uzel_vymenuje">Choose how your phone exchanges encrypted data with your people:</string>
     <string name="ui_vyberte_profil_ditete_na_vaze">Choose the child\'s profile on the scale.</string>
     <string name="ui_vyberte_sparovany_kontakt">Choose a paired contact:</string>
-    <string name="ui_vybrat">Choose</string>
     <string name="ui_vybrat_e_mail_z_telefonu">Pick email from phone</string>
-    <string name="ui_vybrat_uzel">Choose a server</string>
     <string name="ui_vychozi_volba_sdili_pouze_souhrn_aktivity">The default shares only the activity summary. Sensitive details must be turned on explicitly:</string>
     <string name="ui_vycistit_vyzvednute">Clear picked up</string>
     <string name="ui_vyhrazeny_prostor_metriky">Value details</string>
@@ -536,7 +514,6 @@
     <string name="ui_zdroj_zdravotnich_dat">Health data source:</string>
     <string name="ui_zero_cloud">NO CLOUD</string>
     <string name="ui_zklidneni">CALM</string>
-    <string name="ui_zkontrolujte_sit_nebo_si_v_nastaveni">Check your connection, or choose another server from the list in Settings.</string>
     <string name="ui_zkusit_znovu">Try again</string>
     <string name="ui_zmena_podil">Change / Share</string>
     <string name="ui_zmena_sdilenych_detailu_aktivit">Change of shared activity details.</string>

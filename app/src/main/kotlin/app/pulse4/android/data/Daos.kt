@@ -136,6 +136,8 @@ interface OutboxDao {
     @Query("SELECT * FROM outbox WHERE state IN ('QUEUED','HANDED_TO_TRANSPORT','STORED_IN_PROPAGATION')") fun openRows(): List<OutboxRow>
     /** Jen klíče položek v konečném stavu (bez BLOBu `wire`) – pro úklid cache depozitů při každém pumpu. */
     @Query("SELECT eventId, recipient FROM outbox WHERE state IN ('CANCELLED','SUPERSEDED','ACKED','FAILED_PERMANENT','REJECTED_BY_PEER')") fun terminalKeys(): List<OutboxKey>
+    /** Vznik nejstarší zprávy, která ještě neodešla z telefonu; `null` = nic nečeká. */
+    @Query("SELECT MIN(createdAtMs) FROM outbox WHERE state = 'QUEUED'") fun oldestWaitingInPhone(): Long?
     @Query("SELECT * FROM outbox ORDER BY createdAtMs DESC LIMIT 1000") fun recent(): Flow<List<OutboxRow>>
     @Query("DELETE FROM outbox WHERE state IN ('SUPERSEDED','CANCELLED') AND createdAtMs < :before") fun purge(before: Long)
     /**

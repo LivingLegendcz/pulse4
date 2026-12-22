@@ -102,14 +102,22 @@ internal object PrivacyDocsCatalog {
         ),
         DataFlow(
             name = "Reticulum gateway and propagation node",
-            destination = "a node the user chose (onboarding offers two public nodes); none preconfigured",
+            destination = "a node the user chose (scanned, picked from a directory or typed); none preconfigured or listed in the app",
             leaves = "IP address, the installation's pseudonymous address and public key, timing and size; contents end-to-end encrypted",
-            trigger = "user configures a gateway; off by default",
+            trigger = "user picks a gateway while pairing the first contact, in Circles or in Settings; off by default",
             policySection = "5.5",
             playClass = PlayClass.DECLARE,
             declared = listOf(Declared(DEVICE_IDS, collected = true, shared = "yes", optional = true, purpose = FUNCTIONALITY)),
-            hosts = listOf("dublin.connect.reticulum.network", "betweentheborders.com"),
-            policyMentions = listOf("Dublin Connect", "BetweenTheBorders"),
+        ),
+        DataFlow(
+            name = "Reticulum gateway directory",
+            destination = "directory.rns.recipes (run by the Reticulum community)",
+            leaves = "IP address and time of the request",
+            trigger = "user taps \"Find a server\"; never on its own",
+            policySection = "5.5",
+            playClass = PlayClass.USER_INITIATED,
+            hosts = listOf("directory.rns.recipes"),
+            policyMentions = listOf("directory.rns.recipes"),
         ),
         DataFlow(
             name = "Local network (listening port, mDNS)",
@@ -213,7 +221,7 @@ internal object PrivacyDocsCatalog {
             playClass = PlayClass.ON_DEVICE,
             hosts = listOf(
                 "github.com", "www.openstreetmap.org", "opentopomap.org", "www.cyclosm.org", "developer.garmin.com",
-                "rmap.world", "directory.rns.recipes", "play.google.com",
+                "directory.rns.recipes", "play.google.com",
             ),
         ),
     )

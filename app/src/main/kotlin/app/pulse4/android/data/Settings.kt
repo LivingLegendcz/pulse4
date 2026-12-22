@@ -553,7 +553,6 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         internal const val KEY_THRESHOLD_PACE = "training.thresholdPaceSPerKm"
         internal const val KEY_FTP = "training.ftpW"
 
-        const val GATEWAY_DEFAULT_NAME = "Jihlava WoD Gateway – CZE"
         const val KEY_RELAY_SERVERS = "connection.relayServers"
         const val KEY_MAILBOXES = "connection.mailboxes"
         const val KEY_OWN_PLAN_ID = "training.ownPlanId"

@@ -115,7 +115,7 @@
     <string name="welcome_sources_connect">Připojit zdroj dat</string>
     <string name="welcome_sources_later">Později</string>
     <string name="welcome_sharing_title">Sdílení s blízkými</string>
-    <string name="welcome_sharing_body">Vybrané údaje můžete sdílet s rodinou nebo trenérem v kruzích. Data jdou šifrovaně přímo mezi vašimi zařízeními, bez centrálního serveru. Nic se nesdílí, dokud to sami nepovolíte.</string>
+    <string name="welcome_sharing_body">Vybrané údaje můžete sdílet s rodinou nebo trenérem v kruzích. Data jdou šifrovaně přímo mezi vašimi zařízeními, bez centrálního serveru. Nic se nesdílí, dokud to sami nepovolíte. Na společné Wi-Fi to funguje hned. Jak si posílat data na dálku, si vyberete při párování.</string>
     <string name="welcome_sharing_set_up">Nastavit sdílení</string>
     <string name="welcome_sharing_skip">Přeskočit</string>
 </resources>

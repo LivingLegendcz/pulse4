@@ -46,6 +46,7 @@ import app.pulse4.android.ui.theme.JetBrainsMonoFamily
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sync.Pairing
 import app.pulse4.sync.PairingResult
+import app.pulse4.sync.RelayAddress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -55,10 +56,11 @@ import kotlinx.coroutines.withContext
  * porovnání otisku.
  *
  * @param onMessage zpráva pod dialogem (proč kód nejde použít, proč se kontakt neuložil); `null` ji smaže
- * @param onSaved kontakt je uložený pod tímto jménem (H2-01: následuje krok 2, ať druhá strana naskenuje náš kód)
+ * @param onSaved kontakt je uložený pod tímto jménem, s propojovacím serverem ze svého kódu (H2-01: následuje otázka na
+ *   server a krok 2, ať druhá strana naskenuje náš kód)
  */
 @Composable
-internal fun AddContactSection(sl: ServiceLocator, entry: PairingEntry, onMessage: (String?) -> Unit, onSaved: (String) -> Unit) {
+internal fun AddContactSection(sl: ServiceLocator, entry: PairingEntry, onMessage: (String?) -> Unit, onSaved: (name: String, relay: RelayAddress?) -> Unit) {
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     // Brání dvojímu uložení; běžící uložení otočení obrazovky nepřežije (kontakt se pak uloží znovu, pozdrav jde jeden).
@@ -103,7 +105,7 @@ internal fun AddContactSection(sl: ServiceLocator, entry: PairingEntry, onMessag
                 saving = false
                 if (outcome is PairingOutcome.Saved) {
                     entry.clear()
-                    onSaved(outcome.name)
+                    onSaved(outcome.name, payload.relay?.let(RelayAddress::parse))
                 } else {
                     onMessage(pairingFailureText(outcome)?.let { resources.getString(it) })
                 }

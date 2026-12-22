@@ -62,9 +62,11 @@ private val StepTwoCardBackground = Color(0xFF0B1F1E)
 /**
  * H2-01: žádosti o spárování (ověřený pozdrav s klíčem a otiskem) a stopy nespárovaných telefonů, které se pokusily
  * něco poslat. Žádost se přijme jen ručně po porovnání otisku; stopa jen radí, koho naskenovat. Bez žádostí nic nekreslí.
+ *
+ * @param onPaired žádost je přijatá a kontakt uložený pod tímto jménem
  */
 @Composable
-internal fun PairingRequestsSection(sl: ServiceLocator, modifier: Modifier = Modifier) {
+internal fun PairingRequestsSection(sl: ServiceLocator, modifier: Modifier = Modifier, onPaired: (String) -> Unit = {}) {
     val state by sl.contactPairing.requests.collectAsStateWithLifecycle()
     // Výsledek poslední akce je jen pro tuto chvíli: po návratu na obrazovku (stav záložek se ukládá) už nemá viset.
     var notice by remember { mutableStateOf<String?>(null) }
@@ -100,7 +102,10 @@ internal fun PairingRequestsSection(sl: ServiceLocator, modifier: Modifier = Mod
                 onAccept = {
                     act(request.address) {
                         when (val outcome = sl.contactPairing.accept(request.address)) {
-                            is PairingOutcome.Saved -> res.getString(R.string.pairing_request_accepted, outcome.name)
+                            is PairingOutcome.Saved -> {
+                                scope.launch { onPaired(outcome.name) }
+                                res.getString(R.string.pairing_request_accepted, outcome.name)
+                            }
                             PairingOutcome.AddressMismatch -> res.getString(R.string.pairing_address_mismatch)
                             PairingOutcome.OwnCode -> res.getString(R.string.pairing_own_code)
                             PairingOutcome.NoLongerPending -> res.getString(R.string.pairing_request_gone)

@@ -3339,7 +3339,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
     var feedback by remember { mutableStateOf<String?>(null) }
     var showAdvancedP2p by remember { mutableStateOf(false) }
     var showOnboarding by remember { mutableStateOf(false) }
-    var showPublicNodes by remember { mutableStateOf(false) }
+    var showRelayChoice by rememberSaveable { mutableStateOf(false) }
     var showQrShare by remember { mutableStateOf(false) }
     var showQrImport by remember { mutableStateOf(false) }
     val nodeTestResults = remember { mutableStateMapOf<String, app.pulse4.android.reticulum.NodeTestResult>() }
@@ -3416,14 +3416,10 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
         }
 
         if (!onboardingCompleted || showOnboarding) {
-            RnsOnboardingCard(
-                sl = sl,
-                onCompleted = {
-                    showOnboarding = false
-                    tick++
-                },
-                onFeedback = { feedback = it }
-            )
+            RelayChoiceCard(sl) {
+                showOnboarding = false
+                tick++
+            }
             Spacer(Modifier.height(12.dp))
         }
 
@@ -3470,7 +3466,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                         Triple(
                             NetworkMode.AUTO,
                             "Automaticky (Doporučeno)",
-                            "Spojí vás s přáteli doma na stejné Wi-Fi i přes internet, když jste každý jinde."
+                            stringResource(if (host.isBlank()) R.string.relay_mode_auto_no_relay else R.string.relay_mode_auto)
                         ),
                         Triple(
                             NetworkMode.LOCAL_ONLY,
@@ -3588,10 +3584,6 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
             }
         }
 
-        // Práce na pozadí, volitelné živé doručování a uspávání nepoužívané aplikace (revize I-04, G-08, G-09, G-V03).
-        BackgroundWorkCard(sl) { feedback = it }
-        NearbyHandoffCard(sl, Modifier.padding(vertical = 6.dp))
-
         Spacer(Modifier.height(14.dp))
 
         if (!advancedMode) {
@@ -3663,11 +3655,8 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        OutlinedButton(onClick = { showOnboarding = !showOnboarding }) {
-                            Text(stringResource(R.string.ui_nastavit_pripojeni))
-                        }
-                        OutlinedButton(onClick = { showPublicNodes = true }) {
-                            Text(stringResource(R.string.ui_verejne_uzly))
+                        OutlinedButton(onClick = { showRelayChoice = true }) {
+                            Text(stringResource(R.string.relay_settings_pick))
                         }
                         OutlinedButton(
                             enabled = host.isNotBlank(),
@@ -3710,27 +3699,15 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                         }
                     }
 
-                    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(stringResource(R.string.ui_verejne_rns_zdroje),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF94A3B8)
-                        )
-                        Text(stringResource(R.string.ui_rmap_world),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF38BDF8),
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clickable { runCatchingCancellable { uriHandler.openUri("https://rmap.world") } }
-                        )
-                        Text(stringResource(R.string.ui_directory_rns_recipes),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF38BDF8),
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clickable { runCatchingCancellable { uriHandler.openUri("https://directory.rns.recipes") } }
+                    // Pořadí a stav záložních serverů; jediný server už popisuje text nahoře.
+                    if (relayCount > 1) {
+                        RelayServerList(
+                            sl = sl,
+                            testResults = nodeTestResults,
+                            onChanged = { message ->
+                                feedback = message
+                                tick++
+                            },
                         )
                     }
                 }
@@ -3847,8 +3824,8 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        OutlinedButton(onClick = { showPublicNodes = true }) {
-                            Text(stringResource(R.string.ui_verejne_uzly))
+                        OutlinedButton(onClick = { showRelayChoice = true }) {
+                            Text(stringResource(R.string.relay_settings_pick))
                         }
                         OutlinedButton(
                             enabled = host.isNotBlank(),
@@ -4129,29 +4106,18 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                 }
             }
         }
+
+        Spacer(Modifier.height(14.dp))
+        // Práce na pozadí, volitelné živé doručování a uspávání nepoužívané aplikace (revize I-04, G-08, G-09, G-V03).
+        BackgroundWorkCard(sl) { feedback = it }
+        NearbyHandoffCard(sl, Modifier.padding(vertical = 6.dp))
     }
 
-    if (showPublicNodes) {
-        RnsPublicNodePickerDialog(
-            sl = sl,
-            onSelectNode = { chosenHost, chosenPort ->
-                scope.launch(Dispatchers.IO) {
-                    val combined = "$chosenHost:$chosenPort"
-                    sl.settings.addRelayServer(chosenHost, chosenPort)
-                    if (sl.settings.networkMode == NetworkMode.LOCAL_ONLY) {
-                        sl.settings.networkMode = NetworkMode.AUTO
-                    }
-                    sl.settings.rnsOnboardingCompleted = true
-                    runCatchingCancellable { sl.bridge.applyPropagationNode() }
-                    withContext(Dispatchers.Main) {
-                        showPublicNodes = false
-                        feedback = "Vybrán veřejný server $combined."
-                        tick++
-                    }
-                }
-            },
-            onDismiss = { showPublicNodes = false }
-        )
+    if (showRelayChoice) {
+        RelayChoiceDialog(sl, RelayPage.SOURCES) {
+            showRelayChoice = false
+            tick++
+        }
     }
 
     if (showQrShare) {
@@ -4195,7 +4161,11 @@ internal fun formatCircleSyncFeedback(
             " (na místní Wi-Fi nebyl nalezen žádný spárovaný telefon)"
         mode == NetworkMode.OWN_NODE && !res.gatewayOnline -> ownNodeOfflineHint(res)
         mode != NetworkMode.LOCAL_ONLY && !res.gatewayOnline && res.localPeersCount == 0 ->
-            " (propojovací server není připojený a na stejné Wi-Fi nikdo není — zkontrolujte připojení)"
+            if (res.gatewayConfigured) {
+                " (propojovací server neodpovídá a na místní Wi-Fi nikdo není — zkontrolujte připojení)"
+            } else {
+                " (není vybraný propojovací server a na místní Wi-Fi nikdo není — vyberte ho v záložce Připojení)"
+            }
         else -> directDeliveryHint(res, mode)
     }
 

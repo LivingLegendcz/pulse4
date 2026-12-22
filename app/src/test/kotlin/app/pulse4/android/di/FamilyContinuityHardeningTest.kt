@@ -199,14 +199,14 @@ internal class FamilyContinuityHardeningTest : IdentityWorld() {
         val ended = child.family.successions().single { it.id == id }
         assertEquals(SuccessionStatus.VETOED to mom.id, ended.status to ended.vetoedBy)
         assertEquals(FamilyLinkStatus.REVOKED, child.share.familyLinks().single { it.parentId == other.id }.status)
-        assertEquals(SuccessionCheck.RECENTLY_REFUSED, child.family.checkSuccession(mom.id, other.id, now + 108))
+        assertEquals(SuccessionCheck.RECENTLY_REFUSED, child.family.checkSuccession(mom.id, other.id))
 
         // The first version verified the new identity after the wait all the same.
         val t = step(child, now + 200, 40 * day)
         run(child, t)
         assertEquals(setOf(mom.id), child.share.verifiedGuardianIds())
         assertNotNull(child.db.contacts().get(mom.id))
-        assertEquals(SuccessionCheck.REFUSED_AS_GUARDIAN, child.family.checkSuccession(mom.id, other.id, t), "also after the pause")
+        assertEquals(SuccessionCheck.REFUSED_AS_GUARDIAN, child.family.checkSuccession(mom.id, other.id), "also after the pause")
     }
 
     @Test
@@ -228,7 +228,7 @@ internal class FamilyContinuityHardeningTest : IdentityWorld() {
 
         // A decline of the proposed phone is no refusal of a guardian: the right phone can be picked at once.
         child.knows(adult); adult.knows(child)
-        assertEquals(SuccessionCheck.OK, child.family.checkSuccession(mom.id, adult.id, now + 103))
+        assertEquals(SuccessionCheck.OK, child.family.checkSuccession(mom.id, adult.id))
         val second = child.family.startSuccession(mom.id, adult.id, now + 104).getOrThrow()
         deliver(child, adult, now + 105)
         assertTrue(adult.notices.isEmpty(), "the proposed identity is not asked to review itself")
@@ -253,11 +253,20 @@ internal class FamilyContinuityHardeningTest : IdentityWorld() {
         assertTrue(mom.family.vetoSuccession(s.id, now + 102).isSuccess)
         deliver(mom, child, now + 103)
 
-        assertEquals(SuccessionCheck.RECENTLY_REFUSED, child.family.checkSuccession(mom.id, second.id, now + 104))
+        assertEquals(SuccessionCheck.RECENTLY_REFUSED, child.family.checkSuccession(mom.id, second.id))
         val refused = child.family.startSuccession(mom.id, second.id, now + 105).exceptionOrNull()
         assertEquals(SuccessionCheck.RECENTLY_REFUSED, assertIs<SuccessionRefusedException>(refused).check)
-        assertEquals(SuccessionCheck.RECENTLY_REFUSED, child.family.checkSuccession(mom.id, second.id, now + 29 * day))
-        assertEquals(SuccessionCheck.OK, child.family.checkSuccession(mom.id, second.id, now + 31 * day))
+
+        // Ninth audit (25): the date moved a month ahead ends nothing; the pause counts time the phone saw passing.
+        run(child, now + 106)
+        run(child, now + 40 * day)
+        assertEquals(SuccessionCheck.RECENTLY_REFUSED, child.family.checkSuccession(mom.id, second.id), "only the date moved")
+        var t = step(child, now + 40 * day, 29 * day)
+        run(child, t)
+        assertEquals(SuccessionCheck.RECENTLY_REFUSED, child.family.checkSuccession(mom.id, second.id))
+        t = step(child, t, 2 * day)
+        run(child, t)
+        assertEquals(SuccessionCheck.OK, child.family.checkSuccession(mom.id, second.id))
     }
 
     @Test

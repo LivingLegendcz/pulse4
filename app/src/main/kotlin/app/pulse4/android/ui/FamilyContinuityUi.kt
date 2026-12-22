@@ -51,6 +51,7 @@ import app.pulse4.sharing.MajorityStatus
 import app.pulse4.sharing.MinorityEndPolicy
 import app.pulse4.sharing.SuccessionCheck
 import app.pulse4.sharing.SuccessionStatus
+import app.pulse4.ui.GivenNames
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -430,12 +431,30 @@ private fun SuccessionNoticesCard(sl: ServiceLocator, info: FamilyContinuityInfo
     }
 }
 
+/** How a guardian's phone names an identity of a succession notice: [hint] is the name the child's phone wrote. */
+internal fun successionNameLabel(contacts: List<ContactRow>, id: String, hint: String?): GivenNames.Label =
+    GivenNames.label(id, contacts.associate { it.identity to it.displayName }, hint)
+
+@Composable
+private fun givenByChild(info: FamilyContinuityInfo, id: String, hint: String): String {
+    // This phone's own identity needs no warning: the sentence is about the person reading it.
+    if (id == info.selfId) return info.name(id, hint)
+    return when (val l = successionNameLabel(info.contacts, id, hint)) {
+        is GivenNames.Own -> l.name
+        is GivenNames.Given -> stringResource(R.string.succession_name_from_child, l.name, l.shortId)
+        is GivenNames.Unknown -> stringResource(R.string.succession_name_unknown, l.shortId)
+    }
+}
+
 @Composable
 private fun SuccessionNoticeRow(info: FamilyContinuityInfo, n: SuccessionNotice, onVeto: (String) -> Unit) {
     val s = n.succession
     val child = info.name(s.childId)
-    val old = info.name(s.oldGuardianId, s.oldGuardianName)
-    val new = info.name(s.newGuardianId, s.newGuardianName)
+    // Ninth audit (14): the two names in the notice were written by the child's phone. Whoever holds that phone
+    // could call the new identity "Mom"; next to the button that refuses the replacement, a name this phone does
+    // not know from its own contacts is marked as the child's and shown with the start of the address.
+    val old = givenByChild(info, s.oldGuardianId, s.oldGuardianName)
+    val new = givenByChild(info, s.newGuardianId, s.newGuardianName)
     val status = when (s.status) {
         SuccessionStatus.WAITING -> null
         SuccessionStatus.COMPLETED -> R.string.succession_status_completed

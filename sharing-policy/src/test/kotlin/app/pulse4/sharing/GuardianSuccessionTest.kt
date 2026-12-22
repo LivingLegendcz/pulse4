@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -121,16 +122,45 @@ class GuardianSuccessionTest {
     @Test
     fun `after a guardian refused, the same guardian cannot be put up for replacement for thirty days`() {
         val links = listOf(Fx.founderLink)
-        val refused = succession().copy(status = SuccessionStatus.VETOED, vetoedBy = Fx.GUARDIAN, finishedAtMs = t0)
-        fun check(nowMs: Long, past: GuardianSuccession = refused) =
-            GuardianSuccessionPolicy.canStart(AgeState.MINOR, Fx.CHILD, Fx.GUARDIAN, "another-phone", links, listOf(past), nowMs)
-        assertEquals(SuccessionCheck.RECENTLY_REFUSED, check(t0 + day))
-        assertEquals(SuccessionCheck.RECENTLY_REFUSED, check(t0 + 30 * day - 1))
-        assertEquals(SuccessionCheck.RECENTLY_REFUSED, check(t0 - 5 * day), "a clock set back does not end the pause")
-        assertEquals(SuccessionCheck.OK, check(t0 + 30 * day))
+        val refused = GuardianSuccessionPolicy.ended(succession(), SuccessionStatus.VETOED, Fx.GUARDIAN, t0, 1_000L)
+        fun check(past: GuardianSuccession = refused) =
+            GuardianSuccessionPolicy.canStart(AgeState.MINOR, Fx.CHILD, Fx.GUARDIAN, "another-phone", links, listOf(past))
+        fun after(ms: Long, from: GuardianSuccession = refused) = GuardianSuccessionPolicy.tick(from, t0 + ms, 1_000L + ms)
+        assertEquals(SuccessionCheck.RECENTLY_REFUSED, check())
+        assertEquals(SuccessionCheck.RECENTLY_REFUSED, check(after(day)))
+        assertEquals(SuccessionCheck.RECENTLY_REFUSED, check(after(30 * day - 1)))
+        assertEquals(SuccessionCheck.OK, check(after(30 * day)))
         // The proposed phone that only declined, or the child's own cancellation, starts no pause.
-        assertEquals(SuccessionCheck.OK, check(t0 + day, refused.copy(vetoedBy = "guardian-new-phone")))
-        assertEquals(SuccessionCheck.OK, check(t0 + day, refused.copy(status = SuccessionStatus.CANCELLED, vetoedBy = null)))
+        val declined = GuardianSuccessionPolicy.ended(succession(), SuccessionStatus.VETOED, "guardian-new-phone", t0, 1_000L)
+        assertEquals(SuccessionCheck.OK, check(declined))
+        assertNull(declined.sinceRefusal)
+        assertEquals(SuccessionCheck.OK, check(GuardianSuccessionPolicy.ended(succession(), SuccessionStatus.CANCELLED, null, t0, 1_000L)))
+    }
+
+    @Test
+    fun `the pause after a refusal counts time the phone saw passing, not the date (ninth audit, 25)`() {
+        val links = listOf(Fx.founderLink)
+        val refused = GuardianSuccessionPolicy.ended(succession(), SuccessionStatus.VETOED, Fx.GUARDIAN, t0, 1_000L)
+        fun check(past: GuardianSuccession) =
+            GuardianSuccessionPolicy.canStart(AgeState.MINOR, Fx.CHILD, Fx.GUARDIAN, "another-phone", links, listOf(past))
+        // The date set two months ahead a minute later: one minute passed.
+        val jumped = GuardianSuccessionPolicy.tick(refused, t0 + 60 * day, 61_000L)
+        assertEquals(SuccessionCheck.RECENTLY_REFUSED, check(jumped))
+        assertEquals(60_000L, jumped.sinceRefusal!!.accumulatedMs)
+        // Set back and forth, restarted: still only what both clocks agree on.
+        val back = GuardianSuccessionPolicy.tick(jumped, t0 - 5 * day, 62_000L)
+        assertEquals(SuccessionCheck.RECENTLY_REFUSED, check(back), "a clock set back does not end the pause")
+        val rebooted = GuardianSuccessionPolicy.tick(back, t0 + 90 * day, 5_000L)
+        assertEquals(SuccessionCheck.RECENTLY_REFUSED, check(rebooted))
+        // A refusal stored by an older version has no count: it is recent, and the count starts at the next sample.
+        val legacy = succession().copy(status = SuccessionStatus.VETOED, vetoedBy = Fx.GUARDIAN, finishedAtMs = t0 - 90 * day)
+        assertEquals(SuccessionCheck.RECENTLY_REFUSED, check(legacy))
+        val started = GuardianSuccessionPolicy.tick(legacy, t0, 1_000L)
+        assertEquals(0L, started.sinceRefusal!!.accumulatedMs)
+        assertEquals(SuccessionCheck.OK, check(GuardianSuccessionPolicy.tick(started, t0 + 30 * day, 1_000L + 30 * day)))
+        // Once the pause is over the record is left alone.
+        val over = GuardianSuccessionPolicy.tick(started, t0 + 30 * day, 1_000L + 30 * day)
+        assertEquals(over, GuardianSuccessionPolicy.tick(over, t0 + 31 * day, 1_000L + 31 * day))
     }
 
     @Test

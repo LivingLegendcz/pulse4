@@ -404,24 +404,56 @@ object BuiltInHandlers {
     val membershipUpdate = KindHandler { env, payload, store, nowMs -> circleUpdate.handle(env, payload, ClaimSight(store, nowMs), nowMs) }
 
     /**
-     * Review B-13: notes when this device first stored a member's open claim on a circle, whatever message brought
+     * Review B-13: notes since when this device holds a member's open claim on a circle, whatever message brought
      * it. The time the admins get to keep their role is counted from that moment on this device, by its own clock
      * ([CircleSuccessionCheck.acceptTakeover]); the dates a claimant writes into its claim cannot shorten it.
+     *
+     * Ninth audit (5, 7): the moment is noted again whenever the copy before did not hold this very claim open.
+     * The mark used to be written once and never again, so a claim that an admin had kept, or that another claim
+     * had replaced, came back with the wait it had served the first time: a member re-sent its old claim and took
+     * the circle over at once.
      */
     private class ClaimSight(private val store: ReceiverStore, private val nowMs: Long) : ReceiverStore by store {
-        private fun note(group: Group) {
+        private fun note(before: Group?, group: Group) {
             val claim = group.adminClaim?.takeIf { it.keptBy == null } ?: return
             val key = claimKey(group.id, claim)
-            if (store.objectVersion(claim.claimantId, CLAIM_SEEN_TYPE, key) == null) store.removeObject(claim.claimantId, CLAIM_SEEN_TYPE, key, nowMs)
+            val heldOpen = before?.adminClaim?.let { it.keptBy == null && it.sameAs(claim) } == true
+            if (!heldOpen || store.objectVersion(claim.claimantId, CLAIM_SEEN_TYPE, key) == null) {
+                store.removeObject(claim.claimantId, CLAIM_SEEN_TYPE, key, nowMs)
+            }
         }
 
-        override fun putGroup(group: Group) = store.putGroup(group).also { note(group) }
-        override fun putGroup(group: Group, author: String) = store.putGroup(group, author).also { note(group) }
-        override fun putInvitation(group: Group, author: String) = store.putInvitation(group, author).also { note(group) }
+        override fun putGroup(group: Group) {
+            val before = store.group(group.id)
+            store.putGroup(group)
+            note(before, group)
+        }
+
+        override fun putGroup(group: Group, author: String) {
+            val before = store.group(group.id)
+            store.putGroup(group, author)
+            note(before, group)
+        }
+
+        override fun putInvitation(group: Group, author: String) {
+            val before = store.group(group.id)
+            store.putInvitation(group, author)
+            note(before, group)
+        }
     }
 
-    /** Object type of the marks that keep when a claim was first stored here (the mark's version is that time). */
+    /**
+     * Object type of the marks that keep since when this device holds a claim open: author = the claimant, id =
+     * [claimKey], version = that time.
+     */
     const val CLAIM_SEEN_TYPE = "circle_claim_seen"
+
+    /**
+     * Object type of the marks the claimant's own device writes when it takes a circle over: author = an admin that
+     * this takeover replaced, id = [claimKey] of the claim, version = when. Only such an admin can still keep the
+     * role afterwards ([lateKeep]) and gets the circle back ([CircleSuccession.giveBack]); ninth audit, 1 and 6.
+     */
+    const val TAKEOVER_REPLACED_TYPE = "circle_takeover_replaced"
 
     /**
      * Object type of the marks that an admin kept its role after this device, the claimant, had taken the circle
@@ -512,8 +544,13 @@ object BuiltInHandlers {
             if (g.version > CircleAdminPolicy.MAX_VERSION_STEP) return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
             return@KindHandler firstCopy(env, g, payload, store)
         }
-        // A copy taken by version (older release, handover result) never forgets a removal or demotion this device knows of.
-        store.putGroup(CircleHistory.carry(g, existing), env.author)
+        // A copy taken by version (older release, handover result) never forgets a removal or demotion this device
+        // knows of. It says nothing about a succession claim either (ninth audit, 4): the claim this device holds
+        // stays, and an admin on an older release, which cannot keep the role with a tap, ends it by its change.
+        val whole = CircleSuccessionCheck.wholeCopy(
+            CircleHistory.carry(g, existing), existing, keptBy = env.author.takeIf { CircleAdminPolicy.hasAuthority(existing, it) },
+        )
+        store.putGroup(whole, env.author)
         HandlerResult.Applied
     }
 
@@ -533,17 +570,20 @@ object BuiltInHandlers {
      */
     private fun firstCopy(env: Envelope, g: Group, payload: String, store: ReceiverStore): HandlerResult =
         when (admission(env, g, payload, store)) {
-            CircleAdmission.VERIFIED -> HandlerResult.Applied.also { store.putGroup(g, env.author) }
+            // Ninth audit (4): a first copy never brings an open succession claim; nobody judged it here.
+            CircleAdmission.VERIFIED -> HandlerResult.Applied.also { store.putGroup(CircleSuccessionCheck.wholeCopy(g, null), env.author) }
             CircleAdmission.UNVERIFIED -> askStore(env, g, store, replacesStored = false)
             CircleAdmission.REFUSED -> HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
         }
 
-    private fun askStore(env: Envelope, g: Group, store: ReceiverStore, replacesStored: Boolean): HandlerResult =
-        when (store.uncertainCircle(g, env.author, replacesStored)) {
+    private fun askStore(env: Envelope, sent: Group, store: ReceiverStore, replacesStored: Boolean): HandlerResult {
+        val g = CircleSuccessionCheck.wholeCopy(sent, null)
+        return when (store.uncertainCircle(g, env.author, replacesStored)) {
             UncertainCircle.TAKE -> HandlerResult.Applied.also { store.putGroup(g, env.author) }
             UncertainCircle.ASK -> HandlerResult.Applied.also { store.putInvitation(g, env.author) }
             UncertainCircle.REFUSE -> HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
         }
+    }
 
     /**
      * A copy of a circle this device knows, from somebody who has no say in the stored copy. It used to be refused
@@ -558,7 +598,7 @@ object BuiltInHandlers {
         val admission = admission(env, g, payload, store)
         if (admission == CircleAdmission.REFUSED || existing.dissolved) return HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
         if (admission == CircleAdmission.VERIFIED && env.recipient !in existing.members) {
-            store.putGroup(CircleHistory.carry(g, existing), env.author)
+            store.putGroup(CircleSuccessionCheck.wholeCopy(CircleHistory.carry(g, existing), existing), env.author)
             return HandlerResult.Applied
         }
         // Review B-13: an admin this device saw replaced by a takeover sends the circle as it was before.
@@ -584,6 +624,8 @@ object BuiltInHandlers {
         CircleSuccessionCheck.keepIn(op, author)?.let { kept -> return lateKeep(env, existing, kept, store, nowMs) }
         val claim = CircleSuccessionCheck.claimIn(op, author) ?: CircleSuccessionCheck.passedOnClaimIn(op, author)
         val basis = CircleSuccessionCheck.takeoverIn(op, author)
+        if (claim == null && basis == null) return null
+        if (ClaimMarks.noteUnmarked(existing, store, nowMs)) return HandlerResult.Stale
         val result = when {
             claim != null -> CircleSuccessionCheck.acceptClaim(existing, claim, author, witness(env, existing, claim, store), nowMs)
             basis != null -> takenOrNoted(env, existing, basis, store, nowMs)
@@ -595,11 +637,31 @@ object BuiltInHandlers {
         return HandlerResult.Applied
     }
 
-    /** What this device itself has seen of the admins of [existing] and of [claim]. */
+    /** The marks of [CLAIM_SEEN_TYPE] as the handlers read and repair them. */
+    private object ClaimMarks {
+        /** Since when this device holds [claim] open on the circle [circleId], by the mark it wrote itself. */
+        fun seenAt(circleId: String, claim: AdminClaim, store: ReceiverStore): Long? =
+            store.objectVersion(claim.claimantId, CLAIM_SEEN_TYPE, claimKey(circleId, claim))
+
+        /**
+         * Ninth audit (5, 7): the stored copy holds an open claim, and this device does not know since when (the copy
+         * was stored by a path that wrote no mark, or the marks did not come with a restored backup). Without the mark
+         * nothing has been waited, so the claim counts as held from now. `true` = the mark was written; the message
+         * that brought it up is answered as stale, so that the mark is kept, and its sender repeats it.
+         */
+        fun noteUnmarked(existing: Group, store: ReceiverStore, nowMs: Long): Boolean {
+            val unmarked = existing.adminClaim?.takeIf { it.keptBy == null && seenAt(existing.id, it, store) == null }
+            unmarked?.let { store.removeObject(it.claimantId, CLAIM_SEEN_TYPE, claimKey(existing.id, it), nowMs) }
+            return unmarked != null
+        }
+    }
+
+    /** What this device itself has seen of the admins of [existing], of [claim] and of the open claim it holds. */
     private fun witness(env: Envelope, existing: Group, claim: AdminClaim, store: ReceiverStore) = SuccessionWitness(
         self = env.recipient,
         lastHeardFromAdminsMs = store.lastHeardFrom(CircleSuccession.admins(existing)),
-        claimSeenAtMs = store.objectVersion(claim.claimantId, CLAIM_SEEN_TYPE, claimKey(existing.id, claim)),
+        claimSeenAtMs = ClaimMarks.seenAt(existing.id, claim, store),
+        heldSinceMs = existing.adminClaim?.takeIf { it.keptBy == null }?.let { ClaimMarks.seenAt(existing.id, it, store) },
     )
 
     /**
@@ -625,6 +687,7 @@ object BuiltInHandlers {
         env: Envelope, existing: Group, g: Group, op: CircleOp, payload: String, store: ReceiverStore, nowMs: Long,
     ): HandlerResult? {
         val basis = CircleWire.readTakeover(payload)?.takeIf { it.claimantId == env.author } ?: return null
+        if (ClaimMarks.noteUnmarked(existing, store, nowMs)) return HandlerResult.Stale
         val seen = witness(env, existing, basis, store)
         val taken = CircleSuccessionCheck.acceptTakeover(existing, basis, env.author, seen, nowMs)
         if (taken == null) {
@@ -642,12 +705,17 @@ object BuiltInHandlers {
      * Review B-13: an admin says it kept its role, but this device, the claimant, has taken the circle over already
      * (the word was on its way). The admin's keep wins: it is marked here ([KEPT_LATE_TYPE]) and the app gives the
      * circle back with its next share run. `null` = it is no such keep (the message is then refused as before).
+     *
+     * Ninth audit (1, 6): the keep counts only from an admin that this very takeover replaced, which this device
+     * noted when it took over ([TAKEOVER_REPLACED_TYPE], by the claim). It used to be enough to have lost the admin
+     * role at any time: a member the admins had demoted long before got the circle "back".
      */
     private fun lateKeep(env: Envelope, existing: Group, kept: AdminClaim, store: ReceiverStore, nowMs: Long): HandlerResult? {
         val mine = kept.claimantId == env.recipient && CircleAdminPolicy.hasAuthority(existing, env.recipient)
-        val replaced = env.author in existing.activeMembers && (existing.demotions[env.author] ?: 0) > 0
+        val key = claimKey(existing.id, kept)
+        val replaced = env.author in existing.activeMembers && store.objectVersion(env.author, TAKEOVER_REPLACED_TYPE, key) != null
         if (!mine || !replaced || existing.adminClaim != null) return null
-        store.removeObject(env.author, KEPT_LATE_TYPE, claimKey(existing.id, kept), nowMs)
+        store.removeObject(env.author, KEPT_LATE_TYPE, key, nowMs)
         return HandlerResult.Stale
     }
 

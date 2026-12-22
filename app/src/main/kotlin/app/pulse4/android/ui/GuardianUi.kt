@@ -797,6 +797,7 @@ internal fun GuardianInboxSection(sl: ServiceLocator, onNotice: (String) -> Unit
                 ownKeyDigest = ownContactKeyDigest(contacts, item),
                 nameOf = itemNameOf,
                 planNameOf = { "tréninkový plán" },
+                ownCircleAdmins = ownApprovedCircleAdmins(allItems, item, selfId),
             )
         }
         var details by remember(item.requestId) { mutableStateOf(false) }
@@ -1152,6 +1153,23 @@ internal fun ownApprovedTerms(all: List<ConsentItem>, item: ConsentItem, selfId:
         }
         .maxByOrNull { it.permissionVersion }
         ?.request?.terms
+}
+
+/**
+ * Ninth audit (44): the admins this guardian itself approved last for the same child and circle (newest permission
+ * version, still in force); null when it has no such approval. The inbox says who is a new admin against this, not
+ * against what the child's phone calls the previous admins.
+ */
+internal fun ownApprovedCircleAdmins(all: List<ConsentItem>, item: ConsentItem, selfId: String?): Set<String>? {
+    if (selfId == null || item.subject != ConsentSubject.CIRCLE_MEMBERSHIP) return null
+    return all.asSequence()
+        .filter {
+            it.role == ConsentRole.GUARDIAN_IN && it.status == ConsentStatus.APPROVED && it.subject == ConsentSubject.CIRCLE_MEMBERSHIP &&
+                it.subjectId == item.subjectId && it.request.childId == item.request.childId &&
+                it.decision?.guardianId == selfId && it.requestId != item.requestId
+        }
+        .maxByOrNull { it.permissionVersion }
+        ?.request?.approvedCircleAdmins
 }
 
 /** Audit 2026-12 (8): SHA-256 of the new guardian's key from this guardian's own contact (as the child computes it). */

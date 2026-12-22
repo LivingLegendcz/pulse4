@@ -28,8 +28,11 @@ class CircleSuccessionTest {
         assertFalse(CircleSuccession.mayClaim(claimed, "carol", null, t0))
     }
 
-    /** Carol's device: when it last heard from alice, and when it first stored the claim that is judged. */
-    private fun carol(heard: Long?, seen: Long? = null) = SuccessionWitness("carol", heard, seen)
+    /**
+     * Carol's device: when it last heard from alice, since when it holds the claim that is judged, and since when it
+     * holds the open claim of its stored copy.
+     */
+    private fun carol(heard: Long?, seen: Long? = null, held: Long? = null) = SuccessionWitness("carol", heard, seen, held)
 
     /** Alice's own device (the admin). */
     private fun alice(seen: Long? = null) = SuccessionWitness("alice", null, seen)
@@ -82,15 +85,16 @@ class CircleSuccessionTest {
     }
 
     @Test
-    fun `of two open claims the earlier one stays and a kept claim can be followed by a new one`() {
+    fun `of two claims that cross the same one stays everywhere and a kept claim can be followed by a new one`() {
         val never = carol(heard = null)
         val bob = AdminClaim("bob", t0, t0 + wait)
         val carol = AdminClaim("carol", t0 + 1, t0 + 1 + wait)
         val withBob = CircleSuccessionCheck.acceptClaim(circle, bob, "bob", never, t0)!!
-        assertEquals(withBob, CircleSuccessionCheck.acceptClaim(withBob, carol, "carol", never, t0 + 2))
+        // carol's claim arrives a moment after bob's was stored: bob's stays (the smaller id)
+        assertEquals(withBob, CircleSuccessionCheck.acceptClaim(withBob, carol, "carol", carol(null, held = t0), t0 + 2))
+        // the other way round on another phone: bob's claim arrives second and replaces carol's there
         val withCarol = CircleSuccessionCheck.acceptClaim(circle, carol, "carol", never, t0)!!
-        assertEquals(bob, CircleSuccessionCheck.acceptClaim(withCarol, bob, "bob", never, t0 + 2)!!.adminClaim)
-        assertEquals(bob, CircleSuccessionCheck.resolve(carol, ClaimChange(bob)))
+        assertEquals(bob, CircleSuccessionCheck.acceptClaim(withCarol, bob, "bob", carol(null, held = t0), t0 + 2)!!.adminClaim)
         val kept = CircleSuccession.keep(withBob, "alice")!!
         assertEquals("alice", kept.adminClaim!!.keptBy)
         assertNull(CircleSuccession.openClaim(kept))
@@ -98,6 +102,49 @@ class CircleSuccessionTest {
         assertEquals(later, CircleSuccessionCheck.acceptClaim(kept, later, "carol", never, t0 + 40 * day)!!.adminClaim)
         // a plain member cannot keep anything
         assertNull(CircleSuccession.keep(withBob, "carol"))
+    }
+
+    /** Erin's device, a member that only watches: since when it holds the judged claim and the claim of its copy. */
+    private fun erin(seen: Long? = null, held: Long? = null) = SuccessionWitness("erin", null, seen, held)
+    private val five = circle.copy(members = circle.members + "dave" + "erin")
+
+    /** Ninth audit, finding 23: the date a claimant writes into its claim does not decide between two claims. */
+    @Test
+    fun `a claim dated back does not push out the claim a device already holds`() {
+        val honest = AdminClaim("dave", t0, t0 + wait)
+        val held = CircleSuccessionCheck.acceptClaim(five, honest, "dave", erin(), t0)!!
+        // carol's changed app sees dave's claim and dates its own a week before it
+        val backdated = AdminClaim("carol", t0 - 7 * day, t0 - 7 * day + wait)
+        // after the crossing time the claim this phone holds stays, whoever claims and whatever date it names.
+        // The earlier date used to win at any time, and dave's takeover was then refused
+        val after = t0 + CircleSuccession.CROSSING_MS
+        assertEquals(held, CircleSuccessionCheck.acceptClaim(held, backdated, "carol", erin(held = t0), after))
+        assertNotNull(CircleSuccessionCheck.acceptTakeover(held, honest, "dave", erin(seen = t0, held = t0), t0 + 14 * day))
+        // while dave's claim is new here, two claims may have crossed. Then the same one has to stay on every
+        // phone: the one of the member with the smaller id, here carol, whatever date either claim names
+        val crossing = erin(held = t0)
+        assertEquals(backdated, CircleSuccessionCheck.acceptClaim(held, backdated, "carol", crossing, t0 + day)!!.adminClaim)
+        val plain = AdminClaim("carol", t0 + day, t0 + day + wait)
+        assertEquals(plain, CircleSuccessionCheck.acceptClaim(held, plain, "carol", crossing, t0 + day)!!.adminClaim)
+        // dave's id is the larger one: his claim never replaces carol's, however far back he dates it
+        val withCarol = CircleSuccessionCheck.acceptClaim(five, plain, "carol", erin(), t0 + day)!!
+        val daveBack = AdminClaim("dave", t0 - 30 * day, t0 - 30 * day + wait)
+        assertEquals(withCarol, CircleSuccessionCheck.acceptClaim(withCarol, daveBack, "dave", erin(held = t0 + day), t0 + 2 * day))
+        // a phone that does not know since when it holds the claim keeps it
+        assertEquals(held, CircleSuccessionCheck.acceptClaim(held, backdated, "carol", erin(), t0 + day))
+    }
+
+    @Test
+    fun `a claim nobody acted on for four weeks stops standing in another member's way`() {
+        val first = AdminClaim("carol", t0, t0 + wait)
+        val held = CircleSuccessionCheck.acceptClaim(five, first, "carol", erin(), t0)!!
+        val second = AdminClaim("dave", t0 + 20 * day, t0 + 20 * day + wait)
+        val since = erin(held = t0)
+        assertEquals(held, CircleSuccessionCheck.acceptClaim(held, second, "dave", since, t0 + 27 * day), "carol may still take over")
+        assertEquals(second, CircleSuccessionCheck.acceptClaim(held, second, "dave", since, t0 + 28 * day)!!.adminClaim)
+        // a claim of somebody who is no plain member any more stands in nobody's way at all
+        val gone = held.copy(members = held.members - "carol")
+        assertEquals(second, CircleSuccessionCheck.acceptClaim(gone, second, "dave", since, t0 + 20 * day)!!.adminClaim)
     }
 
     @Test
@@ -159,11 +206,13 @@ class CircleSuccessionTest {
     @Test
     fun `an admin that kept the role too late for the claimant's phone gets the circle back`() {
         val claimed = CircleSuccession.claim(circle, "bob", null, t0)!!
+        val replaced = CircleSuccession.replacedBy(claimed, "bob")
+        assertEquals(setOf("alice"), replaced)
         val taken = CircleSuccession.takeOver(claimed, "bob", t0 + 15 * day)!!
         val kept = CircleSuccession.keep(claimed, "alice")!!
         assertEquals(kept.adminClaim, CircleSuccessionCheck.keepIn(CircleMerge.between(claimed, kept), "alice"))
         assertNull(CircleSuccessionCheck.keepIn(CircleMerge.between(claimed, kept), "carol"))
-        val back = CircleSuccession.giveBack(taken, "bob", setOf("alice"))!!
+        val back = CircleSuccession.giveBack(taken, "bob", setOf("alice"), replaced)!!
         assertEquals(setOf("alice"), back.effectiveAdmins)
         assertEquals("alice", back.adminId)
         assertTrue("bob" in back.members)
@@ -173,20 +222,42 @@ class CircleSuccessionTest {
         assertEquals(setOf("alice"), CircleHistory.join(taken, back).effectiveAdmins)
         assertEquals(setOf("alice"), CircleHistory.join(back, kept).effectiveAdmins)
         // only somebody the takeover replaced gets it back, and only from the admin
-        assertNull(CircleSuccession.giveBack(taken, "bob", setOf("carol")))
-        assertNull(CircleSuccession.giveBack(taken, "carol", setOf("alice")))
+        assertNull(CircleSuccession.giveBack(taken, "bob", setOf("carol"), replaced))
+        assertNull(CircleSuccession.giveBack(taken, "carol", setOf("alice"), replaced))
+    }
+
+    /** Ninth audit, findings 1 and 6. */
+    @Test
+    fun `a member the admins demoted long ago gets nothing back from somebody else's takeover`() {
+        // carol was an admin once; alice took the role from her on purpose, long before bob's claim
+        val withCarol = CircleAdminPolicy.promoteAdmin(circle, "alice", "carol")!!
+        val demoted = CircleAdminPolicy.demoteAdmin(withCarol, "alice", "carol")!!
+        assertEquals(1, demoted.demotions["carol"])
+        val claimed = CircleSuccession.claim(demoted, "bob", null, t0)!!
+        val replaced = CircleSuccession.replacedBy(claimed, "bob")
+        assertEquals(setOf("alice"), replaced, "bob's takeover replaces alice and nobody else")
+        val taken = CircleSuccession.takeOver(claimed, "bob", t0 + 15 * day)!!
+        // carol says she "kept" the role: she lost it before, so she used to be made the only admin
+        assertNull(CircleSuccession.giveBack(taken, "bob", setOf("carol"), replaced))
+        // with alice's real keep next to it, only alice gets the role back
+        val back = CircleSuccession.giveBack(taken, "bob", setOf("alice", "carol"), replaced)!!
+        assertEquals(setOf("alice"), back.effectiveAdmins)
+        // a phone that noted nobody (a takeover from before the note was kept) gives nothing back
+        assertNull(CircleSuccession.giveBack(taken, "bob", setOf("alice", "carol"), emptySet()))
     }
 
     @Test
-    fun `claim, keep and takeover travel as changes and merge like any other`() {
+    fun `keep and takeover travel as changes and merge like any other, a claim does not`() {
         val claimed = CircleSuccession.claim(circle, "bob", null, t0)!!
         val kept = CircleSuccession.keep(claimed, "alice")!!
         val reclaimed = claimed.copy(adminClaim = AdminClaim("bob", t0 + 40 * day, t0 + 54 * day))
         val taken = CircleSuccession.takeOver(reclaimed, "bob", t0 + 55 * day)!!
-        for ((base, updated) in listOf(circle to claimed, claimed to kept, reclaimed to taken)) {
+        for ((base, updated) in listOf(claimed to kept, reclaimed to taken)) {
             val op = CircleMerge.between(base, updated)
             assertEquals(updated.copy(version = base.version), CircleMerge.apply(base, op), "$base -> $updated")
         }
+        // a claim is its claimant's word, judged by acceptClaim on every device: applied as a change it does nothing
+        assertEquals(circle, CircleMerge.apply(circle, CircleMerge.between(circle, claimed)))
         val op = CircleMerge.between(reclaimed, taken)
         assertEquals(reclaimed.adminClaim, CircleSuccessionCheck.takeoverIn(op, "bob"))
         assertNull(CircleSuccessionCheck.takeoverIn(op, "carol"))
@@ -196,5 +267,133 @@ class CircleSuccessionTest {
         val merged = CircleMerge.merge(claimed, false, addDave, CircleMerge.between(circle, addDave)).group
         assertEquals(claimed.adminClaim, merged.adminClaim)
         assertTrue("dave" in merged.members)
+    }
+
+    /** Ninth audit, findings 4 and 8: a claim that an admin's phone merely shows does not reach the members with its updates. */
+    @Test
+    fun `an open claim never comes with an admin's update, however the update is taken`() {
+        val claim = AdminClaim("bob", t0, t0 + wait)
+        // alice's phone shows bob's claim; a member's phone that still hears alice refused it and holds none
+        val shown = CircleSuccessionCheck.acceptClaim(circle, claim, "bob", alice(), t0)!!
+        assertEquals(claim, shown.adminClaim)
+        // the same base for a change, with or without the claim
+        assertEquals(CircleMerge.digest(circle), CircleMerge.digest(shown))
+        // 1. taken as it is (the member's copy is the base of alice's change)
+        val renamed = shown.copy(name = "Kruh B", version = shown.version + 1)
+        val taken = CircleMerge.merge(circle, true, renamed, CircleMerge.between(shown, renamed))
+        assertEquals(CircleMerge.Kind.TAKEN, taken.kind)
+        assertEquals("Kruh B", taken.group.name)
+        assertNull(taken.group.adminClaim, "the claim alice's phone shows is not the member's")
+        // 2. taken because the member is behind, 3. merged, 4. a change that names the claim, 5. a repeated copy
+        val behind = circle.copy(version = 2)
+        assertNull(CircleMerge.merge(behind, true, renamed, CircleMerge.between(shown, renamed)).group.adminClaim)
+        val local = CircleAdminPolicy.withoutMember(circle, "kid")
+        assertNull(CircleMerge.merge(local, false, renamed, CircleMerge.between(shown, renamed)).group.adminClaim)
+        val relayed = CircleMerge.merge(circle, true, shown, CircleMerge.between(circle, shown))
+        assertNull(relayed.group.adminClaim, "alice's phone repeating the claim as its own change")
+        assertNull(CircleMerge.merge(circle, true, shown, CircleMerge.unchanged(shown)).group.adminClaim)
+        assertNull(CircleSuccessionCheck.resolve(null, ClaimChange(claim)))
+        // and the phone that shows the claim does not send it: neither in the circle nor in the change
+        val (sent, change) = CircleSuccessionCheck.outgoing(renamed, CircleMerge.between(circle, renamed), "alice")
+        assertNull(sent.adminClaim)
+        assertNull(change.claim)
+        assertEquals("Kruh B", change.name)
+        // the claimant itself sends its claim, and everybody sends a keep
+        val claimed = CircleSuccession.claim(circle, "bob", null, t0)!!
+        val (own, ownChange) = CircleSuccessionCheck.outgoing(claimed, CircleMerge.between(circle, claimed), "bob")
+        assertEquals(claimed.adminClaim, own.adminClaim)
+        assertEquals(claimed.adminClaim, ownChange.claim?.claim)
+        val kept = CircleSuccession.keep(shown, "alice")!!
+        val (keptSent, keptChange) = CircleSuccessionCheck.outgoing(kept, CircleMerge.between(shown, kept), "alice")
+        assertEquals("alice", keptSent.adminClaim?.keptBy)
+        assertEquals("alice", keptChange.claim?.claim?.keptBy)
+        // a phone knows when nothing but the claim changed (it then has nothing to repeat to the members)
+        assertTrue(CircleSuccessionCheck.onlyClaimDiffers(circle, shown))
+        assertFalse(CircleSuccessionCheck.onlyClaimDiffers(circle, renamed))
+        assertFalse(CircleSuccessionCheck.onlyClaimDiffers(null, shown))
+    }
+
+    /** Ninth audit, finding 5. */
+    @Test
+    fun `a claim that an admin kept does not open again through a later update`() {
+        val x = AdminClaim("bob", t0, t0 + wait)
+        val held = CircleSuccessionCheck.acceptClaim(circle, x, "bob", carol(heard = null), t0)!!
+        val kept = CircleSuccession.keep(held, "alice")!!
+        val member = CircleMerge.merge(held, false, kept, CircleMerge.between(held, kept)).group
+        assertEquals("alice", member.adminClaim?.keptBy, "precondition: the member took alice's keep")
+        // bob sends a newer claim z to alice's phone, which shows it; alice's next update does not bring it
+        val z = AdminClaim("bob", t0 + 20 * day, t0 + 20 * day + wait)
+        val shownZ = CircleSuccessionCheck.acceptClaim(kept, z, "bob", alice(), t0 + 20 * day)!!
+        assertEquals(z, shownZ.adminClaim)
+        val afterZ = CircleMerge.merge(member, false, shownZ, CircleMerge.between(kept, shownZ)).group
+        assertEquals(kept.adminClaim, afterZ.adminClaim, "the kept claim is not replaced by an open one")
+        // nor does the old claim x, sent again as open, come back
+        val shownX = shownZ.copy(adminClaim = x, version = shownZ.version + 1)
+        val afterX = CircleMerge.merge(afterZ, false, shownX, CircleMerge.between(shownZ, shownX)).group
+        assertEquals(kept.adminClaim, afterX.adminClaim)
+        assertEquals(kept.adminClaim, CircleSuccessionCheck.resolve(kept.adminClaim, ClaimChange(x)))
+        assertEquals(kept.adminClaim, CircleSuccessionCheck.resolve(kept.adminClaim, ClaimChange(z)))
+        assertEquals(kept.adminClaim, CircleSuccessionCheck.resolve(kept.adminClaim, ClaimChange(null)))
+        assertEquals(x, CircleSuccessionCheck.resolve(x, ClaimChange(z)), "an open claim is not replaced by another one either")
+        assertEquals(x, CircleSuccessionCheck.resolve(x, ClaimChange(null)), "and is not ended by a change that only leaves it out")
+        // from the claimant itself the kept claim does not open again either
+        assertEquals(member, CircleSuccessionCheck.acceptClaim(member, x, "bob", carol(heard = null), t0 + 50 * day))
+        // so bob's takeover on x is refused, however long ago the phone first saw x
+        assertNull(CircleSuccessionCheck.acceptTakeover(afterX, x, "bob", carol(null, seen = t0), t0 + 50 * day))
+    }
+
+    @Test
+    fun `a keep is taken from an update that is older than the stored copy and ends only the claim it names`() {
+        val x = AdminClaim("bob", t0, t0 + wait)
+        val held = CircleSuccessionCheck.acceptClaim(circle, x, "bob", carol(heard = null), t0)!!
+        val kept = CircleSuccession.keep(held, "alice")!!
+        // this phone's copy got ahead of alice's by merging something else
+        val ahead = held.copy(version = held.version + 5)
+        val late = CircleMerge.merge(ahead, false, kept, CircleMerge.between(held, kept))
+        assertEquals("alice", late.group.adminClaim?.keptBy, "alice kept the role: the claim is over here too")
+        assertEquals(CircleMerge.Kind.MERGED, late.kind)
+        // a keep of another claim does not end the one that is open here
+        val other = AdminClaim("carol", t0 + 40 * day, t0 + 40 * day + wait)
+        val withOther = circle.copy(adminClaim = other, version = 9)
+        assertEquals(other, CircleMerge.merge(withOther, false, kept, CircleMerge.between(held, kept)).group.adminClaim)
+        // a keep that arrives before the claim it ends is noted, and the claim then stays kept
+        val early = CircleMerge.merge(circle, true, kept, CircleMerge.between(held, kept)).group
+        assertEquals("alice", early.adminClaim?.keptBy)
+        assertEquals(early, CircleSuccessionCheck.acceptClaim(early, x, "bob", carol(heard = null), t0 + day))
+    }
+
+    /** Ninth audit, findings 5 and 7. */
+    @Test
+    fun `a device that does not know since when it holds a claim has not waited`() {
+        // the claim names a date long ago; by its dates the wait is over
+        val old = AdminClaim("bob", t0 - 60 * day, t0 - 60 * day + wait)
+        val stored = circle.copy(adminClaim = old, version = 5)
+        assertNull(CircleSuccessionCheck.acceptTakeover(stored, old, "bob", carol(heard = null, seen = null), t0))
+        assertNull(CircleSuccessionCheck.acceptTakeover(stored, old, "bob", alice(seen = null), t0))
+        // it counts from the moment the device itself noted, and only from there
+        assertNull(CircleSuccessionCheck.acceptTakeover(stored, old, "bob", carol(null, seen = t0 - 12 * day), t0))
+        assertNotNull(CircleSuccessionCheck.acceptTakeover(stored, old, "bob", carol(null, seen = t0 - 13 * day), t0))
+    }
+
+    @Test
+    fun `a copy taken as a whole neither brings a claim nor ends the one a device holds`() {
+        val claim = AdminClaim("bob", t0, t0 + wait)
+        val withClaim = circle.copy(adminClaim = claim, version = 9)
+        // a first copy, or a copy of an older release: no open claim comes with it
+        assertNull(CircleSuccessionCheck.wholeCopy(withClaim, null).adminClaim)
+        assertNull(CircleSuccessionCheck.wholeCopy(withClaim, circle).adminClaim)
+        // a kept claim is only a note that a claim is over: it may come with a first copy
+        val kept = withClaim.copy(adminClaim = claim.copy(keptBy = "alice"))
+        assertEquals("alice", CircleSuccessionCheck.wholeCopy(kept, null).adminClaim?.keptBy)
+        // the claim this device holds stays (a handover message says nothing about it) ...
+        val plain = circle.copy(version = 9)
+        assertEquals(claim, CircleSuccessionCheck.wholeCopy(plain, withClaim).adminClaim)
+        // ... unless its claimant is no plain member of the new copy
+        assertNull(CircleSuccessionCheck.wholeCopy(CircleAdminPolicy.withoutMember(plain, "bob"), withClaim).adminClaim)
+        assertNull(CircleSuccessionCheck.wholeCopy(CircleAdminPolicy.promoteAdmin(plain, "alice", "bob")!!, withClaim).adminClaim)
+        // an admin on an older release cannot tap "keep": its change of the circle ends the claim
+        assertEquals("alice", CircleSuccessionCheck.wholeCopy(plain, withClaim, keptBy = "alice").adminClaim?.keptBy)
+        // the handover messages are compared without the claim: two honest copies differ in it
+        assertTrue(CircleHistory.sameExceptHistory(plain, withClaim))
     }
 }

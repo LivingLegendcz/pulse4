@@ -25,14 +25,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.android.R
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.di.CircleGuardianNotices
+import app.pulse4.android.di.NoticedMember
 import app.pulse4.android.di.ServiceLocator
+import app.pulse4.ui.GivenNames
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 private val NoticeAccent = Color(0xFFF59E0B)
 private val NoticeBackground = Color(0xFF1B1A14)
 private val NoticeText = Color(0xFFE2E8F0)
-private const val NOTICE_ID_CHARS = 8
+
+/** How the guardian's phone names the members of a notice: by its own contacts, otherwise as a name given by others. */
+internal fun noticedMemberLabels(added: List<NoticedMember>, contacts: List<ContactRow>): List<GivenNames.Label> {
+    val own = contacts.associate { it.identity to it.displayName }
+    return added.map { m -> GivenNames.label(m.id, own, m.name) }
+}
 
 /**
  * Review B-08: on the guardian's phone, who joined a circle of [childId] after the guardian approved it. Members an
@@ -45,9 +52,16 @@ internal fun CircleMembersNoticeCards(sl: ServiceLocator, childId: String, conta
     val notices = remember(rows, childId) { CircleGuardianNotices.unseenIn(rows, childId) }
     val scope = rememberCoroutineScope()
     for (n in notices) {
-        val names = n.notice.added.joinToString(", ") { m ->
-            contacts.firstOrNull { it.identity == m.id }?.displayName ?: m.name ?: m.id.take(NOTICE_ID_CHARS)
-        }
+        // Ninth audit (13): a name that came with the notice was written by the circle's admin (the child's phone
+        // only passes it on). Next to "revoke the approval" it must not read like one of the guardian's contacts:
+        // it is marked, and the start of the address is always there.
+        val names = noticedMemberLabels(n.notice.added, contacts).map { l ->
+            when (l) {
+                is GivenNames.Own -> l.name
+                is GivenNames.Given -> stringResource(R.string.circles_guardian_notice_member_given, l.name, l.shortId)
+                is GivenNames.Unknown -> stringResource(R.string.circles_guardian_notice_member_unknown, l.shortId)
+            }
+        }.joinToString(", ")
         Card(
             shape = RoundedCornerShape(14.dp),
             border = BorderStroke(1.dp, NoticeAccent.copy(alpha = 0.6f)),

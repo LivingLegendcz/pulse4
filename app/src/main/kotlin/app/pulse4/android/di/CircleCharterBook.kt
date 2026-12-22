@@ -6,6 +6,7 @@ import app.pulse4.android.reticulum.ReticulumBridge
 import app.pulse4.domain.PLog
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.CharterCrypto
+import app.pulse4.sharing.CharterFit
 import app.pulse4.sharing.CharterRecord
 import app.pulse4.sharing.CharterView
 import app.pulse4.sharing.CircleAdminPolicy
@@ -129,8 +130,11 @@ internal class CircleCharterBook(
         val tookOver = previous != null && !had && CircleMerge.between(previous, updated).takeover?.claimantId == self
         var added = false
         update(updated.id) { kept ->
-            val charter = extended(kept, self, key, updated, tookOver, nowMs)
-            added = charter.records.size > kept.records.size
+            val known = kept.records.mapTo(HashSet()) { it.fact }
+            val longer = extended(kept, self, key, updated, tookOver, nowMs)
+            added = longer.records.any { it.fact !in known }
+            // Ninth audit (22): this device's own records are added under the same cap as everybody else's.
+            val charter = if (added) CharterFit.fitted(updated.id, longer, crypto, trustedBy(updated)) else longer
             if (added) kept.copy(keys = charter.keys, records = charter.records) else kept
         }
         return added
@@ -162,13 +166,34 @@ internal class CircleCharterBook(
      * keeps after the update (stored, or parked until the guardian decides). Records that prove nothing are not
      * kept. Runs inside the receive transaction.
      */
-    fun absorb(stored: Group?, incoming: CircleCharter?) {
+    fun absorb(stored: Group?, incoming: CircleCharter?, parked: Group? = null) {
         if (stored == null || !CircleIds.isFounderBound(stored.id)) return
         if (incoming == null || incoming.isEmpty) return
+        val copies = listOfNotNull(stored, parked?.takeIf { it.id == stored.id })
         update(stored.id) { kept ->
-            val joined = CircleCharters.join(stored.id, kept.charter, incoming, crypto, trustedBy(stored))
-            if (joined.records.size == kept.records.size) kept else kept.copy(keys = joined.keys, records = joined.records)
+            val known = kept.records.mapTo(HashSet()) { it.fact }
+            val says = incoming.copy(records = incoming.records.filter { r -> r.fact in known || copies.any { agrees(it, r) } })
+            val joined = CircleCharters.join(stored.id, kept.charter, says, crypto, trustedBy(stored))
+            if (joined.records.toSet() == kept.records.toSet()) kept else kept.copy(keys = joined.keys, records = joined.records)
         }
+    }
+
+    /**
+     * Ninth audit (29): the history this device keeps never says more about anybody's role than the copy of the
+     * circle it keeps. A record is taken once that copy shows its subject at that role or beyond (or as the member
+     * the circle is being offered to, whose record is signed with the offer).
+     *
+     * A signature cannot tell whether its signer still had the role when it signed: an admin that was demoted can
+     * go on signing with the role it had. The copy can tell, it is joined by the rules of the circle itself. Before,
+     * such a signer attached "the other admin lost the role" to a message every member takes (its own leaving), and
+     * a phone that had not yet heard of the signer's demotion kept that for good: the real admin was no longer
+     * proven there, and a stranger's copy of the circle was offered to the user instead of being refused. Whatever
+     * is left out now comes again with every later update, and is taken once the copy agrees.
+     */
+    private fun agrees(copy: Group, r: CharterRecord): Boolean {
+        val offered = copy.pendingAdminHandover?.takeIf { it.targetMemberId == r.subject && it.initiatedBy == r.signer }
+        return r.type == CircleCharters.GENESIS || copy.roleLength(r.subject) >= r.step ||
+            (offered != null && r.step == copy.roleLength(r.subject) + 1)
     }
 
     /**

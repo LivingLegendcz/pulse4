@@ -154,6 +154,9 @@ class CircleSuccessionProtocolTest {
         val taken = CircleSuccession.takeOver(claimed, "bob", t0 + 15 * day)!!
         val kept = CircleSuccession.keep(claimed, "alice")!!
         val bob = Device("bob", setOf("alice", "carol")).apply { store.putGroup(taken) }
+        // bob's phone noted whom its takeover replaced when it took over (the app does that)
+        val key = BuiltInHandlers.claimKey("c1", claimed.adminClaim!!)
+        bob.store.removeObject("alice", BuiltInHandlers.TAKEOVER_REPLACED_TYPE, key, t0 + 15 * day)
         assertIs<Outcome.Stale>(bob.receive("alice", claimed, kept, t0 + 16 * day))
         val mark = bob.store.objectVersion("alice", BuiltInHandlers.KEPT_LATE_TYPE, BuiltInHandlers.claimKey("c1", claimed.adminClaim!!))
         assertEquals(t0 + 16 * day, mark, "the app gives the circle back when it sees the mark")
@@ -174,5 +177,126 @@ class CircleSuccessionProtocolTest {
         // a full copy without the change (as an older release sends it) from a plain member is refused as before
         val legacy = Wire.json.encodeToString(Group.serializer(), claimed)
         assertEquals(RejectReason.NOT_PERMITTED, assertIs<Outcome.Rejected>(carol().receiveRaw("bob", claimed, legacy, t0)).reason)
+    }
+
+    private fun alice() = Device("alice", setOf("bob", "carol")).apply { store.putGroup(v4) }
+    private fun seen(d: Device, claim: app.pulse4.sharing.AdminClaim) =
+        d.store.objectVersion(claim.claimantId, BuiltInHandlers.CLAIM_SEEN_TYPE, BuiltInHandlers.claimKey("c1", claim))
+
+    /** Ninth audit, findings 1 and 6. */
+    @Test
+    fun `a keep from a member the takeover did not replace is refused on the claimant's phone`() {
+        // carol lost the admin role long before bob's claim
+        val demoted = CircleAdminPolicy.demoteAdmin(CircleAdminPolicy.promoteAdmin(v4, "alice", "carol")!!, "alice", "carol")!!
+        val claimed = CircleSuccession.claim(demoted, "bob", null, t0)!!
+        val claim = claimed.adminClaim!!
+        val taken = CircleSuccession.takeOver(claimed, "bob", t0 + 15 * day)!!
+        val bob = Device("bob", setOf("alice", "carol")).apply { store.putGroup(taken) }
+        val key = BuiltInHandlers.claimKey("c1", claim)
+        bob.store.removeObject("alice", BuiltInHandlers.TAKEOVER_REPLACED_TYPE, key, t0 + 15 * day)
+        val fake = claimed.copy(adminClaim = claim.copy(keptBy = "carol"), version = claimed.version + 1)
+        assertIs<Outcome.Rejected>(bob.receive("carol", claimed, fake, t0 + 16 * day))
+        assertNull(bob.store.objectVersion("carol", BuiltInHandlers.KEPT_LATE_TYPE, key), "no mark, so nothing is given to carol")
+        // alice, whom the takeover replaced, is heard; but not for another claim than the one bob took over on
+        val other = claimed.copy(adminClaim = claim.copy(claimedAtMs = t0 - day, effectiveAtMs = t0 - day + CircleSuccession.WAIT_MS, keptBy = "alice"))
+        assertIs<Outcome.Rejected>(bob.receive("alice", claimed, other, t0 + 16 * day))
+        assertIs<Outcome.Stale>(bob.receive("alice", claimed, CircleSuccession.keep(claimed, "alice")!!, t0 + 16 * day))
+        assertEquals(t0 + 16 * day, bob.store.objectVersion("alice", BuiltInHandlers.KEPT_LATE_TYPE, key))
+    }
+
+    /** Ninth audit, findings 4 and 8. */
+    @Test
+    fun `a claim the admin's phone shows does not reach a member with the admin's update`() {
+        val alice = alice()
+        val claimed = CircleSuccession.claim(v4, "bob", null, t0)!!
+        assertIs<Outcome.Applied>(alice.receive("bob", v4, claimed, t0))
+        assertEquals(claimed.adminClaim, alice.group.adminClaim, "precondition: alice's phone shows the claim")
+        // carol still hears alice. Alice's phone repeats its copy, with the claim in it, as its own change
+        val carol = carol().apply { store.heard = t0 - day }
+        assertIs<Outcome.Rejected>(carol.receive("bob", v4, claimed, t0), "carol's own check refuses the claim")
+        carol.receive("alice", v4, alice.group, t0 + 1)
+        assertNull(carol.group.adminClaim, "and alice's phone cannot bring it as an admin's word")
+        carol.receiveRaw("alice", alice.group, CircleWire.encode(alice.group, CircleMerge.unchanged(alice.group)), t0 + 2)
+        val renamed = alice.group.copy(name = "Kruh B", version = alice.group.version + 1)
+        assertIs<Outcome.Applied>(carol.receive("alice", alice.group, renamed, t0 + 3))
+        assertEquals("Kruh B", carol.group.name)
+        assertNull(carol.group.adminClaim)
+        assertNull(seen(carol, claimed.adminClaim!!), "no wait started on carol's phone")
+        // so bob's takeover finds no claim there, now or after the wait
+        val taken = CircleSuccession.takeOver(claimed, "bob", t0 + 15 * day)!!
+        carol.store.heard = t0 + 14 * day
+        assertIs<Outcome.Rejected>(carol.receive("bob", claimed, taken, t0 + 15 * day))
+        assertEquals(setOf("alice"), carol.group.effectiveAdmins)
+
+        // finding 8: the same through an update that only names a takeover, sent to the admin alone
+        val alice2 = alice()
+        val tagged = CircleWire.encode(taken, CircleMerge.unchanged(taken), takeover = claimed.adminClaim)
+        assertIs<Outcome.Applied>(alice2.receiveRaw("bob", taken, tagged, t0))
+        assertEquals(claimed.adminClaim, alice2.group.adminClaim)
+        val carol2 = carol().apply { store.heard = t0 - day }
+        carol2.receive("alice", v4, alice2.group, t0 + 1)
+        assertNull(carol2.group.adminClaim)
+        // a copy without a change (as an older release sends it) and a first copy bring no open claim either
+        val legacy = alice2.group.copy(version = 9)
+        carol2.receiveRaw("alice", legacy, Wire.json.encodeToString(Group.serializer(), legacy), t0 + 2)
+        assertEquals(9L, carol2.group.version)
+        assertNull(carol2.group.adminClaim)
+        val fresh = Device("carol", setOf("alice", "bob"))
+        fresh.receive("alice", v4, alice2.group, t0 + 3)
+        assertNull(fresh.store.group("c1")?.adminClaim)
+    }
+
+    /** Ninth audit, finding 7 (and 5 on a member's phone). */
+    @Test
+    fun `a kept claim that is sent again has to wait again, also on the admin's own phone`() {
+        val alice = alice()
+        val x = CircleSuccession.claim(v4, "bob", null, t0)!!
+        assertIs<Outcome.Applied>(alice.receive("bob", v4, x, t0))
+        assertEquals(t0, seen(alice, x.adminClaim!!))
+        alice.store.putGroup(CircleSuccession.keep(alice.group, "alice")!!)
+        // twenty days later carol's phone claims (z), which alice's phone shows; bob's changed app then sends its old
+        // claim x again as open. Two claims that cross: bob's, the smaller id, takes the place of carol's
+        val at = t0 + 20 * day
+        val z = alice.group.copy(adminClaim = app.pulse4.sharing.AdminClaim("carol", at, at + CircleSuccession.WAIT_MS), version = 9)
+        assertIs<Outcome.Applied>(alice.receive("carol", alice.group, z, at))
+        assertEquals(z.adminClaim, alice.group.adminClaim, "a new claim after a kept one is shown")
+        val again = z.copy(adminClaim = x.adminClaim, version = 10)
+        assertIs<Outcome.Applied>(alice.receive("bob", z, again, at + 1))
+        assertEquals(x.adminClaim, alice.group.adminClaim, "precondition: x is open again on alice's phone")
+        assertEquals(at + 1, seen(alice, x.adminClaim!!), "and counts from its return, not from twenty days ago")
+        // so a takeover on x is not followed: alice has her two weeks again
+        val taken = CircleSuccession.takeOver(again, "bob", at + 2)!!
+        assertIs<Outcome.Rejected>(alice.receive("bob", again, taken, at + 2))
+        assertEquals(setOf("alice"), alice.group.effectiveAdmins, "it used to make bob the admin on alice's own phone at once")
+        val repeat = CircleWire.encode(taken, CircleMerge.unchanged(taken), takeover = x.adminClaim)
+        assertIs<Outcome.Rejected>(alice.receiveRaw("bob", taken, repeat, at + 12 * day))
+        assertEquals(setOf("alice"), alice.group.effectiveAdmins)
+    }
+
+    /** Ninth audit, findings 5 and 7: a copy that holds a claim nobody noted the time of. */
+    @Test
+    fun `a claim stored without a note of its time counts from the moment a takeover brings it up`() {
+        val old = CircleSuccession.claim(v4, "bob", null, t0 - 60 * day)!!
+        val carol = Device("carol", setOf("alice", "bob")).apply { store.putGroup(old) }
+        val taken = CircleSuccession.takeOver(old, "bob", t0)!!
+        assertIs<Outcome.Stale>(carol.receive("bob", old, taken, t0))
+        assertEquals(setOf("alice"), carol.group.effectiveAdmins, "by the claim's own dates the wait was over; it used to be followed")
+        assertEquals(t0, seen(carol, old.adminClaim!!))
+        val again = CircleWire.encode(taken, CircleMerge.unchanged(taken), takeover = old.adminClaim)
+        assertIs<Outcome.Rejected>(carol.receiveRaw("bob", taken, again, t0 + 7 * day))
+        assertIs<Outcome.Applied>(carol.receiveRaw("bob", taken, again, t0 + 13 * day))
+        assertEquals(setOf("bob"), carol.group.effectiveAdmins)
+    }
+
+    @Test
+    fun `an admin on an older release ends a claim by changing the circle`() {
+        val carol = carol().apply { store.heard = t0 - 40 * day }
+        val claimed = CircleSuccession.claim(v4, "bob", null, t0)!!
+        assertIs<Outcome.Applied>(carol.receive("bob", v4, claimed, t0))
+        val legacy = v4.copy(name = "Kruh B", version = 9)
+        assertIs<Outcome.Applied>(carol.receiveRaw("alice", legacy, Wire.json.encodeToString(Group.serializer(), legacy), t0 + day))
+        assertEquals("alice", carol.group.adminClaim?.keptBy)
+        val taken = CircleSuccession.takeOver(claimed, "bob", t0 + 15 * day)!!
+        assertIs<Outcome.Rejected>(carol.receive("bob", claimed, taken, t0 + 15 * day))
     }
 }

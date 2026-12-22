@@ -177,6 +177,43 @@ class RnsStampsTest {
         assertTrue(RnsStamps.isValid(material, stamp, 8.0), "LXMF 1.3.2 validates non-expanded stamps with the RNS target")
     }
 
+    /** The mailbox checks the stamp with plain SHA-256 and the exact fractional cost; the fast search must agree with it. */
+    @Test
+    fun `mailbox stamps are valid for fractional costs and for all workblock formats`() {
+        for (rounds in listOf(0, 1, 7, LxmfStamper.PN_WORKBLOCK_ROUNDS)) {
+            for (cost in listOf(1.0, 7.3, 11.5, 14.99)) {
+                repeat(5) { n ->
+                    val material = LxmfStamper.transientId("$rounds/$cost/$n".toByteArray())
+                    val stamp = assertNotNull(LxmfStamper.generateStamp(material, cost, rounds))
+                    assertEquals(LxmfStamper.STAMP_SIZE, stamp.size)
+                    assertTrue(RnsStamps.isValid(LxmfStamper.workblock(material, rounds), stamp, cost), "rounds=$rounds cost=$cost")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `mailbox stamp search needs about as many attempts as the cost says`() {
+        val attempts = (1..200).map { n ->
+            val search = StampSearch(LxmfStamper.transientId("$n".toByteArray()), 8.5)
+            generateSequence(1) { it + 1 }.first { search.next(1) != null }
+        }
+        assertTrue(attempts.average() in 270.0..470.0, "2^8.5 = 362, average ${attempts.average()}")
+    }
+
+    @Test
+    fun `lowest accepted stamp cost keeps the fractions announced by the node`() {
+        fun info(costs: List<Any>, exact: List<Any>?) = assertNotNull(
+            LxmfCodec.parsePropagationAnnounceAppData(
+                MsgPack.encode(listOf(false, 1L, true, 256.0, 10_240.0, costs, emptyMap<Any?, Any?>()) + listOfNotNull(exact)),
+            ),
+        )
+        assertEquals(19.5, info(listOf(23, 3, 24), listOf(22.5, 3.0, 23.2)).minimumStampCost)
+        assertEquals(19.75, info(listOf(23, 3, 24), listOf(22.25, 2.5, 23.2)).minimumStampCost)
+        assertEquals(13.0, info(listOf(16, 3, 18), null).minimumStampCost)
+        assertEquals(0.0, info(listOf(2, 3, 18), null).minimumStampCost)
+    }
+
     @Test
     fun `propagation node info exposes implementation and version`() {
         val info = LxmfPropagationNodeInfo(

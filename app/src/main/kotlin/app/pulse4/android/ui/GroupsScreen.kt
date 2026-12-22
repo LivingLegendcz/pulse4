@@ -549,6 +549,8 @@ private fun GroupsTreeRootView(
 
         // Souhlas rodiče u kruhů a zaparkované pozvánky (jen účet nezletilého)
         CircleConsentSection(sl)
+        // Šestý audit (2): pozvánky do kruhů, které telefon nemůže ověřit, čekají na rozhodnutí uživatele.
+        CircleInvitationSection(sl, contacts, onJoined = onOpenGroup)
 
         Spacer(Modifier.height(18.dp))
 
@@ -2975,8 +2977,8 @@ private fun CreateGroupModalDialog(
                     scope.launch {
                         try {
                             val newId = withContext(Dispatchers.IO) {
-                                val self = sl.bridge.ensureStarted().deliveryHash
-                                val g = Group(UUID.randomUUID().toString(), groupName, self, self, members + self, 1)
+                                // Šestý audit (2): označení nového kruhu je svázané s identitou zakladatele.
+                                val g = sl.shareService.newCircle(groupName, members)
                                 sl.shareService.saveAndBroadcastGroup(g)
                                 // A non-ADULT sends no membership message until a guardian approves the new circle.
                                 if (sl.shareService.ageState() != app.pulse4.sharing.AgeState.ADULT) {

@@ -42,4 +42,19 @@
         <item quantity="other">V kruhu je teď %d členů.</item>
     </plurals>
     <string name="circles_guardian_notice_dismiss">Beru na vědomí</string>
+    <!-- Šestý audit (2): pozvánka do kruhu, kterou telefon nemůže ověřit, čeká na rozhodnutí uživatele. -->
+    <string name="circles_invitation_title">%1$s vás zve do kruhu „%2$s“</string>
+    <string name="circles_invitation_legacy_text">Kruh vznikl ve starší verzi aplikace, takže telefon nemůže ověřit, kdo ho spravuje. Připojte se jen tehdy, když pozvánku od tohoto kontaktu čekáte.</string>
+    <string name="circles_invitation_takeover_text">Podle historie kruhu, kterou poslal kontakt %1$s, se původní správci dlouho neozvali a správu kruhu proto převzal jeden z členů. Telefon to nemůže ověřit. Připojte se jen tehdy, když o tom víte.</string>
+    <string name="circles_invitation_unproven_text">Telefon nemůže ověřit, že kontakt %1$s tento kruh spravuje: s pozvánkou nepřišla podepsaná historie kruhu, která by to dokládala (aplikace kontaktu je nejspíš ve starší verzi). Připojte se jen tehdy, když pozvánku od tohoto kontaktu čekáte.</string>
+    <string name="circles_invitation_replaces_text">Kruh se stejným označením už v telefonu máte a spravuje ho někdo jiný. Když se připojíte, nahradí tato verze kruhu tu dosavadní a z dosavadní odejdete.</string>
+    <plurals name="circles_invitation_members">
+        <item quantity="one">V kruhu je %d člen včetně vás.</item>
+        <item quantity="few">V kruhu jsou %d členové včetně vás.</item>
+        <item quantity="many">V kruhu je %d člena včetně vás.</item>
+        <item quantity="other">V kruhu je %d členů včetně vás.</item>
+    </plurals>
+    <string name="circles_invitation_accept">Připojit se</string>
+    <string name="circles_invitation_decline">Odmítnout</string>
+    <string name="circles_invitation_gone">Pozvánka už neplatí.</string>
 </resources>

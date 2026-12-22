@@ -36,4 +36,17 @@
         <item quantity="other">The circle now has %d members.</item>
     </plurals>
     <string name="circles_guardian_notice_dismiss">Got it</string>
+    <!-- Sixth audit (2): an invitation to a circle that the phone cannot verify waits for the user. -->
+    <string name="circles_invitation_title">%1$s invites you to the circle “%2$s”</string>
+    <string name="circles_invitation_legacy_text">The circle was created in an older version of the app, so the phone cannot verify who administers it. Join only if you expect an invitation from this contact.</string>
+    <string name="circles_invitation_takeover_text">According to the circle history that %1$s sent, the original admins went silent for a long time and one of the members took the circle over. The phone cannot verify that. Join only if you know about it.</string>
+    <string name="circles_invitation_unproven_text">The phone cannot verify that %1$s administers this circle: the invitation came without the signed history of the circle that would show it (the app of the contact is probably an older version). Join only if you expect an invitation from this contact.</string>
+    <string name="circles_invitation_replaces_text">You already have a circle with the same identifier on this phone, administered by somebody else. If you join, this version of the circle replaces the current one and you leave the current one.</string>
+    <plurals name="circles_invitation_members">
+        <item quantity="one">The circle has %d member including you.</item>
+        <item quantity="other">The circle has %d members including you.</item>
+    </plurals>
+    <string name="circles_invitation_accept">Join</string>
+    <string name="circles_invitation_decline">Decline</string>
+    <string name="circles_invitation_gone">The invitation is no longer valid.</string>
 </resources>

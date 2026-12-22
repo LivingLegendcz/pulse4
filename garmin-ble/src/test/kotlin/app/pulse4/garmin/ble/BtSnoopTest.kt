@@ -70,6 +70,17 @@ class BtSnoopTest {
         val stats = CaptureDecoder.decode(packets, out)
         assertEquals(1, stats.counts["DEVICE_INFORMATION"])
         assertTrue(out.contains("RegisterRequest"))
+        // Souhrn platí pro každý počet: dřív „3 paketů, 1 zpráv GFDI, 0 chybných rámců“.
+        assertTrue(out.contains("\n# Souhrn: pakety: ${packets.size}, zprávy GFDI: 1, chybné rámce: 0\n"), out.toString().takeLast(200))
+    }
+
+    @Test fun `summary reads right for one two and many`() {
+        for (n in listOf(0, 1, 2, 4, 5, 21)) {
+            val line = CaptureDecoder.summaryLine(CaptureDecoder.Stats(packets = n, messages = n, badFrames = n))
+            assertEquals("Souhrn: pakety: $n, zprávy GFDI: $n, chybné rámce: $n", line)
+            // Žádný tvar, který platí jen pro některá čísla („1 paketů“, „2 zpráv“, „1 chybných rámců“).
+            for (fixed in listOf("paketů", "zpráv GFDI", "chybných rámců")) assertTrue(fixed !in line, line)
+        }
     }
 
     private fun Snoop.encryptionChange(enabled: Boolean, status: Int = 0) =

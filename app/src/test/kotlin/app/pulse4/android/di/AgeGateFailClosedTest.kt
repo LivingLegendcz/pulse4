@@ -19,8 +19,8 @@ import kotlin.test.assertTrue
 
 /**
  * Brána nezletilého pro práci na pozadí (zbytek „age gate maps read errors“): když stav věku nejde přečíst, importy
- * a synchronizace neběží. Volající čtou bránu jako `runCatching { … }.getOrDefault(false)`, takže výjimka dřív
- * znamenala „není zamčeno“.
+ * a synchronizace neběží. Volající četli bránu jako `runCatching { … }.getOrDefault(false)`, takže výjimka dřív
+ * znamenala „není zamčeno“. Brána teď výjimku nevyhodí a náhradní hodnota volajících je „zamčeno“.
  */
 class AgeGateFailClosedTest {
     private val dbFile = File.createTempFile("pulse4-agegate-", ".db").also { it.delete() }
@@ -63,7 +63,34 @@ class AgeGateFailClosedTest {
         val share = shareService { throw IllegalStateException("identity store unavailable") }
 
         assertTrue(share.isAppGatedForGuardian(), "unreadable age state must gate, not release")
-        // Tak bránu čtou workery a start aplikace: i jejich výchozí hodnota teď znamená „zamčeno“.
+        // Tak bránu četli workery a start aplikace: ani s tehdejší náhradní hodnotou už výjimka bránu neotevře.
         assertTrue(runCatchingCancellable { share.isAppGatedForGuardian() }.getOrDefault(false))
+    }
+
+    /**
+     * Druhá pojistka: kdyby brána po nějaké změně přece jen vyhodila výjimku, nesmí ji náhradní hodnota volajícího
+     * otevřít. Sedm volajících mělo `getOrDefault(false)`.
+     */
+    @Test
+    fun `no caller of the gate falls back to not gated when the call fails`() {
+        val root = listOf(File("src/main/kotlin"), File("app/src/main/kotlin")).firstOrNull { it.isDirectory }
+            ?: error("application sources not found from ${File(".").absolutePath}")
+        val callers = root.walkTopDown().filter { it.isFile && it.extension == "kt" }.flatMap { file ->
+            val lines = file.readLines()
+            lines.indices
+                .filter { GATE_CALL in lines[it] && "fun isAppGatedForGuardian" !in lines[it] }
+                // Náhradní hodnota může stát až na dalším řádku.
+                .map { i -> "${file.name}:${i + 1}" to lines.subList(i, minOf(i + FALLBACK_WINDOW, lines.size)).joinToString(" ") }
+        }.toList()
+
+        assertTrue(callers.size >= KNOWN_CALLERS, "the scan must find the callers of the gate, found ${callers.map { it.first }}")
+        val open = callers.filter { (_, code) -> "getOrDefault(false)" in code || "getOrElse { false }" in code }
+        assertTrue(open.isEmpty(), "callers that open the gate when reading it fails: ${open.map { it.first }}")
+    }
+
+    private companion object {
+        const val GATE_CALL = "isAppGatedForGuardian()"
+        const val FALLBACK_WINDOW = 3
+        const val KNOWN_CALLERS = 10
     }
 }

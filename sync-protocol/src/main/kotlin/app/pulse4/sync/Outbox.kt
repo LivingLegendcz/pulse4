@@ -163,6 +163,20 @@ class OutboxManager(
     private var snapshotResetsLoaded = false
     private val inFlightLocalFastTrackUntil = HashMap<String, Long>()
 
+    /**
+     * Zámek fronty se bere vždy až uvnitř transakce úložiště: pořadí je databáze → zámek fronty. Stejné pořadí má
+     * každý, kdo do fronty řadí zevnitř vlastní transakce (příjem zprávy, plánovač, návrh k plánu). Metody, které si
+     * zámek braly napřed a teprve pod ním sahaly do databáze (výsledek odeslání, odložení příjemce, rušení položek,
+     * na zařízení bez WAL i pouhé čtení), s ním mohly uváznout: jedno vlákno drželo zámek fronty a čekalo na databázi,
+     * druhé drželo transakci a čekalo na zámek fronty. Na telefonu se na spojení k databázi čeká bez časového limitu.
+     *
+     * Funkce záměrně nese jméno `synchronized`: v této třídě zastiňuje tu ze standardní knihovny, takže stejné pořadí
+     * dodrží každé `synchronized(this) { … }` zde, i to, které teprve přibude. Čtení se tím řadí za probíhající
+     * zápisy; fronta se volá jen z vláken na pozadí. Hlídá to OutboxLockOrderTest.
+     */
+    private inline fun <T> synchronized(lock: Any, crossinline block: () -> T): T =
+        store.inTransaction { kotlin.synchronized(lock) { block() } }
+
     fun queuedBytes(): Long = synchronized(this) {
         store.openItems().filter { it.state in open }.sumOf { it.sizeBytes.toLong() }
     }

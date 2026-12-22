@@ -33,6 +33,13 @@ interface ReceiverStore {
      * o odebrání dat a zrušení vazby): její potvrzení těchto žádostí se přijímají, žádná jiná zpráva od ní ne.
      */
     fun acceptsAckFrom(identity: String): Boolean = false
+
+    /**
+     * Review I-01: [identity] je bývalá identita kontaktu, který podepsaně změnil klíč, a kontakt pod novou identitou
+     * trvá. Smí jen zopakovat oznámení o té změně (odpověď na první doručení se mohla ztratit, a odesílatel by se
+     * jinak nikdy nedozvěděl, že ho kontakt následoval); žádná jiná zpráva od ní se nepřijímá.
+     */
+    fun followedIdentity(identity: String): Boolean = false
     fun receiptHash(eventId: String): String?
     fun recordReceipt(eventId: String, contentHash: String, author: String, appliedAtMs: Long)
 
@@ -149,7 +156,10 @@ class Receiver(
         if (!store.isVerifiedContact(authenticatedSource)) {
             // Odebraný kontakt v úklidu smí jen potvrdit naše zprávy; cokoli jiného od něj se zahodí bez odpovědi.
             val ackOfRemovedContact = env.kind == Kinds.ACK && store.acceptsAckFrom(authenticatedSource)
-            if (!ackOfRemovedContact) return Outcome.Rejected(RejectReason.UNKNOWN_CONTACT, null)
+            // Review I-01: bývalá identita kontaktu smí jen zopakovat oznámení o změně klíče. Dál projde stejnými
+            // kontrolami; na odmítnutí se jí neodpovídá (reject odpovídá jen kontaktu), platné změny řeší obsluha.
+            val repeatedRotation = env.kind == Kinds.IDENTITY_ROTATE && store.followedIdentity(authenticatedSource)
+            if (!ackOfRemovedContact && !repeatedRotation) return Outcome.Rejected(RejectReason.UNKNOWN_CONTACT, null)
         }
         if (env.recipient != selfId) return reject(RejectReason.WRONG_RECIPIENT, authenticatedSource, env, nowMs)
         if (env.v > Wire.VERSION || env.v < 1) return reject(RejectReason.UNKNOWN_SCHEMA, authenticatedSource, env, nowMs)

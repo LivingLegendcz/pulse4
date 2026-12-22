@@ -32,6 +32,13 @@ class RoomReceiverStore(private val db: AppDatabase) : ReceiverStore {
     override fun isVerifiedContact(identity: String) = db.contacts().count(identity) > 0
     override fun acceptsAckFrom(identity: String) =
         PendingContactRemovals.contains(db.settings().get(PendingContactRemovals.KEY), identity)
+
+    /** Review I-01: jen podepsaná změna klíče (ne osobní potvrzení ani náhrada zástupce) a jen dokud kontakt trvá. */
+    override fun followedIdentity(identity: String): Boolean {
+        val aliases = IdentityAliasStore.load { key -> db.settings().get(key) }
+        val alias = aliases.aliasOf(identity) ?: return false
+        return alias.kind == app.pulse4.sharing.IdentityChangeKind.SIGNED_ROTATION && db.contacts().count(aliases.current(identity)) > 0
+    }
     override fun receiptHash(eventId: String) = db.inbox().receiptHash(eventId)
     override fun legacyReceiptHash(eventId: String, author: String) = db.inbox().receiptHashBy(eventId, author)
     override fun recordReceipt(eventId: String, contentHash: String, author: String, appliedAtMs: Long) =

@@ -34,6 +34,7 @@ sealed interface PairingResult {
 object Pairing {
     const val FORMAT = 1
     const val MAX_CHARS = 1024
+    private const val MAX_NAME_CHARS = 40
     private const val INVITE_BYTES = 16
     private val INVITE = Regex("[A-Za-z0-9_-]{16,64}")
     private val ADDRESS = Regex("[0-9a-f]{32}")
@@ -49,9 +50,12 @@ object Pairing {
         // Reticulum veřejný klíč má přesně 64 bajtů (32B X25519 + 32B Ed25519; Audit M-13).
         if (key == null || key.size != 64) return PairingResult.Invalid(PairingError.BAD_KEY)
         if (!ADDRESS.matches(p.addr)) return PairingResult.Invalid(PairingError.BAD_ADDRESS)
-        if (p.name.isBlank() || p.name.length > 40) return PairingResult.Invalid(PairingError.BAD_NAME)
+        // Jméno si píše protistrana sama a aplikace ho ukazuje vedle otisku klíče: zalomení ani řídicí znaky v něm
+        // nesmí zůstat (jméno „X⏎Otisk klíče: …“ by na kartě kontaktu předstíralo další řádek s cizím otiskem).
+        val name = ContactHello.cleanName(p.name)
+        if (name.isEmpty() || p.name.length > MAX_NAME_CHARS) return PairingResult.Invalid(PairingError.BAD_NAME)
         // Poškozená pozvánka kód neznehodnotí: spárovat jde i bez ní, jen žádost u protistrany nebude mít přednost.
-        return PairingResult.Ok(p.copy(t = cleanInvite(p.t)), fingerprint(p.pub))
+        return PairingResult.Ok(p.copy(name = name, t = cleanInvite(p.t)), fingerprint(p.pub))
     }
 
     /** Otisk k nezávislému porovnání osobně nebo jiným kanálem (např. telefonem): `ab12 cd34 ef56 7890 …`. */

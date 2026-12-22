@@ -61,7 +61,12 @@ object ContactHello {
     private const val HALF_KEY_BYTES = 32
     private const val MAX_NAME_CHARS = 40
     private val ADDRESS = Regex("[0-9a-f]{32}")
-    private val CONTROL_OR_SPACE = Regex("[\\p{Cntrl}\\s]+")
+
+    /** Řídicí znaky, oddělovače řádků a odstavců a mezery všech druhů (i mimo ASCII: U+0085, U+2028, U+2029). */
+    private val BREAK_OR_SPACE = Regex("""[\p{Cc}\p{Zl}\p{Zp}\p{Zs}\s]+""")
+
+    /** Neviditelné znaky, které mění směr textu (U+202E obrátí zbytek řádku) nebo ho před čtenářem schovají. */
+    private val DIRECTION = Regex("""[\x{061C}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]""")
 
     /** Druhy zpráv, které smí uživatel vidět v nápovědě; jiný text z cizí zprávy se nezobrazí. */
     private val NAMED_KINDS = setOf(
@@ -170,6 +175,15 @@ object ContactHello {
             ?.let { ValidHello(it, env?.createdAtMs ?: 0) }
     }
 
-    /** Jméno k zobrazení: bez řídicích znaků a zalomení, nejvýš [MAX_NAME_CHARS] znaků. */
-    fun cleanName(raw: String): String = raw.replace(CONTROL_OR_SPACE, " ").trim().take(MAX_NAME_CHARS)
+    /**
+     * Jméno k zobrazení: jeden řádek bez řídicích znaků a bez znaků měnících směr textu, nejvýš [MAX_NAME_CHARS]
+     * znaků. Jméno si píše protistrana sama a aplikace ho ukazuje vedle otisku klíče; zalomení (i oddělovačem řádku
+     * mimo ASCII) by v kartě předstíralo další řádek a obrácení směru by přepsalo text za jménem.
+     */
+    fun cleanName(raw: String): String {
+        val line = raw.replace(DIRECTION, "").replace(BREAK_OR_SPACE, " ").trim()
+        // Znak mimo základní rovinu (emoji) se na hranici délky nepůlí.
+        val cut = if (line.length > MAX_NAME_CHARS && line[MAX_NAME_CHARS - 1].isHighSurrogate()) MAX_NAME_CHARS - 1 else MAX_NAME_CHARS
+        return line.take(cut).trim()
+    }
 }

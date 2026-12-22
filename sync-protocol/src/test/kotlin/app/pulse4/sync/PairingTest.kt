@@ -69,6 +69,30 @@ class PairingTest {
         assertEquals(PairingError.BAD_NAME, why(Pairing.encode(ok.copy(name = " "))))
     }
 
+    @Test fun `a name in a code cannot pose as another line of the contact card`() {
+        // The card shows the name above the key fingerprint; the name is whatever the other side typed.
+        val forged = ok.copy(name = "Máma\nOtisk klíče: 1111 2222 3333\u0007")
+        val parsed = assertIs<PairingResult.Ok>(Pairing.parse(Pairing.encode(forged)))
+        assertEquals("Máma Otisk klíče: 1111 2222 3333", parsed.payload.name)
+        assertFalse(parsed.payload.name.any { it.isISOControl() })
+        assertEquals(PairingError.BAD_NAME, assertIs<PairingResult.Invalid>(Pairing.parse(Pairing.encode(ok.copy(name = "\n\t ")))).error)
+        assertEquals(PairingError.BAD_NAME, assertIs<PairingResult.Invalid>(Pairing.parse(Pairing.encode(ok.copy(name = "x".repeat(41))))).error)
+    }
+
+    @Test fun `a name cannot break the line or turn the text around with characters outside ASCII`() {
+        // U+2028/U+2029/U+0085 break a line in the UI like a newline; U+202E reverses what follows the name.
+        val breaks = ContactHello.cleanName("Máma\u2028Otisk:\u2029 1111\u0085 2222\u00A0 3333")
+        assertEquals("Máma Otisk: 1111 2222 3333", breaks)
+        assertEquals("Máma abc", ContactHello.cleanName("\u202EMáma\u2066 abc\u200F\u061C"))
+        assertEquals("", ContactHello.cleanName("\u202E\u2028\u200E"))
+        assertEquals(PairingError.BAD_NAME, assertIs<PairingResult.Invalid>(Pairing.parse(Pairing.encode(ok.copy(name = "\u202E\u2028")))).error)
+        // Joiners inside an emoji stay, and a character outside the basic plane is never cut in half.
+        assertEquals("A\uD83D\uDC69\u200D\uD83D\uDC67", ContactHello.cleanName("A\uD83D\uDC69\u200D\uD83D\uDC67"))
+        val cut = ContactHello.cleanName("x".repeat(39) + "\uD83D\uDE00")
+        assertEquals("x".repeat(39), cut)
+        assertFalse(cut.last().isSurrogate())
+    }
+
     @Test fun `address claimed in the code must match what the transport derives`() {
         assertTrue(Pairing.addressMatches("ABCD", "abcd")); assertFalse(Pairing.addressMatches("abcd", "abce"))
     }

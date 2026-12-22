@@ -42,7 +42,10 @@ class ReticulumTransport(
      * sender is not a contact; gets the authenticated sender and the message (a contact hello becomes a pairing request).
      */
     private val onNotAContact: (source: String, content: String) -> Unit = { _, _ -> },
-    /** Runs after a received message committed (e.g. completing guardian revocations queued by handlers). */
+    /**
+     * Runs after a received message committed (e.g. completing guardian revocations queued by handlers) and after one
+     * from a known sender was refused, with its transaction rolled back.
+     */
     private val afterReceive: (Outcome) -> Unit = {},
     /** Review G-01: the identity was handed over to another phone (or waits for a takeover): no sending, no receiving. */
     private val suspended: () -> Boolean = { false },
@@ -144,7 +147,12 @@ class ReticulumTransport(
                     return null
                 }
                 val outcome = rx.receive(ev.source, ev.content.toByteArray(Charsets.UTF_8), System.currentTimeMillis())
-                if (outcome is Outcome.Applied) runCatchingCancellable { afterReceive(outcome) }
+                // Also after a refusal that is answered (the sender is somebody this phone talks to): a handler that
+                // refuses can only note what has to be sent, because its transaction is rolled back (eighth audit (7):
+                // the end of a family link the other phone still counts on).
+                if (outcome is Outcome.Applied || (outcome is Outcome.Rejected && outcome.ack != null)) {
+                    runCatchingCancellable { afterReceive(outcome) }
+                }
                 // Review H2-V01: an admin's update may have passed on keys of members; they are usable right away.
                 if (outcome is Outcome.Applied || outcome is Outcome.Stale) ensureContactsRegistered()
                 PLog.i("Pulse4Sync") { "OUTCOME: $outcome" }

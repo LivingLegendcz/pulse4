@@ -109,6 +109,9 @@ internal class GuardianConsentService(
         DeliveryState.QUEUED.name, DeliveryState.HANDED_TO_TRANSPORT.name,
         DeliveryState.STORED_IN_PROPAGATION.name, DeliveryState.ACKED.name,
     )
+
+    /** A message that is still on its way: queued, handed over or stored for pick-up, not confirmed yet. */
+    private val underWayOutbox = activeOutbox - DeliveryState.ACKED.name
     private val approvalCacheLock = Any()
 
     /** The guardian's phone answered with a refusal (not a local cancel: that one is re-sent at once, as before). */
@@ -892,6 +895,59 @@ internal class GuardianConsentService(
     private val applied get() = app.pulse4.sync.HandlerResult.Applied
     private val stale get() = app.pulse4.sync.HandlerResult.Stale
 
+    /**
+     * Ends of family links that have to be said again: link id and the phone to tell. A handler that refuses a
+     * message cannot queue anything itself, because the receiver rolls its transaction back together with everything
+     * the handler wrote. So the handler only notes it here and [sendEndedLinkReminders] sends it once the transaction
+     * is over. In memory only: after a restart the other phone's next message notes it again.
+     */
+    private val endedLinkReminders = java.util.concurrent.ConcurrentHashMap.newKeySet<Pair<String, String>>()
+
+    /**
+     * Eighth audit (7): [child] still turns to this phone as to its guardian, although this phone ended the link.
+     * The message that said so never reached the child: the child's phone was away for longer than the message is
+     * kept, the contact was deleted and its key given up before the message left, or the child restored an older
+     * backup. Until now nothing ever said it again, so the child's phone kept a guardian that refuses everything: its
+     * sharing stayed blocked and every request (with the terms of the share and the names of its recipients) kept
+     * coming here.
+     *
+     * The request is refused as before; the end of this parent's newest links with the child is noted to be said once
+     * more ([sendEndedLinkReminders]), so that the child's phone drops the link the ordinary way ([onFamilyLinkRevoke]
+     * checks it like the first message).
+     */
+    private fun remindOfEndedLink(self: String, child: String) {
+        links()
+            .filter { it.parentId == self && it.childId == child && it.status == FamilyLinkStatus.REVOKED }
+            .sortedByDescending { it.createdAtMs }
+            .take(MAX_ENDED_LINK_REMINDERS)
+            .forEach { endedLinkReminders += it.id to child }
+    }
+
+    /**
+     * Sends what the handlers noted ([endedLinkReminders]); called after the receive transaction, never inside one.
+     * A link is said again only while this phone still holds it as ended and the other phone is its other party.
+     * Never while such a message is on its way, and not within [REEMIT_PAUSE_MS] of one the other phone confirmed
+     * (what it sent meanwhile may have crossed it). Returns how many messages were queued.
+     */
+    fun sendEndedLinkReminders(self: String, nowMs: Long): Int {
+        if (endedLinkReminders.isEmpty()) return 0
+        val noted = endedLinkReminders.toList()
+        endedLinkReminders.removeAll(noted.toSet())
+        return data.inTransaction {
+            val ended = links().filter { it.status == FamilyLinkStatus.REVOKED && (it.parentId == self || it.childId == self) }.associateBy { it.id }
+            val sent = data.outbox().all().filter { it.kind == Kinds.FAMILY_LINK_REVOKE }
+            noted.count { (linkId, recipient) ->
+                val link = ended[linkId]?.takeIf { it.counterpartyOf(self) == recipient } ?: return@count false
+                val told = sent.filter { it.objectId == link.id && it.recipient == recipient }
+                val underWay = told.any { it.state in underWayOutbox }
+                val justConfirmed = told.any { it.state == DeliveryState.ACKED.name && nowMs - it.createdAtMs in 0 until REEMIT_PAUSE_MS }
+                if (underWay || justConfirmed) return@count false
+                emitLinkRevoke(self, recipient, link, nowMs)
+                true
+            }
+        }
+    }
+
     fun onIncomingRequest(self: String, author: String, payload: String, nowMs: Long): app.pulse4.sync.HandlerResult {
         val req = runCatchingCancellable { json.decodeFromString(GuardianConsentRequest.serializer(), payload) }.getOrNull()
             ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.INVALID_PAYLOAD)
@@ -900,7 +956,10 @@ internal class GuardianConsentService(
         when (check) {
             ConsentCheck.OK -> Unit
             ConsentCheck.DUPLICATE_REQUEST, ConsentCheck.OLDER_PERMISSION_VERSION -> return stale
-            else -> return failure(check)
+            else -> {
+                if (check == ConsentCheck.LINK_INVALID) remindOfEndedLink(self, author)
+                return failure(check)
+            }
         }
         val link = links().first { it.parentId == self && GuardianConsentPolicy.isGuardianLink(it, author) }
         // a newer version of the same subject supersedes older still-pending rows
@@ -932,7 +991,10 @@ internal class GuardianConsentService(
         }
         val allLinks = links()
         val link = allLinks.firstOrNull { it.parentId == self && GuardianConsentPolicy.isGuardianLink(it, author) }
-            ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
+        if (link == null) {
+            remindOfEndedLink(self, author)
+            return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
+        }
         var appliedAny = false
         for (rec in sync.records) {
             val check = GuardianConsentPolicy.verifyConsentSyncRecord(self, author, rec, allLinks, verifierFor)
@@ -1423,7 +1485,9 @@ internal class GuardianConsentService(
             !FamilyLinkPolicy.isValidRemoteResponse(ex, author)
         ) {
             // Concurrent cancel/accept race: child cancelled PENDING link while parent simultaneously accepted it.
-            // Re-emit our revocation so the parent converges to REVOKED even if the earlier cancel was lost.
+            // Re-emit our revocation so the parent converges to REVOKED even if the earlier cancel was lost. Queued
+            // right here it never went out: this refusal rolls the receive transaction back, the queued message
+            // included. So it is noted and sent after the transaction ([sendEndedLinkReminders]).
             if (ex.status == FamilyLinkStatus.REVOKED &&
                 ex.initiator == self &&
                 self == ex.childId &&
@@ -1434,7 +1498,7 @@ internal class GuardianConsentService(
                 val alreadyQueued = data.outbox().all().any {
                     it.kind == Kinds.FAMILY_LINK_REVOKE && it.objectId == ex.id && it.recipient == ex.parentId && it.state in activeOutbox
                 }
-                if (!alreadyQueued) emitLinkRevoke(self, ex.parentId, ex, nowMs)
+                if (!alreadyQueued) endedLinkReminders += ex.id to ex.parentId
             }
             return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
         }
@@ -1640,6 +1704,9 @@ internal class GuardianConsentService(
     private companion object {
         const val REEMIT_PAUSE_MS = 60L * 60 * 1000
         const val MAX_REFUSED_SENDS = 3
+
+        /** How many ended links with one child are said again at once ([remindOfEndedLink]); the newest ones. */
+        const val MAX_ENDED_LINK_REMINDERS = 3
         const val UNUSED_DECISION_WINDOW_MS = 30L * 24 * 3600 * 1000
     }
 }

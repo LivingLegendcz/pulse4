@@ -3637,6 +3637,8 @@ class ShareService internal constructor(
 
     /** Completes revocations queued by receive handlers (removal requests, queued items); returns how many ran. */
     fun drainPendingRevokes(nowMs: Long = System.currentTimeMillis()): Int = synchronized(planLock) {
+        // Eighth audit (7): what a handler could only note inside its (rolled back) transaction is sent now.
+        if (!identitySuspended()) consent.sendEndedLinkReminders(selfIdProvider(), nowMs)
         recipientRecheck.run(grants(), groups())
         val raw = settings.getRaw(PENDING_REVOKES_KEY) ?: return@synchronized 0
         val pending = runCatchingCancellable { json.decodeFromString(pendingRevokeSerializer, raw) }.getOrNull().orEmpty()

@@ -102,7 +102,11 @@ abstract class CircleBridgeWorld {
             onDropContactKey = { bridge.removeContact(it) },
             ownPublicKey = { info.publicKeyB64 },
         )
-        val transport = ReticulumTransport(bridge, settings, db, outbox) { buildGuardianConsentHandlers(share) }
+        val transport = ReticulumTransport(
+            bridge, settings, db, outbox,
+            // As ServiceLocator wires it: what handlers left for after their transaction is done right away.
+            afterReceive = { share.drainPendingRevokes() },
+        ) { buildGuardianConsentHandlers(share) }
 
         fun contactRow() = ContactRow(id, name, info.publicKeyB64, Pairing.fingerprint(info.publicKeyB64), now)
 

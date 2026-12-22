@@ -32,6 +32,7 @@ import kotlinx.serialization.json.Json
  * so that the removal of what was shared with it can still be sent. Then the key and what the member shared here
  * are dropped.
  */
+@Suppress("TooManyFunctions") // one class on purpose: every write of the passed-on keys goes through here
 internal class CircleKeyring(
     private val data: PulseDataAccess,
     private val settings: ShareSettingsAccess,
@@ -72,12 +73,16 @@ internal class CircleKeyring(
      * after the update was handled). Only an admin of that copy vouches; only members that take part in it next to
      * this device are taken; a contact keeps its own key and name. Runs inside the receive transaction.
      */
+    fun importFrom(self: String, author: String, stored: Group?, payload: String, nowMs: Long): Int =
+        importKeys(self, author, stored, CircleWire.readKeys(payload), nowMs)
+
+    /** [importFrom] for [keys] that were read from [author]'s update before ([CircleInvitations] keeps them). */
     @Suppress("ReturnCount")
-    fun importFrom(self: String, author: String, stored: Group?, payload: String, nowMs: Long): Int {
-        if (stored == null || stored.dissolved || self !in stored.activeMembers) return 0
-        if (!CircleAdminPolicy.hasAuthority(stored, author)) return 0
+    fun importKeys(self: String, author: String, stored: Group?, keys: Map<String, MemberKey>, nowMs: Long): Int {
+        if (keys.isEmpty() || stored == null) return 0
+        if (stored.dissolved || self !in stored.activeMembers || !CircleAdminPolicy.hasAuthority(stored, author)) return 0
         val contacts = data.contacts().allNow().mapTo(HashSet()) { it.identity }
-        val offered = CircleWire.readKeys(payload).filterKeys { it != self && it in stored.activeMembers && it !in contacts }
+        val offered = keys.filterKeys { it != self && it in stored.activeMembers && it !in contacts }
         val before = entries()
         val current = before.associateByTo(LinkedHashMap()) { it.identity }
         var taken = 0

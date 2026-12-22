@@ -87,10 +87,10 @@ internal object ReadinessPillar {
             }
         }
         val summary = when (verdict) {
-            Readiness.Verdict.ABOVE -> "Dnešní hodnoty jsou lepší než váš běžný stav."
-            Readiness.Verdict.USUAL -> "Dnešní hodnoty odpovídají vašemu běžnému stavu."
-            Readiness.Verdict.BELOW -> "Dnešní hodnoty jsou horší než váš běžný stav."
-            Readiness.Verdict.FAR_BELOW -> "Dnešní hodnoty jsou výrazně horší než váš běžný stav."
+            Readiness.Verdict.ABOVE -> "Připravenost je vyšší než obvykle."
+            Readiness.Verdict.USUAL -> "Připravenost je jako obvykle."
+            Readiness.Verdict.BELOW -> "Připravenost je nižší než obvykle."
+            Readiness.Verdict.FAR_BELOW -> "Připravenost je výrazně nižší než obvykle."
         }
         // U horšího dne se pojmenuje vstup, který se odchýlil nejvíc, aby bylo vidět, proč skóre kleslo.
         val worst = result.terms.minByOrNull { it.points }?.takeIf { it.verdict == Readiness.Verdict.BELOW || it.verdict == Readiness.Verdict.FAR_BELOW }

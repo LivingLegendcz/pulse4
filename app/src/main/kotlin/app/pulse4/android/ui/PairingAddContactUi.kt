@@ -100,7 +100,7 @@ internal fun AddContactSection(sl: ServiceLocator, entry: PairingEntry, onMessag
                 // H2-01: uložení pošle druhé straně pozdrav s naším klíčem a zruší čekání fronty na ni.
                 val payload = pending.payload
                 val outcome = withContext(Dispatchers.IO) {
-                    runCatchingCancellable { sl.contactPairing.saveContact(payload.pub, payload.addr, payload.name, payload.t) }.getOrNull()
+                    runCatchingCancellable { sl.contactPairing.saveContact(payload.pub, payload.addr, payload.name, payload.t, mailbox = payload.mailbox) }.getOrNull()
                 }
                 saving = false
                 if (outcome is PairingOutcome.Saved) {

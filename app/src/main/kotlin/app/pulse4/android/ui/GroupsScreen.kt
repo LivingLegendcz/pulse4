@@ -2,11 +2,14 @@
 
 package app.pulse4.android.ui
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.text.style.TextAlign
 import app.pulse4.domain.runCatchingCancellable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.pulse4.domain.czechName
-
 import android.graphics.Bitmap
 import android.graphics.Color as AColor
 import androidx.compose.foundation.BorderStroke
@@ -476,13 +479,12 @@ private fun GroupsTreeRootView(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                                    Text(
+                                    FitText(
                                         lbl,
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                         color = Color(0xFF94A3B8),
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1
+                                        minFontSize = 6.5.sp,
+                                        maxFontSize = 9.sp,
                                     )
                                     Text(
                                         valueStr,
@@ -499,7 +501,7 @@ private fun GroupsTreeRootView(
                     Spacer(Modifier.height(14.dp))
 
                     Row(
-                        Modifier.fillMaxWidth(),
+                        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedButton(
@@ -507,28 +509,30 @@ private fun GroupsTreeRootView(
                             shape = RoundedCornerShape(14.dp),
                             border = BorderStroke(1.dp, Color(0xFF2DD4BF).copy(alpha = 0.7f)),
                             colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFF0A1924).copy(alpha = 0.75f)),
-                            modifier = Modifier.weight(1f)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f).fillMaxHeight()
                         ) {
                             Icon(Icons.Outlined.QrCode, contentDescription = null, tint = Color(0xFF2DD4BF), modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.ui_qr_parovani), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color(0xFF2DD4BF), maxLines = 1)
+                            Text(stringResource(R.string.ui_qr_parovani), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color(0xFF2DD4BF), textAlign = TextAlign.Center, maxLines = 2)
                         }
                         Button(
                             onClick = onOpenNewGroup,
                             shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
-                            modifier = Modifier.weight(1f)
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0369A1), contentColor = Color.White),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f).fillMaxHeight()
                         ) {
                             Icon(Icons.Outlined.GroupAdd, contentDescription = null, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.ui_novy_kruh), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(stringResource(R.string.ui_novy_kruh), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2)
                         }
                     }
 
                     Spacer(Modifier.height(8.dp))
 
                     Row(
-                        Modifier.fillMaxWidth(),
+                        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedButton(
@@ -536,22 +540,24 @@ private fun GroupsTreeRootView(
                             shape = RoundedCornerShape(14.dp),
                             border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.7f)),
                             colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFF0A1924).copy(alpha = 0.75f)),
-                            modifier = Modifier.weight(1f)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f).fillMaxHeight()
                         ) {
                             Icon(Icons.Outlined.Security, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.ui_sdileni_a_opravneni), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8), maxLines = 1)
+                            Text(stringResource(R.string.ui_sdileni_a_opravneni), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8), textAlign = TextAlign.Center, maxLines = 2)
                         }
                         OutlinedButton(
                             onClick = onOpenAddFamily,
                             shape = RoundedCornerShape(14.dp),
                             border = BorderStroke(1.dp, Color(0xFFA855F7).copy(alpha = 0.7f)),
                             colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFF150F24).copy(alpha = 0.75f)),
-                            modifier = Modifier.weight(1f)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f).fillMaxHeight()
                         ) {
                             Icon(Icons.Outlined.FamilyRestroom, contentDescription = null, tint = Color(0xFFA855F7), modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.ui_pridat_dite), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color(0xFFA855F7), maxLines = 1)
+                            Text(stringResource(R.string.ui_pridat_dite), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color(0xFFA855F7), textAlign = TextAlign.Center, maxLines = 2)
                         }
                     }
                 }
@@ -2765,7 +2771,14 @@ internal fun PairingModalDialog(
     val invite by sl.contactPairing.invite.collectAsStateWithLifecycle()
     val mine by io(invite to (relayChoice == null)) {
         val info = sl.bridge.ensureStarted()
-        val text = Pairing.ownCode(info.publicKeyB64, info.deliveryHash, sl.settings.displayName, invite, sl.relaySelection.state().current)
+        val text = Pairing.ownCode(
+            info.publicKeyB64,
+            info.deliveryHash,
+            sl.settings.displayName,
+            invite,
+            mailbox = sl.contactMailboxes.ownForPairingCode(),
+            relay = sl.relaySelection.state().current,
+        )
         Triple(text, Pairing.fingerprint(info.publicKeyB64), qrBitmap(text))
     }
 

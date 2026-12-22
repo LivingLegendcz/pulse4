@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Seznamy propojovacich serveru a schranek (Nastaveni, Pripojeni). Anglictina je ve values-en/. -->
+<resources>
+    <string name="connection_relays_title">PROPOJOVACÍ SERVERY (%1$d)</string>
+    <string name="connection_relays_empty">Nemáte uložený žádný propojovací server. Data se předávají jen na společné Wi-Fi.</string>
+    <string name="connection_relay_added">Server %1$s je v seznamu.</string>
+    <string name="connection_relay_removed">Server je odebraný.</string>
+    <string name="connection_mailboxes_title">Schránky pro zprávy, když je telefon vypnutý:</string>
+    <string name="connection_mailboxes_empty">Nemáte žádnou schránku. Zprávy dorazí, jen když jsou oba telefony připojené ve stejnou chvíli.</string>
+    <string name="connection_mailbox_address">Adresa schránky (32 znaků)</string>
+    <string name="connection_mailbox_added">Schránka je v seznamu. Kontakty se o ní dozvědí při další synchronizaci.</string>
+    <string name="connection_mailbox_removed">Schránka je odebraná.</string>
+    <string name="connection_order_hint">Používá se první, který funguje. Když vypadne, nastoupí další v pořadí.</string>
+    <string name="connection_status_in_use">Právě se používá</string>
+    <string name="connection_status_failed">Neodpovídá, zkusí se později</string>
+    <string name="connection_status_ready">Připraveno jako záloha</string>
+    <string name="connection_status_off">Vypnuto</string>
+    <string name="connection_network_any">Wi-Fi i mobilní data</string>
+    <string name="connection_network_wifi">Jen Wi-Fi</string>
+    <string name="connection_network_cellular">Jen mobilní data</string>
+    <string name="connection_enable">Používat %1$s</string>
+    <string name="connection_test">Vyzkoušet</string>
+    <string name="connection_test_ok">Odpovídá (%1$d ms)</string>
+    <string name="connection_test_failed">Neodpovídá</string>
+    <string name="connection_move_up">Posunout %1$s výš</string>
+    <string name="connection_move_down">Posunout %1$s níž</string>
+    <string name="connection_remove">Odebrat %1$s</string>
+</resources>

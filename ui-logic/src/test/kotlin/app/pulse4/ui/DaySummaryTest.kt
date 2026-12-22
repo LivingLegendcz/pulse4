@@ -1,0 +1,107 @@
+package app.pulse4.ui
+
+import app.pulse4.analytics.NightDeviation
+import app.pulse4.domain.MetricObservation
+import app.pulse4.domain.MetricType
+import app.pulse4.domain.Provider
+import java.time.LocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class DaySummaryTest {
+    private val today = LocalDate.of(2026, 12, 22)
+
+    private fun obs(type: MetricType, back: Int, value: Double, deleted: Boolean = false) = today.minusDays(back.toLong()).let { d ->
+        MetricObservation(
+            id = "$type-$d-$value", provider = Provider.GARMIN_PERSONAL, accountId = "acc", externalId = null, type = type,
+            startUtcMs = d.toEpochDay() * 86_400_000L, value = value, zoneId = "Europe/Prague", localDate = d.toString(), deleted = deleted,
+        )
+    }
+
+    private val usual = mapOf(
+        MetricType.SLEEP_DURATION to 7.25 * 3600, MetricType.HRV to 53.0, MetricType.RESTING_HEART_RATE to 50.0,
+        MetricType.BODY_BATTERY to 85.0, MetricType.STEPS to 9000.0,
+    )
+
+    private fun rows(todayValues: Map<MetricType, Double>, days: Int = 61) =
+        usual.flatMap { (t, v) -> (1..days).map { obs(t, it, v * (1 + ((it * 7) % 13 - 6) * 0.008)) } } +
+            todayValues.map { (t, v) -> obs(t, 0, v) }
+
+    private fun day(rows: List<MetricObservation>) = assertIs<NightDeviation.Result.Day<MetricType>>(DaySummaries.of(rows, today).night)
+
+    private val ordinary = usual - MetricType.STEPS
+
+    @Test
+    fun `short sleep with low hrv is a day below usual with both values named`() {
+        val d = day(rows(ordinary + mapOf(MetricType.SLEEP_DURATION to 6.0 * 3600, MetricType.HRV to 41.0)))
+        assertTrue(d.below)
+        assertEquals(setOf(MetricType.HRV, MetricType.SLEEP_DURATION), d.differing.map { it.key }.toSet())
+        assertEquals(53.0, d.differing.first { it.key == MetricType.HRV }.usual, 0.6)
+    }
+
+    @Test
+    fun `higher resting heart rate is worse and lower is not`() {
+        assertEquals(listOf(MetricType.RESTING_HEART_RATE), day(rows(ordinary + (MetricType.RESTING_HEART_RATE to 58.0))).differing.map { it.key })
+        assertFalse(day(rows(ordinary + (MetricType.RESTING_HEART_RATE to 40.0))).below)
+    }
+
+    @Test
+    fun `few steps this morning are never judged`() {
+        val d = day(rows(ordinary + (MetricType.STEPS to 200.0)))
+        assertFalse(d.below)
+        assertTrue(d.differing.isEmpty())
+        assertTrue(d.compared.none { it.key == MetricType.STEPS })
+    }
+
+    @Test
+    fun `days outside the fixed window and deleted rows do not matter`() {
+        val base = rows(ordinary)
+        val noise = (62..90).map { obs(MetricType.HRV, it, 200.0) } + obs(MetricType.HRV, 0, 5.0, deleted = true)
+        assertEquals(DaySummaries.of(base, today), DaySummaries.of(base + noise, today))
+    }
+
+    @Test
+    fun `new user learns first, missing night waits`() {
+        assertEquals(NightDeviation.Result.Learning(12), DaySummaries.of(rows(ordinary, days = 12), today).night)
+        assertEquals(NightDeviation.Result.WaitingForNight, DaySummaries.of(rows(emptyMap()), today).night)
+        assertEquals(NightDeviation.Result.NoData, DaySummaries.of(emptyList(), today).night)
+    }
+
+    @Test
+    fun `unusually active yesterday is mentioned, an ordinary one is not`() {
+        val base = rows(ordinary)
+        assertNull(DaySummaries.of(base, today).busyYesterday)
+        val busy = base.filterNot { it.type == MetricType.STEPS && it.localDate == today.minusDays(1).toString() } + obs(MetricType.STEPS, 1, 21_000.0)
+        val y = assertNotNull(DaySummaries.of(busy, today).busyYesterday)
+        assertEquals(21_000.0, y.steps)
+        assertEquals(9000.0, y.usual, 100.0)
+    }
+
+    @Test
+    fun `usual value excludes the compared day and needs a week of data`() {
+        val r = (1..7).map { obs(MetricType.WEIGHT, it * 7, 80.0) } + obs(MetricType.WEIGHT, 0, 90.0)
+        assertEquals(80.0, UsualValue.of(MetricType.WEIGHT, r, today))
+        assertNull(UsualValue.of(MetricType.WEIGHT, r.drop(1), today))
+        assertNull(UsualValue.of(MetricType.ECG_AFIB, r, today))
+    }
+
+    @Test
+    fun `difference size reads as plain words and hides a rounded zero`() {
+        val f = Fmt()
+        assertEquals("1 h 5 min", MetricDelta.magnitude(MetricType.SLEEP_DURATION, -3900.0, "h", f))
+        assertEquals("12 min", MetricDelta.magnitude(MetricType.SLEEP_DURATION, 720.0, "h", f))
+        assertEquals("12 ms", MetricDelta.magnitude(MetricType.HRV, -12.2, "ms", f))
+        assertEquals("5", MetricDelta.magnitude(MetricType.BODY_BATTERY, 5.0, "/ 100", f))
+        assertEquals("21\u00a0300", UsualValue.steps(21_342.0, f))
+        assertEquals("900", UsualValue.steps(912.0, f))
+        assertEquals("0,4 kg", MetricDelta.magnitude(MetricType.WEIGHT, 0.4, "kg", f))
+        assertEquals("0,9 lb", MetricDelta.magnitude(MetricType.WEIGHT, 0.4, "kg", Fmt(units = UnitSystem.IMPERIAL)))
+        assertNull(MetricDelta.magnitude(MetricType.HRV, 0.3, "ms", f))
+        assertNull(MetricDelta.magnitude(MetricType.SLEEP_DURATION, 20.0, "h", f))
+    }
+}

@@ -276,7 +276,7 @@ fun RnsQrImportDialog(
                                 onClick = {
                                     saving = true
                                     scope.launch(Dispatchers.IO) {
-                                        RelayAddress.of(cfg.host, cfg.port)?.let { sl.relaySelection.use(it, cfg.propagationNode) }
+                                        RelayAddress.of(cfg.host, cfg.port)?.let { sl.relaySelection.use(it, cfg.propagationNode, cfg.name) }
                                         withContext(Dispatchers.Main) {
                                             saving = false
                                             onImported(cfg)

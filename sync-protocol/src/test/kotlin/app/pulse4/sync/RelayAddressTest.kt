@@ -45,14 +45,14 @@ class RelayAddressTest {
     }
 
     @Test fun `the pairing code carries the relay and an older code does without`() {
-        assertEquals("relay.example.org:4965", parsed(Pairing.ownCode(pub, address, "Petr", null, relay)).relay)
+        assertEquals("relay.example.org:4965", parsed(Pairing.ownCode(pub, address, "Petr", null, relay = relay)).relay)
         val without = Pairing.ownCode(pub, address, "Petr", null)
         assertFalse("relay" in without, "a phone without a relay shows the same code as before")
         assertNull(parsed(without).relay)
     }
 
     @Test fun `a home server is not handed out and a wrong one does not spoil the code`() {
-        assertNull(parsed(Pairing.ownCode(pub, address, "Petr", null, RelayAddress.parse("192.168.1.5"))).relay)
+        assertNull(parsed(Pairing.ownCode(pub, address, "Petr", null, relay = RelayAddress.parse("192.168.1.5"))).relay)
         for (bad in listOf("https://evil.example/x", "10.0.0.1:4242", "x".repeat(400), "")) {
             assertNull(parsed(Pairing.encode(PairingPayload(1, pub, address, "Petr", relay = bad))).relay, bad)
         }
@@ -60,13 +60,13 @@ class RelayAddressTest {
 
     @Test fun `the longest code with a relay still fits`() {
         val long = assertNotNull(RelayAddress.of((1..4).joinToString(".") { "x".repeat(60) }, 65_535))
-        val code = Pairing.ownCode(pub, address, "Ř".repeat(200), Pairing.newInvite(), long)
+        val code = Pairing.ownCode(pub, address, "Ř".repeat(200), Pairing.newInvite(), "ab".repeat(16), long)
         assertTrue(code.length <= Pairing.MAX_CHARS, "${code.length}")
         assertEquals(long.toString(), parsed(code).relay)
     }
 
     @Test fun `a relay is read from a person's pairing code and from the shared connection`() {
-        assertEquals(ScannedRelay(relay, null), RelayCode.read(Pairing.ownCode(pub, address, "Petr", null, relay)))
+        assertEquals(ScannedRelay(relay, null), RelayCode.read(Pairing.ownCode(pub, address, "Petr", null, relay = relay)))
         val config = RnsNodeQr.encode(RnsNodeConfig(name = "Doma", host = "relay.example.org", port = 4965, propagationNode = "AB".repeat(16)))
         assertEquals(ScannedRelay(relay, "ab".repeat(16)), RelayCode.read(config))
         assertNull(RelayCode.read(Pairing.ownCode(pub, address, "Petr", null)), "a code without a relay")

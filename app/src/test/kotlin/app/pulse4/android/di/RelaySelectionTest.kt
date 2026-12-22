@@ -53,6 +53,17 @@ class RelaySelectionTest {
         assertEquals(0, applied)
     }
 
+    @Test fun `a newly chosen relay goes first and the previous ones stay as backups`() = check { settings, selection, _ ->
+        settings.addRelayServer("first.example.org", 4242)
+        settings.propagationNode = "cd".repeat(16)
+        selection.use(relay, "ab".repeat(16), "Relay of Petr")
+        assertEquals(listOf("relay.example.org:4965", "first.example.org:4242"), settings.relayServers.map { it.key })
+        assertEquals("Relay of Petr", settings.relayServers.first().name)
+        assertEquals(listOf("ab".repeat(16), "cd".repeat(16)), settings.mailboxes.map { it.hash })
+        selection.wifiOnly()
+        assertEquals("Wi-Fi only keeps the list", 2, settings.relayServers.size)
+    }
+
     @Test fun `only Wi-Fi is a decision, later is not, and a relay chosen afterwards works`() = check { settings, selection, _ ->
         selection.later()
         assertTrue(selection.state().postponed)

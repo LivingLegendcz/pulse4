@@ -153,6 +153,8 @@ internal class RemapSigners(val old: (ByteArray) -> ByteArray, val new: (ByteArr
  *   key on. The admin that vouched for a key follows its new id.
  * - `peer.capabilities` (review I-09): what the old identity announced moves with it when the app behind it stays
  *   the same ([LedgerRemap.MOVE]); otherwise it is forgotten and exchanged again.
+ * - `connection.contactMailboxes`: the mailboxes of the old identity move when the app behind it stays the same,
+ *   otherwise they are forgotten; the own list is sent to the new identity again ([ContactMailboxService.remap]).
  * - `circles.charters` (sixth audit, 2): signed, never rewritten. With the own identity the old key signs the role
  *   over to the new identity ([CircleCharterHandover]); it is the last thing only that key can do.
  * - `guardian_consent`: never rewritten; the caller records an [app.pulse4.sharing.IdentityAlias] with the old key.
@@ -226,7 +228,7 @@ internal class IdentityRemap(private val db: AppDatabase) {
         const val PLANNER_STATE_KEY = "share.planner.state"
 
         /** Settings a step of its own rewrites (not through the generic JSON walk of [JSON_SETTING_KEYS]). */
-        val STRUCTURED_SETTING_KEYS = listOf(CircleMemberKeys.KEY, PeerCapabilityExchange.KEY, CircleCharterStore.KEY)
+        val STRUCTURED_SETTING_KEYS = listOf(CircleMemberKeys.KEY, PeerCapabilityExchange.KEY, CircleCharterStore.KEY, ContactMailboxService.KEY)
 
         /**
          * Settings that name people or circles and are left alone on purpose, each with the reason. A setting that
@@ -270,6 +272,7 @@ internal class IdentityRemap(private val db: AppDatabase) {
             "circle_key" to Step(::circleKeys),
             "capability" to Step(::capabilities),
             "circle_charter" to Step(::charters),
+            "contact_mailbox" to Step(::contactMailboxes),
         )
 
         private fun contacts(c: Ctx): Int {
@@ -635,6 +638,16 @@ internal class IdentityRemap(private val db: AppDatabase) {
                 if (moved != null) put(c.change.newId, moved)
             }
             c.writeSetting(PeerCapabilityExchange.KEY, JsonObject(state + (PEERS_KEY to JsonObject(next))).toString())
+            return 1
+        }
+
+        /** `connection.contactMailboxes`: see [ContactMailboxService.remap]. */
+        private fun contactMailboxes(c: Ctx): Int {
+            val next = ContactMailboxService.remap(
+                raw = c.db.settings().get(ContactMailboxService.KEY), oldId = c.change.oldId, newId = c.change.newId,
+                sameApp = c.scope.ledger == LedgerRemap.MOVE, own = c.scope.ownIdentity,
+            ) ?: return 0
+            c.writeSetting(ContactMailboxService.KEY, next)
             return 1
         }
 

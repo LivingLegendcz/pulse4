@@ -154,6 +154,9 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         _experimentalToolsEnabledFlow.value = get("ui.experimentalTools", "false").toBoolean()
         refreshAgeFlows()
         refreshZone()
+        // Seznamy, které ještě nikdo nečetl, se načtou až při prvním použití.
+        if (lazyRelayServers.isInitialized()) lazyRelayServers.value.value = readRelayServers()
+        if (lazyMailboxes.isInitialized()) lazyMailboxes.value.value = readMailboxes()
     }
 
     private val _unitSystemFlow = MutableStateFlow(UnitSystem.METRIC)
@@ -358,29 +361,111 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     private fun syncIntervalKey(p: SyncProvider) = "sync.${p.key}.intervalMin"
     private fun syncLastKey(p: SyncProvider) = "sync.${p.key}.lastAtMs"
 
-    var gatewayHost: String get() = get("gatewayHost", ""); set(v) = put("gatewayHost", v)
-    var gatewayPort: Int get() = get("gatewayPort", "4242").toInt(); set(v) = put("gatewayPort", v.toString())
-    /** Uložený seznam P2P uzlů (ve tvaru host:port), které lze v nastavení přepínat, přidávat i odebírat. */
-    var savedGatewayNodes: List<String>
-        get() = get("savedGatewayNodes", "")
-            .split(',')
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
-            .distinct()
-        set(v) = put("savedGatewayNodes", v.map { it.trim() }.filter { it.isNotBlank() }.distinct().joinToString(","))
+    private val connectionListsLock = Any()
+    private val lazyRelayServers = lazy { MutableStateFlow(readRelayServers()) }
+    private val lazyMailboxes = lazy { MutableStateFlow(readMailboxes()) }
+    private val _relayServersFlow by lazyRelayServers
+    private val _mailboxesFlow by lazyMailboxes
+
+    /** Seznam propojovacích serverů pro obrazovky; první čtení sahá do databáze, tedy mimo hlavní vlákno. */
+    val relayServersFlow: StateFlow<List<RelayServer>> get() = _relayServersFlow
+
+    /** Seznam vlastních schránek pro obrazovky; první čtení sahá do databáze, tedy mimo hlavní vlákno. */
+    val mailboxesFlow: StateFlow<List<Mailbox>> get() = _mailboxesFlow
+
+    @Volatile private var relaysMemo: Pair<String, List<RelayServer>>? = null
+    @Volatile private var mailboxesMemo: Pair<String, List<Mailbox>>? = null
+
+    private fun readRelayServers(): List<RelayServer> {
+        val raw = getRaw(KEY_RELAY_SERVERS) ?: return ConnectionLists.relaysFromLegacy(
+            host = get("gatewayHost", ""),
+            port = get("gatewayPort", "").toIntOrNull() ?: RelayServer.DEFAULT_PORT,
+            saved = get("savedGatewayNodes", "").split(',').filter { it.isNotBlank() },
+        )
+        relaysMemo?.takeIf { it.first == raw }?.let { return it.second }
+        return ConnectionLists.decodeRelays(raw).also { relaysMemo = raw to it }
+    }
+
+    private fun readMailboxes(): List<Mailbox> {
+        val raw = getRaw(KEY_MAILBOXES)
+            ?: return ConnectionLists.clean(listOf(Mailbox(get("propagationNode", "").trim().lowercase())))
+        mailboxesMemo?.takeIf { it.first == raw }?.let { return it.second }
+        return ConnectionLists.decodeMailboxes(raw).also { mailboxesMemo = raw to it }
+    }
+
+    /**
+     * Propojovací servery v pořadí, v jakém se zkoušejí. Obsahuje jen to, co přidal uživatel; prázdný seznam = jen
+     * místní Wi-Fi. Po změně zavolat `ReticulumBridge.applyPropagationNode()`.
+     */
+    var relayServers: List<RelayServer>
+        get() = readRelayServers()
+        set(v) = updateRelayServers { v }
+
+    /** Vlastní schránky v pořadí, v jakém se používají. Prázdný seznam = bez schránky (jen přímá výměna). */
+    var mailboxes: List<Mailbox>
+        get() = readMailboxes()
+        set(v) = updateMailboxes { v }
+
+    fun updateRelayServers(change: (List<RelayServer>) -> List<RelayServer>) {
+        synchronized(connectionListsLock) {
+            val next = ConnectionLists.clean(change(readRelayServers()))
+            put(KEY_RELAY_SERVERS, ConnectionLists.encodeRelays(next))
+            _relayServersFlow.value = next
+        }
+    }
+
+    fun updateMailboxes(change: (List<Mailbox>) -> List<Mailbox>) {
+        synchronized(connectionListsLock) {
+            val next = ConnectionLists.clean(change(readMailboxes()))
+            put(KEY_MAILBOXES, ConnectionLists.encodeMailboxes(next))
+            _mailboxesFlow.value = next
+        }
+    }
+
+    /** Přidá server bez duplicit a zapne ho: [first] = používat hned jako první, jinak jako poslední zálohu. */
+    fun addRelayServer(host: String, port: Int, name: String? = null, first: Boolean = true) =
+        updateRelayServers { list -> ConnectionLists.add(list, RelayServer(host.trim(), port, name), first) { it.copy(enabled = true) } }
+
+    /** Přidá vlastní schránku bez duplicit a zapne ji. */
+    fun addMailbox(hash: String, name: String? = null, first: Boolean = true) =
+        updateMailboxes { list -> ConnectionLists.add(list, Mailbox(hash.trim().lowercase(), name), first) { it.copy(enabled = true) } }
+
+    /** Vypne všechny servery, ale nechá je v seznamu (volba „jen místní Wi-Fi“). */
+    fun disableRelayServers() = updateRelayServers { list -> list.map { it.copy(enabled = false) } }
+
+    /**
+     * Adresa prvního zapnutého serveru (prázdná = žádný). Zápis přepíše jen tuto položku; obrazovky používají
+     * [addRelayServer]. Který server se právě používá, říká `ReticulumBridge.gatewayHealth`.
+     */
+    var gatewayHost: String
+        get() = relayServers.firstOrNull { it.enabled }?.host.orEmpty()
+        set(v) = when {
+            v.isBlank() -> disableRelayServers()
+            gatewayHost.isBlank() -> addRelayServer(v, RelayServer.DEFAULT_PORT)
+            else -> replacePrimaryRelay { it.copy(host = v.trim()) }
+        }
+    var gatewayPort: Int
+        get() = relayServers.firstOrNull { it.enabled }?.port ?: RelayServer.DEFAULT_PORT
+        set(v) = replacePrimaryRelay { it.copy(port = v) }
+
+    private fun replacePrimaryRelay(change: (RelayServer) -> RelayServer) = updateRelayServers { list ->
+        val current = list.firstOrNull { it.enabled }
+        list.map { if (it === current) change(it) else it }
+    }
     var rnsOnboardingCompleted: Boolean
         get() {
             val saved = getRaw("rnsOnboardingCompleted")
             if (saved != null) return saved.toBoolean()
-            val existingHost = getRaw("gatewayHost")
-            return !existingHost.isNullOrBlank()
+            return gatewayHost.isNotBlank()
         }
         set(v) = put("rnsOnboardingCompleted", v.toString())
     var rnsAdvancedMode: Boolean get() = get("rnsAdvancedMode", "false").toBoolean(); set(v) = put("rnsAdvancedMode", v.toString())
     /** Current local age state; read-only here, changed solely through [ageProfileManager]. */
     val ageState: AgeState get() = ageProfileManager.state.also { _ageStateFlow.value = it; _isMinorFlow.value = it != AgeState.ADULT }
-    /** Hash LXMF propagation destination; prázdné = bez schránky (jen přímá výměna). */
-    var propagationNode: String get() = get("propagationNode", ""); set(v) = put("propagationNode", v.trim().lowercase())
+    /** První zapnutá vlastní schránka; prázdné = bez schránky. Zápis nahradí celý seznam, obrazovky používají [addMailbox]. */
+    var propagationNode: String
+        get() = mailboxes.firstOrNull { it.enabled }?.hash.orEmpty()
+        set(v) = updateMailboxes { listOf(Mailbox(v.trim().lowercase())) }
 
     /**
      * Vlastní zdroj mapy: adresa stylu nebo šablona dlaždic, volitelně s textem atribuce za mezerou
@@ -454,6 +539,8 @@ class Settings(private val dbProvider: () -> AppDatabase) {
 
     /** Nastavení běží na pozadí v pracovních vláknech; volejte mimo hlavní vlákno. */
     companion object {
+        const val KEY_RELAY_SERVERS = "connection.relayServers"
+        const val KEY_MAILBOXES = "connection.mailboxes"
         const val KEY_OWN_PLAN_ID = "training.ownPlanId"
         const val KEY_LIVE_DELIVERY = "liveDelivery.enabled"
         const val KEY_LEGACY_BACKGROUND_SERVICE = "backgroundServiceEnabled"

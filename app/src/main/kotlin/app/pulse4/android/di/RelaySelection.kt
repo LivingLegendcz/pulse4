@@ -30,12 +30,13 @@ class RelaySelection(private val settings: Settings, private val applyConnection
         )
     }
 
-    /** Uživatel server vybral a potvrdil. [mailbox] je schránka z QR kódu serveru; bez ní dosavadní schránka zůstává. */
-    fun use(relay: RelayAddress, mailbox: String? = null) {
-        settings.savedGatewayNodes = (settings.savedGatewayNodes + relay.toString()).distinct()
-        settings.gatewayHost = relay.host
-        settings.gatewayPort = relay.port
-        mailbox?.let { settings.propagationNode = it }
+    /**
+     * Uživatel server vybral a potvrdil: bude první v seznamu a dosavadní servery za ním zůstanou jako záložní.
+     * [mailbox] je schránka z QR kódu serveru, zařadí se stejně; bez ní se seznam schránek nemění.
+     */
+    fun use(relay: RelayAddress, mailbox: String? = null, name: String? = null) {
+        settings.addRelayServer(relay.host, relay.port, name?.takeIf { it.isNotBlank() && it != relay.host })
+        mailbox?.let { settings.addMailbox(it) }
         settings.networkMode = modeAfterChoosingNode(settings.networkMode)
         decided()
     }

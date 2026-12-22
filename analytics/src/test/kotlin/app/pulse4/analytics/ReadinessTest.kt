@@ -134,8 +134,8 @@ class ReadinessTest {
     fun `usual value is reported in the units of the input`() {
         val r = Readiness.evaluate(inputs(Signal.HRV to alternating(60.0, 6.0, today = 60.0), Signal.RESTING_HR to flat(55.0, today = 55.0)))
         val hrv = r.terms.first { it.signal == Signal.HRV }
-        // Geometrický průměr 15 × 66 a 14 × 54 ms.
-        assertEquals(59.9, hrv.usual, 0.1)
+        // Medián 15 × 66 a 14 × 54 ms, stejný jako na kartě „Váš den“.
+        assertEquals(66.0, hrv.usual, 0.1)
         assertEquals(29, hrv.baselineDays)
         assertEquals(55.0, r.terms.first { it.signal == Signal.RESTING_HR }.usual)
     }

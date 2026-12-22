@@ -1,0 +1,136 @@
+package app.pulse4.android.reticulum
+
+import app.pulse4.android.data.AppDatabase
+import app.pulse4.android.data.CurrentTransport
+import app.pulse4.android.data.NetworkRestriction
+import app.pulse4.android.data.RelayServer
+import app.pulse4.android.data.Settings
+import app.pulse4.android.withJdbcRoomDb
+import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.nio.file.Files
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** Switching between the relay servers in the user's order, over real TCP connections on loopback. */
+class RelayFailoverTest {
+    private val nodes = ArrayList<FakeTransportNode>()
+    private val bridges = ArrayList<ReticulumBridge>()
+    private val dirs = ArrayList<File>()
+
+    @AfterTest
+    fun cleanUp() {
+        bridges.forEach { runCatching { it.stop() } }
+        nodes.forEach { it.close() }
+        dirs.forEach { it.deleteRecursively() }
+    }
+
+    private fun node() = FakeTransportNode().also { nodes += it }
+
+    /** A port on which nobody listens. */
+    private fun deadPort(): Int = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }
+
+    private fun relay(port: Int, network: NetworkRestriction = NetworkRestriction.ANY) = RelayServer("127.0.0.1", port, network = network)
+
+    private fun bridge(db: AppDatabase, relays: List<RelayServer>, setUp: ReticulumBridge.() -> Unit = {}): ReticulumBridge {
+        val dir = Files.createTempDirectory("pulse4-relay-failover").toFile().also { dirs += it }
+        val settings = Settings(db).apply { updateRelayServers { relays } }
+        return ReticulumBridge(
+            context = null, secrets = null, settings = settings, filesDirOverride = dir,
+            identitySeedOverride = ByteArray(32) { (it + 1).toByte() }, propagationNodeOverride = null, networkModeOverride = null,
+        ).also {
+            bridges += it
+            it.setUp()
+            it.ensureStarted()
+        }
+    }
+
+    private fun waitUntil(timeoutMs: Long, what: String, cond: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (cond()) return
+            Thread.sleep(20)
+        }
+        assertTrue(cond(), "timed out after $timeoutMs ms waiting for: $what")
+    }
+
+    private fun ReticulumBridge.onlineAt(port: Int) = isGatewayOnline && gatewayHealth.value.port == port
+
+    @Test
+    fun deadFirstServerIsSkippedAtOnceAndReportedAsFailed() = withJdbcRoomDb { db ->
+        val dead = deadPort()
+        val backup = node()
+        val b = bridge(db, listOf(relay(dead), relay(backup.port)))
+
+        waitUntil(3_000, "backup server is used") { b.onlineAt(backup.port) }
+        assertEquals("127.0.0.1:${backup.port}", b.relayUse().activeKey)
+        assertEquals(setOf("127.0.0.1:$dead"), b.relayUse().failedKeys)
+    }
+
+    @Test
+    fun serverThatGoesDownIsReplacedByTheNextOne() = withJdbcRoomDb { db ->
+        val first = node()
+        val backup = node()
+        val b = bridge(db, listOf(relay(first.port), relay(backup.port)))
+        waitUntil(5_000, "first server is used") { b.onlineAt(first.port) }
+
+        first.close()
+        waitUntil(8_000, "backup server is used") { b.onlineAt(backup.port) }
+    }
+
+    @Test
+    fun phoneReturnsToThePreferredServerOnceItAnswersAgain() = withJdbcRoomDb { db ->
+        val first = node()
+        val backup = node()
+        var transport = CurrentTransport.CELLULAR
+        val b = bridge(db, listOf(relay(first.port, NetworkRestriction.WIFI_ONLY), relay(backup.port))) {
+            relayReturnCheckMs = 100L
+            transportOverride = { transport }
+        }
+        waitUntil(5_000, "backup server is used on mobile data") { b.onlineAt(backup.port) }
+        Thread.sleep(400)
+        assertEquals(0, first.clientCount, "a Wi-Fi only server must not be contacted on mobile data")
+
+        transport = CurrentTransport.WIFI_LIKE
+        b.startGatewayClient()
+        waitUntil(5_000, "preferred server is used on Wi-Fi") { b.onlineAt(first.port) }
+
+        transport = CurrentTransport.CELLULAR
+        b.onDefaultNetworkChanged()
+        waitUntil(5_000, "back to the server allowed on mobile data") { b.onlineAt(backup.port) }
+    }
+
+    @Test
+    fun liveBackupConnectionMovesToThePreferredServerByItself() = withJdbcRoomDb { db ->
+        val first = node()
+        val backup = node()
+        var transport = CurrentTransport.CELLULAR
+        val b = bridge(db, listOf(relay(first.port, NetworkRestriction.WIFI_ONLY), relay(backup.port), relay(deadPort()))) {
+            relayReturnCheckMs = 100L
+            transportOverride = { transport }
+        }
+        waitUntil(5_000, "backup server is used") { b.onlineAt(backup.port) }
+        Thread.sleep(300) // the session settles; on mobile data there is nothing better to return to
+        transport = CurrentTransport.WIFI_LIKE
+        b.onDefaultNetworkChanged()
+        waitUntil(5_000, "moved to the preferred server") { b.onlineAt(first.port) }
+        waitUntil(3_000, "backup connection is closed") { backup.clientCount == 0 }
+        assertTrue(b.relayUse().failedKeys.isEmpty(), "a server the phone left on purpose has not failed")
+    }
+
+    @Test
+    fun nothingIsContactedWhenNoServerIsAllowedOnThisNetwork() = withJdbcRoomDb { db ->
+        val wifiOnly = node()
+        val off = node()
+        val b = bridge(db, listOf(relay(wifiOnly.port, NetworkRestriction.WIFI_ONLY), relay(off.port).copy(enabled = false))) {
+            transportOverride = { CurrentTransport.CELLULAR }
+        }
+        Thread.sleep(700)
+        assertFalse(b.isGatewayOnline)
+        assertEquals(0, wifiOnly.clientCount + off.clientCount)
+    }
+}

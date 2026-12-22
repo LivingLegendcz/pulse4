@@ -21,6 +21,8 @@ data class PairingPayload(
      * něco odemykalo: žádost i s pozvánkou přijme jen uživatel po porovnání otisku. Starší verze pole ignorují.
      */
     val t: String? = null,
+    /** Schránka, do které mi má druhá strana ukládat zprávy; `null` = žádnou nemám. Starší verze pole přeskočí. */
+    val mailbox: String? = null,
     /**
      * Propojovací server, přes který je majitel kódu dostupný mimo společnou Wi-Fi ([RelayAddress], `server:port`);
      * `null` = žádný nepoužívá. Je to jen nabídka: druhý telefon se k němu připojí, až ji člověk potvrdí. Starší
@@ -52,8 +54,8 @@ object Pairing {
      *
      * @param relay propojovací server, který tento telefon používá; `null`, když žádný nemá nebo je jen na místní Wi-Fi
      */
-    fun ownCode(pub: String, address: String, name: String, invite: String?, relay: RelayAddress? = null): String =
-        encode(PairingPayload(FORMAT, pub, address, ownName(name, pub), cleanInvite(invite), relay = shareableRelay(relay)?.toString()))
+    fun ownCode(pub: String, address: String, name: String, invite: String?, mailbox: String? = null, relay: RelayAddress? = null): String =
+        encode(PairingPayload(FORMAT, pub, address, ownName(name, pub), cleanInvite(invite), cleanMailbox(mailbox), shareableRelay(relay)?.toString()))
 
     /** Server z domácí sítě se do kódu nepíše: druhý telefon by se na něj odjinud nepřipojil. */
     private fun shareableRelay(relay: RelayAddress?): RelayAddress? = relay?.takeUnless { it.onlyAtHome }
@@ -80,10 +82,11 @@ object Pairing {
         // s dlouhým jménem by se s ní nespároval. Délku celého kódu hlídá [MAX_CHARS].
         val name = ContactHello.cleanName(p.name)
         if (name.isEmpty()) return PairingResult.Invalid(PairingError.BAD_NAME)
+        // Vadná adresa schránky také ne: zprávy pak půjdou jako kontaktu, který schránku neoznámil.
         // Poškozená pozvánka kód neznehodnotí: spárovat jde i bez ní, jen žádost u protistrany nebude mít přednost.
         // Totéž platí pro server: neplatná nebo domácí adresa se jen nenabídne.
         val relay = shareableRelay(p.relay?.let(RelayAddress::parse))?.toString()
-        return PairingResult.Ok(p.copy(name = name, t = cleanInvite(p.t), relay = relay), fingerprint(p.pub))
+        return PairingResult.Ok(p.copy(name = name, t = cleanInvite(p.t), mailbox = cleanMailbox(p.mailbox), relay = relay), fingerprint(p.pub))
     }
 
     /** Otisk k nezávislému porovnání osobně nebo jiným kanálem (např. telefonem): `ab12 cd34 ef56 7890 …`. */
@@ -99,6 +102,8 @@ object Pairing {
 
     /** Pozvánka v podobě, v jaké ji vydává [newInvite]; cokoli jiného (cizí text, příliš dlouhé) je `null`. */
     fun cleanInvite(raw: String?): String? = raw?.takeIf(INVITE::matches)
+
+    private fun cleanMailbox(raw: String?): String? = raw?.lowercase()?.takeIf(ContactMailboxes::isValidHash)
 
     /** Porovnání pozvánek v konstantním čase (odesílatel nesmí pozvánku hádat podle doby odpovědi). */
     fun sameInvite(a: String?, b: String?): Boolean =

@@ -106,10 +106,11 @@ internal fun RelayChoicePanel(sl: ServiceLocator, entry: RelayChoiceEntry, onClo
         if (busy) return
         busy = true
         problem = null
+        val listedName = entry.listed?.firstOrNull { it.address == relay.address }?.name
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatchingCancellable {
-                    RelayProbe().check(relay.address).also { if (it.usable) sl.relaySelection.use(relay.address, relay.mailbox) }
+                    RelayProbe().check(relay.address).also { if (it.usable) sl.relaySelection.use(relay.address, relay.mailbox, listedName) }
                 }.onFailure { PLog.w("RelayChoice", it) { "Checking or saving the relay failed" } }.getOrNull()
             }
             busy = false

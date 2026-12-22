@@ -427,10 +427,24 @@ class ServiceLocator internal constructor(
         BridgeNetworkUsage(
             graceMs = BRIDGE_IDLE_STOP_MS,
             scheduler = BridgeNetworkUsage.executorScheduler(),
-            // Se schránkou počkají zprávy na uzlu do dalšího běhu pumpy; bez kontaktů nám nemá kdo psát. Kontakty bez
+            // S vlastní schránkou počkají zprávy v ní do dalšího běhu pumpy; bez kontaktů nám nemá kdo psát. Kontakty bez
             // schránky si zprávy předávají jen přímo, a tak tam spojení zůstává jako dřív (doručení má přednost).
-            canStopWhenIdle = { settings.propagationNode.isNotBlank() || db.contacts().allNow().isEmpty() },
+            canStopWhenIdle = { bridge.hasOwnMailbox() || db.contacts().allNow().isEmpty() },
         ) { bridge.stop() }
+    }
+
+    /** Kam ukládat zprávy kterému kontaktu a oznámení vlastních schránek kontaktům. */
+    val contactMailboxes by lazy {
+        ContactMailboxService(
+            db = { db },
+            settings = settings,
+            outbox = outbox,
+            selfId = { bridge.ensureStarted().deliveryHash },
+            register = { contact, mailboxes -> bridge.setContactMailboxes(contact, mailboxes) },
+            onQueued = {
+                if (settings.networkMode != app.pulse4.android.data.NetworkMode.MANUAL) app.pulse4.android.work.Scheduler.shareNow(context)
+            },
+        )
     }
     val planService by lazy {
         PlanService(RoomPlanStore(db) { shareService.effectiveGrants(System.currentTimeMillis()) })
@@ -442,9 +456,11 @@ class ServiceLocator internal constructor(
             beforePump = {
                 shareService.expireStaleConsents()
                 requestNotifier.reconcileSoon()
+                runCatchingCancellable { contactMailboxes.maintain() }
             },
             onNotAContact = { source, content -> contactPairing.onRefusedHello(source, content) },
             afterReceive = {
+                contactMailboxes.afterReceive()
                 shareService.drainPendingRevokes()
                 contactPairing.afterReceive()
                 requestNotifier.reconcileSoon()
@@ -458,7 +474,7 @@ class ServiceLocator internal constructor(
             suspended = { IdentityTransfer.suspended(settings::getRaw) },
         ) {
             (
-            planHandlers.handlers() + buildGuardianConsentHandlers(shareService) + buildIdentityHandlers({ identity }, { familyContinuity }) + buildFamilyAndWeightHandlers(
+            planHandlers.handlers() + contactMailboxes.handlers() + buildGuardianConsentHandlers(shareService) + buildIdentityHandlers({ identity }, { familyContinuity }) + buildFamilyAndWeightHandlers(
                 data = RoomPulseDataAccess(db),
                 settings = RealShareSettingsAccess(settings),
                 onSnapshotRequest = { childId, nowMs ->
@@ -505,6 +521,7 @@ class ServiceLocator internal constructor(
             onQueued = { shareService.scheduleUrgentShare() },
             forgetDeposit = { eventId, recipient -> bridge.purgeDepositCache(eventId, recipient) },
             onRequestChanged = { _, _ -> requestNotifier.reconcileSoon() },
+            onPaired = { address, mailbox -> contactMailboxes.onPaired(address, mailbox) },
         )
     }
     /** Vybraný propojovací server: ptá se na něj párování, mění se v Kruzích a v Nastavení. */

@@ -121,6 +121,7 @@ internal object IdentityBackupContent {
         FamilyContinuityService.KEY_PROMPT_SNOOZED_UNTIL,
         CircleCharterStore.KEY,
         CircleMemberKeys.KEY,
+        ContactMailboxService.KEY,
         CircleSuccessionService.TAKEOVERS_KEY,
         CircleSuccessionService.PROMPT_DISMISSED_KEY,
         RecipientRecheck.KEY,
@@ -142,6 +143,8 @@ internal object IdentityBackupContent {
         IdentityTransfer.KEY_HANDED_OVER to "what this phone did with its identity",
         IdentityTransfer.KEY_MOVE_SAVED to "what this phone did with a backup",
         IdentityTransfer.KEY_TAKEOVER to "what this phone took over",
+        Settings.KEY_RELAY_SERVERS to "how this phone connects; the user chooses servers on the new phone",
+        Settings.KEY_MAILBOXES to "how this phone connects; the contacts are told when the new phone has other mailboxes",
     )
 
     /** Settings whose key names a contact (a guardian's Withings user of each child). */

@@ -160,7 +160,9 @@ class DatesAndUnitsAppTest {
     @Test
     fun differenceFromTheMedianHasOneRuleOnTodayAndInTheDetail() {
         val personal = source("PersonalScreens.kt")
-        assertTrue("app.pulse4.ui.MetricDelta.vsMedian(mType, currentNumeric - usual.median, cfg.unit, fmt)" in personal)
+        // The tile says "o 12 ms méně než obvykle"; precision and unit still come from MetricDelta.
+        assertTrue("usualComparison(mType, currentNumeric, loaded.usualByType[mType], isToday, cfg.unit)" in personal)
+        assertTrue("MetricDelta.magnitude(type, value - usual, unit, fmt)" in source("DaySummaryCard.kt"))
         assertTrue("app.pulse4.ui.MetricDelta.vsMedian(type, diff, cfg.unit, fmt, bodyMode)" in personal)
         assertTrue(
             "app.pulse4.ui.MetricDelta.BodyMode(asShare = bodyUnitMode == BodyUnitMode.PERCENT, refWeightKg = rw)" in personal,

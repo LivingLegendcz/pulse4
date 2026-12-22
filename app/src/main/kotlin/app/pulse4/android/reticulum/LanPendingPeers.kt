@@ -1,7 +1,12 @@
 package app.pulse4.android.reticulum
 
+import app.pulse4.domain.runCatchingCancellable
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /**
  * Telefony nalezené na Wi-Fi (mDNS), které zatím nejde ověřit jako kontakt: v telefonu ještě žádný kontakt není,
@@ -47,6 +52,21 @@ internal class LanPendingPeers(
 
         /** Nejvýš tolik telefonů z Wi-Fi si most pamatuje s adresou (ochrana před zaplavením sítě ohlášeními). */
         const val MAX_LAN_PEERS = 128
+
+        /** Kolik zapamatovaných telefonů se při opakovaném pokusu ověřuje zároveň. */
+        const val RETRY_PARALLELISM = 8
+
+        /**
+         * Ověří [endpoints] znovu, nejvýš [parallel] zároveň, a počká na všechny. Jeden po druhém by každý telefon,
+         * který spojení přijme a neodpoví (uspaný, cizí zařízení na stejné adrese, zlomyslný), zdržel všechny další
+         * o celou lhůtu dotazu: se dvěma takovými čekal právě přidaný kontakt půl minuty, s plným seznamem minuty.
+         */
+        suspend fun retryAll(endpoints: List<Endpoint>, parallel: Int = RETRY_PARALLELISM, probe: (Endpoint) -> Unit) {
+            val gate = Semaphore(parallel)
+            coroutineScope {
+                for (endpoint in endpoints) launch { gate.withPermit { runCatchingCancellable { probe(endpoint) } } }
+            }
+        }
     }
 }
 
@@ -56,7 +76,7 @@ internal class LanPendingPeers(
  */
 internal class CoalescingTrigger(
     private val launch: (suspend () -> Unit) -> Job,
-    private val work: () -> Unit,
+    private val work: suspend () -> Unit,
 ) {
     private val requested = AtomicBoolean(false)
     private val running = AtomicBoolean(false)

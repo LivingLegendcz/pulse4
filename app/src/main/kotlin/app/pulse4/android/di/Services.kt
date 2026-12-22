@@ -3408,69 +3408,89 @@ class ShareService internal constructor(
                 )
             }
 
-            var revokedGrants = 0
-            var narrowedGrants = 0
-            for (g in grants().filter { it.active }) {
-                if (identity !in g.recipients) continue
-                if (g.recipients.size <= 1) {
-                    revokeLocked(g.id, nowMs)
-                    revokedGrants++
-                } else {
-                    saveGrantDirect(g.copy(recipients = g.recipients - identity))
-                    narrowedGrants++
-                }
-            }
-
-            var updatedGroups = 0
-            for (g in groups().values) {
-                // Audit 2026-12: drop the identity from admins and any handover too, and act as any co-admin.
-                if ((identity in g.members || identity in g.effectiveAdmins) && CircleAdminPolicy.hasAuthority(g, self)) {
-                    val updated = CircleAdminPolicy.withoutMember(g, identity)
-                    saveGroup(updated)
-                    broadcastMembershipUpdate(updated, nowMs, selfOverride = self)
-                    updatedGroups++
-                }
-            }
-
-            var revokedLinks = 0
-            for (link in familyLinks().filter {
-                it.status != FamilyLinkStatus.REVOKED && (it.parentId == identity || it.childId == identity)
-            }) {
-                if (consent.revokeFamilyLink(link.id, nowMs).isSuccess) {
-                    revokedLinks++
-                }
-            }
-
-            // První žádost o sdílení s tímto kontaktem, která ještě čeká na rodiče, se stahuje: pozdější schválení
-            // by odebraný kontakt vrátilo mezi příjemce.
-            consent.items(ConsentRole.CHILD_OUT)
-                .filter { it.status == ConsentStatus.PENDING && identity in it.proposedGrant?.recipients.orEmpty() }
-                .forEach { consent.withdrawRequest(it.requestId) }
-
+            val swept = sweepContactRelations(identity, self, nowMs)
             // Žádosti o odebrání dat, zrušení vazby a změny členství, které tento úklid sám zařadil, musí ještě odejít.
             // Stejně tak propuštění z dohledu, oznámení o něm a odpověď správci kruhu, pokud na kontakt ještě čekají.
+            outbox.cancelForRecipient(identity, keepKinds = Kinds.keptOnContactRemoval)
+            // Audit 2026-12 (32, 42): přijatá data, řádek kontaktu a značka úklidu se mění v jedné krátké transakci
+            // (jen databáze, žádná fronta ani transport). Příjem kontrolu kontaktu opakuje uvnitř své transakce, takže
+            // zpráva od kontaktu se buď zapsala dřív (a tady se smaže), nebo ji příjem po smazání odmítne. Klíč kontaktu
+            // se podrží, dokud úklidové zprávy neodejdou; do té doby se od něj přijímá jen jejich potvrzení.
+            data.inTransaction {
+                val contact = data.contacts().get(identity)
+                data.inbox().removeAllFrom(identity)
+                data.contacts().delete(identity)
+                contactCleanup.mark(contact, identity, nowMs)
+            }
+            // Co příjem stihl zapsat mezi prvním úklidem a smazáním kontaktu (třeba žádost o rodinnou vazbu), uklidí
+            // druhý průchod: od smazaného kontaktu už nic dalšího nepřibude.
+            val late = sweepContactRelations(identity, self, nowMs)
             outbox.cancelForRecipient(identity, keepKinds = Kinds.keptOnContactRemoval)
             val cancelledRows = data.outbox().all().filter { it.recipient == identity && it.state == app.pulse4.sync.DeliveryState.CANCELLED.name }
             for (row in cancelledRows) {
                 runCatchingCancellable { onCancelDepositCache(row.eventId, identity) }
             }
-            val contact = data.contacts().get(identity)
-            data.inbox().removeAllFrom(identity)
-            data.contacts().delete(identity)
             onRemoveContact(identity)
-            // Klíč kontaktu se zahodí, až budou doručeny (nebo vyprší); do té doby se od něj přijímá jen potvrzení.
-            contactCleanup.begin(contact, identity, nowMs)
+            contactCleanup.settle(identity)
 
             Result.success(
                 ContactDeleteSummary(
-                    revokedGrants = revokedGrants,
-                    narrowedGrants = narrowedGrants,
-                    updatedGroups = updatedGroups,
-                    revokedLinks = revokedLinks,
+                    revokedGrants = swept.revokedGrants + late.revokedGrants,
+                    narrowedGrants = swept.narrowedGrants + late.narrowedGrants,
+                    updatedGroups = swept.updatedGroups + late.updatedGroups,
+                    revokedLinks = swept.revokedLinks + late.revokedLinks,
                     cancelledOutbox = cancelledRows.size,
                 )
             )
         }
+
+    private class ContactSweep(val revokedGrants: Int, val narrowedGrants: Int, val updatedGroups: Int, val revokedLinks: Int)
+
+    /**
+     * Vazby na kontakt [identity], které odebrání kontaktu ruší: sdílení pro něj, členství v kruzích, které spravuji,
+     * rodinné vazby a žádosti o souhlas, které ho jmenují. Průchod je opakovatelný; co už je zrušené, nechá být.
+     */
+    private fun sweepContactRelations(identity: String, self: String, nowMs: Long): ContactSweep {
+        var revokedGrants = 0
+        var narrowedGrants = 0
+        for (g in grants().filter { it.active }) {
+            if (identity !in g.recipients) continue
+            if (g.recipients.size <= 1) {
+                revokeLocked(g.id, nowMs)
+                revokedGrants++
+            } else {
+                saveGrantDirect(g.copy(recipients = g.recipients - identity))
+                narrowedGrants++
+            }
+        }
+
+        var updatedGroups = 0
+        for (g in groups().values) {
+            // Audit 2026-12: drop the identity from admins and any handover too, and act as any co-admin.
+            if ((identity in g.members || identity in g.effectiveAdmins) && CircleAdminPolicy.hasAuthority(g, self)) {
+                val updated = CircleAdminPolicy.withoutMember(g, identity)
+                saveGroup(updated)
+                broadcastMembershipUpdate(updated, nowMs, selfOverride = self)
+                updatedGroups++
+            }
+        }
+
+        var revokedLinks = 0
+        for (link in familyLinks().filter {
+            it.status != FamilyLinkStatus.REVOKED && (it.parentId == identity || it.childId == identity)
+        }) {
+            if (consent.revokeFamilyLink(link.id, nowMs).isSuccess) {
+                revokedLinks++
+            }
+        }
+
+        // První žádost o sdílení s tímto kontaktem, která ještě čeká na rodiče, se stahuje: pozdější schválení
+        // by odebraný kontakt vrátilo mezi příjemce.
+        consent.items(ConsentRole.CHILD_OUT)
+            .filter { it.status == ConsentStatus.PENDING && identity in it.proposedGrant?.recipients.orEmpty() }
+            .forEach { consent.withdrawRequest(it.requestId) }
+        return ContactSweep(revokedGrants, narrowedGrants, updatedGroups, revokedLinks)
+    }
 
     private val pendingRevokeSerializer = kotlinx.serialization.builtins.MapSerializer(String.serializer(), String.serializer())
 

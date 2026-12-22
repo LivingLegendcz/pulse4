@@ -25,22 +25,45 @@ internal class ContactRemovalCleanup(
      * @return `true`, pokud úklid pokračuje (klíč zůstává)
      */
     fun begin(contact: ContactRow?, identity: String, nowMs: Long): Boolean {
+        mark(contact, identity, nowMs)
+        return settle(identity)
+    }
+
+    /**
+     * První půlka [begin], jen zápis do databáze: zapamatuje si klíč právě mazaného kontaktu. Volá se ve stejné
+     * transakci jako smazání řádku kontaktu (audit 2026-12 (32, 42)), aby příjem viděl buď kontakt, nebo úklid po něm
+     * a potvrzení úklidových zpráv nepropadlo mezerou mezi oběma zápisy. Frontu ani transport nevolá.
+     */
+    fun mark(contact: ContactRow?, identity: String, nowMs: Long) {
         val others = load().filterNot { it.identity == identity }
-        if (contact == null || !hasOpenMessages(identity)) {
-            save(others)
-            dropKey(identity)
-            return false
-        }
         save(
-            others + PendingContactRemoval(
-                identity = identity,
-                publicKeyB64 = contact.publicKeyB64,
-                displayName = contact.displayName,
-                removedAtMs = nowMs,
-                expiresAtMs = nowMs + PendingContactRemovals.KEEP_KEY_MS,
-            ),
+            if (contact == null) {
+                others
+            } else {
+                others + PendingContactRemoval(
+                    identity = identity,
+                    publicKeyB64 = contact.publicKeyB64,
+                    displayName = contact.displayName,
+                    removedAtMs = nowMs,
+                    expiresAtMs = nowMs + PendingContactRemovals.KEEP_KEY_MS,
+                )
+            },
         )
-        return true
+    }
+
+    /**
+     * Druhá půlka [begin], po zapsání transakce: nečeká-li na odebraný kontakt ve frontě žádná zpráva, jeho klíč se
+     * zahodí hned.
+     *
+     * @return `true`, pokud úklid pokračuje (klíč zůstává)
+     */
+    fun settle(identity: String): Boolean {
+        val pending = load()
+        val marked = pending.any { it.identity == identity }
+        if (marked && hasOpenMessages(identity)) return true
+        if (marked) save(pending.filterNot { it.identity == identity })
+        dropKey(identity)
+        return false
     }
 
     /** Dokončí úklid tam, kde už není co doručit nebo kde vypršela lhůta. Vrací počet dokončených. */

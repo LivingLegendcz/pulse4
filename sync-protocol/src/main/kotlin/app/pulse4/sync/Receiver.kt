@@ -146,11 +146,7 @@ class Receiver(
 
         // Pořadí kontrol: nejdřív identita, aby neověřený odesílatel nezískal žádnou odpověď.
         if (env.author != authenticatedSource) return Outcome.Rejected(RejectReason.AUTHOR_MISMATCH, null)
-        if (!store.isVerifiedContact(authenticatedSource)) {
-            // Odebraný kontakt v úklidu smí jen potvrdit naše zprávy; cokoli jiného od něj se zahodí bez odpovědi.
-            val ackOfRemovedContact = env.kind == Kinds.ACK && store.acceptsAckFrom(authenticatedSource)
-            if (!ackOfRemovedContact) return Outcome.Rejected(RejectReason.UNKNOWN_CONTACT, null)
-        }
+        if (!admits(authenticatedSource, env.kind)) return Outcome.Rejected(RejectReason.UNKNOWN_CONTACT, null)
         if (env.recipient != selfId) return reject(RejectReason.WRONG_RECIPIENT, authenticatedSource, env, nowMs)
         if (env.v > Wire.VERSION || env.v < 1) return reject(RejectReason.UNKNOWN_SCHEMA, authenticatedSource, env, nowMs)
         if (Wire.hashOf(msg.payload) != env.contentHash) return reject(RejectReason.HASH_MISMATCH, authenticatedSource, env, nowMs)
@@ -166,6 +162,9 @@ class Receiver(
                 val receiptKey = ReceiptKey.of(env.author, env.eventId)
                 val seen = store.receiptHash(receiptKey) ?: store.legacyReceiptHash(env.eventId, env.author)
                 when {
+                    // Audit 2026-12 (32, 42): kontakt mohl být odebrán mezi kontrolou výše a touto transakcí. Odebrání
+                    // maže kontakt i jeho přijatá data v jedné transakci, takže tady už platí konečný stav.
+                    !admits(authenticatedSource, env.kind) -> Result.Gone
                     seen != null && seen == env.contentHash -> Result.Dup
                     seen != null -> Result.Conflict
                     else -> {
@@ -193,10 +192,20 @@ class Receiver(
             Result.Dup -> Outcome.Duplicate(ack(env, Ack.Status.DUPLICATE, null, nowMs))
             Result.Gap -> Outcome.NeedSnapshot(ack(env, Ack.Status.NEED_SNAPSHOT, null, nowMs))
             Result.Conflict -> reject(RejectReason.ID_CONFLICT, authenticatedSource, env, nowMs)
+            Result.Gone -> Outcome.Rejected(RejectReason.UNKNOWN_CONTACT, null)
             is Result.Reject -> reject(result.reason, authenticatedSource, env, nowMs)
             is Result.Transient -> Outcome.Retry(result.cause)
         }
     }
+
+    /**
+     * Smí se od [source] přijmout zpráva druhu [kind]? Od ověřeného kontaktu cokoli; od odebraného kontaktu, po kterém
+     * se ještě uklízí, jen potvrzení našich zpráv. Jediné místo, které o přijetí podle odesílatele rozhoduje: volá se
+     * před transakcí (neznámý odesílatel nestojí zápis a nedostane odpověď) a znovu uvnitř ní, kde už nemůže
+     * proběhnout souběžné odebrání kontaktu (audit 2026-12 (32, 42)).
+     */
+    private fun admits(source: String, kind: String): Boolean =
+        store.isVerifiedContact(source) || (kind == Kinds.ACK && store.acceptsAckFrom(source))
 
     private sealed interface Result {
         data object Ok : Result
@@ -204,6 +213,9 @@ class Receiver(
         data object Dup : Result
         data object Gap : Result
         data object Conflict : Result
+
+        /** Odesílatel přestal být kontaktem dřív, než se zpráva stihla zapsat. */
+        data object Gone : Result
         data class Reject(val reason: RejectReason) : Result
         data class Transient(val cause: String) : Result
     }
@@ -218,6 +230,8 @@ class Receiver(
             val receiptKey = ReceiptKey.of(env.author, env.eventId)
             val seen = store.receiptHash(receiptKey) ?: store.legacyReceiptHash(env.eventId, env.author)
             when {
+                // Audit 2026-12 (32, 42): stejná kontrola jako u ostatních zpráv, až nad konečným stavem kontaktů.
+                !admits(env.author, Kinds.ACK) -> Result.Gone
                 seen != null && seen == env.contentHash -> Result.Dup
                 seen != null -> Result.Conflict
                 else -> {
@@ -235,6 +249,7 @@ class Receiver(
                 Outcome.AckProcessed
             }
             Result.Dup -> Outcome.Duplicate(null)
+            Result.Gone -> Outcome.Rejected(RejectReason.UNKNOWN_CONTACT, null)
             else -> Outcome.Rejected(RejectReason.ID_CONFLICT, null)
         }
     }

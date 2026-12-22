@@ -128,8 +128,14 @@ object CircleCharters {
     const val ROLE = "role"
     const val TAKEOVER = "takeover"
 
-    /** More records than this are not read (a circle changes its admins a handful of times in its life). */
+    /**
+     * A kept history has at most this many records (a circle changes its admins a handful of times in its life).
+     * One that would grow beyond is cut down to what still matters ([fitted]), never by leaving out what is new.
+     */
     const val MAX_RECORDS = 256
+
+    /** Of a history that came with more records than this, only so many are looked at (bounds the signature checks). */
+    private const val MAX_READ = 4 * MAX_RECORDS
     private const val MAX_STEP = 2_000_001
     private const val MAX_KEY_CHARS = 128
     private const val MAX_SIG_CHARS = 128
@@ -198,9 +204,12 @@ object CircleCharters {
 
     /** The records of [charter] that are well formed and really signed by the key of their signer. */
     private fun authentic(circleId: String, charter: CircleCharter?, crypto: CharterCrypto): List<CharterRecord> {
-        if (charter == null || !CircleIds.isFounderBound(circleId) || charter.records.size > MAX_RECORDS) return emptyList()
+        if (charter == null || !CircleIds.isFounderBound(circleId)) return emptyList()
+        // Ninth audit (22): a history over the cap used to prove nothing at all, so one record too many (an admin's
+        // own phone added it without a cap) cost the circle its whole proof. The size bounds the work, not the proof.
+        val read = if (charter.records.size <= MAX_READ) charter.records else charter.records.sortedBy { it.type != GENESIS }.take(MAX_READ)
         val owners = HashMap<String, Boolean>()
-        return charter.records.filter { r ->
+        return read.filter { r ->
             val key = charter.keys[r.signer]?.takeIf { it.length <= MAX_KEY_CHARS }
             key != null && wellFormed(r) &&
                 owners.getOrPut(r.signer) { crypto.identityOf(key) == r.signer } &&
@@ -221,11 +230,56 @@ object CircleCharters {
     ): CircleCharter {
         val a = known ?: CircleCharter()
         if (incoming == null || incoming.isEmpty) return a
-        val all = CircleCharter(incoming.keys + a.keys, (a.records + incoming.records).distinctBy { it.fact }.take(MAX_RECORDS))
+        // Ninth audit (22): the kept records used to come first and the list was cut at the cap, so a history an
+        // admin had filled up could never take another record (its own demotion, the next admin). Everything proven
+        // is looked at, and what does not fit is chosen by what it still proves ([needed]).
+        val all = CircleCharter(incoming.keys + a.keys, (a.records + incoming.records).distinctBy { it.fact })
         val view = evaluate(circleId, all, crypto, trustTakeover)
-        val kept = view.valid.sortedWith(compareBy<CharterRecord> { it.type != GENESIS }.thenBy { it.fact })
-        val signers = kept.mapTo(HashSet()) { it.signer }
-        return if (view.rooted) CircleCharter(all.keys.filterKeys { it in signers }.toSortedMap(), kept) else a
+        return if (view.rooted) kept(all.keys, view) else a
+    }
+
+    /**
+     * [charter] as it is while it fits [MAX_RECORDS]; otherwise only what it proves, cut down to the records that
+     * still matter. For the phone that adds its own records to the history it keeps.
+     */
+    fun fitted(circleId: String, charter: CircleCharter, crypto: CharterCrypto, trustTakeover: (CharterRecord) -> Boolean = { false }): CircleCharter {
+        if (charter.records.size <= MAX_RECORDS) return charter
+        val view = evaluate(circleId, charter, crypto, trustTakeover)
+        return if (view.rooted) kept(charter.keys, view) else charter
+    }
+
+    private fun kept(keys: Map<String, String>, view: CharterView): CircleCharter {
+        val records = (if (view.valid.size <= MAX_RECORDS) view.valid else needed(view))
+            .sortedWith(compareBy<CharterRecord> { it.type != GENESIS }.thenBy { it.fact })
+        val signers = records.mapTo(HashSet()) { it.signer }
+        return CircleCharter(keys.filterKeys { it in signers }.toSortedMap(), records)
+    }
+
+    /**
+     * The records of [view] a history cannot do without: the founder's, for every identity the one that proves the
+     * role it has now (its longest), and whatever those need to count (the role their signers signed with, back to
+     * the founder). A role somebody had in between, and a second signature under the same fact, prove nothing more.
+     * Should even that be too much, the identities with the longest histories give way last.
+     */
+    private fun needed(view: CharterView): List<CharterRecord> {
+        // [CharterView.valid] is in the order of proof: the first record of a role comes after its signer's.
+        val first = LinkedHashMap<Pair<String, Int>, CharterRecord>()
+        for (r in view.valid) first.getOrPut(r.subject to r.step) { r }
+        val keep = LinkedHashSet<CharterRecord>()
+        fun take(role: Pair<String, Int>) {
+            var next: Pair<String, Int>? = role
+            while (next != null) {
+                val r = first[next] ?: return
+                if (!keep.add(r)) return
+                next = if (r.type == ROLE) r.signer to r.signerStep else null
+            }
+        }
+        view.valid.firstOrNull { it.type == GENESIS }?.let { keep += it }
+        for (now in first.keys.filter { (id, step) -> step == view.step(id) }.sortedByDescending { it.second }) {
+            if (keep.size >= MAX_RECORDS) break
+            take(now)
+        }
+        return keep.take(MAX_RECORDS)
     }
 
     /**

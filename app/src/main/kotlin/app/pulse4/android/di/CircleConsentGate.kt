@@ -268,9 +268,10 @@ internal class CircleConsentGate(
     fun afterUpdate(self: String, circleId: String, author: String, payload: String, capture: CircleCapture) {
         if (capture.invitation || charters == null) return
         val kept = stored(circleId)
-        val current = kept ?: head(circleId)?.group
+        val parked = head(circleId)?.group
+        val current = kept ?: parked
         val hasSay = listOfNotNull(capture.before, current).any { CircleAdminPolicy.hasAuthority(it, author) }
-        if (current != null && hasSay) charters.absorb(current, CircleWire.readCharter(payload))
+        if (current != null && hasSay) charters.absorb(current, CircleWire.readCharter(payload), parked)
         if (c.age.state == AgeState.ADULT) invitations.settle(self, kept)
     }
 

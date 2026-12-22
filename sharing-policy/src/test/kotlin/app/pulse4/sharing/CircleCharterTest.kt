@@ -245,15 +245,61 @@ class CircleCharterTest {
     }
 
     @Test
-    fun `too many records or malformed ones are not read`() {
-        val many = (0 until CircleCharters.MAX_RECORDS).map { i ->
-            role(i.toString(16).padStart(32, '0'), 1, founder)
-        }
-        assertFalse(CircleCharters.evaluate(circleId, charter(genesis, *many.toTypedArray()), FakeCrypto).rooted)
+    fun `malformed records are not read`() {
         val odd = listOf(
             genesis.copy(step = 3), genesis.copy(nonce = "short"), role(bob, 0, founder), role("not-an-identity", 1, founder),
             role(bob, 1, founder, signerStep = 2), CharterRecord("other", bob, 1, founder, 1, sig = "x"),
         )
         assertTrue(odd.none { CircleCharters.wellFormed(it) })
+    }
+
+    /** What an admin can pile up: a role record for every step of one member, far more than a history holds. */
+    private fun filler(count: Int, signer: String = bob) = (1..count).map { role(carol, it, signer) }
+
+    @Test
+    fun `a history filled to the brim still takes the next record (ninth audit, 22)`() {
+        // Bob, an admin, signs a role record for every step Carol could ever have had.
+        val full = CircleCharters.join(circleId, charter(genesis, role(bob, 1, founder)), charter(genesis, role(bob, 1, founder), *filler(254).toTypedArray()), FakeCrypto)
+        assertEquals(CircleCharters.MAX_RECORDS, full.records.size)
+        // The founder demotes Bob and promotes the newcomer. The kept records used to come first, and these were cut off.
+        val next = charter(genesis, role(bob, 2, founder), role(newcomer, 1, founder))
+        val joined = CircleCharters.join(circleId, full, next, FakeCrypto)
+        val view = CircleCharters.evaluate(circleId, joined, FakeCrypto)
+        assertEquals(2, view.step(bob), "Bob's demotion is kept")
+        assertEquals(setOf(founder, newcomer), view.admins - carol)
+        assertEquals(254, view.step(carol), "what the pile said about Carol is still said, by one record")
+        assertTrue(joined.records.size <= CircleCharters.MAX_RECORDS)
+        assertTrue(joined.records.size < 10, "a role somebody had in between proves nothing more: ${joined.records.size}")
+        // The same from the other side, and again: nothing changes.
+        assertEquals(joined, CircleCharters.join(circleId, joined, full, FakeCrypto))
+    }
+
+    @Test
+    fun `a history over the cap is not thrown away as a whole (ninth audit, 22)`() {
+        // An admin's own phone added its record to a full history: 257 and more records used to prove nothing.
+        val over = charter(genesis, role(bob, 1, founder), *filler(300).toTypedArray(), role(newcomer, 1, founder))
+        val view = CircleCharters.evaluate(circleId, over, FakeCrypto)
+        assertTrue(view.rooted)
+        assertEquals(setOf(founder, bob, newcomer), view.admins)
+        val fitted = CircleCharters.fitted(circleId, over, FakeCrypto)
+        assertTrue(fitted.records.size <= CircleCharters.MAX_RECORDS)
+        val after = CircleCharters.evaluate(circleId, fitted, FakeCrypto)
+        assertEquals(view.admins, after.admins)
+        assertEquals(listOf(view.step(bob), view.step(carol), view.step(newcomer)), listOf(after.step(bob), after.step(carol), after.step(newcomer)))
+        // A history within the cap is left exactly as it is.
+        val small = charter(genesis, role(bob, 1, founder), role(bob, 2, founder))
+        assertEquals(small, CircleCharters.fitted(circleId, small, FakeCrypto))
+    }
+
+    @Test
+    fun `what a cut-down history keeps still counts from the founder onwards`() {
+        // founder -> bob -> newcomer -> a pile about Carol signed by the newcomer; then Bob gives the role up.
+        val pile = filler(300, signer = newcomer)
+        val all = charter(genesis, role(bob, 1, founder), role(newcomer, 1, bob), *pile.toTypedArray(), role(bob, 2, bob))
+        val fitted = CircleCharters.fitted(circleId, all, FakeCrypto)
+        val view = CircleCharters.evaluate(circleId, fitted, FakeCrypto)
+        assertEquals(setOf(founder, newcomer), view.admins)
+        assertEquals(listOf(2, 300, 1), listOf(view.step(bob), view.step(carol), view.step(newcomer)))
+        assertTrue(fitted.records.any { it.subject == bob && it.step == 1 }, "the role Bob signed the newcomer with stays, or nothing after it counts")
     }
 }

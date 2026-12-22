@@ -63,24 +63,38 @@ class ReticulumTransport(
         builder = MessageBuilder(selfId),
     ).also { receiver = it }
 
+    /** Šestý audit (36): veřejný klíč -> identita všeho, co tento transport v bridgi zaregistroval a ještě tam chce. */
+    private val registeredKeys = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /**
+     * Klíče, které má bridge znát: kontakty, odebrané kontakty, po kterých se ještě uklízí (klíč se drží, dokud
+     * neodejdou žádosti o odebrání dat), a členové kruhů, jejichž klíč předal správce (review H2-V01; jen provoz
+     * kruhu, viz Receiver). `null`, když se některý seznam nepodařilo přečíst.
+     */
+    private fun wantedKeys(): Set<String>? = runCatchingCancellable {
+        val keys = LinkedHashSet<String>()
+        db.contacts().allNow().mapTo(keys) { it.publicKeyB64 }
+        app.pulse4.android.data.PendingContactRemovals.decode(settings.getRaw(app.pulse4.android.data.PendingContactRemovals.KEY))
+            .mapTo(keys) { it.publicKeyB64 }
+        app.pulse4.android.data.CircleMemberKeys.decode(settings.getRaw(app.pulse4.android.data.CircleMemberKeys.KEY))
+            .mapTo(keys) { it.publicKeyB64 }
+        keys
+    }.getOrNull()
+
     internal fun ensureContactsRegistered() {
-        val knownContacts = runCatchingCancellable { db.contacts().allNow() }.getOrDefault(emptyList())
-        for (c in knownContacts) {
-            runCatchingCancellable { bridge.addContact(c.publicKeyB64) }
+        for (key in wantedKeys().orEmpty()) {
+            runCatchingCancellable { registeredKeys[key] = bridge.addContact(key) }
         }
-        // Odebrané kontakty, po kterých se ještě uklízí: klíč se drží, dokud neodejdou žádosti o odebrání dat.
-        val cleaningUp = runCatchingCancellable {
-            app.pulse4.android.data.PendingContactRemovals.decode(settings.getRaw(app.pulse4.android.data.PendingContactRemovals.KEY))
-        }.getOrDefault(emptyList())
-        for (r in cleaningUp) {
-            runCatchingCancellable { bridge.addContact(r.publicKeyB64) }
-        }
-        // Review H2-V01: členové kruhů, jejichž klíč předal správce (bez párování); jen provoz kruhu, viz Receiver.
-        val circleMembers = runCatchingCancellable {
-            app.pulse4.android.data.CircleMemberKeys.decode(settings.getRaw(app.pulse4.android.data.CircleMemberKeys.KEY))
-        }.getOrDefault(emptyList())
-        for (k in circleMembers) {
-            runCatchingCancellable { bridge.addContact(k.publicKeyB64) }
+        // Šestý audit (36): seznamy se četly před registrací. Kontakt smazaný mezitím (jeho klíč už z bridge zmizel)
+        // by se tu zaregistroval znovu a nic by ho už neodebralo: dál by se dal na Wi-Fi poznat a dostával by
+        // potvrzení doručení. Proto se seznamy přečtou ještě jednou a co už v nich není, se z bridge odebere.
+        // Když se čtení nepovede, neodebírá se nic (odebrání zahazuje i ratchety protistrany).
+        val wanted = wantedKeys() ?: return
+        val wantedIdentities = wanted.mapNotNullTo(HashSet()) { registeredKeys[it] }
+        for ((key, identity) in registeredKeys.entries.toList()) {
+            if (key in wanted) continue
+            registeredKeys.remove(key)
+            if (identity !in wantedIdentities) runCatchingCancellable { bridge.removeContact(identity) }
         }
     }
 

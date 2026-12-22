@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="day_title">Váš den</string>
+    <string name="day_below">Dnes pod vaším normálem</string>
+    <string name="day_usual">Dnes je vše jako obvykle</string>
+    <string name="day_mostly">Dnes celkem jako obvykle</string>
+    <string name="day_usual_detail">Hodnoty z dnešní noci jsou ve vašem obvyklém rozmezí.</string>
+    <string name="day_slightly_worse">Hodnoty z dnešní noci jsou v obvyklém rozmezí, jen o něco horší. Proto je nižší i Připravenost.</string>
+    <string name="day_single">Výkyv jedné hodnoty bývá běžný.</string>
+    <string name="day_waiting">Data z dnešní noci zatím chybí</string>
+    <string name="day_waiting_detail">Naposledy synchronizováno %1$s.</string>
+    <string name="day_waiting_never">Synchronizujte hodinky a karta se doplní.</string>
+    <string name="day_learning">Poznáváme váš normál</string>
+    <string name="day_learning_detail">Zatím %1$d z %2$d dní. Pak karta ukáže, co se liší od obvyklého.</string>
+    <string name="day_row">%1$s, obvykle %2$s</string>
+    <string name="day_rest">Jako obvykle: %1$s.</string>
+    <string name="day_more">Liší se také: %1$s.</string>
+    <string name="day_busy">Včera jste měli %1$s kroků, obvykle %2$s.</string>
+    <string name="day_how">Jak jsme to poznali</string>
+    <string name="day_hide">Skrýt vysvětlení</string>
+    <string name="day_how_row">%1$s: %2$s, obvykle %3$s až %4$s</string>
+    <string name="day_how_row_days">%1$s: %2$s, obvykle %3$s až %4$s (z %5$d dní)</string>
+    <string name="day_how_text">Dnešní ráno srovnáváme s vašimi posledními %1$d dny. O dni pod normálem mluvíme, až když jsou aspoň dvě hodnoty zřetelně horší, nebo jedna výrazně. Není to lékařské hodnocení.</string>
+    <string name="day_sleep">Spánek</string>
+    <string name="day_hrv">Noční HRV</string>
+    <string name="day_rhr">Klidový tep</string>
+    <string name="day_battery">Body Battery</string>
+    <string name="day_respiration">Dechová frekvence</string>
+    <string name="day_delta_more">o %1$s víc než obvykle</string>
+    <string name="day_delta_less">o %1$s méně než obvykle</string>
+    <string name="day_delta_same">jako obvykle</string>
+    <string name="day_delta_daily">obvykle %1$s za celý den</string>
+</resources>

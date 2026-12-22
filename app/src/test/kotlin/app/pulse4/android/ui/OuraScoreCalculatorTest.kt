@@ -6,7 +6,11 @@ import app.pulse4.domain.Activity
 import app.pulse4.domain.Provider
 import app.pulse4.domain.Sport
 import app.pulse4.sync.Wire
+import app.pulse4.ui.Fmt
+import java.time.LocalTime
+import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -149,5 +153,43 @@ class OuraScoreCalculatorTest {
         assertTrue("spo2" in normalized)
         assertTrue("respiration" in normalized)
         assertTrue("ecg" in normalized)
+    }
+
+    private fun activityPillar(dayStillOpen: Boolean, vararg acts: ActivitySummaryRow) = OuraScoreCalculator.calculate(
+        seriesByType = emptyMap(),
+        todaySleepScore = null,
+        latestWeightObs = null,
+        latestEcgObs = null,
+        fmt = Fmt(locale = Locale.forLanguageTag("cs-CZ")),
+        todayActivities = acts.toList(),
+        dayStillOpen = dayStillOpen,
+    ).getValue(OuraPillar.ACTIVITY)
+
+    @Test
+    fun lowActivityIsNotRedWhileTheDayIsStillOpen() {
+        val breath = act(Sport.OTHER, "Dýchání", movingTimeS = 300.0, avgHr = 60)
+        val morning = activityPillar(dayStillOpen = true, breath)
+        val evening = activityPillar(dayStillOpen = false, breath)
+        assertTrue("předpoklad: nízké skóre", evening.score!! < 30)
+        assertEquals(evening.score, morning.score)
+        assertEquals(OuraRating.FAIR, morning.rating)
+        assertEquals("Den ještě běží", morning.ratingLabel)
+        assertEquals(OuraRating.ATTENTION, evening.rating)
+        assertEquals("Nízká", evening.ratingLabel)
+    }
+
+    @Test
+    fun goodActivityKeepsItsRatingWhileTheDayIsStillOpen() {
+        val run = act(Sport.RUNNING, "Běh", movingTimeS = 5400.0, trainingLoad = 250.0, aerobicTe = 4.5, avgHr = 160)
+        val morning = activityPillar(dayStillOpen = true, run)
+        assertTrue(morning.score!! >= 30)
+        assertEquals(activityPillar(dayStillOpen = false, run).ratingLabel, morning.ratingLabel)
+    }
+
+    @Test
+    fun activityDayClosesInTheEvening() {
+        assertTrue(OuraScoreCalculator.isActivityDayOpen(LocalTime.of(8, 0)))
+        assertTrue(OuraScoreCalculator.isActivityDayOpen(LocalTime.of(19, 59)))
+        assertFalse(OuraScoreCalculator.isActivityDayOpen(LocalTime.of(20, 0)))
     }
 }

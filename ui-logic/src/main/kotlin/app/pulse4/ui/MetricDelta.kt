@@ -3,6 +3,7 @@ package app.pulse4.ui
 import app.pulse4.domain.MetricType
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.roundToLong
 
 /**
  * Rozdíl proti osobnímu mediánu („+0,4 kg vs medián“) se stejnou přesností a jednotkou jako hodnota metriky.
@@ -37,6 +38,31 @@ object MetricDelta {
      * [refWeightKg] = váha, kterou přepočítává hodnotu nad rozdílem; bez ní platí vlastní jednotka metriky.
      */
     class BodyMode(val asShare: Boolean, val refWeightKg: Double?)
+
+    /**
+     * Velikost rozdílu bez znaménka pro běžnou větu („1 h 5 min“, „0,4 kg“, „12 ms“). `null`, když se po zaokrouhlení
+     * nic neliší. Směr a slovo „obvykle“ doplní text obrazovky.
+     */
+    fun magnitude(type: MetricType, diff: Double, unit: String, fmt: Fmt): String? =
+        if (type == MetricType.SLEEP_DURATION) sleepMagnitude(abs(diff), fmt) else valueMagnitude(type, abs(diff), unit, fmt)
+
+    private fun sleepMagnitude(seconds: Double, fmt: Fmt): String? {
+        val minutes = (seconds / SECONDS_PER_MINUTE).roundToLong()
+        return when {
+            minutes == 0L -> null
+            minutes < MINUTES_PER_HOUR -> "$minutes min"
+            else -> fmt.sleep(minutes * SECONDS_PER_MINUTE.toDouble())
+        }
+    }
+
+    private fun valueMagnitude(type: MetricType, size: Double, unit: String, fmt: Fmt): String? {
+        val shown = if (type in WEIGHT_TYPES) fmt.convertWeight(size) else size
+        val shownUnit = if (type in WEIGHT_TYPES) fmt.weightUnit() else unit
+        // „/ 100“ je rozsah stupnice, ne jednotka: „o 5 víc“, ne „o 5 / 100 víc“.
+        val suffix = if (shownUnit.isNotBlank() && !shownUnit.startsWith("/")) " $shownUnit" else ""
+        val text = fmt.number(shown, decimals(type))
+        return if (text.none { it in '1'..'9' }) null else text + suffix
+    }
 
     /**
      * Rozdíl v jednotce, ve které detail složení těla právě ukazuje hodnotu i medián: tuk přepnutý na hmotnost je
@@ -75,4 +101,5 @@ object MetricDelta {
     private const val NO_DIRECTION = "±"
     private const val SECONDS_PER_MINUTE = 60
     private const val PERCENT = 100.0
+    private const val MINUTES_PER_HOUR = 60
 }

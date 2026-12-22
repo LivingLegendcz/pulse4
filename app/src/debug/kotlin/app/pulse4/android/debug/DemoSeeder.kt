@@ -45,7 +45,7 @@ object DemoSeeder {
         val rhrBase = 49.0
         val weightBase = 75.8
 
-        for (i in 13 downTo 0) {
+        for (i in 62 downTo 0) {
             val d = today.minusDays(i.toLong())
             val dStr = d.toString()
             val dayStartMs = d.atStartOfDay(zone).toInstant().toEpochMilli()

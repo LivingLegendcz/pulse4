@@ -75,6 +75,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -238,6 +239,7 @@ fun SettingsHubScreen(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
+                                .weight(1f, fill = false)
                                 .clip(RoundedCornerShape(50))
                                 .background(Color(0xFF0A1624).copy(alpha = 0.85f))
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
@@ -249,36 +251,22 @@ fun SettingsHubScreen(
                                 fontWeight = FontWeight.ExtraBold,
                                 color = heroAccent,
                                 letterSpacing = 1.2.sp,
-                                fontSize = 9.sp
+                                fontSize = 9.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                "v${app.pulse4.android.BuildConfig.VERSION_NAME}",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = JetBrainsMonoFamily,
-                                fontWeight = FontWeight.Bold,
-                                color = heroAccent.copy(alpha = 0.85f),
-                                fontSize = 9.5.sp
-                            )
-                            Text(
-                                "·",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF64748B),
-                                fontSize = 10.sp
-                            )
-                            Text(
-                                "SEKCE 0${activeTab + 1}/0${tabs.size}",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = JetBrainsMonoFamily,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFCBD5E1),
-                                fontSize = 10.sp
-                            )
-                        }
+                        Text(
+                            "v${app.pulse4.android.BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = JetBrainsMonoFamily,
+                            fontWeight = FontWeight.Bold,
+                            color = heroAccent.copy(alpha = 0.85f),
+                            fontSize = 9.5.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(start = 8.dp)
+                        )
                     }
 
                     Spacer(Modifier.height(8.dp))

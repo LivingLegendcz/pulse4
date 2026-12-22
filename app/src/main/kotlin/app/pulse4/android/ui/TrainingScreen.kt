@@ -611,7 +611,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(Modifier.weight(1f).padding(end = 10.dp)) {
                         Text(stringResource(R.string.ui_editor_struktury_jednotky),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
@@ -644,7 +644,9 @@ fun TrainingScreen(sl: ServiceLocator) {
                                     l,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = if (selected) Color(0xFF041E1E) else Color(0xFFCBD5E1)
+                                    color = if (selected) Color(0xFF041E1E) else Color(0xFFCBD5E1),
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }

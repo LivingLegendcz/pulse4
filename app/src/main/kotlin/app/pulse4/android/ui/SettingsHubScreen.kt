@@ -4448,6 +4448,7 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
                                 if (firstGps?.lat != null && firstGps.lon != null) {
                                     val r = radius.toDoubleOrNull()?.coerceAtLeast(50.0) ?: 200.0
                                     sl.settings.privacyZones = (zones ?: emptyList()) + PrivacyZone(firstGps.lat!!, firstGps.lon!!, r)
+                                    runCatchingCancellable { sl.shareService.onPrivacyZonesChanged() }
                                     msg = "Nastaven skrytý okruh (${r.toInt()} m) podle startu vaší poslední aktivity."
                                     tick++
                                 } else {
@@ -4485,6 +4486,7 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
                                 } else {
                                     scope.launch(Dispatchers.IO) {
                                         sl.settings.privacyZones = (zones ?: emptyList()) + PrivacyZone(la, lo, r)
+                                        runCatchingCancellable { sl.shareService.onPrivacyZonesChanged() }
                                         lat = ""; lon = ""; tick++
                                     }
                                     msg = "Skrytý okruh soukromí přidán."

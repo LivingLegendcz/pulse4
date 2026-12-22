@@ -112,12 +112,18 @@ class DiagnosticsService(private val context: Context, private val sl: ServiceLo
             appendLine("Bluetooth zapnutý: ${adapterOn ?: "neznámo"}, oprávnění Zařízení v okolí: ${BlePermissions.granted(context)}")
             appendLine("Časové pásmo: ${sl.settings.zoneId}")
             appendLine()
-            appendLine("Garmin přímo z hodinek:")
-            appendLine("  spárováno: ${gd.address != null}, název: ${gd.name ?: "-"}")
+            appendLine("Garmin přímo z hodinek (BLE):")
+            appendLine("  spárováno: ${gd.address != null}, název: ${gd.name ?: "-"}, koexistence: ${gd.coexistenceMode}")
             appendLine("  hodinky: ${sl.garminDirect.lastDeviceInfo() ?: "zatím nepřipojeno"}")
             appendLine("  poslední synchronizace: ${gd.lastSyncMs?.let { Instant.ofEpochMilli(it) } ?: "-"}")
             appendLine("  poslední výsledek: ${gd.lastResult?.takeIf { it.isNotBlank() } ?: "-"}")
             appendLine("  záznam provozu: ${if (gd.recordTraffic) "zapnutý" else "vypnutý"}")
+            val usb = sl.garminUsb.status()
+            appendLine()
+            appendLine("Garmin přes USB-C (MTP):")
+            appendLine("  připojeno: ${usb.connectedName ?: "-"}, povoleno: ${usb.hasPermission}")
+            appendLine("  poslední načtení: ${usb.lastSyncMs?.let { Instant.ofEpochMilli(it) } ?: "-"}")
+            appendLine("  poslední výsledek: ${usb.lastResult?.takeIf { it.isNotBlank() } ?: "-"}")
         }
     }
 

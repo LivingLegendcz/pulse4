@@ -32,7 +32,9 @@ object DbMaintenance {
 
     fun run(db: AppDatabase, nowMs: Long): Report {
         val receipts = db.inbox().pruneReceipts(nowMs - RECEIPT_RETENTION_MS)
-        val tombstones = db.inbox().pruneTombstones(nowMs - TOMBSTONE_RETENTION_MS)
+        // Audit 2026-12 (8): tombstones are kept. Receipts expire, so a redelivered old upsert of a removed object
+        // is stopped only by the tombstone's version; pruning it would let revoked data come back.
+        val tombstones = 0
         val sources = db.sources().purgeBefore(nowMs - SOURCE_RECORD_RETENTION_MS)
         val observations = db.observations().purgeDeletedBefore(nowMs - DELETED_OBSERVATION_RETENTION_MS)
         return Report(receipts, tombstones, sources, observations)

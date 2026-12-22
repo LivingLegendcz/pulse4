@@ -138,6 +138,7 @@ class GuardianConsentHandlersTest {
         fun contact() = ContactRow(id, name, pubB64, "fp-$name", 1L)
         fun knows(vararg others: Party) = others.forEach { db.contacts().upsert(it.contact()) }
         fun consentRows() = db.guardianConsents().allNow()
+        fun consentRowsFor(subjectId: String) = consentRows().filter { it.subjectId == subjectId && it.subject == "GUARDIAN_ADD" }
         fun sign(bytes: ByteArray) = bytesToHex(E2eeCrypto.signDetached(priv, bytes))
     }
 
@@ -661,6 +662,52 @@ class GuardianConsentHandlersTest {
         assertEquals(FamilyLinkStatus.VERIFIED, child.share.familyLinks().single { it.id == l2.id }.status)
     }
 
+    @Test
+    fun `9c audit 2026-12 round 5 an approval for an abandoned guardian link cannot be reused later`() {
+        val child = Party("child", 1); val g1 = Party("g1", 2); val g2 = Party("g2", 3)
+        link(child, g1)
+        child.knows(g2); g2.knows(child)
+        // the child asks for g2; g1 approves the GUARDIAN_ADD while the link is still pending at g2
+        val l1 = child.share.sendChildFamilyLinkRequest(g2.contact(), now + 100).getOrThrow()
+        deliver(child, g1, now + 100)
+        val add = g1.share.pendingGuardianInboxNow().single { it.subject == ConsentSubject.GUARDIAN_ADD }
+        assertTrue(g1.share.decideConsent(add.requestId, true, now + 110).isSuccess)
+        deliver(g1, child, now + 111)
+        assertEquals(setOf(g1.id), child.share.verifiedGuardianIds())
+        // the child cancels that link: the approval goes with it
+        assertTrue(child.share.revokeFamilyLink(l1.id, now + 120).isSuccess)
+        assertTrue(child.consentRowsFor(g2.id).none { it.status == ConsentStatus.APPROVED.name })
+        // much later the child links g2 again and g2 accepts: no guardian without a fresh approval
+        val l2 = child.share.sendChildFamilyLinkRequest(g2.contact(), now + 1_000).getOrThrow()
+        deliver(child, g2, now + 1_000)
+        assertNotNull(g2.share.respondFamilyLink(l2.id, true, now + 1_001))
+        deliver(g2, child, now + 1_002)
+        assertEquals(setOf(g1.id), child.share.verifiedGuardianIds())
+        assertEquals(FamilyLinkStatus.PENDING, child.share.familyLinks().single { it.id == l2.id }.status)
+        // and g1 rejecting the new request keeps it that way
+        deliver(child, g1, now + 1_003)
+        val add2 = g1.share.pendingGuardianInboxNow().single { it.subject == ConsentSubject.GUARDIAN_ADD }
+        assertTrue(g1.share.decideConsent(add2.requestId, false, now + 1_004).isSuccess)
+        deliver(g1, child, now + 1_005)
+        assertEquals(setOf(g1.id), child.share.verifiedGuardianIds())
+    }
+
+    @Test
+    fun `9d rejecting a parked parent-initiated link via respondFamilyLink retires GUARDIAN_ADD`() {
+        val child = Party("child", 1); val g1 = Party("g1", 2); val g2 = Party("g2", 3)
+        link(child, g1)
+        child.knows(g2); g2.knows(child)
+        // g2 initiates a guardian link; child accepts -> parked awaiting GUARDIAN_ADD from g1
+        val l1 = g2.share.sendFamilyLinkRequest(child.id, AgeProfile.MINOR, now + 100)
+        deliver(g2, child, now + 100)
+        assertNotNull(child.share.respondFamilyLink(l1.id, accept = true, now + 105))
+        assertTrue(child.consentRowsFor(g2.id).any { it.status == ConsentStatus.PENDING.name })
+        // child rejects the still-pending link directly via respondFamilyLink(accept = false)
+        assertNotNull(child.share.respondFamilyLink(l1.id, accept = false, now + 110))
+        assertEquals(FamilyLinkStatus.REJECTED, child.share.familyLinks().single { it.id == l1.id }.status)
+        assertTrue(child.consentRowsFor(g2.id).none { it.status == ConsentStatus.PENDING.name || it.status == ConsentStatus.APPROVED.name })
+    }
+
     private fun twoGuardians(): Triple<Party, Party, Party> {
         val child = Party("child", 1); val g1 = Party("g1", 2); val g2 = Party("g2", 3)
         link(child, g1)
@@ -865,6 +912,31 @@ class GuardianConsentHandlersTest {
         assertEquals(AgeState.ADULT, child.share.ageState())
         assertEquals(OnboardingState.ADULT, child.share.onboardingStateNow())
         assertTrue(child.share.saveGrantWithPolicy(grant(child, "g1")).isSuccess)
+    }
+
+    @Test
+    fun `age release audit 2026-12 round 6 withdraws own pending guardian links so a late acceptance cannot re-lock`() {
+        val child = Party("child", 1); val guardian = Party("guardian", 2); val p2 = Party("p2", 3)
+        link(child, guardian)
+        child.knows(p2); p2.knows(child)
+        // the minor asks p2 to be a second guardian; the guardian approves the GUARDIAN_ADD; p2 does not answer yet
+        val pending = child.share.sendChildFamilyLinkRequest(p2.contact(), now + 100).getOrThrow()
+        deliver(child, p2, now + 100); deliver(child, guardian, now + 100)
+        val add = guardian.share.pendingGuardianInboxNow().single { it.subject == ConsentSubject.GUARDIAN_ADD }
+        assertTrue(guardian.share.decideConsent(add.requestId, true, now + 110).isSuccess)
+        deliver(guardian, child, now + 111)
+        // the guardian releases the child: the pending link to p2 is withdrawn and p2 is told
+        assertTrue(guardian.share.releaseAge(child.id, now + 120).isSuccess)
+        deliver(guardian, child, now + 121)
+        assertEquals(AgeState.ADULT, child.share.ageState())
+        assertEquals(FamilyLinkStatus.REVOKED, child.share.familyLinks().single { it.id == pending.id }.status)
+        assertTrue(child.outbox.due(now + 122).any { it.kind == Kinds.FAMILY_LINK_REVOKE && it.recipient == p2.id })
+        // a late acceptance by p2 (sent before the withdrawal reached it) does not re-lock the adult
+        assertNotNull(p2.share.respondFamilyLink(pending.id, true, now + 115))
+        deliver(p2, child, now + 130)
+        assertEquals(AgeState.ADULT, child.share.ageState())
+        assertFalse(p2.id in child.share.verifiedGuardianIds())
+        assertTrue(child.share.saveGrantWithPolicy(grant(child, "g-adult")).isSuccess)
     }
 
     // ---------------------------------------------------------------- 10. circles

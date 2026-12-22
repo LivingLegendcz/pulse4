@@ -86,7 +86,8 @@ sealed interface FitResult {
  */
 object FitImporter {
     const val MAX_BYTES = 50 * 1024 * 1024
-    const val MAX_RECORDS = 500_000
+    // Audit 2026-12 (8): ~55 h of 1 Hz records; each boxed TrackPoint plus its copies costs far more than the bytes.
+    const val MAX_RECORDS = 200_000
     const val MAX_LAPS = 5_000
     const val MAX_SETS = 5_000
     const val MAX_SESSIONS = 64
@@ -312,6 +313,8 @@ object FitImporter {
             }
             val primary = parsedSessions.firstOrNull() ?: return FitResult.Invalid("Chybí čas začátku")
             FitResult.Ok(parsed = primary, sessions = parsedSessions)
+        } catch (_: OutOfMemoryError) {
+            FitResult.Invalid("Soubor je příliš velký")
         } catch (e: FitLimitExceededException) {
             FitResult.Invalid(e.message ?: "Příliš mnoho záznamů")
         } catch (e: FitRuntimeException) {

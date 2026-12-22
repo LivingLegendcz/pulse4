@@ -101,4 +101,14 @@ class MlrAndProtobufTest {
         assertTrue(summary.contains("1000"), summary)
         assertTrue(summary.contains("Fenix 7"), summary)
     }
+
+    @Test fun `protobuf wire rejects length-delimited Long MAX_VALUE overflow as GarminProtocolException`() {
+        // Tag: field 1, wireType 2 (0x0A), length: Long.MAX_VALUE (9x 0xFF + 0x7F = 0x7FFFFFFFFFFFFFFF)
+        val malicious = byteArrayOf(
+            0x0A,
+            0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(),
+            0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0x7F,
+        )
+        assertFailsWith<GarminProtocolException> { ProtobufWire.decode(malicious) }
+    }
 }

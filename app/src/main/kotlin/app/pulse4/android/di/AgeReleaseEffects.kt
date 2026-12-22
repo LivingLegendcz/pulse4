@@ -18,8 +18,9 @@ import app.pulse4.sync.Wire
  * the obsolete link ran the minor's clean-up on an adult's phone (all sharing revoked, own circles dissolved).
  *
  * Now the released device turns its guardian links into plain links between adults, drops what still waited for a
- * guardian, and tells every former guardian with [Kinds.GUARDIAN_AGE_RELEASED]. The notice carries the signed
- * release itself, so a guardian believes it only when a guardian of that child really signed it.
+ * guardian (its own guardian links that were not verified yet included, audit 2026-12 (6)), and tells every former
+ * guardian with [Kinds.GUARDIAN_AGE_RELEASED]. The notice carries the signed release itself, so a guardian believes
+ * it only when a guardian of that child really signed it.
  */
 internal class AgeReleaseEffects(
     private val c: GuardianConsentService,
@@ -34,6 +35,9 @@ internal class AgeReleaseEffects(
 
     /** Child side, right after [release] was applied and this device became ADULT. */
     fun afterRelease(self: String, release: GuardianAgeRelease, nowMs: Long) {
+        // Audit 2026-12 (6): no link still on its way may verify later and put the adult back under a guardian. First,
+        // while the guardians are still guardians and can be told about the approvals that end with those links.
+        c.withdrawOwnPendingGuardianLinks(self, nowMs)
         val links = guardianLinks(self)
         links.forEach { c.putLink(it.copy(childAgeProfile = AgeProfile.ADULT)) }
         // Nothing waits for a guardian any more: an adult decides alone.

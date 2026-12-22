@@ -118,11 +118,18 @@ class SharingTest {
 
     @Test fun `original FIT is never attached when a privacy zone exists`() {
         val fit = AttachmentRef("a1.fit", "ab", 10)
-        val g = grant(setOf(Field.ACT_FULL_RECORD))
+        val g = grant(setOf(Field.ACT_FULL_RECORD, Field.ACT_EXACT_TIME))
         val withZone = assertNotNull(ActivityProjector.project(g, act, track, laps, listOf(home)))
         assertNull(withZone.attachments)
         assertTrue(withZone.omitted.isNotEmpty())
         assertEquals(1, assertNotNull(ActivityProjector.project(g, act, track, laps, emptyList(), fit)).attachments!!.size)
+    }
+
+    @Test fun `audit8 original FIT needs the exact time permission too`() {
+        val fit = AttachmentRef("a1.fit", "ab", 10)
+        val noExactTime = assertNotNull(ActivityProjector.project(grant(setOf(Field.ACT_FULL_RECORD)), act, track, laps, emptyList(), fit))
+        assertNull(noExactTime.attachments)
+        assertTrue(noExactTime.omitted.any { "přesný čas" in it })
     }
 
     @Test fun `revocation cancels queue requests removal and states the limits`() {

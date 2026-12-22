@@ -175,9 +175,10 @@ object FamilyLinkPolicy {
     @Suppress("UNUSED_PARAMETER")
     private fun mayRemove(link: FamilyLink, actorId: String, links: List<FamilyLink>, records: List<ConsentRecord>): Boolean {
         if (actorId != link.parentId && actorId != link.childId) return false
-        // A verified guardian link belongs to the parent: only the parent removes it. A verified link between adults
-        // (no guardianship, review B-V08) is ended by either party. PENDING: either party (initiator cancels,
-        // counterparty rejects). REVOKED/REJECTED: parties only, the status checks live in removeLink.
+        // A verified guardian link (child profile MINOR) belongs to the parent: only the parent removes it. A verified
+        // link with an ADULT child profile binds no guardian, so either party may remove it (review B-V08, audit
+        // 2026-12 (8)). PENDING: either party (initiator cancels, counterparty rejects). REVOKED/REJECTED: parties
+        // only, the status checks live in removeLink.
         return if (link.status == FamilyLinkStatus.VERIFIED && link.childAgeProfile == AgeProfile.MINOR) {
             actorId == link.parentId
         } else {

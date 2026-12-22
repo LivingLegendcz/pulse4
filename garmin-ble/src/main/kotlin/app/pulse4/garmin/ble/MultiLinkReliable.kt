@@ -88,9 +88,12 @@ class MlrChannel(
     var nextRcvSeq: Int = 0
         private set
 
-    val unackedCount: Int get() = unacked.size
-    val hasUnacked: Boolean get() = unacked.isNotEmpty()
-    val windowFull: Boolean get() = unacked.size >= maxWindow
+    val unackedCount: Int
+        @Synchronized get() = unacked.size
+    val hasUnacked: Boolean
+        @Synchronized get() = unacked.isNotEmpty()
+    val windowFull: Boolean
+        @Synchronized get() = unacked.size >= maxWindow
 
     /** Rozdělí proud bajtů do MLR paketů podle `maxWrite` (ATT MTU − 3) a uloží je k případnému opakování. */
     @Synchronized

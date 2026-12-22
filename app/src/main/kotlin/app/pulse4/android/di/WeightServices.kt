@@ -672,7 +672,14 @@ class WithingsService internal constructor(
             onRefreshFallback = {
                 refreshFallbackAttempted = true
                 // WithingsWebFetcher už extendSession() zkusil před okamžikem – další extend by byl jen duplicitní POST.
-                if (sessionCoordinator.tryAutoReLogin()) loadWebSession() else null
+                // Audit 2026-12 (8): no silent re-login once the user disconnected or logged in anew during the import.
+                if (authGate.generation() != startGen) {
+                    null
+                } else if (sessionCoordinator.tryAutoReLogin() && authGate.generation() == startGen) {
+                    loadWebSession()
+                } else {
+                    null
+                }
             },
             existingIdsByGrpIds = { _ ->
                 if (activeUserId != null) db.observations().idsInForAccount(Provider.WITHINGS_API.name, activeUserId, 0L, Long.MAX_VALUE).toSet()
@@ -728,14 +735,18 @@ class WithingsService internal constructor(
                     WithingsAuthDiagnostics.Flow.SYNC,
                     "web_ok(saved=${result.saved})",
                 )
-                val latestSession = authGate.background {
-                    (loadWebSession() ?: s).copy(lastSyncMs = nowMs).also { saveWebSession(it) }
-                }
+                // Audit 2026-12 (8): a disconnect or new login during the import wins: the sync time is saved only
+                // into the same session generation, a deleted session is never written back, and nothing is forwarded.
+                val current = loadWebSession()
+                val stillCurrent = current != null &&
+                    authGate.saveIfCurrent(startGen) { saveWebSession(current.copy(lastSyncMs = nowMs)) }
+                val latestSession = current ?: s
                 // R4-6: forward only the Withings profile firmly bound to the selected child recipient
-                // (never the session's display child, and never an adult profile):
-                val childUid = sl.settings.childRecipientIdentity.takeIf { it.isNotBlank() }
-                    ?.let { childWebUidFor(it) }?.toLongOrNull()
-                if (childUid != null && sl.settings.childRecipientIdentity.isNotBlank()) {
+                // (never the session's display child, and never an adult profile). The recipient is read once and
+                // checked again against its binding right before queueing (audit 2026-12 (8)).
+                val child = sl.settings.childRecipientIdentity.takeIf { it.isNotBlank() }
+                val childUid = child?.let { childWebUidFor(it) }?.toLongOrNull()
+                if (stillCurrent && child != null && childUid != null) {
                     runCatchingCancellable {
                         val fromSec = (nowMs / 1000L) - 60L * 86_400L
                         val childGroups = webClient.getMeasures(
@@ -749,8 +760,13 @@ class WithingsService internal constructor(
                         val childBodyObs = childMapped.items.filter {
                             it.type in CHILD_ACCEPTED_TYPES && isValidChildBodyComposition(it.type, it.value)
                         }
-                        val sent = forwardToChild(childBodyObs, sl.settings.childRecipientIdentity, nowMs) +
-                            retractFromChild(childMapped.deletedGroupIds, sl.settings.childRecipientIdentity, nowMs)
+                        val stillBound = sl.settings.childRecipientIdentity == child && childWebUidFor(child)?.toLongOrNull() == childUid
+                        // Withdrawals of groups deleted at the source follow the same rule: only to the recipient read above.
+                        val sent = if (stillBound) {
+                            forwardToChild(childBodyObs, child, nowMs) + retractFromChild(childMapped.deletedGroupIds, child, nowMs)
+                        } else {
+                            0
+                        }
                         if (sent > 0) {
                             runCatchingCancellable { sl.transport.pump(nowMs, 2500L) }
                         }
@@ -1100,6 +1116,9 @@ class WithingsService internal constructor(
         if (existing != null && existing != withingsUid) return false
         // A5-18: Jeden Withings profil smí být navázán jen na jedno dítě.
         val normalizedUid = withingsUid.trim()
+        // Audit 2026-12 (8): only a profile the account lists as a child can be bound (never a second adult).
+        val ws = loadWebSession() ?: return false
+        if (WithingsProfiles.children(ws.allProfiles, ws.primaryUserId).none { it.id.toString() == normalizedUid }) return false
         val ownKey = childWebUidKey(childRecipient)
         val boundToOtherChild = sl.db.settings().allNow().any { row ->
             row.key.startsWith(CHILD_WEB_UID_KEY_PREFIX) &&
@@ -1146,8 +1165,9 @@ class WithingsService internal constructor(
         // Only a provable child may be forwarded; a bound adult profile (e.g. a stale migrated binding) counts as missing.
         val profile = ws?.let { WithingsProfiles.children(it.allProfiles, it.primaryUserId) }
             ?.firstOrNull { it.id.toString() == uid }
-        // Profil ověřujeme proti seznamu profilů účtu; bez známého seznamu nelze posoudit → OK.
-        val missing = profile == null && profiles.isNotEmpty()
+        // Audit 2026-12 (8): fail closed. Without a known profile list the uid cannot be proven a child, so nothing
+        // is forwarded (the next sync with a session decides again).
+        val missing = profile == null || profiles.isEmpty()
         return ChildWithingsBinding(
             childRecipient = childRecipient,
             withingsUid = uid,
@@ -1196,6 +1216,12 @@ class WithingsService internal constructor(
         nowMs: Long,
     ): Int {
         if (observations.isEmpty() || childRecipient.isBlank()) return 0
+        val self0 = selfIdProvider()
+        // Audit 2026-12 (8): body data goes only to a child with a VERIFIED family link to this device.
+        val linked = sl.db.familyLinks().allNow().any {
+            it.status == app.pulse4.sharing.FamilyLinkStatus.VERIFIED.name && it.parentId == self0 && it.childId == childRecipient
+        }
+        if (!linked) return 0
         val merged = LinkedHashMap<String, app.pulse4.domain.MetricObservation>()
         cachedChildObservationsByRecipient[childRecipient].orEmpty().forEach { merged[it.id] = it }
         observations.forEach { merged[it.id] = it }

@@ -386,12 +386,23 @@ object GuardianConsentPolicy {
      * `GUARDIAN_ADD` record from [records] for that parent. A self-appointed "guardian" the child added without
      * an existing guardian's approval is therefore never part of the set. [records] are the child's records.
      */
+    private fun hasActiveGuardianAddApproval(records: List<ConsentRecord>, parentId: String, childId: String): Boolean {
+        val approved = latestApprovedRequest(records, ConsentSubject.GUARDIAN_ADD, parentId, childId) ?: return false
+        // Audit 2026-12 (5): a newer rejection of the same parent wins over an older approval.
+        val rejectedLater = records.any {
+            it.request.subject == ConsentSubject.GUARDIAN_ADD && it.request.subjectId == parentId &&
+                it.request.childId == childId && it.status == ConsentStatus.REJECTED &&
+                it.request.permissionVersion > approved.permissionVersion
+        }
+        return !rejectedLater
+    }
+
     fun verifiedGuardians(childId: String, links: List<FamilyLink>, records: List<ConsentRecord>): Set<String> {
         val candidates = links.filter { isGuardianLink(it, childId) }
         if (candidates.isEmpty()) return emptySet()
         val founder = candidates.minWithOrNull(compareBy<FamilyLink>({ it.verifiedAtMs ?: Long.MAX_VALUE }, { it.id }))
         return candidates
-            .filter { it === founder || latestApprovedRequest(records, ConsentSubject.GUARDIAN_ADD, it.parentId, childId) != null }
+            .filter { it === founder || hasActiveGuardianAddApproval(records, it.parentId, childId) }
             .map { it.parentId }
             .toSet()
     }
@@ -423,8 +434,11 @@ object GuardianConsentPolicy {
         if (existing.isEmpty()) return ConsentCheck.OK
         if (link.parentId in existing) return ConsentCheck.OK
         if (existing.size >= MAX_GUARDIANS) return ConsentCheck.TOO_MANY_GUARDIANS
-        val approved = latestApprovedRequest(records, ConsentSubject.GUARDIAN_ADD, link.parentId, childId)
-        return if (approved != null) ConsentCheck.OK else ConsentCheck.GUARDIAN_ADD_MISSING
+        return if (hasActiveGuardianAddApproval(records, link.parentId, childId)) {
+            ConsentCheck.OK
+        } else {
+            ConsentCheck.GUARDIAN_ADD_MISSING
+        }
     }
 
     private fun checkAddressees(guardianIds: Set<String>, childId: String, ttlMs: Long) {

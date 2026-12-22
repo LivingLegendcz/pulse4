@@ -119,7 +119,7 @@ object ProtobufWire {
         }
         WIRE_LENGTH_DELIMITED -> {
             val (len, afterLen) = readVarint(bytes, pos, to)
-            if (len < 0 || afterLen + len > to) throw GarminProtocolException("Neplatná délka v Protobuf: $len")
+            if (len < 0 || len > (to - afterLen).toLong()) throw GarminProtocolException("Neplatná délka v Protobuf: $len")
             FieldValue.Bytes(bytes.copyOfRange(afterLen, afterLen + len.toInt())) to (afterLen + len.toInt())
         }
         WIRE_FIXED32 -> {

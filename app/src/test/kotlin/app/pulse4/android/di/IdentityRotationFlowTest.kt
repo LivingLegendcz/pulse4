@@ -420,11 +420,13 @@ internal class IdentityRotationFlowTest : IdentityWorld() {
             at,
         )
 
-        // The same change in a new message: already applied, and said so.
-        assertIs<Outcome.Stale>(rotate(oldAlice, IdentityRotationNotice(rotation = state.rotation), now + 2))
-        // The same ids with a signature that does not hold: no answer at all.
+        val receipts = bob.db.inbox().lastReceiptMark(oldAlice)
+        // The same change in a new message, and a record that does not hold: no answer and nothing kept. Only the
+        // very message that was applied is answered again (the test above).
+        assertNull(assertIs<Outcome.Rejected>(rotate(oldAlice, IdentityRotationNotice(rotation = state.rotation), now + 2)).ack)
         val forged = state.rotation.copy(newSignatureHex = state.rotation.oldSignatureHex)
         assertNull(assertIs<Outcome.Rejected>(rotate(oldAlice, IdentityRotationNotice(rotation = forged), now + 3)).ack)
+        assertEquals(receipts, bob.db.inbox().lastReceiptMark(oldAlice), "a retired identity writes nothing")
         // Another kind of message from the old identity: an unknown sender, as before.
         val other = MessageBuilder(oldAlice).build(
             recipient = bob.id, kind = Kinds.MEMBERSHIP_UPDATE, objectType = "group", objectId = "c1", objectVersion = 1, payload = "{}", nowMs = now + 4,

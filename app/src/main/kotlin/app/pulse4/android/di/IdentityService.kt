@@ -442,12 +442,14 @@ internal class IdentityService(
         // Only the identity that changes speaks about its change: a contact naming somebody else's ids would otherwise
         // learn from the answer what this phone knows about that person's change.
         if (r.oldId != author) return HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
-        // The contact is gone under the old id and an alias says where it went: this record was applied before (the
-        // same notice again), or another change of that identity won. An alias next to a contact that is still there
-        // proves nothing (a receive that was rolled back leaves it in the settings cache; the old key may also have
-        // been paired again): the record is then checked and applied like any other.
-        val known = aliases().aliasOf(r.oldId)?.takeIf { db.contacts().get(r.oldId) == null }
-        if (known != null) return repeatedNotice(r, known, nowMs)
+        // The contact is gone under the old id and an alias says where it went: this phone followed a change of that
+        // identity before. The very notice it applied never gets here again (the receiver answers a repeated message
+        // by itself, see `ReceiverStore.followedIdentity`), so this is another record of a retired identity: it changes
+        // nothing, leaves nothing behind and, the sender being no contact, gets no answer. An alias next to a contact
+        // that is still there proves nothing (a receive that was rolled back leaves it in the settings cache; the old
+        // key may also have been paired again): the record is then checked and applied like any other.
+        val followed = aliases().aliasOf(r.oldId) != null && db.contacts().get(r.oldId) == null
+        if (followed) return HandlerResult.Rejected(RejectReason.ID_CONFLICT)
         // Neither this phone's own identity nor an identity somebody already gave up: a retired key never comes back.
         if (r.newId == self || aliases().aliasOf(r.newId) != null) return HandlerResult.Rejected(RejectReason.ID_CONFLICT)
         val stored = db.contacts().get(author)?.publicKeyB64
@@ -470,17 +472,6 @@ internal class IdentityService(
     }
 
     /** The rotating guardian's own approval of its new identity, stored as an ordinary approved `GUARDIAN_ADD`. */
-    /**
-     * A notice from an identity this phone already followed elsewhere (the receiver lets a retired identity repeat only
-     * this kind, see `ReceiverStore.followedIdentity`). The record of the change that was applied, valid under the key
-     * the alias kept, is "already applied": its sender gets the answer the first copy may have lost. Any other
-     * record of a retired identity is a conflict and changes nothing.
-     */
-    private fun repeatedNotice(r: IdentityRotation, known: IdentityAlias, nowMs: Long): HandlerResult {
-        val valid = IdentityRotationPolicy.verify(r, r.oldId, known.oldPublicKeyB64, IdentityKeys::idOfKey, IdentityKeys::verify, nowMs).ok
-        return if (valid && known.newId == r.newId) HandlerResult.Stale else HandlerResult.Rejected(RejectReason.ID_CONFLICT)
-    }
-
     private fun storeCarryOver(self: String, r: IdentityRotation, carry: GuardianCarryOver, nowMs: Long) {
         if (carry.request.childId != self) return
         val consent = share.consent

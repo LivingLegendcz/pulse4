@@ -53,7 +53,9 @@ object ConsentDiff {
         ownKeyDigest: String?,
         nameOf: (String) -> String,
         planNameOf: (String) -> String = { it },
+        ownCircleAdmins: Set<String>? = null,
     ): Description = when (request.subject) {
+        ConsentSubject.CIRCLE_MEMBERSHIP -> describeCircleForGuardian(request, ownCircleAdmins, nameOf)
         ConsentSubject.SHARE_GRANT -> {
             val d = describeGrant(request.copy(baseline = approvedBaseline), nameOf, planNameOf)
             if (request.baseline != null && request.baseline != approvedBaseline) {
@@ -68,7 +70,39 @@ object ConsentDiff {
             }
         }
         ConsentSubject.GUARDIAN_ADD -> describeGuardianAdd(request, nameOf, ownKeyDigest, verifiedSource = true)
-        else -> describe(request, nameOf, planNameOf)
+    }
+
+    /**
+     * Ninth audit (44): which admins of a circle are new is decided against the admins this guardian itself approved
+     * for the circle ([ownCircleAdmins]; null when it has no approval of the circle in force), not against the list
+     * of "previous admins" the child's phone put into the request. A changed app on the child's phone could list a
+     * new admin there, and the guardian saw it under "unchanged". Without an approval of its own the guardian
+     * approved none of them: nobody is shown as unchanged, and the child's list is named as the child's.
+     */
+    private fun describeCircleForGuardian(r: GuardianConsentRequest, ownCircleAdmins: Set<String>?, nameOf: (String) -> String): Description {
+        if (ownCircleAdmins == null) {
+            if (r.circlePreviousAdminIds.isEmpty()) return describeCircle(r, nameOf)
+            val d = describeCircleChange(r.copy(circlePreviousAdminIds = emptySet()), nameOf)
+            val claimed = r.circlePreviousAdminIds
+            return d.copy(
+                lines = d.lines + Line(
+                    Kind.INFO, "Upozornění",
+                    "Tento kruh jste sami zatím neschvalovali. Podle telefonu dítěte ho dosud spravovali: ${names(claimed, nameOf)}. " +
+                        "Ověřit to nelze, proto jsou všichni správci uvedeni jako noví.",
+                ),
+            )
+        }
+        val d = describeCircleChange(r.copy(circlePreviousAdminIds = ownCircleAdmins), nameOf)
+        return if (r.circlePreviousAdminIds == ownCircleAdmins) {
+            d
+        } else {
+            d.copy(
+                lines = d.lines + Line(
+                    Kind.INFO, "Upozornění",
+                    "Dítě v žádosti uvádí jiné dosavadní správce, než jaké máte schválené vy. Rozdíl je proti vašemu schválení.",
+                ),
+            )
+        }
     }
 
     private const val FINGERPRINT_CHARS = 16

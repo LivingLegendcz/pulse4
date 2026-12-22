@@ -308,16 +308,35 @@ internal class CircleConsentGate(
      * [u] is not covered by a guardian approval. It becomes the parked copy; what it removes is applied to the
      * stored copy at once. A first invitation must come from a member-admin and must not name this device as an
      * admin (audit 2026-12: a stranger's circle would look like the child's own one to the guardian).
+     *
+     * Eighth audit (1, 33): once an invitation waits, every authentic update of it is kept, whoever sent it. An
+     * update whose author has no say in its result (an admin or a member that left by its own message, an admin
+     * that gave the role up) and one that names this device as an admin used to be acknowledged and dropped. The
+     * guardian's approval then stored the circle as it was before: with the one that left still a member, and with
+     * the former admin still able to change the circle on this device.
      */
     private fun park(u: Incoming, store: ReceiverStore): Boolean {
-        val g = u.group
         val previous = u.previous?.takeIf { u.self in it.members && !it.dissolved }
-        val invitation = u.self !in g.effectiveAdmins && g.adminId != u.self && CircleAdminPolicy.hasAuthority(g, u.author)
-        if (previous == null && !invitation) return false
-        val before = head(g.id)
+        val before = head(u.group.id)
+        val g = when {
+            previous != null -> u.group
+            before == null -> u.group.takeIf { firstInvitation(it, u.self, u.author) }
+            else -> CircleConsentPolicy.asInvitation(u.group, u.self)
+        }
+        when {
+            g != null -> keepParked(u, g, previous, before, store)
+            // Only an invitation that waits can end here: a member's copy is always kept, a first copy just dropped.
+            before != null -> endInvitation(u)
+        }
+        return false
+    }
+
+    /** [g], which is [u] as this device may keep it, becomes the parked copy of its circle. */
+    private fun keepParked(u: Incoming, g: Group, previous: Group?, before: ParkedCircle?, store: ReceiverStore) {
         val from = listOfNotNull(u.author, before?.from).firstOrNull { CircleAdminPolicy.hasAuthority(g, it) }
             ?: g.effectiveAdmins.filter { it in g.members }.minOrNull() ?: u.author
-        val row = if (u.peerCopy) groupRowWithAuthor(g, u.author) else groupRowWithOp(g, CircleMerge.unchanged(g))
+        // A copy kept without the admin role for this device is no longer what its peer sent.
+        val row = if (u.peerCopy && g == u.group) groupRowWithAuthor(g, u.author) else groupRowWithOp(g, CircleMerge.unchanged(g))
         data.pendingRequests().upsert(
             PendingRequestRow(
                 id = c.inviteId(g.id), kind = KIND_INVITE, fromId = from, toId = u.self, status = PENDING,
@@ -330,7 +349,20 @@ internal class CircleConsentGate(
             // Review B-08: the admins learn that this member cannot join by itself yet.
             sendResponse(u.self, g, MembershipResponseStatus.PENDING, u.nowMs)
         }
-        return false
+    }
+
+    /** May [g] from [author] start an invitation of this device: sent by a member-admin, and no admin role for [self]? */
+    private fun firstInvitation(g: Group, self: String, author: String): Boolean =
+        self !in g.effectiveAdmins && g.adminId != self && CircleAdminPolicy.hasAuthority(g, author)
+
+    /**
+     * Eighth audit (1): after [u] nobody who is a member administers the circle this device is only invited to
+     * (the last admin left, or handed the circle to the invited child itself). Nobody invites any more: the
+     * invitation and the request to the guardian end, so a late approval cannot bring the circle back as it was.
+     */
+    private fun endInvitation(u: Incoming) {
+        clearHead(u.group.id)
+        c.withdrawCircleRequests(u.self, u.group.id, u.nowMs)
     }
 
     private fun narrowStored(previous: Group, head: Group, store: ReceiverStore, nowMs: Long) {
@@ -455,23 +487,26 @@ internal class CircleConsentGate(
     /**
      * Stores what the approval covers. When the parked copy still matches it (same name, no admin the guardian was
      * not shown), that newest copy is stored, with every member change made while the guardian decided. When it
-     * moved beyond the approval, the copy the request was made from is stored, narrowed by the parked one, and the
-     * rest keeps waiting. An approval that matches neither is void (audit 2026-12).
+     * moved beyond the approval, the copy the request was made from is stored, narrowed by the parked one and with
+     * the members the device already keeps ([CircleConsentPolicy.approvedPart]), and the rest keeps waiting. An
+     * approval that matches neither is void (audit 2026-12).
      */
     private fun joinParked(self: String, item: ConsentItem, parked: ParkedCircle, snapshot: Group?, nowMs: Long): Boolean {
         val req = item.request
         val full = GuardianConsentPolicy.matchesApprovedCircle(req, parked.group)
+        val previous = stored(parked.group.id)
         val target = when {
             full -> parked.group
             snapshot != null && self in snapshot.members && GuardianConsentPolicy.matchesApprovedCircle(req, snapshot) ->
-                CircleConsentPolicy.narrowed(snapshot, parked.group)
+                // Eighth audit (2): what the device already keeps of the circle is not lost with the answer to an
+                // older request (a member that joined meanwhile under the approval before stays).
+                CircleConsentPolicy.approvedPart(snapshot, previous?.takeIf { self in it.members && !it.dissolved }, parked.group)
             else -> null
         }
         if (target == null) {
             c.setStatus(item.requestId, ConsentStatus.SUPERSEDED)
             return false
         }
-        val previous = stored(target.id)
         val author = parked.peerAuthor
         data.grants().upsertGroup(if (author.isNullOrBlank()) groupRowWithOp(target, null) else groupRowWithAuthor(target, author))
         hooks.onGroupReplaced(previous, target, nowMs)

@@ -2999,16 +2999,12 @@ class ShareService internal constructor(
 
     /**
      * Audit 2026-12 (8): a new privacy zone must also reach activities that are already queued with the old route.
-     * Open activity upserts are cancelled (any open state) and their ledger hashes cleared, then the plan runs again
-     * and queues the redacted projections. Delivered activities are re-sent redacted the same way.
+     * Open activity upserts are cancelled (any open state), then the plan runs again. The zones are part of the
+     * planner's fingerprint, so it compares every activity: a cancelled one is queued again with what the recipient
+     * may see now, and a delivered one whose projection changed is replaced by the redacted version.
      */
     fun onPrivacyZonesChanged(nowMs: Long = System.currentTimeMillis()): Int = synchronized(planLock) {
-        cancelQueuedItems { it.kind == Kinds.PROJECTION_UPSERT && it.objectType == "activity" }
-        for (sent in data.inbox().allSentNow()) {
-            if (sent.objectKey.startsWith("activity/") && sent.contentHash.isNotEmpty()) {
-                data.inbox().putSent(sent.copy(contentHash = ""))
-            }
-        }
+        markCancelledForResend(cancelQueuedItems { it.kind == Kinds.PROJECTION_UPSERT && it.objectType == "activity" })
         planAndEnqueue(nowMs)
     }
 
@@ -3069,24 +3065,44 @@ class ShareService internal constructor(
         cancelQueuedItems { it.recipient in recipients && parseGrantRefs(it.grantId).any { gid -> gid in grantIds } }
     }
 
-    /** Cancels this device's queued (open or parked FAILED_PERMANENT) outbox items that match [matches]. */
-    private fun cancelQueuedItems(matches: (OutboxRow) -> Boolean) {
+    /**
+     * Cancels this device's queued (open or parked FAILED_PERMANENT) outbox items that match [matches]; returns the
+     * cancelled rows as they were before.
+     */
+    private fun cancelQueuedItems(matches: (OutboxRow) -> Boolean): List<OutboxRow> {
         val cancellableStates = setOf(
             app.pulse4.sync.DeliveryState.QUEUED.name,
             app.pulse4.sync.DeliveryState.HANDED_TO_TRANSPORT.name,
             app.pulse4.sync.DeliveryState.STORED_IN_PROPAGATION.name,
             app.pulse4.sync.DeliveryState.FAILED_PERMANENT.name,
         )
-        val cancelled = mutableListOf<Pair<String, String>>()
+        val cancelled = mutableListOf<OutboxRow>()
         synchronized(outbox) {
             data.outbox().all()
                 .filter { it.state in cancellableStates && matches(it) }
                 .forEach { row ->
                     data.outbox().update(row.copy(state = app.pulse4.sync.DeliveryState.CANCELLED.name))
-                    cancelled += row.eventId to row.recipient
+                    cancelled += row
                 }
         }
-        cancelled.forEach { (id, recipient) -> onCancelDepositCache(id, recipient) }
+        cancelled.forEach { onCancelDepositCache(it.eventId, it.recipient) }
+        return cancelled
+    }
+
+    /**
+     * Projections cancelled by [cancelQueuedItems] whose content is still meant for the recipient. Where the sent
+     * ledger describes exactly the cancelled version, the row is marked like an expired message: the planner then
+     * sends what the recipient may hold now (or a removal) with a higher version. The row is never cleared: an
+     * empty hash means "removed" there, and the recipient may hold an older version. Runs under `planLock`.
+     */
+    private fun markCancelledForResend(cancelled: List<OutboxRow>) {
+        for (row in cancelled) {
+            val sent = data.inbox().sent(row.recipient, "${row.objectType}/${row.objectId}") ?: continue
+            val removal = app.pulse4.sync.SentMarkers.decode(sent.version, sent.contentHash).contentHash == app.pulse4.sync.SentMarkers.REMOVED
+            if (sent.version == row.objectVersion && !removal) {
+                data.inbox().putSent(sent.copy(contentHash = app.pulse4.sync.SentMarkers.EXPIRED))
+            }
+        }
     }
 
     /**
@@ -3582,13 +3598,15 @@ class ShareService internal constructor(
         }
         val delivered = deliveredForGrant(grantId, grantRows)
         if (delivered.isEmpty()) return 0
-        // A key withdrawn before (sent ledger cleared at a removal version above every item of this grant) is not
-        // removed again: removals carry no grant ref in the outbox, so the old upsert rows would repeat them.
+        // A key withdrawn before (the sent ledger holds a removal, confirmed or still on its way, at a version above
+        // every item of this grant) is not removed again: removals carry no grant ref in the outbox, so the old upsert
+        // rows would repeat them. A removal that got lost is sent again by the planner.
         val newestItem = grantRows.groupBy { it.recipient to "${it.objectType}/${it.objectId}" }
             .mapValues { (_, rows) -> rows.maxOf { it.objectVersion } }
         fun alreadyRemoved(recipient: String, key: String): Boolean {
             val sent = data.inbox().sent(recipient, key) ?: return false
-            return sent.contentHash.isEmpty() && sent.version > (newestItem[recipient to key] ?: 0L)
+            val removal = app.pulse4.sync.SentMarkers.decode(sent.version, sent.contentHash).contentHash == app.pulse4.sync.SentMarkers.REMOVED
+            return removal && sent.version > (newestItem[recipient to key] ?: 0L)
         }
         val isCovered = coverageChecker(effectiveGrants(nowMs), nowMs)
         val stillRecipient = app.pulse4.sharing.MembershipPolicy.effectiveRecipients(g, g.groupId?.let(groups()::get))
@@ -3598,18 +3616,18 @@ class ShareService internal constructor(
             if (known) isCovered(recipient, key) else recipient in stillRecipient
         }
         // Audit 2026-12 (8): a key that stays covered may now carry fewer fields or sources. Its open upserts under
-        // this grant (any open state, not only QUEUED) are cancelled and its ledger hash cleared, so the re-plan
-        // below sends the narrowed projection, which also replaces what the recipient already holds.
+        // this grant (any open state, not only QUEUED) are cancelled, so the wider content cannot leave the phone any
+        // more, and the plan sends the narrowed projection with a higher version. What the recipient already holds
+        // needs no mark: the grant is part of the planner's fingerprint, so the next plan compares every key and
+        // replaces each copy whose content changed.
         val covered = if (contentChanged) coveredPairs.toSet() else emptySet()
         if (covered.isNotEmpty()) {
-            cancelQueuedItems { r ->
-                (r.recipient to "${r.objectType}/${r.objectId}") in covered && r.kind == Kinds.PROJECTION_UPSERT &&
-                    grantId in parseGrantRefs(r.grantId)
-            }
-            for ((recipient, key) in covered) {
-                data.inbox().sent(recipient, key)?.takeIf { it.contentHash.isNotEmpty() }
-                    ?.let { data.inbox().putSent(it.copy(contentHash = "")) }
-            }
+            markCancelledForResend(
+                cancelQueuedItems { r ->
+                    (r.recipient to "${r.objectType}/${r.objectId}") in covered && r.kind == Kinds.PROJECTION_UPSERT &&
+                        grantId in parseGrantRefs(r.grantId)
+                },
+            )
         }
         val uncovered = notCovered.filterNot { (recipient, key) -> alreadyRemoved(recipient, key) }.toSet()
         if (uncovered.isEmpty()) return 0
@@ -3621,8 +3639,11 @@ class ShareService internal constructor(
         for ((recipient, key) in uncovered) {
             val existingSent = data.inbox().sent(recipient, key)
             val removeVersion = maxOf(nowMs, (existingSent?.version ?: 0L) + 1L)
-            updateSentRowOnRevoke(existingSent, recipient, key, isCoveredByOtherGrant = false, removeVersion = removeVersion)
-                ?.let { data.inbox().putSent(it) }
+            // As in [revokeLocked]: the removal is recorded as waiting for the recipient's confirmation.
+            updateSentRowOnRevoke(
+                existingSent, recipient, key, isCoveredByOtherGrant = false, removeVersion = removeVersion,
+                tracksPeerOutcomes = outbox.tracksPeerOutcomes,
+            )?.let { data.inbox().putSent(it) }
             val (type, id) = key.split('/', limit = 2)
             val msg = MessageBuilder(self).build(recipient, Kinds.PROJECTION_REMOVE, type, id, removeVersion, "{}", nowMs, grantRef = grantId)
             val e = msg.envelope

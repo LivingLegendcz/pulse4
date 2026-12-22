@@ -492,7 +492,10 @@ class PackageMSharingFamilyTest {
         assertEquals(setOf(delivered.toString(), queued.toString()), carolRemovals.map { it.objectId }.toSet())
         assertTrue(rows.none { it.recipient == "bob" && it.kind == Kinds.PROJECTION_REMOVE })
         assertTrue(rows.filter { it.recipient == "bob" && it.kind == Kinds.PROJECTION_UPSERT }.none { it.state == DeliveryState.CANCELLED.name })
-        assertEquals("", assertNotNull(db.inbox().sent("carol", "daily/$delivered")).contentHash)
+        // The ledger of batch 1 records a removal as waiting for the recipient's confirmation; what matters is that
+        // it no longer holds a content hash.
+        val carolSent = assertNotNull(db.inbox().sent("carol", "daily/$delivered"))
+        assertEquals("", app.pulse4.sync.SentMarkers.decode(carolSent.version, carolSent.contentHash).contentHash)
 
         // A later drain (next plan) does not send the removals again.
         service.planAndEnqueue(nowMs + 1_000L)

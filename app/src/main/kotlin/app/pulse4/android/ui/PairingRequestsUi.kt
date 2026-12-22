@@ -42,6 +42,7 @@ import app.pulse4.android.di.PairingOutcome
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
 import app.pulse4.sync.Kinds
+import app.pulse4.sync.PairingError
 import app.pulse4.sync.PairingRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -97,7 +98,7 @@ internal fun PairingRequestsSection(sl: ServiceLocator, modifier: Modifier = Mod
                 onDecline = {
                     act(request.address) {
                         sl.contactPairing.decline(request.address)
-                        res.getString(R.string.pairing_request_declined)
+                        res.getString(if (request.invited) R.string.pairing_request_declined_code_changed else R.string.pairing_request_declined)
                     }
                 },
             )
@@ -148,6 +149,15 @@ private fun PairingRequestCard(
                 modifier = Modifier.padding(top = 6.dp),
             )
             Text(stringResource(R.string.pairing_request_compare), style = MaterialTheme.typography.labelSmall, color = Muted)
+            if (!request.invited) {
+                // Pozdrav bez pozvánky z vlastního kódu může poslat kdokoli, kdo zná adresu telefonu ze sítě.
+                Text(
+                    stringResource(R.string.pairing_request_uninvited),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Amber,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
             if (request.kinds.isNotEmpty()) {
                 Text(
                     stringResource(R.string.pairing_request_waiting, kindLabels(request.kinds)),
@@ -207,6 +217,16 @@ private fun UnknownSenderCard(trace: PairingRequest, onDismiss: () -> Unit) {
 @Composable
 private fun kindLabels(kinds: List<String>): String =
     kinds.map { pairingKindLabel(it) }.distinct().map { stringResource(it) }.joinToString(", ")
+
+/** Text k důvodu, proč párovací kód nejde použít. */
+internal fun pairingErrorText(error: PairingError): Int = when (error) {
+    PairingError.TOO_LONG -> R.string.pairing_code_too_long
+    PairingError.UNREADABLE -> R.string.pairing_code_unreadable
+    PairingError.UNSUPPORTED_VERSION -> R.string.pairing_code_unsupported_version
+    PairingError.BAD_KEY -> R.string.pairing_code_bad_key
+    PairingError.BAD_ADDRESS -> R.string.pairing_code_bad_address
+    PairingError.BAD_NAME -> R.string.pairing_code_bad_name
+}
 
 /** Popisek druhu zprávy, která čeká na spárování (jen druhy, které zná [app.pulse4.sync.ContactHello]). */
 internal fun pairingKindLabel(kind: String?): Int = when (kind) {

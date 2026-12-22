@@ -28,6 +28,14 @@
     <string name="pairing_request_accepted">Kontakt %1$s je uložený a spárování platí oběma směry. Co vám tento kontakt poslal, dorazí při příštím spojení.</string>
     <string name="pairing_request_declined">Žádost je odmítnutá. Další žádosti z tohoto telefonu se už neukážou; spárovat se jde dál QR kódem.</string>
     <string name="pairing_request_gone">Žádost už neplatí.</string>
+    <string name="pairing_request_uninvited">Tato žádost nepřišla přes váš současný párovací kód. Poslat ji může kdokoli, kdo zná adresu vašeho telefonu ze sítě. Přijměte ji, jen když odesílatele znáte a otisk klíče souhlasí.</string>
+    <string name="pairing_request_declined_code_changed">Žádost je odmítnutá. Další žádosti z tohoto telefonu se už neukážou; spárovat se jde dál QR kódem. Váš párovací kód se změnil: žádost poslaná podle starého kódu už nepřijde s upozorněním.</string>
+    <string name="pairing_code_too_long">Tohle není párovací kód Pulse4: text je příliš dlouhý.</string>
+    <string name="pairing_code_unreadable">Kód se nepodařilo přečíst. Vložte celý text párovacího kódu z druhého telefonu.</string>
+    <string name="pairing_code_unsupported_version">Tento párovací kód je z novější verze Pulse4. Aktualizujte aplikaci v tomto telefonu.</string>
+    <string name="pairing_code_bad_key">Párovací kód obsahuje neplatný veřejný klíč.</string>
+    <string name="pairing_code_bad_address">Párovací kód obsahuje neplatnou adresu.</string>
+    <string name="pairing_code_bad_name">Párovací kód obsahuje neplatné jméno.</string>
     <string name="pairing_trace_title">Ozval se nespárovaný telefon</string>
     <string name="pairing_trace_body">Poslal vám: %1$s. Zprávy od telefonů, se kterými nejste spárovaní, se zahazují. Pokud víte, čí telefon to je, naskenujte jeho QR kód (Párování kontaktů, Přidat kontakt); zpráva pak přijde znovu.</string>
     <string name="pairing_trace_dismiss">Skrýt</string>

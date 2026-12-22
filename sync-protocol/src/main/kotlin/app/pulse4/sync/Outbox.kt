@@ -238,6 +238,26 @@ class OutboxManager(
      */
     fun enqueue(item: OutboxItem): EnqueueResult = store.inTransaction { synchronized(this) { enqueueLocked(item) } }
 
+    /**
+     * Zařadí [item] a nahradí jím dosud neodeslané položky téhož druhu a objektu pro téhož příjemce bez ohledu na
+     * verzi. Pro zprávy, u kterých platí jen ta poslední (pozdrav kontaktu při opakovaném uložení téhož kontaktu):
+     * bez toho by příjemci odešla jedna kopie za každé uložení. Co už telefon opustilo, zůstává.
+     */
+    fun enqueueReplacing(item: OutboxItem): EnqueueResult = store.inTransaction {
+        synchronized(this) {
+            val replaced = store.openItems().filter {
+                it.state == DeliveryState.QUEUED && it.recipient == item.recipient && it.kind == item.kind && it.objectKey == item.objectKey
+            }
+            when (val result = enqueueLocked(item)) {
+                is EnqueueResult.Queued -> {
+                    replaced.forEach { store.update(it.copy(state = DeliveryState.SUPERSEDED)) }
+                    EnqueueResult.Queued(result.superseded + replaced.map { it.eventId })
+                }
+                else -> result
+            }
+        }
+    }
+
     private fun enqueueLocked(item: OutboxItem): EnqueueResult {
         if (item.sizeBytes > limits.maxEventBytes) return EnqueueResult.OverQuota
         // Řídicí zprávy (odebrání, členství, zrušení vazby) jsou malé a plná fronta je nesmí zahodit: právě ony frontu čistí.

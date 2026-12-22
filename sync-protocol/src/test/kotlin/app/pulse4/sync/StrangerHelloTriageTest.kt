@@ -29,7 +29,7 @@ class StrangerHelloTriageTest {
                 E2eeCrypto.encrypt(claimedSender, to.address, wire.toString(Charsets.UTF_8), eventId, signWith, to.x.second),
             )
 
-        fun hello(to: Phone, at: Long): OutboxItem = ContactHello.message(address, pub, name, to.address, at)
+        fun hello(to: Phone, at: Long, invite: String? = null): OutboxItem = ContactHello.message(address, pub, name, to.address, at, invite)
     }
 
     private fun triage(raw: String, at: Phone, nowMs: Long = now) =
@@ -108,7 +108,7 @@ class StrangerHelloTriageTest {
             ContactHello.fromKnownSender(sender.address, item.wire.toString(Charsets.UTF_8), setOf(bob.address), nowMs, ::addressOf)
 
         // Bob's transport knows Alice's key (a key passed on by a circle admin) but Alice is not Bob's contact.
-        assertEquals(StrangerMessage.Hello(alice.address, alice.pub, "Alice"), known(alice, alice.hello(bob, now)))
+        assertEquals(StrangerMessage.Hello(alice.address, alice.pub, "Alice", sentAtMs = now), known(alice, alice.hello(bob, now)))
 
         // Mallory's own hello carrying Alice's key, a hello for another phone, an expired one or another kind: nothing.
         assertNull(known(mallory, ContactHello.message(mallory.address, alice.pub, "Alice", bob.address, now)))
@@ -119,6 +119,56 @@ class StrangerHelloTriageTest {
             ContactHello.fromKnownSender(alice.address, Wire.encode(request).toString(Charsets.UTF_8), setOf(bob.address), now, ::addressOf),
         )
         assertNull(ContactHello.fromKnownSender("not-an-address", "{}", setOf(bob.address), now, ::addressOf))
+    }
+
+    @Test
+    fun `a hello written for another phone is not a hello for this one even when it is sealed for it`() {
+        val alice = Phone("Alice")
+        val bob = Phone("Bob")
+        val carol = Phone("Carol")
+        // The envelope inside names Carol; only the outer encryption was made for Bob.
+        val forCarol = alice.hello(carol, now)
+
+        val seen = triage(alice.seal(bob, forCarol.wire, forCarol.eventId), bob)
+
+        assertEquals(StrangerMessage.Unknown(alice.address, Kinds.CONTACT_HELLO), seen)
+    }
+
+    @Test
+    fun `a hello without an end of validity or with one too far ahead cannot be replayed forever`() {
+        val alice = Phone("Alice")
+        val bob = Phone("Bob")
+        val payload = Wire.json.encodeToString(ContactHelloPayload(pub = alice.pub, name = "Alice"))
+        fun helloExpiring(expiresAtMs: Long?) = MessageBuilder(alice.address).build(
+            bob.address, Kinds.CONTACT_HELLO, ContactHello.OBJECT_TYPE, alice.address, now, payload, now, expiresAtMs = expiresAtMs,
+        )
+        fun seen(expiresAtMs: Long?) = helloExpiring(expiresAtMs).let { triage(alice.seal(bob, Wire.encode(it), it.envelope.eventId), bob) }
+
+        assertIs<StrangerMessage.Unknown>(seen(null), "no end of validity")
+        assertIs<StrangerMessage.Unknown>(seen(Long.MAX_VALUE), "valid forever")
+        assertIs<StrangerMessage.Unknown>(seen(now + ContactHello.TTL_MS + ContactHello.MAX_CLOCK_SKEW_MS + 1))
+        // The sender's clock may run ahead by up to a day.
+        assertIs<StrangerMessage.Hello>(seen(now + ContactHello.TTL_MS + ContactHello.MAX_CLOCK_SKEW_MS))
+        assertIs<StrangerMessage.Hello>(seen(now))
+    }
+
+    @Test
+    fun `a hello returns the invitation of the code it was made from and says when it was written`() {
+        val alice = Phone("Alice")
+        val bob = Phone("Bob")
+        val invite = Pairing.newInvite()
+        val item = alice.hello(bob, now - 5_000, invite)
+
+        val hello = assertIs<StrangerMessage.Hello>(triage(alice.seal(bob, item.wire, item.eventId), bob))
+
+        assertEquals(invite, hello.invite)
+        assertEquals(now - 5_000, hello.sentAtMs)
+        // Without an invitation, or with something that is not one, the hello is still a hello.
+        val plain = alice.hello(bob, now)
+        assertNull(assertIs<StrangerMessage.Hello>(triage(alice.seal(bob, plain.wire, plain.eventId), bob)).invite)
+        val junk = Wire.json.encodeToString(ContactHelloPayload(pub = alice.pub, name = "Alice", t = "<b>" + "x".repeat(500)))
+        assertNull(ContactHello.parse(junk)?.t)
+        assertEquals("Alice", ContactHello.parse(junk)?.name)
     }
 
     @Test
@@ -164,6 +214,31 @@ class StrangerHelloTriageTest {
         // so the transport is told to drop the prepared deposit and seal the message anew.
         assertEquals(listOf("peer"), rebuilt)
         assertEquals(listOf("peer"), outbox.due(now + 1).map { it.recipient })
+    }
+
+    @Test
+    fun `saving the same contact again replaces the hello that has not left the phone yet`() {
+        val store = InMemoryOutboxStore()
+        val outbox = OutboxManager(store)
+        val alice = Phone("Alice")
+        val bob = Phone("Bob")
+        val first = alice.hello(bob, now)
+        val second = alice.hello(bob, now + 10)
+        val other = alice.hello(Phone("Carol"), now)
+
+        outbox.enqueueReplacing(first)
+        outbox.enqueueReplacing(other)
+        val result = outbox.enqueueReplacing(second)
+
+        assertEquals(listOf(first.eventId), assertIs<EnqueueResult.Queued>(result).superseded)
+        assertEquals(DeliveryState.SUPERSEDED, store.find(first.eventId)?.state)
+        assertEquals(setOf(second.eventId, other.eventId), outbox.due(now + 11).map { it.eventId }.toSet())
+
+        // A hello that already left the phone stays as it is; the new one goes out next to it.
+        outbox.onTransportResult(second.eventId, TransportResult.Handed, now + 12)
+        val third = alice.hello(bob, now + 20)
+        assertTrue(assertIs<EnqueueResult.Queued>(outbox.enqueueReplacing(third)).superseded.isEmpty())
+        assertEquals(DeliveryState.HANDED_TO_TRANSPORT, store.find(second.eventId)?.state)
     }
 
     @Test

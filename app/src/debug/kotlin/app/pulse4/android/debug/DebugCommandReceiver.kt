@@ -337,7 +337,7 @@ class DebugCommandReceiver : BroadcastReceiver() {
                 }
             }
             is PairingResult.Invalid -> {
-                Log.e("Pulse4Contact", "Invalid pairing payload: ${r.reason}")
+                Log.e("Pulse4Contact", "Invalid pairing payload: ${r.error}")
             }
         }
     }

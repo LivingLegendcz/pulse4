@@ -12,25 +12,120 @@ class PairingRequestListTest {
 
     private fun address(i: Int) = "%032x".format(i)
     private fun pub(i: Int) = Base64.getEncoder().encodeToString(ByteArray(64) { (it + i).toByte() })
-    private fun hello(i: Int) = StrangerMessage.Hello(address(i), pub(i), "Osoba $i")
+    private fun hello(i: Int, sentAtMs: Long = 0) = StrangerMessage.Hello(address(i), pub(i), "Osoba $i", sentAtMs = sentAtMs)
+    private val day = 24L * 3_600_000L
     private fun trace(i: Int, kind: String? = Kinds.PROJECTION_UPSERT) = StrangerMessage.Unknown(address(i), kind)
 
     @Test
-    fun `hellos outrank traces of unknown senders and the list stays bounded`() {
+    fun `invited requests, other hellos and traces are bounded apart and cannot push each other out`() {
         var list = PairingRequests()
         // A flood of unsigned messages from many addresses...
         repeat(30) { i -> list = list.record(trace(1_000 + i), t0 + i).first }
         assertEquals(PairingRequests.MAX_TRACES, list.requests.size)
-        // ...does not push out a real hello, and hellos fill the list before traces do.
+        // ...and a flood of self-signed hellos from throw-away identities (anyone on the network can send those)...
+        repeat(30) { i -> list = list.record(hello(2_000 + i), t0 + 50 + i).first }
+        assertEquals(PairingRequests.MAX_UNINVITED, list.pending.size)
+        assertEquals(address(2_029), list.pending.first().address, "of uninvited hellos the newest are kept")
+        // ...leave room for every hello that carries the invitation from this phone's own code.
         repeat(PairingRequests.MAX_REQUESTS) { i ->
-            val (next, change) = list.record(hello(i), t0 + 100 + i)
+            val (next, change) = list.record(hello(i), t0 + 100 + i, invited = true)
             assertEquals(PairingRequests.Change.NEW_REQUEST, change)
             list = next
         }
-        assertEquals(PairingRequests.MAX_REQUESTS, list.requests.size)
-        assertTrue(list.requests.all { it.verified })
-        assertEquals(PairingRequests.Change.IGNORED, list.record(trace(5_000), t0 + 500).second, "no room left for a trace")
-        assertEquals(list.pending.first().address, address(PairingRequests.MAX_REQUESTS - 1), "newest first")
+        assertEquals(PairingRequests.MAX_REQUESTS, list.pending.count { it.invited })
+        assertEquals(PairingRequests.MAX_UNINVITED, list.pending.count { !it.invited })
+        assertEquals(PairingRequests.MAX_TRACES, list.traces.size)
+        assertEquals(address(PairingRequests.MAX_REQUESTS - 1), list.pending.first().address, "invited first, newest first")
+
+        // More floods afterwards change nothing about the invited requests.
+        repeat(30) { i -> list = list.record(hello(3_000 + i), t0 + 500 + i).first }
+        repeat(30) { i -> list = list.record(trace(4_000 + i), t0 + 600 + i).first }
+        assertEquals((0 until PairingRequests.MAX_REQUESTS).map(::address).toSet(), list.pending.filter { it.invited }.map { it.address }.toSet())
+    }
+
+    @Test
+    fun `a full list of invited requests keeps those who came first`() {
+        var list = PairingRequests()
+        repeat(PairingRequests.MAX_REQUESTS) { i -> list = list.record(hello(i), t0 + i, invited = true).first }
+
+        // Somebody who holds the code floods it with more identities: the earlier (possibly genuine) requests stay.
+        val (after, change) = list.record(hello(99), t0 + 1_000, invited = true)
+
+        assertEquals(PairingRequests.Change.IGNORED, change)
+        assertEquals(list, after)
+        // Once the user handles one, the next request gets in.
+        val freed = after.decline(address(0))
+        assertEquals(PairingRequests.Change.NEW_REQUEST, freed.record(hello(99), t0 + 1_001, invited = true).second)
+    }
+
+    @Test
+    fun `a hello that shows the invitation later joins the invited at the back of the queue`() {
+        var list = PairingRequests().record(hello(50), t0).first
+        assertEquals(false, list.pending.single().invited)
+        repeat(PairingRequests.MAX_REQUESTS) { i -> list = list.record(hello(i), t0 + 10 + i, invited = true).first }
+
+        // An early uninvited trace must not give a later invitation precedence over those already waiting.
+        val (full, ignored) = list.record(hello(50), t0 + 2 * minute, invited = true)
+        assertEquals(PairingRequests.Change.IGNORED, ignored)
+        assertEquals(false, full.pending.single { it.address == address(50) }.invited)
+
+        val (upgraded, change) = full.decline(address(0)).record(hello(50), t0 + 3 * minute, invited = true)
+        assertEquals(PairingRequests.Change.UPDATED, change)
+        assertTrue(upgraded.pending.single { it.address == address(50) }.invited)
+        // Invited once, invited for good: a later hello without the invitation does not demote it.
+        assertTrue(upgraded.record(hello(50), t0 + 5 * minute).first.pending.single { it.address == address(50) }.invited)
+    }
+
+    @Test
+    fun `a hello that was already handled does not come back, a newer one from the same sender does`() {
+        val asked = PairingRequests().record(hello(8, sentAtMs = 1_000), t0, invited = true).first
+
+        // The user accepted it; later the contact was removed and a captured copy of the same hello is replayed.
+        val paired = asked.paired(address(8), t0 + 1)
+        assertEquals(PairingRequests.Change.IGNORED, paired.record(hello(8, sentAtMs = 1_000), t0 + day, invited = true).second)
+        assertEquals(PairingRequests.Change.IGNORED, paired.record(hello(8, sentAtMs = 999), t0 + day, invited = true).second)
+        // The sender really scans the code again: a new hello, a new request.
+        assertEquals(PairingRequests.Change.NEW_REQUEST, paired.record(hello(8, sentAtMs = 1_001), t0 + day, invited = true).second)
+        // Other senders are not affected.
+        assertEquals(PairingRequests.Change.NEW_REQUEST, paired.record(hello(9, sentAtMs = 5), t0 + day).second)
+    }
+
+    @Test
+    fun `a hello applied from a known contact is remembered as handled too`() {
+        val known = PairingRequests().helloHandled(address(8), helloAtMs = 2_000, nowMs = t0)
+
+        assertEquals(PairingRequests.Change.IGNORED, known.record(hello(8, sentAtMs = 2_000), t0 + 1).second)
+        assertEquals(PairingRequests.Change.NEW_REQUEST, known.record(hello(8, sentAtMs = 2_001), t0 + 1).second)
+        // An older mark never lowers a newer one.
+        assertEquals(known, known.helloHandled(address(8), helloAtMs = 1_500, nowMs = t0 + 5))
+    }
+
+    @Test
+    fun `the same hello sent again keeps the request alive, an older one is ignored`() {
+        val asked = PairingRequests().record(hello(8, sentAtMs = 1_000), t0).first
+
+        val (retried, change) = asked.record(hello(8, sentAtMs = 1_000), t0 + 2 * minute)
+        assertEquals(PairingRequests.Change.UPDATED, change, "the sender's queue repeats the hello until it is answered")
+        assertEquals(t0 + 2 * minute, retried.pending.single().lastSeenMs)
+        assertEquals(PairingRequests.Change.IGNORED, retried.record(hello(8, sentAtMs = 999), t0 + 4 * minute).second)
+    }
+
+    @Test
+    fun `requests and traces nobody touched for a month disappear and handled hellos are forgotten a little later`() {
+        val list = PairingRequests()
+            .record(hello(1, sentAtMs = 10), t0, invited = true).first
+            .record(trace(2), t0).first
+            .record(hello(3, sentAtMs = 10), t0 + 5 * day).first
+            .record(hello(4, sentAtMs = 10), t0).first.paired(address(4), t0)
+
+        val later = list.expire(t0 + PairingRequests.MAX_AGE_MS + day)
+        assertEquals(listOf(address(3)), later.requests.map { it.address })
+        assertEquals(listOf(address(4)), later.handled.map { it.address }, "kept while a copy of the hello could still be valid")
+        assertTrue(list.expire(t0 + PairingRequests.HANDLED_KEEP_MS + 1).handled.isEmpty())
+        // Recording a new message applies the same clean-up.
+        val (next, _) = list.record(trace(7), t0 + PairingRequests.MAX_AGE_MS + day)
+        assertEquals(setOf(address(3), address(7)), next.requests.map { it.address }.toSet())
+        assertEquals(list, list.expire(t0 + day), "nothing to drop yet")
     }
 
     @Test
@@ -74,7 +169,7 @@ class PairingRequestListTest {
         assertTrue(declined.requests.isEmpty())
         assertEquals(PairingRequests.Change.IGNORED, declined.record(hello(3), t0 + 1).second)
         assertEquals(PairingRequests.Change.IGNORED, declined.record(trace(3), t0 + 1).second)
-        val paired = declined.paired(address(3).uppercase())
+        val paired = declined.paired(address(3).uppercase(), t0 + 1)
         assertTrue(paired.declined.isEmpty(), "scanning the QR code of a declined sender clears the refusal")
         assertEquals(PairingRequests.Change.NEW_REQUEST, paired.record(hello(3), t0 + 2).second)
     }

@@ -25,7 +25,9 @@ internal fun IncomingRequestNotifier.withBuiltInSources(
 ): IncomingRequestNotifier = apply {
     val names = { db.contacts().allNow().associate { it.identity to it.displayName } }
     registerSource(setOf(RequestKind.PAIRING)) {
-        pairing.requests.value.pending.map { IncomingRequest(RequestKind.PAIRING, it.address, from = it.name) }
+        // Jen žádosti s pozvánkou z vlastního kódu: pozdrav bez ní pošle kdokoli, kdo zná adresu telefonu ze sítě,
+        // a oznámení (ani počet v banneru) nesmí jít vyvolat na dálku. V seznamu žádostí zůstává vidět.
+        pairing.requests.value.pending.filter { it.invited }.map { IncomingRequest(RequestKind.PAIRING, it.address, from = it.name) }
     }
     registerSource(setOf(RequestKind.FAMILY_LINK)) {
         val self = selfId()

@@ -123,7 +123,7 @@ internal object PrivacyDocsCatalog {
         DataFlow(
             name = "Peer-to-peer shares, plans, guardian consent",
             destination = "contacts and circles the user chose",
-            leaves = "the granted fields, activity tracks, plans, consent messages; a pairing hello (display name, public key) to a contact added by QR code",
+            leaves = "the granted fields, activity tracks, plans, consent messages; a pairing hello (display name, public key, the invitation from that contact's code) to a contact added by QR code",
             trigger = "user creates a share grant (off by default; a minor needs a guardian's approval) or adds a contact by QR code",
             policySection = "5.5, 6, 8",
             playClass = PlayClass.E2EE,

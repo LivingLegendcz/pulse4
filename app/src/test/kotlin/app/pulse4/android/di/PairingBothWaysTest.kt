@@ -130,8 +130,8 @@ class PairingBothWaysTest {
             bridge.onUnknownSender = { pairing.onUnknownSender(it) }
         }
 
-        /** „Přidat kontakt“ v párovacím dialogu: naskenovaný QR kód druhého telefonu. */
-        fun scan(other: Phone): PairingOutcome = pairing.saveContact(other.pub, other.id, other.name, now)
+        /** „Přidat kontakt“ v párovacím dialogu: naskenovaný QR kód druhého telefonu (nese jeho pozvánku). */
+        fun scan(other: Phone): PairingOutcome = pairing.saveContact(other.pub, other.id, other.name, other.pairing.invite.value, now)
 
         /** Starší verze aplikace: kontakt se jen uloží, druhá strana nedostane pozdrav. */
         fun scanWithoutHello(other: Phone) {
@@ -350,10 +350,29 @@ class PairingBothWaysTest {
     @Test
     fun `the own code and a code whose address does not match the key are refused`() {
         val (parent, child) = parentAndChild()
-        assertIs<PairingOutcome.OwnCode>(parent.pairing.saveContact(parent.pub, parent.id, "Já", now))
-        assertIs<PairingOutcome.AddressMismatch>(parent.pairing.saveContact(child.pub, parent.id, "Podvrh", now))
+        assertIs<PairingOutcome.OwnCode>(parent.pairing.saveContact(parent.pub, parent.id, "Já", nowMs = now))
+        assertIs<PairingOutcome.AddressMismatch>(parent.pairing.saveContact(child.pub, parent.id, "Podvrh", nowMs = now))
         assertNull(parent.db.contacts().get(child.id))
         assertTrue(parent.db.outbox().all().isEmpty(), "a refused code sends nothing")
+        assertTrue(!parent.bridge.hasRegisteredContacts(), "a refused code must not put a key into the transport")
+    }
+
+    @Test
+    fun `a hello from someone who never saw this phone's code is listed quietly, without a notification`() {
+        val (parent, stranger) = parentAndChild()
+        // The stranger knows the parent's address and key from the network (an announce), not from the parent's code.
+        assertIs<PairingOutcome.Saved>(stranger.pairing.saveContact(parent.pub, parent.id, parent.name, invite = null, nowMs = now))
+        stranger.onSameWifiAs(parent)
+        stranger.pump(now + 2)
+        stranger.processIncoming()
+        parent.processIncoming()
+
+        val request = parent.pairing.requests.value.pending.singleOrNull()
+        assertNotNull(request, "the hello is still shown in the list: ${parent.pairing.requests.value}")
+        assertEquals(false, request.invited)
+        assertTrue(parent.notices.posted.isEmpty(), "a stranger must not be able to raise a notification: ${parent.notices.posted}")
+        assertTrue(parent.notifier.waiting().none { it.kind == RequestKind.PAIRING }, "nor count in the waiting-requests banner")
+        assertNull(parent.db.contacts().get(stranger.id))
     }
 
     private companion object {

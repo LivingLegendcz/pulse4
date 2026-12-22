@@ -2684,9 +2684,11 @@ internal fun PairingModalDialog(
     var savedName by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
 
-    val mine by io(Unit) {
+    // Kód nese pozvánku; po odmítnutí žádosti se pozvánka mění a kód se překreslí.
+    val invite by sl.contactPairing.invite.collectAsStateWithLifecycle()
+    val mine by io(invite) {
         val info = sl.bridge.ensureStarted()
-        val text = Pairing.encode(PairingPayload(Pairing.FORMAT, info.publicKeyB64, info.deliveryHash, sl.settings.displayName))
+        val text = Pairing.encode(PairingPayload(Pairing.FORMAT, info.publicKeyB64, info.deliveryHash, sl.settings.displayName, invite))
         Triple(text, Pairing.fingerprint(info.publicKeyB64), qrBitmap(text))
     }
 
@@ -2775,7 +2777,7 @@ internal fun PairingModalDialog(
                         onScanned = { scanned ->
                             paste = scanned
                             when (val r = Pairing.parse(scanned)) {
-                                is PairingResult.Invalid -> msg = "Neplatný kód: ${r.reason}"
+                                is PairingResult.Invalid -> msg = ctx.getString(pairingErrorText(r.error))
                                 is PairingResult.Ok -> { pending = r; verified = false; msg = null }
                             }
                         },
@@ -2791,7 +2793,7 @@ internal fun PairingModalDialog(
                     OutlinedButton(
                         onClick = {
                             when (val r = Pairing.parse(paste)) {
-                                is PairingResult.Invalid -> msg = "Neplatný kód: ${r.reason}"
+                                is PairingResult.Invalid -> msg = ctx.getString(pairingErrorText(r.error))
                                 is PairingResult.Ok -> { pending = r; verified = false; msg = null }
                             }
                         },
@@ -2832,7 +2834,7 @@ internal fun PairingModalDialog(
                                         scope.launch {
                                             // H2-01: uložení pošle druhé straně pozdrav s naším klíčem a zruší čekání fronty na ni.
                                             val outcome = withContext(Dispatchers.IO) {
-                                                sl.contactPairing.saveContact(p.payload.pub, p.payload.addr, p.payload.name)
+                                                sl.contactPairing.saveContact(p.payload.pub, p.payload.addr, p.payload.name, p.payload.t)
                                             }
                                             saving = false
                                             when (outcome) {

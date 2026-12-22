@@ -33,6 +33,42 @@ class PairingTest {
         bad(Pairing.encode(ok.copy(name = " ")))
     }
 
+    @Test fun `the code carries an invitation that older versions ignore and a damaged one does not spoil the code`() {
+        val invite = Pairing.newInvite()
+        assertTrue(Regex("[A-Za-z0-9_-]{22}").matches(invite), invite)
+        assertTrue(Pairing.newInvite() != invite)
+        val withInvite = ok.copy(t = invite)
+        assertEquals(withInvite, assertIs<PairingResult.Ok>(Pairing.parse(Pairing.encode(withInvite))).payload)
+
+        // A release that does not know the field reads the same code as before (unknown keys are ignored).
+        @kotlinx.serialization.Serializable
+        data class OldPayload(val v: Int, val pub: String, val addr: String, val name: String)
+        val old = Wire.json.decodeFromString(OldPayload.serializer(), Pairing.encode(withInvite))
+        assertEquals(OldPayload(1, pub, "a".repeat(32), "Josef"), old)
+        // A code without the field (an older release) parses with no invitation.
+        assertEquals(null, assertIs<PairingResult.Ok>(Pairing.parse(Pairing.encode(ok))).payload.t)
+        assertTrue("\"t\"" !in Pairing.encode(ok), "no empty field in the code")
+
+        assertEquals(null, assertIs<PairingResult.Ok>(Pairing.parse(Pairing.encode(ok.copy(t = "short")))).payload.t)
+        assertEquals(null, assertIs<PairingResult.Ok>(Pairing.parse(Pairing.encode(ok.copy(t = "has spaces and <tags> in it!")))).payload.t)
+
+        assertTrue(Pairing.sameInvite(invite, invite))
+        assertFalse(Pairing.sameInvite(invite, Pairing.newInvite()))
+        assertFalse(Pairing.sameInvite(null, invite))
+        assertFalse(Pairing.sameInvite(invite, null))
+        assertFalse(Pairing.sameInvite(null, null), "no invitation on either side is not a match")
+    }
+
+    @Test fun `every refusal of a code says why without any text of its own`() {
+        fun why(t: String) = assertIs<PairingResult.Invalid>(Pairing.parse(t)).error
+        assertEquals(PairingError.TOO_LONG, why("x".repeat(2000)))
+        assertEquals(PairingError.UNREADABLE, why("nonsense"))
+        assertEquals(PairingError.UNSUPPORTED_VERSION, why(Pairing.encode(ok.copy(v = 2))))
+        assertEquals(PairingError.BAD_KEY, why(Pairing.encode(ok.copy(pub = Base64.getEncoder().encodeToString(ByteArray(10))))))
+        assertEquals(PairingError.BAD_ADDRESS, why(Pairing.encode(ok.copy(addr = "xyz"))))
+        assertEquals(PairingError.BAD_NAME, why(Pairing.encode(ok.copy(name = " "))))
+    }
+
     @Test fun `address claimed in the code must match what the transport derives`() {
         assertTrue(Pairing.addressMatches("ABCD", "abcd")); assertFalse(Pairing.addressMatches("abcd", "abce"))
     }

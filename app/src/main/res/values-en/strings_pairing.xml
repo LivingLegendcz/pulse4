@@ -28,6 +28,14 @@
     <string name="pairing_request_accepted">Contact %1$s is saved and pairing now works both ways. Whatever this contact sent you arrives at the next connection.</string>
     <string name="pairing_request_declined">The request is declined. Further requests from this phone will not be shown; you can still pair by QR code.</string>
     <string name="pairing_request_gone">The request is no longer valid.</string>
+    <string name="pairing_request_uninvited">This request did not come through your current pairing code. Anyone who knows your phone\'s address from the network can send one. Accept it only if you know the sender and the key fingerprint matches.</string>
+    <string name="pairing_request_declined_code_changed">The request was declined. Further requests from that phone will not be shown; you can still pair by QR code. Your pairing code has changed: a request sent with the old code will no longer arrive with a notification.</string>
+    <string name="pairing_code_too_long">This is not a Pulse4 pairing code: the text is too long.</string>
+    <string name="pairing_code_unreadable">The code could not be read. Paste the whole pairing code text from the other phone.</string>
+    <string name="pairing_code_unsupported_version">This pairing code comes from a newer version of Pulse4. Update the app on this phone.</string>
+    <string name="pairing_code_bad_key">The pairing code contains an invalid public key.</string>
+    <string name="pairing_code_bad_address">The pairing code contains an invalid address.</string>
+    <string name="pairing_code_bad_name">The pairing code contains an invalid name.</string>
     <string name="pairing_trace_title">An unpaired phone tried to reach you</string>
     <string name="pairing_trace_body">It sent you: %1$s. Messages from phones you are not paired with are discarded. If you know whose phone it is, scan their QR code (Contact pairing, Add contact); the message is then sent again.</string>
     <string name="pairing_trace_dismiss">Hide</string>

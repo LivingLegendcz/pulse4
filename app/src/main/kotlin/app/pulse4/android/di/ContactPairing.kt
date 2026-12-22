@@ -45,7 +45,11 @@ sealed interface PairingOutcome {
  *  - pozdrav od neznámého odesílatele se ukáže jako žádost o spárování s otiskem klíče a přijme ho jen uživatel;
  *  - ostatní zprávy od neznámých se dál zahazují (audit H-7), zůstane jen omezená stopa „kdo se ozval“;
  *  - pozdrav od známého kontaktu potvrzuje, že nás druhá strana spárovala: čekající zprávy pro ni jdou hned znovu.
- * Seznam žádostí je jen v tomto telefonu (nastavení mimo zálohu).
+ *
+ * Pozdrav může poslat kdokoli, kdo zná adresu a klíč tohoto telefonu ze sítě. Proto vlastní párovací kód nese
+ * pozvánku ([invite]) a pozdrav ji vrací: jen žádost s platnou pozvánkou (od někoho, komu uživatel kód ukázal) se
+ * ohlašuje oznámením a nejde vytlačit jinými. Odmítnutí takové žádosti pozvánku vymění, takže ten, kdo kód zneužil,
+ * s ním další žádost s předností nepošle. Seznam žádostí i pozvánka jsou jen v tomto telefonu (nastavení mimo zálohu).
  */
 class ContactPairingService(
     /** Poskytovatel, ne instance: databáze se po obnově ze zálohy otevírá znovu. */
@@ -67,40 +71,72 @@ class ContactPairingService(
     private val onRequestChanged: (PairingRequests.Change, PairingRequest) -> Unit = { _, _ -> },
     /** Adresa (lxmf.delivery) odvozená z veřejného klíče, bez registrace v transportu. */
     private val addressOf: (pubB64: String) -> String = { ReticulumBridge.derivePrimaryDeliveryHash(it) },
+    /** Nová pozvánka do vlastního párovacího kódu. */
+    private val newInvite: () -> String = { Pairing.newInvite() },
 ) {
     private val lock = Any()
     private val state: MutableStateFlow<PairingRequests> by lazy {
-        MutableStateFlow(PairingRequests.decode(settings.getRaw(KEY)))
+        MutableStateFlow(PairingRequests.decode(settings.getRaw(KEY)).expire(System.currentTimeMillis()))
     }
-    private val pairedBack = ConcurrentHashMap.newKeySet<String>()
+    private val inviteState: MutableStateFlow<String> by lazy {
+        MutableStateFlow(Pairing.cleanInvite(settings.getRaw(KEY_INVITE)) ?: newInvite().also { settings.put(KEY_INVITE, it) })
+    }
+
+    /** Kontakty, jejichž pozdrav příjem právě zapsal, a čas vzniku toho pozdravu podle hodin odesílatele. */
+    private val pairedBack = ConcurrentHashMap<String, Long>()
+    private val lastResendMs = ConcurrentHashMap<String, Long>()
     private var windowStartMs = 0L
     private var windowRecords = 0
     private val contacts: ContactDao get() = contactDao()
 
-    /** Žádosti o spárování a stopy neznámých odesílatelů, nejnovější první (ověřené žádosti před stopami). */
+    /** Žádosti o spárování a stopy neznámých odesílatelů (žádosti s pozvánkou, pak ostatní ověřené, pak stopy). */
     val requests: StateFlow<PairingRequests> get() = state.asStateFlow()
+
+    /**
+     * Pozvánka, kterou nese vlastní párovací kód ([app.pulse4.sync.PairingPayload.t]). Mění se, když uživatel odmítne
+     * žádost, která ji použila; kód zobrazený na obrazovce se má překreslit s novou hodnotou.
+     */
+    val invite: StateFlow<String> get() = inviteState.asStateFlow()
 
     /**
      * Uloží kontakt s klíčem [pub] (QR kód, vložený text nebo přijatá žádost), pošle mu pozdrav a zruší čekání fronty
      * na něj. [claimedAddress] je adresa uvedená v kódu; musí odpovídat adrese odvozené z klíče.
+     *
+     * @param invite pozvánka z kódu protistrany; pozdrav ji vrátí, aby protistrana poznala, že jde o její kód
      */
-    fun saveContact(pub: String, claimedAddress: String?, name: String, nowMs: Long = System.currentTimeMillis()): PairingOutcome {
+    fun saveContact(
+        pub: String,
+        claimedAddress: String?,
+        name: String,
+        invite: String? = null,
+        nowMs: Long = System.currentTimeMillis(),
+    ): PairingOutcome {
         val me = self()
         if (pub == me.pub) return PairingOutcome.OwnCode
-        val address = registerKey(pub)
-        return if (claimedAddress != null && !Pairing.addressMatches(claimedAddress, address)) {
-            if (contacts.get(address) == null) unregisterKey(address)
-            PairingOutcome.AddressMismatch
+        // Adresa se odvodí dřív, než se klíč zapíše do transportu: podvržený kód v něm nesmí nic změnit. Dřív se klíč
+        // nejdřív zaregistroval a při neshodě zase odebral, i když ho tam držel úklid po odebraném kontaktu.
+        val address = runCatchingCancellable { addressOf(pub) }.getOrNull()
+        if (address == null || (claimedAddress != null && !Pairing.addressMatches(claimedAddress, address))) {
+            return PairingOutcome.AddressMismatch
+        }
+        if (address == me.id) return PairingOutcome.OwnCode
+        val registered = registerKey(pub)
+        return if (Pairing.addressMatches(registered, address)) {
+            store(me, pub, address, ContactHello.cleanName(name).ifEmpty { Pairing.fingerprint(pub) }, invite, nowMs)
         } else {
-            store(me, pub, address, name, nowMs)
+            // Transport z klíče odvodil jinou adresu než aplikace: takový kontakt by nešel oslovit. Co se právě
+            // zapsalo, se z transportu vrátí (klíč skutečného kontaktu se stejnou adresou zůstává).
+            if (contacts.get(registered) == null) unregisterKey(registered)
+            PairingOutcome.AddressMismatch
         }
     }
 
-    private fun store(me: PairingSelf, pub: String, address: String, name: String, nowMs: Long): PairingOutcome {
+    private fun store(me: PairingSelf, pub: String, address: String, name: String, invite: String?, nowMs: Long): PairingOutcome {
         contacts.upsert(ContactRow(address, name, pub, Pairing.fingerprint(pub), nowMs))
-        update { it.paired(address) }
-        outbox.sendWaitingNow(address, nowMs, forgetDeposit)
-        outbox.enqueue(ContactHello.message(me.id, me.pub, me.name, address, nowMs))
+        update { it.paired(address, nowMs) }
+        resendWaiting(address, nowMs, userAction = true)
+        // Opakované uložení téhož kontaktu neposílá další pozdrav vedle toho, který ještě neodešel.
+        outbox.enqueueReplacing(ContactHello.message(me.id, me.pub, me.name, address, nowMs, invite))
         runCatchingCancellable { onQueued() }
         return PairingOutcome.Saved(address, name)
     }
@@ -109,11 +145,28 @@ class ContactPairingService(
     fun accept(address: String, nowMs: Long = System.currentTimeMillis()): PairingOutcome {
         val request = requests.value.pending.firstOrNull { it.address == address.lowercase() }
         val pub = request?.pub ?: return PairingOutcome.NoLongerPending
-        return saveContact(pub, request.address, request.name ?: Pairing.fingerprint(pub), nowMs)
+        return saveContact(pub, request.address, request.name ?: Pairing.fingerprint(pub), nowMs = nowMs)
     }
 
-    /** Odmítnutí ověřené žádosti: další pozdravy od této adresy se neukážou (QR kódem se spárovat jde dál). */
-    fun decline(address: String) = update { it.decline(address) }
+    /**
+     * Odmítnutí ověřené žádosti: další pozdravy od této adresy se neukážou (QR kódem se spárovat jde dál). Nesla-li
+     * žádost pozvánku z vlastního kódu, pozvánka se vymění: kdo kód má a poslal nechtěnou žádost, s ním další žádost
+     * s předností nepošle (ani z jiné adresy).
+     */
+    fun decline(address: String) {
+        val invited = synchronized(lock) {
+            val request = state.value.requests.firstOrNull { it.address == address.lowercase() }
+            update { it.decline(address) }
+            request?.invited == true
+        }
+        if (invited) rotateInvite()
+    }
+
+    private fun rotateInvite() = synchronized(lock) {
+        val next = newInvite()
+        settings.put(KEY_INVITE, next)
+        inviteState.value = next
+    }
 
     /** Skrytí stopy neznámého odesílatele. Adresa není ověřená, takže se neblokuje (mohla by patřit někomu jinému). */
     fun dismiss(address: String) = update { it.dismiss(address) }
@@ -121,18 +174,25 @@ class ContactPairingService(
     /** Z transportu (`ReticulumBridge.onUnknownSender`): zpráva od odesílatele mimo kontakty, sama se zahodila. */
     fun onUnknownSender(msg: StrangerMessage, nowMs: Long = System.currentTimeMillis()) {
         if (contacts.get(msg.address) != null) return
+        val invited = msg is StrangerMessage.Hello && Pairing.sameInvite(msg.invite, inviteState.value)
         val (change, entry) = synchronized(lock) {
             // Záplava zpráv od mnoha neznámých adres nesmí zahltit zápisy: nejvýš [MAX_RECORDS_PER_MINUTE] za minutu.
-            if (nowMs - windowStartMs !in 0 until RATE_WINDOW_MS) {
-                windowStartMs = nowMs
-                windowRecords = 0
-            }
-            if (++windowRecords > MAX_RECORDS_PER_MINUTE) return
-            val (next, change) = state.value.record(msg, nowMs)
-            if (change != PairingRequests.Change.IGNORED) store(next)
+            // Pozdrav s platnou pozvánkou se do limitu nepočítá (záplava cizích zpráv ho nesmí zahodit); takových
+            // žádostí je nejvýš [PairingRequests.MAX_REQUESTS] a další se nezapisují.
+            if (!invited && !withinRate(nowMs)) return
+            val (next, change) = state.value.record(msg, nowMs, invited)
+            if (next != state.value) store(next)
             change to next.requests.firstOrNull { it.address == msg.address }
         }
         if (change != PairingRequests.Change.IGNORED && entry != null) runCatchingCancellable { onRequestChanged(change, entry) }
+    }
+
+    private fun withinRate(nowMs: Long): Boolean {
+        if (nowMs - windowStartMs !in 0 until RATE_WINDOW_MS) {
+            windowStartMs = nowMs
+            windowRecords = 0
+        }
+        return ++windowRecords <= MAX_RECORDS_PER_MINUTE
     }
 
     /**
@@ -146,27 +206,46 @@ class ContactPairingService(
 
     /** Obsluha pozdravu od známého kontaktu: druhá strana nás spárovala. */
     fun handlers(): Map<String, KindHandler> = mapOf(
-        Kinds.CONTACT_HELLO to KindHandler { env, payload, _, nowMs ->
+        Kinds.CONTACT_HELLO to KindHandler { env, payload, _, _ ->
             val hello = ContactHello.parse(payload)
             val contact = contacts.get(env.author)
             if (hello == null || contact == null || contact.publicKeyB64 != hello.pub) {
                 HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
             } else {
-                // V transakci příjmu: co pro protistranu čeká (i to, co uzel smazal, dokud nás neznala), jde hned znovu.
-                outbox.sendWaitingNow(env.author, nowMs, forgetDeposit)
-                pairedBack += env.author
+                // Uvnitř transakce příjmu se jen poznamená; fronta se volá až po jejím zapsání ([afterReceive]).
+                pairedBack.merge(env.author, env.createdAtMs, ::maxOf)
                 HandlerResult.Applied
             }
         },
     )
 
-    /** Po zapsání přijaté zprávy (mimo transakci): uklidit žádosti spárovaných a hned odeslat, co pro ně čeká. */
-    fun afterReceive() {
-        val addresses = pairedBack.toList()
-        if (addresses.isEmpty()) return
-        pairedBack.removeAll(addresses.toSet())
-        update { addresses.fold(it) { acc, a -> acc.paired(a) } }
-        runCatchingCancellable { onQueued() }
+    /**
+     * Po zapsání přijaté zprávy (mimo transakci): uklidit žádosti spárovaných, zapamatovat si jejich pozdrav jako
+     * vyřízený a hned odeslat, co pro ně čeká (i to, co uzel smazal, dokud nás neznali).
+     */
+    fun afterReceive(nowMs: Long = System.currentTimeMillis()) {
+        val greeted = HashMap(pairedBack)
+        if (greeted.isEmpty()) return
+        greeted.forEach { (address, at) -> pairedBack.remove(address, at) }
+        update { greeted.entries.fold(it) { acc, (address, at) -> acc.paired(address, nowMs).helloHandled(address, at, nowMs) } }
+        val resent = greeted.keys.count { resendWaiting(it, nowMs, userAction = false) }
+        if (resent > 0) runCatchingCancellable { onQueued() }
+    }
+
+    /**
+     * Co pro [address] čeká v telefonu nebo leží na uzlu, jde hned znovu. Z podnětu protistrany (její pozdrav) nejvýš
+     * jednou za [RESEND_MIN_INTERVAL_MS]: kontakt, který posílá pozdravy dokola, tím nevynutí opakované nahrávání
+     * všeho, co pro něj na uzlu leží.
+     */
+    private fun resendWaiting(address: String, nowMs: Long, userAction: Boolean): Boolean {
+        if (!userAction) {
+            // Jen podněty protistrany se navzájem brzdí; vlastní uložení kontaktu těsně předtím její první pozdrav nezdrží.
+            val last = lastResendMs[address]
+            if (last != null && nowMs - last in 0 until RESEND_MIN_INTERVAL_MS) return false
+            lastResendMs[address] = nowMs
+        }
+        outbox.sendWaitingNow(address, nowMs, forgetDeposit)
+        return true
     }
 
     private fun update(change: (PairingRequests) -> PairingRequests) = synchronized(lock) {
@@ -182,7 +261,11 @@ class ContactPairingService(
     companion object {
         /** Jen v tomto telefonu: do zálohy nastavení nepatří (seznam se tvoří ze zpráv, které právě přišly). */
         const val KEY = "pairing.requests"
+
+        /** Pozvánka vlastního párovacího kódu; jen v tomto telefonu, do zálohy nastavení nepatří. */
+        const val KEY_INVITE = "pairing.invite"
         const val MAX_RECORDS_PER_MINUTE = 20
+        const val RESEND_MIN_INTERVAL_MS = 5 * 60_000L
         private const val RATE_WINDOW_MS = 60_000L
     }
 }

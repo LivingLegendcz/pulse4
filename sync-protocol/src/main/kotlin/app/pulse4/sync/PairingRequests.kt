@@ -19,20 +19,37 @@ data class PairingRequest(
     val firstSeenMs: Long,
     val lastSeenMs: Long,
     val count: Int = 1,
+    /**
+     * Pozdrav nesl pozvánku z kódu tohoto telefonu: odesílatel je někdo, komu uživatel svůj kód ukázal. Jen takové
+     * žádosti se ohlašují oznámením a nejdou vytlačit žádostmi cizích telefonů.
+     */
+    val invited: Boolean = false,
+    /** Čas vzniku nejnovějšího pozdravu podle hodin odesílatele; stejný pozdrav znovu je opakování, ne nová žádost. */
+    val helloAtMs: Long = 0,
 ) {
     val verified: Boolean get() = pub != null
     val fingerprint: String? get() = pub?.let(Pairing::fingerprint)
 }
 
 /**
- * Omezený seznam žádostí o spárování v tomto telefonu. Ověřené pozdravy mají přednost před stopami neznámých
- * odesílatelů, takže je záplava nepodepsaných zpráv nevytlačí. Odmítnutá adresa se už znovu neukazuje; spárovat se
- * s ní jde dál QR kódem.
+ * Pozdrav adresy [address], který už uživatel vyřídil spárováním. Stejný nebo starší pozdrav ([helloAtMs] podle hodin
+ * odesílatele) se podruhé neukáže: zachycená kopie nesmí po odebrání kontaktu založit žádost jeho jménem.
+ */
+@Serializable
+data class HandledHello(val address: String, val helloAtMs: Long, val atMs: Long)
+
+/**
+ * Omezený seznam žádostí o spárování v tomto telefonu. Tři oddělené třídy, aby jedna nevytlačila druhou:
+ *  - žádosti s pozvánkou z vlastního kódu (nejvýš [MAX_REQUESTS]); kdo přišel dřív, zůstává, dokud ho uživatel nevyřídí;
+ *  - ověřené pozdravy bez pozvánky (nejvýš [MAX_UNINVITED], nejnovější): pošle je kdokoli, kdo zná adresu ze sítě;
+ *  - stopy neznámých odesílatelů (nejvýš [MAX_TRACES], nejnovější).
+ * Co se měsíc neozvalo, zmizí. Odmítnutá adresa se už znovu neukazuje; spárovat se s ní jde dál QR kódem.
  */
 @Serializable
 data class PairingRequests(
     val requests: List<PairingRequest> = emptyList(),
     val declined: List<String> = emptyList(),
+    val handled: List<HandledHello> = emptyList(),
 ) {
     enum class Change {
         /** Nový ověřený pozdrav (nebo stopa, která se pozdravem ověřila): uživatel může žádost přijmout. */
@@ -44,44 +61,77 @@ data class PairingRequests(
         /** Další zpráva od odesílatele, o kterém už seznam ví. */
         UPDATED,
 
-        /** Odmítnutá adresa, nebo stopa, na kterou už v seznamu není místo. */
+        /** Odmítnutá adresa, opakovaný pozdrav, nebo zpráva, na kterou už v seznamu není místo. */
         IGNORED,
     }
 
     val pending: List<PairingRequest> get() = requests.filter { it.verified }
     val traces: List<PairingRequest> get() = requests.filterNot { it.verified }
 
-    fun record(msg: StrangerMessage, nowMs: Long): Pair<PairingRequests, Change> {
+    /**
+     * Zapíše zprávu od odesílatele mimo kontakty.
+     *
+     * @param invited pozdrav nese pozvánku, která právě platí (posuzuje volající, který pozvánku vydal)
+     */
+    fun record(msg: StrangerMessage, nowMs: Long, invited: Boolean = false): Pair<PairingRequests, Change> {
+        val live = expire(nowMs)
         val address = msg.address.lowercase()
-        val existing = requests.firstOrNull { it.address == address }
-        if (address in declined || existing?.let { repeats(it, msg, nowMs) } == true) return this to Change.IGNORED
+        val existing = live.requests.firstOrNull { it.address == address }
+        val stale = msg is StrangerMessage.Hello && live.alreadyHandled(address, msg.sentAtMs, existing)
+        if (address in live.declined || stale || existing?.let { repeats(it, msg, invited, nowMs) } == true) return live to Change.IGNORED
         val seen = (existing ?: PairingRequest(address, firstSeenMs = nowMs, lastSeenMs = nowMs))
             .copy(lastSeenMs = nowMs, count = minOf((existing?.count ?: 0) + 1, MAX_COUNT))
         val (entry, change) = when (msg) {
             is StrangerMessage.Hello ->
-                seen.copy(pub = msg.pub, name = msg.name) to if (existing?.verified == true) Change.UPDATED else Change.NEW_REQUEST
+                seen.copy(
+                    pub = msg.pub, name = msg.name, invited = seen.invited || invited, helloAtMs = maxOf(seen.helloAtMs, msg.sentAtMs),
+                    // Mezi pozvané se řadí od chvíle, kdy pozvánku předložil: dřívější stopa mu nedá přednost před ostatními.
+                    firstSeenMs = if (invited && !seen.invited) nowMs else seen.firstSeenMs,
+                ) to if (existing?.verified == true) Change.UPDATED else Change.NEW_REQUEST
             is StrangerMessage.Unknown ->
                 seen.copy(kinds = withKind(seen.kinds, msg.kind)) to if (existing == null) Change.NEW_TRACE else Change.UPDATED
         }
-        val next = copy(requests = bounded(listOf(entry) + requests.filterNot { it.address == address }))
-        return next to if (next.requests.any { it.address == address }) change else Change.IGNORED
+        val next = live.copy(requests = bounded(listOf(entry) + live.requests.filterNot { it.address == address }))
+        // Na novou žádost už není místo (plná třída): seznam zůstává, jak byl.
+        return if (next.requests.any { it.address == address }) next to change else live to Change.IGNORED
     }
+
+    /**
+     * Pozdrav, který nic nového neříká: starší než ten, který žádost už nese, nebo stejný či starší než pozdrav, který
+     * uživatel u této adresy vyřídil spárováním (přehraná kopie po odebrání kontaktu).
+     */
+    private fun alreadyHandled(address: String, sentAtMs: Long, existing: PairingRequest?): Boolean =
+        handled.any { it.address == address && sentAtMs <= it.helloAtMs } ||
+            (existing?.verified == true && sentAtMs < existing.helloAtMs)
 
     private fun withKind(kinds: List<String>, kind: String?): List<String> = kind?.let { (kinds - it + it).takeLast(MAX_KINDS) } ?: kinds
 
     /** Stejná zpráva od téhož odesílatele krátce po předchozí nic nového neříká; zápis se vynechá (záplava zpráv). */
-    private fun repeats(existing: PairingRequest, msg: StrangerMessage, nowMs: Long): Boolean {
+    private fun repeats(existing: PairingRequest, msg: StrangerMessage, invited: Boolean, nowMs: Long): Boolean {
         val same = when (msg) {
-            is StrangerMessage.Hello -> existing.pub == msg.pub && existing.name == msg.name
+            is StrangerMessage.Hello -> existing.pub == msg.pub && existing.name == msg.name && (existing.invited || !invited)
             is StrangerMessage.Unknown -> msg.kind == null || msg.kind in existing.kinds
         }
         return same && nowMs - existing.lastSeenMs in 0 until REPEAT_WINDOW_MS
     }
 
-    /** Žádost vyřízená spárováním (přijetí nebo QR kód): zmizí a adresa přestane být odmítnutá. */
-    fun paired(address: String): PairingRequests {
+    /**
+     * Žádost vyřízená spárováním (přijetí nebo QR kód): zmizí, adresa přestane být odmítnutá a její pozdrav se
+     * zapamatuje jako vyřízený.
+     */
+    fun paired(address: String, nowMs: Long): PairingRequests {
         val a = address.lowercase()
-        return copy(requests = requests.filterNot { it.address == a }, declined = declined - a)
+        val helloAtMs = requests.firstOrNull { it.address == a }?.helloAtMs ?: 0
+        return copy(requests = requests.filterNot { it.address == a }, declined = declined - a).helloHandled(a, helloAtMs, nowMs)
+    }
+
+    /** Pozdrav kontaktu [address] z času [helloAtMs] je vyřízený (přijala ho žádost nebo příjem od známého kontaktu). */
+    fun helloHandled(address: String, helloAtMs: Long, nowMs: Long): PairingRequests {
+        val a = address.lowercase()
+        val known = handled.firstOrNull { it.address == a }
+        if (helloAtMs <= 0 || (known != null && known.helloAtMs >= helloAtMs)) return this
+        val kept = handled.filterNot { it.address == a } + HandledHello(a, helloAtMs, nowMs)
+        return copy(handled = kept.sortedBy { it.atMs }.takeLast(MAX_HANDLED))
     }
 
     /** Skrytá stopa: zmizí, ale adresa se neblokuje (u stopy není ověřená a mohla by patřit někomu jinému). */
@@ -92,26 +142,46 @@ data class PairingRequests(
         return copy(requests = requests.filterNot { it.address == a }, declined = (declined - a + a).takeLast(MAX_DECLINED))
     }
 
+    /**
+     * Bez žádostí a stop, které se déle než [MAX_AGE_MS] neozvaly, a bez vyřízených pozdravů, které už samy vypršely
+     * (pozdrav platí nejdéle [ContactHello.TTL_MS], takže starší kopii odmítne už kontrola platnosti).
+     */
+    fun expire(nowMs: Long): PairingRequests {
+        val fresh = requests.filter { nowMs - it.lastSeenMs <= MAX_AGE_MS }
+        val remembered = handled.filter { nowMs - it.atMs <= HANDLED_KEEP_MS }
+        return if (fresh.size == requests.size && remembered.size == handled.size) this else copy(requests = fresh, handled = remembered)
+    }
+
     fun encode(): String = Wire.json.encodeToString(this)
 
     companion object {
         const val MAX_REQUESTS = 12
+        const val MAX_UNINVITED = 4
         const val MAX_TRACES = 5
         const val MAX_DECLINED = 64
+        const val MAX_HANDLED = 64
         const val MAX_KINDS = 6
         private const val MAX_COUNT = 9_999
 
         /** Opakování téže zprávy do minuty se nezapisuje. */
         const val REPEAT_WINDOW_MS = 60_000L
 
+        /** Žádost nebo stopa, která se tak dlouho neozvala, zmizí (stejně dlouho platí pozdrav sám). */
+        const val MAX_AGE_MS: Long = ContactHello.TTL_MS
+
+        /** Jak dlouho se pamatuje vyřízený pozdrav: o něco déle, než může platit jeho kopie. */
+        const val HANDLED_KEEP_MS: Long = ContactHello.TTL_MS + 2 * ContactHello.MAX_CLOCK_SKEW_MS
+
         fun decode(raw: String?): PairingRequests =
             raw?.let { runCatchingCancellable { Wire.json.decodeFromString<PairingRequests>(it) }.getOrNull() } ?: PairingRequests()
 
         private fun bounded(all: List<PairingRequest>): List<PairingRequest> {
-            val verified = all.filter { it.verified }.sortedByDescending { it.lastSeenMs }.take(MAX_REQUESTS)
-            val traces = all.filterNot { it.verified }.sortedByDescending { it.lastSeenMs }
-                .take(minOf(MAX_TRACES, MAX_REQUESTS - verified.size))
-            return verified + traces
+            val verified = all.filter { it.verified }
+            // Pozvaní se navzájem nevytlačují (zůstává, kdo přišel dřív); ukazují se od nejnovějšího.
+            val invited = verified.filter { it.invited }.sortedBy { it.firstSeenMs }.take(MAX_REQUESTS).sortedByDescending { it.lastSeenMs }
+            val uninvited = verified.filterNot { it.invited }.sortedByDescending { it.lastSeenMs }.take(MAX_UNINVITED)
+            val traces = all.filterNot { it.verified }.sortedByDescending { it.lastSeenMs }.take(MAX_TRACES)
+            return invited + uninvited + traces
         }
     }
 }

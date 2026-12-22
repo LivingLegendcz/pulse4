@@ -5,17 +5,31 @@ import java.util.Base64
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 
-/** Obsah zprávy [Kinds.CONTACT_HELLO]: veřejný klíč a jméno odesílatele, stejné jako v jeho QR kódu. */
+/**
+ * Obsah zprávy [Kinds.CONTACT_HELLO]: veřejný klíč a jméno odesílatele, stejné jako v jeho QR kódu, a pozvánka [t]
+ * z kódu příjemce, podle kterého si ho odesílatel uložil ([PairingPayload.t]; `null` u kódu bez pozvánky).
+ */
 @Serializable
-data class ContactHelloPayload(val v: Int = ContactHello.FORMAT, val pub: String, val name: String)
+data class ContactHelloPayload(val v: Int = ContactHello.FORMAT, val pub: String, val name: String, val t: String? = null)
 
 /** Zpráva od odesílatele, který není mezi kontakty, jak ji vyhodnotí přijímající telefon (H2-01). */
 sealed interface StrangerMessage {
     /** Adresa odesílatele (lxmf.delivery, malými písmeny); u [Unknown] jen jeho tvrzení. */
     val address: String
 
-    /** Ověřený pozdrav: podpis prošel klíčem z pozdravu a adresa odesílatele je z tohoto klíče odvozená. */
-    data class Hello(override val address: String, val pub: String, val name: String) : StrangerMessage {
+    /**
+     * Ověřený pozdrav: podpis prošel klíčem z pozdravu a adresa odesílatele je z tohoto klíče odvozená.
+     *
+     * @param invite pozvánka, kterou odesílatel opsal z kódu příjemce; jestli platí, posoudí příjemce
+     * @param sentAtMs čas vzniku pozdravu podle hodin odesílatele; stejný nebo starší než už vyřízený je opakování
+     */
+    data class Hello(
+        override val address: String,
+        val pub: String,
+        val name: String,
+        val invite: String? = null,
+        val sentAtMs: Long = 0,
+    ) : StrangerMessage {
         val fingerprint: String get() = Pairing.fingerprint(pub)
     }
 
@@ -37,6 +51,12 @@ object ContactHello {
     /** Pozdrav, který druhá strana do měsíce nevyzvedla, už nic nespáruje; u příjemce i ve frontě vyprší. */
     const val TTL_MS: Long = 30L * 24 * 3600 * 1000
 
+    /**
+     * O kolik smí konec platnosti pozdravu přesáhnout [TTL_MS] od teď (hodiny odesílatele jdou napřed). Pozdrav
+     * s pozdějším koncem nebo bez něj se nepřijme: zachycená kopie by šla přehrávat bez omezení.
+     */
+    const val MAX_CLOCK_SKEW_MS: Long = 24L * 3600 * 1000
+
     private const val PUBLIC_KEY_BYTES = 64
     private const val HALF_KEY_BYTES = 32
     private const val MAX_NAME_CHARS = 40
@@ -49,9 +69,15 @@ object ContactHello {
         Kinds.PLAN_PROPOSAL, Kinds.PLAN_REVISION, Kinds.SNAPSHOT_REQUEST, Kinds.ADMIN_HANDOVER_REQUEST, Kinds.CONTACT_HELLO,
     )
 
-    /** Pozdrav kontaktu [recipient], kterého si tento telefon právě přidal (QR kód nebo přijatá žádost). */
-    fun message(self: String, selfPub: String, selfName: String, recipient: String, nowMs: Long): OutboxItem {
-        val payload = Wire.json.encodeToString(ContactHelloPayload(pub = selfPub, name = cleanName(selfName)))
+    /**
+     * Pozdrav kontaktu [recipient], kterého si tento telefon právě přidal (QR kód nebo přijatá žádost).
+     *
+     * @param invite pozvánka z kódu příjemce, pokud ji kód nesl
+     */
+    fun message(self: String, selfPub: String, selfName: String, recipient: String, nowMs: Long, invite: String? = null): OutboxItem {
+        val payload = Wire.json.encodeToString(
+            ContactHelloPayload(pub = selfPub, name = cleanName(selfName), t = Pairing.cleanInvite(invite)),
+        )
         val msg = MessageBuilder(self).build(
             recipient, Kinds.CONTACT_HELLO, OBJECT_TYPE, self, nowMs, payload, nowMs, expiresAtMs = nowMs + TTL_MS,
         )
@@ -62,7 +88,7 @@ object ContactHello {
     /** Obsah pozdravu, nebo `null`, když nemá platný 64bajtový klíč nebo jméno. */
     fun parse(payload: String): ContactHelloPayload? =
         runCatchingCancellable { Wire.json.decodeFromString<ContactHelloPayload>(payload) }.getOrNull()
-            ?.let { it.copy(name = cleanName(it.name)) }
+            ?.let { it.copy(name = cleanName(it.name), t = Pairing.cleanInvite(it.t)) }
             ?.takeIf { it.v == FORMAT && it.name.isNotEmpty() && peerKeys(it.pub) != null }
 
     fun peerKeys(pubB64: String): PeerKeys? = runCatchingCancellable {
@@ -72,8 +98,9 @@ object ContactHello {
 
     /**
      * Vyhodnotí obálku, kterou nejde přijmout, protože odesílatel není mezi kontakty. Pozdrav, jehož podpis prošel
-     * klíčem z pozdravu a jehož odesílatel má adresu odvozenou z téhož klíče, je [StrangerMessage.Hello]; cokoli jiného
-     * jen [StrangerMessage.Unknown]. `null` = obálka není pro nás, je poškozená nebo nemá čitelnou adresu odesílatele.
+     * klíčem z pozdravu, jehož odesílatel má adresu odvozenou z téhož klíče a který je určený tomuto telefonu a ještě
+     * platí, je [StrangerMessage.Hello]; cokoli jiného jen [StrangerMessage.Unknown]. `null` = obálka není pro nás,
+     * je poškozená nebo nemá čitelnou adresu odesílatele.
      *
      * @param addressOf adresa (lxmf.delivery) odvozená z veřejného klíče tak, jak ji počítá transport
      */
@@ -86,14 +113,14 @@ object ContactHello {
         ratchetPrivForId: (ridHex: String) -> ByteArray? = { null },
     ): StrangerMessage? {
         val opened = E2eeCrypto.openFromUnknownSender(rawJson, recipientX25519Priv32, expectedRecipients, ratchetPrivForId) { sender, content ->
-            helloOf(sender, content, nowMs, addressOf)?.let { peerKeys(it.pub) }
+            helloOf(sender, content, expectedRecipients, nowMs, addressOf)?.let { peerKeys(it.payload.pub) }
         }
         val address = opened?.sender?.lowercase()?.takeIf(ADDRESS::matches)
         return if (opened == null || address == null) {
             null
         } else {
-            val hello = if (opened.verified) helloOf(opened.sender, opened.content, nowMs, addressOf) else null
-            hello?.let { StrangerMessage.Hello(address, it.pub, it.name) } ?: StrangerMessage.Unknown(address, namedKindOf(opened.content))
+            val hello = if (opened.verified) helloOf(opened.sender, opened.content, expectedRecipients, nowMs, addressOf) else null
+            hello?.toMessage(address) ?: StrangerMessage.Unknown(address, namedKindOf(opened.content))
         }
     }
 
@@ -111,22 +138,38 @@ object ContactHello {
         addressOf: (pubB64: String) -> String,
     ): StrangerMessage.Hello? {
         val address = sender.lowercase().takeIf(ADDRESS::matches) ?: return null
-        val recipient = Wire.decode(content.toByteArray(Charsets.UTF_8))?.envelope?.recipient
-        return helloOf(sender, content, nowMs, addressOf)
-            ?.takeIf { recipient in selfIds }
-            ?.let { StrangerMessage.Hello(address, it.pub, it.name) }
+        return helloOf(sender, content, selfIds, nowMs, addressOf)?.toMessage(address)
     }
 
     private fun namedKindOf(content: String): String? =
         Wire.decode(content.toByteArray(Charsets.UTF_8))?.envelope?.kind?.takeIf { it in NAMED_KINDS }
 
-    private fun helloOf(sender: String, content: String, nowMs: Long, addressOf: (String) -> String): ContactHelloPayload? {
-        val wire = Wire.decode(content.toByteArray(Charsets.UTF_8))
-        val env = wire?.envelope
-        val valid = env != null && env.kind == Kinds.CONTACT_HELLO && env.author == sender &&
-            (env.expiresAtMs ?: Long.MAX_VALUE) >= nowMs && Wire.hashOf(wire.payload) == env.contentHash
-        return wire?.takeIf { valid }?.let { parse(it.payload) }?.takeIf { addressOf(it.pub).equals(sender, ignoreCase = true) }
+    private class ValidHello(val payload: ContactHelloPayload, val sentAtMs: Long) {
+        fun toMessage(address: String) = StrangerMessage.Hello(address, payload.pub, payload.name, payload.t, sentAtMs)
     }
 
-    private fun cleanName(raw: String): String = raw.replace(CONTROL_OR_SPACE, " ").trim().take(MAX_NAME_CHARS)
+    /**
+     * Pozdrav v [content], pokud ho napsal [sender] pro tento telefon ([selfIds]), nese klíč, ze kterého je adresa
+     * odesílatele odvozená, a jeho platnost končí v budoucnu, nejdál však za [TTL_MS] (+ [MAX_CLOCK_SKEW_MS]).
+     */
+    private fun helloOf(
+        sender: String,
+        content: String,
+        selfIds: Set<String>,
+        nowMs: Long,
+        addressOf: (String) -> String,
+    ): ValidHello? {
+        val wire = Wire.decode(content.toByteArray(Charsets.UTF_8))
+        val env = wire?.envelope
+        val expiresAtMs = env?.expiresAtMs
+        val valid = env != null && env.kind == Kinds.CONTACT_HELLO && env.author == sender && env.recipient in selfIds &&
+            expiresAtMs != null && expiresAtMs in nowMs..(nowMs + TTL_MS + MAX_CLOCK_SKEW_MS) &&
+            Wire.hashOf(wire.payload) == env.contentHash
+        return wire?.takeIf { valid }?.let { parse(it.payload) }
+            ?.takeIf { addressOf(it.pub).equals(sender, ignoreCase = true) }
+            ?.let { ValidHello(it, env?.createdAtMs ?: 0) }
+    }
+
+    /** Jméno k zobrazení: bez řídicích znaků a zalomení, nejvýš [MAX_NAME_CHARS] znaků. */
+    fun cleanName(raw: String): String = raw.replace(CONTROL_OR_SPACE, " ").trim().take(MAX_NAME_CHARS)
 }

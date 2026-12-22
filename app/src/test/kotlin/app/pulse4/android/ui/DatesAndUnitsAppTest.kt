@@ -50,7 +50,7 @@ class DatesAndUnitsAppTest {
         val today = LocalDate.of(2026, 3, 18)
         val tomorrow = today.plusDays(1).toString()
         assertTrue(activityDateMatches(ActivityDateFilter.ALL, tomorrow, today, null))
-        assertTrue(activityDateMatches(ActivityDateFilter.LAST_7D, tomorrow, today, null), "hidden under \"7 dní\" although \"Vše\" shows it first")
+        assertTrue(activityDateMatches(ActivityDateFilter.LAST_7D, tomorrow, today, null), "the 7-day filter hid it although the unfiltered list shows it first")
         assertTrue(activityDateMatches(ActivityDateFilter.LAST_30D, tomorrow, today, null))
         // The lower edge is unchanged: seven calendar days including today.
         assertTrue(activityDateMatches(ActivityDateFilter.LAST_7D, today.minusDays(6).toString(), today, null))

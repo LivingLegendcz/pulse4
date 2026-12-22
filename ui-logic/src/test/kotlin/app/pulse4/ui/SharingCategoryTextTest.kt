@@ -74,6 +74,8 @@ class SharingCategoryTextTest {
 
     @Test
     fun `every field of the catalogue has its own words`() {
+        // A field added later must get its words here too; without them the editor would fall back to a general label.
+        assertEquals(Field.entries.toSet(), SharingCategoryText.WORDS.keys)
         val texts = Field.entries.associateWith { SharingCategoryText.describe(setOf(it)) }
         texts.forEach { (field, text) -> assertTrue(text.isNotBlank() && text.first().isUpperCase(), "$field: \"$text\"") }
         // Only the old "full record" shares its words with another field (it was always sent as the route).

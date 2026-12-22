@@ -33,24 +33,30 @@ object SharingCategoryText {
         return describe(fields(directGrants.filter { it.active }.flatMapTo(LinkedHashSet()) { it.fields }, category))
     }
 
-    private fun what(field: Field): String = when (field) {
-        Field.SLEEP_DURATION -> "doba spánku"
-        Field.SLEEP_SCORE -> "skóre spánku"
-        // Fáze spánku aplikace zatím neskládá (FieldCatalogue.withoutProducer); starší grant je může nést.
-        Field.SLEEP_STAGES -> "fáze spánku (zatím se neposílají)"
-        Field.BB_LAST -> "denní maximum energie"
-        Field.BB_MIN_MAX -> "denní minimum a maximum"
-        Field.BB_SERIES -> "denní průběh"
-        Field.HR_DAILY -> "klidový tep"
-        Field.HR_SERIES -> "průběh tepu během dne"
-        Field.HRV_DAILY -> "noční HRV (rMSSD)"
-        Field.HRV_SERIES -> "průběh HRV"
-        Field.ACT_SUMMARY -> "souhrn aktivit"
-        Field.ACT_CHARTS -> "grafy"
-        // Starší „úplný záznam“ se vždy posílal jen jako trasa (soubor FIT se nepřikládá).
-        Field.ACT_ROUTE, Field.ACT_FULL_RECORD -> "trasa"
-        Field.ACT_EXACT_TIME -> "přesný čas"
-        Field.WEIGHT -> "hmotnost"
-        Field.BODY_FAT -> "procento tuku"
-    }
+    /**
+     * Slova pro každé pole. Fáze spánku aplikace zatím neskládá (FieldCatalogue.withoutProducer), starší grant je
+     * ale může nést. Starší „úplný záznam“ se vždy posílal jen jako trasa (soubor FIT se nepřikládá).
+     */
+    internal val WORDS: Map<Field, String> = mapOf(
+        Field.SLEEP_DURATION to "doba spánku",
+        Field.SLEEP_SCORE to "skóre spánku",
+        Field.SLEEP_STAGES to "fáze spánku (zatím se neposílají)",
+        Field.BB_LAST to "denní maximum energie",
+        Field.BB_MIN_MAX to "denní minimum a maximum",
+        Field.BB_SERIES to "denní průběh",
+        Field.HR_DAILY to "klidový tep",
+        Field.HR_SERIES to "průběh tepu během dne",
+        Field.HRV_DAILY to "noční HRV (rMSSD)",
+        Field.HRV_SERIES to "průběh HRV",
+        Field.ACT_SUMMARY to "souhrn aktivit",
+        Field.ACT_CHARTS to "grafy",
+        Field.ACT_ROUTE to "trasa",
+        Field.ACT_FULL_RECORD to "trasa",
+        Field.ACT_EXACT_TIME to "přesný čas",
+        Field.WEIGHT to "hmotnost",
+        Field.BODY_FAT to "procento tuku",
+    )
+
+    /** Pole bez vlastních slov (nové pole, na které se tu zapomnělo) dostane aspoň obecný název; hlídá to test. */
+    private fun what(field: Field): String = WORDS[field] ?: Labels.fieldShort(field)
 }

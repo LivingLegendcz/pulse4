@@ -49,13 +49,13 @@ class SensitiveClipExpiryTest {
 
         fun advance(ms: Long) {
             val end = nowMs + ms
-            while (true) {
-                val due = dueMs ?: break
-                if (due > end) break
-                val run = action ?: break
+            var due = dueMs
+            while (due != null && due <= end) {
+                val run = action
                 nowMs = due
                 cancel()
-                run()
+                run?.invoke()
+                due = dueMs
             }
             nowMs = end
         }

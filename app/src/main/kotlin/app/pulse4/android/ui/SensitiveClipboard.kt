@@ -147,11 +147,8 @@ internal object SensitiveClipboardGuard {
         }
     }
 
-    private fun watchFor(appContext: Context): Watch? {
-        watch?.let { return it }
-        val cm = appContext.getSystemService(ClipboardManager::class.java) ?: return null
-        return Watch(appContext, cm).also { watch = it }
-    }
+    private fun watchFor(appContext: Context): Watch? = watch
+        ?: appContext.getSystemService(ClipboardManager::class.java)?.let { cm -> Watch(appContext, cm).also { watch = it } }
 
     /** Text se značkou [marker] je ve schránce: spustí lhůtu a naplánuje záložní úlohu. */
     fun arm(appContext: Context, marker: String) {

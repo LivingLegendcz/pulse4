@@ -43,7 +43,7 @@
     <string name="relay_directory_more">Zobrazit další</string>
 
     <string name="relay_own_title">Vlastní propojovací server</string>
-    <string name="relay_own_note">Adresa uzlu Reticulum s rozhraním TCP. Dostanete ji od toho, kdo ho provozuje.</string>
+    <string name="relay_own_note">Adresa serveru sítě Reticulum s rozhraním TCP. Dostanete ji od toho, kdo ho provozuje.</string>
     <string name="relay_own_host">Adresa serveru</string>
     <string name="relay_own_port">Port (obvykle 4242)</string>
     <string name="relay_own_invalid">Zadejte adresu bez https:// a mezer, například server.example.cz, a port od 1 do 65535.</string>

@@ -10,8 +10,10 @@ import app.pulse4.sync.AckSink
 import app.pulse4.sync.BuiltInHandlers
 import app.pulse4.sync.DeliveryState
 import app.pulse4.sync.KindHandler
+import app.pulse4.sync.Kinds
 import app.pulse4.sync.MessageBuilder
 import app.pulse4.sync.Outcome
+import app.pulse4.sync.OutboxItem
 import app.pulse4.sync.OutboxManager
 import app.pulse4.sync.Receiver
 import app.pulse4.sync.TransportResult
@@ -48,15 +50,24 @@ class ReticulumTransport(
     @Volatile
     var forceGateway: Boolean = false
 
+    /** Obsluhy příjemce; z jejich klíčů se odvozují schopnosti, které aplikace oznamuje kontaktům (I-09). */
+    private val handlers: Map<String, KindHandler> by lazy {
+        BuiltInHandlers.all() + extraHandlers() + (Kinds.CAPABILITIES to capabilities.handler())
+    }
+
+    /** I-09: výměna podporovaných druhů zpráv s kontakty. */
+    internal val capabilities = PeerCapabilityExchange(settings, db, outbox) { handlers.keys }
+
     @Synchronized
     private fun receiver(selfId: String): Receiver = receiver ?: Receiver(
         selfId = selfId,
         store = RoomReceiverStore(db),
-        handlers = BuiltInHandlers.all() + extraHandlers(),
+        handlers = handlers,
         ackSink = AckSink { from, ack ->
             outbox.onAck(from, ack).also { handled ->
                 if (handled) {
                     bridge.purgeDepositCache(ack.refEventId, from)
+                    runCatchingCancellable { capabilities.onAck(from, ack) }
                 }
             }
         },
@@ -118,6 +129,25 @@ class ReticulumTransport(
     }
 
     /**
+     * Předá transportu jednu položku ze snímku [OutboxManager.due]; vrací, zda odešla. Mezi pořízením snímku a
+     * odesláním ji mohlo zrušit odvolání sdílení nebo odebrání kontaktu či člena kruhu (na `pumpLock` nečekají), nebo
+     * její sdílení odvolala právě přijatá zpráva zástupce a položky teprve čekají na dokončení odvolání. Taková
+     * položka už telefon neopustí (audit 2026-12 (11); dřív se odeslala a přehled odvolání ji vedl jako zrušenou).
+     */
+    internal fun handOver(item: OutboxItem, nowMs: Long, usePropagation: Boolean): Boolean {
+        // Pokus se označí před odesláním, aby asynchronní Delivery event nepřepsal backoff.
+        val admitted = !grantRevoked(item) && outbox.markAttempt(item.eventId, nowMs, inFlightWaitMs)
+        if (admitted) {
+            bridge.send(item.recipient, item.wire.toString(Charsets.UTF_8), propagated = usePropagation, eventId = item.eventId, forceGateway = forceGateway)
+        }
+        return admitted
+    }
+
+    /** Je některé sdílení, na které se položka odkazuje, odvolané? Když to nejde zjistit, položka tentokrát neodejde. */
+    private fun grantRevoked(item: OutboxItem): Boolean =
+        item.effectiveGrantRefs.any { id -> runCatchingCancellable { db.grants().get(id)?.revoked == true }.getOrDefault(true) }
+
+    /**
      * Jedno okno synchronizace: odeslat splatné, vyzvednout schránku, zpracovat události až do [windowMs].
      * Nikdy nemaže vlastní archiv; nepotvrzené položky zůstávají v outboxu.
      */
@@ -132,6 +162,9 @@ class ReticulumTransport(
         val info = bridge.ensureStarted()
         val usePropagation = settings.propagationNode.isNotBlank()
         ensureContactsRegistered()
+        // I-09: vlastní schopnosti kontaktům, které je ještě nemají; zprávy, jejichž druh příjemce nezná, se neposílají.
+        runCatchingCancellable { capabilities.advertise(info.deliveryHash, nowMs) }
+        runCatchingCancellable { capabilities.parkUnsupported(nowMs) }
         // C-V02, C-05: počkat na rozdělané spojení s uzlem a prověřit spojení, po kterém dlouho nic nepřišlo.
         runCatchingCancellable { bridge.awaitGatewayReady(minOf(windowMs / 2, GATEWAY_READY_WAIT_MS), isCancelled) }
         val preLocalPeers = if (forceGateway) emptySet() else bridge.localPeerHashes()
@@ -168,6 +201,7 @@ class ReticulumTransport(
             // Průběžně vyčisti staré nahrazené / zrušené položky (24 h) a potvrzené / trvale neúspěšné (7 dní).
             runCatchingCancellable { db.outbox().purge(nowMs - 24L * 3600L * 1000L) }
             runCatchingCancellable { db.outbox().purgeFinished(nowMs - FINISHED_RETENTION_MS) }
+            runCatchingCancellable { db.outbox().purgeParked(nowMs - OutboxManager.PEER_UPGRADE_WAIT_MS) }
             // Záznamy přijetí, tombstony, surové odpovědi a staré soft-smazané řádky: nejvýš jednou denně.
             DbMaintenance.runIfDue(db, nowMs)
 
@@ -190,10 +224,7 @@ class ReticulumTransport(
                     continue
                 }
                 try {
-                    // Označit pokus před odesláním, aby asynchronní Delivery event nepřepsal backoff
-                    outbox.markAttempt(item.eventId, nowMs, inFlightWaitMs)
-                    bridge.send(item.recipient, item.wire.toString(Charsets.UTF_8), propagated = usePropagation, eventId = item.eventId, forceGateway = forceGateway)
-                    sent++
+                    if (handOver(item, nowMs, usePropagation)) sent++
                 } catch (e: Exception) {
                     unreachableRecipients += item.recipient
                     outbox.onTransportResult(item.eventId, TransportResult.Failed(e.javaClass.simpleName), nowMs)

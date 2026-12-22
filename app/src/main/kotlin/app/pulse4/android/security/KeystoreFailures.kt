@@ -8,6 +8,16 @@ import javax.crypto.AEADBadTagException
 /** Hlavní klíč v Keystore chybí, přestože existují soubory jím zapečetěné: žádný z nich už nejde dešifrovat. */
 class MasterKeyMissingException(message: String) : IllegalStateException(message)
 
+/**
+ * Android Keystore právě neodpovídá spolehlivě: hlavní klíč nevrátil a neprošla ani zkouška se zkušebním klíčem
+ * ([MasterKeyGuard]). Je to přechodná chyba, ne důkaz ztráty klíče; schválně nenese příčinu, aby ji
+ * [classifyKeystoreFailure] nikdy nezařadil jako poškození.
+ */
+class KeystoreUnavailableException(message: String) : IllegalStateException(message)
+
+/** Zapečetěný klíčový soubor (například `db.key`) chybí, přestože data, která odemyká, existují; hlavní klíč je v pořádku. */
+class SealedKeyFileMissingException(message: String) : IllegalStateException(message)
+
 /** Zapečetěný soubor je kratší, než dovoluje formát (useknutý nebo přepsaný). */
 class DamagedSealedBlobException(message: String) : IllegalArgumentException(message)
 
@@ -51,7 +61,7 @@ private const val MAX_CAUSE_DEPTH = 12
 
 private fun isDamageEvidence(cause: Throwable): Boolean =
     cause is AEADBadTagException || cause is KeyPermanentlyInvalidatedException ||
-        cause is MasterKeyMissingException || cause is DamagedSealedBlobException
+        cause is MasterKeyMissingException || cause is DamagedSealedBlobException || cause is SealedKeyFileMissingException
 
 /**
  * Zařadí selhání podle celého řetězu příčin. Keystore2 (API 31+) hlásí své chyby jako

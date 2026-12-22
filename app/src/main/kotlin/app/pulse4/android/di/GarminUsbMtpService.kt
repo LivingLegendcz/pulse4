@@ -17,7 +17,6 @@ import app.pulse4.fit.SleepContent
 import app.pulse4.garmin.ble.DirectoryEntry
 import app.pulse4.garmin.ble.GarminDataSink
 import app.pulse4.garmin.ble.GarminWatchFiles
-import app.pulse4.garmin.ble.SyncLedger
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -134,52 +133,37 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
             val serial = mtp.deviceInfo?.serialNumber?.takeIf { it.isNotBlank() }
             val origin = if (serial != null) "$model #$serial" else model
             val discovered = discoverFitFiles(mtp)
-            val ledger = FileLedger(File(dir, "usb-synced.txt"))
+            // Společná evidence s BLE: soubor stažený vzduchem se kabelem znovu nezpracuje (a naopak).
+            val ledger = GarminSyncLedger.forDir(dir)
             val notBefore = lastDaysOnly?.let { nowMs - it.toLong() * DAY_MS }
             val selection = GarminWatchFiles.selectToSync(
                 files = discovered.map { it.first },
                 ledger = ledger,
                 notBeforeMs = notBefore,
             )
-            val handleByKey = discovered.associate { (ref, handle) -> ref.ledgerKey to handle }
+            val reader = MtpFileReader(mtp, discovered.associate { (ref, handle) -> ref.ledgerKey to handle })
             sl.garminDirect.relabelOldImportsOnce()
             val sink = buildSink(nowMs)
-            var imported = 0
-            var obsCount = 0
-            var activities = 0
-            var failed = 0
-            val sleepKinds = ArrayList<SleepContent>()
-            for (ref in selection.toImport) {
-                val handle = handleByKey[ref.ledgerKey] ?: continue
-                val bytes = mtp.getObject(handle, ref.sizeBytes.toInt())
-                if (bytes == null || bytes.isEmpty()) {
-                    failed++
-                    continue
-                }
-                val outcome = GarminWatchFiles.ingestFit(ref, bytes, sl.settings.accountId, sl.settings.zoneId, origin, sink, watchZoneId = java.time.ZoneId.systemDefault().id)
-                if (outcome.error != null) {
-                    failed++
-                } else {
-                    ledger.markSynced(ref.ledgerKey, nowMs)
-                    imported++
-                    obsCount += outcome.observations
-                    if (outcome.activity) activities++
-                    sleepKinds += outcome.sleep
-                }
+            val watchZone = java.time.ZoneId.systemDefault().id
+            val report = GarminWatchFiles.importSelected(selection.toImport, reader, ledger, nowMs) { ref, bytes ->
+                GarminWatchFiles.ingestFit(ref, bytes, sl.settings.accountId, sl.settings.zoneId, origin, sink, watchZoneId = watchZone)
             }
             sl.settings.put(K_LAST_SYNC, nowMs.toString())
             return buildString {
                 append("$model (USB): ")
-                if (imported == 0 && failed == 0) {
-                    append("nic nového (celkem ${discovered.size} FIT, už načteno ${selection.skippedAlreadySynced})")
+                if (report.imported == 0 && report.failed == 0) {
+                    append("nic nového (celkem ${discovered.size} FIT, už načteno ${selection.skippedAlreadySynced + report.sameContent})")
                 } else {
-                    append("${app.pulse4.ui.CzechPlural.files(imported)}, $obsCount měření, ${app.pulse4.ui.CzechPlural.activities(activities)}")
+                    append(
+                        "${app.pulse4.ui.CzechPlural.files(report.imported)}, ${report.observations} měření, " +
+                            app.pulse4.ui.CzechPlural.activities(report.activities),
+                    )
                 }
-                if (failed > 0) append(", ${app.pulse4.ui.CzechPlural.filesFailed(failed)}")
+                if (report.failed > 0) append(", ${app.pulse4.ui.CzechPlural.filesFailed(report.failed)}")
                 GarminDirectStore.sleepNote(
                     context,
-                    withoutStages = sleepKinds.count { it == SleepContent.UNSTAGED },
-                    unreadable = sleepKinds.count { it == SleepContent.NO_SLEEP_STAGES },
+                    withoutStages = report.sleep.count { it == SleepContent.UNSTAGED },
+                    unreadable = report.sleep.count { it == SleepContent.NO_SLEEP_STAGES },
                 )?.let { append(". ").append(it) }
             }
         } finally {
@@ -226,12 +210,10 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
         override suspend fun observations(items: List<MetricObservation>) = GarminDirectStore.store(sl.db, items)
     }
 
-    private class FileLedger(private val file: File) : SyncLedger {
-        private val keys: MutableSet<String> = if (file.exists()) file.readLines().map { it.substringBefore(' ') }.toMutableSet() else mutableSetOf()
-        override fun isSynced(key: String) = key in keys
-        override fun markSynced(key: String, syncedAtMs: Long) {
-            if (keys.add(key)) file.appendText("$key $syncedAtMs\n")
-        }
+    /** Čtení souborů přes MTP. */
+    private class MtpFileReader(private val mtp: MtpDevice, private val handles: Map<String, Int>) : GarminWatchFiles.FileReader {
+        override fun read(ref: GarminWatchFiles.WatchFileRef): ByteArray? =
+            handles[ref.ledgerKey]?.let { mtp.getObject(it, ref.sizeBytes.toInt()) }
     }
 
     companion object {

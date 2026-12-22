@@ -11,6 +11,7 @@ import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import app.pulse4.domain.PLog
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.physio.HeartRateGatt
@@ -192,7 +193,9 @@ class HeartRateBleClient(context: Context) {
 
     private fun handleChanged(g: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray) {
         if (g !== gatt || ch.uuid != HeartRateGatt.MEASUREMENT) return
-        HeartRateMeasurementParser.parse(value)?.let { _measurements.tryEmit(it) }
+        // Čas příchodu hned v callbacku: zpracování může zaostat a ranní HRV podle něj hledá chybějící údery (F-02).
+        val receivedAtMs = SystemClock.elapsedRealtime()
+        HeartRateMeasurementParser.parse(value)?.let { _measurements.tryEmit(it.copy(receivedAtMs = receivedAtMs)) }
     }
 
     private fun handleRead(g: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray, status: Int) {

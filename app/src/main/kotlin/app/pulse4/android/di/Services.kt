@@ -120,6 +120,7 @@ class ServiceLocator internal constructor(
                 noBackupDir = context.noBackupFilesDir,
                 dbPathProvider = { context.getDatabasePath("pulse4.db") },
                 sealerOverride = sealerOverride,
+                filesDir = context.filesDir,
             )
         } else {
             KeyVault(context)
@@ -441,6 +442,8 @@ class ServiceLocator internal constructor(
             bridge.onEventReceived = { ev -> t.processEvent(ev) }
             bridge.onLocalPeerDiscovered = { peerHash ->
                 val requeued = outbox.requeuePermanentFailures(System.currentTimeMillis(), recipient = peerHash)
+                // Odložení „příjemce nedostupný“ končí, jakmile se ozval; jinak by ho shareNow v due() nenašel.
+                outbox.resumeRecipient(peerHash, System.currentTimeMillis())
                 if (settings.networkMode != app.pulse4.android.data.NetworkMode.MANUAL &&
                     (requeued > 0 || outbox.hasPendingFor(peerHash))
                 ) {
@@ -2697,8 +2700,13 @@ class ShareService internal constructor(
 
     fun onboardingStateNow(): OnboardingState = consent.onboardingState(selfIdProvider())
 
-    /** MINOR without a verified guardian: the UI is gated and no provider (Garmin / Withings) work may run. */
-    fun isAppGatedForGuardian(): Boolean = onboardingStateNow() == OnboardingState.MINOR_WAITING_FOR_GUARDIAN
+    /**
+     * MINOR without a verified guardian: the UI is gated and no provider (Garmin / Withings) work may run.
+     * Fail-closed: when the age state cannot be read, nothing runs this time (callers used to treat the error as "not gated").
+     */
+    fun isAppGatedForGuardian(): Boolean = runCatchingCancellable { onboardingStateNow() == OnboardingState.MINOR_WAITING_FOR_GUARDIAN }
+        .onFailure { e -> PLog.w("AgeGate", e) { "Age state unreadable; background work treated as gated" } }
+        .getOrDefault(true)
 
     /** Child: sends the still PENDING link request again (a fresh message; the parent ignores duplicates). */
     fun resendFamilyLinkRequest(linkId: String, nowMs: Long = System.currentTimeMillis()): Boolean {
@@ -3588,7 +3596,7 @@ object ServiceMigrations {
     private const val KEY_GUARDIAN_CONSENT_V1 = "migration.guardian_consent_v1"
     private const val KEY_FABRICATED_CLEANUP_V1 = "migration.fabricated_activity_cleanup_v1"
     internal const val KEY_FABRICATED_CLEANUP_V2 = "migration.fabricated_activity_cleanup_v2"
-    private const val KEY_FABRICATED_CLEANUP_FAILURES = "migration.fabricated_activity_cleanup_failures"
+    internal const val KEY_FABRICATED_CLEANUP_FAILURES = "migration.fabricated_activity_cleanup_failures"
 
     /** G-07: id poslední aktivity z dokončené dávky; další běh pokračuje za ní místo od začátku. */
     private const val KEY_FABRICATED_CLEANUP_CURSOR = "migration.fabricated_activity_cleanup_cursor"
@@ -4206,6 +4214,7 @@ object ServiceMigrations {
         yieldBetweenBatchesMs = yieldBetweenBatchesMs,
         isActive = isActive,
         onProgress = onProgress,
+        fitIndex = FabricatedCleanupFitIndex.sealedIn(File(sl.context.noBackupFilesDir, "fit"), sl.sealedFiles::seal, sl.sealedFiles::open),
     )
 
     private data class UnindexedFitEntry(
@@ -4222,6 +4231,7 @@ object ServiceMigrations {
         yieldBetweenBatchesMs: Long = 0L,
         isActive: () -> Boolean = { true },
         onProgress: (processed: Int, total: Int) -> Unit = { _, _ -> },
+        fitIndex: FabricatedCleanupFitIndex = FabricatedCleanupFitIndex.inMemory(),
     ): Int = synchronized(fabricatedCleanupLock) {
         if (settings.getRaw(KEY_FABRICATED_CLEANUP_V2) != null) return@synchronized 0
         // G-07: pevné pořadí a uložený kurzor; přerušený běh (limit úlohy, konec procesu) naváže, kde skončil.
@@ -4231,6 +4241,7 @@ object ServiceMigrations {
         if (allIds.isEmpty()) {
             settings.put(KEY_FABRICATED_CLEANUP_V1, "1")
             settings.put(KEY_FABRICATED_CLEANUP_V2, "1")
+            fitIndex.clear()
             return@synchronized 0
         }
         val trackSerializer = kotlinx.serialization.builtins.ListSerializer(TrackPoint.serializer())
@@ -4239,20 +4250,22 @@ object ServiceMigrations {
             id.removePrefix("fit-").substringBefore("-s").takeIf { id.startsWith("fit-") }
         }
         // R3-2: Lehký index pouze (startTime + sport) ze SessionMesg bez držení TrackPointů v paměti.
+        // G-07: index se průběžně ukládá a zastavená úloha skončí i uprostřed indexace ([FabricatedCleanupFitIndex]).
         val unindexedByStartMs = HashMap<Long, MutableList<UnindexedFitEntry>>()
         if (pendingIds.any { it.startsWith("garmin-") } && fitDir.isDirectory) {
             val extraFitFiles = fitDir.listFiles { f ->
                 f.isFile && f.name.endsWith(".fit.enc") && f.name.removeSuffix(".fit.enc") !in referencedFitHashes
-            }.orEmpty()
-            for (f in extraFitFiles) {
-                val sessions = try {
-                    val bytes = decryptFit(f.readBytes())
-                    FitImporter.parseSessionIndex(bytes)
+            }.orEmpty().sortedBy { it.name }
+            val indexed = fitIndex.build(extraFitFiles, isActive) { f ->
+                try {
+                    FitImporter.parseSessionIndex(decryptFit(f.readBytes()))
                 } catch (t: Throwable) {
                     if (t is CancellationException) throw t
-                    PLog.w("ServiceMigrations", t) { "Skipping unreadable/corrupt FIT file ${f.name} during index" }
-                    emptyList()
+                    PLog.w("ServiceMigrations", t) { "Skipping unreadable FIT file ${f.name} during index" }
+                    null
                 }
+            }
+            for ((f, sessions) in indexed) {
                 val first = sessions.firstOrNull() ?: continue
                 unindexedByStartMs.getOrPut(first.startMs) { ArrayList(1) }.add(UnindexedFitEntry(f, sessions))
             }
@@ -4343,6 +4356,7 @@ object ServiceMigrations {
         currentParsedSessions = null
         settings.put(KEY_FABRICATED_CLEANUP_V1, "1")
         settings.put(KEY_FABRICATED_CLEANUP_V2, "1")
+        fitIndex.clear()
         return@synchronized cleanedCount
     }
 
@@ -4470,6 +4484,8 @@ class FabricatedActivityCleanupWorker(
         if (!sl.awaitStartupReady()) return@withContext Result.retry()
         val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
         ensureChannel(nm)
+        // G-07: oznámení běhu, jehož proces systém ukončil, by jinak viselo dál („Zpracováno 812 / 2000“).
+        runCatchingCancellable { nm?.cancel(NOTIFICATION_ID) }
         try {
             val completedOrSkipped = ServiceMigrations.runFabricatedCleanupWithRetryCap(sl.settings) {
                 ServiceMigrations.migrateLegacyFabricatedActivities(
@@ -4516,6 +4532,8 @@ class FabricatedActivityCleanupWorker(
                 .setContentText("Zpracováno $processed / $total")
                 .setProgress(total, processed.coerceAtMost(total), false)
                 .setOngoing(true)
+                // Zabitý proces oznámení nezruší; samo zmizí, když dlouho nepřijde další dávka.
+                .setTimeoutAfter(NOTIFICATION_TIMEOUT_MS)
                 .setSilent(true)
                 .setPriority(androidx.core.app.NotificationCompat.PRIORITY_LOW)
                 .build()
@@ -4526,5 +4544,6 @@ class FabricatedActivityCleanupWorker(
     private companion object {
         const val CHANNEL_ID = "pulse4_migration_progress"
         const val NOTIFICATION_ID = 4110
+        const val NOTIFICATION_TIMEOUT_MS = 10L * 60_000L
     }
 }

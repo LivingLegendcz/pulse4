@@ -42,6 +42,13 @@ object Kinds {
     const val PLAN_DECISION = "plan.decision"
     const val SNAPSHOT_REQUEST = "snapshot.request"
     const val ACK = "ack"
+
+    /**
+     * Kontakt -> kontakt: verze drátového formátu a druhy zpráv, kterým aplikace rozumí (I-09, [PeerCapabilities]).
+     * Starší verze ji odmítne jako neznámý druh (ACK REJECTED, UNKNOWN_SCHEMA); odesílatel si ji pak vede jako verzi
+     * bez výměny schopností a nic dalšího se nemění.
+     */
+    const val CAPABILITIES = "peer.capabilities"
     const val FAMILY_LINK_REQUEST = "family.link.request"
     const val FAMILY_LINK_RESPONSE = "family.link.response"
     const val ADMIN_HANDOVER_REQUEST = "admin.handover.request"

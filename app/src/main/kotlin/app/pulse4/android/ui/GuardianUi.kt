@@ -81,8 +81,6 @@ import app.pulse4.ui.ParentLinkStatus
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -189,15 +187,15 @@ private fun rememberContacts(sl: ServiceLocator): List<ContactRow> {
     return contacts
 }
 
-/** The device-local onboarding gate; `null` until the first value is known (a short splash is shown meanwhile). */
+/**
+ * The device-local onboarding gate; `null` until the first read finished (a short splash is shown meanwhile).
+ * Fail-closed (Audit Low): a read error never grants ADULT and is not "age not declared" either; the last known
+ * state stays and the gate is read again ([OnboardingReads]).
+ */
 @Composable
-internal fun rememberOnboardingState(sl: ServiceLocator): State<app.pulse4.android.di.OnboardingState?> =
-    produceState<app.pulse4.android.di.OnboardingState?>(initialValue = null) {
-        sl.shareService.onboardingState
-            .map<app.pulse4.android.di.OnboardingState, app.pulse4.android.di.OnboardingState?> { it }
-            // Fail-closed: při chybě čtení stavu neudělovat ADULT (Audit Low).
-            .catch { emit(app.pulse4.android.di.OnboardingState.UNKNOWN) }
-            .collect { value = it }
+internal fun rememberOnboardingState(sl: ServiceLocator): State<OnboardingRead?> =
+    produceState<OnboardingRead?>(initialValue = null) {
+        OnboardingReads.of(sl.shareService.onboardingState).collect { value = it }
     }
 
 internal fun consentUiLabel(s: ConsentUiState): String? = when (s) {

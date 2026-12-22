@@ -44,6 +44,7 @@ Vše níže uvedené se zpracovává ve vašem telefonu. Nic z této tabulky se 
 | Nastavení sdílení, rodinné vazby, schválení rodiče (oddíl 8) | Vznikají v aplikaci | Podle potřeby se předávají druhé straně |
 | Přihlašovací údaje a relace Garmin a Withings | Zadáváte vy | Nikdy |
 | Datum narození zadané při prvním spuštění (oddíl 8) | Zadáváte vy | Nikdy. Zůstává v tomto telefonu a není součástí zálohy |
+| Váš maximální tep, pokud ho zadáte v Nastavení (aplikace podle něj odhaduje tepové zóny u aktivit, ke kterým hodinky zóny nedodaly; bez něj odhadne maximum z vašeho věku) | Zadáváte vy | Nikdy. Zůstává v tomto telefonu a je součástí šifrované zálohy |
 
 Úplný seznam polí, která může sdílení obsahovat, se generuje z kódu aplikace:
 
@@ -138,6 +139,7 @@ Sdílení mezi uživateli Pulse4 používá síť Reticulum a její zasílací v
 - **Propagation uzel (volitelný).** Aby se zprávy doručily, i když je příjemce offline, můžete zadat LXMF propagation uzel (schránku). **Žádný není přednastavený.** Zprávy tam čekají, dokud si je příjemce nevyzvedne. Aplikace se po přibližně 14 dnech vzdá uložené zprávy; pro kopii na uzlu platí vlastní pravidla uchovávání jeho provozovatele.
 - **Co brána nebo propagation uzel vidí.** Vaši IP adresu, kdy a jak často se připojujete, pseudonymní cílovou adresu každé zprávy, přibližnou velikost a načasování. Vidí také oznámení (adresu a veřejný klíč), která jimi procházejí. **Obsah číst nemohou.** Obsah zpráv je šifrovaný end-to-end (E2EE v3: efemérní dohoda klíče X25519 pro každou zprávu a AES-256-GCM, odesílatel, příjemce a podpis jsou ukryti uvnitř šifrového textu a zprávy se doplňují na bloky po 256 bajtech) a vrstva Reticulum/LXMF přidává vlastní šifrování pro příjemce. Uzel může usuzovat na vzorce, například že dvě adresy spolu pravidelně komunikují. Totéž může zjistit každý, kdo ví, která adresa patří které osobě.
 - **Příjemci.** Váš kontakt dostane přesně pole, která jste mu povolili, v nově sestavené očištěné podobě (ne jako kopii vašich záznamů). Trasy aktivit mohou skrýt zónu soukromí; přesný čas startu je samostatná volba.
+- **Každý kontakt: kterým druhům zpráv vaše aplikace rozumí.** Aby spolu mohly pracovat novější a starší verze aplikace, sdělí vaše aplikace každému vašemu kontaktu, jakou verzi protokolu a které druhy zpráv její verze zná (technická zpráva `peer.capabilities`). Seznam je stejný pro všechny, kdo mají stejnou verzi aplikace, a neobsahuje žádná zdravotní data. Posílá se po přidání kontaktu a znovu, kdykoli se seznam změní, obvykle po aktualizaci aplikace, **i kontaktům, se kterými nic nesdílíte**. Kontakt z něj pozná, jakou verzi aplikace přibližně používáte a že byl váš telefon v tu dobu připojený.
 
 Aplikaci můžete provozovat v režimu **jen místní síť** (bez připojení k bráně) nebo v režimu **vlastní vybraný uzel**: aplikace se pak připojuje jen k bráně, kterou jste si vybrali, a na místní síti se neohlašuje ani nehledá další telefony.
 
@@ -238,7 +240,8 @@ Aplikace umí vyexportovat **šifrovaný záložní soubor**, který si sami vyt
 - **Ladicí sestavení (debug)** (vývojářské verze, které se nedistribuují přes Google Play) protokolují podrobněji bez tohoto čištění a obsahují přijímač vývojářských příkazů. Ladicí sestavení s reálnými daty nepoužívejte v telefonu, který sdílíte s ostatními.
 - Diagnostická obrazovka přihlášení Withings ukazuje očištěný záznam posledních pokusů o přihlášení (nejvýše 30 záznamů). Je uložen lokálně a ven se dostane, jen když stisknete tlačítko kopírovat.
 - Váš párovací kód a diagnostický záznam Withings se do schránky kopírují označené jako citlivé a aplikace je ze schránky asi po dvou minutách zase smaže. Pozná je podle vlastní značky u položky schránky a obsah schránky kvůli tomu nečte. Když je aplikace na pozadí, Android jí nahlédnout do schránky nedovolí, a tak ji smaže bez kontroly; může s tím zmizet i něco jiného, co jste si během těch dvou minut zkopírovali.
-- Nastavení, O aplikaci umí zkopírovat do schránky **zprávu o stavu**: verzi aplikace, čas a kód chyby poslední synchronizace každé oblasti dat a důvody posledních ukončení aplikace, jak je eviduje Android. Neobsahuje měření ani přihlašovací údaje a aplikace ji nikam neposílá; vložíte a pošlete ji sami, pokud chcete.
+- Nastavení, O aplikaci umí zkopírovat do schránky **zprávu o stavu**: verzi aplikace, čas a kód chyby poslední synchronizace každé oblasti dat, stav jednorázové údržby dat, počet vašich kontaktů a kolik z nich oznámilo svou verzi aplikace nebo má starší, počet zpráv čekajících, až si kontakt aplikaci aktualizuje, důvody posledních ukončení aplikace, jak je eviduje Android, a vlastní záznam posledních pádů aplikace. Neobsahuje měření, jména ani přihlašovací údaje a aplikace ji nikam neposílá; vložíte a pošlete ji sami, pokud chcete.
+- Když aplikace spadne, zapíše si v telefonu krátký záznam: čas, verzi aplikace, druh chyby a místo v kódu aplikace, kde nastala, bez textu chyby. Drží posledních pět záznamů mimo zálohu a telefon opustí jen ve zprávě o stavu, kterou sami zkopírujete.
 
 ## 11. Uchovávání a mazání
 

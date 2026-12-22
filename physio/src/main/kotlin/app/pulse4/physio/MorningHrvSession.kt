@@ -133,8 +133,9 @@ class MorningHrvSession(
             if (config.settleMs > 0) enter(MorningHrvPhase.SETTLING, nowMs) else beginMeasuring(nowMs)
         }
         tick(nowMs)
-        // Kontinuita se sleduje už při ustálení, aby na začátku měření byla známá obvyklá prodleva zpráv.
-        val lostBeats = continuity.onIntervals(nowMs, m.rrIntervalsMs)
+        // Kontinuita se sleduje už při ustálení, aby na začátku měření byla známá obvyklá prodleva zpráv. Měří se
+        // časem příchodu zprávy, ne zpracování: dávka zpráv zpracovaná po zdržení není výpadek úderů.
+        val lostBeats = continuity.onIntervals(m.receivedAtMs ?: nowMs, m.rrIntervalsMs)
         if (phase == MorningHrvPhase.MEASURING) {
             measuringMessages++
             val noContact = m.sensorContact == SensorContact.NOT_DETECTED

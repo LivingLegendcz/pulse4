@@ -7740,6 +7740,8 @@ data class LoadedActivityDetail(
     val bestEfforts: List<app.pulse4.analytics.BestEffort> = emptyList(),
     val gapPaceSPerKm: Double? = null,
     val gapFromDevice: Boolean = false,
+    /** Zóny ze zařízení, nebo odhad z osobního maxima tepu (F-06); u sdílené aktivity `null`. */
+    val hrZones: ResolvedHrZones? = null,
 )
 
 fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? {
@@ -7826,8 +7828,11 @@ fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? 
             maxHr = null // D1: Nepředávat max HR aktivity jako max HR uživatele
         )
 
+        val localDay = java.time.Instant.ofEpochMilli(a.startUtcMs).atZone(ZoneId.of(a.zoneId)).toLocalDate()
+        // Zóny ze zařízení, jinak odhad z osobního maxima tepu (Nastavení nebo věk), nikdy z maxima aktivity (F-06).
+        val zones = ActivityHrZones.resolve(a.hrZoneTimesS, enrichedLocal, sl.settings.hrMaxReference(localDay))
         val eff = app.pulse4.analytics.RunningDynamicsModel.computeStravaRelativeEffort(
-            hrZonesTimesS = a.hrZoneTimesS ?: emptyList(),
+            hrZonesTimesS = zones?.timesS.orEmpty(),
             totalTimeS = a.totalTimeS
         )
         val insights = app.pulse4.analytics.RunInsights.of(a.sport, enrichedLocal, a.avgGradeAdjustedSpeedMps)
@@ -7839,7 +7844,7 @@ fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? 
             ownerName = "Já (${a.provider.name.lowercase()})",
             isShared = false,
             startUtcMs = a.startUtcMs,
-            localDate = java.time.Instant.ofEpochMilli(a.startUtcMs).atZone(ZoneId.of(a.zoneId)).toLocalDate().toString(),
+            localDate = localDay.toString(),
             totalTimeS = a.totalTimeS,
             movingTimeS = a.movingTimeS?.takeIf { it > 0.0 } ?: a.totalTimeS,
             distanceM = a.distanceM,
@@ -7852,6 +7857,7 @@ fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? 
             bestEfforts = insights.bestEfforts,
             gapPaceSPerKm = insights.gapPaceSPerKm,
             gapFromDevice = insights.gapFromDevice,
+            hrZones = zones,
         )
     }
 }
@@ -8612,8 +8618,9 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
             if (stravaEffort != null) {
                 RelativeEffortCard(
                     score = stravaEffort,
-                    hrZonesTimesS = dom?.hrZoneTimesS ?: emptyList(),
-                    totalTimeS = act.totalTimeS
+                    hrZonesTimesS = act.hrZones?.timesS.orEmpty(),
+                    totalTimeS = act.totalTimeS,
+                    zonesEstimate = act.hrZones?.estimate,
                 )
                 Spacer(Modifier.height(12.dp))
             }
@@ -9102,9 +9109,8 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
             Spacer(Modifier.height(12.dp))
 
             // 5. SPEKTRUM TEPOVÝCH ZÓN (Z1–Z5) A VÝKONOVÝCH ZÓN (Z1–Z5) S ATMOSFÉRICKÝM POZADÍM
-            val hrZones = remember(dom) {
-                resolveHrZonesForUi(dom?.hrZoneTimesS.orEmpty())
-            }
+            val hrZones = act.hrZones?.timesS.orEmpty()
+            val hrZonesEstimate = act.hrZones?.estimate
 
             if (hrZones.size == 5 && hrZones.sum() > 0.0) {
                 val totalZ = hrZones.sum().coerceAtLeast(1.0)
@@ -9149,7 +9155,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(9.dp).background(Color(0xFFFB7185), CircleShape))
                                     Spacer(Modifier.width(8.dp))
-                                    Text(stringResource(R.string.ui_spektrum_tepovych_zon_garmin_z1z5),
+                                    Text(stringResource(if (hrZonesEstimate == null) R.string.ui_spektrum_tepovych_zon_garmin_z1z5 else R.string.misc_hrzones_estimated_title),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color(0xFFFB7185),
@@ -9158,6 +9164,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                 }
                                 InfoBadgeButton(onClick = { activeInfoTopic = TelemetryTopic.HR_ZONES })
                             }
+                            if (hrZonesEstimate != null) HrZonesEstimateNote(hrZonesEstimate)
 
                             Spacer(Modifier.height(12.dp))
 

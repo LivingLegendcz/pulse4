@@ -307,6 +307,27 @@ class GfdiSession(
     suspend fun expectResponse(requestId: Int, timeoutMs: Long = config.responseTimeoutMs): GfdiResponse =
         GfdiResponse.parse(expect(timeoutMs) { it.id == GfdiId.RESPONSE && GfdiResponse.parse(it).requestId == requestId })
 
+    /**
+     * Zahodí už přijaté zprávy splňující [predicate], které patří k ukončené výměně (např. blok přerušeného přenosu
+     * souboru, který dorazil po vypršení). Bez toho by je další [expect] vydal za odpověď na novou žádost.
+     * Volá se ze stejné korutiny jako [expect].
+     */
+    fun discardReceived(predicate: (GfdiMessage) -> Boolean): Int {
+        var dropped = 0
+        while (true) {
+            val m = inbox.tryReceive().getOrNull() ?: break
+            if (predicate(m)) {
+                dropped++
+            } else {
+                if (stash.size >= MAX_STASH) stash.removeFirst()
+                stash.addLast(m)
+            }
+        }
+        val before = stash.size
+        stash.removeAll(predicate)
+        return dropped + before - stash.size
+    }
+
     private suspend fun dispatch() {
         for (packet in link.incoming) {
             recorder.rx(packet)

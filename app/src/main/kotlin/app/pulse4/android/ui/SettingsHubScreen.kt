@@ -794,6 +794,8 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
         }
 
         Spacer(Modifier.height(14.dp))
+        HrMaxSettingCard(sl)
+        Spacer(Modifier.height(14.dp))
 
         // O aplikaci & Informace o sestavení
         val clipboardManager = LocalClipboardManager.current
@@ -2693,18 +2695,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                                     scope.launch(Dispatchers.IO) {
                                                         val now = System.currentTimeMillis()
                                                         val today = LocalDate.now(ZoneId.of(sl.settings.zoneId)).toString()
-                                                        val obs = app.pulse4.domain.MetricObservation(
-                                                            id = "withings-child-$now",
-                                                            provider = app.pulse4.domain.Provider.WITHINGS_API,
-                                                            accountId = "withings-family",
-                                                            externalId = "cw-$now",
-                                                            type = app.pulse4.domain.MetricType.WEIGHT,
-                                                            startUtcMs = now,
-                                                            endUtcMs = now,
-                                                            value = kg,
-                                                            zoneId = sl.settings.zoneId,
-                                                            localDate = today
-                                                        )
+                                                        val obs = app.pulse4.android.di.WithingsService.manualChildWeight(kg, now, sl.settings.zoneId, today)
                                                         val ok = sl.withings.forwardSingleWeightToChild(obs, now, excludeFromParent = false)
                                                         childWeightSendKg = ""
                                                         notice = if (ok) "${fmt.weight(kg)} odesláno dítěti." else "Odeslání se nezdařilo."

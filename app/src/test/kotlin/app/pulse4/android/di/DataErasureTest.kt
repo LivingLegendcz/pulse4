@@ -1,5 +1,7 @@
 package app.pulse4.android.di
 
+import app.pulse4.android.ui.hrMaxUserBpm
+import app.pulse4.android.ui.setHrMaxUserBpm
 import app.pulse4.sharing.Field
 import app.pulse4.sharing.Group
 import app.pulse4.sharing.ShareGrant
@@ -122,6 +124,7 @@ class DataErasureTest {
     fun `wiping a minor's health data also removes copies kept outside the database and decisions about weighings`() {
         val alice = phones.phone("alice", "parent")
         alice.settings.confirmedWeighings = listOf("wg-1", "wg-2")
+        alice.settings.setHrMaxUserBpm(186)
         alice.settings.displayName = "Alice"
         val root = java.nio.file.Files.createTempDirectory("pulse4-erasure-").toFile()
         try {
@@ -142,6 +145,7 @@ class DataErasureTest {
             assertEquals(emptyList(), copies.filter { it.exists() }, "kopie zdravotních dat mimo databázi")
             assertEquals(kept, kept.filter { it.exists() })
             assertEquals(emptyList(), alice.settings.confirmedWeighings, "rozhodnutí „Moje“ patří k měřením stejně jako vyloučení")
+            assertNull(alice.settings.hrMaxUserBpm(), "the personal maximum heart rate is a health value and goes with the data")
             assertEquals("Alice", alice.settings.displayName)
         } finally {
             root.deleteRecursively()

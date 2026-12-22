@@ -48,9 +48,13 @@ class AutoSyncRunner(private val env: Env) {
         val nextWakeMs: Long?,
     )
 
-    fun tick(processStartMs: Long?, toleranceMs: Long): TickResult {
+    /**
+     * [tasks] omezuje běh na část práce: úloha se sítí ([NETWORK_TASKS]) a úloha bez sítě ([LOCAL_TASKS]) mají
+     * každá vlastní worker, a co do části nepatří, se neprovede ani nepočítá do příštího probuzení.
+     */
+    fun tick(processStartMs: Long?, toleranceMs: Long, tasks: Set<SyncTask> = ALL_TASKS): TickResult {
         val now = env.nowMs()
-        val plan = AutoSyncPlanner.plan(inputs(now, processStartMs, toleranceMs))
+        val plan = AutoSyncPlanner.plan(inputs(now, processStartMs, toleranceMs, tasks))
         val ran = linkedSetOf<SyncTask>()
         var skippedBusy = false
 
@@ -97,7 +101,7 @@ class AutoSyncRunner(private val env: Env) {
             ran += SyncTask.HEALTH_CONNECT_IMPORT
         }
 
-        val after = AutoSyncPlanner.plan(inputs(env.nowMs(), processStartMs, toleranceMs))
+        val after = AutoSyncPlanner.plan(inputs(env.nowMs(), processStartMs, toleranceMs, tasks))
         val next = if (after.due.isNotEmpty()) {
             // Something is still due (a skipped import): retry soon, never in a tight loop.
             AutoSyncPlanner.MIN_RETRY_MS * 2
@@ -132,7 +136,7 @@ class AutoSyncRunner(private val env: Env) {
         }
     }
 
-    private fun inputs(now: Long, processStartMs: Long?, toleranceMs: Long) = AutoSyncPlanner.Inputs(
+    private fun inputs(now: Long, processStartMs: Long?, toleranceMs: Long, tasks: Set<SyncTask>) = AutoSyncPlanner.Inputs(
         nowMs = now,
         garminIntervalMin = env.intervalMin(SyncProvider.GARMIN),
         withingsIntervalMin = env.intervalMin(SyncProvider.WITHINGS),
@@ -141,14 +145,23 @@ class AutoSyncRunner(private val env: Env) {
         keepaliveLastMs = env.keepaliveLastMs(),
         processStartMs = processStartMs,
         toleranceMs = toleranceMs,
-        keepaliveEnabled = env.keepaliveEnabled(),
-        garminEnabled = env.garminEnabled(),
-        withingsEnabled = env.withingsEnabled(),
-        healthConnectEnabled = runCatchingCancellable { env.healthConnectEnabled() }.getOrDefault(false),
+        keepaliveEnabled = SyncTask.WITHINGS_KEEPALIVE in tasks && env.keepaliveEnabled(),
+        garminEnabled = SyncTask.GARMIN_IMPORT in tasks && env.garminEnabled(),
+        withingsEnabled = SyncTask.WITHINGS_IMPORT in tasks && env.withingsEnabled(),
+        healthConnectEnabled = SyncTask.HEALTH_CONNECT_IMPORT in tasks &&
+            runCatchingCancellable { env.healthConnectEnabled() }.getOrDefault(false),
         healthConnectLastMs = env.healthConnectLastMs(),
     )
 
     companion object {
+        val ALL_TASKS: Set<SyncTask> = SyncTask.entries.toSet()
+
+        /** Práce, která potřebuje internet (servery Garminu a Withings): [ImportWorker] s podmínkou připojení. */
+        val NETWORK_TASKS: Set<SyncTask> = setOf(SyncTask.GARMIN_IMPORT, SyncTask.WITHINGS_IMPORT, SyncTask.WITHINGS_KEEPALIVE)
+
+        /** Čtení z úložiště v telefonu (Health Connect): [HealthConnectWorker] bez podmínky připojení. */
+        val LOCAL_TASKS: Set<SyncTask> = setOf(SyncTask.HEALTH_CONNECT_IMPORT)
+
         /** Production wiring on top of the service locator (all calls are blocking; run on an IO thread). */
         fun forServices(sl: ServiceLocator): AutoSyncRunner = AutoSyncRunner(object : Env {
             override fun nowMs() = System.currentTimeMillis()

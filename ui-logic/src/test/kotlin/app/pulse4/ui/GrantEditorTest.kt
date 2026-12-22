@@ -354,4 +354,47 @@ class GrantEditorTest {
         assertFalse(noWidenDiff.planRightsWidened)
         assertFalse(noWidenDiff.hasChanges)
     }
+
+    @Test
+    fun `audit 43 - a recipient added to the global profile is named when it would get the plan rights of the others`() {
+        val existing = grant("d1", recipients = setOf("bob"), fields = setOf(Field.SLEEP_DURATION)).copy(
+            scope = TimeScope.continuousFrom(today.minusDays(5)),
+            planRights = mapOf("plan-1" to PlanRight.EDIT),
+        )
+        val diff = GrantEditor.computeGlobalDiff(
+            existingDirectGrants = listOf(existing),
+            targetCategories = setOf(Category.SLEEP),
+            targetRecipients = setOf("bob", "carol"),
+            today = today,
+        )
+        // Žádný grant se sám nerozšiřuje, ale Carol by sloučením dostala právo upravovat plán.
+        assertTrue(diff.planRightsWidened, "the new recipient silently gets the plan right")
+        assertEquals(setOf("plan-1"), diff.widenedPlanIds)
+        assertEquals(mapOf("carol" to mapOf("plan-1" to PlanRight.EDIT)), diff.planRightsGained)
+        assertTrue(diff.hasChanges)
+        val built = assertNotNull(
+            GrantEditor.buildGlobalGrant("new", "alice", listOf(existing), setOf(Category.SLEEP), setOf("bob", "carol"), today = today, nowMs = 1L),
+        )
+        assertEquals(PlanRight.EDIT, built.planRights["plan-1"], "the diff must describe what the saved grant really gives")
+
+        // Stejní příjemci a stejná práva: nic se nerozšiřuje a nic se nehlásí.
+        val same = GrantEditor.computeGlobalDiff(listOf(existing), setOf(Category.SLEEP), setOf("bob"), today = today)
+        assertFalse(same.planRightsWidened)
+        assertEquals(emptyMap(), same.planRightsGained)
+        assertFalse(same.hasChanges)
+
+        // Dva granty s různými právy: kdo měl jen nižší právo, získá vyšší; kdo ho měl, nezíská nic.
+        val viewOnly = grant("d2", recipients = setOf("dave"), fields = setOf(Field.SLEEP_DURATION)).copy(
+            scope = TimeScope.continuousFrom(today.minusDays(5)),
+            planRights = mapOf("plan-1" to PlanRight.VIEW),
+        )
+        val merged = GrantEditor.computeGlobalDiff(listOf(existing, viewOnly), setOf(Category.SLEEP), setOf("bob", "dave"), today = today)
+        assertEquals(mapOf("dave" to mapOf("plan-1" to PlanRight.EDIT)), merged.planRightsGained)
+
+        // Bez práv k plánům není co hlásit ani u nového příjemce.
+        val plain = existing.copy(planRights = emptyMap())
+        val noPlans = GrantEditor.computeGlobalDiff(listOf(plain), setOf(Category.SLEEP), setOf("bob", "carol"), today = today)
+        assertFalse(noPlans.planRightsWidened)
+        assertEquals(emptyMap(), noPlans.planRightsGained)
+    }
 }

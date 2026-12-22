@@ -58,6 +58,22 @@ internal fun planRightHint(right: PlanRight): String = stringResource(
     },
 )
 
+/**
+ * Potvrzení globálního profilu sdílení: komu uložení dá vyšší právo k tréninkovému plánu, než měl dosud. Nově přidaný
+ * příjemce by jinak práva dosavadních příjemců dostal bez jediného slova (šestý audit, nález 43).
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun PlanRightsGainedLines(gained: Map<String, Map<String, PlanRight>>, nameOf: (String) -> String) {
+    gained.forEach { (recipient, rights) ->
+        val labels = rights.values.distinct().sortedBy { it.ordinal }.map { planRightLabel(it) }.joinToString(", ")
+        Text(
+            stringResource(R.string.plans_global_right_gained, nameOf(recipient), labels),
+            style = MaterialTheme.typography.bodySmall, color = PlanWarning,
+        )
+    }
+}
+
 /** Systémový výběr dne (stejný jako ve filtru aktivit). */
 internal fun pickPlanDate(context: Context, initial: LocalDate, onPick: (LocalDate) -> Unit) {
     android.app.DatePickerDialog(

@@ -171,4 +171,7 @@
     <string name="plans_status_rejected_right">Rejected: the owner has meanwhile withdrawn your right to change the plan.</string>
     <string name="plans_status_rejected_unusable">Rejected: the proposal can no longer be applied to the plan.</string>
     <string name="plans_status_rejected_full">Rejected: the plan has too many workouts.</string>
+
+    <!-- Global share profile: plan rights a new recipient would get -->
+    <string name="plans_global_right_gained">%1$s will newly get a right to your training plan: %2$s</string>
 </resources>

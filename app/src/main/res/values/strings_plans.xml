@@ -177,4 +177,7 @@
     <string name="plans_status_rejected_right">Zamítnuto: vlastník vám mezitím odebral právo plán měnit.</string>
     <string name="plans_status_rejected_unusable">Zamítnuto: návrh už na plán nejde použít.</string>
     <string name="plans_status_rejected_full">Zamítnuto: plán má příliš mnoho tréninků.</string>
+
+    <!-- Globální profil sdílení: práva k plánu, která by získal nový příjemce -->
+    <string name="plans_global_right_gained">%1$s nově získá právo k vašemu tréninkovému plánu: %2$s</string>
 </resources>

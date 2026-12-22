@@ -58,9 +58,21 @@ object CircleLeaderboard {
         if (!ranked) return Board(entries, basis, null)
         val order = compareBy<Entry> { it.shown == null }
             .thenBy { e -> e.shown?.let { if (lowerIsBetter) it else -it } ?: 0.0 }
+        return Board(withRanks(entries.sortedWith(order)), basis, commonIdx?.let { dates.getOrNull(it) })
+    }
+
+    /** Stejná hodnota je stejné místo (1., 1., 3.); pořadí vstupu nesmí rozhodnout, kdo z dvojice „vyhrál“. */
+    private fun withRanks(sorted: List<Entry>): List<Entry> {
+        var position = 0
         var rank = 0
-        val sorted = entries.sortedWith(order).map { e -> if (e.shown != null) e.copy(rank = ++rank) else e }
-        return Board(sorted, basis, commonIdx?.let { dates.getOrNull(it) })
+        var previous: Double? = null
+        return sorted.map { e ->
+            val shown = e.shown ?: return@map e
+            position++
+            if (shown != previous) rank = position
+            previous = shown
+            e.copy(rank = rank)
+        }
     }
 
     private fun Double?.isUsable(): Boolean = this != null && isFinite()

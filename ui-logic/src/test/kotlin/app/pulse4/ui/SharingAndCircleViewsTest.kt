@@ -210,6 +210,22 @@ class SharingAndCircleViewsTest {
     }
 
     @Test
+    fun `members with the same value share the place`() {
+        // The order of the members in the circle used to decide who of two equal members was "#1".
+        val a = CircleLeaderboard.Member("A", values(6 to 8000.0))
+        val b = CircleLeaderboard.Member("B", values(6 to 9500.0))
+        val c = CircleLeaderboard.Member("C", values(6 to 8000.0))
+        val d = CircleLeaderboard.Member("D", values(6 to 6100.0))
+        val none = CircleLeaderboard.Member("E", values())
+        for (members in listOf(listOf(a, b, c, d, none), listOf(none, d, c, b, a))) {
+            val ranks = CircleLeaderboard.build(week, members, ranked = true, lowerIsBetter = false).entries.associate { it.memberId to it.rank }
+            assertEquals(mapOf("B" to 1, "A" to 2, "C" to 2, "D" to 4, "E" to null), ranks)
+        }
+        val resting = CircleLeaderboard.build(week, listOf(a, b, c, d), ranked = true, lowerIsBetter = true).entries.associate { it.memberId to it.rank }
+        assertEquals(mapOf("D" to 1, "A" to 2, "C" to 2, "B" to 4), resting)
+    }
+
+    @Test
     fun `empty states say why a member has no value`() {
         val me = CircleLeaderboard.Member("me", values())
         val notSharing = CircleLeaderboard.Member("ns", values(), CircleLeaderboard.Gap.NOT_SHARING_FIELD)

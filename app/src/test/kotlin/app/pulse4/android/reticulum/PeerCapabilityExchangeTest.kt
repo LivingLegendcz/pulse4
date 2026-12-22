@@ -20,6 +20,7 @@ import app.pulse4.sync.Wire
 import app.pulse4.ui.ProtocolStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** I-09: výměna schopností v aplikaci nad Room: oznámení kontaktům, vrácení odložených zpráv a úklid fronty. */
@@ -78,10 +79,41 @@ class PeerCapabilityExchangeTest {
         assertEquals(DeliveryState.QUEUED, store.find("refused")?.state)
         assertEquals(DeliveryState.REJECTED_BY_PEER, store.find("invalid")?.state, "other refusals stay final")
 
-        store.insert(item("future", "kind.from.the.future", DeliveryState.QUEUED, null, now))
+        // Bob oznámil verzi, která souhrny dne nepřijímá: ten se mu neposílá. Druh, který se zpracovává mimo obsluhy
+        // příjemce (a proto ho neoznamuje žádná verze, ani naše), se podle oznámení neposuzuje a odchází jako dřív.
+        store.insert(item("unsupported", Kinds.PROJECTION_UPSERT, DeliveryState.QUEUED, null, now))
+        store.insert(item("outside", "kind.handled.outside.the.handlers", DeliveryState.QUEUED, null, now))
         assertEquals(1, exchange.parkUnsupported(now))
-        assertEquals(DeliveryState.REJECTED_BY_PEER, store.find("future")?.state)
+        assertEquals(DeliveryState.REJECTED_BY_PEER, store.find("unsupported")?.state)
+        assertEquals(DeliveryState.QUEUED, store.find("outside")?.state, "absence from the announcement says nothing here")
         assertEquals(DeliveryState.QUEUED, store.find("refused")?.state, "a kind bob announced is sent")
+    }
+
+    @Test
+    fun `the last removed contact leaves the record and a clock moved back does not lower the version`(): Unit = withJdbcRoomDb { db ->
+        contact(db, "bob")
+        val outbox = OutboxManager(RoomOutboxStore(db))
+        val settings = Settings(db)
+        val exchange = PeerCapabilityExchange(settings, db, outbox) { setOf(Kinds.PROJECTION_UPSERT, newKind) }
+        assertEquals(1, exchange.advertise("alice", now))
+        val first = db.outbox().all().single()
+        assertEquals(now, first.objectVersion)
+        val confirmed = Ack(first.eventId, Ack.Status.ACCEPTED)
+        outbox.onAck("bob", confirmed, now)
+        exchange.onAck("bob", confirmed)
+        assertTrue("bob" in checkNotNull(settings.getRaw(PeerCapabilityExchange.KEY)))
+
+        // Poslední kontakt je odebrán: jeho identita v evidenci nezůstane, ani když žádný jiný kontakt není.
+        db.contacts().delete("bob")
+        assertEquals(0, exchange.advertise("alice", now + 1))
+        assertFalse("bob" in checkNotNull(settings.getRaw(PeerCapabilityExchange.KEY)))
+
+        // Nový kontakt po opravě hodin (o den zpět): verze oznámení neklesne pod tu poslední odeslanou.
+        contact(db, "carol")
+        assertEquals(1, exchange.advertise("alice", now - day))
+        val second = db.outbox().all().single { it.recipient == "carol" }
+        assertTrue(second.objectVersion > first.objectVersion, "version ${second.objectVersion} after ${first.objectVersion}")
+        assertEquals(now - day, second.createdAtMs)
     }
 
     @Test
@@ -106,7 +138,7 @@ class PeerCapabilityExchangeTest {
         val settings = Settings(db)
         val store = RoomOutboxStore(db)
         val exchange = PeerCapabilityExchange(settings, db, OutboxManager(store)) { setOf(newKind) }
-        exchange.book.onReceived("bob", PeerCapabilities(1, listOf(newKind)), 1, CapabilityExchange.own(setOf(newKind)))
+        exchange.book.onReceived("bob", PeerCapabilities(1, listOf(newKind)), 1, CapabilityExchange.own(setOf(newKind)), now)
         exchange.book.onAck("carol", Ack("c1", Ack.Status.REJECTED, RejectReason.UNKNOWN_SCHEMA.name), CapabilityExchange.outboxItem(MessageBuilder("alice") { "c1" }, "carol", CapabilityExchange.own(setOf(newKind)), null, now))
         store.insert(item("waiting", newKind, DeliveryState.REJECTED_BY_PEER, RejectReason.UNKNOWN_SCHEMA.name, now, recipient = "carol"))
         assertEquals(ProtocolStatus(contacts = 3, announced = 1, legacy = 1, waitingForUpgrade = 1), PeerCapabilityExchange.status(db, settings))

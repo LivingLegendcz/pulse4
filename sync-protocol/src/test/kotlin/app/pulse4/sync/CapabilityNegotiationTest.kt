@@ -43,9 +43,11 @@ class CapabilityNegotiationTest {
         )
 
         fun advertise(contacts: Collection<String>): Int {
-            if (!exchangesCapabilities) return 0
-            return book.toAdvertise(contacts, own).count { (peer, seen) ->
-                outbox.enqueue(CapabilityExchange.outboxItem(builder, peer, own, seen, now)) is EnqueueResult.Queued
+            val targets = if (exchangesCapabilities) book.toAdvertise(contacts, own) else emptyList()
+            if (targets.isEmpty()) return 0
+            val version = book.nextOwnVersion(now)
+            return targets.count { (peer, seen) ->
+                outbox.enqueue(CapabilityExchange.outboxItem(builder, peer, own, seen, now, version)) is EnqueueResult.Queued
             }
         }
 
@@ -208,10 +210,129 @@ class CapabilityNegotiationTest {
         var json: String? = null
         val stored = PeerCapabilityBook({ json }, { json = it })
         val own = CapabilityExchange.own(emptySet())
-        assertTrue(stored.onReceived("bob", PeerCapabilities(1, listOf("a", "b")), 20, own))
-        assertFalse(stored.onReceived("bob", PeerCapabilities(1, listOf("a")), 10, own))
+        assertTrue(stored.onReceived("bob", PeerCapabilities(1, listOf("a", "b")), 20, own, now))
+        assertFalse(stored.onReceived("bob", PeerCapabilities(1, listOf("a")), 10, own, now))
         assertEquals(true, stored.supports("bob", "b"))
         assertNull(stored.supports("carol", "b"), "unknown until carol announces")
+    }
+
+    @Test
+    fun `a rejection that arrives after the recipient's update still lets the message through`() {
+        val alice = Phone("alice", setOf("bob"), setOf(newKind))
+        val oldBob = Phone("bob", setOf("alice"), emptySet(), exchangesCapabilities = false)
+        // Zpráva doletí ke staré verzi, ta ji odmítne, ale odmítnutí se zdrží na cestě (leží na uzlu).
+        val waiting = alice.send("bob", newKind)
+        val item = alice.outbox.due(now, recipient = "bob").single()
+        alice.outbox.onTransportResult(item.eventId, TransportResult.Handed, now)
+        val lateRejection = checkNotNull(oldBob.receiver.receive("alice", item.wire, now).ack)
+
+        // Bob mezitím aktualizuje a oznámí schopnosti: v tu chvíli Alice na odpověď ještě čeká.
+        val newBob = Phone("bob", setOf("alice"), setOf(newKind))
+        newBob.advertise(listOf("alice"))
+        deliver(alice, newBob)
+        assertEquals(true, alice.book.supports("bob", newKind))
+        assertEquals(DeliveryState.HANDED_TO_TRANSPORT, alice.state(waiting))
+
+        // Teprve teď dorazí odmítnutí od staré verze. Dřív zpráva zůstala odmítnutá, dokud ji fronta po měsíci nesmazala.
+        alice.receiver.receive("bob", Wire.encode(lateRejection), now)
+        assertEquals(DeliveryState.REJECTED_BY_PEER, alice.state(waiting))
+        sync(alice, newBob)
+        assertEquals(DeliveryState.ACKED, alice.state(waiting))
+        assertEquals(listOf(newKind), newBob.received)
+        assertEquals(0, sync(alice, newBob), "and the exchange settles again")
+    }
+
+    @Test
+    fun `a contact that went back to a version without the exchange is recognised and nothing loops`() {
+        val alice = Phone("alice", setOf("bob"), setOf(newKind))
+        val bob = Phone("bob", setOf("alice"), setOf(newKind))
+        sync(alice, bob)
+        assertEquals(true, alice.book.supports("bob", newKind))
+
+        // Bob přeinstaluje starší verzi, která výměnu schopností nezná: sám nic neoznámí.
+        val oldBob = Phone("bob", setOf("alice"), emptySet(), exchangesCapabilities = false)
+        val first = alice.send("bob", newKind)
+        deliver(alice, oldBob)
+        assertEquals(DeliveryState.REJECTED_BY_PEER, alice.state(first))
+        assertNull(alice.book.supports("bob", newKind), "the announcement no longer holds")
+
+        // Alice se zeptá jednou; starší verze zprávu se schopnostmi odmítne a tím je jasno.
+        assertEquals(1, alice.advertise(listOf("bob")))
+        deliver(alice, oldBob)
+        assertTrue(alice.book.isLegacy("bob"))
+        assertEquals(0, alice.advertise(listOf("bob")))
+        assertEquals(PeerCapabilityBook.Summary(announced = 0, legacy = 1, unknown = 0), alice.book.summary(listOf("bob")))
+
+        // Zpráva čeká na Bobovu aktualizaci a po ní odejde.
+        val newBob = Phone("bob", setOf("alice"), setOf(newKind))
+        newBob.advertise(listOf("alice"))
+        deliver(alice, newBob)
+        assertEquals(DeliveryState.ACKED, alice.state(first))
+    }
+
+    @Test
+    fun `capabilities refused for another reason are not sent again at every sync`() {
+        val alice = Phone("alice", setOf("bob"), setOf(newKind))
+        assertEquals(1, alice.advertise(listOf("bob")))
+        val item = alice.outbox.due(now, recipient = "bob").single()
+        alice.outbox.onTransportResult(item.eventId, TransportResult.Handed, now)
+        // Verze, která zprávu zná, ale její obsah neuzná (například má nižší limit počtu druhů).
+        val refusal = Ack(item.eventId, Ack.Status.REJECTED, RejectReason.INVALID_PAYLOAD.name)
+        alice.outbox.onAck("bob", refusal, now)
+        alice.book.onAck("bob", refusal, alice.outbox.find(item.eventId))
+        assertEquals(DeliveryState.REJECTED_BY_PEER, alice.state(item.eventId))
+
+        assertEquals(0, alice.advertise(listOf("bob")), "the same capabilities must not go out with every sync")
+        assertFalse(alice.book.isLegacy("bob"))
+    }
+
+    @Test
+    fun `a phone whose clock was moved back still gets its new capabilities through`() {
+        val alice = Phone("alice", setOf("bob"), emptySet())
+        val bob = Phone("bob", setOf("alice"), emptySet())
+        sync(alice, bob)
+        assertEquals(false, bob.book.supports("alice", newKind))
+
+        // Alice měla hodiny o den napřed. Opraví je a aktualizuje aplikaci (evidence v telefonu zůstává).
+        now -= 24L * 3600 * 1000
+        val updated = Phone("alice", setOf("bob"), setOf(newKind))
+        updated.bookJson = alice.bookJson
+        assertEquals(1, updated.advertise(listOf("bob")))
+        deliver(updated, bob)
+        assertEquals(true, bob.book.supports("alice", newKind), "the new announcement is not dropped as outdated")
+    }
+
+    @Test
+    fun `a stored version from a clock far ahead does not block later announcements`() {
+        var json: String? = null
+        val book = PeerCapabilityBook({ json }, { json = it })
+        val own = CapabilityExchange.own(emptySet())
+        val farAhead = now + 400L * 24 * 3600 * 1000
+        assertTrue(book.onReceived("bob", PeerCapabilities(1, listOf("a")), farAhead, own, now))
+        // Bob si hodiny opravil a aplikaci nainstaloval znovu: jeho další oznámení má „starší“ verzi.
+        assertTrue(book.onReceived("bob", PeerCapabilities(1, listOf("a", "b")), now + 1_000, own, now + 1_000))
+        assertEquals(true, book.supports("bob", "b"))
+        // Běžné pořadí platí dál: starší oznámení novější nepřepíše.
+        assertFalse(book.onReceived("bob", PeerCapabilities(1, listOf("a")), now, own, now + 2_000))
+        assertEquals(true, book.supports("bob", "b"))
+    }
+
+    @Test
+    fun `the same announcement processed twice still returns waiting messages to the queue`() {
+        var json: String? = null
+        val book = PeerCapabilityBook({ json }, { json = it })
+        val requeued = mutableListOf<Set<String>>()
+        val handler = CapabilityExchange.handler(book, { CapabilityExchange.own(emptySet()) }) { _, kinds, _ -> requeued += kinds }
+        val payload = Wire.json.encodeToString(PeerCapabilities.serializer(), PeerCapabilities(1, listOf("a", "b")))
+        val env = MessageBuilder("bob").build("alice", Kinds.CAPABILITIES, "capabilities", "self", 20, payload, now).envelope
+        val store = MemReceiverStore(setOf("bob"))
+        assertEquals(HandlerResult.Applied, handler.handle(env, payload, store, now))
+        // Transakce příjmu selhala až po zápisu evidence (aplikace ji drží i v paměti) a zpráva přišla znovu.
+        assertEquals(HandlerResult.Applied, handler.handle(env, payload, store, now))
+        assertEquals(listOf(setOf("a", "b"), setOf("a", "b")), requeued)
+        // Jiný obsah pod stejnou verzí platný není.
+        val other = Wire.json.encodeToString(PeerCapabilities.serializer(), PeerCapabilities(1, listOf("a")))
+        assertEquals(HandlerResult.Stale, handler.handle(env, other, store, now))
     }
 
     @Test

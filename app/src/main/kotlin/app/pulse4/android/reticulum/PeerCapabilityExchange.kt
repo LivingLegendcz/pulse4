@@ -40,27 +40,45 @@ internal class PeerCapabilityExchange(
     /**
      * Zařadí vlastní schopnosti pro kontakty, které je ještě nemají. Kontaktu, kterému už nějaká zpráva se schopnostmi
      * čeká ve frontě, se další nepřidává. Vrací počet zařazených zpráv.
+     *
+     * Evidence se při tom zbaví identit, které už nejsou kontakty, i když žádný kontakt nezbyl (dřív v ní identita
+     * posledního odebraného kontaktu zůstala, dokud nepřibyl jiný).
      */
     fun advertise(selfId: String, nowMs: Long): Int {
         val contacts = db.contacts().allNow().map { it.identity }
-        if (contacts.isEmpty()) return 0
-        val waiting = outbox.inFlight().filter { it.kind == Kinds.CAPABILITIES && it.state in OPEN_STATES }.mapTo(HashSet()) { it.recipient }
+        val candidates = book.toAdvertise(contacts, own)
+        val targets = if (candidates.isEmpty()) candidates else waitingRecipients().let { waiting -> candidates.filter { it.first !in waiting } }
+        if (targets.isEmpty()) return 0
         val builder = MessageBuilder(selfId)
-        return book.toAdvertise(contacts, own).count { (peer, seen) ->
-            peer !in waiting && outbox.enqueue(CapabilityExchange.outboxItem(builder, peer, own, seen, nowMs)) is EnqueueResult.Queued
+        val version = book.nextOwnVersion(nowMs)
+        return targets.count { (peer, seen) ->
+            outbox.enqueue(CapabilityExchange.outboxItem(builder, peer, own, seen, nowMs, version)) is EnqueueResult.Queued
         }
     }
 
-    /** Zprávy druhů, které příjemce podle oznámených schopností nezná, odloží do jeho aktualizace. */
+    /** Kontakty, kterým už zpráva se schopnostmi čeká ve frontě nebo je na cestě. */
+    private fun waitingRecipients(): Set<String> =
+        outbox.inFlight().filter { it.kind == Kinds.CAPABILITIES && it.state in OPEN_STATES }.mapTo(HashSet()) { it.recipient }
+
+    /**
+     * Zprávy druhů, které příjemce podle oznámených schopností nezná, odloží do jeho aktualizace. Jen druhy, které
+     * sama aplikace mezi schopnostmi oznamuje: druh zpracovaný mimo obsluhy příjemce v oznámení žádné verze není,
+     * takže jeho nepřítomnost u kontaktu nic neříká a zpráva se pošle jako dřív.
+     */
     fun parkUnsupported(nowMs: Long): Int {
         val announced = book.announcedKinds()
         if (announced.isEmpty()) return 0
-        return outbox.parkUnsupported(nowMs) { recipient, kind -> announced[recipient]?.let { kind in it } }
+        val advertised = own.kinds.toSet()
+        return outbox.parkUnsupported(nowMs) { recipient, kind ->
+            if (kind in advertised) announced[recipient]?.let { kind in it } else null
+        }
     }
 
-    /** Potvrzení nebo odmítnutí naší zprávy se schopnostmi (ostatní potvrzení se přeskočí). */
+    /**
+     * Odpověď kontaktu na naši zprávu: na zprávu se schopnostmi, nebo odmítnutí jiné zprávy jako neznámého druhu
+     * (ostatní odpovědi evidence přeskočí, viz [PeerCapabilityBook.onAck]).
+     */
     fun onAck(from: String, ack: Ack) {
-        if (ack.status == Ack.Status.NEED_SNAPSHOT) return
         book.onAck(from, ack, outbox.find(ack.refEventId))
     }
 

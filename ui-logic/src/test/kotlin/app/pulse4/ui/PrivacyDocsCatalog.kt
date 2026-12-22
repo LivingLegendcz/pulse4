@@ -129,6 +129,15 @@ internal object PrivacyDocsCatalog {
             playClass = PlayClass.E2EE,
         ),
         DataFlow(
+            name = "Supported message types between contacts",
+            destination = "every contact, including contacts the user shares nothing with",
+            leaves = "the protocol version and the list of message types this app version understands (the same for every user of that version)",
+            trigger = "a contact is added, or the list changes (usually after an app update)",
+            policySection = "5.5",
+            playClass = PlayClass.E2EE,
+            policyMentions = listOf("peer.capabilities"),
+        ),
+        DataFlow(
             name = "Diagnostics ZIP",
             destination = "whoever the user sends it to (meant for the developer)",
             leaves = "device and app info, decrypted watch Bluetooth log, app log, optionally raw FIT files (health data, GPS tracks)",

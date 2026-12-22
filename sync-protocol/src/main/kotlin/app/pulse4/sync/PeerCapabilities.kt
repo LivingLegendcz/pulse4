@@ -40,17 +40,31 @@ object CapabilityExchange {
     fun decode(payload: String): PeerCapabilities? =
         runCatchingCancellable { Wire.json.decodeFromString(PeerCapabilities.serializer(), payload) }.getOrNull()?.takeIf(::isValid)
 
+    /** Schopnosti, které nese položka fronty vytvořená [outboxItem]; `null`, když ji nejde přečíst. */
+    fun announcedBy(item: OutboxItem): PeerCapabilities? = Wire.decode(item.wire)?.let { decode(it.payload) }
+
     private fun isValid(c: PeerCapabilities): Boolean =
         c.wire >= 1 && c.kinds.size <= MAX_KINDS && c.kinds.all { it.isNotBlank() && it.length <= MAX_KIND_LENGTH } &&
             (c.seen?.length ?: 0) <= MAX_KIND_LENGTH
 
-    /** Položka fronty s vlastními schopnostmi [own] pro [recipient]; [seen] je otisk jeho schopností, které známe. */
-    fun outboxItem(builder: MessageBuilder, recipient: String, own: PeerCapabilities, seen: String?, nowMs: Long): OutboxItem {
+    /**
+     * Položka fronty s vlastními schopnostmi [own] pro [recipient]; [seen] je otisk jeho schopností, které známe.
+     * [version] určuje pořadí oznámení u příjemce a bere se z [PeerCapabilityBook.nextOwnVersion], aby neklesla ani
+     * po posunu hodin telefonu zpět.
+     */
+    fun outboxItem(
+        builder: MessageBuilder,
+        recipient: String,
+        own: PeerCapabilities,
+        seen: String?,
+        nowMs: Long,
+        version: Long = nowMs,
+    ): OutboxItem {
         val payload = Wire.json.encodeToString(PeerCapabilities.serializer(), own.copy(seen = seen))
-        val msg = builder.build(recipient, Kinds.CAPABILITIES, OBJECT_TYPE, OBJECT_ID, nowMs, payload, nowMs)
+        val msg = builder.build(recipient, Kinds.CAPABILITIES, OBJECT_TYPE, OBJECT_ID, version, payload, nowMs)
         return OutboxItem(
             eventId = msg.envelope.eventId, recipient = recipient, kind = Kinds.CAPABILITIES, objectType = OBJECT_TYPE,
-            objectId = OBJECT_ID, objectVersion = nowMs, grantId = null, wire = Wire.encode(msg), createdAtMs = nowMs,
+            objectId = OBJECT_ID, objectVersion = version, grantId = null, wire = Wire.encode(msg), createdAtMs = nowMs,
         )
     }
 
@@ -66,7 +80,7 @@ object CapabilityExchange {
         val caps = decode(payload)
         when {
             caps == null -> HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
-            !book.onReceived(env.author, caps, env.objectVersion, own()) -> HandlerResult.Stale
+            !book.onReceived(env.author, caps, env.objectVersion, own(), nowMs) -> HandlerResult.Stale
             else -> {
                 // Starší zpráva se schopnostmi se znovu neposílá: výměna pošle aktuální.
                 onSupported(env.author, caps.kinds.toSet() - Kinds.CAPABILITIES, nowMs)
@@ -94,8 +108,9 @@ class PeerCapabilityBook(private val load: () -> String?, private val save: (Str
         val handled: String? = null,
     )
 
+    /** [ownVersion] je verze naposledy odeslaných vlastních schopností ([nextOwnVersion]). */
     @Serializable
-    private data class State(val peers: Map<String, Peer> = emptyMap())
+    private data class State(val peers: Map<String, Peer> = emptyMap(), val ownVersion: Long = 0)
 
     /** Souhrn pro zprávu o stavu: kolik kontaktů schopnosti oznámilo, kolik má starší verzi a o kolika nevíme. */
     data class Summary(val announced: Int, val legacy: Int, val unknown: Int)
@@ -116,15 +131,24 @@ class PeerCapabilityBook(private val load: () -> String?, private val save: (Str
     /**
      * Přijaté schopnosti [caps] kontaktu [peer] ve verzi [version]. Vrací `false` pro zprávu starší, než jakou už
      * známe. Když kontakt neuvádí naše aktuální schopnosti [own] jako známé, pošlou se mu znovu ([toAdvertise]).
+     *
+     * Totéž oznámení podruhé (příjem se po chybě databáze opakuje) se bere jako platné, aby se zprávy čekající na
+     * aktualizaci kontaktu vrátily do fronty i tehdy. Uložené verzi, která je proti hodinám tohoto telefonu
+     * ([nowMs]) daleko v budoucnosti, se nevěří: kontakt měl špatně nastavený čas a po jeho opravě by už žádné jeho
+     * oznámení neprošlo.
      */
     @Synchronized
-    fun onReceived(peer: String, caps: PeerCapabilities, version: Long, own: PeerCapabilities): Boolean {
+    fun onReceived(peer: String, caps: PeerCapabilities, version: Long, own: PeerCapabilities, nowMs: Long): Boolean {
         val state = read()
         val current = state.peers[peer] ?: Peer()
-        if (version <= current.version) return false
-        val handled = if (caps.seen == own.fingerprint) own.fingerprint else null
-        write(state.with(peer, current.copy(wire = caps.wire, kinds = caps.kinds, version = version, legacy = false, handled = handled)))
-        return true
+        val trusted = current.version <= nowMs + MAX_CLOCK_AHEAD_MS
+        val repeated = trusted && version == current.version && caps.wire == current.wire && caps.kinds == current.kinds
+        val newer = !trusted || version > current.version
+        if (newer) {
+            val handled = if (caps.seen == own.fingerprint) own.fingerprint else null
+            write(state.with(peer, current.copy(wire = caps.wire, kinds = caps.kinds, version = version, legacy = false, handled = handled)))
+        }
+        return newer || repeated
     }
 
     /**
@@ -135,26 +159,48 @@ class PeerCapabilityBook(private val load: () -> String?, private val save: (Str
     fun toAdvertise(contacts: Collection<String>, own: PeerCapabilities): List<Pair<String, String?>> {
         val state = read()
         val kept = state.peers.filterKeys { it in contacts }
-        if (kept.size != state.peers.size) write(State(kept))
+        if (kept.size != state.peers.size) write(state.copy(peers = kept))
         return contacts.distinct().filter { kept[it]?.handled != own.fingerprint }.map { id ->
             id to kept[id]?.let { peer -> peer.kinds?.let { CapabilityExchange.fingerprint(peer.wire ?: Wire.VERSION, it) } }
         }
     }
 
     /**
-     * Odpověď kontaktu [from] na naši zprávu se schopnostmi [item]: potvrzení znamená, že je má, odmítnutí neznámého
-     * druhu, že má starší verzi aplikace (znovu se mu pošlou až s novými schopnostmi). Jiné položky se přeskočí.
+     * Verze pro další zprávu s vlastními schopnostmi: čas [nowMs], ale vždy vyšší než minule. Po posunu hodin zpět by
+     * jinak kontakty nová oznámení zahazovaly jako zastaralá a dál by se řídily starými schopnostmi.
+     */
+    @Synchronized
+    fun nextOwnVersion(nowMs: Long): Long {
+        val state = read()
+        val version = maxOf(nowMs, state.ownVersion + 1)
+        write(state.copy(ownVersion = version))
+        return version
+    }
+
+    /**
+     * Odpověď kontaktu [from] na naši zprávu [item].
+     *
+     * Na zprávu se schopnostmi: jakákoli odpověď znamená, že ji kontakt zpracoval, a stejné schopnosti se mu znovu
+     * neposílají (pošlou se až změněné, nebo když o ně požádá polem `seen`). Dřív se po odmítnutí z jiného důvodu než
+     * „neznámý druh“ posílaly znovu při každé synchronizaci. Odmítnutí neznámého druhu navíc říká, že kontakt má verzi
+     * aplikace bez výměny schopností.
+     *
+     * Na jinou zprávu: když kontakt odmítne jako neznámý druh, který sám oznámil, jeho oznámení přestalo platit
+     * (vrátil se ke starší verzi, nebo odmítnutí vzniklo ještě před aktualizací a dorazilo až po oznámení). Oznámení
+     * se zapomene a vlastní schopnosti se mu pošlou znovu bez pole `seen`: aktuální verze odpoví novým oznámením, které
+     * odmítnutou zprávu vrátí do fronty, starší verze neodpoví a zprávy dál čekají na její aktualizaci.
      */
     @Synchronized
     fun onAck(from: String, ack: Ack, item: OutboxItem?) {
-        val sent = item?.takeIf { it.kind == Kinds.CAPABILITIES && it.recipient == from }
-            ?.let { Wire.decode(it.wire) }?.let { CapabilityExchange.decode(it.payload) }?.fingerprint ?: return
+        if (item == null || item.recipient != from) return
+        val unknownKind = ack.status == Ack.Status.REJECTED && ack.reason == RejectReason.UNKNOWN_SCHEMA.name
+        if (item.kind != Kinds.CAPABILITIES && !unknownKind) return
         val state = read()
         val current = state.peers[from] ?: Peer()
-        val next = when {
-            ack.status == Ack.Status.REJECTED && ack.reason == RejectReason.UNKNOWN_SCHEMA.name -> current.copy(legacy = true, handled = sent)
-            ack.status in DELIVERED -> current.copy(handled = sent)
-            else -> null
+        val next = if (item.kind == Kinds.CAPABILITIES) {
+            CapabilityExchange.announcedBy(item)?.let { sent -> current.copy(legacy = current.legacy || unknownKind, handled = sent.fingerprint) }
+        } else {
+            current.takeIf { it.kinds?.contains(item.kind) == true }?.copy(wire = null, kinds = null, handled = null)
         }
         if (next != null) write(state.with(from, next))
     }
@@ -176,7 +222,8 @@ class PeerCapabilityBook(private val load: () -> String?, private val save: (Str
 
     private fun State.with(peer: String, value: Peer) = copy(peers = peers + (peer to value))
 
-    private companion object {
-        val DELIVERED = setOf(Ack.Status.ACCEPTED, Ack.Status.DUPLICATE, Ack.Status.STALE)
+    companion object {
+        /** O kolik smí uložená verze oznámení předbíhat hodiny telefonu, aby se jí ještě věřilo ([onReceived]). */
+        const val MAX_CLOCK_AHEAD_MS: Long = 24L * 3600 * 1000
     }
 }

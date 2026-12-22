@@ -1012,7 +1012,10 @@ fun TodayScreen(
         }
     }
 
-    val ouraPillarStates = remember(seriesByType, sleepScore, loaded.latestWeightObs, loaded.latestEcgObs, todayActivities, loaded.readiness) {
+    val dayStillOpen = OuraScoreCalculator.isActivityDayOpen(
+        java.time.LocalTime.now(runCatchingCancellable { ZoneId.of(zoneIdStr) }.getOrDefault(ZoneId.systemDefault()))
+    )
+    val ouraPillarStates = remember(seriesByType, sleepScore, loaded.latestWeightObs, loaded.latestEcgObs, todayActivities, loaded.readiness, dayStillOpen) {
         OuraScoreCalculator.calculate(
             seriesByType = seriesByType,
             todaySleepScore = sleepScore,
@@ -1021,6 +1024,7 @@ fun TodayScreen(
             fmt = fmt,
             todayActivities = todayActivities,
             readiness = loaded.readiness,
+            dayStillOpen = dayStillOpen,
         )
     }
 

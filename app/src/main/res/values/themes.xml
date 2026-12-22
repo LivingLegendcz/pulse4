@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Aplikace má jen tmavý vzhled: okno je tmavé už před prvním snímkem Compose, takže start neblikne bíle. -->
+    <style name="Theme.Pulse4" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+</resources>

@@ -10,7 +10,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import com.google.android.play.core.appupdate.AppUpdateManager
@@ -125,7 +124,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableDarkEdgeToEdge()
         // Bezpečnostní audit M6: zdravotní data se neukládají do náhledu posledních aplikací (Android 13+).
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
             setRecentsScreenshotEnabled(false)
@@ -523,19 +522,15 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                             label = {
                                 // Popisek se při velkém systémovém písmu zmenší místo oříznutí (bod 40).
                                 val labelColor = androidx.compose.material3.LocalContentColor.current
-                                androidx.compose.foundation.text.BasicText(
+                                FitText(
                                     d.label,
-                                    maxLines = 1,
-                                    softWrap = false,
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                     ),
-                                    color = { labelColor },
-                                    autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
-                                        minFontSize = 7.sp,
-                                        maxFontSize = 11.sp,
-                                        stepSize = 0.5.sp,
-                                    ),
+                                    color = labelColor,
+                                    minFontSize = 7.sp,
+                                    maxFontSize = 11.sp,
+                                    modifier = Modifier.padding(horizontal = 2.dp),
                                 )
                             }
                         )

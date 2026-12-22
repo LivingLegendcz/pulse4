@@ -231,10 +231,14 @@ internal fun OwnWorkoutActions(
 /** Kolik změn z návrhu ukáže karta; zbytek je vidět celý v potvrzení před přijetím. */
 private const val CARD_CHANGES = 6
 
-/** Autor návrhu nebo vlastník plánu: jméno z vlastních kontaktů, jinak celá identita (nikdy její zkratka). */
+/**
+ * Autor návrhu nebo vlastník plánu: jméno z vlastních kontaktů; u člena kruhu, kterého známe jen přes správce, jméno
+ * od správce s poznámkou; jinak celá identita (nikdy její zkratka).
+ */
 @Composable
 internal fun planPersonText(label: PlanPeople.Label): String = when (label) {
     is PlanPeople.Contact -> label.name
+    is PlanPeople.CircleMember -> stringResource(R.string.plans_person_circle_member, label.name)
     is PlanPeople.Unknown -> stringResource(R.string.plans_incoming_unknown_author, label.id)
 }
 
@@ -278,9 +282,10 @@ private data class IncomingProposal(val row: ProposalRow, val proposal: ChangePr
 }
 
 /**
- * Návrhy spolupracovníků k vlastnímu plánu (H2-04): kdo navrhuje (jméno z kontaktů, jinak celá identita), co přesně
- * se změní včetně kroků tréninku, poznámka a u konfliktu, proč návrh přijmout nejde. Přijetí se potvrzuje v dialogu,
- * který ukáže všechny změny návrhu; jedno ťuknutí plán nezmění (audit 37).
+ * Návrhy spolupracovníků k vlastnímu plánu (H2-04): kdo navrhuje ([labelOf]: jméno z kontaktů, člen kruhu se jménem
+ * od správce, jinak celá identita), co přesně se změní včetně kroků tréninku, poznámka a u konfliktu, proč návrh
+ * přijmout nejde. Přijetí se potvrzuje v dialogu, který ukáže všechny změny návrhu; jedno ťuknutí plán nezmění
+ * (audit 37).
  */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
@@ -288,7 +293,7 @@ internal fun IncomingProposalsSection(
     proposals: List<ProposalRow>,
     head: PlanRevision?,
     busy: Boolean,
-    contactNames: Map<String, String>,
+    labelOf: (String) -> PlanPeople.Label,
     onDecide: (String, Boolean) -> Unit,
 ) {
     if (proposals.isEmpty()) return
@@ -305,7 +310,7 @@ internal fun IncomingProposalsSection(
         val more = item.changes.size - CARD_CHANGES
         PlanSectionCard {
             Text(
-                stringResource(R.string.plans_incoming_from, planPersonText(PlanPeople.label(item.proposal.authorId, contactNames))),
+                stringResource(R.string.plans_incoming_from, planPersonText(labelOf(item.proposal.authorId))),
                 fontWeight = FontWeight.Bold, color = Color.White,
             )
             item.changes.take(CARD_CHANGES).forEach { PlanChangeBlock(it) }
@@ -330,7 +335,7 @@ internal fun IncomingProposalsSection(
     shown.firstOrNull { it.row.id == acceptingId && !it.conflict }?.let { item ->
         AcceptProposalDialog(
             item = item,
-            author = planPersonText(PlanPeople.label(item.proposal.authorId, contactNames)),
+            author = planPersonText(labelOf(item.proposal.authorId)),
             onDismiss = { acceptingId = null },
             onAccept = { acceptingId = null; onDecide(item.row.id, true) },
         )
@@ -386,17 +391,21 @@ internal fun TrainingCollaboration(
     val outgoing by collab.outgoing.collectAsStateWithLifecycle()
     val collabBusy by collab.busy.collectAsStateWithLifecycle()
     val notice by collab.notice.collectAsStateWithLifecycle()
+    val circleMembers by collab.circleMemberNames.collectAsStateWithLifecycle()
     val names = remember(contacts) { contacts.associate { it.identity to it.displayName } }
     val context = LocalContext.current
-    // Jméno jen u vlastního kontaktu; neznámá identita se ukáže celá, ne zkrácená (audit 37).
+    // Jméno jen u vlastního kontaktu; člen kruhu, kterého známe jen přes správce, se jménem od správce a s poznámkou;
+    // neznámá identita se ukáže celá, ne zkrácená (audit 37).
+    val labelOf: (String) -> PlanPeople.Label = { id -> PlanPeople.label(id, names, circleMembers) }
     val nameOf: (String) -> String = { id ->
-        when (val label = PlanPeople.label(id, names)) {
+        when (val label = labelOf(id)) {
             is PlanPeople.Contact -> label.name
+            is PlanPeople.CircleMember -> context.getString(R.string.plans_person_circle_member, label.name)
             is PlanPeople.Unknown -> context.getString(R.string.plans_incoming_unknown_author, label.id)
         }
     }
 
-    IncomingProposalsSection(proposals, head, busy, names, onDecide)
+    IncomingProposalsSection(proposals, head, busy, labelOf, onDecide)
     Spacer(Modifier.height(16.dp))
     PlanSharingSection(
         shares = shares,

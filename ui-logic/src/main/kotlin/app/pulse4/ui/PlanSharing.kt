@@ -69,6 +69,10 @@ object PlanShareEditor {
  * Kdo je autorem návrhu nebo vlastníkem plánu, jak to smí obrazovka říct: jméno jen u člověka z vlastních kontaktů,
  * jinak celá identita. Zkrácená identita se nezobrazuje, protože začátek otisku si protistrana umí vybrat tak, aby
  * vypadal jako cizí (audit 37).
+ *
+ * Člen společného kruhu, se kterým telefon spárovaný není (review H2-V01), má jméno od správce kruhu, který předal
+ * jeho klíč. To jméno si člen mohl zvolit sám, třeba stejné, jako má některý z našich kontaktů. Obrazovka ho proto
+ * nikdy neukáže samotné, ale vždy s poznámkou, odkud je ([CircleMember]).
  */
 object PlanPeople {
     sealed interface Label {
@@ -78,11 +82,16 @@ object PlanPeople {
     /** Člověk z vlastních kontaktů pod jménem, které u něj máme. */
     data class Contact(override val id: String, val name: String) : Label
 
-    /** Identita, kterou mezi kontakty nemáme. */
+    /** Člen společného kruhu, kterého známe jen přes správce, pod jménem, které nám správce předal. */
+    data class CircleMember(override val id: String, val name: String) : Label
+
+    /** Identita, kterou mezi kontakty ani mezi členy společných kruhů nemáme. */
     data class Unknown(override val id: String) : Label
 
-    fun label(id: String, contactNames: Map<String, String>): Label =
-        contactNames[id]?.trim()?.takeIf { it.isNotEmpty() }?.let { Contact(id, it) } ?: Unknown(id)
+    fun label(id: String, contactNames: Map<String, String>, circleMemberNames: Map<String, String> = emptyMap()): Label =
+        contactNames[id]?.trim()?.takeIf { it.isNotEmpty() }?.let { Contact(id, it) }
+            ?: circleMemberNames[id]?.trim()?.takeIf { it.isNotEmpty() }?.let { CircleMember(id, it) }
+            ?: Unknown(id)
 }
 
 /** Co smí spolupracovník s cizím plánem dělat podle práva, které mu vlastník dal. */

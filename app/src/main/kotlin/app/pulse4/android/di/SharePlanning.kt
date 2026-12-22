@@ -206,6 +206,14 @@ internal class SharePlanner(
 
         fun mayReceive(grant: ShareGrant, recipient: String): Boolean =
             recipient in contactIds || (grant.groupId != null && recipient in circleKeyed)
+
+        /** Členové s klíčem od správce, kteří s tímto telefonem právě teď sdílejí nějaký kruh. */
+        private val circlePeers: Set<String> by lazy {
+            circleKeyed.filterTo(HashSet()) { id -> groups.values.any { CircleMemberKeys.shareCircle(it, id, self) } }
+        }
+
+        /** Smí [recipient] dostat zprávu, která nepatří k žádnému grantu (odpověď na jeho návrh změny plánu)? */
+        fun mayReceiveAnswer(recipient: String): Boolean = recipient in contactIds || recipient in circlePeers
     }
 
     /** Naplánuje a zařadí vše, co je potřeba. Vrací počet zařazených zpráv (nové verze i odebrání). */
@@ -220,8 +228,7 @@ internal class SharePlanner(
         val contacts = data.contacts().allNow()
         val contactIds = contacts.mapTo(HashSet()) { it.identity }
         val cleaningUp = PendingContactRemovals.decode(settings.getRaw(PendingContactRemovals.KEY)).map { it.identity }
-        // Review H2-V01: members of shared circles whose key an admin passed on (not contacts).
-        val circleKeyed = CircleMemberKeys.decode(settings.getRaw(CircleMemberKeys.KEY)).mapTo(HashSet()) { it.identity } - contactIds
+        val circleKeyed = circleKeyed(contactIds)
         val pairedAt = contacts.associate { it.identity to it.verifiedAtMs }
         if (state != null && state.contacts != pairedAt) {
             for (contact in contacts) {
@@ -296,6 +303,10 @@ internal class SharePlanner(
         return run.queued
     }
 
+    /** Review H2-V01: members of shared circles whose key an admin passed on (not contacts). */
+    private fun circleKeyed(contactIds: Set<String>): Set<String> =
+        CircleMemberKeys.decode(settings.getRaw(CircleMemberKeys.KEY)).mapTo(HashSet()) { it.identity } - contactIds
+
     /**
      * Jen kopie sdílených plánů a odpovědi na návrhy (A-02), bez denních souhrnů a aktivit: po přijetí návrhu nebo po
      * úpravě plánu. Vrací počet zařazených zpráv.
@@ -305,11 +316,13 @@ internal class SharePlanner(
         val zone = ZoneId.of(settings.zoneId)
         val contactIds = data.contacts().allNow().mapTo(HashSet()) { it.identity }
         val cleaningUp = PendingContactRemovals.decode(settings.getRaw(PendingContactRemovals.KEY)).map { it.identity }
+        // Review H2-V01: plán sdílený s kruhem jde i členům, jejichž klíč předal správce, stejně jako data v [run].
+        val circleKeyed = circleKeyed(contactIds)
         val inFlightItems = outbox.inFlight()
         val liveness = updateLiveness(inFlightItems, nowMs)
         val run = Run(
-            self, nowMs, TimeRules.localDate(nowMs, settings.zoneId), zone, emptyList(), groups, contactIds, contactIds + cleaningUp,
-            emptySet(), Ledger(planDao.planLedger()),
+            self, nowMs, TimeRules.localDate(nowMs, settings.zoneId), zone, emptyList(), groups, contactIds,
+            contactIds + cleaningUp + circleKeyed, circleKeyed, Ledger(planDao.planLedger()),
             inFlightItems.filter { PlanPublication.isPlanKey(it.objectKey) }.mapTo(HashSet()) { Triple(it.recipient, it.objectKey, it.version) },
             Capacity(inFlightItems, liveness), liveness,
         )
@@ -563,7 +576,8 @@ internal class SharePlanner(
             heldPlanKeys = run.ledger.keysWithHolders(PlanPublication.PLAN_KEY_PREFIX),
             inFlight = { r, key, version -> Triple(r, key, version) in run.inFlight },
             canSendTo = { it in run.reachable },
-            mayReceiveData = { it in run.contactIds },
+            mayReceiveGrant = run::mayReceive,
+            mayReceiveAnswer = run::mayReceiveAnswer,
             mayResendLost = { !run.liveness.isDormant(it) },
         )
         val recipientsOf = { g: ShareGrant -> MembershipPolicy.effectiveRecipients(g, g.groupId?.let(run.groups::get)) }
@@ -584,7 +598,7 @@ internal class SharePlanner(
         for (planId in store.planIds()) {
             data.inTransaction {
                 val viewers = PlanPublication.viewers(planId, grants) { g ->
-                    MembershipPolicy.effectiveRecipients(g, g.groupId?.let(run.groups::get)).filterTo(HashSet()) { it in run.contactIds }
+                    MembershipPolicy.effectiveRecipients(g, g.groupId?.let(run.groups::get)).filterTo(HashSet()) { run.mayReceive(g, it) }
                 }
                 val done = service.upkeep(planId, run.self, run.nowMs) { viewers[it]?.right }
                 val answered = done.deleted.map(PlanPublication::decisionKey)

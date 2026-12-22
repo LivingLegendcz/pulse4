@@ -204,4 +204,16 @@ class PlanPeopleTest {
     fun `a contact without a usable name is shown by its whole id`() {
         assertEquals(PlanPeople.Unknown(eva), PlanPeople.label(eva, mapOf(eva to "  ")))
     }
+
+    @Test
+    fun `a circle member known only through the admin is never taken for a contact of the same name`() {
+        // Review H2-V01: the member's key and name came from the circle's admin; the member may have picked the name.
+        val member = "b".repeat(32)
+        val passedOn = mapOf(member to "Eva", eva to "Somebody else")
+        val label = PlanPeople.label(member, names, passedOn)
+        assertEquals(PlanPeople.CircleMember(member, "Eva"), label, "the same name as the contact Eva, but said to come from the admin")
+        assertEquals(PlanPeople.Contact(eva, "Eva"), PlanPeople.label(eva, names, passedOn), "the own contact's name wins for the own contact")
+        assertEquals(PlanPeople.Unknown(member), PlanPeople.label(member, names, mapOf(member to " ")))
+        assertEquals(PlanPeople.Unknown(member), PlanPeople.label(member, names), "without the admin's word it is nobody we know")
+    }
 }

@@ -147,6 +147,7 @@
     <string name="plans_accept_from">Navrhuje: %1$s</string>
     <string name="plans_accept_effect">Změna se použije hned a dostanou ji všichni, se kterými plán sdílíte.</string>
     <string name="plans_incoming_unknown_author">Neznámý kontakt %1$s</string>
+    <string name="plans_person_circle_member">%1$s (člen kruhu, jméno předal správce)</string>
     <string name="plans_change_before">Dosud: %1$s</string>
     <string name="plans_change_after">Nově: %1$s</string>
     <string name="plans_change_steps">Kroky: %1$s</string>

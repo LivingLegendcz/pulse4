@@ -135,6 +135,11 @@ object Kinds {
      * both belong to passed on its key ([CircleWire.KEYS_KEY]): data shared to the circle, the circle's own messages
      * and acknowledgements. Family links and guardian consent still need a contact paired in person.
      *
+     * A training plan shared with the circle is such data too (review H2-04): its owner sends the copy
+     * ([PLAN_REVISION]) and the answers to proposals ([PLAN_DECISION]), a member with the right to propose sends
+     * [PLAN_PROPOSAL]. Each handler checks the rest: a copy only of the sender's own plan, a proposal only by the
+     * right its recipient gave, an answer only to a proposal this device sent to that owner.
+     *
      * Two kinds that say nothing about health come with them, because the circle's traffic does not work without:
      * - [CAPABILITIES] (review I-09): which kinds the member's app understands. Without it a message of a kind the
      *   member does not know would be refused for good instead of waiting for the member's update.
@@ -144,7 +149,7 @@ object Kinds {
      */
     val circleScoped = setOf(
         ACK, PROJECTION_UPSERT, PROJECTION_REMOVE, SNAPSHOT_REQUEST, MEMBERSHIP_UPDATE, MEMBERSHIP_RESPONSE,
-        ADMIN_HANDOVER_REQUEST, ADMIN_HANDOVER_ACCEPT, CAPABILITIES, IDENTITY_ROTATE,
+        ADMIN_HANDOVER_REQUEST, ADMIN_HANDOVER_ACCEPT, PLAN_REVISION, PLAN_PROPOSAL, PLAN_DECISION, CAPABILITIES, IDENTITY_ROTATE,
     )
 
     /**

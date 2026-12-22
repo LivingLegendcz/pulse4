@@ -143,6 +143,7 @@
     <string name="plans_accept_from">Proposed by: %1$s</string>
     <string name="plans_accept_effect">The change applies at once and reaches everyone you share the plan with.</string>
     <string name="plans_incoming_unknown_author">Unknown contact %1$s</string>
+    <string name="plans_person_circle_member">%1$s (circle member, name passed on by the admin)</string>
     <string name="plans_change_before">So far: %1$s</string>
     <string name="plans_change_after">New: %1$s</string>
     <string name="plans_change_steps">Steps: %1$s</string>

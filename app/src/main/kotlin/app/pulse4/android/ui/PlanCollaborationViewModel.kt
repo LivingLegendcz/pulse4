@@ -3,6 +3,7 @@ package app.pulse4.android.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.pulse4.android.R
+import app.pulse4.android.data.CircleMemberKeys
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.di.OutgoingView
 import app.pulse4.android.di.PlanActionException
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -64,6 +66,16 @@ class PlanCollaborationViewModel(private val sl: ServiceLocator) : ViewModel() {
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
     val contacts: StateFlow<List<ContactRow>> = sl.db.contacts().all().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
+     * Review H2-V01: členové společných kruhů, se kterými nejsme spárovaní, pod jménem, které předal správce kruhu.
+     * Plán sdílený s kruhem dostávají i oni a mohou k němu posílat návrhy; obrazovka je podle toho pojmenuje.
+     */
+    val circleMemberNames: StateFlow<Map<String, String>> = sl.db.settings().observe(listOf(CircleMemberKeys.KEY))
+        .map { rows -> CircleMemberKeys.decode(rows.firstOrNull()?.value).associate { it.identity to it.name } }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.IO)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     private val groups = sl.db.grants().groups().map { rows ->
         rows.mapNotNull { runCatchingCancellable { Wire.json.decodeFromString(Group.serializer(), it.json) }.getOrNull() }

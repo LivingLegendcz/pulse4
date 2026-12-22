@@ -98,8 +98,14 @@ class CircleMemberKeysTest {
         }
     }
 
-    private fun from(author: String, kind: String, objectType: String = "daily", payload: String = """{"d":1}""", version: Long = 1) =
-        Wire.encode(MessageBuilder(author).build(bob, kind, objectType, "2026-12-01", version, payload, 10))
+    private fun from(
+        author: String,
+        kind: String,
+        objectType: String = "daily",
+        payload: String = """{"d":1}""",
+        version: Long = 1,
+        objectId: String = "2026-12-01",
+    ) = Wire.encode(MessageBuilder(author).build(bob, kind, objectType, objectId, version, payload, 10))
 
     @Test
     fun `a member reached through the admin's keys may send circle traffic but nothing else`() {
@@ -155,10 +161,36 @@ class CircleMemberKeysTest {
         assertNotNull(assertIs<Outcome.Applied>(rotation).ack)
 
         // Still nothing that needs a contact paired in person.
-        for (kind in listOf(Kinds.FAMILY_LINK_REQUEST, Kinds.GUARDIAN_CONSENT_REQUEST, Kinds.CONTACT_HELLO, Kinds.PLAN_PROPOSAL)) {
+        for (kind in listOf(Kinds.FAMILY_LINK_REQUEST, Kinds.GUARDIAN_CONSENT_REQUEST, Kinds.CONTACT_HELLO, Kinds.GUARDIAN_AGE_RELEASE)) {
             val refused = rx.receive(carol, from(carol, kind, "x", "{}"), 12)
             assertEquals(RejectReason.UNKNOWN_CONTACT, assertIs<Outcome.Rejected>(refused).reason, kind)
         }
+    }
+
+    @Test
+    fun `a training plan shared with the circle passes between members that never paired, while they share it`() {
+        // Review H2-04 with H2-V01: the copy of the plan, a proposal to change it and the owner's answer. What each
+        // of them may do is the handler's business (the right the owner gave, whose plan it is); here only the gate.
+        val seen = ArrayList<String>()
+        val planHandlers = listOf(Kinds.PLAN_REVISION, Kinds.PLAN_PROPOSAL, Kinds.PLAN_DECISION).associateWith { kind ->
+            KindHandler { _, _, _, _ -> seen += kind; HandlerResult.Applied }
+        }
+        val store = CircleStore(contacts = setOf(alice), members = setOf(carol))
+        val rx = Receiver(bob, store, BuiltInHandlers.all() + planHandlers, AckSink { _, _ -> })
+        for (kind in planHandlers.keys) assertNotNull(assertIs<Outcome.Applied>(rx.receive(carol, from(carol, kind, "plan", "{}"), 10)).ack, kind)
+        assertEquals(planHandlers.keys.toList(), seen)
+
+        // After the member left the circle only the clean-up is taken: the removal of its copy, no new plan.
+        val after = CircleStore(contacts = setOf(alice), members = emptySet(), former = setOf(carol))
+        val later = Receiver(bob, after, BuiltInHandlers.all() + planHandlers, AckSink { _, _ -> })
+        after.putObject(carol, "plan", "plan-1", 1, "{}")
+        for (kind in planHandlers.keys) {
+            val refused = later.receive(carol, from(carol, kind, "plan", "{}", version = 2), 11)
+            assertEquals(RejectReason.UNKNOWN_CONTACT, assertIs<Outcome.Rejected>(refused).reason, kind)
+            assertNull(refused.ack, "a stranger gets no answer")
+        }
+        assertIs<Outcome.Applied>(later.receive(carol, from(carol, Kinds.PROJECTION_REMOVE, "plan", "{}", version = 3, objectId = "plan-1"), 12))
+        assertEquals(3, seen.size, "nothing reached a handler after the member left")
     }
 
     @Test

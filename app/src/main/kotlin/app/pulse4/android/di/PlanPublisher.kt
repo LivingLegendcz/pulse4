@@ -26,10 +26,20 @@ internal object PlanPublisher {
         /** Klíče `plan/…`, které podle evidence někdo může držet: tomu, kdo je mít nemá, se pošle odebrání. */
         val heldPlanKeys: Collection<String>,
         val inFlight: (recipient: String, objectKey: String, version: Long) -> Boolean,
-        /** Máme klíč příjemce (kontakt nebo odebraný kontakt, po kterém se ještě uklízí)? */
+        /** Máme klíč příjemce (kontakt, člen kruhu s klíčem od správce nebo odebraný kontakt, po kterém se ještě uklízí)? */
         val canSendTo: (String) -> Boolean,
-        /** Smí příjemce dostávat obsah (jen spárovaný kontakt)? */
-        val mayReceiveData: (String) -> Boolean,
+        /**
+         * Smí příjemce dostat kopii plánu sdíleného tímto grantem? Spárovaný kontakt vždy. Člen kruhu, se kterým
+         * telefon spárovaný není a jehož klíč předal správce (review H2-V01), jen plán sdílený s tím kruhem: stejné
+         * pravidlo jako u dat ([app.pulse4.sync.PlanContext.mayReceiveGrant]).
+         */
+        val mayReceiveGrant: (ShareGrant, String) -> Boolean,
+        /**
+         * Smí autor návrhu dostat odpověď? Odpověď nepatří k žádnému grantu (dostane ji i ten, komu vlastník právo
+         * mezitím vzal). Jde spárovanému kontaktu a členovi kruhu s klíčem od správce, dokud s námi nějaký kruh sdílí:
+         * po odchodu z něj už by ji jeho telefon nepřijal a zpráva by se jen marně opakovala.
+         */
+        val mayReceiveAnswer: (String) -> Boolean,
         val mayResendLost: (String) -> Boolean,
     )
 
@@ -38,8 +48,9 @@ internal object PlanPublisher {
      * @param recipientsOf skuteční příjemci grantu (členství v kruhu)
      */
     fun plan(store: PlanStore, grants: List<ShareGrant>, recipientsOf: (ShareGrant) -> Set<String>, ctx: Context): List<PlannedSend> {
-        val desired = PlanPublication.desired(ctx.self, store, store.planIds(), grants) { g -> recipientsOf(g).filterTo(HashSet(), ctx.mayReceiveData) }
-            .filter { ctx.mayReceiveData(it.recipient) }
+        val desired = PlanPublication.desired(ctx.self, store, store.planIds(), grants) { g ->
+            recipientsOf(g).filterTo(HashSet()) { ctx.mayReceiveGrant(g, it) }
+        }.filter { it.objectType == PlanPublication.PLAN_OBJECT || ctx.mayReceiveAnswer(it.recipient) }
         val out = mutableListOf<PlannedSend>()
         val wanted = HashSet<Pair<String, String>>()
         for (d in desired) {

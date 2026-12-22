@@ -342,6 +342,8 @@ fun WithingsNativeLoginForm(
     onLoggedIn: (WithingsLoginResult.Ok) -> Unit,
     onNotice: (String) -> Unit
 ) {
+    // Audit 2026-12-22 (9, finding 42): FLAG_SECURE wherever this form is shown, in a dialog or inline in Settings.
+    SecureWindowEffect()
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
@@ -670,6 +672,8 @@ fun WithingsReconnectForm(
     onLoggedIn: (WithingsLoginResult.Ok) -> Unit,
     @Suppress("UNUSED_PARAMETER") onNotice: (String) -> Unit
 ) {
+    // Audit 2026-12-22 (9, finding 42): FLAG_SECURE wherever this form is shown, in a dialog or inline in Settings.
+    SecureWindowEffect()
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current

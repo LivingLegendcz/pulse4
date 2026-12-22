@@ -83,6 +83,7 @@ import app.pulse4.android.R
 import app.pulse4.android.data.RoomPlanStore
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.di.ServiceMigrations
+import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
 import app.pulse4.domain.Sport
 import app.pulse4.provider.ProviderError
@@ -93,28 +94,40 @@ import app.pulse4.training.PlanOp
 import app.pulse4.training.PlanRevision
 import app.pulse4.training.ScheduledWorkout
 import app.pulse4.training.StepType
+import app.pulse4.training.TargetSpec
 import app.pulse4.training.SubmitResult
 import app.pulse4.training.WorkoutNode
+import app.pulse4.ui.AthleteThresholds
 import app.pulse4.ui.DateInput
 import app.pulse4.ui.GarminCalendarHint
 import app.pulse4.ui.IntervalForm
 import app.pulse4.ui.Labels
+import app.pulse4.ui.PaceInput
 import app.pulse4.ui.StepForm
 import app.pulse4.ui.WorkoutDraft
+import app.pulse4.ui.WorkoutPreset
 import app.pulse4.ui.WorkoutText
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Vzhled rychlé předvolby; obsah a cíle počítá [WorkoutPreset]. */
 private data class WorkoutTemplatePreset(
+    val preset: WorkoutPreset,
     val title: String,
-    val subtitle: String,
+    /** Popis, když předvolba nemá číselný cíl. */
+    val plainSubtitle: String,
     val tag: String,
-    val sport: Sport,
     val accent: Color,
     val artworkRes: Int,
-    val builder: () -> WorkoutDraft
+)
+
+private val WORKOUT_TEMPLATES = listOf(
+    WorkoutTemplatePreset(WorkoutPreset.THRESHOLD_RUN, "Prahové 4×1 km", "Běh · Svižně, ale udržitelně", "4×1000m · Z4", Color(0xFF2DD4BF), R.drawable.img_motif_running_stride),
+    WorkoutTemplatePreset(WorkoutPreset.VO2MAX_RUN, "VO2max 6×400 m", "Běh · Rychlé úseky", "6×400m · Z5", Color(0xFFF59E0B), R.drawable.img_alpine_trail_hero),
+    WorkoutTemplatePreset(WorkoutPreset.EASY_RUN, "Regenerační Z2", "Běh · 45 min souvisle", "45 MIN · Z2", Color(0xFF38BDF8), R.drawable.img_nordic_wellness_hero),
+    WorkoutTemplatePreset(WorkoutPreset.SWEETSPOT_RIDE, "Sweetspot 3×10 min", "Kolo · Těsně pod hranicí", "3×10m · FTP", Color(0xFFA855F7), R.drawable.img_sport_cycling_hero),
 )
 
 /**
@@ -137,14 +150,7 @@ fun TrainingScreen(sl: ServiceLocator) {
     val stepUndoScope = scope
     val stepSnackbar = LocalPulseSnackbar.current
     var draft by rememberSaveable(stateSaver = WorkoutDraftSaver) {
-        mutableStateOf(
-            WorkoutDraft.empty()
-                .rename("Prahové intervaly 4×1 km")
-                .sport(Sport.RUNNING)
-                .add(StepForm.build(StepType.WARMUP, "time", "600"))
-                .add(IntervalForm.build(Sport.RUNNING, "4", "distance", "1000", "120", "230", "245"))
-                .add(StepForm.build(StepType.COOLDOWN, "time", "600"))
-        )
+        mutableStateOf(WorkoutPreset.THRESHOLD_RUN.build(AthleteThresholds.NONE))
     }
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
     // „Dnes“ podle pásma z Nastavení, které se samo přepne o půlnoci; pásmo telefonu se může lišit.
@@ -166,73 +172,12 @@ fun TrainingScreen(sl: ServiceLocator) {
     val date = DateInput.parse(dateText, today)
     val scheduledList = head?.workouts?.sortedBy { it.date }.orEmpty()
 
-    val templates = remember {
-        listOf(
-            WorkoutTemplatePreset(
-                title = "Prahové 4×1 km",
-                subtitle = "Běh · Tempo 3:50–4:05/km",
-                tag = "4×1000m · Z4",
-                sport = Sport.RUNNING,
-                accent = Color(0xFF2DD4BF),
-                artworkRes = R.drawable.img_motif_running_stride,
-                builder = {
-                    WorkoutDraft.empty()
-                        .rename("Prahové intervaly 4×1 km")
-                        .sport(Sport.RUNNING)
-                        .add(StepForm.build(StepType.WARMUP, "time", "600"))
-                        .add(IntervalForm.build(Sport.RUNNING, "4", "distance", "1000", "120", "230", "245"))
-                        .add(StepForm.build(StepType.COOLDOWN, "time", "600"))
-                }
-            ),
-            WorkoutTemplatePreset(
-                title = "VO2max 6×400 m",
-                subtitle = "Běh · Rychlé úseky na dráze",
-                tag = "6×400m · Z5",
-                sport = Sport.RUNNING,
-                accent = Color(0xFFF59E0B),
-                artworkRes = R.drawable.img_alpine_trail_hero,
-                builder = {
-                    WorkoutDraft.empty()
-                        .rename("VO2max 6×400 m")
-                        .sport(Sport.RUNNING)
-                        .add(StepForm.build(StepType.WARMUP, "time", "900"))
-                        .add(IntervalForm.build(Sport.RUNNING, "6", "distance", "400", "90", "195", "210"))
-                        .add(StepForm.build(StepType.COOLDOWN, "time", "600"))
-                }
-            ),
-            WorkoutTemplatePreset(
-                title = "Regenerační Z2",
-                subtitle = "Běh · 45 min souvisle",
-                tag = "45 MIN · Z2",
-                sport = Sport.RUNNING,
-                accent = Color(0xFF38BDF8),
-                artworkRes = R.drawable.img_nordic_wellness_hero,
-                builder = {
-                    WorkoutDraft.empty()
-                        .rename("Aerobní výklus Z2")
-                        .sport(Sport.RUNNING)
-                        .add(StepForm.build(StepType.WARMUP, "time", "300"))
-                        .add(StepForm.build(StepType.WORK, "time", "2100"))
-                        .add(StepForm.build(StepType.COOLDOWN, "time", "300"))
-                }
-            ),
-            WorkoutTemplatePreset(
-                title = "Sweetspot 3×10 min",
-                subtitle = "Kolo · 240–275 W",
-                tag = "3×10m · FTP",
-                sport = Sport.CYCLING,
-                accent = Color(0xFFA855F7),
-                artworkRes = R.drawable.img_sport_cycling_hero,
-                builder = {
-                    WorkoutDraft.empty()
-                        .rename("Cyklistický Sweetspot 3×10m")
-                        .sport(Sport.CYCLING)
-                        .add(StepForm.build(StepType.WARMUP, "time", "600"))
-                        .add(IntervalForm.build(Sport.CYCLING, "3", "time", "600", "180", "240", "275"))
-                        .add(StepForm.build(StepType.COOLDOWN, "time", "600"))
-                }
-            )
-        )
+    val thresholds by vm.thresholds.collectAsStateWithLifecycle()
+    // Nedotčená předvolba (i výchozí trénink) převezme cíle, jakmile jsou hodnoty známé nebo je uživatel změní.
+    var appliedThresholds by remember { mutableStateOf(AthleteThresholds.NONE) }
+    LaunchedEffect(thresholds) {
+        draft = WorkoutPreset.retarget(draft, appliedThresholds, thresholds)
+        appliedThresholds = thresholds
     }
 
     val activeHeroArt = if (draft.workout.sport == Sport.CYCLING) {
@@ -330,6 +275,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
+                            Modifier.weight(1f).padding(end = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
@@ -343,7 +289,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                                 fontWeight = FontWeight.ExtraBold,
                                 color = activeHeroAccent,
                                 letterSpacing = 1.3.sp,
-                                fontSize = 9.5.sp
+                                fontSize = 10.sp
                             )
                         }
                         Surface(
@@ -356,7 +302,8 @@ fun TrainingScreen(sl: ServiceLocator) {
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
                                 fontWeight = FontWeight.Bold,
                                 color = activeHeroAccent,
-                                fontSize = 9.sp,
+                                fontSize = 10.sp,
+                                maxLines = 1,
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                             )
                         }
@@ -400,7 +347,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                                 Text(stringResource(R.string.ui_kroky_v_editoru),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF94A3B8),
-                                    fontSize = 9.sp
+                                    fontSize = 10.sp
                                 )
                             }
                             Box(
@@ -423,7 +370,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                                 Text(stringResource(R.string.ui_v_kalendari),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF94A3B8),
-                                    fontSize = 9.sp
+                                    fontSize = 10.sp
                                 )
                             }
                             Box(
@@ -447,7 +394,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                                     if (proposals.isNotEmpty()) "${proposals.size} NÁVRHŮ ČEKÁ" else "STAV PLÁNU",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF94A3B8),
-                                    fontSize = 9.sp
+                                    fontSize = 10.sp
                                 )
                             }
                         }
@@ -465,17 +412,19 @@ fun TrainingScreen(sl: ServiceLocator) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(stringResource(R.string.ui_rychle_sablony_jednotek_1_tap),
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = Color(0xFF94A3B8),
                 letterSpacing = 1.1.sp
             )
             Text(
-                "${templates.size} PŘEDVOLBY",
+                "${WORKOUT_TEMPLATES.size} PŘEDVOLBY",
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF64748B),
-                fontSize = 9.5.sp
+                color = MutedText,
+                fontSize = 10.sp,
+                maxLines = 1
             )
         }
         Spacer(Modifier.height(8.dp))
@@ -486,8 +435,9 @@ fun TrainingScreen(sl: ServiceLocator) {
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            templates.forEach { preset ->
-                val isCurrentPreset = draft.workout.name == preset.builder().workout.name
+            WORKOUT_TEMPLATES.forEach { preset ->
+                val isCurrentPreset = draft.workout.name == preset.preset.workoutName
+                val target = preset.preset.target(thresholds)
                 Card(
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF070D17)),
@@ -505,7 +455,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                         .width(176.dp)
                         .height(92.dp)
                         .clip(RoundedCornerShape(18.dp))
-                        .clickable { draft = preset.builder() }
+                        .clickable { draft = preset.preset.build(thresholds) }
                 ) {
                     Box(Modifier.fillMaxSize()) {
                         ArtworkImage(
@@ -544,7 +494,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
-                                            imageVector = if (preset.sport == Sport.RUNNING) Icons.AutoMirrored.Outlined.DirectionsRun else Icons.AutoMirrored.Outlined.DirectionsBike,
+                                            imageVector = if (preset.preset.sport == Sport.RUNNING) Icons.AutoMirrored.Outlined.DirectionsRun else Icons.AutoMirrored.Outlined.DirectionsBike,
                                             contentDescription = null,
                                             tint = preset.accent,
                                             modifier = Modifier.size(14.dp)
@@ -556,7 +506,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
                                     fontWeight = FontWeight.Bold,
                                     color = preset.accent,
-                                    fontSize = 8.5.sp,
+                                    fontSize = 10.sp,
                                     modifier = Modifier
                                         .background(Color(0xCC050912), RoundedCornerShape(6.dp))
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
@@ -572,7 +522,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    preset.subtitle,
+                                    presetSubtitle(preset, target),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFFCBD5E1),
                                     fontSize = 10.sp,
@@ -585,6 +535,8 @@ fun TrainingScreen(sl: ServiceLocator) {
                 }
             }
         }
+        Spacer(Modifier.height(8.dp))
+        ThresholdsRow(thresholds, onEdit = { dialog = "thresholds" })
         UserTemplatesRow(userTemplates, onLoad = { draft = WorkoutDraft(it) }, onDelete = { vm.deleteTemplate(it.id) })
 
         Spacer(Modifier.height(16.dp))
@@ -676,7 +628,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                     ) {
                         Text(stringResource(R.string.ui_zatim_zadne_kroky_vyberte_sablonu_vyse),
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF64748B)
+                            color = MutedText
                         )
                     }
                 } else {
@@ -732,7 +684,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = stepAccent,
-                                        fontSize = 9.5.sp,
+                                        fontSize = 10.sp,
                                         letterSpacing = 0.6.sp
                                     )
                                     Text(
@@ -866,7 +818,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF2DD4BF),
-                    fontSize = 9.5.sp
+                    fontSize = 10.sp
                 )
             }
         }
@@ -969,7 +921,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
                                         color = swAccent,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 9.5.sp
+                                        fontSize = 10.sp
                                     )
                                 }
                             }
@@ -1029,9 +981,14 @@ fun TrainingScreen(sl: ServiceLocator) {
 
     when (dialog) {
         "step" -> StepDialog({ dialog = null }) { s -> draft = draft.add(s); dialog = null }
+        "thresholds" -> ThresholdsDialog(thresholds, { dialog = null }) { pace, ftp -> vm.setThresholds(pace, ftp); dialog = null }
         "interval" -> IntervalDialog(draft.workout.sport, { dialog = null }) { n -> draft = draft.add(n); dialog = null }
     }
 }
+
+private fun presetSubtitle(preset: WorkoutTemplatePreset, target: TargetSpec): String =
+    if (target == TargetSpec.None) preset.plainSubtitle
+    else "${if (preset.preset.sport == Sport.RUNNING) "Běh" else "Kolo"} · ${WorkoutText.target(target).removePrefix(" @ ")}"
 
 @Composable
 private fun StepDialog(onDismiss: () -> Unit, onOk: (app.pulse4.training.WorkoutNode.Step) -> Unit) {
@@ -1078,6 +1035,7 @@ private fun IntervalDialog(sport: Sport, onDismiss: () -> Unit, onOk: (app.pulse
     var rest by remember { mutableStateOf("120") }
     var lo by remember { mutableStateOf("") }
     var hi by remember { mutableStateOf("") }
+    val targetOk = IntervalForm.targetComplete(sport, lo, hi)
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Color(0xFF0A101B),
@@ -1094,16 +1052,16 @@ private fun IntervalDialog(sport: Sport, onDismiss: () -> Unit, onOk: (app.pulse
                 }
                 OutlinedTextField(work, { work = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.ui_delka_pracovniho_useku)) })
                 OutlinedTextField(rest, { rest = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.ui_odpocinek_s)) })
-                val unit = if (sport == Sport.RUNNING) "tempo s/km (rychlejší / pomalejší)" else "výkon W (od / do)"
+                val unit = if (sport == Sport.RUNNING) "tempo min:s na km (rychlejší / pomalejší)" else "výkon W (od / do)"
                 Text("Cíl práce – $unit, volitelné", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(lo, { lo = it.filter(Char::isDigit) }, Modifier.weight(1f), label = { Text(stringResource(R.string.ui_od)) })
-                    OutlinedTextField(hi, { hi = it.filter(Char::isDigit) }, Modifier.weight(1f), label = { Text(stringResource(R.string.ui_do)) })
+                    OutlinedTextField(lo, { lo = it.filter(PaceInput::allowed) }, Modifier.weight(1f), label = { Text(stringResource(R.string.ui_od)) }, isError = !targetOk)
+                    OutlinedTextField(hi, { hi = it.filter(PaceInput::allowed) }, Modifier.weight(1f), label = { Text(stringResource(R.string.ui_do)) }, isError = !targetOk)
                 }
             }
         },
         confirmButton = {
-            Button(onClick = { onOk(IntervalForm.build(sport, count, workKind, work, rest, lo, hi)) }) {
+            Button(onClick = { onOk(IntervalForm.build(sport, count, workKind, work, rest, lo, hi)) }, enabled = targetOk) {
                 Text(stringResource(R.string.ui_pridat_intervaly), fontWeight = FontWeight.Bold)
             }
         },

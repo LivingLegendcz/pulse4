@@ -473,12 +473,20 @@ internal class IdentityService(
         val circleKey = if (db.contacts().get(r.oldId) != null) null else share.circleKeys.byIdentity()[r.oldId]?.publicKeyB64
         val followed = aliases().aliasOf(r.oldId) != null && db.contacts().get(r.oldId) == null && circleKey == null
         if (followed) return HandlerResult.Rejected(RejectReason.ID_CONFLICT)
-        // Neither this phone's own identity nor an identity somebody already gave up: a retired key never comes back.
-        if (r.newId == self || aliases().aliasOf(r.newId) != null) return HandlerResult.Rejected(RejectReason.ID_CONFLICT)
         val stored = db.contacts().get(author)?.publicKeyB64 ?: circleKey
+        // Audit 2026-12-22 (9, finding 32): the record is verified first. Only a record whose new key really belongs to
+        // the sender gets as far as the alias store, so an unsigned guess at a retired id learns nothing from the answer.
         val check = IdentityRotationPolicy.verify(r, author, stored, IdentityKeys::idOfKey, IdentityKeys::verify, nowMs)
         if (!check.ok) {
             PLog.w(TAG) { "Rotation of a contact refused: $check" }
+            return HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+        }
+        // Neither this phone's own identity nor an identity somebody already gave up: a retired key never comes back.
+        if (r.newId == self || aliases().aliasOf(r.newId) != null) return HandlerResult.Rejected(RejectReason.ID_CONFLICT)
+        // Audit 2026-12-22 (9, finding 33): every applied change remaps the whole database and goes out to the circles.
+        // One person changes identity at most once a day here, and an identity keeps at most a bounded history.
+        if (rotatedTooOften(author, nowMs)) {
+            PLog.w(TAG) { "Rotation of a contact refused: too soon after its last change" }
             return HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
         }
         // A supervised child moves only with an identity backup or a new link: its guardian's records name its id.
@@ -493,6 +501,14 @@ internal class IdentityService(
         afterRemap(self, change, report, IdentityChangeKind.SIGNED_ROTATION, nowMs)
         runCatchingCancellable { onContactRotated(r.newId) }.onFailure { e -> PLog.w(TAG, e) { "Rotation notice hook failed" } }
         return HandlerResult.Applied
+    }
+
+    private fun rotatedTooOften(author: String, nowMs: Long): Boolean {
+        val all = aliases()
+        val chain = all.formerIds(author)
+        if (chain.size >= MAX_ROTATION_CHAIN) return true
+        val last = all.entries.lastOrNull { it.newId == author } ?: return false
+        return nowMs - last.atMs < MIN_ROTATION_INTERVAL_MS
     }
 
     /** The rotating guardian's own approval of its new identity, stored as an ordinary approved `GUARDIAN_ADD`. */
@@ -747,6 +763,11 @@ internal class IdentityService(
 
     internal companion object {
         private const val TAG = "IdentityService"
+        /** Audit 2026-12-22 (9, finding 33): the shortest time between two identity changes of one contact. */
+        const val MIN_ROTATION_INTERVAL_MS: Long = 24L * 3600 * 1000
+
+        /** How many earlier identities one contact may have on this phone. */
+        const val MAX_ROTATION_CHAIN: Int = 32
         const val ROTATION_KEY = "identity.rotation"
         const val OBJECT_TYPE = "identity"
         private const val NONCE_BYTES = 16

@@ -27,6 +27,9 @@ val MineralOutlineDark = Color(0xFF1F3044)
 val MineralOnSurfaceDark = Color(0xFFF8FAFC)
 val MineralOnSurfaceVariantDark = Color(0xFF94A3B8)
 
+/** Nejtlumenější barva textu a ikon: na všech tmavých plochách aplikace má kontrast aspoň 4,5 : 1 (WCAG AA). */
+val MutedText = Color(0xFF8494A9)
+
 // Light Theme — Kámen a alpský kontrast
 val SagePrimaryLight = Color(0xFF0F766E)
 val SageOnPrimaryLight = Color(0xFFFFFFFF)
@@ -54,5 +57,5 @@ val StoneOnSurfaceVariantLight = Color(0xFF475569)
 val Pulse4SkyBlue = GlacierSecondaryDark
 val Pulse4Emerald = SagePrimaryDark
 val Pulse4Amber = SandTertiaryDark
-val Pulse4Slate = Color(0xFF64748B)
+val Pulse4Slate = MutedText
 val Pulse4Border = MineralOutlineDark

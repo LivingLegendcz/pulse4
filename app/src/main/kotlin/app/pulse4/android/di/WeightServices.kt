@@ -511,6 +511,8 @@ class WithingsService internal constructor(
         importGate.runBlocking { selectProfilesLocked(primaryId, childId, nowMs) }
 
     private fun selectProfilesLocked(primaryId: Long, childId: Long?, nowMs: Long): Boolean = synchronized(importLock) {
+        // Audit 2026-12-22 (9, finding 34): the switch is saved only if no disconnect or new login came in between.
+        val startGen = authGate.generation()
         val s = loadWebSession() ?: return@synchronized false
         val profiles = s.allProfiles.ifEmpty {
             runCatchingCancellable { webClient.getUsersList(s.cookies, s.sessionToken) }.getOrDefault(emptyList())
@@ -529,10 +531,16 @@ class WithingsService internal constructor(
             childUserName = child?.displayName,
             allProfiles = profiles
         )
-        authGate.background {
-            authGate.bumpGeneration()
-            saveWebSession(updated)
+        val saved = authGate.background {
+            if (authGate.generation() != startGen) {
+                false
+            } else {
+                authGate.bumpGeneration()
+                saveWebSession(updated)
+                true
+            }
         }
+        if (!saved) return@synchronized false
         sl.settings.withingsProfileLabel = primary.displayName
         runCatchingCancellable { RoomAreaStateStore(sl.db, "withings.").put(SyncArea.WEIGHT, app.pulse4.provider.AreaState()) }
         runCatchingCancellable { runWebImport(nowMs) }
@@ -548,9 +556,10 @@ class WithingsService internal constructor(
     }
 
     fun disconnectChild() {
-        val s = loadWebSession()
-        if (s != null) {
-            saveWebSession(s.copy(childUserId = null, childUserName = null))
+        // Audit 2026-12-22 (9, finding 34): a session that a concurrent disconnect deleted is not written back.
+        authGate.background {
+            val s = loadWebSession()
+            if (s != null) saveWebSession(s.copy(childUserId = null, childUserName = null))
         }
     }
 
@@ -673,12 +682,16 @@ class WithingsService internal constructor(
                 refreshFallbackAttempted = true
                 // WithingsWebFetcher už extendSession() zkusil před okamžikem – další extend by byl jen duplicitní POST.
                 // Audit 2026-12 (8): no silent re-login once the user disconnected or logged in anew during the import.
-                if (authGate.generation() != startGen) {
-                    null
-                } else if (sessionCoordinator.tryAutoReLogin() && authGate.generation() == startGen) {
-                    loadWebSession()
-                } else {
-                    null
+                // Audit 2026-12-22 (9, finding 36): the re-login runs under the gate, so a disconnect or a manual login
+                // waits for it and then wins, instead of being overwritten by a session this import created.
+                authGate.background {
+                    if (authGate.generation() != startGen) {
+                        null
+                    } else if (sessionCoordinator.tryAutoReLogin() && authGate.generation() == startGen) {
+                        loadWebSession()
+                    } else {
+                        null
+                    }
                 }
             },
             existingIdsByGrpIds = { _ ->
@@ -999,15 +1012,37 @@ class WithingsService internal constructor(
         if (childRecipient.isBlank() || childRecipient != sl.settings.childRecipientIdentity) return 0
         val candidates = collectCachedChildObservations(childRecipient, nowMs)
         val queued = forwardToChild(candidates, childRecipient, nowMs)
-        if (sl.settings.networkMode != app.pulse4.android.data.NetworkMode.MANUAL) {
+        // Audit 2026-12-22 (9, finding 35): each request still gets the known measurements at once, but a fresh fetch
+        // from Withings starts at most once per SNAPSHOT_FETCH_MIN_INTERVAL_MS and never while one is still running.
+        val online = sl.settings.networkMode != app.pulse4.android.data.NetworkMode.MANUAL
+        if (online && claimSnapshotFetch(nowMs)) {
             CoroutineScope(Dispatchers.IO).launch {
-                val synced = runCatchingCancellable { syncAndForwardChildWeights(nowMs) }.getOrDefault(0)
-                if (queued > 0 && synced == 0) {
-                    runCatchingCancellable { sl.transport.pump(nowMs, 2500L) }
+                try {
+                    val synced = runCatchingCancellable { syncAndForwardChildWeights(nowMs) }.getOrDefault(0)
+                    if (queued > 0 && synced == 0) {
+                        runCatchingCancellable { sl.transport.pump(nowMs, 2500L) }
+                    }
+                } finally {
+                    snapshotFetchRunning.set(false)
                 }
             }
+        } else if (online && queued > 0) {
+            CoroutineScope(Dispatchers.IO).launch { runCatchingCancellable { sl.transport.pump(nowMs, 2500L) } }
         }
         return queued
+    }
+
+    private val snapshotFetchRunning = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    @Volatile
+    private var lastSnapshotFetchMs: Long = Long.MIN_VALUE
+
+    private fun claimSnapshotFetch(nowMs: Long): Boolean = synchronized(snapshotFetchRunning) {
+        val last = lastSnapshotFetchMs
+        if (last != Long.MIN_VALUE && nowMs - last in 0 until SNAPSHOT_FETCH_MIN_INTERVAL_MS) return false
+        if (!snapshotFetchRunning.compareAndSet(false, true)) return false
+        lastSnapshotFetchMs = nowMs
+        true
     }
 
     internal fun collectCachedChildObservations(
@@ -1235,6 +1270,9 @@ class WithingsService internal constructor(
     }
 
     companion object {
+        /** Audit 2026-12-22 (9, finding 35): the shortest time between two Withings fetches a child's request starts. */
+        internal const val SNAPSHOT_FETCH_MIN_INTERVAL_MS: Long = 5L * 60 * 1000
+
         private const val KEY_EMAIL = WithingsSessionCoordinator.KEY_EMAIL
         const val MANUAL_WAIT_TIMEOUT_MESSAGE =
             "Synchronizace Withings na pozadí se stále nedokončila. Zkuste to prosím za chvíli znovu."

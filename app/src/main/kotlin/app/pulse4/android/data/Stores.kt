@@ -90,6 +90,7 @@ class RoomReceiverStore(private val db: AppDatabase) : ReceiverStore {
 
     // Dotaz je v PlanDao: InboxDao mají testy jako ruční náhražky a nová povinná metoda by je rozbila.
     override fun objectIds(author: String, objectType: String): Collection<String> = db.plans().receivedObjectIds(author, objectType)
+    override fun objectCount(author: String, objectType: String): Int = db.plans().receivedObjectCount(author, objectType)
 
     override fun group(groupId: String): Group? =
         db.grants().group(groupId)?.let { Wire.json.decodeFromString(Group.serializer(), it.json) }

@@ -444,6 +444,16 @@ class Settings(private val dbProvider: () -> AppDatabase) {
             gatewayHost.isBlank() -> addRelayServer(v, RelayServer.DEFAULT_PORT)
             else -> replacePrimaryRelay { it.copy(host = v.trim()) }
         }
+    /** Prahové tempo zadané uživatelem (s/km); `null` = aplikace ho odhadne z vlastních běhů. */
+    var trainingThresholdPaceS: Int?
+        get() = getRaw(KEY_THRESHOLD_PACE)?.toIntOrNull()
+        set(v) = put(KEY_THRESHOLD_PACE, v?.toString().orEmpty())
+
+    /** Hodinový výkon na kole (FTP) zadaný uživatelem (W); `null` = aplikace ho odhadne z vlastních jízd. */
+    var trainingFtpW: Int?
+        get() = getRaw(KEY_FTP)?.toIntOrNull()
+        set(v) = put(KEY_FTP, v?.toString().orEmpty())
+
     var gatewayPort: Int
         get() = relayServers.firstOrNull { it.enabled }?.port ?: RelayServer.DEFAULT_PORT
         set(v) = replacePrimaryRelay { it.copy(port = v) }
@@ -539,6 +549,10 @@ class Settings(private val dbProvider: () -> AppDatabase) {
 
     /** Nastavení běží na pozadí v pracovních vláknech; volejte mimo hlavní vlákno. */
     companion object {
+        /** Ruční prahové hodnoty pro cíle tréninkových předvoleb; přenášejí se zálohou. */
+        internal const val KEY_THRESHOLD_PACE = "training.thresholdPaceSPerKm"
+        internal const val KEY_FTP = "training.ftpW"
+
         const val GATEWAY_DEFAULT_NAME = "Jihlava WoD Gateway – CZE"
         const val KEY_RELAY_SERVERS = "connection.relayServers"
         const val KEY_MAILBOXES = "connection.mailboxes"

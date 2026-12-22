@@ -37,7 +37,7 @@ import kotlinx.serialization.json.jsonArray
  * 3. položku, kterou tato verze aplikace neumí přečíst, obnova přeskočí a spočítá, nespadne kvůli ní celá;
  * 4. nastavení se obnovují jen z povoleného seznamu, takže archiv nemůže změnit věk, souhlasy ani stav migrací.
  */
-internal class BackupRestorer(db: AppDatabase, private val selfId: String?, nowMs: Long, private val takeOverIdentity: Boolean = false) {
+internal class BackupRestorer(db: AppDatabase, private val selfId: String?, private val nowMs: Long, private val takeOverIdentity: Boolean = false) {
     private val dao = db.backup()
 
     /** Review G-01: the identity part; its rows are applied only when the phone takes the identity over. */
@@ -82,6 +82,7 @@ internal class BackupRestorer(db: AppDatabase, private val selfId: String?, nowM
         if (archiveVersion >= BackupArchive.VERSION && manifest == null) throw BackupException(MISSING_MANIFEST)
         val hidden = dao.deleteExcludedObservations()
         if (takeOverIdentity && identity.bundle == null) throw IdentityTakeoverRefused(null)
+        if (takeOverIdentity) identity.enforceAgeInvariant(nowMs)
         // A takeover keeps the identity that owned the plan, so nothing is adopted.
         val adopted = plans.finish(manifest?.owner, if (takeOverIdentity) identity.bundle?.identityId else selfId)
         rows.finishZoneChoice()

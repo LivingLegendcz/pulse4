@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.android.R
 import app.pulse4.android.data.Settings
 import app.pulse4.android.di.ServiceLocator

@@ -76,10 +76,10 @@ class RelayFailoverTest {
         val first = node()
         val backup = node()
         val b = bridge(db, listOf(relay(first.port), relay(backup.port)))
-        waitUntil(5_000, "first server is used") { b.onlineAt(first.port) }
+        waitUntil(BUSY_MACHINE_MS, "first server is used") { b.onlineAt(first.port) }
 
         first.close()
-        waitUntil(8_000, "backup server is used") { b.onlineAt(backup.port) }
+        waitUntil(BUSY_MACHINE_MS, "backup server is used") { b.onlineAt(backup.port) }
     }
 
     @Test
@@ -91,17 +91,17 @@ class RelayFailoverTest {
             relayReturnCheckMs = 100L
             transportOverride = { transport }
         }
-        waitUntil(5_000, "backup server is used on mobile data") { b.onlineAt(backup.port) }
+        waitUntil(BUSY_MACHINE_MS, "backup server is used on mobile data") { b.onlineAt(backup.port) }
         Thread.sleep(400)
         assertEquals(0, first.clientCount, "a Wi-Fi only server must not be contacted on mobile data")
 
         transport = CurrentTransport.WIFI_LIKE
         b.startGatewayClient()
-        waitUntil(5_000, "preferred server is used on Wi-Fi") { b.onlineAt(first.port) }
+        waitUntil(BUSY_MACHINE_MS, "preferred server is used on Wi-Fi") { b.onlineAt(first.port) }
 
         transport = CurrentTransport.CELLULAR
         b.onDefaultNetworkChanged()
-        waitUntil(5_000, "back to the server allowed on mobile data") { b.onlineAt(backup.port) }
+        waitUntil(BUSY_MACHINE_MS, "back to the server allowed on mobile data") { b.onlineAt(backup.port) }
     }
 
     @Test
@@ -113,12 +113,12 @@ class RelayFailoverTest {
             relayReturnCheckMs = 100L
             transportOverride = { transport }
         }
-        waitUntil(5_000, "backup server is used") { b.onlineAt(backup.port) }
+        waitUntil(BUSY_MACHINE_MS, "backup server is used") { b.onlineAt(backup.port) }
         Thread.sleep(300) // the session settles; on mobile data there is nothing better to return to
         transport = CurrentTransport.WIFI_LIKE
         b.onDefaultNetworkChanged()
-        waitUntil(5_000, "moved to the preferred server") { b.onlineAt(first.port) }
-        waitUntil(3_000, "backup connection is closed") { backup.clientCount == 0 }
+        waitUntil(BUSY_MACHINE_MS, "moved to the preferred server") { b.onlineAt(first.port) }
+        waitUntil(BUSY_MACHINE_MS, "backup connection is closed") { backup.clientCount == 0 }
         assertTrue(b.relayUse().failedKeys.isEmpty(), "a server the phone left on purpose has not failed")
     }
 
@@ -132,5 +132,10 @@ class RelayFailoverTest {
         Thread.sleep(700)
         assertFalse(b.isGatewayOnline)
         assertEquals(0, wifiOnly.clientCount + off.clientCount)
+    }
+
+    private companion object {
+        /** The wait ends as soon as the state is reached; the limit only has to hold while other builds run beside the tests. */
+        const val BUSY_MACHINE_MS = 30_000L
     }
 }

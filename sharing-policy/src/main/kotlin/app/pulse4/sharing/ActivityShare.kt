@@ -176,7 +176,7 @@ object ActivityProjector {
         val route = if (wantsRoute) sanitizedRoute(track, zones, salt = activity.id) else null
         // Rozdíl mezi celkovou vzdáleností a délkou viditelné trasy by prozradil, jak dlouhý úsek zóna skryla.
         val zoneHidRoute = wantsRoute && track.any { p -> p.lat != null && p.lon != null && zones.any { it.contains(p.lat!!, p.lon!!) } }
-        val outLaps = if (wantsRoute) laps.map { sanitizeLap(it, zones, exactTime, activity.startUtcMs) } else null
+        val outLaps = if (wantsRoute) laps.map { sanitizeLap(it, zones, exactTime, activity.startUtcMs, zoneHidRoute) } else null
         val charts = if (wantsCharts) charts(track, chartBuckets) else null
         val insights = ActivityShareInsights.of(activity, track, wantsSummary)
 
@@ -273,12 +273,17 @@ object ActivityProjector {
     private const val BYTE_MASK = 0xFFL
     private const val DISTANCE_STEP_M = 100.0
 
-    private fun sanitizeLap(l: LapIn, zones: List<PrivacyZone>, exactTime: Boolean, activityStartMs: Long): LapOut {
-        val inZone = l.startLat != null && l.startLon != null && zones.any { it.contains(l.startLat, l.startLon) }
+    private fun sanitizeLap(l: LapIn, zones: List<PrivacyZone>, exactTime: Boolean, activityStartMs: Long, zoneHidRoute: Boolean): LapOut {
+        // Audit 2026-12-22 (9, finding 21): the route is trimmed by up to MAX_TRIM_M around a zone and its distance is
+        // rounded when a zone hid part of it. Laps get the same: a lap start that close to a zone loses its position,
+        // and lap distances are rounded, so that their sum does not give away what the zone hid.
+        val nearZone = l.startLat != null && l.startLon != null &&
+            zones.any { z -> z.contains(l.startLat, l.startLon) || (zoneHidRoute && z.copy(radiusM = z.radiusM + MAX_TRIM_M).contains(l.startLat, l.startLon)) }
         // Bez práva ACT_EXACT_TIME musí být časy kol relativní k začátku aktivity (Audit H-15).
         val startT = if (exactTime) l.startTMs else (l.startTMs - activityStartMs).coerceAtLeast(0L)
         val endT = if (exactTime) l.endTMs else (l.endTMs - activityStartMs).coerceAtLeast(startT)
-        return LapOut(startT, endT, l.distanceM, if (inZone) null else l.startLat, if (inZone) null else l.startLon)
+        val distance = l.distanceM?.let { if (zoneHidRoute) roundedDistance(it) else it }
+        return LapOut(startT, endT, distance, if (nearZone) null else l.startLat, if (nearZone) null else l.startLon)
     }
 
     /** Grafy nenesou souřadnice; čas je relativní k začátku, takže neprozrazuje přesný okamžik. */

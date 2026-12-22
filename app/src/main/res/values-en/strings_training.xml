@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Prahové tempo a výkon pro cíle tréninkových předvoleb -->
+    <string name="training_thresholds_title">Your threshold values</string>
+    <string name="training_thresholds_pace">Pace %1$s /km</string>
+    <string name="training_thresholds_pace_unknown">Pace unknown</string>
+    <string name="training_thresholds_ftp">FTP %1$d W</string>
+    <string name="training_thresholds_ftp_unknown">FTP unknown</string>
+    <string name="training_thresholds_from_estimate">Estimated from your fastest workouts in the last 90 days. Templates use it to set targets.</string>
+    <string name="training_thresholds_from_mixed">Templates use these values to set targets.</string>
+    <string name="training_thresholds_none">Not enough workouts for an estimate yet, so templates have no targets. You can enter the values yourself.</string>
+    <string name="training_thresholds_edit">Edit</string>
+    <string name="training_thresholds_dialog_text">Threshold pace is what you can hold for about an hour at full effort; FTP is the same for cycling, in watts. Leave a field empty to use an estimate from your workouts (at least three lasting 20 minutes to 2 hours in 90 days, with power data for cycling). The estimate may be more cautious than reality.</string>
+    <string name="training_thresholds_pace_label">Threshold pace (min:s per km)</string>
+    <string name="training_thresholds_ftp_label">FTP (W)</string>
+    <string name="training_thresholds_pace_error">Enter a pace from 2:00 to 15:00, for example 4:35.</string>
+    <string name="training_thresholds_ftp_error">Enter 40 to 600 W.</string>
+    <string name="training_thresholds_save">Save</string>
+</resources>

@@ -143,10 +143,12 @@ internal fun coGuardianDeciderLabel(
     contacts: List<ContactRow>,
 ): String {
     val guardianId = item.decision?.guardianId ?: return "druhý rodič"
+    // Audit 2026-12-22 (9, finding 15): a name the child's phone gave is marked as the child's and carries the id, the
+    // same as everywhere else a guardian is named from the child's hint.
     val local = contacts.firstOrNull { it.identity == guardianId }?.displayName?.takeIf { it.isNotBlank() }
     if (local != null) return local
-    val hint = item.request.displayNames[guardianId]?.trim()?.takeIf { it.isNotBlank() }
-    return hint ?: "druhý rodič"
+    if (item.request.displayNames[guardianId].isNullOrBlank()) return "druhý rodič …${guardianId.takeLast(4)}"
+    return resolveGuardianDisplayName(guardianId, emptyMap(), item.request.displayNames)
 }
 
 private fun formatDateTime(ms: Long): String =

@@ -298,6 +298,7 @@ private fun InPersonDialog(sl: ServiceLocator, contacts: List<ContactRow>, onClo
     var newId by rememberSaveable { mutableStateOf<String?>(null) }
     var oldId by rememberSaveable { mutableStateOf<String?>(null) }
     var confirming by rememberSaveable { mutableStateOf(false) }
+    var checking by rememberSaveable { mutableStateOf(false) }
     val paired = remember(contacts) { contacts.filter { it.verifiedAtMs > 0 }.sortedByDescending { it.verifiedAtMs } }
     val nameOf: (String?) -> String = { id -> contacts.firstOrNull { it.identity == id }?.displayName?.ifBlank { null } ?: id.orEmpty().take(SHORT_ID) }
     val texts = InPersonTexts(
@@ -327,6 +328,20 @@ private fun InPersonDialog(sl: ServiceLocator, contacts: List<ContactRow>, onClo
         },
         dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.ui_zrusit), color = CardMuted) } },
     )
+    // Audit 2026-12-22 (9, finding 40): moving a contact to another identity asks for the screen lock, as the key
+    // rotation and the identity resume do.
+    OwnerCheck(checking, R.string.identity_owner_check_merge) { confirmed ->
+        checking = false
+        val n = newId
+        val o = oldId
+        if (confirmed && n != null && o != null) {
+            onClose()
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { sl.identity.confirmNewIdentity(o, n) }
+                refresh(texts.describe(result))
+            }
+        }
+    }
     if (confirming) {
         val n = newId
         val o = oldId
@@ -340,13 +355,7 @@ private fun InPersonDialog(sl: ServiceLocator, contacts: List<ContactRow>, onClo
             confirmButton = {
                 Button(onClick = {
                     confirming = false
-                    onClose()
-                    if (n != null && o != null) {
-                        scope.launch {
-                            val result = withContext(Dispatchers.IO) { sl.identity.confirmNewIdentity(o, n) }
-                            refresh(texts.describe(result))
-                        }
-                    }
+                    if (n != null && o != null) checking = true
                 }) { Text(stringResource(R.string.identity_inperson_confirm)) }
             },
             dismissButton = { TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.ui_zrusit), color = CardMuted) } },

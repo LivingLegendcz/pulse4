@@ -50,9 +50,16 @@ object StepForm {
 
 /** Typický intervalový blok: N× (práce → zotavení). Cíl práce je tempo (běh) nebo výkon (kolo); meze se seřadí. */
 object IntervalForm {
+    /** Cíl je volitelný, ale musí být celý: obě meze prázdné, nebo obě čitelné. Jinak by se zadaný cíl tiše ztratil. */
+    fun targetComplete(sport: Sport, lo: String, hi: String): Boolean =
+        (lo.isBlank() && hi.isBlank()) || (limit(sport, lo) != null && limit(sport, hi) != null)
+
+    private fun limit(sport: Sport, text: String): Int? = if (sport == Sport.RUNNING) PaceInput.parse(text) else text.toIntOrNull()
+
     fun build(sport: Sport, count: String, workKind: String, work: String, rest: String, lo: String, hi: String): WorkoutNode.Repeat {
         val w = work.toIntOrNull() ?: 0
-        val a = lo.toIntOrNull(); val b = hi.toIntOrNull()
+        val a = limit(sport, lo)
+        val b = limit(sport, hi)
         val target: TargetSpec = when {
             a == null || b == null -> TargetSpec.None
             sport == Sport.RUNNING -> TargetSpec.Pace(minOf(a, b), maxOf(a, b))

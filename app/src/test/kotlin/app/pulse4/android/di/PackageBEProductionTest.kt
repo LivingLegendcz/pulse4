@@ -1030,7 +1030,7 @@ class PackageBEProductionTest {
             mode = app.pulse4.android.data.NetworkMode.AUTO,
             forceResendAll = false,
         )
-        assertTrue(offlineMsg.contains("OFFLINE"), offlineMsg)
+        assertTrue(offlineMsg.contains("není připojený"), offlineMsg)
 
         val sentMsg = app.pulse4.android.ui.formatCircleSyncFeedback(
             CircleSyncSummary(
@@ -1041,7 +1041,7 @@ class PackageBEProductionTest {
             mode = app.pulse4.android.data.NetworkMode.AUTO,
             forceResendAll = true,
         )
-        assertTrue(sentMsg.contains("zařazeno 2") && sentMsg.contains("odesláno 3") && sentMsg.contains("přijato 1") && sentMsg.contains("na nodu 2"), sentMsg)
+        assertTrue(sentMsg.contains("zařazeno 2") && sentMsg.contains("odesláno 3") && sentMsg.contains("přijato 1") && sentMsg.contains("ve schránce 2"), sentMsg)
 
         val noGrantMsg = app.pulse4.android.ui.formatCircleSyncFeedback(
             CircleSyncSummary(

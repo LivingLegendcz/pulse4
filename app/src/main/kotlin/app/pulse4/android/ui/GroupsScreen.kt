@@ -465,8 +465,8 @@ private fun GroupsTreeRootView(
                     ) {
                         listOf(
                             Triple("KRUHY", "${decodedGroups.size + 1}", Color(0xFF38BDF8)),
-                            Triple("P2P KONTAKTY", "${contacts.size}", Color(0xFF2DD4BF)),
-                            Triple("SDÍLENÉ SEKCE", "$activeCatsTotal/6", Color(0xFFA855F7))
+                            Triple("KONTAKTY", "${contacts.size}", Color(0xFF2DD4BF)),
+                            Triple("SDÍLENÁ DATA", "$activeCatsTotal/6", Color(0xFFA855F7))
                         ).forEach { (lbl, valueStr, col) ->
                             Card(
                                 shape = RoundedCornerShape(14.dp),
@@ -602,7 +602,7 @@ private fun GroupsTreeRootView(
         GroupTreeFolderCard(
             icon = Icons.Outlined.Public,
             title = "Všichni spárovaní přátelé",
-            subtitle = "Souhrnná observatoř všech vašich P2P kontaktů",
+            subtitle = "Data od všech vašich kontaktů pohromadě",
             memberNames = allParticipantIds.map { id ->
                 if (id == meId) "Já" else contacts.firstOrNull { it.identity == id }?.displayName ?: id.take(8)
             },
@@ -636,7 +636,7 @@ private fun GroupsTreeRootView(
             GroupTreeFolderCard(
                 icon = Icons.Outlined.Group,
                 title = g.name,
-                subtitle = "Šifrovaný P2P kruh · revize v${g.version}",
+                subtitle = "Šifrovaný kruh",
                 memberNames = memberNames,
                 sharedDailyCount = groupDailyAuthors,
                 sharedActivitiesCount = groupActsCount,
@@ -718,7 +718,7 @@ private fun GroupsTreeRootView(
                 Icon(Icons.Outlined.People, contentDescription = null, tint = Color(0xFF2DD4BF), modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    "OVĚŘENÉ KRYPTOGRAFICKÉ UZLY (${contacts.size})",
+                    "OVĚŘENÉ KONTAKTY (${contacts.size})",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color(0xFFCBD5E1),
@@ -797,7 +797,7 @@ private fun GroupsTreeRootView(
                                     color = Color.White
                                 )
                                 Text(
-                                    "Otisk klíče: ${c.fingerprint}",
+                                    "Kontrolní kód: ${c.fingerprint}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = JetBrainsMonoFamily,
                                     color = Color(0xFF94A3B8),
@@ -820,7 +820,7 @@ private fun GroupsTreeRootView(
                                 )
                                 Spacer(Modifier.width(4.dp))
                                 Text(
-                                    if (hasSentData) "Aktivní P2P" else "Ověřeno",
+                                    if (hasSentData) "Sdílíte" else "Ověřeno",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = nodeAccent
@@ -2041,7 +2041,7 @@ private fun GroupBranchMembersAndSharingSection(
     // Popisek pod názvem se počítá z polí grantu (SharingCategoryText), aby říkal, co se opravdu sdílí.
     val categories = listOf(
         Triple(Category.SLEEP, "Spánek", R.drawable.img_motif_sleep_night),
-        Triple(Category.HRV, "HRV & Regenerace", R.drawable.img_motif_hrv_autonomic),
+        Triple(Category.HRV, "HRV a regenerace", R.drawable.img_motif_hrv_autonomic),
         Triple(Category.BODY_BATTERY, "Body Battery", R.drawable.img_motif_body_battery),
         Triple(Category.HEART_RATE, "Klidový tep", R.drawable.img_motif_heart_pulse),
         Triple(Category.ACTIVITY, "Aktivity & GPS trasy", R.drawable.img_alpine_trail_hero),
@@ -2296,7 +2296,7 @@ private fun GroupBranchMembersAndSharingSection(
                                         sl.shareService.saveGrantWithPolicy(preparedGrant).fold(
                                             onSuccess = {
                                                 sl.shareService.planAndEnqueue(now)
-                                                "Sdílení sekce '$catTitle' do kruhu zapnuto.$unpairedNote"
+                                                "Sdílení dat '$catTitle' do kruhu zapnuto.$unpairedNote"
                                             },
                                             onFailure = { it.message ?: "Aktivace sdílení selhala." }
                                         )
@@ -2346,7 +2346,7 @@ private fun GroupBranchMembersAndSharingSection(
                                                 sl.shareService.saveGrantWithPolicy(res.grant).fold(
                                                     onSuccess = {
                                                         sl.shareService.planAndEnqueue(now)
-                                                        "Sdílení sekce '$catTitle' bylo zúženo."
+                                                        "Sdílení dat '$catTitle' bylo zúženo."
                                                     },
                                                     onFailure = { it.message ?: "Úprava sdílení selhala." }
                                                 )
@@ -2355,7 +2355,7 @@ private fun GroupBranchMembersAndSharingSection(
                                                 sl.shareService.revoke(res.grantId, now)
                                                 sl.shareService.planAndEnqueue(now)
                                                 sl.shareService.scheduleShare()
-                                                "Sdílení sekce '$catTitle' bylo odvoláno."
+                                                "Sdílení dat '$catTitle' bylo odvoláno."
                                             }
                                             GrantEditor.GroupToggleResult.Noop -> "Žádná změna."
                                         }
@@ -2556,7 +2556,7 @@ private fun GroupBranchMembersAndSharingSection(
                                 Text(
                                     when {
                                         isMe -> "Toto zařízení"
-                                        contact != null -> "Otisk klíče: ${contact.fingerprint}"
+                                        contact != null -> "Kontrolní kód: ${contact.fingerprint}"
                                         // Review H2-V01: reachable through the admin, or not reachable at all yet.
                                         passedOnKey != null -> stringResource(
                                             R.string.circles_member_key_from_admin, nameOf(passedOnKey.vouchedBy),

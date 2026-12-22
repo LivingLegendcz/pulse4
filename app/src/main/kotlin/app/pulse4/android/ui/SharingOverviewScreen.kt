@@ -308,7 +308,7 @@ fun SharingOverviewScreen(
                 title = { Text(stringResource(R.string.ui_odvolat_opravneni), fontWeight = FontWeight.ExtraBold) },
                 text = {
                     Text(
-                        "Sdílení pro $recNames bude okamžitě zastaveno a data, která nesdílí jiný grant, budou u příjemce smazána. Již doručené kopie v cizích zařízeních nelze technicky vynutit zpět.",
+                        "Sdílení pro $recNames bude okamžitě zastaveno a data se u příjemce smažou, pokud je nedostává i přes jiné sdílení. Již doručené kopie v cizích zařízeních nelze technicky vynutit zpět.",
                         style = MaterialTheme.typography.bodySmall
                     )
                 },
@@ -394,7 +394,7 @@ private fun OutgoingGrantsTab(
     if (grants.isEmpty()) {
         EmptyStateCard(
             title = "Zatím nesdílíte žádná data",
-            subtitle = "Oprávnění můžete zapnout v detailu libovolného kruhu důvěry."
+            subtitle = "Oprávnění můžete zapnout v detailu kteréhokoli kruhu."
         )
         return
     }
@@ -1028,7 +1028,7 @@ private fun RevocationPlanDialog(
                         RevocationLimit.ALREADY_DELIVERED_CANNOT_BE_RECALLED ->
                             "Již doručené kopie v zařízeních příjemců nelze technicky vynutit zpět — aplikace příjemce obdrží požadavek na jejich smazání."
                         RevocationLimit.MESSAGES_ON_FOREIGN_NODE_MAY_REMAIN ->
-                            "Zprávy již uložené na cizím propagačním uzlu tam mohou dočasně zůstat."
+                            "Zprávy již uložené v cizí schránce tam mohou dočasně zůstat."
                         RevocationLimit.OFFLINE_RECIPIENT_LEARNS_LATER ->
                             "Offline příjemce se o odvolání dozví při příštím spojení."
                     }

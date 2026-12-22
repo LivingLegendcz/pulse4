@@ -7,8 +7,8 @@
     <string name="play_live_notification_title">Live delivery is on</string>
     <string name="play_live_status_starting">Connecting…</string>
     <string name="play_live_status_local">Connected over local Wi-Fi</string>
-    <string name="play_live_status_online">Connected to node %1$s</string>
-    <string name="play_live_status_unreachable">Node unreachable, waiting for the network</string>
+    <string name="play_live_status_online">Connected to server %1$s</string>
+    <string name="play_live_status_unreachable">Relay server unavailable, waiting for a connection</string>
     <string name="play_live_status_running">Waiting for data from contacts</string>
     <string name="play_live_action_stop">Turn off</string>
 

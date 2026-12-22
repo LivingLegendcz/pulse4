@@ -55,10 +55,10 @@ import kotlinx.coroutines.withContext
 internal object GarminDirectTexts {
     const val TITLE = "Garmin přímo z hodinek (experimentální)"
     const val INTRO = "Pulse4 čte data přímo z hodinek přes Bluetooth, bez cloudu: tep, kroky, stres, Body Battery, " +
-        "dech, SpO2, spánek, HRV a aktivity (FIT soubory z hodinek). Fáze spánku jen u hodinek, které je samy počítají; " +
+        "dech, SpO2, spánek, HRV a aktivity. Fáze spánku jen u hodinek, které je samy počítají; " +
         "u ostatních se uloží odhad délky spánku."
-    const val WARNING = "Koexistenční režim zkouší číst z už spárovaných hodinek vedle Garmin Connect (přes záložní GATT pár 2811/2821, " +
-        "bez CLOSE_ALL). Pokud firmware druhý GFDI kanál odmítne nebo odpojí Garmin Connect, zbývá samostatné párování " +
+    const val WARNING = "Nejdřív zkuste režim „spolu s Garmin Connect“: čte z už spárovaných hodinek a Garmin Connect může běžet dál. " +
+        "Pokud to hodinky nedovolí nebo se Garmin Connect odpojí, zbývá samostatné párování " +
         "(po odebrání z Garmin Connect) nebo USB-C kabel výše. Při problému zapněte záznam v Diagnostice."
     const val DIAGNOSTICS_HINT = "Pokud synchronizace nefunguje: Nastavení → Diagnostika → zapnout záznam Bluetooth provozu, synchronizovat a poslat balíček."
 }
@@ -146,7 +146,7 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        "Vyberte hodinky, které už jsou spárované s Garmin Connect. Pulse4 použije koexistenční režim (záložní GATT pár 2811/2821, bez CLOSE_ALL).",
+                        "Vyberte hodinky, které už jsou spárované s Garmin Connect. Garmin Connect přitom může zůstat připojený.",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     candidates.forEach { c ->
@@ -157,7 +157,7 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
                                     bondedDialog = null
                                     scope.launch {
                                         withContext(Dispatchers.IO) { sl.garminDirect.rememberBonded(c.address, c.name) }
-                                        notice = "Vybráno: ${c.name} (koexistence vedle Garmin Connect)."
+                                        notice = "Vybráno: ${c.name} (spolu s Garmin Connect)."
                                         refresh++
                                         syncNow()
                                     }
@@ -189,7 +189,7 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = {
                     if (BlePermissions.granted(ctx)) openBondedPicker() else { pendingAction = "bonded"; permission.launch(BlePermissions.runtime) }
-                }) { Text("Vybrat už spárované (vedle Garmin Connect)") }
+                }) { Text("Vybrat už spárované (spolu s Garmin Connect)") }
                 OutlinedButton(onClick = {
                     if (BlePermissions.granted(ctx)) startPairing() else { pendingAction = "pair"; permission.launch(BlePermissions.runtime) }
                 }) { Text("Spárovat samostatně (bez Garmin Connect)") }
@@ -202,9 +202,9 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text("Koexistenční režim (vedle Garmin Connect)", style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
+                    Text("Spolu s Garmin Connect", style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
                     Text(
-                        if (s.coexistenceMode) "Záložní GATT pár 2811/2821, bez CLOSE_ALL" else "Samostatný režim (pár 2810/2820, s CLOSE_ALL)",
+                        if (s.coexistenceMode) "Čte z hodinek vedle Garmin Connect" else "Jen Pulse4, bez Garmin Connect",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFF94A3B8),
                     )
@@ -254,10 +254,10 @@ internal fun GarminUsbMtpCard(sl: ServiceLocator) {
     val status by io(Triple(refresh, running, usbEvents)) { sl.garminUsb.status() }
     val s = status ?: return
 
-    SourceCard(title = "Garmin přes USB-C kabel (MTP)", active = s.connectedName != null) {
+    SourceCard(title = "Garmin přes USB-C kabel", active = s.connectedName != null) {
         Text(
             "Připojte hodinky (Fenix 7, Forerunner 955, Venu 2S…) USB-C kabelem přímo k telefonu. " +
-                "Pulse4 načte nové FIT soubory (aktivity, spánek, HRV, tep, stres, Body Battery, kroky) " +
+                "Pulse4 načte nové záznamy (aktivity, spánek, HRV, tep, stres, Body Battery, kroky) " +
                 "bez odpárování Garmin Connect a bez internetu.",
             style = MaterialTheme.typography.bodySmall,
             color = Color(0xFFCBD5E1),
@@ -285,7 +285,7 @@ internal fun GarminUsbMtpCard(sl: ServiceLocator) {
             Button(
                 onClick = {
                     scope.launch {
-                        notice = "Čtu FIT soubory z hodinek přes USB-C…"
+                        notice = "Načítám záznamy z hodinek přes USB-C…"
                         notice = sl.garminUsb.sync(lastDaysOnly = if (allHistory) null else 30)
                         refresh++
                     }

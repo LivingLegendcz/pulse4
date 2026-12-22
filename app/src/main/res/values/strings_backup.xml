@@ -25,9 +25,9 @@
     <string name="backup_problem_restore_failed">Obnova selhala. Do telefonu se nic nezapsalo.</string>
     <string name="backup_problem_picker_unavailable">V telefonu chybí systémový dialog pro výběr souboru.</string>
     <string name="recovery_checking">Ověřuji…</string>
-    <string name="recovery_transient_text">Úložiště klíčů Androidu dočasně neodpovědělo (%1$s: %2$s). Žádná data nebyla smazána. Zkuste to za chvíli znovu.</string>
+    <string name="recovery_transient_text">Zabezpečené úložiště telefonu dočasně neodpovědělo (%1$s: %2$s). Žádná data nebyla smazána. Zkuste to za chvíli znovu.</string>
     <string name="recovery_db_key_text">Klíč databáze se nepodařilo dešifrovat (%1$s: %2$s). Žádná data nebyla smazána.</string>
-    <string name="recovery_identity_text">Soukromou identitu Reticulum se nepodařilo dešifrovat (%1$s: %2$s). Vaše data v telefonu zůstávají.</string>
+    <string name="recovery_identity_text">Soukromý klíč vaší adresy pro sdílení se nepodařilo přečíst (%1$s: %2$s). Vaše data v telefonu zůstávají.</string>
     <string name="recovery_db_unreadable_title">Databázi se nepodařilo otevřít</string>
     <string name="recovery_db_unreadable_text">Databázi se nepodařilo otevřít (%1$s). Příčinou může být plné úložiště, poškozený soubor nebo chyba po aktualizaci aplikace. Žádná data nebyla smazána.</string>
     <string name="recovery_wait_hint">Zavřete aplikaci a otevřete ji znovu, případně restartujte telefon. Pokud chyba potrvá i potom, nabídne aplikace další možnosti.</string>

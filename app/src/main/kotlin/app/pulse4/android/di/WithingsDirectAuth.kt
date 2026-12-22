@@ -436,16 +436,16 @@ class WithingsDirectAuth(
             when {
                 lastStatus == 429 -> WithingsLoginResult.Error("Withings dočasně omezil požadavky (HTTP 429).", WithingsAuthFailureKind.RATE_LIMITED)
                 lastStatus >= 500 -> WithingsLoginResult.Error("Server Withings je dočasně nedostupný (HTTP $lastStatus).", WithingsAuthFailureKind.NETWORK)
-                else -> WithingsLoginResult.Error("Tiché SSO obnovení nevyústilo v aktivní relaci.", WithingsAuthFailureKind.OTHER)
+                else -> WithingsLoginResult.Error("Přihlášení k Withings se nepodařilo samo obnovit.", WithingsAuthFailureKind.OTHER)
             }
         } catch (e: IOException) {
             traceException(flow, e)
             PLog.w("WithingsDirectAuth", e) { "trySilentSsoRefresh network exception" }
-            WithingsLoginResult.Error("Chyba sítě při tichém obnovení relace.", WithingsAuthFailureKind.NETWORK)
+            WithingsLoginResult.Error("Přihlášení se neobnovilo kvůli chybě sítě.", WithingsAuthFailureKind.NETWORK)
         } catch (e: Exception) {
             traceException(flow, e)
             PLog.w("WithingsDirectAuth", e) { "trySilentSsoRefresh exception" }
-            WithingsLoginResult.Error("Chyba při tichém obnovení relace.", WithingsAuthFailureKind.OTHER)
+            WithingsLoginResult.Error("Přihlášení se nepodařilo obnovit.", WithingsAuthFailureKind.OTHER)
         }
     }
 

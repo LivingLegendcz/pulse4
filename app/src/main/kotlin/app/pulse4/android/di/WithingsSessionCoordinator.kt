@@ -600,9 +600,9 @@ class WithingsSessionCoordinator(
         const val MSG_FALLBACK_UNCLEAR =
             "Withings přihlášení uloženým heslem nepřijal. Přihlaste se prosím ručně."
         const val MSG_NO_PASSWORD =
-            "Relace Withings vypršela a není uloženo heslo, kterým by šla tiše obnovit. Přihlaste se prosím a ponechte zapnuté „Pamatovat heslo“."
+            "Přihlášení k Withings vypršelo a není uložené heslo, kterým by se samo obnovilo. Přihlaste se prosím a ponechte zapnuté „Pamatovat heslo“."
         const val MSG_REPEATED_FAILURES =
-            "Tiché obnovení relace Withings se opakovaně nezdařilo. Aplikace to zkouší dál sama, můžete se také přihlásit ručně."
+            "Přihlášení k Withings se opakovaně nepodařilo samo obnovit. Aplikace to zkouší dál sama, můžete se také přihlásit ručně."
 
         const val REASON_INVALID_CREDENTIALS = "INVALID_CREDENTIALS"
         const val REASON_RATE_LIMITED = "RATE_LIMITED"

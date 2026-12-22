@@ -598,7 +598,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                "Připojovací uzel ${gwHealth.host}:${gwHealth.port} je nedostupný",
+                                "Propojovací server ${gwHealth.host}:${gwHealth.port} je nedostupný",
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.sp,
                                 color = Color(0xFFFEE2E2)

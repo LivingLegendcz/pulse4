@@ -2,7 +2,7 @@
 <!-- Kruhy: členství, klíče členů a správa kruhu (dávka 2). -->
 <resources>
     <string name="circles_member_not_paired">%1$s ještě není spárován s vámi</string>
-    <string name="circles_member_key_from_admin">Klíč předal správce %1$s · otisk %2$s</string>
+    <string name="circles_member_key_from_admin">Ověření předal správce %1$s · kontrolní kód %2$s</string>
     <plurals name="circles_share_skips_unpaired">
         <item quantity="one">%2$s ještě není spárován s vámi a data zatím nedostane.</item>
         <item quantity="few">%2$s ještě nejsou spárováni s vámi a data zatím nedostanou.</item>

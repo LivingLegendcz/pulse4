@@ -117,7 +117,7 @@ class WithingsService internal constructor(
         sl.secrets.getString(WithingsSessionCoordinator.KEY_PAUSED_REASON)?.takeIf { it.isNotBlank() }?.let {
             WithingsUiState.Failed(
                 sl.secrets.getString(WithingsSessionCoordinator.KEY_PAUSED_MESSAGE)
-                    ?: "Relace Withings vyžaduje ruční přihlášení"
+                    ?: "Přihlaste se prosím k Withings znovu"
             )
         }
             // Soft prompt: silent renewal kept failing (the app keeps retrying, but the user should know).
@@ -589,7 +589,7 @@ class WithingsService internal constructor(
     private fun runWebImportLocked(nowMs: Long, allowRetry: Boolean): AreaResult? = synchronized(importLock) {
         if (sessionCoordinator.isAutoReloginPaused()) {
             _state.value = WithingsUiState.Failed(
-                sessionCoordinator.pausedMessage() ?: "Relace Withings vyžaduje ruční přihlášení"
+                sessionCoordinator.pausedMessage() ?: "Přihlaste se prosím k Withings znovu"
             )
             return@synchronized null
         }

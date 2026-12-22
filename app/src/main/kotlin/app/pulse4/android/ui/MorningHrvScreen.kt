@@ -492,14 +492,14 @@ internal fun qualityLabel(q: Quality) = when (q) {
 private fun warningText(w: MorningHrvWarning) = when (w) {
     MorningHrvWarning.SHORTENED -> "Měření bylo kratší než nastavená délka."
     MorningHrvWarning.CONTACT_LOST -> "Senzor během měření ztrácel kontakt s kůží."
-    MorningHrvWarning.ELEVATED_ARTIFACTS -> "Vyšší podíl artefaktů nebo výpadků (nad 5 %); výsledek berte s rezervou."
+    MorningHrvWarning.ELEVATED_ARTIFACTS -> "Vyšší podíl rušení nebo výpadků (nad 5 %); výsledek berte s rezervou."
 }
 
 private fun rejectText(r: MorningHrvRejectReason) = when (r) {
     MorningHrvRejectReason.NO_RR_INTERVALS ->
         "Zařízení neposlalo žádné RR intervaly. Hodinky ve vysílání tepu je často neposílají; použijte hrudní pás."
     MorningHrvRejectReason.TOO_FEW_BEATS -> "Příliš málo platných úderů. Měřte aspoň 1 minutu a nehýbejte se."
-    MorningHrvRejectReason.TOO_MANY_ARTIFACTS -> "Příliš mnoho artefaktů nebo výpadků (nad 20 %). Navlhčete pás, ležte v klidu a zkuste to znovu."
+    MorningHrvRejectReason.TOO_MANY_ARTIFACTS -> "Příliš mnoho rušení nebo výpadků (nad 20 %). Navlhčete pás, ležte v klidu a zkuste to znovu."
     MorningHrvRejectReason.DISCONNECTED -> "Spojení se nepodařilo navázat nebo se přerušilo příliš brzy (důvod je u zařízení výše)."
     MorningHrvRejectReason.CANCELLED -> "Měření bylo zrušeno."
 }

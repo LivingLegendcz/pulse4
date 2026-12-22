@@ -70,25 +70,25 @@ class OutboxLockOrderTest {
 
     /** Vše, co se na frontě volá odjinud než zevnitř cizí transakce: odesílání, jeho výsledky, rušení, čtení. */
     private val calls: Map<String, (OutboxManager, OutboxItem) -> Unit> = mapOf(
-        "onTransportResult handed" to { ob, it -> ob.onTransportResult(it.eventId, TransportResult.Handed, 1_000) },
-        "onTransportResult stored" to { ob, it -> ob.onTransportResult(it.eventId, TransportResult.StoredInPropagation, 1_000) },
-        "onTransportResult failed" to { ob, it -> ob.onTransportResult(it.eventId, TransportResult.Failed("offline"), 1_000) },
-        "markAttempt" to { ob, it -> ob.markAttempt(it.eventId, 1_000, 15_000) },
-        "deferRecipient" to { ob, it -> ob.deferRecipient(it.recipient, 1_000, 60_000) },
+        "onTransportResult handed" to { ob, sent -> ob.onTransportResult(sent.eventId, TransportResult.Handed, 1_000) },
+        "onTransportResult stored" to { ob, sent -> ob.onTransportResult(sent.eventId, TransportResult.StoredInPropagation, 1_000) },
+        "onTransportResult failed" to { ob, sent -> ob.onTransportResult(sent.eventId, TransportResult.Failed("offline"), 1_000) },
+        "markAttempt" to { ob, sent -> ob.markAttempt(sent.eventId, 1_000, 15_000) },
+        "deferRecipient" to { ob, sent -> ob.deferRecipient(sent.recipient, 1_000, 60_000) },
         "resetBackoffForManualSync" to { ob, _ -> ob.resetBackoffForManualSync(1_000) },
         "requeuePermanentFailures" to { ob, _ -> ob.requeuePermanentFailures(1_000) },
         "redepositStored" to { ob, _ -> ob.redepositStored(1_000) },
         "cancelForGrant" to { ob, _ -> ob.cancelForGrant("g1") },
-        "cancelForRecipient" to { ob, it -> ob.cancelForRecipient(it.recipient) },
-        "onAck" to { ob, it -> ob.onAck(it.recipient, Ack(it.eventId, Ack.Status.ACCEPTED), 1_000) },
+        "cancelForRecipient" to { ob, sent -> ob.cancelForRecipient(sent.recipient) },
+        "onAck" to { ob, sent -> ob.onAck(sent.recipient, Ack(sent.eventId, Ack.Status.ACCEPTED), 1_000) },
         "expireStale" to { ob, _ -> ob.expireStale(1_000) },
         "enqueue" to { ob, _ -> ob.enqueue(day("2026-10-25")) },
         "enqueueAll" to { ob, _ -> ob.enqueueAll(listOf(day("2026-10-26"), day("2026-10-27"))) },
         "due" to { ob, _ -> ob.due(1_000) },
         "inFlight" to { ob, _ -> ob.inFlight() },
         "queuedBytes" to { ob, _ -> ob.queuedBytes() },
-        "hasPendingFor" to { ob, it -> ob.hasPendingFor(it.recipient) },
-        "pendingCountFor" to { ob, it -> ob.pendingCountFor(it.recipient) },
+        "hasPendingFor" to { ob, sent -> ob.hasPendingFor(sent.recipient) },
+        "pendingCountFor" to { ob, sent -> ob.pendingCountFor(sent.recipient) },
     )
 
     @Test

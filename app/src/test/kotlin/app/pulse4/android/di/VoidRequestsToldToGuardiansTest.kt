@@ -4,6 +4,7 @@ import app.pulse4.sharing.AgeProfile
 import app.pulse4.sharing.ConsentStatus
 import app.pulse4.sharing.ConsentSubject
 import app.pulse4.sharing.FamilyLinkStatus
+import app.pulse4.sync.Kinds
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -28,6 +29,13 @@ class VoidRequestsToldToGuardiansTest : ConsentWorld() {
 
         child.share.deleteContact(coach.id, now + 5).getOrThrow()
         assertEquals(ConsentStatus.SUPERSEDED, child.share.consent.item(asked.requestId)!!.status)
+        // The removal sweeps the contact's relations twice (before and after the contact row is deleted); the
+        // guardian is told once.
+        assertEquals(
+            1,
+            child.db.outbox().all().count { it.kind == Kinds.GUARDIAN_CONSENT_SYNC && it.objectId == asked.requestId && it.recipient == guardian.id },
+            "the guardian is told about the void request more than once",
+        )
         deliver(child, guardian, now + 6)
 
         assertTrue(

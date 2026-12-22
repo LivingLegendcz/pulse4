@@ -16,7 +16,7 @@
     <string name="misc_recovery_problem_keystore_unavailable">The phone\'s key store is not responding right now, so nothing was deleted. Restart the phone and try again.</string>
     <!-- Personal maximum heart rate and fallback heart rate zones (F-06, H1-15) -->
     <string name="misc_hrmax_title">MAXIMUM HEART RATE</string>
-    <string name="misc_hrmax_explanation">Used for the heart rate zones of activities for which neither the watch nor Garmin Connect provided zones, and for the heart rate colours on the map. It stays on this phone and is not shared.</string>
+    <string name="misc_hrmax_explanation">The app uses it to estimate heart rate zones and cardio load for activities for which neither the watch nor Garmin Connect provided zones. It is not shared with anyone; it leaves the phone only in your encrypted backup.</string>
     <string name="misc_hrmax_field_label">Maximum heart rate (bpm)</string>
     <string name="misc_hrmax_out_of_range">Enter a whole number from %1$d to %2$d.</string>
     <string name="misc_hrmax_save">Save</string>
@@ -29,6 +29,10 @@
     <string name="misc_hrzones_estimated_age">The watch provided no zones. Estimated from the age-based maximum heart rate (%d bpm); you can set a more accurate value in Settings.</string>
     <string name="misc_map_hr_relative_low">Lower HR</string>
     <string name="misc_map_hr_relative_high">Higher HR</string>
+    <!-- The estimate must be visible wherever estimated zones are used for a number or a colour (F-06) -->
+    <string name="misc_map_hr_zones_estimate">estimated zones</string>
+    <string name="misc_effort_estimated_user">Calculated from zones the app estimated from the maximum heart rate of %d bpm set in Settings.</string>
+    <string name="misc_effort_estimated_age">Calculated from zones the app estimated from the age-based maximum heart rate (%d bpm); you can set a more accurate value in Settings.</string>
     <!-- Status report: one-off data maintenance given up (G-07) -->
     <string name="misc_support_report_maintenance_abandoned">A one-off clean-up of older activities failed several times. The status report helps find the cause.</string>
     <!-- Status report: crashes recorded on the phone (I-09) -->

@@ -4,6 +4,7 @@ import androidx.room.execSQL
 import androidx.room.useWriterConnection
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.ShareChangeLog
+import app.pulse4.android.ui.KEY_HR_MAX
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.CircleAdminPolicy
 import app.pulse4.sync.DeliveryState
@@ -120,8 +121,11 @@ class DataErasure internal constructor(
             "plan_revision", "proposal", "export_record", "workout_template",
         )
 
-        /** Rozhodnutí nad jednotlivými měřeními uložená v nastavení; mažou se s daty stejně jako vyloučení měření. */
-        private val HEALTH_SETTINGS = listOf(BackupContent.CONFIRMED_WEIGHINGS)
+        /**
+         * Zdravotní údaje uložené v nastavení; mažou se s daty: rozhodnutí nad jednotlivými měřeními (stejně jako
+         * vyloučení měření) a osobní maximální tep, který uživatel zadal (F-06).
+         */
+        private val HEALTH_SETTINGS = listOf(BackupContent.CONFIRMED_WEIGHINGS, KEY_HR_MAX)
 
         /**
          * Složky se zdravotními daty mimo databázi: zapečetěné soubory aktivit z importu, kopie souborů a záznamy

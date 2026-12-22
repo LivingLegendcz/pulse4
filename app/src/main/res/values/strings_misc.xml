@@ -17,7 +17,7 @@
     <string name="misc_recovery_problem_keystore_unavailable">Úložiště klíčů v telefonu teď neodpovídá, proto se nic nesmazalo. Restartujte telefon a zkuste to znovu.</string>
     <!-- Osobni maximalni tep a nahradni tepove zony (F-06, H1-15) -->
     <string name="misc_hrmax_title">MAXIMÁLNÍ TEP</string>
-    <string name="misc_hrmax_explanation">Podle něj se počítají tepové zóny u aktivit, ke kterým hodinky ani Garmin Connect zóny nedodaly, a barvy tepu na mapě. Zůstává jen v tomto telefonu a nesdílí se.</string>
+    <string name="misc_hrmax_explanation">Podle něj aplikace odhaduje tepové zóny a kardio zátěž u aktivit, ke kterým hodinky ani Garmin Connect zóny nedodaly. S nikým se nesdílí; mimo telefon se dostane jen ve vaší šifrované záloze.</string>
     <string name="misc_hrmax_field_label">Maximální tep (tepů/min)</string>
     <string name="misc_hrmax_out_of_range">Zadejte celé číslo od %1$d do %2$d.</string>
     <string name="misc_hrmax_save">Uložit</string>
@@ -30,6 +30,10 @@
     <string name="misc_hrzones_estimated_age">Hodinky zóny nedodaly. Odhad z maximálního tepu podle věku (%d tepů/min); přesnější hodnotu zadáte v Nastavení.</string>
     <string name="misc_map_hr_relative_low">Nižší tep</string>
     <string name="misc_map_hr_relative_high">Vyšší tep</string>
+    <!-- Odhad musi byt videt vsude, kde se z odhadnutych zon pocita nebo barvi (F-06) -->
+    <string name="misc_map_hr_zones_estimate">odhad zón</string>
+    <string name="misc_effort_estimated_user">Počítáno ze zón, které aplikace odhadla z maximálního tepu %d tepů/min zadaného v Nastavení.</string>
+    <string name="misc_effort_estimated_age">Počítáno ze zón, které aplikace odhadla z maximálního tepu podle věku (%d tepů/min); přesnější hodnotu zadáte v Nastavení.</string>
     <!-- Zprava o stavu: vzdana jednorazova udrzba dat (G-07) -->
     <string name="misc_support_report_maintenance_abandoned">Jednorázová úprava starších aktivit se nepodařila ani po několika pokusech. Zpráva o stavu pomůže najít příčinu.</string>
     <!-- Zprava o stavu: pady zaznamenane v telefonu (I-09) -->

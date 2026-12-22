@@ -1,11 +1,13 @@
 package app.pulse4.android.ui
 
+import app.pulse4.android.R
 import app.pulse4.android.data.Settings
 import app.pulse4.android.withJdbcRoomDb
 import app.pulse4.domain.TrackPoint
 import app.pulse4.physio.HrMaxReference
 import app.pulse4.physio.HrMaxSource
 import app.pulse4.physio.HrZones
+import java.io.File
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -96,5 +98,50 @@ class ActivityHrZonesTest {
         s.setHrMaxUserBpm(null)
         assertNull(s.hrMaxUserBpm())
         assertEquals(HrMaxSource.AGE_ESTIMATE, s.hrMaxReference(day)?.source)
+    }
+
+    /** Text řetězce [id] v češtině a v angličtině, přímo ze souborů, které se balí do aplikace. */
+    private fun texts(id: Int): Pair<String, String> {
+        val name = R.string::class.java.fields.first { it.getInt(null) == id }.name
+        fun read(dir: String): String {
+            val xml = File("src/main/res/$dir/strings_misc.xml").readText()
+            return assertNotNull(Regex("<string name=\"$name\">(.*?)</string>").find(xml), "$name is missing in $dir").groupValues[1]
+        }
+        return read("values") to read("values-en")
+    }
+
+    @Test
+    fun everyPlaceThatUsesEstimatedZonesSaysSoAndNamesTheMaximum() {
+        val notes = HrMaxSource.entries.flatMap { source -> HrEstimatePlace.entries.map { place -> HrEstimateLabels.note(source, place) } }
+        assertEquals(notes.size, notes.toSet().size, "each place and each origin of the maximum has its own text")
+
+        val labels = notes + listOf(R.string.misc_hrzones_estimated_title, R.string.misc_map_hr_zones_estimate, R.string.misc_hrmax_status_estimate)
+        for (id in labels) {
+            val (czech, english) = texts(id)
+            assertTrue("odhad" in czech.lowercase(), "the Czech text does not say it is an estimate: $czech")
+            assertTrue("estimate" in english.lowercase(), "the English text does not say it is an estimate: $english")
+        }
+        for (id in notes) {
+            val (czech, english) = texts(id)
+            assertTrue("%d" in czech && "%d" in english, "the note must name the maximum it used: $czech / $english")
+        }
+        val (settingsCzech, settingsEnglish) = texts(R.string.misc_hrmax_explanation)
+        assertTrue("odhad" in settingsCzech && "estimate" in settingsEnglish, "the setting says what it is used for: an estimate")
+        // Barvy tepu na mapě žádná obrazovka nezapíná; nastavení je proto neslibuje.
+        assertTrue("map" !in settingsCzech && "map" !in settingsEnglish, "the setting promises map colours no screen shows")
+    }
+
+    @Test
+    fun helpTextsNoLongerClaimThatTheAppNeverEstimatesZones() {
+        val zones = getTelemetryTopicContent(TelemetryTopic.HR_ZONES)
+        val effort = getTelemetryTopicContent(TelemetryTopic.RELATIVE_EFFORT)
+
+        for (help in listOf(zones, effort)) {
+            val text = "${help.title} ${help.subtitle} ${help.description}"
+            assertTrue("odhad" in text.lowercase(), "the help must say that missing zones are estimated: $text")
+            assertTrue("maximálního tepu" in text, "the help must say what the estimate is based on: $text")
+        }
+        assertTrue("sama nepočítá" !in zones.description, "the app does compute zones when the watch gave none")
+        assertTrue("Bez nich se nezobrazuje" !in effort.description, "the effort is shown for estimated zones too")
     }
 }

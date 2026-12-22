@@ -44,6 +44,7 @@ All of the following is processed on your phone. Nothing in this table is sent t
 | Sharing settings, family links, guardian approvals (section 8) | Created in the app | Exchanged with the other party where needed |
 | Garmin and Withings credentials and sessions | Entered by you | Never |
 | Date of birth entered at first start (section 8) | Entered by you | Never. It stays on this phone and is not part of the backup |
+| Your maximum heart rate, if you enter it in Settings (the app uses it to estimate heart-rate zones for activities whose zones the watch did not provide; without it the app estimates the maximum from your age) | Entered by you | Never. It stays on this phone and is included in the encrypted backup |
 
 The complete list of fields that a share can contain is generated from the app's code:
 

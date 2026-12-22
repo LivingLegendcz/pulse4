@@ -8686,7 +8686,8 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                 RelativeEffortCard(
                     score = stravaEffort,
                     hrZonesTimesS = act.hrZones?.timesS.orEmpty(),
-                    totalTimeS = act.totalTimeS
+                    totalTimeS = act.totalTimeS,
+                    zonesEstimate = act.hrZones?.estimate,
                 )
                 Spacer(Modifier.height(12.dp))
             }

@@ -44,6 +44,7 @@ Vše níže uvedené se zpracovává ve vašem telefonu. Nic z této tabulky se 
 | Nastavení sdílení, rodinné vazby, schválení rodiče (oddíl 8) | Vznikají v aplikaci | Podle potřeby se předávají druhé straně |
 | Přihlašovací údaje a relace Garmin a Withings | Zadáváte vy | Nikdy |
 | Datum narození zadané při prvním spuštění (oddíl 8) | Zadáváte vy | Nikdy. Zůstává v tomto telefonu a není součástí zálohy |
+| Váš maximální tep, pokud ho zadáte v Nastavení (aplikace podle něj odhaduje tepové zóny u aktivit, ke kterým hodinky zóny nedodaly; bez něj odhadne maximum z vašeho věku) | Zadáváte vy | Nikdy. Zůstává v tomto telefonu a je součástí šifrované zálohy |
 
 Úplný seznam polí, která může sdílení obsahovat, se generuje z kódu aplikace:
 

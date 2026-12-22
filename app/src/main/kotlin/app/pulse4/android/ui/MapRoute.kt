@@ -685,6 +685,8 @@ fun FloatingMapLegend(
                             Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = col)
                         }
                     }
+                    // Hranice jsou z osobního maxima tepu (zadaného nebo podle věku), ne zóny z hodinek (F-06).
+                    Text(stringResource(R.string.misc_map_hr_zones_estimate), fontSize = 10.sp, color = Color(0xFFCBD5E1))
                 }
             }
             MapMetricMode.RUN_WALK -> {

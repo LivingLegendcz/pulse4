@@ -1,5 +1,6 @@
 package app.pulse4.android.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -74,14 +75,32 @@ internal object HeartRateMapColors {
     }
 }
 
-/** Poznámka pod nadpisem karty zón: zóny jsou odhad a z jakého maxima. */
-@Composable
-internal fun HrZonesEstimateNote(estimate: HrMaxReference) {
-    val text = when (estimate.source) {
-        HrMaxSource.USER -> stringResource(R.string.misc_hrzones_estimated_user, estimate.bpm)
-        HrMaxSource.AGE_ESTIMATE -> stringResource(R.string.misc_hrzones_estimated_age, estimate.bpm)
+/** Kde se odhad zón ukazuje: karta zón, nebo karta kardio zátěže, která se z týchž zón počítá. */
+internal enum class HrEstimatePlace { ZONE_CARD, EFFORT_CARD }
+
+/**
+ * Texty, kterými aplikace označí odhad (F-06): odhadnuté zóny nesmí nikde vypadat jako údaj z hodinek, ani v čísle,
+ * které se z nich počítá. Každý text říká, že jde o odhad, a z jakého maxima (zadaného, nebo podle věku).
+ */
+internal object HrEstimateLabels {
+    @StringRes
+    fun note(source: HrMaxSource, place: HrEstimatePlace): Int = when (place) {
+        HrEstimatePlace.ZONE_CARD ->
+            if (source == HrMaxSource.USER) R.string.misc_hrzones_estimated_user else R.string.misc_hrzones_estimated_age
+        HrEstimatePlace.EFFORT_CARD ->
+            if (source == HrMaxSource.USER) R.string.misc_effort_estimated_user else R.string.misc_effort_estimated_age
     }
-    Text(text, style = MaterialTheme.typography.bodySmall, color = EstimateNoteColor, modifier = Modifier.padding(top = EstimateNoteTopPadding))
+}
+
+/** Poznámka na kartě zón nebo kardio zátěže: zóny jsou odhad a z jakého maxima. */
+@Composable
+internal fun HrZonesEstimateNote(estimate: HrMaxReference, place: HrEstimatePlace = HrEstimatePlace.ZONE_CARD) {
+    Text(
+        stringResource(HrEstimateLabels.note(estimate.source, place), estimate.bpm),
+        style = MaterialTheme.typography.bodySmall,
+        color = EstimateNoteColor,
+        modifier = Modifier.padding(top = EstimateNoteTopPadding),
+    )
 }
 
 private val EstimateNoteColor = Color(0xFFCBD5E1)

@@ -1610,8 +1610,8 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             notice = withContext(Dispatchers.IO) {
-                val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: return@withContext "Soubor nelze přečíst."
+                val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readAtMost(WITHINGS_CSV_MAX_BYTES) }
+                    ?: return@withContext "Soubor nelze přečíst nebo je příliš velký."
                 // Vážení a hodnoty opravdu uložené po vyřazeních a důvody přeskočených řádků (H1-V11).
                 sl.withings.importCsv(bytes).summary()
             }
@@ -1829,6 +1829,9 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                             }) { Text(logoutLabel, color = MaterialTheme.colorScheme.error) }
                         }
                     } else {
+                        // Audit 2026-12-22 (9, finding 41): the Garmin password and code stay out of screenshots and
+                        // the recent-apps preview while this form is shown.
+                        SecureWindowEffect()
                         OutlinedTextField(
                             value = email,
                             onValueChange = { email = it },

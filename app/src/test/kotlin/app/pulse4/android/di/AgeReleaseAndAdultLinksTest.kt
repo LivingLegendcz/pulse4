@@ -76,6 +76,26 @@ class AgeReleaseAndAdultLinksTest : ConsentWorld() {
     }
 
     @Test
+    fun `a release signed by a contact that never was the child's guardian changes nothing (audit 9, finding 2)`() {
+        val child = Party("child", 1); val guardian = Party("guardian", 2); val friend = Party("friend", 3)
+        val l = link(child, guardian)
+        guardian.knows(friend); child.knows(friend)
+        val unsigned = app.pulse4.sharing.GuardianAgeRelease(
+            guardianId = friend.id, childId = child.id, linkId = l.id, nonce = "0a".repeat(16), issuedAtMs = now,
+            expiresAtMs = now + 60_000, signatureHex = "",
+        )
+        val sig = app.pulse4.sync.E2eeCrypto.signDetached(friend.priv, app.pulse4.sharing.ConsentCanonical.ageRelease(unsigned))
+        val signed = unsigned.copy(signatureHex = sig.joinToString("") { "%02x".format(it) })
+        val msg = app.pulse4.sync.MessageBuilder(child.id).build(
+            guardian.id, app.pulse4.sync.Kinds.GUARDIAN_AGE_RELEASED, "age_release", signed.nonce, now,
+            app.pulse4.sync.Wire.json.encodeToString(app.pulse4.sharing.GuardianAgeRelease.serializer(), signed), now,
+        )
+        val out = guardian.receiver.receive(child.id, app.pulse4.sync.Wire.encode(msg), now)
+        assertTrue(out is Outcome.Rejected, "$out")
+        assertEquals(AgeProfile.MINOR, guardian.share.familyLinks().single { it.id == l.id }.childAgeProfile)
+    }
+
+    @Test
     fun `after the age release ending the old link keeps the adult's sharing and circles`() {
         val child = Party("child", 1); val guardian = Party("guardian", 2)
         link(child, guardian)

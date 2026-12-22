@@ -6476,7 +6476,8 @@ fun ActivitiesScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             msg = withContext(Dispatchers.IO) {
-                val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@withContext "Soubor nelze přečíst"
+                val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readAtMost(app.pulse4.fit.FitImporter.MAX_BYTES) }
+                    ?: return@withContext "Soubor nelze přečíst nebo je příliš velký"
                 when (val r = sl.importService.importFit(bytes, System.currentTimeMillis())) {
                     is FitImportResult.Imported -> "Soubor FIT byl úspěšně importován"
                     is FitImportResult.Rejected -> "Soubor odmítnut: ${r.reason}"

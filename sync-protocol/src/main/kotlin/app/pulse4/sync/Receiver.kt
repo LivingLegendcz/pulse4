@@ -99,6 +99,9 @@ interface ReceiverStore {
      * kolik objektů smí jeden kontakt uložit; úložiště, které to neumí, nevrací nic a limit se neuplatní.
      */
     fun objectIds(author: String, objectType: String): Collection<String> = emptyList()
+
+    /** How many objects of [objectType] from [author] are held; the same as [objectIds] counted, faster where it can be. */
+    fun objectCount(author: String, objectType: String): Int = objectIds(author, objectType).size
     fun group(groupId: String): Group?
     fun putGroup(group: Group)
 
@@ -349,6 +352,9 @@ object BuiltInHandlers {
     private val json = Json { ignoreUnknownKeys = true }
     private val allowedProjectionTypes = setOf("daily", "activity")
 
+    /** About a century of days, and of activities at several a day: far above any real history of one person. */
+    private fun maxProjectionObjects(type: String): Int = if (type == "daily") 36_600 else 100_000
+
     /**
      * Co smí autor u příjemce odebrat: své projekce a kopii svého plánu (odvolané právo k plánu, A-02). Klíč úložiště
      * obsahuje autora, takže nikdo nemůže odebrat cizí objekt. Starší verze aplikace odebrání plánu odmítnou jako
@@ -367,6 +373,11 @@ object BuiltInHandlers {
         if (runCatchingCancellable { json.parseToJsonElement(payload) }.isFailure) return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         val cur = store.objectVersion(env.author, env.objectType, env.objectId)
         if (cur != null && env.objectVersion <= cur) return@KindHandler HandlerResult.Stale
+        // Audit 2026-12-22 (9, finding 43): one sender keeps a bounded number of objects of each type here. A new object
+        // over the bound is refused; updates of held objects still go through.
+        if (cur == null && store.objectCount(env.author, env.objectType) >= maxProjectionObjects(env.objectType)) {
+            return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+        }
         store.putObject(env.author, env.objectType, env.objectId, env.objectVersion, payload)
         HandlerResult.Applied
     }

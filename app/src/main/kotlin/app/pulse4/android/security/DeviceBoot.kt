@@ -3,6 +3,7 @@ package app.pulse4.android.security
 import android.content.Context
 import android.os.SystemClock
 import android.provider.Settings
+import app.pulse4.domain.runCatchingCancellable
 import kotlin.math.abs
 
 /**
@@ -28,7 +29,7 @@ internal object DeviceBoot {
     )
 
     internal fun id(bootCount: () -> Int, bootWallClockMs: () -> Long): String =
-        runCatching { bootCount() }.getOrNull()?.takeIf { it > 0 }?.let { COUNT_PREFIX + it } ?: (TIME_PREFIX + bootWallClockMs())
+        runCatchingCancellable { bootCount() }.getOrNull()?.takeIf { it > 0 }?.let { COUNT_PREFIX + it } ?: (TIME_PREFIX + bootWallClockMs())
 
     /**
      * Jestli [previous] a [current] označují stejný start zařízení. Značky různého druhu nebo nečitelné porovnat

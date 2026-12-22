@@ -32,6 +32,16 @@ object DayWindow {
         return !date.isBefore(from) && !date.isAfter(today)
     }
 
+    /**
+     * Zda [date] není starší než posledních [days] kalendářních dnů končících dneškem [today]. Na rozdíl od
+     * [containsLastDays] sem patří i den po dnešku: aktivita z pásma, kde už je zítra (sdílená od kontaktu,
+     * vlastní z cesty), je nejnovější položka seznamu a filtr „7 dní“ ji nesmí schovat až do půlnoci.
+     */
+    fun notOlderThanLastDays(date: LocalDate?, today: LocalDate, days: Int): Boolean {
+        if (date == null) return false
+        return !date.isBefore(today.minusDays((days.coerceAtLeast(1) - 1).toLong()))
+    }
+
     /** Den aktivity: start v jejím vlastním pásmu [zoneId]; bez pásma (nebo s neplatným) v [fallback]. */
     fun activityDay(startUtcMs: Long, zoneId: String?, fallback: ZoneId): LocalDate {
         val zone = zoneId?.takeIf { it.isNotBlank() }?.let {

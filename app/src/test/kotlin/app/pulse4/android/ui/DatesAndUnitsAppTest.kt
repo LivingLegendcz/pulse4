@@ -40,6 +40,26 @@ class DatesAndUnitsAppTest {
         assertFalse(activityDateMatches(ActivityDateFilter.LAST_7D, "garbage", today, null))
     }
 
+    /**
+     * Review of H1-12: the shared window helper also cut off days after today. An activity carries the day of the
+     * zone it was recorded in, so one from a zone that is already in tomorrow (a contact abroad, the user's own
+     * from a trip) is the newest row; "7 dní" must not hide it until the viewer's midnight.
+     */
+    @Test
+    fun activityFromAZoneAlreadyInTomorrowStaysInTheLastDaysFilters() {
+        val today = LocalDate.of(2026, 3, 18)
+        val tomorrow = today.plusDays(1).toString()
+        assertTrue(activityDateMatches(ActivityDateFilter.ALL, tomorrow, today, null))
+        assertTrue(activityDateMatches(ActivityDateFilter.LAST_7D, tomorrow, today, null), "hidden under \"7 dní\" although \"Vše\" shows it first")
+        assertTrue(activityDateMatches(ActivityDateFilter.LAST_30D, tomorrow, today, null))
+        // The lower edge is unchanged: seven calendar days including today.
+        assertTrue(activityDateMatches(ActivityDateFilter.LAST_7D, today.minusDays(6).toString(), today, null))
+        assertFalse(activityDateMatches(ActivityDateFilter.LAST_7D, today.minusDays(7).toString(), today, null))
+        assertFalse(activityDateMatches(ActivityDateFilter.LAST_30D, today.minusDays(30).toString(), today, null))
+        // Charts on Metrics still end today.
+        assertFalse(isDateInMetricsWindow(tomorrow, today, 7))
+    }
+
     /** H1-13: one "today" for all personal screens; the Activities filter follows it over midnight. */
     @Test
     fun personalScreensUseTheSharedTodayHelper() {

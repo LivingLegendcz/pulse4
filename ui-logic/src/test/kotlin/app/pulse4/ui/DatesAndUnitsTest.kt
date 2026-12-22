@@ -34,6 +34,18 @@ class DatesAndUnitsTest {
         assertEquals(null, DayWindow.parse("not-a-date"))
     }
 
+    @Test
+    fun `a list of recent items keeps a day that is already tomorrow elsewhere`() {
+        val today = LocalDate.of(2026, 3, 18)
+        val days = (-2..60).map { today.minusDays(it.toLong()) }
+        assertEquals(7 + 2, days.count { DayWindow.notOlderThanLastDays(it, today, 7) })
+        assertEquals(true, DayWindow.notOlderThanLastDays(today.plusDays(1), today, 7))
+        assertEquals(true, DayWindow.notOlderThanLastDays(today.minusDays(6), today, 7))
+        assertEquals(false, DayWindow.notOlderThanLastDays(today.minusDays(7), today, 7))
+        assertEquals(true, DayWindow.notOlderThanLastDays(today, today, 0), "a window is never shorter than today")
+        assertEquals(false, DayWindow.notOlderThanLastDays(null, today, 7))
+    }
+
     // ------------------------------------------------------------------ H1-13
 
     @Test

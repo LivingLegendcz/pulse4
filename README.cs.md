@@ -21,7 +21,9 @@
 
 </div>
 
-Pulse4 je osobní a rodinná Android aplikace pro sjednocení tělesných metrik, sportovních aktivit a regenerace z ekosystémů **Garmin** a **Withings**. Funguje na principu **Zero Cloud Dependency** – neexistuje žádný centrální server ani předplatné. Všechna citlivá data, šifrované databáze (SQLCipher), tokeny v Android Keystore i oprávnění žijí výhradně v zařízeních uživatelů.
+Pulse4 je osobní a rodinná Android aplikace pro sjednocení tělesných metrik, sportovních aktivit a regenerace z ekosystémů **Garmin** a **Withings**. **Nemá vlastní server**, účty ani předplatné. Zdravotní data jsou v šifrované databázi (SQLCipher) v telefonu uživatele. Pro stažení dat se aplikace přihlašuje k vašim vlastním účtům Garmin a Withings přímo z telefonu, takže cloudy těchto výrobců vaše přihlášení vidí; přihlašovací údaje a relace, které si aplikace ponechává, jsou uložené jen v telefonu. Podrobnosti jsou v [zásadách ochrany soukromí](docs/PRIVACY.cs.md).
+
+> **Není to zdravotnický prostředek.** Pulse4 je aplikace pro kondici a životní styl. Není zdravotnickým prostředkem a neslouží k diagnostice, léčbě ani prevenci žádného onemocnění. EKG a další hodnoty pocházejí z vašich zařízení a zobrazují se jen pro informaci.
 
 Sdílení vybraných údajů mezi členy rodiny či sportovní skupiny probíhá decentralizovaně přes kryptografickou síť **Reticulum Mesh / LXMF**.
 

@@ -3,6 +3,7 @@ package app.pulse4.garmin
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
+import app.pulse4.provider.AreaConfig
 import app.pulse4.provider.AreaFetcher
 import app.pulse4.provider.Batch
 import app.pulse4.provider.HttpGateway
@@ -34,16 +35,47 @@ class GarminPersonalFetcher(
     private val onRawResponse: (EndpointSpec, String) -> Unit = { _, _ -> },
     /** Čas posledního uloženého pozorování metriky (pro rozlišení „nikdy nebylo“ a „dříve bylo, teď přichází prázdné“). */
     private val latestObservationMs: (MetricType) -> Long? = { null },
+    /**
+     * Klouzavé okno: tolik posledních dní se stahuje znovu při každé synchronizaci, bez ohledu na kurzor. Hodinky
+     * nahrávají do cloudu jen při synchronizaci s Garmin Connect; den stažený jako dílčí nebo prázdný by jinak takový
+     * zůstal navždy, protože kurzor se posouvá i po prázdné odpovědi.
+     */
+    private val rollingDays: Int = DEFAULT_ROLLING_DAYS,
+    /**
+     * Endpointy po jednom dni (`maxRangeDays` = 1) stojí jeden dotaz na den, proto se celé klouzavé okno u nich čte
+     * nejvýše jednou za tento interval; mezi tím se čte jen překryv kurzoru. Rozsahové endpointy čtou okno vždy.
+     */
+    private val perDayDeepEveryMs: Long = DEFAULT_PER_DAY_DEEP_EVERY_MS,
+    /** Překryv, který [app.pulse4.provider.SyncEngine] odečítá od kurzoru; z něj se pozná čas posledního úspěchu. */
+    private val overlapMs: (SyncArea) -> Long = { AreaConfig.defaults[it]?.overlapMs ?: 0L },
 ) : AreaFetcher {
     private var accessToken: String? = null
     var skippedItems = 0
         private set
 
+    /** Odkud číst: [since] je kurzor (nebo začátek prvního importu), [rollingFrom] začátek klouzavého okna. */
+    private class Window(val since: Long, private val rollingFrom: Long, private val deepPerDay: Boolean) {
+        fun from(spec: EndpointSpec): Long = if (spec.maxRangeDays > 1 || deepPerDay) rollingFrom else since
+    }
+
+    private fun window(area: SyncArea, sinceMs: Long?, now: Long): Window {
+        val since = sinceMs ?: (now - initialDays * DAY)
+        // První import se řídí jen `initialDays`; klouzavé okno platí až pro další běhy (kurzor už existuje).
+        val rollingFrom = if (sinceMs == null) since else minOf(since, now - rollingDays.coerceAtLeast(0) * DAY)
+        // První synchronizace po hranici intervalu čte celé okno i u endpointů po dnech. Neuloží-li se dávka, kurzor
+        // se neposune a příští běh je „hluboký“ znovu, takže se průchod neztratí.
+        val lastSuccessMs = sinceMs?.plus(overlapMs(area))
+        val deepPerDay = perDayDeepEveryMs <= 0L || lastSuccessMs == null ||
+            Math.floorDiv(lastSuccessMs, perDayDeepEveryMs) != Math.floorDiv(now, perDayDeepEveryMs)
+        return Window(since, rollingFrom, deepPerDay)
+    }
+
     override fun fetch(area: SyncArea, sinceMs: Long?): Batch {
         val specs = config.endpoints.filter { it.area == area }
         if (specs.isEmpty()) return Batch(emptyList(), sinceMs ?: nowMs())
         val now = nowMs()
-        val from = sinceMs ?: (now - initialDays * DAY)
+        val window = window(area, sinceMs, now)
+        val since = window.since
         val all = ArrayList<MetricObservation>()
         val responseCache = HashMap<String, HttpResponse>()
         val warnings = ArrayList<String>()
@@ -59,7 +91,7 @@ class GarminPersonalFetcher(
             var metricError: ProviderError? = null
             for (spec in chain) {
                 try {
-                    val r = fetchSpec(spec, from, now, responseCache)
+                    val r = fetchSpec(spec, window.from(spec), now, responseCache)
                     if (r.isNotEmpty()) {
                         items = if (items.isEmpty()) {
                             r
@@ -101,7 +133,7 @@ class GarminPersonalFetcher(
                 deduped[obs.id] = obs
             }
         }
-        val nextCursor = if (holdCursor) maxOf(from, now - initialDays * DAY) else now
+        val nextCursor = if (holdCursor) maxOf(since, now - initialDays * DAY) else now
         return Batch(deduped.values.toList(), nextCursor, warnings = warnings)
     }
 
@@ -204,6 +236,10 @@ class GarminPersonalFetcher(
          * starší než tento práh. Prázdný den ani prázdné okno u metriky, která nikdy neměla data, chybou není.
          */
         const val STALE_EMPTY_MS = 7L * 24 * 3600 * 1000
+        /** Výchozí délka klouzavého okna (dny), které se při synchronizaci čte znovu. */
+        const val DEFAULT_ROLLING_DAYS = 10
+        /** Výchozí odstup celých průchodů klouzavým oknem u endpointů po jednom dni. */
+        const val DEFAULT_PER_DAY_DEEP_EVERY_MS = 6L * 3600 * 1000
         private const val DAY = 24L * 3600 * 1000
     }
 }

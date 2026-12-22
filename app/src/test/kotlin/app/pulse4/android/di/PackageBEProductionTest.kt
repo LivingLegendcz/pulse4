@@ -123,7 +123,7 @@ class PackageBEProductionTest {
             override fun datesWithData(from: String, to: String) =
                 obsList.values.filter { !it.deleted && it.localDate != null && it.localDate in from..to }.mapNotNull { it.localDate }.distinct()
             override fun deleteSyntheticHistory() {}
-            override fun deleteLegacyGarminSleepForDates(dates: List<String>) {}
+            override fun idsInWriteOrder(types: List<String>): List<String> = emptyList()
             override fun purgeDeletedBefore(beforeUtcMs: Long) = 0
         }
 
@@ -153,6 +153,9 @@ class PackageBEProductionTest {
             override fun count() = actMap.size
             override fun deleteAll() { actMap.clear() }
             override fun deleteAllTracks() { trackMap.clear() }
+            override fun between(fromMs: Long, toMs: Long) = actMap.values.filter { it.startUtcMs in fromMs..toMs }
+            override fun delete(id: String) { actMap.remove(id) }
+            override fun deleteTrack(id: String) { trackMap.remove(id) }
         }
 
         private val areaDao = object : AreaStateDao {
@@ -308,6 +311,8 @@ class PackageBEProductionTest {
             override fun last(recipient: String, objectKey: String) =
                 data.inbox().sent(recipient, objectKey)?.let { SentRecord(it.version, it.contentHash) }
         }
+        // Sdílí se jen se spárovanými kontakty; příjemci použití v testech proto musí mezi kontakty být.
+        for (id in listOf("bob", "parent-1")) data.contacts().upsert(app.pulse4.android.data.ContactRow(id, id, "pub-$id", "FP-$id", 1L))
         return ShareService(
             data = data,
             settings = settings,

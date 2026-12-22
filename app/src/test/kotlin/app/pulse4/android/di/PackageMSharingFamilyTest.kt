@@ -435,7 +435,11 @@ class PackageMSharingFamilyTest {
         assertNull(revokeError.get())
 
         val sent = assertNotNull(db.inbox().sent("bob", "daily/$day"))
-        assertEquals("", sent.contentHash, "revoke must win over the concurrent plan (ledger cleared)")
+        // Evidence vede odebrání jako čekající na potvrzení příjemce; rozhodující je, že neobsahuje otisk obsahu.
+        assertEquals(
+            "", app.pulse4.sync.SentMarkers.decode(sent.version, sent.contentHash).contentHash,
+            "revoke must win over the concurrent plan (ledger cleared)",
+        )
         val removeVersion = sent.version
         assertTrue(outbox.due(nowMs + 2_000L).any { it.kind == Kinds.PROJECTION_REMOVE && it.objectKey == "daily/$day" })
 
@@ -488,7 +492,10 @@ class PackageMSharingFamilyTest {
         assertEquals(setOf(delivered.toString(), queued.toString()), carolRemovals.map { it.objectId }.toSet())
         assertTrue(rows.none { it.recipient == "bob" && it.kind == Kinds.PROJECTION_REMOVE })
         assertTrue(rows.filter { it.recipient == "bob" && it.kind == Kinds.PROJECTION_UPSERT }.none { it.state == DeliveryState.CANCELLED.name })
-        assertEquals("", assertNotNull(db.inbox().sent("carol", "daily/$delivered")).contentHash)
+        // The ledger of batch 1 records a removal as waiting for the recipient's confirmation; what matters is that
+        // it no longer holds a content hash.
+        val carolSent = assertNotNull(db.inbox().sent("carol", "daily/$delivered"))
+        assertEquals("", app.pulse4.sync.SentMarkers.decode(carolSent.version, carolSent.contentHash).contentHash)
 
         // A later drain (next plan) does not send the removals again.
         service.planAndEnqueue(nowMs + 1_000L)

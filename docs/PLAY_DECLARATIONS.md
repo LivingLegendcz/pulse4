@@ -1,0 +1,188 @@
+# Google Play declarations and store-listing text
+
+Status: **proposal for the owner**, written for version 0.2.15 after the design review of December 2026 (findings I-04, G-08, I-06, I-V02, I-V03, I-10). Nothing here has been submitted. The answers are a reading of the Play policies quoted in [PRIVACY_OPEN_ITEMS.md](PRIVACY_OPEN_ITEMS.md), not legal advice, and only a Play review gives the final answer. Rows marked "owner decides" need a documented decision before the form is filled in.
+
+Keep this file, [PRIVACY.md](PRIVACY.md) / [PRIVACY.cs.md](PRIVACY.cs.md) and the Play Console forms in step. The two tables in section 1 are generated from one catalogue (`ui-logic/src/test/kotlin/app/pulse4/ui/PrivacyDocsCatalog.kt`); see section 7.
+
+## 1. Data safety form
+
+Play counts data as **collected** when the app, or a library in it, sends it off the device, whoever receives it. Data processed only on the device and data sent end-to-end encrypted are not counted. **Sharing** is a transfer to a third party; a transfer the user starts themselves and expects, or one that follows a prominent in-app disclosure and consent, is not counted. "The app has no server" therefore does **not** mean "nothing is collected".
+
+### 1.1 What leaves the phone
+
+<!-- BEGIN GENERATED: data-flows -->
+| Flow | Destination | What leaves the phone | Trigger and default | Policy section | Data safety treatment |
+|---|---|---|---|---|---|
+| Garmin Personal API | Garmin (the user's own account) | the user's API key, request metadata, IP address | user connects Garmin; off by default | 5.1 | user-initiated transfer: exempt |
+| Garmin Connect sign-in (unofficial) and workout export | Garmin (the user's own account) | e-mail, password, one-time code, tokens; a workout the user chooses to export | user signs in or exports; off by default | 5.1 | owner decides (conservative answer listed) |
+| Withings web sign-in (unofficial) | Withings (the user's own account) | e-mail, password (also in the background if the user turned on "remember password"), session cookies | user signs in; off by default | 5.2 | owner decides (conservative answer listed) |
+| Online map tiles | the tile server the user chose (OpenStreetMap, OpenTopoMap, CyclOSM or a custom address) | IP address and tile coordinates around the user's routes | user picks an online map source after an in-app disclosure; default is no map; not offered to minors | 5.4 | declare |
+| Reticulum gateway and propagation node | a node the user chose (onboarding offers two public nodes); none preconfigured | IP address, the installation's pseudonymous address and public key, timing and size; contents end-to-end encrypted | user configures a gateway; off by default | 5.5 | declare |
+| Local network (listening port, mDNS) | devices on the same Wi-Fi | a random per-session service name and a port | whenever the network layer runs; advert skipped in manual mode | 5.5 | on device: not collected |
+| Peer-to-peer shares, plans, guardian consent | contacts and circles the user chose | the granted fields, activity tracks, plans, consent messages | user creates a share grant; off by default; a minor needs a guardian's approval | 5.5, 6, 8 | end-to-end encrypted: exempt |
+| Diagnostics ZIP | whoever the user sends it to (meant for the developer) | device and app info, decrypted watch Bluetooth log, app log, optionally raw FIT files (health data, GPS tracks) | user builds and shares it after a consent dialog | 5.8 | owner decides (conservative answer listed) |
+| Encrypted backup file | a location the user picks in the system file picker | an archive encrypted with the user's passphrase | user exports a backup | 9 | user-initiated transfer: exempt |
+| Google code scanner (ML Kit) | Google | device information, package name and version, per-installation identifier, performance figures, error codes | an adult scans a pairing code; not offered to minors | 5.6 | declare |
+| Google Play in-app update | Google Play | device metadata, app version | app start | 5.6 | owner decides (conservative answer listed) |
+| Health Connect, Bluetooth watch and heart-rate strap | stays on the phone | nothing | user connects the source | 5.1, 5.3, 5.3a | on device: not collected |
+| Links opened in the browser | the linked website, in the user's browser | nothing from the app; the browser makes the request | user taps a link (privacy policy, map copyright, Garmin developer page, Reticulum directories, Health Connect in Play) | - | on device: not collected |
+<!-- END GENERATED: data-flows -->
+
+### 1.2 Answers per data type
+
+<!-- BEGIN GENERATED: data-safety-answers -->
+| Data type | Collected | Shared | Optional | Purpose | Because of | Status |
+|---|---|---|---|---|---|---|
+| Personal info: Email address | yes | exempt (user-initiated) | yes | App functionality | Garmin Connect sign-in (unofficial) and workout export; Withings web sign-in (unofficial) | owner decides; conservative answer shown |
+| Location: Approximate location | yes | exempt (prominent disclosure and consent); conservative answer: yes | yes | App functionality | Online map tiles | declare |
+| Device or other IDs | yes | yes (Reticulum gateway and propagation node); no (Google code scanner (ML Kit)) | yes | App functionality, Analytics | Reticulum gateway and propagation node; Google code scanner (ML Kit) | declare |
+| Health and fitness: Health info | yes | no | yes | App functionality | Diagnostics ZIP | owner decides; conservative answer shown |
+| Health and fitness: Fitness info | yes | no | yes | App functionality | Diagnostics ZIP | owner decides; conservative answer shown |
+| Location: Precise location | yes | no | yes | App functionality | Diagnostics ZIP | owner decides; conservative answer shown |
+| App info and performance: Diagnostics | yes | no | no | App functionality, Analytics | Diagnostics ZIP; Google code scanner (ML Kit); Google Play in-app update | declare |
+<!-- END GENERATED: data-safety-answers -->
+
+Notes on the "owner decides" rows:
+
+- **Email address** (Garmin and Withings sign-in). The e-mail goes only to the vendor whose account the user is signing in to. Declaring it as collected (optional, app functionality) is the conservative answer; relying on the user-initiated exemption and not declaring it is the alternative.
+- **Health info, Fitness info, Precise location** (diagnostics ZIP). The package leaves the phone only through the system share sheet or the file picker, after a consent dialog. That is a user-initiated transfer, so the form allows leaving these out. Declaring them as optional collection is the conservative answer and matches the privacy policy, where the provider is the controller of a package it receives.
+- **Play in-app update.** It is Google Play's own traffic. The conservative answer adds only "Diagnostics", which the code scanner row already declares.
+- Everything else under "Health and fitness", "Personal info" (name), "Messages", "Photos", "Files", "Contacts", "Financial info", "Web browsing" and "App activity": **not collected**. Health data is either on the device or end-to-end encrypted between users.
+
+### 1.3 General questions
+
+| Question | Proposed answer | Why |
+|---|---|---|
+| Does the app collect or share any of the required user data types? | Yes | Section 1.2 |
+| Is all of the collected data encrypted in transit? | **Owner decides.** "Yes" holds for every flow except the Reticulum gateway link | Vendor sign-in, map tiles and Google components use HTTPS. The link to a Reticulum gateway is a plain TCP socket: contents are encrypted by the protocol, but the installation's pseudonymous address in packet headers and announcements is readable on the path. If "Device or other IDs" is declared for that flow, the honest answer for it is "No" |
+| Can users request that their data is deleted? | Yes | Data on the device: disconnect, clear storage or uninstall. A diagnostics package sent to the provider: request by e-mail, deleted within 30 days at the latest (privacy policy, sections 5.8 and 11) |
+| Account creation and account deletion | Not applicable | The app creates no accounts. Garmin and Withings accounts belong to those vendors |
+| Independent security review | No | |
+
+## 2. Foreground service declarations
+
+The app declares two foreground service types. Imports from Garmin, Withings and Health Connect never run in a foreground service; they are WorkManager jobs. Details are in [BACKGROUND_WORK.md](BACKGROUND_WORK.md) (Czech).
+
+### 2.1 `specialUse`: live delivery (`PulseSyncService`)
+
+- **What it does.** Keeps a peer-to-peer (Reticulum/LXMF) connection open so that end-to-end encrypted data shared by family members, and a child's requests for a guardian's approval, arrive without waiting for the next scheduled job.
+- **Why no other type fits.** `remoteMessaging` is defined for continuing text messages between the user's devices, `dataSync` is time-limited and not meant for a standing connection, and the work is not a call, media playback, location or a connected device.
+- **User control.** Off by default. The user turns it on in Settings (card "Práce na pozadí" / "Background work"). The service runs only while the switch is on, networking is not in manual mode and at least one contact exists. Its notification is visible, shows the connection state and has a "Vypnout" ("Turn off") action that really turns the switch off.
+- **What happens if the task is deferred or interrupted.** Nothing is lost: shared data and approval requests arrive with the next scheduled job (about every 15 minutes while the phone is awake, later in Doze) or when the app is opened. The user sees them later.
+- **Subtype text** (same as `PROPERTY_SPECIAL_USE_FGS_SUBTYPE` in the manifest): "Opt-in live delivery: keeps a peer-to-peer (Reticulum) link open so that end-to-end encrypted data shared by family members and guardian consent requests arrive without delay. Off by default; the user turns it on in Settings and can turn it off from the notification. It does not run cloud imports."
+- **Demo video script** (two phones, A and B, paired, B shares sleep with A): 1. On A open Settings, Reticulum tab, card "Background work"; show that live delivery is off and no notification exists. 2. Turn it on, accept the notification permission, show the notification with the "Turn off" action. 3. Put A's app in the background. On B trigger a new shared value. Show it arriving on A (incoming-share notice) while the app is closed. 4. Tap "Turn off" in the notification; show the notification gone and the switch off.
+
+If the owner prefers the first production release without any Play review of a `specialUse` service, the service declaration, its permission and the settings switch can be removed without touching the rest: everything else already runs on WorkManager.
+
+### 2.2 `connectedDevice`: Bluetooth sessions (`BleSessionService`)
+
+- **What it does.** Runs only while a Bluetooth LE session the user started is in progress: a manual sync with a paired Garmin watch, or the morning HRV measurement with a heart-rate strap or watch.
+- **User control.** Started by a tap in the app, with a visible notification; it stops by itself when the session ends. Periodic watch sync does not use it (WorkManager job).
+- **Permission.** `BLUETOOTH_CONNECT` (granted before the service starts). The device is chosen in Android's companion-device dialog.
+- **Demo video script.** Open the morning HRV test, start the measurement with a strap, show the notification, lock the screen, show that the measurement finishes and the notification disappears.
+
+### 2.3 Not requested
+
+No exemption from battery optimisation (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` was removed), no exact alarms, no `remoteMessaging` or `dataSync` service.
+
+## 3. Health apps declaration and Health Connect
+
+- **Category.** Health and fitness: activity and fitness tracking, sleep, weight and body-composition tracking. The app is **not a medical device** and is not a clinical or disease-management app.
+- **Health Connect permissions.** `READ_WEIGHT`, `READ_BODY_FAT`, `READ_HEALTH_DATA_IN_BACKGROUND`. Purpose: show the user's own weight and body-fat trend next to data from their scale and watch. Background read keeps the trend current without opening the app. Nothing is written to Health Connect. The data stays in the encrypted database on the phone; it leaves the phone only if the user shares the weight or body-fat field with a contact they chose (end-to-end encrypted).
+- **Rationale screen.** `HealthConnectUi.kt` (activity for `ACTION_SHOW_PERMISSIONS_RATIONALE` and the Android 14+ alias). It explains the use and links the privacy policy.
+- **Children.** Health Connect permissions must not be used for features that solely target children. Pulse4 is a general-audience app with a supervised mode for minors; it must not be described as a children's product anywhere in the listing.
+- **Disclaimer.** Required in the listing description and shown in the app (Settings, About): see section 6.
+- **Still open.** ECG values, QTc and similar readings are shown as the user's devices report them. The wording of thresholds and "attention" states is being reworked separately (review findings F-08, F-10); re-read this section after that change.
+
+## 4. Target audience and Families policy
+
+Owner decision: the app stays usable by children from 6 with a parent's involvement, and complies with the Families policy.
+
+### 4.1 Proposed answers
+
+| Question | Proposed answer |
+|---|---|
+| Target age groups | 6–8, 9–12, 13–15, 16–17, 18 and over. Not "5 and under" |
+| Kind of app | Mixed audience (children and adults). Not in the "Designed for Families" programme; primary audience is adults and families |
+| Does the app appeal to children unintentionally? | No child-directed marketing, characters or imagery in the listing |
+| Ads | None. No advertising SDK, no advertising ID permission |
+| Neutral age screen | Yes: date-of-birth entry at first start (section 4.2) |
+
+### 4.2 How the app meets the requirements
+
+- **Neutral age screen.** At first start the app asks for the date of birth: three empty fields for day, month and year, nothing preset, no "adult/child" buttons and no text announcing what a given answer leads to. The date is confirmed once and then stored only on the phone. The app derives adult (18+) or minor from it. A mistyped date can be corrected once, through the same neutral entry, and only until a guardian has accepted the family link. There is no one-tap "I am an adult" bypass.
+- **Adult action before a child exchanges personal information.** This is the core of the design. A minor's phone is locked until a guardian accepts a family link on the guardian's own device. After that, every circle the child wants to join and every new or widened data share is a separate request that a guardian approves or rejects on their own phone. The approval is a signed message that the child's phone verifies; without it the child's phone sends neither circle messages nor shared data. Narrowing or stopping sharing needs no approval. Any guardian can revoke an approval later.
+- **No data from children to third-party SDKs.** In minor mode the Google code scanner (ML Kit, which reports per-installation identifiers and usage metrics to Google) is not offered: the child shows its own pairing code for the adult to scan, or pastes a code as text. There is no analytics, crash-reporting or advertising SDK in the app.
+- **No third-party map requests by default.** Routes are drawn on an offline canvas. In minor mode the app does not offer online maps; a map source can only be chosen deliberately in settings.
+- **No location, camera, microphone or contacts permission.**
+- **Privacy policy** covers children in section 8, in plain language.
+
+### 4.3 Open risks for the Families review
+
+1. **Unofficial Garmin and Withings connectors remain available to minors** once a guardian has unlocked the app (owner decision I-05: no change now). They send the account e-mail and password to the vendor from the child's phone, and the vendors have their own age rules. A reviewer may object. Mitigation available later: require a guardian's approval before a minor connects a vendor account, or hide the unofficial routes in minor mode.
+2. **Google Play in-app update** runs for every user, including minors. It is Google Play's own component; no alternative exists for Play-distributed apps.
+3. **Pairing without a scanner on the child's phone.** The child cannot scan the guardian's code, so the guardian's code has to be pasted as text unless pairing by a single scan (the adult scans the child's code and both sides are paired) is in place. That one-scan pairing is part of another fix in the same review (H2-01); test the whole first-run path of a minor on two phones before declaring a child age band.
+4. **Self-declared age.** The date of birth is not verified, and clearing the app's data resets the question (privacy policy, section 8, "Limits").
+5. **The whole app is blocked for a minor until a guardian accepts.** A child without a guardian's phone sees only the waiting screen. Whether review accepts this is unknown; a three-band age model (under 15, 15–17, adult) was deferred.
+6. **Custom map source and custom Reticulum gateway** can be entered in settings in minor mode too. They are deliberate, typed-in choices, not defaults.
+7. **Health Connect** for a minor: allowed for a mixed-audience app, but see section 3.
+
+If these risks are not acceptable for the first production release, the fallback is to declare 13 and over and change "from 6" in section 8 of the privacy policy.
+
+## 5. Privacy policy and other App content answers
+
+- **Privacy policy URL** (Play Console and in-app link): Czech `https://github.com/LivingLegendcz/pulse4/blob/main/docs/PRIVACY.cs.md`, English `https://github.com/LivingLegendcz/pulse4/blob/main/docs/PRIVACY.md`. The app opens the one matching its language (`play_privacy_policy_url`). Before publishing: fill in the provider's name and address in section 2 of the policy, and consider a rendered page (GitHub Pages); if the address changes, change the string and the Console together.
+- **In-app links:** Settings, About; the diagnostics screen and its consent dialog; the Health Connect rationale screen.
+- **Account deletion:** not applicable (no accounts are created).
+- **Government app, financial features, news:** no.
+- **Content rating:** no user-generated public content; users exchange data only with paired contacts.
+
+## 6. Store-listing text
+
+The sentence about medical devices is required by Play's Health Content and Services policy and must stay in the full description.
+
+### English
+
+Short description (80 characters at most):
+
+> Garmin, Withings and Health Connect in one private place. No Pulse4 server.
+
+Full description:
+
+> Pulse4 brings your activities, sleep, recovery and body-composition data from Garmin, Withings and Health Connect together on your phone.
+>
+> - Your data is stored in an encrypted database on your phone. Pulse4 has no server of its own, no accounts, no ads and no analytics of its own.
+> - To download your data, the app signs in to your own Garmin and Withings accounts directly from the phone.
+> - You can share selected values with family or a training group, directly between phones and end-to-end encrypted. Sharing is off until you turn it on.
+> - Children can use the app only with a parent: a parent approves on their own phone who the child shares with and what.
+> - Routes are drawn without a map by default; you choose whether to load an online map.
+>
+> Pulse4 is a wellness and fitness app. It is not a medical device and does not diagnose, treat, cure, or prevent any medical condition. ECG and other readings come from your own devices and are shown for information only. If you have health concerns, see a doctor.
+>
+> The Garmin Connect and Withings sign-in routes are not official integrations of those companies. Pulse4 is an independent project and is not affiliated with or endorsed by Garmin or Withings.
+
+### Čeština
+
+Krátký popis (nejvýše 80 znaků):
+
+> Garmin, Withings a Health Connect soukromě na jednom místě. Bez serveru Pulse4.
+
+Úplný popis:
+
+> Pulse4 spojuje vaše aktivity, spánek, regeneraci a složení těla z Garminu, Withings a Health Connect ve vašem telefonu.
+>
+> - Data jsou v šifrované databázi ve vašem telefonu. Pulse4 nemá vlastní server, účty, reklamy ani vlastní analytiku.
+> - Pro stažení dat se aplikace přihlašuje k vašim vlastním účtům Garmin a Withings přímo z telefonu.
+> - Vybrané hodnoty můžete sdílet s rodinou nebo tréninkovou skupinou, přímo mezi telefony a se šifrováním end-to-end. Sdílení je vypnuté, dokud ho nezapnete.
+> - Děti mohou aplikaci používat jen s rodičem: rodič na svém telefonu schvaluje, s kým a co dítě sdílí.
+> - Trasy se ve výchozím stavu kreslí bez mapy; sami volíte, zda načíst online mapu.
+>
+> Pulse4 je aplikace pro kondici a životní styl. Není to zdravotnický prostředek a neslouží k diagnostice, léčbě ani prevenci žádného onemocnění. EKG a další hodnoty pocházejí z vašich zařízení a zobrazují se jen pro informaci. Při zdravotních potížích se obraťte na lékaře.
+>
+> Přihlášení ke Garmin Connect a k Withings nejsou oficiální integrace těchto společností. Pulse4 je nezávislý projekt a není s Garminem ani Withings spojen ani jimi schválen.
+
+## 7. Keeping this file true
+
+- The tables in sections 1.1 and 1.2 and the field table in section 3 of both privacy policies are generated. After changing the catalogue or the share fields run `PULSE4_UPDATE_DOCS=1 ./gradlew :ui-logic:test --tests "*PrivacyDocsConsistencyTest*"`, then read the surrounding text again.
+- The same test fails when a new server name appears in the app's code without a row in the catalogue, when the policy header names another app version than `versionName`, when the in-app privacy link and this file disagree, or when the "not a medical device" sentence disappears from the app, the policy, the README or the listing text above.
+- The test cannot check the hand-written parts (sections 2 to 6). Re-read them whenever background work, the age entry, pairing or the connectors change.

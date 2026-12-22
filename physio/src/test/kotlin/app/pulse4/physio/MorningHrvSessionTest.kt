@@ -3,10 +3,12 @@ package app.pulse4.physio
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
 import app.pulse4.domain.Quality
-import java.time.LocalDate
+import java.util.Random
+import kotlin.math.PI
+import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -118,6 +120,144 @@ class MorningHrvSessionTest {
         assertEquals(0.0, out.metrics.rmssdMs, 1e-9, "Rozdíl přes mezeru kontaktu se nesmí započítat")
     }
 
+    /** Sinusová dechová arytmie: 60 bpm, 4,5 úderu na dech, ±6 % (žádný artefakt). */
+    private fun breathingBeat(k: Int): Double = 1000.0 + 60.0 * sin(2.0 * PI * k / 4.5)
+
+    /** Ustálení: 31 zpráv po sekundě s jedním intervalem 1000 ms; vrací čas další zprávy. */
+    private fun settle(s: MorningHrvSession): Long {
+        s.start(0)
+        var now = 1_000L
+        repeat(31) {
+            s.onMeasurement(HeartRateMeasurement(60, SensorContact.DETECTED, null, listOf(1000.0)), now)
+            now += 1_000
+        }
+        assertEquals(MorningHrvPhase.MEASURING, s.currentPhase)
+        return now
+    }
+
+    private fun rmssdOfAdjacent(values: List<Double>, beatIndex: List<Int>): Pair<Double, Int> {
+        var sumSq = 0.0
+        var pairs = 0
+        for (i in 1 until values.size) {
+            if (beatIndex[i] == beatIndex[i - 1] + 1) {
+                val d = values[i] - values[i - 1]
+                sumSq += d * d
+                pairs++
+            }
+        }
+        return sqrt(sumSq / pairs) to pairs
+    }
+
+    @Test fun `beats dropped for lost contact are not paired across the gap and lower the quality`() {
+        val s = MorningHrvSession(MorningHrvConfig(measureMs = 180_000))
+        var now = settle(s)
+        // Jeden úder na zprávu; každá 11. zpráva hlásí ztrátu kontaktu (9 % zpráv, pod prahem CONTACT_LOST).
+        val keptValue = ArrayList(s.measuredRrMs)
+        val keptIndex = ArrayList((-keptValue.size until 0).toList())
+        var k = 0
+        var dropped = 0
+        while (s.currentPhase == MorningHrvPhase.MEASURING) {
+            val rr = breathingBeat(k)
+            val contact = if (k % 11 == 7) SensorContact.NOT_DETECTED else SensorContact.DETECTED
+            val before = s.measuredRrMs.size
+            s.onMeasurement(HeartRateMeasurement(60, contact, null, listOf(rr)), now)
+            if (s.measuredRrMs.size > before) { keptIndex += k; keptValue += rr } else if (s.currentPhase == MorningHrvPhase.MEASURING) dropped++
+            k++
+            now += 1_000
+        }
+        val out = assertIs<MorningHrvOutcome.Accepted>(s.result)
+        assertEquals(keptValue, s.measuredRrMs)
+        val (expected, pairs) = rmssdOfAdjacent(keptValue, keptIndex)
+        // Přes mezeru se nepočítá žádný rozdíl: 54,4 ms ze 147 skutečně sousedních dvojic (spojená řada dávala 58,0 ms ze 163).
+        assertEquals(147, pairs)
+        assertEquals(pairs, out.metrics.pairCount)
+        assertEquals(expected, out.metrics.rmssdMs, 1e-9)
+        assertEquals(54.4, out.metrics.rmssdMs, 0.05)
+        // Zahozené údery se počítají do kvality: 16 ze 179 je 8,9 %, tedy už ne OK.
+        assertEquals(16, dropped)
+        assertEquals(dropped, out.metrics.missingBeats)
+        assertEquals(dropped.toDouble() / (keptValue.size + dropped), out.metrics.artifactRatio, 1e-9)
+        assertEquals(Quality.ESTIMATED, out.quality)
+        assertTrue(MorningHrvWarning.ELEVATED_ARTIFACTS in out.warnings)
+    }
+
+    @Test fun `beats that never arrived are found from elapsed time`() {
+        val s = MorningHrvSession(MorningHrvConfig(measureMs = 180_000))
+        var now = settle(s)
+        val keptValue = ArrayList(s.measuredRrMs)
+        val keptIndex = ArrayList((-keptValue.size until 0).toList())
+        var k = 0
+        while (s.currentPhase == MorningHrvPhase.MEASURING) {
+            // Tři zprávy (tři údery) se ztratí cestou: aplikace je nikdy neuvidí, kontakt je pořád v pořádku.
+            val lost = k in 60..62
+            if (!lost) {
+                val rr = breathingBeat(k)
+                val before = s.measuredRrMs.size
+                s.onMeasurement(HeartRateMeasurement(60, SensorContact.DETECTED, null, listOf(rr)), now)
+                if (s.measuredRrMs.size > before) { keptIndex += k; keptValue += rr }
+            } else {
+                s.tick(now)
+            }
+            k++
+            now += 1_000
+        }
+        val out = assertIs<MorningHrvOutcome.Accepted>(s.result)
+        val (expected, pairs) = rmssdOfAdjacent(keptValue, keptIndex)
+        assertEquals(pairs, out.metrics.pairCount)
+        assertEquals(expected, out.metrics.rmssdMs, 1e-9)
+        assertEquals(3, out.metrics.missingBeats)
+        assertEquals(Quality.OK, out.quality, "tři chybějící údery ze 180 kvalitu nesnižují")
+    }
+
+    @Test fun `irregular delivery of notifications does not create gaps`() {
+        val s = MorningHrvSession(MorningHrvConfig(measureMs = 180_000))
+        settle(s)
+        // Údery 1150 ± 80 ms; zprávy chodí po sekundě s kolísáním ±120 ms a nesou údery dokončené před odesláním.
+        val jitter = Random(8)
+        var beatTime = 31_000.0
+        var k = 0
+        var notification = 31_000L
+        while (s.currentPhase == MorningHrvPhase.MEASURING) {
+            notification += 1_000
+            val delivered = ArrayList<Double>()
+            while (true) {
+                val rr = 1150.0 + 80.0 * sin(2.0 * PI * k / 6.0)
+                if (beatTime + rr > notification) break
+                beatTime += rr
+                delivered += rr
+                k++
+            }
+            val arrival = notification + (jitter.nextInt(241) - 120)
+            s.onMeasurement(HeartRateMeasurement(52, SensorContact.DETECTED, null, delivered), arrival)
+        }
+        val out = assertIs<MorningHrvOutcome.Accepted>(s.result)
+        assertEquals(0, out.metrics.missingBeats)
+        assertEquals(out.metrics.totalBeats - 1, out.metrics.pairCount)
+        assertEquals(Quality.OK, out.quality)
+    }
+
+    @Test fun `clean slow breathing recording of a high HRV athlete is accepted as reliable`() {
+        // 44–59 bpm během jednoho dechu (8 úderů na dech, ±15 %), RMSSD 98 ms. Původní filtr označil 25 % úderů
+        // za artefakty a měření odmítl.
+        val s = MorningHrvSession(MorningHrvConfig(measureMs = 180_000))
+        s.start(0)
+        var now = 1_000L
+        var k = 0
+        while (s.currentPhase != MorningHrvPhase.FINISHED) {
+            val rr = 1200.0 * (1.0 + 0.15 * sin(2.0 * PI * k++ / 8.0))
+            now += rr.toLong()
+            s.onMeasurement(HeartRateMeasurement((60_000 / rr).toInt(), SensorContact.DETECTED, null, listOf(rr)), now)
+            check(k < 1_000) { "měření neskončilo" }
+        }
+        val out = assertIs<MorningHrvOutcome.Accepted>(s.result)
+        assertEquals(Quality.OK, out.quality)
+        assertEquals(0.0, out.metrics.artifactRatio)
+        val measured = s.measuredRrMs
+        val plain = sqrt((1 until measured.size).sumOf { (measured[it] - measured[it - 1]) * (measured[it] - measured[it - 1]) } / (measured.size - 1))
+        assertEquals(plain, out.metrics.rmssdMs, 1e-9)
+        assertTrue(out.metrics.rmssdMs in 96.0..99.0, "RMSSD ${out.metrics.rmssdMs}")
+    }
+
     @Test fun `early finish evaluates when long enough, otherwise rejects`() {
         val s = MorningHrvSession(cfg).also { it.start(0) }
         val strap = FakeStrap(s, 0)
@@ -183,21 +323,5 @@ class MorningHrvSessionTest {
         assertEquals(out.metrics.pnn50, d.pnn50!!, 0.001)
         assertNull(MorningHrvRecord.parseOrigin("garmin"))
         assertNull(MorningHrvRecord.parseOrigin(null))
-    }
-
-    @Test fun `trend band needs a week of history`() {
-        val today = LocalDate.of(2026, 12, 12)
-        val few = (1..5).associate { today.minusDays(it.toLong()) to 50.0 } + (today to 30.0)
-        val e1 = MorningHrvTrend.evaluate(few, today)
-        assertEquals(MorningHrvTrend.Status.NOT_ENOUGH_DATA, e1.status)
-        assertNotNull(e1.baseline7Ms)
-
-        val hist = (1..20).associate { today.minusDays(it.toLong()) to if (it % 2 == 0) 48.0 else 52.0 }
-        assertEquals(MorningHrvTrend.Status.BELOW, MorningHrvTrend.evaluate(hist + (today to 35.0), today).status)
-        assertEquals(MorningHrvTrend.Status.WITHIN, MorningHrvTrend.evaluate(hist + (today to 50.0), today).status)
-        val above = MorningHrvTrend.evaluate(hist + (today to 70.0), today)
-        assertEquals(MorningHrvTrend.Status.ABOVE, above.status)
-        assertTrue(above.normalLowMs!! < 50.0 && above.normalHighMs!! > 50.0)
-        assertFalse(above.historyCount < MorningHrvTrend.MIN_HISTORY)
     }
 }

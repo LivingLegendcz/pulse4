@@ -53,10 +53,10 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,6 +97,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val navRequestFlow = MutableStateFlow<String?>(null)
 private val activeFmtFlow = MutableStateFlow(activeFmt)
@@ -108,12 +109,20 @@ class MainActivity : ComponentActivity() {
     }
     private val updateLauncher = registerForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult(),
-    ) { /* Uživatel potvrdil nebo odložil aktualizaci v Google Play dialogu. */ }
+    ) { result ->
+        // Nepřijatou verzi si aplikace pamatuje už od nabídky (G-V05). Po přijetí nebo chybě záznam maže,
+        // aby se po neúspěšném stažení nabídla znovu.
+        if (result.resultCode != RESULT_CANCELED) {
+            runCatchingCancellable { PlayUpdatePrompt.clear((application as Pulse4App).services.settings) }
+        }
+    }
     private val installStateListener = InstallStateUpdatedListener { state ->
         if (state.installStatus() == InstallStatus.DOWNLOADED) {
             playUpdateDownloadedFlow.value = true
         }
     }
+
+    private var zoneWatcher: PhoneZoneWatcher? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -137,19 +146,27 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+        zoneWatcher = PhoneZoneWatcher.register(this) { refreshActiveFmt(sl) }
         handleCallback(intent)
-        // Pulse4App.onCreate službu synchronizuje už při startu procesu; z activity jen při
-        // novém spuštění (ne při otočení obrazovky), kdy je aplikace jistě v popředí.
-        if (savedInstanceState == null) {
-            app.pulse4.android.work.PulseSyncService.syncState(this)
-        }
         // Kontrola aktualizace přes Google Play (IPC do Play Store) až po prvním snímku,
-        // aby nebrzdila studený start.
-        window.decorView.post { if (!isDestroyed) checkPlayInAppUpdate() }
+        // aby nebrzdila studený start. Dialog se nabízí jen při novém spuštění, ne po otočení obrazovky (G-V05).
+        val freshStart = savedInstanceState == null
+        window.decorView.post { if (!isDestroyed) checkPlayInAppUpdate(freshStart) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        (application as? app.pulse4.android.Pulse4App)?.onUiVisible()
+    }
+
+    override fun onStop() {
+        (application as? app.pulse4.android.Pulse4App)?.onUiHidden()
+        super.onStop()
     }
 
     override fun onResume() {
         super.onResume()
+        // Volitelné živé doručování a dohnání importů se řídí odtud: aplikace je jistě v popředí.
         (application as? app.pulse4.android.Pulse4App)?.onAppForeground()
         runCatchingCancellable {
             appUpdateManager.appUpdateInfo.addOnSuccessListener { info ->
@@ -161,13 +178,17 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        zoneWatcher?.unregister(this)
+        zoneWatcher = null
         runCatchingCancellable { appUpdateManager.unregisterListener(installStateListener) }
         super.onDestroy()
     }
 
-    private fun checkPlayInAppUpdate() {
+    private fun checkPlayInAppUpdate(freshStart: Boolean) {
         runCatchingCancellable {
             appUpdateManager.registerListener(installStateListener)
+            // Po otočení obrazovky stačí posluchač; stažená aktualizace se zjišťuje i v onResume.
+            if (!freshStart) return
             appUpdateManager.appUpdateInfo.addOnSuccessListener { info ->
                 if (info.installStatus() == InstallStatus.DOWNLOADED) {
                     playUpdateDownloadedFlow.value = true
@@ -177,13 +198,33 @@ class MainActivity : ComponentActivity() {
                     info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE &&
                     info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE)
                 ) {
-                    runCatchingCancellable {
-                        appUpdateManager.startUpdateFlowForResult(
-                            info,
-                            updateLauncher,
-                            AppUpdateOptions.newBuilder(AppUpdateType.FLEXIBLE).build(),
-                        )
-                    }
+                    offerPlayUpdate(info)
+                }
+            }
+        }
+    }
+
+    /** Nabídne aktualizaci, pokud tutéž verzi uživatel v posledních dnech nenechal být. */
+    private fun offerPlayUpdate(info: com.google.android.play.core.appupdate.AppUpdateInfo) {
+        val sl = (application as Pulse4App).services
+        val version = info.availableVersionCode()
+        lifecycleScope.launch {
+            val offer = withContext(Dispatchers.IO) {
+                // Bez připraveného úložiště (obnova klíče) se nabídne bez paměti: aktualizace může být právě oprava.
+                if (!sl.awaitStartupReady()) return@withContext true
+                runCatchingCancellable {
+                    val now = System.currentTimeMillis()
+                    PlayUpdatePrompt.shouldOffer(sl.settings, freshStart = true, availableVersionCode = version, nowMs = now)
+                        .also { if (it) PlayUpdatePrompt.markOffered(sl.settings, version, now) }
+                }.getOrDefault(false)
+            }
+            if (offer && !isDestroyed) {
+                runCatchingCancellable {
+                    appUpdateManager.startUpdateFlowForResult(
+                        info,
+                        updateLauncher,
+                        AppUpdateOptions.newBuilder(AppUpdateType.FLEXIBLE).build(),
+                    )
                 }
             }
         }
@@ -210,6 +251,15 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Přepočítá formátování časů podle účinného pásma a jednotek (start, obnova, změna pásma telefonu). */
+internal fun refreshActiveFmt(sl: app.pulse4.android.di.ServiceLocator) {
+    val u = sl.settings.unitSystem
+    val z = runCatchingCancellable { ZoneId.of(sl.settings.refreshZone()) }.getOrDefault(ZoneId.systemDefault())
+    val updatedFmt = Fmt(z, units = u)
+    activeFmt = updatedFmt
+    activeFmtFlow.value = updatedFmt
+}
+
 /**
  * Startovní práce activity mimo hlavní vlákno (R4-1): počká na migraci a nahřeje formátování.
  * Nikdy nevyhazuje výjimku; při poškozeném / nedostupném klíči jen nechá [ServiceLocator.recoveryIssue] nastavené.
@@ -217,11 +267,7 @@ class MainActivity : ComponentActivity() {
 internal suspend fun runActivityStartup(sl: app.pulse4.android.di.ServiceLocator) {
     if (!sl.awaitStartupReady()) return
     runCatchingCancellable {
-        val u = sl.settings.unitSystem
-        val z = runCatchingCancellable { ZoneId.of(sl.settings.zoneId) }.getOrDefault(ZoneId.systemDefault())
-        val updatedFmt = Fmt(z, units = u)
-        activeFmt = updatedFmt
-        activeFmtFlow.value = updatedFmt
+        refreshActiveFmt(sl)
     }.onFailure { e ->
         if (e is kotlinx.coroutines.CancellationException) throw e
         PLog.e("MainActivity", e) { "Startup warmup failed" }
@@ -317,33 +363,18 @@ private data class Dest(val route: String, val label: String, val icon: androidx
 private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate: () -> Unit = {}) {
     val recoveryIssue by sl.recoveryIssue.collectAsStateWithLifecycle()
     val migrationsCompleted by sl.migrationsCompleted.collectAsStateWithLifecycle()
-    val recoveryScope = rememberCoroutineScope()
     val issue = recoveryIssue
+    // Po dokončené obnově znovu nahřát formátování (jednotky, pásmo), které start activity bez úložiště přeskočil.
+    androidx.compose.runtime.LaunchedEffect(issue == null) {
+        if (issue == null) kotlinx.coroutines.withContext(Dispatchers.IO) { runActivityStartup(sl) }
+    }
     if (resolveRootContent(issue != null, migrationsCompleted) == RootContent.SPLASH) {
         StartupSplash()
         return
     }
     if (issue != null) {
-        SecretRecoveryOverlay(
-            issue = issue,
-            sl = sl,
-            onRecovered = {
-                recoveryScope.launch(Dispatchers.IO) {
-                    runCatchingCancellable {
-                        sl.runMigrationsAfterRecovery()
-                        val u = sl.settings.unitSystem
-                        val z = runCatchingCancellable { ZoneId.of(sl.settings.zoneId) }.getOrDefault(ZoneId.systemDefault())
-                        val updatedFmt = Fmt(z, units = u)
-                        activeFmt = updatedFmt
-                        activeFmtFlow.value = updatedFmt
-                        sl.transport
-                        sl.bridge.ensureStarted()
-                    }.onFailure { e ->
-                        PLog.e("MainActivity", e) { "Post-recovery startup failed" }
-                    }
-                }
-            },
-        )
+        // G-V01: akce obnovy běží v rozsahu aplikace (sl.recovery), ne v korutině této obrazovky.
+        SecretRecoveryOverlay(issue = issue, sl = sl)
         return
     }
 
@@ -398,7 +429,8 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
     }
 
     // Oznámení (Android 13+) a místní síť (Android 17+) se žádají jednou, s vysvětlením (bod 34 analýzy).
-    StartupPermissionPrompts(sl.settings, networkMode)
+    // Po nich jednorázová upozornění k práci na pozadí (změna po staré službě, uspávání nepoužívané aplikace).
+    StartupPermissionPrompts(sl.settings, networkMode) { StartupBackgroundNotices(sl) }
 
     val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
     // Společný Snackbar pro celé UI (bod 38); odsazení obsahu ponecháno kvůli menším konfliktům.

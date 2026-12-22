@@ -49,6 +49,8 @@ object RnsContext {
     const val RESOURCE_RCL = 0x07.toByte()
     const val REQUEST = 0x09.toByte()
     const val RESPONSE = 0x0A.toByte()
+    /** Announce poslaný jako odpověď na path request (`RNS.Packet.PATH_RESPONSE`), ne živý announce cíle. */
+    const val PATH_RESPONSE = 0x0B.toByte()
     const val KEEPALIVE = 0xFA.toByte()
     const val LINKIDENTIFY = 0xFB.toByte()
     const val LINKCLOSE = 0xFC.toByte()
@@ -461,23 +463,150 @@ class RnsLinkKeys private constructor(
     }
 }
 
-class RnsLinkSession(
+class RnsLinkSession private constructor(
     val destinationHash: String,
     val destinationPubKey64: ByteArray?,
-    val offeredMtu: Int = RnsCrypto.DEFAULT_LINK_MTU,
-    /** Link cost cíle (RNS 1.6+ keystamp). Použije se jen bez [keys]. */
-    linkCost: Double = 0.0,
-    keys: RnsLinkKeys? = null,
+    val offeredMtu: Int,
+    private val linkKeys: RnsLinkKeys,
+    /** Jen role příjemce: údaje z příchozího LINKREQUEST. `null` = my jsme iniciátor. */
+    private val inbound: InboundRequest?,
 ) {
+    /** Relace v roli iniciátora: odchozí link na [destinationHash]. */
+    constructor(
+        destinationHash: String,
+        destinationPubKey64: ByteArray?,
+        offeredMtu: Int = RnsCrypto.DEFAULT_LINK_MTU,
+        /** Link cost cíle (RNS 1.6+ keystamp). Použije se jen bez [keys]. */
+        linkCost: Double = 0.0,
+        keys: RnsLinkKeys? = null,
+    ) : this(
+        destinationHash = destinationHash,
+        destinationPubKey64 = destinationPubKey64,
+        offeredMtu = offeredMtu,
+        linkKeys = keys ?: RnsLinkKeys.prepare(destinationHash, linkCost),
+        inbound = null,
+    )
+
     enum class State { PENDING, ACTIVE, CLOSED }
+
+    /** Údaje příchozího link requestu (role příjemce, `Link.validate_request`). */
+    private class InboundRequest(
+        val linkId: ByteArray,
+        val peerXPub32: ByteArray,
+        /** Efemérní Ed25519 klíč iniciátora: podepisuje jím důkazy doručení našich paketů. */
+        val peerSigPub32: ByteArray,
+        /** Ed25519 klíč identity naší destinace: podepisuje LRPROOF a naše důkazy doručení. */
+        val identityEdPriv: Ed25519PrivateKeyParameters,
+        val mtu: Int,
+    )
+
+    /** Přijatý link request: relace v roli příjemce a LRPROOF paket, který se má poslat zpět. */
+    class Accepted(val session: RnsLinkSession, val proofPacket: ByteArray)
 
     companion object {
         const val KEEPALIVE_MAX_RTT_SEC = 1.75
         const val KEEPALIVE_MAX_SEC = 360.0
         const val KEEPALIVE_MIN_SEC = 5.0
+
+        /** RTT, které o sobě tvrdí iniciátor v LRRTT, se bere nejvýš do této hodnoty (jinak by natáhl naše timeouty). */
+        private const val MAX_PEER_RTT_SEC = 60.0
+        private const val MS_PER_SEC = 1000.0
+
+        /** Výchozí MTU linku bez signalizace (`RNS.Reticulum.MTU`). */
+        private const val BASE_MTU = 500
+
+        /** Data link requestu: 32B X25519 + 32B Ed25519 (`Link.ECPUBSIZE`), volitelně + 3B signalizace MTU a režimu. */
+        private const val LR_KEYS_SIZE = 64
+        private const val LR_KEY_SIZE = 32
+        private const val LR_SIGNALLED_SIZE = LR_KEYS_SIZE + 3
+        private const val PUB64_SIZE = 64
+        private const val SIG_SIZE = 64
+        private const val BYTE_MASK = 0xFF
+        private const val PACKET_TYPE_MASK = 0x03
+        private const val DEST_TYPE_SHIFT = 2
+        private const val HEADER_TYPE_BIT = 0x40
+        private const val HASHABLE_FLAGS_MASK = 0x0F
+        private const val HEADER_1_DEST_OFFSET = 2
+        private const val HEADER_2_DEST_OFFSET = 18
+        private const val DEST_SIZE = 16
+
+        /**
+         * Role příjemce (`Link.validate_request` + `Link.prove`): z příchozího LINKREQUEST paketu [requestPacket]
+         * na naši destinaci [ownDestinationHash] odvodí klíč linku a sestaví LRPROOF podepsaný klíčem identity
+         * destinace [identityEdPriv]. Vrací `null`, když paket není platný link request na tuto destinaci.
+         *
+         * Link je po přijetí ve stavu PENDING; ACTIVE je až po LRRTT od iniciátora ([handleLinkRtt]).
+         * Keystamp se nevynucuje: pulse4 ohlašuje link cost 0.
+         */
+        fun accept(
+            requestPacket: ByteArray,
+            ownDestinationHash: String,
+            identityEdPriv: Ed25519PrivateKeyParameters,
+            maxMtu: Int = RnsCrypto.DEFAULT_LINK_MTU,
+        ): Accepted? = runCatching {
+            val request = parseLinkRequest(requestPacket, ownDestinationHash, maxMtu)
+            val session = request?.let {
+                RnsLinkSession(
+                    destinationHash = ownDestinationHash,
+                    destinationPubKey64 = null,
+                    offeredMtu = it.mtu,
+                    linkKeys = RnsLinkKeys.prepare(ownDestinationHash, 0.0),
+                    inbound = InboundRequest(it.linkId, it.peerXPub32, it.peerSigPub32, identityEdPriv, it.mtu),
+                )
+            }
+            val proof = session?.takeIf { it.state != State.CLOSED }?.buildLinkProofPacket()
+            if (session != null && proof != null) Accepted(session, proof) else null
+        }.getOrNull()
+
+        private class ParsedLinkRequest(
+            val linkId: ByteArray,
+            val peerXPub32: ByteArray,
+            val peerSigPub32: ByteArray,
+            val mtu: Int,
+        )
+
+        /** Rozebere LINKREQUEST (HEADER_1 i HEADER_2) na SINGLE destinaci [ownDestinationHash]; `null` = neplatný. */
+        private fun parseLinkRequest(packet: ByteArray, ownDestinationHash: String, maxMtu: Int): ParsedLinkRequest? {
+            val flags = (packet.firstOrNull()?.toInt() ?: 0) and BYTE_MASK
+            val isHeader2 = (flags and HEADER_TYPE_BIT) != 0
+            val destOffset = if (isHeader2) HEADER_2_DEST_OFFSET else HEADER_1_DEST_OFFSET
+            val dataOffset = destOffset + DEST_SIZE + 1
+            val data = if (packet.size > dataOffset) packet.copyOfRange(dataOffset, packet.size) else ByteArray(0)
+            val dest16 = if (packet.size > dataOffset) packet.copyOfRange(destOffset, destOffset + DEST_SIZE) else ByteArray(0)
+            val wellFormed = (flags and PACKET_TYPE_MASK) == RnsPacketType.LINKREQUEST &&
+                ((flags shr DEST_TYPE_SHIFT) and PACKET_TYPE_MASK) == RnsDestType.SINGLE &&
+                (data.size == LR_KEYS_SIZE || data.size == LR_SIGNALLED_SIZE) &&
+                MessageDigest.isEqual(dest16, RnsCrypto.hexToBytes(ownDestinationHash))
+            val mtu = if (wellFormed) signalledMtu(data, maxMtu) else null
+            if (mtu == null) return null
+            // Link ID = SHA-256(hashable část bez hops, transport ID a signalizace)[0:16] (Link.link_id_from_lr_packet).
+            val hashable = byteArrayOf((flags and HASHABLE_FLAGS_MASK).toByte()) + dest16 +
+                byteArrayOf(packet[destOffset + DEST_SIZE]) + data.copyOf(LR_KEYS_SIZE)
+            return ParsedLinkRequest(
+                linkId = MessageDigest.getInstance("SHA-256").digest(hashable).copyOf(DEST_SIZE),
+                peerXPub32 = data.copyOfRange(0, LR_KEY_SIZE),
+                peerSigPub32 = data.copyOfRange(LR_KEY_SIZE, LR_KEYS_SIZE),
+                mtu = mtu,
+            )
+        }
+
+        /**
+         * MTU linku ze signalizace link requestu: bez signalizace (odřízl ji hop bez MTU discovery) nebo s nulou
+         * výchozích 500, jinak hodnota sražená na [maxMtu]. `null` = nepodporovaný režim šifrování (jen AES-256-CBC).
+         */
+        private fun signalledMtu(data: ByteArray, maxMtu: Int): Int? {
+            if (data.size != LR_SIGNALLED_SIZE) return BASE_MTU
+            val (rawMtu, mode) = RnsCrypto.decodeSignalling(data, LR_KEYS_SIZE)
+            return when {
+                mode != RnsLinkMode.AES256_CBC -> null
+                rawMtu <= 0 -> BASE_MTU
+                else -> rawMtu.coerceIn(BASE_MTU, maxMtu.coerceAtLeast(BASE_MTU))
+            }
+        }
     }
 
-    private val linkKeys: RnsLinkKeys = keys ?: RnsLinkKeys.prepare(destinationHash, linkCost)
+    /** `true` = link jsme navázali my (iniciátor); `false` = přijatý link request na naši destinaci. */
+    val isInitiator: Boolean get() = inbound == null
 
     @Volatile
     var state: State = State.PENDING
@@ -532,12 +661,116 @@ class RnsLinkSession(
     val linkIdHex: String
 
     init {
-        val dest16 = RnsCrypto.hexToBytes(destinationHash)
-        // Reticulum LinkId = SHA-256(hashable_part_without_hops_and_signalling)[0:16]
-        val hashableFlags = byteArrayOf(RnsPacketType.LINKREQUEST.toByte())
-        val hashable = hashableFlags + dest16 + byteArrayOf(RnsContext.NONE) + ephXPub32 + ephEdPub32
-        linkIdBytes = MessageDigest.getInstance("SHA-256").digest(hashable).copyOf(16)
+        if (inbound != null) {
+            linkIdBytes = inbound.linkId.copyOf()
+        } else {
+            val dest16 = RnsCrypto.hexToBytes(destinationHash)
+            // Reticulum LinkId = SHA-256(hashable_part_without_hops_and_signalling)[0:16]
+            val hashableFlags = byteArrayOf(RnsPacketType.LINKREQUEST.toByte())
+            val hashable = hashableFlags + dest16 + byteArrayOf(RnsContext.NONE) + ephXPub32 + ephEdPub32
+            linkIdBytes = MessageDigest.getInstance("SHA-256").digest(hashable).copyOf(16)
+        }
         linkIdHex = RnsCrypto.bytesToHex(linkIdBytes)
+        if (inbound != null) {
+            // Příjemce zná oba efemérní klíče hned (Link.handshake); bez platného klíče link nevznikne.
+            if (deriveLinkKey(inbound.peerXPub32)) negotiatedMtu = inbound.mtu else state = State.CLOSED
+        }
+    }
+
+    /** X25519 výměna s [peerXPub32] + HKDF (salt = link ID) → Fernet klíč linku. `false` při neplatném klíči. */
+    private fun deriveLinkKey(peerXPub32: ByteArray): Boolean {
+        val agreement = X25519Agreement().apply { init(ephXPriv) }
+        val shared = ByteArray(agreement.agreementSize)
+        try {
+            agreement.calculateAgreement(X25519PublicKeyParameters(peerXPub32, 0), shared, 0)
+            if (RnsCrypto.isAllZeroConstantTime(shared)) return false
+            val derived = RnsCrypto.hkdfSha256(shared, salt = linkIdBytes, length = 64)
+            try {
+                fernet = RnsCrypto.RnsFernet(derived)
+            } finally {
+                derived.fill(0)
+            }
+        } finally {
+            shared.fill(0)
+        }
+        return true
+    }
+
+    private fun updateKeepaliveFromRtt() {
+        keepaliveIntervalMs = (rttSec * (KEEPALIVE_MAX_SEC / KEEPALIVE_MAX_RTT_SEC))
+            .coerceIn(KEEPALIVE_MIN_SEC, KEEPALIVE_MAX_SEC)
+            .toLong() * 1000L
+    }
+
+    /** Podpis Ed25519 klíčem [key] nad [data]. */
+    private fun sign(key: Ed25519PrivateKeyParameters, data: ByteArray): ByteArray {
+        val signer = Ed25519Signer()
+        signer.init(true, key)
+        signer.update(data, 0, data.size)
+        return signer.generateSignature()
+    }
+
+    /** Role příjemce: LRPROOF = podpis(link_id + náš X25519 + Ed25519 identity + signalizace) + náš X25519 + signalizace. */
+    private fun buildLinkProofPacket(): ByteArray? {
+        val req = inbound?.takeIf { fernet != null } ?: return null
+        val signalling = RnsCrypto.encodeSignalling(negotiatedMtu, mode = RnsLinkMode.AES256_CBC)
+        val identityEdPub32 = req.identityEdPriv.generatePublicKey().encoded
+        val sig64 = sign(req.identityEdPriv, linkIdBytes + ephXPub32 + identityEdPub32 + signalling)
+        val flags = RnsCrypto.packetFlags(
+            RnsHeaderType.HEADER_1,
+            RnsTransportType.BROADCAST,
+            RnsDestType.LINK,
+            RnsPacketType.PROOF,
+        )
+        return byteArrayOf(flags, 0x00) + linkIdBytes + byteArrayOf(RnsContext.LRPROOF) + sig64 + ephXPub32 + signalling
+    }
+
+    /**
+     * Role příjemce: LRRTT od iniciátora dokončí handshake (`Link.rtt_packet`) a link přejde do ACTIVE.
+     * RTT = větší z naměřeného a hlášeného (hlášené omezeno, ať cizí strana nenatáhne naše timeouty).
+     */
+    fun handleLinkRtt(ciphertext: ByteArray): Boolean {
+        val plain = if (inbound != null && state == State.PENDING) {
+            decryptLinkPayload(ciphertext, enforceReplayProtection = true)
+        } else {
+            null
+        }
+        val peerRtt = plain?.let { runCatching { MsgPack.decode(it).first }.getOrNull() as? Number }?.toDouble()
+        if (peerRtt == null || peerRtt.isNaN() || peerRtt < 0.0) return false
+        val measured = (System.currentTimeMillis() - createdAtMs).coerceAtLeast(1L) / MS_PER_SEC
+        rttSec = maxOf(measured, minOf(peerRtt, MAX_PEER_RTT_SEC))
+        updateKeepaliveFromRtt()
+        state = State.ACTIVE
+        return true
+    }
+
+    /**
+     * Role příjemce: ověří LINKIDENTIFY (`veřejný klíč 64B + podpis(link_id + klíč)`, Link.py `identify`)
+     * a vrátí 64B veřejný klíč identity, kterou se iniciátor prokázal; jinak `null`.
+     */
+    fun verifyLinkIdentify(ciphertext: ByteArray): ByteArray? {
+        val plain = if (inbound != null && state == State.ACTIVE) {
+            decryptLinkPayload(ciphertext, enforceReplayProtection = true)
+        } else {
+            null
+        }
+        if (plain == null || plain.size != PUB64_SIZE + SIG_SIZE) return null
+        val pub64 = plain.copyOfRange(0, PUB64_SIZE)
+        val signed = linkIdBytes + pub64
+        val verifier = Ed25519Signer()
+        verifier.init(false, Ed25519PublicKeyParameters(pub64, LR_KEY_SIZE))
+        verifier.update(signed, 0, signed.size)
+        return pub64.takeIf { verifier.verifySignature(plain.copyOfRange(PUB64_SIZE, plain.size)) }
+    }
+
+    /**
+     * Explicitní důkaz doručení přijatého link paketu (`Link.prove_packet`): hash paketu + podpis klíčem naší
+     * strany linku (příjemce = klíč identity destinace, iniciátor = efemérní klíč z link requestu).
+     */
+    fun buildPacketProof(packetHash32: ByteArray): ByteArray? {
+        if (state != State.ACTIVE || packetHash32.size != LR_KEY_SIZE) return null
+        val sig64 = sign(inbound?.identityEdPriv ?: ephEdPriv, packetHash32)
+        return buildUnencryptedLinkPacket(RnsPacketType.PROOF, RnsContext.NONE, packetHash32 + sig64)
     }
 
     fun buildLinkRequestPacket(transportId16: ByteArray? = null): ByteArray {
@@ -564,7 +797,7 @@ class RnsLinkSession(
 
     /** Zpracuje příchozí LRPROOF (context = 0xFF) a vrátí paket LRRTT pro dokončení handshake. */
     fun handleLinkProof(proofPayload: ByteArray): ByteArray? {
-        if (state != State.PENDING) return null
+        if (inbound != null || state != State.PENDING) return null
         if (proofPayload.size < 64 + 32) return null
         val pub64 = destinationPubKey64 ?: return null
         if (pub64.size < 64) return null
@@ -589,20 +822,7 @@ class RnsLinkSession(
         verifier.update(signed, 0, signed.size)
         if (!verifier.verifySignature(sig64)) return null
 
-        val agreement = X25519Agreement().apply { init(ephXPriv) }
-        val shared = ByteArray(agreement.agreementSize)
-        try {
-            agreement.calculateAgreement(X25519PublicKeyParameters(peerXPub32, 0), shared, 0)
-            if (RnsCrypto.isAllZeroConstantTime(shared)) return null
-            val derived = RnsCrypto.hkdfSha256(shared, salt = linkIdBytes, length = 64)
-            try {
-                fernet = RnsCrypto.RnsFernet(derived)
-            } finally {
-                derived.fill(0)
-            }
-        } finally {
-            shared.fill(0)
-        }
+        if (!deriveLinkKey(peerXPub32)) return null
         negotiatedMtu = candidateMtu
         state = State.ACTIVE
         val now = System.currentTimeMillis()
@@ -610,9 +830,7 @@ class RnsLinkSession(
         lastInboundMs = now
 
         rttSec = ((lastActivityMs - createdAtMs).coerceAtLeast(1L)) / 1000.0
-        keepaliveIntervalMs = (rttSec * (KEEPALIVE_MAX_SEC / KEEPALIVE_MAX_RTT_SEC))
-            .coerceIn(KEEPALIVE_MIN_SEC, KEEPALIVE_MAX_SEC)
-            .toLong() * 1000L
+        updateKeepaliveFromRtt()
         val rttPayload = MsgPack.encode(rttSec)
         return buildEncryptedLinkPacket(context = RnsContext.LRRTT, plaintext = rttPayload)
     }
@@ -673,12 +891,13 @@ class RnsLinkSession(
 
     fun verifyPacketProof(proofPayload: ByteArray, expectedPacketHash32: ByteArray): Boolean {
         if (proofPayload.size < 32 + 64) return false
-        val pub64 = destinationPubKey64 ?: return false
-        if (pub64.size < 64) return false
+        // Důkaz podepisuje protistrana linku: cíl klíčem své identity, iniciátor efemérním klíčem z link requestu.
+        val peerEdPub32 = inbound?.peerSigPub32
+            ?: destinationPubKey64?.takeIf { it.size >= 64 }?.copyOfRange(32, 64)
+            ?: return false
         val packetHash32 = proofPayload.copyOfRange(0, 32)
         if (!MessageDigest.isEqual(packetHash32, expectedPacketHash32)) return false
         val sig64 = proofPayload.copyOfRange(32, 96)
-        val peerEdPub32 = pub64.copyOfRange(32, 64)
         val verifier = Ed25519Signer()
         verifier.init(false, Ed25519PublicKeyParameters(peerEdPub32, 0))
         verifier.update(packetHash32, 0, packetHash32.size)
@@ -735,12 +954,8 @@ class RnsLinkSession(
     }
 
     fun buildIdentifyPacket(pubKey64: ByteArray, edPriv: Ed25519PrivateKeyParameters): ByteArray? {
-        if (state != State.ACTIVE || pubKey64.size != 64) return null
-        val signedData = linkIdBytes + pubKey64
-        val signer = Ed25519Signer()
-        signer.init(true, edPriv)
-        signer.update(signedData, 0, signedData.size)
-        val sig64 = signer.generateSignature()
+        if (inbound != null || state != State.ACTIVE || pubKey64.size != 64) return null
+        val sig64 = sign(edPriv, linkIdBytes + pubKey64)
         val pkt = buildEncryptedLinkPacket(context = RnsContext.LINKIDENTIFY, plaintext = pubKey64 + sig64) ?: return null
         identified = true
         return pkt

@@ -1,14 +1,10 @@
 package app.pulse4.android.di
 
-import app.pulse4.domain.runCatchingCancellable
-import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.ConsentVerdict
-import app.pulse4.sharing.Group
 import app.pulse4.sync.BuiltInHandlers
 import app.pulse4.sync.HandlerResult
 import app.pulse4.sync.KindHandler
 import app.pulse4.sync.Kinds
-import app.pulse4.sync.ReceiverStore
 
 /**
  * Inbound handlers of the guardian-consent protocol plus the (generalized, either direction) family-link request /
@@ -37,6 +33,10 @@ internal fun buildGuardianConsentHandlers(shareService: ShareService): Map<Strin
         Kinds.GUARDIAN_AGE_RELEASE to KindHandler { env, payload, _, nowMs ->
             c.onAgeRelease(env.recipient, env.author, payload, nowMs)
         },
+        // Review B-02: the released child tells its former guardians; their supervision ends on their phones too.
+        Kinds.GUARDIAN_AGE_RELEASED to KindHandler { env, payload, _, _ ->
+            c.ageRelease.onReleasedNotice(env.recipient, env.author, payload)
+        },
         Kinds.FAMILY_LINK_REQUEST to KindHandler { env, payload, _, nowMs ->
             c.onFamilyLinkRequest(env.recipient, env.author, payload, nowMs)
         },
@@ -46,39 +46,21 @@ internal fun buildGuardianConsentHandlers(shareService: ShareService): Map<Strin
         Kinds.FAMILY_LINK_REVOKE to KindHandler { env, payload, _, nowMs ->
             c.onFamilyLinkRevoke(env.recipient, env.author, payload, nowMs)
         },
-        // A non-ADULT device never becomes a circle member without a guardian approval: the base handler still
-        // validates authority, but a group that would include this device is parked as an invitation instead.
+        // The base handler checks authority and merges concurrent changes; [CircleConsentGate] then decides what is
+        // stored. On a non-ADULT device a copy the guardian's approval does not cover is parked, and only the part
+        // of it that narrows the circle is applied at once (review B-01).
         Kinds.MEMBERSHIP_UPDATE to KindHandler { env, payload, store, nowMs ->
-            val previous = runCatchingCancellable { store.group(env.objectId) }.getOrNull()
-            if (c.age.state == AgeState.ADULT) {
-                val adultResult = BuiltInHandlers.membershipUpdate.handle(env, payload, store, nowMs)
-                if (adultResult == HandlerResult.Applied) {
-                    store.group(env.objectId)?.let { shareService.pruneAfterReceivedGroupChange(previous, it, nowMs) }
-                }
-                return@KindHandler adultResult
-            }
-            var captured: Group? = null
-            val capturing = object : ReceiverStore by store {
-                override fun putGroup(group: Group) {
-                    captured = group
-                }
-                override fun putGroup(group: Group, author: String) {
-                    captured = group
-                }
-            }
-            val result = BuiltInHandlers.membershipUpdate.handle(env, payload, capturing, nowMs)
-            val g = captured
+            val capture = c.circles.capture(store, env.objectId)
+            val result = BuiltInHandlers.membershipUpdate.handle(env, payload, capture, nowMs)
+            val g = capture.group
             if (result == HandlerResult.Applied && g != null) {
-                if (env.recipient in g.members && !c.isMembershipAllowed(env.recipient, g.id, nowMs, g)) {
-                    c.parkCircleInvite(env.recipient, env.author, g, payload, nowMs)
-                    // Audit 2026-12 (4): only the widening waits for the guardian; removals apply now.
-                    shareService.applyParkedRemovals(previous, g, store, env.author, nowMs)
-                } else {
-                    store.putGroup(g, env.author)
-                    shareService.pruneAfterReceivedGroupChange(previous, g, nowMs)
-                }
+                c.circles.accept(env.recipient, env.author, g, capture.peerCopy, store, nowMs, payload)
             }
             result
+        },
+        // Review B-08: a member answers an invitation (waits for its guardian, joined, declined).
+        Kinds.MEMBERSHIP_RESPONSE to KindHandler { env, payload, store, nowMs ->
+            c.circles.onResponse(env.recipient, env.author, payload, store, nowMs)
         },
     )
 }

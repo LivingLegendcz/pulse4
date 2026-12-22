@@ -169,4 +169,16 @@ class FitImporterTest {
         assertTrue(FitImporter.parseSessionIndex(ByteArray(0)).isEmpty())
         assertTrue(FitImporter.parseSessionIndex("not-a-fit".toByteArray()).isEmpty())
     }
+
+    @Test fun `yoga breathing elliptical and indoor rowing are other activities, strength stays strength`() {
+        val training = com.garmin.fit.Sport.TRAINING
+        val equipment = com.garmin.fit.Sport.FITNESS_EQUIPMENT
+        assertEquals(Sport.OTHER, FitImporter.mapSport(training, com.garmin.fit.SubSport.YOGA))
+        assertEquals(Sport.OTHER, FitImporter.mapSport(training, com.garmin.fit.SubSport.BREATHING))
+        assertEquals(Sport.OTHER, FitImporter.mapSport(equipment, com.garmin.fit.SubSport.ELLIPTICAL))
+        assertEquals(Sport.OTHER, FitImporter.mapSport(equipment, com.garmin.fit.SubSport.INDOOR_ROWING))
+        assertEquals(Sport.OTHER, FitImporter.mapSport(com.garmin.fit.Sport.ROWING, null))
+        assertEquals(Sport.STRENGTH, FitImporter.mapSport(training, com.garmin.fit.SubSport.STRENGTH_TRAINING))
+        assertEquals(Sport.SWIMMING, FitImporter.mapSport(com.garmin.fit.Sport.SWIMMING, com.garmin.fit.SubSport.LAP_SWIMMING))
+    }
 }

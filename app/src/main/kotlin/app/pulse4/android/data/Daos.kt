@@ -30,7 +30,8 @@ interface ObservationDao {
     @Query("UPDATE observation SET quality = 'OK' WHERE id = :id") fun confirm(id: String)
     @Query("SELECT DISTINCT localDate FROM observation WHERE deleted = 0 AND localDate IS NOT NULL AND localDate BETWEEN :from AND :to") fun datesWithData(from: String, to: String): List<String>
     @Query("DELETE FROM observation WHERE id LIKE 'garmin-hist-%'") fun deleteSyntheticHistory()
-    @Query("DELETE FROM observation WHERE provider = 'GARMIN_PERSONAL' AND type = 'SLEEP_DURATION' AND id NOT LIKE '%SLEEP_DURATION%' AND localDate IN (:dates)") fun deleteLegacyGarminSleepForDates(dates: List<String>)
+    /** ID řádků daných typů v pořadí posledního zápisu: `REPLACE` přidělí řádku při každém zápisu nové `rowid`. */
+    @Query("SELECT id FROM observation WHERE type IN (:types) ORDER BY rowid") fun idsInWriteOrder(types: List<String>): List<String>
     /** Fyzicky odstraní soft-smazaná pozorování starší než [beforeUtcMs] (slouží jen jako tombstony re-importu v posledních ~2 letech). */
     @Query("DELETE FROM observation WHERE deleted = 1 AND startUtcMs < :beforeUtcMs") fun purgeDeletedBefore(beforeUtcMs: Long): Int
 }
@@ -82,6 +83,9 @@ interface ActivityDao {
 
     fun track(id: String): TrackRow? = trackStored(id)?.let { it.copy(json = TrackCodec.decode(it.json)) }
     @Query("SELECT COUNT(*) FROM activity") fun count(): Int
+    @Query("SELECT * FROM activity WHERE startUtcMs BETWEEN :fromMs AND :toMs") fun between(fromMs: Long, toMs: Long): List<ActivityRow>
+    @Query("DELETE FROM activity WHERE id = :id") fun delete(id: String)
+    @Query("DELETE FROM track WHERE activityId = :id") fun deleteTrack(id: String)
     @Query("DELETE FROM activity") fun deleteAll()
     @Query("DELETE FROM track") fun deleteAllTracks()
 }
@@ -128,11 +132,11 @@ interface OutboxDao {
     @Query("SELECT * FROM outbox") fun all(): List<OutboxRow>
     @Query("SELECT * FROM outbox WHERE state IN ('QUEUED','HANDED_TO_TRANSPORT','STORED_IN_PROPAGATION')") fun openRows(): List<OutboxRow>
     /** Jen klíče položek v konečném stavu (bez BLOBu `wire`) – pro úklid cache depozitů při každém pumpu. */
-    @Query("SELECT eventId, recipient FROM outbox WHERE state IN ('CANCELLED','SUPERSEDED','ACKED','FAILED_PERMANENT')") fun terminalKeys(): List<OutboxKey>
+    @Query("SELECT eventId, recipient FROM outbox WHERE state IN ('CANCELLED','SUPERSEDED','ACKED','FAILED_PERMANENT','REJECTED_BY_PEER')") fun terminalKeys(): List<OutboxKey>
     @Query("SELECT * FROM outbox ORDER BY createdAtMs DESC LIMIT 1000") fun recent(): Flow<List<OutboxRow>>
     @Query("DELETE FROM outbox WHERE state IN ('SUPERSEDED','CANCELLED') AND createdAtMs < :before") fun purge(before: Long)
     /** Potvrzené a trvale/definitivně neúspěšné položky se drží jen pro přehled v UI; po [before] se mažou (outbox jinak roste donekonečna). */
-    @Query("DELETE FROM outbox WHERE state IN ('ACKED','FAILED_PERMANENT','EXPIRED_NEEDS_SNAPSHOT') AND createdAtMs < :before") fun purgeFinished(before: Long): Int
+    @Query("DELETE FROM outbox WHERE state IN ('ACKED','FAILED_PERMANENT','EXPIRED_NEEDS_SNAPSHOT','REJECTED_BY_PEER') AND createdAtMs < :before") fun purgeFinished(before: Long): Int
     @Query("DELETE FROM outbox WHERE state = 'ACKED'") fun deleteAcked(): Int
     @Query("DELETE FROM outbox") fun deleteAll()
 }

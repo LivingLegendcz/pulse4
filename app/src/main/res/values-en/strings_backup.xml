@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Backup, restore and key-storage recovery texts. Czech is in values/strings_backup.xml. -->
+<resources>
+    <string name="backup_passphrase_label">Backup passphrase (at least %1$d characters for a new backup)</string>
+    <string name="backup_step_preparing">Preparing the backup…</string>
+    <string name="backup_step_saving">Saving the backup and verifying the written file…</string>
+    <string name="backup_step_restoring">Restoring data from the backup…</string>
+    <string name="backup_prepared">The backup is ready (%1$s). Choose where to save it.</string>
+    <string name="backup_choose_location">Choose location</string>
+    <string name="backup_discard">Discard</string>
+    <string name="backup_saved">The backup is saved and the written file is verified (%1$s).</string>
+    <string name="backup_restored">Records restored: %1$d.</string>
+    <string name="backup_restored_nothing">The backup contains nothing that is missing on this phone.</string>
+    <string name="backup_restored_present">Already on the phone: %1$d.</string>
+    <string name="backup_restored_skipped">Skipped items this app version cannot read: %1$d.</string>
+    <string name="backup_detail">Details: %1$s</string>
+    <string name="backup_problem_export_failed">The backup could not be created.</string>
+    <string name="backup_problem_prepared_missing">The prepared backup is no longer on the phone, so no file was saved. Create the backup again.</string>
+    <string name="backup_problem_write_failed">The backup could not be written to the chosen location. Choose another location.</string>
+    <string name="backup_problem_copy_mismatch">The written file differs from the backup, so it was deleted. Choose another location.</string>
+    <string name="backup_problem_not_verified">The file was written but could not be read back and verified. Save the backup to another location as well.</string>
+    <string name="backup_problem_passphrase_missing">Enter the backup passphrase and choose the file again.</string>
+    <string name="backup_problem_read_failed">The chosen file could not be read.</string>
+    <string name="backup_problem_bad_archive">The backup cannot be restored. Nothing was written to the phone.</string>
+    <string name="backup_problem_restore_failed">The restore failed. Nothing was written to the phone.</string>
+    <string name="backup_problem_picker_unavailable">The system file picker is not available on this phone.</string>
+    <string name="recovery_checking">Checking…</string>
+    <string name="recovery_transient_text">Android key storage did not respond (%1$s: %2$s). No data was deleted. Try again in a moment.</string>
+    <string name="recovery_db_key_text">The database key could not be decrypted (%1$s: %2$s). No data was deleted.</string>
+    <string name="recovery_identity_text">The private Reticulum identity could not be decrypted (%1$s: %2$s). Your data on the phone is untouched.</string>
+    <string name="recovery_db_unreadable_title">The database could not be opened</string>
+    <string name="recovery_db_unreadable_text">The database could not be opened (%1$s). The cause may be full storage, a damaged file or a fault after an app update. No data was deleted.</string>
+    <string name="recovery_wait_hint">Close the app and open it again, or restart the phone. If the error persists after that, the app will offer more options.</string>
+    <string name="recovery_db_options_hint">The error persists after restarting the app. The database can be replaced by a new one and filled from a .p4bk backup. Your identity and pairings stay.</string>
+    <string name="recovery_identity_options_hint">The error persists after restarting the app. A .p4bk backup does not contain the identity, so it cannot be restored from one. A new identity cancels pairings with contacts and sharing; the data on the phone stays.</string>
+    <string name="recovery_restore_into_new_db">New database and restore from backup</string>
+    <string name="recovery_restore_confirm_title">Replace the database and restore from backup?</string>
+    <string name="recovery_restore_confirm_text">The backup is fully verified first. Then the unreadable database on the phone is deleted, a new one is created and filled from the backup. Your identity and pairings stay.</string>
+    <string name="recovery_choose_backup">Choose backup file</string>
+    <string name="recovery_new_db_confirm_title">Create a new database?</string>
+    <string name="recovery_new_db_confirm_text">The unreadable database is deleted and a new, empty one is created. The network identity and other undamaged secrets stay. If the trouble started after an app update, consider waiting for the next update first.</string>
+    <string name="recovery_new_db_confirm">Create new database</string>
+    <string name="recovery_new_identity_confirm_title">Create a new identity?</string>
+    <string name="recovery_new_identity_confirm_text">Creating a new identity cancels existing pairings with contacts and sharing; the device will have to be paired again.</string>
+    <string name="recovery_new_identity_confirm">Create new identity</string>
+    <string name="recovery_continue_without_restore">Continue without restore</string>
+    <string name="recovery_step_restoring">Verifying the backup and restoring data…</string>
+    <string name="recovery_step_resetting">Preparing new storage…</string>
+    <string name="recovery_problem_still_failing">It still does not work. Try again in a moment.</string>
+    <string name="recovery_problem_not_allowed">This action is not available yet: the error has to repeat after the app is started again.</string>
+    <string name="recovery_problem_backup_unreadable">The backup file could not be read. Nothing was deleted.</string>
+    <string name="recovery_problem_backup_rejected">The backup could not be opened. Nothing was deleted.</string>
+    <string name="recovery_problem_restore_failed">The new database is ready, but restoring the backup failed. Choose another backup or continue without restore; a backup can also be restored later in Settings.</string>
+    <string name="recovery_problem_reset_failed">The new storage could not be prepared.</string>
+</resources>

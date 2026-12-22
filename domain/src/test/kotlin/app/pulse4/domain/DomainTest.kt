@@ -10,6 +10,17 @@ class DomainTest {
         id: String, p: Provider, t: Long, v: Double, type: MetricType = MetricType.WEIGHT, acc: String = "a",
     ) = MetricObservation(id, p, acc, id, type, t, null, v, "Europe/Prague")
 
+    @Test fun `stored ECG classification is decoded as a code and never as a threshold`() {
+        EcgAfibClassification.entries.forEach { assertEquals(it, EcgAfibClassification.fromValue(it.code)) }
+        // Neprůkazný záznam (2) není nález a neznámá klasifikace (-1) není norma.
+        assertEquals(EcgAfibClassification.INCONCLUSIVE, EcgAfibClassification.fromValue(2.0))
+        assertEquals(EcgAfibClassification.UNKNOWN, EcgAfibClassification.fromValue(-1.0))
+        // Cokoli mimo přesné kódy je neznámé, ne zaokrouhlené na nejbližší kód.
+        listOf(0.5, 1.9, 3.0, 7.0, Double.NaN).forEach {
+            assertEquals(EcgAfibClassification.UNKNOWN, EcgAfibClassification.fromValue(it), "value=$it")
+        }
+    }
+
     @Test fun `import key is deterministic and prefers external id`() {
         val a = ImportKey.of(Provider.GARMIN_PERSONAL, "acc", null, listOf("1", "2"))
         val b = ImportKey.of(Provider.GARMIN_PERSONAL, "acc", null, listOf("1", "2"))

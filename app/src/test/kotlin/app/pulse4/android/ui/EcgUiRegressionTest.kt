@@ -36,6 +36,15 @@ class EcgUiRegressionTest {
     )
 
     @Test
+    fun `inconclusive ECG is never labelled as AFib and an unknown classification never as normal`() {
+        assertEquals(app.pulse4.android.R.string.ecg_afib_none, ecgAfibLabelRes(0.0))
+        assertEquals(app.pulse4.android.R.string.ecg_afib_detected, ecgAfibLabelRes(1.0))
+        assertEquals(app.pulse4.android.R.string.ecg_afib_inconclusive, ecgAfibLabelRes(2.0))
+        assertEquals(app.pulse4.android.R.string.ecg_afib_unknown, ecgAfibLabelRes(-1.0))
+        assertEquals(app.pulse4.android.R.string.ecg_afib_unknown, ecgAfibLabelRes(5.0))
+    }
+
+    @Test
     fun `RE-2 pickLatestEcgObservation prefers typed ECG_QTC over deleted legacy ECG and ties by priority`() {
         val rows = listOf(
             obs("legacy", MetricType.ECG, startUtcMs = 2_000L, value = 410.0, deleted = true),
@@ -103,7 +112,9 @@ class EcgUiRegressionTest {
 
         val afibObs = obs("afib1", MetricType.ECG_AFIB, 2_000L, 1.0)
         val withAfib = OuraScoreCalculator.calculate(emptyMap(), null, singleWeight, afibObs, fmt)
-        assertEquals(OuraRating.ATTENTION, withAfib.getValue(OuraPillar.BODY).rating)
+        // F-08/I-10: klasifikace EKG není stav „pozor“; neutrální štítek s odkazem na lékaře.
+        assertEquals(OuraRating.NO_DATA, withAfib.getValue(OuraPillar.BODY).rating)
+        assertEquals("EKG: proberte s lékařem", withAfib.getValue(OuraPillar.BODY).ratingLabel)
 
         val today = LocalDate.of(2026, 11, 18)
         val highPwvSeries = MetricSeries.build(
@@ -119,6 +130,8 @@ class EcgUiRegressionTest {
             null,
             fmt,
         )
-        assertEquals(OuraRating.ATTENTION, withHighPwv.getValue(OuraPillar.BODY).rating)
+        // F-08: PWV nad 10 m/s aplikace sama nehodnotí (žádný klinický práh).
+        assertNull(withHighPwv.getValue(OuraPillar.BODY).rating)
+        assertNull(withHighPwv.getValue(OuraPillar.BODY).ratingLabel)
     }
 }

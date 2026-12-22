@@ -3,7 +3,9 @@ package app.pulse4.sharing
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
+import app.pulse4.domain.SleepWindows
 import app.pulse4.domain.TrendSelector
+import app.pulse4.domain.Weighings
 import java.time.LocalDate
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -13,14 +15,25 @@ import kotlinx.serialization.json.put
 
 /** Z pozorování jednoho místního dne sestaví hodnoty polí. Pole bez dat se vynechá, nikdy se nenahradí nulou. */
 object OwnerDayAssembler {
+    /** Pořadí zdrojů spánku: když den hlásí víc zdrojů, sečte se jen ten první z tohoto seznamu. */
+    private val SLEEP_PROVIDER_ORDER = listOf(
+        Provider.GARMIN_PERSONAL,
+        Provider.GARMIN_EXTENDED, Provider.GARMIN_DIRECT,
+        Provider.WITHINGS_API,
+        Provider.HEALTH_CONNECT,
+        Provider.MANUAL,
+    )
+
     /**
      * Váha a tělesný tuk jdou přes stejný výběr jako trend: jedno měření na shluk duplicit napříč zdroji a bez nejednoznačných
-     * (podezřelých) měření, takže se sdílí totéž, co vidí vlastník v trendu. [weightPreference] je priorita zdrojů.
+     * (podezřelých) měření. [weightPreference] je priorita zdrojů, výchozí je stejná jako u vlastníkova trendu.
+     * Volající předává řádky už omezené na vlastníkův pohled (aktivní profil, ochranný váhový filtr, vyřazená a
+     * nerozhodnutá vážení – viz `Weighings`), takže se sdílí totéž, co vlastník vidí ve svých grafech.
      */
     fun assemble(
         date: LocalDate,
         observations: List<MetricObservation>,
-        weightPreference: List<Provider> = listOf(Provider.WITHINGS_API, Provider.HEALTH_CONNECT, Provider.MANUAL, Provider.GARMIN_PERSONAL),
+        weightPreference: List<Provider> = Weighings.DEFAULT_PREFERENCE,
     ): OwnerDay {
         val live = observations.filter { !it.deleted && it.localDate == date.toString() }
         val body = setOf(MetricType.WEIGHT, MetricType.BODY_FAT)
@@ -31,14 +44,8 @@ object OwnerDayAssembler {
         val values = LinkedHashMap<Field, JsonElement>()
         val fieldTimestamps = LinkedHashMap<Field, Long>()
 
-        val sleepProviderOrder = listOf(
-            Provider.GARMIN_PERSONAL,
-            Provider.GARMIN_EXTENDED, Provider.GARMIN_DIRECT,
-            Provider.WITHINGS_API,
-            Provider.HEALTH_CONNECT,
-            Provider.MANUAL,
-        )
-        val sleepDur = selectPreferredProvider(of(MetricType.SLEEP_DURATION), sleepProviderOrder)
+        // Překrývající se okna téhož zdroje jsou tatáž noc uložená dvakrát: do součtu jde jen jedno z nich.
+        val sleepDur = SleepWindows.distinctNights(selectPreferredProvider(of(MetricType.SLEEP_DURATION), SLEEP_PROVIDER_ORDER))
         if (sleepDur.isNotEmpty()) {
             values[Field.SLEEP_DURATION] = JsonPrimitive(sleepDur.sumOf { it.value })
             fieldTimestamps[Field.SLEEP_DURATION] = sleepDur.maxOf(::tsOf)
@@ -51,8 +58,12 @@ object OwnerDayAssembler {
         val bb = of(MetricType.BODY_BATTERY)
         if (bb.isNotEmpty()) {
             val bbMaxTs = bb.maxOf(::tsOf)
-            values[Field.BB_LAST] = JsonPrimitive(bb.last().value)
-            fieldTimestamps[Field.BB_LAST] = tsOf(bb.last())
+            // Denní hodnotou Body Battery je denní maximum, stejně jako ve vlastníkových grafech: z Garmin Connect
+            // přichází jeden řádek s maximem dne, přímo z hodinek řada úseků. Poslední vzorek dne by u obou zdrojů
+            // znamenal něco jiného. Název pole zůstává kvůli starším verzím příjemců.
+            val peak = bb.maxBy { it.value }
+            values[Field.BB_LAST] = JsonPrimitive(peak.value)
+            fieldTimestamps[Field.BB_LAST] = tsOf(peak)
             values[Field.BB_MIN_MAX] = buildJsonObject { put("min", bb.minOf { it.value }); put("max", bb.maxOf { it.value }) }
             fieldTimestamps[Field.BB_MIN_MAX] = bbMaxTs
             values[Field.BB_SERIES] = series(bb)
@@ -103,7 +114,7 @@ object OwnerDayAssembler {
         date: LocalDate,
         observations: List<MetricObservation>,
         grant: ShareGrant,
-        weightPreference: List<Provider> = listOf(Provider.WITHINGS_API, Provider.HEALTH_CONNECT, Provider.MANUAL, Provider.GARMIN_PERSONAL),
+        weightPreference: List<Provider> = Weighings.DEFAULT_PREFERENCE,
     ): OwnerDay = assemble(date, observations.filter { grant.allowsProvider(it.provider) }, weightPreference)
 
     private fun series(o: List<MetricObservation>) = JsonArray(o.map { JsonArray(listOf(JsonPrimitive(it.startUtcMs), JsonPrimitive(it.value))) })

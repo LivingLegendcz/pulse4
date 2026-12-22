@@ -4,6 +4,7 @@ import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.PrivacyZone
 import app.pulse4.sync.Wire
+import app.pulse4.ui.StoredMapChoice
 import app.pulse4.ui.SyncProvider
 import app.pulse4.ui.SyncSchedule
 import app.pulse4.ui.UnitSystem
@@ -14,57 +15,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import java.util.concurrent.ConcurrentHashMap
 
-enum class NetworkMode { AUTO, LOCAL_ONLY, MANUAL }
-
 /**
- * Mapový podklad. Názvy enum konstant (`CARTO_DARK`, `CARTO_VOYAGER`) jsou zachovány
- * kvůli zpětné kompatibilitě s již uloženým nastavením uživatelů v databázi (`mapProvider`),
- * i když dlaždice dnes obsluhuje Esri Dark Canvas resp. CyclOSM (viz [attribution]).
+ * Způsob připojení ke kruhům. `OWN_NODE` = jen uzel, který si uživatel vybral (bez ohlašování a hledání na místní
+ * Wi-Fi); `MANUAL` = síť vypnutá, odesílá se jen ruční synchronizací (v UI se nenabízí). Uložené hodnoty viz
+ * [NetworkModeStorage].
  */
-enum class MapProvider(val title: String, val shortLabel: String, val subtitle: String, val attribution: String) {
-    CARTO_DARK(
-        title = "Dark Canvas (Tmavá sportovní)",
-        shortLabel = "Tmavá",
-        subtitle = "Kontrastní tmavý mapový podklad ideální pro čitelnost GPS trasy",
-        attribution = "Tiles © Esri, HERE, Garmin, OpenStreetMap contributors"
-    ),
-    OSM_STANDARD(
-        title = "OpenStreetMap (Klasická)",
-        shortLabel = "OSM",
-        subtitle = "Podrobná celosvětová mapa ulic, stezek a bodů zájmu",
-        attribution = "© OpenStreetMap contributors"
-    ),
-    OPENTOPOMAP(
-        title = "OpenTopoMap (Turistická & vrstevnice)",
-        shortLabel = "Topo",
-        subtitle = "Topografická mapa s vrstevnicemi, výškopisem a turistickými cestami",
-        attribution = "© OpenStreetMap contributors, SRTM | © OpenTopoMap"
-    ),
-    CARTO_VOYAGER(
-        title = "CyclOSM (Sportovní & Cyklo/Běh)",
-        shortLabel = "CyclOSM",
-        subtitle = "Sportovní mapa se zvýrazněním stezek, cyklotras a terénu",
-        attribution = "© OpenStreetMap contributors, CyclOSM"
-    ),
-    ESRI_SATELLITE(
-        title = "Esri World Imagery (Satelitní)",
-        shortLabel = "Satelit",
-        subtitle = "Letecké a satelitní snímky povrchu",
-        attribution = "Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics"
-    ),
-    CUSTOM_URL(
-        title = "Vlastní MapLibre URL",
-        shortLabel = "Vlastní",
-        subtitle = "Vlastní JSON styl mapy zadaný v poli URL níže",
-        attribution = "Vlastní zdroj dlaždic"
-    ),
-    OFFLINE_CANVAS(
-        title = "Bez mapového podkladu (Offline plátno)",
-        shortLabel = "Offline",
-        subtitle = "Pouze čistá vektorová křivka trasy bez stahování dlaždic ze sítě",
-        attribution = "Offline vektorové vykreslení"
-    )
-}
+enum class NetworkMode { AUTO, LOCAL_ONLY, MANUAL, OWN_NODE }
 
 /**
  * Nastavení v databázi (bez tajemství). Výchozí gateway je přednastavena, ale host i port jsou změnitelné;
@@ -190,27 +146,35 @@ class Settings(private val dbProvider: () -> AppDatabase) {
 
     private fun refreshFlowsFromCache() {
         _unitSystemFlow.value = runCatchingCancellable { UnitSystem.valueOf(get("unitSystem", UnitSystem.METRIC.name)) }.getOrDefault(UnitSystem.METRIC)
-        _mapProviderFlow.value = runCatchingCancellable { MapProvider.valueOf(get("mapProvider", MapProvider.CARTO_DARK.name)) }.getOrDefault(MapProvider.CARTO_DARK)
-        _networkModeFlow.value = runCatchingCancellable { NetworkMode.valueOf(get("networkMode", NetworkMode.AUTO.name)) }.getOrDefault(NetworkMode.AUTO)
-        _backgroundServiceEnabledFlow.value = get("backgroundServiceEnabled", "true").toBoolean()
+        readMapChoice()
+        _networkModeFlow.value = NetworkModeStorage.parse(get("networkMode", NetworkMode.AUTO.name))
+        _liveDeliveryEnabledFlow.value = get(KEY_LIVE_DELIVERY, "false").toBoolean()
         _showChartPointsFlow.value = get("showChartPoints", "true").toBoolean()
         _showAllTodayWidgetsFlow.value = get("showAllTodayWidgets", "true").toBoolean()
         _experimentalToolsEnabledFlow.value = get("ui.experimentalTools", "false").toBoolean()
         refreshAgeFlows()
-        _zoneIdFlow.value = get("zoneId", java.time.ZoneId.systemDefault().id)
+        refreshZone()
     }
 
     private val _unitSystemFlow = MutableStateFlow(UnitSystem.METRIC)
     val unitSystemFlow: StateFlow<UnitSystem> get() = _unitSystemFlow
 
-    private val _mapProviderFlow = MutableStateFlow(MapProvider.CARTO_DARK)
+    private val _mapProviderFlow = MutableStateFlow(MapProvider.DEFAULT)
     val mapProviderFlow: StateFlow<MapProvider> get() = _mapProviderFlow
+
+    private val _mapChoiceFlow = MutableStateFlow(StoredMapChoice.NOT_CHOSEN)
+    /** Uložená volba podkladu včetně toho, zda uživatel už volil; bez volby se nic nestahuje (offline plátno). */
+    val mapChoiceFlow: StateFlow<StoredMapChoice> get() = _mapChoiceFlow
+
+    private fun readMapChoice(): StoredMapChoice =
+        runCatchingCancellable { MapProvider.fromStored(getRaw("mapProvider")) }.getOrDefault(StoredMapChoice.NOT_CHOSEN)
+            .also { _mapChoiceFlow.value = it; _mapProviderFlow.value = it.provider }
 
     private val _networkModeFlow = MutableStateFlow(NetworkMode.AUTO)
     val networkModeFlow: StateFlow<NetworkMode> get() = _networkModeFlow
 
-    private val _backgroundServiceEnabledFlow = MutableStateFlow(true)
-    val backgroundServiceEnabledFlow: StateFlow<Boolean> get() = _backgroundServiceEnabledFlow
+    private val _liveDeliveryEnabledFlow = MutableStateFlow(false)
+    val liveDeliveryEnabledFlow: StateFlow<Boolean> get() = _liveDeliveryEnabledFlow
 
     private val _showChartPointsFlow = MutableStateFlow(true)
     val showChartPointsFlow: StateFlow<Boolean> get() = _showChartPointsFlow
@@ -250,10 +214,10 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         }
 
     var mapProvider: MapProvider
-        get() = runCatchingCancellable { MapProvider.valueOf(get("mapProvider", MapProvider.CARTO_DARK.name)) }.getOrDefault(MapProvider.CARTO_DARK).also { _mapProviderFlow.value = it }
+        get() = readMapChoice().provider
         set(v) {
-            put("mapProvider", v.name)
-            _mapProviderFlow.value = v
+            put("mapProvider", v.storedName)
+            readMapChoice()
         }
 
     var showChartPoints: Boolean
@@ -288,26 +252,67 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     /** Délka ranního měření HRV v ms. */
     var morningHrvDurationMs: Long get() = getRaw("ble.hr.morningDurationMs")?.toLongOrNull() ?: 180_000L; set(v) = put("ble.hr.morningDurationMs", v.toString())
     var accountId: String get() = get("accountId", "garmin-main"); set(v) = put("accountId", v)
-    var zoneId: String
-        get() = get("zoneId", java.time.ZoneId.systemDefault().id).also { _zoneIdFlow.value = it }
+    /**
+     * Režim časového pásma (G-04). Starší instalace bez uloženého režimu: pásmo shodné s telefonem nebo žádné =
+     * [ZoneMode.FOLLOW_PHONE], jiné = [ZoneMode.FIXED]. Režim odvozený z uloženého pásma se uloží, aby se po cestě
+     * nezměnil. Bez uloženého pásma se neukládá nic (odvození je pak vždy „podle telefonu“): uložený režim tak znamená
+     * volbu nebo starší instalaci, a jen kde chybí, smí obnova zálohy doplnit pevné pásmo ze starého telefonu.
+     */
+    var zoneMode: ZoneMode
+        get() {
+            ZoneModes.parse(getRaw(ZoneModes.KEY))?.let { return it }
+            val stored = getRaw("zoneId")
+            val inferred = ZoneModes.inferLegacy(stored, java.time.ZoneId.systemDefault().id)
+            if (!stored.isNullOrBlank()) put(ZoneModes.KEY, inferred.name)
+            return inferred
+        }
         set(v) {
-            put("zoneId", v)
-            _zoneIdFlow.value = v
+            put(ZoneModes.KEY, v.name)
+            refreshZone()
         }
 
-    var networkMode: NetworkMode
-        get() = runCatchingCancellable { NetworkMode.valueOf(get("networkMode", NetworkMode.AUTO.name)) }.getOrDefault(NetworkMode.AUTO).also { _networkModeFlow.value = it }
+    /**
+     * Pásmo, ve kterém aplikace počítá dny. V režimu [ZoneMode.FOLLOW_PHONE] vždy aktuální pásmo telefonu;
+     * zápis pásma telefonu v tomto režimu režim nemění (uložení profilu pásmo „nezmrazí“), jiné pásmo ho zafixuje.
+     */
+    var zoneId: String
+        get() = ZoneModes.effective(zoneMode, getRaw("zoneId"), java.time.ZoneId.systemDefault().id).also { _zoneIdFlow.value = it }
         set(v) {
-            put("networkMode", v.name)
+            if (zoneMode == ZoneMode.FOLLOW_PHONE && v == java.time.ZoneId.systemDefault().id) return
+            fixZone(v)
+        }
+
+    /** Výslovná volba pevného pásma (výběr ze seznamu), i když je shodné s pásmem telefonu. */
+    fun fixZone(id: String) {
+        put("zoneId", id)
+        put(ZoneModes.KEY, ZoneMode.FIXED.name)
+        _zoneIdFlow.value = id
+    }
+
+    /** Znovu vyhodnotí účinné pásmo (po změně pásma telefonu) a vrátí ho. */
+    fun refreshZone(): String = zoneId
+
+    var networkMode: NetworkMode
+        get() = NetworkModeStorage.parse(get("networkMode", NetworkMode.AUTO.name)).also { _networkModeFlow.value = it }
+        set(v) {
+            put("networkMode", NetworkModeStorage.token(v))
             _networkModeFlow.value = v
         }
-    /** Trvalý běh služby na pozadí (po startu telefonu) pro okamžitý příjem zpráv a synchronizaci dat. */
-    var backgroundServiceEnabled: Boolean
-        get() = get("backgroundServiceEnabled", "true").toBoolean().also { _backgroundServiceEnabledFlow.value = it }
+    /**
+     * Živé doručování: volitelná služba v popředí (specialUse), která drží spojení s Reticulem i se zavřenou aplikací.
+     * Výchozí stav je vypnuto; importy a běžné sdílení plánuje WorkManager (revize I-04).
+     */
+    var liveDeliveryEnabled: Boolean
+        get() = get(KEY_LIVE_DELIVERY, "false").toBoolean().also { _liveDeliveryEnabledFlow.value = it }
         set(v) {
-            put("backgroundServiceEnabled", v.toString())
-            _backgroundServiceEnabledFlow.value = v
+            put(KEY_LIVE_DELIVERY, v.toString())
+            _liveDeliveryEnabledFlow.value = v
         }
+    /**
+     * Původní přepínač trvalé služby (výchozí zapnuto). Už se nezapisuje; čte ho jen jednorázový převod
+     * v `LiveDelivery.migrateLegacyOnce`. `null` = uživatel na přepínač nikdy nesáhl.
+     */
+    val legacyBackgroundServiceRaw: String? get() = getRaw(KEY_LEGACY_BACKGROUND_SERVICE)
     /**
      * Time of the last (attempted or finished) import run, manual or automatic. Persisted so the automatic
      * schedule does not restart from zero (and sync immediately) every time the process is recreated.
@@ -377,12 +382,22 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     /** Hash LXMF propagation destination; prázdné = bez schránky (jen přímá výměna). */
     var propagationNode: String get() = get("propagationNode", ""); set(v) = put("propagationNode", v.trim().lowercase())
 
-    /** Prázdné = bez online map (jen trasa na plátně). Zdroj dlaždic a jeho licence/atribuce je volba uživatele. */
+    /**
+     * Vlastní zdroj mapy: adresa stylu nebo šablona dlaždic, volitelně s textem atribuce za mezerou
+     * (viz `MapSourcePolicy.custom`). Prázdné nebo ne-https = jen trasa na plátně, nic se nestahuje.
+     */
     var mapStyleUrl: String get() = get("mapStyleUrl", ""); set(v) = put("mapStyleUrl", v.trim())
 
+    /** Každá zóna má tajný posun středu, zvolený jednou; zónám bez něj (starší verze) se doplní při prvním čtení. */
     var privacyZones: List<PrivacyZone>
-        get() = runCatchingCancellable { Wire.json.decodeFromString(ListSerializer(PrivacyZone.serializer()), get("privacyZones", "[]")) }.getOrDefault(emptyList())
-        set(v) = put("privacyZones", Wire.json.encodeToString(ListSerializer(PrivacyZone.serializer()), v))
+        get() = synchronized(privacyZonesLock) {
+            val stored = runCatchingCancellable { Wire.json.decodeFromString(ListSerializer(PrivacyZone.serializer()), get("privacyZones", "[]")) }.getOrDefault(emptyList())
+            PrivacyZone.cloakAll(stored).also { if (it != stored) put("privacyZones", Wire.json.encodeToString(ListSerializer(PrivacyZone.serializer()), it)) }
+        }
+        set(v) = synchronized(privacyZonesLock) {
+            put("privacyZones", Wire.json.encodeToString(ListSerializer(PrivacyZone.serializer()), PrivacyZone.cloakAll(v)))
+        }
+    private val privacyZonesLock = Any()
 
     // --- Withings ---
     var withingsDirectEnabled: Boolean get() = get("withingsDirect", "true").toBoolean(); set(v) = put("withingsDirect", v.toString())
@@ -396,6 +411,10 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     var weightFilterEnabled: Boolean get() = get("weightFilterEnabled", "true").toBoolean(); set(v) = put("weightFilterEnabled", v.toString())
     var weightFilterMinKg: Double get() = get("weightFilterMinKg", "45.0").toDoubleOrNull() ?: 45.0; set(v) = put("weightFilterMinKg", v.toString())
     var weightFilterMaxKg: Double get() = get("weightFilterMaxKg", "130.0").toDoubleOrNull() ?: 130.0; set(v) = put("weightFilterMaxKg", v.toString())
+    /** Vážení, která uživatel potvrdil jako svá („Moje“): klíče vážení, nejnovější na konci. Další synchronizace je nevrací mezi nejednoznačná. */
+    var confirmedWeighings: List<String>
+        get() = decodeConfirmedWeighings(getRaw("confirmedWeighings"))
+        set(v) = put("confirmedWeighings", encodeConfirmedWeighings(v))
 
     // --- Přeposílání dětské váhy z Withingsu rodiče přímo do telefonu dítěte přes P2P ---
     /** Identita (deliveryHash) spárovaného kontaktu dítěte, kterému rodič přeposílá dětskou váhu z Withingsu. */
@@ -408,8 +427,10 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     var acceptWeightFromParent: Boolean get() = get("acceptWeightFromParent", "false").toBoolean(); set(v) = put("acceptWeightFromParent", v.toString())
 
     var healthConnectEnabled: Boolean get() = get("healthConnect", "false").toBoolean(); set(v) = put("healthConnect", v.toString())
-    /** Balíčky aplikací, jejichž záznamy z Health Connect přijímáme (výchozí: aplikace Withings). Prázdné = všechny. */
-    var healthConnectOrigins: Set<String> get() = get("hcOrigins", "com.withings.wiscale2").split(',').filter { it.isNotBlank() }.toSet(); set(v) = put("hcOrigins", v.joinToString(","))
+    /** Aplikace, jejichž záznamy z Health Connect uživatel nechce započítat. Výchozí prázdné = započítává se vše, co v Health Connect je. */
+    var healthConnectHiddenOrigins: Set<String> get() = get("hcHiddenOrigins", "").split(',').filter { it.isNotBlank() }.toSet(); set(v) = put("hcHiddenOrigins", v.joinToString(","))
+    /** Verze pravidel importu z Health Connect, se kterou proběhlo poslední čtení; při zvýšení se okno jednou načte znovu. */
+    var healthConnectImportVersion: Int get() = get("hcImportVersion", "0").toIntOrNull() ?: 0; set(v) = put("hcImportVersion", v.toString())
     var healthConnectToken: String? get() = getRaw("hcToken"); set(v) = put("hcToken", v ?: "")
     /** Pořadí zdrojů pro trend váhy (první vyhrává u duplicit). */
     var weightPreference: List<String> get() = get("weightPref", "WITHINGS_API,MANUAL,GARMIN_PERSONAL").split(','); set(v) = put("weightPref", v.joinToString(","))
@@ -441,6 +462,12 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     companion object {
         const val GATEWAY_DEFAULT_NAME = "Jihlava WoD Gateway – CZE"
         const val KEY_OWN_PLAN_ID = "training.ownPlanId"
+        const val KEY_LIVE_DELIVERY = "liveDelivery.enabled"
+        const val KEY_LEGACY_BACKGROUND_SERVICE = "backgroundServiceEnabled"
         private const val WRITER_THREAD_NAME = "pulse4-settings-writer"
+
+        /** Uložený tvar [confirmedWeighings] (jeden klíč vážení na řádek); obnova zálohy podle něj seznam sjednocuje. */
+        internal fun decodeConfirmedWeighings(raw: String?): List<String> = raw.orEmpty().split('\n').filter { it.isNotBlank() }
+        internal fun encodeConfirmedWeighings(keys: List<String>): String = keys.joinToString("\n")
     }
 }

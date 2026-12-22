@@ -5,6 +5,8 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
+import java.io.InputStream
+import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.AEADBadTagException
@@ -14,27 +16,45 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
-class BackupException(message: String) : Exception(message)
+class BackupException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 /**
- * Přenosný šifrovaný archiv s manifestem verzí a kontrolními součty. Klíč vzniká z hesla uživatele (PBKDF2),
- * ne z Keystore starého telefonu, takže obnova funguje na jiném zařízení. Archiv obsahuje vlastní data, plány a
- * nastavení – tokeny, vývojářská tajemství a soukromá Reticulum identita se do něj nikdy nevkládají (to hlídá volající).
+ * Původní formát zálohy (verze 1): celý archiv je jediný blok AES-256-GCM v paměti. Nové zálohy se zapisují proudově
+ * ve verzi 2 ([BackupArchive]); tento kodek zůstává kvůli čtení starších souborů `.p4bk` a sdílí s verzí 2 odvození
+ * klíče a kontrolu názvů položek. Klíč vzniká z hesla uživatele (PBKDF2), ne z Keystore starého telefonu, takže
+ * obnova funguje na jiném zařízení. Co do archivu patří, určuje volající (tokeny, vývojářská tajemství a soukromá
+ * Reticulum identita se do něj nevkládají).
  *
  * Formát: `"P4BK" | verze(1) | salt(16) | iterace(4) | iv(12) | AES-256-GCM( payload )`, hlavička je součástí AAD.
  * payload: `počet(4) | { název(UTF) | délka(4) | sha256(32) | data }*`.
  */
 object BackupCodec {
     const val VERSION = 1
-    private val MAGIC = byteArrayOf('P'.code.toByte(), '4'.code.toByte(), 'B'.code.toByte(), 'K'.code.toByte())
-    private const val SALT = 16
+    internal val MAGIC = byteArrayOf('P'.code.toByte(), '4'.code.toByte(), 'B'.code.toByte(), 'K'.code.toByte())
+    internal const val SALT = 16
     private const val IV = 12
+    private const val TAG = 16
+    private const val SHA256_BYTES = 32
+    private const val SHA_256 = "SHA-256"
+    private const val AES_GCM = "AES/GCM/NoPadding"
+    private const val KEY_BITS = 256
+    private const val COPY_BUFFER = 64 * 1024
+
+    /** Délka společného začátku všech verzí: `"P4BK" | verze(1)`. */
+    internal const val PREFIX = 5
+    private const val HEADER = PREFIX + SALT + Int.SIZE_BYTES
     const val DEFAULT_ITERATIONS = 600_000
 
     /** Minimální délka hesla nové zálohy (bezpečnostní audit L6; dříve 8). Obnova starších záloh není omezená. */
     const val MIN_PASSPHRASE_CHARS = 12
-    private const val MAX_ITERATIONS = 1_200_000
+    internal const val MIN_ITERATIONS = 10_000
+    internal const val MAX_ITERATIONS = 1_200_000
     const val MAX_ENTRIES = 100_000
+
+    /**
+     * Největší součet dat položek archivu verze 1. Platí shodně pro zápis ([seal]) i čtení ([open], [BackupArchive.read]);
+     * verze 1 se celá drží v paměti, takže skutečnou mez dává paměť zařízení. Verze 2 žádnou mez celkové velikosti nemá.
+     */
     const val MAX_TOTAL_BYTES = 512L * 1024 * 1024
 
     fun seal(
@@ -48,40 +68,78 @@ object BackupCodec {
         val salt = ByteArray(SALT).also(random::nextBytes)
         val iv = ByteArray(IV).also(random::nextBytes)
         val header = header(salt, iterations)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
-            init(Cipher.ENCRYPT_MODE, key(passphrase, salt, iterations), GCMParameterSpec(128, iv))
+        val cipher = Cipher.getInstance(AES_GCM).apply {
+            init(Cipher.ENCRYPT_MODE, deriveKey(passphrase, salt, iterations), GCMParameterSpec(TAG * Byte.SIZE_BITS, iv))
             updateAAD(header)
         }
         return header + iv + cipher.doFinal(payload(entries))
     }
 
     fun open(blob: ByteArray, passphrase: CharArray): Map<String, ByteArray> {
-        val headerLen = MAGIC.size + 1 + SALT + 4
-        if (blob.size < headerLen + IV + 16) throw BackupException("Archiv je zkrácený nebo poškozený")
-        if (!blob.copyOfRange(0, 4).contentEquals(MAGIC)) throw BackupException("Nejde o zálohu Pulse4")
-        val version = blob[4].toInt()
-        if (version != VERSION) throw BackupException("Nepodporovaná verze zálohy: $version")
-        val salt = blob.copyOfRange(5, 5 + SALT)
-        val iterations = DataInputStream(ByteArrayInputStream(blob, 5 + SALT, 4)).readInt()
-        if (iterations !in 10_000..MAX_ITERATIONS) throw BackupException("Neplatné parametry odvození klíče")
-        val iv = blob.copyOfRange(headerLen, headerLen + IV)
-        val plain = try {
-            Cipher.getInstance("AES/GCM/NoPadding").apply {
-                init(Cipher.DECRYPT_MODE, key(passphrase, salt, iterations), GCMParameterSpec(128, iv))
-                updateAAD(blob.copyOfRange(0, headerLen))
-            }.doFinal(blob, headerLen + IV, blob.size - headerLen - IV)
-        } catch (e: AEADBadTagException) {
-            throw BackupException("Špatné heslo, nebo je archiv poškozený")
-        }
-        return parse(plain)
+        archiveCheck(blob.size >= HEADER + IV + TAG) { "Archiv je zkrácený nebo poškozený" }
+        archiveCheck(blob.copyOf(MAGIC.size).contentEquals(MAGIC)) { "Nejde o zálohu Pulse4" }
+        val version = blob[MAGIC.size].toInt()
+        archiveCheck(version == VERSION) { "Nepodporovaná verze zálohy: $version" }
+        val plain = decrypt(blob.copyOf(PREFIX), ByteArrayInputStream(blob, PREFIX, blob.size - PREFIX), passphrase)
+        val out = LinkedHashMap<String, ByteArray>()
+        forEachEntry(plain) { name, offset, length -> out[name] = plain.copyOfRange(offset, offset + length) }
+        return out
     }
+
+    /**
+     * Dešifruje archiv verze 1, jehož prvních [PREFIX] bajtů už volající přečetl. Šifrovaný text se do šifry posílá
+     * po částech rovnou z proudu (bez další kopie souboru v paměti); výsledkem je celý otevřený payload.
+     */
+    internal fun decrypt(prefix: ByteArray, rest: InputStream, passphrase: CharArray): ByteArray = try {
+        val input = DataInputStream(rest)
+        val salt = ByteArray(SALT).also(input::readFully)
+        val iterations = input.readInt()
+        val iv = ByteArray(IV).also(input::readFully)
+        checkIterations(iterations)
+        val cipher = Cipher.getInstance(AES_GCM).apply {
+            init(Cipher.DECRYPT_MODE, deriveKey(passphrase, salt, iterations), GCMParameterSpec(TAG * Byte.SIZE_BITS, iv))
+            updateAAD(prefix)
+            updateAAD(salt)
+            updateAAD(ByteBuffer.allocate(Int.SIZE_BYTES).putInt(iterations).array())
+        }
+        decryptAll(cipher, input)
+    } catch (e: EOFException) {
+        throw BackupException("Archiv je zkrácený nebo poškozený", e)
+    } catch (e: AEADBadTagException) {
+        throw BackupException("Špatné heslo, nebo je archiv poškozený", e)
+    }
+
+    /** Některé poskytovatele vydávají otevřený text až v `doFinal`, jiné průběžně; výsledek se skládá z obojího. */
+    private fun decryptAll(cipher: Cipher, input: InputStream): ByteArray = try {
+        val early = ByteArrayOutputStream()
+        val buf = ByteArray(COPY_BUFFER)
+        var total = 0L
+        var n = input.read(buf)
+        while (n >= 0) {
+            total += n
+            cipher.update(buf, 0, n)?.let(early::write)
+            n = input.read(buf)
+        }
+        archiveCheck(total >= TAG) { "Archiv je zkrácený nebo poškozený" }
+        val tail = cipher.doFinal()
+        if (early.size() == 0) tail else early.also { it.write(tail) }.toByteArray()
+    } catch (e: OutOfMemoryError) {
+        throw BackupException("Záloha ve starém formátu je pro paměť tohoto zařízení příliš velká", e)
+    }
+
+    internal fun checkIterations(iterations: Int) =
+        archiveCheck(iterations in MIN_ITERATIONS..MAX_ITERATIONS) { "Neplatné parametry odvození klíče" }
+
+    /** Zákaz cest ven z cílové složky (path traversal) a prázdných názvů; platí pro obě verze formátu. */
+    internal fun checkEntryName(name: String) =
+        archiveCheck(name.isNotEmpty() && !name.startsWith("/") && ".." !in name.split('/', '\\')) { "Nebezpečný název položky" }
 
     private fun header(salt: ByteArray, iterations: Int): ByteArray = ByteArrayOutputStream().also {
         it.write(MAGIC); it.write(VERSION); it.write(salt); DataOutputStream(it).writeInt(iterations)
     }.toByteArray()
 
-    private fun key(pass: CharArray, salt: ByteArray, iterations: Int): SecretKeySpec {
-        val spec = PBEKeySpec(pass, salt, iterations, 256)
+    internal fun deriveKey(pass: CharArray, salt: ByteArray, iterations: Int): SecretKeySpec {
+        val spec = PBEKeySpec(pass, salt, iterations, KEY_BITS)
         try {
             return SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded, "AES")
         } finally { spec.clearPassword() }
@@ -93,33 +151,38 @@ object BackupCodec {
             out.writeInt(entries.size)
             for ((name, data) in entries.toSortedMap()) {
                 out.writeUTF(name); out.writeInt(data.size)
-                out.write(MessageDigest.getInstance("SHA-256").digest(data)); out.write(data)
+                out.write(MessageDigest.getInstance(SHA_256).digest(data)); out.write(data)
             }
         }
         return bos.toByteArray()
     }
 
-    private fun parse(plain: ByteArray): Map<String, ByteArray> = try {
+    /** Projde položky otevřeného payloadu verze 1 bez kopírování dat: [onEntry] dostane název a výřez pole [plain]. */
+    internal fun forEachEntry(plain: ByteArray, onEntry: (name: String, offset: Int, length: Int) -> Unit): Int = try {
         val inp = DataInputStream(ByteArrayInputStream(plain))
         val n = inp.readInt()
-        if (n < 0 || n > MAX_ENTRIES) throw BackupException("Neplatný počet položek")
+        archiveCheck(n in 0..MAX_ENTRIES) { "Neplatný počet položek" }
         var total = 0L
-        val out = LinkedHashMap<String, ByteArray>()
+        val seen = HashSet<String>()
+        val sha = MessageDigest.getInstance(SHA_256)
         repeat(n) {
             val name = inp.readUTF()
-            // Zákaz cest ven z cílové složky (path traversal) při obnově souborů.
-            if (name.isEmpty() || name.startsWith("/") || ".." in name.split('/', '\\')) throw BackupException("Nebezpečný název položky")
+            checkEntryName(name)
             val len = inp.readInt()
             total += len
-            if (len < 0 || total > MAX_TOTAL_BYTES || len > inp.available()) throw BackupException("Neplatná velikost položky")
-            val sum = ByteArray(32).also { inp.readFully(it) }
-            val data = ByteArray(len).also { inp.readFully(it) }
-            if (!MessageDigest.isEqual(sum, MessageDigest.getInstance("SHA-256").digest(data))) throw BackupException("Kontrolní součet nesedí: $name")
-            if (out.put(name, data) != null) throw BackupException("Duplicitní položka: $name")
+            archiveCheck(len >= 0 && total <= MAX_TOTAL_BYTES && len <= inp.available() - SHA256_BYTES) { "Neplatná velikost položky" }
+            val sum = ByteArray(SHA256_BYTES).also(inp::readFully)
+            val offset = plain.size - inp.available()
+            sha.reset()
+            sha.update(plain, offset, len)
+            archiveCheck(MessageDigest.isEqual(sum, sha.digest())) { "Kontrolní součet nesedí: $name" }
+            archiveCheck(seen.add(name)) { "Duplicitní položka: $name" }
+            inp.skipBytes(len)
+            onEntry(name, offset, len)
         }
-        if (inp.available() != 0) throw BackupException("Nadbytečná data za koncem archivu")
-        out
+        archiveCheck(inp.available() == 0) { "Nadbytečná data za koncem archivu" }
+        n
     } catch (e: EOFException) {
-        throw BackupException("Archiv je zkrácený")
+        throw BackupException("Archiv je zkrácený", e)
     }
 }

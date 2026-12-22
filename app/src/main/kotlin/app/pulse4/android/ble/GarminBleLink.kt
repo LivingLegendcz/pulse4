@@ -9,13 +9,15 @@ import kotlinx.coroutines.launch
 
 /**
  * [GattLink] nad skutečnými Garmin hodinkami: služba V2 (multi-link), notifikace z RX charakteristiky,
- * zápisy bez odpovědi do TX charakteristiky. Velikost zápisu se odvozuje z vyjednaného MTU.
+ * zápisy do TX charakteristiky jejím výchozím druhem zápisu. Velikost zápisu se odvozuje z vyjednaného MTU.
  */
 class GarminBleLink private constructor(
     private val client: BleGattClient,
     private val rxUuid: java.util.UUID,
     private val txUuid: java.util.UUID,
     val pairLabel: String,
+    /** Druh zápisu podle vlastností TX charakteristiky (některé modely zápis bez odpovědi nenabízejí). */
+    private val writeNoResponse: Boolean,
     scope: CoroutineScope,
 ) : GattLink {
     private val rx = Channel<ByteArray>(RX_BUFFER) // omezeno; zdroj (BleGattClient) má vlastní horní mez
@@ -35,7 +37,7 @@ class GarminBleLink private constructor(
         }
     }
 
-    override suspend fun write(packet: ByteArray) = client.write(GarminGatt.SERVICE_V2, txUuid, packet, noResponse = true)
+    override suspend fun write(packet: ByteArray) = client.write(GarminGatt.SERVICE_V2, txUuid, packet, noResponse = writeNoResponse)
 
     companion object {
         private const val RX_BUFFER = 256
@@ -46,7 +48,7 @@ class GarminBleLink private constructor(
         /**
          * Připojí se jen k hodinkám s dokončeným párováním (šifrovaný bond), ověří transport a zapne notifikace.
          * Při [preferSecondaryPair] (koexistenční režim vedle Garmin Connect) nejdřív zkouší záložní páry
-         * `2811/2821` a `2812/2822`, aby nekolidoval s hlavním párem `2810/2820`.
+         * `2811/2821` až `2814/2824`, aby nekolidoval s hlavním párem `2810/2820`.
          */
         suspend fun open(
             client: BleGattClient,
@@ -73,7 +75,7 @@ class GarminBleLink private constructor(
             val label = "${rxChar.toString().substring(4, 8)}/${txChar.toString().substring(4, 8)}"
             client.requestMtu(WANTED_MTU)
             client.enableNotifications(GarminGatt.SERVICE_V2, rxChar, GarminGatt.CCCD)
-            return GarminBleLink(client, rxChar, txChar, label, scope)
+            return GarminBleLink(client, rxChar, txChar, label, client.writesWithoutResponse(GarminGatt.SERVICE_V2, txChar), scope)
         }
     }
 }

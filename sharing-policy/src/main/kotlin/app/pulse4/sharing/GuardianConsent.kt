@@ -93,6 +93,18 @@ data class GuardianConsentRequest(
     val circleCoAdminIds: Set<String> = emptySet(),
     /** CIRCLE_MEMBERSHIP JOIN: the authenticated author of the invitation; signed when present. */
     val inviterId: String? = null,
+    /**
+     * CIRCLE_MEMBERSHIP: the members of the circle as the child's device listed them at request time (review B-08:
+     * the guardian sees who is in the circle). Information only and, like [displayNames], outside the canonical
+     * signature, so that guardians on an older release still compute the same digest; the approval stays bound to
+     * the name and the admins.
+     */
+    val circleMemberIds: Set<String> = emptySet(),
+    /**
+     * CIRCLE_MEMBERSHIP, a change of a circle the child is already in (review B-01): the admins the approval in
+     * force covers, so the guardian sees who is new. Empty for a first request. Information only, not signed.
+     */
+    val circlePreviousAdminIds: Set<String> = emptySet(),
 ) {
     /** The admins a CIRCLE_MEMBERSHIP approval covers. */
     val approvedCircleAdmins: Set<String> get() = setOfNotNull(circleAdminId) + circleCoAdminIds
@@ -100,9 +112,19 @@ data class GuardianConsentRequest(
     /** Permission id = `subjectId#permissionVersion`. */
     val permissionId: String get() = "$subjectId#$permissionVersion"
 
+    companion object {
+        /** Upper bound of [circleMemberIds]; a larger circle lists its first members only. */
+        const val MAX_LISTED_MEMBERS = 256
+    }
+
     /** Each subject type carries exactly its own fields. */
     val wellFormed: Boolean
-        get() = guardianIds.isNotEmpty() && childId !in guardianIds && displayNames.size <= 64 && when (subject) {
+        get() = guardianIds.isNotEmpty() && childId !in guardianIds && displayNames.size <= 64 &&
+            circleMemberIds.size <= MAX_LISTED_MEMBERS && circlePreviousAdminIds.size <= MAX_LISTED_MEMBERS &&
+            subjectFieldsWellFormed
+
+    private val subjectFieldsWellFormed: Boolean
+        get() = when (subject) {
             ConsentSubject.SHARE_GRANT ->
                 terms != null && subjectName == null && circleAdminId == null && action == null && subjectKeyDigest == null &&
                     circleCoAdminIds.isEmpty() && inviterId == null
@@ -471,11 +493,15 @@ object GuardianConsentPolicy {
         displayNames: Map<String, String> = emptyMap(),
         coAdminIds: Set<String> = emptySet(),
         inviterId: String? = null,
+        memberIds: Set<String> = emptySet(),
+        previousAdminIds: Set<String> = emptySet(),
     ): GuardianConsentRequest {
         checkAddressees(guardianIds, childId, ttlMs)
         return GuardianConsentRequest(
             circleCoAdminIds = coAdminIds - circleAdminId,
             inviterId = inviterId,
+            circleMemberIds = memberIds.take(GuardianConsentRequest.MAX_LISTED_MEMBERS).toSet(),
+            circlePreviousAdminIds = previousAdminIds.take(GuardianConsentRequest.MAX_LISTED_MEMBERS).toSet(),
             requestId = requestId,
             nonce = nonce,
             guardianIds = guardianIds,
@@ -546,6 +572,33 @@ object GuardianConsentPolicy {
         return scopeCovers(approved.scope, candidate.scope)
     }
 
+    /**
+     * The part of [current] that [wanted] keeps: common recipients, fields, sources and plan rights (the lower
+     * right), within the scope of [current]. It never shares more than [current], so it needs no new approval
+     * (review B-V02: the narrowing half of an edit that also widens). `null` when nothing is left in common.
+     */
+    fun commonPart(current: ShareGrant, wanted: ShareGrant): ShareGrant? {
+        val recipients = current.recipients intersect wanted.recipients
+        val fields = current.fields intersect wanted.fields
+        val rights = current.planRights.mapNotNull { (plan, right) ->
+            wanted.planRights[plan]?.let { plan to if (it.ordinal < right.ordinal) it else right }
+        }.toMap()
+        val sources = when {
+            wanted.sources == null -> current.sources
+            current.sources == null -> wanted.sources
+            else -> current.sources intersect wanted.sources
+        }
+        val empty = recipients.isEmpty() || (fields.isEmpty() && rights.isEmpty()) || (sources != null && sources.isEmpty())
+        return if (empty) {
+            null
+        } else {
+            current.copy(
+                recipients = recipients, fields = fields, planRights = rights, sources = sources,
+                scope = if (scopeCovers(current.scope, wanted.scope)) wanted.scope else current.scope,
+            )
+        }
+    }
+
     private fun sourcesCovered(outer: Set<Provider>?, inner: Set<Provider>?): Boolean =
         outer == null || (inner != null && outer.containsAll(inner))
 
@@ -612,9 +665,11 @@ object GuardianConsentPolicy {
         val hasLink = links.any { it.parentId == selfId && isGuardianLink(it, envelopeAuthor) }
         if (!hasLink) return ConsentCheck.LINK_INVALID
         if (request.nonce.length != NONCE_HEX_LEN || !HEX.matches(request.nonce)) return ConsentCheck.BAD_NONCE
+        // The issue time comes from the child's clock. A clock that runs ahead is not a reason to refuse (review
+        // B-09: such a child never got a request through and nothing told either side why): replays are stopped by
+        // the request id and nonce, and the guardian counts the validity on its own clock ([effectiveExpiry]).
         if (request.permissionVersion < 1L || request.issuedAtMs > request.expiresAtMs ||
-            request.expiresAtMs - request.issuedAtMs > MAX_REQUEST_TTL_MS ||
-            request.issuedAtMs > now + 10L * 60 * 1000
+            request.expiresAtMs - request.issuedAtMs > MAX_REQUEST_TTL_MS
         ) {
             return ConsentCheck.INVALID_VALIDITY
         }
@@ -627,6 +682,16 @@ object GuardianConsentPolicy {
             .maxOfOrNull { it.request.permissionVersion }
         if (highest != null && request.permissionVersion <= highest) return ConsentCheck.OLDER_PERMISSION_VERSION
         return ConsentCheck.OK
+    }
+
+    /**
+     * Guardian side: until when (guardian's clock) a request received at [receivedAtMs] may be decided. Never later
+     * than the request says, and never longer after receipt than the validity the child asked for, so a child clock
+     * that runs ahead cannot stretch a request beyond its time to live.
+     */
+    fun effectiveExpiry(request: GuardianConsentRequest, receivedAtMs: Long): Long {
+        val ttl = (request.expiresAtMs - request.issuedAtMs).coerceIn(0L, MAX_REQUEST_TTL_MS)
+        return minOf(request.expiresAtMs, receivedAtMs + ttl)
     }
 
     /**
@@ -710,12 +775,40 @@ object GuardianConsentPolicy {
         if (req.subject == ConsentSubject.GUARDIAN_ADD) return ConsentCheck.REVOCATION_NOT_ALLOWED
         // Povolíme přechod PENDING -> REVOKED (Audit H-4): pokud dorazí revokace rodiče A dříve než
         // opožděné APPROVED rodiče B, revokace vyhraje a pozdější APPROVED selže na NOT_PENDING.
-        if (stored.status != ConsentStatus.APPROVED && stored.status != ConsentStatus.PENDING) {
-            return ConsentCheck.NOT_APPROVED
-        }
+        // Review B-04: a guardian revokes the permission, not one version of it. When the version it knows was
+        // replaced by a newer one meanwhile, the revocation applies to that newer one ([revocationTarget]).
+        if (revocationTarget(revocation, narrowingRecords) == null) return ConsentCheck.NOT_APPROVED
         val verifier = verifierFor(revocation.guardianId) ?: return ConsentCheck.NO_GUARDIAN_KEY
         if (!verifier(ConsentCanonical.revocation(revocation), revocation.signatureHex)) return ConsentCheck.BAD_SIGNATURE
         return ConsentCheck.OK
+    }
+
+    /**
+     * The record a valid [revocation] ends. It is the named one while that is still APPROVED or PENDING. When the
+     * named version was superseded, it is the newest version of the same permission that is in force (APPROVED and
+     * not followed by a revoked one), or else the newest one still waiting. `null` when nothing is left to revoke.
+     */
+    @Suppress("ReturnCount")
+    fun revocationTarget(revocation: GuardianRevocation, records: List<ConsentRecord>): ConsentRecord? {
+        val named = records.firstOrNull { it.request.requestId == revocation.requestId } ?: return null
+        if (named.status == ConsentStatus.APPROVED || named.status == ConsentStatus.PENDING) return named
+        if (named.status != ConsentStatus.SUPERSEDED) return null
+        val newer = records.filter {
+            sameSubject(it.request, named.request) && it.request.permissionVersion > named.request.permissionVersion
+        }
+        val decisive = newer
+            .filter { it.status == ConsentStatus.APPROVED || it.status == ConsentStatus.REVOKED }
+            .maxWithOrNull(
+                compareBy<ConsentRecord> { it.request.permissionVersion }
+                    .thenBy { if (it.status == ConsentStatus.REVOKED) 1 else 0 },
+            )
+        if (decisive != null && decisive.status == ConsentStatus.APPROVED) return decisive
+        return newer
+            .filter {
+                it.status == ConsentStatus.PENDING &&
+                    (decisive == null || it.request.permissionVersion > decisive.request.permissionVersion)
+            }
+            .maxByOrNull { it.request.permissionVersion }
     }
 
     /**
@@ -791,30 +884,41 @@ object GuardianConsentPolicy {
         approvals: List<ConsentRecord>,
         now: Long,
         group: Group? = null,
+        legacy: LegacyCircleApproval? = null,
     ): Boolean {
         if (ageState == AgeState.ADULT) return true
         val req = latestApprovedRequest(approvals, ConsentSubject.CIRCLE_MEMBERSHIP, circleId, childId) ?: return false
-        if (group != null && !matchesApprovedCircle(req, group)) return false
+        if (group != null && !coversCircle(req, group, legacy)) return false
         return verifiedGuardians(childId, links, approvals).isNotEmpty()
     }
+
+    /** The request of the approval that is in force for [circleId], or `null` (no approval, or revoked). */
+    fun approvedCircleRequest(childId: String, circleId: String, approvals: List<ConsentRecord>): GuardianConsentRequest? =
+        latestApprovedRequest(approvals, ConsentSubject.CIRCLE_MEMBERSHIP, circleId, childId)
 
     /**
      * Does [group] still match what the guardian approved in [req]: same circle, same name, and no admin the
      * guardian was not shown (audit 2026-12: an approval used to be bound to the circle id only, so a later
      * update could swap the admin or rename the circle without a new approval). A dissolved circle always
-     * matches: it grants nothing.
+     * matches: it grants nothing. [legacy] widens an approval signed before the binding existed (review B-V01).
      */
-    fun matchesApprovedCircle(req: GuardianConsentRequest, group: Group): Boolean =
-        req.subject == ConsentSubject.CIRCLE_MEMBERSHIP &&
-            group.id == req.subjectId &&
-            (
-                group.dissolved ||
-                    (
-                        group.name == req.subjectName &&
-                            group.effectiveAdmins.isNotEmpty() &&
-                            req.approvedCircleAdmins.containsAll(group.effectiveAdmins)
-                        )
-                )
+    fun matchesApprovedCircle(req: GuardianConsentRequest, group: Group, legacy: LegacyCircleApproval? = null): Boolean =
+        coversCircle(req, group, legacy) && (group.dissolved || group.effectiveAdmins.isNotEmpty())
+
+    /**
+     * Like [matchesApprovedCircle], but a copy without any admin also passes. The copy a minor's device keeps while
+     * a new admin waits for the guardian ([CircleConsentPolicy.narrowed]) may have lost every approved admin; it
+     * still holds nobody the guardian did not see.
+     */
+    @Suppress("ReturnCount")
+    fun coversCircle(req: GuardianConsentRequest, group: Group, legacy: LegacyCircleApproval? = null): Boolean {
+        if (req.subject != ConsentSubject.CIRCLE_MEMBERSHIP || group.id != req.subjectId) return false
+        if (group.dissolved) return true
+        val bound = legacy?.takeIf { it.requestId == req.requestId && it.circleId == group.id }
+        val nameOk = group.name == req.subjectName || (bound != null && group.name == bound.name)
+        val admins = if (bound == null) req.approvedCircleAdmins else req.approvedCircleAdmins + bound.admins
+        return nameOk && admins.containsAll(group.effectiveAdmins)
+    }
 
     /**
      * The request of the highest-version decisive (APPROVED or REVOKED) record of the subject, provided it is
@@ -887,8 +991,53 @@ object GuardianConsentPolicy {
                 }
                 ConsentCheck.OK
             }
-            ConsentStatus.REVOKED -> ConsentCheck.OK
-            else -> ConsentCheck.MALFORMED
+            // Review B-11: the child also reports requests it withdrew, replaced or let expire, so that the
+            // guardian's list shows what really happened. These states only ever narrow.
+            ConsentStatus.REVOKED, ConsentStatus.SUPERSEDED, ConsentStatus.EXPIRED -> ConsentCheck.OK
+            ConsentStatus.PENDING -> ConsentCheck.MALFORMED
         }
+    }
+}
+
+/**
+ * Review B-V01: releases up to 0.2.15 signed only the circle id, its name and one admin. Such an approval keeps
+ * covering the circle as the child's device held it when the admin binding arrived (its name and admins then), and
+ * only for that one approval: a later approval is taken literally.
+ */
+@Serializable
+data class LegacyCircleApproval(
+    val circleId: String,
+    val requestId: String,
+    val name: String,
+    val admins: Set<String>,
+)
+
+/** How a circle change that a minor's guardian has not approved yet is split (review B-01). */
+object CircleConsentPolicy {
+    /**
+     * [stored] with only the narrowing part of the newer authentic copy [head] applied: members and admins that
+     * [head] no longer has are dropped, a handover that is no longer offered is cleared, and members [head] marks as
+     * invited are marked. Everything that widens (a new admin, a new name, new members, a new handover) waits for
+     * the guardian. The version and name of [stored] are kept.
+     */
+    @Suppress("ReturnCount")
+    fun narrowed(stored: Group, head: Group): Group {
+        if (stored.id != head.id || stored.dissolved) return stored
+        if (head.dissolved) {
+            return stored.copy(
+                members = emptySet(), admins = emptySet(), pendingAdminHandover = null, dissolved = true, invited = emptySet(),
+            )
+        }
+        val members = stored.members intersect head.members
+        val admins = stored.effectiveAdmins intersect head.effectiveAdmins intersect members
+        return stored.copy(
+            adminId = if (stored.adminId in admins) stored.adminId else admins.minOrNull().orEmpty(),
+            members = members,
+            admins = if (stored.admins.isEmpty() && stored.adminId in admins) stored.admins else admins,
+            pendingAdminHandover = stored.pendingAdminHandover?.takeIf {
+                it == head.pendingAdminHandover && it.initiatedBy in admins && it.targetMemberId in members
+            },
+            invited = head.invited intersect members - admins,
+        )
     }
 }

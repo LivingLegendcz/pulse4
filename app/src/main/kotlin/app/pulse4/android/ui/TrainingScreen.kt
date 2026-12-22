@@ -89,6 +89,7 @@ import app.pulse4.sync.Wire
 import app.pulse4.training.ChangeProposal
 import app.pulse4.training.ExportLevel
 import app.pulse4.training.ExportOutcome
+import app.pulse4.training.ExportRunner
 import app.pulse4.training.PlanOp
 import app.pulse4.training.PlanRevision
 import app.pulse4.training.ScheduledWorkout
@@ -969,21 +970,33 @@ fun TrainingScreen(sl: ServiceLocator) {
                                 }
                                 it.message?.let { m ->
                                     Spacer(Modifier.height(2.dp))
-                                    Text(m, style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
+                                    Text(
+                                        if (m == ExportRunner.DEVICE_SYNC_HINT) stringResource(R.string.garmin_export_device_sync_hint) else m,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFFCBD5E1),
+                                    )
                                 }
                             }
 
                             Spacer(Modifier.height(10.dp))
 
+                            // Zablokovaný záznam se nesmí stát slepou uličkou: tlačítko stav nejdřív jen čtením ověří
+                            // a teprve při jednoznačném výsledku pokračuje (ExportRunner.resolveUncertain).
                             OutlinedButton(
-                                enabled = rec?.blocked != true,
                                 onClick = { vm.export(sw) },
                                 shape = RoundedCornerShape(10.dp),
                                 border = BorderStroke(1.dp, swAccent.copy(alpha = 0.60f))
                             ) {
                                 Icon(Icons.Outlined.CloudUpload, contentDescription = null, tint = swAccent, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.ui_exportovat_do_garmin_connect_experimentalni), color = swAccent, fontWeight = FontWeight.Bold)
+                                Text(
+                                    stringResource(
+                                        if (rec?.blocked == true) R.string.garmin_export_recheck
+                                        else R.string.ui_exportovat_do_garmin_connect_experimentalni,
+                                    ),
+                                    color = swAccent,
+                                    fontWeight = FontWeight.Bold,
+                                )
                             }
                         }
                     }

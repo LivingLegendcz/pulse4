@@ -67,7 +67,7 @@ object ChartInfoTexts {
         ChartKey.WEIGHT_COMPOSITION_STACKED_AREA -> ChartInfo(
             key = key,
             title = "Z čeho se skládá váha",
-            intro = "Horní čára ukazuje vaši celkovou váhu v čase a barevné plochy pod ní ukazují podíl svalů a tuku. Snadno tak poznáte, jestli přibíráte nebo hubnete ze svalů, nebo z tuku.",
+            intro = "Horní čára ukazuje vaši celkovou váhu v čase a barevné plochy pod ní ukazují podíl svalů a tuku. Denní výkyvy složení způsobuje hlavně hydratace, sledujte proto změny za týdny.",
             bullets = listOf(
                 "Režim Detail změn přiblíží malé výkyvy váhy (výška barev je orientační); režim Od nuly ukazuje skutečný poměr z celé váhy."
             ),

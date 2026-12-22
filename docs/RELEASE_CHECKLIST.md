@@ -1,0 +1,86 @@
+# Kontrola před vydáním a vydání bez CI
+
+Krátký seznam pro každé vydání. Automatické testy hlídají pravidla; tento seznam hlídá to, co je vidět jen na telefonu.
+Běžná cesta vydání přes GitHub Actions je v [`RELEASE_AND_CONNECTORS.md`](RELEASE_AND_CONNECTORS.md). Oddíl 1 popisuje vydání, když CI není k dispozici (například vyčerpané minuty), aby oprava nikdy nečekala na CI.
+
+## 1. Vydání bez CI (lokálně)
+
+Potřebujete: JDK 17, Android SDK s platformou 36, nahrávací klíč (`.jks`) a jeho hesla, přístup do Play Console.
+
+1. Čistý strom na commitu, který se vydává: `git status` nic neukazuje.
+2. Zvolte verzi `MAJOR.MINOR.PATCH`. V `app/build.gradle.kts` nastavte `versionName` a `versionCode = MAJOR * 1_000_000 + MINOR * 1_000 + PATCH`. Kód musí být vyšší než nejvyšší nahraný v Play Console. Změna verze se commituje jen tehdy, když se liší od stavu v repozitáři; CI ji jinak přepisuje samo.
+3. Když se změnila verze v repozitáři: projděte `docs/PRIVACY.md` a `docs/PRIVACY.cs.md` proti kódu a upravte verzi v jejich hlavičce (hlídá to `PrivacyDocsConsistencyTest`).
+4. Brána jako v CI: `./gradlew test :app:assembleDebug :app:lintDebug detekt`. Bez zelené brány nevydávat.
+5. Podepsaný balíček:
+   ```
+   PULSE4_STORE_FILE=/cesta/pulse4-upload.jks PULSE4_STORE_PASSWORD=... PULSE4_KEY_ALIAS=... PULSE4_KEY_PASSWORD=... ./gradlew :app:bundleRelease
+   ```
+   Hesla nezapisujte do souborů v repozitáři ani do historie shellu.
+6. Ověření: `jarsigner -verify app/build/outputs/bundle/release/app-release.aab` vypíše `jar verified`; existuje `app/build/outputs/mapping/release/mapping.txt`.
+7. Play Console → Testování → Interní testování → Vytvořit vydání: nahrajte `.aab`, přiložte `mapping.txt`, poznámky k vydání nejvýše 500 znaků.
+8. Nainstalujte sestavení z interního kanálu přes starší verzi (ne čistou instalaci) a projděte oddíl 2.
+9. Označte commit tagem `vMAJOR.MINOR.PATCH`. GitHub Release se stejným tagem spouští publikaci v CI; když se vydávalo ručně, release na GitHubu vytvořte až ve chvíli, kdy stejný `versionCode` v Play Console už je (CI ho pak odmítne jako duplicitní a nic nenahraje), nebo ho nevytvářejte vůbec.
+
+## 2. Ruční regresní kontrola
+
+Dva telefony (A a B), ideálně jeden s Androidem 14 nebo novějším. Stačí interní kanál.
+
+### Aktualizace a start
+
+- [ ] Aktualizace přes starší verzi: aplikace se otevře, data jsou na místě, žádná trvalá služba neběží (v oznámeních není nic od Pulse4).
+- [ ] Kdo měl ve starší verzi zapnutou službu na pozadí a má kontakt, uvidí jednou vysvětlení s volbami „Zapnout živé doručování“ a „Nechat vypnuté“. Podruhé se neukáže.
+- [ ] Nabídka aktualizace z Google Play: po odmítnutí se při otočení telefonu ani při návratu do aplikace znovu neukáže; pro stejnou verzi se znovu nabídne nejdřív po několika dnech.
+
+### Zdroje dat
+
+- [ ] Garmin: ruční „Synchronizovat“ stáhne dnešní data. Po odpojení a novém přihlášení funguje.
+- [ ] Withings: přihlášení, stažení vážení. Volba „Pamatovat heslo“ je při prvním přihlášení vypnutá.
+- [ ] Health Connect: obrazovka s odůvodněním oprávnění obsahuje odkaz na zásady ochrany soukromí a ten se otevře.
+- [ ] Po dni bez otevření aplikace se po otevření data do minuty doplní (dohnání importu).
+- [ ] Nastavení → O aplikaci → „Zkopírovat zprávu o stavu“: ve schránce je verze, stav synchronizace a ukončení procesu, žádné zdravotní údaje. Když některý zdroj selhává, karta to říká.
+
+### Práce na pozadí
+
+- [ ] Výchozí stav: živé doručování vypnuté, žádné trvalé oznámení, po restartu telefonu se žádná služba nespustí.
+- [ ] Zapnutí živého doručování (Nastavení → Reticulum → Práce na pozadí): aplikace požádá o oprávnění k oznámením, objeví se oznámení se stavem spojení a tlačítkem „Vypnout“.
+- [ ] B sdílí A novou hodnotu při zavřené aplikaci na A: s živým doručováním dorazí do několika minut, bez něj do příští úlohy nebo po otevření aplikace.
+- [ ] „Vypnout“ v oznámení službu ukončí a přepínač v Nastavení je vypnutý.
+- [ ] Restart telefonu se zapnutým živým doručováním: služba se obnoví. S vypnutým se nespustí.
+- [ ] Spánek telefonu (`adb shell dumpsys deviceidle force-idle`): živé doručování provede krok zhruba po 15 minutách; bez něj se sdílení provede až po probuzení (`adb shell dumpsys deviceidle unforce`). Texty na kartě tomu odpovídají.
+- [ ] Bez kontaktu nebo v ručním režimu sítě služba neběží a karta říká proč.
+- [ ] Uspání nepoužívané aplikace: karta ukazuje stav a tlačítko vede do nastavení systému. Dotaz při startu se ukáže jen jednou a jen s připojeným zdrojem, hodinkami nebo kontaktem.
+- [ ] Ruční synchronizace hodinek a ranní měření HRV: po dobu spojení je vidět oznámení, po skončení zmizí. Měření doběhne i se zamčenou obrazovkou.
+- [ ] Aplikace nikde nežádá o výjimku z optimalizace baterie.
+
+### Sdílení, okruhy, děti
+
+- [ ] Spárování A a B, vytvoření sdílení, hodnota dorazí. Odvolání sdílení zastaví další odesílání.
+- [ ] Čistá instalace: první obrazovka se ptá na datum narození, pole jsou prázdná, text neříká, co která odpověď znamená. Neplatné datum neprojde.
+- [ ] Datum narození dospělého: aplikace se otevře normálně.
+- [ ] Datum narození dítěte: aplikace čeká na rodiče. Na čekací obrazovce není žádné „jsem dospělý“; jde jen jednou opravit datum narození, a po přijetí vazby rodičem už ne.
+- [ ] Telefon dítěte nenabízí skener Google při párování ani při nastavení uzlu; ukáže vlastní kód a jde vložit text. Celou cestu dítěte od instalace po první schválené sdílení projděte na dvou telefonech.
+- [ ] Rodič schválí okruh a sdílení; odvolání schválení sdílení zastaví.
+
+### Mapy a diagnostika
+
+- [ ] První otevření aktivity s trasou (dospělý): trasa je nakreslená bez mapy a aplikace nabídne výběr zdroje s vysvětlením. „Zůstat bez mapy“ nic nestahuje.
+- [ ] S online zdrojem je autorská doložka vidět přímo v mapě, u detailu aktivity i u porovnání tras, a odkaz na ni se otevře.
+- [ ] Telefon dítěte: mapa se nenabízí, trasy jsou bez podkladu.
+- [ ] Vlastní zdroj: adresa bez `https` se odmítne; s platnou adresou se mapa načte.
+- [ ] Diagnostika: před sdílením i uložením se ukáže souhlas s výčtem obsahu; bez zaškrtnutí nejde pokračovat. Surové soubory FIT nejsou zaškrtnuté. V balíčku je `info/souhlas.txt`.
+- [ ] Nastavení → O aplikaci: je tam upozornění, že aplikace není zdravotnický prostředek, a odkaz na zásady ochrany soukromí se otevře.
+
+### Záloha
+
+- [ ] Export zálohy s heslem (nejméně 12 znaků) a obnova na druhém telefonu: měření, aktivity a plány jsou zpět.
+
+## 3. Dokumenty a formuláře
+
+- [ ] `docs/PRIVACY.md` a `docs/PRIVACY.cs.md` popisují vydávanou verzi; generované tabulky jsou aktuální (`PULSE4_UPDATE_DOCS=1 ./gradlew :ui-logic:test --tests "*PrivacyDocsConsistencyTest*"` nic nezmění).
+- [ ] Odpovědi v Play Console (Bezpečnost údajů, služby v popředí, zdravotní aplikace, cílová skupina) odpovídají [`PLAY_DECLARATIONS.md`](PLAY_DECLARATIONS.md). Při změně toků dat se mění obojí.
+- [ ] Popis v obchodě obsahuje větu, že aplikace není zdravotnický prostředek.
+- [ ] Kdo přijímá diagnostické balíčky, smazal ty starší než 30 dnů.
+
+## 4. Pokrytí testy
+
+`./gradlew koverHtmlReport` skládá pokrytí všech JVM modulů a modulu `:app` (`build/reports/kover/html`). Samotná aplikace: `./gradlew :app:koverHtmlReportDebug`. Číslo není brána vydání; slouží k tomu, aby bylo vidět, které části orchestrace (služby, práce na pozadí, záloha, diagnostika) testy vůbec nespouštějí.

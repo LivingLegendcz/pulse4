@@ -9,7 +9,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -41,12 +40,16 @@ data class GfdiSessionConfig(
     /** Náhodné 64bitové ID klienta pro ML; stejné ID mezi spojeními umožní hodinkám zavřít staré kanály. */
     val clientId: Long,
     val host: HostInformation = HostInformation(),
-    val zone: ZoneId = ZoneId.systemDefault(),
+    /**
+     * Pásmo pro odpověď na dotaz hodinek na čas. `null` (výchozí, tak to používá aplikace) = pásmo telefonu
+     * v okamžiku dotazu, takže hodinky po přeletu dostanou čas, který ukazuje telefon. Pevná hodnota je pro testy.
+     */
+    val zone: ZoneId? = null,
     val handshakeTimeoutMs: Long = 20_000,
     val responseTimeoutMs: Long = 15_000,
     /** První spárování: po handshaku se pošlou události dokončení párování a průvodce nastavením. */
     val firstPairing: Boolean = false,
-    /** Odpovědět na AUTH_NEGOTIATION (5101) standardním ACK (0, 0) pro moderní hodinky po BLE bondu. */
+    /** Odpovědět na AUTH_NEGOTIATION (5101) souhlasem s ozvěnou žádosti (moderní hodinky po BLE bondu). */
     val acceptAuthNegotiation: Boolean = true,
     /**
      * Poslat na začátku CLOSE_ALL (vyčistí staré kanály klienta). V koexistenčním režimu vedle Garmin Connect
@@ -55,7 +58,14 @@ data class GfdiSessionConfig(
     val sendCloseAll: Boolean = true,
     /** Poslat po SYNC_READY událost HOST_DID_ENTER_FOREGROUND (v koexistenčním režimu vypnuto). */
     val sendForegroundEvent: Boolean = true,
-)
+    /** Schopnosti hlášené hodinkám v CONFIGURATION. */
+    val hostCapabilities: HostCapabilities = HostCapabilities.SYNC_AND_TIME,
+    /** Požádat při registraci o spolehlivý transport (MLR). Hodinky ho mohou zapnout i samy. */
+    val requestReliableTransport: Boolean = false,
+) {
+    /** Pásmo, podle kterého se hodinkám odpovídá na dotaz na čas: pevné z [zone], jinak aktuální pásmo telefonu. */
+    fun watchZone(): ZoneId = zone ?: ZoneId.systemDefault()
+}
 
 /** Výsledek navázání relace. */
 data class GfdiConnected(
@@ -63,6 +73,8 @@ data class GfdiConnected(
     val watchConfiguration: Configuration?,
     val gfdiHandle: Int,
     val reliableTransport: Boolean = false,
+    /** Typy souborů, které hodinky ohlásily; prázdné, když na dotaz neodpověděly. */
+    val supportedFileTypes: List<SupportedFileType> = emptyList(),
 )
 
 /**
@@ -71,10 +83,13 @@ data class GfdiConnected(
  * 2. zaregistrovat službu GFDI a dostat handle,
  * 3. přijmout DEVICE_INFORMATION a odpovědět údaji hostitele,
  * 4. vyměnit si CONFIGURATION,
- * 5. oznámit SYNC_READY (u prvního párování i PAIR_COMPLETE a SETUP_WIZARD_COMPLETE).
+ * 5. oznámit TIME_UPDATED (hodinky si pak řeknou o čas) a SYNC_READY (u prvního párování i PAIR_COMPLETE
+ *    a SETUP_WIZARD_COMPLETE),
+ * 6. zeptat se na podporované typy souborů.
  *
  * Zprávy, na které hodinky čekají odpověď a které nesouvisí s přenosem souborů (čas, ověření, protobuf), vyřizuje
- * [dispatch] automaticky. Ostatní jdou do schránky, ze které si je bere [expect].
+ * [dispatch] automaticky. Do schránky, ze které si je bere [expect], jdou jen zprávy, se kterými relace pracuje;
+ * na každou jinou zprávu dostanou hodinky odpověď „nepodporováno“, aby na ni nečekaly.
  */
 @Suppress("TooManyFunctions") // stavový koordinátor relace GFDI nad ML i spolehlivým MLR
 class GfdiSession(
@@ -129,21 +144,34 @@ class GfdiSession(
 
         val infoMsg = expect(config.handshakeTimeoutMs) { it.id == GfdiId.DEVICE_INFORMATION }
         val info = DeviceInformation.parse(infoMsg)
-        send(config.host.toResponse())
+        send(config.host.toResponse(info.protocolVersion))
         recorder.note("Hodinky: ${info.deviceModel} (${info.deviceName}), produkt ${info.productNumber}, FW ${info.softwareVersionLabel}")
 
         val watchConfig = expectOrNull(config.handshakeTimeoutMs) { it.id == GfdiId.CONFIGURATION }?.let {
             send(GfdiResponse.ack(GfdiId.CONFIGURATION).toMessage())
             Configuration.parse(it)
         }
-        send(Configuration.host().toMessage())
+        send(Configuration.host(config.hostCapabilities).toMessage())
+        // Hodinky si po této události samy řeknou o čas (CURRENT_TIME_REQUEST); bez ní by ho nikdo nenastavil.
+        send(SystemEvent.TIME_UPDATED.toMessage())
         if (config.firstPairing) {
             send(SystemEvent.PAIR_COMPLETE.toMessage())
             send(SystemEvent.SETUP_WIZARD_COMPLETE.toMessage())
         }
         send(SystemEvent.SYNC_READY.toMessage())
         if (config.sendForegroundEvent) send(SystemEvent.HOST_DID_ENTER_FOREGROUND.toMessage())
-        return GfdiConnected(info, watchConfig, reg.handle, reliable)
+        return GfdiConnected(info, watchConfig, reg.handle, reliable, askSupportedFileTypes())
+    }
+
+    /** Seznam typů je jen informace do záznamu a diagnostiky; hodinky, které neodpoví, synchronizaci neblokují. */
+    private suspend fun askSupportedFileTypes(): List<SupportedFileType> {
+        send(SupportedFileTypes.request())
+        val answer = expectOrNull(RELAXED_MS) {
+            it.id == GfdiId.RESPONSE && GfdiResponse.parse(it).requestId == GfdiId.SUPPORTED_FILE_TYPES_REQUEST
+        }
+        val types = answer?.let { SupportedFileTypes.parse(GfdiResponse.parse(it)) }.orEmpty()
+        recorder.note(if (answer == null) "Typy souborů: bez odpovědi" else "Typy souborů: ${types.joinToString { "${it.dataType}/${it.subType} ${it.name}" }}")
+        return types
     }
 
     private suspend fun closeOldChannels() {
@@ -155,20 +183,25 @@ class GfdiSession(
             sendMgmt(MlMgmt.CloseAllRequest(config.clientId))
             // Starší firmware na CLOSE_ALL neodpovídá; po krátké pauze pokračujeme registrací.
             var closed = false
-            while (!closed) closed = mgmt.receive() is MlMgmt.CloseAllResponse
+            while (!closed) closed = nextMgmt() is MlMgmt.CloseAllResponse
         } ?: recorder.note("CLOSE_ALL bez odpovědi, pokračuji")
     }
 
+    /** Další zpráva správy kanálů; odpojení během čekání je chyba protokolu, ne výjimka zavřeného kanálu. */
+    private suspend fun nextMgmt(): MlMgmt =
+        mgmt.receiveCatching().getOrNull() ?: throw GarminProtocolException("Spojení s hodinkami bylo ukončeno během navazování relace")
+
     private suspend fun registerGfdiChannel(): MlMgmt.RegisterResponse {
-        sendMgmt(MlMgmt.RegisterRequest(config.clientId, MlService.GFDI.code))
-        val reg = withTimeout(config.handshakeTimeoutMs) {
+        sendMgmt(MlMgmt.RegisterRequest(config.clientId, MlService.GFDI.code, config.requestReliableTransport))
+        // Vypršení musí skončit chybou protokolu: `withTimeout` by vyhodil zrušení korutiny a volající by mlčky skončil.
+        val reg = withTimeoutOrNull(config.handshakeTimeoutMs) {
             var r: MlMgmt.RegisterResponse? = null
             while (r == null) {
-                val m = mgmt.receive()
+                val m = nextMgmt()
                 if (m is MlMgmt.RegisterResponse && m.service == MlService.GFDI.code) r = m
             }
             r
-        }
+        } ?: throw GarminProtocolException("Hodinky neodpověděly na žádost o registraci GFDI (${config.handshakeTimeoutMs} ms)")
         if (!reg.ok || reg.handle == 0) throw GarminProtocolException("Hodinky odmítly registraci GFDI (stav ${reg.status})")
         if (reg.clientId != config.clientId) recorder.note("Odpověď na registraci pro jiné ID klienta (${reg.clientId})")
         return reg
@@ -333,11 +366,11 @@ class GfdiSession(
             return
         }
         when (msg.id) {
-            GfdiId.CURRENT_TIME_REQUEST -> send(CurrentTimeRequest.parse(msg).response(clock(), config.zone))
+            GfdiId.CURRENT_TIME_REQUEST -> send(CurrentTimeRequest.parse(msg).response(clock(), config.watchZone()))
             GfdiId.AUTH_NEGOTIATION -> {
                 recorder.note("AUTH_NEGOTIATION [${msg.payload.size} B] ${msg.payload.toHex()}")
                 if (config.acceptAuthNegotiation) {
-                    send(AuthNegotiation.ackResponse())
+                    send(AuthNegotiation.parse(msg).ackResponse())
                 } else {
                     send(GfdiResponse.status(msg.id, GfdiStatus.UNSUPPORTED).toMessage())
                 }
@@ -362,7 +395,12 @@ class GfdiSession(
             // Nastavení a informační zprávy hodinek stačí potvrdit.
             GfdiId.DEVICE_SETTINGS, GfdiId.FIT_DEFINITION, GfdiId.FIT_DATA, GfdiId.SYSTEM_EVENT ->
                 send(GfdiResponse.ack(msg.id).toMessage())
-            else -> toInbox(msg)
+            in INBOX_IDS -> toInbox(msg)
+            // Každá zpráva dostane odpověď; neznámou hodinky jinak mohou čekat do vypršení a synchronizaci zdržet.
+            else -> {
+                recorder.note("Nepodporovaná zpráva ${msg.name} [${msg.payload.size} B]")
+                send(GfdiResponse.status(msg.id, GfdiStatus.UNSUPPORTED).toMessage())
+            }
         }
     }
 
@@ -376,6 +414,11 @@ class GfdiSession(
     companion object {
         /** Nejvýš tolik nezpracovaných zpráv GFDI smí čekat ve schránce. */
         const val MAX_INBOX = 512
+
+        /** Zprávy, které si z [inbox] bere handshake nebo přenos souborů. */
+        private val INBOX_IDS = setOf(
+            GfdiId.RESPONSE, GfdiId.DEVICE_INFORMATION, GfdiId.CONFIGURATION, GfdiId.FILE_TRANSFER_DATA,
+        )
         private const val RELAXED_MS = 3_000L
         private const val MAX_STASH = 256
         private const val MAX_MGMT = 64

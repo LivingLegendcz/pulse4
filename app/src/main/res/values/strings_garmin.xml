@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- České texty integrace Garmin (opravy z revize návrhu a logiky). Angličtina je ve values-en/strings_garmin.xml. -->
+<resources>
+    <string name="garmin_export_device_sync_hint">Trénink je v kalendáři Garmin Connect. Do hodinek se přenese při jejich příští synchronizaci s Garmin Connect.</string>
+    <string name="garmin_export_recheck">Ověřit stav v Garmin Connect a pokračovat</string>
+    <string name="garmin_direct_sleep_without_stages">Hodinky neposílají fáze spánku, délka spánku je odhad.</string>
+    <string name="garmin_direct_sleep_unreadable">Soubor spánku z hodinek neobsahuje fáze spánku, spánek z něj určit nejde.</string>
+    <string name="zone_follows_phone">Podle telefonu: %1$s</string>
+    <string name="garmin_account_changed_title">Jiný účet Garmin</string>
+    <string name="garmin_account_changed_text">Přihlásili jste se k jinému účtu Garmin Connect než minule. Data stažená z předchozího účtu můžete ponechat (smíchají se s novým účtem), nebo odstranit. Měření přímo z hodinek a ruční importy zůstanou v obou případech.</string>
+    <string name="garmin_account_changed_keep">Ponechat</string>
+    <string name="garmin_account_changed_remove">Odstranit data předchozího účtu</string>
+    <string name="garmin_account_changed_done">Hotovo, účet Garmin je synchronizovaný.</string>
+</resources>

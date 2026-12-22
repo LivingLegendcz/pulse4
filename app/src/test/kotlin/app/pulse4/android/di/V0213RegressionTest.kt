@@ -160,8 +160,8 @@ class V0213RegressionTest {
             todayActivities = emptyList(),
         )
         val body = assertNotNull(pillars[OuraPillar.BODY])
-        assertEquals(OuraRating.ATTENTION, body.rating)
-        assertEquals("Upozornění (AFib)", body.ratingLabel)
+        assertEquals(OuraRating.NO_DATA, body.rating)
+        assertEquals("EKG: proberte s lékařem", body.ratingLabel)
         assertTrue(body.narrative.contains("AFib"))
         assertTrue(body.narrative.contains("lékař"))
         assertTrue(body.deltaLabel.contains("18"))

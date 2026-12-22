@@ -584,7 +584,9 @@ fun formatDeltaMetric(diff: Double, unit: String): String {
     val sign = if (diff > 0.0) "+" else if (diff < 0.0) "-" else "±"
     val absDiff = kotlin.math.abs(diff)
     return when (unit) {
-        "kg", "lb" -> {
+        // Gramy jen pro kilogramy: 0,5 lb je 227 g, ne 500 g (F-11/H1-09). Libry zůstávají v librách.
+        "lb" -> "$sign${String.format(java.util.Locale.getDefault(), if (absDiff < 0.999) "%.1f" else "%.2f", absDiff)} lb"
+        "kg" -> {
             if (absDiff < 0.999) {
                 val g = kotlin.math.round(absDiff * 1000.0).toInt()
                 "$sign$g g"
@@ -1627,13 +1629,8 @@ fun LineChart(
                                         v < 305.0 -> cOrange
                                         else -> cRed
                                     }
-                                    Channel.VERTICAL_OSCILLATION, Channel.VERTICAL_RATIO -> when {
-                                        v < 6.1 -> cPurple
-                                        v < 7.5 -> cBlue
-                                        v < 8.7 -> cGreen
-                                        v < 10.1 -> cOrange
-                                        else -> cRed
-                                    }
+                                    Channel.VERTICAL_OSCILLATION, Channel.VERTICAL_RATIO ->
+                                        listOf(cPurple, cBlue, cGreen, cOrange, cRed)[app.pulse4.ui.RunningDynamicsBands.band(channel, v) ?: 2]
                                     Channel.PERFORMANCE_CONDITION -> when {
                                         v > 0.0 -> cGreen
                                         v == 0.0 -> cBlue
@@ -1833,21 +1830,21 @@ fun GarminZoneLegend(channel: Channel, modifier: Modifier = Modifier) {
             "> 305 ms" to Color(0xFFEF4444),
         )
         Channel.VERTICAL_OSCILLATION -> listOf(
-            "< 6,1 cm" to Color(0xFFA855F7),
-            "6,1–7,4" to Color(0xFF38BDF8),
-            "7,5–8,6" to Color(0xFF10B981),
-            "8,7–10,1" to Color(0xFFF59E0B),
-            "> 10,1 cm" to Color(0xFFEF4444),
+            "< 6,4 cm" to Color(0xFFA855F7),
+            "6,4–8,1" to Color(0xFF38BDF8),
+            "8,2–9,7" to Color(0xFF10B981),
+            "9,8–11,5" to Color(0xFFF59E0B),
+            "> 11,5 cm" to Color(0xFFEF4444),
         )
         Channel.VERTICAL_RATIO -> listOf(
             "< 6,1 %" to Color(0xFFA855F7),
             "6,1–7,4" to Color(0xFF38BDF8),
             "7,5–8,6" to Color(0xFF10B981),
-            "8,7–10,0" to Color(0xFFF59E0B),
-            "> 10,0 %" to Color(0xFFEF4444),
+            "8,7–10,1" to Color(0xFFF59E0B),
+            "> 10,1 %" to Color(0xFFEF4444),
         )
         Channel.PERFORMANCE_CONDITION -> listOf(
-            "Únava (-5..-1)" to Color(0xFFEF4444),
+            "Pod obvyklou (-5..-1)" to Color(0xFFEF4444),
             "Výchozí (0)" to Color(0xFF38BDF8),
             "Dobrý (+1..+3)" to Color(0xFF10B981),
             "Výborný (+4..+5)" to Color(0xFFA855F7),

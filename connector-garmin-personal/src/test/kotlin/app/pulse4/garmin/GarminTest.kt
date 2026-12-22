@@ -202,7 +202,8 @@ class GarminTest {
             "sleepScores": {"overall": {"value": 78}}
         }"""
         val http = FakeHttp(MutableList(2) { ok(dailyBody) })
-        val f = GarminPersonalFetcher(GarminEndpointsConfig.parse(multiSpec), http, { "KEY" }, "acc", "UTC", { 10 * DAY }, initialDays = 0)
+        // Bez klouzavého okna: test hlídá sdílení jedné odpovědi mezi metrikami téhož dne.
+        val f = GarminPersonalFetcher(GarminEndpointsConfig.parse(multiSpec), http, { "KEY" }, "acc", "UTC", { 10 * DAY }, initialDays = 0, rollingDays = 0)
         val batch = f.fetch(SyncArea.SLEEP, 10 * DAY)
         assertEquals(1, http.gets.size, "Stejná URL se má stáhnout jen jednou")
         assertEquals(4, batch.items.size, "Žádná metrika nesmí být zahozena kolizí ID")
@@ -309,6 +310,8 @@ class ShippedConfigTest {
                     "endTimestampGmt": "$endGmt"
                   },
                   "bodyBattery": {
+                    "minValue": 20,
+                    "maxValue": 80,
                     "latestValue": $value
                   }
                 }
@@ -318,22 +321,27 @@ class ShippedConfigTest {
         val first = ResponseMapper.map(bbSpec, body("2026-11-18T10:15:00.0", 72), "acc", "Europe/Prague").items.single()
         val second = ResponseMapper.map(bbSpec, body("2026-11-18T18:45:00.0", 38), "acc", "Europe/Prague").items.single()
         assertEquals(first.id, second.id, "Body Battery klíč nesmí záviset na posouvajícím se endTimestampGmt")
-        assertEquals(38.0, second.value)
+        // Hodnotou dne je denní maximum; stav při poslední synchronizaci jde vedle něj do origin.
+        assertEquals(80.0, second.value)
+        assertEquals(38.0, GarminOrigin.number(second.origin, "latest"))
     }
 
-    @Test fun `body battery maps numeric latestValue from real dailysummaries sample`() {
+    @Test fun `body battery maps the day maximum from real dailysummaries sample and keeps minimum and latest beside it`() {
         val cfg = GarminEndpointsConfig.parse(file.readText())
         val bbSpec = cfg.endpoints.first { it.metric == MetricType.BODY_BATTERY }
         val sampleJson = java.io.File("../docs/samples/dailysummaries.json").readText()
         val mapped = ResponseMapper.map(bbSpec, sampleJson, "acc", "Europe/Prague")
         assertEquals(0, mapped.skipped)
         assertEquals(4, mapped.items.size)
-        assertEquals(listOf(15.0, 16.0, 30.0, 47.0), mapped.items.map { it.value })
+        assertEquals(listOf(80.0, 80.0, 80.0, 80.0), mapped.items.map { it.value })
+        assertEquals(listOf(15.0, 20.0, 20.0, 20.0), mapped.items.map { GarminOrigin.number(it.origin, "min") })
+        assertEquals(listOf(15.0, 16.0, 30.0, 47.0), mapped.items.map { GarminOrigin.number(it.origin, "latest") })
+        assertTrue(mapped.items.all { GarminOrigin.valueField(it.origin) == "maxValue" })
         assertEquals(4, mapped.items.mapNotNull { it.localDate }.distinct().size)
         assertTrue(mapped.items.all { it.localDate?.matches(Regex("""\d{4}-\d{2}-\d{2}""")) == true })
     }
 
-    @Test fun `body battery skips entries with missing or non-numeric latestValue`() {
+    @Test fun `body battery skips entries with missing or non-numeric maxValue`() {
         val cfg = GarminEndpointsConfig.parse(file.readText())
         val bbSpec = cfg.endpoints.first { it.metric == MetricType.BODY_BATTERY }
         val sampleJson = """
@@ -374,7 +382,7 @@ class ShippedConfigTest {
             assertTrue(specs[1].fallback && specs[1].path.startsWith("/usersummary-service/v2/dailysummaries"))
             assertEquals(specs[0].area, specs[1].area)
         }
-        // Body Battery zůstává na dailysummaries (číselná úroveň `latestValue`); `charged` ze starého endpointu je jiná veličina.
+        // Body Battery zůstává na dailysummaries (denní maximum `maxValue`); `charged` ze starého endpointu je jiná veličina.
         assertEquals(1, cfg.endpoints.count { it.metric == MetricType.BODY_BATTERY })
     }
 

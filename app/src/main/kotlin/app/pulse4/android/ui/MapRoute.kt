@@ -41,6 +41,8 @@ import androidx.lifecycle.Lifecycle
 import app.pulse4.analytics.Geo
 import app.pulse4.android.data.MapProvider
 import app.pulse4.domain.TrackPoint
+import app.pulse4.ui.CustomMapSource
+import app.pulse4.ui.MapSourcePolicy
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -460,80 +462,21 @@ object MapBadgeGenerator {
     }
 }
 
-fun buildRasterStyleJson(tiles: List<String>, tileSize: Int = 256): String {
-    val tilesJson = tiles.joinToString(",") { "\"$it\"" }
-    return """
-    {
-      "version": 8,
-      "sources": {
-        "raster-tiles": {
-          "type": "raster",
-          "tiles": [$tilesJson],
-          "tileSize": $tileSize,
-          "minzoom": 0,
-          "maxzoom": 19
-        }
-      },
-      "layers": [
-        {
-          "id": "background-layer",
-          "type": "raster",
-          "source": "raster-tiles"
-        }
-      ]
-    }
-    """.trimIndent()
-}
-
+/**
+ * Styl pro zvolený podklad, nebo null, když se nemá nic stahovat: volba bez mapy, anebo vlastní zdroj
+ * s prázdnou či ne-https adresou. Žádný náhradní server se nepoužívá; mapa pak kreslí trasu na plátno.
+ */
 fun buildStyleBuilder(provider: MapProvider, customStyleUrl: String?): Style.Builder? {
-    return when (provider) {
-        MapProvider.CARTO_DARK -> Style.Builder().fromJson(
-            buildRasterStyleJson(
-                listOf("https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"),
-                tileSize = 256
-            )
+    if (provider != MapProvider.CUSTOM_URL) {
+        return provider.tileUrls.takeIf { it.isNotEmpty() }
+            ?.let { Style.Builder().fromJson(MapSourcePolicy.rasterStyleJson(it, provider.attribution)) }
+    }
+    return when (val custom = MapSourcePolicy.custom(customStyleUrl)) {
+        is CustomMapSource.StyleJson -> Style.Builder().fromUri(custom.url)
+        is CustomMapSource.RasterTiles -> Style.Builder().fromJson(
+            MapSourcePolicy.rasterStyleJson(custom.tileUrls, custom.attribution.ifBlank { custom.host })
         )
-        MapProvider.OSM_STANDARD -> Style.Builder().fromJson(
-            buildRasterStyleJson(
-                listOf("https://tile.openstreetmap.org/{z}/{x}/{y}.png"),
-                tileSize = 256
-            )
-        )
-        MapProvider.OPENTOPOMAP -> Style.Builder().fromJson(
-            buildRasterStyleJson(
-                listOf(
-                    "https://a.tile.opentopomap.org/{z}/{x}/{y}.png",
-                    "https://b.tile.opentopomap.org/{z}/{x}/{y}.png",
-                    "https://c.tile.opentopomap.org/{z}/{x}/{y}.png"
-                ),
-                tileSize = 256
-            )
-        )
-        MapProvider.CARTO_VOYAGER -> Style.Builder().fromJson(
-            buildRasterStyleJson(
-                listOf(
-                    "https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png",
-                    "https://b.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png"
-                ),
-                tileSize = 256
-            )
-        )
-        MapProvider.ESRI_SATELLITE -> Style.Builder().fromJson(
-            buildRasterStyleJson(
-                listOf("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"),
-                tileSize = 256
-            )
-        )
-        MapProvider.CUSTOM_URL -> {
-            val url = customStyleUrl?.trim().orEmpty()
-            if (url.startsWith("https://", ignoreCase = true)) Style.Builder().fromUri(url)
-            else Style.Builder().fromJson(
-                buildRasterStyleJson(
-                    listOf("https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png")
-                )
-            )
-        }
-        MapProvider.OFFLINE_CANVAS -> null
+        null -> null
     }
 }
 
@@ -564,12 +507,20 @@ fun MapLibreRoute(
     breakdown: RunWalkBreakdown? = null,
     onMapReady: ((MapLibreMap) -> Unit)? = null
 ) {
-    val styleBuilder = remember(provider, customStyleUrl) { buildStyleBuilder(provider, customStyleUrl) } ?: return
+    val styleBuilder = remember(provider, customStyleUrl) { buildStyleBuilder(provider, customStyleUrl) }
+    if (styleBuilder == null) {
+        // Bez použitelného zdroje se nic nestahuje: trasa na plátně místo prázdného rámečku.
+        RouteCanvas(track.map { p -> p.lat?.let { lat -> p.lon?.let { lon -> lat to lon } } }, modifier)
+        return
+    }
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val mapView = remember { MapLibre.getInstance(ctx); MapView(ctx) }
     val mapRef = remember { mutableStateOf<MapLibreMap?>(null) }
-    val defaultLineColor = if (provider == MapProvider.CARTO_DARK || provider == MapProvider.ESRI_SATELLITE) "#38BDF8" else "#E11D48"
+    val styleAttributions = remember { mutableStateOf<List<String>>(emptyList()) }
+    val attributionMarginPx = (ATTRIBUTION_MARGIN_DP * ctx.resources.displayMetrics.density).toInt()
+    // Všechny vestavěné podklady jsou světlé; tmavé (Esri) aplikace už nenabízí.
+    val defaultLineColor = "#E11D48"
 
     DisposableEffect(lifecycle, mapView) {
         mapView.onCreate(null)
@@ -609,15 +560,16 @@ fun MapLibreRoute(
             mv.getMapAsync { map ->
                 mapRef.value = map
                 onMapReady?.invoke(map)
-                map.uiSettings.isAttributionEnabled = false
-                map.uiSettings.isLogoEnabled = false
+                map.applyAttributionControl(provider, customStyleUrl, attributionMarginPx)
 
                 val style = map.style
                 val styleKey = provider to customStyleUrl
                 if (style == null || !style.isFullyLoaded || lastStyleKey.value != styleKey) {
                     lastStyleKey.value = styleKey
                     lastRouteGeoJson.value = routeGeoJson
+                    styleAttributions.value = emptyList()
                     map.setStyle(styleBuilder) { loadedStyle ->
+                        styleAttributions.value = loadedStyle.sourceAttributions()
                         setupMapLayers(
                             map = map,
                             style = loadedStyle,
@@ -651,14 +603,24 @@ fun MapLibreRoute(
             }
         }
 
-        // Plovoucí minilegenda aktivní metriky
-        if (validPoints.size >= 2) {
-            FloatingMapLegend(
-                mode = metricMode,
-                breakdown = breakdown,
-                elevations = validPoints.mapNotNull { it.elevationM },
-                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)
-            )
+        // Dole vlevo plovoucí minilegenda aktivní metriky, vpravo atribuce podkladu. Atribuci kreslí mapa
+        // sama, aby ji žádný volající nemohl vynechat; řádek zaručí, že ji legenda nepřekryje.
+        Row(
+            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom
+        ) {
+            if (validPoints.size >= 2) {
+                FloatingMapLegend(
+                    mode = metricMode,
+                    breakdown = breakdown,
+                    elevations = validPoints.mapNotNull { it.elevationM },
+                    modifier = Modifier.padding(8.dp)
+                )
+            } else {
+                Spacer(Modifier.width(1.dp))
+            }
+            MapAttributionLabel(provider, customStyleUrl, styleAttributions.value, Modifier.weight(1f, fill = false))
         }
     }
 }
@@ -1010,6 +972,27 @@ fun MapLibreRoute(
     )
 }
 
+/** Provázání životního cyklu obrazovky s MapView. */
+@Composable
+private fun MapViewLifecycle(lifecycle: Lifecycle, mapView: MapView) {
+    DisposableEffect(lifecycle, mapView) {
+        mapView.onCreate(null)
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) mapView.onStart()
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) mapView.onResume()
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            when (e) {
+                Lifecycle.Event.ON_START -> mapView.onStart()
+                Lifecycle.Event.ON_RESUME -> mapView.onResume()
+                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                Lifecycle.Event.ON_STOP -> mapView.onStop()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer); mapView.onPause(); mapView.onStop(); mapView.onDestroy() }
+    }
+}
+
 data class MultiRouteItem(
     val title: String,
     val hexColor: String,
@@ -1029,28 +1012,20 @@ fun MapLibreMultiRoute(
     focusedRouteIndex: Int? = null,
     modifier: Modifier = Modifier,
 ) {
-    val styleBuilder = remember(provider, customStyleUrl) { buildStyleBuilder(provider, customStyleUrl) } ?: return
+    val styleBuilder = remember(provider, customStyleUrl) { buildStyleBuilder(provider, customStyleUrl) }
+    if (styleBuilder == null) {
+        // Bez použitelného zdroje se nic nestahuje: trasy na plátně místo prázdného rámečku.
+        MultiRouteCanvas(routes.map { routeColor(it.hexColor) to it.points }, focusedRouteIndex, modifier)
+        return
+    }
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val mapView = remember { MapLibre.getInstance(ctx); MapView(ctx) }
     val mapInstance = remember { mutableStateOf<MapLibreMap?>(null) }
+    val styleAttributions = remember { mutableStateOf<List<String>>(emptyList()) }
+    val attributionMarginPx = (ATTRIBUTION_MARGIN_DP * ctx.resources.displayMetrics.density).toInt()
 
-    DisposableEffect(lifecycle, mapView) {
-        mapView.onCreate(null)
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) mapView.onStart()
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) mapView.onResume()
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, e ->
-            when (e) {
-                Lifecycle.Event.ON_START -> mapView.onStart()
-                Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
-                Lifecycle.Event.ON_STOP -> mapView.onStop()
-                else -> Unit
-            }
-        }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer); mapView.onPause(); mapView.onStop(); mapView.onDestroy() }
-    }
+    MapViewLifecycle(lifecycle, mapView)
 
     fun renderMultiRoutes(style: Style, items: List<MultiRouteItem>, focusedIdx: Int?) {
         for (i in 0 until 16) {
@@ -1152,38 +1127,58 @@ fun MapLibreMultiRoute(
 
     LaunchedEffect(styleBuilder) {
         val map = mapInstance.value ?: return@LaunchedEffect
+        map.applyAttributionControl(provider, customStyleUrl, attributionMarginPx)
+        styleAttributions.value = emptyList()
         map.setStyle(styleBuilder) { style ->
+            styleAttributions.value = style.sourceAttributions()
             renderMultiRoutes(style, routes, focusedRouteIndex)
             adjustCamera(map, mapView, routes, focusedRouteIndex, animate = false)
         }
     }
 
-    AndroidView(
-        factory = { mapView },
+    // Pevná výška jako u vykreslení bez mapy: v rolovacím sloupci by mapa jinak neměla z čeho výšku vzít.
+    Box(
         modifier = modifier
             .fillMaxWidth()
+            .height(MULTI_ROUTE_MAP_HEIGHT_DP.dp)
             .clip(RoundedCornerShape(14.dp))
-    ) { mv ->
-        val map = mapInstance.value
-        if (map == null) {
-            mv.getMapAsync { loadedMap ->
-                mapInstance.value = loadedMap
-                loadedMap.uiSettings.isAttributionEnabled = false
-                loadedMap.uiSettings.isLogoEnabled = false
-                loadedMap.setStyle(styleBuilder) { style ->
+    ) {
+        AndroidView(
+            factory = { mapView },
+            modifier = Modifier.matchParentSize()
+        ) { mv ->
+            val map = mapInstance.value
+            if (map == null) {
+                mv.getMapAsync { loadedMap ->
+                    mapInstance.value = loadedMap
+                    loadedMap.applyAttributionControl(provider, customStyleUrl, attributionMarginPx)
+                    loadedMap.setStyle(styleBuilder) { style ->
+                        styleAttributions.value = style.sourceAttributions()
+                        renderMultiRoutes(style, routes, focusedRouteIndex)
+                        adjustCamera(loadedMap, mv, routes, focusedRouteIndex, animate = false)
+                    }
+                }
+            } else {
+                val style = map.style
+                if (style != null && style.isFullyLoaded) {
                     renderMultiRoutes(style, routes, focusedRouteIndex)
-                    adjustCamera(loadedMap, mv, routes, focusedRouteIndex, animate = false)
+                    adjustCamera(map, mv, routes, focusedRouteIndex, animate = true)
                 }
             }
-        } else {
-            val style = map.style
-            if (style != null && style.isFullyLoaded) {
-                renderMultiRoutes(style, routes, focusedRouteIndex)
-                adjustCamera(map, mv, routes, focusedRouteIndex, animate = true)
-            }
         }
+        // Atribuci podkladu kreslí mapa sama, aby ji žádný volající nemohl vynechat.
+        MapAttributionLabel(provider, customStyleUrl, styleAttributions.value, Modifier.align(Alignment.BottomEnd))
     }
 }
+
+private const val MULTI_ROUTE_MAP_HEIGHT_DP = 280
+
+private fun routeColor(hex: String): Color =
+    try {
+        Color(android.graphics.Color.parseColor(hex))
+    } catch (_: IllegalArgumentException) {
+        Color(0xFF38BDF8)
+    }
 
 @Composable
 fun MapLibreMultiRoute(

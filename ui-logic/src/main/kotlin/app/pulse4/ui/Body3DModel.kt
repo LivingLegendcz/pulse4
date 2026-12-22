@@ -18,20 +18,21 @@ import kotlin.math.sqrt
  *      person's right arm appears on viewer's left, matching standard anatomical / mirror view)
  * - Z: anterior-posterior (+Z = front / chest / face, -Z = back / spine / glutes)
  *
- * Segment IDs match Withings Body Scan position codes:
+ * Segment IDs match Withings Body Scan position codes (Withings API, measure `position`). Note the vendor order:
+ * arms are right-then-left (2, 3) but legs are left-then-right (10, 11).
  * - 0: neutral anatomy (head, neck, hands/feet accent)
  * - 2: Right arm (Pravá ruka)
  * - 3: Left arm (Levá ruka)
  * - 12: Trunk (Trup – hrudník a břicho)
- * - 10: Right leg (Pravá noha)
- * - 11: Left leg (Levá noha)
+ * - 10: Left leg (Levá noha)
+ * - 11: Right leg (Pravá noha)
  */
 object Body3DModel {
     const val SEG_NEUTRAL = 0
     const val SEG_RIGHT_ARM = 2
     const val SEG_LEFT_ARM = 3
-    const val SEG_RIGHT_LEG = 10
-    const val SEG_LEFT_LEG = 11
+    const val SEG_LEFT_LEG = 10
+    const val SEG_RIGHT_LEG = 11
     const val SEG_TRUNK = 12
 
     val MEASURED_SEGMENTS = listOf(SEG_RIGHT_ARM, SEG_LEFT_ARM, SEG_TRUNK, SEG_RIGHT_LEG, SEG_LEFT_LEG)
@@ -304,7 +305,8 @@ object Body3DModel {
         val lLegM = safeRatio(input.muscleByPos[SEG_LEFT_LEG], refLegM, 0.78f, 1.36f, 0.52f)
         val lLegF = safeRatio(input.fatByPos[SEG_LEFT_LEG], refLegF, 0.76f, 1.48f, 0.42f)
 
-        // Visceral fat on Withings Body Scan is 0..20 (optimal <3.0, moderate 3..4.4, high >=4.5)
+        // Withings index 0..20 ([VisceralFatScale]: 0–5 normal, above 5 high). This is only a continuous shape factor of
+        // the mesh, not an interpretation of the value.
         val vfNorm = input.visceralFatIdx?.takeIf { it.isFinite() && it >= 0.0 }?.let { vf ->
             clamp(((vf - 2.0) / 8.0).toFloat(), -0.18f, 1.0f)
         } ?: ((trunkF - 1.0f) * 0.75f).coerceIn(-0.18f, 0.85f)

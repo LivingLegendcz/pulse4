@@ -13,7 +13,8 @@ class PermissionPromptsTest {
         lanGranted: Boolean = false,
         lanAsked: Boolean = false,
         mode: NetworkMode = NetworkMode.AUTO,
-    ) = nextPermissionPrompt(sdk, notifGranted, notifAsked, lanGranted, lanAsked, mode)
+        notifNeeded: Boolean = true,
+    ) = nextPermissionPrompt(sdk, notifGranted, notifAsked, lanGranted, lanAsked, mode, notifNeeded)
 
     @Test
     fun olderAndroidAsksNothing() {
@@ -28,6 +29,13 @@ class PermissionPromptsTest {
     }
 
     @Test
+    fun notificationsAreNotRequestedWhileNothingShowsThem() {
+        // Live delivery is off by default, so a fresh install is not asked for notifications at all.
+        assertNull(next(sdk = 33, notifNeeded = false))
+        assertEquals(PermissionPrompt.LOCAL_NETWORK, next(sdk = 37, notifNeeded = false))
+    }
+
+    @Test
     fun android17AsksLocalNetworkAfterNotifications() {
         assertEquals(PermissionPrompt.NOTIFICATIONS, next(sdk = 37))
         assertEquals(PermissionPrompt.LOCAL_NETWORK, next(sdk = 37, notifAsked = true))
@@ -39,5 +47,11 @@ class PermissionPromptsTest {
     fun manualGatewayModeDoesNotNeedLocalNetwork() {
         assertNull(next(sdk = 37, notifGranted = true, mode = NetworkMode.MANUAL))
         assertEquals(PermissionPrompt.LOCAL_NETWORK, next(sdk = 37, notifGranted = true, mode = NetworkMode.LOCAL_ONLY))
+    }
+
+    @Test
+    fun ownNodeModeDoesNotAskForTheLocalNetworkItDoesNotUse() {
+        assertNull(next(sdk = 37, notifGranted = true, mode = NetworkMode.OWN_NODE))
+        assertEquals(PermissionPrompt.LOCAL_NETWORK, next(sdk = 37, notifGranted = true, mode = NetworkMode.AUTO))
     }
 }

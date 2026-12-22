@@ -39,7 +39,7 @@ class ConsentDiffTest {
         assertEquals("Sdílení metrik", d.title)
         val byLabel = d.lines.associate { it.label to it.text }
         assertEquals("Bob", byLabel["Příjemci"])
-        assertEquals("Spánek (délka, skóre); Tep (denní souhrn)", byLabel["Data"])
+        assertEquals("Spánek (délka, skóre); Tep (klidový tep)", byLabel["Data"])
         assertEquals("průběžně od 1. 3. 2026", byLabel["Období"])
         assertEquals("všechny zdroje", byLabel["Zdroje"])
         assertFalse(d.lines.any { it.text.contains("-id") })

@@ -5,16 +5,20 @@ import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
 import app.pulse4.domain.Reading
+import app.pulse4.domain.SleepWindows
 import app.pulse4.provider.SyncArea
 import java.time.LocalDate
 
-/** Jak se z více vzorků dne udělá jedna hodnota. Kroky a spánek se sčítají; průměr by byl chyba. */
-enum class Agg { SUM, LAST, AVG }
+/**
+ * Jak se z více vzorků dne udělá jedna hodnota. Kroky a spánek se sčítají; průměr by byl chyba. Body Battery je denní
+ * maximum (obvykle ranní nabití po spánku): poslední vzorek by závisel na hodině synchronizace.
+ */
+enum class Agg { SUM, LAST, AVG, MAX }
 
 object Aggregation {
     fun of(t: MetricType): Agg = when (t) {
         MetricType.STEPS, MetricType.SLEEP_DURATION -> Agg.SUM
-        MetricType.BODY_BATTERY,
+        MetricType.BODY_BATTERY -> Agg.MAX
         MetricType.RESTING_HEART_RATE,
         MetricType.WEIGHT,
         MetricType.BODY_FAT,
@@ -50,20 +54,45 @@ object Aggregation {
         Provider.MANUAL,
     )
 
+    /**
+     * Denní souhrny, které každé zařízení počítá po svém (klidový tep dne u Garminu × minimum tepu jednoho spánku
+     * u Withings, fáze a skóre spánku). „Poslední vzorek“ napříč zařízeními by tu znamenal, že zdroj hodnoty dne
+     * určuje čas usnutí; proto se nejdřív vybere zdroj (stejné pořadí jako u součtů) a teprve z něj poslední vzorek.
+     * Složení těla sem nepatří: tam je poslední vážení dne správná odpověď bez ohledu na zdroj.
+     */
+    private val dailySummaryTypes = setOf(
+        MetricType.RESTING_HEART_RATE,
+        MetricType.BODY_BATTERY,
+        MetricType.HRV_MORNING,
+        MetricType.SLEEP_SCORE,
+        MetricType.SLEEP_DEEP,
+        MetricType.SLEEP_LIGHT,
+        MetricType.SLEEP_REM,
+        MetricType.SLEEP_AWAKE,
+        MetricType.SLEEP_AWAKE_COUNT,
+        MetricType.SLEEP_NAP,
+    )
+
+    /** Vzorky jediného zdroje podle pořadí [sumProviderOrder]; při jednom zdroji beze změny. */
+    private fun ofPreferredProvider(sorted: List<MetricObservation>): List<MetricObservation> {
+        val byProvider = sorted.groupBy { it.provider }
+        if (byProvider.size <= 1) return sorted
+        val chosen = sumProviderOrder.firstOrNull { it in byProvider } ?: sorted.first().provider
+        return byProvider[chosen].orEmpty()
+    }
+
     fun value(t: MetricType, samples: List<MetricObservation>): Double? {
         val s = samples.filter { it.type == t && !it.deleted && it.value.isFinite() }.sortedBy { it.startUtcMs }
         if (s.isEmpty()) return null
         return when (of(t)) {
             Agg.SUM -> {
-                val byProvider = s.groupBy { it.provider }
-                val deduped = if (byProvider.size <= 1) s else {
-                    val chosen = sumProviderOrder.firstOrNull { it in byProvider } ?: s.first().provider
-                    byProvider[chosen].orEmpty()
-                }
-                deduped.sumOf { it.value }
+                val deduped = ofPreferredProvider(s)
+                // Spánek: překrývající se okna téhož zdroje jsou tatáž noc uložená dvakrát, nesmí se sečíst.
+                (if (t == MetricType.SLEEP_DURATION) SleepWindows.distinctNights(deduped) else deduped).sumOf { it.value }
             }
-            Agg.LAST -> s.last().value
+            Agg.LAST -> (if (t in dailySummaryTypes) ofPreferredProvider(s) else s).last().value
             Agg.AVG -> s.map { it.value }.average()
+            Agg.MAX -> s.maxOf { it.value }
         }
     }
 }
@@ -76,7 +105,7 @@ object TodayCards {
 
     private val specs = listOf(
         Spec("sleep", "Spánek", MetricType.SLEEP_DURATION, SyncArea.SLEEP) { f, v -> f.sleep(v) },
-        Spec("bb", "Body Battery (poslední vzorek)", MetricType.BODY_BATTERY, SyncArea.BODY_BATTERY) { f, v -> f.number(v) },
+        Spec("bb", "Body Battery (denní maximum)", MetricType.BODY_BATTERY, SyncArea.BODY_BATTERY) { f, v -> f.number(v) },
         Spec("rhr", "Klidový tep", MetricType.RESTING_HEART_RATE, SyncArea.HEART_RATE) { f, v -> f.number(v) + " bpm" },
         Spec("hrv", "HRV", MetricType.HRV, SyncArea.HRV) { f, v -> f.number(v) + " ms" },
         Spec("stress", "Stres", MetricType.STRESS, SyncArea.STEPS_STRESS) { f, v -> f.number(v) },

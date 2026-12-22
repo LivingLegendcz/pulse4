@@ -56,7 +56,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pulse4.android.data.ContactRow
@@ -302,74 +301,13 @@ private fun NoticeText(text: String?) {
 // First run: "Kdo bude aplikaci používat?"
 // ---------------------------------------------------------------------------------------------------------------------
 
+/**
+ * Neutrální zjištění věku (Google Play Families): volné zadání data narození, nic předvyplněného a žádné
+ * vysvětlování, co z odpovědi plyne. Datum se jen přepočte na stávající stav ADULT/MINOR.
+ */
 @Composable
 internal fun FirstRunAgeScreen(sl: ServiceLocator) {
-    val scope = rememberCoroutineScope()
-    var error by remember { mutableStateOf<String?>(null) }
-    Column(
-        Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(Icons.Outlined.FamilyRestroom, contentDescription = null, tint = Teal, modifier = Modifier.size(44.dp))
-        Spacer(Modifier.height(14.dp))
-        Text(stringResource(R.string.ui_kdo_bude_aplikaci_pouzivat),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.ExtraBold,
-            color = Color.White,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(10.dp))
-        Text(
-            "Pulse4 umí sdílet zdravotní údaje s lidmi, které si vyberete. Pro děti do 18 let proto platí zvláštní pravidla: " +
-                "každé sdílení a každý vstup do kruhu musí schválit rodič nebo zákonný zástupce na svém zařízení.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = Soft,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(24.dp))
-        Button(
-            onClick = {
-                scope.launch {
-                    val ok = withContext(Dispatchers.IO) {
-                        // Příznak uvítání předem, aby ho Root viděl hned po změně stavu věku.
-                        sl.settings.markWelcomePending(true)
-                        sl.shareService.declareAge(AgeState.ADULT).also { if (!it) sl.settings.markWelcomePending(false) }
-                    }
-                    if (!ok) error = "Volbu se nepodařilo uložit."
-                }
-            },
-            colors = ButtonDefaults.buttonColors(containerColor = Teal, contentColor = Color(0xFF04201C)),
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(stringResource(R.string.ui_dospely_18), fontWeight = FontWeight.Bold) }
-        Spacer(Modifier.height(10.dp))
-        OutlinedButton(
-            onClick = {
-                scope.launch {
-                    val ok = withContext(Dispatchers.IO) {
-                        // Příznak uvítání předem, aby ho Root viděl hned po změně stavu věku.
-                        sl.settings.markWelcomePending(true)
-                        sl.shareService.declareAge(AgeState.MINOR).also { if (!it) sl.settings.markWelcomePending(false) }
-                    }
-                    if (!ok) error = "Volbu se nepodařilo uložit."
-                }
-            },
-            border = BorderStroke(1.dp, Teal.copy(alpha = 0.7f)),
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(stringResource(R.string.ui_dite_do_18_let), fontWeight = FontWeight.Bold, color = Teal) }
-        Spacer(Modifier.height(16.dp))
-        Text(
-            "Dospělý potvrzuje, že mu je alespoň 18 let. Dítě si hned přidá rodiče; do té doby je aplikace zamčená. " +
-                "Zpět na dospělého může dítě přejít jen s podpisem rodiče (nebo hned při omylu, dokud rodič vazbu nepotvrdil).",
-            style = MaterialTheme.typography.labelSmall,
-            color = Muted,
-            textAlign = TextAlign.Center,
-        )
-        error?.let {
-            Spacer(Modifier.height(8.dp))
-            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        }
-    }
+    BirthDateEntryScreen(sl, correction = false)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -378,26 +316,25 @@ internal fun FirstRunAgeScreen(sl: ServiceLocator) {
 
 @Composable
 internal fun ChildGateScreen(sl: ServiceLocator) {
-    val scope = rememberCoroutineScope()
     var notice by remember { mutableStateOf<String?>(null) }
-    var confirmAdult by remember { mutableStateOf(false) }
+    var correcting by remember { mutableStateOf(false) }
     val links = rememberFamilyLinks(sl)
     val everVerified by io(links) { sl.settings.ageProfileManager.guardianLinkEverVerified() }
+    val corrections by io(links to correcting) { sl.settings.birthDateCorrections() }
+    val correctionRejected = stringResource(R.string.play_birth_correct_rejected)
 
-    if (confirmAdult) {
-        ConfirmDialog(
-            title = "Jste dospělý?",
-            text = "Potvrzujete, že vám je alespoň 18 let a volbu „Dítě“ jste zvolil(a) omylem. Aplikace se odemkne bez rodiče.",
-            confirmLabel = "Ano, jsem dospělý",
-            onConfirm = {
-                confirmAdult = false
-                scope.launch {
-                    val ok = withContext(Dispatchers.IO) { sl.shareService.declareAge(AgeState.ADULT) }
-                    if (!ok) notice = "Změnu nelze provést: rodinná vazba už byla jednou potvrzena. Uvolnit vás může jen rodič."
-                }
+    // Oprava překlepu v datu narození: stejné neutrální zadání jako při prvním spuštění, žádné „jsem dospělý".
+    if (correcting) {
+        BirthDateEntryScreen(
+            sl = sl,
+            correction = true,
+            onCancel = { correcting = false },
+            onDone = { outcome ->
+                correcting = false
+                if (outcome == BirthDateOutcome.REJECTED) notice = correctionRejected
             },
-            onDismiss = { confirmAdult = false },
         )
+        return
     }
 
     Column(
@@ -423,12 +360,7 @@ internal fun ChildGateScreen(sl: ServiceLocator) {
         Spacer(Modifier.height(12.dp))
         ParentLinksPanel(sl = sl, gated = true)
         NoticeText(notice)
-        if (everVerified == false) {
-            Spacer(Modifier.height(18.dp))
-            TextButton(onClick = { confirmAdult = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.ui_zvolil_a_jsem_spatne_jsem_dospely), color = Muted)
-            }
-        }
+        BirthDateCorrectionEntry(everVerified, corrections) { correcting = true }
     }
 }
 
@@ -525,7 +457,18 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
                     }
                 }
                 ParentLinkPhase.WAITING_FOR_EXISTING_GUARDIAN ->
-                    TextButton(onClick = { cancelTarget = link }) { Text(stringResource(R.string.ui_zrusit_zadost), color = Rose) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // Review B-06: the request to the existing guardian can be sent again (it expired or was refused).
+                        TextButton(onClick = {
+                            scope.launch {
+                                val res = withContext(Dispatchers.IO) {
+                                    contacts.firstOrNull { it.identity == link.parentId }?.let { sl.shareService.requestGuardianAdd(it) }
+                                }
+                                say(res?.fold({ "Žádost byla odeslána znovu." }, { it.message ?: "Žádost se nepodařilo odeslat." }) ?: "Kontakt nenalezen.")
+                            }
+                        }) { Text(stringResource(R.string.consent_ask_guardian_again)) }
+                        TextButton(onClick = { cancelTarget = link }) { Text(stringResource(R.string.ui_zrusit_zadost), color = Rose) }
+                    }
                 ParentLinkPhase.INVITED_BY_PARENT -> {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                         Button(
@@ -649,6 +592,10 @@ internal fun ChildRequestsSection(sl: ServiceLocator, groupId: String? = null, o
     }.groupBy { it.subject to it.subjectId }.values.map { rows -> rows.maxBy { it.createdAtMs } }
         .sortedByDescending { it.createdAtMs }.take(5)
     if (waiting.isEmpty() && failed.isEmpty()) return
+    // Review B-09: a request the guardian's phone refused gets a hint instead of waiting without a word.
+    val refused by produceState(emptySet<String>(), items) {
+        value = withContext(Dispatchers.IO) { runCatchingCancellable { sl.shareService.consentRequestsRefused() }.getOrDefault(emptySet()) }
+    }
 
     PanelCard(Sky.copy(alpha = 0.4f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -676,6 +623,9 @@ internal fun ChildRequestsSection(sl: ServiceLocator, groupId: String? = null, o
                 ConsentStateChip(state)
             }
             DiffLines(d.lines)
+            if (state == ConsentUiState.WAITING && item.requestId in refused) {
+                Text(stringResource(R.string.consent_request_refused_hint), style = MaterialTheme.typography.labelSmall, color = Amber)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (state == ConsentUiState.WAITING) {
                     TextButton(onClick = {
@@ -740,9 +690,15 @@ internal fun CircleConsentSection(sl: ServiceLocator, onNotice: (String) -> Unit
     val invites by produceState(emptyList<CircleInvite>(), pendingRows) {
         value = withContext(Dispatchers.IO) { runCatchingCancellable { sl.shareService.circleInvites() }.getOrDefault(emptyList()) }
     }
-    val rows = groups.map { it to null as String? } + invites.map { it.group to it.fromId as String? }
-    if (rows.isEmpty()) return
     val me = selfId ?: return
+    // Review B-01: one row per circle; a circle whose change waits for the guardian is asked about by its newest copy.
+    val rows = app.pulse4.ui.CircleConsentRows.build(
+        me, groups, invites.map { app.pulse4.ui.CircleConsentRows.Waiting(it.group, it.fromId) },
+        states.filterValues { it == ConsentUiState.REVOKED }.keys,
+    )
+    if (rows.isEmpty()) return
+    val sentText = stringResource(R.string.consent_circle_request_sent)
+    val failedText = stringResource(R.string.consent_circle_request_failed)
 
     PanelCard(Amber.copy(alpha = 0.4f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -754,35 +710,52 @@ internal fun CircleConsentSection(sl: ServiceLocator, onNotice: (String) -> Unit
             style = MaterialTheme.typography.labelSmall,
             color = Muted,
         )
-        rows.forEach { (group, inviteFrom) ->
-            val state = states[group.id]
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(group.name, fontWeight = FontWeight.Bold, color = Color.White)
-                    if (inviteFrom != null) {
-                        Text("Pozvánka od ${nameOf(inviteFrom)}", style = MaterialTheme.typography.labelSmall, color = Muted)
+        rows.forEach { row ->
+            CircleConsentRow(row, states[row.group.id], me, nameOf) { action ->
+                scope.launch {
+                    val res = withContext(Dispatchers.IO) {
+                        sl.shareService.requestCircleMembership(row.group, action, inviterId = row.inviterId)
                     }
+                    onNotice(res.fold({ sentText }, { it.message ?: failedText }))
                 }
-                ConsentStateChip(state)
             }
-            val needs = state == ConsentUiState.NEEDS_APPROVAL || state == ConsentUiState.REJECTED ||
-                state == ConsentUiState.EXPIRED || state == ConsentUiState.REVOKED
-            if (needs) {
-                // Audit 2026-12: a parked invitation is always a JOIN, shown with its authenticated sender; "creates
-                // own circle" only for a circle this device founded and still administers.
-                val action = if (inviteFrom == null && group.ownerId == me && me in group.effectiveAdmins) {
-                    MembershipAction.CREATE
-                } else {
-                    MembershipAction.JOIN
-                }
-                TextButton(onClick = {
-                    scope.launch {
-                        val res = withContext(Dispatchers.IO) { sl.shareService.requestCircleMembership(group, action, inviterId = inviteFrom) }
-                        onNotice(res.fold({ "Žádost o souhlas rodiče byla odeslána." }, { it.message ?: "Žádost se nepodařilo odeslat." }))
-                    }
-                }) { Text(stringResource(R.string.ui_pozadat_rodice_o_souhlas), color = Sky, fontWeight = FontWeight.Bold) }
+        }
+    }
+}
+
+/** One circle of [CircleConsentSection]: name, what waits, state chip and the request button. */
+@Suppress("FunctionNaming")
+@Composable
+private fun CircleConsentRow(
+    row: app.pulse4.ui.CircleConsentRows.Row,
+    state: ConsentUiState?,
+    me: String,
+    nameOf: (String) -> String,
+    onAsk: (MembershipAction) -> Unit,
+) {
+    val group = row.group
+    Spacer(Modifier.height(8.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(group.name, fontWeight = FontWeight.Bold, color = Color.White)
+            val note = when (row.kind) {
+                app.pulse4.ui.CircleConsentRows.Kind.INVITATION ->
+                    row.inviterId?.let { stringResource(R.string.consent_circle_invite_from, nameOf(it)) }
+                app.pulse4.ui.CircleConsentRows.Kind.CHANGE_WAITING -> stringResource(R.string.consent_circle_change_waits)
+                app.pulse4.ui.CircleConsentRows.Kind.LEFT -> stringResource(R.string.consent_circle_left_by_guardian)
+                app.pulse4.ui.CircleConsentRows.Kind.MEMBER -> null
             }
+            if (note != null) Text(note, style = MaterialTheme.typography.labelSmall, color = Muted)
+        }
+        ConsentStateChip(state)
+    }
+    val needs = state in setOf(ConsentUiState.NEEDS_APPROVAL, ConsentUiState.REJECTED, ConsentUiState.EXPIRED, ConsentUiState.REVOKED)
+    if (needs && row.canAsk) {
+        // Audit 2026-12: a parked invitation is always a JOIN, shown with its authenticated sender; "creates
+        // own circle" only for a circle this device founded and still administers.
+        val own = row.inviterId == null && group.ownerId == me && me in group.effectiveAdmins
+        TextButton(onClick = { onAsk(if (own) MembershipAction.CREATE else MembershipAction.JOIN) }) {
+            Text(stringResource(R.string.ui_pozadat_rodice_o_souhlas), color = Sky, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -1157,6 +1130,9 @@ internal fun FamilySettingsSection(sl: ServiceLocator) {
                 )
             }
         }
+
+        // Review B-V08: links between adults are listed too, and either side can end them.
+        AdultFamilyLinksSection(sl, selfId, links, nameResolver(rememberContacts(sl))) { notice = it }
 
         notice?.let {
             Spacer(Modifier.height(8.dp))

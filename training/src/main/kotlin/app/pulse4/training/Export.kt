@@ -2,6 +2,7 @@ package app.pulse4.training
 
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.provider.ProviderError
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.serialization.Serializable
 
 data class RemoteWorkout(val id: String, val name: String, val signature: String)
@@ -9,12 +10,15 @@ data class RemoteScheduled(val calendarId: String, val workoutId: String, val da
 
 /** Zápis do Garminu; implementuje neoficiální konektor (nebo budoucí oficiální Training API). */
 interface GarminWorkoutApi {
+    /** Seznam tréninků v knihovně. Slouží k dohledání podle značky v názvu; podpis v položkách seznamu být nemusí. */
     fun listWorkouts(): List<RemoteWorkout>
+    /** Trénink včetně podpisu struktury (srovnatelného s [Workout.signature]); `null`, když v Garminu neexistuje. */
     fun getWorkout(id: String): RemoteWorkout?
     /** Vytvoří (existingId == null) nebo aktualizuje. [marker] je součást názvu pro dohledání po nejasném timeoutu. */
     fun upsertWorkout(w: Workout, marker: String, existingId: String?): String
     fun listCalendar(date: String): List<RemoteScheduled>
     fun schedule(workoutId: String, date: String): String
+    /** Požádá o odeslání do zařízení. Konektor, který to neumí, vyhodí [UnsupportedOperationException]; není to chyba exportu. */
     fun requestDeviceSync()
 }
 
@@ -40,6 +44,11 @@ data class ExportRecord(
     val steps: Map<ExportStep, StepState> = ExportStep.entries.associateWith { StepState.PENDING },
     val message: String? = null,
     val deviceVerifiedEvidence: String? = null,
+    /**
+     * Vytvoření tréninku už bylo aspoň jednou odesláno. Dokud není známé [garminWorkoutId], mohl trénink v Garminu
+     * vzniknout bez našeho vědomí (pád procesu mezi odpovědí a uložením), proto se před dalším vytvořením hledá značka.
+     */
+    val createAttempted: Boolean = false,
 ) {
     val blocked: Boolean get() = steps.values.any { it == StepState.UNCERTAIN }
     val level: ExportLevel get() = when {
@@ -66,74 +75,211 @@ sealed interface ExportOutcome {
 /**
  * Export je fronta kroků: validace → vytvoření/aktualizace → kontrola uloženého objektu → kalendář → požadavek na zařízení.
  * Bez idempotency klíče poskytovatele nelze předstírat exactly-once zápis: po timeoutu se nejdřív dohledá výsledek.
+ *
+ * [save] dostane záznam před prvním vzdáleným voláním a po každém kroku, takže po pádu procesu nebo nečekané chybě
+ * zůstane uloženo, co už v Garminu vzniklo (ID tréninku, položka kalendáře) a podle čeho to dohledat (značka v názvu).
+ * Selže-li uložení ještě před prvním zápisem do Garminu, export se nezahájí.
  */
-class ExportRunner(private val api: GarminWorkoutApi, private val caps: DeviceCapabilities = DeviceCapabilities.default) {
-
-    fun run(start: ExportRecord, w: Workout, forceOverwriteExternal: Boolean = false): ExportOutcome {
-        var r = start
-        if (r.blocked) return ExportOutcome.NeedsVerification(r) // žádné další mutace do porovnání výsledku
-
-        // 1) validace
-        val issues = WorkoutValidator.validate(w, caps)
-        if (issues.isNotEmpty()) return ExportOutcome.Failed(r.with(ExportStep.VALIDATE, StepState.FAILED, issues.first().message))
-        r = r.with(ExportStep.VALIDATE, StepState.DONE, null)
-
-        // 2) vytvoření / aktualizace
-        if (r.steps[ExportStep.UPSERT] != StepState.DONE || r.exportedSignature != w.signature()) {
-            if (r.garminWorkoutId != null && !forceOverwriteExternal) {
-                val remote = runCatchingCancellable { api.getWorkout(r.garminWorkoutId) }.getOrNull()
-                if (remote != null && r.exportedSignature != null && remote.signature != r.exportedSignature) {
-                    return ExportOutcome.ExternalChange(r, remote)
-                }
-            }
-            try {
-                val id = api.upsertWorkout(w, r.marker, r.garminWorkoutId)
-                r = r.copy(garminWorkoutId = id, exportedSignature = w.signature()).with(ExportStep.UPSERT, StepState.DONE, null)
-            } catch (e: ProviderError.Timeout) {
-                return afterUpsertTimeout(r, w)
-            } catch (e: ProviderError) {
-                return ExportOutcome.Failed(r.with(ExportStep.UPSERT, StepState.FAILED, e.message))
-            }
+@Suppress("TooManyFunctions") // jedna malá funkce na krok exportu a na dohledání nejasného výsledku
+class ExportRunner(
+    private val api: GarminWorkoutApi,
+    private val caps: DeviceCapabilities = DeviceCapabilities.default,
+    private val save: (ExportRecord) -> Unit = {},
+) {
+    /** Průběžný stav jednoho běhu; každá změna se hned ukládá. */
+    private inner class Progress(var r: ExportRecord) {
+        fun set(next: ExportRecord): ExportRecord {
+            r = next
+            save(next)
+            return next
         }
-
-        // 3) kontrola uloženého objektu
-        val remote = try { api.getWorkout(r.garminWorkoutId!!) } catch (e: ProviderError) {
-            return ExportOutcome.Failed(r.with(ExportStep.VERIFY_STORED, StepState.FAILED, e.message))
-        }
-        if (remote == null || remote.signature != w.signature()) {
-            return ExportOutcome.Failed(r.with(ExportStep.VERIFY_STORED, StepState.FAILED, "Uložený trénink neodpovídá odeslanému"))
-        }
-        r = r.with(ExportStep.VERIFY_STORED, StepState.DONE, null)
-
-        // 4) kalendář (nejdřív zjistit, zda položka už není, aby nevznikl duplikát)
-        if (r.garminCalendarId == null) {
-            try {
-                val existing = api.listCalendar(r.date).filter { it.workoutId == r.garminWorkoutId }
-                r = when (existing.size) {
-                    0 -> r.copy(garminCalendarId = api.schedule(r.garminWorkoutId!!, r.date)).with(ExportStep.SCHEDULE, StepState.DONE, null)
-                    1 -> r.copy(garminCalendarId = existing.single().calendarId).with(ExportStep.SCHEDULE, StepState.DONE, null)
-                    else -> return ExportOutcome.NeedsVerification(r.with(ExportStep.SCHEDULE, StepState.UNCERTAIN, "V kalendáři je více položek"))
-                }
-            } catch (e: ProviderError.Timeout) {
-                return afterScheduleTimeout(r, w)
-            } catch (e: ProviderError) {
-                return ExportOutcome.Failed(r.with(ExportStep.SCHEDULE, StepState.FAILED, e.message))
-            }
-        } else r = r.with(ExportStep.SCHEDULE, StepState.DONE, null)
-
-        // 5) požadavek na zařízení (idempotentní; neznamená přijetí hodinkami)
-        r = try {
-            api.requestDeviceSync()
-            r.with(ExportStep.REQUEST_DEVICE, StepState.DONE, null)
-        } catch (e: ProviderError) {
-            return ExportOutcome.Failed(r.with(ExportStep.REQUEST_DEVICE, StepState.FAILED, e.message))
-        } catch (e: UnsupportedOperationException) {
-            return ExportOutcome.Failed(r.with(ExportStep.REQUEST_DEVICE, StepState.FAILED, e.message ?: "Synchronizaci hodinek spusťte v aplikaci Garmin Connect"))
-        }
-        return ExportOutcome.Finished(r)
     }
 
-    private fun afterUpsertTimeout(r: ExportRecord, w: Workout): ExportOutcome {
+    fun run(start: ExportRecord, w: Workout, forceOverwriteExternal: Boolean = false): ExportOutcome {
+        val p = Progress(start)
+        val out = try {
+            steps(p, w, forceOverwriteExternal)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ProviderError) {
+            ExportOutcome.Failed(p.r.copy(message = e.message))
+        } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+            // Např. nečekaný tvar odpovědi: poslední známý stav se uloží, aby další pokus nezaložil druhý trénink.
+            ExportOutcome.Failed(p.r.copy(message = "Neočekávaná chyba: ${e.message ?: e.javaClass.simpleName}"))
+        }
+        save(out.record)
+        return out
+    }
+
+    private fun steps(p: Progress, w: Workout, forceOverwriteExternal: Boolean): ExportOutcome =
+        stillUncertain(p, w)
+            ?: validate(p, w)
+            ?: upsert(p, w, forceOverwriteExternal)
+            ?: verifyStored(p, w)
+            ?: schedule(p)
+            ?: requestDevice(p)
+
+    /** Nejednoznačný výsledek z minula: nejdřív ho jen čtením porovnat; dokud to nejde, žádná další mutace. */
+    private fun stillUncertain(p: Progress, w: Workout): ExportOutcome? =
+        if (p.r.blocked && !resolveUncertain(p, w)) ExportOutcome.NeedsVerification(p.r) else null
+
+    /** 1) validace; záznam je uložen dřív, než se v Garminu cokoli změní. */
+    private fun validate(p: Progress, w: Workout): ExportOutcome? {
+        val problem = WorkoutValidator.validate(w, caps).firstOrNull()?.message
+            ?: "Garmin Connect nemá typ tréninku pro tento sport".takeUnless { GarminWorkoutMapper.supports(w.sport) }
+        if (problem != null) return ExportOutcome.Failed(p.r.with(ExportStep.VALIDATE, StepState.FAILED, problem))
+        p.set(p.r.with(ExportStep.VALIDATE, StepState.DONE, null))
+        return null
+    }
+
+    /** 2) vytvoření / aktualizace; přeskočí se, když je v Garminu už tato verze tréninku. */
+    private fun upsert(p: Progress, w: Workout, forceOverwriteExternal: Boolean): ExportOutcome? =
+        if (p.r.steps[ExportStep.UPSERT] == StepState.DONE && p.r.exportedSignature == w.signature()) {
+            null
+        } else {
+            externalChange(p, forceOverwriteExternal) ?: adoptByMarker(p) ?: write(p, w)
+        }
+
+    private fun externalChange(p: Progress, forceOverwriteExternal: Boolean): ExportOutcome? {
+        val knownId = p.r.garminWorkoutId?.takeUnless { forceOverwriteExternal }
+        val remote = knownId?.let { id -> runCatchingCancellable { api.getWorkout(id) }.getOrNull() }
+        val changed = remote != null && p.r.exportedSignature != null && remote.signature != p.r.exportedSignature
+        return if (remote != null && changed) ExportOutcome.ExternalChange(p.r, remote) else null
+    }
+
+    /** Dřívější pokus mohl trénink založit, aniž se stihlo uložit jeho ID: před dalším vytvořením dohledat podle značky. */
+    private fun adoptByMarker(p: Progress): ExportOutcome? {
+        if (p.r.garminWorkoutId != null || !p.r.createAttempted) return null
+        return try {
+            val found = api.listWorkouts().filter { it.name.contains(p.r.marker) }
+            if (found.size > 1) {
+                ExportOutcome.NeedsVerification(
+                    p.r.with(ExportStep.UPSERT, StepState.UNCERTAIN, "V Garminu je více tréninků se značkou ${p.r.marker}"),
+                )
+            } else {
+                found.singleOrNull()?.let { p.set(p.r.copy(garminWorkoutId = it.id)) }
+                null
+            }
+        } catch (e: ProviderError) {
+            ExportOutcome.Failed(
+                p.r.with(ExportStep.UPSERT, StepState.FAILED, "Nelze ověřit, zda trénink v Garminu už existuje: ${e.message}"),
+            )
+        }
+    }
+
+    private fun write(p: Progress, w: Workout): ExportOutcome? {
+        if (p.r.garminWorkoutId == null) p.set(p.r.copy(createAttempted = true))
+        return try {
+            val id = api.upsertWorkout(w, p.r.marker, p.r.garminWorkoutId)
+            p.set(p.r.copy(garminWorkoutId = id, exportedSignature = w.signature()).with(ExportStep.UPSERT, StepState.DONE, null))
+            null
+        } catch (e: ProviderError.Timeout) {
+            afterUpsertTimeout(p, w)
+        } catch (e: ProviderError) {
+            ExportOutcome.Failed(p.r.with(ExportStep.UPSERT, StepState.FAILED, e.message))
+        }
+    }
+
+    /** 3) kontrola uloženého objektu */
+    private fun verifyStored(p: Progress, w: Workout): ExportOutcome? = try {
+        val remote = api.getWorkout(requireNotNull(p.r.garminWorkoutId))
+        when {
+            // Trénink v Garminu už není (smazán mimo aplikaci): staré ID by blokovalo každý další export.
+            remote == null -> ExportOutcome.Failed(
+                p.r.copy(garminWorkoutId = null, garminCalendarId = null, exportedSignature = null, createAttempted = true)
+                    .with(ExportStep.UPSERT, StepState.PENDING)
+                    .with(ExportStep.SCHEDULE, StepState.PENDING)
+                    .with(ExportStep.VERIFY_STORED, StepState.FAILED, "Trénink v Garmin Connect nebyl nalezen; exportujte jej znovu"),
+            )
+            remote.signature != w.signature() ->
+                ExportOutcome.Failed(p.r.with(ExportStep.VERIFY_STORED, StepState.FAILED, "Uložený trénink neodpovídá odeslanému"))
+            else -> {
+                p.set(p.r.with(ExportStep.VERIFY_STORED, StepState.DONE, null))
+                null
+            }
+        }
+    } catch (e: ProviderError) {
+        ExportOutcome.Failed(p.r.with(ExportStep.VERIFY_STORED, StepState.FAILED, e.message))
+    }
+
+    /** 4) kalendář (nejdřív zjistit, zda položka už není, aby nevznikl duplikát) */
+    private fun schedule(p: Progress): ExportOutcome? {
+        if (p.r.garminCalendarId != null) {
+            p.set(p.r.with(ExportStep.SCHEDULE, StepState.DONE, null))
+            return null
+        }
+        return try {
+            val workoutId = requireNotNull(p.r.garminWorkoutId)
+            val existing = api.listCalendar(p.r.date).filter { it.workoutId == workoutId }
+            if (existing.size > 1) {
+                ExportOutcome.NeedsVerification(p.r.with(ExportStep.SCHEDULE, StepState.UNCERTAIN, "V kalendáři je více položek"))
+            } else {
+                val calendarId = existing.singleOrNull()?.calendarId ?: api.schedule(workoutId, p.r.date)
+                p.set(p.r.copy(garminCalendarId = calendarId).with(ExportStep.SCHEDULE, StepState.DONE, null))
+                null
+            }
+        } catch (e: ProviderError.Timeout) {
+            afterScheduleTimeout(p)
+        } catch (e: ProviderError) {
+            ExportOutcome.Failed(p.r.with(ExportStep.SCHEDULE, StepState.FAILED, e.message))
+        }
+    }
+
+    /** 5) požadavek na zařízení (idempotentní; neznamená přijetí hodinkami) */
+    private fun requestDevice(p: Progress): ExportOutcome = try {
+        api.requestDeviceSync()
+        ExportOutcome.Finished(p.r.with(ExportStep.REQUEST_DEVICE, StepState.DONE, null))
+    } catch (e: ProviderError) {
+        ExportOutcome.Failed(p.r.with(ExportStep.REQUEST_DEVICE, StepState.FAILED, e.message))
+    } catch (@Suppress("SwallowedException") e: UnsupportedOperationException) {
+        // Konektor požadavek na zařízení neumí. Trénink je uložený a naplánovaný, takže export je hotový na úrovni
+        // „naplánováno“; do hodinek jej přenese jejich příští synchronizace s Garmin Connect. Není to chyba.
+        ExportOutcome.Finished(p.r.with(ExportStep.REQUEST_DEVICE, StepState.PENDING, DEVICE_SYNC_HINT))
+    }
+
+    /**
+     * Záznam s nejednoznačným krokem: zkusí výsledek dohledat pouhým čtením. Vrací `true`, když je stav znovu
+     * jednoznačný a export může pokračovat; `false`, když dohledat nejde (pak se nic dalšího nemění).
+     */
+    private fun resolveUncertain(p: Progress, w: Workout): Boolean = try {
+        if (p.r.steps[ExportStep.UPSERT] == StepState.UNCERTAIN) resolveUpsert(p, w)
+        if (p.r.steps[ExportStep.SCHEDULE] == StepState.UNCERTAIN) resolveSchedule(p)
+        !p.r.blocked
+    } catch (e: ProviderError) {
+        false
+    }
+
+    private fun resolveUpsert(p: Progress, w: Workout) {
+        val knownId = p.r.garminWorkoutId
+        if (knownId != null) {
+            // Aktualizace se buď propsala, nebo ne; v obou případech je stav znovu jednoznačný.
+            val applied = api.getWorkout(knownId)?.signature == w.signature()
+            p.set(
+                if (applied) p.r.copy(exportedSignature = w.signature()).with(ExportStep.UPSERT, StepState.DONE, null)
+                else p.r.with(ExportStep.UPSERT, StepState.PENDING, null),
+            )
+        } else {
+            val found = api.listWorkouts().filter { it.name.contains(p.r.marker) }
+            when (found.size) {
+                0 -> p.set(p.r.copy(createAttempted = false).with(ExportStep.UPSERT, StepState.PENDING, null))
+                1 -> p.set(p.r.copy(garminWorkoutId = found.single().id).with(ExportStep.UPSERT, StepState.PENDING, null))
+                else -> Unit // více tréninků se stejnou značkou: zůstává nejednoznačné
+            }
+        }
+    }
+
+    private fun resolveSchedule(p: Progress) {
+        val found = api.listCalendar(p.r.date).filter { it.workoutId == p.r.garminWorkoutId }
+        when (found.size) {
+            0 -> p.set(p.r.with(ExportStep.SCHEDULE, StepState.PENDING, null))
+            1 -> p.set(p.r.copy(garminCalendarId = found.single().calendarId).with(ExportStep.SCHEDULE, StepState.DONE, null))
+            else -> Unit // více položek: zůstává nejednoznačné
+        }
+    }
+
+    /** Po timeoutu zápisu tréninku: `null`, když se výsledek podařilo dohledat a export může pokračovat. */
+    private fun afterUpsertTimeout(p: Progress, w: Workout): ExportOutcome? {
+        val r = p.r
         val found = try { api.listWorkouts().filter { it.name.contains(r.marker) } } catch (e: ProviderError) {
             return ExportOutcome.NeedsVerification(r.with(ExportStep.UPSERT, StepState.UNCERTAIN, "Timeout a výsledek nelze dohledat"))
         }
@@ -141,25 +287,41 @@ class ExportRunner(private val api: GarminWorkoutApi, private val caps: DeviceCa
             // Aktualizace existujícího objektu: ID už známe, jen výsledek nelze potvrdit.
             r.garminWorkoutId != null -> {
                 val remote = runCatchingCancellable { api.getWorkout(r.garminWorkoutId) }.getOrNull()
-                if (remote != null && remote.signature == w.signature()) run(r.copy(exportedSignature = w.signature()).with(ExportStep.UPSERT, StepState.DONE, null), w)
-                else ExportOutcome.NeedsVerification(r.with(ExportStep.UPSERT, StepState.UNCERTAIN, "Aktualizace po timeoutu nepotvrzena"))
+                if (remote != null && remote.signature == w.signature()) {
+                    p.set(r.copy(exportedSignature = w.signature()).with(ExportStep.UPSERT, StepState.DONE, null))
+                    null
+                } else {
+                    ExportOutcome.NeedsVerification(r.with(ExportStep.UPSERT, StepState.UNCERTAIN, "Aktualizace po timeoutu nepotvrzena"))
+                }
             }
-            found.size == 1 -> run(r.copy(garminWorkoutId = found.single().id, exportedSignature = w.signature()).with(ExportStep.UPSERT, StepState.DONE, null), w)
+            found.size == 1 -> {
+                p.set(r.copy(garminWorkoutId = found.single().id, exportedSignature = w.signature()).with(ExportStep.UPSERT, StepState.DONE, null))
+                null
+            }
             found.isEmpty() -> ExportOutcome.Failed(r.with(ExportStep.UPSERT, StepState.FAILED, "Timeout; trénink v Garminu nevznikl, opakování je bezpečné"))
             else -> ExportOutcome.NeedsVerification(r.with(ExportStep.UPSERT, StepState.UNCERTAIN, "Po timeoutu nalezeno více shodných tréninků"))
         }
     }
 
-    private fun afterScheduleTimeout(r: ExportRecord, w: Workout): ExportOutcome {
+    /** Po timeoutu plánování: `null`, když položka v kalendáři vznikla (přijme se, žádné druhé naplánování). */
+    private fun afterScheduleTimeout(p: Progress): ExportOutcome? {
+        val r = p.r
         val found = try { api.listCalendar(r.date).filter { it.workoutId == r.garminWorkoutId } } catch (e: ProviderError) {
             return ExportOutcome.NeedsVerification(r.with(ExportStep.SCHEDULE, StepState.UNCERTAIN, "Timeout a kalendář nelze zkontrolovat"))
         }
         return when (found.size) {
-            // Položka vznikla: přijmeme ji a pokračujeme posledním krokem, žádné druhé naplánování.
-            1 -> run(r.copy(garminCalendarId = found.single().calendarId).with(ExportStep.SCHEDULE, StepState.DONE, null), w)
+            1 -> {
+                p.set(r.copy(garminCalendarId = found.single().calendarId).with(ExportStep.SCHEDULE, StepState.DONE, null))
+                null
+            }
             0 -> ExportOutcome.Failed(r.with(ExportStep.SCHEDULE, StepState.FAILED, "Timeout; položka v kalendáři nevznikla, opakování je bezpečné"))
             else -> ExportOutcome.NeedsVerification(r.with(ExportStep.SCHEDULE, StepState.UNCERTAIN, "Po timeoutu nalezeno více položek"))
         }
+    }
+
+    companion object {
+        /** Informace u hotového exportu, když konektor neumí požádat o odeslání do hodinek. */
+        const val DEVICE_SYNC_HINT = "Trénink je v kalendáři Garmin Connect. Do hodinek se přenese při jejich příští synchronizaci s Garmin Connect."
     }
 }
 

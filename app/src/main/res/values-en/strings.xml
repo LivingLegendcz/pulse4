@@ -51,7 +51,6 @@
     <string name="ui_delka_pracovniho_useku">Work segment length</string>
     <string name="ui_diagnostika_withings">Withings diagnostics</string>
     <string name="ui_directory_rns_recipes">directory.rns.recipes ↗</string>
-    <string name="ui_dite_do_18_let">Child (under 18)</string>
     <string name="ui_dite_nezletily">Child / minor</string>
     <string name="ui_dlouhodoby_glykogenovy_strop">Long-term glycogen ceiling</string>
     <string name="ui_dlouhy_beh_vytrvalost">Long run / Endurance</string>
@@ -61,7 +60,6 @@
     <string name="ui_do_kg">To kg</string>
     <string name="ui_do_kruhu_muzete_vstoupit_nebo_ho">You can join or create a circle only after a parent consents. Until then, other members do not see you in the circle and nothing is shared there.</string>
     <string name="ui_dopad_body_battery">Body Battery impact</string>
-    <string name="ui_dospely_18">Adult (18+)</string>
     <string name="ui_dospely_clen">Adult member</string>
     <string name="ui_dynamika_data">Dynamics &amp; Data</string>
     <string name="ui_e_mail">Email</string>
@@ -120,7 +118,6 @@
     <string name="ui_kartograficky_engine_aktivit">ACTIVITY MAP ENGINE</string>
     <string name="ui_kazdy_rodic_muze_odebrat_jen_sam">Each parent can only remove themselves; the other parent cannot be removed.</string>
     <string name="ui_kde_ziskat">Where to get it?</string>
-    <string name="ui_kdo_bude_aplikaci_pouzivat">Who will use the app?</string>
     <string name="ui_kdyz_je_vypnuto_zobrazuji_se_jen">When off, only the cards of the selected pillar are shown.</string>
     <string name="ui_klepnete_na_qr_parovani_pro_zobrazeni">Tap \'QR pairing\' to show your cryptographic QR code or scan a friend\'s code.</string>
     <string name="ui_klepni_znovu_pro_zruseni">Tap again to cancel</string>
@@ -133,7 +130,7 @@
     <string name="ui_kopirovat">Copy</string>
     <string name="ui_kopirovat_muj_parovaci_kod">Copy my pairing code</string>
     <string name="ui_korelacni_sceny_vice_metrik_najednou">CORRELATION SCENES (SEVERAL METRICS AT ONCE)</string>
-    <string name="ui_korigovany_interval_qtc_norma_350450_ms">Corrected QTc interval (normal 350–450 ms)</string>
+    <string name="ui_korigovany_interval_qtc_norma_350450_ms">Corrected QTc interval (value from the device)</string>
     <string name="ui_kosti">Bone</string>
     <string name="ui_kotlin_kotlinx_coroutines_kotlinx_serialization_androidx">• Kotlin, kotlinx.coroutines, kotlinx.serialization, AndroidX (Compose, Room, WorkManager, Security, Health Connect), OkHttp, ZXing, Apache Commons Compress — Apache License 2.0</string>
     <string name="ui_krivky_z1z5">Curves &amp; Z1–Z5</string>
@@ -150,7 +147,7 @@
     <string name="ui_laktatovy_prah">Lactate threshold</string>
     <string name="ui_licence_a_treti_strany">Licenses and third parties</string>
     <string name="ui_maplibre_native_android_bsd_2_clause">• MapLibre Native Android — BSD 2-Clause License</string>
-    <string name="ui_mapove_dlazdice_openstreetmap_contributors_cyclosm_opentopomap">• Map tiles: © OpenStreetMap contributors, CyclOSM, OpenTopoMap (SRTM), Esri / HERE / Garmin.</string>
+    <string name="ui_mapove_dlazdice_openstreetmap_contributors_cyclosm_opentopomap">• Map tiles (only if you choose an online background): © OpenStreetMap contributors, CyclOSM (OpenStreetMap France), OpenTopoMap (SRTM, CC-BY-SA).</string>
     <string name="ui_mate_vice_samostatnych_primych_opravneni_s">You have several separate direct permissions with different recipients, fields or sources. The global profile cannot merge them without unintentionally extending sharing. Edit them one by one in the Sharing overview.</string>
     <string name="ui_maximalni">MAXIMUM</string>
     <string name="ui_mechanicky_vykon_garmin_power_metrics">MECHANICAL POWER · GARMIN POWER METRICS</string>
@@ -169,7 +166,6 @@
     <string name="ui_na_nodu_ceka_na_vyzvednuti">On the node (waiting for pickup):</string>
     <string name="ui_na_uctu_withings_neni_zadny_detsky">There is no child profile on the Withings account. Connect Withings and a child profile first.</string>
     <string name="ui_na_withings_uctu_zatim_neni_zadny">There is no child profile on the Withings account yet.</string>
-    <string name="ui_nabehne_po_startu_telefonu_jako_threema">Starts after the phone boots (like Threema / Meshtastic), keeps Reticulum running and syncs data and messages continuously.</string>
     <string name="ui_nabidka_prevzeti_spravy_kruhu">Offer to take over circle management</string>
     <string name="ui_nacist_qr_kod">Scan QR code</string>
     <string name="ui_nacist_qr_kod_uzlu">Scan node QR code</string>
@@ -305,7 +301,7 @@
     <string name="ui_pridat_krok_treninku">Add workout step</string>
     <string name="ui_pridat_novy_uzel_do_seznamu">Add a new node to the list:</string>
     <string name="ui_pridat_zadane_misto">Add entered place</string>
-    <string name="ui_prihlaseni_k_withings_se_udrzuje_samostatne">The Withings sign-in is kept alive separately every 30 minutes and when the app opens, regardless of this option.</string>
+    <string name="ui_prihlaseni_k_withings_se_udrzuje_samostatne">The Withings sign-in is kept alive separately: about every 30 minutes, unless Android is postponing background work, and when the app opens. It does not depend on this option.</string>
     <string name="ui_prihlasit_se_heslem">Sign in with password</string>
     <string name="ui_prihlasit_znovu">Sign in again</string>
     <string name="ui_prijemci_globalniho_sdileni">Global sharing recipients:</string>
@@ -315,7 +311,7 @@
     <string name="ui_pripojit_zdroj">Connect source</string>
     <string name="ui_pripojovaci_uzel">CONNECTION NODE</string>
     <string name="ui_pripojovaci_uzel_2">Connection node</string>
-    <string name="ui_pripojte_garmin_withings_nebo_health_connect">Connect Garmin, Withings or Health Connect and Pulse4 will start showing your sleep, heart rate and activities.</string>
+    <string name="ui_pripojte_garmin_withings_nebo_health_connect">Connect Garmin or Withings and Pulse4 will start showing your sleep, heart rate and activities. Health Connect adds weight and body fat from other apps.</string>
     <string name="ui_pripravuji_data">Preparing data…</string>
     <string name="ui_priradit_vahu">Assign weight</string>
     <string name="ui_pro_prime_stahovani_metrik_aktivit_a">For direct download of metrics and activities and writing workouts to the watch.</string>
@@ -387,7 +383,7 @@
     <string name="ui_stahuji_historii_mereni">Downloading measurement history…</string>
     <string name="ui_start_trasy">Route start</string>
     <string name="ui_stav_autointerface">AutoInterface status: </string>
-    <string name="ui_stejne_jako_na_strave_nebo_garminu">Just like on Strava or Garmin: when you share your run or ride with friends in a circle, the app automatically trims the start and end of the GPS route within e.g. 200 m around your home so nobody sees exactly where you live.</string>
+    <string name="ui_stejne_jako_na_strave_nebo_garminu">Just like on Strava or Garmin: when you share your run or ride with friends in a circle, the app automatically trims the start and end of the GPS route within e.g. 200 m around your home so nobody sees exactly where you live. The hidden area is deliberately a little larger and shifted, so that its centre cannot be worked out from several routes: it hides the surroundings, not an exact point.</string>
     <string name="ui_svalova_hmota">Muscle mass</string>
     <string name="ui_svaly">Muscle</string>
     <string name="ui_svizne">Brisk</string>
@@ -420,7 +416,7 @@
     <string name="ui_t_5_km_rekord">5 KM RECORD</string>
     <string name="ui_t_5_spicka">+5 Peak</string>
     <string name="ui_t_5_unava">-5 Fatigue</string>
-    <string name="ui_tato_vazeni_vaha_withings_oznacila_jako">Withings marked these weigh-ins as ambiguous (attrib) or they fall outside your weight filter (e.g. a child stepped on the scale). They are not counted in your chart until you decide:</string>
+    <string name="ui_tato_vazeni_vaha_withings_oznacila_jako">Withings marked these weigh-ins as ambiguous, or they fall outside your weight filter (e.g. a child stepped on the scale). The whole weigh-in – weight, body fat, muscle and the other values – stays out of your charts and out of sharing until you decide:</string>
     <string name="ui_ted_ne">Not now</string>
     <string name="ui_telesna_hmotnost_slozeni_tela">BODY WEIGHT &amp; BODY COMPOSITION</string>
     <string name="ui_telesny_tuk">Body fat</string>
@@ -434,7 +430,6 @@
     <string name="ui_tep_tempo_vyska_kadence_vykon_a">Heart rate, pace, elevation, cadence, power and zone spectrum</string>
     <string name="ui_treninkova_architektura">Training Architecture</string>
     <string name="ui_treninkova_zatez">Training load</string>
-    <string name="ui_trvaly_beh_na_pozadi">Keep running in background</string>
     <string name="ui_tuk">Fat</string>
     <string name="ui_tyto_uzly_provozuje_komunita_reticulum_pulse4">These nodes are run by the Reticulum community. Pulse4 does not guarantee their availability and never picks a node automatically.</string>
     <string name="ui_ucet_withings">Withings account</string>
@@ -444,7 +439,7 @@
     <string name="ui_udrzovani_anaerobni_baze_1_02_9">Maintaining anaerobic base (1.0–2.9)</string>
     <string name="ui_ukazkove_komunitni_uzly">Example community nodes:</string>
     <string name="ui_ulozen">SAVED</string>
-    <string name="ui_ulozi_vsechna_vase_namerena_zdravotni_data">Saves all your measured health data, activities, training plans and circles into one encrypted file on the phone (e.g. before moving to a new phone).</string>
+    <string name="ui_ulozi_vsechna_vase_namerena_zdravotni_data">Saves your measured health data (including deleted and excluded measurements), activities with tracks, training plans and selected settings such as privacy zones into one encrypted file (e.g. before moving to a new phone). Your identity, contacts, sharing, circles and account sign-ins are not included: you set them up again on the new phone.</string>
     <string name="ui_uloziste_klicu_je_docasne_nedostupne">Key storage is temporarily unavailable</string>
     <string name="ui_ulozit">Save</string>
     <string name="ui_ulozit_a_pouzit_server">Save and use server</string>
@@ -474,7 +469,7 @@
     <string name="ui_verejne_uzly">Public nodes</string>
     <string name="ui_vertikalni_oscilace">VERTICAL OSCILLATION</string>
     <string name="ui_veskera_fyziologicka_telemetrie_srdecni_tep_vykon">All physiological telemetry (heart rate, power, cadence, calories and training effect) is available in the cards below and in the Charts &amp; Zones tab.</string>
-    <string name="ui_vlastni_url_stylu_mapy_style_json">Custom map style URL (style.json)</string>
+    <string name="ui_vlastni_url_stylu_mapy_style_json">Style address (style.json) or tile template</string>
     <string name="ui_vlozit_text_konfigurace">Paste configuration text</string>
     <string name="ui_volne">Easy</string>
     <string name="ui_vsechna_prima_globalni_opravneni_budou_odvolana">All direct global permissions will be revoked; data not shared by another grant will be deleted at the recipients.</string>
@@ -495,7 +490,6 @@
     <string name="ui_vymazat">Clear</string>
     <string name="ui_vymazat_filtry">Clear filters ✕</string>
     <string name="ui_vyplnit_e_mail_z_uctu_v">Fill in email from phone accounts</string>
-    <string name="ui_vypnout_omezeni_baterie_pro_spolehlivy_beh">Disable battery restrictions for reliable running</string>
     <string name="ui_vypnout_vse">Turn all off</string>
     <string name="ui_vyrizeno_druhym_rodicem">Handled by the other parent</string>
     <string name="ui_vysledek_elektrokardiogramu_ecg">ELECTROCARDIOGRAM (ECG) RESULT</string>
@@ -558,7 +552,7 @@
     <string name="ui_zobrazit_vsechny_karty">Show all cards</string>
     <string name="ui_zpet">Back</string>
     <string name="ui_zpet_na_aktivity">← Back to activities</string>
-    <string name="ui_zrusi_se_aktivni_sdileni_pro_tento">Active sharing with this contact will be cancelled, their received data deleted and the key removed from verified nodes. You can pair them again via QR code at any time.</string>
+    <string name="ui_zrusi_se_aktivni_sdileni_pro_tento">Active sharing with this contact and any family link with them will end, their received data will be deleted and their app will be asked to remove what it has from you. The key is removed from verified nodes once those requests are confirmed (after 14 days at the latest). You can pair them again via QR code at any time.</string>
     <string name="ui_zrusit">Cancel</string>
     <string name="ui_zrusit_kruh">Dissolve circle</string>
     <string name="ui_zrusit_moji_vazbu">Remove my link</string>
@@ -566,6 +560,5 @@
     <string name="ui_zrusit_vyrez">Clear selection ✕</string>
     <string name="ui_zrusit_zadost">Cancel request</string>
     <string name="ui_zvolena_soustava_okamzite_prepocita_vzdalenosti_tempo">The selected system immediately converts distances, pace, elevation and body weight across the whole app.</string>
-    <string name="ui_zvolil_a_jsem_spatne_jsem_dospely">I chose wrong, I am an adult</string>
-    <string name="ui_zvolte_mapovy_podklad_pro_vykreslovani_gps">Choose the map layer for drawing GPS routes in activity detail and overlay comparison.</string>
+    <string name="ui_zvolte_mapovy_podklad_pro_vykreslovani_gps">Choose the map layer for drawing GPS routes in activity detail and overlay comparison. An online background is downloaded directly from the chosen provider, who then sees the phone\'s IP address and the map area. Without a background nothing is downloaded.</string>
 </resources>

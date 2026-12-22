@@ -48,7 +48,8 @@ object FitFixtures {
         MonitoringMesg().apply { timestamp16 = ((t0 + 120) and 0xFFFF).toInt(); heartRate = 65 },
         MonitoringMesg().apply { timestamp = DateTime(t0 + 1800); activityType = ActivityType.WALKING; steps = 2500L; heartRate = 90 },
         MonitoringMesg().apply { timestamp = DateTime(t0 + 1860); activityType = ActivityType.RUNNING; steps = 800L },
-        MonitoringHrDataMesg().apply { timestamp = DateTime(t0 + 1900); restingHeartRate = 52 },
+        // Pole 0 je sedmidenní průměr (57), pole 1 klidový tep dne (52).
+        MonitoringHrDataMesg().apply { timestamp = DateTime(t0 + 1900); restingHeartRate = 57; currentDayRestingHeartRate = 52 },
         StressLevelMesg().apply { stressLevelTime = DateTime(t0 + 60); stressLevelValue = 30 },
         StressLevelMesg().apply { stressLevelTime = DateTime(t0 + 240); stressLevelValue = 40 },
         StressLevelMesg().apply { stressLevelTime = DateTime(t0 + 300); stressLevelValue = -2 }, // „pohyb“, neplatné

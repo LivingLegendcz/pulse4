@@ -2,6 +2,7 @@ package app.pulse4.garmin.ble
 
 import app.pulse4.fit.FitHealthImporter
 import app.pulse4.fit.FitHealthResult
+import app.pulse4.fit.SleepContent
 import java.util.Locale
 
 /**
@@ -68,9 +69,21 @@ object GarminWatchFiles {
         return Selection(todo, already, filtered)
     }
 
-    data class IngestOutcome(val observations: Int, val activity: Boolean, val error: String? = null)
+    data class IngestOutcome(
+        val observations: Int,
+        val activity: Boolean,
+        val error: String? = null,
+        /** Co soubor nesl o spánku; podle toho aplikace řekne, že hodinky fáze spánku neposílají. */
+        val sleep: SleepContent = SleepContent.NONE,
+    )
 
-    /** Zpracuje jeden FIT soubor ze složky hodinek stejným postupem jako BLE synchronizace. */
+    /**
+     * Zpracuje jeden FIT soubor ze složky hodinek stejným postupem jako BLE synchronizace.
+     *
+     * @param zoneId pásmo, ve kterém pulse4 dělí měření do dní.
+     * @param watchZoneId pásmo, podle kterého běží hodinky (telefon); rozhoduje o dni kroků.
+     */
+    @Suppress("LongParameterList") // popis jednoho souboru a kam ho uložit
     suspend fun ingestFit(
         ref: WatchFileRef,
         bytes: ByteArray,
@@ -78,6 +91,7 @@ object GarminWatchFiles {
         zoneId: String,
         origin: String,
         sink: GarminDataSink,
+        watchZoneId: String = zoneId,
     ): IngestOutcome {
         val syntheticEntry = DirectoryEntry(
             fileIndex = 0,
@@ -95,9 +109,9 @@ object GarminWatchFiles {
             is FitHealthResult.Ok -> {
                 val isAct = parsed.health.info?.isActivity == true || ref.kind == FitFileTypes.Kind.ACTIVITY
                 if (isAct) sink.activityFit(syntheticEntry, bytes)
-                val items = GarminDirectMapper.map(parsed.health, accountId, zoneId, origin)
+                val items = GarminDirectMapper.map(parsed.health, accountId, zoneId, origin, watchZoneId)
                 if (items.isNotEmpty()) sink.observations(items)
-                IngestOutcome(items.size, activity = isAct)
+                IngestOutcome(items.size, activity = isAct, sleep = parsed.health.sleepContent)
             }
         }
     }

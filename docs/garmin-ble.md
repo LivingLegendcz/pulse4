@@ -9,7 +9,7 @@ potvrdit záznamem provozu (viz níže). Seznam všech protokolových konstant a
 
 - Spárování hodinek přes systémový `CompanionDeviceManager` (bez oprávnění k poloze a bez skenování v aplikaci),
   oprávnění „Zařízení v okolí“ (`BLUETOOTH_CONNECT`) na Androidu 12+.
-- Spojení přes GATT službu Garmin V2 (multi-link s fallbackem párů `2810/2820`, `2811/2821`, `2812/2822`),
+- Spojení přes GATT službu Garmin V2 (multi-link s fallbackem párů `2810/2820` až `2814/2824`),
   automatické přepnutí na spolehlivý transport **MLR (Multi-Link Reliable)** při `reliable != 0`, registraci GFDI,
   handshake (informace o zařízení, konfigurace, `AUTH_NEGOTIATION`, systémové události), odpovědi na žádosti hodinek o čas.
 - Přímé čtení přes **USB-C kabel (Android MTP)** v *Nastavení → Zdroje dat → Garmin přes USB-C kabel*: čte nové `.fit`
@@ -117,3 +117,23 @@ Oba záznamy obsahují zdravotní data a identifikátory hodinek: nesdílet veř
 Testy celé cesty (`SessionTest`) skládají skutečné FIT soubory přes oficiální FIT SDK, pouští je přes simulátor
 hodinek s MTU 20 i 244, s poškozenou částí přenosu, s druhou synchronizací (evidence) a ověřují i rozbor vlastního
 záznamu provozu. `BtSnoopTest` ověřuje čtení syntetického HCI snoop logu včetně fragmentovaných L2CAP paketů.
+
+## Kontroly na skutečných hodinkách
+
+Tohle simulátor rozhodnout neumí. Každou položku ověřit se zapnutým záznamem provozu (Nastavení → Diagnostika)
+a výsledek zapsat do deníku v `docs/garmin-ble-provenance.md`.
+
+| # | Co ověřit | Jak | Co znamená neúspěch |
+|---|---|---|---|
+| 1 | Hodinky přijmou 13bajtovou žádost REGISTER a CLOSE_ALL | první synchronizace; v záznamu musí být `RegisterResponse` se stavem 0 | karta ohlásí „Hodinky neodpověděly na žádost o registraci GFDI“ |
+| 2 | Výběr hodinek: hodinky inzerují 128bitové UUID služby V2 | sken v nRF Connect; hodinky se musí objevit v systémovém výběru při párování | hodinky ve výběru chybí; filtr je třeba změnit na jméno |
+| 3 | Který pár charakteristik a druh zápisu model nabízí | řádek „GATT pár“ v záznamu; vlastnosti charakteristiky 282x v nRF Connect | „Garmin služba V2 neobsahuje žádný známý pár“ nebo „Zápis selhal“ |
+| 4 | AUTH_NEGOTIATION (5101) na novějších modelech | v záznamu žádost a naše odpověď; synchronizace pokračuje | hodinky po odpovědi ukončí spojení |
+| 5 | Zmenšená sada schopností (`SYNC_AND_TIME`) stačí | hodinky po SYNC_READY pošlou SYNCHRONIZATION a adresář jde stáhnout | zkusit `HostCapabilities.EVERYTHING` a porovnat záznamy |
+| 6 | Hodinky po TIME_UPDATED požádají o čas a nastaví ho | změnit pásmo telefonu, synchronizovat, zkontrolovat čas hodinek | hodinky čas nepřevezmou (nezbývá než GPS nebo Garmin Connect) |
+| 7 | Pořadí polí letního času v odpovědi na čas | v létě synchronizovat a po změně času zkontrolovat, že se hodinky posunuly správně | pole v `CurrentTimeRequest.response` prohodit |
+| 8 | Jedna, nebo dvě odpovědi na DEVICE_INFORMATION | Gadgetbridge posílá nejdřív holé ACK a potom ACK s údaji; pulse4 jen druhé | handshake se zastaví po DEVICE_INFORMATION |
+| 9 | Rytmus značek `sleep_level` a kde jsou zdřímnutí | jeden soubor spánku a jeden den se zdřímnutím přes `FitInspector` | fáze spánku nebo zdřímnutí nesedí s hodinkami |
+| 10 | Vypisují hodinky soubor spánku nebo HRV už během noci | výpis adresáře při synchronizaci okolo půlnoci | večerní část noci se objeví pod dalším dnem (počítá se s tím) |
+| 11 | Která pole klidového tepu firmware plní a k jakému dni patří čas záznamu | `FitInspector` na souboru monitoringu, porovnat s hodnotou v hodinkách | klidový tep o den posunutý nebo jen jako odhad |
+| 12 | Koexistence vedle Garmin Connect na záložním páru | synchronizace s běžícím Garmin Connect | druhý kanál hodinky odmítnou; zbývá samostatné párování nebo USB |

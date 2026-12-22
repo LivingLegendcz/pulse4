@@ -72,6 +72,14 @@ internal class GatewayRoutingState(
     }
 
     /**
+     * Změna výchozí sítě telefonu, při které TCP spojení s bránou žije dál (připojila se VPN, Wi-Fi vedle mobilních
+     * dat). Transport ID brány platí po celé spojení, takže zůstává; jen se povolí nové dotazy na cestu (C-10).
+     */
+    fun onNetworkChanged() {
+        pathRequestTimestamps.clear()
+    }
+
+    /**
      * Checks whether [host]:[port] matches the currently active gateway endpoint.
      * If it differs, resets `gatewayTransportId` and updates the active endpoint.
      * @return true if the endpoint changed (or was unset).
@@ -130,7 +138,8 @@ internal class GatewayRoutingState(
         if (normalized.length != 32 || !isGatewayOnline) return null
         val destBytes = runCatchingCancellable { RnsCrypto.hexToBytes(normalized) }.getOrNull()?.takeIf { it.size == 16 }
             ?: return null
-        if (!force && hasDiscoveredDestination(normalized)) return null
+        // C-10: bez transport ID brány uzel pakety nepřepošle; dotaz na cestu ho přinese i pro známý cíl.
+        if (!force && hasDiscoveredDestination(normalized) && gatewayTransportId != null) return null
         if (!force) {
             val last = pathRequestTimestamps[normalized]
             if (last != null && nowMs - last < pathRequestCooldownMs) return null

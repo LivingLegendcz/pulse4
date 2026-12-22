@@ -42,7 +42,7 @@ enum class MorningHrvWarning {
     SHORTENED,
     /** Senzor po část měření hlásil ztrátu kontaktu s kůží. */
     CONTACT_LOST,
-    /** Podíl artefaktů je nad hranicí pro spolehlivý výsledek. */
+    /** Podíl artefaktů a chybějících úderů je nad hranicí pro spolehlivý výsledek. */
     ELEVATED_ARTIFACTS,
 }
 
@@ -88,6 +88,9 @@ data class MorningHrvSnapshot(
  *
  * Průběh: [start] → čekání na první signál → ustálení ([MorningHrvConfig.settleMs]) → měření
  * ([MorningHrvConfig.measureMs]) → vyhodnocení. RR intervaly ze zpráv bez kontaktu se zahazují.
+ * Kde v řadě chybí údery (zahozená zpráva, nebo čas příchodu zpráv předběhne součet doručených RR,
+ * viz [RrContinuityTracker]), vznikne hranice úseku: přes ni se nepočítá rozdíl a chybějící údery
+ * se započítají do podílu artefaktů.
  */
 class MorningHrvSession(
     val config: MorningHrvConfig = MorningHrvConfig(),
@@ -97,16 +100,19 @@ class MorningHrvSession(
     private var phaseStartMs = 0L
     private var measureStartMs = 0L
     private val rr = ArrayList<Double>()
-    /** Indexy v [rr], před kterými došlo ke ztrátě kontaktu s kůží (nesmí se spojovat přes mezeru). */
+    /** Indexy v [rr], před kterými chybí údery (ztráta kontaktu s kůží nebo výpadek přenosu); přes mezeru se nesmí spojovat. */
     private val gapBefore = HashSet<Int>()
     private var gapPending = false
+    private val continuity = RrContinuityTracker()
+    /** Údery, které během měření nedorazily nebo byly zahozeny kvůli ztrátě kontaktu. */
+    private var missingBeats = 0
     private var lastBpm: Int? = null
     private var lastContact: SensorContact? = null
     private var measuringMessages = 0
     private var measuringNoContact = 0
     private var outcome: MorningHrvOutcome? = null
     private var cachedLive: HrvMetrics? = null
-    private var cachedLiveSize = -1
+    private var cachedLiveKey = -1
 
     val currentPhase: MorningHrvPhase get() = phase
     val result: MorningHrvOutcome? get() = outcome
@@ -127,12 +133,19 @@ class MorningHrvSession(
             if (config.settleMs > 0) enter(MorningHrvPhase.SETTLING, nowMs) else beginMeasuring(nowMs)
         }
         tick(nowMs)
+        // Kontinuita se sleduje už při ustálení, aby na začátku měření byla známá obvyklá prodleva zpráv.
+        val lostBeats = continuity.onIntervals(nowMs, m.rrIntervalsMs)
         if (phase == MorningHrvPhase.MEASURING) {
             measuringMessages++
-            if (m.sensorContact == SensorContact.NOT_DETECTED) {
-                measuringNoContact++
-                if (rr.isNotEmpty()) gapPending = true
-            } else if (m.rrIntervalsMs.isNotEmpty()) {
+            val noContact = m.sensorContact == SensorContact.NOT_DETECTED
+            if (noContact) measuringNoContact++
+            // Údery chybějící před dalším přijatým intervalem: zahozené kvůli kontaktu nebo nedoručené.
+            val missing = lostBeats + if (noContact) m.rrIntervalsMs.size else 0
+            if (rr.isNotEmpty() && missing > 0) {
+                gapPending = true
+                missingBeats += missing
+            }
+            if (!noContact && m.rrIntervalsMs.isNotEmpty()) {
                 if (gapPending) {
                     gapBefore += rr.size
                     gapPending = false
@@ -169,7 +182,7 @@ class MorningHrvSession(
                 if (nowMs - measureStartMs >= config.minMeasureMs) {
                     evaluate(nowMs, shortened = true)
                 } else {
-                    reject(MorningHrvRejectReason.DISCONNECTED, HrvCalculator.compute(rr, filter, gapBefore), nowMs)
+                    reject(MorningHrvRejectReason.DISCONNECTED, HrvCalculator.compute(rr, filter, gapBefore, missingBeats), nowMs)
                 }
             }
             MorningHrvPhase.FINISHED -> Unit
@@ -191,9 +204,9 @@ class MorningHrvSession(
             MorningHrvPhase.MEASURING -> config.measureMs
             else -> 0L
         }
-        if (phase == MorningHrvPhase.MEASURING && cachedLiveSize != rr.size) {
-            cachedLive = HrvCalculator.compute(rr, filter, gapBefore)
-            cachedLiveSize = rr.size
+        if (phase == MorningHrvPhase.MEASURING && cachedLiveKey != rr.size + missingBeats) {
+            cachedLive = HrvCalculator.compute(rr, filter, gapBefore, missingBeats)
+            cachedLiveKey = rr.size + missingBeats
         }
         val live = if (phase == MorningHrvPhase.MEASURING) cachedLive else null
         val noRr = phase == MorningHrvPhase.MEASURING && rr.isEmpty() && nowMs - measureStartMs >= config.noRrWarningMs
@@ -217,6 +230,7 @@ class MorningHrvSession(
         rr.clear()
         gapBefore.clear()
         gapPending = false
+        missingBeats = 0
         measuringMessages = 0
         measuringNoContact = 0
     }
@@ -226,7 +240,7 @@ class MorningHrvSession(
             reject(MorningHrvRejectReason.NO_RR_INTERVALS, null, endMs)
             return
         }
-        val metrics = HrvCalculator.compute(rr, filter, gapBefore)
+        val metrics = HrvCalculator.compute(rr, filter, gapBefore, missingBeats)
         val duration = endMs - measureStartMs
         when {
             metrics != null && metrics.artifactRatio > config.maxArtifactRatio ->

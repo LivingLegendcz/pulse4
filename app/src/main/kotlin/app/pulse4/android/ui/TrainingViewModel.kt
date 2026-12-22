@@ -53,7 +53,7 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
                 try {
                     val info = sl.ensureBridgeStarted()
                     val (_, legacy) = ServiceMigrations.deriveDeliveryHashes(info.publicKeyB64)
-                    sl.settings.ownPlanId(info.deliveryHash, legacy)
+                    app.pulse4.android.di.OwnPlan.open(sl.db, sl.settings, info.deliveryHash, legacy, System.currentTimeMillis())
                 } catch (e: kotlin.coroutines.cancellation.CancellationException) {
                     throw e
                 } catch (e: Exception) {

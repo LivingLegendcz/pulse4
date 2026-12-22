@@ -5,9 +5,6 @@ import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
 import java.util.Locale
-import kotlin.math.exp
-import kotlin.math.ln
-import kotlin.math.sqrt
 
 /** Doplňující údaje ranního měření uložené v [MetricObservation.origin]. */
 data class MorningHrvDetails(
@@ -86,52 +83,4 @@ object MorningHrvRecord {
     private fun sanitize(s: String) = s.replace(';', ' ').replace('=', ' ').trim().take(MAX_DEVICE_NAME)
     private fun fmt(v: Double) = String.format(Locale.ROOT, "%.1f", v)
     private fun round1(v: Double) = Math.round(v * TENTHS) / TENTHS
-}
-
-/**
- * Porovnání ranní HRV s osobním pásmem. Pracuje s lnRMSSD (rozdělení RMSSD je pravostranně
- * zešikmené): pásmo = průměr ± 0,5 SD z posledních [normalDays] dní bez dneška, což je běžný
- * postup u ranních testů (např. HRV4Training, Plews et al. 2012).
- */
-object MorningHrvTrend {
-    enum class Status { BELOW, WITHIN, ABOVE, NOT_ENOUGH_DATA }
-
-    data class Evaluation(
-        val status: Status,
-        /** Průměr posledních 7 dní (geometrický, ms) včetně dneška, pokud jsou aspoň 3 hodnoty. */
-        val baseline7Ms: Double?,
-        val normalLowMs: Double?,
-        val normalHighMs: Double?,
-        val historyCount: Int,
-    )
-
-    const val MIN_HISTORY = 7
-
-    /**
-     * @param dailyRmssd denní hodnoty RMSSD (ms) podle data, nejvýše jedna na den, včetně dneška.
-     */
-    fun evaluate(
-        dailyRmssd: Map<java.time.LocalDate, Double>,
-        today: java.time.LocalDate,
-        normalDays: Int = 30,
-    ): Evaluation {
-        val valid = dailyRmssd.filterValues { it.isFinite() && it > 0 }
-        val last7 = valid.filterKeys { !it.isAfter(today) && it.isAfter(today.minusDays(7)) }.values
-        val baseline7 = if (last7.size >= 3) exp(last7.map { ln(it) }.average()) else null
-        val history = valid.filterKeys { it.isBefore(today) && !it.isBefore(today.minusDays(normalDays.toLong())) }
-            .values.map { ln(it) }
-        if (history.size < MIN_HISTORY) return Evaluation(Status.NOT_ENOUGH_DATA, baseline7, null, null, history.size)
-        val mean = history.average()
-        val sd = sqrt(history.sumOf { (it - mean) * (it - mean) } / (history.size - 1))
-        val low = mean - 0.5 * sd
-        val high = mean + 0.5 * sd
-        val todayValue = valid[today]?.let { ln(it) }
-        val status = when {
-            todayValue == null -> Status.NOT_ENOUGH_DATA
-            todayValue < low -> Status.BELOW
-            todayValue > high -> Status.ABOVE
-            else -> Status.WITHIN
-        }
-        return Evaluation(status, baseline7, exp(low), exp(high), history.size)
-    }
 }

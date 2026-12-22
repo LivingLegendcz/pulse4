@@ -95,6 +95,9 @@ class SyncEngine(
     fun runArea(area: SyncArea, nowMs: Long): AreaResult {
         val st = states.get(area)
         if (st.retryNotBeforeMs != null && nowMs < st.retryNotBeforeMs) return AreaResult.Skipped
+        // Limit služby, kterým skončil minulý běh: další odklad na něj navazuje (30 s, 1 min, 2 min … až po strop
+        // politiky), jinak by se omezený server zkoušel pořád stejným tempem. Úspěch i jiná chyba řadu ukončí.
+        val earlierRateLimits = rateLimitStreak(st)
         var refreshed = false
         var attempt = 0
         while (true) {
@@ -112,7 +115,9 @@ class SyncEngine(
                 ))
                 return AreaResult.Success(batch.items.size)
             } catch (e: ProviderError) {
-                when (val a = policy.decide(e, refreshed, attempt)) {
+                // Chyba serveru na minulé běhy nenavazuje: výpadek nemá oddálit zotavení za příští plánovaný běh.
+                val policyAttempt = if (e is ProviderError.RateLimited) attempt + earlierRateLimits else attempt
+                when (val a = policy.decide(e, refreshed, policyAttempt)) {
                     RetryAction.RefreshTokenOnce -> {
                         refreshed = true
                         try { fetcher.refreshSession() } catch (r: ProviderError) {
@@ -126,6 +131,14 @@ class SyncEngine(
             }
             // Úložiště (SQLite) mohlo selhat po stažení: kurzor zůstává, příště se stáhne totéž.
         }
+    }
+
+    /** Kolikátým pokusem v řadě byl limit služby z minulého běhu; 0, když minulý běh limitem neskončil. */
+    private fun rateLimitStreak(st: AreaState): Int {
+        val until = st.retryNotBeforeMs
+        val attemptedAt = st.lastAttemptMs
+        val limited = st.lastError == ProviderError.RATE_LIMITED_CODE && until != null && attemptedAt != null
+        return if (limited && until > attemptedAt) policy.attemptOf(until - attemptedAt) else 0
     }
 
     private fun fail(area: SyncArea, prev: AreaState, nowMs: Long, e: ProviderError, a: RetryAction, retryAt: Long? = null): AreaResult {

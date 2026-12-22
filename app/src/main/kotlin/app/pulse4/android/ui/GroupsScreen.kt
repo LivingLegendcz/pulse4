@@ -2012,7 +2012,19 @@ private fun GroupBranchMembersAndSharingSection(
 
     Column(Modifier.verticalScroll(rememberScrollState())) {
         // Banner pro převzetí správy kruhu
-        if (currentGroup?.pendingAdminHandover?.targetMemberId == meId) {
+        // Review B-12: an expired offer is not offered to the target; its initiator is told that it expired.
+        val handoverNow = System.currentTimeMillis()
+        if (currentGroup != null && currentGroup.pendingAdminHandover?.initiatedBy == meId &&
+            app.pulse4.sharing.CircleAdminPolicy.isHandoverExpired(currentGroup, handoverNow)
+        ) {
+            Text(
+                stringResource(R.string.consent_handover_expired),
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFFF59E0B),
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+        }
+        if (currentGroup != null && app.pulse4.sharing.CircleAdminPolicy.openHandoverFor(currentGroup, meId, handoverNow) != null) {
             val initiatorId = currentGroup.pendingAdminHandover!!.initiatedBy
             val initiatorName = contacts.firstOrNull { it.identity == initiatorId }?.displayName ?: initiatorId.take(10)
             Card(
@@ -2157,7 +2169,7 @@ private fun GroupBranchMembersAndSharingSection(
                 var pendingGroupDisableCat by remember { mutableStateOf<Pair<Category, String>?>(null) }
                 var includeActRoute by remember { mutableStateOf(false) }
                 var includeActExactTime by remember { mutableStateOf(false) }
-                var includeActFullRecord by remember { mutableStateOf(false) }
+                var includeActCharts by remember { mutableStateOf(false) }
 
                 pendingGroupEnableCat?.let { (cat, catTitle) ->
                     AlertDialog(
@@ -2186,8 +2198,8 @@ private fun GroupBranchMembersAndSharingSection(
                                         Text(stringResource(R.string.ui_presny_cas_startu_a_konce), style = MaterialTheme.typography.labelSmall)
                                     }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Checkbox(checked = includeActFullRecord, onCheckedChange = { includeActFullRecord = it })
-                                        Text(stringResource(R.string.ui_uplny_fit_zaznam_obsahuje_presny_cas), style = MaterialTheme.typography.labelSmall)
+                                        Checkbox(checked = includeActCharts, onCheckedChange = { includeActCharts = it })
+                                        Text(stringResource(R.string.sharing_activity_charts_option), style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
                             }
@@ -2198,7 +2210,7 @@ private fun GroupBranchMembersAndSharingSection(
                                 val extraAct = buildSet {
                                     if (includeActRoute) add(Field.ACT_ROUTE)
                                     if (includeActExactTime) add(Field.ACT_EXACT_TIME)
-                                    if (includeActFullRecord) add(Field.ACT_FULL_RECORD)
+                                    if (includeActCharts) add(Field.ACT_CHARTS)
                                 }
                                 pendingGroupEnableCat = null
                                 scope.launch {
@@ -2375,7 +2387,7 @@ private fun GroupBranchMembersAndSharingSection(
                                             if (enable) {
                                                 includeActRoute = false
                                                 includeActExactTime = false
-                                                includeActFullRecord = false
+                                                includeActCharts = false
                                                 pendingGroupEnableCat = cat to title
                                             } else {
                                                 pendingGroupDisableCat = cat to title
@@ -2393,6 +2405,7 @@ private fun GroupBranchMembersAndSharingSection(
 
         Spacer(Modifier.height(12.dp))
 
+        UnpairedMembersBanner(sl, groupId, refreshKey = currentGroup?.members to contacts.size, onOpenPairing = onOpenPairing)
         // 2. Členové tohoto kruhu + role Správce/Člen + možnost přidat/odebrat člena
         Card(
             shape = RoundedCornerShape(20.dp),
@@ -2469,7 +2482,12 @@ private fun GroupBranchMembersAndSharingSection(
                                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                                         ) {
                                             Text(
-                                                if (isAdmin) "Správce" else "Člen",
+                                                when {
+                                                    isAdmin -> "Správce"
+                                                    // Review B-08: waits for its guardian; nothing is shared with it yet.
+                                                    memberId in currentGroup.invited -> stringResource(R.string.consent_member_invited)
+                                                    else -> "Člen"
+                                                },
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 10.sp,
@@ -2486,7 +2504,8 @@ private fun GroupBranchMembersAndSharingSection(
                                     fontSize = 10.sp
                                 )
                             }
-                            if (!isMe && currentGroup != null) {
+                            // Review B-07: only an admin can remove a member.
+                            if (!isMe && currentGroup != null && isSelfAdmin) {
                                 TextButton(
                                     onClick = {
                                         confirm.ask(
@@ -2496,8 +2515,10 @@ private fun GroupBranchMembersAndSharingSection(
                                         ) {
                                             scope.launch {
                                                 notice = withContext(Dispatchers.IO) {
-                                                    sl.shareService.removeMemberFromGroup(currentGroup, memberId)
-                                                    "Člen '$name' odebrán z kruhu."
+                                                    sl.shareService.removeMemberFromGroup(currentGroup, memberId).fold(
+                                                        onSuccess = { "Člen '$name' odebrán z kruhu." },
+                                                        onFailure = { it.message ?: "Člena se nepodařilo odebrat." },
+                                                    )
                                                 }
                                             }
                                         }
@@ -2553,7 +2574,7 @@ private fun GroupBranchMembersAndSharingSection(
                 }
 
                 // Pokud jde o uživatelský kruh a máme kontakty, které ještě nejsou v kruhu, nabídneme jejich přidání
-                if (currentGroup != null) {
+                if (currentGroup != null && isSelfAdmin) {
                     val nonMembers = contacts.filter { it.identity !in currentGroup.members }
                     if (nonMembers.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
@@ -2567,12 +2588,10 @@ private fun GroupBranchMembersAndSharingSection(
                                     onClick = {
                                         scope.launch {
                                             notice = withContext(Dispatchers.IO) {
-                                                val updated = currentGroup.copy(
-                                                    members = currentGroup.members + c.identity,
-                                                    version = currentGroup.version + 1
+                                                sl.shareService.addMemberToGroup(currentGroup.id, c.identity).fold(
+                                                    onSuccess = { "Kontakt '${c.displayName}' byl přidán do kruhu '${it.name}'." },
+                                                    onFailure = { it.message ?: "Kontakt se nepodařilo přidat." },
                                                 )
-                                                sl.shareService.saveAndBroadcastGroup(updated)
-                                                "Kontakt '${c.displayName}' byl přidán do kruhu '${updated.name}'."
                                             }
                                         }
                                     },
@@ -2658,6 +2677,7 @@ internal fun PairingModalDialog(
     var pending by remember { mutableStateOf<PairingResult.Ok?>(null) }
     var verified by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
+    val scannerAllowed = rememberGoogleScannerAllowed(sl)
 
     val mine by io(Unit) {
         val info = sl.bridge.ensureStarted()
@@ -2735,7 +2755,8 @@ internal fun PairingModalDialog(
                         }
                     }
                 } else {
-                    Button(
+                    if (!scannerAllowed) NoScannerHint(R.string.play_pairing_no_scanner)
+                    if (scannerAllowed) Button(
                         onClick = {
                             com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(ctx).startScan()
                                 .addOnSuccessListener { b ->

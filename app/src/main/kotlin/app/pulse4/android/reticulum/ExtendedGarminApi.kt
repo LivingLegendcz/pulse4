@@ -7,8 +7,8 @@ import app.pulse4.android.net.readStringBounded
 import app.pulse4.android.security.SecretStore
 import app.pulse4.domain.PLog
 import app.pulse4.provider.ProviderError
-import app.pulse4.sync.Wire
 import app.pulse4.training.GarminWorkoutApi
+import app.pulse4.training.GarminWorkoutMapper
 import app.pulse4.training.RemoteScheduled
 import app.pulse4.training.RemoteWorkout
 import app.pulse4.training.Workout
@@ -24,6 +24,9 @@ import javax.crypto.spec.SecretKeySpec
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
@@ -40,6 +43,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 
 sealed interface LoginResult {
     data object Ok : LoginResult
@@ -158,6 +162,11 @@ class ExtendedGarminApi internal constructor(
         private const val TAG = "ExtendedGarminApi"
         private const val MAX_SSO_BODY_BYTES = 2 * 1024 * 1024
         private const val MAX_API_BODY_BYTES = 10 * 1024 * 1024
+        private const val WORKOUT_PAGE_SIZE = 100
+        private const val MAX_WORKOUTS_LISTED = 1000
+        private const val HTTP_UNAUTHORIZED = 401
+        private const val HTTP_NOT_FOUND = 404
+        private const val HTTP_TOO_MANY_REQUESTS = 429
         private const val MAX_FIT_BODY_BYTES = 50 * 1024 * 1024
         private const val SSO_BASE_URL = "https://sso.garmin.com/sso"
         private const val SSO_EMBED_URL = "https://sso.garmin.com/sso/embed"
@@ -873,6 +882,10 @@ class ExtendedGarminApi internal constructor(
         return tokens.accessToken
     }
 
+    /** E-mail přihlášeného účtu (jen pro otisk účtu, H2-V03); null, když nikdo přihlášený není. */
+    fun accountEmail(): String? =
+        secretStorage.getString(SecretStore.GARMIN_EXT_TOKENS)?.let(::parseTokens)?.email
+
     private fun saveTokens(t: GarminExtTokens) {
         secretStorage.putString(SecretStore.GARMIN_EXT_TOKENS, json.encodeToString(t))
     }
@@ -976,116 +989,118 @@ class ExtendedGarminApi internal constructor(
         synchronized(cookieStore) { cookieStore.clear() }
     }
 
+    /**
+     * Seznam tréninků v knihovně Garmin Connect (stránkovaně). Položky seznamu nenesou kroky, proto je podpis prázdný;
+     * seznam slouží jen k dohledání tréninku podle značky v názvu.
+     */
     override fun listWorkouts(): List<RemoteWorkout> = call(false) {
-        val res = connectApiJson("/workout-service/workouts")
-        val arr = json.parseToJsonElement(res).jsonArray
-        arr.mapNotNull {
-            val o = it.jsonObject
-            val id = o["workoutId"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-            val name = o["workoutName"]?.jsonPrimitive?.contentOrNull.orEmpty()
-            RemoteWorkout(id, name, "")
+        val out = ArrayList<RemoteWorkout>()
+        var start = 0
+        var more = true
+        while (more && out.size < MAX_WORKOUTS_LISTED) {
+            val body = connectApiJson("/workout-service/workouts?start=$start&limit=$WORKOUT_PAGE_SIZE")
+            val page = json.parseToJsonElement(body.ifBlank { "[]" }) as? JsonArray ?: JsonArray(emptyList())
+            out += page.mapNotNull { e ->
+                val o = e as? JsonObject
+                val id = (o?.get("workoutId") as? JsonPrimitive)?.contentOrNull
+                if (o == null || id == null) null else RemoteWorkout(id, (o["workoutName"] as? JsonPrimitive)?.contentOrNull.orEmpty(), "")
+            }
+            more = page.size >= WORKOUT_PAGE_SIZE
+            start += WORKOUT_PAGE_SIZE
         }
+        out
     }
 
+    /** Trénink s podpisem struktury odvozeným z DTO Garminu; `null` jen tehdy, když v Garminu neexistuje (404). */
     override fun getWorkout(id: String): RemoteWorkout? = call(false) {
         val safeId = requireSafeId(id, "workoutId")
-        val res = runCatchingCancellable { connectApiJson("/workout-service/workout/$safeId") }.getOrNull() ?: return@call null
-        val o = json.parseToJsonElement(res).jsonObject
-        val name = o["workoutName"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        RemoteWorkout(safeId, name, "")
+        val res = try {
+            connectApiJson("/workout-service/workout/$safeId")
+        } catch (e: ProviderError.Server) {
+            if (e.code == HTTP_NOT_FOUND) return@call null
+            throw e
+        }
+        val o = json.parseToJsonElement(res.ifBlank { "null" }) as? JsonObject ?: return@call null
+        RemoteWorkout(safeId, (o["workoutName"] as? JsonPrimitive)?.contentOrNull.orEmpty(), GarminWorkoutMapper.signatureOf(o))
     }
 
-    override fun upsertWorkout(w: Workout, marker: String, existingId: String?): String = call(true) {
-        val token = getValidAccessToken()
+    /**
+     * Vytvoření je `POST /workout-service/workout`, nahrazení `PUT /workout-service/workout/{id}` s celým objektem
+     * (a `workoutId` v těle), stejně jako u klienta Garminu. Tělo je DTO Garminu se značkou v `workoutName`.
+     */
+    override fun upsertWorkout(w: Workout, marker: String, existingId: String?): String {
         val safeExistingId = existingId?.takeIf { it.isNotBlank() }?.let { requireSafeId(it, "workoutId") }
-        val url = if (safeExistingId == null) {
-            "${connectApiBaseUrl.trimEnd('/')}/workout-service/workout"
-        } else {
-            "${connectApiBaseUrl.trimEnd('/')}/workout-service/workout/$safeExistingId"
-        }
-
-        val jsonBody = Wire.json.encodeToString(Workout.serializer(), w)
-            .toRequestBody("application/json".toMediaType())
-
-        val req = Request.Builder()
-            .url(url)
-            .post(jsonBody)
-            .header("Authorization", "Bearer $token")
-            .header("User-Agent", CONNECT_MOBILE_USER_AGENT)
-            .build()
-
-        val respText = http.newCall(req).execute().use { res ->
-            if (res.code == 401) {
-                val renewed = ensureSession(force = true)
-                if (renewed) {
-                    val newToken = getValidAccessToken()
-                    val retryReq = req.newBuilder().header("Authorization", "Bearer $newToken").build()
-                    return@use http.newCall(retryReq).execute().use { retryRes ->
-                        if (retryRes.code == 401) throw ProviderError.Unauthorized()
-                        if (retryRes.code == 429) throw ProviderError.RateLimited(null)
-                        if (!retryRes.isSuccessful) throw ProviderError.Server(retryRes.code)
-                        retryRes.body.readStringBounded(MAX_API_BODY_BYTES)
-                    }
-                }
-                throw ProviderError.Unauthorized()
+        val body = GarminWorkoutMapper.toGarmin(w, marker, safeExistingId).toString()
+        return call(true) {
+            if (safeExistingId != null) {
+                sendJson("PUT", "/workout-service/workout/$safeExistingId", body)
+                safeExistingId
+            } else {
+                val created = json.parseToJsonElement(sendJson("POST", "/workout-service/workout", body).ifBlank { "null" }) as? JsonObject
+                // Odpověď bez ID: trénink možná vznikl, jen nevíme pod jakým číslem. Výsledek je nejistý, ne chybný;
+                // volající jej dohledá podle značky v názvu místo slepého opakování.
+                (created?.get("workoutId") as? JsonPrimitive)?.contentOrNull ?: throw ProviderError.Timeout()
             }
-            if (res.code == 429) throw ProviderError.RateLimited(null)
-            if (!res.isSuccessful) throw ProviderError.Server(res.code)
-            res.body.readStringBounded(MAX_API_BODY_BYTES)
         }
-        val respJson = json.parseToJsonElement(respText).jsonObject
-        respJson["workoutId"]?.jsonPrimitive?.contentOrNull ?: safeExistingId ?: "ext_wkt_${System.currentTimeMillis()}"
     }
 
+    /**
+     * Položky kalendáře pro daný den přes `workoutScheduleByPeriod` (stejné volání jako přehled nadcházejících
+     * tréninků ve webové aplikaci). Položka nese `workoutScheduleId` a vnořený `workout.workoutId`.
+     */
     override fun listCalendar(date: String): List<RemoteScheduled> = call(false) {
         val safeDate = requireSafeDate(date)
-        val res = connectApiJson("/workout-service/schedule?date=$safeDate")
-        val arr = runCatchingCancellable { json.parseToJsonElement(res).jsonArray }.getOrDefault(emptyList())
-        arr.mapNotNull {
-            val o = it.jsonObject
-            val cId = o["calendarId"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-            val wId = o["workoutId"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-            RemoteScheduled(cId, wId, safeDate)
+        val res = connectApiJson("/workout-service/schedule/workoutScheduleByPeriod?startDate=$safeDate&endDate=$safeDate")
+        val root = json.parseToJsonElement(res.ifBlank { "[]" })
+        val entries = root as? JsonArray ?: (root as? JsonObject)?.values?.filterIsInstance<JsonArray>()?.singleOrNull() ?: JsonArray(emptyList())
+        entries.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
+            val scheduleId = o.text("workoutScheduleId") ?: o.text("scheduleId") ?: return@mapNotNull null
+            val workoutId = (o["workout"] as? JsonObject)?.text("workoutId") ?: o.text("workoutId") ?: return@mapNotNull null
+            val entryDate = (o.text("calendarDate") ?: o.text("date"))?.take(safeDate.length)
+            if (entryDate != null && entryDate != safeDate) return@mapNotNull null
+            RemoteScheduled(scheduleId, workoutId, safeDate)
         }
     }
 
     override fun schedule(workoutId: String, date: String): String = call(true) {
         val safeId = requireSafeId(workoutId, "workoutId")
         val safeDate = requireSafeDate(date)
-        val token = getValidAccessToken()
-        val url = "${connectApiBaseUrl.trimEnd('/')}/workout-service/schedule/$safeId"
-        val payload = buildJsonObject { put("date", safeDate) }.toString()
-            .toRequestBody("application/json".toMediaType())
-        val req = Request.Builder()
+        val created = json.parseToJsonElement(
+            sendJson("POST", "/workout-service/schedule/$safeId", buildJsonObject { put("date", safeDate) }.toString()).ifBlank { "null" },
+        ) as? JsonObject
+        // Bez ID položky je výsledek nejistý: volající se podívá do kalendáře, než by plánoval podruhé.
+        (created?.get("workoutScheduleId") as? JsonPrimitive)?.contentOrNull
+            ?: (created?.get("calendarId") as? JsonPrimitive)?.contentOrNull
+            ?: throw ProviderError.Timeout()
+    }
+
+    /**
+     * Zápis JSON do Garmin Connect s jedním opakováním po 401 (odmítnutý požadavek nic nezměnil, opakování je bezpečné).
+     * Vrací tělo odpovědi; může být prázdné.
+     */
+    private fun sendJson(method: String, path: String, body: String): String {
+        val url = "${connectApiBaseUrl.trimEnd('/')}$path"
+        fun request(token: String) = Request.Builder()
             .url(url)
-            .post(payload)
+            .method(method, body.toRequestBody("application/json".toMediaType()))
             .header("Authorization", "Bearer $token")
             .header("User-Agent", CONNECT_MOBILE_USER_AGENT)
             .build()
-
-        val respText = http.newCall(req).execute().use { res ->
-            if (res.code == 401) {
-                val renewed = ensureSession(force = true)
-                if (renewed) {
-                    val newToken = getValidAccessToken()
-                    val retryReq = req.newBuilder().header("Authorization", "Bearer $newToken").build()
-                    http.newCall(retryReq).execute().use { retryRes ->
-                        if (retryRes.code == 401) throw ProviderError.Unauthorized()
-                        if (retryRes.code == 429) throw ProviderError.RateLimited(null)
-                        if (!retryRes.isSuccessful) throw ProviderError.Server(retryRes.code)
-                        return@use retryRes.body.readStringBounded(MAX_API_BODY_BYTES)
-                    }
-                }
-                throw ProviderError.Unauthorized()
-            }
-            if (res.code == 429) throw ProviderError.RateLimited(null)
+        fun read(res: Response): String {
+            if (res.code == HTTP_TOO_MANY_REQUESTS) throw ProviderError.RateLimited(null)
             if (!res.isSuccessful) throw ProviderError.Server(res.code)
-            res.body.readStringBounded(MAX_API_BODY_BYTES)
+            return res.body.readStringBounded(MAX_API_BODY_BYTES)
         }
-        val respJson = json.parseToJsonElement(respText).jsonObject
-        respJson["workoutScheduleId"]?.jsonPrimitive?.contentOrNull
-            ?: respJson["calendarId"]?.jsonPrimitive?.contentOrNull
-            ?: throw ProviderError.Server(502)
+        http.newCall(request(getValidAccessToken())).execute().use { res ->
+            if (res.code != HTTP_UNAUTHORIZED) return read(res)
+        }
+        if (!ensureSession(force = true)) throw ProviderError.Unauthorized()
+        return http.newCall(request(getValidAccessToken())).execute().use { retry ->
+            if (retry.code == HTTP_UNAUTHORIZED) throw ProviderError.Unauthorized()
+            read(retry)
+        }
     }
 
     override fun requestDeviceSync() {

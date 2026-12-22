@@ -55,6 +55,8 @@ class ChartInfoTest {
         assertTrue("celkovou váhu" in text)
         assertTrue("svalů" in text && "tuku" in text)
         assertTrue(text.length < 360)
+        // F-10: denní změny složení z bioimpedance neříkají, zda se hubne „ze svalů, nebo z tuku“.
+        assertTrue("hubnete ze svalů" !in text && "hydratace" in text)
     }
 
     @Test

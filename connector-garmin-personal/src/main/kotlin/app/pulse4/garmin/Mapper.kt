@@ -68,19 +68,18 @@ object ResponseMapper {
             val zone = JsonPath.string(item, spec.zonePath) ?: defaultZone
             val ext = JsonPath.string(item, spec.externalIdPath)
             val local = localDateOf(item, spec.localDatePath) ?: TimeRules.localDate(end ?: start, zone).toString()
-            val scopedExt = ext?.let { "${spec.metric.name}:$it" }
-            val stableFields = when (spec.metric) {
-                app.pulse4.domain.MetricType.BODY_BATTERY,
-                app.pulse4.domain.MetricType.RESTING_HEART_RATE,
-                app.pulse4.domain.MetricType.STEPS,
-                app.pulse4.domain.MetricType.STRESS -> listOf(spec.metric.name, local)
-                else -> listOf(spec.metric.name, start.toString(), end?.toString() ?: "")
+            // Denní a noční souhrny mají jeden řádek na (metrika, den): ID od poskytovatele ani časy okna do klíče
+            // nepatří, protože se u téže noci mění (viz GarminDayKeys). Ostatní měření drží klíč podle ID nebo času.
+            val key = if (GarminDayKeys.isDayKeyed(spec)) {
+                GarminDayKeys.id(accountId, spec.metric, local)
+            } else {
+                val scopedExt = ext?.let { "${spec.metric.name}:$it" }
+                ImportKey.of(Provider.GARMIN_PERSONAL, accountId, scopedExt, listOf(spec.metric.name, start.toString(), end?.toString() ?: ""))
             }
-            val key = ImportKey.of(Provider.GARMIN_PERSONAL, accountId, scopedExt, stableFields)
             out += MetricObservation(
                 id = key, provider = Provider.GARMIN_PERSONAL, accountId = accountId, externalId = ext,
                 type = spec.metric, startUtcMs = start, endUtcMs = end, value = value * spec.scale,
-                zoneId = zone, localDate = local,
+                zoneId = zone, localDate = local, origin = GarminOrigin.of(spec, item),
             )
         }
         return MapResult(out, skipped)

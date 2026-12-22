@@ -1,5 +1,6 @@
 package app.pulse4.android.reticulum
 
+import app.pulse4.sync.TransportReasons
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
@@ -523,7 +524,8 @@ internal class LinkResourceCoordinator {
                                 resourceHashHex = hashHex,
                                 isResponse = entry.sender.isResponse,
                                 requestId = entry.sender.requestId,
-                                reason = "REJECTED_BY_NODE",
+                                // C-03: RCL = příjemce přenos zrušil (i po vlastním timeoutu), ne odmítnutí zprávy.
+                                reason = TransportReasons.TRANSFER_CANCELLED,
                             ),
                         )
                     }
@@ -560,7 +562,7 @@ internal class LinkResourceCoordinator {
                     resourceHashHex = hashHex,
                     isResponse = entry.sender.isResponse,
                     requestId = entry.sender.requestId,
-                    reason = if (entry.sender.status == RnsResourceStatus.REJECTED) "REJECTED_BY_NODE" else "RESOURCE_TIMEOUT",
+                    reason = if (entry.sender.status == RnsResourceStatus.REJECTED) TransportReasons.TRANSFER_CANCELLED else "RESOURCE_TIMEOUT",
                 )
             }
         }

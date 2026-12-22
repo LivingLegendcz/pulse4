@@ -18,7 +18,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.android.data.NetworkMode
+import app.pulse4.android.data.usesLocalNetwork
 import app.pulse4.android.data.Settings
 
 private const val ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
@@ -31,6 +33,10 @@ internal enum class PermissionPrompt { NOTIFICATIONS, LOCAL_NETWORK }
 /**
  * Čistá rozhodovací logika: nejdřív oznámení (Android 13+), potom místní síť (Android 17+),
  * každé nejvýš jednou a jen pokud ještě není uděleno. Místní síť jen v režimech, které ji používají.
+ *
+ * Oznámení se žádají jen tehdy, když je aplikace opravdu ukazuje ([notificationsNeeded]): jediné trvalé
+ * oznámení má volitelné živé doručování. Při jeho zapnutí se o oprávnění žádá přímo u přepínače; tady jde
+ * o pojistku pro případ, že je zapnuté a oprávnění chybí (obnova ze zálohy, odebrání v systému).
  */
 internal fun nextPermissionPrompt(
     sdkInt: Int,
@@ -39,9 +45,10 @@ internal fun nextPermissionPrompt(
     localNetworkGranted: Boolean,
     localNetworkAsked: Boolean,
     networkMode: NetworkMode,
+    notificationsNeeded: Boolean,
 ): PermissionPrompt? = when {
-    sdkInt >= 33 && !notificationsGranted && !notificationsAsked -> PermissionPrompt.NOTIFICATIONS
-    sdkInt >= 37 && !localNetworkGranted && !localNetworkAsked && networkMode != NetworkMode.MANUAL ->
+    sdkInt >= 33 && notificationsNeeded && !notificationsGranted && !notificationsAsked -> PermissionPrompt.NOTIFICATIONS
+    sdkInt >= 37 && !localNetworkGranted && !localNetworkAsked && networkMode.usesLocalNetwork ->
         PermissionPrompt.LOCAL_NETWORK
     else -> null
 }
@@ -51,17 +58,19 @@ private fun Context.isGranted(permission: String): Boolean =
 
 /**
  * Vysvětlí a vyžádá oprávnění v kontextu místo tichého dotazu při každém spuštění.
- * Android 13+ bez POST_NOTIFICATIONS tiše zahazuje oznámení služby synchronizace.
+ * Android 13+ bez POST_NOTIFICATIONS skrývá oznámení služby živého doručování. Když už není na co se ptát,
+ * zobrazí [afterPrompts] (další jednorázová upozornění), aby se dvě okna nepřekrývala.
  */
 @Composable
-internal fun StartupPermissionPrompts(settings: Settings, networkMode: NetworkMode) {
+internal fun StartupPermissionPrompts(settings: Settings, networkMode: NetworkMode, afterPrompts: @Composable () -> Unit = {}) {
     val ctx = LocalContext.current
     // Zvyšuje se po každé odpovědi, aby se přepočítal další krok.
     var round by rememberSaveable { mutableStateOf(0) }
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { round++ }
     val lanLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { round++ }
+    val liveDelivery by settings.liveDeliveryEnabledFlow.collectAsStateWithLifecycle()
 
-    val prompt = remember(round, networkMode) {
+    val prompt = remember(round, networkMode, liveDelivery) {
         nextPermissionPrompt(
             sdkInt = Build.VERSION.SDK_INT,
             notificationsGranted = Build.VERSION.SDK_INT < 33 || ctx.isGranted(Manifest.permission.POST_NOTIFICATIONS),
@@ -69,8 +78,13 @@ internal fun StartupPermissionPrompts(settings: Settings, networkMode: NetworkMo
             localNetworkGranted = ctx.isGranted(ACCESS_LOCAL_NETWORK),
             localNetworkAsked = settings.getRaw(KEY_LOCAL_NETWORK_ASKED) == "true",
             networkMode = networkMode,
+            notificationsNeeded = liveDelivery,
         )
-    } ?: return
+    }
+    if (prompt == null) {
+        afterPrompts()
+        return
+    }
 
     fun markAsked() {
         val key = if (prompt == PermissionPrompt.NOTIFICATIONS) KEY_NOTIFICATIONS_ASKED else KEY_LOCAL_NETWORK_ASKED
@@ -78,9 +92,8 @@ internal fun StartupPermissionPrompts(settings: Settings, networkMode: NetworkMo
     }
 
     val (title, body) = when (prompt) {
-        PermissionPrompt.NOTIFICATIONS -> "Povolit oznámení?" to
-            "Pulse4 vás upozorní na dokončenou synchronizaci, nové žádosti o sdílení a zprávy od rodiny. " +
-            "Bez oznámení Android skryje i informaci, že synchronizace běží na pozadí."
+        PermissionPrompt.NOTIFICATIONS -> stringResource(R.string.play_prompt_notifications_title) to
+            stringResource(R.string.play_prompt_notifications_body)
         PermissionPrompt.LOCAL_NETWORK -> "Povolit místní síť?" to
             "Díky přístupu k místní síti si Pulse4 vyměňuje data přímo se zařízeními rodiny na stejné Wi-Fi, " +
             "rychleji a bez internetu."

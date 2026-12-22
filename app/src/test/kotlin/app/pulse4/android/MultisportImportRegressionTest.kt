@@ -392,7 +392,7 @@ class MultisportImportRegressionTest {
                 override fun confirm(id: String) {}
                 override fun datesWithData(from: String, to: String) = emptyList<String>()
                 override fun deleteSyntheticHistory() {}
-                override fun deleteLegacyGarminSleepForDates(dates: List<String>) {}
+                override fun idsInWriteOrder(types: List<String>): List<String> = emptyList()
                 override fun purgeDeletedBefore(beforeUtcMs: Long) = 0
             }
             private val actDao = object : ActivityDao {
@@ -417,6 +417,9 @@ class MultisportImportRegressionTest {
                 override fun count() = actMap.size
                 override fun deleteAll() = actMap.clear()
                 override fun deleteAllTracks() = trackMap.clear()
+                override fun between(fromMs: Long, toMs: Long) = actMap.values.filter { it.startUtcMs in fromMs..toMs }
+                override fun delete(id: String) { actMap.remove(id) }
+                override fun deleteTrack(id: String) { trackMap.remove(id) }
             }
             private val areaDao = object : AreaStateDao {
                 override fun put(row: AreaStateRow) {}
@@ -545,6 +548,8 @@ class MultisportImportRegressionTest {
             selfIdProvider = { "alice" },
         )
 
+        // Sdílí se jen se spárovanými kontakty.
+        data.contactDao.upsert(app.pulse4.android.data.ContactRow("bob", "Bob", "pub-bob", "FP-bob", 1L))
         val enqueued = service.planAndEnqueue(nowMs)
         assertEquals(1, enqueued)
         val activityItems = outboxMap.values.filter { it.objectType == "activity" }
@@ -678,7 +683,19 @@ class MultisportImportRegressionTest {
             accountId = "acc-1",
             zoneId = "UTC",
         )
-        assertEquals(5, actWithMax.hrZoneTimesS.size)
-        assertTrue(actWithMax.hrZoneTimesS.any { it > 0.0 })
+        // F-06: maximum samotné aktivity není maximum uživatele, zóny se z něj neodhadují.
+        assertTrue(actWithMax.hrZoneTimesS.isEmpty(), "Expected no zones from the session peak, got ${actWithMax.hrZoneTimesS}")
+
+        val actWithWatchZones = ImportService.buildActivityFromGarminAndFit(
+            id = "fit-zones",
+            provider = Provider.MANUAL,
+            extId = "zones",
+            obj = null,
+            parsed = parsedNoMaxHr.copy(maxHeartRate = 180, hrZoneTimesS = listOf(60.0, 240.0, 200.0, 80.0, 20.0)),
+            nowMs = 2_000L,
+            accountId = "acc-1",
+            zoneId = "UTC",
+        )
+        assertEquals(listOf(60.0, 240.0, 200.0, 80.0, 20.0), actWithWatchZones.hrZoneTimesS)
     }
 }

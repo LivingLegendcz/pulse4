@@ -83,7 +83,7 @@ jobs:
           python3 - "$REPORT" >> "$GITHUB_STEP_SUMMARY" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
-          print("### Coverage (JVM modules, Kover)")
+          print("### Coverage (JVM modules and :app, Kover)")
           print("| Counter | Covered | Missed | % |")
           print("|---|---|---|---|")
           for c in root.findall("counter"):

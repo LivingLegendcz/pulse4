@@ -9,11 +9,15 @@ import app.pulse4.sharing.MembershipPolicy
 import app.pulse4.sharing.PlanRight
 import app.pulse4.sharing.ShareGrant
 import app.pulse4.sync.DeliveryState
+import app.pulse4.sync.InFlight
+import app.pulse4.sync.Kinds
 import app.pulse4.sync.OutboxItem
+import app.pulse4.sync.OutboxManager
 import app.pulse4.sync.OutboxStore
+import app.pulse4.sync.PeerOutcome
 import app.pulse4.sync.ReceiverStore
 import app.pulse4.sync.SentLedger
-import app.pulse4.sync.SentRecord
+import app.pulse4.sync.SentMarkers
 import app.pulse4.sync.Wire
 import app.pulse4.training.ChangeProposal
 import app.pulse4.training.PlanRevision
@@ -26,6 +30,8 @@ class RoomReceiverStore(private val db: AppDatabase) : ReceiverStore {
     override fun <T> inTransaction(block: () -> T): T = db.runInTransaction(Callable { block() })
 
     override fun isVerifiedContact(identity: String) = db.contacts().count(identity) > 0
+    override fun acceptsAckFrom(identity: String) =
+        PendingContactRemovals.contains(db.settings().get(PendingContactRemovals.KEY), identity)
     override fun receiptHash(eventId: String) = db.inbox().receiptHash(eventId)
     override fun legacyReceiptHash(eventId: String, author: String) = db.inbox().receiptHashBy(eventId, author)
     override fun recordReceipt(eventId: String, contentHash: String, author: String, appliedAtMs: Long) =
@@ -55,8 +61,13 @@ class RoomReceiverStore(private val db: AppDatabase) : ReceiverStore {
     override fun group(groupId: String): Group? =
         db.grants().group(groupId)?.let { Wire.json.decodeFromString(Group.serializer(), it.json) }
 
+    // A copy without an author is this device's own combination (a merge): it is marked as changed here.
     override fun putGroup(group: Group) =
-        db.grants().upsertGroup(GroupRow(group.id, group.version, Wire.json.encodeToString(Group.serializer(), group)))
+        db.grants().upsertGroup(groupRowWithOp(group, app.pulse4.sharing.CircleMerge.unchanged(group)))
+
+    // Rows written before 0.2.16 carry neither an author nor a change; they count as a peer's copy, as before.
+    override fun groupChangedLocally(groupId: String): Boolean =
+        db.grants().group(groupId)?.let { groupJsonOp(it.json) != null } ?: false
 
     // The author is kept as an extra key of the stored JSON; Group decoders ignore unknown keys, and a local save
     // (which re-encodes the Group) drops it, so only a copy written by a peer carries one.
@@ -80,6 +91,22 @@ class RoomOutboxStore(private val db: AppDatabase) : OutboxStore {
     override fun all() = db.outbox().all().map { it.toItem() }
     override fun openItems() = db.outbox().openRows().map { it.toItem() }
     override fun <T> inTransaction(block: () -> T): T = db.runInTransaction(Callable { block() })
+
+    override fun inFlight(): List<InFlight> = db.sharePlan().inFlight().mapNotNull { row ->
+        val state = DeliveryState.entries.firstOrNull { it.name == row.state } ?: return@mapNotNull null
+        InFlight(row.recipient, "${row.objectType}/${row.objectId}", row.objectVersion, row.kind, state)
+    }
+
+    override fun openFor(recipient: String, objectKey: String): List<OutboxItem> =
+        db.sharePlan().openFor(recipient, objectKey.substringBefore('/'), objectKey.substringAfter('/')).map { it.toItem() }
+
+    override fun snapshotResetsPending(): List<OutboxItem> =
+        db.sharePlan().snapshotResetsPending(OutboxManager.SNAPSHOT_RESET_PENDING).map { it.toItem() }
+
+    override val tracksPeerOutcomes: Boolean get() = true
+
+    override fun onPeerOutcome(item: OutboxItem, outcome: PeerOutcome, nowMs: Long) =
+        SentLedgerOutcomes.apply(db.inbox(), item, outcome, nowMs)
 
     private fun OutboxItem.toRow(): OutboxRow {
         val serializedGrantIds = effectiveGrantRefs.takeIf { it.isNotEmpty() }?.joinToString(",")
@@ -108,11 +135,48 @@ class RoomAreaStateStore(private val db: AppDatabase, private val prefix: String
 }
 
 class RoomSentLedger(private val db: AppDatabase) : SentLedger {
+    /** Otisk se vrací bez značky „čeká na potvrzení“; ta se promítne do [SentRecord.ackedVersion]. */
     override fun last(recipient: String, objectKey: String) =
-        db.inbox().sent(recipient, objectKey)?.let { SentRecord(it.version, it.contentHash) }
+        db.inbox().sent(recipient, objectKey)?.let { SentMarkers.decode(it.version, it.contentHash) }
 
+    /** Zápis bez sledování potvrzení (váhy posílané dítěti, značky k opětovnému odeslání). */
     fun record(recipient: String, objectKey: String, version: Long, hash: String) =
         db.inbox().putSent(SentRow(recipient, objectKey, version, hash))
+}
+
+/**
+ * Promítnutí odpovědi příjemce do evidence odeslaného. Týká se jen sdílených projekcí a jen řádku, který popisuje
+ * právě tu verzi, na kterou příjemce odpověděl, a ještě čeká na potvrzení.
+ */
+internal object SentLedgerOutcomes {
+    /** Jak dlouho se příjemci znovu nenabízí obsah, který jeho aplikace odmítla z důvodu, jenž se opakováním nezmění. */
+    const val REJECTED_RETRY_MS: Long = 7L * 24 * 3600 * 1000
+
+    fun apply(dao: InboxDao, item: OutboxItem, outcome: PeerOutcome, nowMs: Long) {
+        if (item.kind != Kinds.PROJECTION_UPSERT && item.kind != Kinds.PROJECTION_REMOVE) return
+        val row = dao.sent(item.recipient, item.objectKey) ?: return
+        // Značka „novější verze odložena“ se zachovává: odpověď se týká verze, která je na cestě.
+        val stored = SentMarkers.withoutDeferral(row.contentHash)
+        if (row.version != item.objectVersion || !stored.startsWith(SentMarkers.PENDING_PREFIX)) return
+        val hash = stored.removePrefix(SentMarkers.PENDING_PREFIX)
+        val isRemoval = hash == SentMarkers.REMOVED
+        fun put(version: Long, value: String) =
+            dao.putSent(row.copy(version = version, contentHash = if (SentMarkers.isDeferred(row.contentHash)) SentMarkers.deferred(value) else value))
+        when (outcome) {
+            PeerOutcome.CONFIRMED -> put(row.version, hash)
+            // Příjemce má vyšší verzi, než evidujeme (např. po obnově ze zálohy): další pokus dostane verzi podle
+            // hodin, tedy nad čímkoli, co dřív vzniklo. Je-li už naše verze takto vysoko, víc udělat nelze.
+            PeerOutcome.STALE -> if (row.version < nowMs) {
+                put(nowMs, if (isRemoval) stored else SentMarkers.STALE)
+            } else {
+                put(row.version, hash)
+            }
+            // Stejný obsah by příjemce odmítl znovu: nabídne se až po změně obsahu nebo po uplynutí lhůty.
+            PeerOutcome.REJECTED -> put(row.version, if (isRemoval) SentMarkers.REMOVED else SentMarkers.retryAfter(nowMs + REJECTED_RETRY_MS, hash))
+            // Tyto dvě odpovědi řeší fronta sama (zrušení položky, žádost o nový snapshot).
+            PeerOutcome.NOT_PERMITTED, PeerOutcome.NEEDS_SNAPSHOT -> Unit
+        }
+    }
 }
 
 /** Stav plánů u vlastníka (autority). Oprávnění se odvozují z aktuálních účinných grantů a členství v kruzích (Audit H-3). */
@@ -161,3 +225,31 @@ internal fun groupRowWithAuthor(group: Group, author: String): GroupRow {
     val withAuthor = kotlinx.serialization.json.JsonObject(base + (GROUP_AUTHOR_KEY to kotlinx.serialization.json.JsonPrimitive(author)))
     return GroupRow(group.id, group.version, withAuthor.toString())
 }
+
+/** Key of the change this device made last, kept in a locally saved circle's JSON (review B-03). */
+internal const val GROUP_OP_KEY = "_op"
+
+/**
+ * A circle row saved by this device: no peer author, and [op] (the change against the copy stored before) next to
+ * the circle, so that the membership update sent for it carries the change and not only the full state.
+ */
+internal fun groupRowWithOp(group: Group, op: app.pulse4.sharing.CircleOp?): GroupRow {
+    val base = Wire.json.encodeToJsonElement(Group.serializer(), group) as kotlinx.serialization.json.JsonObject
+    if (op == null) return GroupRow(group.id, group.version, base.toString())
+    val withOp = kotlinx.serialization.json.JsonObject(
+        base + (GROUP_OP_KEY to Wire.json.encodeToJsonElement(app.pulse4.sharing.CircleOp.serializer(), op)),
+    )
+    return GroupRow(group.id, group.version, withOp.toString())
+}
+
+/** The peer author recorded in a stored circle JSON ([GROUP_AUTHOR_KEY]), or `null` for a local copy. */
+internal fun groupJsonAuthor(json: String): String? = runCatchingCancellable {
+    (Wire.json.parseToJsonElement(json) as? kotlinx.serialization.json.JsonObject)
+        ?.get(GROUP_AUTHOR_KEY)?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+}.getOrNull()
+
+/** The change recorded in a locally saved circle JSON ([GROUP_OP_KEY]), or `null`. */
+internal fun groupJsonOp(json: String): app.pulse4.sharing.CircleOp? = runCatchingCancellable {
+    (Wire.json.parseToJsonElement(json) as? kotlinx.serialization.json.JsonObject)
+        ?.get(GROUP_OP_KEY)?.let { Wire.json.decodeFromJsonElement(app.pulse4.sharing.CircleOp.serializer(), it) }
+}.getOrNull()

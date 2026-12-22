@@ -3,6 +3,7 @@ package app.pulse4.android.ble
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.pulse4.android.work.BleSessions
 import app.pulse4.physio.MorningHrvConfig
 import app.pulse4.physio.MorningHrvPhase
 import app.pulse4.physio.MorningHrvSession
@@ -12,6 +13,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -23,7 +26,25 @@ class MorningHrvViewModel(application: Application) : AndroidViewModel(applicati
     val client = HeartRateBleClient(application)
     val controller = MorningHrvController(client, viewModelScope)
 
+    init {
+        // Po dobu měření běží služba v popředí (connectedDevice), aby měření doběhlo i se zhasnutým displejem
+        // (revize I-04). Měření spouští uživatel na obrazovce, takže start služby je vždy z popředí.
+        viewModelScope.launch {
+            controller.snapshot
+                .map { it != null && it.phase != MorningHrvPhase.IDLE && it.phase != MorningHrvPhase.FINISHED }
+                .distinctUntilChanged()
+                .collect { measuring ->
+                    if (measuring) {
+                        BleSessions.begin(application, BleSessions.Kind.MORNING_HRV) { controller.cancel() }
+                    } else {
+                        BleSessions.end(BleSessions.Kind.MORNING_HRV)
+                    }
+                }
+        }
+    }
+
     override fun onCleared() {
+        BleSessions.end(BleSessions.Kind.MORNING_HRV)
         controller.dispose()
     }
 }

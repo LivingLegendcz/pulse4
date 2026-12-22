@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texty k opravam revize pro Google Play (prace na pozadi, mapy, vek, soukromi). Anglictina je ve values-en/. -->
+<resources>
+    <!-- Zive dorucovani: sluzba v popredi (I-04, G-08, G-09) -->
+    <string name="play_live_channel_name">Živé doručování</string>
+    <string name="play_live_channel_description">Oznámení služby, která drží spojení s kontakty otevřené, když si zapnete živé doručování.</string>
+    <string name="play_live_notification_title">Živé doručování je zapnuté</string>
+    <string name="play_live_status_starting">Připojuji se…</string>
+    <string name="play_live_status_local">Spojení přes místní Wi-Fi</string>
+    <string name="play_live_status_online">Připojeno k uzlu %1$s</string>
+    <string name="play_live_status_unreachable">Uzel není dostupný, čekám na síť</string>
+    <string name="play_live_status_running">Čekám na data od kontaktů</string>
+    <string name="play_live_action_stop">Vypnout</string>
+
+    <!-- Spojeni s hodinkami a hrudnim pasem: sluzba connectedDevice (I-04) -->
+    <string name="play_ble_channel_name">Spojení s hodinkami a hrudním pásem</string>
+    <string name="play_ble_channel_description">Oznámení po dobu synchronizace hodinek nebo ranního měření, které jste sami spustili.</string>
+    <string name="play_ble_session_title">Pulse4 je spojený se zařízením</string>
+    <string name="play_ble_session_watch">Synchronizuji data z hodinek</string>
+    <string name="play_ble_session_hrv">Probíhá ranní měření HRV</string>
+    <string name="play_ble_session_action_cancel">Ukončit</string>
+    <string name="play_ble_session_cancelled">Synchronizace zrušena.</string>
+
+    <!-- Karta Prace na pozadi v Nastaveni -->
+    <string name="play_bg_title">Práce na pozadí</string>
+    <string name="play_bg_body">Data z připojených zdrojů se načítají a s kontakty sdílejí na pozadí přibližně každých 15 minut. Když telefon spí nebo aplikaci delší dobu neotevřete, Android tuto práci odkládá, někdy i o několik hodin. Po otevření aplikace se vše hned dožene.</string>
+    <string name="play_live_switch_title">Živé doručování</string>
+    <string name="play_live_switch_body">Drží spojení s kontakty otevřené i při zavřené aplikaci, takže data a žádosti o souhlas přicházejí průběžně; ve spánku telefonu přibližně po 15 minutách. Běží jako služba s viditelným oznámením, ve kterém ji kdykoli vypnete. Zvyšuje spotřebu baterie. Načítání dat ze zdrojů neurychluje.</string>
+    <string name="play_live_state_running">Živé doručování běží. Pokud ho Android ukončí, obnoví se při dalším otevření aplikace.</string>
+    <string name="play_live_state_manual">Pozastaveno: v ručním režimu sítě se nic nevyměňuje automaticky.</string>
+    <string name="play_live_state_no_contact">Spustí se, až přidáte první kontakt.</string>
+    <string name="play_live_feedback_on">Živé doručování zapnuto.</string>
+    <string name="play_live_feedback_off">Živé doručování vypnuto.</string>
+    <string name="play_live_notifications_hidden">Oznámení služby je skryté, protože Pulse4 nemá povolená oznámení. Službu pak vypnete jen tady.</string>
+    <string name="play_live_allow_notifications">Povolit oznámení</string>
+
+    <!-- Uspani nepouzivane aplikace (G-V03) -->
+    <string name="play_unused_title">Uspání nepoužívané aplikace</string>
+    <string name="play_unused_enabled">Když Pulse4 několik měsíců neotevřete, Android mu odebere oprávnění a zastaví práci na pozadí. Data se pak přestanou načítat a sdílet, dokud aplikaci znovu neotevřete.</string>
+    <string name="play_unused_disabled">Android tuto aplikaci neuspí, ani když ji dlouho neotevřete.</string>
+    <string name="play_unused_hint">V nastavení aplikace vypněte přepínač pro nepoužívané aplikace. Podle verze Androidu se jmenuje „Pozastavit aktivitu v nepoužívané aplikaci“ nebo „Spravovat aplikaci, pokud se nepoužívá“.</string>
+    <string name="play_unused_open_settings">Otevřít nastavení aplikace</string>
+    <string name="play_prompt_unused_title">Nechat Pulse4 pracovat, i když ho neotevíráte?</string>
+
+    <!-- Jednorazove vysvetleni po prechodu ze stare trvale sluzby (I-04) -->
+    <string name="play_prompt_legacy_title">Změna práce na pozadí</string>
+    <string name="play_prompt_legacy_body">Pulse4 už neběží trvale na pozadí. Data ze zdrojů se dál načítají sama a sdílení s kontakty probíhá přibližně každých 15 minut, ve spánku telefonu méně často, a vždy při otevření aplikace.\n\nPokud chcete, aby data od kontaktů a žádosti o souhlas přicházely průběžně i při zavřené aplikaci, zapněte živé doručování. Poběží jako služba s viditelným oznámením a kdykoli ho vypnete v oznámení nebo v Nastavení.</string>
+    <string name="play_prompt_legacy_enable">Zapnout živé doručování</string>
+    <string name="play_prompt_legacy_keep_off">Nechat vypnuté</string>
+
+    <!-- Oznameni se zadaji jen tam, kde je aplikace opravdu ukazuje -->
+    <string name="play_prompt_notifications_title">Povolit oznámení?</string>
+    <string name="play_prompt_notifications_body">Živé doručování běží jako služba s oznámením. Bez povolených oznámení ho Android skryje a službu pak vypnete jen v Nastavení.</string>
+
+    <!-- Mapovy podklad: atribuce v mape, volba zdroje a vlastni zdroj (I-V01) -->
+    <string name="play_map_attribution_custom">Vlastní zdroj: %1$s</string>
+    <string name="play_map_attribution_open">Otevřít licenci mapového podkladu</string>
+    <string name="play_map_notice_title">Mapa pod trasou je volitelná</string>
+    <string name="play_map_notice_retired">Podklad Esri, který jste měli zvolený, aplikace už nenabízí: jeho podmínky vyžadují vlastní účet u Esri.</string>
+    <string name="play_map_notice_body">Trasa se teď kreslí bez mapy a nic se nestahuje. Když v přepínači nad mapou zvolíte podklad (OSM, Topo nebo CyclOSM), začnou se mapové dlaždice stahovat z internetu přímo od jeho poskytovatele. Ten při tom uvidí IP adresu telefonu a oblast, kterou si prohlížíte. Volbu změníte kdykoli tady nebo v Nastavení.</string>
+    <string name="play_map_notice_stay_offline">Zůstat bez mapy</string>
+    <string name="play_map_custom_attribution_label">Text atribuce (např. © Poskytovatel)</string>
+    <string name="play_map_custom_hint">Zadejte https adresu stylu MapLibre (style.json) nebo šablonu dlaždic ve tvaru https://…/{z}/{x}/{y}.png. Za podmínky poskytovatele (klíč, atribuce, limity) odpovídáte vy. Poskytovatel uvidí IP adresu telefonu a oblast mapy.</string>
+    <string name="play_map_custom_invalid">Adresa musí začínat https://. Dokud není platná, kreslí se trasa bez mapy a nic se nestahuje.</string>
+    <string name="play_map_custom_saved">Vlastní zdroj mapy uložen.</string>
+
+    <!-- Neutralni zadani veku a rezim nezletileho (I-V03, Google Play Families) -->
+    <string name="play_birth_title">Datum narození</string>
+    <string name="play_birth_body">Zadejte své datum narození. Zůstane jen v tomto telefonu.</string>
+    <string name="play_birth_day">Den</string>
+    <string name="play_birth_month">Měsíc</string>
+    <string name="play_birth_year">Rok</string>
+    <string name="play_birth_invalid">Takové datum neplatí. Zkontrolujte den, měsíc a rok.</string>
+    <string name="play_birth_continue">Pokračovat</string>
+    <string name="play_birth_back">Zpět</string>
+    <string name="play_birth_save_failed">Datum se nepodařilo uložit. Zkuste to znovu.</string>
+    <string name="play_birth_confirm_title">Je datum správně?</string>
+    <string name="play_birth_confirm_body">Datum narození: %1$s</string>
+    <string name="play_birth_confirm_yes">Ano, uložit</string>
+    <string name="play_birth_confirm_edit">Upravit</string>
+    <string name="play_birth_correct">Opravit datum narození</string>
+    <string name="play_birth_correct_used">Datum narození už bylo jednou opraveno. Aplikaci teď může odemknout jen rodič nebo zákonný zástupce.</string>
+    <string name="play_birth_correct_rejected">Datum už změnit nejde: rodinná vazba byla potvrzena, nebo už byla oprava využita. Uvolnit vás může jen rodič.</string>
+    <string name="play_pairing_no_scanner">V režimu pro nezletilé se kódy neskenují fotoaparátem. Ukažte svůj kód na kartě Můj QR kód dospělému, aby si ho naskenoval, a jeho kód sem vložte jako text.</string>
+    <string name="play_node_qr_no_scanner">V režimu pro nezletilé se kódy neskenují fotoaparátem. Konfiguraci uzlu vložte jako text.</string>
+
+    <!-- Zasady ochrany soukromi a prohlaseni, ze nejde o zdravotnicky prostredek (I-V02, I-10) -->
+    <string name="play_privacy_policy">Zásady ochrany soukromí</string>
+    <string name="play_privacy_policy_url">https://github.com/LivingLegendcz/pulse4/blob/main/docs/PRIVACY.cs.md</string>
+    <string name="play_not_medical_device_title">Pro kondici a pohodu, ne zdravotnický prostředek</string>
+    <string name="play_not_medical_device_body">Pulse4 není zdravotnický prostředek: nestanovuje diagnózu, neléčí žádné onemocnění ani mu nepředchází a nenahrazuje lékaře. Údaje z hodinek a vah ukazuje tak, jak je naměřila a vyhodnotila zařízení. Při zdravotních potížích se obraťte na lékaře.</string>
+
+    <!-- Diagnosticky balicek: vyslovny souhlas pred vytvorenim (I-06) -->
+    <string name="play_diag_consent_title">Než balíček vytvoříte</string>
+    <string name="play_diag_consent_contents">Balíček bude obsahovat:</string>
+    <string name="play_diag_consent_ble">• záznamy Bluetooth provozu s hodinkami (rozšifrované; jsou v nich i přenášené zdravotní údaje)</string>
+    <string name="play_diag_consent_fit">• surové soubory FIT z hodinek: tep, spánek, HRV a aktivity včetně GPS tras</string>
+    <string name="play_diag_consent_log">• log aplikace (e-maily, tokeny a hesla jsou maskované)</string>
+    <string name="play_diag_consent_device">• údaje o aplikaci, telefonu a hodinkách</string>
+    <string name="play_diag_consent_nothing">Nic není vybráno.</string>
+    <string name="play_diag_consent_controller">Balíček zůstane v telefonu, dokud ho sami neuložíte nebo nepošlete. Když ho pošlete vývojáři, stane se správcem těchto údajů: použije je jen k vyřešení vašeho hlášení, nikomu je nepředá a smaže je nejpozději do 30 dnů od přijetí. O dřívější smazání můžete požádat kdykoli na kontaktu v zásadách ochrany soukromí; souhlas tím odvoláte.</string>
+    <string name="play_diag_consent_check">Souhlasím, aby vývojář tyto údaje, včetně údajů o mém zdraví, zpracoval pro vyřešení mého hlášení.</string>
+    <string name="play_diag_consent_continue">Vytvořit balíček</string>
+    <string name="play_diag_consent_cancel">Zrušit</string>
+    <string name="play_diag_consent_note">Souhlas uživatele se zpracováním údajů v tomto balíčku, včetně údajů o zdraví, pro vyřešení hlášení (GDPR čl. 9 odst. 2 písm. a): udělen v aplikaci %1$s. Smazání do 30 dnů od přijetí; souhlas lze kdykoli odvolat na kontaktu v zásadách ochrany soukromí.</string>
+    <string name="play_support_report_copy">Zkopírovat zprávu o stavu</string>
+    <string name="play_support_report_copied">Zpráva o stavu je ve schránce.</string>
+    <string name="play_support_report_note">Verze, poslední chyby synchronizace a ukončení aplikace. Bez zdravotních a přihlašovacích údajů. Nic se neodesílá, zprávu pošlete sami.</string>
+    <string name="play_support_report_failing">Synchronizace hlásí chybu: %1$s</string>
+</resources>

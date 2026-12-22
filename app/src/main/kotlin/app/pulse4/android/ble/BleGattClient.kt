@@ -217,6 +217,13 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
     fun hasCharacteristic(service: UUID, characteristic: UUID): Boolean =
         gatt?.getService(service)?.getCharacteristic(characteristic) != null
 
+    /**
+     * Výchozí druh zápisu charakteristiky, jak ho určuje Android: bez odpovědi jen tehdy, když to charakteristika
+     * nabízí. Modely hodinek se v tom liší, proto se druh zápisu nevnucuje.
+     */
+    fun writesWithoutResponse(service: UUID, characteristic: UUID): Boolean =
+        (characteristic(service, characteristic).properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
+
     /** Aktuální stav párování ověřený pravidlem [BondPolicy]; volat před výměnou dat. */
     fun requireBonded() = BondPolicy.require(device.bondState)
 
@@ -287,7 +294,10 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
         pending = d
         try {
             if (!start()) throw BleException("Bluetooth operaci odmítl systém")
-            withTimeout(OP_TIMEOUT_MS) { d.await() }
+            // Vypršení je chyba spojení, ne zrušení korutiny: jinak by synchronizace skončila mlčky bez hlášení.
+            val done = kotlinx.coroutines.withTimeoutOrNull(OP_TIMEOUT_MS) { listOf(d.await()) }
+                ?: throw BleException("Zařízení neodpovědělo na Bluetooth operaci (${OP_TIMEOUT_MS / MS_PER_S} s)")
+            done.single()
         } finally {
             pending = null
         }

@@ -162,13 +162,17 @@ import app.pulse4.domain.Sport
 import app.pulse4.domain.TrackPoint
 import app.pulse4.provider.SyncArea
 import app.pulse4.sharing.ActivityProjection
+import app.pulse4.sharing.receivedBestEfforts
+import app.pulse4.sharing.receivedGapPaceSPerKm
 import app.pulse4.sync.Wire
 import app.pulse4.ui.ActivityView
 import app.pulse4.ui.Axis
 import app.pulse4.ui.Channel
 import app.pulse4.ui.ChartInfoTexts
 import app.pulse4.ui.ChartKey
+import app.pulse4.ui.MetricDirection
 import app.pulse4.ui.MetricSeries
+import app.pulse4.ui.MetricStatuses
 import app.pulse4.ui.TodayCards
 import app.pulse4.ui.UnitSystem
 import java.time.LocalDate
@@ -279,7 +283,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "Ranní HRV",
         unit = "ms",
         color = MetricPalette.of(type),
-        explanation = "Krátký ranní test vleže (2–5 min) z RR intervalů hrudního pásu nebo hodinek ve vysílání tepu. RMSSD se hodnotí vůči osobnímu 30dennímu pásmu; s noční HRV z hodinek ho přímo nesrovnávejte."
+        explanation = "Krátký ranní test vleže (2–5 min) z RR intervalů hrudního pásu nebo hodinek ve vysílání tepu. Hodnotí se 7denní průměr RMSSD vůči osobnímu pásmu z posledních 60 dní, jedno ráno je jen orientační; s noční HRV z hodinek ho přímo nesrovnávejte."
     )
     MetricType.RESTING_HEART_RATE, MetricType.HEART_RATE -> MetricUiConfig(
         icon = PulseIcons.HeartRate,
@@ -287,7 +291,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = if (type == MetricType.HEART_RATE) "Tep" else "Klidový tep",
         unit = "bpm",
         color = MetricPalette.of(type),
-        explanation = "Klidová srdeční frekvence měřená ve spánku. Trvalé snížení značí růst aerobní kondice; vzestup o více než 5 bpm může signalizovat začínající nemoc, únavu či alkohol."
+        explanation = "Klidová srdeční frekvence tak, jak ji určil zdroj (u Garminu nejnižší klidový průměr dne). Dlouhodobý pokles obvykle provází růst aerobní kondice; výrazný vzestup proti vašemu pásmu může souviset s únavou, nemocí či alkoholem."
     )
     MetricType.SLEEP_DURATION, MetricType.SLEEP_SCORE,
     MetricType.SLEEP_DEEP, MetricType.SLEEP_LIGHT, MetricType.SLEEP_REM,
@@ -322,7 +326,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "B.Battery",
         unit = "/ 100",
         color = MetricPalette.of(type),
-        explanation = "Komplexní energetické skóre Garminu (0–100) kalkulované z HRV, spánku, stresu a denních aktivit. Ranní hodnota 75+ značí plně dobité baterie."
+        explanation = "Energetické skóre Garminu (0–100) počítané z HRV, stresu, spánku a aktivity. Jako hodnota dne se ukládá denní maximum, obvykle nabití po nočním spánku; graf i obvyklé pásmo tedy srovnávají rána, ne zbytek energie před usnutím."
     )
     MetricType.STRESS -> MetricUiConfig(
         icon = PulseIcons.Stress,
@@ -346,7 +350,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "Váha",
         unit = fmt.weightUnit(),
         color = MetricPalette.of(type),
-        explanation = "Dlouhodobý trend tělesné hmotnosti sloučený ze všech připojených vah (Withings, Health Connect, Garmin), očištěný od krátkodobých výkyvů vody."
+        explanation = "Dlouhodobý trend tělesné hmotnosti sloučený ze všech připojených vah (Withings, Health Connect, Garmin). Jednotlivá vážení se nevyhlazují, krátkodobé výkyvy vody jsou v grafu vidět."
     )
     MetricType.BODY_FAT -> MetricUiConfig(
         icon = PulseIcons.BodyFat,
@@ -362,7 +366,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "Svaly",
         unit = fmt.weightUnit(),
         color = MetricPalette.of(type),
-        explanation = "Hmotnost kosterního a hladkého svalstva v těle. Zásadní ukazatel silové kondice, regenerace a bazální rychlosti metabolismu."
+        explanation = "Svalová hmota podle Withings (odhad z bioimpedance: beztuková hmota bez kostí). Vhodná ke sledování vlastního dlouhodobého trendu."
     )
     MetricType.BODY_WATER -> MetricUiConfig(
         icon = PulseIcons.BodyWater,
@@ -394,7 +398,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "Viscerální tuk",
         unit = "index",
         color = MetricPalette.of(type),
-        explanation = "Tuk obklopující vnitřní orgány v dutině břišní. Hodnoty 1–9 značí zdravou úroveň, 10–14 zvýšenou a 15+ vysoké kardiovaskulární riziko."
+        explanation = "Tuk obklopující vnitřní orgány v dutině břišní. Withings jej udává jako index 0–20 a hodnoty 0–5 včetně označuje za normální, vyšší za vysoké. Jde o odhad z bioimpedance, ne o lékařskou diagnózu."
     )
     MetricType.VASCULAR_AGE -> MetricUiConfig(
         icon = PulseIcons.VascularAge,
@@ -450,7 +454,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "ECG",
         unit = "ms",
         color = MetricPalette.of(type),
-        explanation = "Orientační jednosvodový záznam elektrické aktivity srdce z elektrod váhy Withings Body Scan nebo hodinek ScanWatch. Sleduje rytmus, může upozornit na podezření na fibrilaci síní (AFib) a měří korigovaný interval QTc (obvykle 350–450 ms). Nevylučuje arytmie ani srdeční onemocnění a nenahrazuje lékařské vyšetření."
+        explanation = "Orientační jednosvodový záznam elektrické aktivity srdce z elektrod váhy Withings Body Scan nebo hodinek ScanWatch. Sleduje rytmus, může upozornit na podezření na fibrilaci síní (AFib) a měří korigovaný interval QTc. Aplikace ukazuje klasifikaci a hodnoty přístroje a sama je neposuzuje. Nevylučuje arytmie ani srdeční onemocnění a nenahrazuje lékařské vyšetření."
     )
     else -> MetricUiConfig(
         icon = Icons.Outlined.Timeline,
@@ -552,6 +556,8 @@ data class TodayDashboardBundle(
     val withingsLastSyncMs: Long?,
     val latestByType: Map<MetricType, app.pulse4.domain.MetricObservation> = emptyMap(),
     val syncByArea: Map<SyncArea, Long?> = emptyMap(),
+    /** Vstupy skóre připravenosti za pevné okno; nezávisí na přepínači délky grafů. */
+    val readiness: app.pulse4.analytics.Readiness.Inputs = app.pulse4.analytics.Readiness.Inputs.NONE,
 )
 
 @Composable
@@ -563,7 +569,7 @@ private fun WidgetOrderReorderDialog(
 ) {
     val widgetMeta = mapOf(
         "sleep" to ("Spánek" to "Doba spánku a noční skóre regenerace"),
-        "bb" to ("Body Battery" to "Aktuální tělesná energie a průběh nabití"),
+        "bb" to ("Body Battery" to "Denní maximum tělesné energie (nabití po spánku)"),
         "hrv" to ("HRV Status" to "Noční variabilita tepu rMSSD"),
         "rhr" to ("Klidový tep" to "Klidová tepová frekvence (RHR)"),
         "stress" to ("Stresová zátěž" to "Reakce autonomního nervového systému"),
@@ -869,6 +875,8 @@ fun TodayScreen(
                     ?: sl.db.areaStates().get(SyncArea.WEIGHT.name)?.lastSuccessMs
             } else {
                 sl.db.areaStates().get("withings.WEIGHT")?.lastSuccessMs
+                    // Váha přeposlaná rodičem má vlastní stav; stav připojení Withings nepřepisuje.
+                    ?: sl.db.areaStates().get("family.WEIGHT")?.lastSuccessMs
             }
 
             val seriesMap = LinkedHashMap<MetricType, MetricSeries>()
@@ -881,27 +889,30 @@ fun TodayScreen(
             }
             seriesMap[MetricType.WEIGHT] = MetricSeries.build(MetricType.WEIGHT, weightObs, today, bgWindowDays)
             val todaySleepScore = obsToday.filter { it.type == MetricType.SLEEP_SCORE && !it.deleted }.maxByOrNull { it.startUtcMs }?.value
+            // Váha i složení těla jen z efektivních řádků (stejná pravidla jako Metriky, detail i sdílení) –
+            // surový poslední řádek z databáze by sem vrátil cizí nebo nerozhodnuté vážení.
             val latestWeightObs = weightObs.filter { !it.deleted }.maxByOrNull { it.startUtcMs }
-                ?: sl.db.observations().latest(MetricType.WEIGHT.name)?.toDomain()
+                ?: runCatchingCancellable { sl.withings.latestEffective(MetricType.WEIGHT) }.getOrNull()
             if (latestWeightObs != null) latestMap[MetricType.WEIGHT] = latestWeightObs
 
             // Rozšířené metriky složení těla a cév (Withings): načítají se jen pokud má uživatel aspoň 1 záznam.
-            for ((_, extType) in EXTENDED_BODY_WIDGET_TYPES) {
-                val dbLatest = sl.db.observations().latest(extType.name)?.toDomain()
-                if (dbLatest != null) {
-                    val trendRows = runCatchingCancellable { sl.withings.trend(extType, maxOf(bgWindowDays, 90)) }.getOrDefault(emptyList())
-                    val srcRows = trendRows.ifEmpty {
-                        sl.db.observations().forTypeInRange(extType.name, rangeFrom, today.toString()).map { it.toDomain() }
-                    }
-                    seriesMap[extType] = MetricSeries.build(extType, srcRows, today, bgWindowDays)
-                    latestMap[extType] = srcRows.filter { !it.deleted }.maxByOrNull { it.startUtcMs } ?: dbLatest
-                }
+            val extTypes = EXTENDED_BODY_WIDGET_TYPES.values.filter { sl.db.observations().latest(it.name) != null }
+            val extRows = runCatchingCancellable { sl.withings.effectiveBodyRows(extTypes, maxOf(bgWindowDays, 90)) }
+                .getOrDefault(emptyMap())
+            val extOlder = extTypes.filter { extRows[it].isNullOrEmpty() }.takeIf { it.isNotEmpty() }
+                ?.let { missing -> runCatchingCancellable { sl.withings.latestEffective(missing) }.getOrDefault(emptyMap()) }
+                .orEmpty()
+            for (extType in extTypes) {
+                val rows = extRows[extType].orEmpty()
+                val latest = rows.maxByOrNull { it.startUtcMs } ?: extOlder[extType] ?: continue
+                seriesMap[extType] = MetricSeries.build(extType, rows, today, bgWindowDays)
+                latestMap[extType] = latest
             }
 
             val latestEcgObs = pickLatestEcgObservation(
-                ECG_METRIC_TYPES.flatMap { t -> runCatchingCancellable { sl.withings.trend(t, 30) }.getOrDefault(emptyList()) }
+                runCatchingCancellable { sl.withings.effectiveBodyRows(ECG_METRIC_TYPES, 30) }.getOrDefault(emptyMap()).values.flatten()
             ) ?: pickLatestEcgObservation(
-                ECG_METRIC_TYPES.mapNotNull { t -> sl.db.observations().latest(t.name)?.toDomain() }
+                runCatchingCancellable { sl.withings.latestEffective(ECG_METRIC_TYPES) }.getOrDefault(emptyMap()).values.toList()
             )
 
             TodayDashboardBundle(
@@ -910,11 +921,12 @@ fun TodayScreen(
                 seriesByType = seriesMap,
                 todaySleepScore = todaySleepScore,
                 latestWeightObs = latestWeightObs,
-                latestEcgObs = latestEcgObs,
+                latestEcgObs = DashboardEcg.recent(latestEcgObs, today),
                 garminLastSyncMs = garminLastSyncMs,
                 withingsLastSyncMs = withingsLastSyncMs,
                 latestByType = latestMap,
                 syncByArea = success,
+                readiness = loadReadinessInputs(sl, today),
             )
         }
         ScreenMemoryCache.todayDashboard = result
@@ -957,6 +969,7 @@ fun TodayScreen(
                 syncMessageIsError = false
                 syncMessage = "Withings spojení obnoveno (${profile.displayName})."
                 app.pulse4.android.work.Scheduler.importNow(ctx)
+                app.pulse4.android.work.HealthConnectManualSync.start(sl)
             }
         )
     }
@@ -983,14 +996,15 @@ fun TodayScreen(
         }
     }
 
-    val ouraPillarStates = remember(seriesByType, sleepScore, loaded.latestWeightObs, loaded.latestEcgObs, todayActivities) {
+    val ouraPillarStates = remember(seriesByType, sleepScore, loaded.latestWeightObs, loaded.latestEcgObs, todayActivities, loaded.readiness) {
         OuraScoreCalculator.calculate(
             seriesByType = seriesByType,
             todaySleepScore = sleepScore,
             latestWeightObs = loaded.latestWeightObs,
             latestEcgObs = loaded.latestEcgObs,
             fmt = fmt,
-            todayActivities = todayActivities
+            todayActivities = todayActivities,
+            readiness = loaded.readiness,
         )
     }
 
@@ -1161,6 +1175,7 @@ fun TodayScreen(
                                 syncMessageIsError = false
                                 syncMessage = null
                                 app.pulse4.android.work.Scheduler.importNow(ctx)
+                                app.pulse4.android.work.HealthConnectManualSync.start(sl)
                             }
                             .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center
@@ -1618,20 +1633,20 @@ fun MetricInfoPopupDialog(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             when (type.name) {
-                                "ECG", "ECG_HR", "ECG_QTC", "ECG_QRS", "ECG_AFIB" -> "Klasifikace přístroje Withings (AFib nezjištěna / AFib detekována / Neprůkazný záznam). Orientační prahy QTc: >450 ms (muži) / >460 ms (ženy). Není lékařská diagnóza."
-                                "VISCERAL_FAT" -> "Index viscerálního tuku (bioimpedance Withings Body Scan): 0,0–2,9 (nízká úroveň), 3,0–6,9 (zvýšená), 7,0+ (vysoká úroveň dle výrobce Withings). Není lékařská diagnóza."
+                                "ECG", "ECG_HR", "ECG_QTC", "ECG_QRS", "ECG_AFIB" -> "Klasifikace přístroje Withings (AFib nezjištěna / AFib detekována / Neprůkazný záznam). Hodnoty QTc a QRS jsou zobrazeny tak, jak je přístroj změřil; aplikace je neposuzuje. Není lékařská diagnóza, výsledek případně proberte s lékařem."
+                                "VISCERAL_FAT" -> "Index viscerálního tuku 0–20 (bioimpedance Withings). Zařazení výrobce: 0–5 včetně normální, nad 5 vysoký. Není lékařská diagnóza."
                                 else -> when (type) {
-                                MetricType.HRV -> "rMSSD v milisekundách. Hodnoceno vůči vašemu osobnímu 7dennímu a 28dennímu pásmu (vyvážený / nevyvážený stav)."
-                                MetricType.RESTING_HEART_RATE -> "Klidový tep v bpm zaznamenaný během nejhlubší fáze spánku. Stabilní či klesající trend značí dobrou kardio kondici."
+                                MetricType.HRV -> "rMSSD v milisekundách. Stav se hodnotí vůči vašemu osobnímu pásmu z posledních 60 dní; v grafu je vyznačeno běžné rozmezí (P25–P75) zobrazeného období."
+                                MetricType.RESTING_HEART_RATE -> "Klidový tep v bpm tak, jak jej určil zdroj (Garmin: nejnižší klidový průměr dne; jiné zdroje se mohou lišit). Sledujte hlavně vlastní trend."
                                 MetricType.SLEEP_DURATION -> "Doporučené rozmezí pro dospělého sportovce je 7 až 9 hodin kvalitního spánku za noc."
-                                MetricType.BODY_BATTERY -> "Skóre 0–100. Ranní hodnota 70–100 = plná regenerace, 25–50 = lehká únava, <25 = vyčerpání organismu."
+                                MetricType.BODY_BATTERY -> "Skóre 0–100, hodnota dne je denní maximum. Pásma Garminu: 76–100 vysoká rezerva, 51–75 střední, 26–50 nízká, 0–25 velmi nízká."
                                 MetricType.STRESS -> "Skóre 0–100 z variability tepu. 0–25 klid/regenerace, 26–50 nízký stres, 51–75 střední, 76–100 vysoký stres."
-                                MetricType.BODY_FAT -> "Podíl tuku v těle (%). U sportovců muži obvykle 10–18 %, ženy 18–25 %."
-                                MetricType.MUSCLE_MASS -> "Kosterní a hladká svalová hmota. Zásadní je udržovat či zvyšovat poměr svalů vůči celkové hmotnosti."
+                                MetricType.BODY_FAT -> "Podíl tuku v těle (%), odhad z bioimpedance váhy. Mezi dny kolísá s hydratací; sledujte hlavně vlastní dlouhodobý trend."
+                                MetricType.MUSCLE_MASS -> "Svalová hmota podle Withings (odhad z bioimpedance: beztuková hmota bez kostí). Sledujte hlavně vlastní dlouhodobý trend."
                                 MetricType.BODY_WATER -> "Celková tělesná voda. Zdravé referenční rozmezí je přibližně 50–65 % tělesné hmotnosti."
                                 MetricType.BONE_MASS -> "Minerální kostní hmota. Obvykle 2,5–4,0 kg u dospělého člověka."
                                 MetricType.VASCULAR_AGE -> "Cévní věk odvozený z rychlosti pulzní vlny (PWV). Ideální stav je cévní věk nižší nebo rovný chronologickému věku."
-                                MetricType.PULSE_WAVE_VELOCITY -> "Rychlost šíření pulzní vlny v m/s. Hodnoty pod 7–8 m/s značí vysokou elasticitu a zdraví tepen."
+                                MetricType.PULSE_WAVE_VELOCITY -> "Rychlost šíření pulzní vlny v m/s. S věkem přirozeně roste a Withings ji hodnotí vůči věku; nižší hodnota znamená pružnější tepny. Sledujte hlavně vlastní trend."
                                 MetricType.BMR -> "Klidový energetický výdej v kcal bez započtení fyzické aktivity. Závisí přímo na množství svalové tkáně."
                                 MetricType.SPO2 -> "Nasycení krve kyslíkem v %. Normální hodnoty jsou 95–100 %."
                                 else -> "Jednotka: ${cfg.unit.ifBlank { "bezrozměrná" }}. Sledováno v kontextu dlouhodobých trendů a osobního optima."
@@ -1846,8 +1861,8 @@ internal val BODY_SEGMENT_DEFS = listOf(
     Triple(2, "Pravá ruka", Color(0xFF38BDF8)),
     Triple(3, "Levá ruka", Color(0xFFEF4444)),
     Triple(12, "Trup (hrudník a břicho)", Color(0xFF10B981)),
-    Triple(10, "Pravá noha", Color(0xFFA855F7)),
-    Triple(11, "Levá noha", Color(0xFFFCD34D)),
+    Triple(app.pulse4.ui.Body3DModel.SEG_RIGHT_LEG, "Pravá noha", Color(0xFFA855F7)),
+    Triple(app.pulse4.ui.Body3DModel.SEG_LEFT_LEG, "Levá noha", Color(0xFFFCD34D)),
 )
 
 internal val HealthGreen = Color(0xFF10B981)
@@ -2258,13 +2273,13 @@ fun SegmentalBodyCompositionSection(
     val prevMap = if (showFatMode) prev?.fatByPos else prev?.muscleByPos
     val totalVal = currentMap.values.sum().coerceAtLeast(0.01)
 
-    // Symetrie rukou (2 vs 3) a nohou (10 vs 11)
+    // Symetrie rukou (2 pravá vs 3 levá) a nohou (11 pravá vs 10 levá, pozice podle Withings API)
     val rightArm = currentMap[2] ?: 0.0
     val leftArm = currentMap[3] ?: 0.0
     val armDiffPct = if (rightArm + leftArm > 0.1) ((rightArm - leftArm) / ((rightArm + leftArm) / 2.0)) * 100.0 else 0.0
 
-    val rightLeg = currentMap[10] ?: 0.0
-    val leftLeg = currentMap[11] ?: 0.0
+    val rightLeg = currentMap[app.pulse4.ui.Body3DModel.SEG_RIGHT_LEG] ?: 0.0
+    val leftLeg = currentMap[app.pulse4.ui.Body3DModel.SEG_LEFT_LEG] ?: 0.0
     val legDiffPct = if (rightLeg + leftLeg > 0.1) ((rightLeg - leftLeg) / ((rightLeg + leftLeg) / 2.0)) * 100.0 else 0.0
 
     fun segmentPercentValue(snap: SegmentalBodySnapshot, pos: Int, fatMode: Boolean): Double? {
@@ -2683,8 +2698,12 @@ fun DedicatedMetricDetailScreen(
             pickLatestEcgObservation(
                 ECG_METRIC_TYPES.flatMap { t -> runCatchingCancellable { sl.withings.trend(t, daysCount) }.getOrDefault(emptyList()) }
             ) ?: pickLatestEcgObservation(
-                ECG_METRIC_TYPES.mapNotNull { t -> sl.db.observations().latest(t.name)?.toDomain() }
+                runCatchingCancellable { sl.withings.latestEffective(ECG_METRIC_TYPES) }.getOrDefault(emptyMap()).values.toList()
             )
+        } else if (type in WithingsService.BODY_COMPOSITION_TYPES) {
+            // Složení těla: i starší poslední hodnota musí projít vlastníkovým pohledem (ne surový řádek z DB).
+            primaryRows.filter { it.type == type && !it.deleted }.maxByOrNull { it.startUtcMs }
+                ?: runCatchingCancellable { sl.withings.latestEffective(type) }.getOrNull()
         } else {
             primaryRows.filter { it.type == type && !it.deleted }.maxByOrNull { it.startUtcMs }
                 ?: sl.db.observations().latest(type.name)?.toDomain()
@@ -2733,24 +2752,14 @@ fun DedicatedMetricDetailScreen(
             runCatchingCancellable { sl.withings.suspectMeasurements(daysCount) }.getOrDefault(emptyList())
         } else emptyList()
 
-        val refWeightKg = (if (type == MetricType.WEIGHT) latestObs?.value else null)
-            ?: sl.db.observations().latest(MetricType.WEIGHT.name)?.value?.takeIf { it in 25.0..250.0 }
         val isBodyComp = isConvertibleBodyCompMetric(type) || type == MetricType.WEIGHT
-        val weightsByDate = if (isBodyComp) {
-            sl.db.observations().forTypeInRange(MetricType.WEIGHT.name, fromDate, toDate)
-                .filter { !it.deleted && it.localDate != null && it.value in 25.0..250.0 }
-                .groupBy { it.localDate!! }
-                .mapValues { (_, list) -> list.maxByOrNull { it.startUtcMs }!!.value }
-        } else emptyMap()
-        val latestMuscleKg = if (isBodyComp) {
-            sl.db.observations().latest(MetricType.MUSCLE_MASS.name)?.value
-        } else null
-        val latestFatPct = if (isBodyComp) {
-            sl.db.observations().latest(MetricType.BODY_FAT.name)?.value
-        } else null
-        val latestBoneKg = if (isBodyComp) {
-            sl.db.observations().latest(MetricType.BONE_MASS.name)?.value
-        } else null
+        // Stejné referenční hodnoty jako na obrazovce Metriky: efektivní řádky, žádné surové čtení z databáze.
+        val bodyRef = if (isBodyComp) runCatchingCancellable { sl.withings.bodyReference(daysCount) }.getOrNull() else null
+        val refWeightKg = (if (type == MetricType.WEIGHT) latestObs?.value else null) ?: bodyRef?.refWeightKg
+        val weightsByDate = bodyRef?.weightsByDate.orEmpty()
+        val latestMuscleKg = bodyRef?.latestMuscleKg
+        val latestFatPct = bodyRef?.latestFatPct
+        val latestBoneKg = bodyRef?.latestBoneKg
 
         DedicatedBundle(
             today = today,
@@ -3526,20 +3535,7 @@ fun DedicatedMetricDetailScreen(
                     formatMetricValue(type, latestVal)
                 }
 
-                val (statusText, statusColor) = if (usual == null) {
-                    "Sběr osobního pásma" to Color(0xFF94A3B8)
-                } else when (type) {
-                    MetricType.RESTING_HEART_RATE, MetricType.STRESS -> when {
-                        latestVal < usual.low -> "Nízké / Odpočinek" to Color(0xFF10B981)
-                        latestVal > usual.high -> "Zvýšené nad normál" to Color(0xFFEF4444)
-                        else -> "V obvyklém pásmu" to Color(0xFF10B981)
-                    }
-                    else -> when {
-                        latestVal < usual.low -> "Pod obvyklým pásmem" to Color(0xFFF59E0B)
-                        latestVal > usual.high -> "Nadstandardní hodnota" to Color(0xFF10B981)
-                        else -> "V osobním pásmu" to Color(0xFF10B981)
-                    }
-                }
+                val (statusText, statusColor) = metricStatusChip(rememberMetricStatus(sl, type, latestObs, refreshTick))
 
                 val dedArt = getMetricArtworkRes(type)
                 val dedMotif = getMetricMotifKind(type)
@@ -3613,10 +3609,8 @@ fun DedicatedMetricDetailScreen(
                                     trackColor = Color(0xFF1E293B)
                                 )
                                 Spacer(Modifier.height(4.dp))
-                                val estKm = latestVal * 0.00076
-                                val estKcal = (latestVal * 0.04).toInt()
                                 Text(
-                                    "Denní cíl 10 000 kroků: ${(pct * 100).toInt()} % · odhad ${fmt.km(estKm * 1000.0)} · ~$estKcal kcal",
+                                    "Denní cíl 10 000 kroků: ${(pct * 100).toInt()} %",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFFE2E8F0)
                                 )
@@ -3630,19 +3624,14 @@ fun DedicatedMetricDetailScreen(
                                     trackColor = Color(0xFF1E293B)
                                 )
                                 Spacer(Modifier.height(4.dp))
-                                val readiness = when {
-                                    latestVal >= 75 -> "Vysoká energetická rezerva – ideální den pro intenzivní trénink."
-                                    latestVal >= 50 -> "Střední nabití – vhodné pro udržovací trénink."
-                                    else -> "Nízká rezerva – doporučen klidový režim nebo lehká regenerace."
-                                }
-                                Text(readiness, style = MaterialTheme.typography.labelSmall, color = Color(0xFFE2E8F0))
+                                BodyBatteryDayNote(latestObs, fmt)
                             } else if (type == MetricType.STRESS) {
                                 Spacer(Modifier.height(8.dp))
                                 val stressZone = when {
-                                    latestVal <= 25 -> "0–25: Klid a regenerace (převaha parasympatiku)"
-                                    latestVal <= 50 -> "26–50: Nízký fyziologický stres"
-                                    latestVal <= 75 -> "51–75: Střední zátěž organismu"
-                                    else -> "76–100: Vysoký stres / vyčerpání"
+                                    latestVal <= 25 -> "Pásmo Garminu 0–25: klidový stav"
+                                    latestVal <= 50 -> "Pásmo Garminu 26–50: nízký stres"
+                                    latestVal <= 75 -> "Pásmo Garminu 51–75: střední stres"
+                                    else -> "Pásmo Garminu 76–100: vysoký stres"
                                 }
                                 Text(stressZone, style = MaterialTheme.typography.labelSmall, color = Color(0xFFE2E8F0))
                             }
@@ -3794,6 +3783,7 @@ fun LazyMetricHistoryListCard(
     onRefreshRequested: (() -> Unit)? = null,
 ) {
     val cfg = getMetricUiConfig(type)
+    val statusBand = rememberPersonalBand(sl, type, refreshTick)
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val pageSize = 8
@@ -3809,6 +3799,17 @@ fun LazyMetricHistoryListCard(
     var isInitialLoading by remember(type, refreshTick) { mutableStateOf(false) }
     var isLoadingMore by remember(type, refreshTick) { mutableStateOf(false) }
     var hasMore by remember(type, refreshTick) { mutableStateOf(true) }
+    // Stav řádků složení těla podle vlastníkova pohledu (započítáno / čeká na rozhodnutí / nezapočítáno);
+    // `null` = typ, kterého se vážení netýká. Řádky bez stavu patří jinému profilu Withings a neukazují se.
+    var rowStatus by remember(type, refreshTick) {
+        mutableStateOf<Map<String, app.pulse4.domain.Weighings.Status>?>(null)
+    }
+    val shownItems = remember(loadedItems, rowStatus) {
+        val status = rowStatus
+        if (status == null) loadedItems else loadedItems.filter { it.id in status }
+    }
+    fun isCounted(obs: app.pulse4.domain.MetricObservation): Boolean =
+        rowStatus?.get(obs.id)?.let { it == app.pulse4.domain.Weighings.Status.SHOWN } ?: true
 
     // První stránka se načte teprve tehdy, když uživatel seznam rozbalí (isExpanded == true)
     LaunchedEffect(isExpanded, type, refreshTick) {
@@ -3829,6 +3830,7 @@ fun LazyMetricHistoryListCard(
                 rows to total
             }
         }
+        rowStatus = withContext(Dispatchers.IO) { historyRowStatuses(sl, type, firstBatch) }
         loadedItems = firstBatch
         totalCount = maxOf(count, firstBatch.size)
         dbOffset = firstBatch.size
@@ -3845,8 +3847,10 @@ fun LazyMetricHistoryListCard(
         }
     }
 
-    LaunchedEffect(shouldLoadMore, isExpanded, hasMore, isInitialLoading, isLoadingMore) {
-        if (isExpanded && shouldLoadMore && hasMore && !isInitialLoading && !isLoadingMore) {
+    // Celá načtená stránka může patřit jinému profilu: pak se dočítá dál, i když seznam není čím rolovat.
+    val nothingVisibleYet = loadedItems.isNotEmpty() && shownItems.isEmpty()
+    LaunchedEffect(shouldLoadMore, nothingVisibleYet, isExpanded, hasMore, isInitialLoading, isLoadingMore) {
+        if (isExpanded && (shouldLoadMore || nothingVisibleYet) && hasMore && !isInitialLoading && !isLoadingMore) {
             isLoadingMore = true
             val nextBatch = withContext(Dispatchers.IO) {
                 if (type == MetricType.ECG) {
@@ -3865,6 +3869,8 @@ fun LazyMetricHistoryListCard(
             } else {
                 val existingIds = loadedItems.asSequence().map { it.id }.toHashSet()
                 val uniqueNew = nextBatch.filterNot { it.id in existingIds }
+                val newStatus = withContext(Dispatchers.IO) { historyRowStatuses(sl, type, uniqueNew) }
+                if (newStatus != null) rowStatus = rowStatus.orEmpty() + newStatus
                 loadedItems = loadedItems + uniqueNew
                 dbOffset += nextBatch.size
                 if (nextBatch.size < pageSize || dbOffset >= totalCount) {
@@ -3944,8 +3950,8 @@ fun LazyMetricHistoryListCard(
                             text = when {
                                 !isExpanded -> "Klepnutím rozbalíte a načtete jednotlivé hodnoty"
                                 isInitialLoading && loadedItems.isEmpty() -> "Načítání záznamů…"
-                                hasMore -> "Zobrazeno ${loadedItems.size} z $totalCount · rolujte pro starší"
-                                else -> "Všech ${loadedItems.size} záznamů načteno"
+                                hasMore -> "Zobrazeno ${shownItems.size} z $totalCount · rolujte pro starší"
+                                else -> "Všech ${shownItems.size} záznamů načteno"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFF94A3B8)
@@ -3964,7 +3970,7 @@ fun LazyMetricHistoryListCard(
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = "${loadedItems.size}/$totalCount",
+                                text = "${shownItems.size}/$totalCount",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = app.pulse4.android.ui.theme.JetBrainsMonoFamily
                                 ),
@@ -4021,7 +4027,7 @@ fun LazyMetricHistoryListCard(
                                 )
                             }
                         }
-                    } else if (loadedItems.isEmpty()) {
+                    } else if (shownItems.isEmpty()) {
                         Text(stringResource(R.string.ui_zatim_zadne_historicke_hodnoty),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFF94A3B8),
@@ -4038,11 +4044,17 @@ fun LazyMetricHistoryListCard(
                             contentPadding = PaddingValues(vertical = 2.dp)
                         ) {
                     itemsIndexed(
-                        items = loadedItems,
+                        items = shownItems,
                         key = { _, obs -> obs.id }
                     ) { index, obs ->
-                        val prevObs = loadedItems.getOrNull(index + 1)
-                        val deltaVal = prevObs?.let { obs.value - it.value }
+                        // Změna jen proti starší započítané hodnotě; nerozhodnuté / cizí vážení se neporovnává.
+                        val counted = isCounted(obs)
+                        val deltaVal = app.pulse4.ui.HistoryList.deltaToPreviousCounted(shownItems, index, ::isCounted) { it.value }
+                        val notCountedLabel = when (rowStatus?.get(obs.id)) {
+                            app.pulse4.domain.Weighings.Status.PENDING -> stringResource(R.string.withings_history_pending)
+                            app.pulse4.domain.Weighings.Status.HIDDEN -> stringResource(R.string.withings_history_not_counted)
+                            else -> null
+                        }
 
                         androidx.compose.material3.Surface(
                             shape = RoundedCornerShape(14.dp),
@@ -4125,7 +4137,7 @@ fun LazyMetricHistoryListCard(
                                                         fontFamily = app.pulse4.android.ui.theme.JetBrainsMonoFamily
                                                     ),
                                                     fontWeight = FontWeight.ExtraBold,
-                                                    color = Color.White
+                                                    color = if (counted) Color.White else Color(0xFF64748B)
                                                 )
                                                 if (deltaVal != null && kotlin.math.abs(deltaVal) >= 0.05) {
                                                     val convD = fmt.convertWeight(deltaVal)
@@ -4138,7 +4150,8 @@ fun LazyMetricHistoryListCard(
                                                 }
                                             }
                                             Text(
-                                                "${obs.localDate ?: fmt.time(obs.startUtcMs)} · ${obs.provider.name}",
+                                                "${obs.localDate ?: fmt.time(obs.startUtcMs)} · ${obs.provider.name}" +
+                                                    notCountedLabel?.let { " · $it" }.orEmpty(),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = Color(0xFF94A3B8)
                                             )
@@ -4176,18 +4189,7 @@ fun LazyMetricHistoryListCard(
                                         formatMetricValue(obs.type, obs.value)
                                     }
 
-                                    val bandDotColor = if (usual == null) {
-                                        cfg.color
-                                    } else when (type) {
-                                        MetricType.RESTING_HEART_RATE, MetricType.STRESS -> when {
-                                            obs.value <= usual.high -> Color(0xFF10B981)
-                                            else -> Color(0xFFEF4444)
-                                        }
-                                        else -> when {
-                                            obs.value >= usual.low -> Color(0xFF10B981)
-                                            else -> Color(0xFFF59E0B)
-                                        }
-                                    }
+                                    val bandDotColor = metricDotColor(type, obs.value, statusBand, cfg.color)
 
                                     Row(
                                         Modifier
@@ -4231,7 +4233,7 @@ fun LazyMetricHistoryListCard(
                                                     )
                                                 } else {
                                                     Text(
-                                                        obs.provider.name,
+                                                        obs.provider.name + notCountedLabel?.let { " · $it" }.orEmpty(),
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = Color(0xFF64748B)
                                                     )
@@ -4245,7 +4247,7 @@ fun LazyMetricHistoryListCard(
                                                 fontFamily = app.pulse4.android.ui.theme.JetBrainsMonoFamily
                                             ),
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = cfg.color
+                                            color = if (counted) cfg.color else Color(0xFF64748B)
                                         )
                                     }
                                 }
@@ -4282,6 +4284,18 @@ fun LazyMetricHistoryListCard(
         }
     }
 }
+
+/**
+ * Stav řádků historie složení těla podle vlastníkova pohledu; `null` u typů, kterých se vážení netýká
+ * (a při chybě čtení – pak se řádky ukážou jako dřív).
+ */
+private fun historyRowStatuses(
+    sl: ServiceLocator,
+    type: MetricType,
+    rows: List<app.pulse4.domain.MetricObservation>,
+): Map<String, app.pulse4.domain.Weighings.Status>? =
+    if (type !in app.pulse4.domain.Weighings.BODY_TYPES) null
+    else runCatchingCancellable { sl.withings.weighingStatuses(rows) }.getOrNull()
 
 data class SleepDetails(
     val deepS: Double? = null,
@@ -4354,17 +4368,8 @@ private fun loadMetricsBundle(sl: ServiceLocator, selectedTypes: List<MetricType
         runCatchingCancellable { sl.withings.trend(t, daysCount) }.getOrDefault(emptyList())
     }
 
-    val weightRows = trend(MetricType.WEIGHT)
-        .ifEmpty { rangeObs.filter { it.type == MetricType.WEIGHT } }
-    val latestWeightObs = weightRows.filter { !it.deleted }.maxByOrNull { it.startUtcMs }
-        ?: sl.db.observations().latest(MetricType.WEIGHT.name)?.toDomain()
-    val refWeightKg = latestWeightKgOrNull(latestWeightObs?.value)
-    val weightsByDate = weightRows.filter { !it.deleted && it.value in 25.0..250.0 }
-        .associate { (it.localDate ?: "") to it.value }
-
-    val latestMuscleKg = trend(MetricType.MUSCLE_MASS).filter { !it.deleted }.maxByOrNull { it.startUtcMs }?.value
-    val latestFatPct = trend(MetricType.BODY_FAT).filter { !it.deleted }.maxByOrNull { it.startUtcMs }?.value
-    val latestBoneKg = trend(MetricType.BONE_MASS).filter { !it.deleted }.maxByOrNull { it.startUtcMs }?.value
+    // Referenční hodnoty z jednoho místa (stejné jako v detailu metriky): jen efektivní řádky, žádné surové čtení.
+    val bodyRef = runCatchingCancellable { sl.withings.bodyReference(daysCount) }.getOrNull()
 
     val entries = selectedTypes.map { t ->
         val rows = if (t in WithingsService.BODY_COMPOSITION_TYPES) trend(t) else rangeObs
@@ -4375,11 +4380,11 @@ private fun loadMetricsBundle(sl: ServiceLocator, selectedTypes: List<MetricType
 
     return MetricsScreenBundle(
         entries = entries,
-        refWeightKg = refWeightKg,
-        weightsByDate = weightsByDate,
-        latestMuscleKg = latestMuscleKg,
-        latestFatPct = latestFatPct,
-        latestBoneKg = latestBoneKg
+        refWeightKg = bodyRef?.refWeightKg,
+        weightsByDate = bodyRef?.weightsByDate.orEmpty(),
+        latestMuscleKg = bodyRef?.latestMuscleKg,
+        latestFatPct = bodyRef?.latestFatPct,
+        latestBoneKg = bodyRef?.latestBoneKg
     )
 }
 
@@ -5758,22 +5763,9 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                     formatMetricValue(type, latestValue)
                 }
 
-                val (statusText, statusColor) = if (usual == null) {
-                    "Sběr pásma (${series.values.filterNotNull().size}/7 dní)" to Color(0xFF94A3B8)
-                } else when (type) {
-                    MetricType.RESTING_HEART_RATE, MetricType.STRESS -> when {
-                        latestValue < usual.low -> "Optimální klid" to Color(0xFF10B981)
-                        latestValue > usual.high -> "Zvýšené nad normál" to Color(0xFFEF4444)
-                        else -> "V osobním pásmu" to Color(0xFF10B981)
-                    }
-                    else -> when {
-                        latestValue < usual.low -> "Pod osobním pásmem" to Color(0xFFF59E0B)
-                        latestValue > usual.high -> "Nadstandardní hodnota" to Color(0xFF10B981)
-                        else -> "V osobním pásmu" to Color(0xFF10B981)
-                    }
-                }
+                val (statusText, statusColor) = metricStatusChip(rememberMetricStatus(sl, type, latestObs))
 
-                val (deltaText, deltaColor) = if (usual != null) {
+                val (deltaText, deltaColor) = if (usual != null && MetricStatuses.direction(type) != MetricDirection.CATEGORICAL) {
                     val diff = latestValue - usual.median
                     val text = when (type) {
                         MetricType.SLEEP_DURATION -> {
@@ -5800,12 +5792,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                             "$sign${fmt.number(diff, 0)} ${cfg.unit} vs medián"
                         }
                     }
-                    val col = if (type == MetricType.RESTING_HEART_RATE || type == MetricType.STRESS) {
-                        if (diff <= 0) Color(0xFF10B981) else Color(0xFFEF4444)
-                    } else {
-                        if (diff >= 0) Color(0xFF10B981) else Color(0xFFF59E0B)
-                    }
-                    text to col
+                    text to metricDeltaColor(type, diff)
                 } else null to Color.Transparent
 
                 val finite = series.values.filterNotNull()
@@ -6166,9 +6153,6 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
         }
     }
 }
-
-private fun latestWeightKgOrNull(v: Double?): Double? =
-    v?.takeIf { it in 25.0..250.0 }
 
 fun Sport.czechName(): String = when (this) {
     Sport.RUNNING -> "Běh"
@@ -7825,6 +7809,7 @@ data class LoadedActivityDetail(
     val relativeEffort: Int? = null,
     val bestEfforts: List<app.pulse4.analytics.BestEffort> = emptyList(),
     val gapPaceSPerKm: Double? = null,
+    val gapFromDevice: Boolean = false,
 )
 
 fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? {
@@ -7839,39 +7824,9 @@ fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? 
         val sp = runCatchingCancellable { Sport.valueOf(p.sport) }.getOrDefault(Sport.OTHER)
         val cName = sl.db.contacts().allNow().firstOrNull { it.identity == author }?.displayName ?: author.take(8)
 
+        // Trasa se ze sdílených dat neskládá: každá řada grafu má vlastní časy a sdílená trasa žádné (F-05/H1-01).
         val hrPts = p.charts?.firstOrNull { it.name == "heartRate" }?.points.orEmpty()
-        val spdPts = p.charts?.firstOrNull { it.name == "speed" }?.points.orEmpty()
-        val elePts = p.charts?.firstOrNull { it.name == "elevation" }?.points.orEmpty()
-        val cadPts = p.charts?.firstOrNull { it.name == "cadence" }?.points.orEmpty()
-        val pwrPts = p.charts?.firstOrNull { it.name == "power" }?.points.orEmpty()
-        val routePts = p.route.orEmpty()
-        val maxLen = listOf(hrPts.size, spdPts.size, elePts.size, routePts.size).maxOrNull() ?: 0
-        val reconstructed = if (maxLen > 0) {
-            (0 until maxLen).map { i ->
-                val tMs = hrPts.getOrNull(i)?.first ?: spdPts.getOrNull(i)?.first ?: (i * 1000L)
-                val rp = if (routePts.isNotEmpty()) routePts.getOrNull((i * routePts.size) / maxLen) else null
-                TrackPoint(
-                    tMs = tMs,
-                    lat = rp?.lat,
-                    lon = rp?.lon,
-                    elevationM = elePts.getOrNull(i)?.second,
-                    heartRate = hrPts.getOrNull(i)?.second?.toInt(),
-                    speedMps = spdPts.getOrNull(i)?.second,
-                    cadence = cadPts.getOrNull(i)?.second?.toInt(),
-                    powerW = pwrPts.getOrNull(i)?.second?.toInt(),
-                    distanceM = null
-                )
-            }
-        } else emptyList()
-
-        val enrichedReconstructed = app.pulse4.analytics.RunningDynamicsModel.enrichTrack(
-            track = reconstructed,
-            sport = sp,
-            avgCadence = cadPts.map { it.second }.average().takeIf { it.isFinite() },
-            aerobicTE = p.aerobicTrainingEffect,
-            anaerobicTE = p.anaerobicTrainingEffect,
-            maxHr = null // D1: Nepředávat max HR aktivity jako max HR uživatele
-        )
+        val sharedTrack = app.pulse4.ui.SharedActivityTrack.fromCharts(p.charts)
 
         val sharedHrZones = emptyList<Double>() // D1: Bez uživatelského max HR nepočítat zóny z max HR aktivity
 
@@ -7879,8 +7834,9 @@ fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? 
             hrZonesTimesS = sharedHrZones,
             totalTimeS = p.totalTimeS ?: p.movingTimeS ?: 0.0
         )
-        val be = app.pulse4.analytics.RunningDynamicsModel.findBestEfforts(enrichedReconstructed)
-        val gp = app.pulse4.analytics.RunningDynamicsModel.computeAverageGapPaceSPerKm(enrichedReconstructed)
+        // Nejlepší úseky a GAP jen ty, které spočítal a poslal vlastník z úplné trasy.
+        val be = p.receivedBestEfforts()
+        val gp = p.receivedGapPaceSPerKm()
 
         return LoadedActivityDetail(
             key = key,
@@ -7896,11 +7852,12 @@ fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? 
             ascentM = p.ascentM,
             avgHeartRate = p.avgHeartRate,
             maxHeartRate = hrPts.maxOfOrNull { it.second.toInt() },
-            track = enrichedReconstructed,
+            track = sharedTrack,
             sharedProjection = p,
             relativeEffort = eff,
             bestEfforts = be,
-            gapPaceSPerKm = gp
+            gapPaceSPerKm = gp,
+            gapFromDevice = gp != null && p.gapFromDevice == true,
         )
     } else {
         val row = sl.db.activities().get(key)
@@ -7943,8 +7900,7 @@ fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? 
             hrZonesTimesS = a.hrZoneTimesS ?: emptyList(),
             totalTimeS = a.totalTimeS
         )
-        val be = app.pulse4.analytics.RunningDynamicsModel.findBestEfforts(enrichedLocal)
-        val gp = app.pulse4.analytics.RunningDynamicsModel.computeAverageGapPaceSPerKm(enrichedLocal)
+        val insights = app.pulse4.analytics.RunInsights.of(a.sport, enrichedLocal, a.avgGradeAdjustedSpeedMps)
 
         return LoadedActivityDetail(
             key = key,
@@ -7963,8 +7919,9 @@ fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? 
             track = enrichedLocal,
             domainActivity = a,
             relativeEffort = eff,
-            bestEfforts = be,
-            gapPaceSPerKm = gp
+            bestEfforts = insights.bestEfforts,
+            gapPaceSPerKm = insights.gapPaceSPerKm,
+            gapFromDevice = insights.gapFromDevice,
         )
     }
 }
@@ -8006,6 +7963,8 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
     val scope = rememberCoroutineScope()
     val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
     val mapProvider by sl.settings.mapProviderFlow.collectAsStateWithLifecycle()
+    // Nabídka podkladů závisí na věku účtu; stav se sleduje, aby se po změně věku překreslila.
+    val isMinorAccount by sl.settings.isMinorFlow.collectAsStateWithLifecycle()
     val customStyleUrl by io(mapProvider) { sl.settings.mapStyleUrl }
 
     val loaded by io(id to units) {
@@ -8527,14 +8486,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        listOf(
-                            MapProvider.CARTO_DARK,
-                            MapProvider.OSM_STANDARD,
-                            MapProvider.OPENTOPOMAP,
-                            MapProvider.CARTO_VOYAGER,
-                            MapProvider.ESRI_SATELLITE,
-                            MapProvider.OFFLINE_CANVAS
-                        ).forEach { mp ->
+                        MapProvider.quickChoices(mapProvider, isMinorAccount).forEach { mp ->
                             val isSelected = mapProvider == mp
                             androidx.compose.material3.Surface(
                                 shape = RoundedCornerShape(50),
@@ -8562,8 +8514,10 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     }
 
                     if (pts.size >= 2) {
+                        MapSourceNotice(sl, Modifier.padding(bottom = 10.dp))
                         val cursorCoord = trackCursor?.let { route.getOrNull(it) }
-                        val highlightPts = trackRange?.let { rng ->
+                        // Sdílená trasa nenese časy: výběr v grafu na ni nejde promítnout.
+                        val highlightPts = trackRange?.takeIf { !act.isShared }?.let { rng ->
                             route.subList(rng.first.coerceIn(0, route.size), (rng.last + 1).coerceIn(0, route.size)).filterNotNull()
                         }.orEmpty()
 
@@ -8582,7 +8536,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                     highlightSegment = highlightPts
                                 )
                             } else {
-                                RouteCanvas(route, cursor = trackCursor, range = trackRange)
+                                RouteCanvas(route, cursor = trackCursor, range = trackRange?.takeIf { !act.isShared })
                             }
                         }
 
@@ -8616,15 +8570,6 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                     )
                                 }
                             }
-                            Spacer(Modifier.width(12.dp))
-                            Text(
-                                mapProvider.attribution,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF64748B),
-                                fontSize = 9.5.sp,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                                modifier = Modifier.weight(1f)
-                            )
                         }
                     } else {
                         androidx.compose.material3.Surface(
@@ -8746,7 +8691,8 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                 GapCard(
                     realPaceSPerKm = realPace,
                     gapPaceSPerKm = gapPace,
-                    ascentM = act.ascentM
+                    ascentM = act.ascentM,
+                    fromDevice = act.gapFromDevice,
                 )
                 Spacer(Modifier.height(12.dp))
             }

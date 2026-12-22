@@ -66,4 +66,26 @@ class MsgPackRoundTripTest {
         assertFailsWith<Exception> { MsgPack.decode(byteArrayOf(0xDB.toByte(), 0x7F, 0x00, 0x00, 0x00)) }
         assertTrue(runCatching { MsgPack.decode(byteArrayOf()) }.isFailure)
     }
+
+    /** Vektory z referenčního umsgpack (RNS 1.6.2): `packb(2**32)`, `packb(2**63 - 1)`, `packb(-2**31 - 1)`. */
+    @Test
+    fun positiveIntegersAboveUint32AreEncodedAsUint64LikeReferenceUmsgpack() {
+        assertEquals("cf0000000100000000", RnsCrypto.bytesToHex(MsgPack.encode(4_294_967_296L)))
+        assertEquals("cf7fffffffffffffff", RnsCrypto.bytesToHex(MsgPack.encode(Long.MAX_VALUE)))
+        assertEquals("ceffffffff", RnsCrypto.bytesToHex(MsgPack.encode(0xFFFFFFFFL)))
+        assertEquals("d3ffffffff7fffffff", RnsCrypto.bytesToHex(MsgPack.encode(-2_147_483_649L)))
+        assertEquals(1_765_000_000_000L, roundTrip(1_765_000_000_000L))
+    }
+
+    /** Referenční `packb(2**63)` = `cf8000000000000000`; `unpackb` vrací 9223372036854775808. */
+    @Test
+    fun uint64AboveLongMaxIsDecodedAsPositiveNumberAndReencodedToTheSameBytes() {
+        val wire = RnsCrypto.hexToBytes("cf8000000000000000")
+        val decoded = MsgPack.decode(wire).first
+        assertEquals(java.math.BigInteger("9223372036854775808"), decoded)
+        assertContentEquals(wire, MsgPack.encode(decoded))
+        val max = RnsCrypto.hexToBytes("cfffffffffffffffff")
+        assertContentEquals(max, MsgPack.encode(MsgPack.decode(max).first))
+        assertFailsWith<IllegalArgumentException> { MsgPack.encode(java.math.BigInteger.ONE.shiftLeft(64)) }
+    }
 }

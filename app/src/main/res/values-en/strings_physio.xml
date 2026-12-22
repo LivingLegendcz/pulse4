@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Physiology calculations and their display (morning HRV, readiness, metric status, activities). Czech is in values/. -->
+<resources>
+    <string name="physio_hrv_trend_within">7-day average is within your personal band</string>
+    <string name="physio_hrv_trend_above">7-day average is above your personal band</string>
+    <string name="physio_hrv_trend_below">7-day average is below your personal band</string>
+    <string name="physio_hrv_trend_need_history">Your personal band will be available after %1$d days of measurements (%2$d so far)</string>
+    <string name="physio_hrv_trend_need_recent">The trend is evaluated with at least %1$d measurements in the last 7 days (%2$d so far)</string>
+    <string name="physio_hrv_band_label">Personal band (%1$d days)</string>
+    <string name="physio_hrv_advice_week">Your 7-day average is below your band. If you do not feel fresh, consider an easier day.</string>
+    <string name="physio_hrv_advice_two_days">Today and yesterday the value was well below your average. Consider an easier day.</string>
+    <string name="physio_hrv_saved_estimated">It will be saved as “approximate”. It counts in the trend only when there is no better measurement that day.</string>
+    <string name="physio_hrv_saved_suspect">It will be saved as “suspect” and left out of the 7-day average and the personal band.</string>
+    <string name="physio_hrv_artifacts_and_dropouts">Artifacts and dropouts</string>
+    <string name="physio_bb_band_high">Garmin band 76–100: high reserve.</string>
+    <string name="physio_bb_band_medium">Garmin band 51–75: medium reserve.</string>
+    <string name="physio_bb_band_low">Garmin band 26–50: low reserve.</string>
+    <string name="physio_bb_band_very_low">Garmin band 0–25: very low reserve.</string>
+    <string name="physio_bb_day_peak">Day maximum, usually the charge after sleep.</string>
+    <string name="physio_bb_day_min_latest">Day minimum %1$s · at the last sync %2$s.</string>
+    <string name="physio_status_within">Within your usual range</string>
+    <string name="physio_status_above">Above your usual range</string>
+    <string name="physio_status_below">Below your usual range</string>
+    <string name="physio_status_collecting">Collecting your usual range (at least %1$d days)</string>
+    <string name="physio_gap_note_device">Value from the Garmin watch: the flat pace with the same effort is %1$s.</string>
+    <string name="physio_gap_note_model">Estimate from the Minetti (2002) equation and the route gradient (%1$s): a flat pace of %2$s has the same energy cost.</string>
+</resources>

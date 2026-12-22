@@ -38,15 +38,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
+import androidx.compose.ui.res.stringResource
+import app.pulse4.android.R
+import app.pulse4.android.di.HcOrigin
 import app.pulse4.android.di.HcResult
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.data.RoomAreaStateStore
 import app.pulse4.domain.PLog
 import app.pulse4.provider.SyncArea
+import app.pulse4.withings.HealthConnectOrigins
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -54,7 +59,6 @@ import kotlinx.coroutines.withContext
 /** Texty karty Health Connect (čisté funkce, testované bez Androidu). */
 internal object HealthConnectTexts {
     const val TITLE = "Health Connect"
-    const val INTRO = "Načte váhu a tělesný tuk z Health Connect (např. z aplikace Withings), i bez účtu Withings v Pulse4."
     const val NOT_INSTALLED = "Health Connect v tomto telefonu není. Na Androidu 13 a starším ho lze nainstalovat z Google Play."
     const val NEEDS_UPDATE = "Health Connect je potřeba aktualizovat v Google Play."
     const val PERMISSION_DENIED = "Bez oprávnění ke čtení váhy a tělesného tuku nelze Health Connect zapnout."
@@ -68,7 +72,7 @@ internal object HealthConnectTexts {
 
     fun backgroundLine(enabled: Boolean, background: Boolean): String = when {
         !enabled -> "Vypnuto."
-        background -> "Synchronizuje se i na pozadí (asi jednou za hodinu)."
+        background -> "Synchronizuje se i na pozadí, asi jednou za hodinu; když telefon spí, Android to odkládá."
         else -> "Synchronizuje se při otevření aplikace. Pro synchronizaci na pozadí povolte v Health Connect „Přístup na pozadí“."
     }
 }
@@ -80,6 +84,7 @@ internal object HealthConnectTexts {
 @Composable
 internal fun HealthConnectCard(sl: ServiceLocator) {
     val ctx = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -88,14 +93,20 @@ internal fun HealthConnectCard(sl: ServiceLocator) {
     val snapshot by io(refresh) {
         val status = kotlinx.coroutines.runBlocking { sl.healthConnect.status() }
         val area = RoomAreaStateStore(sl.db, "hc.").get(SyncArea.WEIGHT)
-        Triple(status, sl.settings.healthConnectEnabled, area)
+        val origins = sl.healthConnect.origins().map { it to healthConnectOriginLabel(ctx, it.packageName) }
+        HealthConnectCardSnapshot(status, sl.settings.healthConnectEnabled, area, origins)
     }
 
     fun syncNow() {
         busy = true
         scope.launch {
             val msg = withContext(Dispatchers.IO) {
-                runCatchingCancellable { HealthConnectTexts.result(sl.healthConnect.sync(System.currentTimeMillis(), background = false)) }
+                runCatchingCancellable {
+                    val result = sl.healthConnect.sync(System.currentTimeMillis(), background = false)
+                    val skipped = (result as? HcResult.Done)?.skipped ?: 0
+                    HealthConnectTexts.result(result) +
+                        if (skipped > 0) " " + resources.getString(R.string.hc_skipped_invalid, skipped) else ""
+                }
                     .getOrElse { e ->
                         if (e is kotlinx.coroutines.CancellationException) throw e
                         PLog.w("HealthConnectCard", e) { "manual sync failed" }
@@ -117,7 +128,7 @@ internal fun HealthConnectCard(sl: ServiceLocator) {
         }
     }
 
-    val (status, enabled, area) = snapshot ?: return
+    val (status, enabled, area, origins) = snapshot ?: return
     val accent = if (enabled && status.granted) Color(0xFF10B981) else Color(0xFF38BDF8)
     Card(
         shape = RoundedCornerShape(22.dp),
@@ -158,7 +169,7 @@ internal fun HealthConnectCard(sl: ServiceLocator) {
                     },
                 )
             }
-            Text(HealthConnectTexts.INTRO, style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
+            Text(stringResource(R.string.hc_intro), style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
             when {
                 status.needsProviderUpdate -> {
                     Text(HealthConnectTexts.NEEDS_UPDATE, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFBBF24))
@@ -180,6 +191,19 @@ internal fun HealthConnectCard(sl: ServiceLocator) {
                     area.lastError?.takeIf { enabled }?.let {
                         Text("Poslední chyba: $it", style = MaterialTheme.typography.bodySmall, color = Color(0xFFF87171))
                     }
+                    if (enabled && status.granted) {
+                        HealthConnectOriginsSection(
+                            origins = origins,
+                            everRead = area.lastSuccessMs != null,
+                            enabled = !busy,
+                            onToggle = { packageName, counted ->
+                                scope.launch {
+                                    withContext(Dispatchers.IO) { sl.healthConnect.setOriginCounted(packageName, counted) }
+                                    refresh++
+                                }
+                            },
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (enabled && status.granted) {
                             Button(onClick = { syncNow() }, enabled = !busy) { Text(if (busy) "Načítám…" else "Synchronizovat") }
@@ -194,6 +218,63 @@ internal fun HealthConnectCard(sl: ServiceLocator) {
         }
     }
 }
+
+private data class HealthConnectCardSnapshot(
+    val status: app.pulse4.android.di.HcStatus,
+    val enabled: Boolean,
+    val area: app.pulse4.provider.AreaState,
+    val origins: List<Pair<HcOrigin, String>>,
+)
+
+/**
+ * Aplikace, jejichž záznamy jsou z Health Connect načtené. Započítávají se všechny; uživatel může vypnout ty,
+ * které ve svých grafech nechce (např. druhou kopii téhož vážení z jiné služby).
+ */
+@Composable
+private fun HealthConnectOriginsSection(
+    origins: List<Pair<HcOrigin, String>>,
+    everRead: Boolean,
+    enabled: Boolean,
+    onToggle: (packageName: String, counted: Boolean) -> Unit,
+) {
+    if (origins.isEmpty()) {
+        if (everRead) {
+            Text(stringResource(R.string.hc_no_records), style = MaterialTheme.typography.bodySmall, color = Color(0xFFFBBF24))
+        }
+        return
+    }
+    Text(
+        stringResource(R.string.hc_origins_title),
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Bold,
+        color = Color.White,
+    )
+    Text(stringResource(R.string.hc_origins_hint), style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
+    origins.forEach { (origin, label) ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.bodyMedium, color = Color.White)
+                Text(
+                    stringResource(R.string.hc_origin_records, origin.records),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF94A3B8),
+                )
+            }
+            Switch(
+                checked = origin.counted,
+                enabled = enabled,
+                onCheckedChange = { onToggle(origin.packageName, it) },
+            )
+        }
+    }
+}
+
+/** Název aplikace z telefonu, je-li pro Pulse4 viditelná; jinak známý název nebo jméno balíčku. */
+private fun healthConnectOriginLabel(ctx: android.content.Context, packageName: String): String =
+    runCatchingCancellable {
+        val pm = ctx.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString().takeIf { it.isNotBlank() }
+    }.getOrNull() ?: HealthConnectOrigins.label(packageName)
 
 private fun openHealthConnectInPlay(ctx: android.content.Context) {
     val uri = Uri.parse("market://details?id=com.google.android.apps.healthdata&url=healthconnect%3A%2F%2Fonboarding")
@@ -249,6 +330,7 @@ class HealthConnectRationaleActivity : ComponentActivity() {
                     HealthConnectRationaleTexts.PARAGRAPHS.forEach {
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFCBD5E1))
                     }
+                    PrivacyPolicyLink()
                     Button(onClick = { finish() }) { Text("Rozumím") }
                 }
             }

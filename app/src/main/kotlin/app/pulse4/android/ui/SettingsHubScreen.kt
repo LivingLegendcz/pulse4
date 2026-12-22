@@ -89,7 +89,6 @@ import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.reticulum.LoginResult
 import app.pulse4.android.security.SecretStore
 import app.pulse4.android.work.Scheduler
-import app.pulse4.backup.BackupException
 import app.pulse4.provider.ProviderError
 import app.pulse4.provider.SyncArea
 import app.pulse4.sharing.Category
@@ -365,10 +364,10 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
     val profileData by io(tick) {
         Triple(sl.settings.displayName, sl.settings.zoneId, sl.settings.mapStyleUrl)
     }
+    val followsPhoneZone by io(tick) { sl.settings.zoneMode == app.pulse4.android.data.ZoneMode.FOLLOW_PHONE }
 
     var displayName by remember(profileData) { mutableStateOf(profileData?.first ?: "Já") }
     var zoneId by remember(profileData) { mutableStateOf(profileData?.second ?: ZoneId.systemDefault().id) }
-    var customMapUrl by remember(profileData) { mutableStateOf(profileData?.third ?: "") }
     var feedback by remember { mutableStateOf<String?>(null) }
 
     Column(
@@ -607,24 +606,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                     )
 
                     if (currentMapProvider == MapProvider.CUSTOM_URL) {
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = customMapUrl,
-                            onValueChange = { customMapUrl = it },
-                            label = { Text(stringResource(R.string.ui_vlastni_url_stylu_mapy_style_json)) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Button(
-                            onClick = {
-                                scope.launch(Dispatchers.IO) {
-                                    sl.settings.mapStyleUrl = customMapUrl.trim()
-                                    feedback = "Vlastní URL mapového stylu uložena."
-                                    tick++
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text(stringResource(R.string.ui_ulozit_vlastni_url_mapy)) }
+                        CustomMapSourceEditor(sl) { feedback = it }
                     }
                 }
             }
@@ -701,7 +683,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                             val sysZone = ZoneId.systemDefault().id
                             zoneId = sysZone
                             scope.launch(Dispatchers.IO) {
-                                sl.settings.zoneId = sysZone
+                                sl.settings.zoneMode = app.pulse4.android.data.ZoneMode.FOLLOW_PHONE
                                 activeFmt = Fmt(ZoneId.of(sysZone), units = sl.settings.unitSystem)
                                 feedback = "Nastaveno pásmo podle telefonu: $sysZone"
                                 tick++
@@ -727,7 +709,8 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val currentLabel = allZones.firstOrNull { it.first == zoneId }?.second ?: zoneId
+                            val zoneLabel = allZones.firstOrNull { it.first == zoneId }?.second ?: zoneId
+                            val currentLabel = if (followsPhoneZone == true) stringResource(R.string.zone_follows_phone, zoneLabel) else zoneLabel
                             Text(
                                 currentLabel,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -776,7 +759,7 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                                     scope.launch(Dispatchers.IO) {
                                         val validZone = runCatchingCancellable { ZoneId.of(id) }.getOrNull()
                                         if (validZone != null) {
-                                            sl.settings.zoneId = validZone.id
+                                            sl.settings.fixZone(validZone.id)
                                             activeFmt = Fmt(validZone, units = sl.settings.unitSystem)
                                             feedback = "Časové pásmo změněno na: ${validZone.id}"
                                             tick++
@@ -792,9 +775,9 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                 Button(
                     onClick = {
                         scope.launch(Dispatchers.IO) {
-                            val validZone = runCatchingCancellable { ZoneId.of(zoneId.trim()) }.getOrNull() ?: ZoneId.systemDefault()
+                            // G-04: pásmo ukládá výběr výše; uložení jména ho nesmí zafixovat na hodnotu zobrazenou v poli.
+                            val validZone = runCatchingCancellable { ZoneId.of(sl.settings.zoneId) }.getOrNull() ?: ZoneId.systemDefault()
                             sl.settings.displayName = displayName.trim().ifBlank { "Já" }
-                            sl.settings.zoneId = validZone.id
                             activeFmt = Fmt(validZone, units = sl.settings.unitSystem)
                             feedback = "Jméno profilu ('${sl.settings.displayName}') a časové pásmo (${validZone.id}) uloženo."
                             tick++
@@ -863,6 +846,8 @@ private fun GeneralAndUnitsSection(sl: ServiceLocator) {
                 LabeledRow("Kód sestavení (build)", "${app.pulse4.android.BuildConfig.VERSION_CODE}")
                 LabeledRow("Cílová platforma", "Android 15+ (API ${android.os.Build.VERSION.SDK_INT})")
                 LabeledRow("Typ buildu", if (app.pulse4.android.BuildConfig.DEBUG) "Debug (vývojový)" else "Release (Google Play)")
+                AboutLegalNotes()
+                SupportReportRow(sl) { feedback = it }
 
                 Spacer(Modifier.height(10.dp))
                 val experimentalTools by sl.settings.experimentalToolsEnabledFlow.collectAsStateWithLifecycle()
@@ -991,7 +976,7 @@ private fun GlobalSharingSection(
 
     val sectionDefs = listOf(
         Triple(Category.SLEEP, "Spánek" to "Délka spánku, skóre kvality a fáze spánku", R.drawable.img_motif_sleep_night),
-        Triple(Category.BODY_BATTERY, "Body Battery & Regenerace" to "Aktuální stav energie, denní min/max a křivka", R.drawable.img_motif_body_battery),
+        Triple(Category.BODY_BATTERY, "Body Battery & Regenerace" to "Denní maximum energie, denní min/max a křivka", R.drawable.img_motif_body_battery),
         Triple(Category.HEART_RATE, "Kardio & Klidový tep" to "Klidová tepová frekvence a denní průběh", R.drawable.img_motif_heart_pulse),
         Triple(Category.HRV, "Variabilita tepu (HRV)" to "Noční rMSSD průměr a průběh regenerace", R.drawable.img_motif_hrv_autonomic),
         Triple(Category.ACTIVITY, "Aktivity & Trasy" to "Sportovní záznamy, souhrny, křivky a sanitizované GPS trasy", R.drawable.img_alpine_trail_hero),
@@ -1134,7 +1119,7 @@ private fun GlobalSharingSection(
                     listOf(
                         Field.ACT_ROUTE to "GPS trasa (může odhalit polohu)",
                         Field.ACT_EXACT_TIME to "Přesný čas startu a konce",
-                        Field.ACT_FULL_RECORD to "Úplný FIT záznam (obsahuje přesný čas)",
+                        Field.ACT_CHARTS to stringResource(R.string.sharing_activity_charts_option),
                     ).forEach { (field, label) ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
@@ -1265,6 +1250,9 @@ private fun GlobalSharingSection(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Color(0xFF34D399)
                                     )
+                                }
+                                diff.revealedHistory.forEach { history ->
+                                    Text(revealedHistoryText(contactName(history.recipient), history), style = MaterialTheme.typography.bodySmall, color = Color(0xFFF59E0B))
                                 }
                                 diff.removedByRecipient.forEach { (recipientId, cats) ->
                                     Text(
@@ -1569,6 +1557,29 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
     val savedGarminKey by io(tick) { sl.secrets.getString(SecretStore.GARMIN_API_KEY) }
     val hasGarminKey = !savedGarminKey.isNullOrBlank()
     val garminLoggedInFromStore by io(tick) { sl.secrets.getString(SecretStore.GARMIN_EXT_TOKENS) != null }
+    // H2-V03: přihlášení k jinému účtu Garmin – nejdřív rozhodnutí o datech předchozího účtu, pak synchronizace.
+    val garminAccountChangePending by io(tick) {
+        val guard = app.pulse4.android.di.GarminAccountGuard.of(sl)
+        guard.rememberCurrent(sl.garminExt.accountEmail())
+        guard.pending
+    }
+    if (garminAccountChangePending == true) {
+        val doneText = stringResource(R.string.garmin_account_changed_done)
+        fun decide(remove: Boolean) {
+            scope.launch {
+                syncing = true
+                withContext(Dispatchers.IO) {
+                    val guard = app.pulse4.android.di.GarminAccountGuard.of(sl)
+                    if (remove) guard.removePrevious() else guard.keepPrevious()
+                    runCatchingCancellable { sl.importService.runAll(System.currentTimeMillis()) }
+                }
+                notice = doneText
+                syncing = false
+                tick++
+            }
+        }
+        GarminAccountChangeDialog(busy = syncing, onKeep = { decide(remove = false) }, onRemove = { decide(remove = true) })
+    }
     var garminLoggedInImmediate by remember { mutableStateOf<Boolean?>(null) }
     val garminLoggedIn = garminLoggedInImmediate ?: garminLoggedInFromStore
     var expandGarminSync by rememberSaveable { mutableStateOf(false) }
@@ -1884,7 +1895,17 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                         needMfa = false
                                         editingGarminLogin = false
                                         garminLoggedInImmediate = true
+                                        val otherAccount = withContext(Dispatchers.IO) {
+                                            app.pulse4.android.di.GarminAccountGuard.of(sl)
+                                                .onLogin(sl.garminExt.accountEmail() ?: email, System.currentTimeMillis())
+                                        }
                                         tick++
+                                        if (otherAccount) {
+                                            // Synchronizaci spustí až volba v dialogu (ponechat / odstranit data předchozího účtu).
+                                            notice = null
+                                            syncing = false
+                                            return@launch
+                                        }
                                         notice = "Přihlášeno do Garmin Connect ($email). Probíhá synchronizace dat…"
                                         val syncRes = withContext(Dispatchers.IO) {
                                             runCatchingCancellable { sl.importService.runAll(System.currentTimeMillis()) }.getOrNull()
@@ -2214,6 +2235,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFFF87171)
                                 )
+                                WithingsPartialSyncDetails(wSyncState?.lastError, states) { fmt.time(it) }
                             }
 
                             // Adult profiles are intentionally never listed or switchable here: Withings shares data
@@ -2236,7 +2258,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                     latestBody?.get(app.pulse4.domain.MetricType.ECG_HR)?.let { add("ECG tep ${activeFmt.number(it.value, 0)} bpm") }
                                     latestBody?.get(app.pulse4.domain.MetricType.ECG_QTC)?.let { add("QTc ${activeFmt.number(it.value, 0)} ms") }
                                     latestBody?.get(app.pulse4.domain.MetricType.ECG_QRS)?.let { add("QRS ${activeFmt.number(it.value, 0)} ms") }
-                                    latestBody?.get(app.pulse4.domain.MetricType.ECG_AFIB)?.let { add("AFib ${if (it.value >= 1.0) "detek." else "ne"}") }
+                                    latestBody?.get(app.pulse4.domain.MetricType.ECG_AFIB)?.let { add("ECG: ${stringResource(ecgAfibLabelRes(it.value))}") }
                                 }
                                 if (summaryParts.isNotEmpty()) {
                                     Text(
@@ -2257,22 +2279,13 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                         } else {
                                             scope.launch {
                                                 syncing = true
-                                                val (r, needsUserMsg) = withContext(Dispatchers.IO) {
+                                                val outcome = withContext(Dispatchers.IO) {
                                                     sl.withings.renewSession(manualTriggered = true)
                                                     val res = runCatchingCancellable { sl.withings.runImport(System.currentTimeMillis()) }.getOrNull()
-                                                    val msg = if (res is app.pulse4.provider.AreaResult.NeedsUser) {
-                                                        sl.withings.syncNeedsUserMessage()
-                                                    } else null
-                                                    res to msg
+                                                    sl.withings.describeSync(res)
                                                 }
                                                 syncing = false
-                                                notice = when (r) {
-                                                    is app.pulse4.provider.AreaResult.Success -> "Staženo ${r.saved} měření z Withings."
-                                                    is app.pulse4.provider.AreaResult.Failed -> "Chyba synchronizace: ${r.error}"
-                                                    is app.pulse4.provider.AreaResult.NeedsUser -> needsUserMsg ?: "Relace Withings vypršela – přihlaste se prosím znovu."
-                                                    null -> if (sl.withings.importRunning) "Synchronizace Withings už běží." else "Synchronizace nebyla spuštěna."
-                                                    else -> "Synchronizace dokončena."
-                                                }
+                                                notice = withingsSyncNotice(outcome) { fmt.time(it) }.text(ctx)
                                                 tick++
                                             }
                                         }
@@ -3117,7 +3130,7 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                                 app.pulse4.domain.MetricType.ECG_HR -> "${activeFmt.number(v, 0)} bpm"
                                 app.pulse4.domain.MetricType.ECG_QTC,
                                 app.pulse4.domain.MetricType.ECG_QRS -> "${activeFmt.number(v, 0)} ms"
-                                app.pulse4.domain.MetricType.ECG_AFIB -> if (v >= 1.0) "detekováno" else "normální"
+                                app.pulse4.domain.MetricType.ECG_AFIB -> stringResource(ecgAfibLabelRes(v))
                                 else -> activeFmt.number(v, 1)
                             }
                             "$formatted (${it.localDate ?: fmt.time(it.startUtcMs)})"
@@ -3198,7 +3211,8 @@ private fun SyncIntervalCard(provider: SyncProvider, sl: ServiceLocator) {
                     current == null -> "Načítám…"
                     current == SyncSchedule.OFF -> "Automatické stahování dat z $name je vypnuté. Tlačítko „Synchronizovat“ funguje dál."
                     else -> "Data z $name se na pozadí stahují zhruba každých ${SyncSchedule.label(current)} " +
-                        "(výchozí: ${SyncSchedule.label(provider.defaultMinutes)}). Android nespouští práci na pozadí přesně na čas."
+                        "(výchozí: ${SyncSchedule.label(provider.defaultMinutes)}). Je to nejkratší odstup, ne záruka: když telefon spí " +
+                        "nebo aplikaci dlouho neotevřete, Android práci na pozadí odkládá i o hodiny. Otevření aplikace data dožene."
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = Color(0xFF94A3B8)
@@ -3335,7 +3349,6 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
             sl.settings.savedGatewayNodes.joinToString(","),
             sl.settings.rnsOnboardingCompleted.toString(),
             sl.settings.rnsAdvancedMode.toString(),
-            sl.settings.backgroundServiceEnabled.toString()
         )
     }
     val myInfo by io(tick) {
@@ -3458,9 +3471,9 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                             "Data nikdy neopustí vaši domácí Wi-Fi síť. Funguje zcela bez internetu."
                         ),
                         Triple(
-                            NetworkMode.MANUAL,
+                            NetworkMode.OWN_NODE,
                             "Vlastní vybraný uzel",
-                            "Připojení pouze k uzlu, který si ručně vyberete nebo přidáte."
+                            "Připojení pouze k uzlu, který si ručně vyberete nebo přidáte. Na místní Wi-Fi se aplikace neohlašuje ani nehledá další telefony."
                         )
                     )
 
@@ -3480,7 +3493,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                     scope.launch(Dispatchers.IO) {
                                         sl.settings.networkMode = m
                                         runCatchingCancellable { sl.bridge.applyPropagationNode() }
-                                        feedback = "Nastaven režim spojení: $title"
+                                        feedback = connectionModeFeedback(title, m, sl.settings.gatewayHost)
                                         tick++
                                     }
                                 }
@@ -3568,77 +3581,24 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
             }
         }
 
-        val bgEnabled = netData?.getOrNull(7)?.toBooleanStrictOrNull() ?: true
-        val pm = ctx.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
-        val ignoringBattery = pm?.isIgnoringBatteryOptimizations(ctx.packageName) ?: true
-        Card(
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, Color(0xFF1E293B)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111827)),
-            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
-        ) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(stringResource(R.string.ui_trvaly_beh_na_pozadi),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        Text(stringResource(R.string.ui_nabehne_po_startu_telefonu_jako_threema),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF94A3B8)
-                        )
-                    }
-                    Switch(
-                        checked = bgEnabled,
-                        onCheckedChange = { checked ->
-                            scope.launch(Dispatchers.IO) {
-                                sl.settings.backgroundServiceEnabled = checked
-                                app.pulse4.android.work.PulseSyncService.syncState(ctx)
-                                feedback = if (checked) {
-                                    "Trvalý běh na pozadí zapnut."
-                                } else {
-                                    "Trvalý běh na pozadí vypnut (synchronizace jen přes WorkManager)."
-                                }
-                                tick++
-                            }
-                        }
-                    )
-                }
-                if (bgEnabled && !ignoringBattery) {
-                    OutlinedButton(
-                        onClick = {
-                            runCatchingCancellable {
-                                val intent = android.content.Intent(
-                                    android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                                    android.net.Uri.parse("package:${ctx.packageName}")
-                                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                ctx.startActivity(intent)
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(stringResource(R.string.ui_vypnout_omezeni_baterie_pro_spolehlivy_beh))
-                    }
-                }
-            }
-        }
+        // Práce na pozadí, volitelné živé doručování a uspávání nepoužívané aplikace (revize I-04, G-08, G-09, G-V03).
+        BackgroundWorkCard(sl) { feedback = it }
 
         Spacer(Modifier.height(14.dp))
 
         if (!advancedMode) {
             // ─── BĚŽNÝ REŽIM ───
-            val activeNodeText = if (mode == NetworkMode.LOCAL_ONLY || host.isBlank()) {
+            // H2-07: vlastní uzel bez vybraného uzlu není „místní Wi-Fi“ (ta se v tom režimu nepoužívá).
+            val ownNodeMissing = mode == NetworkMode.OWN_NODE && host.isBlank()
+            val activeNodeText = if (ownNodeMissing) {
+                stringResource(R.string.ui_net_zadny_uzel_neni_vybran)
+            } else if (mode == NetworkMode.LOCAL_ONLY || host.isBlank()) {
                 "Pouze místní Wi-Fi"
             } else {
                 "$host:$port"
             }
             val statusBadge = when {
+                ownNodeMissing -> stringResource(R.string.ui_net_bez_uzlu)
                 mode == NetworkMode.LOCAL_ONLY || host.isBlank() -> "Lokální Wi-Fi"
                 sl.bridge.isGatewayOnline -> "Připojeno"
                 else -> "Nepřipojeno"
@@ -3994,6 +3954,8 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                                         sl.settings.gatewayHost = nHost
                                                         sl.settings.gatewayPort = nPort
                                                         sl.settings.rnsOnboardingCompleted = true
+                                                        // H2-07: vybraný uzel se musí opravdu použít (jako při přidání nového).
+                                                        sl.settings.networkMode = modeAfterChoosingNode(sl.settings.networkMode)
                                                         runCatchingCancellable { sl.bridge.applyPropagationNode() }
                                                         feedback = "Přepnuto na uzel $nHost:$nPort"
                                                         tick++
@@ -4016,7 +3978,7 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                                                             sl.settings.gatewayPort = np.getOrNull(1)?.toIntOrNull() ?: 4242
                                                         } else {
                                                             sl.settings.gatewayHost = ""
-                                                            sl.settings.networkMode = NetworkMode.LOCAL_ONLY
+                                                            sl.settings.networkMode = modeAfterRemovingLastNode(sl.settings.networkMode)
                                                         }
                                                         runCatchingCancellable { sl.bridge.applyPropagationNode() }
                                                     }
@@ -4332,9 +4294,10 @@ internal fun formatCircleSyncFeedback(
     val offlineHint = when {
         mode == NetworkMode.LOCAL_ONLY && res.localPeersCount == 0 && res.pendingLocal > 0 ->
             " (na místní Wi-Fi nebyl nalezen žádný spárovaný telefon)"
+        mode == NetworkMode.OWN_NODE && !res.gatewayOnline -> ownNodeOfflineHint(res)
         mode != NetworkMode.LOCAL_ONLY && !res.gatewayOnline && res.localPeersCount == 0 ->
             " (uzel je OFFLINE a na místní Wi-Fi nikdo není — zkontrolujte připojení)"
-        else -> ""
+        else -> directDeliveryHint(res, mode)
     }
 
     if (parts.isNotEmpty()) {
@@ -4358,42 +4321,13 @@ internal fun filterEligibleChildContacts(
 @Composable
 private fun PrivacyAndBackupSection(sl: ServiceLocator) {
     val scope = rememberCoroutineScope()
-    val ctx = LocalContext.current
     var tick by remember { mutableStateOf(0) }
     val zones by io(tick) { sl.settings.privacyZones }
     var lat by remember { mutableStateOf("") }
     var lon by remember { mutableStateOf("") }
     var radius by remember { mutableStateOf("200") }
     var showManualZoneCoords by remember { mutableStateOf(false) }
-    var pass by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
-    var pendingBackup by remember { mutableStateOf<ByteArray?>(null) }
-
-    val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri: Uri? ->
-        val data = pendingBackup
-        if (uri != null && data != null) {
-            scope.launch(Dispatchers.IO) {
-                ctx.contentResolver.openOutputStream(uri)?.use { it.write(data) }
-                msg = "Šifrovaná záloha byla úspěšně uložena do souboru."
-                pendingBackup = null
-            }
-        }
-    }
-
-    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch(Dispatchers.IO) {
-            msg = try {
-                val bytes = ctx.contentResolver.openInputStream(uri)?.use { readStreamBounded(it, 64 * 1024 * 1024) } ?: error("nelze číst")
-                val n = sl.backupService.restore(sl.backupService.open(bytes, pass.toCharArray()))
-                "Obnoveno $n záznamů ze zálohy."
-            } catch (e: BackupException) {
-                "Chyba hesla nebo poškozená záloha: ${e.message}"
-            } catch (e: Exception) {
-                "Obnova selhala: ${e.message}"
-            }
-        }
-    }
 
     Column(
         Modifier
@@ -4402,74 +4336,7 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
             .padding(14.dp)
     ) {
         // 1. Šifrovaná záloha a obnova dat
-        Card(
-            shape = RoundedCornerShape(22.dp),
-            border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.40f)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF0A101B)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Box(Modifier.fillMaxWidth()) {
-                ArtworkImage(
-                    res = R.drawable.img_sport_tactical_hero,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize(),
-                    alpha = 0.24f
-                )
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color(0xD9080E18), Color(0xF20A101B))
-                            )
-                        )
-                        .padding(16.dp)
-                ) {
-                    Text(stringResource(R.string.ui_sifrovany_trezor_zaloha_dat_p4bk),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFFF59E0B),
-                        letterSpacing = 0.8.sp
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(stringResource(R.string.ui_ulozi_vsechna_vase_namerena_zdravotni_data),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFCBD5E1)
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    SecureWindowEffect()
-                    OutlinedTextField(
-                        value = pass,
-                        onValueChange = { pass = it },
-                        label = { Text("Heslo zálohy (nová záloha min. ${app.pulse4.backup.BackupCodec.MIN_PASSPHRASE_CHARS} znaků)") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            enabled = pass.length >= app.pulse4.backup.BackupCodec.MIN_PASSPHRASE_CHARS,
-                            onClick = {
-                                scope.launch(Dispatchers.IO) {
-                                    pendingBackup = sl.backupService.export(pass.toCharArray())
-                                    create.launch("pulse4-zaloha.p4bk")
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) { Text(stringResource(R.string.ui_ulozit_zalohu), maxLines = 1, softWrap = false) }
-                        OutlinedButton(
-                            // Obnova musí jít i se starší zálohou s kratším heslem (dřívější minimum 8 znaků).
-                            enabled = pass.isNotEmpty(),
-                            onClick = { open.launch(arrayOf("*/*")) },
-                            modifier = Modifier.weight(1f)
-                        ) { Text(stringResource(R.string.ui_obnovit_ze_souboru), maxLines = 1, softWrap = false) }
-                    }
-                }
-            }
-        }
+        BackupCard(sl)
 
         Spacer(Modifier.height(14.dp))
 
@@ -4723,6 +4590,7 @@ private fun PrivacyAndBackupSection(sl: ServiceLocator) {
                 }
             )
         }
+        DataErasureCard(sl)
     }
 }
 

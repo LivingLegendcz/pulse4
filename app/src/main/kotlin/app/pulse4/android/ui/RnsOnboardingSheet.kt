@@ -573,6 +573,7 @@ fun RnsQrImportDialog(
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var previewConfig by remember { mutableStateOf<RnsNodeConfig?>(null) }
     var saving by remember { mutableStateOf(false) }
+    val scannerAllowed = rememberGoogleScannerAllowed(sl)
 
     fun validateRaw(input: String) {
         val result = RnsNodeQr.decodeAndValidate(input.trim())
@@ -602,7 +603,8 @@ fun RnsQrImportDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Button(
+                if (!scannerAllowed) NoScannerHint(R.string.play_node_qr_no_scanner)
+                if (scannerAllowed) Button(
                     onClick = {
                         GmsBarcodeScanning.getClient(ctx).startScan()
                             .addOnSuccessListener { barcode ->

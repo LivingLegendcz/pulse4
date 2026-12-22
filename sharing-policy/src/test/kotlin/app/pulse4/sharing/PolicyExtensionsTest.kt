@@ -232,10 +232,14 @@ class PolicyExtensionsTest {
         val d = LocalDate.of(2026, 11, 18)
         val sleepObs = app.pulse4.domain.MetricObservation("s1", Provider.GARMIN_PERSONAL, "a", "s1", app.pulse4.domain.MetricType.SLEEP_DURATION, 1_000L, 7_000L, 25_000.0, "Europe/Prague", d.toString())
         val weightObs = app.pulse4.domain.MetricObservation("w1", Provider.WITHINGS_API, "a", "w1", app.pulse4.domain.MetricType.WEIGHT, 99_000L, null, 78.5, "Europe/Prague", d.toString())
-        val day = OwnerDayAssembler.assemble(d, listOf(sleepObs, weightObs))
+        val hrObs = app.pulse4.domain.MetricObservation("h1", Provider.GARMIN_PERSONAL, "a", "h1", app.pulse4.domain.MetricType.HEART_RATE, 8_000L, null, 61.0, "Europe/Prague", d.toString())
+        val day = OwnerDayAssembler.assemble(d, listOf(sleepObs, weightObs, hrObs))
         val sleepOnlyGrant = ShareGrant("g1", "alice", setOf("bob"), setOf(Field.SLEEP_DURATION), scope = TimeScope.continuousFrom(d), createdAtMs = 1L)
-        val proj = assertNotNull(Projector.project(sleepOnlyGrant, day, 100_000L))
-        assertEquals(7_000L, proj.measuredAtUtcMs)
+        // Denní hodnota sama čas měření nenese; s řadou během dne se bere jen z povolených polí (ne z váhy).
+        assertNull(assertNotNull(Projector.project(sleepOnlyGrant, day, 100_000L)).measuredAtUtcMs)
+        val withSeries = sleepOnlyGrant.copy(fields = setOf(Field.SLEEP_DURATION, Field.HR_SERIES))
+        val proj = assertNotNull(Projector.project(withSeries, day, 100_000L))
+        assertEquals(8_000L, proj.measuredAtUtcMs)
     }
 
     @Test

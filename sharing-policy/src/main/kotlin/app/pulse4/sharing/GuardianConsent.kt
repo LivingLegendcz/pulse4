@@ -1016,7 +1016,7 @@ object CircleConsentPolicy {
         }
         val members = stored.members intersect head.members
         val admins = stored.effectiveAdmins intersect head.effectiveAdmins intersect members
-        return stored.copy(
+        val kept = stored.copy(
             adminId = if (stored.adminId in admins) stored.adminId else admins.minOrNull().orEmpty(),
             members = members,
             admins = if (stored.admins.isEmpty() && stored.adminId in admins) stored.admins else admins,
@@ -1024,6 +1024,10 @@ object CircleConsentPolicy {
                 it == head.pendingAdminHandover && it.initiatedBy in admins && it.targetMemberId in members
             },
             invited = head.invited intersect members - admins,
+            // Review B-03: what the newer copy knows about removals and demotions is kept with the narrowed one.
+            removals = CircleHistory.maxCounts(stored.removals, head.removals),
+            demotions = CircleHistory.maxCounts(stored.demotions, head.demotions),
         )
+        return CircleHistory.carry(kept, stored)
     }
 }

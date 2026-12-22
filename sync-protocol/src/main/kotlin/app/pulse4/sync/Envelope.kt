@@ -103,6 +103,12 @@ object Kinds {
     const val MEMBERSHIP_RESPONSE = "membership.response"
 
     /**
+     * Child -> its guardians: members joined a circle the guardian approved, which needs no new approval (review
+     * B-08). Releases up to 0.2.15 do not know it and reject it for good (`UNKNOWN_SCHEMA`).
+     */
+    const val CIRCLE_MEMBERS_NOTICE = "circle.members.notice"
+
+    /**
      * Zprávy nesoucí celý stav objektu: novější verze nahradí starší nedoručenou a nepotvrzená po lhůtě vypršení
      * se vytvoří znovu z aktuálního stavu. Kopie plánu a odpověď na návrh jsou také úplný stav (A-02); návrhy plánu
      * a odvolání se nikdy neslučují.
@@ -123,6 +129,19 @@ object Kinds {
      * kruhu (jinak by ho v kruhu vedli dál). Na rozdíl od řídicích zpráv nemají vlastní dobu platnosti.
      */
     val keptOnContactRemoval = control + setOf(GUARDIAN_AGE_RELEASE, GUARDIAN_AGE_RELEASED, MEMBERSHIP_RESPONSE)
+
+    /**
+     * Review H2-V01: what a circle member that this device never paired with may send, once an admin of a circle
+     * both belong to passed on its key ([CircleWire.KEYS_KEY]): data shared to the circle, the circle's own messages
+     * and acknowledgements. Family links and guardian consent still need a contact paired in person.
+     */
+    val circleScoped = setOf(
+        ACK, PROJECTION_UPSERT, PROJECTION_REMOVE, SNAPSHOT_REQUEST, MEMBERSHIP_UPDATE, MEMBERSHIP_RESPONSE,
+        ADMIN_HANDOVER_REQUEST, ADMIN_HANDOVER_ACCEPT,
+    )
+
+    /** What such a member may still send after it left the last shared circle: the clean-up of what it shared. */
+    val circleCleanup = setOf(ACK, PROJECTION_REMOVE)
 }
 
 /**

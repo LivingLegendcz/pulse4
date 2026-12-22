@@ -1,6 +1,7 @@
 package app.pulse4.android.di
 
 import app.pulse4.android.data.ActivityRow
+import app.pulse4.android.data.CircleMemberKeys
 import app.pulse4.android.data.PendingContactRemovals
 import app.pulse4.android.data.SentRow
 import app.pulse4.android.data.toDomain
@@ -179,6 +180,8 @@ internal class SharePlanner(
         val groups: Map<String, Group>,
         val contactIds: Set<String>,
         val reachable: Set<String>,
+        /** Review H2-V01: circle members whose key an admin passed on; they get only their circles' data. */
+        val circleKeyed: Set<String>,
         val ledger: Ledger,
         val inFlight: Set<Triple<String, String, Long>>,
         val capacity: Capacity,
@@ -196,9 +199,13 @@ internal class SharePlanner(
         val context = PlanContext(
             canSendTo = { it in reachable },
             mayReceiveData = { it in contactIds },
+            mayReceiveGrant = { g, r -> mayReceive(g, r) },
             inFlight = { recipient, key, version -> Triple(recipient, key, version) in inFlight },
             mayResendLost = { !liveness.isDormant(it) },
         )
+
+        fun mayReceive(grant: ShareGrant, recipient: String): Boolean =
+            recipient in contactIds || (grant.groupId != null && recipient in circleKeyed)
     }
 
     /** Naplánuje a zařadí vše, co je potřeba. Vrací počet zařazených zpráv (nové verze i odebrání). */
@@ -213,6 +220,8 @@ internal class SharePlanner(
         val contacts = data.contacts().allNow()
         val contactIds = contacts.mapTo(HashSet()) { it.identity }
         val cleaningUp = PendingContactRemovals.decode(settings.getRaw(PendingContactRemovals.KEY)).map { it.identity }
+        // Review H2-V01: members of shared circles whose key an admin passed on (not contacts).
+        val circleKeyed = CircleMemberKeys.decode(settings.getRaw(CircleMemberKeys.KEY)).mapTo(HashSet()) { it.identity } - contactIds
         val pairedAt = contacts.associate { it.identity to it.verifiedAtMs }
         if (state != null && state.contacts != pairedAt) {
             for (contact in contacts) {
@@ -232,11 +241,13 @@ internal class SharePlanner(
         // Grant, který sdílí jen tréninkový plán, nenese denní souhrny ani aktivity; plány řeší [planPlans] (A-02).
         val activeGrants = ownGrants.filter { it.fields.isNotEmpty() }
         val recipientsByGrant = activeGrants.associateWith { g ->
-            MembershipPolicy.effectiveRecipients(g, g.groupId?.let(groups::get)).filterTo(sortedSetOf()) { it in contactIds }
+            MembershipPolicy.effectiveRecipients(g, g.groupId?.let(groups::get))
+                .filterTo(sortedSetOf()) { it in contactIds || (g.groupId != null && it in circleKeyed) }
         }
+        val reachable = contactIds + cleaningUp + circleKeyed
         val inFlightItems = outbox.inFlight()
         val liveness = updateLiveness(inFlightItems, nowMs)
-        val fingerprint = fingerprint(activeGrants, recipientsByGrant, contactIds + cleaningUp, liveness)
+        val fingerprint = fingerprint(activeGrants, recipientsByGrant, reachable, liveness)
         val everything = !changesWereTracked || state == null || state.fingerprint != fingerprint
         val dailyRefresh = everything || nowMs - state.lastFullAtMs >= DAILY_REFRESH_MS || nowMs < state.lastFullAtMs
 
@@ -248,7 +259,7 @@ internal class SharePlanner(
         }
         val allLedgerRows = ledgerRows + planDao?.planLedger().orEmpty()
         val run = Run(
-            self, nowMs, today, zone, activeGrants, groups, contactIds, contactIds + cleaningUp, Ledger(allLedgerRows),
+            self, nowMs, today, zone, activeGrants, groups, contactIds, reachable, circleKeyed, Ledger(allLedgerRows),
             inFlightItems.filter { isShared(it.objectKey) }.mapTo(HashSet()) { Triple(it.recipient, it.objectKey, it.version) },
             Capacity(inFlightItems, liveness), liveness,
         )
@@ -298,7 +309,7 @@ internal class SharePlanner(
         val liveness = updateLiveness(inFlightItems, nowMs)
         val run = Run(
             self, nowMs, TimeRules.localDate(nowMs, settings.zoneId), zone, emptyList(), groups, contactIds, contactIds + cleaningUp,
-            Ledger(planDao.planLedger()),
+            emptySet(), Ledger(planDao.planLedger()),
             inFlightItems.filter { PlanPublication.isPlanKey(it.objectKey) }.mapTo(HashSet()) { Triple(it.recipient, it.objectKey, it.version) },
             Capacity(inFlightItems, liveness), liveness,
         )
@@ -447,7 +458,7 @@ internal class SharePlanner(
         val grantsByRecipient = sortedMapOf<String, MutableList<ShareGrant>>()
         for (g in activityGrants) {
             for (r in MembershipPolicy.effectiveRecipients(g, g.groupId?.let(run.groups::get))) {
-                if (r in run.contactIds) grantsByRecipient.getOrPut(r) { mutableListOf() } += g
+                if (run.mayReceive(g, r)) grantsByRecipient.getOrPut(r) { mutableListOf() } += g
             }
         }
         val rows: List<Pair<String, ActivityRow?>> = if (only != null) {

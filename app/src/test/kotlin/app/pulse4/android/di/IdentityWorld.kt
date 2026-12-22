@@ -27,6 +27,7 @@ import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.test.AfterTest
+import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -109,6 +110,7 @@ internal abstract class IdentityWorld {
             recordSent = { r, k, v, h -> db.inbox().putSent(SentRow(r, k, v, h)) },
             selfIdProvider = { id },
             signDetached = { keys.sign(it) },
+            ownPublicKey = { keys.publicKeyB64 },
             identityMaintenance = { self, nowMs -> identity.maintenance(self, nowMs) },
             identitySuspended = { IdentityTransfer.suspended(settings::getRaw) },
         )
@@ -201,10 +203,27 @@ internal abstract class IdentityWorld {
             out
         }
 
+    /**
+     * [member] joins the circle [admin] invited it to, and the admin learns it. A circle from before the signed admin
+     * history (any id that is not bound to its founder) is never taken without the user's word (sixth audit, 2).
+     */
+    protected fun joinInvited(member: Phone, admin: Phone, at: Long) {
+        val invitation = member.share.circleInvitations().single()
+        assertEquals(admin.id, invitation.inviterId)
+        member.share.acceptCircleInvitation(invitation.id, at).getOrThrow()
+        assertTrue(deliver(member, admin, at).all { it is Outcome.Applied })
+        // The admin notes the answer in the circle and sends the circle on, the member confirms once more where it
+        // stands: the two talk until nothing is left, and the member ends with the admin's copy.
+        var rounds = 0
+        while (deliver(admin, member, at).size + deliver(member, admin, at).size > 0) check(++rounds < SETTLE_ROUNDS) { "the circle never settles" }
+        assertEquals(admin.share.groups().getValue(invitation.circleId), member.share.groups().getValue(invitation.circleId))
+    }
+
     protected val today: LocalDate get() = LocalDate.now(ZoneId.systemDefault())
 
     protected companion object {
         const val BACKUP_ITERATIONS = 10_000
+        const val SETTLE_ROUNDS = 8
         val BACKUP_PASS = "correct horse battery".toCharArray()
     }
 

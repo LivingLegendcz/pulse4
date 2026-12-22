@@ -124,7 +124,8 @@ internal object PrivacyDocsCatalog {
             name = "Peer-to-peer shares, plans, guardian consent",
             destination = "contacts and circles the user chose",
             leaves = "the granted fields, activity tracks, plans, consent messages, signed key changes, guardian replacement " +
-                "and coming-of-age notices (no date of birth)",
+                "and coming-of-age notices (no date of birth); to circle members also the members' public keys and pairing names " +
+                "and the signed history of the circle's admins (their identifiers and public keys)",
             trigger = "user creates a share grant; off by default; a minor needs a guardian's approval",
             policySection = "5.5, 6, 8",
             playClass = PlayClass.E2EE,

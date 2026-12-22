@@ -51,17 +51,18 @@ class PluralResourcesTest {
         val count = Regex("""%(\d+\$)?d""")
         // „X z Y kontaktů“: tvar řídí druhé číslo (celek), první je kolik z něj; takové texty nesou čísla dvě.
         val partOfWhole = setOf("identity_rotation_progress")
-        // Text vyjmenuje položky místo počtu („na původním dni (12. 3.)“ / „na původních dnech (12. 3., 14. 3.)“):
-        // počet řídí jen tvar slov a v textu není, zato text nese výčet (%1$s).
-        val listedInstead = setOf("plans_garmin_left_on_old_days")
-        assertTrue(cs.keys.containsAll(partOfWhole + listedInstead), "a plural listed as an exception no longer exists")
+        // Text vyjmenuje položky místo počtu („na původním dni (12. 3.)“ / „na původních dnech (12. 3., 14. 3.)“,
+        // „Jana ještě není spárována“ / „Jana a Petr ještě nejsou spárováni“): počet řídí jen tvar slov a v textu není,
+        // zato text nese výčet (zde uvedený argument).
+        val listedInstead = mapOf("plans_garmin_left_on_old_days" to "%1\$s", "circles_share_skips_unpaired" to "%2\$s")
+        assertTrue(cs.keys.containsAll(partOfWhole + listedInstead.keys), "a plural listed as an exception no longer exists")
         fun numbers(name: String) = when (name) {
             in partOfWhole -> 2
             in listedInstead -> 0
             else -> 1
         }
-        listedInstead.forEach { name ->
-            (cs.getValue(name).values + en.getValue(name).values).forEach { assertTrue("%1\$s" in it, "$name lists its items: $it") }
+        listedInstead.forEach { (name, list) ->
+            (cs.getValue(name).values + en.getValue(name).values).forEach { assertTrue(list in it, "$name lists its items: $it") }
         }
         cs.forEach { (name, q) ->
             assertEquals(setOf("one", "few", "many", "other"), q.keys, "cs $name")

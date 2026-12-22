@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kruhy: členství, klíče členů a správa kruhu (dávka 2). -->
+<resources>
+    <string name="circles_member_not_paired">%1$s ještě není spárován s vámi</string>
+    <string name="circles_member_key_from_admin">Klíč předal správce %1$s · otisk %2$s</string>
+    <plurals name="circles_share_skips_unpaired">
+        <item quantity="one">%2$s ještě není spárován s vámi a data zatím nedostane.</item>
+        <item quantity="few">%2$s ještě nejsou spárováni s vámi a data zatím nedostanou.</item>
+        <item quantity="many">%2$s ještě nejsou spárováni s vámi a data zatím nedostanou.</item>
+        <item quantity="other">%2$s ještě nejsou spárováni s vámi a data zatím nedostanou.</item>
+    </plurals>
+    <!-- Review B-13: převzetí správy kruhu, jehož správci se dlouho neozvali, a výzva jmenovat spolusprávce. -->
+    <string name="circles_succession_silent_title">Správci kruhu se dlouho neozvali</string>
+    <plurals name="circles_succession_silent_days">
+        <item quantity="one">Nikdo ze správců se vám neozval %d den.</item>
+        <item quantity="few">Nikdo ze správců se vám neozval %d dny.</item>
+        <item quantity="many">Nikdo ze správců se vám neozval %d dne.</item>
+        <item quantity="other">Nikdo ze správců se vám neozval %d dní.</item>
+    </plurals>
+    <string name="circles_succession_silent_text">Pokud přišli o telefon, můžete správu kruhu převzít. Správci budou mít 14 dní na to, aby si roli ponechali; potom se stanete jediným správcem a oni zůstanou členy.</string>
+    <string name="circles_succession_claim_button">Převzít správu kruhu</string>
+    <string name="circles_succession_confirm_title">Převzít správu kruhu?</string>
+    <string name="circles_succession_confirm_text">Všem členům kruhu přijde vaše žádost. Pokud si žádný správce do 14 dní roli neponechá, stanete se jediným správcem. Dosavadní správci zůstanou členy. Členové se starší verzí aplikace uvidí nového správce až po aktualizaci.</string>
+    <string name="circles_succession_cancel">Zrušit</string>
+    <string name="circles_succession_claim_sent">Žádost o převzetí správy jste poslali členům kruhu.</string>
+    <string name="circles_succession_claimed_admin_title">%1$s chce převzít správu kruhu</string>
+    <string name="circles_succession_claimed_admin_text">Členovi %1$s se správci kruhu dlouho neozvali. Pokud si roli neponecháte, bude od %2$s jediným správcem a vy zůstanete členem.</string>
+    <string name="circles_succession_keep_button">Zůstat správcem</string>
+    <string name="circles_succession_kept">Zůstáváte správcem, žádost o převzetí skončila.</string>
+    <string name="circles_succession_claimed_mine">Správu kruhu převezmete %1$s, pokud si ji do té doby některý správce neponechá.</string>
+    <string name="circles_succession_claimed_other">%1$s převezme správu kruhu %2$s, pokud si ji do té doby některý správce neponechá.</string>
+    <string name="circles_succession_refused_adult">Správu kruhu může převzít jen dospělý člen.</string>
+    <string name="circles_succession_refused_no_circle">Tento kruh už v telefonu není.</string>
+    <string name="circles_succession_refused_not_now">Správu kruhu teď převzít nelze.</string>
+    <string name="circles_succession_refused_claim_over">Žádost o převzetí už neplatí.</string>
+    <string name="circles_succession_failed">Změnu se nepodařilo provést. Zkuste to prosím znovu.</string>
+    <string name="circles_coadmin_prompt_title">Jste jediný správce kruhu</string>
+    <string name="circles_coadmin_prompt_text">Když přijdete o telefon, nebude kruh mít kdo spravovat, dokud ho po 44 dnech nepřevezme jiný člen. Jmenujte raději spolusprávce: v seznamu členů zvolte u člena „Jmenovat správcem“.</string>
+    <string name="circles_coadmin_prompt_dismiss">Teď ne</string>
+    <!-- Review B-08: rodič se dozví, kdo přibyl do kruhu, který schválil. -->
+    <string name="circles_guardian_notice_title">Noví členové v kruhu „%1$s“</string>
+    <string name="circles_guardian_notice_text">Správce kruhu přidal: %1$s. Přidání členů nové schválení nevyžaduje. Pokud s ním nesouhlasíte, odvolejte níže schválení kruhu.</string>
+    <plurals name="circles_guardian_notice_count">
+        <item quantity="one">V kruhu je teď %d člen.</item>
+        <item quantity="few">V kruhu jsou teď %d členové.</item>
+        <item quantity="many">V kruhu je teď %d člena.</item>
+        <item quantity="other">V kruhu je teď %d členů.</item>
+    </plurals>
+    <string name="circles_guardian_notice_dismiss">Beru na vědomí</string>
+    <!-- Šestý audit (2): pozvánka do kruhu, kterou telefon nemůže ověřit, čeká na rozhodnutí uživatele. -->
+    <string name="circles_invitation_title">%1$s vás zve do kruhu „%2$s“</string>
+    <string name="circles_invitation_legacy_text">Kruh vznikl ve starší verzi aplikace, takže telefon nemůže ověřit, kdo ho spravuje. Připojte se jen tehdy, když pozvánku od tohoto kontaktu čekáte.</string>
+    <string name="circles_invitation_takeover_text">Podle historie kruhu, kterou poslal kontakt %1$s, se původní správci dlouho neozvali a správu kruhu proto převzal jeden z členů. Telefon to nemůže ověřit. Připojte se jen tehdy, když o tom víte.</string>
+    <string name="circles_invitation_unproven_text">Telefon nemůže ověřit, že kontakt %1$s tento kruh spravuje: s pozvánkou nepřišla podepsaná historie kruhu, která by to dokládala (aplikace kontaktu je nejspíš ve starší verzi). Připojte se jen tehdy, když pozvánku od tohoto kontaktu čekáte.</string>
+    <string name="circles_invitation_replaces_text">Kruh se stejným označením už v telefonu máte a spravuje ho někdo jiný. Když se připojíte, nahradí tato verze kruhu tu dosavadní a z dosavadní odejdete.</string>
+    <plurals name="circles_invitation_members">
+        <item quantity="one">V kruhu je %d člen včetně vás.</item>
+        <item quantity="few">V kruhu jsou %d členové včetně vás.</item>
+        <item quantity="many">V kruhu je %d člena včetně vás.</item>
+        <item quantity="other">V kruhu je %d členů včetně vás.</item>
+    </plurals>
+    <string name="circles_invitation_accept">Připojit se</string>
+    <string name="circles_invitation_decline">Odmítnout</string>
+    <string name="circles_invitation_gone">Pozvánka už neplatí.</string>
+</resources>

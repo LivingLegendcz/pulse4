@@ -47,6 +47,16 @@ class RoomReceiverStore(private val db: AppDatabase) : ReceiverStore {
         val alias = aliases.aliasOf(identity) ?: return false
         return alias.kind == app.pulse4.sharing.IdentityChangeKind.SIGNED_ROTATION && db.contacts().count(aliases.current(identity)) > 0
     }
+
+    // Review H2-V01: a circle member whose key an admin passed on; read from the database inside the transaction.
+    override fun kindsFromCircleMember(identity: String, selfId: String): Set<String> =
+        CircleMemberKeys.kindsFrom(identity, selfId, db.settings().get(CircleMemberKeys.KEY)) {
+            db.grants().groupsNow().mapNotNull { row ->
+                runCatchingCancellable { Wire.json.decodeFromString(Group.serializer(), row.json) }.getOrNull()
+            }
+        }
+    // Review B-13: the newest message taken from any of them (receipts keep the newest one per author).
+    override fun lastHeardFrom(identities: Set<String>): Long? = identities.mapNotNull { db.inbox().lastReceived(it) }.maxOrNull()
     override fun receiptHash(eventId: String) = db.inbox().receiptHash(eventId)
     override fun legacyReceiptHash(eventId: String, author: String) = db.inbox().receiptHashBy(eventId, author)
     override fun recordReceipt(eventId: String, contentHash: String, author: String, appliedAtMs: Long) =
@@ -185,9 +195,13 @@ internal object SentLedgerOutcomes {
             PeerOutcome.CONFIRMED -> put(row.version, hash)
             PeerOutcome.STALE -> afterStale(row.version, stored, nowMs).let { (version, value) -> put(version, value) }
             // Stejný obsah by příjemce odmítl znovu: nabídne se až po změně obsahu nebo po uplynutí lhůty.
-            PeerOutcome.REJECTED -> put(row.version, if (isRemoval) SentMarkers.REMOVED else SentMarkers.retryAfter(nowMs + REJECTED_RETRY_MS, hash))
-            // Tyto dvě odpovědi řeší fronta sama (zrušení položky, žádost o nový snapshot).
-            PeerOutcome.NOT_PERMITTED, PeerOutcome.NEEDS_SNAPSHOT -> Unit
+            // Totéž platí, když příjemce obsah nesmí přijmout (vypnutý příjem, chybějící souhlas): řádek dřív zůstal
+            // „na cestě“ ke zrušené položce, plánovač ho vyhodnotil jako neodeslaný a den nabízel každý den znovu.
+            // Když příjemce příjem zapne, vyžádá si snapshot a evidence se vynuluje.
+            PeerOutcome.REJECTED, PeerOutcome.NOT_PERMITTED ->
+                put(row.version, if (isRemoval) SentMarkers.REMOVED else SentMarkers.retryAfter(nowMs + REJECTED_RETRY_MS, hash))
+            // Žádost o nový snapshot řeší fronta sama.
+            PeerOutcome.NEEDS_SNAPSHOT -> Unit
         }
     }
 

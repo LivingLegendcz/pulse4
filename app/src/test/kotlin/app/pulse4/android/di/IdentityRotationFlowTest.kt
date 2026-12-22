@@ -38,6 +38,8 @@ internal class IdentityRotationFlowTest : IdentityWorld() {
         val circle = Group("c1", "Run", bob.id, bob.id, setOf(bob.id, alice.id), 1L, admins = setOf(bob.id))
         bob.share.saveAndBroadcastGroup(circle)
         assertTrue(deliver(bob, alice, now + 1).all { it is Outcome.Applied })
+        joinInvited(alice, bob, now + 2)
+        val versionBefore = bob.share.groups().getValue("c1").version
         val oldAlice = alice.id
         val oldKey = alice.keys.publicKeyB64
 
@@ -55,7 +57,7 @@ internal class IdentityRotationFlowTest : IdentityWorld() {
         assertEquals(IdentityChangeKind.SIGNED_ROTATION to oldKey, alias.kind to alias.oldPublicKeyB64)
         // Bob administers the circle: its members learn the change from him, with a higher version.
         val update = bob.outbox.due(now + 12).filter { it.kind == Kinds.MEMBERSHIP_UPDATE && it.recipient == newAlice }
-        assertEquals(2L, update.maxOf { it.objectVersion })
+        assertEquals(versionBefore + 1, update.maxOf { it.objectVersion })
 
         val answered = assertNotNull(alice.identity.rotationProgress())
         assertTrue(answered.complete)
@@ -72,9 +74,12 @@ internal class IdentityRotationFlowTest : IdentityWorld() {
         assertEquals(setOf(bob.id, newAlice), alice.share.groups().getValue("c1").members)
         // The new identity's own messages are accepted by Bob.
         alice.share.planAndEnqueue(now + 22)
-        alice.share.saveAndBroadcastGroup(Group("c2", "Swim", newAlice, newAlice, setOf(newAlice, bob.id), 1L, admins = setOf(newAlice)))
+        // A circle the new identity founds is bound to it and signed with the new key: Bob takes it without a question.
+        val swim = alice.share.newCircle("Swim", setOf(bob.id))
+        alice.share.saveAndBroadcastGroup(swim)
         assertTrue(deliver(alice, bob, now + 23).any { it is Outcome.Applied })
-        assertEquals(newAlice, bob.share.groups().getValue("c2").adminId)
+        assertEquals(newAlice, bob.share.groups().getValue(swim.id).adminId)
+        assertEquals(emptyList(), bob.share.circleInvitations())
         assertEquals(OwnRotationPhase.SWITCHED, alice.identity.ownRotation()?.phase)
         assertEquals(true, alice.identity.ownRotation()?.followUpDone)
     }

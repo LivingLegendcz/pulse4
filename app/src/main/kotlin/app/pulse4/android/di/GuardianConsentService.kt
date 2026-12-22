@@ -101,6 +101,8 @@ internal class GuardianConsentService(
     private val waitingSuccessor: (parentId: String) -> Boolean = { false },
     private val newId: () -> String = { UUID.randomUUID().toString() },
     private val newNonce: () -> String = { ByteArray(16).also { SecureRandom().nextBytes(it) }.let(::bytesToHex) },
+    /** Sixth audit (2): the signed admin histories of the circles; `null` = this device keeps none. */
+    circleCharters: CircleCharterBook? = null,
 ) {
     private val json = Wire.json
     private val activeOutbox = setOf(
@@ -125,7 +127,7 @@ internal class GuardianConsentService(
         data.contacts().get(id) ?: retiredKey(id)?.let { ContactRow(id, "", it, "", 0L) }
 
     /** Everything that stores, parks or sends a circle on this device. */
-    val circles = CircleConsentGate(this, data, CircleHooks(onGroupReplaced, broadcastMembership, applyOwnCircleChange))
+    val circles = CircleConsentGate(this, data, CircleHooks(onGroupReplaced, broadcastMembership, applyOwnCircleChange), circleCharters)
 
     /** What an age release changes on both sides besides the age itself (review B-02). */
     val ageRelease = AgeReleaseEffects(this, sign)

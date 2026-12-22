@@ -508,7 +508,7 @@ internal class IdentityService(
         for (c in report.administered) {
             runCatchingCancellable {
                 val next = c.after.copy(version = c.after.version + 1)
-                share.consent.circles.saveLocal(next, base = c.before)
+                share.consent.circles.saveLocal(self, next, base = c.before)
                 share.broadcastMembershipUpdate(next, nowMs, selfOverride = self)
             }.onFailure { e -> PLog.w(TAG, e) { "Circle after identity change not sent" } }
         }
@@ -706,7 +706,7 @@ internal class IdentityService(
                 val after = share.groups()[id] ?: return@runCatchingCancellable
                 if (after.dissolved || self !in after.effectiveAdmins) return@runCatchingCancellable
                 val next = after.copy(version = maxOf(after.version, before.version) + 1)
-                share.consent.circles.saveLocal(next, base = before)
+                share.consent.circles.saveLocal(self, next, base = before)
                 share.broadcastMembershipUpdate(next, nowMs, selfOverride = self)
             }.onFailure { e -> PLog.w(TAG, e) { "Circle after own rotation not sent" } }
         }

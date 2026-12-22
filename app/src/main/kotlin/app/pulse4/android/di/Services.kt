@@ -388,14 +388,8 @@ class ServiceLocator internal constructor(
     val outbox by lazy {
         OutboxManager(
             store = RoomOutboxStore(db),
-            onPermissionDenied = { recipient, objectKey ->
-                // R3-4: pro own_weight/* (FAMILY_WEIGHT_PUSH) contentHash nemažeme; resync spouští výhradně SNAPSHOT_REQUEST.
-                if (!objectKey.startsWith("own_weight/")) {
-                    db.inbox().sent(recipient, objectKey)?.let { row ->
-                        db.inbox().putSent(row.copy(contentHash = ""))
-                    }
-                }
-            },
+            // Odepřené oprávnění zapisuje do evidence odeslaného SentLedgerOutcomes (lhůta před dalším pokusem);
+            // dřív se tu řádek mazal a den se nabízel při každém denním plánu znovu.
             onItemCancelled = { eventId ->
                 runCatchingCancellable { bridge.purgeDepositCache(eventId) }
             },
@@ -2302,10 +2296,14 @@ internal fun buildAdminHandoverHandlers(
 ): Map<String, KindHandler> = mapOf(
     Kinds.ADMIN_HANDOVER_REQUEST to KindHandler { env, payload, rawStore, nowMs ->
         // Review B-01: on a non-ADULT device the request is checked against the newest authentic copy.
-        val store = shareService.consent.circles.capture(rawStore, env.objectId)
+        val store = shareService.consent.circles.capture(rawStore, env.objectId, env.author, env.recipient)
         val g = runCatchingCancellable {
             Wire.json.decodeFromString(Group.serializer(), payload)
-        }.getOrNull()?.let { app.pulse4.sharing.CircleMerge.carryInvited(it, store.group(env.objectId)) }
+        }.getOrNull()?.let {
+            val stored = store.group(env.objectId)
+            // Review B-03: a removal or demotion this device knows of is kept, whatever the sender knew.
+            app.pulse4.sharing.CircleHistory.carry(app.pulse4.sharing.CircleMerge.carryInvited(it, stored), stored)
+        }
             ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         val handover = g.pendingAdminHandover
             ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
@@ -2329,19 +2327,18 @@ internal fun buildAdminHandoverHandlers(
             // Audit 2026-12 (2): a handover request is exactly one step on the stored copy (no version jump that
             // would make a pending removal of the initiator stale).
             if (g.version != existing.version + 1 ||
-                g != existing.copy(pendingAdminHandover = g.pendingAdminHandover, version = g.version)
+                !app.pulse4.sharing.CircleHistory.sameExceptHistory(g, existing.copy(pendingAdminHandover = g.pendingAdminHandover, version = g.version))
             ) {
                 return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
             }
-        } else {
-            if (!CircleAdminPolicy.hasAuthority(g, env.author) || env.recipient !in g.members ||
-                g.version > CircleAdminPolicy.MAX_VERSION_STEP
-            ) {
-                return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
-            }
+        } else if (app.pulse4.sync.BuiltInHandlers.admission(env, g, payload, store) != app.pulse4.sharing.CircleAdmission.VERIFIED) {
+            // Sixth audit (30): a handover message never brings a circle the device does not know on the sender's
+            // word alone. It passes the same check as the first copy in a membership update, and only a proven
+            // one is taken; an unproven circle has to be offered by a membership update, which the user confirms.
+            return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
         }
         // Audit H-2: stejná ne-ADULT brána jako u MEMBERSHIP_UPDATE.
-        if (!shareService.consent.circles.accept(env.recipient, env.author, g, true, rawStore, nowMs)) {
+        if (!shareService.consent.circles.accept(env.recipient, env.author, g, true, rawStore, nowMs, capture = store)) {
             return@KindHandler HandlerResult.Applied
         }
         if (handover.targetMemberId == env.recipient) {
@@ -2360,10 +2357,14 @@ internal fun buildAdminHandoverHandlers(
         HandlerResult.Applied
     },
     Kinds.ADMIN_HANDOVER_ACCEPT to KindHandler { env, payload, rawStore, nowMs ->
-        val store = shareService.consent.circles.capture(rawStore, env.objectId)
+        val store = shareService.consent.circles.capture(rawStore, env.objectId, env.author, env.recipient)
         val g = runCatchingCancellable {
             Wire.json.decodeFromString(Group.serializer(), payload)
-        }.getOrNull()?.let { app.pulse4.sharing.CircleMerge.carryInvited(it, store.group(env.objectId)) }
+        }.getOrNull()?.let {
+            val stored = store.group(env.objectId)
+            // Review B-03: a removal or demotion this device knows of is kept, whatever the sender knew.
+            app.pulse4.sharing.CircleHistory.carry(app.pulse4.sharing.CircleMerge.carryInvited(it, stored), stored)
+        }
             ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         if (g.id.isBlank() || g.id != env.objectId || g.version <= 0L || g.version >= Long.MAX_VALUE) {
             return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
@@ -2384,7 +2385,8 @@ internal fun buildAdminHandoverHandlers(
                     ?: return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
                 val keep = CircleAdminPolicy.acceptHandover(existing, handover.targetMemberId, nowMs, removeInitiator = false)
                 val remove = CircleAdminPolicy.acceptHandover(existing, handover.targetMemberId, nowMs, removeInitiator = true)
-                if ((keep == null || g != keep.copy(version = g.version)) && (remove == null || g != remove.copy(version = g.version))) {
+                val sameAs = { expected: Group? -> expected != null && app.pulse4.sharing.CircleHistory.sameExceptHistory(g, expected.copy(version = g.version)) }
+                if (!sameAs(keep) && !sameAs(remove)) {
                     return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
                 }
             } else {
@@ -2398,19 +2400,18 @@ internal fun buildAdminHandoverHandlers(
                 if (g.version <= existing.version) return@KindHandler HandlerResult.Stale
                 val expectedKeep = CircleAdminPolicy.acceptHandover(existing, env.author, nowMs, removeInitiator = false)
                 val expectedRemove = CircleAdminPolicy.acceptHandover(existing, env.author, nowMs, removeInitiator = true)
-                val matchesKeep = expectedKeep != null && g == expectedKeep.copy(version = g.version)
-                val matchesRemove = expectedRemove != null && g == expectedRemove.copy(version = g.version)
+                val matchesKeep = expectedKeep != null && app.pulse4.sharing.CircleHistory.sameExceptHistory(g, expectedKeep.copy(version = g.version))
+                val matchesRemove = expectedRemove != null && app.pulse4.sharing.CircleHistory.sameExceptHistory(g, expectedRemove.copy(version = g.version))
                 if (!matchesKeep && !matchesRemove) {
                     return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
                 }
             }
-        } else if (!CircleAdminPolicy.hasAuthority(g, env.author) || env.recipient !in g.members ||
-            g.version > CircleAdminPolicy.MAX_VERSION_STEP
-        ) {
+        } else if (app.pulse4.sync.BuiltInHandlers.admission(env, g, payload, store) != app.pulse4.sharing.CircleAdmission.VERIFIED) {
+            // Sixth audit (30): as in the request above, the result of a handover never brings an unknown circle.
             return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
         }
         // Audit H-2: stejná ne-ADULT brána jako u MEMBERSHIP_UPDATE.
-        if (!shareService.consent.circles.accept(env.recipient, env.author, g, true, rawStore, nowMs)) {
+        if (!shareService.consent.circles.accept(env.recipient, env.author, g, true, rawStore, nowMs, capture = store)) {
             return@KindHandler HandlerResult.Applied
         }
         data.pendingRequests().get("handover-${g.id}")?.let { req ->
@@ -2485,6 +2486,8 @@ class ShareService internal constructor(
     private val identityMaintenance: (self: String, nowMs: Long) -> Unit = { _, _ -> },
     /** Review G-01: identita je předaná jinému telefonu nebo čeká na převzetí; nic se neplánuje ani neodesílá. */
     private val identitySuspended: () -> Boolean = { false },
+    /** Sixth audit (2): this device's public key (Base64, 64 bytes); it goes with what the device signs about its circles. */
+    private val ownPublicKey: () -> String? = { null },
 ) {
     constructor(sl: ServiceLocator) : this(
         data = RoomPulseDataAccess(sl.db),
@@ -2527,6 +2530,7 @@ class ShareService internal constructor(
         ownerBodyViewVersion = { sl.bodyComposition.sharingViewSignature() },
         identityMaintenance = { self, nowMs -> sl.identity.maintenance(self, nowMs) },
         identitySuspended = { IdentityTransfer.suspended(sl.settings::getRaw) },
+        ownPublicKey = { runCatchingCancellable { sl.bridge.ensureStarted().publicKeyB64 }.getOrNull() },
     )
 
     fun scheduleShare() = onScheduleShare()
@@ -2540,6 +2544,9 @@ class ShareService internal constructor(
     /** The only writer of the local age state. */
     val ageProfile = AgeProfileManager(settings::getRaw, settings::put)
 
+    /** Sixth audit (2): the signed admin histories of the circles; a first copy of a circle is checked against one. */
+    internal val charters = CircleCharterBook(data, settings, ownPublicKey, signDetached)
+
     internal val consent = GuardianConsentService(
         data = data,
         age = ageProfile,
@@ -2547,12 +2554,17 @@ class ShareService internal constructor(
         selfIdProvider = selfIdProvider,
         sign = signDetached,
         revokeGrantHook = { grantId, nowMs, reason -> deferRevoke(grantId, nowMs, reason) },
-        onGroupReplaced = { previous, updated, nowMs -> pruneAfterReceivedGroupChange(previous, updated, nowMs) },
+        onGroupReplaced = { previous, updated, nowMs ->
+            pruneAfterReceivedGroupChange(previous, updated, nowMs)
+            resendToReturnedMembers(previous, updated)
+            guardianNotices.onCircleChanged(selfIdProvider(), previous, updated, nowMs)
+        },
         broadcastMembership = { group, nowMs, extra, self -> broadcastMembershipUpdate(group, nowMs, extra, selfOverride = self) },
         applyOwnCircleChange = { change, nowMs -> applyApprovedCircleChange(change, nowMs) },
         onChildLinkEnded = onChildLinkEnded,
         retiredKey = { id -> app.pulse4.android.data.IdentityAliasStore.load(settings::getRaw).retiredKey(id) },
         waitingSuccessor = { id -> FamilyContinuityService.isWaitingSuccessor(settings::getRaw, id) },
+        circleCharters = charters,
     )
 
     fun grants(): List<ShareGrant> = data.grants().allNow().map { json.decodeFromString(ShareGrant.serializer(), it.json) }
@@ -2581,7 +2593,32 @@ class ShareService internal constructor(
     }
 
     /** Stores a circle this device changed, together with the change itself (review B-03, [CircleConsentGate.saveLocal]). */
-    fun saveGroup(g: Group) = consent.circles.saveLocal(g)
+    fun saveGroup(g: Group) = consent.circles.saveLocal(selfIdProvider(), g)
+
+    /**
+     * Sixth audit (2): a new circle of this user with [members]. Its id is bound to this device's identity, so
+     * nobody else can pass off a circle of its own under that id; save and send it with [saveAndBroadcastGroup].
+     */
+    fun newCircle(name: String, members: Set<String>): Group = charters.newCircle(selfIdProvider(), name, members)
+
+    /** Sixth audit (2): invitations to circles that wait for this user's word ([CircleInvitations]). */
+    fun circleInvitations(): List<CircleInvitation> = consent.circles.invitations.pending(selfIdProvider())
+
+    /** The user joins the circle of the invitation [id]; a version of the circle the phone kept before is replaced. */
+    fun acceptCircleInvitation(id: String, nowMs: Long = System.currentTimeMillis()): Result<Group> = synchronized(planLock) {
+        val self = selfIdProvider()
+        data.inTransaction {
+            val vouched = consent.circles.invitations.vouchedKeys(id)
+            consent.circles.invitations.accept(self, id, nowMs).onSuccess { g ->
+                // Review H2-V01: the member keys the inviting admin passed on with the circle.
+                vouched?.let { (from, keys) -> circleKeys.importKeys(self, from, g, keys, nowMs) }
+            }
+        }.also { if (it.isSuccess) scheduleShare() }
+    }
+
+    /** The user does not join; the inviting admins are told. */
+    fun declineCircleInvitation(id: String, nowMs: Long = System.currentTimeMillis()): Boolean =
+        consent.circles.invitations.decline(selfIdProvider(), id, nowMs).also { if (it) scheduleShare() }
 
     internal fun isGrantNarrowing(existingGrants: List<ShareGrant>, candidate: ShareGrant): Boolean =
         app.pulse4.sharing.GuardianConsentPolicy.isGrantNarrowing(existingGrants, candidate)
@@ -2963,10 +3000,18 @@ class ShareService internal constructor(
         return Result.success(updated)
     }
 
+    /**
+     * Sixth audit (31): under `planLock`, as [removeMemberFromGroup]. The admin that handed the circle over leaves
+     * it, and a share plan computed before used to enqueue this device's circle data for it afterwards.
+     */
     fun acceptAdminHandover(
         groupId: String,
         nowMs: Long = System.currentTimeMillis(),
-    ): Result<Group> {
+    ): Result<Group> = synchronized(planLock) { acceptHandover(groupId, nowMs) }
+
+    /** Without the plan lock: a guardian's approval makes this change inside the receive transaction. */
+    @Suppress("ReturnCount")
+    private fun acceptHandover(groupId: String, nowMs: Long): Result<Group> {
         val group = groups()[groupId] ?: return Result.failure(IllegalArgumentException("Kruh nenalezen."))
         val self = selfIdProvider()
         if (!consent.mayBroadcastGroup(self, group, nowMs)) {
@@ -3007,16 +3052,20 @@ class ShareService internal constructor(
         return Result.success(updated)
     }
 
-    fun leaveCircle(groupId: String): Result<Group> {
+    fun leaveCircle(groupId: String, handOver: Boolean = false): Result<Group> {
         val group = consent.circles.editBase(groupId) ?: return Result.failure(IllegalArgumentException("Kruh nenalezen."))
         val self = selfIdProvider()
-        if (!CircleAdminPolicy.canLeaveDirectly(group, self)) {
+        // Review B-13: with [handOver] (erasing all data) the last admin hands the circle to a member instead.
+        val successor = if (handOver) succession.successorFor(group, self) else null
+        if (successor == null && !CircleAdminPolicy.canLeaveDirectly(group, self)) {
+            // Nobody who could run the circle is left (only children, or nobody): it ends, as before review B-13.
+            if (handOver) return dissolveCircle(groupId)
             return Result.failure(
                 IllegalStateException("Jste poslední správce kruhu. Před odchodem musíte nejprve předat roli správce jinému členovi.")
             )
         }
         val prevMembers = group.members
-        val updated = CircleAdminPolicy.leaveCircle(group, self)
+        val updated = successor?.let { CircleAdminPolicy.leaveWithSuccessor(group, self, it) } ?: CircleAdminPolicy.leaveCircle(group, self)
             ?: return Result.failure(IllegalStateException("Kruh nelze opustit."))
         val nowMs = System.currentTimeMillis()
         consent.circles.saveOwnExit(self, group, updated, nowMs)
@@ -3048,9 +3097,14 @@ class ShareService internal constructor(
      * Odebere člena ze skupiny, zruší jeho čekající položky v outboxu, vyřadí ho z vlastních grantů a rozešle aktualizaci členství.
      * Review B-07: only an admin of the circle can do this. For anybody else nothing changes and a failure is returned
      * (the other devices would refuse the update anyway, and the caller used to report a success).
+     * Sixth audit (31): runs under `planLock`. A share plan computed before the removal used to enqueue its items for
+     * the removed member after the member's queue had been cancelled here, and they were delivered.
      */
+    fun removeMemberFromGroup(group: Group, memberId: String): Result<Group> =
+        synchronized(planLock) { removeMemberLocked(group, memberId) }
+
     @Suppress("ReturnCount")
-    fun removeMemberFromGroup(group: Group, memberId: String): Result<Group> {
+    private fun removeMemberLocked(group: Group, memberId: String): Result<Group> {
         val self = selfIdProvider()
         val current = groups()[group.id] ?: group
         val updated = CircleAdminPolicy.removeMember(current, self, memberId)
@@ -3080,6 +3134,8 @@ class ShareService internal constructor(
             ?: return Result.failure(IllegalStateException("Člena může do kruhu přidat jen správce kruhu."))
         consent.circles.ownChangeBlock(self, current, updated, null, System.currentTimeMillis())?.let { return Result.failure(it) }
         saveAndBroadcastGroup(updated)
+        resendToReturnedMembers(current, updated)
+        guardianNotices.onCircleChanged(self, current, updated, System.currentTimeMillis())
         return Result.success(updated)
     }
 
@@ -3087,7 +3143,7 @@ class ShareService internal constructor(
     private fun applyApprovedCircleChange(change: OwnCircleChange, nowMs: Long) {
         when (change.type) {
             OwnCircleChange.Type.PROMOTE -> promoteCircleAdmin(change.circleId, change.targetId)
-            OwnCircleChange.Type.ACCEPT_HANDOVER -> acceptAdminHandover(change.circleId, nowMs)
+            OwnCircleChange.Type.ACCEPT_HANDOVER -> acceptHandover(change.circleId, nowMs)
         }
     }
 
@@ -3120,6 +3176,19 @@ class ShareService internal constructor(
     }
 
     /**
+     * Review A-04 (a member added back): a member that came back to a circle after a removal may have dropped what
+     * this device shared with it while it was out ([app.pulse4.sharing.MembershipPolicy.returnedMembers]). Its sent
+     * ledger is compared again, as after a new pairing, so that it gets the shared history back instead of a gap.
+     */
+    internal fun resendToReturnedMembers(previous: Group?, updated: Group) {
+        if (previous == null) return
+        val back = app.pulse4.sharing.MembershipPolicy.returnedMembers(previous, updated, selfIdProvider())
+        if (back.isEmpty()) return
+        back.forEach { sharePlanner.resetRecipient(it) }
+        scheduleShare()
+    }
+
+    /**
      * Audit 2026-12 (3): a circle update received from a peer (membership update, handover accept) that drops
      * identities gets the same cleanup on this device as a local [removeMemberFromGroup]: queued items of the own
      * circle grants to the dropped members are cancelled and the members leave the grants' recipients. When this
@@ -3140,6 +3209,8 @@ class ShareService internal constructor(
         for (g in ownGroupGrants) {
             if (g.active && g.recipients.any { it in dropped }) saveGrantDirect(g.copy(recipients = g.recipients - dropped))
         }
+        // Sixth audit (31): this runs without `planLock`; a plan that is running now may still enqueue for the dropped.
+        recipientRecheck.note(ownGroupGrants.map { it.id })
     }
 
     /** Uloží kruh a ihned rozešle aktualizaci členství všem členům (a případným odebraným) + spustí synchronizaci. */
@@ -3157,14 +3228,17 @@ class ShareService internal constructor(
         extraRecipients: Set<String> = emptySet(),
         selfOverride: String? = null,
         recipients: Set<String>? = null,
-    ) {
+    ): Boolean {
         val self = selfOverride ?: selfIdProvider()
         // A non-ADULT that is not an approved member of the circle sends no membership messages about it.
-        if (!consent.mayBroadcastGroup(self, group, nowMs)) return
+        if (!consent.mayBroadcastGroup(self, group, nowMs)) return false
         val builder = MessageBuilder(self)
         // R4-2: payload je vždy CELÝ kruh; `recipients` jen zúží, komu se pošle (re-emit chybějícím příjemcům).
         // Review B-03: the change that led to this copy travels with it, so that concurrent edits merge.
-        val payload = consent.circles.wirePayload(group)
+        // Review H2-V01: an admin adds the members' keys, so that members who never paired can share.
+        val keys = circleKeys.vouchable(group, self)
+        val payload = consent.circles.wirePayload(group, keys, succession.takeoverBasis(group, self))
+        if (recipients == null) circleKeys.noteSent(group.id, keys)
         val targets = recipients ?: (group.members + extraRecipients)
         for (r in targets - self) {
             val msg = builder.build(
@@ -3180,6 +3254,7 @@ class ShareService internal constructor(
             outbox.enqueue(OutboxItem(e.eventId, e.recipient, e.kind, e.objectType, e.objectId, e.objectVersion, null, Wire.encode(msg), nowMs))
         }
         scheduleShare()
+        return true
     }
 
     internal fun emitFamilyLinkRequest(
@@ -3223,6 +3298,10 @@ class ShareService internal constructor(
         runCatchingCancellable { identityMaintenance(self, nowMs) }.onFailure { e -> PLog.w("ShareService", e) { "Identity maintenance failed" } }
         consent.maintenance(self, nowMs)
         contactCleanup.finishDue(nowMs)
+        circleKeys.maintain(self, groups(), nowMs) { g -> broadcastMembershipUpdate(g, nowMs, selfOverride = self) }
+        succession.maintain(self, groups().values, nowMs)
+        // Sixth audit (2): what the signed history of an administered circle still lacks is signed and sent.
+        charters.maintain(self, groups().values, nowMs).forEach { g -> broadcastMembershipUpdate(g, nowMs, selfOverride = self) }
         // Send-time enforcement: only grants that are effective (age rule + signature-verified guardian approval).
         // Porovnání s evidencí odeslaného, limity na příjemce i odebírání řeší plánovač (SharePlanning.kt).
         sharePlanner.run(self, nowMs, effectiveGrants(nowMs), groups())
@@ -3232,6 +3311,29 @@ class ShareService internal constructor(
         recordDeliveredKey(grantId, recipient, key)
     }
     private val contactCleanup = ContactRemovalCleanup(data, settings, outbox, onDropContactKey)
+
+    /** Sixth audit (31): grants whose queued items are checked again once no share plan is running. */
+    private val recipientRecheck = RecipientRecheck(data, settings, outbox) { id, recipient -> onCancelDepositCache(id, recipient) }
+
+    /** Review H2-V01: keys of circle members that an admin passed on, so that members need not pair with each other. */
+    internal val circleKeys = CircleKeyring(data, settings, dropTransportKey = onDropContactKey)
+
+    /** Review B-13: a member takes over a circle whose admins went silent; a sole admin is asked to name a co-admin. */
+    internal val succession = CircleSuccessionService(
+        data, settings, isAdult = { consent.age.state == app.pulse4.sharing.AgeState.ADULT },
+        editBase = { consent.circles.editBase(it) }, save = { g, base -> consent.circles.saveLocal(selfIdProvider(), g, base) },
+        broadcast = { g, nowMs -> broadcastMembershipUpdate(g, nowMs) },
+        sendTo = { recipient, g, payload, nowMs ->
+            if (consent.mayBroadcastGroup(selfIdProvider(), g, nowMs)) {
+                consent.emit(selfIdProvider(), recipient, Kinds.MEMBERSHIP_UPDATE, "group", g.id, g.version, payload, nowMs)
+            }
+        },
+    )
+
+    /** Review B-08: a child's phone tells its guardians who joined an approved circle; the guardian's phone keeps it. */
+    internal val guardianNotices: CircleGuardianNotices = CircleGuardianNotices(consent, data) { id ->
+        data.contacts().get(id)?.displayName ?: circleKeys.byIdentity()[id]?.name?.ifBlank { null }
+    }
 
     /** Příjemci, kteří se dlouho neozvali a pro které se proto nové zprávy nevytvářejí (obrazovka sdílení se na ně ptá). */
     fun silentRecipients(nowMs: Long = System.currentTimeMillis()): List<SilentRecipient> = sharePlanner.silentRecipients(nowMs)
@@ -3252,10 +3354,13 @@ class ShareService internal constructor(
         if (sharePlanner.onSnapshotRequest(recipient, nowMs)) scheduleShare()
     }
 
-    /** Členové kruhu, se kterými tento telefon není spárovaný: nic se jim neposílá a jejich data nejdou přijmout. */
+    /**
+     * Členové kruhu, se kterými tento telefon není spárovaný a jejichž klíč mu správce nepředal (review H2-V01):
+     * nic se jim neposílá a jejich data nejdou přijmout.
+     */
     fun unpairedRecipients(groupId: String): List<String> {
         val group = groups()[groupId] ?: return emptyList()
-        val paired = data.contacts().allNow().mapTo(HashSet()) { it.identity }
+        val paired = data.contacts().allNow().mapTo(HashSet()) { it.identity } + circleKeys.byIdentity().keys
         return app.pulse4.sharing.MembershipPolicy.unpairedMembers(group, selfIdProvider(), paired)
     }
 
@@ -3494,6 +3599,8 @@ class ShareService internal constructor(
         consent.items(ConsentRole.CHILD_OUT)
             .filter { it.status == ConsentStatus.PENDING && identity in it.proposedGrant?.recipients.orEmpty() }
             .forEach { consent.withdrawRequest(it.requestId) }
+        // Sixth audit (2): an invitation to a circle from this contact that still waits for the user goes with it.
+        consent.circles.invitations.forgetFrom(identity)
 
         // Vše sdílené, co u odebraného kontaktu podle evidence zůstalo, a návrhy mezi námi: viz [ContactShareCleanup].
         // Až po odvolání a zúžení sdílení výše; opakované volání (druhý průchod) nic nepřidá.
@@ -3526,6 +3633,7 @@ class ShareService internal constructor(
 
     /** Completes revocations queued by receive handlers (removal requests, queued items); returns how many ran. */
     fun drainPendingRevokes(nowMs: Long = System.currentTimeMillis()): Int = synchronized(planLock) {
+        recipientRecheck.run(grants(), groups())
         val raw = settings.getRaw(PENDING_REVOKES_KEY) ?: return@synchronized 0
         val pending = runCatchingCancellable { json.decodeFromString(pendingRevokeSerializer, raw) }.getOrNull().orEmpty()
         if (pending.isEmpty()) return@synchronized 0

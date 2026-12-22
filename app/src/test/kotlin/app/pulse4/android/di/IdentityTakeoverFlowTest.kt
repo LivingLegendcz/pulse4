@@ -55,6 +55,7 @@ internal class IdentityTakeoverFlowTest : IdentityWorld() {
         bob.share.saveAndBroadcastGroup(Group("c1", "Run", bob.id, bob.id, setOf(bob.id, ana.id), 1L, admins = setOf(bob.id)))
         val earlier = bob.outbox.due(now + 1).first { it.recipient == ana.id }
         assertTrue(deliver(bob, ana, now + 1).all { it is Outcome.Applied })
+        joinInvited(ana, bob, now + 2)
         assertEquals(0, ana.share.planAndEnqueue(now + 2), "nothing to share yet; the planner knows Bob from now on")
 
         val blob = ana.moveOut(now + 10)
@@ -84,12 +85,16 @@ internal class IdentityTakeoverFlowTest : IdentityWorld() {
         // What the old phone already applied is not applied twice.
         assertIs<Outcome.Duplicate>(next.receiver.receive(bob.id, earlier.wire, now + 23))
         // Bob's next change reaches the new phone, and the new phone speaks as Ana.
-        bob.share.saveAndBroadcastGroup(Group("c1", "Run+", bob.id, bob.id, setOf(bob.id, ana.id), 2L, admins = setOf(bob.id)))
+        val run = bob.share.groups().getValue("c1")
+        bob.share.saveAndBroadcastGroup(run.copy(name = "Run+", version = run.version + 1))
         assertTrue(deliver(bob, next, now + 24, recipient = ana.id).all { it is Outcome.Applied })
         assertEquals("Run+", next.share.groups().getValue("c1").name)
-        next.share.saveAndBroadcastGroup(Group("c2", "Swim", ana.id, ana.id, setOf(ana.id, bob.id), 1L, admins = setOf(ana.id)))
+        // A circle founded from the new phone is bound to the moved identity and signed with its key.
+        val swim = next.share.newCircle("Swim", setOf(bob.id))
+        next.share.saveAndBroadcastGroup(swim)
         assertTrue(deliver(next, bob, now + 25).all { it is Outcome.Applied })
-        assertEquals(ana.id, bob.share.groups().getValue("c2").adminId)
+        assertEquals(ana.id, bob.share.groups().getValue(swim.id).adminId)
+        assertEquals(emptyList(), bob.share.circleInvitations())
     }
 
     @Test
@@ -198,7 +203,8 @@ internal class IdentityTakeoverFlowTest : IdentityWorld() {
         val bob = Phone("Bob", 2)
         adults(ana, bob)
         ana.knows(bob); bob.knows(ana)
-        ana.share.saveAndBroadcastGroup(Group("c1", "Run", ana.id, ana.id, setOf(ana.id, bob.id), 1L, admins = setOf(ana.id)))
+        val run = ana.share.newCircle("Run", setOf(bob.id))
+        ana.share.saveAndBroadcastGroup(run)
         val queued = ana.outbox.due(now + 1).single { it.recipient == bob.id }
         val blob = ana.moveOut(now + 10)
 
@@ -218,7 +224,7 @@ internal class IdentityTakeoverFlowTest : IdentityWorld() {
         assertEquals(DeliveryState.CANCELLED.name, next.db.outbox().find(own.envelope.eventId)?.state)
         assertEquals(DeliveryState.QUEUED.name, next.db.outbox().find(queued.eventId)?.state, "the moved identity's queue goes out from here")
         assertTrue(deliver(next, bob, now + 24).all { it is Outcome.Applied })
-        assertEquals(ana.id, bob.share.groups().getValue("c1").adminId)
+        assertEquals(ana.id, bob.share.groups().getValue(run.id).adminId)
 
         val orphan = Phone("Orphan", 26)
         orphan.secrets.putTakeoverSeed(ByteArray(IdentityKeys.SEED_BYTES) { 5 })

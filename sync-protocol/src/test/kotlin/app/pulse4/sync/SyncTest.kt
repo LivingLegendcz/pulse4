@@ -33,6 +33,11 @@ class MemReceiverStore(private val contacts: Set<String>) : ReceiverStore {
     }
     override fun group(groupId: String) = groups[groupId]
     override fun putGroup(group: Group) { groups[group.id] = group }
+
+    // A store without a user to ask: the first copy of a circle nothing can verify is taken, as it always was.
+    // What the app does instead (the user or the guardian decides) is tested with the app's own store.
+    override fun uncertainCircle(group: Group, author: String, replacesStored: Boolean) =
+        if (replacesStored) UncertainCircle.REFUSE else UncertainCircle.TAKE
 }
 
 class SyncTest {

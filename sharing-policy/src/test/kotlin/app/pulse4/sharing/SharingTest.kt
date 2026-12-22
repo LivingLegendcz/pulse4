@@ -74,6 +74,16 @@ class SharingTest {
         assertEquals(emptySet(), MembershipPolicy.effectiveRecipients(g.copy(revokedAtMs = 1), group))
     }
 
+    @Test fun `sharing to a circle is set up only for members this device can reach`() {
+        // review H2-V01: eva is a member, but neither paired with josef nor passed on by an admin yet
+        val group = Group("grp", "Výpravy", "josef", "bob", setOf("josef", "bob", "eva", "dan"), 2, invited = setOf("dan"))
+        assertEquals(setOf("bob", "dan"), MembershipPolicy.reachableTargets(group, "josef", setOf("bob", "dan")))
+        val g = grant(Presets.sleepDurationOnly, recipients = setOf("bob")).copy(groupId = "grp")
+        // eva is offered once she can be reached, not before; an invited member is never offered
+        assertEquals(emptySet(), MembershipPolicy.awaitingConsent(g, group, setOf("bob", "dan")))
+        assertEquals(setOf("eva"), MembershipPolicy.awaitingConsent(g, group, setOf("bob", "eva", "dan")))
+    }
+
     // --- aktivity ---
     private val home = PrivacyZone(50.0, 14.0, 200.0)
     private val act = Activity("a1", Provider.GARMIN_PERSONAL, "acc", "1", Sport.RUNNING,

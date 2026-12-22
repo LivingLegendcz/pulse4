@@ -49,9 +49,12 @@ interface SharePlanDao {
     )
     fun markRecipient(recipient: String, marker: String): Int
 
-    /** Evidence kopií plánů u jednoho příjemce. */
-    @Query("SELECT * FROM sent_projection WHERE recipient = :recipient AND objectKey LIKE 'plan/%'")
-    fun planCopiesOf(recipient: String): List<SentRow>
+    /** Evidence všeho sdíleného u jednoho příjemce: dny, aktivity a kopie plánů (odpovědi na návrhy se neodebírají). */
+    @Query(
+        "SELECT * FROM sent_projection WHERE recipient = :recipient " +
+            "AND (objectKey LIKE 'daily/%' OR objectKey LIKE 'activity/%' OR objectKey LIKE 'plan/%')",
+    )
+    fun copiesOf(recipient: String): List<SentRow>
 
     /** Smaže evidenci odpovědí na návrhy příjemce, který už není kontaktem; odpovědi se nikdy neodebírají. */
     @Query("DELETE FROM sent_projection WHERE recipient = :recipient AND objectKey LIKE 'decision/%'")

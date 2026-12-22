@@ -3397,8 +3397,8 @@ class ShareService internal constructor(
                 .filter { it.status == ConsentStatus.PENDING && identity in it.proposedGrant?.recipients.orEmpty() }
                 .forEach { consent.withdrawRequest(it.requestId) }
 
-            // Kopie plánu u odebraného kontaktu a návrhy mezi námi (A-02, šestý audit 23): viz [PlanContactCleanup].
-            PlanContactCleanup.forget(data, sharePlanner, self, identity, nowMs)
+            // Vše sdílené, co u odebraného kontaktu podle evidence zůstalo, a návrhy mezi námi: viz [ContactShareCleanup].
+            ContactShareCleanup.forget(data, sharePlanner, self, identity, nowMs)
 
             // Žádosti o odebrání dat, zrušení vazby a změny členství, které tento úklid sám zařadil, musí ještě odejít.
             // Stejně tak propuštění z dohledu, oznámení o něm a odpověď správci kruhu, pokud na kontakt ještě čekají.

@@ -583,27 +583,34 @@ internal class SharePlanner(
     }
 
     /**
-     * Odebere kopie našich plánů u příjemce [recipient], který přestává být kontaktem: všude, kde podle evidence kopii
-     * může mít a odebrání ještě není na cestě. Volá se před smazáním kontaktu, dokud mu ještě jde něco poslat; po něm
-     * už plánovač odebranému kontaktu nic nového nevytváří. Vrací počet zařazených žádostí.
+     * Vezme zpět vše, co u příjemce [recipient], který přestává být kontaktem, podle evidence odeslaného může být:
+     * sdílené dny, aktivity a kopie plánů, ať je dostal kterýmkoli sdílením. Odvolání sdílení jen pro něj o odebrání
+     * požádá samo, ale jen u objektů, které v té chvíli nekryje jiné sdílení; sdílení s více lidmi se při odebrání
+     * kontaktu jen zúží a kruh, který nespravujeme, se nemění vůbec. Odebranému kontaktu navíc plánovač nic nového
+     * nevytváří, takže by mu bez toho kopie zůstaly napořád.
+     *
+     * Rozhoduje stejné pravidlo jako v běžném běhu ([LedgerReconciler], příjemce nemá mít nic): odebrání, které už je
+     * na cestě nebo je potvrzené, se neopakuje, takže opakované volání nic nepřidá. Volá se pod zámkem plánovače před
+     * smazáním kontaktu, dokud mu ještě jde něco poslat. Žádost a řádek evidence se zapisují společně; dlouhá historie
+     * (tisíce objektů) jde po částech, aby jedna transakce na tu dobu nezastavila ostatní zápisy. Vrací počet žádostí.
      */
-    fun retractPlansFrom(self: String, recipient: String, nowMs: Long): Int {
+    fun retractFrom(self: String, recipient: String, nowMs: Long): Int {
         val planDao = data.sharePlan() ?: return 0
-        var queued = 0
-        for (row in planDao.planCopiesOf(recipient)) {
+        val inFlight = outbox.inFlight().filter { it.recipient == recipient }.mapTo(HashSet()) { it.objectKey to it.version }
+        val builder = ShareBuilder(self)
+        val stored = if (outbox.tracksPeerOutcomes) SentMarkers.pending(SentMarkers.REMOVED) else SentMarkers.REMOVED
+        fun retract(row: SentRow): Boolean {
             val last = SentMarkers.decode(row.version, row.contentHash)
-            if (!SentMarkers.mayHoldCopy(last) || last.contentHash == SentMarkers.REMOVED) continue
-            val planId = row.objectKey.removePrefix(PlanPublication.PLAN_KEY_PREFIX)
-            val removal = ShareBuilder(self).removal(recipient, PlanPublication.PLAN_OBJECT, planId, row.version + 1, nowMs)
+            val decision = LedgerReconciler.decide(null, last, (row.objectKey to last.version) in inFlight, nowMs)
+            if (decision !is LedgerReconciler.Decision.Remove) return false
+            val removal = builder.removal(recipient, row.objectKey.substringBefore('/'), row.objectKey.substringAfter('/'), decision.version, nowMs)
             val e = removal.message.envelope
             val item = OutboxItem(e.eventId, e.recipient, e.kind, e.objectType, e.objectId, e.objectVersion, null, Wire.encode(removal.message), nowMs)
-            val stored = if (outbox.tracksPeerOutcomes) SentMarkers.pending(SentMarkers.REMOVED) else SentMarkers.REMOVED
-            val result = data.inTransaction {
-                outbox.enqueue(item).also { if (it is EnqueueResult.Queued) recordSent(recipient, row.objectKey, e.objectVersion, stored) }
-            }
-            if (result is EnqueueResult.Queued) queued++
+            val queued = outbox.enqueue(item) is EnqueueResult.Queued
+            if (queued) recordSent(recipient, row.objectKey, e.objectVersion, stored)
+            return queued
         }
-        return queued
+        return planDao.copiesOf(recipient).chunked(RETRACT_CHUNK).sumOf { rows -> data.inTransaction { rows.count(::retract) } }
     }
 
     // ---- Zařazení a evidence ----
@@ -785,6 +792,9 @@ internal class SharePlanner(
         private const val DEFAULT_WINDOW_DAYS = 60L
         private const val DAYS_PER_CHUNK = 31
         private const val SQL_IN_CHUNK = 500
+
+        /** Tolik žádostí o odebrání pro odebraný kontakt se zařadí v jedné transakci ([retractFrom]). */
+        private const val RETRACT_CHUNK = 200
         private const val DAILY = "daily/"
         private const val ACTIVITY = "activity/"
 

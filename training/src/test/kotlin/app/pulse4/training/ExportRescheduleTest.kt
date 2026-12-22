@@ -143,6 +143,23 @@ class ExportRescheduleTest {
     }
 
     @Test
+    fun `unexpected answer while cleaning the old day does not fail an export that is already scheduled`() {
+        val g = UnschedulingGarmin()
+        val done = g.export(rec)
+        // Kalendář starého dne přijde v nečekaném tvaru (konektor vyhodí něco jiného než chybu služby).
+        val broken = object : GarminWorkoutApi by g {
+            override fun listCalendar(date: String): List<RemoteScheduled> =
+                if (date == OLD_DAY) throw IllegalStateException("unexpected calendar shape") else g.listCalendar(date)
+        }
+
+        val moved = broken.export(done.movedTo(NEW_DAY))
+
+        assertEquals(ExportLevel.DEVICE_REQUESTED, moved.level, "the workout is scheduled on the new day and the watch was asked")
+        assertEquals(listOf(OLD_DAY), moved.staleDates, "the old day stays for the next check")
+        assertEquals(emptyList(), g.export(moved).staleDates)
+    }
+
+    @Test
     fun `uncertain scheduling on the old day is settled by the cleanup after a move`() {
         val g = UnschedulingGarmin().apply { timeoutAfterSchedule = true }
         val unreadable = object : GarminWorkoutApi by g {

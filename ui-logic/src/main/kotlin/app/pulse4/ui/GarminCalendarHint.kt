@@ -20,7 +20,9 @@ sealed interface GarminCalendarHint {
             val oldDays = stored?.staleDates.orEmpty().filter { it != planDate }.distinct().sorted()
             return when {
                 stored == null -> null
-                stored.date != planDate && stored.garminCalendarId != null -> MovedSinceExport(stored.date)
+                // Stejné pravidlo jako při exportu ([ExportRecord.movedTo]): položka na starém dni je, nebo tam po
+                // nejistém či neúspěšném plánování být může.
+                stored.date != planDate && stored.mayHaveCalendarEntry -> MovedSinceExport(stored.date)
                 oldDays.isNotEmpty() -> LeftOnOldDays(oldDays)
                 else -> null
             }

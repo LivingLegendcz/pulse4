@@ -71,6 +71,13 @@ data class ExportRecord(
         else -> ExportLevel.LOCAL_ONLY
     }
     val marker: String get() = "[p4-${exportId.take(6)}]"
+
+    /**
+     * Může mít trénink v kalendáři Garmin Connect položku na dni [date]? Ano, když známe její ID, nebo když se
+     * plánování aspoň zkusilo (selhalo nebo skončilo nejistě) a položka tak mohla vzniknout bez našeho vědomí.
+     */
+    val mayHaveCalendarEntry: Boolean
+        get() = garminCalendarId != null || (garminWorkoutId != null && steps[ExportStep.SCHEDULE] != StepState.PENDING)
     fun with(step: ExportStep, s: StepState, msg: String? = message) = copy(steps = steps + (step to s), message = msg)
 
     /**
@@ -80,11 +87,10 @@ data class ExportRecord(
      */
     fun movedTo(newDate: String): ExportRecord {
         if (newDate == date) return this
-        val mayHaveEntry = garminCalendarId != null || (garminWorkoutId != null && steps[ExportStep.SCHEDULE] != StepState.PENDING)
         return copy(
             date = newDate,
             garminCalendarId = null,
-            staleDates = (if (mayHaveEntry) staleDates + date else staleDates).distinct().filter { it != newDate },
+            staleDates = (if (mayHaveCalendarEntry) staleDates + date else staleDates).distinct().filter { it != newDate },
             steps = steps + (ExportStep.SCHEDULE to StepState.PENDING) + (ExportStep.REQUEST_DEVICE to StepState.PENDING),
             deviceVerifiedEvidence = null,
             message = null,
@@ -135,7 +141,8 @@ class ExportRunner(
             ExportOutcome.Failed(p.r.copy(message = e.message))
         } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
             // Např. nečekaný tvar odpovědi: poslední známý stav se uloží, aby další pokus nezaložil druhý trénink.
-            ExportOutcome.Failed(p.r.copy(message = "Neočekávaná chyba: ${e.message ?: e.javaClass.simpleName}"))
+            // Jen technický detail; větu kolem něj skládá obrazovka v jazyce aplikace.
+            ExportOutcome.Failed(p.r.copy(message = e.message ?: e.javaClass.simpleName))
         }
         save(out.record)
         return out
@@ -270,13 +277,18 @@ class ExportRunner(
         if (left != p.r.staleDates) p.set(p.r.copy(staleDates = left))
     }
 
-    /** `true`, když na dni [day] už žádná položka tréninku [workoutId] není. */
+    /**
+     * `true`, když na dni [day] už žádná položka tréninku [workoutId] není. Úklid export nezastaví, ať selže jakkoli:
+     * chyba služby, konektor, který odebrání neumí, i nečekaný tvar odpovědi nechají den v záznamu k příští kontrole.
+     */
     private fun clearDay(workoutId: String, day: String): Boolean = try {
         api.listCalendar(day).filter { it.workoutId == workoutId }.forEach { api.unschedule(it.calendarId) }
         true
+    } catch (e: CancellationException) {
+        throw e
     } catch (@Suppress("SwallowedException") e: ProviderError) {
         false
-    } catch (@Suppress("SwallowedException") e: UnsupportedOperationException) {
+    } catch (@Suppress("SwallowedException", "TooGenericExceptionCaught") e: RuntimeException) {
         false
     }
 

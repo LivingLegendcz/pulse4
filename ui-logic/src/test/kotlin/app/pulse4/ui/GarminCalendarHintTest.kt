@@ -1,6 +1,8 @@
 package app.pulse4.ui
 
 import app.pulse4.training.ExportRecord
+import app.pulse4.training.ExportStep
+import app.pulse4.training.StepState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -24,5 +26,13 @@ class GarminCalendarHintTest {
         assertNull(GarminCalendarHint.of(null, "2026-12-22"))
         assertNull(GarminCalendarHint.of(scheduled.copy(garminCalendarId = null), "2026-12-22"))
         assertNull(GarminCalendarHint.of(scheduled, "2026-12-20"))
+    }
+
+    @Test
+    fun `workout moved after an uncertain scheduling still asks for a new export`() {
+        // Plánování skončilo timeoutem: ID položky neznáme, ale na starém dni v kalendáři být může.
+        val unsure = scheduled.copy(garminCalendarId = null, steps = scheduled.steps + (ExportStep.SCHEDULE to StepState.UNCERTAIN))
+        assertEquals(GarminCalendarHint.MovedSinceExport("2026-12-20"), GarminCalendarHint.of(unsure, "2026-12-22"))
+        assertNull(GarminCalendarHint.of(unsure, "2026-12-20"), "na stejném dni není co hlásit")
     }
 }

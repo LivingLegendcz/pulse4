@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="day_title">Your day</string>
+    <string name="day_below">Below your usual today</string>
+    <string name="day_usual">Everything is as usual today</string>
+    <string name="day_mostly">Mostly as usual today</string>
+    <string name="day_usual_detail">Last night\'s values are within your usual range.</string>
+    <string name="day_slightly_worse">Last night\'s values are within your usual range, just slightly worse. That is why Readiness is lower too.</string>
+    <string name="day_single">A swing in a single value is common.</string>
+    <string name="day_waiting">Last night\'s data is not here yet</string>
+    <string name="day_waiting_detail">Last synced %1$s.</string>
+    <string name="day_waiting_never">Sync your watch and this card will fill in.</string>
+    <string name="day_learning">Getting to know your usual</string>
+    <string name="day_learning_detail">%1$d of %2$d days so far. After that this card shows what differs from your usual.</string>
+    <string name="day_row">%1$s, usually %2$s</string>
+    <string name="day_rest">As usual: %1$s.</string>
+    <string name="day_more">Also different: %1$s.</string>
+    <string name="day_busy">Yesterday you took %1$s steps, usually %2$s.</string>
+    <string name="day_how">How we know</string>
+    <string name="day_hide">Hide explanation</string>
+    <string name="day_how_row">%1$s: %2$s, usually %3$s to %4$s</string>
+    <string name="day_how_row_days">%1$s: %2$s, usually %3$s to %4$s (from %5$d days)</string>
+    <string name="day_how_text">We compare this morning with your last %1$d days. A day counts as below your usual only when at least two values are clearly worse, or one is much worse. This is not a medical assessment.</string>
+    <string name="day_sleep">Sleep</string>
+    <string name="day_hrv">Overnight HRV</string>
+    <string name="day_rhr">Resting heart rate</string>
+    <string name="day_battery">Body Battery</string>
+    <string name="day_respiration">Breathing rate</string>
+    <string name="day_delta_more">%1$s more than usual</string>
+    <string name="day_delta_less">%1$s less than usual</string>
+    <string name="day_delta_same">as usual</string>
+    <string name="day_delta_daily">usually %1$s for the whole day</string>
+</resources>

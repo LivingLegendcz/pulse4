@@ -74,7 +74,7 @@ object Readiness {
     data class Term(
         val signal: Signal,
         val today: Double,
-        /** Běžná hodnota ve stejných jednotkách jako [today] (u HRV geometrický průměr). */
+        /** Obvyklá hodnota pro text (medián, stejně jako jinde na Dnes). Skóre se počítá z průměru, viz [deviationSd]. */
         val usual: Double,
         val baselineDays: Int,
         val deviationSd: Double,
@@ -93,6 +93,9 @@ object Readiness {
         val coreToday: Boolean,
     ) {
         val collectingBaseline: Boolean get() = score == null && coreToday && coreBaselineDays < MIN_BASELINE
+
+        /** Skóre je pod běžným stavem; karta „Váš den“ pak nesmí tvrdit, že je všechno jako obvykle. */
+        val lowered: Boolean get() = verdict == Verdict.BELOW || verdict == Verdict.FAR_BELOW
     }
 
     fun evaluate(inputs: Inputs): Result {
@@ -124,6 +127,7 @@ object Readiness {
     private fun term(signal: Signal, today: Double, history: List<Double>): Term {
         val scaled = if (signal.logScale) history.map { ln(it) } else history
         val mean = scaled.average()
+        val median = Baseline.percentile(scaled.sorted(), 0.5)
         val sd = sqrt(scaled.sumOf { (it - mean) * (it - mean) } / (scaled.size - 1))
         val z = ((if (signal.logScale) ln(today) else today) - mean) / maxOf(sd, signal.sdFloor)
         val towardBetter = (if (signal.higherIsBetter) z else -z).coerceIn(-Z_CAP, Z_CAP)
@@ -136,7 +140,7 @@ object Readiness {
         return Term(
             signal = signal,
             today = today,
-            usual = if (signal.logScale) exp(mean) else mean,
+            usual = if (signal.logScale) exp(median) else median,
             baselineDays = history.size,
             deviationSd = towardBetter,
             points = signal.pointsPerSd * towardBetter,

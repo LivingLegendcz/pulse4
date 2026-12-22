@@ -1,7 +1,10 @@
 package app.pulse4.sync
 
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.sharing.CharterCrypto
 import app.pulse4.sharing.CircleAdminPolicy
+import app.pulse4.sharing.CircleAdmission
+import app.pulse4.sharing.CircleAdmissions
 import app.pulse4.sharing.CircleHistory
 import app.pulse4.sharing.CircleMerge
 import app.pulse4.sharing.CircleOp
@@ -24,6 +27,21 @@ object ReceiptKey {
 enum class RejectReason {
     TOO_LARGE, MALFORMED, UNKNOWN_SCHEMA, AUTHOR_MISMATCH, WRONG_RECIPIENT, HASH_MISMATCH, EXPIRED,
     UNKNOWN_CONTACT, ID_CONFLICT, NOT_PERMITTED, INVALID_PAYLOAD,
+}
+
+/**
+ * What a store does with a copy of a circle it cannot simply take: nothing verifies who administers the circle
+ * ([CircleAdmission.UNVERIFIED]), or the copy comes from somebody who has no say in the copy the device keeps.
+ */
+enum class UncertainCircle {
+    /** Not taken; the sender is told so. */
+    REFUSE,
+
+    /** Stored like any other copy (a store without a user to ask, or one that asks somebody else afterwards). */
+    TAKE,
+
+    /** Kept aside as an invitation ([ReceiverStore.putInvitation]) until the user decides. */
+    ASK,
 }
 
 /** Lokální stav příjemce. Implementace musí `inTransaction` provést atomicky (Room: `withTransaction`). */
@@ -83,6 +101,24 @@ interface ReceiverStore {
 
     /** Stores [group] as received from [author]. Implementations that can keep the author override this. */
     fun putGroup(group: Group, author: String) = putGroup(group)
+
+    /**
+     * Sixth audit (2): the cryptography that checks the signed admin history of a circle. Without it (`null`) no
+     * copy of a circle counts as proven, so every first copy is one the store decides about ([uncertainCircle]).
+     */
+    val charterCrypto: CharterCrypto? get() = null
+
+    /**
+     * Sixth audit (2): what to do with [group] from [author] when the handler cannot decide by itself. Either nothing
+     * proves that [author] administers the circle (it is older than the signed history, its admin took it over,
+     * review B-13, or the copy came without a history), or ([replacesStored]) this device already keeps another
+     * copy of the circle in which [author] has no say. The default refuses: such a copy is taken only by a store
+     * that says how.
+     */
+    fun uncertainCircle(group: Group, author: String, replacesStored: Boolean): UncertainCircle = UncertainCircle.REFUSE
+
+    /** Keeps [group] from [author] as an invitation the user has to confirm ([UncertainCircle.ASK]). */
+    fun putInvitation(group: Group, author: String) = Unit
 
     /**
      * Je výjimka přechodná (DB zamčená/plná, I/O)? Taková zpráva se nesmí odmítnout ani potvrdit: odesílatel ji
@@ -361,7 +397,7 @@ object BuiltInHandlers {
                     nowMs <= handover.expiresAtMs &&
                     handover.initiatedBy in existing.effectiveAdmins &&
                     env.author in existing.members
-                if (!validHandover) return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+                if (!validHandover) return@KindHandler fromOutsider(env, g, existing, payload, store)
                 if (g.version <= existing.version) return@KindHandler HandlerResult.Stale
                 // The handover result is exactly one step on the stored copy (audit 2026-12 (2): no version jump).
                 if (g.version != existing.version + 1) return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
@@ -376,12 +412,58 @@ object BuiltInHandlers {
             }
         } else {
             if (g.version > CircleAdminPolicy.MAX_VERSION_STEP) return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
-            if (!CircleAdminPolicy.hasAuthority(g, env.author)) return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
-            if (env.recipient !in g.members) return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+            return@KindHandler firstCopy(env, g, payload, store)
         }
         // A copy taken by version (older release, handover result) never forgets a removal or demotion this device knows of.
         store.putGroup(CircleHistory.carry(g, existing), env.author)
         HandlerResult.Applied
+    }
+
+    /**
+     * Sixth audit (2, 28, 30): the check every first copy of a circle passes, whatever message brings it
+     * ([CircleAdmissions.firstCopy]). The sender is a contact only when the user paired with it in person; a member
+     * whose key an admin merely passed on is none.
+     */
+    fun admission(env: Envelope, g: Group, payload: String, store: ReceiverStore): CircleAdmission =
+        CircleAdmissions.firstCopy(
+            g, env.author, env.recipient, CircleWire.readCharter(payload), store.charterCrypto, store.isVerifiedContact(env.author),
+        )
+
+    /**
+     * The first copy of a circle this device does not know. It used to be taken from any contact that called itself
+     * admin in it, so whoever knew the id of a circle could get in before its real admin (sixth audit, 2).
+     */
+    private fun firstCopy(env: Envelope, g: Group, payload: String, store: ReceiverStore): HandlerResult =
+        when (admission(env, g, payload, store)) {
+            CircleAdmission.VERIFIED -> HandlerResult.Applied.also { store.putGroup(g, env.author) }
+            CircleAdmission.UNVERIFIED -> askStore(env, g, store, replacesStored = false)
+            CircleAdmission.REFUSED -> HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+        }
+
+    private fun askStore(env: Envelope, g: Group, store: ReceiverStore, replacesStored: Boolean): HandlerResult =
+        when (store.uncertainCircle(g, env.author, replacesStored)) {
+            UncertainCircle.TAKE -> HandlerResult.Applied.also { store.putGroup(g, env.author) }
+            UncertainCircle.ASK -> HandlerResult.Applied.also { store.putInvitation(g, env.author) }
+            UncertainCircle.REFUSE -> HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+        }
+
+    /**
+     * A copy of a circle this device knows, from somebody who has no say in the stored copy. It used to be refused
+     * without a word, which is what made a squatted circle final: the real admin could never get through. Now:
+     * - when this device is no member of the stored copy any more (it left or was removed) and the signed history
+     *   proves the sender an admin, the copy is taken: an admin this device never heard of can add it back;
+     * - any other copy that could be a first copy is handed to the store as one the user may switch to
+     *   ([ReceiverStore.uncertainCircle] with `replacesStored`); the default store refuses it as before.
+     */
+    @Suppress("ReturnCount")
+    private fun fromOutsider(env: Envelope, g: Group, existing: Group, payload: String, store: ReceiverStore): HandlerResult {
+        val admission = admission(env, g, payload, store)
+        if (admission == CircleAdmission.REFUSED || existing.dissolved) return HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+        if (admission == CircleAdmission.VERIFIED && env.recipient !in existing.members) {
+            store.putGroup(CircleHistory.carry(g, existing), env.author)
+            return HandlerResult.Applied
+        }
+        return askStore(env, g, store, replacesStored = true)
     }
 
     /**

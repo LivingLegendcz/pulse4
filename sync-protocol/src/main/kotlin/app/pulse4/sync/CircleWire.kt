@@ -1,6 +1,8 @@
 package app.pulse4.sync
 
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.sharing.CircleCharter
+import app.pulse4.sharing.CircleCharters
 import app.pulse4.sharing.CircleOp
 import app.pulse4.sharing.Group
 import java.util.Base64
@@ -21,13 +23,16 @@ data class MemberKey(val pub: String, val name: String? = null)
 
 /**
  * Payload of `membership.update`: the whole circle, as always, plus the author's change under the key [OP_KEY]
- * (review B-03) and the members' public keys under [KEYS_KEY] (review H2-V01). A peer on an older release ignores
- * both unknown keys and keeps taking the circle by version; a peer that knows them merges the change into its own
- * copy ([app.pulse4.sharing.CircleMerge]) and can reach the members it never paired with.
+ * (review B-03), the members' public keys under [KEYS_KEY] (review H2-V01) and the signed admin history of the
+ * circle under [CHARTER_KEY] (sixth audit, finding 2). A peer on an older release ignores the unknown keys and keeps
+ * taking the circle by version; a peer that knows them merges the change into its own copy
+ * ([app.pulse4.sharing.CircleMerge]), can reach the members it never paired with, and takes the first copy of a
+ * circle only from somebody the history shows as its admin ([app.pulse4.sharing.CircleAdmissions]).
  */
 object CircleWire {
     const val OP_KEY = "op"
     const val KEYS_KEY = "keys"
+    const val CHARTER_KEY = "charter"
 
     /** At most this many member keys travel in one update (a larger circle sends the first ones by identity). */
     const val MAX_KEYS = 256
@@ -51,10 +56,11 @@ object CircleWire {
         data class Present(val op: CircleOp) : OpRead
     }
 
-    fun encode(group: Group, op: CircleOp?, keys: Map<String, MemberKey> = emptyMap()): String {
+    fun encode(group: Group, op: CircleOp?, keys: Map<String, MemberKey> = emptyMap(), charter: CircleCharter? = null): String {
         val base = json.encodeToJsonElement(Group.serializer(), group) as JsonObject
         val extra = buildMap {
             if (op != null) put(OP_KEY, json.encodeToJsonElement(CircleOp.serializer(), op))
+            if (charter != null && !charter.isEmpty) put(CHARTER_KEY, json.encodeToJsonElement(CircleCharter.serializer(), charter))
             val sent = keys.entries.filter { validKey(it.key, it.value) }.sortedBy { it.key }.take(MAX_KEYS)
             if (sent.isNotEmpty()) {
                 put(KEYS_KEY, JsonObject(sent.associate { (id, k) -> id to json.encodeToJsonElement(MemberKey.serializer(), k.normalized()) }))
@@ -79,6 +85,21 @@ object CircleWire {
                 if (validKey(id, key)) put(id, key.normalized())
             }
         }
+    }
+
+    /**
+     * The signed admin history of a payload, `null` when there is none or it cannot be read. Lenient like
+     * [readKeys]: a charter that is missing or broken proves nothing, and that is all it means. Whether its records
+     * are well formed and really signed is checked where it is evaluated ([CircleCharters.evaluate]).
+     */
+    @Suppress("ReturnCount")
+    fun readCharter(payload: String): CircleCharter? {
+        val obj = runCatchingCancellable { json.parseToJsonElement(payload) as? JsonObject }.getOrNull() ?: return null
+        val raw = obj[CHARTER_KEY] as? JsonObject ?: return null
+        val charter = runCatchingCancellable { json.decodeFromJsonElement<CircleCharter>(raw) }.getOrNull() ?: return null
+        val sized = charter.records.size <= CircleCharters.MAX_RECORDS && charter.keys.size <= CircleCharters.MAX_RECORDS &&
+            charter.keys.all { (id, key) -> IDENTITY.matches(id) && key.length <= MAX_PUB_CHARS }
+        return charter.takeIf { sized && !it.isEmpty }
     }
 
     private fun validKey(id: String, key: MemberKey): Boolean =

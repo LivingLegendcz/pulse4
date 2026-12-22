@@ -91,6 +91,11 @@ data class GuardianSuccession(
     val reminder: Int = 0,
     /** Child's phone only, never sent: what it knows about the notices it sent. */
     val delivery: SuccessionDelivery? = null,
+    /**
+     * Child's phone only, never sent: the time this phone saw passing since a guardian refused
+     * ([GuardianSuccessionPolicy.refusedRecently]). Missing on a refusal stored by an older version.
+     */
+    val sinceRefusal: ElapsedTally? = null,
 ) {
     /** Wall-clock estimate shown to people; the rule itself uses [elapsed]. */
     val vetoUntilEstimateMs: Long get() = startedAtMs + vetoWindowMs
@@ -196,7 +201,6 @@ object GuardianSuccessionPolicy {
         newGuardianId: String,
         links: List<FamilyLink>,
         successions: List<GuardianSuccession>,
-        nowMs: Long = Long.MAX_VALUE,
     ): SuccessionCheck {
         if (ageState != AgeState.MINOR) return SuccessionCheck.NOT_A_MINOR
         val guardians = guardianLinkParents(childId, links)
@@ -209,18 +213,29 @@ object GuardianSuccessionPolicy {
         if (successions.any { it.status == SuccessionStatus.WAITING && it.oldGuardianId == oldGuardianId }) {
             return SuccessionCheck.ALREADY_WAITING
         }
-        if (successions.any { refusedRecently(it, oldGuardianId, nowMs) }) return SuccessionCheck.RECENTLY_REFUSED
+        if (successions.any { it.oldGuardianId == oldGuardianId && refusedRecently(it) }) return SuccessionCheck.RECENTLY_REFUSED
         return SuccessionCheck.OK
     }
 
     /**
-     * A guardian (not the proposed identity itself, which only declined) refused to have [oldGuardianId] replaced less
-     * than [REFUSAL_COOLDOWN_MS] ago. A clock that went backwards counts as "still recent".
+     * A guardian (not the proposed identity itself, which only declined) refused this replacement less than
+     * [REFUSAL_COOLDOWN_MS] ago.
+     *
+     * Ninth audit (25): the pause used to be measured by the wall clock against the time of the refusal, so the child
+     * ended it by moving the phone's date a month ahead, and asked again as often as it liked. It is counted like
+     * the veto period now, by the time the phone really saw passing ([sinceRefusal], an [ElapsedTally]). A refusal
+     * with no count (stored by an older version, or not sampled yet) is still recent: the count starts at the next
+     * [tick], so such a pause lasts at most the whole period again and never less.
      */
-    private fun refusedRecently(s: GuardianSuccession, oldGuardianId: String, nowMs: Long): Boolean {
-        val refused = s.status == SuccessionStatus.VETOED && s.oldGuardianId == oldGuardianId && s.vetoedBy != s.newGuardianId
-        val at = s.finishedAtMs ?: return false
-        return refused && nowMs != Long.MAX_VALUE && nowMs - at < REFUSAL_COOLDOWN_MS
+    fun refusedRecently(s: GuardianSuccession): Boolean {
+        val refused = s.status == SuccessionStatus.VETOED && s.vetoedBy != s.newGuardianId
+        return refused && (s.sinceRefusal?.accumulatedMs ?: 0L) < REFUSAL_COOLDOWN_MS
+    }
+
+    /** [s] ended with a guardian's refusal (or otherwise): the count of the pause starts now. */
+    fun ended(s: GuardianSuccession, status: SuccessionStatus, by: String?, nowMs: Long, realtimeMs: Long): GuardianSuccession {
+        val ended = s.copy(status = status, vetoedBy = by, finishedAtMs = nowMs)
+        return if (refusedRecently(ended)) ended.copy(sinceRefusal = ElapsedTallyPolicy.start(nowMs, realtimeMs)) else ended
     }
 
     fun start(
@@ -246,8 +261,12 @@ object GuardianSuccessionPolicy {
         )
     }
 
-    /** Samples the clocks of a waiting succession. */
+    /** Samples the clocks of a waiting succession, and of a refused one while its pause lasts. */
     fun tick(s: GuardianSuccession, wallMs: Long, realtimeMs: Long): GuardianSuccession {
+        if (refusedRecently(s)) {
+            val since = s.sinceRefusal?.let { ElapsedTallyPolicy.advance(it, wallMs, realtimeMs) } ?: ElapsedTallyPolicy.start(wallMs, realtimeMs)
+            return s.copy(sinceRefusal = since)
+        }
         if (s.status != SuccessionStatus.WAITING) return s
         val tally = s.elapsed?.let { ElapsedTallyPolicy.advance(it, wallMs, realtimeMs) } ?: ElapsedTallyPolicy.start(wallMs, realtimeMs)
         return s.copy(elapsed = tally)

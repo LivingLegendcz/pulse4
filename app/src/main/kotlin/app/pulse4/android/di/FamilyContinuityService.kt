@@ -206,8 +206,8 @@ internal class FamilyContinuityService(
         consent.links().filter { GuardianConsentPolicy.isGuardianLink(it, self) }
 
     /** For the screen: may [newGuardianId] replace [oldGuardianId] now? */
-    fun checkSuccession(oldGuardianId: String, newGuardianId: String, nowMs: Long = System.currentTimeMillis()): SuccessionCheck {
-        val check = GuardianSuccessionPolicy.canStart(consent.ageState(), selfId(), oldGuardianId, newGuardianId, consent.links(), successions(), nowMs)
+    fun checkSuccession(oldGuardianId: String, newGuardianId: String): SuccessionCheck {
+        val check = GuardianSuccessionPolicy.canStart(consent.ageState(), selfId(), oldGuardianId, newGuardianId, consent.links(), successions())
         return if (check.ok && refusedAsGuardian(newGuardianId) != null) SuccessionCheck.REFUSED_AS_GUARDIAN else check
     }
 
@@ -236,7 +236,7 @@ internal class FamilyContinuityService(
             var started: GuardianSuccession? = null
             inTransaction {
                 val links = consent.links()
-                val check = checkSuccession(oldGuardianId, newGuardianId, nowMs)
+                val check = checkSuccession(oldGuardianId, newGuardianId)
                 if (!check.ok) throw SuccessionRefusedException(check)
                 val linkId = successorLink(self, newContact, links, nowMs)
                 val s = GuardianSuccessionPolicy.start(
@@ -277,7 +277,7 @@ internal class FamilyContinuityService(
      */
     private fun announce(self: String, s: GuardianSuccession, nowMs: Long): GuardianSuccession {
         val waiting = s.status == SuccessionStatus.WAITING
-        val payload = json.encodeToString(GuardianSuccession.serializer(), s.copy(elapsed = null, delivery = null))
+        val payload = json.encodeToString(GuardianSuccession.serializer(), s.copy(elapsed = null, delivery = null, sinceRefusal = null))
         val version = if (waiting) FIRST_NOTICE_VERSION + s.reminder else END_NOTICE_VERSION
         val recipients = LinkedHashSet<String>()
         guardianLinks(self).mapTo(recipients) { it.parentId }
@@ -348,7 +348,7 @@ internal class FamilyContinuityService(
 
     /** Ends a waiting succession without the replacement; a link request made for it is withdrawn. */
     private fun end(self: String, s: GuardianSuccession, status: SuccessionStatus, by: String?, nowMs: Long) {
-        val ended = s.copy(status = status, vetoedBy = by, finishedAtMs = nowMs)
+        val ended = GuardianSuccessionPolicy.ended(s, status, by, nowMs, realtime())
         saveSuccessions(successions().map { if (it.id == s.id) ended else it })
         withdrawSuccessorRequests(self, s, nowMs)
         announce(self, ended, nowMs)
@@ -400,13 +400,14 @@ internal class FamilyContinuityService(
         val due = ArrayList<GuardianSuccession>()
         inTransaction {
             val all = successions()
-            if (all.none { it.status == SuccessionStatus.WAITING }) return@inTransaction
+            // A refused replacement is sampled too while its pause lasts (ninth audit, 25).
+            if (all.none { it.status == SuccessionStatus.WAITING || GuardianSuccessionPolicy.refusedRecently(it) }) return@inTransaction
             val links = consent.links()
             all.filter { it.status == SuccessionStatus.WAITING }.forEach { s ->
                 refusedAsGuardian(s.newGuardianId)?.let { by -> end(self, s, SuccessionStatus.VETOED, by.ifEmpty { null }, nowMs) }
             }
             val ticked = successions().map { s ->
-                if (s.status != SuccessionStatus.WAITING) return@map s
+                if (s.status != SuccessionStatus.WAITING) return@map GuardianSuccessionPolicy.tick(s, nowMs, rt)
                 val seen = observeSuccession(GuardianSuccessionPolicy.tick(s, nowMs, rt), links)
                 // While it waits the notice goes out again, so that a guardian is alerted more than once.
                 if (GuardianSuccessionPolicy.reminderDue(seen)) announce(self, seen.copy(reminder = seen.reminder + 1), nowMs) else seen
@@ -534,7 +535,7 @@ internal class FamilyContinuityService(
      */
     fun onSuccessionNotice(self: String, author: String, payload: String, nowMs: Long): HandlerResult {
         val s = runCatchingCancellable { json.decodeFromString(GuardianSuccession.serializer(), payload) }.getOrNull()
-            ?.copy(elapsed = null, delivery = null)
+            ?.copy(elapsed = null, delivery = null, sinceRefusal = null)
         val all = successionNotices()
         // Ninth audit (3): a notice belongs to the child that sent it. The one kept under an id used to be looked up
         // by the id alone, so anybody who knew the id of a waiting succession (the proposed guardian, a co-guardian)
@@ -934,7 +935,13 @@ internal class FamilyContinuityService(
             val successions = ListSerializer(GuardianSuccession.serializer())
             settings.get(KEY_SUCCESSIONS)?.takeIf { it.isNotBlank() }
                 ?.let { raw -> runCatchingCancellable { Wire.json.decodeFromString(successions, raw) }.getOrNull() }
-                ?.map { if (it.status == SuccessionStatus.WAITING) movedToThisPhone(db, it) else it }
+                ?.map {
+                    when {
+                        it.status == SuccessionStatus.WAITING -> movedToThisPhone(db, it)
+                        // The pause after a refusal keeps what it reached and goes on by this phone's clocks.
+                        else -> it.copy(sinceRefusal = it.sinceRefusal?.let(ElapsedTallyPolicy::movedToAnotherPhone))
+                    }
+                }
                 ?.let { settings.put(SettingRow(KEY_SUCCESSIONS, Wire.json.encodeToString(successions, it))) }
             settings.get(KEY_MAJORITY)?.takeIf { it.isNotBlank() }
                 ?.let { raw -> runCatchingCancellable { Wire.json.decodeFromString(MajorityState.serializer(), raw) }.getOrNull() }

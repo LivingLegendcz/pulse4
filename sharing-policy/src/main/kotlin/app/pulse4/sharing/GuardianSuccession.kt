@@ -287,9 +287,19 @@ object GuardianSuccessionPolicy {
 
     private fun counted(s: GuardianSuccession): Long = s.elapsed?.accumulatedMs ?: 0L
 
-    /** Whose confirmation of the notice starts the veto period: the replaced guardian and the other guardians. */
-    fun informers(s: GuardianSuccession, links: List<FamilyLink>): Set<String> =
-        guardianLinkParents(s.childId, links) + s.oldGuardianId - s.newGuardianId
+    /**
+     * Whose confirmation of the notice starts the veto period: the replaced guardian and the other qualified guardians
+     * ([GuardianConsentPolicy.verifiedGuardians] over the child's own consent [records]).
+     *
+     * Audit 10 (33): this used to be every parent of a VERIFIED link. A link can be VERIFIED and its parent still be
+     * no guardian (no founding link and no approved `GUARDIAN_ADD`: the guardians refused it, or took the approval
+     * back). The confirmation of such a phone, which may be the child's accomplice, started the one-week veto period
+     * in place of the four weeks that silence has to last, so a guardian out of reach for a week lost the supervision
+     * without having seen the notice. Such a phone still gets the notice and may refuse ([mayVeto]: refusing only
+     * keeps things as they are), but its confirmation says nothing about what the guardians know.
+     */
+    fun informers(s: GuardianSuccession, links: List<FamilyLink>, records: List<ConsentRecord>): Set<String> =
+        GuardianConsentPolicy.verifiedGuardians(s.childId, links, records) + s.oldGuardianId - s.newGuardianId
 
     /** The notice [eventId] went to [recipient]; the last [MAX_SENT_IDS] per recipient are kept. */
     fun noteSent(s: GuardianSuccession, recipient: String, eventId: String): GuardianSuccession {

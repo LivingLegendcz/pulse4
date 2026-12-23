@@ -75,7 +75,7 @@ class GuardianSuccessionTest {
     @Test
     fun `the veto period runs from the first confirmation of a guardian's phone`() {
         val links = listOf(Fx.founderLink, Fx.secondLink)
-        assertEquals(setOf(Fx.GUARDIAN, Fx.GUARDIAN2), GuardianSuccessionPolicy.informers(succession(), links), "the new identity's own answer does not count")
+        assertEquals(setOf(Fx.GUARDIAN, Fx.GUARDIAN2), GuardianSuccessionPolicy.informers(succession(), links, listOf(Fx.addApproved)), "the new identity's own answer does not count")
         // Nobody confirmed for three days; then the co-guardian's phone shows the notice.
         val quiet = waitDays(succession(), 3)
         assertEquals(25 * day, GuardianSuccessionPolicy.remainingMs(quiet))
@@ -87,6 +87,24 @@ class GuardianSuccessionTest {
         // A later confirmation of another phone does not move the start.
         assertEquals(3 * day, GuardianSuccessionPolicy.noteInformed(sixDays).delivery!!.informedAtMs)
         assertTrue(GuardianSuccessionPolicy.canComplete(waitDays(sixDays, 1, fromDay = 9), links, newLinkAccepted = true))
+    }
+
+    @Test
+    fun `a verified link without the guardians' approval does not start the veto period`() {
+        // Audit 10 (33): guardian2 holds a VERIFIED link, but no guardian approved it (or the approval was refused
+        // later): it is no guardian, and what its phone confirms says nothing about what the guardians know.
+        val links = listOf(Fx.founderLink, Fx.secondLink)
+        assertEquals(setOf(Fx.GUARDIAN), GuardianSuccessionPolicy.informers(succession(), links, emptyList()))
+        val newer = Fx.guardianAdd(requestId = "a2", version = 2L)
+        val refused = ConsentRecord(newer, ConsentStatus.REJECTED, Fx.decide(newer, ConsentVerdict.REJECTED))
+        assertEquals(setOf(Fx.GUARDIAN), GuardianSuccessionPolicy.informers(succession(), links, listOf(Fx.addApproved, refused)))
+        // The replaced guardian always counts, qualified or not; the proposed identity never does.
+        assertEquals(
+            setOf(Fx.GUARDIAN2),
+            GuardianSuccessionPolicy.informers(succession(old = Fx.GUARDIAN2, new = Fx.GUARDIAN), links, emptyList()),
+        )
+        // Such a phone may still refuse: a refusal only keeps things as they are.
+        assertTrue(GuardianSuccessionPolicy.mayVeto(succession(), Fx.GUARDIAN2, links))
     }
 
     @Test

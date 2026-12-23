@@ -8,6 +8,7 @@ import app.pulse4.android.ui.KEY_BIRTH_DATE
 import app.pulse4.domain.PLog
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.AgeState
+import app.pulse4.sharing.ConsentRecord
 import app.pulse4.sharing.ConsentStatus
 import app.pulse4.sharing.ConsentSubject
 import app.pulse4.sharing.ElapsedTallyPolicy
@@ -313,9 +314,9 @@ internal class FamilyContinuityService(
      * or another guardian starts the veto period; any other answer of the replaced guardian's phone, or a message
      * from it, shows that the phone is in use and not lost.
      */
-    private fun observeSuccession(s: GuardianSuccession, links: List<FamilyLink>): GuardianSuccession {
+    private fun observeSuccession(s: GuardianSuccession, links: List<FamilyLink>, records: List<ConsentRecord>): GuardianSuccession {
         val delivery = s.delivery ?: return s
-        val informers = GuardianSuccessionPolicy.informers(s, links)
+        val informers = GuardianSuccessionPolicy.informers(s, links, records)
         var out = s
         val open = LinkedHashMap<String, List<String>>()
         for ((recipient, ids) in delivery.sent) {
@@ -409,12 +410,14 @@ internal class FamilyContinuityService(
             // A refused replacement is sampled too while its pause lasts (ninth audit, 25).
             if (all.none { it.status == SuccessionStatus.WAITING || GuardianSuccessionPolicy.refusedRecently(it) }) return@inTransaction
             val links = consent.links()
+            // Audit 10 (33): only the replaced guardian and the qualified guardians start the veto period.
+            val records = consent.verifiedChildRecords(self)
             all.filter { it.status == SuccessionStatus.WAITING }.forEach { s ->
                 refusedAsGuardian(s.newGuardianId)?.let { by -> end(self, s, SuccessionStatus.VETOED, by.ifEmpty { null }, nowMs) }
             }
             val ticked = successions().map { s ->
                 if (s.status != SuccessionStatus.WAITING) return@map GuardianSuccessionPolicy.tick(s, nowMs, rt)
-                val seen = observeSuccession(GuardianSuccessionPolicy.tick(s, nowMs, rt), links)
+                val seen = observeSuccession(GuardianSuccessionPolicy.tick(s, nowMs, rt), links, records)
                 // While it waits the notice goes out again, so that a guardian is alerted more than once.
                 if (GuardianSuccessionPolicy.reminderDue(seen)) announce(self, seen.copy(reminder = seen.reminder + 1), nowMs) else seen
             }

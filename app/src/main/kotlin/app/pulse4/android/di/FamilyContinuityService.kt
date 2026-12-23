@@ -47,7 +47,13 @@ internal data class SuccessionNotice(
     val succession: GuardianSuccession,
     val receivedAtMs: Long,
     val vetoedAtMs: Long? = null,
-)
+) {
+    /**
+     * Audit 10 (26): a notice is the notice of one child's succession. The id alone names nothing: any sender can
+     * choose it, so a notice is kept, found, replaced and refused by the child that sent it together with the id.
+     */
+    fun isOf(childId: String, successionId: String): Boolean = succession.childId == childId && succession.id == successionId
+}
 
 /**
  * Which succession notices a guardian's phone keeps (ninth audit, finding 30). The list used to be the newest 32 of
@@ -541,11 +547,14 @@ internal class FamilyContinuityService(
         // by the id alone, so anybody who knew the id of a waiting succession (the proposed guardian, a co-guardian)
         // could send a notice of its own with that id and an end state: it replaced the child's waiting notice,
         // and the guardian could no longer refuse a replacement whose veto period was already running.
-        val existing = s?.let { n -> all.firstOrNull { it.succession.id == n.id && it.succession.childId == author } }
-        val taken = s != null && all.any { it.succession.id == s.id && it.succession.childId != author }
+        // Audit 10 (26): the answer to that was to refuse an id that another sender already used, and then whoever
+        // sent first owned the id: the same peer sent its own notice ahead of the child's, and the child's real one
+        // was refused. A notice is now kept under the child and the id together ([SuccessionNotice.isOf]): each
+        // sender has its own notices, and nobody's notice replaces, hides or blocks another sender's.
+        val existing = s?.let { n -> all.firstOrNull { it.isOf(author, n.id) } }
         return when {
             s == null -> HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
-            s.childId != author || taken || !concernsMe(self, s) -> HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+            s.childId != author || !concernsMe(self, s) -> HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
             existing != null && !changes(existing.succession, s) -> HandlerResult.Stale
             else -> {
                 saveNotices(all.filter { it !== existing } + takeNotice(self, s, existing, nowMs))
@@ -586,17 +595,21 @@ internal class FamilyContinuityService(
         self == s.newGuardianId || self == s.oldGuardianId ||
             consent.links().any { it.parentId == self && it.childId == s.childId && it.status in LINKED }
 
-    /** Guardian: "this is not my new phone" / "this must not happen"; the proposed identity: "not me". */
-    fun vetoSuccession(successionId: String, nowMs: Long = System.currentTimeMillis()): Result<Unit> {
+    /**
+     * Guardian: "this is not my new phone" / "this must not happen"; the proposed identity: "not me". The notice is
+     * named by the child that sent it and its id (audit 10, finding 26): the refusal goes to that child and marks
+     * that notice only, whatever other senders keep under the same id.
+     */
+    fun vetoSuccession(childId: String, successionId: String, nowMs: Long = System.currentTimeMillis()): Result<Unit> {
         val result = runCatchingCancellable {
             val self = selfId()
             inTransaction {
                 val all = successionNotices()
-                val n = requireNotNull(all.firstOrNull { it.succession.id == successionId }) { "Unknown succession" }
+                val n = requireNotNull(all.firstOrNull { it.isOf(childId, successionId) }) { "Unknown succession" }
                 check(n.succession.status == SuccessionStatus.WAITING) { "The succession is no longer waiting" }
                 check(n.vetoedAtMs == null) { "Already refused" }
                 emitVeto(self, n.succession, nowMs)
-                saveNotices(all.map { if (it.succession.id == successionId) it.copy(vetoedAtMs = nowMs) else it })
+                saveNotices(all.map { if (it.isOf(childId, successionId)) it.copy(vetoedAtMs = nowMs) else it })
             }
         }
         if (result.isSuccess) onUrgent() else settings.invalidate(setOf(KEY_SUCCESSION_NOTICES))

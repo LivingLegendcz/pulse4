@@ -401,19 +401,21 @@ private fun SuccessionNoticesCard(sl: ServiceLocator, info: FamilyContinuityInfo
         it.succession.status == SuccessionStatus.WAITING || now - (it.succession.finishedAtMs ?: it.receivedAtMs) < RECENT_MS
     }
     if (shown.isEmpty()) return
+    // Audit 10 (26): the notice the dialog is about is named by its child and its id, never by the id alone.
     var vetoing by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val failed = stringResource(R.string.identity_action_failed, "%s")
+    val target = shown.firstOrNull { successionNoticeKey(it) == vetoing }?.succession
     // The proposed identity declines ("not me"); a guardian refuses ("this must not happen").
-    val declining = shown.any { it.succession.id == vetoing && it.succession.newGuardianId == info.selfId }
+    val declining = target?.newGuardianId == info.selfId
     IdentityPanel(FcWarn.copy(alpha = 0.45f)) {
         Title(R.string.succession_notice_title)
         shown.forEach { n ->
             Spacer(Modifier.height(6.dp))
-            SuccessionNoticeRow(info, n, onVeto = { vetoing = it })
+            SuccessionNoticeRow(info, n, onVeto = { vetoing = successionNoticeKey(n) })
         }
     }
-    vetoing?.let { id ->
+    target?.let { refused ->
         IdentityDialog(
             title = if (declining) R.string.succession_decline_title else R.string.succession_veto_title,
             text = stringResource(if (declining) R.string.succession_decline_text else R.string.succession_veto_text),
@@ -422,7 +424,7 @@ private fun SuccessionNoticesCard(sl: ServiceLocator, info: FamilyContinuityInfo
             onConfirm = {
                 vetoing = null
                 scope.launch {
-                    val result = withContext(Dispatchers.IO) { sl.familyContinuity.vetoSuccession(id) }
+                    val result = withContext(Dispatchers.IO) { sl.familyContinuity.vetoSuccession(refused.childId, refused.id) }
                     refresh(result.exceptionOrNull()?.let { failed.format(it.message.orEmpty()) })
                 }
             },
@@ -430,6 +432,12 @@ private fun SuccessionNoticesCard(sl: ServiceLocator, info: FamilyContinuityInfo
         )
     }
 }
+
+/**
+ * Names one stored notice on the screen (audit 10, finding 26): the child that sent it and the id it chose. The
+ * child's identity is the checked sender's address, which has no `/` in it, so two notices never share a key.
+ */
+internal fun successionNoticeKey(n: SuccessionNotice): String = "${n.succession.childId}/${n.succession.id}"
 
 /** How a guardian's phone names an identity of a succession notice: [hint] is the name the child's phone wrote. */
 internal fun successionNameLabel(contacts: List<ContactRow>, id: String, hint: String?): GivenNames.Label =
@@ -447,7 +455,7 @@ private fun givenByChild(info: FamilyContinuityInfo, id: String, hint: String): 
 }
 
 @Composable
-private fun SuccessionNoticeRow(info: FamilyContinuityInfo, n: SuccessionNotice, onVeto: (String) -> Unit) {
+private fun SuccessionNoticeRow(info: FamilyContinuityInfo, n: SuccessionNotice, onVeto: () -> Unit) {
     val s = n.succession
     val child = info.name(s.childId)
     // Ninth audit (14): the two names in the notice were written by the child's phone. Whoever holds that phone
@@ -471,7 +479,7 @@ private fun SuccessionNoticeRow(info: FamilyContinuityInfo, n: SuccessionNotice,
     when {
         status != null -> Unit
         n.vetoedAtMs != null -> Text(stringResource(R.string.succession_vetoed_by_you), style = MaterialTheme.typography.labelSmall, color = FcMuted)
-        else -> TextButton(onClick = { onVeto(s.id) }) { Text(stringResource(R.string.succession_veto), color = FcDanger) }
+        else -> TextButton(onClick = onVeto) { Text(stringResource(R.string.succession_veto), color = FcDanger) }
     }
 }
 

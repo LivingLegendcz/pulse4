@@ -85,7 +85,7 @@ internal class FamilyNoticeNotificationsTest : IdentityWorld() {
         assertEquals(listOf(first.tag, again.tag), momNotes.poster.alerted, "the repetition made a sound of its own")
 
         // Mom refuses: her notification goes, the child's phone says who refused.
-        assertTrue(mom.family.vetoSuccession(s.id, t + 1).isSuccess)
+        assertTrue(mom.family.vetoSuccession(s.childId, s.id, t + 1).isSuccess)
         assertTrue(momNotes.sync(t + 1).visible.isEmpty(), "a refused replacement asks for nothing any more")
         assertTrue(deliver(mom, child, t + 2).all { it is Outcome.Applied })
         val refused = childNotes.sync(t + 2).visible.single()

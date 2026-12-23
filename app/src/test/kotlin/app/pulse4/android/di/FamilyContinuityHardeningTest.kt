@@ -232,8 +232,8 @@ internal class FamilyContinuityHardeningTest : IdentityWorld() {
         val second = child.family.startSuccession(mom.id, adult.id, now + 104).getOrThrow()
         deliver(child, adult, now + 105)
         assertTrue(adult.notices.isEmpty(), "the proposed identity is not asked to review itself")
-        assertTrue(adult.family.vetoSuccession(second.id, now + 106).isSuccess, "not my child, not me")
-        assertFalse(adult.family.vetoSuccession(second.id, now + 107).isSuccess, "once is enough")
+        assertTrue(adult.family.vetoSuccession(second.childId, second.id, now + 106).isSuccess, "not my child, not me")
+        assertFalse(adult.family.vetoSuccession(second.childId, second.id, now + 107).isSuccess, "once is enough")
         deliver(adult, child, now + 108)
         val declined = child.family.successions().single { it.id == second.id }
         assertEquals(SuccessionStatus.VETOED to adult.id, declined.status to declined.vetoedBy)
@@ -250,7 +250,7 @@ internal class FamilyContinuityHardeningTest : IdentityWorld() {
         child.knows(first, second); first.knows(child); second.knows(child)
         val s = child.family.startSuccession(mom.id, first.id, now + 100).getOrThrow()
         deliver(child, mom, now + 101)
-        assertTrue(mom.family.vetoSuccession(s.id, now + 102).isSuccess)
+        assertTrue(mom.family.vetoSuccession(s.childId, s.id, now + 102).isSuccess)
         deliver(mom, child, now + 103)
 
         assertEquals(SuccessionCheck.RECENTLY_REFUSED, child.family.checkSuccession(mom.id, second.id))

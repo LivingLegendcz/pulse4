@@ -122,7 +122,7 @@ internal class GuardianSuccessionFlowTest : IdentityWorld() {
         assertEquals(stranger.id, notice.succession.newGuardianId)
         assertEquals(listOf(FamilyNoticeKind.SUCCESSION_TO_REVIEW to child.id), mom.notices, "the old phone is told at once")
         assertTrue(stranger.notices.isEmpty(), "the new identity has nothing to refuse")
-        assertTrue(mom.family.vetoSuccession(s.id, now + 105).isSuccess)
+        assertTrue(mom.family.vetoSuccession(s.childId, s.id, now + 105).isSuccess)
         assertTrue(deliver(mom, child, now + 106).all { it is Outcome.Applied })
         assertEquals(listOf(FamilyNoticeKind.SUCCESSION_REFUSED to mom.id), child.notices)
 
@@ -150,7 +150,7 @@ internal class GuardianSuccessionFlowTest : IdentityWorld() {
         assertNotNull(stranger.share.respondFamilyLink(s.newLinkId, true, now + 102))
         deliver(stranger, child, now + 103)
         deliver(child, mom, now + 104)
-        assertTrue(mom.family.vetoSuccession(s.id, now + 105).isSuccess)
+        assertTrue(mom.family.vetoSuccession(s.childId, s.id, now + 105).isSuccess)
 
         child.noticeFailure = IllegalStateException("the notifier is broken")
         assertTrue(deliver(mom, child, now + 106).all { it is Outcome.Applied })
@@ -212,7 +212,7 @@ internal class GuardianSuccessionFlowTest : IdentityWorld() {
         child.knows(momNew); momNew.knows(child)
         val s = child.family.startSuccession(mom.id, momNew.id, now + 100).getOrThrow()
         assertTrue(deliver(child, dad, now + 101).any { it is Outcome.Applied })
-        assertTrue(dad.family.vetoSuccession(s.id, now + 102).isSuccess)
+        assertTrue(dad.family.vetoSuccession(s.childId, s.id, now + 102).isSuccess)
         deliver(dad, child, now + 103)
         assertEquals(SuccessionStatus.VETOED to dad.id, child.family.successions().single().let { it.status to it.vetoedBy })
 

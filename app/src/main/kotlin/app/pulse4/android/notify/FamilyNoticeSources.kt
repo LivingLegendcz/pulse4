@@ -67,10 +67,18 @@ internal object FamilyNoticeRequests {
         name: (String) -> String?,
         nowMs: Long,
     ): List<IncomingRequest> {
+        // Audit 10 (26): značku náhrady volí telefon, který ji ohlásil, takže dvě zprávy různých odesílatelů mohou
+        // nést stejnou. Oznámení by pak splynula v jedno a to cizí by zakrylo zprávu vlastního dítěte. Kde značka
+        // sama nestačí, nese oznámení i odesílatele.
+        val sharedIds = successions.groupBy { it.succession.id }.filterValues { n -> n.distinctBy { it.succession.childId }.size > 1 }.keys
         val toReview = successions
             // Navrhovaný nový zástupce se neupozorňuje: čeká na něj žádost o propojení (stejně jako `takeNotice`).
             .filter { it.succession.status == SuccessionStatus.WAITING && it.vetoedAtMs == null && it.succession.newGuardianId != self }
-            .map { IncomingRequest(RequestKind.GUARDIAN_SUCCESSION, "${it.succession.id}#${it.succession.reminder}", from = name(it.succession.childId)) }
+            .map {
+                val s = it.succession
+                val id = if (s.id in sharedIds) "${s.id}@${s.childId}" else s.id
+                IncomingRequest(RequestKind.GUARDIAN_SUCCESSION, "$id#${s.reminder}", from = name(s.childId))
+            }
         val claims = majority
             .filter { it.claim.status == MajorityStatus.CLAIMED && it.releasedAtMs == null && it.objectedAtMs == null }
             .map { IncomingRequest(RequestKind.MAJORITY_CLAIM, "${it.claim.childId}@${it.claim.claimedAtMs}#${it.claim.reminder}", from = name(it.claim.childId)) }

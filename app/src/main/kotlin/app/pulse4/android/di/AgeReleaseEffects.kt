@@ -135,7 +135,7 @@ internal class AgeReleaseEffects(
             links.isEmpty() -> HandlerResult.Stale
             // A key that came with a refused notice is not kept ([CoGuardianRecords.allOrNothing]).
             else -> c.coGuardians.allOrNothing(kept = { it == HandlerResult.Applied }) {
-                if (signedByGuardian(self, release, nowMs)) {
+                if (forCurrentLinks(self, release, links) && signedByGuardian(self, release, nowMs)) {
                     endGuardianSide(author, links)
                     HandlerResult.Applied
                 } else {
@@ -143,6 +143,18 @@ internal class AgeReleaseEffects(
                 }
             }
         }
+    }
+
+    /**
+     * A signed release stays valid as bytes, so an old one must not end a supervision that began after it: the child
+     * could keep the notice of an earlier release and send it again once it is under this guardian anew. This
+     * phone's own release names the link it released, which must be one of its current links; a co-guardian's release
+     * counts only when it was issued after this phone's current link to the child came into force.
+     */
+    private fun forCurrentLinks(self: String, release: GuardianAgeRelease, links: List<FamilyLink>): Boolean {
+        if (release.guardianId == self) return links.any { it.id == release.linkId }
+        val since = links.maxOfOrNull { it.verifiedAtMs ?: it.createdAtMs } ?: return false
+        return release.issuedAtMs >= since
     }
 
     /** The checks of [app.pulse4.sharing.AgeProfilePolicy.applyRelease] that do not depend on when the notice arrives. */

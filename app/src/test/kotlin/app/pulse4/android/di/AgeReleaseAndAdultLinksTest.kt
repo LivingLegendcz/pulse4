@@ -96,6 +96,36 @@ class AgeReleaseAndAdultLinksTest : ConsentWorld() {
     }
 
     @Test
+    fun `the guardian's own release of an earlier link does not end the current supervision`() {
+        val child = Party("child", 1); val guardian = Party("guardian", 2)
+        val l = link(child, guardian)
+        // what the child would keep from a release under an earlier link with the same guardian
+        val unsigned = app.pulse4.sharing.GuardianAgeRelease(
+            guardianId = guardian.id, childId = child.id, linkId = "earlier-link", nonce = "0b".repeat(16),
+            issuedAtMs = now - 1000, expiresAtMs = now + 60_000, signatureHex = "",
+        )
+        val sig = app.pulse4.sync.E2eeCrypto.signDetached(guardian.priv, app.pulse4.sharing.ConsentCanonical.ageRelease(unsigned))
+        val old = unsigned.copy(signatureHex = sig.joinToString("") { "%02x".format(it) })
+        fun send(r: app.pulse4.sharing.GuardianAgeRelease, at: Long): Outcome = guardian.receiver.receive(
+            child.id,
+            app.pulse4.sync.Wire.encode(
+                app.pulse4.sync.MessageBuilder(child.id).build(
+                    guardian.id, app.pulse4.sync.Kinds.GUARDIAN_AGE_RELEASED, "age_release", r.nonce, at,
+                    app.pulse4.sync.Wire.json.encodeToString(app.pulse4.sharing.GuardianAgeRelease.serializer(), r), at,
+                ),
+            ),
+            at,
+        )
+        assertTrue(send(old, now + 5) is Outcome.Rejected)
+        assertEquals(AgeProfile.MINOR, guardian.share.familyLinks().single { it.id == l.id }.childAgeProfile)
+        // the same release naming the current link is believed
+        val current = unsigned.copy(linkId = l.id, nonce = "0c".repeat(16))
+        val sig2 = app.pulse4.sync.E2eeCrypto.signDetached(guardian.priv, app.pulse4.sharing.ConsentCanonical.ageRelease(current))
+        assertTrue(send(current.copy(signatureHex = sig2.joinToString("") { "%02x".format(it) }), now + 6) is Outcome.Applied)
+        assertEquals(AgeProfile.ADULT, guardian.share.familyLinks().single { it.id == l.id }.childAgeProfile)
+    }
+
+    @Test
     fun `after the age release ending the old link keeps the adult's sharing and circles`() {
         val child = Party("child", 1); val guardian = Party("guardian", 2)
         link(child, guardian)

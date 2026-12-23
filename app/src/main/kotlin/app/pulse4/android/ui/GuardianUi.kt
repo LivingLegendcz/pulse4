@@ -68,6 +68,7 @@ import app.pulse4.sharing.AgeProfile
 import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.ConsentStatus
 import app.pulse4.sharing.ConsentSubject
+import app.pulse4.sharing.ConsentVerdict
 import app.pulse4.sharing.DecisionProof
 import app.pulse4.sharing.FamilyLink
 import app.pulse4.sharing.FamilyLinkStatus
@@ -158,6 +159,45 @@ internal fun coGuardianLabel(guardianId: String?, item: ConsentItem, contacts: L
         local != null -> local
         item.request.displayNames[guardianId].isNullOrBlank() -> "druhý rodič …${guardianId.takeLast(4)}"
         else -> resolveGuardianDisplayName(guardianId, emptyMap(), item.request.displayNames)
+    }
+}
+
+/** Audit 9 (24): what the child's phone says another guardian decided, shown as that phone's word and nothing more. */
+@Suppress("FunctionNaming")
+@Composable
+private fun UnverifiedClaimNote(item: ConsentItem, contacts: List<ContactRow>) {
+    val claim = item.unverifiedClaim ?: return
+    val who = coGuardianLabel(claim.guardianId, item, contacts)
+    val text = if (claim.verdict == ConsentVerdict.APPROVED) R.string.consent_guardian_claim_approved else R.string.consent_guardian_claim_rejected
+    Spacer(Modifier.height(4.dp))
+    Text(stringResource(text, who), style = MaterialTheme.typography.labelSmall, color = Amber)
+    Text(stringResource(R.string.consent_guardian_how_to_verify), style = MaterialTheme.typography.labelSmall, color = Muted)
+}
+
+/** Audit 9 (24): a few recent rows under one heading, each with the request and one line of explanation. */
+@Suppress("FunctionNaming")
+@Composable
+private fun ReportedRowsPanel(
+    title: String,
+    rows: List<ConsentItem>,
+    contacts: List<ContactRow>,
+    nameOf: (String) -> String,
+    line: @Composable (ConsentItem) -> String,
+) {
+    if (rows.isEmpty()) return
+    PanelCard(Amber.copy(alpha = 0.35f)) {
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
+        rows.forEach { item ->
+            val itemNameOf = remember(item.requestId, item.request.displayNames, contacts) {
+                nameResolver(contacts, item.request.displayNames)
+            }
+            val d = remember(item.requestId, item.request.displayNames, contacts) {
+                ConsentDiff.describe(item.request, itemNameOf, planNameOf = { "tréninkový plán" })
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("${nameOf(item.request.childId)}: ${d.title}", fontWeight = FontWeight.Bold, color = Color.White)
+            Text(line(item), style = MaterialTheme.typography.labelSmall, color = Soft)
+        }
     }
 }
 
@@ -794,7 +834,10 @@ internal fun GuardianInboxSection(sl: ServiceLocator, onNotice: (String) -> Unit
     val recentByOther = remember(allItems, selfId) {
         selfId?.let { recentCoGuardianDecisions(allItems, it, System.currentTimeMillis()) }.orEmpty()
     }
-    if (inbox.isEmpty() && recentByOther.isEmpty()) return
+    // Audit 9 (24): what only the child's phone says about another guardian, and requests it reported void.
+    val reported = remember(allItems) { recentUnverifiedReports(allItems, System.currentTimeMillis()) }
+    val voided = remember(allItems) { recentlyVoidedRequests(allItems, System.currentTimeMillis()) }
+    if (listOf(inbox, recentByOther, reported, voided).all { it.isEmpty() }) return
 
     inbox.forEach { item ->
         val itemNameOf = remember(item.requestId, item.request.displayNames, contacts) {
@@ -825,6 +868,7 @@ internal fun GuardianInboxSection(sl: ServiceLocator, onNotice: (String) -> Unit
                     Text(d.headline, style = MaterialTheme.typography.labelSmall, color = Soft)
                 }
             }
+            UnverifiedClaimNote(item, contacts)
             Spacer(Modifier.height(6.dp))
             DiffLines(d.lines)
             if (!d.firstApproval && d.lines.isEmpty()) {
@@ -920,6 +964,13 @@ internal fun GuardianInboxSection(sl: ServiceLocator, onNotice: (String) -> Unit
             }
         }
     }
+    ReportedRowsPanel(stringResource(R.string.consent_guardian_reported_title), reported, contacts, nameOf) { item ->
+        val text = if (item.status == ConsentStatus.APPROVED) R.string.consent_guardian_reported_approved else R.string.consent_guardian_reported_rejected
+        stringResource(text, coGuardianDeciderLabel(item, contacts))
+    }
+    ReportedRowsPanel(stringResource(R.string.consent_guardian_voided_title), voided, contacts, nameOf) {
+        stringResource(R.string.consent_guardian_voided_text)
+    }
 }
 
 /** Number of requests waiting for this guardian (drives the banner and the tab counter). */
@@ -1005,11 +1056,10 @@ internal fun MyChildrenSection(sl: ServiceLocator, onNotice: (String) -> Unit = 
     }
 
     children.forEach { link ->
-        // newest approved version per subject; the guardian-add approvals are shown but can never be revoked
-        val approved = items.filter {
-            it.role == ConsentRole.GUARDIAN_IN && it.status == ConsentStatus.APPROVED && it.request.childId == link.childId
-        }.groupBy { it.subject to it.subjectId }.values.map { rows -> rows.maxBy { it.permissionVersion } }
-            .sortedBy { it.createdAtMs }
+        // newest approved version per subject; the guardian-add approvals are shown but can never be revoked.
+        // Audit 9 (24): with how each approval is known; this guardian's own approval stays listed also after the
+        // child's phone reported it void, and what only the child's phone says is marked as such.
+        val approved = remember(items, link.childId) { guardianApprovals(items, link.childId) }
         PanelCard(Teal.copy(alpha = 0.4f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Person, contentDescription = null, tint = Teal, modifier = Modifier.size(18.dp))
@@ -1022,31 +1072,54 @@ internal fun MyChildrenSection(sl: ServiceLocator, onNotice: (String) -> Unit = 
             if (approved.isEmpty()) {
                 Text(stringResource(R.string.ui_zatim_nemate_schvalene_zadne_sdileni_tohoto), style = MaterialTheme.typography.bodySmall, color = Muted)
             }
-            approved.forEach { item ->
+            approved.forEach { approval ->
+                val item = approval.item
                 val itemNameOf = remember(item.requestId, item.request.displayNames, contacts) {
                     nameResolver(contacts, item.request.displayNames)
                 }
                 val d = ConsentDiff.describe(item.request.copy(baseline = null), itemNameOf, planNameOf = { "tréninkový plán" })
+                val addsGuardian = item.subject == ConsentSubject.GUARDIAN_ADD
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.Top) {
                     Column(Modifier.weight(1f)) {
                         Text(d.title, fontWeight = FontWeight.Bold, color = Color.White)
-                        if (item.decision != null && item.decision.guardianId != me) {
-                            val decider = coGuardianDeciderLabel(item, contacts)
-                            Text(
-                                "Schválil(a): $decider",
+                        when (approval.proof) {
+                            DecisionProof.OWN -> Unit
+                            DecisionProof.VERIFIED -> Text(
+                                "Schválil(a): ${coGuardianLabel(approval.approverId, item, contacts)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Sky,
+                            )
+                            DecisionProof.UNVERIFIED -> {
+                                Text(
+                                    stringResource(
+                                        if (approval.afterOwnRefusal) R.string.consent_guardian_claim_after_own_refusal else R.string.consent_guardian_reported_approved,
+                                        coGuardianLabel(approval.approverId, item, contacts),
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Amber,
+                                )
+                                if (approval.afterOwnRefusal && !addsGuardian) {
+                                    Text(stringResource(R.string.consent_guardian_can_revoke_hint), style = MaterialTheme.typography.labelSmall, color = Amber)
+                                }
+                            }
+                        }
+                        if (approval.reportedVoid) {
+                            Text(
+                                stringResource(if (addsGuardian) R.string.consent_guardian_add_reported_void else R.string.consent_guardian_own_reported_void),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Amber,
                             )
                         }
                         d.lines.filter { it.kind != ConsentDiff.Kind.INFO }.forEach {
                             Text("${it.label}: ${it.text}", style = MaterialTheme.typography.labelSmall, color = Soft)
                         }
                     }
-                    if (item.subject != ConsentSubject.GUARDIAN_ADD) {
-                        TextButton(onClick = { revokeTarget = item }) { Text(stringResource(R.string.ui_odvolat), color = Rose) }
-                    } else {
-                        StatusChip("Rodič", Teal)
+                    when {
+                        !addsGuardian -> TextButton(onClick = { revokeTarget = item }) { Text(stringResource(R.string.ui_odvolat), color = Rose) }
+                        // Nobody is shown as a parent on the word of the child's phone alone.
+                        approval.proof == DecisionProof.UNVERIFIED -> StatusChip(stringResource(R.string.consent_guardian_unverified_chip), Amber)
+                        else -> StatusChip("Rodič", Teal)
                     }
                 }
             }

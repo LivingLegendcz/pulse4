@@ -151,7 +151,8 @@ internal class FamilyNoticeNotificationsTest : IdentityWorld() {
         assertTrue(repeated.key.endsWith("#${mom.family.majorityNotices().single().claim.reminder}") && !repeated.key.endsWith("#0"))
         assertEquals(2, momNotes.poster.alerted.size)
 
-        t = step(child, t, 23 * day)
+        // Audit 10 (27): the period is over and mom's phone answers the last call.
+        t = heardAfterPeriod(child, mom, step(child, t, 23 * day))
         run(child, t)
         assertEquals(AgeState.ADULT, child.share.ageState())
         assertTrue(deliver(child, mom, t + 1).all { it is Outcome.Applied })

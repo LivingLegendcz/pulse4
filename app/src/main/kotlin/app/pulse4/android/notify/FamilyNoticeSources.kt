@@ -41,6 +41,7 @@ internal val FamilyNoticeKind.requestKind: RequestKind
     get() = when (this) {
         FamilyNoticeKind.SUCCESSION_TO_REVIEW -> RequestKind.GUARDIAN_SUCCESSION
         FamilyNoticeKind.SUCCESSION_REFUSED -> RequestKind.GUARDIAN_SUCCESSION_REFUSED
+        FamilyNoticeKind.SUCCESSION_COMPLETED_UNEXPECTED -> RequestKind.GUARDIAN_SUCCESSION_UNEXPECTED
         FamilyNoticeKind.MAJORITY_TO_REVIEW -> RequestKind.MAJORITY_CLAIM
         FamilyNoticeKind.MAJORITY_RELEASED -> RequestKind.MAJORITY_RELEASED
         FamilyNoticeKind.MAJORITY_OBJECTED -> RequestKind.MAJORITY_OBJECTED
@@ -85,7 +86,14 @@ internal object FamilyNoticeRequests {
         val released = majority
             .filter { n -> n.releasedAtMs?.let { recent(it, nowMs, FAMILY_NOTICE_RECENT_MS) } == true }
             .map { IncomingRequest(RequestKind.MAJORITY_RELEASED, "${it.claim.childId}@${it.claim.claimedAtMs}", from = name(it.claim.childId)) }
-        return toReview + claims + released
+        // Audit 10 (4): náhrada dokončená přes odmítnutí tohoto telefonu, nebo dřív, než měl oznámení po celou lhůtu.
+        val unexpected = successions
+            .filter { n -> n.unexpected && recent(n.completedSeenAtMs ?: n.receivedAtMs, nowMs, FAMILY_NOTICE_RECENT_MS) }
+            .map {
+                val s = it.succession
+                IncomingRequest(RequestKind.GUARDIAN_SUCCESSION_UNEXPECTED, "${s.id}@${s.childId}", from = name(s.childId))
+            }
+        return toReview + unexpected + claims + released
     }
 
     /** Telefon dítěte: zástupce náhradu odmítl, nebo nesouhlasí s koncem dohledu. */
@@ -144,7 +152,9 @@ internal fun IncomingRequestNotifier.withFamilyNotices(
     nowMs: () -> Long = System::currentTimeMillis,
 ): IncomingRequestNotifier = apply {
     val names = { db.contacts().allNow().associate { it.identity to it.displayName.takeIf { n -> n.isNotBlank() } } }
-    registerSource(setOf(RequestKind.GUARDIAN_SUCCESSION, RequestKind.MAJORITY_CLAIM, RequestKind.MAJORITY_RELEASED)) {
+    registerSource(
+        setOf(RequestKind.GUARDIAN_SUCCESSION, RequestKind.GUARDIAN_SUCCESSION_UNEXPECTED, RequestKind.MAJORITY_CLAIM, RequestKind.MAJORITY_RELEASED),
+    ) {
         val known = names()
         val fc = family()
         FamilyNoticeRequests.guardianSide(selfId(), fc.successionNotices(), fc.majorityNotices(), known::get, nowMs())

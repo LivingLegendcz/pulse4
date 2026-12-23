@@ -51,6 +51,9 @@ enum class RequestKind(val route: String, val channel: RequestChannel, val asksF
     /** Dítě: zástupce náhradu odmítl. */
     GUARDIAN_SUCCESSION_REFUSED(FAMILY_ROUTE, RequestChannel.FAMILY, asksForDecision = false),
 
+    /** Zástupce: dítě náhradu dokončilo, ačkoli ji tento telefon odmítl nebo na odmítnutí neměl celou lhůtu (audit 10, nález 4). */
+    GUARDIAN_SUCCESSION_UNEXPECTED(FAMILY_ROUTE, RequestChannel.FAMILY, asksForDecision = false),
+
     /** Zástupce: telefon dítěte hlásí plnoletost podle data narození; dokud běží lhůta, lze vznést námitku (B-05). */
     MAJORITY_CLAIM(FAMILY_ROUTE, RequestChannel.FAMILY),
 

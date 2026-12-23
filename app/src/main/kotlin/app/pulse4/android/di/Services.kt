@@ -3464,6 +3464,13 @@ class ShareService internal constructor(
     }
     private val contactCleanup = ContactRemovalCleanup(data, settings, outbox, onDropContactKey)
 
+    /**
+     * Audit 10 (4): [identity] stopped being a contact through a guardian succession, and one last notice still has
+     * to reach it. Its key is kept the way a removed contact's is ([ContactRemovalCleanup.mark]): only that notice
+     * goes out and only its ACK is taken. Database only; called inside the succession's transaction.
+     */
+    internal fun keepKeyForFarewell(contact: ContactRow?, identity: String, nowMs: Long) = contactCleanup.mark(contact, identity, nowMs)
+
     /** Sixth audit (31): grants whose queued items are checked again once no share plan is running. */
     private val recipientRecheck = RecipientRecheck(data, settings, outbox) { id, recipient -> onCancelDepositCache(id, recipient) }
 

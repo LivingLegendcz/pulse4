@@ -156,6 +156,7 @@
     <string name="succession_status_waiting">zástupce o náhradě ví, %1$s</string>
     <string name="succession_status_unconfirmed">žádný telefon zástupce zatím oznámení nepotvrdil, proto se čeká déle; %1$s</string>
     <string name="succession_status_confirming">čeká na potvrzení nového telefonu nebo dalšího zástupce</string>
+    <string name="succession_status_hearing">lhůta uplynula; náhrada se dokončí, až se telefon zástupce znovu ozve, aby jeho případné odmítnutí stihlo dorazit. Když se neozve, čeká se déle.</string>
     <string name="succession_status_completed">dokončeno</string>
     <string name="succession_status_vetoed">odmítnuto</string>
     <string name="succession_status_cancelled">zrušeno</string>
@@ -167,6 +168,7 @@
     <string name="succession_notice_you_new">Dítě %1$s vás po čekací době přidá jako zástupce místo identity %2$s. Pokud to nejste vy nebo zástupcem být nemáte, odmítněte to.</string>
     <string name="succession_notice_you_old">Dítě %1$s vás nahrazuje novou identitou %2$s, jako byste přišli o telefon. Pokud to není pravda, odmítněte to.</string>
     <string name="succession_notice_finished">Dítě %1$s: náhrada %2$s → %3$s, %4$s.</string>
+    <string name="succession_notice_completed_unexpected">Telefon dítěte %1$s náhradu %2$s → %3$s dokončil, ačkoli jste ji odmítli nebo tento telefon neměl oznámení po celou lhůtu. Náhrada už platí; promluvte si s dítětem.</string>
     <string name="succession_veto">Odmítnout</string>
     <string name="succession_veto_title">Odmítnout náhradu zástupce?</string>
     <string name="succession_veto_text">Náhrada se zastaví a nic se nezmění. Odmítněte, pokud nová identita nepatří původnímu zástupci nebo pokud jeho telefon ztracený není.</string>
@@ -188,6 +190,7 @@
         <item quantity="other">Podle data narození v tomto telefonu je vám 18 let. Telefony zástupců oznámení zobrazily; když nikdo nevznese námitku, dohled skončí asi za %d dní.</item>
     </plurals>
     <string name="majority_waiting_for">Podle data narození v tomto telefonu je vám 18 let. Lhůta pro námitku začne běžet, až oznámení zobrazí telefon každého zástupce. Zatím chybí: %1$s. Telefon oznámení posílá opakovaně; zástupce vás může uvolnit i hned.</string>
+    <string name="majority_hearing">Podle data narození v tomto telefonu je vám 18 let a lhůta pro námitku uplynula. Dohled skončí, až se telefon každého zástupce znovu ozve, aby případná námitka stihla dorazit. Když se některý neozve, čeká se déle; zástupce vás může uvolnit i hned.</string>
     <string name="majority_objected">Zástupce vznesl námitku proti konci dohledu. Uvolnit vás teď může jen zástupce.</string>
     <string name="majority_released">Dohled skončil podle data narození.</string>
     <string name="majority_notice_title">Konec dohledu podle data narození</string>
@@ -221,6 +224,8 @@
     <!-- Systémová oznámení o rodinných zprávách a o změně klíče kontaktu (FamilyNoticeTexts); %1$s je jméno, pod kterým telefon druhou stranu zná. -->
     <string name="family_notice_succession_review_title">Dítě nahrazuje zástupce</string>
     <string name="family_notice_succession_review_text">%1$s nahrazuje telefon zástupce novým. Pokud to není v pořádku, odmítněte to v Nastavení → Rodina.</string>
+    <string name="family_notice_succession_unexpected_title">Zástupce nahrazen přes odmítnutí</string>
+    <string name="family_notice_succession_unexpected_text">Telefon, který znáte jako %1$s, dokončil náhradu zástupce, ačkoli jste ji odmítli nebo jste na odmítnutí neměli celou lhůtu.</string>
     <string name="family_notice_succession_refused_title">Náhrada zástupce odmítnuta</string>
     <string name="family_notice_succession_refused_text">%1$s náhradu zástupce odmítá. Nic se nemění.</string>
     <string name="family_notice_majority_review_title">Dítě hlásí plnoletost</string>

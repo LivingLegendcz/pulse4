@@ -20,6 +20,9 @@ import kotlinx.serialization.Serializable
  * Both paths end a guardian's power from the child's phone, so neither may rest on a notice that never arrived: the
  * periods run from the moment a guardian's phone confirmed it shows the notice ([SuccessionDelivery],
  * [MajorityState.heard]), the notices are repeated, and silence alone ends nothing quickly.
+ *
+ * Audit 10 (4, 27): neither may it rest on a period that only the child's phone saw passing. A period that ran out
+ * while the phone could not hear the guardian proves nothing, so both paths end through one rule, [HearingPolicy].
  */
 @Serializable
 data class ElapsedTally(
@@ -58,6 +61,72 @@ object ElapsedTallyPolicy {
     fun movedToAnotherPhone(t: ElapsedTally): ElapsedTally = t.copy(lastWallMs = NOT_SAMPLED_HERE, lastRealtimeMs = NOT_SAMPLED_HERE)
 
     private const val NOT_SAMPLED_HERE = Long.MAX_VALUE
+}
+
+/**
+ * What a child's phone knows about hearing from one party whose "no" counts in a waiting period. Times are the
+ * phone's own count ([ElapsedTally.accumulatedMs]); [mark] is the party's receipt mark, a number that grows with every
+ * message or ACK taken from that identity, so the phone's clock has no say in "did it say anything since".
+ */
+@Serializable
+data class HearingWatch(
+    val mark: Long = 0L,
+    /** When the phone last took anything from the party (or began to watch it). */
+    val heardAtMs: Long = 0L,
+    /** The phone looked at the mark at least once after the party's period ended. */
+    val sampledAfterPeriod: Boolean = false,
+    /** When the phone first took something from the party that came after the end of the party's period. */
+    val heardAfterPeriodAtMs: Long? = null,
+)
+
+/**
+ * Audit 10 (4, 27), the one rule for both waiting periods of a child's phone (the veto period of a guardian
+ * succession, the objection period of the end of minority): **the period of a party ends the decision only when the
+ * phone took a message or an ACK from that party after the period ended.** Then whatever the party sent in time (its
+ * veto, its objection) had its chance to arrive. A child that keeps its phone on but out of the guardian's reach
+ * (airplane mode with the clock running, a blocked connection) lets the period run out and hears nothing: the phone
+ * keeps waiting. A party that really vanished must not block for ever, so silence ends the wait as well, but only
+ * after [SILENT_FACTOR] periods counted from the last thing the phone took from the party, the same length that
+ * silence has to last when no guardian's phone ever confirmed the notice.
+ */
+object HearingPolicy {
+    /** Silence of a party that once confirmed has to last this many periods ([GuardianSuccessionPolicy.UNINFORMED_FACTOR]). */
+    const val SILENT_FACTOR: Long = 4L
+
+    private const val MAX_SETTLE_MS: Long = 3_600_000L
+    private const val SETTLE_DIVISOR: Long = 24L
+
+    /**
+     * After the phone heard the party again, it waits this little longer: the ACK of a repeated notice can arrive a
+     * moment before the refusal that travels with it (an hour, less for the short periods of a debug build).
+     */
+    fun settleMs(periodMs: Long): Long = minOf(MAX_SETTLE_MS, periodMs / SETTLE_DIVISOR).coerceAtLeast(1L)
+
+    /** The party is watched from now on: what it sent before does not count later. */
+    fun start(countMs: Long, mark: Long): HearingWatch = HearingWatch(mark = mark, heardAtMs = countMs)
+
+    /**
+     * A look at the party's receipt [mark] at [countMs]; [periodEndMs] is the end of the party's period. A mark that
+     * grew is something taken from the party since the last look. It counts as heard after the period only when the
+     * look before was after the period's end too, so what arrived at an unknown moment around the end does not count.
+     * A mark that went down (old receipts were pruned, the tables are another phone's) is only a new baseline.
+     */
+    fun sample(w: HearingWatch, countMs: Long, mark: Long, periodEndMs: Long): HearingWatch {
+        var out = w
+        if (mark < out.mark) out = out.copy(mark = mark)
+        if (mark > out.mark) {
+            val after = out.heardAfterPeriodAtMs ?: countMs.takeIf { out.sampledAfterPeriod }
+            out = out.copy(mark = mark, heardAtMs = countMs, heardAfterPeriodAtMs = after)
+        }
+        return if (countMs >= periodEndMs && !out.sampledAfterPeriod) out.copy(sampledAfterPeriod = true) else out
+    }
+
+    /** The count at which the party no longer holds the decision back; never before the party's period ended. */
+    fun freeAtMs(w: HearingWatch, periodEndMs: Long, periodMs: Long): Long =
+        maxOf(periodEndMs, w.heardAfterPeriodAtMs?.let { it + settleMs(periodMs) } ?: (w.heardAtMs + SILENT_FACTOR * periodMs))
+
+    /** The watch as it continues on another phone: that phone's receipts are its own, the party counts as heard now. */
+    fun movedToAnotherPhone(countMs: Long, mark: Long): HearingWatch = start(countMs, mark)
 }
 
 @Serializable
@@ -120,6 +189,11 @@ data class SuccessionDelivery(
     val oldReceiptMark: Long? = null,
     /** When the notice was last sent. */
     val remindedAtMs: Long = 0L,
+    /**
+     * Audit 10 (4): the guardians whose phone confirmed the notice, and what this phone took from each of them
+     * since ([HearingPolicy]). Missing on a record stored by an older version.
+     */
+    val watch: Map<String, HearingWatch> = emptyMap(),
 )
 
 /** Old guardian (or a co-guardian) → child: "this is not my new phone". Authenticated by the transport. */
@@ -282,8 +356,47 @@ object GuardianSuccessionPolicy {
         return if (informedAt != null) informedAt + s.vetoWindowMs else (s.delivery?.oldAliveAtMs ?: 0L) + UNINFORMED_FACTOR * s.vetoWindowMs
     }
 
-    /** Remaining waiting time as the phone counted it so far. */
+    /** Remaining waiting time as the phone counted it so far (the veto period, or the long wait of silence). */
     fun remainingMs(s: GuardianSuccession): Long = (requiredMs(s) - (s.elapsed?.accumulatedMs ?: 0L)).coerceAtLeast(0L)
+
+    /**
+     * The phone's own count at which [s] may complete (audit 10, finding 4). [requiredMs] used to be all: once a
+     * guardian's phone confirmed the notice, the week ran on the child's phone alone, and a child that kept the
+     * phone out of the guardian's reach for that week completed the replacement over a refusal sent in time. Now
+     * every guardian whose phone confirmed ([SuccessionDelivery.watch], as far as it still is one of [informers])
+     * has to be heard from after the veto period ended, or to be silent for [HearingPolicy.SILENT_FACTOR] periods
+     * ([HearingPolicy.freeAtMs]). A record that says "confirmed" without saying by whom (an older version, or the
+     * guardian who confirmed is no guardian any more) waits the long wait from the confirmation, or from the replaced
+     * phone's last sign of life.
+     */
+    fun completableAtMs(s: GuardianSuccession, informers: Set<String>): Long {
+        val d = s.delivery
+        val informedAt = d?.informedAtMs ?: return requiredMs(s)
+        val end = informedAt + s.vetoWindowMs
+        val watched = d.watch.filterKeys { it in informers }.values
+        if (watched.isEmpty()) return maxOf(end, (d.oldAliveAtMs ?: informedAt) + UNINFORMED_FACTOR * s.vetoWindowMs)
+        return watched.maxOf { HearingPolicy.freeAtMs(it, end, s.vetoWindowMs) }
+    }
+
+    /** The veto period is over and [s] only waits to hear from a guardian's phone again; how long at most. */
+    fun waitingToHearMs(s: GuardianSuccession, informers: Set<String>): Long =
+        if (s.status != SuccessionStatus.WAITING || remainingMs(s) > 0L) 0L else (completableAtMs(s, informers) - counted(s)).coerceAtLeast(0L)
+
+    /** A look at the receipt marks of the guardians whose phone confirmed ([markOf]: a guardian's newest receipt). */
+    fun sampleHearing(s: GuardianSuccession, markOf: (String) -> Long): GuardianSuccession {
+        val d = s.delivery ?: return s
+        val informedAt = d.informedAtMs ?: return s
+        if (d.watch.isEmpty()) return s
+        val end = informedAt + s.vetoWindowMs
+        val watch = d.watch.mapValues { (party, w) -> HearingPolicy.sample(w, counted(s), markOf(party), end) }
+        return if (watch == d.watch) s else s.copy(delivery = d.copy(watch = watch))
+    }
+
+    /** [s] as it continues on another phone ([markOf] reads that phone's receipts): every guardian counts as heard now. */
+    fun hearingMovedToAnotherPhone(s: GuardianSuccession, markOf: (String) -> Long): GuardianSuccession {
+        val d = s.delivery ?: return s
+        return s.copy(delivery = d.copy(watch = d.watch.mapValues { (party, _) -> HearingPolicy.movedToAnotherPhone(counted(s), markOf(party)) }))
+    }
 
     private fun counted(s: GuardianSuccession): Long = s.elapsed?.accumulatedMs ?: 0L
 
@@ -308,10 +421,15 @@ object GuardianSuccessionPolicy {
         return s.copy(delivery = d.copy(sent = d.sent + (recipient to ids), remindedAtMs = counted(s)))
     }
 
-    /** A phone that may veto confirmed that it shows the notice; the first confirmation starts the veto period. */
-    fun noteInformed(s: GuardianSuccession): GuardianSuccession {
+    /**
+     * The phone of [party], which may veto, confirmed that it shows the notice; the first confirmation starts the
+     * veto period. From its confirmation on the phone watches what it takes from that party ([receiptMark]: the
+     * party's newest receipt now), see [completableAtMs].
+     */
+    fun noteInformed(s: GuardianSuccession, party: String, receiptMark: Long): GuardianSuccession {
         val d = s.delivery ?: SuccessionDelivery()
-        return if (d.informedAtMs != null) s else s.copy(delivery = d.copy(informedAtMs = counted(s)))
+        val watch = if (party in d.watch) d.watch else d.watch + (party to HearingPolicy.start(counted(s), receiptMark))
+        return s.copy(delivery = d.copy(informedAtMs = d.informedAtMs ?: counted(s), watch = watch))
     }
 
     /** The replaced guardian's phone gave a sign of life ([receiptMark]: its newest receipt, when that was the sign). */
@@ -324,10 +442,18 @@ object GuardianSuccessionPolicy {
     fun withReceiptMark(s: GuardianSuccession, receiptMark: Long): GuardianSuccession =
         s.copy(delivery = (s.delivery ?: SuccessionDelivery()).copy(oldReceiptMark = receiptMark))
 
-    /** Is it time to send the notice of the waiting succession [s] again? */
-    fun reminderDue(s: GuardianSuccession): Boolean =
-        s.status == SuccessionStatus.WAITING &&
-            counted(s) - (s.delivery?.remindedAtMs ?: 0L) >= (s.vetoWindowMs / REMINDERS_PER_WINDOW).coerceAtLeast(1L)
+    /**
+     * Is it time to send the notice of the waiting succession [s] again? Every [REMINDERS_PER_WINDOW]th of the period,
+     * and once more right when the veto period ended: the answer to that last call is what shows that the phone can
+     * still hear the guardian ([completableAtMs]).
+     */
+    fun reminderDue(s: GuardianSuccession): Boolean {
+        if (s.status != SuccessionStatus.WAITING) return false
+        val reminded = s.delivery?.remindedAtMs ?: 0L
+        val end = s.delivery?.informedAtMs?.let { it + s.vetoWindowMs }
+        val lastCall = end != null && counted(s) >= end && reminded < end
+        return lastCall || counted(s) - reminded >= (s.vetoWindowMs / REMINDERS_PER_WINDOW).coerceAtLeast(1L)
+    }
 
     /**
      * Who may end a waiting succession from outside: the replaced identity itself (its key still exists, so the phone
@@ -339,16 +465,33 @@ object GuardianSuccessionPolicy {
             (author == s.oldGuardianId || author == s.newGuardianId || author in guardianLinkParents(s.childId, links))
 
     /**
-     * May the waiting succession [s] complete now? The waiting period ([requiredMs]) must have passed on the phone's
-     * own count, the old link must still be the guardian link it replaces, and the new identity's link must be
-     * accepted by its phone (VERIFIED, or PENDING with the acceptance parked until a guardian approves it, see
-     * [newLinkAccepted]).
+     * May the waiting succession [s] complete now? The waiting period must have passed on the phone's own count and
+     * the guardians who confirmed the notice must have been heard from since ([completableAtMs]; [records] are the
+     * child's consent records, which say who is a guardian), the old link must still be the guardian link it
+     * replaces, and the new identity's link must be accepted by its phone (VERIFIED, or PENDING with the acceptance
+     * parked until a guardian approves it, see [newLinkAccepted]).
      */
-    fun canComplete(s: GuardianSuccession, links: List<FamilyLink>, newLinkAccepted: Boolean): Boolean =
+    fun canComplete(s: GuardianSuccession, links: List<FamilyLink>, records: List<ConsentRecord>, newLinkAccepted: Boolean): Boolean =
         s.status == SuccessionStatus.WAITING &&
-            remainingMs(s) == 0L &&
+            counted(s) >= completableAtMs(s, informers(s, links, records)) &&
             newLinkAccepted &&
             s.oldGuardianId in guardianLinkParents(s.childId, links)
+
+    /** A guardian accepts a completion when it held the waiting notice for this share of the veto period. */
+    private const val HELD_NUMERATOR = 9L
+    private const val HELD_DENOMINATOR = 10L
+
+    /**
+     * Guardian's phone: did the child's COMPLETED notice come the way the rule says (audit 10, finding 4)? It comes
+     * from the child, this phone did not refuse, and it held the waiting notice for the veto period ([heldMs],
+     * `null` when it never had it; [windowMs] is this phone's own period). The proposed identity itself only waited
+     * to be accepted and has nothing to expect. A completion that came over this phone's refusal, or before its
+     * person had the period, is shown to the guardian as one that broke the rule, like
+     * [MinorityEndPolicy.guardianExpectsRelease].
+     */
+    fun guardianExpectsCompletion(s: GuardianSuccession, author: String, self: String, vetoed: Boolean, heldMs: Long?, windowMs: Long): Boolean =
+        s.status == SuccessionStatus.COMPLETED && s.childId == author && !vetoed &&
+            (self == s.newGuardianId || (heldMs != null && heldMs >= windowMs / HELD_DENOMINATOR * HELD_NUMERATOR))
 
     /**
      * The links after the completion: the old guardian's link is retired (REVOKED). It no longer counts towards
@@ -447,6 +590,11 @@ data class MajorityState(
     val sent: Map<String, List<String>> = emptyMap(),
     /** When the claim was last sent. */
     val remindedAtMs: Long = 0L,
+    /**
+     * Audit 10 (27): what this phone took from each guardian since that guardian's phone confirmed the claim
+     * ([HearingPolicy]). Missing on a record stored by an older version.
+     */
+    val watch: Map<String, HearingWatch> = emptyMap(),
 )
 
 /**
@@ -465,6 +613,9 @@ data class MajorityState(
  * - A guardian's phone refuses a claim dated in its own future ([guardianAcceptsClaim]), so a claim made with the
  *   clock moved ahead never counts as heard. A release that comes before that phone held the claim for the period,
  *   or after its objection, is shown to the guardian as one that broke the rule ([guardianExpectsRelease]).
+ * - The period of a guardian ends the supervision only when the child's phone heard from that guardian's phone again
+ *   after the period (audit 10, finding 27; [HearingPolicy]): an objection sent in time then had its chance to arrive.
+ *   A guardian who confirmed and then vanished holds the end back for [HearingPolicy.SILENT_FACTOR] periods.
  * - Any objection is final for the date: after it only a guardian's signed release ends the supervision.
  * - With no guardian and no supervision ever, the date decides at once (the same as entering it at first start).
  *   A minor whose guardians all left waits the period without anybody to object.
@@ -542,18 +693,46 @@ object MinorityEndPolicy {
         return state.copy(sent = state.sent + (guardian to ids), remindedAtMs = state.elapsed.accumulatedMs)
     }
 
-    /** [guardian]'s phone confirmed that it shows the claim; its objection period runs from the first confirmation. */
-    fun noteHeard(state: MajorityState, guardian: String): MajorityState =
-        if (guardian in state.heard) state else state.copy(heard = state.heard + (guardian to state.elapsed.accumulatedMs))
+    /**
+     * [guardian]'s phone confirmed that it shows the claim; its objection period runs from the first confirmation,
+     * and from then on the phone watches what it takes from that guardian ([receiptMark]: its newest receipt now).
+     */
+    fun noteHeard(state: MajorityState, guardian: String, receiptMark: Long): MajorityState {
+        if (guardian in state.heard) return state
+        val at = state.elapsed.accumulatedMs
+        return state.copy(heard = state.heard + (guardian to at), watch = state.watch + (guardian to HearingPolicy.start(at, receiptMark)))
+    }
+
+    /**
+     * A look at the receipt marks of the guardians whose phone confirmed ([markOf]: a guardian's newest receipt). A
+     * guardian confirmed on a record of an older version is watched from this look on.
+     */
+    fun sampleHearing(state: MajorityState, markOf: (String) -> Long): MajorityState {
+        val now = state.elapsed.accumulatedMs
+        val watch = state.heard.mapValues { (g, heardAt) ->
+            val w = state.watch[g] ?: HearingPolicy.start(now, markOf(g))
+            HearingPolicy.sample(w, now, markOf(g), heardAt + state.claim.objectionWindowMs)
+        }
+        return if (watch == state.watch) state else state.copy(watch = watch)
+    }
+
+    /** The claim as it continues on another phone ([markOf] reads that phone's receipts): every guardian counts as heard now. */
+    fun hearingMovedToAnotherPhone(state: MajorityState, markOf: (String) -> Long): MajorityState =
+        state.copy(watch = state.heard.mapValues { (g, _) -> HearingPolicy.movedToAnotherPhone(state.elapsed.accumulatedMs, markOf(g)) })
 
     /** Guardians whose phone has not confirmed the claim; while there is one, the period does not run out. */
     fun waitingFor(state: MajorityState, guardians: Set<String>): Set<String> = guardians - state.heard.keys
 
-    /** Is it time to send the waiting claim again? */
+    /**
+     * Is it time to send the waiting claim again? Every [REMINDER_EVERY_MS], and once more right when a guardian's
+     * objection period ended: the answer to that last call shows that the phone can still hear that guardian.
+     */
     fun reminderDue(state: MajorityState): Boolean {
+        if (state.claim.status != MajorityStatus.CLAIMED || state.objectedBy != null) return false
         val every = minOf(REMINDER_EVERY_MS, state.claim.objectionWindowMs / REMINDERS_PER_WINDOW).coerceAtLeast(1L)
-        return state.claim.status == MajorityStatus.CLAIMED && state.objectedBy == null &&
-            state.elapsed.accumulatedMs - state.remindedAtMs >= every
+        val now = state.elapsed.accumulatedMs
+        val lastCall = state.heard.values.any { val end = it + state.claim.objectionWindowMs; now >= end && state.remindedAtMs < end }
+        return lastCall || now - state.remindedAtMs >= every
     }
 
     /**
@@ -565,6 +744,30 @@ object MinorityEndPolicy {
         if (waitingFor(state, guardians).isNotEmpty()) return null
         val from = guardians.maxOfOrNull { state.heard.getValue(it) } ?: 0L
         return (from + state.claim.objectionWindowMs - state.elapsed.accumulatedMs).coerceAtLeast(0L)
+    }
+
+    /**
+     * The phone's own count at which the supervision may end, or `null` while a guardian's phone has not confirmed
+     * the claim (audit 10, finding 27). [remainingMs] used to be all: after each guardian's first confirmation the
+     * period ran on the child's phone alone, and a child that kept the phone out of the guardians' reach ended the
+     * supervision over an objection sent in time. Now every guardian has to be heard from after its period ended, or
+     * to be silent for [HearingPolicy.SILENT_FACTOR] periods ([HearingPolicy.freeAtMs]). A guardian not watched yet
+     * (a record of an older version, before the first [sampleHearing]) holds the end back.
+     */
+    fun releasableAtMs(state: MajorityState, guardians: Set<String>): Long? {
+        if (waitingFor(state, guardians).isNotEmpty()) return null
+        val window = state.claim.objectionWindowMs
+        return guardians.maxOfOrNull { g ->
+            val end = state.heard.getValue(g) + window
+            state.watch[g]?.let { HearingPolicy.freeAtMs(it, end, window) } ?: Long.MAX_VALUE
+        } ?: window
+    }
+
+    /** The objection period is over and the phone only waits to hear from a guardian's phone again; how long at most. */
+    fun waitingToHearMs(state: MajorityState, guardians: Set<String>): Long {
+        if (remainingMs(state, guardians) != 0L) return 0L
+        val at = releasableAtMs(state, guardians) ?: return 0L
+        return (at - state.elapsed.accumulatedMs).coerceAtLeast(0L)
     }
 
     /**
@@ -585,7 +788,8 @@ object MinorityEndPolicy {
         if (birthDate == null || !isOfAge(birthDate, today)) return false
         if (guardians.isEmpty() && !everSupervised) return true
         if (state == null || state.objectedBy != null || state.claim.status != MajorityStatus.CLAIMED) return false
-        return remainingMs(state, guardians) == 0L
+        val at = releasableAtMs(state, guardians) ?: return false
+        return state.elapsed.accumulatedMs >= at
     }
 
     /** Child: is [author] allowed to object (one of the guardians the claim went to)? */

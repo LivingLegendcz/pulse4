@@ -100,7 +100,8 @@ internal class FamilyContinuityHardeningTest : IdentityWorld() {
         }
         assertEquals(7, reviews(mom), "every repetition alerts her again")
         assertEquals(SuccessionStatus.WAITING, child.family.successions().single().status, "six days after her phone confirmed")
-        t = step(child, t, day + hour)
+        // Audit 10 (4): the week is over and her phone answers the last call.
+        t = heardAfterPeriod(child, mom, step(child, t, day + hour))
         run(child, t)
         assertEquals(SuccessionStatus.COMPLETED, child.family.successions().single().status)
         assertEquals(setOf(other.id), child.share.verifiedGuardianIds())
@@ -143,7 +144,8 @@ internal class FamilyContinuityHardeningTest : IdentityWorld() {
             deliver(next, mom, u)
         }
         assertEquals(SuccessionStatus.WAITING, next.family.successions().single().status)
-        u = step(next, u, day + hour)
+        // Audit 10 (4): the week is over and mom's phone answers the last call of the new phone.
+        u = heardAfterPeriod(next, mom, step(next, u, day + hour))
         run(next, u)
         assertEquals(SuccessionStatus.COMPLETED, next.family.successions().single().status)
         assertEquals(setOf(other.id), next.share.verifiedGuardianIds())
@@ -295,7 +297,10 @@ internal class FamilyContinuityHardeningTest : IdentityWorld() {
         child.share.consent.maintenance(child.id, t)
         approveAll(child, dad, t + 1)
         assertEquals(setOf(mom.id, dad.id, momNew.id), child.share.verifiedGuardianIds())
+        // Audit 10 (4): his approval is also what the phone heard from him after the week; the short settle time passes.
         t = step(child, t, hour)
+        run(child, t)
+        t = step(child, t, 2 * hour)
         run(child, t)
         assertEquals(SuccessionStatus.COMPLETED, child.family.successions().single().status)
         assertEquals(setOf(dad.id, momNew.id), child.share.verifiedGuardianIds())
@@ -360,7 +365,8 @@ internal class FamilyContinuityHardeningTest : IdentityWorld() {
         assertEquals(AgeState.MINOR, child.share.ageState())
         assertTrue(deliver(child, mom, t).any { it is Outcome.Applied })
         assertEquals(2, mom.notices.size, "the repeated claim alerts her again")
-        t = step(child, t, day)
+        // Audit 10 (27): the period is over and her phone answers the last call.
+        t = heardAfterPeriod(child, mom, step(child, t, day))
         run(child, t)
         assertEquals(AgeState.ADULT, child.share.ageState())
         assertTrue(deliver(child, mom, t).any { it is Outcome.Applied })
@@ -455,9 +461,16 @@ internal class FamilyContinuityHardeningTest : IdentityWorld() {
         run(child, now + 1)
         deliver(child, mom, now + 2)
         run(child, now + 2)
-        val t = step(child, now + 2, 30 * day)
+        var t = step(child, now + 2, 30 * day)
         // Mom objects on the last day; her phone is offline and the objection does not get through in time.
         assertTrue(mom.family.objectToMajority(child.id, t - 1).isSuccess)
+        run(child, t)
+        // Audit 10 (27): this used to be the end of the supervision. The period ran out on the child's phone, but
+        // nothing was heard from mom's phone since, so her objection may still be on its way: the phone waits.
+        assertEquals(AgeState.MINOR, child.share.ageState())
+        // Her phone never comes back. After four periods of silence the supervision ends, and when the notice of
+        // it reaches her phone after all, she is told that it ended against her objection.
+        t = step(child, t, 90 * day)
         run(child, t)
         assertEquals(AgeState.ADULT, child.share.ageState())
 

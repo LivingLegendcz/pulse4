@@ -18,6 +18,7 @@ internal object FamilyNoticeTexts {
     fun title(kind: FamilyNoticeKind): Int = when (kind) {
         FamilyNoticeKind.SUCCESSION_TO_REVIEW -> R.string.family_notice_succession_review_title
         FamilyNoticeKind.SUCCESSION_REFUSED -> R.string.family_notice_succession_refused_title
+        FamilyNoticeKind.SUCCESSION_COMPLETED_UNEXPECTED -> R.string.family_notice_succession_unexpected_title
         FamilyNoticeKind.MAJORITY_TO_REVIEW -> R.string.family_notice_majority_review_title
         FamilyNoticeKind.MAJORITY_RELEASED -> R.string.family_notice_majority_released_title
         FamilyNoticeKind.MAJORITY_OBJECTED -> R.string.family_notice_majority_objected_title
@@ -27,6 +28,7 @@ internal object FamilyNoticeTexts {
     fun text(kind: FamilyNoticeKind): Int = when (kind) {
         FamilyNoticeKind.SUCCESSION_TO_REVIEW -> R.string.family_notice_succession_review_text
         FamilyNoticeKind.SUCCESSION_REFUSED -> R.string.family_notice_succession_refused_text
+        FamilyNoticeKind.SUCCESSION_COMPLETED_UNEXPECTED -> R.string.family_notice_succession_unexpected_text
         FamilyNoticeKind.MAJORITY_TO_REVIEW -> R.string.family_notice_majority_review_text
         FamilyNoticeKind.MAJORITY_RELEASED -> R.string.family_notice_majority_released_text
         FamilyNoticeKind.MAJORITY_OBJECTED -> R.string.family_notice_majority_objected_text

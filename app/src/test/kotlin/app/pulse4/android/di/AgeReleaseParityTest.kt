@@ -119,9 +119,11 @@ internal class AgeReleaseParityTest : IdentityWorld() {
         deliver(f.child, f.mom, now + 31)
         f.child.family.maintenance(f.child.id, now + 31)
         f.child.realtimeMs += 30 * day
-        f.child.family.maintenance(f.child.id, now + 31 + 30 * day)
-        deliver(f.child, f.mom, now + 32 + 30 * day)
-        f.tellRelatives(now + 32 + 30 * day)
+        // Audit 10 (27): the period is over and the guardian's phone is heard from once more.
+        val t = heardAfterPeriod(f.child, f.mom, now + 31 + 30 * day)
+        f.child.family.maintenance(f.child.id, t)
+        deliver(f.child, f.mom, t + 1)
+        f.tellRelatives(t + 1)
         assertEquals(AgeSource.BIRTH_DATE_MAJORITY, f.child.share.consent.age.current().source)
         return f.left()
     }

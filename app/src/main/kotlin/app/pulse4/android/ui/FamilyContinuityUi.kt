@@ -214,6 +214,9 @@ private fun SuccessionStatusText(s: GuardianSuccession) {
             val days = daysLeft(left)
             val daysText = pluralStringResource(R.plurals.succession_days_left, days, days)
             when {
+                // Audit 10 (4): the period is over, but the guardian who confirmed has not been heard from since.
+                left == 0L && GuardianSuccessionPolicy.waitingToHearMs(s, s.delivery?.watch?.keys.orEmpty()) > 0L ->
+                    stringResource(R.string.succession_status_hearing) to FcWarn
                 left == 0L -> stringResource(R.string.succession_status_confirming) to FcWarn
                 // No guardian's phone confirmed the notice yet: the wait is the long one, and the child should know why.
                 s.delivery?.informedAtMs == null -> stringResource(R.string.succession_status_unconfirmed, daysText) to FcWarn
@@ -376,7 +379,10 @@ private fun MajorityChildCard(info: FamilyContinuityInfo, ageState: AgeState, no
         MajorityChildState.CLAIMED -> {
             // The period runs only once every guardian's phone confirmed the claim; until then the card names who is missing.
             val left = MinorityEndPolicy.remainingMs(state, info.majorityGuardians)
-            if (left == null) {
+            if (left == 0L && MinorityEndPolicy.waitingToHearMs(state, info.majorityGuardians) > 0L) {
+                // Audit 10 (27): the period is over, but a guardian's phone has not been heard from since.
+                stringResource(R.string.majority_hearing) to FcWarn
+            } else if (left == null) {
                 val missing = MinorityEndPolicy.waitingFor(state, info.majorityGuardians).joinToString(", ") { info.name(it) }
                 stringResource(R.string.majority_waiting_for, missing) to FcWarn
             } else {
@@ -470,12 +476,13 @@ private fun SuccessionNoticeRow(info: FamilyContinuityInfo, n: SuccessionNotice,
         SuccessionStatus.CANCELLED -> R.string.succession_status_cancelled
     }
     val text = when {
+        n.unexpected -> stringResource(R.string.succession_notice_completed_unexpected, child, old, new)
         status != null -> stringResource(R.string.succession_notice_finished, child, old, new, stringResource(status))
         info.selfId == s.newGuardianId -> stringResource(R.string.succession_notice_you_new, child, old)
         info.selfId == s.oldGuardianId -> stringResource(R.string.succession_notice_you_old, child, new)
         else -> stringResource(R.string.succession_notice_waiting, child, old, new)
     }
-    Text(text, style = MaterialTheme.typography.bodySmall, color = FcSoft)
+    Text(text, style = MaterialTheme.typography.bodySmall, color = if (n.unexpected) FcWarn else FcSoft)
     when {
         status != null -> Unit
         n.vetoedAtMs != null -> Text(stringResource(R.string.succession_vetoed_by_you), style = MaterialTheme.typography.labelSmall, color = FcMuted)

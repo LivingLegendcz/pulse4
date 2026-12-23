@@ -10,6 +10,9 @@ import app.pulse4.sync.AckSink
 import app.pulse4.sync.BuiltInHandlers
 import app.pulse4.sync.DeliveryState
 import app.pulse4.sync.KindHandler
+import app.pulse4.sharing.Group
+import app.pulse4.sharing.MembershipPolicy
+import app.pulse4.sharing.ShareGrant
 import app.pulse4.sync.Kinds
 import app.pulse4.sync.MessageBuilder
 import app.pulse4.sync.Outcome
@@ -202,9 +205,31 @@ class ReticulumTransport(
         return admitted
     }
 
-    /** Je některé sdílení, na které se položka odkazuje, odvolané? Když to nejde zjistit, položka tentokrát neodejde. */
+    /**
+     * Je některé sdílení, na které se položka odkazuje, odvolané? Když to nejde zjistit, položka tentokrát neodejde.
+     *
+     * Audit 2026-12-23 (10, finding 31): also when the recipient is no longer among the grant's effective recipients
+     * (a narrowing in place or a removal from the circle that a running share plan did not see yet). Such an item waits
+     * here until [app.pulse4.android.di.RecipientRecheck] cancels it under the plan lock. A removal request still goes.
+     */
     private fun grantRevoked(item: OutboxItem): Boolean =
-        item.effectiveGrantRefs.any { id -> runCatchingCancellable { db.grants().get(id)?.revoked == true }.getOrDefault(true) }
+        item.effectiveGrantRefs.any { id ->
+            runCatchingCancellable {
+                val row = db.grants().get(id) ?: return@runCatchingCancellable false
+                row.revoked || (item.kind != Kinds.PROJECTION_REMOVE && !stillRecipient(item.recipient, row.json))
+            }.getOrDefault(true)
+        }
+
+    /** An unreadable grant or circle does not hold the item back: that is what the revoked flag is for. */
+    private fun stillRecipient(recipient: String, grantJson: String): Boolean {
+        val grant = runCatchingCancellable { Wire.json.decodeFromString(ShareGrant.serializer(), grantJson) }.getOrNull()
+            ?: return true
+        val group = grant.groupId?.let { gid ->
+            val row = db.grants().group(gid) ?: return false
+            runCatchingCancellable { Wire.json.decodeFromString(Group.serializer(), row.json) }.getOrNull() ?: return true
+        }
+        return recipient in MembershipPolicy.effectiveRecipients(grant, group)
+    }
 
     /**
      * Evidence používání sítě mostu: po dobu pumpy se síť nezastaví, po ní (bez dalšího uživatele) se po krátké
@@ -465,7 +490,9 @@ class ReticulumTransport(
             for (item in batch) {
                 if (!link.isOpen || isCancelled()) break
                 sentIds += item.eventId
-                outbox.markAttempt(item.eventId, System.currentTimeMillis(), inFlightWaitMs)
+                // Audit 2026-12-23 (10, finding 2): the same admission as [handOver]. An item that a revocation cancelled
+                // (markAttempt refuses it) or whose grant is revoked does not leave over Bluetooth either.
+                if (grantRevoked(item) || !outbox.markAttempt(item.eventId, System.currentTimeMillis(), inFlightWaitMs)) continue
                 runCatchingCancellable {
                     bridge.send(item.recipient, item.wire.toString(Charsets.UTF_8), propagated = false, eventId = item.eventId)
                 }.onFailure { e ->

@@ -58,4 +58,17 @@ class IdentityAliasStoreTest {
 
         assertEquals(listOf("c"), aliases().entries.map { it.newId })
     }
+
+    @Test
+    fun `many contacts with one change each cannot push out the retired key of a family link`() {
+        // Audit 2026-12-23 (10, finding 22): each contact stays within its chain bound, but together they fill the list.
+        val linked = setOf("guardian-new")
+        IdentityAliasStore.add(settings::get, settings::put, IdentityAlias("guardian-old", "guardian-new", "key-guardian-old", IdentityChangeKind.SIGNED_ROTATION, 1), linked)
+        repeat(IdentityAliasStore.MAX_ENTRIES + 50) { i ->
+            IdentityAliasStore.add(settings::get, settings::put, IdentityAlias("c$i-old", "c$i-new", "key-c$i", IdentityChangeKind.SIGNED_ROTATION, 10L + i), linked)
+        }
+        assertEquals("key-guardian-old", aliases().retiredKey("guardian-old"))
+        assertEquals(IdentityAliasStore.MAX_ENTRIES, aliases().entries.size)
+        assertNull(aliases().aliasOf("c0-old"), "the oldest unlinked entry goes first")
+    }
 }

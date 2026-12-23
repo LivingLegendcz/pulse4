@@ -30,7 +30,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.head_ref || github.ref_name }}
-          persist-credentials: true
+          # Audit 2026-12-23 (10, finding 1): the build runs dependencies that are not verified yet, so no write token
+          # stays in .git/config. Only the push step below gets the token.
+          persist-credentials: false
 
       - name: Enable KVM
         run: |
@@ -78,12 +80,6 @@ jobs:
           ./gradlew --stop || true
           pkill -f KotlinCompileDaemon || true
           free -m
-
-      - name: Pinned checksums unchanged
-        run: |
-          if [ -f "$RUNNER_TEMP/verification-metadata.old.xml" ]; then
-            python3 tools/ci/check_verification_metadata.py "$RUNNER_TEMP/verification-metadata.old.xml" gradle/verification-metadata.xml
-          fi
 
       - name: Start emulator and wait for boot
         timeout-minutes: 10
@@ -175,7 +171,16 @@ jobs:
       - name: Verify a normal build passes with the metadata
         run: ./gradlew --max-workers=4 test :app:assembleDebug :app:lintDebug detekt
 
+      # Audit 2026-12-23 (10, finding 21): checked on the final file, after every step that writes it.
+      - name: Pinned checksums unchanged
+        run: |
+          if [ -f "$RUNNER_TEMP/verification-metadata.old.xml" ]; then
+            python3 tools/ci/check_verification_metadata.py "$RUNNER_TEMP/verification-metadata.old.xml" gradle/verification-metadata.xml
+          fi
+
       - name: Commit generated files back to the branch
+        env:
+          PUSH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -184,7 +189,8 @@ jobs:
             echo "Nic nového k commitnutí."
           else
             git commit -m "build: vygenerovaný Baseline Profile a dependency verification metadata (CI emulátor)"
-            git push origin "HEAD:${{ github.head_ref || github.ref_name }}"
+            auth="$(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w0)"
+            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin "HEAD:${{ github.head_ref || github.ref_name }}"
           fi
 
       - name: Upload generated files and reports

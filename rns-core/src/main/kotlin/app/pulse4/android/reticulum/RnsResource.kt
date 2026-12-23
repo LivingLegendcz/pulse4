@@ -500,10 +500,10 @@ class RnsResourceSender private constructor(
             return emptyList()
         }
 
-        status = RnsResourceStatus.TRANSFERRING
-        lastActivityMs = nowMs
-        retriesLeft = RnsResourceConstants.MAX_RETRIES
-
+        // Audit 2026-12-23 (10, finding 17): the state, the activity time and the retries move only when this request
+        // gets something sent back (parts, or a hashmap segment), and every byte of it counts against the resend budget.
+        // A request that names no parts no longer keeps the Resource, its buffers and its watchdog alive, and a
+        // finished transfer waiting for its proof is not moved back to TRANSFERRING.
         val requestedBytes = decryptedReqPayload.copyOfRange(pad + 32, decryptedReqPayload.size)
         val requestedHashes = ArrayList<ByteArray>(requestedBytes.size / RnsResourceConstants.MAPHASH_LEN)
         var off = 0
@@ -565,11 +565,23 @@ class RnsResourceSender private constructor(
                 hmEnd * RnsResourceConstants.MAPHASH_LEN,
             )
             val hmuPayload = hash + MsgPack.encode(listOf(segment, hmSlice))
+            partBytesSent += hmSlice.size
+            if (partBytesSent > resendBudgetBytes()) {
+                status = RnsResourceStatus.FAILED
+                return emptyList()
+            }
             link.buildEncryptedLinkPacket(RnsContext.RESOURCE_HMU, hmuPayload)?.let { outPackets.add(it) }
+        }
+
+        if (outPackets.isNotEmpty()) {
+            if (status != RnsResourceStatus.AWAITING_PROOF) {
+                status = RnsResourceStatus.TRANSFERRING
+                retriesLeft = RnsResourceConstants.MAX_RETRIES
+            }
             lastActivityMs = nowMs
         }
 
-        if (sentParts == totalParts) {
+        if (sentParts == totalParts && status != RnsResourceStatus.AWAITING_PROOF) {
             status = RnsResourceStatus.AWAITING_PROOF
             retriesLeft = RnsResourceConstants.MAX_PROOF_RETRIES
             if (lastPartSentMs == 0L) lastPartSentMs = nowMs

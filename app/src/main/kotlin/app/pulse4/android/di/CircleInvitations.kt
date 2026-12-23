@@ -84,6 +84,11 @@ internal class CircleInvitations(
     private val data: PulseDataAccess,
     private val charters: CircleCharterBook?,
     private val onGroupReplaced: (previous: Group?, updated: Group, nowMs: Long) -> Unit,
+    /**
+     * Audit 2026-12-23 (10, finding 23): is this device an adult's now? An invitation parked while it was can not be
+     * taken once it is a minor's: a circle on a minor's device goes through the guardian's approval.
+     */
+    private val isAdult: () -> Boolean = { true },
     /** Tells the admins of `group`, except the listed ones, where this member stands (`membership.response`). */
     private val respond: (self: String, group: Group, status: MembershipResponseStatus, nowMs: Long, except: Set<String>) -> Unit,
 ) {
@@ -246,7 +251,7 @@ internal class CircleInvitations(
 
     /** The invitations that wait for the user, oldest first. */
     fun pending(self: String): List<CircleInvitation> =
-        data.pendingRequests().pendingNow().filter { it.kind == KIND }.sortedBy { it.createdAtMs }.mapNotNull { row ->
+        if (!isAdult()) emptyList() else data.pendingRequests().pendingNow().filter { it.kind == KIND }.sortedBy { it.createdAtMs }.mapNotNull { row ->
             decode(row.json)?.let { parked ->
                 val g = parked.group
                 CircleInvitation(
@@ -275,6 +280,10 @@ internal class CircleInvitations(
      */
     fun accept(self: String, id: String, nowMs: Long): Result<Group> = data.inTransaction {
         val row = open(id) ?: return@inTransaction Result.failure(CircleInvitationGoneException())
+        if (!isAdult()) {
+            data.pendingRequests().upsert(row.copy(status = CANCELLED))
+            return@inTransaction Result.failure(CircleInvitationGoneException())
+        }
         val parked = decode(row.json)?.takeIf { self in it.group.members && !it.group.dissolved }
             ?: return@inTransaction Result.failure(CircleInvitationGoneException())
         val g = parked.group

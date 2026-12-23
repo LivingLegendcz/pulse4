@@ -141,7 +141,7 @@ internal class CircleConsentGate(
     private val json = Wire.json
 
     /** Invitations an adult has to confirm, because nothing can verify the circle (sixth audit, finding 2). */
-    val invitations = CircleInvitations(data, charters, hooks.onGroupReplaced) { self, group, status, nowMs, except ->
+    val invitations = CircleInvitations(data, charters, hooks.onGroupReplaced, isAdult = { c.age.state == AgeState.ADULT }) { self, group, status, nowMs, except ->
         sendResponse(self, group, status, nowMs, except)
     }
 

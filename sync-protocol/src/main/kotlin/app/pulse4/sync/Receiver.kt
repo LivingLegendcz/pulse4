@@ -347,6 +347,19 @@ class Receiver(
         )
 }
 
+/** Years a daily projection may name. */
+private val PLAUSIBLE_YEARS = 1900..2200
+
+/**
+ * Audit 2026-12-23 (10, finding 34): a daily projection is named by its day ([ShareBuilder] sends
+ * `LocalDate.toString()`). Any other id is refused, so the per-sender bound counts real days only, and the same
+ * day cannot be stored again under another spelling.
+ */
+private fun plausibleDay(objectId: String): Boolean {
+    val day = runCatchingCancellable { java.time.LocalDate.parse(objectId) }.getOrNull() ?: return false
+    return day.toString() == objectId && day.year in PLAUSIBLE_YEARS
+}
+
 /** Vestavěné obsluhy druhů událostí, které nepotřebují znalost plánů. */
 object BuiltInHandlers {
     private val json = Json { ignoreUnknownKeys = true }
@@ -355,6 +368,7 @@ object BuiltInHandlers {
     /** About a century of days, and of activities at several a day: far above any real history of one person. */
     private const val MAX_DAILY_OBJECTS = 36_600
     private const val MAX_OTHER_OBJECTS = 100_000
+
 
     /**
      * Co smí autor u příjemce odebrat: své projekce a kopii svého plánu (odvolané právo k plánu, A-02). Klíč úložiště
@@ -369,6 +383,9 @@ object BuiltInHandlers {
      */
     val projectionUpsert = KindHandler { env, payload, store, _ ->
         if (env.objectType !in allowedProjectionTypes || env.objectId.isBlank() || env.objectId.length > 128) {
+            return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
+        }
+        if (env.objectType == "daily" && !plausibleDay(env.objectId)) {
             return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         }
         if (runCatchingCancellable { json.parseToJsonElement(payload) }.isFailure) return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)

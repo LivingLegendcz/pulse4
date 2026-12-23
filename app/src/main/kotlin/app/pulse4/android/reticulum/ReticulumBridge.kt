@@ -373,6 +373,11 @@ class ReticulumBridge internal constructor(
 
     private val bridgeStopped = AtomicBoolean(false)
     private val localServerSemaphore = Semaphore(4)
+    private val localServerHosts = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    private fun releaseLocalHost(host: String) {
+        localServerHosts.computeIfPresent(host) { _, n -> if (n <= 1) null else n - 1 }
+    }
     @Volatile
     private var legacyDeliveryHash: String? = null
 
@@ -542,6 +547,8 @@ class ReticulumBridge internal constructor(
         const val MAX_EVENT_BYTES = 2 * 1024 * 1024
         const val MAX_LOCAL_EVENT_BYTES = 256 * 1024
         const val MAX_LOCAL_HEADER_BYTES = 8 * 1024
+        /** Audit 2026-12-23 (10, finding 16): concurrent local-server connections from one LAN address. */
+        const val MAX_LOCAL_CONNECTIONS_PER_HOST = 2
         const val MAX_LOCAL_HEADER_LINES = 64
         internal const val LAN_WHO_PATH = "/pulse4/who"
         internal const val LAN_POST_DEADLINE_MS = 15_000L
@@ -900,7 +907,16 @@ class ReticulumBridge internal constructor(
                             runCatchingCancellable { socket.close() }
                             continue
                         }
+                        // Audit 2026-12-23 (10, finding 16): one LAN host holds at most one of the few slots, so it
+                        // cannot keep the deliveries of the other contacts on this network out.
+                        val host = remote.hostAddress.orEmpty()
+                        if (localServerHosts.merge(host, 1, Int::plus)!! > MAX_LOCAL_CONNECTIONS_PER_HOST) {
+                            releaseLocalHost(host)
+                            runCatchingCancellable { socket.close() }
+                            continue
+                        }
                         if (!localServerSemaphore.tryAcquire()) {
+                            releaseLocalHost(host)
                             runCatchingCancellable { socket.close() }
                             continue
                         }
@@ -909,6 +925,7 @@ class ReticulumBridge internal constructor(
                                 handleLocalSocket(socket, selfHash)
                             } finally {
                                 localServerSemaphore.release()
+                                releaseLocalHost(host)
                             }
                         }
                     } catch (e: Exception) {
@@ -1423,35 +1440,46 @@ class ReticulumBridge internal constructor(
             // Audit 2026-12 (4): an overall deadline for the whole exchange, so a peer that trickles its answer one
             // byte at a time cannot hold the send (and its gateway fallback) for longer than LAN_POST_DEADLINE_MS.
             val deadlineNs = System.nanoTime() + LAN_POST_DEADLINE_MS * 1_000_000L
-            socket.soTimeout = 8_000
-            socket.connect(InetSocketAddress(host.removePrefix("[").removeSuffix("]"), port), 5_000)
-            val out = socket.getOutputStream()
-            out.write(header)
-            out.write(body)
-            out.flush()
-            val input = DeadlineInputStream(socket, socket.getInputStream(), deadlineNs)
-            val statusLine = readHttpLine(input, 1024) ?: return null
-            val status = statusLine.split(' ').getOrNull(1)?.toIntOrNull() ?: return null
-            val headers = HashMap<String, String>()
-            var lines = 0
-            while (true) {
-                val line = readHttpLine(input, MAX_LOCAL_HEADER_BYTES) ?: break
-                if (line.isEmpty()) break
-                if (++lines > MAX_LOCAL_HEADER_LINES) return null
-                val idx = line.indexOf(':')
-                if (idx > 0) headers[line.substring(0, idx).trim().lowercase()] = line.substring(idx + 1).trim()
+            // Audit 2026-12-23 (10, finding 30): writes have no socket timeout, so a peer that stops reading would hold
+            // the send for ever. The socket is closed at the deadline whatever step it is in.
+            val watchdog = lanPostWatchdog.schedule({ runCatchingCancellable { socket.close() } }, LAN_POST_DEADLINE_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+            try {
+                socket.soTimeout = 8_000
+                socket.connect(InetSocketAddress(host.removePrefix("[").removeSuffix("]"), port), 5_000)
+                val out = socket.getOutputStream()
+                out.write(header)
+                out.write(body)
+                out.flush()
+                val input = DeadlineInputStream(socket, socket.getInputStream(), deadlineNs)
+                val statusLine = readHttpLine(input, 1024) ?: return null
+                val status = statusLine.split(' ').getOrNull(1)?.toIntOrNull() ?: return null
+                val headers = HashMap<String, String>()
+                var lines = 0
+                while (true) {
+                    val line = readHttpLine(input, MAX_LOCAL_HEADER_BYTES) ?: break
+                    if (line.isEmpty()) break
+                    if (++lines > MAX_LOCAL_HEADER_LINES) return null
+                    val idx = line.indexOf(':')
+                    if (idx > 0) headers[line.substring(0, idx).trim().lowercase()] = line.substring(idx + 1).trim()
+                }
+                val len = headers["content-length"]?.toIntOrNull() ?: 0
+                if (len < 0 || len > maxBodyBytes) return Triple(status, headers, ByteArray(0))
+                val buf = ByteArray(len)
+                var read = 0
+                while (read < len) {
+                    val r = input.read(buf, read, len - read)
+                    if (r == -1) break
+                    read += r
+                }
+                return Triple(status, headers, buf.copyOf(read))
+            } finally {
+                watchdog.cancel(false)
             }
-            val len = headers["content-length"]?.toIntOrNull() ?: 0
-            if (len < 0 || len > maxBodyBytes) return Triple(status, headers, ByteArray(0))
-            val buf = ByteArray(len)
-            var read = 0
-            while (read < len) {
-                val r = input.read(buf, read, len - read)
-                if (r == -1) break
-                read += r
-            }
-            return Triple(status, headers, buf.copyOf(read))
         }
+    }
+
+    private val lanPostWatchdog: java.util.concurrent.ScheduledExecutorService by lazy {
+        java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "lan-post-watchdog").apply { isDaemon = true } }
     }
 
     private fun isPrivateLanAddress(addr: java.net.InetAddress): Boolean {

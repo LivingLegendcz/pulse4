@@ -47,6 +47,23 @@ internal class AgeReleaseEffects(
     }
 
     /**
+     * Child side: a guardian's release arrives when this phone is an adult already, because another guardian released
+     * it first or the birth date did. That guardian's phone was told so with the release of the other guardian, which
+     * it cannot always check (audit 9, finding 24: two guardians who never paired with each other), and nothing came
+     * back for its own release: its supervision stayed for good. So the guardian gets its own release back as the
+     * notice. Its phone knows its own signature, and nobody else's word is involved.
+     */
+    fun alreadyReleased(self: String, guardian: String, release: GuardianAgeRelease, nowMs: Long) {
+        if (release.guardianId != guardian || release.childId != self) return
+        val formerGuardian = c.links().any {
+            it.childId == self && it.parentId == guardian && it.status == FamilyLinkStatus.VERIFIED && it.childAgeProfile == AgeProfile.ADULT
+        }
+        if (!formerGuardian) return
+        val payload = json.encodeToString(GuardianAgeRelease.serializer(), release)
+        c.emit(self, guardian, Kinds.GUARDIAN_AGE_RELEASED, "age_release", release.nonce, nowMs, payload, nowMs)
+    }
+
+    /**
      * Review B-05: child side, after the phone ended the supervision by the stored birth date
      * ([app.pulse4.sharing.MinorityEndPolicy]). The former guardians get the RELEASED claim instead of a signed
      * release; everything else is [released], the same as after a guardian's release.

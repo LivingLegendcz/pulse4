@@ -1348,7 +1348,10 @@ internal class GuardianConsentService(
             // open requests void, guardians told) lives in [AgeReleaseEffects.afterRelease].
             is app.pulse4.sharing.ReleaseOutcome.Released -> applied.also { ageRelease.afterRelease(self, rel, nowMs) }
             is app.pulse4.sharing.ReleaseOutcome.Rejected -> when (out.reason) {
-                app.pulse4.sharing.ReleaseRejection.NOT_MINOR, app.pulse4.sharing.ReleaseRejection.NONCE_REUSED -> stale
+                // Already an adult: the guardian's phone still has to learn it ([AgeReleaseEffects.alreadyReleased]).
+                app.pulse4.sharing.ReleaseRejection.NOT_MINOR ->
+                    stale.also { if (age.state == AgeState.ADULT) ageRelease.alreadyReleased(self, author, rel, nowMs) }
+                app.pulse4.sharing.ReleaseRejection.NONCE_REUSED -> stale
                 app.pulse4.sharing.ReleaseRejection.EXPIRED ->
                     app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.EXPIRED)
                 app.pulse4.sharing.ReleaseRejection.UNSUPPORTED_SCHEMA, app.pulse4.sharing.ReleaseRejection.INVALID_VALIDITY,

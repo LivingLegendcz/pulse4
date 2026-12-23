@@ -124,13 +124,35 @@ internal object Fx {
         signer: String = GUARDIAN,
         guardianId: String = signer,
         permissionId: String = req.permissionId,
+        revokedAtMs: Long = NOW,
     ): GuardianRevocation {
         val u = GuardianRevocation(
             requestId = req.requestId, guardianId = guardianId, childId = req.childId,
-            permissionId = permissionId, revokedAtMs = NOW, signatureHex = "",
+            permissionId = permissionId, revokedAtMs = revokedAtMs, signatureHex = "",
         )
         return u.copy(signatureHex = keys.sign(signer, ConsentCanonical.revocation(u)))
     }
+
+    /**
+     * What the phone of [self] knows about the other guardians (audit 9, finding 24): the rows it [holds], the
+     * contacts its user [pairedWith], and of whom it has a key at all ([hasKeyOf]; the fake keys stand for keys
+     * that the id derives from, wherever they came from).
+     */
+    fun trust(
+        self: String,
+        holds: List<ConsentRecord> = emptyList(),
+        pairedWith: Set<String> = emptySet(),
+        hasKeyOf: (String) -> Boolean = { true },
+        currentId: (String) -> String = { it },
+        keys: FakeKeys = this.keys,
+    ) = CoGuardianTrust(
+        selfId = self,
+        childId = CHILD,
+        held = holds.map { HeldConsent(it.request, it.status, it.decision) },
+        keys = { id -> if (hasKeyOf(id)) keys.resolver(id)?.let { GuardianSignerKey(it, currentId(id) in pairedWith) } else null },
+        signedByThisPhone = { bytes, sig -> keys.sign(self, bytes) == sig },
+        currentId = currentId,
+    )
 
     /** Two guardians: the founder (guardian) and guardian2 added with an APPROVED GUARDIAN_ADD record. */
     val founderLink = link()

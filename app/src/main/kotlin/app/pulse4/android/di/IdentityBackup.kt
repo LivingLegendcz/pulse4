@@ -107,6 +107,7 @@ internal object IdentityBackupContent {
         AgeProfileManager.KEY_LEGACY_CIRCLE_BINDINGS,
         AgeProfileManager.KEY_EVER_VERIFIED,
         AgeProfileManager.KEY_RELEASE_NONCES,
+        AgeProfileManager.KEY_CO_GUARDIAN_EVIDENCE,
         "consent.pendingRevokes",
         "consent.pendingNarrowings",
         "consent.pendingNarrowingsContent",

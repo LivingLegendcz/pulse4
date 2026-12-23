@@ -192,6 +192,10 @@ internal class GuardianSuccessionFlowTest : IdentityWorld() {
         assertEquals(others.map { it.id }.toSet(), child.share.verifiedGuardianIds(), "next to other guardians the new phone needs their approval")
         // The ordinary approval of a remaining guardian completes it.
         child.share.consent.maintenance(child.id, t + 1)
+        // Audit 9 (24): the requests to add the other guardians, which Mom approved weeks ago, still wait on this
+        // guardian's phone: it never paired with Mom, so "Mom approved" is only the child's word and no longer
+        // makes a request disappear. They are long expired, and the phone drops them as it does at every start.
+        others.first().share.expireStaleConsents(t + 2)
         approveAll(child, others.first(), t + 2)
         assertEquals(others.map { it.id }.toSet() + momNew.id, child.share.verifiedGuardianIds())
         assertTrue(child.share.familyLinks().none { it.parentId == mom.id && it.status == FamilyLinkStatus.VERIFIED })

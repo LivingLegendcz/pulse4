@@ -90,11 +90,14 @@ class ConsentReconciliationTest {
     fun `the child may tell a guardian that a request was withdrawn or expired but never that it is pending`() {
         val req = Fx.request()
         fun check(status: ConsentStatus) = GuardianConsentPolicy.verifyConsentSyncRecord(
-            Fx.GUARDIAN, Fx.CHILD, ConsentRecord(req, status), listOf(link), Fx.keys.resolver,
+            Fx.GUARDIAN, Fx.CHILD, ConsentRecord(req, status), listOf(link), Fx.trust(Fx.GUARDIAN),
         )
         assertEquals(ConsentCheck.OK, check(ConsentStatus.SUPERSEDED))
         assertEquals(ConsentCheck.OK, check(ConsentStatus.EXPIRED))
-        assertEquals(ConsentCheck.OK, check(ConsentStatus.REVOKED))
+        // Audit 9 (24): this used to be OK. "Revoked" is a guardian's act; without the revocation it is the child's
+        // word and worth as much as "withdrawn" ([ConsentCheck.unproven]).
+        assertEquals(ConsentCheck.UNPROVEN_REVOCATION, check(ConsentStatus.REVOKED))
+        assertTrue(ConsentCheck.UNPROVEN_REVOCATION.unproven)
         assertEquals(ConsentCheck.MALFORMED, check(ConsentStatus.PENDING))
     }
 

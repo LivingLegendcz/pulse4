@@ -68,6 +68,7 @@ import app.pulse4.sharing.AgeProfile
 import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.ConsentStatus
 import app.pulse4.sharing.ConsentSubject
+import app.pulse4.sharing.DecisionProof
 import app.pulse4.sharing.FamilyLink
 import app.pulse4.sharing.FamilyLinkStatus
 import app.pulse4.sharing.Group
@@ -120,6 +121,9 @@ private const val CO_GUARDIAN_NOTICE_WINDOW_MS = 7L * 24 * 3600 * 1000
 /**
  * Nedávná rozhodnutí druhého rodiče (schváleno / zamítnuto v posledních 7 dnech), u žádostí adresovaných i tomuto
  * rodiči – aby druhý rodič viděl jasné „už rozhodl(a) …“ místo zmizelé nebo zaseknuté žádosti.
+ *
+ * Audit 9 (24): only decisions that this phone verified ([DecisionProof.VERIFIED]: signed by a guardian it knows).
+ * What only the child's phone says is listed apart ([recentUnverifiedReports]).
  */
 internal fun recentCoGuardianDecisions(
     items: List<ConsentItem>,
@@ -132,6 +136,7 @@ internal fun recentCoGuardianDecisions(
             (item.status == ConsentStatus.APPROVED || item.status == ConsentStatus.REJECTED) &&
             dec != null &&
             dec.guardianId != selfId &&
+            item.proof == DecisionProof.VERIFIED &&
             selfId in item.request.guardianIds &&
             (nowMs - (item.decidedAtMs ?: dec.decidedAtMs)) in 0..CO_GUARDIAN_NOTICE_WINDOW_MS
     }
@@ -141,14 +146,19 @@ internal fun recentCoGuardianDecisions(
 internal fun coGuardianDeciderLabel(
     item: ConsentItem,
     contacts: List<ContactRow>,
-): String {
-    val guardianId = item.decision?.guardianId ?: return "druhý rodič"
+): String = coGuardianLabel(item.decision?.guardianId, item, contacts)
+
+/** The name of [guardianId] next to a request: this phone's own contact name, else the child's hint, marked as such. */
+internal fun coGuardianLabel(guardianId: String?, item: ConsentItem, contacts: List<ContactRow>): String {
     // Audit 2026-12-22 (9, finding 15): a name the child's phone gave is marked as the child's and carries the id, the
     // same as everywhere else a guardian is named from the child's hint.
     val local = contacts.firstOrNull { it.identity == guardianId }?.displayName?.takeIf { it.isNotBlank() }
-    if (local != null) return local
-    if (item.request.displayNames[guardianId].isNullOrBlank()) return "druhý rodič …${guardianId.takeLast(4)}"
-    return resolveGuardianDisplayName(guardianId, emptyMap(), item.request.displayNames)
+    return when {
+        guardianId == null -> "druhý rodič"
+        local != null -> local
+        item.request.displayNames[guardianId].isNullOrBlank() -> "druhý rodič …${guardianId.takeLast(4)}"
+        else -> resolveGuardianDisplayName(guardianId, emptyMap(), item.request.displayNames)
+    }
 }
 
 private fun formatDateTime(ms: Long): String =
@@ -1142,6 +1152,8 @@ internal fun FamilySettingsSection(sl: ServiceLocator) {
 /**
  * Audit 2026-12 (8): the terms this guardian itself approved last for the same child and grant (newest permission
  * version, not revoked); null when it approved none. The guardian inbox diffs against this, not the child's claim.
+ * Audit 9 (24): a decision that only carries this guardian's name (a row an older version stored on the word of the
+ * child's phone, [DecisionProof.UNVERIFIED]) is nobody's approval and no baseline.
  */
 internal fun ownApprovedTerms(all: List<ConsentItem>, item: ConsentItem, selfId: String?): app.pulse4.sharing.GrantTerms? {
     if (selfId == null || item.subject != ConsentSubject.SHARE_GRANT) return null
@@ -1149,7 +1161,7 @@ internal fun ownApprovedTerms(all: List<ConsentItem>, item: ConsentItem, selfId:
         .filter {
             it.role == ConsentRole.GUARDIAN_IN && it.status == ConsentStatus.APPROVED && it.subject == ConsentSubject.SHARE_GRANT &&
                 it.subjectId == item.subjectId && it.request.childId == item.request.childId &&
-                it.decision?.guardianId == selfId && it.requestId != item.requestId
+                it.decision?.guardianId == selfId && it.proof != DecisionProof.UNVERIFIED && it.requestId != item.requestId
         }
         .maxByOrNull { it.permissionVersion }
         ?.request?.terms
@@ -1166,7 +1178,7 @@ internal fun ownApprovedCircleAdmins(all: List<ConsentItem>, item: ConsentItem, 
         .filter {
             it.role == ConsentRole.GUARDIAN_IN && it.status == ConsentStatus.APPROVED && it.subject == ConsentSubject.CIRCLE_MEMBERSHIP &&
                 it.subjectId == item.subjectId && it.request.childId == item.request.childId &&
-                it.decision?.guardianId == selfId && it.requestId != item.requestId
+                it.decision?.guardianId == selfId && it.proof != DecisionProof.UNVERIFIED && it.requestId != item.requestId
         }
         .maxByOrNull { it.permissionVersion }
         ?.request?.approvedCircleAdmins

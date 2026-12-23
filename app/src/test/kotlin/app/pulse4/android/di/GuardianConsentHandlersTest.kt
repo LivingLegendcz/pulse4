@@ -25,6 +25,7 @@ import app.pulse4.sharing.ConsentCanonical
 import app.pulse4.sharing.ConsentStatus
 import app.pulse4.sharing.ConsentSubject
 import app.pulse4.sharing.ConsentVerdict
+import app.pulse4.sharing.DecisionProof
 import app.pulse4.sharing.FamilyLink
 import app.pulse4.sharing.FamilyLinkStatus
 import app.pulse4.sharing.Field
@@ -1262,23 +1263,34 @@ class GuardianConsentHandlersTest {
         assertTrue(deliver(g1, child, now + 53).all { it is Outcome.Applied })
         assertTrue(deliver(child, g2, now + 54).all { it is Outcome.Applied })
 
-        // g2's pending inbox is now empty, and g2 sees the decision by g1 ("Už rozhodl(a) ...")
-        assertEquals(0, g2.share.pendingGuardianInboxNow().size)
-        val g2Item = g2.share.consent.item(req.requestId)
-        assertNotNull(g2Item)
-        assertEquals(ConsentStatus.APPROVED, g2Item.status)
-        assertEquals(g1.id, g2Item.decision?.guardianId)
-        val recent = app.pulse4.android.ui.recentCoGuardianDecisions(
-            g2.share.consent.items(ConsentRole.GUARDIAN_IN),
-            g2.id,
-            now + 55,
-        )
-        assertEquals(listOf(req.requestId), recent.map { it.requestId })
+        // Audit 9 (24): g2 was added later and never paired with g1, so all it has is the child's phone saying that
+        // g1 approved. This test used to expect the request to leave g2's list on that word alone, which is the
+        // finding. Now the request keeps waiting, with the claim next to it, marked as the child's.
+        val waiting = g2.share.pendingGuardianInboxNow().single()
+        assertEquals(req.requestId, waiting.requestId)
+        assertEquals(g1.id to ConsentVerdict.APPROVED, waiting.unverifiedClaim?.let { it.guardianId to it.verdict })
+        assertNull(g2.share.consent.item(req.requestId)?.decision)
+        fun g2Rows() = g2.share.consent.withCoGuardianProof(g2.share.consent.items(ConsentRole.GUARDIAN_IN))
+        assertEquals(emptyList(), app.pulse4.android.ui.recentCoGuardianDecisions(g2Rows(), g2.id, now + 55))
         // Audit 2026-12-22 (9, finding 15): a name only the child's phone gave is marked as the child's and carries the id.
         assertEquals(
             "g1 (kontakt dítěte · …${g1.id.takeLast(4)})",
-            app.pulse4.android.ui.coGuardianDeciderLabel(g2Item, g2.db.contacts().allNow()),
+            app.pulse4.android.ui.coGuardianLabel(waiting.unverifiedClaim?.guardianId, waiting, g2.db.contacts().allNow()),
         )
+
+        // The two parents pair in person. g1 signed the addition of g2, so g1 is now a guardian that g2's phone knows,
+        // and it can check what g1 signed: the request leaves the list and g2 sees the decision by g1 ("Už rozhodl(a) ...").
+        g2.knows(g1)
+        g2.share.expireStaleConsents(now + 55)
+        assertEquals(0, g2.share.pendingGuardianInboxNow().size)
+        val g2Item = g2Rows().single { it.requestId == req.requestId }
+        assertEquals(ConsentStatus.APPROVED, g2Item.status)
+        assertEquals(g1.id, g2Item.decision?.guardianId)
+        assertEquals(DecisionProof.VERIFIED, g2Item.proof)
+        assertNull(g2Item.unverifiedClaim)
+        val recent = app.pulse4.android.ui.recentCoGuardianDecisions(g2Rows(), g2.id, now + 55)
+        assertEquals(listOf(req.requestId), recent.map { it.requestId })
+        assertEquals("g1", app.pulse4.android.ui.coGuardianDeciderLabel(g2Item, g2.db.contacts().allNow()))
 
         // Same for REJECTED: g2 rejects a 2nd request -> g1 gets notified and leaves pending inbox
         val req2 = pendingReq(child.share.saveGrantWithPolicy(grant(child, "shared-2")))
@@ -1290,6 +1302,11 @@ class GuardianConsentHandlersTest {
         assertEquals(0, g1.share.pendingGuardianInboxNow().size)
         assertEquals(ConsentStatus.REJECTED, g1.share.consent.item(req2.requestId)?.status)
         assertEquals(g2.id, g1.share.consent.item(req2.requestId)?.decision?.guardianId)
+        // g1 never paired with g2 either, but it approved the addition of g2 itself: the key that came with the
+        // child's message is the one g1 signed for, so g1's phone checked the decision.
+        val g1Item = g1.share.consent.withCoGuardianProof(g1.share.consent.items(ConsentRole.GUARDIAN_IN)).single { it.requestId == req2.requestId }
+        assertEquals(DecisionProof.VERIFIED, g1Item.proof)
+        assertNull(g1.db.contacts().get(g2.id))
     }
 
     @Test

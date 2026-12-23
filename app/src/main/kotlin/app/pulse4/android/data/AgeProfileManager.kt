@@ -136,6 +136,14 @@ class AgeProfileManager(
         put(KEY_LEGACY_CIRCLE_BINDINGS, Wire.json.encodeToString(ListSerializer(LegacyCircleApproval.serializer()), bindings))
     }
 
+    /**
+     * Audit 9 (24): what a guardian's phone keeps about other guardians of its children; the format belongs to
+     * `CoGuardianRecords`.
+     */
+    fun coGuardianEvidenceRaw(): String? = getRaw(KEY_CO_GUARDIAN_EVIDENCE)
+
+    fun setCoGuardianEvidenceRaw(raw: String) = put(KEY_CO_GUARDIAN_EVIDENCE, raw)
+
     private fun usedNonces(): Set<String> =
         getRaw(KEY_RELEASE_NONCES)?.let {
             runCatchingCancellable { Wire.json.decodeFromString(ListSerializer(String.serializer()), it).toSet() }.getOrNull()
@@ -157,6 +165,7 @@ class AgeProfileManager(
         const val KEY_LEGACY_CIRCLE_BINDINGS = "consent.legacyCircleBindings"
         const val KEY_EVER_VERIFIED = "consent.guardianLinkEverVerified"
         const val KEY_RELEASE_NONCES = "consent.ageReleaseNonces"
+        const val KEY_CO_GUARDIAN_EVIDENCE = "consent.coGuardianEvidence"
         /** Legacy key: read-only, only the one-time migration reads it. */
         const val KEY_LEGACY_OWN_AGE = "ownAgeProfile"
     }

@@ -353,43 +353,32 @@ class MultiGuardianTest {
     }
 
     @Test
-    fun `verifyConsentSyncRecord validates guardian link, digest and known co-guardian signature`() {
+    fun `verifyConsentSyncRecord takes a decision only from a guardian the receiver knows`() {
         val req = Fx.request(grant, guardians = setOf(g1))
         val approvedByG1 = Fx.approved(req, Fx.decide(req, signer = g1))
-        // Valid sync to g2 even when g2 does not know g1's key directly:
-        val unknownG1Resolver: SignatureVerifierResolver = { null }
-        assertEquals(
-            ConsentCheck.OK,
-            GuardianConsentPolicy.verifyConsentSyncRecord(g2, Fx.CHILD, approvedByG1, bothLinks, unknownG1Resolver),
-        )
-        // Valid sync to g2 when g2 DOES know g1's key:
-        assertEquals(
-            ConsentCheck.OK,
-            GuardianConsentPolicy.verifyConsentSyncRecord(g2, Fx.CHILD, approvedByG1, bothLinks, Fx.keys.resolver),
-        )
+        fun verify(receiver: String, record: ConsentRecord, trust: CoGuardianTrust) =
+            GuardianConsentPolicy.verifyConsentSyncRecord(receiver, Fx.CHILD, record, bothLinks, trust)
+        // Audit 9 (24): this used to be OK. g2 has no key of g1, so nobody looked at the signature, and "g1" was a
+        // guardian only because the request, which the child wrote, names it.
+        val noKeys = Fx.trust(g2, hasKeyOf = { false })
+        assertEquals(ConsentCheck.UNKNOWN_GUARDIAN, verify(g2, approvedByG1, noKeys))
+        // A key alone, which the child's phone can pass on, shows that g1 signed. It does not show that g1 is a guardian.
+        assertEquals(ConsentCheck.UNKNOWN_GUARDIAN, verify(g2, approvedByG1, Fx.trust(g2)))
+        // g2 knows g1: the two paired in person, and g1 signed the addition of g2.
+        val knowsG1 = Fx.trust(g2, holds = listOf(addApproved), pairedWith = setOf(g1))
+        assertEquals(ConsentCheck.OK, verify(g2, approvedByG1, knowsG1))
         val dec = requireNotNull(approvedByG1.decision)
-        // Bad signature caught when signer key is known:
+        // Bad signature caught when signer key is known, whether the signer is a guardian g2 knows or not:
         val badSig = approvedByG1.copy(decision = dec.copy(signatureHex = "00".repeat(64)))
-        assertEquals(
-            ConsentCheck.BAD_SIGNATURE,
-            GuardianConsentPolicy.verifyConsentSyncRecord(g2, Fx.CHILD, badSig, bothLinks, Fx.keys.resolver),
-        )
+        assertEquals(ConsentCheck.BAD_SIGNATURE, verify(g2, badSig, knowsG1))
+        assertEquals(ConsentCheck.BAD_SIGNATURE, verify(g2, badSig, Fx.trust(g2)))
         // Wrong digest rejected even when signer key is unknown:
         val badDigest = approvedByG1.copy(decision = dec.copy(requestDigest = "ff".repeat(32)))
-        assertEquals(
-            ConsentCheck.DIGEST_MISMATCH,
-            GuardianConsentPolicy.verifyConsentSyncRecord(g2, Fx.CHILD, badDigest, bothLinks, unknownG1Resolver),
-        )
+        assertEquals(ConsentCheck.DIGEST_MISMATCH, verify(g2, badDigest, noKeys))
         // Non-guardian rejected:
-        assertEquals(
-            ConsentCheck.NOT_A_GUARDIAN,
-            GuardianConsentPolicy.verifyConsentSyncRecord(Fx.STRANGER, Fx.CHILD, approvedByG1, bothLinks, Fx.keys.resolver),
-        )
+        assertEquals(ConsentCheck.NOT_A_GUARDIAN, verify(Fx.STRANGER, approvedByG1, Fx.trust(Fx.STRANGER)))
         // PENDING is not a valid sync status:
-        assertEquals(
-            ConsentCheck.MALFORMED,
-            GuardianConsentPolicy.verifyConsentSyncRecord(g2, Fx.CHILD, Fx.pending(req), bothLinks, Fx.keys.resolver),
-        )
+        assertEquals(ConsentCheck.MALFORMED, verify(g2, Fx.pending(req), knowsG1))
     }
 
     private fun release(guardian: String, linkId: String, signer: String = guardian): GuardianAgeRelease {

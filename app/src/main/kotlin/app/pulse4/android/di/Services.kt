@@ -2394,12 +2394,15 @@ internal class RealShareSettingsAccess(private val s: Settings) : ShareSettingsA
  *   itself ([app.pulse4.sharing.CircleHistory.carryKnown]): the message is compared without its history, so its
  *   sender, who may be no admin yet, could write any count next to any name.
  */
-private fun handoverCopy(payload: String, stored: Group?): Group? =
+private fun handoverCopy(payload: String, stored: Group?, author: String): Group? =
     runCatchingCancellable { Wire.json.decodeFromString(Group.serializer(), payload) }.getOrNull()
         ?.takeIf { app.pulse4.sharing.CircleHistory.wellFormed(it) }
         ?.let {
             app.pulse4.sharing.CircleSuccessionCheck.wholeCopy(
                 app.pulse4.sharing.CircleHistory.carryKnown(app.pulse4.sharing.CircleMerge.carryInvited(it, stored), stored), stored,
+                // Tenth audit (6, 7): an admin that offers the circle, or the member that takes it, is there: a claim
+                // that is open on this device is over.
+                keptBy = author.takeIf { a -> stored != null && (CircleAdminPolicy.hasAuthority(stored, a) || CircleAdminPolicy.hasAuthority(it, a)) },
             )
         }
 
@@ -2410,7 +2413,7 @@ internal fun buildAdminHandoverHandlers(
     Kinds.ADMIN_HANDOVER_REQUEST to KindHandler { env, payload, rawStore, nowMs ->
         // Review B-01: on a non-ADULT device the request is checked against the newest authentic copy.
         val store = shareService.consent.circles.capture(rawStore, env.objectId, env.author, env.recipient, payload)
-        val g = handoverCopy(payload, store.group(env.objectId))
+        val g = handoverCopy(payload, store.group(env.objectId), env.author)
             ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         val handover = g.pendingAdminHandover
             ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
@@ -2465,7 +2468,7 @@ internal fun buildAdminHandoverHandlers(
     },
     Kinds.ADMIN_HANDOVER_ACCEPT to KindHandler { env, payload, rawStore, nowMs ->
         val store = shareService.consent.circles.capture(rawStore, env.objectId, env.author, env.recipient, payload)
-        val g = handoverCopy(payload, store.group(env.objectId))
+        val g = handoverCopy(payload, store.group(env.objectId), env.author)
             ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         if (g.id.isBlank() || g.id != env.objectId || g.version <= 0L || g.version >= Long.MAX_VALUE) {
             return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)

@@ -167,9 +167,10 @@ class CircleSuccessionTest {
         val claim = AdminClaim("bob", t0, t0 + wait)
         val claimed = circle.copy(adminClaim = claim, version = 5)
         val at = t0 + 15 * day
-        // stored when it was made: the wait is over. That alice's phone was heard from meanwhile changes nothing,
-        // only her keeping the role does
-        assertNotNull(CircleSuccessionCheck.acceptTakeover(claimed, claim, "bob", carol(heard = at - day, seen = t0), at))
+        // stored when it was made: the wait is over, and alice was last heard from before the claim
+        assertNotNull(CircleSuccessionCheck.acceptTakeover(claimed, claim, "bob", carol(heard = t0 - day, seen = t0), at))
+        // tenth audit (6, 7): alice's phone was heard from meanwhile, so the claim leads nowhere here, keep or not
+        assertNull(CircleSuccessionCheck.acceptTakeover(claimed, claim, "bob", carol(heard = at - day, seen = t0), at))
         // too early by the claimant's own date, or the claim was kept here
         assertNull(CircleSuccessionCheck.acceptTakeover(claimed, claim, "bob", carol(null, seen = t0), t0 + 12 * day))
         assertNull(CircleSuccessionCheck.acceptTakeover(CircleSuccession.keep(claimed, "alice")!!, claim, "bob", carol(null, seen = t0), at))

@@ -509,7 +509,7 @@ object BuiltInHandlers {
                 // A removal of the stored copy's author at a lower version needs no rule of its own here (audit
                 // 2026-12 (2)): the merge joins what the update knows about members, so the removal is applied.
                 if (op != null) {
-                    val merged = CircleMerge.merge(existing, !store.groupChangedLocally(g.id), g, op)
+                    val merged = CircleMerge.merge(existing, !store.groupChangedLocally(g.id), g, op, author = env.author)
                     return@KindHandler when (merged.kind) {
                         CircleMerge.Kind.UNCHANGED -> HandlerResult.Stale
                         CircleMerge.Kind.TAKEN -> HandlerResult.Applied.also { store.putGroup(merged.group, env.author) }
@@ -559,7 +559,9 @@ object BuiltInHandlers {
         // It says nothing about a succession claim either (ninth audit, 4): the claim this device holds
         // stays, and an admin on an older release, which cannot keep the role with a tap, ends it by its change.
         val whole = CircleSuccessionCheck.wholeCopy(
-            CircleHistory.carryKnown(g, existing), existing, keptBy = env.author.takeIf { CircleAdminPolicy.hasAuthority(existing, it) },
+            CircleHistory.carryKnown(g, existing), existing,
+            // Tenth audit (6, 7): also the member that just took the circle from its admin's hands: an admin is there.
+            keptBy = env.author.takeIf { CircleAdminPolicy.hasAuthority(existing, it) || CircleAdminPolicy.hasAuthority(g, it) },
         )
         store.putGroup(whole, env.author)
         HandlerResult.Applied

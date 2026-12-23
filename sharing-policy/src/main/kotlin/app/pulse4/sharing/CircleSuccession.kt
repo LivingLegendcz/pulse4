@@ -60,9 +60,16 @@ data class ClaimChange(val claim: AdminClaim? = null)
  *    ([CircleSuccessionCheck.wholeCopy]). An admin's device never sends an open claim on and does not repeat the
  *    circle because of one ([CircleSuccessionCheck.outgoing]): a claim that was relayed would arrive as an admin's
  *    word and skip the silence check of every device behind it.
- * 2. **How a claim ends.** By a keep that names it, by its claimant's takeover, or when its claimant is no longer a
- *    plain member. A keep is taken from an admin at any time, also from an update that is older than the stored
- *    copy; a claim that was kept does not open again.
+ * 2. **How a claim ends.** By an admin being there, by its claimant's takeover, or when its claimant is no longer
+ *    a plain member. A claim rests on the admins' silence and on nothing else (tenth audit, findings 6 and 7): every
+ *    change a device takes from an admin with authority ends the claim that is open on it, whichever claim the
+ *    change names and also when it names none ([CircleSuccessionCheck.resolve]), and a device that took any message
+ *    from an admin since it began to hold a claim does not follow a takeover on it
+ *    ([CircleSuccessionCheck.heardSince]); the next claim needs [SILENCE_MS] of silence counted from that message.
+ *    An admin's phone shows one claim, and a member could send it another claim than the one it sent to the
+ *    members, or one in somebody else's name; what the admin's phone showed no longer matters. A keep is taken from
+ *    an admin at any time, also from an update that is older than the stored copy; a claim that was kept does not
+ *    open again.
  * 3. **The time the admins get.** A device follows a takeover only when it holds that very claim, open, and has
  *    held it open without a break for [WAIT_MS] by its own clock ([SuccessionWitness.claimSeenAtMs]). The moment is
  *    noted again whenever the claim becomes open on the device (after another claim, after a kept one), and a
@@ -70,7 +77,7 @@ data class ClaimChange(val claim: AdminClaim? = null)
  * 4. **Two claims.** The claim a device holds stays. Another one replaces it only within [CROSSING_MS] of its
  *    arrival, and then the claim of the member with the smaller id stays on every device (two members that claim
  *    at the same time end up with one claim everywhere), or once it has stood for [STANDS_FOR_MS] without its
- *    claimant taking over. The dates a claimant writes into its claim decide nothing.
+ *    claimant taking over, or once an admin was heard from while it was held. The dates a claimant writes into its claim decide nothing.
  * 5. **Giving back.** The device that takes over notes which admins its takeover replaced. A late "keep" counts only
  *    from one of them and only for that claim, and only they get the role back ([giveBack]).
  */
@@ -242,13 +249,26 @@ object CircleSuccessionCheck {
         w.claimSeenAtMs?.let { nowMs - it >= CircleSuccession.WAIT_MS - CircleSuccession.CLOCK_SLACK_MS } ?: false
 
     /**
+     * Did this device take a message from an admin since it began to hold the claim that is judged? Then an admin
+     * was there after the claim was made, and the claim leads to no takeover here. A device that does not know
+     * either moment has seen nothing of the kind.
+     */
+    fun heardSince(w: SuccessionWitness): Boolean {
+        val heard = w.lastHeardFromAdminsMs ?: return false
+        val seen = w.claimSeenAtMs ?: return false
+        return heard >= seen
+    }
+
+    /**
      * Does the open claim [held] of the stored copy make way for [other]? Only while it is new here
      * ([CircleSuccession.CROSSING_MS]) and [other] is the claim of the member with the smaller id, or once it has
-     * stood for [CircleSuccession.STANDS_FOR_MS] without a takeover. A device that does not know since when it holds
-     * [held] keeps it.
+     * stood for [CircleSuccession.STANDS_FOR_MS] without a takeover, or once this device heard from an admin while
+     * it held it. A device that does not know since when it holds [held] keeps it.
      */
     private fun makesWay(held: AdminClaim, other: AdminClaim, w: SuccessionWitness, nowMs: Long): Boolean {
         val heldFor = w.heldSinceMs?.let { nowMs - it } ?: return false
+        // Tenth audit (6, 7): a claim an admin answered by being there leads nowhere and stands in nobody's way.
+        if (w.lastHeardFromAdminsMs?.let { it >= w.heldSinceMs } == true) return true
         return (heldFor < CircleSuccession.CROSSING_MS && other.claimantId < held.claimantId) || heldFor >= CircleSuccession.STANDS_FOR_MS
     }
 
@@ -302,8 +322,8 @@ object CircleSuccessionCheck {
     /**
      * On another device: [stored] after [author] took over on the basis of [claim], or `null` when this device does
      * not agree (yet). It agrees when it stores this very claim, still open, and has held it for the waiting time
-     * by its own clock ([witness]); an admin's own device too, whose user then had that time to keep the role. A
-     * claim that an admin kept, another member's open claim, or a claim this device does not store: no. The dates in
+     * by its own clock ([witness]) without taking a message from an admin in that time ([heardSince]); an admin's
+     * own device too, whose user then had that time to keep the role. A claim that an admin kept, another member's open claim, or a claim this device does not store: no. The dates in
      * [claim] are the claimant's: they can make a takeover later (it is never taken before the date it names), not
      * sooner. A circle none of whose admins is a member any more is taken at once.
      */
@@ -314,7 +334,10 @@ object CircleSuccessionCheck {
         if (!CircleSuccession.eligible(stored, author)) return null
         val known = stored.adminClaim
         val agreed = when {
-            claim.sameAs(known) -> known?.keptBy == null && waitedHere(witness, nowMs)
+            // Tenth audit (6, 7): and no admin was heard from since. A claim rests on the admins' silence; a
+            // message this device took from one of them after it began to hold the claim ends that, whether or not
+            // the message was a keep, and whatever claim the admin's own phone showed.
+            claim.sameAs(known) -> known?.keptBy == null && waitedHere(witness, nowMs) && !heardSince(witness)
             else -> CircleSuccession.openClaim(stored) == null && CircleSuccession.admins(stored).isEmpty()
         }
         return if (agreed) CircleSuccession.takenOver(stored, author) else null
@@ -331,14 +354,19 @@ object CircleSuccessionCheck {
      * took the claim as the admin's word, without the silence check and with the wait already running. A claim that
      * was kept came back the same way, and the earlier of two claims replaced the later one whoever sent it.
      */
-    fun resolve(stored: AdminClaim?, change: ClaimChange?): AdminClaim? {
+    fun resolve(stored: AdminClaim?, change: ClaimChange?, by: String? = null): AdminClaim? {
         val kept = change?.claim?.takeIf { it.keptBy != null }
         return when {
+            // Tenth audit (6, 7): the admin [by] is there, so the claim that is open here is over, whichever claim
+            // its change names and also when it names none. A keep used to end only the very claim it named, and
+            // that is the one the admin's phone happens to show: a member sent one claim to the admin and another
+            // to the members, or filled the admin's phone with a claim in somebody else's name.
+            stored != null && stored.keptBy == null && by != null -> if (kept != null && kept.sameAs(stored)) kept else stored.copy(keptBy = by)
             kept == null -> stored
             stored == null -> kept
             kept.sameAs(stored) -> if (stored.keptBy != null) stored else kept
-            // a keep of another claim: it does not end the one that is open here
             stored.keptBy != null -> kept
+            // a keep of another claim from nobody this device can name: it does not end the one that is open here
             else -> stored
         }
     }

@@ -247,7 +247,14 @@ object CircleMerge {
      * What a device that stores [stored] keeps after an authentic update [incoming] with its change [op].
      * [storedFromPeer] is true when the stored copy is exactly what a peer sent (no local edit or merge since).
      */
-    fun merge(stored: Group, storedFromPeer: Boolean, incoming: Group, op: CircleOp): Result =
+    fun merge(stored: Group, storedFromPeer: Boolean, incoming: Group, op: CircleOp, author: String? = null): Result = merge(
+        stored, storedFromPeer, incoming,
+        // Tenth audit (6, 7): [author], an admin of [stored], is there. Whatever its change is, the claim that is
+        // open on this device is over ([CircleSuccessionCheck.resolve]).
+        op.copy(claim = CircleSuccessionCheck.resolve(stored.adminClaim, op.claim, author)?.takeIf { it.keptBy != null }?.let(::ClaimChange) ?: op.claim),
+    )
+
+    private fun merge(stored: Group, storedFromPeer: Boolean, incoming: Group, op: CircleOp): Result =
         // Ninth audit (4, 5, 8): the claim of the author's copy is never taken, in none of the cases. This device
         // keeps the claim it holds, and the author's change can only end it ([claimAfter]). A copy "taken as it is"
         // used to bring the claim an admin's phone merely shows, as if every device had judged it itself.

@@ -57,6 +57,12 @@ enum class DecisionProof {
  * An identity and the one it was replaced by ([currentId], from the phone's own record of verified key changes) are
  * one person with one standing. That holds for the child too: what it asked under its former id still counts.
  *
+ * Audit 10 (8): the child is never a guardian of itself, under whatever id. A child's phone that changed its key
+ * holds two keys of one person, and a request under the former id that names the new one as a guardian is well
+ * formed letter by letter. So an addition that the child signed, or that names the child as the new guardian, adds
+ * nobody; a request that names the child among its own guardians is decided by nobody; and the child is in no
+ * case among [knownGuardians].
+ *
  * What is left open on purpose: a contact of this phone that signs an addition without being a guardian is taken
  * for one. That takes somebody the user paired with who runs a changed app and works together with the child, or a
  * user who was talked into pairing with an identity the child holds.
@@ -92,9 +98,21 @@ class CoGuardianTrust(
     fun signed(signerId: String, bytes: ByteArray, signatureHex: String): Boolean? =
         if (signerId == selfId) signedByThisPhone(bytes, signatureHex) else keys(signerId)?.verify?.invoke(bytes, signatureHex)
 
+    /** The child itself, under the id it has now or one it had before. */
+    private fun isChild(identityId: String): Boolean = currentId(identityId) == child
+
+    /**
+     * [decides], with the rule that a child is never among its own guardians taken by who the ids are now, not only
+     * letter by letter ([GuardianConsentRequest.wellFormed]).
+     */
+    private fun decidesAsGuardian(request: GuardianConsentRequest, decision: GuardianDecision): Boolean {
+        val requester = currentId(request.childId)
+        return decides(request, decision) && !isChild(decision.guardianId) && request.guardianIds.none { currentId(it) == requester }
+    }
+
     /** How this phone knows [decision] about [request]. */
     fun proofOf(request: GuardianConsentRequest, decision: GuardianDecision): DecisionProof {
-        val checked = decides(request, decision) && knows(decision.guardianId) &&
+        val checked = decidesAsGuardian(request, decision) && knows(decision.guardianId) &&
             signed(decision.guardianId, ConsentCanonical.decision(decision), decision.signatureHex) == true
         return when {
             !checked -> DecisionProof.UNVERIFIED
@@ -142,8 +160,10 @@ class CoGuardianTrust(
     private fun additionIn(row: HeldConsent): Addition? {
         val d = row.decision
         val inForce = d != null && currentId(row.request.childId) == child && row.request.subject == ConsentSubject.GUARDIAN_ADD &&
-            row.status == ConsentStatus.APPROVED && d.verdict == ConsentVerdict.APPROVED && decides(row.request, d)
-        if (d == null || !inForce || signed(d.guardianId, ConsentCanonical.decision(d), d.signatureHex) != true) return null
+            row.status == ConsentStatus.APPROVED && d.verdict == ConsentVerdict.APPROVED && decidesAsGuardian(row.request, d)
+        // Audit 10 (8): the child adds nobody and is added by nobody, whichever of its keys signed or is named.
+        if (d == null || !inForce || isChild(row.request.subjectId)) return null
+        if (signed(d.guardianId, ConsentCanonical.decision(d), d.signatureHex) != true) return null
         val paired = d.guardianId != selfId && keys(d.guardianId)?.pairedInPerson == true
         return Addition(currentId(d.guardianId), currentId(row.request.subjectId), paired)
     }
@@ -160,6 +180,8 @@ class CoGuardianTrust(
             val backward = additions.filter { it.signerPairedInPerson && it.signer in leading }.count { known.add(it.signer) }
             changed = forward + backward > 0
         }
+        // Audit 10 (8): whatever the rows say, the child is no guardian of itself.
+        known.remove(child)
         return known
     }
 

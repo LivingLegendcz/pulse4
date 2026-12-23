@@ -6,6 +6,8 @@ import app.pulse4.sharing.AdminClaim
 import app.pulse4.sharing.CircleAdminPolicy
 import app.pulse4.sharing.CircleMerge
 import app.pulse4.sharing.CircleSuccession
+import app.pulse4.sharing.CircleSuccessionCheck
+import app.pulse4.sharing.ClaimOnAdminsDevice
 import app.pulse4.sharing.Group
 import app.pulse4.sync.BuiltInHandlers
 import app.pulse4.sync.CircleWire
@@ -32,8 +34,15 @@ internal sealed interface SuccessionView {
     /** This member may claim the circle; no admin was heard from for [silentDays] days (`null` = never). */
     data class MayClaim(val silentDays: Long?) : SuccessionView
 
-    /** A claim is open. [byMe]: this device made it; [canKeep]: this device is an admin and can keep the role. */
-    data class Claimed(val claim: AdminClaim, val byMe: Boolean, val canKeep: Boolean) : SuccessionView
+    /**
+     * A claim is open. [byMe]: this device made it; [canKeep]: this device is an admin and can keep the role.
+     *
+     * [followsAtMs], on an admin's own phone (tenth audit, follow-up): `null` = the phone is there, which answers
+     * the claim; the admin stays admin without doing anything and the claim ends by itself. Otherwise the
+     * claimant's takeover found this phone away, and from that moment the phone follows it unless the admin keeps
+     * the role.
+     */
+    data class Claimed(val claim: AdminClaim, val byMe: Boolean, val canKeep: Boolean, val followsAtMs: Long? = null) : SuccessionView
 
     /** This device is the only admin of a circle with other members: it should name a co-admin. */
     data object NameCoAdmin : SuccessionView
@@ -69,8 +78,14 @@ internal class CircleSuccessionService(
     @Suppress("ReturnCount")
     fun view(g: Group, self: String, nowMs: Long): SuccessionView {
         if (g.dissolved || self !in g.members) return SuccessionView.None
-        CircleSuccession.openClaim(g)?.let {
-            return SuccessionView.Claimed(it, byMe = it.claimantId == self, canKeep = CircleAdminPolicy.hasAuthority(g, self))
+        CircleSuccession.openClaim(g)?.takeIf { answeredBy(g, it) == null }?.let {
+            // Tenth audit, follow-up: on an admin's own phone a claim that its being there answered is over when
+            // the wait is, also before the next share run says so to everybody ([keepByBeingThere]).
+            val own = onOwnPhone(g, it, self, nowMs)
+            if (own?.state != ClaimOnAdminsDevice.OVER) {
+                val canKeep = CircleAdminPolicy.hasAuthority(g, self)
+                return SuccessionView.Claimed(it, byMe = it.claimantId == self, canKeep = canKeep, followsAtMs = own?.followsAtMs)
+            }
         }
         val heard = lastHeardFromAdmins(g)
         if (isAdult() && CircleSuccession.mayClaim(g, self, heard, nowMs)) {
@@ -95,6 +110,73 @@ internal class CircleSuccessionService(
         val paired = confirmed.filterTo(HashSet()) { data.contacts().get(it) != null }
         val pool = paired.ifEmpty { confirmed }.ifEmpty { adults }
         return pool.maxWithOrNull(compareBy<String> { data.inbox().lastReceived(it) ?: Long.MIN_VALUE }.thenByDescending { it })
+    }
+
+    /**
+     * Tenth audit (6, 7): the admin of [g] this device took a message from since it began to hold the open [claim]
+     * (`null` = none, or the device does not know since when it holds the claim). A claim rests on the admins'
+     * silence; once one of them is heard from, it leads to no takeover on this device, whether or not the admin
+     * tapped "keep" and whatever claim the admin's own phone showed. The same measure as the receiver's
+     * ([app.pulse4.sharing.CircleSuccessionCheck.heardSince]) and as the month of silence before a claim.
+     */
+    private fun answeredBy(g: Group, claim: AdminClaim): String? {
+        val seen = data.inbox().tombstoneVersion(claim.claimantId, BuiltInHandlers.CLAIM_SEEN_TYPE, BuiltInHandlers.claimKey(g.id, claim))
+            ?: return null
+        return CircleSuccession.admins(g).map { it to (data.inbox().lastReceived(it) ?: Long.MIN_VALUE) }
+            .filter { it.second >= seen }.maxByOrNull { it.second }?.first
+    }
+
+    /**
+     * Ends the claims on this device that an admin has answered by being there ([answeredBy]): the copy then says
+     * so, the claimant's phone does not take over, and nobody is shown a takeover that will not come. Nothing is
+     * sent: every device judges that by what it heard itself.
+     */
+    private fun endAnswered(groups: Collection<Group>) {
+        for (g in groups.filter { CircleSuccession.openClaim(it) != null }) {
+            val base = editBase(g.id)
+            val open = base?.let { CircleSuccession.openClaim(it) }
+            val by = open?.let { answeredBy(base, it) }
+            if (base != null && open != null && by != null) save(base.copy(adminClaim = open.copy(keptBy = by)), base)
+        }
+    }
+
+    /** Where an open claim stands on this phone, the phone of an admin of the circle. */
+    private class OnOwnPhone(val state: ClaimOnAdminsDevice, val followsAtMs: Long?, val seenAtMs: Long?)
+
+    /**
+     * Tenth audit, follow-up: where the open [claim] of [g] stands on this phone when [self] is an admin of the
+     * circle (`null` = it is none). The phone's own record of when it was there decides, as on the receiving side
+     * ([app.pulse4.sync.ReceiverStore.lastThereBefore], [BuiltInHandlers.TAKEOVER_CROSSED_TYPE]).
+     */
+    private fun onOwnPhone(g: Group, claim: AdminClaim, self: String, nowMs: Long): OnOwnPhone? {
+        if (self !in CircleSuccession.admins(g)) return null
+        val key = BuiltInHandlers.claimKey(g.id, claim)
+        val seen = data.inbox().tombstoneVersion(claim.claimantId, BuiltInHandlers.CLAIM_SEEN_TYPE, key)
+        val crossed = data.inbox().tombstoneVersion(claim.claimantId, BuiltInHandlers.TAKEOVER_CROSSED_TYPE, key)
+        val state = CircleSuccessionCheck.onAdminsDevice(seen, crossed, nowMs) { data.inbox().lastThereBefore(it) }
+        return OnOwnPhone(state, CircleSuccessionCheck.followsAtMs(seen, crossed), seen)
+    }
+
+    /**
+     * Tenth audit, follow-up: on an admin's own phone, the claims that its being there answered, once the wait is
+     * over. The admin keeps the role, and every phone is told so, as if the admin had tapped "keep": the claim ends
+     * everywhere, and a claimant whose phone took over without having heard this one gives the circle back. The
+     * phone used to do nothing by itself: the claim stayed, and when the claimant sent a takeover anyway, this
+     * phone followed it while the members' phones refused it.
+     *
+     * A claim the phone holds without knowing since when (a copy from a backup) counts from now.
+     */
+    private fun keepByBeingThere(self: String, groups: Collection<Group>, nowMs: Long) {
+        groups.filter { CircleSuccession.openClaim(it) != null && self in CircleSuccession.admins(it) }
+            .mapNotNull { editBase(it.id) }
+            .forEach { base -> keepWhenAnswered(base, self, nowMs) }
+    }
+
+    private fun keepWhenAnswered(base: Group, self: String, nowMs: Long) {
+        val open = CircleSuccession.openClaim(base) ?: return
+        val own = onOwnPhone(base, open, self, nowMs) ?: return
+        if (own.seenAtMs == null) mark(open.claimantId, BuiltInHandlers.CLAIM_SEEN_TYPE, BuiltInHandlers.claimKey(base.id, open), nowMs)
+        if (own.state == ClaimOnAdminsDevice.OVER) CircleSuccession.keep(base, self)?.let { send(it, base, nowMs) }
     }
 
     /** This member claims the circle [circleId]. */
@@ -128,16 +210,19 @@ internal class CircleSuccessionService(
 
     /**
      * Takes over the circles this device claimed, once their time came, and looks after the ones it took over (run
-     * with every share run, under the plan lock).
+     * with every share run, under the plan lock). On an admin's own phone it first ends the claims that the phone
+     * answered by being there ([keepByBeingThere]).
      */
     fun maintain(self: String, groups: Collection<Group>, nowMs: Long) {
+        keepByBeingThere(self, groups, nowMs)
         if (!isAdult()) return
+        endAnswered(groups)
         val due = groups.filter { g ->
             CircleSuccession.openClaim(g)?.let { it.claimantId == self && nowMs >= CircleSuccession.takeoverDueAtMs(it) } == true
         }
         for (g in due) {
             val base = editBase(g.id) ?: continue
-            val claim = CircleSuccession.openClaim(base) ?: continue
+            val claim = CircleSuccession.openClaim(base)?.takeIf { answeredBy(base, it) == null } ?: continue
             val taken = CircleSuccession.takeOver(base, self, nowMs) ?: continue
             // Noted first: the very message that tells the members names the claim already.
             putOwnTakeovers(ownTakeovers() + (g.id to OwnTakeover(claim.claimedAtMs, claim.effectiveAtMs, nowMs, nowMs)))

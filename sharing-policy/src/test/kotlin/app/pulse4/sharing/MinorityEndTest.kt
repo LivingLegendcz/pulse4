@@ -17,9 +17,9 @@ class MinorityEndTest {
 
     private fun claimed(realtime: Long = 0L) = MinorityEndPolicy.claim(Fx.CHILD, birth, birthday18, t0, realtime)
 
-    private fun waited(state: MajorityState, days: Int): MajorityState {
+    private fun waited(state: MajorityState, days: Int, fromDay: Int = 0): MajorityState {
         var s = state
-        for (h in 1..days * 24) s = MinorityEndPolicy.tick(s, t0 + h * 3_600_000L, h * 3_600_000L)
+        for (h in fromDay * 24 + 1..(fromDay + days) * 24) s = MinorityEndPolicy.tick(s, t0 + h * 3_600_000L, h * 3_600_000L)
         return s
     }
 
@@ -47,7 +47,51 @@ class MinorityEndTest {
 
     /** The guardian's phone confirmed the claim at the phone's count [atMs]. */
     private fun heard(state: MajorityState, guardian: String = Fx.GUARDIAN, atMs: Long? = null): MajorityState =
-        if (atMs == null) MinorityEndPolicy.noteHeard(state, guardian) else state.copy(heard = state.heard + (guardian to atMs))
+        if (atMs == null) MinorityEndPolicy.noteHeard(state, guardian, 0L) else state.copy(heard = state.heard + (guardian to atMs))
+
+    /**
+     * Audit 10 (27): after the period the phone looks at the guardians' receipts (nothing new), then every guardian's
+     * phone answers the last call, and the settle time passes. [atMs] is the phone's count so far.
+     */
+    private fun heardAgain(state: MajorityState, atMs: Long): MajorityState {
+        val settle = HearingPolicy.settleMs(state.claim.objectionWindowMs)
+        val looked = MinorityEndPolicy.sampleHearing(state) { 0L }
+        val answered = MinorityEndPolicy.sampleHearing(MinorityEndPolicy.tick(looked, t0 + atMs + 1_000L, atMs + 1_000L)) { 1L }
+        return MinorityEndPolicy.tick(answered, t0 + atMs + 1_000L + settle, atMs + 1_000L + settle)
+    }
+
+    @Test
+    fun `a period that ran out while the phone heard nothing from the guardian ends nothing`() {
+        // Audit 10 (27): the guardian's phone confirmed the claim, then the child kept the phone on and out of reach.
+        // The thirty days ran out on the child's phone alone, and an objection sent in time never arrived.
+        val month = MinorityEndPolicy.sampleHearing(waited(heard(claimed()), 30)) { 0L }
+        assertEquals(0L, MinorityEndPolicy.remainingMs(month, guardians))
+        assertFalse(MinorityEndPolicy.canSelfRelease(month, AgeState.MINOR, birth, birthday18.plusDays(30), guardians))
+        assertEquals(90 * day, MinorityEndPolicy.waitingToHearMs(month, guardians), "silence has to last four periods")
+        assertTrue(MinorityEndPolicy.reminderDue(month), "the last call goes out when the period ends")
+        // What arrived before the end of the period says nothing about what came after it.
+        val early = MinorityEndPolicy.sampleHearing(waited(heard(claimed()), 29)) { 7L }
+        val earlyMonth = MinorityEndPolicy.sampleHearing(waited(early, 1, fromDay = 29)) { 7L }
+        assertFalse(MinorityEndPolicy.canSelfRelease(earlyMonth, AgeState.MINOR, birth, birthday18.plusDays(30), guardians))
+        // A guardian who confirmed and then vanished does not hold the end back for ever.
+        val silent = MinorityEndPolicy.sampleHearing(waited(month, 89, fromDay = 30)) { 0L }
+        assertFalse(MinorityEndPolicy.canSelfRelease(silent, AgeState.MINOR, birth, birthday18.plusDays(119), guardians))
+        val longSilent = MinorityEndPolicy.sampleHearing(waited(month, 90, fromDay = 30)) { 0L }
+        assertTrue(MinorityEndPolicy.canSelfRelease(longSilent, AgeState.MINOR, birth, birthday18.plusDays(120), guardians))
+        // Heard from again after the period: whatever the guardian sent had its chance, the supervision ends.
+        assertTrue(MinorityEndPolicy.canSelfRelease(heardAgain(month, 30 * day), AgeState.MINOR, birth, birthday18.plusDays(30), guardians))
+    }
+
+    @Test
+    fun `a claim stored by an older version is watched from the first look on`() {
+        // The record has no watch yet: the guardian counts as heard from when the new version first looks.
+        val old = waited(heard(claimed(), atMs = 0L), 40)
+        assertTrue(old.watch.isEmpty())
+        assertFalse(MinorityEndPolicy.canSelfRelease(old, AgeState.MINOR, birth, birthday18.plusDays(40), guardians))
+        assertTrue(MinorityEndPolicy.canSelfRelease(heardAgain(old, 40 * day), AgeState.MINOR, birth, birthday18.plusDays(40), guardians))
+        val wire = Projector.json.encodeToString(MajorityState.serializer(), old)
+        assertEquals(old, Projector.json.decodeFromString(MajorityState.serializer(), wire.replace(",\"watch\":{}", "")))
+    }
 
     @Test
     fun `the supervision ends by birth date only after the objection period the phone counted itself`() {
@@ -56,7 +100,7 @@ class MinorityEndTest {
         // The date moved a month ahead does not count.
         val jumped = MinorityEndPolicy.tick(s, t0 + 31 * day, 60_000L)
         assertFalse(MinorityEndPolicy.canSelfRelease(jumped, AgeState.MINOR, birth, birthday18.plusDays(31), guardians))
-        val month = waited(s, 30)
+        val month = heardAgain(waited(s, 30), 30 * day)
         assertTrue(MinorityEndPolicy.canSelfRelease(month, AgeState.MINOR, birth, birthday18.plusDays(30), guardians))
         assertEquals(AgeSource.BIRTH_DATE_MAJORITY, MinorityEndPolicy.releasedRecord(t0).source)
         assertEquals(AgeState.ADULT, MinorityEndPolicy.releasedRecord(t0).state)
@@ -83,11 +127,11 @@ class MinorityEndTest {
         for (h in 20 * 24 + 1..49 * 24) s = MinorityEndPolicy.tick(s, t0 + h * 3_600_000L, h * 3_600_000L)
         assertFalse(MinorityEndPolicy.canSelfRelease(s, AgeState.MINOR, birth, birthday18.plusDays(49), two), "dad has had 29 days only")
         for (h in 49 * 24 + 1..50 * 24) s = MinorityEndPolicy.tick(s, t0 + h * 3_600_000L, h * 3_600_000L)
-        assertTrue(MinorityEndPolicy.canSelfRelease(s, AgeState.MINOR, birth, birthday18.plusDays(50), two))
+        assertTrue(MinorityEndPolicy.canSelfRelease(heardAgain(s, 50 * day), AgeState.MINOR, birth, birthday18.plusDays(50), two))
         // A guardian who joined in the meantime has not heard anything: the period waits for that phone too.
         assertEquals(null, MinorityEndPolicy.remainingMs(s, two + "late-guardian"))
         // The first confirmation of a phone stays; a later one does not give the child a fresh start to wait out again.
-        assertEquals(0L, MinorityEndPolicy.noteHeard(s, Fx.GUARDIAN).heard[Fx.GUARDIAN])
+        assertEquals(0L, MinorityEndPolicy.noteHeard(s, Fx.GUARDIAN, 9L).heard[Fx.GUARDIAN])
     }
 
     @Test
@@ -131,7 +175,7 @@ class MinorityEndTest {
         val early = MinorityEndPolicy.tick(short, t0 + 120_000L, 120_000L)
         assertFalse(MinorityEndPolicy.canSelfRelease(early, AgeState.MINOR, birth, birthday18, guardians))
         val done = MinorityEndPolicy.tick(early, t0 + 180_000L, 180_000L)
-        assertTrue(MinorityEndPolicy.canSelfRelease(done, AgeState.MINOR, birth, birthday18, guardians))
+        assertTrue(MinorityEndPolicy.canSelfRelease(heardAgain(done, 180_000L), AgeState.MINOR, birth, birthday18, guardians))
         assertFailsWith<IllegalArgumentException> { MinorityEndPolicy.claim(Fx.CHILD, birth, birthday18, t0, 0L, objectionWindowMs = -1L) }
     }
 

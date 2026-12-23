@@ -60,17 +60,34 @@ data class ClaimChange(val claim: AdminClaim? = null)
  *    ([CircleSuccessionCheck.wholeCopy]). An admin's device never sends an open claim on and does not repeat the
  *    circle because of one ([CircleSuccessionCheck.outgoing]): a claim that was relayed would arrive as an admin's
  *    word and skip the silence check of every device behind it.
- * 2. **How a claim ends.** By a keep that names it, by its claimant's takeover, or when its claimant is no longer a
- *    plain member. A keep is taken from an admin at any time, also from an update that is older than the stored
- *    copy; a claim that was kept does not open again.
+ * 2. **How a claim ends.** By an admin being there, by its claimant's takeover, or when its claimant is no longer
+ *    a plain member. A claim rests on the admins' silence and on nothing else (tenth audit, findings 6 and 7): every
+ *    change a device takes from an admin with authority ends the claim that is open on it, whichever claim the
+ *    change names and also when it names none ([CircleSuccessionCheck.resolve]), and a device that took any message
+ *    from an admin since it began to hold a claim does not follow a takeover on it
+ *    ([CircleSuccessionCheck.heardSince]); the next claim needs [SILENCE_MS] of silence counted from that message.
+ *    An admin's phone shows one claim, and a member could send it another claim than the one it sent to the
+ *    members, or one in somebody else's name; what the admin's phone showed no longer matters. A keep is taken from
+ *    an admin at any time, also from an update that is older than the stored copy; a claim that was kept does not
+ *    open again.
  * 3. **The time the admins get.** A device follows a takeover only when it holds that very claim, open, and has
  *    held it open without a break for [WAIT_MS] by its own clock ([SuccessionWitness.claimSeenAtMs]). The moment is
  *    noted again whenever the claim becomes open on the device (after another claim, after a kept one), and a
  *    device that does not know the moment has not waited.
+ *
+ *    **An admin's own device** is where that admin is, so it treats its own presence the way the other devices
+ *    treat a message from an admin (tenth audit, follow-up to 6 and 7). A claim it holds while it is there is
+ *    answered: it follows no takeover on it, however long it has held it, and when the wait is over the claim ends
+ *    there ([CircleSuccessionCheck.onAdminsDevice]). The wait used to be all that counted on that device, which
+ *    never hears itself: a member with a changed app sent its takeover anyway, the members refused it (they had
+ *    heard the admin), and the admin's own phone followed. It follows only the takeover of the ninth audit's case,
+ *    one that finds it away: the device was not there for the time every device waits before the takeover
+ *    reached it ([CircleSuccessionCheck.wasAway]). Then the admin is shown the claim and has the wait, counted
+ *    from that moment, to keep the role; after it the device follows like the others.
  * 4. **Two claims.** The claim a device holds stays. Another one replaces it only within [CROSSING_MS] of its
  *    arrival, and then the claim of the member with the smaller id stays on every device (two members that claim
  *    at the same time end up with one claim everywhere), or once it has stood for [STANDS_FOR_MS] without its
- *    claimant taking over. The dates a claimant writes into its claim decide nothing.
+ *    claimant taking over, or once an admin was heard from while it was held. The dates a claimant writes into its claim decide nothing.
  * 5. **Giving back.** The device that takes over notes which admins its takeover replaced. A late "keep" counts only
  *    from one of them and only for that claim, and only they get the role back ([giveBack]).
  */
@@ -123,7 +140,7 @@ object CircleSuccession {
      * none of the admins was heard from for [SILENCE_MS] ([lastHeardFromAdminsMs]; `null` = never).
      */
     fun mayClaim(g: Group, self: String, lastHeardFromAdminsMs: Long?, nowMs: Long): Boolean =
-        !g.dissolved && self in g.activeMembers && self !in g.effectiveAdmins && openClaim(g) == null &&
+        eligible(g, self) && openClaim(g) == null &&
             (lastHeardFromAdminsMs == null || nowMs - lastHeardFromAdminsMs >= SILENCE_MS || admins(g).isEmpty())
 
     /** [g] with [self]'s claim; `null` when [mayClaim] says no. */
@@ -161,7 +178,7 @@ object CircleSuccession {
     )
 
     internal fun eligible(g: Group, identity: String): Boolean =
-        !g.dissolved && identity in g.activeMembers && identity !in g.effectiveAdmins
+        !g.dissolved && identity in g.activeMembers && identity !in g.effectiveAdmins && CircleAdminPolicy.mayBeAdmin(g, identity)
 
     /** The admins that a takeover of [base] replaces: the ones that are members when it is made. */
     fun replacedBy(base: Group, claimantId: String): Set<String> = admins(base) - claimantId
@@ -203,7 +220,25 @@ data class SuccessionWitness(
      * that claim makes way for another one); `null` = there is none, or the device does not know since when.
      */
     val heldSinceMs: Long? = null,
+    /**
+     * On the device of an admin: when the claimant's takeover on the claim that is judged reached it and found it
+     * away ([CircleSuccessionCheck.wasAway]); `null` = none did. It counts for the time the claim is held now, so
+     * not when it is older than [claimSeenAtMs].
+     */
+    val takeoverCrossedAtMs: Long? = null,
 )
+
+/** Where an open claim stands on the device of an admin of the circle ([CircleSuccessionCheck.onAdminsDevice]). */
+enum class ClaimOnAdminsDevice {
+    /** The admin is shown the claim. The device is there, which answers it: no takeover on it is followed. */
+    ANSWERED,
+
+    /** The claimant's takeover found the device away: it is followed after the wait unless the admin keeps the role. */
+    TAKEOVER_WAITS,
+
+    /** The device was there and the wait is over without a takeover that found it away: the claim is over. */
+    OVER,
+}
 
 /**
  * What other devices take of a succession (review B-13): a claim and a takeover come from a plain member, so they are
@@ -242,14 +277,77 @@ object CircleSuccessionCheck {
         w.claimSeenAtMs?.let { nowMs - it >= CircleSuccession.WAIT_MS - CircleSuccession.CLOCK_SLACK_MS } ?: false
 
     /**
+     * Did this device take a message from an admin since it began to hold the claim that is judged? Then an admin
+     * was there after the claim was made, and the claim leads to no takeover here. A device that does not know
+     * either moment has seen nothing of the kind.
+     */
+    fun heardSince(w: SuccessionWitness): Boolean = heardSince(w.lastHeardFromAdminsMs, w.claimSeenAtMs)
+
+    private fun heardSince(heardMs: Long?, sinceMs: Long?): Boolean = heardMs != null && sinceMs != null && heardMs >= sinceMs
+
+    /**
+     * Tenth audit, follow-up: was an admin's own device away for the time every device waits when a takeover reaches
+     * it at [nowMs]? Only then was the takeover made without the device having been there to answer the claim, and
+     * only then does the device follow it, after the wait its user gets from that moment ([followsAtMs]).
+     * [lastThereBefore]: when the device was last there (it took a message, or its exchange reached its server or
+     * a peer) before the given moment; `null` = not, as far as it knows.
+     *
+     * The device was away when it was not there between [CircleSuccession.WAIT_MS] and
+     * [CircleSuccession.CROSSING_MS] before [nowMs]. A claimant's device takes over [CircleSuccession.WAIT_MS] and
+     * [CircleSuccession.TAKEOVER_GRACE_MS] after its claim at the earliest, and only when it heard from no admin in
+     * that time; a device that was there would have been told of the claim by the members that stored it, and
+     * they would have heard its answer. The last [CircleSuccession.CROSSING_MS] are the return itself and do not
+     * count: a device that comes back takes the takeover among its first messages, not before them. A claimant
+     * with a changed app does not choose when the admin's device is there.
+     */
+    fun wasAway(nowMs: Long, lastThereBefore: (Long) -> Long?): Boolean {
+        val there = lastThereBefore(nowMs - CircleSuccession.CROSSING_MS) ?: return true
+        return nowMs - there >= CircleSuccession.WAIT_MS
+    }
+
+    /**
+     * Tenth audit, follow-up: where the open claim that the device of an admin holds since [claimSeenAtMs] stands
+     * at [nowMs] ([takeoverCrossedAtMs]: [SuccessionWitness.takeoverCrossedAtMs]). The device is there, and that
+     * answers the claim as a message from an admin answers it on the members' devices. It is shown for the wait, so
+     * that the admin can end it for everybody at once, and then it is over; but not while the device has only just
+     * come back and a takeover may still be on its way to it ([wasAway]). After a takeover that found the device
+     * away the claim stays until the admin keeps the role or the device follows ([followsAtMs]). A device that
+     * does not know since when it holds the claim has not waited.
+     */
+    fun onAdminsDevice(
+        claimSeenAtMs: Long?, takeoverCrossedAtMs: Long?, nowMs: Long, lastThereBefore: (Long) -> Long?,
+    ): ClaimOnAdminsDevice = when {
+        followsAtMs(claimSeenAtMs, takeoverCrossedAtMs) != null -> ClaimOnAdminsDevice.TAKEOVER_WAITS
+        claimSeenAtMs != null && nowMs - claimSeenAtMs >= CircleSuccession.WAIT_MS && !wasAway(nowMs, lastThereBefore) ->
+            ClaimOnAdminsDevice.OVER
+        else -> ClaimOnAdminsDevice.ANSWERED
+    }
+
+    /**
+     * Tenth audit, follow-up: from when the device of an admin follows the claimant's takeover on the claim it holds
+     * since [claimSeenAtMs]: [CircleSuccession.WAIT_MS] after a takeover found it away ([takeoverCrossedAtMs],
+     * [wasAway]), by its own clock both times, so nothing is taken off for a clock difference. `null` = never: no
+     * takeover found it away while it holds the claim as it does now.
+     */
+    fun followsAtMs(claimSeenAtMs: Long?, takeoverCrossedAtMs: Long?): Long? =
+        takeoverCrossedAtMs?.takeIf { claimSeenAtMs != null && it >= claimSeenAtMs }?.let { it + CircleSuccession.WAIT_MS }
+
+    /** Is [w] the device of an admin of [stored] that does not follow a takeover on the judged claim at [nowMs]? */
+    private fun staysAdmin(stored: Group, w: SuccessionWitness, nowMs: Long): Boolean =
+        w.self in CircleSuccession.admins(stored) && followsAtMs(w.claimSeenAtMs, w.takeoverCrossedAtMs)?.let { nowMs < it } ?: true
+
+    /**
      * Does the open claim [held] of the stored copy make way for [other]? Only while it is new here
      * ([CircleSuccession.CROSSING_MS]) and [other] is the claim of the member with the smaller id, or once it has
-     * stood for [CircleSuccession.STANDS_FOR_MS] without a takeover. A device that does not know since when it holds
-     * [held] keeps it.
+     * stood for [CircleSuccession.STANDS_FOR_MS] without a takeover, or once this device heard from an admin while
+     * it held it. A device that does not know since when it holds [held] keeps it.
      */
     private fun makesWay(held: AdminClaim, other: AdminClaim, w: SuccessionWitness, nowMs: Long): Boolean {
         val heldFor = w.heldSinceMs?.let { nowMs - it } ?: return false
-        return (heldFor < CircleSuccession.CROSSING_MS && other.claimantId < held.claimantId) || heldFor >= CircleSuccession.STANDS_FOR_MS
+        // Tenth audit (6, 7): a claim an admin answered by being there leads nowhere and stands in nobody's way.
+        val answered = heardSince(w.lastHeardFromAdminsMs, w.heldSinceMs)
+        val crossing = heldFor < CircleSuccession.CROSSING_MS && other.claimantId < held.claimantId
+        return answered || crossing || heldFor >= CircleSuccession.STANDS_FOR_MS
     }
 
     /** The open claim [op] carries, when the op does nothing else. */
@@ -302,10 +400,12 @@ object CircleSuccessionCheck {
     /**
      * On another device: [stored] after [author] took over on the basis of [claim], or `null` when this device does
      * not agree (yet). It agrees when it stores this very claim, still open, and has held it for the waiting time
-     * by its own clock ([witness]); an admin's own device too, whose user then had that time to keep the role. A
-     * claim that an admin kept, another member's open claim, or a claim this device does not store: no. The dates in
-     * [claim] are the claimant's: they can make a takeover later (it is never taken before the date it names), not
-     * sooner. A circle none of whose admins is a member any more is taken at once.
+     * by its own clock ([witness]) without taking a message from an admin in that time ([heardSince]). An admin's
+     * own device agrees only to a takeover that found it away, and only once its user had the wait to keep the role
+     * ([wasAway], [followsAtMs]). A claim that an admin kept, another member's open claim, or a claim this device
+     * does not store: no. The dates in [claim] are the claimant's: they can make a takeover later (it
+     * is never taken before the date it names), not sooner. A circle none of whose admins is a member any more is
+     * taken at once.
      */
     @Suppress("ReturnCount")
     fun acceptTakeover(stored: Group, claim: AdminClaim, author: String, witness: SuccessionWitness, nowMs: Long): Group? {
@@ -314,7 +414,10 @@ object CircleSuccessionCheck {
         if (!CircleSuccession.eligible(stored, author)) return null
         val known = stored.adminClaim
         val agreed = when {
-            claim.sameAs(known) -> known?.keptBy == null && waitedHere(witness, nowMs)
+            // Tenth audit (6, 7): and no admin was heard from since. A claim rests on the admins' silence; a
+            // message this device took from one of them after it began to hold the claim ends that, whether or not
+            // the message was a keep, and whatever claim the admin's own phone showed.
+            claim.sameAs(known) -> known?.keptBy == null && waitedHere(witness, nowMs) && !heardSince(witness) && !staysAdmin(stored, witness, nowMs)
             else -> CircleSuccession.openClaim(stored) == null && CircleSuccession.admins(stored).isEmpty()
         }
         return if (agreed) CircleSuccession.takenOver(stored, author) else null
@@ -331,14 +434,19 @@ object CircleSuccessionCheck {
      * took the claim as the admin's word, without the silence check and with the wait already running. A claim that
      * was kept came back the same way, and the earlier of two claims replaced the later one whoever sent it.
      */
-    fun resolve(stored: AdminClaim?, change: ClaimChange?): AdminClaim? {
+    fun resolve(stored: AdminClaim?, change: ClaimChange?, by: String? = null): AdminClaim? {
         val kept = change?.claim?.takeIf { it.keptBy != null }
         return when {
+            // Tenth audit (6, 7): the admin [by] is there, so the claim that is open here is over, whichever claim
+            // its change names and also when it names none. A keep used to end only the very claim it named, and
+            // that is the one the admin's phone happens to show: a member sent one claim to the admin and another
+            // to the members, or filled the admin's phone with a claim in somebody else's name.
+            stored != null && stored.keptBy == null && by != null -> if (kept != null && kept.sameAs(stored)) kept else stored.copy(keptBy = by)
             kept == null -> stored
             stored == null -> kept
             kept.sameAs(stored) -> if (stored.keptBy != null) stored else kept
-            // a keep of another claim: it does not end the one that is open here
             stored.keptBy != null -> kept
+            // a keep of another claim from nobody this device can name: it does not end the one that is open here
             else -> stored
         }
     }

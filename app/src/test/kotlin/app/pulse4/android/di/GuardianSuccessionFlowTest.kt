@@ -122,7 +122,7 @@ internal class GuardianSuccessionFlowTest : IdentityWorld() {
         assertEquals(stranger.id, notice.succession.newGuardianId)
         assertEquals(listOf(FamilyNoticeKind.SUCCESSION_TO_REVIEW to child.id), mom.notices, "the old phone is told at once")
         assertTrue(stranger.notices.isEmpty(), "the new identity has nothing to refuse")
-        assertTrue(mom.family.vetoSuccession(s.id, now + 105).isSuccess)
+        assertTrue(mom.family.vetoSuccession(s.childId, s.id, now + 105).isSuccess)
         assertTrue(deliver(mom, child, now + 106).all { it is Outcome.Applied })
         assertEquals(listOf(FamilyNoticeKind.SUCCESSION_REFUSED to mom.id), child.notices)
 
@@ -150,7 +150,7 @@ internal class GuardianSuccessionFlowTest : IdentityWorld() {
         assertNotNull(stranger.share.respondFamilyLink(s.newLinkId, true, now + 102))
         deliver(stranger, child, now + 103)
         deliver(child, mom, now + 104)
-        assertTrue(mom.family.vetoSuccession(s.id, now + 105).isSuccess)
+        assertTrue(mom.family.vetoSuccession(s.childId, s.id, now + 105).isSuccess)
 
         child.noticeFailure = IllegalStateException("the notifier is broken")
         assertTrue(deliver(mom, child, now + 106).all { it is Outcome.Applied })
@@ -186,7 +186,8 @@ internal class GuardianSuccessionFlowTest : IdentityWorld() {
         run(child, now + 205)
         assertEquals(0L, child.family.successions().single().delivery?.informedAtMs)
 
-        val t = wait(child, now + 300, 7)
+        // Audit 10 (4): the week is over and the guardian whose phone confirmed is heard from once more.
+        val t = heardAfterPeriod(child, others.first(), wait(child, now + 300, 7))
         run(child, t)
         assertEquals(SuccessionStatus.COMPLETED, child.family.successions().single().status)
         assertEquals(others.map { it.id }.toSet(), child.share.verifiedGuardianIds(), "next to other guardians the new phone needs their approval")
@@ -212,7 +213,7 @@ internal class GuardianSuccessionFlowTest : IdentityWorld() {
         child.knows(momNew); momNew.knows(child)
         val s = child.family.startSuccession(mom.id, momNew.id, now + 100).getOrThrow()
         assertTrue(deliver(child, dad, now + 101).any { it is Outcome.Applied })
-        assertTrue(dad.family.vetoSuccession(s.id, now + 102).isSuccess)
+        assertTrue(dad.family.vetoSuccession(s.childId, s.id, now + 102).isSuccess)
         deliver(dad, child, now + 103)
         assertEquals(SuccessionStatus.VETOED to dad.id, child.family.successions().single().let { it.status to it.vetoedBy })
 
@@ -242,7 +243,8 @@ internal class GuardianSuccessionFlowTest : IdentityWorld() {
 
         run(child, wait(child, now + 3, 29))
         assertEquals(AgeState.MINOR, child.share.ageState())
-        val t = wait(child, now + 3, 30)
+        // Audit 10 (27): the thirty days are over and mom's phone answers the last call.
+        val t = heardAfterPeriod(child, mom, wait(child, now + 3, 30))
         run(child, t)
         assertEquals(AgeState.ADULT, child.share.ageState())
         assertEquals(AgeSource.BIRTH_DATE_MAJORITY, child.share.consent.age.current().source)
@@ -307,7 +309,8 @@ internal class GuardianSuccessionFlowTest : IdentityWorld() {
         run(child, now + 205 + 2 * minute)
         assertEquals(SuccessionStatus.WAITING, child.family.successions().single().status)
         child.realtimeMs += minute
-        var t = now + 205 + 3 * minute
+        // Audit 10 (4): the period is over; the third phone answers the last call, and a few seconds later it is done.
+        var t = heardAfterPeriod(child, mom, now + 205 + 3 * minute, settleMs = minute)
         run(child, t)
         assertEquals(SuccessionStatus.COMPLETED, child.family.successions().single().status)
         assertEquals(setOf(momNew.id), child.share.verifiedGuardianIds())
@@ -320,7 +323,7 @@ internal class GuardianSuccessionFlowTest : IdentityWorld() {
         assertEquals(3 * minute, momNew.family.majorityNotices().single().claim.objectionWindowMs, "the guardian sees the right deadline")
         run(child, t + 3)
         child.realtimeMs += 3 * minute
-        t += 3 * minute + 3
+        t = heardAfterPeriod(child, momNew, t + 3 * minute + 3, settleMs = minute)
         run(child, t)
         assertEquals(AgeState.ADULT, child.share.ageState())
         assertTrue(deliver(child, momNew, t + 1).any { it is Outcome.Applied })

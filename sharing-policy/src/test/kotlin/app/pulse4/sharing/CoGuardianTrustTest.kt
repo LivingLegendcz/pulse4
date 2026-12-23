@@ -110,6 +110,100 @@ class CoGuardianTrustTest {
         assertTrue(unaware.knows("second-before") && !unaware.knows(second))
     }
 
+    /** A decision about [req] in the name of [signer], signed with the key that [keys] holds for it. */
+    private fun decideWith(keys: FakeKeys, req: GuardianConsentRequest, signer: String): GuardianDecision {
+        val unsigned = Fx.decide(req, guardianId = signer).copy(signatureHex = "")
+        return unsigned.copy(signatureHex = keys.sign(signer, ConsentCanonical.decision(unsigned)))
+    }
+
+    @Test
+    fun `a replaced key vouches only for what the phone held and its standing follows no in-person replacement`() {
+        // Audit 10 (24): guardian2 was added by this phone's approval and approved a sharing.
+        val add = Fx.guardianAdd()
+        val share = Fx.request(guardians = setOf(Fx.GUARDIAN, Fx.GUARDIAN2))
+        val held = Fx.decide(share, signer = Fx.GUARDIAN2)
+        val late = Fx.decide(share, signer = Fx.GUARDIAN2, decidedAtMs = Fx.NOW + 5)
+        val rows = listOf(Fx.approved(add), ConsentRecord(share, ConsentStatus.APPROVED, held))
+        // Its key was replaced since: the old key speaks for the signature the phone already held, for no other.
+        val trust = CoGuardianTrust(
+            selfId = Fx.GUARDIAN, childId = Fx.CHILD, held = rows.map { HeldConsent(it.request, it.status, it.decision) },
+            keys = { id -> Fx.keys.resolver(id)?.let { v -> GuardianSignerKey(v, pairedInPerson = false, speaksFor = { it == held.signatureHex }) } },
+            signedByThisPhone = { bytes, sig -> Fx.keys.sign(Fx.GUARDIAN, bytes) == sig },
+        )
+        assertEquals(DecisionProof.VERIFIED, trust.proofOf(share, held))
+        assertEquals(DecisionProof.UNVERIFIED, trust.proofOf(share, late))
+        assertEquals(null, trust.signed(Fx.GUARDIAN2, ConsentCanonical.decision(late), late.signatureHex), "cannot tell is not a bad signature")
+
+        val aliases = IdentityAliases(
+            listOf(
+                IdentityAlias("signed-old", "signed-new", "k1", IdentityChangeKind.SIGNED_ROTATION, 1L),
+                IdentityAlias("lost-old", "lost-new", "k2", IdentityChangeKind.IN_PERSON, 2L),
+                IdentityAlias("signed-new", "signed-newer", "k3", IdentityChangeKind.OWN_ROTATION, 3L),
+                IdentityAlias("replaced-guardian", "successor", "k4", IdentityChangeKind.GUARDIAN_SUCCESSION, 4L),
+            ),
+        )
+        assertEquals("signed-newer", aliases.standing("signed-old"))
+        assertEquals("k1", aliases.standingKey("signed-old"))
+        assertEquals("lost-old", aliases.standing("lost-old"), "an identity replaced in person does not share the new one's standing")
+        assertEquals(null, aliases.standingKey("lost-old"), "and its key verifies nothing")
+        assertEquals("lost-new", aliases.current("lost-old"), "the contact itself did move")
+        assertEquals("successor" to "k4", aliases.standing("replaced-guardian") to aliases.standingKey("replaced-guardian"))
+    }
+
+    @Test
+    fun `a child that changed its key is never a guardian of itself`() {
+        // Audit 10 (8): the child's phone holds its former key and its new one, and the guardian paired with the
+        // child. Under the former id the changed app "asks" the new id to add this guardian and signs the approval.
+        val former = "child-before"
+        val current: (String) -> String = { if (it == former) Fx.CHILD else it }
+        val bySelf = Fx.guardianAdd(newGuardian = founder, existing = setOf("x"), requestId = "c1")
+            .copy(childId = former, guardianIds = setOf(Fx.CHILD))
+            .let { Fx.approved(it, Fx.decide(it, signer = Fx.CHILD)) }
+        assertTrue(bySelf.request.wellFormed, "letter by letter the request names no guardian that is the child")
+        // With the same hand it adds an accomplice.
+        val accomplice = Fx.guardianAdd(newGuardian = third, existing = setOf("x"), requestId = "c2", nonce = Fx.nonce(8))
+            .copy(childId = former, guardianIds = setOf(Fx.CHILD))
+            .let { Fx.approved(it, Fx.decide(it, signer = Fx.CHILD)) }
+        val trust = Fx.trust(founder, holds = listOf(bySelf, accomplice), pairedWith = setOf(Fx.CHILD), currentId = current)
+        assertEquals(setOf(founder), trust.knownGuardians)
+        assertFalse(trust.knows(Fx.CHILD) || trust.knows(former) || trust.knows(third))
+        // What the child then "approves" for itself is the child's word, never a guardian's decision.
+        val share = Fx.request(guardians = setOf(founder), requestId = "r7").copy(childId = former, guardianIds = setOf(founder, Fx.CHILD))
+        assertEquals(DecisionProof.UNVERIFIED, trust.proofOf(share, Fx.decide(share, signer = Fx.CHILD)))
+    }
+
+    @Test
+    fun `the child's former id and key do not make it a guardian either`() {
+        // The other way round: the request is under the id the child has now and names the former one as a guardian.
+        val former = "child-before"
+        val current: (String) -> String = { if (it == former) Fx.CHILD else it }
+        val keys = FakeKeys(mapOf(founder to "guardian-secret", Fx.CHILD to "child-secret", former to "former-secret", third to "stranger-secret"))
+        val byFormer = Fx.guardianAdd(newGuardian = founder, existing = setOf(former), requestId = "c3")
+            .let { Fx.approved(it, decideWith(keys, it, former)) }
+        val accomplice = Fx.guardianAdd(newGuardian = third, existing = setOf(former), requestId = "c4", nonce = Fx.nonce(9))
+            .let { Fx.approved(it, decideWith(keys, it, former)) }
+        val trust = Fx.trust(founder, holds = listOf(byFormer, accomplice), pairedWith = setOf(Fx.CHILD), currentId = current, keys = keys)
+        assertEquals(setOf(founder), trust.knownGuardians)
+        val share = Fx.request(guardians = setOf(founder, former), requestId = "r8")
+        assertEquals(DecisionProof.UNVERIFIED, trust.proofOf(share, decideWith(keys, share, former)))
+    }
+
+    @Test
+    fun `an addition that names the child adds nobody, whoever approved it`() {
+        // The child proposes "another parent" that is its own former identity, and this guardian approves it.
+        val former = "child-before"
+        val current: (String) -> String = { if (it == former) Fx.CHILD else it }
+        val keys = FakeKeys(mapOf(founder to "guardian-secret", Fx.CHILD to "child-secret", former to "former-secret"))
+        val childAdded = Fx.guardianAdd(newGuardian = former, requestId = "c5").let { Fx.approved(it, Fx.decide(it, signer = founder)) }
+        val trust = Fx.trust(founder, holds = listOf(childAdded), currentId = current, keys = keys)
+        assertEquals(setOf(founder), trust.knownGuardians)
+        assertFalse(trust.knows(former) || trust.knows(Fx.CHILD))
+        val share = Fx.request(guardians = setOf(founder, former), requestId = "r9")
+        assertEquals(DecisionProof.UNVERIFIED, trust.proofOf(share, decideWith(keys, share, former)))
+        // A request that names the child among its own guardians is decided by nobody, not even by this phone.
+        assertEquals(DecisionProof.UNVERIFIED, trust.proofOf(share, Fx.decide(share, signer = founder)))
+    }
+
     @Test
     fun `how a stored decision is known`() {
         val trust = Fx.trust(founder, holds = listOf(secondAdded))

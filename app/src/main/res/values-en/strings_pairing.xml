@@ -88,7 +88,7 @@
     <!-- Batch 2 integration: notices about a circle takeover (B-13), new members of a child's circle (B-08) and the public version of informative notices -->
     <string name="notify_notice_public_text">A new message. Unlock the phone to see the details.</string>
     <string name="notify_admin_claim_title">Request to take over a circle</string>
-    <string name="notify_admin_claim_text">%1$s wants to take over the administration of the circle %2$s. To stay its admin, confirm it in the circle\'s detail.</string>
+    <string name="notify_admin_claim_text">%1$s wants to take over the administration of the circle %2$s. Open the circle\'s detail to see what it means for you.</string>
     <string name="notify_child_circle_members_title">New members in your child\'s circle</string>
     <string name="notify_child_circle_members_text">%1$s: more members joined the circle %2$s. See who they are in Settings → Family.</string>
     <plurals name="requests_waiting_banner">

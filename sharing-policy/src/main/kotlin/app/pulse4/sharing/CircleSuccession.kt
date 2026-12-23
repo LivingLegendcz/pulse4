@@ -123,7 +123,7 @@ object CircleSuccession {
      * none of the admins was heard from for [SILENCE_MS] ([lastHeardFromAdminsMs]; `null` = never).
      */
     fun mayClaim(g: Group, self: String, lastHeardFromAdminsMs: Long?, nowMs: Long): Boolean =
-        !g.dissolved && self in g.activeMembers && self !in g.effectiveAdmins && openClaim(g) == null &&
+        eligible(g, self) && openClaim(g) == null &&
             (lastHeardFromAdminsMs == null || nowMs - lastHeardFromAdminsMs >= SILENCE_MS || admins(g).isEmpty())
 
     /** [g] with [self]'s claim; `null` when [mayClaim] says no. */
@@ -161,7 +161,7 @@ object CircleSuccession {
     )
 
     internal fun eligible(g: Group, identity: String): Boolean =
-        !g.dissolved && identity in g.activeMembers && identity !in g.effectiveAdmins
+        !g.dissolved && identity in g.activeMembers && identity !in g.effectiveAdmins && CircleAdminPolicy.mayBeAdmin(g, identity)
 
     /** The admins that a takeover of [base] replaces: the ones that are members when it is made. */
     fun replacedBy(base: Group, claimantId: String): Set<String> = admins(base) - claimantId

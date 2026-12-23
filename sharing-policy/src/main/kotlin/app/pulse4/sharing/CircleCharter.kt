@@ -136,7 +136,13 @@ object CircleCharters {
 
     /** Of a history that came with more records than this, only so many are looked at (bounds the signature checks). */
     private const val MAX_READ = 4 * MAX_RECORDS
-    private const val MAX_STEP = 2_000_001
+
+    /**
+     * The longest role a record can speak of: the one that ended for good ([CircleHistory.MAX_COUNT]). Tenth audit
+     * (5): the limit used to be the old cap of the counts, so the demotion of an admin that had written that cap
+     * next to its own name could not be signed, and the history went on showing it as an admin.
+     */
+    private const val MAX_STEP = 2 * CircleHistory.MAX_COUNT
     private const val MAX_KEY_CHARS = 128
     private const val MAX_SIG_CHARS = 128
     private val IDENTITY = Regex("[0-9a-f]{32}")

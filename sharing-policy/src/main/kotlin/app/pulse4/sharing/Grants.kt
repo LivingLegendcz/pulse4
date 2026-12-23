@@ -149,25 +149,20 @@ data class Group(
     /** Members that confirmed their membership (everyone except [invited]). */
     val activeMembers: Set<String> get() = if (invited.isEmpty()) members else members - invited
 
-    /** Odd while [identity] is a member, even after it was removed; grows with every add and every removal. */
-    fun causalLength(identity: String): Int = 2 * (removals[identity] ?: 0) + if (identity in members) 1 else 0
+    /**
+     * Odd while [identity] is a member, even after it was removed; grows with every add and every removal. The
+     * arithmetic is [CircleHistory]'s, here and in the three functions below.
+     */
+    fun causalLength(identity: String): Int = CircleHistory.length(removals[identity] ?: 0, identity in members)
 
     /** [removals] after [ids] (where they are members) were removed once more. */
-    fun removalsAfterRemoving(ids: Set<String>): Map<String, Int> {
-        val gone = ids intersect members
-        if (gone.isEmpty()) return removals
-        return removals + gone.associateWith { (removals[it] ?: 0) + 1 }
-    }
+    fun removalsAfterRemoving(ids: Set<String>): Map<String, Int> = CircleHistory.afterEnding(removals, ids intersect members)
 
     /** Odd while [identity] is an admin, even otherwise; grows with every promotion and every loss of the role. */
-    fun roleLength(identity: String): Int = 2 * (demotions[identity] ?: 0) + if (identity in effectiveAdmins) 1 else 0
+    fun roleLength(identity: String): Int = CircleHistory.length(demotions[identity] ?: 0, identity in effectiveAdmins)
 
     /** [demotions] after [ids] (where they are admins) lost the role once more. */
-    fun demotionsAfterLosing(ids: Set<String>): Map<String, Int> {
-        val gone = ids intersect effectiveAdmins
-        if (gone.isEmpty()) return demotions
-        return demotions + gone.associateWith { (demotions[it] ?: 0) + 1 }
-    }
+    fun demotionsAfterLosing(ids: Set<String>): Map<String, Int> = CircleHistory.afterEnding(demotions, ids intersect effectiveAdmins)
 
     val effectiveAdmins: Set<String>
         get() = when {
@@ -210,6 +205,8 @@ object CircleAdminPolicy {
     @Suppress("ComplexCondition")
     fun addMember(group: Group, actorId: String, memberId: String, asInvited: Boolean = false): Group? {
         if (group.dissolved || !hasAuthority(group, actorId) || memberId.isBlank() || memberId in group.members) return null
+        // Tenth audit (5): a membership that ended for good is not started again (the add would lose every join).
+        if (!CircleHistory.mayReturn(group.removals[memberId] ?: 0)) return null
         return group.copy(
             members = group.members + memberId,
             invited = if (asInvited) group.invited + memberId else group.invited,
@@ -253,7 +250,7 @@ object CircleAdminPolicy {
     fun forcedLeave(group: Group, actorId: String): Group? {
         if (group.dissolved || actorId !in group.members) return null
         leaveCircle(group, actorId)?.let { return it }
-        val others = group.members - actorId
+        val others = (group.members - actorId).filterTo(LinkedHashSet()) { mayBeAdmin(group, it) }
         val successor = (others - group.invited).firstOrNull() ?: others.firstOrNull() ?: return dissolveCircle(group, actorId)
         return leaveWithSuccessor(group, actorId, successor)
     }
@@ -265,6 +262,7 @@ object CircleAdminPolicy {
     @Suppress("ComplexCondition")
     fun leaveWithSuccessor(group: Group, actorId: String, successorId: String): Group? {
         if (group.dissolved || actorId !in group.members || successorId == actorId || successorId !in group.members) return null
+        if (!mayBeAdmin(group, successorId)) return null
         val admins = group.effectiveAdmins - actorId + successorId
         return group.copy(
             adminId = if (group.adminId in admins) group.adminId else successorId,
@@ -281,6 +279,12 @@ object CircleAdminPolicy {
     /** Admin power on a stored group: listed as admin AND still a member (a removed identity has none). */
     fun hasAuthority(group: Group, identity: String): Boolean =
         identity in group.effectiveAdmins && identity in group.members
+
+    /**
+     * May [identity] hold the admin role of [group] (again)? Not once its role ended for good ([CircleHistory]):
+     * every join would take the role away again, so no policy gives it.
+     */
+    fun mayBeAdmin(group: Group, identity: String): Boolean = CircleHistory.mayReturn(group.demotions[identity] ?: 0)
 
     /**
      * Upper bound on how far one membership message may move a circle's version. Honest peers bump it by one per
@@ -311,6 +315,7 @@ object CircleAdminPolicy {
         if (group.dissolved) return null
         val currentAdmins = group.effectiveAdmins
         if (actorId !in currentAdmins || targetMemberId !in group.members || targetMemberId in group.invited) return null
+        if (!mayBeAdmin(group, targetMemberId)) return null
         return group.copy(
             admins = currentAdmins + targetMemberId,
             version = group.version + 1,
@@ -345,7 +350,7 @@ object CircleAdminPolicy {
     ): Group? {
         if (group.dissolved) return null
         if (actorId !in group.effectiveAdmins || targetMemberId !in group.members || targetMemberId == actorId) return null
-        if (targetMemberId in group.invited) return null
+        if (targetMemberId in group.invited || !mayBeAdmin(group, targetMemberId)) return null
         return group.copy(
             pendingAdminHandover = AdminHandover(
                 targetMemberId = targetMemberId,
@@ -367,7 +372,7 @@ object CircleAdminPolicy {
         val handover = group.pendingAdminHandover ?: return null
         if (handover.targetMemberId != actorId || nowMs > handover.expiresAtMs) return null
         if (handover.initiatedBy !in group.effectiveAdmins) return null
-        if (actorId !in group.members) return null
+        if (actorId !in group.members || !mayBeAdmin(group, actorId)) return null
         val baseAdmins = group.effectiveAdmins + actorId
         val newAdmins = if (removeInitiator) baseAdmins - handover.initiatedBy else baseAdmins
         if (newAdmins.isEmpty()) return null

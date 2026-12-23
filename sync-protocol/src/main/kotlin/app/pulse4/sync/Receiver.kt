@@ -545,10 +545,13 @@ object BuiltInHandlers {
             return@KindHandler firstCopy(env, g, payload, store)
         }
         // A copy taken by version (older release, handover result) never forgets a removal or demotion this device
-        // knows of. It says nothing about a succession claim either (ninth audit, 4): the claim this device holds
+        // knows of. Tenth audit (5): and it adds nothing to the history but the step this device counts itself. Such
+        // a copy is compared without its history, so the member a circle was being handed to (no admin yet) could
+        // write any count next to any name ([CircleHistory.carryKnown]).
+        // It says nothing about a succession claim either (ninth audit, 4): the claim this device holds
         // stays, and an admin on an older release, which cannot keep the role with a tap, ends it by its change.
         val whole = CircleSuccessionCheck.wholeCopy(
-            CircleHistory.carry(g, existing), existing, keptBy = env.author.takeIf { CircleAdminPolicy.hasAuthority(existing, it) },
+            CircleHistory.carryKnown(g, existing), existing, keptBy = env.author.takeIf { CircleAdminPolicy.hasAuthority(existing, it) },
         )
         store.putGroup(whole, env.author)
         HandlerResult.Applied

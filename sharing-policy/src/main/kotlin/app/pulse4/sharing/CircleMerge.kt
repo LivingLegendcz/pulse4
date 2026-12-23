@@ -210,9 +210,12 @@ object CircleMerge {
 
     /** Members and admins of [stored] after the change alone (no author's copy to join with). */
     private fun byChange(stored: Group, op: CircleOp): Group {
-        val members = stored.members - op.removedMembers + op.addedMembers
+        // Tenth audit (5): nobody comes back whose membership or role ended for good ([CircleHistory.mayReturn]).
+        val added = op.addedMembers.filter { CircleHistory.mayReturn(stored.removals[it] ?: 0) }
+        val members = stored.members - op.removedMembers + added
         val before = stored.effectiveAdmins
-        val after = (before - op.demoted - op.removedMembers + (op.promoted intersect members)) intersect members
+        val promoted = op.promoted.filterTo(HashSet()) { it in members && CircleAdminPolicy.mayBeAdmin(stored, it) }
+        val after = (before - op.demoted - op.removedMembers + promoted) intersect members
         // The legacy adminId is replaced only when its holder lost the role. Two concurrent replacements: the smaller id.
         val adminId = when {
             stored.adminId in after ->

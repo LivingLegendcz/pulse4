@@ -506,7 +506,7 @@ class IdentityRemapBatch2Test {
 
     @Test
     fun `every setting the areas of batch 2 added has a decided place in the remap`() {
-        val rewritten = setOf("circles.memberKeys", "peer.capabilities", "circles.charters", "connection.contactMailboxes")
+        val rewritten = setOf("circles.memberKeys", "peer.capabilities", "circles.charters", "connection.contactMailboxes", "circles.goals")
         val leftAlone = setOf(
             "circles.ownTakeovers", "circles.keysSent", "circles.coAdminPromptDismissed", "consent.pendingRecipientChecks",
             "consent.pendingNarrowings", "consent.pendingNarrowingsContent", "consent.coGuardianEvidence",
@@ -521,7 +521,7 @@ class IdentityRemapBatch2Test {
         )
         assertEquals(emptySet(), rewritten intersect leftAlone)
         assertEquals(emptySet(), walked intersect (rewritten + leftAlone))
-        assertTrue(IdentityRemap.STEPS.map { it.first }.containsAll(listOf("circle_key", "capability", "circle_charter", "contact_mailbox")))
+        assertTrue(IdentityRemap.STEPS.map { it.first }.containsAll(listOf("circle_key", "capability", "circle_charter", "contact_mailbox", "circle_goal")))
         assertEquals(setOf("charter"), JsonIds.OPAQUE_KEYS, "the signed history is the only thing the walk through JSON steps over")
     }
 

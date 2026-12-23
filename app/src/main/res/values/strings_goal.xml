@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="goal_title">Společný cíl</string>
+    <string name="goal_line_week">%1$s z %2$s tento týden</string>
+    <string name="goal_line_month">%1$s z %2$s tento měsíc</string>
+    <string name="goal_only_running">jen běh</string>
+    <string name="goal_only_cycling">jen kolo</string>
+    <string name="goal_only_on_foot">jen chůze a turistika</string>
+    <string name="goal_only_swimming">jen plavání</string>
+    <string name="goal_reached">Splněno</string>
+    <string name="goal_last_day">Dnes je poslední den</string>
+    <string name="goal_set">Nastavit společný cíl</string>
+    <string name="goal_set_hint">Třeba dohromady 100 km za týden. Každý přispívá tím, co v kruhu sdílí.</string>
+    <string name="goal_change">Změnit</string>
+    <string name="goal_end">Ukončit cíl</string>
+    <string name="goal_end_title">Ukončit společný cíl?</string>
+    <string name="goal_end_text">Cíl zmizí všem členům kruhu. Aktivity ani sdílení se tím nezmění.</string>
+    <string name="goal_close">Zavřít</string>
+    <string name="goal_save">Uložit</string>
+    <string name="goal_cancel">Zrušit</string>
+    <string name="goal_me">Vy</string>
+    <string name="goal_nothing_yet">zatím nic</string>
+    <string name="goal_not_sharing">žádná sdílená aktivita</string>
+    <string name="goal_not_sharing_me">nesdílíte aktivity</string>
+    <string name="goal_not_sharing_hint">Vaše aktivity se nepočítají, protože je v tomto kruhu nesdílíte. Sdílení nastavíte v kruhu na kartě členů.</string>
+    <string name="goal_previous_week">Minulý týden: %1$s</string>
+    <string name="goal_previous_month">Minulý měsíc: %1$s</string>
+    <string name="goal_privacy">Počítá se jen z aktivit, které s vámi členové sdílejí. Kvůli cíli se nic dalšího neposílá, proto můžou mít ostatní součet trochu jiný.</string>
+    <string name="goal_what">Co se sčítá</string>
+    <string name="goal_metric_distance">Vzdálenost</string>
+    <string name="goal_metric_time">Čas</string>
+    <string name="goal_metric_count">Počet aktivit</string>
+    <string name="goal_sport">Sport</string>
+    <string name="goal_sport_all">Všechny</string>
+    <string name="goal_sport_running">Běh</string>
+    <string name="goal_sport_cycling">Kolo</string>
+    <string name="goal_sport_on_foot">Chůze a turistika</string>
+    <string name="goal_sport_swimming">Plavání</string>
+    <string name="goal_period">Za jak dlouho</string>
+    <string name="goal_period_week">Týden</string>
+    <string name="goal_period_month">Měsíc</string>
+    <string name="goal_target">Cíl</string>
+    <string name="goal_target_hours">hodin</string>
+    <string name="goal_target_count">aktivit</string>
+    <string name="goal_target_invalid">Zadejte číslo od %1$s do %2$s.</string>
+    <string name="goal_repeats">Cíl se každý týden nebo měsíc počítá znovu od nuly. Uvidí ho všichni členové kruhu.</string>
+    <string name="goal_failed">Cíl se nepodařilo uložit. Zkuste to prosím znovu.</string>
+    <plurals name="goal_days_left">
+        <item quantity="one">Zbývá %1$d den</item>
+        <item quantity="few">Zbývají %1$d dny</item>
+        <item quantity="many">Zbývá %1$d dne</item>
+        <item quantity="other">Zbývá %1$d dní</item>
+    </plurals>
+    <plurals name="goal_activities">
+        <item quantity="one">%1$d aktivita</item>
+        <item quantity="few">%1$d aktivity</item>
+        <item quantity="many">%1$d aktivity</item>
+        <item quantity="other">%1$d aktivit</item>
+    </plurals>
+    <plurals name="goal_of_activities">
+        <item quantity="one">%1$d aktivity</item>
+        <item quantity="few">%1$d aktivit</item>
+        <item quantity="many">%1$d aktivity</item>
+        <item quantity="other">%1$d aktivit</item>
+    </plurals>
+</resources>

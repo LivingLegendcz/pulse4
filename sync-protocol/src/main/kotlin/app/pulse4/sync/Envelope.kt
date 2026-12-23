@@ -111,6 +111,9 @@ object Kinds {
     /** Kontaktům: do kterých schránek mi mají ukládat zprávy ([ContactMailboxes]). Starší verze druh nezná a odmítne ho. */
     const val CONTACT_MAILBOX = "contact.mailbox"
 
+    /** Správce -> členové kruhu: zadání společného cíle ([CircleGoal]), bez naměřených hodnot. Starší verze ho odmítne jako neznámý druh. */
+    const val CIRCLE_GOAL = "circle.goal"
+
     /**
      * Zprávy nesoucí celý stav objektu: novější verze nahradí starší nedoručenou a nepotvrzená po lhůtě vypršení
      * se vytvoří znovu z aktuálního stavu. Kopie plánu a odpověď na návrh jsou také úplný stav (A-02); návrhy plánu
@@ -143,6 +146,8 @@ object Kinds {
      * [PLAN_PROPOSAL]. Each handler checks the rest: a copy only of the sender's own plan, a proposal only by the
      * right its recipient gave, an answer only to a proposal this device sent to that owner.
      *
+     * The shared goal of the circle ([CIRCLE_GOAL]) is the circle's own message; its handler takes it from an admin only.
+     *
      * Two kinds that say nothing about health come with them, because the circle's traffic does not work without:
      * - [CAPABILITIES] (review I-09): which kinds the member's app understands. Without it a message of a kind the
      *   member does not know would be refused for good instead of waiting for the member's update.
@@ -153,6 +158,7 @@ object Kinds {
     val circleScoped = setOf(
         ACK, PROJECTION_UPSERT, PROJECTION_REMOVE, SNAPSHOT_REQUEST, MEMBERSHIP_UPDATE, MEMBERSHIP_RESPONSE,
         ADMIN_HANDOVER_REQUEST, ADMIN_HANDOVER_ACCEPT, PLAN_REVISION, PLAN_PROPOSAL, PLAN_DECISION, CAPABILITIES, IDENTITY_ROTATE,
+        CIRCLE_GOAL,
     )
 
     /**

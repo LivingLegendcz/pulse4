@@ -653,6 +653,7 @@ private fun GroupsTreeRootView(
                 bgImageRes = bgRes,
                 onClick = { onOpenGroup(g.id) }
             )
+            CircleGoalLine(sl, g, meId, receivedActs)
         }
 
         // Atmosférická karta pro rychlé vytvoření nové skupiny
@@ -1301,6 +1302,7 @@ private fun GroupDetailBranchView(
         Spacer(Modifier.height(8.dp))
         // Review B-13: a claim to take over the circle, or the prompt to name a co-admin.
         if (currentGroup != null) CircleSuccessionSection(sl, currentGroup, meId, circleContacts)
+        if (currentGroup != null) CircleGoalSection(sl, currentGroup, meId, circleContacts, receivedActs)
 
         when (activeTab) {
             0 -> GroupMetricsComparisonSection(

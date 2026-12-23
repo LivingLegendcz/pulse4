@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="goal_title">Shared goal</string>
+    <string name="goal_line_week">%1$s of %2$s this week</string>
+    <string name="goal_line_month">%1$s of %2$s this month</string>
+    <string name="goal_only_running">running only</string>
+    <string name="goal_only_cycling">cycling only</string>
+    <string name="goal_only_on_foot">walking and hiking only</string>
+    <string name="goal_only_swimming">swimming only</string>
+    <string name="goal_reached">Reached</string>
+    <string name="goal_last_day">Today is the last day</string>
+    <string name="goal_set">Set a shared goal</string>
+    <string name="goal_set_hint">For example 100 km together in a week. Everyone adds what they share in the circle.</string>
+    <string name="goal_change">Change</string>
+    <string name="goal_end">End goal</string>
+    <string name="goal_end_title">End the shared goal?</string>
+    <string name="goal_end_text">The goal disappears for everyone in the circle. Activities and sharing stay as they are.</string>
+    <string name="goal_close">Close</string>
+    <string name="goal_save">Save</string>
+    <string name="goal_cancel">Cancel</string>
+    <string name="goal_me">You</string>
+    <string name="goal_nothing_yet">nothing yet</string>
+    <string name="goal_not_sharing">no shared activities</string>
+    <string name="goal_not_sharing_me">you do not share activities</string>
+    <string name="goal_not_sharing_hint">Your activities do not count because you do not share them in this circle. You can set up sharing in the circle, on the members tab.</string>
+    <string name="goal_previous_week">Last week: %1$s</string>
+    <string name="goal_previous_month">Last month: %1$s</string>
+    <string name="goal_privacy">Counted only from activities members share with you. Nothing more is sent because of the goal, so others may see a slightly different total.</string>
+    <string name="goal_what">What is added up</string>
+    <string name="goal_metric_distance">Distance</string>
+    <string name="goal_metric_time">Time</string>
+    <string name="goal_metric_count">Number of activities</string>
+    <string name="goal_sport">Sport</string>
+    <string name="goal_sport_all">All</string>
+    <string name="goal_sport_running">Running</string>
+    <string name="goal_sport_cycling">Cycling</string>
+    <string name="goal_sport_on_foot">Walking and hiking</string>
+    <string name="goal_sport_swimming">Swimming</string>
+    <string name="goal_period">Over what time</string>
+    <string name="goal_period_week">Week</string>
+    <string name="goal_period_month">Month</string>
+    <string name="goal_target">Goal</string>
+    <string name="goal_target_hours">hours</string>
+    <string name="goal_target_count">activities</string>
+    <string name="goal_target_invalid">Enter a number from %1$s to %2$s.</string>
+    <string name="goal_repeats">The goal starts from zero every week or month. Everyone in the circle sees it.</string>
+    <string name="goal_failed">The goal could not be saved. Please try again.</string>
+    <plurals name="goal_days_left">
+        <item quantity="one">%1$d day left</item>
+        <item quantity="other">%1$d days left</item>
+    </plurals>
+    <plurals name="goal_activities">
+        <item quantity="one">%1$d activity</item>
+        <item quantity="other">%1$d activities</item>
+    </plurals>
+    <plurals name="goal_of_activities">
+        <item quantity="one">%1$d activity</item>
+        <item quantity="other">%1$d activities</item>
+    </plurals>
+</resources>

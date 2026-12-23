@@ -123,6 +123,7 @@ internal object IdentityBackupContent {
         CircleCharterStore.KEY,
         CircleMemberKeys.KEY,
         ContactMailboxService.KEY,
+        CircleGoalService.KEY,
         CircleSuccessionService.TAKEOVERS_KEY,
         CircleSuccessionService.PROMPT_DISMISSED_KEY,
         RecipientRecheck.KEY,

@@ -447,6 +447,21 @@ class ServiceLocator internal constructor(
             },
         )
     }
+
+    /** Společný cíl kruhu: rozeslání zadání od správce a výpočet z toho, co členové sdílejí. */
+    val circleGoals by lazy {
+        CircleGoalService(
+            db = { db },
+            settings = settings,
+            outbox = outbox,
+            selfId = { bridge.ensureStarted().deliveryHash },
+            effectiveGrants = { shareService.effectiveGrants() },
+            mayBroadcast = { self, group, nowMs -> shareService.consent.mayBroadcastGroup(self, group, nowMs) },
+            onQueued = {
+                if (settings.networkMode != app.pulse4.android.data.NetworkMode.MANUAL) app.pulse4.android.work.Scheduler.shareNow(context)
+            },
+        )
+    }
     val planService by lazy {
         PlanService(RoomPlanStore(db) { shareService.effectiveGrants(System.currentTimeMillis()) })
     }
@@ -458,6 +473,7 @@ class ServiceLocator internal constructor(
                 shareService.expireStaleConsents()
                 requestNotifier.reconcileSoon()
                 runCatchingCancellable { contactMailboxes.maintain() }
+                runCatchingCancellable { circleGoals.maintain() }
             },
             onNotAContact = { source, content -> contactPairing.onRefusedHello(source, content) },
             afterReceive = {
@@ -475,7 +491,7 @@ class ServiceLocator internal constructor(
             suspended = { IdentityTransfer.suspended(settings::getRaw) },
         ) {
             (
-            planHandlers.handlers() + contactMailboxes.handlers() + buildGuardianConsentHandlers(shareService) + buildIdentityHandlers({ identity }, { familyContinuity }) + buildFamilyAndWeightHandlers(
+            planHandlers.handlers() + contactMailboxes.handlers() + circleGoals.handlers() + buildGuardianConsentHandlers(shareService) + buildIdentityHandlers({ identity }, { familyContinuity }) + buildFamilyAndWeightHandlers(
                 data = RoomPulseDataAccess(db),
                 settings = RealShareSettingsAccess(settings),
                 onSnapshotRequest = { childId, nowMs ->

@@ -63,6 +63,13 @@ Dva telefony (A a B), ideálně jeden s Androidem 14 nebo novějším. Stačí i
 - [ ] Telefon s Androidem 10 nebo 11: najde ho novější telefon; se dvěma staršími funguje „Vybrat telefon ručně“.
 - [ ] Telefon dítěte: předá jen to, co schválil rodič.
 
+### Společný cíl kruhu (dva telefony v jednom kruhu)
+
+- [ ] Správce nastaví cíl v detailu kruhu; na druhém telefonu se po synchronizaci objeví stejný cíl. Člen, který není správce, ho nemůže změnit.
+- [ ] Nová sdílená aktivita se započítá na obou telefonech. Nesdílená se nezapočítá ani na telefonu, kde vznikla, a je u ní vysvětlení.
+- [ ] Ukončený cíl zmizí na obou telefonech a po další synchronizaci se nevrátí.
+- [ ] Telefon se starší verzí aplikace cíl neukáže, ostatní sdílení funguje dál; po aktualizaci cíl dorazí.
+
 ### Sdílení, okruhy, děti
 
 - [ ] Spárování A a B, vytvoření sdílení, hodnota dorazí. Odvolání sdílení zastaví další odesílání.

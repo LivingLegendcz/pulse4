@@ -6,6 +6,7 @@ import app.pulse4.sharing.CharterCrypto
 import app.pulse4.sharing.CircleAdminPolicy
 import app.pulse4.sharing.CircleAdmission
 import app.pulse4.sharing.CircleAdmissions
+import app.pulse4.sharing.CircleCharter
 import app.pulse4.sharing.CircleHistory
 import app.pulse4.sharing.CircleMerge
 import app.pulse4.sharing.CircleOp
@@ -134,6 +135,13 @@ interface ReceiverStore {
      * that says how.
      */
     fun uncertainCircle(group: Group, author: String, replacesStored: Boolean): UncertainCircle = UncertainCircle.REFUSE
+
+    /**
+     * Tenth audit (35): the signed admin history this device keeps for [circleId], `null` when it keeps none (also
+     * the answer of a store that keeps no histories). A copy of a circle the device already knows is judged with
+     * it, not by the history its sender chose to show alone.
+     */
+    fun storedCharter(circleId: String): CircleCharter? = null
 
     /** Keeps [group] from [author] as an invitation the user has to confirm ([UncertainCircle.ASK]). */
     fun putInvitation(group: Group, author: String) = Unit
@@ -518,7 +526,7 @@ object BuiltInHandlers {
                 // A removal of the stored copy's author at a lower version needs no rule of its own here (audit
                 // 2026-12 (2)): the merge joins what the update knows about members, so the removal is applied.
                 if (op != null) {
-                    val merged = CircleMerge.merge(existing, !store.groupChangedLocally(g.id), g, op)
+                    val merged = CircleMerge.merge(existing, !store.groupChangedLocally(g.id), g, op, author = env.author)
                     return@KindHandler when (merged.kind) {
                         CircleMerge.Kind.UNCHANGED -> HandlerResult.Stale
                         CircleMerge.Kind.TAKEN -> HandlerResult.Applied.also { store.putGroup(merged.group, env.author) }
@@ -562,10 +570,15 @@ object BuiltInHandlers {
             return@KindHandler firstCopy(env, g, payload, store)
         }
         // A copy taken by version (older release, handover result) never forgets a removal or demotion this device
-        // knows of. It says nothing about a succession claim either (ninth audit, 4): the claim this device holds
+        // knows of. Tenth audit (5): and it adds nothing to the history but the step this device counts itself. Such
+        // a copy is compared without its history, so the member a circle was being handed to (no admin yet) could
+        // write any count next to any name ([CircleHistory.carryKnown]).
+        // It says nothing about a succession claim either (ninth audit, 4): the claim this device holds
         // stays, and an admin on an older release, which cannot keep the role with a tap, ends it by its change.
         val whole = CircleSuccessionCheck.wholeCopy(
-            CircleHistory.carry(g, existing), existing, keptBy = env.author.takeIf { CircleAdminPolicy.hasAuthority(existing, it) },
+            CircleHistory.carryKnown(g, existing), existing,
+            // Tenth audit (6, 7): also the member that just took the circle from its admin's hands: an admin is there.
+            keptBy = env.author.takeIf { CircleAdminPolicy.hasAuthority(existing, it) || CircleAdminPolicy.hasAuthority(g, it) },
         )
         store.putGroup(whole, env.author)
         HandlerResult.Applied
@@ -615,6 +628,12 @@ object BuiltInHandlers {
         val admission = admission(env, g, payload, store)
         if (admission == CircleAdmission.REFUSED || existing.dissolved) return HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
         if (admission == CircleAdmission.VERIFIED && env.recipient !in existing.members) {
+            // Tenth audit (35): the sender is proven by the history it shows. A former admin shows the one from
+            // before it lost the role; what this device itself knows (its copy, the history it keeps) decides.
+            val stillAdmin = CircleAdmissions.provesToKnown(
+                existing, env.author, store.storedCharter(g.id), CircleWire.readCharter(payload), store.charterCrypto,
+            )
+            if (!stillAdmin) return HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
             store.putGroup(CircleSuccessionCheck.wholeCopy(CircleHistory.carry(g, existing), existing), env.author)
             return HandlerResult.Applied
         }

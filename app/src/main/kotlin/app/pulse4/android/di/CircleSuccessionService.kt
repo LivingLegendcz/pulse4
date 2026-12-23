@@ -69,7 +69,7 @@ internal class CircleSuccessionService(
     @Suppress("ReturnCount")
     fun view(g: Group, self: String, nowMs: Long): SuccessionView {
         if (g.dissolved || self !in g.members) return SuccessionView.None
-        CircleSuccession.openClaim(g)?.let {
+        CircleSuccession.openClaim(g)?.takeIf { answeredBy(g, it) == null }?.let {
             return SuccessionView.Claimed(it, byMe = it.claimantId == self, canKeep = CircleAdminPolicy.hasAuthority(g, self))
         }
         val heard = lastHeardFromAdmins(g)
@@ -95,6 +95,34 @@ internal class CircleSuccessionService(
         val paired = confirmed.filterTo(HashSet()) { data.contacts().get(it) != null }
         val pool = paired.ifEmpty { confirmed }.ifEmpty { adults }
         return pool.maxWithOrNull(compareBy<String> { data.inbox().lastReceived(it) ?: Long.MIN_VALUE }.thenByDescending { it })
+    }
+
+    /**
+     * Tenth audit (6, 7): the admin of [g] this device took a message from since it began to hold the open [claim]
+     * (`null` = none, or the device does not know since when it holds the claim). A claim rests on the admins'
+     * silence; once one of them is heard from, it leads to no takeover on this device, whether or not the admin
+     * tapped "keep" and whatever claim the admin's own phone showed. The same measure as the receiver's
+     * ([app.pulse4.sharing.CircleSuccessionCheck.heardSince]) and as the month of silence before a claim.
+     */
+    private fun answeredBy(g: Group, claim: AdminClaim): String? {
+        val seen = data.inbox().tombstoneVersion(claim.claimantId, BuiltInHandlers.CLAIM_SEEN_TYPE, BuiltInHandlers.claimKey(g.id, claim))
+            ?: return null
+        return CircleSuccession.admins(g).map { it to (data.inbox().lastReceived(it) ?: Long.MIN_VALUE) }
+            .filter { it.second >= seen }.maxByOrNull { it.second }?.first
+    }
+
+    /**
+     * Ends the claims on this device that an admin has answered by being there ([answeredBy]): the copy then says
+     * so, the claimant's phone does not take over, and nobody is shown a takeover that will not come. Nothing is
+     * sent: every device judges that by what it heard itself.
+     */
+    private fun endAnswered(groups: Collection<Group>) {
+        for (g in groups.filter { CircleSuccession.openClaim(it) != null }) {
+            val base = editBase(g.id)
+            val open = base?.let { CircleSuccession.openClaim(it) }
+            val by = open?.let { answeredBy(base, it) }
+            if (base != null && open != null && by != null) save(base.copy(adminClaim = open.copy(keptBy = by)), base)
+        }
     }
 
     /** This member claims the circle [circleId]. */
@@ -132,12 +160,13 @@ internal class CircleSuccessionService(
      */
     fun maintain(self: String, groups: Collection<Group>, nowMs: Long) {
         if (!isAdult()) return
+        endAnswered(groups)
         val due = groups.filter { g ->
             CircleSuccession.openClaim(g)?.let { it.claimantId == self && nowMs >= CircleSuccession.takeoverDueAtMs(it) } == true
         }
         for (g in due) {
             val base = editBase(g.id) ?: continue
-            val claim = CircleSuccession.openClaim(base) ?: continue
+            val claim = CircleSuccession.openClaim(base)?.takeIf { answeredBy(base, it) == null } ?: continue
             val taken = CircleSuccession.takeOver(base, self, nowMs) ?: continue
             // Noted first: the very message that tells the members names the claim already.
             putOwnTakeovers(ownTakeovers() + (g.id to OwnTakeover(claim.claimedAtMs, claim.effectiveAtMs, nowMs, nowMs)))

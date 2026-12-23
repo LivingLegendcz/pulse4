@@ -8,6 +8,12 @@ class GuardianSignerKey(
      * request after comparing the check code). The key came from that pairing and not through a child's phone.
      */
     val pairedInPerson: Boolean,
+    /**
+     * Audit 10 (24): can this key say anything about the signature at all? The key of an identity that was replaced
+     * since vouches only for what this phone already held when it learnt of the change; about anything that turns
+     * up later the phone cannot tell (the key may be in other hands by now), which is not the same as a bad signature.
+     */
+    val speaksFor: (signatureHex: String) -> Boolean = { true },
 )
 
 /**
@@ -96,7 +102,11 @@ class CoGuardianTrust(
      * it has none and so cannot tell.
      */
     fun signed(signerId: String, bytes: ByteArray, signatureHex: String): Boolean? =
-        if (signerId == selfId) signedByThisPhone(bytes, signatureHex) else keys(signerId)?.verify?.invoke(bytes, signatureHex)
+        if (signerId == selfId) {
+            signedByThisPhone(bytes, signatureHex)
+        } else {
+            keys(signerId)?.takeIf { it.speaksFor(signatureHex) }?.verify?.invoke(bytes, signatureHex)
+        }
 
     /** The child itself, under the id it has now or one it had before. */
     private fun isChild(identityId: String): Boolean = currentId(identityId) == child

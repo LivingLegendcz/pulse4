@@ -2675,8 +2675,13 @@ class ShareService internal constructor(
         broadcastMembership = { group, nowMs, extra, self -> broadcastMembershipUpdate(group, nowMs, extra, selfOverride = self) },
         applyOwnCircleChange = { change, nowMs -> applyApprovedCircleChange(change, nowMs) },
         onChildLinkEnded = onChildLinkEnded,
-        retiredKey = { id -> app.pulse4.android.data.IdentityAliasStore.load(settings::getRaw).retiredKey(id) },
-        currentIdentity = { id -> app.pulse4.android.data.IdentityAliasStore.load(settings::getRaw).current(id) },
+        // Audit 10 (24): only a key and an id that keep their standing; an in-person replacement keeps neither.
+        retiredKey = { id -> app.pulse4.android.data.IdentityAliasStore.load(settings::getRaw).standingKey(id) },
+        currentIdentity = { id -> app.pulse4.android.data.IdentityAliasStore.load(settings::getRaw).standing(id) },
+        replacedWithoutStanding = { id ->
+            app.pulse4.android.data.IdentityAliasStore.load(settings::getRaw).aliasOf(id)
+                ?.let { !app.pulse4.sharing.IdentityRotationPolicy.keepsStanding(it.kind) } == true
+        },
         waitingSuccessor = { id -> FamilyContinuityService.isWaitingSuccessor(settings::getRaw, id) },
         circleCharters = charters,
     )

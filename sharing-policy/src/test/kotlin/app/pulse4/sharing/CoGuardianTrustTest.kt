@@ -117,6 +117,40 @@ class CoGuardianTrustTest {
     }
 
     @Test
+    fun `a replaced key vouches only for what the phone held and its standing follows no in-person replacement`() {
+        // Audit 10 (24): guardian2 was added by this phone's approval and approved a sharing.
+        val add = Fx.guardianAdd()
+        val share = Fx.request(guardians = setOf(Fx.GUARDIAN, Fx.GUARDIAN2))
+        val held = Fx.decide(share, signer = Fx.GUARDIAN2)
+        val late = Fx.decide(share, signer = Fx.GUARDIAN2, decidedAtMs = Fx.NOW + 5)
+        val rows = listOf(Fx.approved(add), ConsentRecord(share, ConsentStatus.APPROVED, held))
+        // Its key was replaced since: the old key speaks for the signature the phone already held, for no other.
+        val trust = CoGuardianTrust(
+            selfId = Fx.GUARDIAN, childId = Fx.CHILD, held = rows.map { HeldConsent(it.request, it.status, it.decision) },
+            keys = { id -> Fx.keys.resolver(id)?.let { v -> GuardianSignerKey(v, pairedInPerson = false, speaksFor = { it == held.signatureHex }) } },
+            signedByThisPhone = { bytes, sig -> Fx.keys.sign(Fx.GUARDIAN, bytes) == sig },
+        )
+        assertEquals(DecisionProof.VERIFIED, trust.proofOf(share, held))
+        assertEquals(DecisionProof.UNVERIFIED, trust.proofOf(share, late))
+        assertEquals(null, trust.signed(Fx.GUARDIAN2, ConsentCanonical.decision(late), late.signatureHex), "cannot tell is not a bad signature")
+
+        val aliases = IdentityAliases(
+            listOf(
+                IdentityAlias("signed-old", "signed-new", "k1", IdentityChangeKind.SIGNED_ROTATION, 1L),
+                IdentityAlias("lost-old", "lost-new", "k2", IdentityChangeKind.IN_PERSON, 2L),
+                IdentityAlias("signed-new", "signed-newer", "k3", IdentityChangeKind.OWN_ROTATION, 3L),
+                IdentityAlias("replaced-guardian", "successor", "k4", IdentityChangeKind.GUARDIAN_SUCCESSION, 4L),
+            ),
+        )
+        assertEquals("signed-newer", aliases.standing("signed-old"))
+        assertEquals("k1", aliases.standingKey("signed-old"))
+        assertEquals("lost-old", aliases.standing("lost-old"), "an identity replaced in person does not share the new one's standing")
+        assertEquals(null, aliases.standingKey("lost-old"), "and its key verifies nothing")
+        assertEquals("lost-new", aliases.current("lost-old"), "the contact itself did move")
+        assertEquals("successor" to "k4", aliases.standing("replaced-guardian") to aliases.standingKey("replaced-guardian"))
+    }
+
+    @Test
     fun `a child that changed its key is never a guardian of itself`() {
         // Audit 10 (8): the child's phone holds its former key and its new one, and the guardian paired with the
         // child. Under the former id the changed app "asks" the new id to add this guardian and signs the approval.

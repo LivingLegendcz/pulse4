@@ -102,6 +102,8 @@ internal class GuardianConsentService(
      * ([app.pulse4.android.data.IdentityAliasStore]). A guardian that changed its key stays the same guardian.
      */
     currentIdentity: (id: String) -> String = { it },
+    /** Audit 10 (24): this phone saw [id] replaced by an in-person confirmation (its key is lost or in other hands). */
+    replacedWithoutStanding: (id: String) -> Boolean = { false },
     /**
      * Review B-05: [parentId] is the new identity of a guardian that a waiting guardian succession replaces. Its
      * accepted link waits even at the guardian cap: the replaced guardian's slot becomes free at the end.
@@ -135,7 +137,18 @@ internal class GuardianConsentService(
 
     val verifierFor: SignatureVerifierResolver = contactVerifierResolver(::signerKey)
 
-    /** The contact row of a signer, or the key of a retired id (review I-01: never instead of a live contact). */
+    /**
+     * Audit 10 (24): the keys for what arrives now (a decision, a revocation, a release). A replaced key verifies
+     * what this phone stored while the key was in use ([verifierFor], for the stored approvals); it never signs
+     * anything new, so a message that comes in is checked with the keys of the contacts as they are today.
+     */
+    private val arrivingVerifierFor: SignatureVerifierResolver = contactVerifierResolver { id -> data.contacts().get(id) }
+
+    /**
+     * The contact row of a signer, or the key of a retired id (review I-01: never instead of a live contact).
+     * Audit 10 (24): [retiredKey] answers only for a replacement that keeps the old key's standing; an identity
+     * replaced by an in-person confirmation has no key here.
+     */
     private fun signerKey(id: String): ContactRow? =
         data.contacts().get(id) ?: retiredKey(id)?.let { ContactRow(id, "", it, "", 0L) }
 
@@ -146,7 +159,7 @@ internal class GuardianConsentService(
     val ageRelease = AgeReleaseEffects(this)
 
     /** Audit 9 (24): what this phone, as a guardian, believes of what a child's phone reports about other guardians. */
-    val coGuardians = CoGuardianRecords(this, data, sign, retiredKey, currentIdentity)
+    val coGuardians = CoGuardianRecords(this, data, sign, retiredKey, currentIdentity, replacedWithoutStanding)
 
     // ------------------------------------------------------------------ loading
 
@@ -208,10 +221,13 @@ internal class GuardianConsentService(
      * bound to its id); an APPROVED row that fails (tampered DB, replaced key) is dropped, i.e. never effective.
      * The result of each verification is cached per (row content, signer key) and re-done when either changes.
      */
-    fun verifiedChildRecords(self: String): List<ConsentRecord> =
-        items(ConsentRole.CHILD_OUT).mapNotNull { item ->
+    fun verifiedChildRecords(self: String): List<ConsentRecord> {
+        // Audit 10 (12): an approved addition asked for a link that ended since approves nothing any more.
+        val ended by lazy { links().filter { it.status == FamilyLinkStatus.REVOKED || it.status == FamilyLinkStatus.REJECTED }.mapTo(HashSet()) { it.id } }
+        return items(ConsentRole.CHILD_OUT).mapNotNull { item ->
             val rec = item.record()
             if (rec.status != ConsentStatus.APPROVED) return@mapNotNull rec
+            if (item.subject == ConsentSubject.GUARDIAN_ADD && item.linkId != null && item.linkId in ended) return@mapNotNull null
             val signer = rec.decision?.guardianId
             val keyFp = signer?.let { signerKey(it)?.publicKeyB64 }.orEmpty()
             // SHA-256 klíč + omezená LRU cache místo 32-bit hashCode() (Audit M-10).
@@ -230,6 +246,7 @@ internal class GuardianConsentService(
             }
             if (ok) rec else null
         }
+    }
 
     private fun newestFirst(items: List<ConsentItem>) =
         items.sortedWith(compareByDescending<ConsentItem> { it.permissionVersion }.thenByDescending { it.createdAtMs })
@@ -570,8 +587,8 @@ internal class GuardianConsentService(
     // ------------------------------------------------------------------ child: issuing requests
 
     /** Stores and sends a request; the caller made sure the guardian set is valid. */
-    private fun issue(self: String, req: GuardianConsentRequest, proposed: ShareGrant?, nowMs: Long) {
-        putRow(req, ConsentRole.CHILD_OUT, ConsentStatus.PENDING, nowMs, req.guardianIds.sorted().joinToString(","), proposed = proposed)
+    private fun issue(self: String, req: GuardianConsentRequest, proposed: ShareGrant?, nowMs: Long, linkId: String? = null) {
+        putRow(req, ConsentRole.CHILD_OUT, ConsentStatus.PENDING, nowMs, req.guardianIds.sorted().joinToString(","), linkId = linkId, proposed = proposed)
         for (g in req.guardianIds) emitRequest(self, req, g, nowMs)
     }
 
@@ -630,16 +647,40 @@ internal class GuardianConsentService(
      * was verified (the child cancels it or the parent rejects it) and no other live link to [parentId] remains, the
      * pending or approved GUARDIAN_ADD rows for that parent are retired, so a later link cannot reuse the old approval.
      * The guardians that hold such a request are told that it is void (review B-11).
+     *
+     * Audit 10 (12): "another live link" used to be any other PENDING or VERIFIED link to the parent, also one the
+     * parent asked for alone and the child never answered: that request kept the approval alive after its own link
+     * was gone, and when the child accepted the request later, the old approval verified it. Now a request for an
+     * addition is bound to the link it was asked for (the row's link id): it ends with that link and serves no
+     * other. A row from before the binding (no link id) stays only while the parent is a guardian by a VERIFIED
+     * link or the child's acceptance of another link is parked for exactly this approval.
      */
     private fun retireGuardianAddFor(self: String, parentId: String, endedLinkId: String, nowMs: Long) {
-        val stillLinked = links().any {
-            it.id != endedLinkId && it.childId == self && it.parentId == parentId &&
-                (it.status == FamilyLinkStatus.PENDING || it.status == FamilyLinkStatus.VERIFIED)
-        }
-        if (stillLinked) return
+        val others = links().filter { it.id != endedLinkId && it.childId == self && it.parentId == parentId }
+        val stillServed = others.filter { it.status == FamilyLinkStatus.VERIFIED || (it.status == FamilyLinkStatus.PENDING && isAcceptanceParked(it.id)) }
+            .mapTo(HashSet()) { it.id }
         val live = childSubjectItems(ConsentSubject.GUARDIAN_ADD, parentId)
             .filter { it.status == ConsentStatus.PENDING || it.status == ConsentStatus.APPROVED }
+            .filter { row -> if (row.linkId == null) stillServed.isEmpty() else row.linkId !in stillServed }
         supersedeAndTell(self, live, nowMs)
+    }
+
+    /** The link of this child to [parentId] that an addition is asked for now: a parked acceptance, else the child's own request. */
+    private fun linkAskedFor(self: String, parentId: String): String? {
+        val open = links().filter { it.childId == self && it.parentId == parentId && it.status == FamilyLinkStatus.PENDING }
+        return (open.firstOrNull { isAcceptanceParked(it.id) } ?: open.firstOrNull { it.initiator == self })?.id
+    }
+
+    /**
+     * Audit 10 (12): the child's records as they count for [link]. An approved addition of the link's parent that
+     * was asked for another link is left out: an approval belongs to the link it was asked for.
+     */
+    private fun recordsForLink(self: String, link: FamilyLink): List<ConsentRecord> {
+        val foreign = childSubjectItems(ConsentSubject.GUARDIAN_ADD, link.parentId)
+            .filter { it.status == ConsentStatus.APPROVED && it.linkId != null && it.linkId != link.id }
+            .mapTo(HashSet()) { it.requestId }
+        val records = verifiedChildRecords(self)
+        return if (foreign.isEmpty()) records else records.filterNot { it.request.requestId in foreign }
     }
 
     fun requestGuardianConsent(grant: ShareGrant, nowMs: Long): Result<GuardianConsentRequest> {
@@ -803,7 +844,11 @@ internal class GuardianConsentService(
         return req.approvedCircleAdmins + bound?.admins.orEmpty()
     }
 
-    fun requestGuardianAdd(newParent: ContactRow, nowMs: Long): Result<GuardianConsentRequest> {
+    /**
+     * Asks the guardians to approve [newParent] as a further guardian. Audit 10 (12): the request is bound to the
+     * link it is asked for ([forLinkId], or the one found by [linkAskedFor]); the approval verifies that link only.
+     */
+    fun requestGuardianAdd(newParent: ContactRow, nowMs: Long, forLinkId: String? = null): Result<GuardianConsentRequest> {
         val self = selfIdProvider()
         if (age.state != AgeState.MINOR) return Result.failure(IllegalStateException("Přidat zástupce lze jen na účtu nezletilého."))
         if (contactEd25519Key(newParent) == null) {
@@ -823,12 +868,14 @@ internal class GuardianConsentService(
             }
             val same = childSubjectItems(ConsentSubject.GUARDIAN_ADD, newParent.identity)
             val pending = same.filter { it.status == ConsentStatus.PENDING && it.expiresAtMs >= nowMs }
-            pending.firstOrNull { it.request.guardianIds == guardians }?.let { return@inTransaction Result.success(it.request) }
+            val linkId = forLinkId ?: linkAskedFor(self, newParent.identity)
+            pending.firstOrNull { it.request.guardianIds == guardians && (it.linkId == null || it.linkId == linkId) }
+                ?.let { return@inTransaction Result.success(it.request) }
             supersedePending(pending)
             val req = GuardianConsentPolicy.newGuardianAddRequest(
                 newId(), newNonce(), guardians, self, newParent.identity, newParent.displayName, keyDigest, nextVersion(same), nowMs,
             )
-            issue(self, req, null, nowMs)
+            issue(self, req, null, nowMs, linkId)
             Result.success(req)
         }
     }
@@ -939,7 +986,8 @@ internal class GuardianConsentService(
                 val rows = childSubjectItems(ConsentSubject.GUARDIAN_ADD, marker.fromId)
                 val open = rows.any { it.status == ConsentStatus.PENDING && it.expiresAtMs >= nowMs }
                 val closed = rows.any { it.status in setOf(ConsentStatus.REJECTED, ConsentStatus.REVOKED, ConsentStatus.APPROVED) }
-                if (!open && !closed) data.contacts().get(marker.fromId)?.let { requestGuardianAdd(it, nowMs) }
+                val linkId = runCatchingCancellable { json.decodeFromString(FamilyLink.serializer(), marker.json).id }.getOrNull()
+                if (!open && !closed) data.contacts().get(marker.fromId)?.let { requestGuardianAdd(it, nowMs, linkId) }
             }
     }
 
@@ -1066,6 +1114,8 @@ internal class GuardianConsentService(
         // Audit 9 (24): what each record is worth is decided by what this phone itself knows about the child's
         // guardians ([CoGuardianRecords]); the rest is the child's word and is kept apart as such.
         return coGuardians.allOrNothing(kept = { it !is app.pulse4.sync.HandlerResult.Rejected }) {
+            // Audit 10 (24): what a replaced key may still vouch for is fixed before anything new is stored.
+            coGuardians.sealRetired(sync.records.mapNotNull { it.decision?.guardianId })
             syncRecords(self, sync, allLinks, CoGuardianRecords.Source(link.id, sync.displayNames, nowMs))
         }
     }
@@ -1203,7 +1253,7 @@ internal class GuardianConsentService(
         val rowItem = row?.toItem()?.takeIf { it.role == ConsentRole.CHILD_OUT }
         val records = verifiedChildRecords(self)
         val check = GuardianConsentPolicy.verifyDecision(
-            self, author, dec, rowItem?.proposedGrant, records, links(), nowMs, verifierFor,
+            self, author, dec, rowItem?.proposedGrant, records, links(), nowMs, arrivingVerifierFor,
             narrowingRecords = rawChildRecords(),
         )
         when (check) {
@@ -1309,7 +1359,7 @@ internal class GuardianConsentService(
         if (age.state == AgeState.ADULT) return stale
         val records = verifiedChildRecords(self)
         val check = GuardianConsentPolicy.verifyRevocation(
-            self, author, rev, records, links(), verifierFor, narrowingRecords = rawChildRecords(),
+            self, author, rev, records, links(), arrivingVerifierFor, narrowingRecords = rawChildRecords(),
         )
         when (check) {
             ConsentCheck.OK -> Unit
@@ -1349,7 +1399,7 @@ internal class GuardianConsentService(
     fun onAgeRelease(self: String, author: String, payload: String, nowMs: Long): app.pulse4.sync.HandlerResult {
         val rel = runCatchingCancellable { json.decodeFromString(GuardianAgeRelease.serializer(), payload) }.getOrNull()
             ?: return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.INVALID_PAYLOAD)
-        return when (val out = age.applyRelease(self, author, rel, links(), verifiedChildRecords(self), nowMs, verifierFor)) {
+        return when (val out = age.applyRelease(self, author, rel, links(), verifiedChildRecords(self), nowMs, arrivingVerifierFor)) {
             // The release's follow-up (links between adults, pending guardian links withdrawn: audit 2026-12 (6),
             // open requests void, guardians told) lives in [AgeReleaseEffects.afterRelease].
             is app.pulse4.sharing.ReleaseOutcome.Released -> applied.also { ageRelease.afterRelease(self, rel, nowMs) }
@@ -1423,7 +1473,7 @@ internal class GuardianConsentService(
 
     /** Child: a link request was accepted by the other side; may it become VERIFIED right now? */
     fun childAcceptCheck(self: String, accepted: FamilyLink): ConsentCheck =
-        GuardianConsentPolicy.canVerifyGuardianLink(accepted, self, links(), verifiedChildRecords(self))
+        GuardianConsentPolicy.canVerifyGuardianLink(accepted, self, links(), recordsForLink(self, accepted))
 
     /**
      * Re-checks links waiting for a GUARDIAN_ADD approval and verifies those that can now be. Child-initiated links
@@ -1486,7 +1536,7 @@ internal class GuardianConsentService(
             val link = FamilyLinkPolicy.createChildRequest(newId(), parent.identity, self, nowMs)
             putLink(link)
             emitFamilyLinkRequest(self, link, nowMs)
-            if (guardians.isNotEmpty()) requestGuardianAdd(parent, nowMs)
+            if (guardians.isNotEmpty()) requestGuardianAdd(parent, nowMs, link.id)
             Result.success(link)
         }
     }
@@ -1507,7 +1557,7 @@ internal class GuardianConsentService(
                     ConsentCheck.OK -> Unit
                     ConsentCheck.GUARDIAN_ADD_MISSING -> {
                         parkAwaitingGuardianAdd(updated, nowMs)
-                        data.contacts().get(link.parentId)?.let { requestGuardianAdd(it, nowMs) }
+                        data.contacts().get(link.parentId)?.let { requestGuardianAdd(it, nowMs, updated.id) }
                         markPendingLinkInbox(linkId, "ACCEPTED")
                         return@inTransaction link
                     }
@@ -1635,7 +1685,7 @@ internal class GuardianConsentService(
                 ConsentCheck.GUARDIAN_ADD_MISSING -> {
                     parkAwaitingGuardianAdd(verified, nowMs)
                     // Review B-06: the existing guardian has to be asked now; nobody did when the request went out.
-                    data.contacts().get(ex.parentId)?.let { requestGuardianAdd(it, nowMs) }
+                    data.contacts().get(ex.parentId)?.let { requestGuardianAdd(it, nowMs, ex.id) }
                     return applied
                 }
                 ConsentCheck.TOO_MANY_GUARDIANS -> {

@@ -204,6 +204,30 @@ internal abstract class IdentityWorld {
         }
 
     /**
+     * Like [deliver], with the ACKs travelling back through [from]'s receiver as they do between real phones: an ACK
+     * taken that way leaves a receipt, which is how a phone knows that it heard from the other one (audit 10, 4 and 27).
+     */
+    protected fun exchange(from: Phone, to: Phone, at: Long, recipient: String = to.id): List<Outcome> =
+        from.outbox.due(at).filter { it.recipient == recipient }.map { item ->
+            val out = to.receiver.receive(from.id, item.wire, at)
+            out.ack?.let { ack -> from.receiver.receive(to.id, Wire.encode(ack), at) }
+            out
+        }
+
+    /**
+     * Audit 10 (4, 27): a waiting period on [child]'s phone is over. The phone sends its last call, [guardian]'s
+     * phone answers it, the phone sees the answer, and the short settle time passes. Returns the wall time of the
+     * run that may end the wait: a period ends a guardian's power only after the phone heard from that guardian again.
+     */
+    protected fun heardAfterPeriod(child: Phone, guardian: Phone, at: Long, settleMs: Long = 2 * 3_600_000L): Long {
+        child.family.maintenance(child.id, at)
+        exchange(child, guardian, at + 1)
+        child.family.maintenance(child.id, at + 2)
+        child.realtimeMs += settleMs
+        return at + settleMs
+    }
+
+    /**
      * [member] joins the circle [admin] invited it to, and the admin learns it. A circle from before the signed admin
      * history (any id that is not bound to its founder) is never taken without the user's word (sixth audit, 2).
      */

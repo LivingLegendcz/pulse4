@@ -214,6 +214,9 @@ private fun SuccessionStatusText(s: GuardianSuccession) {
             val days = daysLeft(left)
             val daysText = pluralStringResource(R.plurals.succession_days_left, days, days)
             when {
+                // Audit 10 (4): the period is over, but the guardian who confirmed has not been heard from since.
+                left == 0L && GuardianSuccessionPolicy.waitingToHearMs(s, s.delivery?.watch?.keys.orEmpty()) > 0L ->
+                    stringResource(R.string.succession_status_hearing) to FcWarn
                 left == 0L -> stringResource(R.string.succession_status_confirming) to FcWarn
                 // No guardian's phone confirmed the notice yet: the wait is the long one, and the child should know why.
                 s.delivery?.informedAtMs == null -> stringResource(R.string.succession_status_unconfirmed, daysText) to FcWarn
@@ -376,7 +379,10 @@ private fun MajorityChildCard(info: FamilyContinuityInfo, ageState: AgeState, no
         MajorityChildState.CLAIMED -> {
             // The period runs only once every guardian's phone confirmed the claim; until then the card names who is missing.
             val left = MinorityEndPolicy.remainingMs(state, info.majorityGuardians)
-            if (left == null) {
+            if (left == 0L && MinorityEndPolicy.waitingToHearMs(state, info.majorityGuardians) > 0L) {
+                // Audit 10 (27): the period is over, but a guardian's phone has not been heard from since.
+                stringResource(R.string.majority_hearing) to FcWarn
+            } else if (left == null) {
                 val missing = MinorityEndPolicy.waitingFor(state, info.majorityGuardians).joinToString(", ") { info.name(it) }
                 stringResource(R.string.majority_waiting_for, missing) to FcWarn
             } else {
@@ -401,19 +407,21 @@ private fun SuccessionNoticesCard(sl: ServiceLocator, info: FamilyContinuityInfo
         it.succession.status == SuccessionStatus.WAITING || now - (it.succession.finishedAtMs ?: it.receivedAtMs) < RECENT_MS
     }
     if (shown.isEmpty()) return
+    // Audit 10 (26): the notice the dialog is about is named by its child and its id, never by the id alone.
     var vetoing by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val failed = stringResource(R.string.identity_action_failed, "%s")
+    val target = shown.firstOrNull { successionNoticeKey(it) == vetoing }?.succession
     // The proposed identity declines ("not me"); a guardian refuses ("this must not happen").
-    val declining = shown.any { it.succession.id == vetoing && it.succession.newGuardianId == info.selfId }
+    val declining = target?.newGuardianId == info.selfId
     IdentityPanel(FcWarn.copy(alpha = 0.45f)) {
         Title(R.string.succession_notice_title)
         shown.forEach { n ->
             Spacer(Modifier.height(6.dp))
-            SuccessionNoticeRow(info, n, onVeto = { vetoing = it })
+            SuccessionNoticeRow(info, n, onVeto = { vetoing = successionNoticeKey(n) })
         }
     }
-    vetoing?.let { id ->
+    target?.let { refused ->
         IdentityDialog(
             title = if (declining) R.string.succession_decline_title else R.string.succession_veto_title,
             text = stringResource(if (declining) R.string.succession_decline_text else R.string.succession_veto_text),
@@ -422,7 +430,7 @@ private fun SuccessionNoticesCard(sl: ServiceLocator, info: FamilyContinuityInfo
             onConfirm = {
                 vetoing = null
                 scope.launch {
-                    val result = withContext(Dispatchers.IO) { sl.familyContinuity.vetoSuccession(id) }
+                    val result = withContext(Dispatchers.IO) { sl.familyContinuity.vetoSuccession(refused.childId, refused.id) }
                     refresh(result.exceptionOrNull()?.let { failed.format(it.message.orEmpty()) })
                 }
             },
@@ -430,6 +438,12 @@ private fun SuccessionNoticesCard(sl: ServiceLocator, info: FamilyContinuityInfo
         )
     }
 }
+
+/**
+ * Names one stored notice on the screen (audit 10, finding 26): the child that sent it and the id it chose. The
+ * child's identity is the checked sender's address, which has no `/` in it, so two notices never share a key.
+ */
+internal fun successionNoticeKey(n: SuccessionNotice): String = "${n.succession.childId}/${n.succession.id}"
 
 /** How a guardian's phone names an identity of a succession notice: [hint] is the name the child's phone wrote. */
 internal fun successionNameLabel(contacts: List<ContactRow>, id: String, hint: String?): GivenNames.Label =
@@ -447,7 +461,7 @@ private fun givenByChild(info: FamilyContinuityInfo, id: String, hint: String): 
 }
 
 @Composable
-private fun SuccessionNoticeRow(info: FamilyContinuityInfo, n: SuccessionNotice, onVeto: (String) -> Unit) {
+private fun SuccessionNoticeRow(info: FamilyContinuityInfo, n: SuccessionNotice, onVeto: () -> Unit) {
     val s = n.succession
     val child = info.name(s.childId)
     // Ninth audit (14): the two names in the notice were written by the child's phone. Whoever holds that phone
@@ -462,16 +476,17 @@ private fun SuccessionNoticeRow(info: FamilyContinuityInfo, n: SuccessionNotice,
         SuccessionStatus.CANCELLED -> R.string.succession_status_cancelled
     }
     val text = when {
+        n.unexpected -> stringResource(R.string.succession_notice_completed_unexpected, child, old, new)
         status != null -> stringResource(R.string.succession_notice_finished, child, old, new, stringResource(status))
         info.selfId == s.newGuardianId -> stringResource(R.string.succession_notice_you_new, child, old)
         info.selfId == s.oldGuardianId -> stringResource(R.string.succession_notice_you_old, child, new)
         else -> stringResource(R.string.succession_notice_waiting, child, old, new)
     }
-    Text(text, style = MaterialTheme.typography.bodySmall, color = FcSoft)
+    Text(text, style = MaterialTheme.typography.bodySmall, color = if (n.unexpected) FcWarn else FcSoft)
     when {
         status != null -> Unit
         n.vetoedAtMs != null -> Text(stringResource(R.string.succession_vetoed_by_you), style = MaterialTheme.typography.labelSmall, color = FcMuted)
-        else -> TextButton(onClick = { onVeto(s.id) }) { Text(stringResource(R.string.succession_veto), color = FcDanger) }
+        else -> TextButton(onClick = onVeto) { Text(stringResource(R.string.succession_veto), color = FcDanger) }
     }
 }
 

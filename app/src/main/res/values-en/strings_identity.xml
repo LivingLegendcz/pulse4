@@ -148,6 +148,7 @@
     <string name="succession_status_waiting">a guardian knows about it, %1$s</string>
     <string name="succession_status_unconfirmed">no guardian\'s phone has confirmed the notice yet, so the wait is longer; %1$s</string>
     <string name="succession_status_confirming">waiting for the new phone or another guardian to confirm</string>
+    <string name="succession_status_hearing">the period is over; the replacement completes once the guardian\'s phone is heard from again, so that a refusal it may have sent can arrive. If it stays silent, the wait is longer.</string>
     <string name="succession_status_completed">done</string>
     <string name="succession_status_vetoed">refused</string>
     <string name="succession_status_cancelled">cancelled</string>
@@ -159,6 +160,7 @@
     <string name="succession_notice_you_new">After the waiting period, %1$s adds you as a guardian in place of the identity %2$s. If this is not you, or you should not be a guardian, refuse.</string>
     <string name="succession_notice_you_old">%1$s is replacing you with the new identity %2$s, as if you had lost your phone. If that is not true, refuse it.</string>
     <string name="succession_notice_finished">%1$s: replacement %2$s → %3$s, %4$s.</string>
+    <string name="succession_notice_completed_unexpected">The phone of %1$s completed the replacement %2$s → %3$s although you refused it, or this phone did not have the notice for the whole period. The replacement applies; talk to your child.</string>
     <string name="succession_veto">Refuse</string>
     <string name="succession_veto_title">Refuse the guardian replacement?</string>
     <string name="succession_veto_text">The replacement stops and nothing changes. Refuse it if the new identity does not belong to the old guardian, or if their phone is not lost.</string>
@@ -178,6 +180,7 @@
         <item quantity="other">By the birth date on this phone you are 18. Your guardians\' phones have shown the notice; if nobody objects, the supervision ends in about %d days.</item>
     </plurals>
     <string name="majority_waiting_for">By the birth date on this phone you are 18. The period for objections starts once every guardian\'s phone has shown the notice. Still missing: %1$s. The phone keeps sending the notice; a guardian can also release you right away.</string>
+    <string name="majority_hearing">By the birth date on this phone you are 18 and the period for objections is over. The supervision ends once every guardian\'s phone is heard from again, so that an objection it may have sent can arrive. If one stays silent, the wait is longer; a guardian can also release you right away.</string>
     <string name="majority_objected">A guardian objected to the end of the supervision. Only a guardian can release you now.</string>
     <string name="majority_released">The supervision ended by your birth date.</string>
     <string name="majority_notice_title">End of supervision by birth date</string>
@@ -211,6 +214,8 @@
     <!-- System notifications for family messages and for a contact's key change (FamilyNoticeTexts); %1$s is the name under which this phone knows the other party. -->
     <string name="family_notice_succession_review_title">A child is replacing a guardian</string>
     <string name="family_notice_succession_review_text">%1$s is replacing a guardian\'s phone by a new one. If that is not right, refuse it in Settings → Family.</string>
+    <string name="family_notice_succession_unexpected_title">Guardian replaced over a refusal</string>
+    <string name="family_notice_succession_unexpected_text">The phone you know as %1$s completed the replacement of a guardian although you refused it, or you did not have the whole period to refuse.</string>
     <string name="family_notice_succession_refused_title">Guardian replacement refused</string>
     <string name="family_notice_succession_refused_text">%1$s refuses the replacement of the guardian. Nothing changes.</string>
     <string name="family_notice_majority_review_title">A child reports coming of age</string>

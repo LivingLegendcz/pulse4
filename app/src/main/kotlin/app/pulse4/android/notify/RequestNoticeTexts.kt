@@ -44,6 +44,7 @@ internal object RequestNoticeTexts {
                 RequestNoticeText(R.string.notify_child_circle_members_title, R.string.notify_child_circle_members_text, listOf(from, subject))
             RequestKind.GUARDIAN_SUCCESSION,
             RequestKind.GUARDIAN_SUCCESSION_REFUSED,
+            RequestKind.GUARDIAN_SUCCESSION_UNEXPECTED,
             RequestKind.MAJORITY_CLAIM,
             RequestKind.MAJORITY_RELEASED,
             RequestKind.MAJORITY_OBJECTED,

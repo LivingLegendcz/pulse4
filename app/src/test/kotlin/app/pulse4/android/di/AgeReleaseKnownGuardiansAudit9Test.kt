@@ -89,7 +89,8 @@ internal class AgeReleaseKnownGuardiansAudit9Test : IdentityWorld() {
             // Next to a guardian who can answer, the new phone needs that guardian's ordinary approval.
             approveAll(child, dad, now + 205)
             child.family.maintenance(child.id, now + 210)
-            val t = wait(child, now + 300, 7)
+            // Audit 10 (4): the week is over and Dad's phone, which confirmed the notice, is heard from once more.
+            val t = heardAfterPeriod(child, dad, wait(child, now + 300, 7))
             child.family.maintenance(child.id, t)
             assertEquals(SuccessionStatus.COMPLETED, child.family.successions().single().status)
             assertEquals(setOf(dad.id, momNew.id), child.share.verifiedGuardianIds())

@@ -41,6 +41,7 @@ internal val FamilyNoticeKind.requestKind: RequestKind
     get() = when (this) {
         FamilyNoticeKind.SUCCESSION_TO_REVIEW -> RequestKind.GUARDIAN_SUCCESSION
         FamilyNoticeKind.SUCCESSION_REFUSED -> RequestKind.GUARDIAN_SUCCESSION_REFUSED
+        FamilyNoticeKind.SUCCESSION_COMPLETED_UNEXPECTED -> RequestKind.GUARDIAN_SUCCESSION_UNEXPECTED
         FamilyNoticeKind.MAJORITY_TO_REVIEW -> RequestKind.MAJORITY_CLAIM
         FamilyNoticeKind.MAJORITY_RELEASED -> RequestKind.MAJORITY_RELEASED
         FamilyNoticeKind.MAJORITY_OBJECTED -> RequestKind.MAJORITY_OBJECTED
@@ -67,17 +68,32 @@ internal object FamilyNoticeRequests {
         name: (String) -> String?,
         nowMs: Long,
     ): List<IncomingRequest> {
+        // Audit 10 (26): značku náhrady volí telefon, který ji ohlásil, takže dvě zprávy různých odesílatelů mohou
+        // nést stejnou. Oznámení by pak splynula v jedno a to cizí by zakrylo zprávu vlastního dítěte. Kde značka
+        // sama nestačí, nese oznámení i odesílatele.
+        val sharedIds = successions.groupBy { it.succession.id }.filterValues { n -> n.distinctBy { it.succession.childId }.size > 1 }.keys
         val toReview = successions
             // Navrhovaný nový zástupce se neupozorňuje: čeká na něj žádost o propojení (stejně jako `takeNotice`).
             .filter { it.succession.status == SuccessionStatus.WAITING && it.vetoedAtMs == null && it.succession.newGuardianId != self }
-            .map { IncomingRequest(RequestKind.GUARDIAN_SUCCESSION, "${it.succession.id}#${it.succession.reminder}", from = name(it.succession.childId)) }
+            .map {
+                val s = it.succession
+                val id = if (s.id in sharedIds) "${s.id}@${s.childId}" else s.id
+                IncomingRequest(RequestKind.GUARDIAN_SUCCESSION, "$id#${s.reminder}", from = name(s.childId))
+            }
         val claims = majority
             .filter { it.claim.status == MajorityStatus.CLAIMED && it.releasedAtMs == null && it.objectedAtMs == null }
             .map { IncomingRequest(RequestKind.MAJORITY_CLAIM, "${it.claim.childId}@${it.claim.claimedAtMs}#${it.claim.reminder}", from = name(it.claim.childId)) }
         val released = majority
             .filter { n -> n.releasedAtMs?.let { recent(it, nowMs, FAMILY_NOTICE_RECENT_MS) } == true }
             .map { IncomingRequest(RequestKind.MAJORITY_RELEASED, "${it.claim.childId}@${it.claim.claimedAtMs}", from = name(it.claim.childId)) }
-        return toReview + claims + released
+        // Audit 10 (4): náhrada dokončená přes odmítnutí tohoto telefonu, nebo dřív, než měl oznámení po celou lhůtu.
+        val unexpected = successions
+            .filter { n -> n.unexpected && recent(n.completedSeenAtMs ?: n.receivedAtMs, nowMs, FAMILY_NOTICE_RECENT_MS) }
+            .map {
+                val s = it.succession
+                IncomingRequest(RequestKind.GUARDIAN_SUCCESSION_UNEXPECTED, "${s.id}@${s.childId}", from = name(s.childId))
+            }
+        return toReview + unexpected + claims + released
     }
 
     /** Telefon dítěte: zástupce náhradu odmítl, nebo nesouhlasí s koncem dohledu. */
@@ -136,7 +152,9 @@ internal fun IncomingRequestNotifier.withFamilyNotices(
     nowMs: () -> Long = System::currentTimeMillis,
 ): IncomingRequestNotifier = apply {
     val names = { db.contacts().allNow().associate { it.identity to it.displayName.takeIf { n -> n.isNotBlank() } } }
-    registerSource(setOf(RequestKind.GUARDIAN_SUCCESSION, RequestKind.MAJORITY_CLAIM, RequestKind.MAJORITY_RELEASED)) {
+    registerSource(
+        setOf(RequestKind.GUARDIAN_SUCCESSION, RequestKind.GUARDIAN_SUCCESSION_UNEXPECTED, RequestKind.MAJORITY_CLAIM, RequestKind.MAJORITY_RELEASED),
+    ) {
         val known = names()
         val fc = family()
         FamilyNoticeRequests.guardianSide(selfId(), fc.successionNotices(), fc.majorityNotices(), known::get, nowMs())

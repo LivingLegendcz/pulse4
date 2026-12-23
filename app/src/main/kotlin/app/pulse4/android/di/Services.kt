@@ -2678,8 +2678,13 @@ class ShareService internal constructor(
         broadcastMembership = { group, nowMs, extra, self -> broadcastMembershipUpdate(group, nowMs, extra, selfOverride = self) },
         applyOwnCircleChange = { change, nowMs -> applyApprovedCircleChange(change, nowMs) },
         onChildLinkEnded = onChildLinkEnded,
-        retiredKey = { id -> app.pulse4.android.data.IdentityAliasStore.load(settings::getRaw).retiredKey(id) },
-        currentIdentity = { id -> app.pulse4.android.data.IdentityAliasStore.load(settings::getRaw).current(id) },
+        // Audit 10 (24): only a key and an id that keep their standing; an in-person replacement keeps neither.
+        retiredKey = { id -> app.pulse4.android.data.IdentityAliasStore.load(settings::getRaw).standingKey(id) },
+        currentIdentity = { id -> app.pulse4.android.data.IdentityAliasStore.load(settings::getRaw).standing(id) },
+        replacedWithoutStanding = { id ->
+            app.pulse4.android.data.IdentityAliasStore.load(settings::getRaw).aliasOf(id)
+                ?.let { !app.pulse4.sharing.IdentityRotationPolicy.keepsStanding(it.kind) } == true
+        },
         waitingSuccessor = { id -> FamilyContinuityService.isWaitingSuccessor(settings::getRaw, id) },
         circleCharters = charters,
     )
@@ -3466,6 +3471,13 @@ class ShareService internal constructor(
         recordDeliveredKey(grantId, recipient, key)
     }
     private val contactCleanup = ContactRemovalCleanup(data, settings, outbox, onDropContactKey)
+
+    /**
+     * Audit 10 (4): [identity] stopped being a contact through a guardian succession, and one last notice still has
+     * to reach it. Its key is kept the way a removed contact's is ([ContactRemovalCleanup.mark]): only that notice
+     * goes out and only its ACK is taken. Database only; called inside the succession's transaction.
+     */
+    internal fun keepKeyForFarewell(contact: ContactRow?, identity: String, nowMs: Long) = contactCleanup.mark(contact, identity, nowMs)
 
     /** Sixth audit (31): grants whose queued items are checked again once no share plan is running. */
     private val recipientRecheck = RecipientRecheck(data, settings, outbox) { id, recipient -> onCancelDepositCache(id, recipient) }

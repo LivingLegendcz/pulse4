@@ -8,6 +8,7 @@ import app.pulse4.android.ui.KEY_BIRTH_DATE
 import app.pulse4.domain.PLog
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.AgeState
+import app.pulse4.sharing.ConsentRecord
 import app.pulse4.sharing.ConsentStatus
 import app.pulse4.sharing.ConsentSubject
 import app.pulse4.sharing.ElapsedTallyPolicy
@@ -47,7 +48,20 @@ internal data class SuccessionNotice(
     val succession: GuardianSuccession,
     val receivedAtMs: Long,
     val vetoedAtMs: Long? = null,
-)
+    /**
+     * Audit 10 (4): the succession completed although this phone refused it, or before this phone had the notice
+     * for the veto period ([GuardianSuccessionPolicy.guardianExpectsCompletion]). The guardian is told.
+     */
+    val unexpected: Boolean = false,
+    /** When this phone learnt that the succession completed (its own clock). */
+    val completedSeenAtMs: Long? = null,
+) {
+    /**
+     * Audit 10 (26): a notice is the notice of one child's succession. The id alone names nothing: any sender can
+     * choose it, so a notice is kept, found, replaced and refused by the child that sent it together with the id.
+     */
+    fun isOf(childId: String, successionId: String): Boolean = succession.childId == childId && succession.id == successionId
+}
 
 /**
  * Which succession notices a guardian's phone keeps (ninth audit, finding 30). The list used to be the newest 32 of
@@ -107,6 +121,9 @@ internal enum class FamilyNoticeKind {
 
     /** Child's phone: a guardian refused a replacement. */
     SUCCESSION_REFUSED,
+
+    /** Guardian's phone: a child replaced a guardian over this phone's refusal, or before its person had the veto period. */
+    SUCCESSION_COMPLETED_UNEXPECTED,
 
     /** Guardian's phone: a child's phone reports coming of age by the birth date; the person can object. */
     MAJORITY_TO_REVIEW,
@@ -286,8 +303,9 @@ internal class FamilyContinuityService(
         recipients -= self
         // Whatever still waits in the queue for this succession is out of date now, whoever it was for.
         s.delivery?.sent?.values?.forEach(::cancelOpen)
-        // After the replacement the old identity is no contact any more: nothing can be sent to it.
-        if (s.status == SuccessionStatus.COMPLETED) recipients -= s.oldGuardianId
+        // Audit 10 (4): the replaced identity is told about the completion as well. It is no contact any more, but
+        // its key is kept for this farewell ([replace]); a phone that still exists learns that it was replaced, and
+        // shows it as unexpected when it had refused.
         var noted = s
         recipients.forEach { r ->
             val eventId = consent.emit(self, r, Kinds.GUARDIAN_SUCCESSION_NOTICE, OBJECT_SUCCESSION, s.id, version, payload, nowMs)
@@ -307,14 +325,17 @@ internal class FamilyContinuityService(
      * or another guardian starts the veto period; any other answer of the replaced guardian's phone, or a message
      * from it, shows that the phone is in use and not lost.
      */
-    private fun observeSuccession(s: GuardianSuccession, links: List<FamilyLink>): GuardianSuccession {
+    private fun observeSuccession(s: GuardianSuccession, links: List<FamilyLink>, records: List<ConsentRecord>): GuardianSuccession {
         val delivery = s.delivery ?: return s
-        val informers = GuardianSuccessionPolicy.informers(s, links)
-        var out = s
+        val informers = GuardianSuccessionPolicy.informers(s, links, records)
+        // Audit 10 (4): what the phone took from the guardians who confirmed, looked at before this run's answers.
+        var out = GuardianSuccessionPolicy.sampleHearing(s, ::receiptMark)
         val open = LinkedHashMap<String, List<String>>()
         for ((recipient, ids) in delivery.sent) {
             val answers = ids.associateWith { answerOf(db.outbox().find(it)) }
-            if (recipient in informers && NoticeAnswer.SHOWN in answers.values) out = GuardianSuccessionPolicy.noteInformed(out)
+            if (recipient in informers && NoticeAnswer.SHOWN in answers.values) {
+                out = GuardianSuccessionPolicy.noteInformed(out, recipient, receiptMark(recipient))
+            }
             if (recipient == s.oldGuardianId && NoticeAnswer.REFUSED in answers.values) out = GuardianSuccessionPolicy.noteOldAlive(out)
             val waiting = ids.filter { answers[it] == NoticeAnswer.NONE }
             if (waiting.isNotEmpty()) open[recipient] = waiting
@@ -324,6 +345,9 @@ internal class FamilyContinuityService(
         val mark = db.inbox().lastReceiptMark(s.oldGuardianId) ?: 0L
         return if (mark > (delivery.oldReceiptMark ?: 0L)) GuardianSuccessionPolicy.noteOldAlive(out, mark) else out
     }
+
+    /** The newest receipt of [identity]: grows with every message or ACK this phone takes from it. */
+    private fun receiptMark(identity: String): Long = db.inbox().lastReceiptMark(identity) ?: 0L
 
     /**
      * Reports an incoming message to [onIncoming]. The hook runs inside the receive transaction, so its failure must
@@ -403,17 +427,20 @@ internal class FamilyContinuityService(
             // A refused replacement is sampled too while its pause lasts (ninth audit, 25).
             if (all.none { it.status == SuccessionStatus.WAITING || GuardianSuccessionPolicy.refusedRecently(it) }) return@inTransaction
             val links = consent.links()
+            // Audit 10 (33): only the replaced guardian and the qualified guardians start the veto period.
+            val records = consent.verifiedChildRecords(self)
             all.filter { it.status == SuccessionStatus.WAITING }.forEach { s ->
                 refusedAsGuardian(s.newGuardianId)?.let { by -> end(self, s, SuccessionStatus.VETOED, by.ifEmpty { null }, nowMs) }
             }
             val ticked = successions().map { s ->
                 if (s.status != SuccessionStatus.WAITING) return@map GuardianSuccessionPolicy.tick(s, nowMs, rt)
-                val seen = observeSuccession(GuardianSuccessionPolicy.tick(s, nowMs, rt), links)
+                val seen = observeSuccession(GuardianSuccessionPolicy.tick(s, nowMs, rt), links, records)
                 // While it waits the notice goes out again, so that a guardian is alerted more than once.
                 if (GuardianSuccessionPolicy.reminderDue(seen)) announce(self, seen.copy(reminder = seen.reminder + 1), nowMs) else seen
             }
             saveSuccessions(ticked)
-            due += ticked.filter { it.status == SuccessionStatus.WAITING && GuardianSuccessionPolicy.remainingMs(it) == 0L }
+            // Audit 10 (4): due only when the guardians who confirmed were heard from after the veto period.
+            due += ticked.filter { GuardianSuccessionPolicy.canComplete(it, links, records, newLinkAccepted = true) }
         }
         due.forEach { s ->
             runCatchingCancellable { complete(self, s.id, nowMs) }
@@ -471,11 +498,12 @@ internal class FamilyContinuityService(
         val atCap = consent.verifiedGuardianIds(self).size >= GuardianConsentPolicy.MAX_GUARDIANS
         val bySilence = (others - beingReplaced).isEmpty() || atCap
         val accepted = newVerified || (parked && bySilence)
-        return Replacement(oldLink, newLink, newContact, newVerified, sole, GuardianSuccessionPolicy.canComplete(s, links, accepted))
+        return Replacement(oldLink, newLink, newContact, newVerified, sole, GuardianSuccessionPolicy.canComplete(s, links, consent.verifiedChildRecords(self), accepted))
     }
 
     private fun replace(self: String, s: GuardianSuccession, r: Replacement, nowMs: Long) {
-        val oldKey = db.contacts().get(s.oldGuardianId)?.publicKeyB64 ?: s.oldGuardianKeyB64
+        val oldContact = db.contacts().get(s.oldGuardianId)
+        val oldKey = oldContact?.publicKeyB64 ?: s.oldGuardianKeyB64
         var before: List<GuardianSuccession> = emptyList()
         var successorVerified = false
         try {
@@ -496,6 +524,8 @@ internal class FamilyContinuityService(
                         status = SuccessionStatus.COMPLETED, finishedAtMs = nowMs, elapsed = waited.elapsed, reminder = waited.reminder, delivery = waited.delivery,
                     )
                     saveSuccessions(before.map { if (it.id == s.id) done else it })
+                    // The replaced identity's key stays until the notice of the end reached it (or two weeks passed).
+                    share.keepKeyForFarewell(oldContact, s.oldGuardianId, nowMs)
                     announce(self, done, nowMs)
                 },
             )
@@ -541,11 +571,14 @@ internal class FamilyContinuityService(
         // by the id alone, so anybody who knew the id of a waiting succession (the proposed guardian, a co-guardian)
         // could send a notice of its own with that id and an end state: it replaced the child's waiting notice,
         // and the guardian could no longer refuse a replacement whose veto period was already running.
-        val existing = s?.let { n -> all.firstOrNull { it.succession.id == n.id && it.succession.childId == author } }
-        val taken = s != null && all.any { it.succession.id == s.id && it.succession.childId != author }
+        // Audit 10 (26): the answer to that was to refuse an id that another sender already used, and then whoever
+        // sent first owned the id: the same peer sent its own notice ahead of the child's, and the child's real one
+        // was refused. A notice is now kept under the child and the id together ([SuccessionNotice.isOf]): each
+        // sender has its own notices, and nobody's notice replaces, hides or blocks another sender's.
+        val existing = s?.let { n -> all.firstOrNull { it.isOf(author, n.id) } }
         return when {
             s == null -> HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
-            s.childId != author || taken || !concernsMe(self, s) -> HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+            s.childId != author || !concernsMe(self, s) -> HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
             existing != null && !changes(existing.succession, s) -> HandlerResult.Stale
             else -> {
                 saveNotices(all.filter { it !== existing } + takeNotice(self, s, existing, nowMs))
@@ -565,12 +598,29 @@ internal class FamilyContinuityService(
         val notice = SuccessionNotice(s, existing?.receivedAtMs ?: nowMs, existing?.vetoedAtMs)
         val open = s.status == SuccessionStatus.WAITING && notice.vetoedAtMs == null
         return when {
+            s.status == SuccessionStatus.COMPLETED -> completedNotice(self, notice, existing, nowMs)
+            // Audit 10 (4): the child's phone still waits although this phone refused: the refusal has not arrived
+            // (yet), so it goes out again with every repetition of the notice.
+            s.status == SuccessionStatus.WAITING && existing?.vetoedAtMs != null -> notice.also { emitVeto(self, s, nowMs) }
             !open -> notice
             self != s.newGuardianId -> notice.also { tell(FamilyNoticeKind.SUCCESSION_TO_REVIEW, s.childId) }
             // A minor is nobody's guardian: its phone declines by itself (the age is only what that phone says).
             consent.ageState() == AgeState.MINOR -> notice.copy(vetoedAtMs = nowMs).also { emitVeto(self, s, nowMs) }
             else -> notice
         }
+    }
+
+    /**
+     * Audit 10 (4): the child's phone completed the succession. A guardian whose refusal did not count, or who never
+     * had the veto period, is told that it did not go by the rule.
+     */
+    private fun completedNotice(self: String, notice: SuccessionNotice, existing: SuccessionNotice?, nowMs: Long): SuccessionNotice {
+        val s = notice.succession
+        val expected = GuardianSuccessionPolicy.guardianExpectsCompletion(
+            s, s.childId, self, vetoed = existing?.vetoedAtMs != null, heldMs = existing?.let { nowMs - it.receivedAtMs }, windowMs = windows().vetoMs,
+        )
+        if (!expected) tell(FamilyNoticeKind.SUCCESSION_COMPLETED_UNEXPECTED, s.childId)
+        return notice.copy(unexpected = !expected, completedSeenAtMs = nowMs)
     }
 
     private fun emitVeto(self: String, s: GuardianSuccession, nowMs: Long) {
@@ -586,17 +636,21 @@ internal class FamilyContinuityService(
         self == s.newGuardianId || self == s.oldGuardianId ||
             consent.links().any { it.parentId == self && it.childId == s.childId && it.status in LINKED }
 
-    /** Guardian: "this is not my new phone" / "this must not happen"; the proposed identity: "not me". */
-    fun vetoSuccession(successionId: String, nowMs: Long = System.currentTimeMillis()): Result<Unit> {
+    /**
+     * Guardian: "this is not my new phone" / "this must not happen"; the proposed identity: "not me". The notice is
+     * named by the child that sent it and its id (audit 10, finding 26): the refusal goes to that child and marks
+     * that notice only, whatever other senders keep under the same id.
+     */
+    fun vetoSuccession(childId: String, successionId: String, nowMs: Long = System.currentTimeMillis()): Result<Unit> {
         val result = runCatchingCancellable {
             val self = selfId()
             inTransaction {
                 val all = successionNotices()
-                val n = requireNotNull(all.firstOrNull { it.succession.id == successionId }) { "Unknown succession" }
+                val n = requireNotNull(all.firstOrNull { it.isOf(childId, successionId) }) { "Unknown succession" }
                 check(n.succession.status == SuccessionStatus.WAITING) { "The succession is no longer waiting" }
                 check(n.vetoedAtMs == null) { "Already refused" }
                 emitVeto(self, n.succession, nowMs)
-                saveNotices(all.map { if (it.succession.id == successionId) it.copy(vetoedAtMs = nowMs) else it })
+                saveNotices(all.map { if (it.isOf(childId, successionId)) it.copy(vetoedAtMs = nowMs) else it })
             }
         }
         if (result.isSuccess) onUrgent() else settings.invalidate(setOf(KEY_SUCCESSION_NOTICES))
@@ -656,7 +710,7 @@ internal class FamilyContinuityService(
                 state = null
                 changed = true
             }
-            state = state?.let(::observeClaim)
+            state = state?.let(::observeClaim)?.let { MinorityEndPolicy.sampleHearing(it, ::receiptMark) }
             when {
                 MinorityEndPolicy.canSelfRelease(
                     state, record.state, birth, today, guardians, record.source, consent.age.guardianLinkEverVerified(),
@@ -711,7 +765,7 @@ internal class FamilyContinuityService(
             val kept = ArrayList<String>()
             for (id in ids) {
                 when (answerOf(db.outbox().find(id))) {
-                    NoticeAnswer.SHOWN -> out = MinorityEndPolicy.noteHeard(out, guardian)
+                    NoticeAnswer.SHOWN -> out = MinorityEndPolicy.noteHeard(out, guardian, receiptMark(guardian))
                     NoticeAnswer.NONE -> kept += id
                     NoticeAnswer.REFUSED, NoticeAnswer.GONE -> Unit
                 }
@@ -799,8 +853,9 @@ internal class FamilyContinuityService(
         val notice = same?.copy(claim = claim) ?: MajorityNotice(claim, nowMs, objectedAtMs = existing?.objectedAtMs?.let { nowMs })
         saveMajorityNotices(all.filter { it.claim.childId != child } + notice)
         when {
-            // An objection is final for the date: a new claim of the same child is answered with it again.
-            same == null && notice.objectedAtMs != null -> emitObjection(self, claim, nowMs)
+            // An objection is final for the date: a new claim of the same child is answered with it again. Audit 10
+            // (27): so is a repetition of the claim, which shows that the objection has not arrived on the child's phone.
+            notice.objectedAtMs != null -> emitObjection(self, claim, nowMs)
             notice.objectedAtMs == null -> tell(FamilyNoticeKind.MAJORITY_TO_REVIEW, child)
         }
         return HandlerResult.Applied
@@ -946,6 +1001,7 @@ internal class FamilyContinuityService(
             settings.get(KEY_MAJORITY)?.takeIf { it.isNotBlank() }
                 ?.let { raw -> runCatchingCancellable { Wire.json.decodeFromString(MajorityState.serializer(), raw) }.getOrNull() }
                 ?.let { it.copy(elapsed = ElapsedTallyPolicy.movedToAnotherPhone(it.elapsed)) }
+                ?.let { moved -> MinorityEndPolicy.hearingMovedToAnotherPhone(moved) { g -> db.inbox().lastReceiptMark(g) ?: 0L } }
                 ?.let { settings.put(SettingRow(KEY_MAJORITY, Wire.json.encodeToString(MajorityState.serializer(), it))) }
         }
 
@@ -955,7 +1011,9 @@ internal class FamilyContinuityService(
                 oldAliveAtMs = elapsed?.accumulatedMs ?: 0L,
                 oldReceiptMark = db.inbox().lastReceiptMark(s.oldGuardianId) ?: 0L,
             )
-            return s.copy(elapsed = elapsed, delivery = delivery)
+            return GuardianSuccessionPolicy.hearingMovedToAnotherPhone(s.copy(elapsed = elapsed, delivery = delivery)) { g ->
+                db.inbox().lastReceiptMark(g) ?: 0L
+            }
         }
 
         /** For the consent service: [parentId] is the successor of a waiting succession on this phone. */

@@ -85,7 +85,7 @@ internal class FamilyNoticeNotificationsTest : IdentityWorld() {
         assertEquals(listOf(first.tag, again.tag), momNotes.poster.alerted, "the repetition made a sound of its own")
 
         // Mom refuses: her notification goes, the child's phone says who refused.
-        assertTrue(mom.family.vetoSuccession(s.id, t + 1).isSuccess)
+        assertTrue(mom.family.vetoSuccession(s.childId, s.id, t + 1).isSuccess)
         assertTrue(momNotes.sync(t + 1).visible.isEmpty(), "a refused replacement asks for nothing any more")
         assertTrue(deliver(mom, child, t + 2).all { it is Outcome.Applied })
         val refused = childNotes.sync(t + 2).visible.single()
@@ -151,7 +151,8 @@ internal class FamilyNoticeNotificationsTest : IdentityWorld() {
         assertTrue(repeated.key.endsWith("#${mom.family.majorityNotices().single().claim.reminder}") && !repeated.key.endsWith("#0"))
         assertEquals(2, momNotes.poster.alerted.size)
 
-        t = step(child, t, 23 * day)
+        // Audit 10 (27): the period is over and mom's phone answers the last call.
+        t = heardAfterPeriod(child, mom, step(child, t, 23 * day))
         run(child, t)
         assertEquals(AgeState.ADULT, child.share.ageState())
         assertTrue(deliver(child, mom, t + 1).all { it is Outcome.Applied })

@@ -10,6 +10,8 @@ import app.pulse4.sharing.ConsentStatus
 import app.pulse4.sharing.ConsentSubject
 import app.pulse4.sharing.ConsentVerdict
 import app.pulse4.sharing.DecisionProof
+import app.pulse4.sharing.FamilyLink
+import app.pulse4.sharing.GuardianConsentPolicy
 import app.pulse4.sharing.GuardianConsentRequest
 import app.pulse4.sharing.GuardianDecision
 import app.pulse4.sharing.GuardianSignerKey
@@ -37,6 +39,12 @@ internal data class CoGuardianEvidence(
      * verify. The request itself stays as it was; the claim is shown as a claim and never acted on.
      */
     val claims: Map<String, GuardianDecision> = emptyMap(),
+    /**
+     * Audit 10 (24): replaced identity -> marks of the signatures of that identity which this phone held when it
+     * first dealt with a consent sync after the replacement ([CoGuardianRecords.sealRetired]). The replaced key
+     * vouches for those and for nothing that turns up later.
+     */
+    val sealed: Map<String, List<String>> = emptyMap(),
 )
 
 /**
@@ -68,6 +76,8 @@ internal class CoGuardianRecords(
     private val sign: (ByteArray) -> ByteArray,
     private val retiredKey: (id: String) -> String?,
     private val currentIdentity: (id: String) -> String,
+    /** Audit 10 (24): this phone saw [id] replaced by an in-person confirmation; its key is not to be trusted. */
+    private val replacedWithoutStanding: (id: String) -> Boolean = { false },
 ) {
     private val json = Wire.json
     private val voidStates = setOf(ConsentStatus.SUPERSEDED, ConsentStatus.EXPIRED)
@@ -89,6 +99,8 @@ internal class CoGuardianRecords(
             keys = e.keys.entries.toList().takeLast(MAX_KEYS).associate { it.key to it.value },
             // Counted for each child, so that one child's phone cannot push out what another child's phone claimed.
             claims = e.claims.entries.groupBy { it.value.childId }.values.flatMap { it.takeLast(MAX_CLAIMS_PER_CHILD) }.associate { it.key to it.value },
+            // The oldest marks go first; an identity whose marks are gone vouches for nothing any more.
+            sealed = e.sealed.entries.toList().takeLast(MAX_SEALED_IDS).associate { it.key to it.value.takeLast(MAX_SEALED_MARKS) },
         )
         c.age.setCoGuardianEvidenceRaw(json.encodeToString(CoGuardianEvidence.serializer(), bounded))
     }
@@ -155,6 +167,58 @@ internal class CoGuardianRecords(
         return { id -> seen.getOrPut(id) { currentIdentity(id) } }
     }
 
+    // ------------------------------------------------------------------ replaced keys
+
+    /** A replaced identity: no contact any more, and a key that keeps its standing is on record. */
+    private fun isRetired(id: String): Boolean = data.contacts().get(id) == null && retiredKey(id) != null
+
+    private fun mark(signatureHex: String): String = ConsentCanonical.sha256Hex(signatureHex.toByteArray(Charsets.UTF_8)).take(SEAL_MARK_CHARS)
+
+    /** The signatures of [id] in the rows this phone holds now. */
+    private fun heldMarks(id: String, held: List<ConsentItem>): List<String> =
+        held.mapNotNull { it.decision }.filter { it.guardianId == id }.map { mark(it.signatureHex) }.distinct()
+
+    /**
+     * Audit 10 (24): before anything of a consent sync is stored, the signatures that this phone holds of every
+     * replaced identity among [signers] and among its rows are noted, once for each identity. Rows come to a
+     * guardian's phone through a sync only, so what is held at the first sync after the replacement is what was
+     * held at the replacement. From then on the replaced key vouches for these signatures alone
+     * ([GuardianSignerKey.speaksFor]). Runs inside the receive transaction, like every write of this record.
+     */
+    fun sealRetired(signers: Collection<String>) {
+        val evidence = evidence()
+        val held = c.items(ConsentRole.GUARDIAN_IN)
+        val ids = (signers + held.mapNotNull { it.decision?.guardianId }).toSet().filter { it !in evidence.sealed && isRetired(it) }
+        if (ids.isEmpty()) return
+        save(evidence.copy(sealed = evidence.sealed + ids.associateWith { heldMarks(it, held) }))
+    }
+
+    /**
+     * What the replaced key of [id] may still vouch for: the signatures noted by [sealRetired], and before the first
+     * sync after the replacement the ones in the rows held now (nothing was stored in between).
+     */
+    private fun vouchedFor(id: String): (String) -> Boolean {
+        val marks by lazy { (evidence().sealed[id] ?: heldMarks(id, c.items(ConsentRole.GUARDIAN_IN))).toSet() }
+        return { signatureHex -> mark(signatureHex) in marks }
+    }
+
+    /**
+     * Audit 10 (10): the rows that say who is a guardian are the additions approved under this phone's supervision
+     * as it is now, that is under one of its VERIFIED guardian links to the child. An addition approved while an
+     * earlier link was in force says who was a guardian then: the supervision ended, and with it everybody's
+     * standing in it. This phone's own approval of an addition counts only when it was signed since that link was
+     * verified, so an approval from an earlier supervision that comes back as a "new" row adds nobody either.
+     */
+    private fun underCurrentSupervision(item: ConsentItem, links: Map<String, FamilyLink>, self: String, current: (String) -> String): Boolean {
+        val link = links[item.linkId]
+        val own = item.decision?.takeIf { current(it.guardianId) == self }
+        return when {
+            item.subject != ConsentSubject.GUARDIAN_ADD -> true
+            link == null -> false
+            else -> own == null || own.decidedAtMs >= (link.verifiedAtMs ?: Long.MAX_VALUE)
+        }
+    }
+
     /** What this phone knows about the guardians of [childId]; [held] are its rows when the caller has them at hand. */
     fun trust(
         self: String,
@@ -165,10 +229,14 @@ internal class CoGuardianRecords(
     ): CoGuardianTrust {
         val keys = HashMap<String, GuardianSignerKey?>()
         val child = current(childId)
+        val links = c.links()
+            .filter { it.parentId == self && current(it.childId) == child && GuardianConsentPolicy.isGuardianLink(it, it.childId) }
+            .associateBy { it.id }
         return CoGuardianTrust(
             selfId = self,
             childId = childId,
             held = held.filter { it.role == ConsentRole.GUARDIAN_IN && current(it.request.childId) == child }
+                .filter { underCurrentSupervision(it, links, self, current) }
                 .map { HeldConsent(it.request, it.status, it.decision) },
             keys = { id -> if (id in keys) keys[id] else signerKey(id, book, current).also { keys[id] = it } },
             // Ed25519 signatures are deterministic: what this phone signed is recognised by signing it again.
@@ -187,15 +255,29 @@ internal class CoGuardianRecords(
      */
     private fun signerKey(id: String, book: Map<String, String>, current: (String) -> String): GuardianSignerKey? {
         val contact = data.contacts().get(id)
-        val holder = contact ?: (retiredKey(id) ?: book[id])?.let { ContactRow(id, "", it, "", 0L) }
-        val ed = contactEd25519Key(holder) ?: return null
+        val retired = if (contact == null) retiredKey(id) else null
+        val ed = contactEd25519Key(keyHolder(id, contact, retired, book)) ?: return null
         val person = contact ?: current(id).takeIf { it != id }?.let { data.contacts().get(it) }
         return GuardianSignerKey(
             verify = { bytes, sig ->
                 remembered(id, bytes, sig) { hexToBytesOrNull(sig)?.let { E2eeCrypto.verifyDetached(ed, bytes, it) } ?: false }
             },
             pairedInPerson = person != null && person.verifiedAtMs > 0,
+            // A replaced key vouches only for what this phone held when the identity was replaced.
+            speaksFor = if (retired != null) vouchedFor(id) else { _ -> true },
         )
+    }
+
+    /**
+     * Whose key answers for [id]: the contact's, else the one a replaced identity had, else one the child's phone
+     * passed on. Audit 10 (24): an identity that this phone saw replaced in person has no key here at all, not even
+     * a passed-on one: its place was taken because its key can no longer be trusted.
+     */
+    private fun keyHolder(id: String, contact: ContactRow?, retired: String?, book: Map<String, String>): ContactRow? = when {
+        contact != null -> contact
+        retired != null -> ContactRow(id, "", retired, "", 0L)
+        replacedWithoutStanding(id) -> null
+        else -> book[id]?.let { ContactRow(id, "", it, "", 0L) }
     }
 
     private fun remembered(signer: String, bytes: ByteArray, signatureHex: String, check: () -> Boolean): Boolean {
@@ -437,5 +519,8 @@ internal class CoGuardianRecords(
         const val MAX_CLAIMS_PER_CHILD = 64
         const val MAX_OFFERED = 16
         private const val MAX_CHECKED = 1024
+        private const val MAX_SEALED_IDS = 32
+        private const val MAX_SEALED_MARKS = 512
+        private const val SEAL_MARK_CHARS = 24
     }
 }

@@ -84,7 +84,8 @@ class RequestNoticeTextsTest {
         val family = RequestKind.entries.filter { it.familyNotice != null }
         assertEquals(
             setOf(
-                RequestKind.GUARDIAN_SUCCESSION, RequestKind.GUARDIAN_SUCCESSION_REFUSED, RequestKind.MAJORITY_CLAIM,
+                RequestKind.GUARDIAN_SUCCESSION, RequestKind.GUARDIAN_SUCCESSION_REFUSED, RequestKind.GUARDIAN_SUCCESSION_UNEXPECTED,
+                RequestKind.MAJORITY_CLAIM,
                 RequestKind.MAJORITY_RELEASED, RequestKind.MAJORITY_OBJECTED,
             ),
             family.toSet(),

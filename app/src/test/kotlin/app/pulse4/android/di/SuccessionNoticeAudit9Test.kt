@@ -3,12 +3,9 @@ package app.pulse4.android.di
 import app.pulse4.sharing.GuardianSuccession
 import app.pulse4.sharing.GuardianSuccessionPolicy
 import app.pulse4.sharing.SuccessionStatus
-import app.pulse4.sync.HandlerResult
-import app.pulse4.sync.RejectReason
 import app.pulse4.sync.Wire
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -38,12 +35,12 @@ internal class SuccessionNoticeAudit9Test : IdentityWorld() {
         val id = waitingAt(child, mum, other)
         // the proposed phone knows the id. It sends a notice of its own under it: itself as the "child", over already
         val fake = forged(id, child = other.id, old = mum.id, new = mum.id, status = SuccessionStatus.COMPLETED)
-        val result = mum.family.onSuccessionNotice(mum.id, other.id, fake, now + 20)
-        assertEquals(RejectReason.NOT_PERMITTED, assertIs<HandlerResult.Rejected>(result).reason)
-        val kept = mum.family.successionNotices().single { it.succession.id == id }
-        assertEquals(child.id, kept.succession.childId)
+        mum.family.onSuccessionNotice(mum.id, other.id, fake, now + 20)
+        // Audit 10 (26): the other sender's notice used to be refused, and then whoever sent first owned the id. It
+        // is that sender's own notice now, kept apart; the child's notice is untouched all the same.
+        val kept = mum.family.successionNotices().single { it.isOf(child.id, id) }
         assertEquals(SuccessionStatus.WAITING, kept.succession.status, "the child's notice still waits")
-        assertTrue(mum.family.vetoSuccession(id, now + 30).isSuccess, "and the guardian can still refuse")
+        assertTrue(mum.family.vetoSuccession(child.id, id, now + 30).isSuccess, "and the guardian can still refuse")
     }
 
     @Test
@@ -60,7 +57,7 @@ internal class SuccessionNoticeAudit9Test : IdentityWorld() {
         assertTrue(all.size <= SuccessionNoticeShelf.MAX_TOTAL, "the list stays bounded: ${all.size}")
         assertNotNull(all.firstOrNull { it.succession.id == id }, "the notice of the guardian's own child is still there")
         assertTrue(all.groupBy { it.succession.childId }.values.all { it.size <= SuccessionNoticeShelf.MAX_PER_CHILD })
-        assertTrue(mum.family.vetoSuccession(id, now + 500).isSuccess)
+        assertTrue(mum.family.vetoSuccession(child.id, id, now + 500).isSuccess)
     }
 
     @Test

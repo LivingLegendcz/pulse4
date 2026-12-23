@@ -210,9 +210,12 @@ object CircleMerge {
 
     /** Members and admins of [stored] after the change alone (no author's copy to join with). */
     private fun byChange(stored: Group, op: CircleOp): Group {
-        val members = stored.members - op.removedMembers + op.addedMembers
+        // Tenth audit (5): nobody comes back whose membership or role ended for good ([CircleHistory.mayReturn]).
+        val added = op.addedMembers.filter { CircleHistory.mayReturn(stored.removals[it] ?: 0) }
+        val members = stored.members - op.removedMembers + added
         val before = stored.effectiveAdmins
-        val after = (before - op.demoted - op.removedMembers + (op.promoted intersect members)) intersect members
+        val promoted = op.promoted.filterTo(HashSet()) { it in members && CircleAdminPolicy.mayBeAdmin(stored, it) }
+        val after = (before - op.demoted - op.removedMembers + promoted) intersect members
         // The legacy adminId is replaced only when its holder lost the role. Two concurrent replacements: the smaller id.
         val adminId = when {
             stored.adminId in after ->
@@ -244,7 +247,14 @@ object CircleMerge {
      * What a device that stores [stored] keeps after an authentic update [incoming] with its change [op].
      * [storedFromPeer] is true when the stored copy is exactly what a peer sent (no local edit or merge since).
      */
-    fun merge(stored: Group, storedFromPeer: Boolean, incoming: Group, op: CircleOp): Result =
+    fun merge(stored: Group, storedFromPeer: Boolean, incoming: Group, op: CircleOp, author: String? = null): Result = merge(
+        stored, storedFromPeer, incoming,
+        // Tenth audit (6, 7): [author], an admin of [stored], is there. Whatever its change is, the claim that is
+        // open on this device is over ([CircleSuccessionCheck.resolve]).
+        op.copy(claim = CircleSuccessionCheck.resolve(stored.adminClaim, op.claim, author)?.takeIf { it.keptBy != null }?.let(::ClaimChange) ?: op.claim),
+    )
+
+    private fun merge(stored: Group, storedFromPeer: Boolean, incoming: Group, op: CircleOp): Result =
         // Ninth audit (4, 5, 8): the claim of the author's copy is never taken, in none of the cases. This device
         // keeps the claim it holds, and the author's change can only end it ([claimAfter]). A copy "taken as it is"
         // used to bring the claim an admin's phone merely shows, as if every device had judged it itself.

@@ -3,6 +3,7 @@ package app.pulse4.android.data
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.IdentityAlias
 import app.pulse4.sharing.IdentityAliases
+import app.pulse4.sharing.IdentityChangeKind
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
@@ -36,9 +37,10 @@ object IdentityAliasStore {
     /**
      * Records [alias]; an older entry for the same old id is replaced. Returns the stored list.
      *
-     * Audit 2026-12-23 (10, finding 22): [linkedIds] are the identities of this phone's family links (guardians and
-     * children). A retired key that leads to one of them still verifies approvals and releases, so when the list is
-     * full the oldest of the other entries go first, never those.
+     * Audit 2026-12-23 (10, finding 22): [linkedIds] are the identities this phone's guardian records rest on: its
+     * family links (guardians and children) and whoever its consent rows name as a guardian. A retired key of one of
+     * them still verifies approvals and releases, so when the list is full the oldest of the other entries go first,
+     * never those ([bounded]).
      */
     fun add(
         getRaw: (String) -> String?,
@@ -48,16 +50,32 @@ object IdentityAliasStore {
     ): List<IdentityAlias> {
         val entries = decode(getRaw(KEY)).filterNot { it.oldId == alias.oldId } + alias
         val chained = withoutDeepChain(entries, alias.newId).sortedBy { it.atMs }
-        val next = if (chained.size <= MAX_ENTRIES) {
-            chained
-        } else {
-            val byOld = chained.associateBy { it.oldId }
-            val pinned = chained.filter { leadsTo(it, byOld, linkedIds) }.takeLast(MAX_ENTRIES).toSet()
-            val others = chained.filterNot { it in pinned }.takeLast(MAX_ENTRIES - pinned.size).toSet()
-            chained.filter { it in pinned || it in others }
-        }
+        val next = if (chained.size <= MAX_ENTRIES) chained else bounded(chained, linkedIds)
         put(KEY, encode(next))
         return next
+    }
+
+    /**
+     * The [MAX_ENTRIES] entries of [sorted] (oldest first) that stay in a full list. Kept before anything else, the
+     * newest first within each group:
+     * 1. what the user of this phone did or confirmed here: an in-person confirmation, a guardian succession, this
+     *    phone's own change. Nothing that arrives from outside pushes these out. Audit 10 (24) made them say more
+     *    than where a contact went: an in-person entry is what tells this phone that the old key is lost or in other
+     *    hands and vouches for nothing ([IdentityAliases.standingKey]). Were it pushed out by a flood of other
+     *    people's key changes, a key that a child's phone passes on would answer for the old id again;
+     * 2. signed changes of the people in [anchors]: an entry whose old id is one of them, or whose chain leads to one;
+     * 3. everybody else's signed changes.
+     */
+    private fun bounded(sorted: List<IdentityAlias>, anchors: Set<String>): List<IdentityAlias> {
+        val byOld = sorted.associateBy { it.oldId }
+        val groups = listOf<(IdentityAlias) -> Boolean>(
+            { it.kind != IdentityChangeKind.SIGNED_ROTATION },
+            { it.oldId in anchors || leadsTo(it, byOld, anchors) },
+            { true },
+        )
+        val kept = HashSet<IdentityAlias>()
+        for (inGroup in groups) kept += sorted.filter { it !in kept && inGroup(it) }.takeLast(MAX_ENTRIES - kept.size)
+        return sorted.filter { it in kept }
     }
 
     /** Does the chain of [alias] end at (or pass through) one of [ids]? Cycles are cut. */

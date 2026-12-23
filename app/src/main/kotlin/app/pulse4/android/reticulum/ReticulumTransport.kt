@@ -3,6 +3,7 @@ package app.pulse4.android.reticulum
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.DbMaintenance
+import app.pulse4.android.data.OwnPresence
 import app.pulse4.android.data.RoomReceiverStore
 import app.pulse4.android.data.Settings
 import app.pulse4.domain.PLog
@@ -254,6 +255,21 @@ class ReticulumTransport(
         return usage.use { pumpInternal(nowMs, windowMs, onApplied, isCancelled) }
     }
 
+    /** The day whose note of [OwnPresence] this transport has written; after a restart it writes that day's once more. */
+    @Volatile
+    private var thereNotedDay = Long.MIN_VALUE
+
+    /**
+     * Tenth audit, follow-up: notes that this phone is there ([OwnPresence]) when this exchange reached its server
+     * or a phone nearby. A phone that is on but reaches nobody is away: no claim on a circle reaches it, and
+     * nobody hears its answer.
+     */
+    private fun noteThere(localPeers: Set<String>, nowMs: Long) {
+        val day = OwnPresence.dayOf(nowMs)
+        if (day == thereNotedDay || !(bridge.isGatewayOnline || localPeers.isNotEmpty())) return
+        runCatchingCancellable { OwnPresence.note(db, nowMs) }.onSuccess { thereNotedDay = day }
+    }
+
     private fun pumpInternal(
         nowMs: Long,
         windowMs: Long,
@@ -364,6 +380,7 @@ class ReticulumTransport(
         } finally {
             pumpListeners -= listener
         }
+        noteThere(localPeers, nowMs)
         val stats = PumpStats(sent, received.get(), rejected.get(), outbox.due(Long.MAX_VALUE / 2, localPeers = localPeers).size)
         // R3-14: Run syncInbox outside pumpLock so /get and Resource downloads do not block sending
         var syncReceived = 0

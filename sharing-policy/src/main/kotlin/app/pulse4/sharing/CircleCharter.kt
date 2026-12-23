@@ -136,7 +136,13 @@ object CircleCharters {
 
     /** Of a history that came with more records than this, only so many are looked at (bounds the signature checks). */
     private const val MAX_READ = 4 * MAX_RECORDS
-    private const val MAX_STEP = 2_000_001
+
+    /**
+     * The longest role a record can speak of: the one that ended for good ([CircleHistory.MAX_COUNT]). Tenth audit
+     * (5): the limit used to be the old cap of the counts, so the demotion of an admin that had written that cap
+     * next to its own name could not be signed, and the history went on showing it as an admin.
+     */
+    private const val MAX_STEP = 2 * CircleHistory.MAX_COUNT
     private const val MAX_KEY_CHARS = 128
     private const val MAX_SIG_CHARS = 128
     private val IDENTITY = Regex("[0-9a-f]{32}")
@@ -387,6 +393,20 @@ object CircleAdmissions {
     /** Does [charter] show [author] as an admin of [circleId], from the founder onwards and without a takeover? */
     fun proves(circleId: String, author: String, charter: CircleCharter?, crypto: CharterCrypto?): Boolean =
         crypto != null && CircleIds.isFounderBound(circleId) && author in CircleCharters.evaluate(circleId, charter, crypto).admins
+
+    /**
+     * Tenth audit (35): does [author] still prove to be an admin to a device that already keeps the copy [existing]
+     * of the circle (it left or was removed, and [author] adds it back)? The history [sent] with the message is
+     * joined with the one the device [kept], so a record the sender left out (its own demotion) counts, and the
+     * role it proves must be at least as long as the one [existing] knows of it ([Group.roleLength]): a copy that
+     * saw the sender lose the role is not overruled by the records from before.
+     */
+    fun provesToKnown(existing: Group, author: String, kept: CircleCharter?, sent: CircleCharter?, crypto: CharterCrypto?): Boolean {
+        if (crypto == null || !CircleIds.isFounderBound(existing.id)) return false
+        val all = CircleCharters.join(existing.id, kept, sent, crypto)
+        val step = CircleCharters.evaluate(existing.id, all, crypto).step(author)
+        return step % 2 == 1 && step >= existing.roleLength(author)
+    }
 
     /** Why a copy of [circleId] from [author] that [proves] nothing cannot be verified. */
     fun doubt(circleId: String, author: String, charter: CircleCharter?, crypto: CharterCrypto?): CircleDoubt = when {

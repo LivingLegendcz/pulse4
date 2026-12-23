@@ -361,7 +361,20 @@ class ServiceLocator internal constructor(
          */
         internal const val BRIDGE_IDLE_STOP_MS = 30_000L
 
-        /** Typy zpráv rodičovského souhlasu a rodinných vazeb, které se doručují okamžitým pumpem. */
+        /**
+         * Typy zpráv rodičovského souhlasu a rodinných vazeb, které se doručují okamžitým pumpem.
+         *
+         * Množina působí jen po přijetí zprávy ([hasUrgentQueued]): co obsluha přijaté zprávy zařadila do fronty jako
+         * odpověď, odejde hned a nečeká na další pravidelnou výměnu. Mezemi schránky, serveru ani fronty nehýbe.
+         *
+         * Desátý audit (dovětek k nálezům 4 a 27): patří sem i odmítnutí náhrady zástupce a námitka proti konci
+         * dohledu. Telefon zástupce je posílá znovu pokaždé, když telefon dítěte oznámení zopakuje (naposledy
+         * po uplynutí lhůty), a telefon nezletilého navrženého za zástupce odmítá sám; obojí vzniká při příjmu.
+         * Telefon dítěte po poslední výzvě čeká nejvýš hodinu, takže odpověď, která by čekala na další pravidelnou
+         * výměnu, mohla přijít pozdě. Samotné oznámení a ohlášení plnoletosti (i jejich poslední opakování) sem
+         * nepatří: zařazuje je běh sdílení, po kterém výměna následuje hned, a oznámení pro ztracený telefon zástupce
+         * leží ve frontě celé týdny, takže by telefon dítěte spouštěl okamžitou výměnu po každé přijaté zprávě.
+         */
         internal val URGENT_GUARDIAN_KINDS = setOf(
             Kinds.GUARDIAN_CONSENT_REQUEST,
             Kinds.GUARDIAN_CONSENT_APPROVED,
@@ -373,7 +386,16 @@ class ServiceLocator internal constructor(
             Kinds.FAMILY_LINK_RESPONSE,
             Kinds.FAMILY_LINK_REVOKE,
             Kinds.PROJECTION_REMOVE,
+            Kinds.GUARDIAN_SUCCESSION_VETO,
+            Kinds.GUARDIAN_AGE_MAJORITY_OBJECTION,
         )
+
+        /**
+         * Čeká ve frontě zpráva, která má odejít hned ([URGENT_GUARDIAN_KINDS])? Ptá se na to příjem po každé
+         * přijaté zprávě; pak spustí okamžitou výměnu.
+         */
+        internal fun hasUrgentQueued(rows: List<OutboxRow>): Boolean =
+            rows.any { it.state == app.pulse4.sync.DeliveryState.QUEUED.name && it.kind in URGENT_GUARDIAN_KINDS }
     }
 
     private val urgentPumpScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -465,11 +487,7 @@ class ServiceLocator internal constructor(
                 shareService.drainPendingRevokes()
                 contactPairing.afterReceive()
                 requestNotifier.reconcileSoon()
-                val hasUrgent = runCatchingCancellable {
-                    db.outbox().all().any {
-                        it.state == app.pulse4.sync.DeliveryState.QUEUED.name && it.kind in URGENT_GUARDIAN_KINDS
-                    }
-                }.getOrDefault(false)
+                val hasUrgent = runCatchingCancellable { hasUrgentQueued(db.outbox().all()) }.getOrDefault(false)
                 if (hasUrgent) shareService.scheduleUrgentShare()
             },
             suspended = { IdentityTransfer.suspended(settings::getRaw) },
@@ -2385,6 +2403,27 @@ internal class RealShareSettingsAccess(private val s: Settings) : ShareSettingsA
     override fun put(key: String, value: String) = s.put(key, value)
 }
 
+/**
+ * The circle a handover message carries, as it is checked against [stored] and kept; `null` when it cannot be read.
+ * - Review B-03: a removal or demotion this device knows of is kept, whatever the sender knew.
+ * - Ninth audit (4): a handover message says nothing about a succession claim; this device keeps its own.
+ * - Tenth audit (5): its history passes the same check as in a membership update (it used to pass none here), and
+ *   where this device knows the circle the message adds nothing to the history but the step the device counts
+ *   itself ([app.pulse4.sharing.CircleHistory.carryKnown]): the message is compared without its history, so its
+ *   sender, who may be no admin yet, could write any count next to any name.
+ */
+private fun handoverCopy(payload: String, stored: Group?, author: String): Group? =
+    runCatchingCancellable { Wire.json.decodeFromString(Group.serializer(), payload) }.getOrNull()
+        ?.takeIf { app.pulse4.sharing.CircleHistory.wellFormed(it) }
+        ?.let {
+            app.pulse4.sharing.CircleSuccessionCheck.wholeCopy(
+                app.pulse4.sharing.CircleHistory.carryKnown(app.pulse4.sharing.CircleMerge.carryInvited(it, stored), stored), stored,
+                // Tenth audit (6, 7): an admin that offers the circle, or the member that takes it, is there: a claim
+                // that is open on this device is over.
+                keptBy = author.takeIf { a -> stored != null && (CircleAdminPolicy.hasAuthority(stored, a) || CircleAdminPolicy.hasAuthority(it, a)) },
+            )
+        }
+
 internal fun buildAdminHandoverHandlers(
     data: PulseDataAccess,
     shareService: ShareService,
@@ -2392,16 +2431,7 @@ internal fun buildAdminHandoverHandlers(
     Kinds.ADMIN_HANDOVER_REQUEST to KindHandler { env, payload, rawStore, nowMs ->
         // Review B-01: on a non-ADULT device the request is checked against the newest authentic copy.
         val store = shareService.consent.circles.capture(rawStore, env.objectId, env.author, env.recipient, payload)
-        val g = runCatchingCancellable {
-            Wire.json.decodeFromString(Group.serializer(), payload)
-        }.getOrNull()?.let {
-            val stored = store.group(env.objectId)
-            // Review B-03: a removal or demotion this device knows of is kept, whatever the sender knew.
-            // Ninth audit (4): a handover message says nothing about a succession claim; this device keeps its own.
-            app.pulse4.sharing.CircleSuccessionCheck.wholeCopy(
-                app.pulse4.sharing.CircleHistory.carry(app.pulse4.sharing.CircleMerge.carryInvited(it, stored), stored), stored,
-            )
-        }
+        val g = handoverCopy(payload, store.group(env.objectId), env.author)
             ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         val handover = g.pendingAdminHandover
             ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
@@ -2456,16 +2486,7 @@ internal fun buildAdminHandoverHandlers(
     },
     Kinds.ADMIN_HANDOVER_ACCEPT to KindHandler { env, payload, rawStore, nowMs ->
         val store = shareService.consent.circles.capture(rawStore, env.objectId, env.author, env.recipient, payload)
-        val g = runCatchingCancellable {
-            Wire.json.decodeFromString(Group.serializer(), payload)
-        }.getOrNull()?.let {
-            val stored = store.group(env.objectId)
-            // Review B-03: a removal or demotion this device knows of is kept, whatever the sender knew.
-            // Ninth audit (4): a handover message says nothing about a succession claim; this device keeps its own.
-            app.pulse4.sharing.CircleSuccessionCheck.wholeCopy(
-                app.pulse4.sharing.CircleHistory.carry(app.pulse4.sharing.CircleMerge.carryInvited(it, stored), stored), stored,
-            )
-        }
+        val g = handoverCopy(payload, store.group(env.objectId), env.author)
             ?: return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
         if (g.id.isBlank() || g.id != env.objectId || g.version <= 0L || g.version >= Long.MAX_VALUE) {
             return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
@@ -2675,8 +2696,13 @@ class ShareService internal constructor(
         broadcastMembership = { group, nowMs, extra, self -> broadcastMembershipUpdate(group, nowMs, extra, selfOverride = self) },
         applyOwnCircleChange = { change, nowMs -> applyApprovedCircleChange(change, nowMs) },
         onChildLinkEnded = onChildLinkEnded,
-        retiredKey = { id -> app.pulse4.android.data.IdentityAliasStore.load(settings::getRaw).retiredKey(id) },
-        currentIdentity = { id -> app.pulse4.android.data.IdentityAliasStore.load(settings::getRaw).current(id) },
+        // Audit 10 (24): only a key and an id that keep their standing; an in-person replacement keeps neither.
+        retiredKey = { id -> app.pulse4.android.data.IdentityAliasStore.load(settings::getRaw).standingKey(id) },
+        currentIdentity = { id -> app.pulse4.android.data.IdentityAliasStore.load(settings::getRaw).standing(id) },
+        replacedWithoutStanding = { id ->
+            app.pulse4.android.data.IdentityAliasStore.load(settings::getRaw).aliasOf(id)
+                ?.let { !app.pulse4.sharing.IdentityRotationPolicy.keepsStanding(it.kind) } == true
+        },
         waitingSuccessor = { id -> FamilyContinuityService.isWaitingSuccessor(settings::getRaw, id) },
         circleCharters = charters,
     )
@@ -3463,6 +3489,13 @@ class ShareService internal constructor(
         recordDeliveredKey(grantId, recipient, key)
     }
     private val contactCleanup = ContactRemovalCleanup(data, settings, outbox, onDropContactKey)
+
+    /**
+     * Audit 10 (4): [identity] stopped being a contact through a guardian succession, and one last notice still has
+     * to reach it. Its key is kept the way a removed contact's is ([ContactRemovalCleanup.mark]): only that notice
+     * goes out and only its ACK is taken. Database only; called inside the succession's transaction.
+     */
+    internal fun keepKeyForFarewell(contact: ContactRow?, identity: String, nowMs: Long) = contactCleanup.mark(contact, identity, nowMs)
 
     /** Sixth audit (31): grants whose queued items are checked again once no share plan is running. */
     private val recipientRecheck = RecipientRecheck(data, settings, outbox) { id, recipient -> onCancelDepositCache(id, recipient) }

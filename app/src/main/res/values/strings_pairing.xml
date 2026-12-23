@@ -88,7 +88,7 @@
     <!-- Integrace dávky 2: oznámení o převzetí správy kruhu (B-13), o nových členech kruhu dítěte (B-08) a veřejná verze zpráv na vědomí -->
     <string name="notify_notice_public_text">Nová zpráva. Podrobnosti uvidíte po odemknutí telefonu.</string>
     <string name="notify_admin_claim_title">Žádost o převzetí správy kruhu</string>
-    <string name="notify_admin_claim_text">%1$s chce převzít správu kruhu %2$s. Pokud chcete zůstat správcem, potvrďte to v detailu kruhu.</string>
+    <string name="notify_admin_claim_text">%1$s chce převzít správu kruhu %2$s. Co to pro vás znamená, uvidíte v detailu kruhu.</string>
     <string name="notify_child_circle_members_title">Noví členové v kruhu dítěte</string>
     <string name="notify_child_circle_members_text">%1$s: do kruhu %2$s přibyli další členové. Kdo to je, uvidíte v Nastavení → Rodina.</string>
     <plurals name="requests_waiting_banner">

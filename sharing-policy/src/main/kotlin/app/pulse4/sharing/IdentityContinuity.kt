@@ -66,6 +66,27 @@ class IdentityAliases(entries: Collection<IdentityAlias>) {
     /** The public key a retired id had, for checking what it signed while it was in use. */
     fun retiredKey(id: String): String? = byOld[id]?.oldPublicKeyB64
 
+    /**
+     * Audit 10 (24): the key of a retired id as far as it still says anything about a guardian's decisions, or
+     * `null`. An id replaced by an in-person confirmation ([IdentityChangeKind.IN_PERSON]) was replaced because its
+     * key is lost or in somebody else's hands: nothing vouches for what that key signs, so it verifies nothing.
+     */
+    fun standingKey(id: String): String? = byOld[id]?.takeIf { IdentityRotationPolicy.keepsStanding(it.kind) }?.oldPublicKeyB64
+
+    /**
+     * Audit 10 (24): the id whose standing as a guardian [id] has now. Like [current], but an in-person confirmation
+     * is not followed: the new identity of that person starts with what it does itself, and the old id never
+     * borrows the new one's standing.
+     */
+    fun standing(id: String): String {
+        var cur = id
+        val seen = HashSet<String>()
+        while (seen.add(cur) && seen.size <= MAX_CHAIN) {
+            cur = byOld[cur]?.takeIf { IdentityRotationPolicy.keepsStanding(it.kind) }?.newId ?: return cur
+        }
+        return cur
+    }
+
     companion object {
         const val MAX_CHAIN = 16
         val NONE = IdentityAliases(emptyList())
@@ -266,4 +287,12 @@ object IdentityRotationPolicy {
      */
     fun consentMoves(kind: IdentityChangeKind): Boolean =
         kind == IdentityChangeKind.SIGNED_ROTATION || kind == IdentityChangeKind.OWN_ROTATION
+
+    /**
+     * Audit 10 (24): does what the replaced key signed as a guardian keep its worth, and does the old id share the
+     * standing of the new one? Yes where the old key itself vouched for the change (a signed rotation, this
+     * device's own rotation) and for a guardian that the child's phone replaced after the veto period (what that
+     * guardian approved while it was one stays in force on the child's phone). Never for an in-person confirmation.
+     */
+    fun keepsStanding(kind: IdentityChangeKind): Boolean = kind != IdentityChangeKind.IN_PERSON
 }

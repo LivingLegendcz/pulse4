@@ -231,6 +231,8 @@ class PackageBEProductionTest {
             override fun lastReceived(a: String) = null
             override fun lastReceiptMark(a: String) = null
             override fun lastReceivedFlow(a: String): Flow<Long?> = emptyFlow()
+            override fun lastThereBefore(beforeMs: Long): Long? = null
+            override fun notePresence(row: ReceiptRow): Long = 0L
             override fun deleteAll() { receivedList.clear() }
             override fun deleteAllReceipts() { receiptMap.clear() }
             override fun pruneReceipts(before: Long) = 0

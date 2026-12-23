@@ -62,6 +62,9 @@ class RoomReceiverStore(private val db: AppDatabase) : ReceiverStore {
         }
     // Review B-13: the newest message taken from any of them (receipts keep the newest one per author).
     override fun lastHeardFrom(identities: Set<String>): Long? = identities.mapNotNull { db.inbox().lastReceived(it) }.maxOrNull()
+
+    // Tenth audit, follow-up: every message this phone took, and every exchange that reached somebody ([OwnPresence]).
+    override fun lastThereBefore(beforeMs: Long): Long? = db.inbox().lastThereBefore(beforeMs)
     override fun receiptHash(eventId: String) = db.inbox().receiptHash(eventId)
     override fun legacyReceiptHash(eventId: String, author: String) = db.inbox().receiptHashBy(eventId, author)
     override fun recordReceipt(eventId: String, contentHash: String, author: String, appliedAtMs: Long) =

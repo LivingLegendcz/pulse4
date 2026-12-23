@@ -195,6 +195,13 @@ interface InboxDao {
      */
     @Query("SELECT MAX(rowid) FROM receipt WHERE author = :a") fun lastReceiptMark(a: String): Long?
     @Query("SELECT MAX(appliedAtMs) FROM receipt WHERE author = :a") fun lastReceivedFlow(a: String): Flow<Long?>
+    /**
+     * Tenth audit, follow-up: when this phone itself was last there before [beforeMs]: the newest receipt of a
+     * message or an acknowledgement it took from anybody, or the newest note of [OwnPresence].
+     */
+    @Query("SELECT MAX(appliedAtMs) FROM receipt WHERE appliedAtMs < :beforeMs") fun lastThereBefore(beforeMs: Long): Long?
+    /** A note of [OwnPresence]; a second one under the same id changes nothing. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE) fun notePresence(row: ReceiptRow): Long
     @Query("DELETE FROM received_object") fun deleteAll()
     @Query("DELETE FROM receipt") fun deleteAllReceipts()
     /**

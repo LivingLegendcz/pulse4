@@ -484,6 +484,8 @@ class MultisportImportRegressionTest {
                 override fun lastReceived(a: String): Long? = null
                 override fun lastReceiptMark(a: String): Long? = null
                 override fun lastReceivedFlow(a: String): Flow<Long?> = emptyFlow()
+                override fun lastThereBefore(beforeMs: Long): Long? = null
+                override fun notePresence(row: ReceiptRow): Long = 0L
                 override fun deleteAll() {}
                 override fun deleteAllReceipts() {}
                 override fun pruneReceipts(before: Long) = 0

@@ -17,10 +17,10 @@
         <item quantity="many">Nikdo ze správců se vám neozval %d dne.</item>
         <item quantity="other">Nikdo ze správců se vám neozval %d dní.</item>
     </plurals>
-    <string name="circles_succession_silent_text">Pokud přišli o telefon, můžete správu kruhu převzít. Správci budou mít 14 dní na to, aby si roli ponechali; potom se stanete jediným správcem a oni zůstanou členy.</string>
+    <string name="circles_succession_silent_text">Pokud přišli o telefon, můžete správu kruhu převzít. Správci na to mají 14 dní: když se některý z nich ozve nebo si roli ponechá, žádost skončí. Jinak se stanete jediným správcem a oni zůstanou členy.</string>
     <string name="circles_succession_claim_button">Převzít správu kruhu</string>
     <string name="circles_succession_confirm_title">Převzít správu kruhu?</string>
-    <string name="circles_succession_confirm_text">Všem členům kruhu přijde vaše žádost. Pokud si žádný správce do 14 dní roli neponechá, stanete se jediným správcem. Dosavadní správci zůstanou členy. Členové se starší verzí aplikace uvidí nového správce až po aktualizaci.</string>
+    <string name="circles_succession_confirm_text">Všem členům kruhu přijde vaše žádost. Pokud se do 14 dní žádný správce neozve ani si roli neponechá, stanete se jediným správcem. Dosavadní správci zůstanou členy. Členové se starší verzí aplikace uvidí nového správce až po aktualizaci.</string>
     <string name="circles_succession_cancel">Zrušit</string>
     <string name="circles_succession_claim_sent">Žádost o převzetí správy jste poslali členům kruhu.</string>
     <string name="circles_succession_claimed_admin_title">%1$s chce převzít správu kruhu</string>
@@ -29,8 +29,8 @@
     <string name="circles_succession_claimed_admin_text">Členovi %1$s se správci kruhu dlouho neozvali a ani váš telefon nebyl delší dobu připojený. Pokud si roli neponecháte, bude od %2$s jediným správcem a vy zůstanete členem.</string>
     <string name="circles_succession_keep_button">Zůstat správcem</string>
     <string name="circles_succession_kept">Zůstáváte správcem, žádost o převzetí skončila.</string>
-    <string name="circles_succession_claimed_mine">Správu kruhu převezmete %1$s, pokud si ji do té doby některý správce neponechá.</string>
-    <string name="circles_succession_claimed_other">%1$s převezme správu kruhu %2$s, pokud si ji do té doby některý správce neponechá.</string>
+    <string name="circles_succession_claimed_mine">Správu kruhu převezmete %1$s, pokud se do té doby žádný správce neozve ani si roli neponechá.</string>
+    <string name="circles_succession_claimed_other">%1$s převezme správu kruhu %2$s, pokud se do té doby žádný správce neozve ani si roli neponechá.</string>
     <string name="circles_succession_refused_adult">Správu kruhu může převzít jen dospělý člen.</string>
     <string name="circles_succession_refused_no_circle">Tento kruh už v telefonu není.</string>
     <string name="circles_succession_refused_not_now">Správu kruhu teď převzít nelze.</string>

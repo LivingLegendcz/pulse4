@@ -13,10 +13,10 @@
         <item quantity="one">None of the admins has been in touch for %d day.</item>
         <item quantity="other">None of the admins has been in touch for %d days.</item>
     </plurals>
-    <string name="circles_succession_silent_text">If they lost their phones, you can take over the circle. The admins will have 14 days to keep their role; after that you become the only admin and they stay members.</string>
+    <string name="circles_succession_silent_text">If they lost their phones, you can take over the circle. The admins have 14 days: if one of them is heard from or keeps the role, the request ends. Otherwise you become the only admin and they stay members.</string>
     <string name="circles_succession_claim_button">Take over the circle</string>
     <string name="circles_succession_confirm_title">Take over the circle?</string>
-    <string name="circles_succession_confirm_text">All members of the circle get your request. If no admin keeps the role within 14 days, you become the only admin. The current admins stay members. Members with an older version of the app see the new admin only after they update.</string>
+    <string name="circles_succession_confirm_text">All members of the circle get your request. If no admin is heard from or keeps the role within 14 days, you become the only admin. The current admins stay members. Members with an older version of the app see the new admin only after they update.</string>
     <string name="circles_succession_cancel">Cancel</string>
     <string name="circles_succession_claim_sent">Your request to take over the circle was sent to its members.</string>
     <string name="circles_succession_claimed_admin_title">%1$s wants to take over the circle</string>
@@ -25,8 +25,8 @@
     <string name="circles_succession_claimed_admin_text">%1$s has not heard from the admins of this circle for a long time, and your phone was not connected for a while either. Unless you keep your role, %1$s becomes the only admin on %2$s and you stay a member.</string>
     <string name="circles_succession_keep_button">Stay admin</string>
     <string name="circles_succession_kept">You stay admin; the request to take over has ended.</string>
-    <string name="circles_succession_claimed_mine">You take over the circle on %1$s unless an admin keeps the role by then.</string>
-    <string name="circles_succession_claimed_other">%1$s takes over the circle on %2$s unless an admin keeps the role by then.</string>
+    <string name="circles_succession_claimed_mine">You take over the circle on %1$s unless an admin is heard from or keeps the role by then.</string>
+    <string name="circles_succession_claimed_other">%1$s takes over the circle on %2$s unless an admin is heard from or keeps the role by then.</string>
     <string name="circles_succession_refused_adult">Only an adult member can take over a circle.</string>
     <string name="circles_succession_refused_no_circle">This circle is no longer on this phone.</string>
     <string name="circles_succession_refused_not_now">The circle cannot be taken over right now.</string>

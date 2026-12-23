@@ -525,6 +525,9 @@ class ServiceLocator internal constructor(
             onPaired = { address, mailbox -> contactMailboxes.onPaired(address, mailbox) },
         )
     }
+    /** Vybraný propojovací server: ptá se na něj párování, mění se v Kruzích a v Nastavení. */
+    val relaySelection by lazy { RelaySelection(settings) { bridge.applyPropagationNode() } }
+
     /**
      * H2-03: systémová oznámení o žádostech, které čekají na rozhodnutí uživatele, a o zprávách, které má vidět.
      * Zdroje čtou uložený stav (žádosti, kruhy, návrhy plánů, zprávy o náhradě zástupce a konci dohledu, změny klíče

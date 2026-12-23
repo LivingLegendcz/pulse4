@@ -46,4 +46,13 @@ class SyncFeedbackHintsTest {
         // Something was sent: the rest only waits for the recipient's confirmation.
         assertEquals("", directDeliveryHint(summary(sent = 1, pendingLocal = 1), NetworkMode.AUTO))
     }
+
+    @Test
+    fun withoutAChosenRelayTheResultSaysSoInsteadOfCallingItOffline() {
+        val offline = summary(pendingLocal = 1, gatewayOnline = false)
+        val none = formatCircleSyncFeedback(offline.copy(gatewayConfigured = false), NetworkMode.AUTO, forceResendAll = false)
+        assertTrue(none.contains("není vybraný propojovací server"), none)
+        val chosen = formatCircleSyncFeedback(offline.copy(gatewayConfigured = true), NetworkMode.AUTO, forceResendAll = false)
+        assertTrue(chosen.contains("propojovací server neodpovídá"), chosen)
+    }
 }

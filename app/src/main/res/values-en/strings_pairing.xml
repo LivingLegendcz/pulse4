@@ -113,7 +113,7 @@
     <string name="welcome_sources_connect">Connect a data source</string>
     <string name="welcome_sources_later">Later</string>
     <string name="welcome_sharing_title">Sharing with family and friends</string>
-    <string name="welcome_sharing_body">You can share selected data with your family or a coach in circles. Data travels encrypted straight between your devices, with no central server. Nothing is shared until you allow it yourself.</string>
+    <string name="welcome_sharing_body">You can share selected data with your family or a coach in circles. Data travels encrypted straight between your devices, with no central server. Nothing is shared until you allow it yourself. On a shared Wi-Fi it works right away. How to send data at a distance is something you choose while pairing.</string>
     <string name="welcome_sharing_set_up">Set up sharing</string>
     <string name="welcome_sharing_skip">Skip</string>
 </resources>

@@ -4,7 +4,6 @@
     <string name="app_name" translatable="false">Pulse4</string>
     <string name="ui_adresa_ip_uzlu">Adresa serveru</string>
     <string name="ui_adresa_pro_prijem_dat">Adresa pro příjem dat:</string>
-    <string name="ui_adresa_serveru">Adresa serveru</string>
     <string name="ui_aktivita">AKTIVITA</string>
     <string name="ui_aktivity_trasy">Aktivity &amp; Trasy</string>
     <string name="ui_aktivni">AKTIVNÍ</string>
@@ -49,7 +48,6 @@
     <string name="ui_delka_lon">Délka (lon)</string>
     <string name="ui_delka_pracovniho_useku">Délka pracovního úseku</string>
     <string name="ui_diagnostika_withings">Diagnostika Withings</string>
-    <string name="ui_directory_rns_recipes">directory.rns.recipes ↗</string>
     <string name="ui_dite_nezletily">Dítě / nezletilý</string>
     <string name="ui_dlouhodoby_glykogenovy_strop">Energie na celou aktivitu</string>
     <string name="ui_dlouhy_beh_vytrvalost">Dlouhý běh / Vytrvalost</string>
@@ -182,7 +180,6 @@
     <string name="ui_nastaveni_site_reticulum">Připojení k blízkým</string>
     <string name="ui_nastaveni_widgetu_na_dnes">Uspořádání karet na Dnes</string>
     <string name="ui_nastavit_automaticky_podle_startu_posledni_aktivity">Nastavit automaticky podle startu poslední aktivity</string>
-    <string name="ui_nastavit_pripojeni">Nastavit připojení</string>
     <string name="ui_nazev_kruhu_napr_bezci_rodina">Název kruhu (např. Běžci, Rodina)</string>
     <string name="ui_nazev_treninku_v_hodinkach_garmin">Název tréninku v hodinkách Garmin</string>
     <string name="ui_nebo_rucni_vaha_ditete_kg">Nebo ruční váha dítěte (kg)</string>
@@ -239,7 +236,6 @@
     <string name="ui_otevrit_sdileni_a_opravneni">Otevřít Sdílení a oprávnění</string>
     <string name="ui_otisk_souhlasi_s_protistranou">Kontrolní kód je na obou telefonech stejný</string>
     <string name="ui_otisk_verejneho_klice">Kontrolní kód:</string>
-    <string name="ui_overit_dostupnost">Ověřit dostupnost</string>
     <string name="ui_overit_konfiguraci">Ověřit konfiguraci</string>
     <string name="ui_overit_vlozeny_kod">Ověřit vložený kód</string>
     <string name="ui_overovaci_kod_overovaci_aplikace_totp_e">Ověřovací kód (ověřovací aplikace (TOTP) / e-mail / SMS)</string>
@@ -258,7 +254,6 @@
     <string name="ui_pokud_ve_withings_aplikaci_vytvorite_detsky">Pokud ve Withings aplikaci vytvoříte dětský profil, Pulse4 jej automaticky rozpozná a nabídne pro přeposílání. Mezitím můžete využít váhové pásmo dítěte.</string>
     <string name="ui_porovnavane_rady">Porovnávané řady:</string>
     <string name="ui_port">Port</string>
-    <string name="ui_port_vychozi_4242">Port (výchozí 4242)</string>
     <string name="ui_poslat">Poslat</string>
     <string name="ui_poslat_diteti">Poslat dítěti</string>
     <string name="ui_posledni_synchronizace">Poslední synchronizace:</string>
@@ -322,11 +317,9 @@
     <string name="ui_prumer">Průměr</string>
     <string name="ui_prumerny">PRŮMĚRNÝ</string>
     <string name="ui_pruvodce">Průvodce</string>
-    <string name="ui_pruvodce_pripojenim_k_siti">Průvodce připojením k blízkým</string>
     <string name="ui_pulse4">Pulse4</string>
     <string name="ui_pulse4_apache_license_2_0">• Pulse4 — Apache License 2.0</string>
     <string name="ui_pulse4_je_licencovan_pod_apache_license">Pulse4 je licencován pod Apache License 2.0. Zobrazit přehled použitých open-source knihoven, mapových podkladů a proprietární licence Garmin FIT SDK.</string>
-    <string name="ui_pulse4_nema_zadny_centralni_server_data">Pulse4 nemá žádný centrální server, data posílá šifrovaně přímo vašim blízkým. Vyberte, jak se mají vaše zařízení spojit:</string>
     <string name="ui_pulse4_sovereign_biometrics">Zdravotní data pod vaší kontrolou</string>
     <string name="ui_puvodni_nastaveni_profilu_zustane_zachovano">Původní nastavení profilů zůstane zachováno</string>
     <string name="ui_qr_kod_obsahuje_pouze_verejnou_adresu">QR kód obsahuje jen veřejnou adresu serveru. Žádná hesla ani soukromé klíče v něm nejsou.</string>
@@ -336,7 +329,6 @@
     <string name="ui_relativni_0100">Jen tvar změn (0–100 %)</string>
     <string name="ui_restartovat">Restartovat</string>
     <string name="ui_reticulum_p2p_mesh_e2ee">ŠIFROVANÉ SDÍLENÍ</string>
-    <string name="ui_rmap_world">rmap.world ↗</string>
     <string name="ui_rodina_detsky_profil">Rodina &amp; Dětský profil</string>
     <string name="ui_rozpad_fazi_pohybu_garmin_split_summaries">BĚH, CHŮZE A PAUZY · GARMIN</string>
     <string name="ui_rozumim">Rozumím</string>
@@ -398,19 +390,15 @@
     <string name="ui_t_1_km_rekord">1 KM REKORD</string>
     <string name="ui_t_1_mile_rekord">1 MÍLE REKORD</string>
     <string name="ui_t_1_vyberte_sparovany_kontakt">1. Vyberte spárovaný kontakt:</string>
-    <string name="ui_t_1_zadat_vlastni_propojovaci_server">1. Zadat vlastní propojovací server</string>
     <string name="ui_t_2_0_zaklad">2.0 Základ</string>
     <string name="ui_t_2_detsky_profil_pro_automaticke_p2p">2. Dětský profil, jehož váha se má posílat do telefonu dítěte (volitelné):</string>
     <string name="ui_t_2_telefon_ditete_jen_overene_deti">2. Telefon dítěte (jen ověřené děti z Kruhů):</string>
     <string name="ui_t_2_vekovy_profil_uctu">2. Věkový profil účtu:</string>
-    <string name="ui_t_2_vybrat_verejny_propojovaci_server">2. Vybrat veřejný propojovací server</string>
     <string name="ui_t_2d_matice_vlivu_na_vykonnost_aerobni">CO TRÉNINK ROZVÍJEL (VYTRVALOST × RYCHLOST)</string>
     <string name="ui_t_3_0_tempo">3.0 Tempo</string>
-    <string name="ui_t_3_nacist_nastaveni_z_qr_kodu">3. Načíst nastavení z QR kódu</string>
     <string name="ui_t_3d_mix">Svaly i tuk</string>
     <string name="ui_t_3d_postava_vaha_a_slozeni_tela">3D POSTAVA · VÁHA A SLOŽENÍ TĚLA</string>
     <string name="ui_t_4_05_0_prah">4.0–5.0 Práh</string>
-    <string name="ui_t_4_jen_doma_na_stejne_wi">4. Jen doma na stejné Wi-Fi (bez serveru)</string>
     <string name="ui_t_5_km_rekord">5 KM REKORD</string>
     <string name="ui_t_5_spicka">+5 Špička</string>
     <string name="ui_t_5_unava">-5 Únava</string>
@@ -429,18 +417,14 @@
     <string name="ui_treninkova_architektura">Plánování tréninku</string>
     <string name="ui_treninkova_zatez">Tréninková zátěž</string>
     <string name="ui_tuk">Tuk</string>
-    <string name="ui_tyto_uzly_provozuje_komunita_reticulum_pulse4">Tyto servery provozují dobrovolníci ze sítě Reticulum. Pulse4 za jejich dostupnost neručí a žádný nevybírá za vás.</string>
     <string name="ui_ucet_withings">Účet Withings</string>
     <string name="ui_ucet_withings_je_pripojen">Účet Withings je připojen.</string>
     <string name="ui_ucet_withings_pripojen">Účet Withings připojen</string>
-    <string name="ui_udrzovane_komunitni_katalogy">Seznamy veřejných serverů:</string>
     <string name="ui_udrzovani_anaerobni_baze_1_02_9">Udržování rychlosti a síly (1.0–2.9)</string>
-    <string name="ui_ukazkove_komunitni_uzly">Příklady veřejných serverů:</string>
     <string name="ui_ulozen">ULOŽEN</string>
     <string name="ui_ulozi_vsechna_vase_namerena_zdravotni_data">Uloží vaše naměřená zdravotní data (včetně smazaných a vyloučených měření), aktivity s trasami, tréninkové plány a vybraná nastavení, například zóny soukromí, do jednoho zašifrovaného souboru (např. před přechodem na nový telefon). Identita, kontakty, sdílení, kruhy ani přihlášení k účtům se nepřenášejí: na novém telefonu je nastavíte znovu.</string>
     <string name="ui_uloziste_klicu_je_docasne_nedostupne">Zabezpečené úložiště telefonu je dočasně nedostupné</string>
     <string name="ui_ulozit">Uložit</string>
-    <string name="ui_ulozit_a_pouzit_server">Uložit a použít server</string>
     <string name="ui_ulozit_do_planu">Uložit do plánu</string>
     <string name="ui_ulozit_globalni_profil_sdileni">Uložit sdílení</string>
     <string name="ui_ulozit_kontakt">Uložit kontakt</string>
@@ -461,10 +445,6 @@
     <string name="ui_vaha_svaly_a_tuk_v_case">VÁHA, SVALY A TUK V ČASE</string>
     <string name="ui_vazeni_mimo_rozsah_dite_na_vaze">Vážení mimo rozsah (dítě na váze, dítě v náručí) se nezapočítá do vašeho trendu.</string>
     <string name="ui_vekovy_profil">Věkový profil</string>
-    <string name="ui_verejne_komunitni_uzly">Veřejné servery od dobrovolníků</string>
-    <string name="ui_verejne_komunitni_uzly_infrastruktura_tretich_stran">Veřejné servery od dobrovolníků (provozuje je někdo jiný, dostupnost není zaručená)</string>
-    <string name="ui_verejne_rns_zdroje">Kde najít veřejné servery:</string>
-    <string name="ui_verejne_uzly">Veřejné servery</string>
     <string name="ui_vertikalni_oscilace">POHYB NAHORU A DOLŮ</string>
     <string name="ui_veskera_fyziologicka_telemetrie_srdecni_tep_vykon">Tep, výkon, kadenci, kalorie a tréninkový efekt najdete v kartách níže a v záložce Grafy a zóny.</string>
     <string name="ui_vlastni_url_stylu_mapy_style_json">Adresa stylu (style.json) nebo šablona dlaždic</string>
@@ -478,9 +458,7 @@
     <string name="ui_vyberte_jak_si_vas_uzel_vymenuje">Vyberte, jak si váš telefon vyměňuje šifrovaná data s vašimi blízkými:</string>
     <string name="ui_vyberte_profil_ditete_na_vaze">Vyberte profil dítěte na váze.</string>
     <string name="ui_vyberte_sparovany_kontakt">Vyberte spárovaný kontakt:</string>
-    <string name="ui_vybrat">Vybrat</string>
     <string name="ui_vybrat_e_mail_z_telefonu">Vybrat e-mail z telefonu</string>
-    <string name="ui_vybrat_uzel">Vybrat server</string>
     <string name="ui_vychozi_volba_sdili_pouze_souhrn_aktivity">Výchozí volba sdílí pouze souhrn aktivity. Citlivé detaily vyžadují výslovné zapnutí:</string>
     <string name="ui_vycistit_vyzvednute">Vyčistit vyzvednuté</string>
     <string name="ui_vyhrazeny_prostor_metriky">Podrobnosti hodnoty</string>
@@ -537,7 +515,6 @@
     <string name="ui_zdroj_zdravotnich_dat">Zdroj zdravotních dat:</string>
     <string name="ui_zero_cloud">BEZ CLOUDU</string>
     <string name="ui_zklidneni">ZKLIDNĚNÍ</string>
-    <string name="ui_zkontrolujte_sit_nebo_si_v_nastaveni">Zkontrolujte připojení, nebo si v Nastavení vyberte jiný server ze seznamu.</string>
     <string name="ui_zkusit_znovu">Zkusit znovu</string>
     <string name="ui_zmena_podil">Změna / Podíl</string>
     <string name="ui_zmena_sdilenych_detailu_aktivit">Změna sdílených detailů aktivit.</string>

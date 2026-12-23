@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -276,26 +277,30 @@ private fun EndpointCard(
                     modifier = Modifier.semantics { contentDescription = switchLabel },
                 )
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                NetworkMenu(item.network) { onAction(EndpointAction.Restrict(it)) }
-                if (onTest != null) {
-                    TextButton(enabled = !testing, onClick = onTest) {
-                        Text(if (testing) "…" else stringResource(R.string.connection_test), maxLines = 1, softWrap = false)
+            // Na běžnou šířku telefonu se všechno do jednoho řádku nevejde; posunutí a smazání pak přejdou na další.
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    NetworkMenu(item.network) { onAction(EndpointAction.Restrict(it)) }
+                    if (onTest != null) {
+                        TextButton(enabled = !testing, onClick = onTest) {
+                            Text(if (testing) "…" else stringResource(R.string.connection_test), maxLines = 1, softWrap = false)
+                        }
                     }
                 }
-                Spacer(Modifier.weight(1f))
-                IconButton(enabled = position > 1, onClick = { onAction(EndpointAction.Move(-1)) }) {
-                    Icon(Icons.Outlined.ArrowUpward, contentDescription = stringResource(R.string.connection_move_up, title))
-                }
-                IconButton(enabled = position < count, onClick = { onAction(EndpointAction.Move(1)) }) {
-                    Icon(Icons.Outlined.ArrowDownward, contentDescription = stringResource(R.string.connection_move_down, title))
-                }
-                IconButton(onClick = { onAction(EndpointAction.Remove) }) {
-                    Icon(
-                        Icons.Outlined.Delete,
-                        contentDescription = stringResource(R.string.connection_remove, title),
-                        tint = MaterialTheme.colorScheme.error,
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(enabled = position > 1, onClick = { onAction(EndpointAction.Move(-1)) }) {
+                        Icon(Icons.Outlined.ArrowUpward, contentDescription = stringResource(R.string.connection_move_up, title))
+                    }
+                    IconButton(enabled = position < count, onClick = { onAction(EndpointAction.Move(1)) }) {
+                        Icon(Icons.Outlined.ArrowDownward, contentDescription = stringResource(R.string.connection_move_down, title))
+                    }
+                    IconButton(onClick = { onAction(EndpointAction.Remove) }) {
+                        Icon(
+                            Icons.Outlined.Delete,
+                            contentDescription = stringResource(R.string.connection_remove, title),
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
             }
         }

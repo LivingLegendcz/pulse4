@@ -447,6 +447,7 @@ class MultisportImportRegressionTest {
                 override fun update(row: OutboxRow) { outboxMap[row.eventId] = row }
                 override fun find(id: String) = outboxMap[id]
                 override fun all() = outboxMap.values.toList()
+                override fun oldestWaitingInPhone(): Long? = null
                 override fun recent(): Flow<List<OutboxRow>> = emptyFlow()
                 override fun purge(before: Long) {}
                 override fun purgeFinished(before: Long) = 0

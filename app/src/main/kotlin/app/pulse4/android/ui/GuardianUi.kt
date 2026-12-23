@@ -443,7 +443,7 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
     var localNotice by remember { mutableStateOf<String?>(null) }
     fun say(msg: String) { localNotice = msg; onNotice?.invoke(msg) }
 
-    if (showPairing) PairingModalDialog(sl = sl, onDismiss = { showPairing = false })
+    if (showPairing) PairingModalDialog(sl = sl, onDismiss = { showPairing = false }, waitingForParent = gated)
 
     val me = selfId ?: return
     val mine = links.filter { it.childId == me && it.childAgeProfile == AgeProfile.MINOR }

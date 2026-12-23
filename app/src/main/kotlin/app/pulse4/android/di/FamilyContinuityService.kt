@@ -55,6 +55,12 @@ internal data class SuccessionNotice(
     val unexpected: Boolean = false,
     /** When this phone learnt that the succession completed (its own clock). */
     val completedSeenAtMs: Long? = null,
+    /**
+     * Tenth audit, follow-up to finding 4: on the phone of the guardian that was replaced, when its supervision of
+     * the child ended with the completion ([GuardianSuccessionPolicy.linksEndedForReplaced]); `null` = it did not:
+     * no link of this phone ended with it, or the phone is the child's guardian by a newer link.
+     */
+    val linkEndedAtMs: Long? = null,
 ) {
     /**
      * Audit 10 (26): a notice is the notice of one child's succession. The id alone names nothing: any sender can
@@ -613,6 +619,12 @@ internal class FamilyContinuityService(
     /**
      * Audit 10 (4): the child's phone completed the succession. A guardian whose refusal did not count, or who never
      * had the veto period, is told that it did not go by the rule.
+     *
+     * Follow-up: on the phone of the guardian that was replaced, the link to the child ends with it. The phone used
+     * to keep it, and went on listing the child as one it supervises. Which link ends, and that only the completion
+     * of a succession this phone saw waiting ends one, is the rule of
+     * [GuardianSuccessionPolicy.linksEndedForReplaced]; the notice and what the guardian decided stay as they are,
+     * and so does the mark of a completion that broke the rule.
      */
     private fun completedNotice(self: String, notice: SuccessionNotice, existing: SuccessionNotice?, nowMs: Long): SuccessionNotice {
         val s = notice.succession
@@ -620,7 +632,10 @@ internal class FamilyContinuityService(
             s, s.childId, self, vetoed = existing?.vetoedAtMs != null, heldMs = existing?.let { nowMs - it.receivedAtMs }, windowMs = windows().vetoMs,
         )
         if (!expected) tell(FamilyNoticeKind.SUCCESSION_COMPLETED_UNEXPECTED, s.childId)
-        return notice.copy(unexpected = !expected, completedSeenAtMs = nowMs)
+        val over = GuardianSuccessionPolicy.linksEndedForReplaced(s, existing?.succession, existing?.receivedAtMs, self, consent.links())
+            .map { consent.endReplacedGuardianLink(self, it, nowMs) }
+            .any { it }
+        return notice.copy(unexpected = !expected, completedSeenAtMs = nowMs, linkEndedAtMs = nowMs.takeIf { over })
     }
 
     private fun emitVeto(self: String, s: GuardianSuccession, nowMs: Long) {

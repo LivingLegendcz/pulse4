@@ -101,6 +101,67 @@ class GuardianSuccessionTest {
     }
 
     @Test
+    fun `the replaced guardian's phone ends its link only with the completion of a succession it saw waiting`() {
+        // Tenth audit, follow-up: the phone of the replaced guardian kept showing its link after the child's phone had
+        // completed the replacement. It ends there now, but a notice alone must never end a live supervision.
+        val waiting = succession()
+        val done = waiting.copy(status = SuccessionStatus.COMPLETED, finishedAtMs = t0 + 8 * day)
+        // The link as the guardian's phone holds it: made and verified long before the succession started.
+        val mine = Fx.link(id = "fl-mine").copy(createdAtMs = t0 - 100 * day, verifiedAtMs = t0 - 99 * day)
+        val seenAt = t0 + 1_000L
+        fun ended(
+            notice: GuardianSuccession = done,
+            known: GuardianSuccession? = waiting,
+            since: Long? = seenAt,
+            self: String = Fx.GUARDIAN,
+            links: List<FamilyLink> = listOf(mine),
+        ) = GuardianSuccessionPolicy.linksEndedForReplaced(notice, known, since, self, links)
+
+        assertEquals(listOf(mine), ended())
+        // A succession this phone never saw waiting, or one it already knows as over: nothing ends.
+        assertEquals(emptyList(), ended(known = null, since = null))
+        assertEquals(emptyList(), ended(since = null))
+        assertEquals(emptyList(), ended(known = done))
+        assertEquals(emptyList(), ended(known = waiting.copy(status = SuccessionStatus.VETOED)))
+        // Not the same succession: another id, another child, another replaced guardian, another start.
+        assertEquals(emptyList(), ended(known = waiting.copy(id = "s2")))
+        assertEquals(emptyList(), ended(known = waiting.copy(childId = Fx.STRANGER)))
+        assertEquals(emptyList(), ended(known = waiting.copy(oldGuardianId = Fx.GUARDIAN2)))
+        assertEquals(emptyList(), ended(known = waiting.copy(startedAtMs = t0 - day)))
+        // Only a completion, and only on the phone of the guardian it replaced.
+        assertEquals(emptyList(), ended(notice = waiting.copy(reminder = 3)))
+        assertEquals(emptyList(), ended(notice = done.copy(status = SuccessionStatus.CANCELLED)))
+        assertEquals(emptyList(), ended(self = Fx.GUARDIAN2, links = listOf(mine.copy(parentId = Fx.GUARDIAN2))), "a co-guardian keeps its link")
+        // Only this phone's verified link to that child.
+        assertEquals(emptyList(), ended(links = listOf(mine.copy(childId = "another-child"))))
+        assertEquals(emptyList(), ended(links = listOf(mine.copy(parentId = Fx.GUARDIAN2))))
+        assertEquals(emptyList(), ended(links = listOf(mine.copy(status = FamilyLinkStatus.PENDING))))
+        assertEquals(emptyList(), ended(links = listOf(mine.copy(status = FamilyLinkStatus.REVOKED))))
+    }
+
+    @Test
+    fun `a completion that turns up late does not end a link the guardian got afterwards`() {
+        // The phone took the waiting notice, the completion never arrived, and later the same phone became the child's
+        // guardian again. The old completion, delivered late or sent again by somebody on the way, is not about that link.
+        val waiting = succession()
+        val done = waiting.copy(status = SuccessionStatus.COMPLETED, finishedAtMs = t0 + 8 * day)
+        val seenAt = t0 + 1_000L
+        val old = Fx.link(id = "fl-old").copy(createdAtMs = t0 - 100 * day, verifiedAtMs = t0 - 99 * day)
+        val anew = Fx.link(id = "fl-anew").copy(createdAtMs = t0 + 40 * day, verifiedAtMs = t0 + 40 * day)
+        fun ended(links: List<FamilyLink>, since: Long = seenAt) =
+            GuardianSuccessionPolicy.linksEndedForReplaced(done, waiting, since, Fx.GUARDIAN, links)
+        assertEquals(listOf(old), ended(listOf(old, anew)), "only the link the succession was about")
+        assertEquals(emptyList(), ended(listOf(anew)))
+        // Both notices sent again after the new link exists: the phone "first sees" the waiting one now. The start of
+        // the succession, written by the child's phone, is still older than the link.
+        assertEquals(emptyList(), ended(listOf(anew), since = t0 + 50 * day))
+        // A link whose verification this phone stamped after it had the waiting notice is not the replaced one either.
+        assertEquals(emptyList(), ended(listOf(old.copy(verifiedAtMs = seenAt + 1))))
+        // A row from before the verification time was stored counts by its creation.
+        assertEquals(listOf(old.copy(verifiedAtMs = null)), ended(listOf(old.copy(verifiedAtMs = null))))
+    }
+
+    @Test
     fun `a child gets its only guardian back after the guardian changed phones`() {
         // The ported review case: the old guardian identity is gone with the phone; the child pairs the new phone in
         // person and starts the succession; the new phone accepted the child's link request.

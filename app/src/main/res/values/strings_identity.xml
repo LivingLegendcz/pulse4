@@ -168,6 +168,8 @@
     <string name="succession_notice_you_new">Dítě %1$s vás po čekací době přidá jako zástupce místo identity %2$s. Pokud to nejste vy nebo zástupcem být nemáte, odmítněte to.</string>
     <string name="succession_notice_you_old">Dítě %1$s vás nahrazuje novou identitou %2$s, jako byste přišli o telefon. Pokud to není pravda, odmítněte to.</string>
     <string name="succession_notice_finished">Dítě %1$s: náhrada %2$s → %3$s, %4$s.</string>
+    <!-- Desátý audit, dovětek k nálezu 4: telefon nahrazeného zástupce po dokončení náhrady ukáže, že jeho dohled skončil. -->
+    <string name="succession_notice_link_ended">Dohled nad dítětem %1$s z tohoto telefonu tím skončil.</string>
     <string name="succession_notice_completed_unexpected">Telefon dítěte %1$s náhradu %2$s → %3$s dokončil, ačkoli jste ji odmítli nebo tento telefon neměl oznámení po celou lhůtu. Náhrada už platí; promluvte si s dítětem.</string>
     <string name="succession_veto">Odmítnout</string>
     <string name="succession_veto_title">Odmítnout náhradu zástupce?</string>

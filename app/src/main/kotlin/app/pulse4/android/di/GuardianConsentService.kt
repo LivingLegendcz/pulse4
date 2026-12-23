@@ -1757,6 +1757,30 @@ internal class GuardianConsentService(
         data.inTransaction { removeLinkLocally(self, link, nowMs, notifyCounterparty = true) }
 
     /**
+     * Tenth audit, follow-up to finding 4: on the phone of the guardian that a completed succession replaced, its own
+     * link to the child ends (which one: [app.pulse4.sharing.GuardianSuccessionPolicy.linksEndedForReplaced]). The
+     * child's phone retired the link already, so nothing is sent; on this side it is the ordinary end of a link: the
+     * row stays as an ended one, the requests still to decide are void, what was decided stays. Called from the
+     * handler of the child's notice, inside its transaction.
+     *
+     * A phone that became the child's guardian again by another link keeps supervising: then only the replaced
+     * link's row ends, and what the child asked since stays to be decided. `true` = the supervision from this phone
+     * is over.
+     */
+    internal fun endReplacedGuardianLink(self: String, link: FamilyLink, nowMs: Long): Boolean {
+        val guardianAnew = links().any {
+            it.id != link.id && it.parentId == self && it.childId == link.childId && it.status == FamilyLinkStatus.VERIFIED
+        }
+        if (!guardianAnew) {
+            removeLinkLocally(self, link, nowMs, notifyCounterparty = false)
+            return true
+        }
+        putLink(link.copy(status = FamilyLinkStatus.REVOKED, version = link.version + 1))
+        markPendingLinkInbox(link.id, "REVOKED")
+        return false
+    }
+
+    /**
      * Review B-05: the successor of the only guardian takes over as the founding guardian. Called once by the guardian
      * succession after its veto period, right before the replaced guardian's link is retired: the parked acceptance of
      * [linkId] waited for a `GUARDIAN_ADD` of exactly the guardian being replaced. No other caller and no other link:

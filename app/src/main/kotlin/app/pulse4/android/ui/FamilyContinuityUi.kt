@@ -403,9 +403,7 @@ private fun MajorityChildCard(info: FamilyContinuityInfo, ageState: AgeState, no
 
 @Composable
 private fun SuccessionNoticesCard(sl: ServiceLocator, info: FamilyContinuityInfo, now: Long, refresh: (String?) -> Unit) {
-    val shown = info.successionNotices.filter {
-        it.succession.status == SuccessionStatus.WAITING || now - (it.succession.finishedAtMs ?: it.receivedAtMs) < RECENT_MS
-    }
+    val shown = info.successionNotices.filter { successionNoticeShown(it, now) }
     if (shown.isEmpty()) return
     // Audit 10 (26): the notice the dialog is about is named by its child and its id, never by the id alone.
     var vetoing by rememberSaveable { mutableStateOf<String?>(null) }
@@ -438,6 +436,16 @@ private fun SuccessionNoticesCard(sl: ServiceLocator, info: FamilyContinuityInfo
         )
     }
 }
+
+/**
+ * Is the notice [n] on the guardian's screen at [now]: while the succession waits, and for a month after it ended.
+ * Where this phone knows when it learnt of a completion, the month counts from then (tenth audit, follow-up to
+ * finding 4): the date the child's phone wrote says nothing about when the replaced guardian's phone took the
+ * notice, and that phone has to show why the child is no longer among the ones it supervises.
+ */
+internal fun successionNoticeShown(n: SuccessionNotice, now: Long): Boolean =
+    n.succession.status == SuccessionStatus.WAITING ||
+        now - (n.completedSeenAtMs ?: n.succession.finishedAtMs ?: n.receivedAtMs) < RECENT_MS
 
 /**
  * Names one stored notice on the screen (audit 10, finding 26): the child that sent it and the id it chose. The
@@ -483,6 +491,11 @@ private fun SuccessionNoticeRow(info: FamilyContinuityInfo, n: SuccessionNotice,
         else -> stringResource(R.string.succession_notice_waiting, child, old, new)
     }
     Text(text, style = MaterialTheme.typography.bodySmall, color = if (n.unexpected) FcWarn else FcSoft)
+    // Tenth audit, follow-up to finding 4: on the replaced guardian's phone the link to the child ended with the
+    // completion, and the child is gone from the list of supervised children. The notice says why.
+    if (n.linkEndedAtMs != null) {
+        Text(stringResource(R.string.succession_notice_link_ended, child), style = MaterialTheme.typography.bodySmall, color = if (n.unexpected) FcWarn else FcSoft)
+    }
     when {
         status != null -> Unit
         n.vetoedAtMs != null -> Text(stringResource(R.string.succession_vetoed_by_you), style = MaterialTheme.typography.labelSmall, color = FcMuted)

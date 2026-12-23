@@ -493,6 +493,37 @@ object GuardianSuccessionPolicy {
             (self == s.newGuardianId || (heldMs != null && heldMs >= windowMs / HELD_DENOMINATOR * HELD_NUMERATOR))
 
     /**
+     * Tenth audit, follow-up to finding 4, on the phone of the guardian that was replaced ([self]): which of its own
+     * [links] end with the child's notice [done] that the succession completed. The child's phone retired the link;
+     * the replaced phone used to keep showing it, as if it still supervised the child.
+     *
+     * A child cannot end a verified link by saying so, and a notice is only a message. So the link ends only when
+     * - [done] is completed and names this phone as the replaced guardian;
+     * - this phone held the same succession as a waiting one ([known], since [knownSinceMs] by its own clock): the
+     *   completion of a succession it never saw waiting ends nothing, whoever sends it;
+     * - the link is the one that succession was about: this phone had verified it before it first took the waiting
+     *   notice, and it is not younger than the succession itself. A completion that turns up late, or that
+     *   somebody sends again, after this phone became the child's guardian anew leaves the new link alone.
+     *
+     * The sender is the caller's to check: a notice is kept under the child that sent it.
+     */
+    fun linksEndedForReplaced(
+        done: GuardianSuccession, known: GuardianSuccession?, knownSinceMs: Long?, self: String, links: List<FamilyLink>,
+    ): List<FamilyLink> {
+        val replacedHere = done.status == SuccessionStatus.COMPLETED && done.oldGuardianId == self
+        val sawItWaiting = known != null && known.status == SuccessionStatus.WAITING && sameSuccession(known, done)
+        if (!replacedHere || !sawItWaiting || knownSinceMs == null) return emptyList()
+        return links.filter {
+            it.parentId == self && it.childId == done.childId && it.status == FamilyLinkStatus.VERIFIED &&
+                (it.verifiedAtMs ?: it.createdAtMs) <= knownSinceMs && it.createdAtMs <= done.startedAtMs
+        }
+    }
+
+    /** One succession of one child: the id is the child's choice, so the child, the replaced guardian and the start count too. */
+    private fun sameSuccession(a: GuardianSuccession, b: GuardianSuccession): Boolean =
+        a.id == b.id && a.childId == b.childId && a.oldGuardianId == b.oldGuardianId && a.startedAtMs == b.startedAtMs
+
+    /**
      * The links after the completion: the old guardian's link is retired (REVOKED). It no longer counts towards
      * [GuardianConsentPolicy.MAX_GUARDIANS] and the founder rule then picks the earliest remaining link.
      */

@@ -160,6 +160,8 @@
     <string name="succession_notice_you_new">After the waiting period, %1$s adds you as a guardian in place of the identity %2$s. If this is not you, or you should not be a guardian, refuse.</string>
     <string name="succession_notice_you_old">%1$s is replacing you with the new identity %2$s, as if you had lost your phone. If that is not true, refuse it.</string>
     <string name="succession_notice_finished">%1$s: replacement %2$s → %3$s, %4$s.</string>
+    <!-- Tenth audit, follow-up to finding 4: after a completed replacement the replaced guardian's phone shows that its supervision ended. -->
+    <string name="succession_notice_link_ended">This phone no longer supervises %1$s.</string>
     <string name="succession_notice_completed_unexpected">The phone of %1$s completed the replacement %2$s → %3$s although you refused it, or this phone did not have the notice for the whole period. The replacement applies; talk to your child.</string>
     <string name="succession_veto">Refuse</string>
     <string name="succession_veto_title">Refuse the guardian replacement?</string>

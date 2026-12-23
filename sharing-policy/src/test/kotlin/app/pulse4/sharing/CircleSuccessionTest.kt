@@ -34,8 +34,8 @@ class CircleSuccessionTest {
      */
     private fun carol(heard: Long?, seen: Long? = null, held: Long? = null) = SuccessionWitness("carol", heard, seen, held)
 
-    /** Alice's own device (the admin). */
-    private fun alice(seen: Long? = null) = SuccessionWitness("alice", null, seen)
+    /** Alice's own device (the admin); [crossed]: when bob's takeover reached it and found it away. */
+    private fun alice(seen: Long? = null, crossed: Long? = null) = SuccessionWitness("alice", null, seen, takeoverCrossedAtMs = crossed)
     private val wait = CircleSuccession.WAIT_MS
 
     @Test
@@ -201,7 +201,82 @@ class CircleSuccessionTest {
         val shown = CircleSuccessionCheck.acceptClaim(circle, backdated, "bob", alice(), t0)!!
         assertNull(CircleSuccessionCheck.acceptTakeover(shown, backdated, "bob", alice(seen = t0), t0 + 7 * day))
         assertNull(CircleSuccessionCheck.acceptTakeover(circle, backdated, "bob", alice(), t0 + 7 * day))
-        assertNotNull(CircleSuccessionCheck.acceptTakeover(shown, backdated, "bob", alice(seen = t0), t0 + 13 * day))
+        // Tenth audit, follow-up: on the admin's own device the wait counts only after a takeover that found it away,
+        // and from that moment. (This line used to expect it to follow thirteen days after it stored the claim,
+        // also when it was there all along; see the next test.)
+        assertNull(CircleSuccessionCheck.acceptTakeover(shown, backdated, "bob", alice(seen = t0), t0 + 13 * day))
+        assertNull(CircleSuccessionCheck.acceptTakeover(shown, backdated, "bob", alice(seen = t0, crossed = t0), t0 + 7 * day))
+        assertNotNull(CircleSuccessionCheck.acceptTakeover(shown, backdated, "bob", alice(seen = t0, crossed = t0), t0 + 14 * day))
+    }
+
+    /** Tenth audit, follow-up to 6 and 7: the admin's own device. */
+    @Test
+    fun `the admin's own device does not follow a takeover because its wait ran out, only one that found it away`() {
+        val claim = AdminClaim("bob", t0, t0 + wait)
+        val shown = CircleSuccessionCheck.acceptClaim(circle, claim, "bob", alice(), t0)!!
+        // alice's phone was there when the claim came and holds it ever since: that is her answer, however long it lasts
+        for (after in listOf(13L, 15L, 16L, 30L, 200L)) {
+            assertNull(CircleSuccessionCheck.acceptTakeover(shown, claim, "bob", alice(seen = t0), t0 + after * day), "after $after days")
+        }
+        // a member's device that heard nothing of alice in that time follows, as before
+        assertNotNull(CircleSuccessionCheck.acceptTakeover(shown, claim, "bob", carol(heard = t0 - 40 * day, seen = t0), t0 + 15 * day))
+        // her phone came back to a takeover that was already made: she has the wait to keep the role, then it follows
+        val back = alice(seen = t0 + 20 * day, crossed = t0 + 20 * day)
+        assertNull(CircleSuccessionCheck.acceptTakeover(shown, claim, "bob", back, t0 + 27 * day))
+        assertNull(CircleSuccessionCheck.acceptTakeover(shown, claim, "bob", back, t0 + 34 * day - 1), "her own clock: the whole wait")
+        assertEquals(setOf("bob"), CircleSuccessionCheck.acceptTakeover(shown, claim, "bob", back, t0 + 34 * day)?.effectiveAdmins)
+        // it held the claim before it went away: the wait still counts from the takeover that found it away
+        val wentAway = alice(seen = t0, crossed = t0 + 20 * day)
+        assertNull(CircleSuccessionCheck.acceptTakeover(shown, claim, "bob", wentAway, t0 + 27 * day), "not from when it stored the claim")
+        assertNotNull(CircleSuccessionCheck.acceptTakeover(shown, claim, "bob", wentAway, t0 + 34 * day))
+        // a takeover that found it away at an earlier time says nothing about the time the claim is held now
+        assertNull(CircleSuccessionCheck.acceptTakeover(shown, claim, "bob", alice(seen = t0 + 20 * day, crossed = t0 + 19 * day), t0 + 40 * day))
+        // and a co-admin that was heard from meanwhile ends it there too
+        val two = shown.copy(admins = setOf("alice", "carol"))
+        val heardCarol = SuccessionWitness("alice", t0 + 25 * day, t0 + 20 * day, takeoverCrossedAtMs = t0 + 20 * day)
+        assertNull(CircleSuccessionCheck.acceptTakeover(two, claim, "bob", heardCarol, t0 + 34 * day))
+    }
+
+    @Test
+    fun `a takeover finds an admin's device away only when it was not there for the wait before it came`() {
+        val never: (Long) -> Long? = { null }
+        fun thereAt(vararg at: Long): (Long) -> Long? = { before -> at.filter { it < before }.maxOrNull() }
+        assertTrue(CircleSuccessionCheck.wasAway(t0, never), "a device that knows of no time it was there")
+        assertTrue(CircleSuccessionCheck.wasAway(t0, thereAt(t0 - 40 * day)))
+        assertTrue(CircleSuccessionCheck.wasAway(t0, thereAt(t0 - wait)))
+        // the device was there within the time every device waits: the members would have told it, and heard it
+        assertFalse(CircleSuccessionCheck.wasAway(t0, thereAt(t0 - wait + 1)))
+        assertFalse(CircleSuccessionCheck.wasAway(t0, thereAt(t0 - 40 * day, t0 - 4 * day)))
+        assertFalse(CircleSuccessionCheck.wasAway(t0, thereAt(t0 - 3 * day - 1)))
+        // what it did in the last three days is the return itself
+        assertTrue(CircleSuccessionCheck.wasAway(t0, thereAt(t0 - 40 * day, t0 - 3 * day, t0 - day, t0 - 1)))
+        assertFalse(CircleSuccessionCheck.wasAway(t0, thereAt(t0 - 5 * day, t0 - day)))
+    }
+
+    @Test
+    fun `on an admin's own device a claim is shown for the wait and then over, unless a takeover found the device away`() {
+        fun thereDaily(from: Long, to: Long): (Long) -> Long? = { before -> generateSequence(from) { it + day }.takeWhile { it <= to && it < before }.lastOrNull() }
+        val there = thereDaily(t0 - 60 * day, t0 + 400 * day)
+        fun at(seen: Long?, crossed: Long?, now: Long, th: (Long) -> Long? = there) = CircleSuccessionCheck.onAdminsDevice(seen, crossed, now, th)
+        assertEquals(ClaimOnAdminsDevice.ANSWERED, at(t0, null, t0))
+        assertEquals(ClaimOnAdminsDevice.ANSWERED, at(t0, null, t0 + wait - 1))
+        assertEquals(ClaimOnAdminsDevice.OVER, at(t0, null, t0 + wait))
+        assertEquals(ClaimOnAdminsDevice.TAKEOVER_WAITS, at(t0, t0, t0 + 300 * day))
+        assertEquals(t0 + wait, CircleSuccessionCheck.followsAtMs(t0, t0))
+        assertEquals(t0 + 5 * day + wait, CircleSuccessionCheck.followsAtMs(t0, t0 + 5 * day), "the wait counts from the takeover that found it away")
+        // a mark from an earlier time the claim was held does not count; a device that knows no time has not waited
+        assertEquals(ClaimOnAdminsDevice.OVER, at(t0, t0 - 1, t0 + wait))
+        assertNull(CircleSuccessionCheck.followsAtMs(t0, t0 - 1))
+        assertEquals(ClaimOnAdminsDevice.ANSWERED, at(null, t0, t0 + 300 * day))
+        assertNull(CircleSuccessionCheck.followsAtMs(null, t0))
+        // the device stored the claim, was switched off for a month and is back: a takeover may be on its way to it,
+        // so the claim is not over before the device has been back for three days
+        val back = t0 + 30 * day
+        val goneThenBack: (Long) -> Long? = { before -> thereDaily(back, t0 + 400 * day)(before) ?: thereDaily(t0 - 60 * day, t0 + day)(before) }
+        assertEquals(ClaimOnAdminsDevice.ANSWERED, at(t0, null, back, goneThenBack))
+        assertEquals(ClaimOnAdminsDevice.ANSWERED, at(t0, null, back + 3 * day, goneThenBack))
+        assertEquals(ClaimOnAdminsDevice.OVER, at(t0, null, back + 3 * day + 1, goneThenBack))
+        assertEquals(ClaimOnAdminsDevice.ANSWERED, at(t0, null, t0 + 300 * day, thereDaily(t0 - 60 * day, t0 + day)), "it never came back")
     }
 
     @Test

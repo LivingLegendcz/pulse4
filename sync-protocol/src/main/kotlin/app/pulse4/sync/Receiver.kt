@@ -78,6 +78,14 @@ interface ReceiverStore {
      * takeover of a circle that this device never saw claimed is taken only when its admins were silent here too.
      */
     fun lastHeardFrom(identities: Set<String>): Long? = null
+
+    /**
+     * Tenth audit, follow-up: when this device itself was last there before [beforeMs]: it took a message from
+     * somebody, or its exchange reached its server or a peer (`null` = not, as far as the store knows; also the
+     * answer of a store that keeps no such record). An admin's own device tells by it whether a takeover finds it
+     * away ([app.pulse4.sharing.CircleSuccessionCheck.wasAway]).
+     */
+    fun lastThereBefore(beforeMs: Long): Long? = null
     fun receiptHash(eventId: String): String?
     fun recordReceipt(eventId: String, contentHash: String, author: String, appliedAtMs: Long)
 
@@ -495,6 +503,14 @@ object BuiltInHandlers {
      */
     const val REPLACED_TYPE = "circle_admin_replaced"
 
+    /**
+     * Object type of the marks an admin's own device writes when the claimant's takeover reached it and found it
+     * away ([CircleSuccessionCheck.wasAway]): author = the claimant, id = [claimKey], version = when. Only such a
+     * takeover is followed there, after the wait; a claim without the mark is answered by the device being there
+     * (tenth audit, follow-up to 6 and 7).
+     */
+    const val TAKEOVER_CROSSED_TYPE = "circle_takeover_crossed"
+
     /** The id of a mark about [claim] on the circle [circleId]. */
     fun claimKey(circleId: String, claim: AdminClaim): String = "$circleId|${claim.claimedAtMs}"
 
@@ -698,18 +714,39 @@ object BuiltInHandlers {
         lastHeardFromAdminsMs = store.lastHeardFrom(CircleSuccession.admins(existing)),
         claimSeenAtMs = ClaimMarks.seenAt(existing.id, claim, store),
         heldSinceMs = existing.adminClaim?.takeIf { it.keptBy == null }?.let { ClaimMarks.seenAt(existing.id, it, store) },
+        takeoverCrossedAtMs = store.objectVersion(claim.claimantId, TAKEOVER_CROSSED_TYPE, claimKey(existing.id, claim)),
     )
+
+    /**
+     * Tenth audit, follow-up: on the device of an admin of [existing], a takeover on [basis] that is not followed
+     * now is noted when it finds the device away ([CircleSuccessionCheck.wasAway]); the admin then has the wait
+     * from this moment to keep the role. `true` = the mark was written now. Every other device, a device that was
+     * there, and a takeover that was noted before for the time the claim is held now: nothing.
+     */
+    private fun noteCrossing(env: Envelope, existing: Group, basis: AdminClaim, seen: SuccessionWitness, store: ReceiverStore, nowMs: Long): Boolean {
+        if (env.recipient !in CircleSuccession.admins(existing)) return false
+        val noted = CircleSuccessionCheck.followsAtMs(seen.claimSeenAtMs, seen.takeoverCrossedAtMs) != null
+        if (noted || !CircleSuccessionCheck.wasAway(nowMs, store::lastThereBefore)) return false
+        store.removeObject(basis.claimantId, TAKEOVER_CROSSED_TYPE, claimKey(existing.id, basis), nowMs)
+        return true
+    }
 
     /**
      * The author says it took [existing] over on [basis]. This device follows when it agrees by its own rules.
      * When it does not know the claim at all, the takeover is the first it hears of it: the claim is stored as if it
      * arrived now, and the time the admins get starts on this device. `null` = neither (too early here, the claim
-     * was kept, or this device still hears the admins).
+     * was kept, or this device still hears the admins). [existing] itself = nothing changes in the copy, but an
+     * admin's own device noted that the takeover found it away ([noteCrossing]).
      */
     private fun takenOrNoted(env: Envelope, existing: Group, basis: AdminClaim, store: ReceiverStore, nowMs: Long): Group? {
         val seen = witness(env, existing, basis, store)
-        return CircleSuccessionCheck.acceptTakeover(existing, basis, env.author, seen, nowMs)
-            ?: CircleSuccessionCheck.acceptClaim(existing, basis, env.author, seen, nowMs)?.takeIf { it != existing }
+        CircleSuccessionCheck.acceptTakeover(existing, basis, env.author, seen, nowMs)?.let { return it }
+        val noted = CircleSuccessionCheck.acceptClaim(existing, basis, env.author, seen, nowMs) ?: return null
+        // The claim it names is news here (stored now, and held from now), or it is the open claim this device holds.
+        val news = noted != existing
+        if (!news && CircleSuccession.openClaim(existing)?.sameAs(basis) != true) return null
+        val crossing = noteCrossing(env, existing, basis, if (news) seen.copy(claimSeenAtMs = null) else seen, store, nowMs)
+        return noted.takeIf { news || crossing }
     }
 
     /**
@@ -727,7 +764,10 @@ object BuiltInHandlers {
         val seen = witness(env, existing, basis, store)
         val taken = CircleSuccessionCheck.acceptTakeover(existing, basis, env.author, seen, nowMs)
         if (taken == null) {
-            val noted = CircleSuccessionCheck.acceptClaim(existing, basis, env.author, seen, nowMs)?.takeIf { it != existing } ?: return null
+            // Not followed (yet): the claim is noted when this is the first the device hears of it, and so is, on an
+            // admin's own device, a takeover that finds it away. Nothing of that: the update is refused.
+            val noted = takenOrNoted(env, existing, basis, store, nowMs) ?: return null
+            if (noted == existing) return HandlerResult.Stale
             store.putGroup(noted)
             return HandlerResult.Applied
         }

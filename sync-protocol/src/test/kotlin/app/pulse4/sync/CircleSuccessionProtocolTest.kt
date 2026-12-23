@@ -14,7 +14,11 @@ import kotlin.test.assertTrue
 class CircleSuccessionProtocolTest {
     private class SuccessionStore(val inner: MemReceiverStore) : ReceiverStore by inner {
         var heard: Long? = null
+
+        /** Since when the device itself is there without a break (tenth audit, follow-up); `null` = it keeps no such record. */
+        var thereSince: Long? = null
         override fun lastHeardFrom(identities: Set<String>): Long? = heard
+        override fun lastThereBefore(beforeMs: Long): Long? = thereSince?.takeIf { it < beforeMs }?.let { beforeMs - 1 }
     }
 
     private class Device(val id: String, contacts: Set<String>) {
@@ -261,6 +265,9 @@ class CircleSuccessionProtocolTest {
         assertIs<Outcome.Applied>(alice.receive("carol", alice.group, z, at))
         assertEquals(z.adminClaim, alice.group.adminClaim, "a new claim after a kept one is shown")
         val again = z.copy(adminClaim = x.adminClaim, version = 10)
+        // Tenth audit, follow-up: the store now says whether the device itself was there. Alice's phone was, all
+        // these days (the same story for a phone that was away is told in CircleAdminPresenceProtocolTest).
+        alice.store.thereSince = at - 20 * day
         assertIs<Outcome.Applied>(alice.receive("bob", z, again, at + 1))
         assertEquals(x.adminClaim, alice.group.adminClaim, "precondition: x is open again on alice's phone")
         assertEquals(at + 1, seen(alice, x.adminClaim!!), "and counts from its return, not from twenty days ago")

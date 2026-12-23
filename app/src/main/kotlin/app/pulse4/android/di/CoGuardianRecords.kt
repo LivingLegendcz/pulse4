@@ -210,10 +210,13 @@ internal class CoGuardianRecords(
      * verified, so an approval from an earlier supervision that comes back as a "new" row adds nobody either.
      */
     private fun underCurrentSupervision(item: ConsentItem, links: Map<String, FamilyLink>, self: String, current: (String) -> String): Boolean {
-        if (item.subject != ConsentSubject.GUARDIAN_ADD) return true
-        val link = links[item.linkId] ?: return false
-        val own = item.decision?.takeIf { current(it.guardianId) == self } ?: return true
-        return own.decidedAtMs >= (link.verifiedAtMs ?: Long.MAX_VALUE)
+        val link = links[item.linkId]
+        val own = item.decision?.takeIf { current(it.guardianId) == self }
+        return when {
+            item.subject != ConsentSubject.GUARDIAN_ADD -> true
+            link == null -> false
+            else -> own == null || own.decidedAtMs >= (link.verifiedAtMs ?: Long.MAX_VALUE)
+        }
     }
 
     /** What this phone knows about the guardians of [childId]; [held] are its rows when the caller has them at hand. */
@@ -253,11 +256,7 @@ internal class CoGuardianRecords(
     private fun signerKey(id: String, book: Map<String, String>, current: (String) -> String): GuardianSignerKey? {
         val contact = data.contacts().get(id)
         val retired = if (contact == null) retiredKey(id) else null
-        // Audit 10 (24): an identity that this phone saw replaced in person has no key here at all, not even one
-        // that the child's phone passes on: its place was taken because its key can no longer be trusted.
-        if (contact == null && retired == null && replacedWithoutStanding(id)) return null
-        val holder = contact ?: (retired ?: book[id])?.let { ContactRow(id, "", it, "", 0L) }
-        val ed = contactEd25519Key(holder) ?: return null
+        val ed = contactEd25519Key(keyHolder(id, contact, retired, book)) ?: return null
         val person = contact ?: current(id).takeIf { it != id }?.let { data.contacts().get(it) }
         return GuardianSignerKey(
             verify = { bytes, sig ->
@@ -267,6 +266,18 @@ internal class CoGuardianRecords(
             // A replaced key vouches only for what this phone held when the identity was replaced.
             speaksFor = if (retired != null) vouchedFor(id) else { _ -> true },
         )
+    }
+
+    /**
+     * Whose key answers for [id]: the contact's, else the one a replaced identity had, else one the child's phone
+     * passed on. Audit 10 (24): an identity that this phone saw replaced in person has no key here at all, not even
+     * a passed-on one: its place was taken because its key can no longer be trusted.
+     */
+    private fun keyHolder(id: String, contact: ContactRow?, retired: String?, book: Map<String, String>): ContactRow? = when {
+        contact != null -> contact
+        retired != null -> ContactRow(id, "", retired, "", 0L)
+        replacedWithoutStanding(id) -> null
+        else -> book[id]?.let { ContactRow(id, "", it, "", 0L) }
     }
 
     private fun remembered(signer: String, bytes: ByteArray, signatureHex: String, check: () -> Boolean): Boolean {

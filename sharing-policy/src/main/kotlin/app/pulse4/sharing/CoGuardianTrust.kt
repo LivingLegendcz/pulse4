@@ -73,6 +73,7 @@ enum class DecisionProof {
  * for one. That takes somebody the user paired with who runs a changed app and works together with the child, or a
  * user who was talked into pairing with an identity the child holds.
  */
+@Suppress("TooManyFunctions")
 class CoGuardianTrust(
     val selfId: String,
     val childId: String,
@@ -172,8 +173,9 @@ class CoGuardianTrust(
         val inForce = d != null && currentId(row.request.childId) == child && row.request.subject == ConsentSubject.GUARDIAN_ADD &&
             row.status == ConsentStatus.APPROVED && d.verdict == ConsentVerdict.APPROVED && decidesAsGuardian(row.request, d)
         // Audit 10 (8): the child adds nobody and is added by nobody, whichever of its keys signed or is named.
-        if (d == null || !inForce || isChild(row.request.subjectId)) return null
-        if (signed(d.guardianId, ConsentCanonical.decision(d), d.signatureHex) != true) return null
+        val counts = d != null && inForce && !isChild(row.request.subjectId) &&
+            signed(d.guardianId, ConsentCanonical.decision(d), d.signatureHex) == true
+        if (d == null || !counts) return null
         val paired = d.guardianId != selfId && keys(d.guardianId)?.pairedInPerson == true
         return Addition(currentId(d.guardianId), currentId(row.request.subjectId), paired)
     }

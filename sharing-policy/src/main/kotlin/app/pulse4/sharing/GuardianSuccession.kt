@@ -374,8 +374,8 @@ object GuardianSuccessionPolicy {
         val informedAt = d?.informedAtMs ?: return requiredMs(s)
         val end = informedAt + s.vetoWindowMs
         val watched = d.watch.filterKeys { it in informers }.values
-        if (watched.isEmpty()) return maxOf(end, (d.oldAliveAtMs ?: informedAt) + UNINFORMED_FACTOR * s.vetoWindowMs)
-        return watched.maxOf { HearingPolicy.freeAtMs(it, end, s.vetoWindowMs) }
+        return watched.maxOfOrNull { HearingPolicy.freeAtMs(it, end, s.vetoWindowMs) }
+            ?: maxOf(end, (d.oldAliveAtMs ?: informedAt) + UNINFORMED_FACTOR * s.vetoWindowMs)
     }
 
     /** The veto period is over and [s] only waits to hear from a guardian's phone again; how long at most. */
@@ -384,10 +384,9 @@ object GuardianSuccessionPolicy {
 
     /** A look at the receipt marks of the guardians whose phone confirmed ([markOf]: a guardian's newest receipt). */
     fun sampleHearing(s: GuardianSuccession, markOf: (String) -> Long): GuardianSuccession {
-        val d = s.delivery ?: return s
-        val informedAt = d.informedAtMs ?: return s
-        if (d.watch.isEmpty()) return s
-        val end = informedAt + s.vetoWindowMs
+        val d = s.delivery
+        val end = d?.informedAtMs?.let { it + s.vetoWindowMs }
+        if (d == null || end == null) return s
         val watch = d.watch.mapValues { (party, w) -> HearingPolicy.sample(w, counted(s), markOf(party), end) }
         return if (watch == d.watch) s else s.copy(delivery = d.copy(watch = watch))
     }
@@ -765,9 +764,8 @@ object MinorityEndPolicy {
 
     /** The objection period is over and the phone only waits to hear from a guardian's phone again; how long at most. */
     fun waitingToHearMs(state: MajorityState, guardians: Set<String>): Long {
-        if (remainingMs(state, guardians) != 0L) return 0L
-        val at = releasableAtMs(state, guardians) ?: return 0L
-        return (at - state.elapsed.accumulatedMs).coerceAtLeast(0L)
+        val at = releasableAtMs(state, guardians)
+        return if (at == null || remainingMs(state, guardians) != 0L) 0L else (at - state.elapsed.accumulatedMs).coerceAtLeast(0L)
     }
 
     /**

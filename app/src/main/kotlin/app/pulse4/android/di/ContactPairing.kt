@@ -89,6 +89,12 @@ class ContactPairingService(
     private val pairedBack = ConcurrentHashMap<String, Long>()
     private val peerResends = PeerResendThrottle(RESEND_MIN_INTERVAL_MS)
     private val strangerRecords = RecordRate(MAX_RECORDS_PER_MINUTE, RATE_WINDOW_MS)
+
+    /**
+     * Audit 2026-12-23 (10, finding 11): signed hellos without the invite have a budget of their own, so a flood of
+     * cheap unsigned traces ([StrangerMessage.Unknown]) does not starve real pairing requests.
+     */
+    private val helloRecords = RecordRate(MAX_RECORDS_PER_MINUTE, RATE_WINDOW_MS)
     private val contacts: ContactDao get() = contactDao()
 
     /** Žádosti o spárování a stopy neznámých odesílatelů (žádosti s pozvánkou, pak ostatní ověřené, pak stopy). */
@@ -198,7 +204,8 @@ class ContactPairingService(
             // Záplava zpráv od mnoha neznámých adres nesmí zahltit zápisy: nejvýš [MAX_RECORDS_PER_MINUTE] za minutu.
             // Pozdrav s platnou pozvánkou se do limitu nepočítá (záplava cizích zpráv ho nesmí zahodit); takových
             // žádostí je nejvýš [PairingRequests.MAX_REQUESTS] a další se nezapisují.
-            if (!invited && !strangerRecords.allows(nowMs)) return
+            val budget = if (msg is StrangerMessage.Hello) helloRecords else strangerRecords
+            if (!invited && !budget.allows(nowMs)) return
             val (next, change) = stored.value.record(msg, nowMs, invited)
             stored.put(next)
             change to next.requests.firstOrNull { it.address == msg.address }

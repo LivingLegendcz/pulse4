@@ -72,8 +72,8 @@ class PairingRequestListTest {
         val (upgraded, change) = full.decline(address(0)).record(hello(50), t0 + 3 * minute, invited = true)
         assertEquals(PairingRequests.Change.UPDATED, change)
         assertTrue(upgraded.pending.single { it.address == address(50) }.invited)
-        // Invited once, invited for good: a later hello without the invitation does not demote it.
-        assertTrue(upgraded.record(hello(50), t0 + 5 * minute).first.pending.single { it.address == address(50) }.invited)
+        // Audit 2026-12-23 (10, finding 18): a later hello without a valid invitation drops the priority again.
+        assertEquals(false, upgraded.record(hello(50), t0 + 5 * minute).first.pending.single { it.address == address(50) }.invited)
     }
 
     @Test
@@ -234,5 +234,14 @@ class PairingRequestListTest {
         assertEquals(PairingRequests(declined = listOf(address(9))), PairingRequests.decode(older))
         assertEquals(PairingRequests(), PairingRequests.decode("{broken"))
         assertEquals(PairingRequests(), PairingRequests.decode(null))
+    }
+
+    @Test
+    fun `a later hello without a valid invitation drops the invited priority`() {
+        // Audit 2026-12-23 (10, finding 18): the invitation was rotated; the old one no longer gives priority.
+        val asked = PairingRequests().record(hello(7, sentAtMs = 1_000), t0, invited = true).first
+        assertTrue(asked.pending.single().invited)
+        val later = asked.record(hello(7, sentAtMs = 2_000), t0 + 2 * minute, invited = false).first
+        assertEquals(false, later.pending.single().invited)
     }
 }

@@ -92,7 +92,13 @@ class NearbyHandoff(
             val id = peer.advert.token
             if (id == token || id in done) return
             // Omezení paměti: víc telefonů naráz u jednoho stolu nebude.
-            if (seen.size >= MAX_SEEN && !seen.containsKey(id)) return
+            if (seen.size >= MAX_SEEN && !seen.containsKey(id)) {
+                // Audit 2026-12-23 (10, finding 13): adverts that went quiet, gave up or are done make room first, so
+                // a stranger's burst of adverts does not keep a real contact out for the rest of the session.
+                val now = System.currentTimeMillis()
+                seen.entries.removeIf { (k, v) -> k in done || v.failures >= MAX_FAILURES || now - v.lastSeenMs > timing.freshMs }
+                if (seen.size >= MAX_SEEN) return
+            }
             val entry = seen.getOrPut(id) { Seen(peer, System.currentTimeMillis()) }
             // Adresa Bluetooth se za běhu mění, platí poslední viděná.
             entry.peer = peer

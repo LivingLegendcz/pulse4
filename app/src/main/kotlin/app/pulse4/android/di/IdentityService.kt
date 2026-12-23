@@ -261,8 +261,12 @@ internal class IdentityService(
     fun aliases() = IdentityAliasStore.load(settings::getRaw)
 
     private fun addAlias(alias: IdentityAlias) {
-        IdentityAliasStore.add(settings::getRaw, settings::put, alias)
+        IdentityAliasStore.add(settings::getRaw, settings::put, alias, familyLinkIds())
     }
+
+    /** Audit 2026-12-23 (10, finding 22): identities of this phone's family links, whose retired keys stay. */
+    private fun familyLinkIds(): Set<String> =
+        runCatchingCancellable { share.familyLinks().flatMap { listOf(it.parentId, it.childId) }.toSet() }.getOrDefault(emptySet())
 
     // ------------------------------------------------------------------ own rotation
 
@@ -827,6 +831,7 @@ internal class IdentityService(
                     IdentityAliasStore.add(
                         settings::getRaw, settings::put,
                         IdentityAlias(r.oldId, r.newId, r.oldPublicKeyB64, IdentityChangeKind.OWN_ROTATION, nowMs),
+                        db.familyLinks().allNow().flatMap { listOf(it.parentId, it.childId) }.toSet(),
                     )
                     settings.put(
                         ROTATION_KEY,

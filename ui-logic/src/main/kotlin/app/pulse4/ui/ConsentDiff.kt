@@ -69,7 +69,7 @@ object ConsentDiff {
                 d
             }
         }
-        ConsentSubject.GUARDIAN_ADD -> describeGuardianAdd(request, nameOf, ownKeyDigest, verifiedSource = true)
+        ConsentSubject.GUARDIAN_ADD -> describeGuardianAdd(request, nameOf, ownKeyDigest)
     }
 
     /**
@@ -110,19 +110,16 @@ object ConsentDiff {
         r: GuardianConsentRequest,
         nameOf: (String) -> String,
         ownKeyDigest: String? = null,
-        verifiedSource: Boolean = false,
     ): Description {
         val name = r.subjectName.orEmpty().ifBlank { "neznámý kontakt" }
         val resolved = nameOf(r.subjectId)
         val own = keyFingerprint(ownKeyDigest)
         val claimed = keyFingerprint(r.subjectKeyDigest)
         val mismatch = own.isNotEmpty() && claimed.isNotEmpty() && !ownKeyDigest.equals(r.subjectKeyDigest, ignoreCase = true)
-        val fingerprint = own.ifEmpty { claimed }
-        val fingerprintLabel = when {
-            !verifiedSource -> "Kontrolní kód"
-            own.isNotEmpty() -> "Kontrolní kód (z vašich kontaktů)"
-            else -> "Kontrolní kód (jen podle dítěte, neověřený)"
-        }
+        // Audit 2026-12-23 (10, finding 3): a code that only the child's request carries is not bound to the person the
+        // guardian would compare it with, so it is not offered as a check. The guardian pairs with the parent first.
+        val fingerprint = own
+        val fingerprintLabel = "Kontrolní kód (z vašich kontaktů)"
         return Description(
             title = Labels.consentSubject(r.subject),
             headline = "Dítě chce přidat dalšího rodiče: $name.",
@@ -134,7 +131,16 @@ object ConsentDiff {
                 if (mismatch) {
                     add(Line(Kind.INFO, "Upozornění", "Kontrolní kód od dítěte nesouhlasí s vaším kontaktem ($claimed). Neschvalujte."))
                 }
-                add(Line(Kind.INFO, "Ověření", "Kontrolní kód si s druhým rodičem porovnejte osobně nebo telefonem. Neschvalujte, pokud ho neznáte."))
+                if (own.isNotEmpty()) {
+                    add(Line(Kind.INFO, "Ověření", "Kontrolní kód si s druhým rodičem porovnejte osobně nebo telefonem. Neschvalujte, pokud ho neznáte."))
+                } else {
+                    add(
+                        Line(
+                            Kind.INFO, "Upozornění",
+                            "Tohoto rodiče nemáte v kontaktech, takže ho nejde ověřit. Nejdřív se s ním spárujte osobně, potom žádost schvalte.",
+                        ),
+                    )
+                }
                 add(Line(Kind.INFO, "Důsledek", "Nový rodič bude moci stejně jako vy schvalovat žádosti dítěte. Rodiče jsou si rovni a nemohou se navzájem odebrat."))
             },
         )

@@ -153,12 +153,25 @@ class DataErasure internal constructor(
          * znovu načte nastavení z databáze. Vrací tabulky, které se smazat nepodařilo.
          */
         fun wipeHealthData(db: AppDatabase, dataDirs: List<File>): List<String> {
+            // Audit 2026-12-23 (10, finding 25): a plain DELETE only marks the pages free, so the erased rows stay in
+            // the file (and in the WAL) until SQLite happens to reuse them. secure_delete overwrites them as they are
+            // freed; the checkpoint and VACUUM then rewrite the file without the old pages.
+            runCatchingCancellable { runBlocking { db.useWriterConnection { it.execSQL("PRAGMA secure_delete = ON") } } }
             val failed = HEALTH_TABLES.filter { table ->
                 runCatchingCancellable { runBlocking { db.useWriterConnection { it.execSQL("DELETE FROM $table") } } }.isFailure
             }
             runCatchingCancellable { db.backup().deleteSettings(HEALTH_SETTINGS) }
             runCatchingCancellable { ShareChangeLog(db).clear() }
             for (dir in dataDirs) runCatchingCancellable { dir.listFiles()?.forEach { it.deleteRecursively() } }
+            runCatchingCancellable {
+                runBlocking {
+                    db.useWriterConnection {
+                        it.execSQL("PRAGMA wal_checkpoint(TRUNCATE)")
+                        it.execSQL("VACUUM")
+                        it.execSQL("PRAGMA wal_checkpoint(TRUNCATE)")
+                    }
+                }
+            }
             return failed
         }
     }

@@ -129,7 +129,11 @@ class ConsentDiffTest {
         // Audit 2026-12: the guardian sees how the id resolves in their own contacts and a key fingerprint to
         // compare in person, never the raw id.
         assertEquals("?", da.lines.first { it.label == "Ve vašich kontaktech" }.text)
-        assertEquals("abab abab abab abab", da.lines.first { it.label == "Kontrolní kód" }.text)
+        // Audit 2026-12-23 (10, finding 3): without an own contact the child's code is not offered as a check.
+        assertFalse(da.lines.any { it.text.contains("abab") })
+        assertTrue(da.lines.any { it.label == "Upozornění" && it.text.contains("nemáte v kontaktech") })
+        val withOwn = ConsentDiff.describeForGuardian(add, approvedBaseline = null, ownKeyDigest = "ab".repeat(32), nameOf = ::nameOf)
+        assertEquals("abab abab abab abab", withOwn.lines.first { it.label == "Kontrolní kód (z vašich kontaktů)" }.text)
         assertFalse(da.lines.any { it.text.contains("new-guardian") })
     }
 

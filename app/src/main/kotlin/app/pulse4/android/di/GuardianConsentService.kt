@@ -1030,6 +1030,12 @@ internal class GuardianConsentService(
                     it.request.childId == req.childId
             }
             .forEach { coGuardians.stopWaiting(it, ConsentStatus.SUPERSEDED) }
+        // Audit 2026-12-23 (10, finding 28): one child's phone can keep only so many questions open with its guardian;
+        // a flood of requests for ever new subjects would otherwise grow the table and the guardian's list for ever.
+        val openFromChild = items(ConsentRole.GUARDIAN_IN).count { it.status == ConsentStatus.PENDING && it.request.childId == req.childId }
+        if (openFromChild >= MAX_PENDING_REQUESTS_PER_CHILD) {
+            return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
+        }
         val sanitizedReq = if (req.displayNames.isEmpty()) req else req.copy(displayNames = mergeDisplayNames(req.displayNames))
         putRow(sanitizedReq, ConsentRole.GUARDIAN_IN, ConsentStatus.PENDING, nowMs, peerId = author, linkId = link.id)
         return applied
@@ -1850,6 +1856,9 @@ internal class GuardianConsentService(
         /** How many ended links with one child are said again at once ([remindOfEndedLink]); the newest ones. */
         const val MAX_ENDED_LINK_REMINDERS = 3
         const val UNUSED_DECISION_WINDOW_MS = 30L * 24 * 3600 * 1000
+
+        /** Audit 2026-12-23 (10, finding 28): open consent questions one child's phone can have with this guardian. */
+        const val MAX_PENDING_REQUESTS_PER_CHILD = 50
     }
 }
 

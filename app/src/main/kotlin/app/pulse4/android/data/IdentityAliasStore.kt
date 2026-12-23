@@ -33,14 +33,43 @@ object IdentityAliasStore {
 
     fun load(getRaw: (String) -> String?): IdentityAliases = IdentityAliases(decode(getRaw(KEY)))
 
-    /** Records [alias]; an older entry for the same old id is replaced. Returns the stored list. */
-    fun add(getRaw: (String) -> String?, put: (String, String) -> Unit, alias: IdentityAlias): List<IdentityAlias> {
+    /**
+     * Records [alias]; an older entry for the same old id is replaced. Returns the stored list.
+     *
+     * Audit 2026-12-23 (10, finding 22): [linkedIds] are the identities of this phone's family links (guardians and
+     * children). A retired key that leads to one of them still verifies approvals and releases, so when the list is
+     * full the oldest of the other entries go first, never those.
+     */
+    fun add(
+        getRaw: (String) -> String?,
+        put: (String, String) -> Unit,
+        alias: IdentityAlias,
+        linkedIds: Set<String> = emptySet(),
+    ): List<IdentityAlias> {
         val entries = decode(getRaw(KEY)).filterNot { it.oldId == alias.oldId } + alias
-        val next = withoutDeepChain(entries, alias.newId)
-            .sortedBy { it.atMs }
-            .takeLast(MAX_ENTRIES)
+        val chained = withoutDeepChain(entries, alias.newId).sortedBy { it.atMs }
+        val next = if (chained.size <= MAX_ENTRIES) {
+            chained
+        } else {
+            val byOld = chained.associateBy { it.oldId }
+            val pinned = chained.filter { leadsTo(it, byOld, linkedIds) }.takeLast(MAX_ENTRIES).toSet()
+            val others = chained.filterNot { it in pinned }.takeLast(MAX_ENTRIES - pinned.size).toSet()
+            chained.filter { it in pinned || it in others }
+        }
         put(KEY, encode(next))
         return next
+    }
+
+    /** Does the chain of [alias] end at (or pass through) one of [ids]? Cycles are cut. */
+    private fun leadsTo(alias: IdentityAlias, byOld: Map<String, IdentityAlias>, ids: Set<String>): Boolean {
+        if (ids.isEmpty()) return false
+        val seen = HashSet<String>()
+        var id = alias.newId
+        while (seen.add(id)) {
+            if (id in ids) return true
+            id = byOld[id]?.newId ?: return false
+        }
+        return false
     }
 
     /**

@@ -252,14 +252,14 @@ class SyncTest {
     /** Jednoduchá síť: doručí zprávy v zadaném pořadí a případně je zduplikuje. */
     @Test fun `two days offline with shuffled and duplicated delivery loses nothing and multiplies nothing`() {
         val (st, mk) = receiverFor("bob", setOf("josef")); val r = mk(st)
-        val msgs = (1L..30L).map { upsert(it, key = "d${it % 5}") } // 5 objektů, 6 verzí každý
+        val msgs = (1L..30L).map { upsert(it, key = "2026-01-0${it % 5 + 1}") } // 5 objektů, 6 verzí každý
         val rnd = Random(42)
         val delivery = (msgs + msgs.shuffled(rnd).take(15)).shuffled(rnd)
         delivery.forEach { r.receive("josef", Wire.encode(it), 100) }
         assertEquals(5, st.objects.size)
         for (k in 0 until 5) {
-            val expectedMax = msgs.filter { it.envelope.objectId == "d$k" }.maxOf { it.envelope.objectVersion }
-            assertEquals(expectedMax, st.objects.getValue("josef|daily|d$k").first)
+            val expectedMax = msgs.filter { it.envelope.objectId == "2026-01-0${k + 1}" }.maxOf { it.envelope.objectVersion }
+            assertEquals(expectedMax, st.objects.getValue("josef|daily|2026-01-0${k + 1}").first)
         }
         assertEquals(30, st.receipts.size) // žádné násobení, každá událost zaznamenána jednou
     }

@@ -223,7 +223,9 @@ private fun recorded(existing: PairingRequest?, msg: StrangerMessage, invited: B
     return when (msg) {
         is StrangerMessage.Hello ->
             seen.copy(
-                pub = msg.pub, name = msg.name, invited = seen.invited || invited, helloAtMs = maxOf(seen.helloAtMs, msg.sentAtMs),
+                // Audit 2026-12-23 (10, finding 18): přednost pozvaného platí jen pro pozdrav, který pozvánku platnou právě
+                // teď nese. Po výměně pozvánky (nebo s pozdravem bez ní) se žádost řadí zase mezi nepozvané.
+                pub = msg.pub, name = msg.name, invited = invited, helloAtMs = maxOf(seen.helloAtMs, msg.sentAtMs),
                 // Mezi pozvané se řadí od chvíle, kdy pozvánku předložil: dřívější stopa mu nedá přednost před ostatními.
                 firstSeenMs = if (invited && !seen.invited) nowMs else seen.firstSeenMs,
             ) to if (existing?.verified == true) PairingRequests.Change.UPDATED else PairingRequests.Change.NEW_REQUEST

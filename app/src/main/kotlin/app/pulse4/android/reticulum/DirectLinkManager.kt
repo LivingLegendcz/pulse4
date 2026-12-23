@@ -346,7 +346,9 @@ internal class DirectLinkManager(
         if (unidentified.size >= MAX_UNIDENTIFIED_INBOUND) {
             unidentified.minByOrNull { it.createdAtMs }?.let { removeLink(it, REASON_LINK_CLOSED, sendClose = false, after = null) }
         }
-        val hops = raw.getOrNull(1)?.toInt()?.and(BYTE_MASK) ?: 0
+        // Audit 2026-12-23 (10, finding 14): the hop count is the sender's word; an unproven link does not get a longer
+        // deadline (and so a longer hold on one of the few unidentified slots) than a real path of this length needs.
+        val hops = (raw.getOrNull(1)?.toInt()?.and(BYTE_MASK) ?: 0).coerceAtMost(MAX_INBOUND_HOPS)
         val link = DirectLink(
             session = session,
             inbound = true,
@@ -601,6 +603,9 @@ internal class DirectLinkManager(
         /** `RNS.Reticulum.DEFAULT_PER_HOP_TIMEOUT`. */
         internal const val PER_HOP_TIMEOUT_MS = 6_000L
         internal const val MAX_UNIDENTIFIED_INBOUND = 8
+
+        /** Hops counted for the deadline of an inbound link that has not identified itself yet. */
+        internal const val MAX_INBOUND_HOPS = 16
         internal const val MAX_LINK_REQUESTS_PER_WINDOW = 30
         internal const val LINK_REQUEST_WINDOW_MS = 60_000L
         internal const val IDENTIFY_GRACE_MS = 10_000L

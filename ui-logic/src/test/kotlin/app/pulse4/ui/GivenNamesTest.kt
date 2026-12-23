@@ -45,4 +45,15 @@ class GivenNamesTest {
         assertFalse(GivenNames.sameLooking("Jana", "Jan"))
         assertFalse(GivenNames.sameLooking("...", "  "))
     }
+
+    @Test
+    fun `names in look-alike letters of another script read the same, mixed scripts are flagged`() {
+        // Audit 2026-12-23 (10, finding 19).
+        assertTrue(GivenNames.sameLooking("Mama", "\u041C\u0430\u043C\u0430"), "all-Cyrillic look-alike")
+        assertTrue(GivenNames.sameLooking("Petr", "\u0420etr"), "Cyrillic P in a Latin name")
+        assertTrue(GivenNames.mixedScripts("M\u0430ma"))
+        assertFalse(GivenNames.mixedScripts("Jana Nov\u00e1kov\u00e1"))
+        assertFalse(GivenNames.mixedScripts("\u041C\u0430\u043C\u0430"))
+        assertTrue((GivenNames.label(stranger, emptyMap(), "M\u0430ma") as GivenNames.Given).lookalike)
+    }
 }

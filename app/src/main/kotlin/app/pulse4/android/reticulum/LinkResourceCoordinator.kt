@@ -376,7 +376,10 @@ internal class LinkResourceCoordinator {
                     } else {
                         true
                     }
-                    if (partial == null ||
+                    // Audit 2026-12-23 (10, finding 15): one receiver at a time for the next segment of a transfer; a
+                    // replayed or repeated advertisement does not start another one beside it.
+                    val alreadyReceiving = inbound.values.any { it.originalHashHex == origHex }
+                    if (partial == null || alreadyReceiving ||
                         adv.segmentIndex != partial.nextSegmentIndex ||
                         adv.totalSegments != partial.totalSegments ||
                         adv.isResponse != partial.isResponse ||

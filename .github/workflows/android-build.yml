@@ -148,6 +148,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      # Audit 2026-12-23 (10, finding 20): only a commit that is on main goes to Google Play, whatever branch the
+      # release tag was put on.
+      - name: Release commit is on main
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::Release commit $GITHUB_SHA is not on main"; exit 1; }
 
       # Change the checked-out build file only on the runner; do not commit version bumps.
       - name: Set Android version from GitHub release tag

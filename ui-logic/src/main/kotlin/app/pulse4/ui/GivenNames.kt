@@ -44,7 +44,12 @@ object GivenNames {
         return when {
             id in ownNames -> ownNames[id]?.trim()?.takeIf { it.isNotEmpty() }?.let { Own(id, it) } ?: Unknown(id)
             name == null -> Unknown(id)
-            else -> Given(id, name, lookalike = ownNames.any { (other, own) -> other != id && own != null && sameLooking(own, name) })
+            else -> Given(
+                id,
+                name,
+                lookalike = mixedScripts(name) ||
+                    ownNames.any { (other, own) -> other != id && own != null && sameLooking(own, name) },
+            )
         }
     }
 
@@ -57,6 +62,36 @@ object GivenNames {
         return x.isNotEmpty() && x == skeleton(b)
     }
 
+    /**
+     * Audit 2026-12-23 (10, finding 19): letters of two scripts in one name ("Mаma" with a Cyrillic "а") are how a
+     * name is made to read like another one; nobody names a person like that. Such a name always shows the address.
+     */
+    fun mixedScripts(s: String): Boolean {
+        val scripts = HashSet<Character.UnicodeScript>()
+        var i = 0
+        while (i < s.length) {
+            val cp = s.codePointAt(i)
+            i += Character.charCount(cp)
+            if (!Character.isLetter(cp)) continue
+            val script = Character.UnicodeScript.of(cp)
+            if (script != Character.UnicodeScript.COMMON && script != Character.UnicodeScript.INHERITED) scripts += script
+        }
+        return scripts.size > 1
+    }
+
     private fun skeleton(s: String): String =
         Normalizer.normalize(s, Normalizer.Form.NFKD).filter { it.isLetterOrDigit() }.lowercase()
+            .map { CONFUSABLES[it] ?: it }.joinToString("")
+
+    /**
+     * Audit 2026-12-23 (10, finding 19): Cyrillic and Greek letters that look like Latin ones, so a name written all
+     * in the other script ("Мата" for "Mama") still reads as the same name.
+     */
+    private val CONFUSABLES: Map<Char, Char> = mapOf(
+        'а' to 'a', 'в' to 'b', 'е' to 'e', 'ё' to 'e', 'к' to 'k', 'м' to 'm', 'н' to 'h', 'о' to 'o', 'р' to 'p',
+        'с' to 'c', 'т' to 't', 'у' to 'y', 'х' to 'x', 'і' to 'i', 'ї' to 'i', 'ј' to 'j', 'ѕ' to 's', 'һ' to 'h',
+        'ԁ' to 'd', 'ԛ' to 'q', 'ԝ' to 'w', 'ӏ' to 'l', 'ь' to 'b',
+        'α' to 'a', 'β' to 'b', 'ε' to 'e', 'η' to 'n', 'ι' to 'i', 'κ' to 'k', 'μ' to 'u', 'ν' to 'v', 'ο' to 'o',
+        'ρ' to 'p', 'τ' to 't', 'υ' to 'u', 'χ' to 'x', 'ω' to 'w',
+    )
 }

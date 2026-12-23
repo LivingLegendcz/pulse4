@@ -21,4 +21,14 @@ class ProjectionObjectCapTest {
         assertEquals(RejectReason.NOT_PERMITTED, assertIs<Outcome.Rejected>(rx.receive("josef", upsert("2026-12-02", 1), 11)).reason)
         assertIs<Outcome.Applied>(rx.receive("josef", upsert("2026-12-01", 2), 12))
     }
+
+    @Test
+    fun `a daily object must be named by a real day`() {
+        // Audit 2026-12-23 (10, finding 34).
+        val rx = Receiver("bob", MemReceiverStore(setOf("josef")), BuiltInHandlers.all(), AckSink { _, _ -> })
+        for (bad in listOf("x1", "2026-13-01", "2026-1-01", "9999-01-01", "+2026-01-01")) {
+            assertEquals(RejectReason.INVALID_PAYLOAD, assertIs<Outcome.Rejected>(rx.receive("josef", upsert(bad, 1), 10)).reason, bad)
+        }
+        assertIs<Outcome.Applied>(rx.receive("josef", upsert("2026-02-28", 1), 10))
+    }
 }

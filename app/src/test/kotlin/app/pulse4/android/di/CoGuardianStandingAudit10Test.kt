@@ -1,5 +1,6 @@
 package app.pulse4.android.di
 
+import app.pulse4.android.data.IdentityAliasStore
 import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.ConsentCanonical
 import app.pulse4.sharing.ConsentRecord
@@ -10,6 +11,8 @@ import app.pulse4.sharing.GuardianConsentPolicy
 import app.pulse4.sharing.GuardianConsentRequest
 import app.pulse4.sharing.GuardianConsentSync
 import app.pulse4.sharing.GuardianDecision
+import app.pulse4.sharing.IdentityAlias
+import app.pulse4.sharing.IdentityChangeKind
 import app.pulse4.sync.Kinds
 import app.pulse4.sync.MessageBuilder
 import app.pulse4.sync.Outcome
@@ -203,5 +206,80 @@ internal class CoGuardianStandingAudit10Test : IdentityWorld() {
         assertTrue(row.proof != DecisionProof.VERIFIED && row.proof != DecisionProof.OWN)
         // Nothing that key ever signed is shown as a checked decision of a guardian any more.
         assertTrue(shown(f.mom).none { it.decision?.guardianId == old.id && it.proof == DecisionProof.VERIFIED })
+    }
+
+    // ------------------------------------------------------------------ finding 24 meets finding 22
+
+    /**
+     * Many contacts changed their key once each: [count] entries in the record of key changes of [phone], written
+     * from [firstAt] on, as the phone itself would have written them (audit 10, finding 22).
+     */
+    private fun otherKeyChanges(phone: Phone, count: Int, firstAt: Long) {
+        val entries = phone.identity.aliases().entries + (0 until count).map { i ->
+            IdentityAlias("contact-$i-old", "contact-$i-new", "key-$i", IdentityChangeKind.SIGNED_ROTATION, firstAt + i)
+        }
+        phone.settings.put(IdentityAliasStore.KEY, IdentityAliasStore.encode(entries))
+    }
+
+    /** One more contact of [phone] changes its key, and the phone follows the signed change. */
+    private fun contactChangesKey(phone: Phone, name: String, seed: Int, at: Long) {
+        val contact = Phone(name, seed)
+        phone.knows(contact); contact.knows(phone)
+        contact.identity.startRotation(at).getOrThrow()
+        assertTrue(deliver(contact, phone, at + 1).any { it is Outcome.Applied }, "precondition: $name's change is followed")
+    }
+
+    @Test
+    fun `a full record of key changes does not give a key that was replaced in person its word back`() {
+        val f = Parents()
+        val second = f.ask("g-2", now + 40)
+        val old = f.dad.keys
+        val dadNew = Phone("Dad new phone", 5)
+        f.mom.knows(dadNew)
+        f.mom.identity.confirmNewIdentity(old.id, dadNew.id, now + 50).getOrThrow()
+
+        // The record of key changes on mom's phone fills up (many contacts, one change each), and two more follow.
+        otherKeyChanges(f.mom, IdentityAliasStore.MAX_ENTRIES - 1, now + 100)
+        contactChangesKey(f.mom, "Aunt", 6, now + 10_000)
+        contactChangesKey(f.mom, "Uncle", 7, now + 20_000)
+        assertEquals(IdentityAliasStore.MAX_ENTRIES, f.mom.identity.aliases().entries.size, "precondition: the record is full and lost entries")
+
+        // The lost key signs an approval; the child's phone passes it on, with the key.
+        forgedSync(
+            f.kid, f.mom, now + 30_000, ConsentRecord(second, ConsentStatus.APPROVED, decision(old, second, now + 29_000)),
+            keys = mapOf(old.id to old.publicKeyB64),
+        )
+        val row = shown(f.mom).single { it.requestId == second.requestId }
+        assertEquals(ConsentStatus.PENDING, row.status, "mom is still asked")
+        assertTrue(row.proof != DecisionProof.VERIFIED && row.proof != DecisionProof.OWN)
+        assertTrue(shown(f.mom).none { it.decision?.guardianId == old.id && it.proof == DecisionProof.VERIFIED })
+    }
+
+    @Test
+    fun `a full record of key changes does not give a key that was replaced by a signed change more than it had`() {
+        val f = Parents()
+        val first = f.ask("g-1", now + 30)
+        assertTrue(f.dad.share.decideConsent(first.requestId, true, now + 32).isSuccess)
+        deliver(f.dad, f.kid, now + 33)
+        deliver(f.kid, f.mom, now + 34)
+        val second = f.ask("g-2", now + 40)
+        val old = f.dad.keys
+        f.dad.identity.startRotation(now + 50).getOrThrow()
+        assertTrue(deliver(f.dad, f.mom, now + 51).any { it is Outcome.Applied })
+
+        otherKeyChanges(f.mom, IdentityAliasStore.MAX_ENTRIES - 1, now + 100)
+        contactChangesKey(f.mom, "Aunt", 6, now + 10_000)
+        contactChangesKey(f.mom, "Uncle", 7, now + 20_000)
+        assertEquals(IdentityAliasStore.MAX_ENTRIES, f.mom.identity.aliases().entries.size, "precondition: the record is full and lost entries")
+
+        // Whoever holds the retired key signs an approval of the second sharing; the child's phone passes it on, with the key.
+        forgedSync(
+            f.kid, f.mom, now + 30_000, ConsentRecord(second, ConsentStatus.APPROVED, decision(old, second, now + 29_000)),
+            keys = mapOf(old.id to old.publicKeyB64),
+        )
+        val row = shown(f.mom).single { it.requestId == second.requestId }
+        assertEquals(ConsentStatus.PENDING, row.status, "mom is still asked")
+        assertTrue(row.proof != DecisionProof.VERIFIED && row.proof != DecisionProof.OWN)
+        assertEquals(DecisionProof.VERIFIED, shown(f.mom).single { it.requestId == first.requestId }.proof, "what it signed in its time stays checked")
     }
 }

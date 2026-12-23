@@ -18,6 +18,7 @@ import app.pulse4.sharing.FamilyLink
 import app.pulse4.sharing.FamilyLinkStatus
 import app.pulse4.sharing.GuardianCarryOver
 import app.pulse4.sharing.GuardianConsentPolicy
+import app.pulse4.sharing.GuardianConsentRequest
 import app.pulse4.sharing.GuardianDecision
 import app.pulse4.sharing.IdentityAlias
 import app.pulse4.sharing.IdentityChangeKind
@@ -261,12 +262,8 @@ internal class IdentityService(
     fun aliases() = IdentityAliasStore.load(settings::getRaw)
 
     private fun addAlias(alias: IdentityAlias) {
-        IdentityAliasStore.add(settings::getRaw, settings::put, alias, familyLinkIds())
+        IdentityAliasStore.add(settings::getRaw, settings::put, alias, runCatchingCancellable { guardianRecordIds(db) }.getOrDefault(emptySet()))
     }
-
-    /** Audit 2026-12-23 (10, finding 22): identities of this phone's family links, whose retired keys stay. */
-    private fun familyLinkIds(): Set<String> =
-        runCatchingCancellable { share.familyLinks().flatMap { listOf(it.parentId, it.childId) }.toSet() }.getOrDefault(emptySet())
 
     // ------------------------------------------------------------------ own rotation
 
@@ -804,6 +801,31 @@ internal class IdentityService(
             }.toMap()
 
         /**
+         * Audit 2026-12-23 (10, finding 22): the identities whose retired keys stay when the record of key changes
+         * is full ([IdentityAliasStore.add]): this phone's family links, and whoever its guardian consent rows name
+         * as a guardian, as one who decides, as one who decided, or as one to be added.
+         *
+         * The rows are part of it since audit 10 (10, 24). A guardian's phone knows the other guardians of a child
+         * from those rows alone (they are no family links of its own), and the rows keep the id a guardian had when
+         * they were signed. What a replaced key of such a guardian is still worth is read from the record of key
+         * changes; with its entry pushed out, a key that the child's phone passes on answered for the old id again,
+         * and vouched for anything.
+         */
+        internal fun guardianRecordIds(db: AppDatabase): Set<String> {
+            val ids = HashSet<String>()
+            db.familyLinks().allNow().forEach { ids += it.parentId; ids += it.childId }
+            for (row in db.guardianConsents().allNow()) {
+                val request = runCatchingCancellable { Wire.json.decodeFromString(GuardianConsentRequest.serializer(), row.requestJson) }.getOrNull()
+                    ?: continue
+                ids += request.guardianIds
+                if (request.subject == ConsentSubject.GUARDIAN_ADD) ids += request.subjectId
+                row.decisionJson?.let { raw -> runCatchingCancellable { Wire.json.decodeFromString(GuardianDecision.serializer(), raw) }.getOrNull() }
+                    ?.let { ids += it.guardianId }
+            }
+            return ids
+        }
+
+        /**
          * Startup, before the bridge reads the identity: a requested switch is carried out. The database moves first
          * (one transaction, phase SWITCHED), the secret second; a crash in between is finished at the next start
          * because the pending seed is deleted only after the identity secret was replaced.
@@ -831,7 +853,7 @@ internal class IdentityService(
                     IdentityAliasStore.add(
                         settings::getRaw, settings::put,
                         IdentityAlias(r.oldId, r.newId, r.oldPublicKeyB64, IdentityChangeKind.OWN_ROTATION, nowMs),
-                        db.familyLinks().allNow().flatMap { listOf(it.parentId, it.childId) }.toSet(),
+                        guardianRecordIds(db),
                     )
                     settings.put(
                         ROTATION_KEY,

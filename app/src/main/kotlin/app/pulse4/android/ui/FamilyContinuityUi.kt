@@ -491,15 +491,22 @@ private fun SuccessionNoticeRow(info: FamilyContinuityInfo, n: SuccessionNotice,
         else -> stringResource(R.string.succession_notice_waiting, child, old, new)
     }
     Text(text, style = MaterialTheme.typography.bodySmall, color = if (n.unexpected) FcWarn else FcSoft)
-    // Tenth audit, follow-up to finding 4: on the replaced guardian's phone the link to the child ended with the
-    // completion, and the child is gone from the list of supervised children. The notice says why.
-    if (n.linkEndedAtMs != null) {
-        Text(stringResource(R.string.succession_notice_link_ended, child), style = MaterialTheme.typography.bodySmall, color = if (n.unexpected) FcWarn else FcSoft)
-    }
+    LinkEndedLine(n, child)
     when {
         status != null -> Unit
         n.vetoedAtMs != null -> Text(stringResource(R.string.succession_vetoed_by_you), style = MaterialTheme.typography.labelSmall, color = FcMuted)
         else -> TextButton(onClick = onVeto) { Text(stringResource(R.string.succession_veto), color = FcDanger) }
+    }
+}
+
+/**
+ * Tenth audit, follow-up to finding 4: on the replaced guardian's phone the link to the child ended with the
+ * completion, and the child is gone from the list of supervised children. The notice says why.
+ */
+@Composable
+private fun LinkEndedLine(n: SuccessionNotice, child: String) {
+    if (n.linkEndedAtMs != null) {
+        Text(stringResource(R.string.succession_notice_link_ended, child), style = MaterialTheme.typography.bodySmall, color = if (n.unexpected) FcWarn else FcSoft)
     }
 }
 

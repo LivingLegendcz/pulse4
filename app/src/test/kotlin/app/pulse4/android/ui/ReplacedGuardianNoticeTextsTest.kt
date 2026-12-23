@@ -26,10 +26,12 @@ class ReplacedGuardianNoticeTextsTest {
             .substringAfter("private fun SuccessionNoticeRow(", "").substringBefore("private fun MajorityNoticesCard(")
         assertTrue(row.isNotEmpty(), "the row of a succession notice is where this test looks for it")
         // Said exactly when the link ended with the completion, and about the child the notice came from.
+        val line = row.substringAfter("private fun LinkEndedLine(n: SuccessionNotice, child: String) {", "")
         assertTrue(
-            Regex("""if \(n\.linkEndedAtMs != null\) \{\s+Text\(stringResource\(R\.string\.succession_notice_link_ended, child\)""").containsMatchIn(row),
-            "the row of a notice does not say that the link ended",
+            Regex("""^\s+if \(n\.linkEndedAtMs != null\) \{\s+Text\(stringResource\(R\.string\.succession_notice_link_ended, child\)""").containsMatchIn(line),
+            "the line does not say that the link ended, or says it at another time",
         )
+        assertTrue("\n    LinkEndedLine(n, child)\n" in row.substringBefore("private fun LinkEndedLine("), "the row of a notice does not show the line")
         // The notices are on the screen whether or not this phone still supervises anybody.
         val sections = file("src/main/kotlin/app/pulse4/android/ui/FamilyContinuityUi.kt")
             .substringAfter("internal fun FamilyContinuitySections(", "").substringBefore("private fun ")

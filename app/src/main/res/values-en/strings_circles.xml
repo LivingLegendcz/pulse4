@@ -20,7 +20,9 @@
     <string name="circles_succession_cancel">Cancel</string>
     <string name="circles_succession_claim_sent">Your request to take over the circle was sent to its members.</string>
     <string name="circles_succession_claimed_admin_title">%1$s wants to take over the circle</string>
-    <string name="circles_succession_claimed_admin_text">%1$s has not heard from the admins of this circle for a long time. Unless you keep your role, %1$s becomes the only admin on %2$s and you stay a member.</string>
+    <!-- Tenth audit: an admin's phone that is on and connected answers the request by itself; the role passes only after a takeover that found the phone away. -->
+    <string name="circles_succession_claimed_admin_present_text">%1$s has not heard from the admins of this circle for a long time. Your phone is on and connected, though, so you stay admin without confirming anything and the request ends by itself within 14 days. Use the button to end it right away.</string>
+    <string name="circles_succession_claimed_admin_text">%1$s has not heard from the admins of this circle for a long time, and your phone was not connected for a while either. Unless you keep your role, %1$s becomes the only admin on %2$s and you stay a member.</string>
     <string name="circles_succession_keep_button">Stay admin</string>
     <string name="circles_succession_kept">You stay admin; the request to take over has ended.</string>
     <string name="circles_succession_claimed_mine">You take over the circle on %1$s unless an admin keeps the role by then.</string>

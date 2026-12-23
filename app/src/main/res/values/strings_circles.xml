@@ -24,7 +24,9 @@
     <string name="circles_succession_cancel">Zrušit</string>
     <string name="circles_succession_claim_sent">Žádost o převzetí správy jste poslali členům kruhu.</string>
     <string name="circles_succession_claimed_admin_title">%1$s chce převzít správu kruhu</string>
-    <string name="circles_succession_claimed_admin_text">Členovi %1$s se správci kruhu dlouho neozvali. Pokud si roli neponecháte, bude od %2$s jediným správcem a vy zůstanete členem.</string>
+    <!-- Desátý audit: telefon správce, který je zapnutý a připojený, na žádost odpovídá sám; role přechází jen po převzetí, které ho zastihlo mimo provoz. -->
+    <string name="circles_succession_claimed_admin_present_text">Členovi %1$s se správci kruhu dlouho neozvali. Váš telefon je ale zapnutý a připojený, takže správcem zůstáváte i bez potvrzení a žádost do 14 dní sama skončí. Tlačítkem ji ukončíte hned.</string>
+    <string name="circles_succession_claimed_admin_text">Členovi %1$s se správci kruhu dlouho neozvali a ani váš telefon nebyl delší dobu připojený. Pokud si roli neponecháte, bude od %2$s jediným správcem a vy zůstanete členem.</string>
     <string name="circles_succession_keep_button">Zůstat správcem</string>
     <string name="circles_succession_kept">Zůstáváte správcem, žádost o převzetí skončila.</string>
     <string name="circles_succession_claimed_mine">Správu kruhu převezmete %1$s, pokud si ji do té doby některý správce neponechá.</string>

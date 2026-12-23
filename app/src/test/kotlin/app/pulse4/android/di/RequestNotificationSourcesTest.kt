@@ -121,6 +121,27 @@ class RequestNotificationSourcesTest : ConsentWorld() {
         assertEquals(1, aliceNotes.poster.posted.count { it.startsWith("ADMIN_CLAIM:") })
     }
 
+    /** Tenth audit, follow-up to 6 and 7: the phone of an admin that is there answers the claim, and the claim ends by itself. */
+    @Test
+    fun `an admin whose phone is there is told of the claim until it ends by itself, without doing anything`() {
+        val alice = adult("alice", 3); val bob = adult("bob", 4); val carol = adult("carol", 5)
+        listOf(alice, bob, carol).forEach { p -> p.knows(*listOf(alice, bob, carol).filter { it !== p }.toTypedArray()) }
+        val g = Group("c1", "Fotbal", alice.id, alice.id, setOf(alice.id, bob.id, carol.id), 1L, admins = setOf(alice.id))
+        alice.share.saveAndBroadcastGroup(g)
+        settle(now, alice, bob, carol)
+        // alice's phone is on every day, as the transport notes it after an exchange
+        for (d in 0..60) app.pulse4.android.data.OwnPresence.note(alice.db, now + d * day)
+        val aliceNotes = Notes(alice).sync()
+        val later = now + 31 * day
+        bob.share.succession.claim("c1", bob.id, later).getOrThrow()
+        settle(later, alice, bob, carol)
+        assertEquals(1, aliceNotes.sync(later).visible(RequestKind.ADMIN_CLAIM).size, "she is told that bob claims the circle")
+        assertEquals(1, aliceNotes.sync(later + 13 * day).visible(RequestKind.ADMIN_CLAIM).size, "for the two weeks the others wait")
+        // It used to stay until she tapped "keep", and her phone followed a takeover that came meanwhile.
+        assertTrue(aliceNotes.sync(later + 14 * day + 1).visible(RequestKind.ADMIN_CLAIM).isEmpty(), "then the claim is over, and so is its notification")
+        assertEquals(1, aliceNotes.poster.posted.count { it.startsWith("ADMIN_CLAIM:") })
+    }
+
     @Test
     fun `a guardian is told who joined the child's circle, again when more join, until the guardian has seen it`() {
         val child = Party("child", 1); val guardian = Party("guardian", 2); val admin = Party("admin", 3)

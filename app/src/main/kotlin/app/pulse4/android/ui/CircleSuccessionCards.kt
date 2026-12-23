@@ -119,10 +119,17 @@ internal fun CircleSuccessionSection(sl: ServiceLocator, group: Group, meId: Str
 @Composable
 private fun ClaimCard(v: SuccessionView.Claimed, claimant: String, onKeep: () -> Unit) {
     val date = dateOf(v.claim.effectiveAtMs)
+    val follows = v.followsAtMs
     when {
+        // Tenth audit, follow-up: an admin's phone that is there answers the claim by itself, and says so. The role
+        // passes only after a takeover that found the phone away, from the day the phone itself counts.
         v.canKeep -> SuccessionCard(
             title = stringResource(R.string.circles_succession_claimed_admin_title, claimant),
-            text = stringResource(R.string.circles_succession_claimed_admin_text, claimant, date),
+            text = if (follows == null) {
+                stringResource(R.string.circles_succession_claimed_admin_present_text, claimant)
+            } else {
+                stringResource(R.string.circles_succession_claimed_admin_text, claimant, dateOf(follows))
+            },
             action = stringResource(R.string.circles_succession_keep_button),
             onAction = onKeep,
         )

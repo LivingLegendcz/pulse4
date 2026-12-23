@@ -361,7 +361,20 @@ class ServiceLocator internal constructor(
          */
         internal const val BRIDGE_IDLE_STOP_MS = 30_000L
 
-        /** Typy zpráv rodičovského souhlasu a rodinných vazeb, které se doručují okamžitým pumpem. */
+        /**
+         * Typy zpráv rodičovského souhlasu a rodinných vazeb, které se doručují okamžitým pumpem.
+         *
+         * Množina působí jen po přijetí zprávy ([hasUrgentQueued]): co obsluha přijaté zprávy zařadila do fronty jako
+         * odpověď, odejde hned a nečeká na další pravidelnou výměnu. Mezemi schránky, serveru ani fronty nehýbe.
+         *
+         * Desátý audit (dovětek k nálezům 4 a 27): patří sem i odmítnutí náhrady zástupce a námitka proti konci
+         * dohledu. Telefon zástupce je posílá znovu pokaždé, když telefon dítěte oznámení zopakuje (naposledy
+         * po uplynutí lhůty), a telefon nezletilého navrženého za zástupce odmítá sám; obojí vzniká při příjmu.
+         * Telefon dítěte po poslední výzvě čeká nejvýš hodinu, takže odpověď, která by čekala na další pravidelnou
+         * výměnu, mohla přijít pozdě. Samotné oznámení a ohlášení plnoletosti (i jejich poslední opakování) sem
+         * nepatří: zařazuje je běh sdílení, po kterém výměna následuje hned, a oznámení pro ztracený telefon zástupce
+         * leží ve frontě celé týdny, takže by telefon dítěte spouštěl okamžitou výměnu po každé přijaté zprávě.
+         */
         internal val URGENT_GUARDIAN_KINDS = setOf(
             Kinds.GUARDIAN_CONSENT_REQUEST,
             Kinds.GUARDIAN_CONSENT_APPROVED,
@@ -373,7 +386,16 @@ class ServiceLocator internal constructor(
             Kinds.FAMILY_LINK_RESPONSE,
             Kinds.FAMILY_LINK_REVOKE,
             Kinds.PROJECTION_REMOVE,
+            Kinds.GUARDIAN_SUCCESSION_VETO,
+            Kinds.GUARDIAN_AGE_MAJORITY_OBJECTION,
         )
+
+        /**
+         * Čeká ve frontě zpráva, která má odejít hned ([URGENT_GUARDIAN_KINDS])? Ptá se na to příjem po každé
+         * přijaté zprávě; pak spustí okamžitou výměnu.
+         */
+        internal fun hasUrgentQueued(rows: List<OutboxRow>): Boolean =
+            rows.any { it.state == app.pulse4.sync.DeliveryState.QUEUED.name && it.kind in URGENT_GUARDIAN_KINDS }
     }
 
     private val urgentPumpScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -465,11 +487,7 @@ class ServiceLocator internal constructor(
                 shareService.drainPendingRevokes()
                 contactPairing.afterReceive()
                 requestNotifier.reconcileSoon()
-                val hasUrgent = runCatchingCancellable {
-                    db.outbox().all().any {
-                        it.state == app.pulse4.sync.DeliveryState.QUEUED.name && it.kind in URGENT_GUARDIAN_KINDS
-                    }
-                }.getOrDefault(false)
+                val hasUrgent = runCatchingCancellable { hasUrgentQueued(db.outbox().all()) }.getOrDefault(false)
                 if (hasUrgent) shareService.scheduleUrgentShare()
             },
             suspended = { IdentityTransfer.suspended(settings::getRaw) },

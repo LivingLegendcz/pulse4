@@ -117,12 +117,11 @@ internal class CircleSuccessionService(
      * sent: every device judges that by what it heard itself.
      */
     private fun endAnswered(groups: Collection<Group>) {
-        for (g in groups) {
-            if (CircleSuccession.openClaim(g) == null) continue
-            val base = editBase(g.id) ?: continue
-            val open = CircleSuccession.openClaim(base) ?: continue
-            val by = answeredBy(base, open) ?: continue
-            save(base.copy(adminClaim = open.copy(keptBy = by)), base)
+        for (g in groups.filter { CircleSuccession.openClaim(it) != null }) {
+            val base = editBase(g.id)
+            val open = base?.let { CircleSuccession.openClaim(it) }
+            val by = open?.let { answeredBy(base, it) }
+            if (base != null && open != null && by != null) save(base.copy(adminClaim = open.copy(keptBy = by)), base)
         }
     }
 

@@ -253,11 +253,9 @@ object CircleSuccessionCheck {
      * was there after the claim was made, and the claim leads to no takeover here. A device that does not know
      * either moment has seen nothing of the kind.
      */
-    fun heardSince(w: SuccessionWitness): Boolean {
-        val heard = w.lastHeardFromAdminsMs ?: return false
-        val seen = w.claimSeenAtMs ?: return false
-        return heard >= seen
-    }
+    fun heardSince(w: SuccessionWitness): Boolean = heardSince(w.lastHeardFromAdminsMs, w.claimSeenAtMs)
+
+    private fun heardSince(heardMs: Long?, sinceMs: Long?): Boolean = heardMs != null && sinceMs != null && heardMs >= sinceMs
 
     /**
      * Does the open claim [held] of the stored copy make way for [other]? Only while it is new here
@@ -268,8 +266,9 @@ object CircleSuccessionCheck {
     private fun makesWay(held: AdminClaim, other: AdminClaim, w: SuccessionWitness, nowMs: Long): Boolean {
         val heldFor = w.heldSinceMs?.let { nowMs - it } ?: return false
         // Tenth audit (6, 7): a claim an admin answered by being there leads nowhere and stands in nobody's way.
-        if (w.lastHeardFromAdminsMs?.let { it >= w.heldSinceMs } == true) return true
-        return (heldFor < CircleSuccession.CROSSING_MS && other.claimantId < held.claimantId) || heldFor >= CircleSuccession.STANDS_FOR_MS
+        val answered = heardSince(w.lastHeardFromAdminsMs, w.heldSinceMs)
+        val crossing = heldFor < CircleSuccession.CROSSING_MS && other.claimantId < held.claimantId
+        return answered || crossing || heldFor >= CircleSuccession.STANDS_FOR_MS
     }
 
     /** The open claim [op] carries, when the op does nothing else. */

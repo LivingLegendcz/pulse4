@@ -204,9 +204,9 @@ object CircleAdminPolicy {
      */
     @Suppress("ComplexCondition")
     fun addMember(group: Group, actorId: String, memberId: String, asInvited: Boolean = false): Group? {
-        if (group.dissolved || !hasAuthority(group, actorId) || memberId.isBlank() || memberId in group.members) return null
+        val refused = group.dissolved || !hasAuthority(group, actorId) || memberId.isBlank() || memberId in group.members
         // Tenth audit (5): a membership that ended for good is not started again (the add would lose every join).
-        if (!CircleHistory.mayReturn(group.removals[memberId] ?: 0)) return null
+        if (refused || !CircleHistory.mayReturn(group.removals[memberId] ?: 0)) return null
         return group.copy(
             members = group.members + memberId,
             invited = if (asInvited) group.invited + memberId else group.invited,
@@ -261,8 +261,8 @@ object CircleAdminPolicy {
      */
     @Suppress("ComplexCondition")
     fun leaveWithSuccessor(group: Group, actorId: String, successorId: String): Group? {
-        if (group.dissolved || actorId !in group.members || successorId == actorId || successorId !in group.members) return null
-        if (!mayBeAdmin(group, successorId)) return null
+        val refused = group.dissolved || actorId !in group.members || successorId == actorId || successorId !in group.members
+        if (refused || !mayBeAdmin(group, successorId)) return null
         val admins = group.effectiveAdmins - actorId + successorId
         return group.copy(
             adminId = if (group.adminId in admins) group.adminId else successorId,

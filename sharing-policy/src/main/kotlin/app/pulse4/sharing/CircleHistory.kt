@@ -27,6 +27,7 @@ package app.pulse4.sharing
  *    that carries no change (an older release, both handover messages) and the result of a handover, whose sender
  *    is no admin yet, add nothing to the history but the step this device counts itself ([carryKnown]).
  */
+@Suppress("TooManyFunctions") // one object on purpose: every count of a circle's history is made and checked here
 object CircleHistory {
     /**
      * The largest count, and the count of a membership (a role) that ended for good. Twice the count still fits an

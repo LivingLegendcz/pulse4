@@ -1,5 +1,6 @@
 package app.pulse4.android.di
 
+import app.pulse4.android.data.AgeProfileManager
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.CircleCharterStore
 import app.pulse4.android.data.CircleMemberKeys
@@ -247,6 +248,8 @@ internal class IdentityRemap(private val db: AppDatabase) {
             RecipientRecheck.KEY to "grant ids only",
             "consent.pendingNarrowings" to "grant ids only",
             "consent.pendingNarrowingsContent" to "grant ids only",
+            AgeProfileManager.KEY_CO_GUARDIAN_EVIDENCE to "signed decisions by request id and public keys by the id that derives from " +
+                "them; like the consent rows they belong to, what was signed is never rewritten",
             PendingContactRemovals.KEY to "contacts that were removed and are being cleaned up; they are no contacts any more, " +
                 "and what is still queued for them follows through the outbox",
             IdentityAliasStore.KEY to "the record of the changes themselves; the caller adds to it",

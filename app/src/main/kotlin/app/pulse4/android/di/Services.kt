@@ -2676,6 +2676,7 @@ class ShareService internal constructor(
         applyOwnCircleChange = { change, nowMs -> applyApprovedCircleChange(change, nowMs) },
         onChildLinkEnded = onChildLinkEnded,
         retiredKey = { id -> app.pulse4.android.data.IdentityAliasStore.load(settings::getRaw).retiredKey(id) },
+        currentIdentity = { id -> app.pulse4.android.data.IdentityAliasStore.load(settings::getRaw).current(id) },
         waitingSuccessor = { id -> FamilyContinuityService.isWaitingSuccessor(settings::getRaw, id) },
         circleCharters = charters,
     )
@@ -2981,9 +2982,15 @@ class ShareService internal constructor(
         return true
     }
 
-    /** All consent rows (both roles), newest first. */
+    /**
+     * All consent rows (both roles), newest first. Audit 9 (24): a guardian's rows say how each decision is known
+     * ([ConsentItem.proof]); that depends on the contacts too (two guardians who pair see each other's decisions as
+     * verified from then on).
+     */
     fun consentItems(): Flow<List<ConsentItem>> =
-        data.guardianConsents().all().map { rows -> rows.mapNotNull { consent.decode(it) } }.flowOn(Dispatchers.IO)
+        combine(data.guardianConsents().all(), data.contacts().all()) { rows, _ -> rows }
+            .map { rows -> consent.withCoGuardianProof(rows.mapNotNull { consent.decode(it) }) }
+            .flowOn(Dispatchers.IO)
 
     /** Guardian inbox: incoming requests still waiting for this guardian's decision. */
     fun pendingGuardianInbox(): Flow<List<ConsentItem>> =
@@ -2993,7 +3000,9 @@ class ShareService internal constructor(
         }
 
     fun pendingGuardianInboxNow(): List<ConsentItem> =
-        consent.items(ConsentRole.GUARDIAN_IN).filter { it.status == ConsentStatus.PENDING && it.expiresAtMs >= System.currentTimeMillis() }
+        consent.withCoGuardianProof(
+            consent.items(ConsentRole.GUARDIAN_IN).filter { it.status == ConsentStatus.PENDING && it.expiresAtMs >= System.currentTimeMillis() },
+        )
 
     /** Per grant: not required / grandfathered / needs approval / waiting / approved / rejected / expired / withdrawn. */
     fun consentStateByGrant(): Flow<Map<String, ConsentUiState>> =

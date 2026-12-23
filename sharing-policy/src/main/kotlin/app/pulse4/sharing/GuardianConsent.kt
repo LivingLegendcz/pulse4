@@ -181,6 +181,12 @@ data class GuardianAgeRelease(
     val issuedAtMs: Long,
     val expiresAtMs: Long,
     val signatureHex: String,
+    /**
+     * Audit 9 (24): only on the notice that the child's phone sends to the other guardians, the signer's public key
+     * (64 B, base64). Not signed and never trusted by itself: a guardian's phone uses it only when the signer is a
+     * guardian that it knows and the id derives from the key. Missing from older senders, ignored by older receivers.
+     */
+    val signerKeyB64: String? = null,
 )
 
 /** A stored consent row as seen by the policy (child-side outgoing request or guardian-side incoming one). */
@@ -189,6 +195,12 @@ data class ConsentRecord(
     val request: GuardianConsentRequest,
     val status: ConsentStatus,
     val decision: GuardianDecision? = null,
+    /**
+     * Audit 9 (24): in a consent sync, the guardian's revocation that made the request [ConsentStatus.REVOKED].
+     * Without it a guardian's phone takes the state only as the child's report that the request is void. Missing
+     * from older senders, ignored by older receivers.
+     */
+    val revocation: GuardianRevocation? = null,
 )
 
 /**
@@ -204,6 +216,13 @@ data class GuardianConsentSync(
     /** Čitelné názvy identit z pohledu dítěte (příjemci, správce kruhu, rozhodující rodič). */
     val displayNames: Map<String, String> = emptyMap(),
     val sentAtMs: Long,
+    /**
+     * Audit 9 (24): public keys (64 B, base64) of the guardians whose decisions and revocations the records carry,
+     * by identity, as the child's phone holds them. Guardians need not be each other's contacts, so this is how the
+     * key of a guardian that the receiver approved itself reaches it. A key shows only that an identity signed,
+     * never that it is a guardian ([CoGuardianTrust]). Missing from older senders, ignored by older receivers.
+     */
+    val guardianKeys: Map<String, String> = emptyMap(),
 )
 
 /** Result of a verification; `OK` is the only success value. */
@@ -231,9 +250,21 @@ enum class ConsentCheck {
     BAD_SIGNATURE,
     /** The subject of this approval cannot be revoked by a guardian (GUARDIAN_ADD: guardians are equal). */
     REVOCATION_NOT_ALLOWED,
+
+    /** Consent sync: the signer of a decision is nobody this phone knows as a guardian of the child ([CoGuardianTrust]). */
+    UNKNOWN_GUARDIAN,
+
+    /** Consent sync: `REVOKED` without a revocation that this phone can check. */
+    UNPROVEN_REVOCATION,
     ;
 
     val ok: Boolean get() = this == OK
+
+    /**
+     * Audit 9 (24), for a record of a consent sync: it is well formed, but only the child's phone says so. The
+     * guardian's phone keeps such a record apart as unverified and changes nothing of its own because of it.
+     */
+    val unproven: Boolean get() = this == UNKNOWN_GUARDIAN || this == NO_GUARDIAN_KEY || this == UNPROVEN_REVOCATION
 }
 
 /**
@@ -957,17 +988,29 @@ object GuardianConsentPolicy {
         records.filter { it.status == ConsentStatus.APPROVED && it.decision?.guardianId == guardianId }
 
     /**
-     * Guardian side: verifies one record inside an inbound [GuardianConsentSync] sent by the authenticated [childId].
-     * The receiving [guardianId] must hold a VERIFIED MINOR link for [childId]. When the receiving guardian also
-     * knows the signing co-guardian's key locally, the Ed25519 signature over the decision is cryptographically
-     * verified too (co-guardians are not required to be directly paired with each other).
+     * Guardian side: what one record inside a [GuardianConsentSync] from the authenticated [childId] is worth. The
+     * receiving [guardianId] must hold a VERIFIED MINOR link for [childId].
+     *
+     * Audit 9 (24): the child's phone wrote the message, the request in it and the list of guardians the request
+     * names, so none of that says who decided. What counts is [trust], this phone's own knowledge of the child's
+     * guardians:
+     *
+     * - [ConsentCheck.OK]: an `APPROVED` or `REJECTED` decision signed by this phone or by a guardian it knows, a
+     *   `REVOKED` state with such a guardian's revocation of this permission, or the child's report that a request
+     *   is void (`SUPERSEDED`, `EXPIRED`; review B-11: these only ever narrow, and the caller never lets them hide
+     *   what this guardian approved).
+     * - [ConsentCheck.UNKNOWN_GUARDIAN], [ConsentCheck.NO_GUARDIAN_KEY]: a well-formed decision that rests on the
+     *   child's word ([ConsentCheck.unproven]). The caller keeps it apart as unverified.
+     * - [ConsentCheck.UNPROVEN_REVOCATION]: `REVOKED` without a revocation this phone can check; worth no more
+     *   than the child's report that the request is void.
+     * - anything else: the message is refused. That includes a signature that a key of the named signer refutes.
      */
     fun verifyConsentSyncRecord(
         guardianId: String,
         childId: String,
         record: ConsentRecord,
         links: List<FamilyLink>,
-        verifierFor: SignatureVerifierResolver,
+        trust: CoGuardianTrust,
     ): ConsentCheck {
         if (links.none { it.parentId == guardianId && isGuardianLink(it, childId) }) {
             return ConsentCheck.NOT_A_GUARDIAN
@@ -985,16 +1028,31 @@ object GuardianConsentPolicy {
                 if (dec.childId != childId || dec.requestId != req.requestId) return ConsentCheck.ID_MISMATCH
                 if (dec.guardianId !in req.guardianIds) return ConsentCheck.NOT_A_GUARDIAN
                 if (dec.requestDigest != ConsentCanonical.requestDigestHex(req)) return ConsentCheck.DIGEST_MISMATCH
-                val verifier = verifierFor(dec.guardianId)
-                if (verifier != null && !verifier(ConsentCanonical.decision(dec), dec.signatureHex)) {
-                    return ConsentCheck.BAD_SIGNATURE
+                signerCheck(trust, dec.guardianId, ConsentCanonical.decision(dec), dec.signatureHex)
+            }
+            ConsentStatus.REVOKED -> {
+                val rev = record.revocation
+                if (rev == null || rev.schema != SCHEMA || !trust.covers(rev, req)) return ConsentCheck.UNPROVEN_REVOCATION
+                when (signerCheck(trust, rev.guardianId, ConsentCanonical.revocation(rev), rev.signatureHex)) {
+                    ConsentCheck.OK -> ConsentCheck.OK
+                    ConsentCheck.BAD_SIGNATURE -> ConsentCheck.BAD_SIGNATURE
+                    else -> ConsentCheck.UNPROVEN_REVOCATION
                 }
-                ConsentCheck.OK
             }
             // Review B-11: the child also reports requests it withdrew, replaced or let expire, so that the
             // guardian's list shows what really happened. These states only ever narrow.
-            ConsentStatus.REVOKED, ConsentStatus.SUPERSEDED, ConsentStatus.EXPIRED -> ConsentCheck.OK
+            ConsentStatus.SUPERSEDED, ConsentStatus.EXPIRED -> ConsentCheck.OK
             ConsentStatus.PENDING -> ConsentCheck.MALFORMED
+        }
+    }
+
+    /** A signature in a consent sync: refuted by a key of the signer, made by a guardian this phone knows, or neither. */
+    private fun signerCheck(trust: CoGuardianTrust, signerId: String, bytes: ByteArray, signatureHex: String): ConsentCheck {
+        val known = trust.knows(signerId)
+        return when (trust.signed(signerId, bytes, signatureHex)) {
+            false -> ConsentCheck.BAD_SIGNATURE
+            null -> if (known) ConsentCheck.NO_GUARDIAN_KEY else ConsentCheck.UNKNOWN_GUARDIAN
+            true -> if (known) ConsentCheck.OK else ConsentCheck.UNKNOWN_GUARDIAN
         }
     }
 }

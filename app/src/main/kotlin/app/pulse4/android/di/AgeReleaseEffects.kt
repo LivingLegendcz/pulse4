@@ -5,7 +5,6 @@ import app.pulse4.sharing.AgeProfile
 import app.pulse4.sharing.AgeProfilePolicy
 import app.pulse4.sharing.ConsentCanonical
 import app.pulse4.sharing.ConsentStatus
-import app.pulse4.sharing.ConsentSubject
 import app.pulse4.sharing.FamilyLink
 import app.pulse4.sharing.FamilyLinkStatus
 import app.pulse4.sharing.GuardianAgeRelease
@@ -28,7 +27,6 @@ import app.pulse4.sync.Wire
  */
 internal class AgeReleaseEffects(
     private val c: GuardianConsentService,
-    private val sign: (ByteArray) -> ByteArray,
 ) {
     private val json = Wire.json
 
@@ -39,10 +37,30 @@ internal class AgeReleaseEffects(
 
     /** Child side, right after [release] was applied and this device became ADULT. */
     fun afterRelease(self: String, release: GuardianAgeRelease, nowMs: Long) {
-        val payload = json.encodeToString(GuardianAgeRelease.serializer(), release)
+        // Audit 9 (24): guardians need not be each other's contacts, so the signer's key goes along. It only lets
+        // the receiver check the signature; whether the signer is a guardian the receiver decides by itself.
+        val notice = release.copy(signerKeyB64 = c.coGuardians.keyToPassOn(release.guardianId))
+        val payload = json.encodeToString(GuardianAgeRelease.serializer(), notice)
         released(self, nowMs) { guardian ->
             c.emit(self, guardian, Kinds.GUARDIAN_AGE_RELEASED, "age_release", release.nonce, nowMs, payload, nowMs)
         }
+    }
+
+    /**
+     * Child side: a guardian's release arrives when this phone is an adult already, because another guardian released
+     * it first or the birth date did. That guardian's phone was told so with the release of the other guardian, which
+     * it cannot always check (audit 9, finding 24: two guardians who never paired with each other), and nothing came
+     * back for its own release: its supervision stayed for good. So the guardian gets its own release back as the
+     * notice. Its phone knows its own signature, and nobody else's word is involved.
+     */
+    fun alreadyReleased(self: String, guardian: String, release: GuardianAgeRelease, nowMs: Long) {
+        if (release.guardianId != guardian || release.childId != self) return
+        val formerGuardian = c.links().any {
+            it.childId == self && it.parentId == guardian && it.status == FamilyLinkStatus.VERIFIED && it.childAgeProfile == AgeProfile.ADULT
+        }
+        if (!formerGuardian) return
+        val payload = json.encodeToString(GuardianAgeRelease.serializer(), release)
+        c.emit(self, guardian, Kinds.GUARDIAN_AGE_RELEASED, "age_release", release.nonce, nowMs, payload, nowMs)
     }
 
     /**
@@ -115,26 +133,16 @@ internal class AgeReleaseEffects(
         val links = guardianLinks(author, self)
         return when {
             links.isEmpty() -> HandlerResult.Stale
-            !signedByGuardian(self, release, nowMs) -> HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
-            else -> {
-                endGuardianSide(author, links)
-                HandlerResult.Applied
+            // A key that came with a refused notice is not kept ([CoGuardianRecords.allOrNothing]).
+            else -> c.coGuardians.allOrNothing(kept = { it == HandlerResult.Applied }) {
+                if (signedByGuardian(self, release, nowMs)) {
+                    endGuardianSide(author, links)
+                    HandlerResult.Applied
+                } else {
+                    HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+                }
             }
         }
-    }
-
-    /**
-     * Audit 2026-12-22 (9, finding 2): the guardians of [childId] that this phone knows of by its own records: itself,
-     * every further guardian whose `GUARDIAN_ADD` it saw approved, and every guardian whose decision on a request of
-     * this child it holds. A contact that never acted as a guardian of the child is not among them, so a release that
-     * such a contact signed (at the child's request, say) no longer ends the supervision on this phone.
-     */
-    private fun knownGuardiansOf(self: String, childId: String): Set<String> {
-        val items = c.items(ConsentRole.GUARDIAN_IN).filter { it.request.childId == childId }
-        val added = items.filter { it.request.subject == ConsentSubject.GUARDIAN_ADD && it.status == ConsentStatus.APPROVED }
-            .map { it.request.subjectId }
-        val deciders = items.mapNotNull { it.decision?.guardianId }
-        return (added + deciders + self).toSet()
     }
 
     /** The checks of [app.pulse4.sharing.AgeProfilePolicy.applyRelease] that do not depend on when the notice arrives. */
@@ -146,13 +154,22 @@ internal class AgeReleaseEffects(
             release.expiresAtMs - release.issuedAtMs <= AgeProfilePolicy.MAX_RELEASE_TTL_MS &&
             release.issuedAtMs <= nowMs + MAX_CLOCK_SKEW_MS
 
+    /**
+     * Audit 2026-12-22 (9, findings 2 and 24): a release ends the supervision on this phone only when a guardian of
+     * the child that this phone knows by its own records signed it ([app.pulse4.sharing.CoGuardianTrust]): this
+     * phone, somebody whose addition this phone or a guardian it knows approved, or a contact paired in person who
+     * verifiably approved the addition of this phone. A contact that never acted as the child's guardian is not
+     * among them, and neither is somebody of whom only the child's phone says that it decided something.
+     *
+     * The signer need not be a contact: the key of a guardian whose addition names exactly that key may come from
+     * the child's phone, with the notice ([GuardianAgeRelease.signerKeyB64]) or with an earlier consent sync.
+     */
     private fun signedByGuardian(self: String, release: GuardianAgeRelease, nowMs: Long): Boolean {
         if (!wellFormed(release, nowMs)) return false
-        if (release.guardianId !in knownGuardiansOf(self, release.childId)) return false
-        val bytes = ConsentCanonical.ageRelease(release.copy(signatureHex = ""))
-        // Ed25519 signatures are deterministic: this device's own release is recognised by signing it again.
-        if (release.guardianId == self) return bytesToHex(sign(bytes)) == release.signatureHex
-        return c.verifierFor(release.guardianId)?.invoke(bytes, release.signatureHex) ?: false
+        release.signerKeyB64?.let { c.coGuardians.takeKeys(release.childId, mapOf(release.guardianId to it)) }
+        val trust = c.coGuardians.trust(self, release.childId)
+        return trust.knows(release.guardianId) &&
+            trust.signed(release.guardianId, ConsentCanonical.ageRelease(release), release.signatureHex) == true
     }
 
     private companion object {

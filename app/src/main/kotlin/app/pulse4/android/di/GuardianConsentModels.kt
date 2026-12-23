@@ -2,6 +2,7 @@ package app.pulse4.android.di
 
 import app.pulse4.sharing.ConsentStatus
 import app.pulse4.sharing.ConsentSubject
+import app.pulse4.sharing.DecisionProof
 import app.pulse4.sharing.GuardianConsentRequest
 import app.pulse4.sharing.GuardianDecision
 import app.pulse4.sharing.ShareGrant
@@ -29,6 +30,17 @@ data class ConsentItem(
     val createdAtMs: Long,
     val expiresAtMs: Long,
     val decidedAtMs: Long?,
+    /**
+     * GUARDIAN_IN, audit 9 (24): how this phone knows [decision]. `null` where nobody decided, and on items that
+     * were read without it (`GuardianConsentService.withCoGuardianProof` fills it in); a screen treats `null` like
+     * [DecisionProof.UNVERIFIED].
+     */
+    val proof: DecisionProof? = null,
+    /**
+     * GUARDIAN_IN, audit 9 (24): what the child's phone says another guardian decided about this request while this
+     * phone could not verify it. Shown as a claim next to the request; the request itself is as this phone holds it.
+     */
+    val unverifiedClaim: GuardianDecision? = null,
 ) {
     val permissionId: String get() = request.permissionId
 }

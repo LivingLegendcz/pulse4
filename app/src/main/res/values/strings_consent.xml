@@ -15,4 +15,17 @@
     <string name="consent_become_minor_text">%1$s se stane vaším rodičem (zákonným zástupcem). Váš profil se přepne na nezletilý a uzamkne: každé sdílení a každý kruh bude schvalovat %1$s. Platí to i pro to, co už sdílíte: vaše dosavadní sdílení a kruhy se pozastaví a aplikace o jejich schválení rodiče hned požádá. Vazbu ani nezletilý profil nemůžete sami zrušit, to může jen %1$s. Potvrďte jen tehdy, pokud je to opravdu váš rodič.</string>
     <string name="consent_request_refused_hint">Telefon rodiče žádost odmítl. Zkontrolujte datum a čas v obou telefonech.</string>
     <string name="consent_ask_guardian_again">Požádat znovu</string>
+    <string name="consent_guardian_claim_approved">Podle telefonu dítěte už žádost schválil(a) %1$s. Tento telefon to nemůže ověřit, proto žádost dál čeká i na vás.</string>
+    <string name="consent_guardian_claim_rejected">Podle telefonu dítěte už žádost zamítl(a) %1$s. Tento telefon to nemůže ověřit, proto žádost dál čeká i na vás.</string>
+    <string name="consent_guardian_claim_after_own_refusal">Vy jste žádost zamítli. Podle telefonu dítěte ji ale schválil(a) %1$s. Tento telefon to nemůže ověřit.</string>
+    <string name="consent_guardian_can_revoke_hint">Pokud s tím nesouhlasíte, můžete souhlas odvolat.</string>
+    <string name="consent_guardian_how_to_verify">Rozhodnutí druhého rodiče tento telefon ověří, až si ho při osobním setkání přidáte mezi kontakty.</string>
+    <string name="consent_guardian_reported_title">Podle telefonu dítěte (neověřeno)</string>
+    <string name="consent_guardian_reported_approved">Podle telefonu dítěte schválil(a): %1$s. Tento telefon to nemůže ověřit.</string>
+    <string name="consent_guardian_reported_rejected">Podle telefonu dítěte zamítl(a): %1$s. Tento telefon to nemůže ověřit.</string>
+    <string name="consent_guardian_unverified_chip">Neověřeno</string>
+    <string name="consent_guardian_own_reported_void">Telefon dítěte hlásí, že toto vaše schválení už neplatí. Ověřit to tento telefon nemůže. Pro jistotu ho můžete odvolat.</string>
+    <string name="consent_guardian_add_reported_void">Telefon dítěte hlásí, že toto vaše schválení už neplatí. Ověřit to tento telefon nemůže.</string>
+    <string name="consent_guardian_voided_title">Žádosti, které už neplatí</string>
+    <string name="consent_guardian_voided_text">Podle telefonu dítěte už žádost neplatí: dítě ji stáhlo nebo nahradilo jinou.</string>
 </resources>

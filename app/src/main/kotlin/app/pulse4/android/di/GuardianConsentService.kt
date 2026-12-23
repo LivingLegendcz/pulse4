@@ -98,6 +98,11 @@ internal class GuardianConsentService(
      */
     private val retiredKey: (id: String) -> String? = { null },
     /**
+     * Audit 9 (24): the id a person is known under now, from this phone's record of verified key changes
+     * ([app.pulse4.android.data.IdentityAliasStore]). A guardian that changed its key stays the same guardian.
+     */
+    currentIdentity: (id: String) -> String = { it },
+    /**
      * Review B-05: [parentId] is the new identity of a guardian that a waiting guardian succession replaces. Its
      * accepted link waits even at the guardian cap: the replaced guardian's slot becomes free at the end.
      */
@@ -138,7 +143,10 @@ internal class GuardianConsentService(
     val circles = CircleConsentGate(this, data, CircleHooks(onGroupReplaced, broadcastMembership, applyOwnCircleChange), circleCharters)
 
     /** What an age release changes on both sides besides the age itself (review B-02). */
-    val ageRelease = AgeReleaseEffects(this, sign)
+    val ageRelease = AgeReleaseEffects(this)
+
+    /** Audit 9 (24): what this phone, as a guardian, believes of what a child's phone reports about other guardians. */
+    val coGuardians = CoGuardianRecords(this, data, sign, retiredKey, currentIdentity)
 
     // ------------------------------------------------------------------ loading
 
@@ -185,6 +193,13 @@ internal class GuardianConsentService(
     fun allItems(): List<ConsentItem> = data.guardianConsents().allNow().mapNotNull { it.toItem() }
 
     fun item(requestId: String): ConsentItem? = data.guardianConsents().get(requestId)?.toItem()
+
+    /**
+     * Audit 9 (24): [items] as a guardian's screen needs them, with how each stored decision of the guardian rows is
+     * known ([ConsentItem.proof]) and what the child's phone only claims ([ConsentItem.unverifiedClaim]).
+     */
+    fun withCoGuardianProof(items: List<ConsentItem>): List<ConsentItem> =
+        if (items.none { it.role == ConsentRole.GUARDIAN_IN }) items else coGuardians.withProof(selfIdProvider(), items)
 
     private fun ConsentItem.record() = ConsentRecord(request, status, decision)
 
@@ -369,7 +384,7 @@ internal class GuardianConsentService(
 
     // ------------------------------------------------------------------ persistence helpers
 
-    private fun putRow(
+    internal fun putRow(
         req: GuardianConsentRequest,
         role: ConsentRole,
         status: ConsentStatus,
@@ -475,7 +490,7 @@ internal class GuardianConsentService(
         return out
     }
 
-    private fun mergeDisplayNames(vararg maps: Map<String, String>): Map<String, String> {
+    internal fun mergeDisplayNames(vararg maps: Map<String, String>): Map<String, String> {
         val out = LinkedHashMap<String, String>()
         for (m in maps) {
             for ((id, raw) in m) {
@@ -505,11 +520,15 @@ internal class GuardianConsentService(
             }
         }
         val names = resolveDisplayNames(idsToName)
+        // Audit 9 (24): guardians need not be each other's contacts, so the keys of the signers travel along. A key
+        // only lets the receiver check a signature; whether the signer is a guardian it decides from its own records.
+        val signers = records.flatMapTo(LinkedHashSet()) { listOfNotNull(it.decision?.guardianId, it.revocation?.guardianId) }
         val sync = GuardianConsentSync(
             childId = self,
             records = records,
             displayNames = names,
             sentAtMs = nowMs,
+            guardianKeys = signers.mapNotNull { id -> coGuardians.keyToPassOn(id)?.let { id to it } }.toMap(),
         )
         val payload = json.encodeToString(GuardianConsentSync.serializer(), sync)
         val objId = if (records.size == 1) records.single().request.requestId else "snapshot-$self-$nowMs"
@@ -840,11 +859,14 @@ internal class GuardianConsentService(
 
     /** PENDING rows past their expiry become EXPIRED (both roles); queued request messages are cancelled. */
     fun expireStale(nowMs: Long): Int {
+        // Audit 9 (24): what a child's phone only claimed about another guardian may be checkable by now.
+        if (coGuardians.hasClaims()) data.inTransaction { coGuardians.settleClaims(selfIdProvider()) }
         val all = allItems()
         markUnusedDecisions(all, nowMs)
         val stale = all.filter { it.status == ConsentStatus.PENDING && nowMs > it.expiresAtMs }
         if (stale.isEmpty()) return 0
-        data.inTransaction { stale.forEach { setStatus(it.requestId, ConsentStatus.EXPIRED) } }
+        // A guardian's request of which the child's phone said "approved by another guardian" stays listed as that.
+        data.inTransaction { stale.forEach { coGuardians.stopWaiting(it, ConsentStatus.EXPIRED) } }
         cancelQueuedRequestMessages(stale.filter { it.role == ConsentRole.CHILD_OUT }.map { it.requestId }.toSet())
         return stale.size
     }
@@ -1007,7 +1029,7 @@ internal class GuardianConsentService(
                 it.status == ConsentStatus.PENDING && it.subject == req.subject && it.subjectId == req.subjectId &&
                     it.request.childId == req.childId
             }
-            .forEach { setStatus(it.requestId, ConsentStatus.SUPERSEDED) }
+            .forEach { coGuardians.stopWaiting(it, ConsentStatus.SUPERSEDED) }
         val sanitizedReq = if (req.displayNames.isEmpty()) req else req.copy(displayNames = mergeDisplayNames(req.displayNames))
         putRow(sanitizedReq, ConsentRole.GUARDIAN_IN, ConsentStatus.PENDING, nowMs, peerId = author, linkId = link.id)
         return applied
@@ -1016,7 +1038,9 @@ internal class GuardianConsentService(
     /**
      * Guardian side: handles `guardian.consent.sync` from an authenticated verified child.
      * - Populates prior active APPROVED consents for a newly added 2nd guardian (Audit H-4).
-     * - Updates local PENDING/APPROVED rows when another verified guardian already decided or revoked them.
+     * - Updates local PENDING/APPROVED rows when another guardian that this phone knows decided or revoked them.
+     * - Audit 9 (24): what only the child's phone vouches for never changes a row of this guardian
+     *   ([CoGuardianRecords]).
      */
     fun onConsentSync(self: String, author: String, payload: String, nowMs: Long): app.pulse4.sync.HandlerResult {
         val sync = runCatchingCancellable { json.decodeFromString(GuardianConsentSync.serializer(), payload) }.getOrNull()
@@ -1033,62 +1057,37 @@ internal class GuardianConsentService(
             remindOfEndedLink(self, author)
             return app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.NOT_PERMITTED)
         }
+        // Audit 9 (24): what each record is worth is decided by what this phone itself knows about the child's
+        // guardians ([CoGuardianRecords]); the rest is the child's word and is kept apart as such.
+        return coGuardians.allOrNothing(kept = { it !is app.pulse4.sync.HandlerResult.Rejected }) {
+            syncRecords(self, sync, allLinks, CoGuardianRecords.Source(link.id, sync.displayNames, nowMs))
+        }
+    }
+
+    /** The records of a consent sync from the child `sync.childId`, which the caller checked to be the sender. */
+    private fun syncRecords(
+        self: String,
+        sync: GuardianConsentSync,
+        allLinks: List<FamilyLink>,
+        from: CoGuardianRecords.Source,
+    ): app.pulse4.sync.HandlerResult {
+        val author = sync.childId
+        coGuardians.takeKeys(author, sync.guardianKeys)
+        var trust = coGuardians.trust(self, author)
         var appliedAny = false
         for (rec in sync.records) {
-            val check = GuardianConsentPolicy.verifyConsentSyncRecord(self, author, rec, allLinks, verifierFor)
-            if (!check.ok) return failure(check)
-            // Audit 2026-12 (8): a decision in this guardian's own name is taken only from its own records; the child
-            // cannot assert one (the own key is not a contact, so no signature check would catch it).
-            if (rec.decision?.guardianId == self && item(rec.request.requestId)?.decision != rec.decision) continue
-            val mergedNames = mergeDisplayNames(rec.request.displayNames, sync.displayNames)
-            val req = if (mergedNames == rec.request.displayNames) rec.request else rec.request.copy(displayNames = mergedNames)
-            val stored = item(req.requestId)
-            // Audit 2026-12: a child may only sync its own rows; never overwrite another child's (or an own) row.
-            if (stored != null && (stored.role != ConsentRole.GUARDIAN_IN || stored.request.childId != author)) continue
-            val existing = stored
-            // Review B-11: "superseded / expired / revoked" only updates a request this guardian has seen.
-            if (existing == null && rec.status in voidStates) continue
-            if (existing != null) {
-                // Never resurrect an already REVOKED consent back to APPROVED/REJECTED.
-                if (existing.status == ConsentStatus.REVOKED && rec.status != ConsentStatus.REVOKED) continue
-                // Skip exact duplicates.
-                if (existing.status == rec.status && existing.decision == rec.decision) continue
-                putRow(
-                    req = req.copy(displayNames = mergeDisplayNames(existing.request.displayNames, mergedNames)),
-                    role = ConsentRole.GUARDIAN_IN,
-                    status = rec.status,
-                    nowMs = existing.createdAtMs,
-                    peerId = author,
-                    linkId = existing.linkId ?: link.id,
-                    decision = rec.decision ?: existing.decision,
-                    decidedAtMs = rec.decision?.decidedAtMs ?: existing.decidedAtMs ?: nowMs,
-                )
-            } else {
-                putRow(
-                    req = req,
-                    role = ConsentRole.GUARDIAN_IN,
-                    status = rec.status,
-                    nowMs = rec.request.issuedAtMs,
-                    peerId = author,
-                    linkId = link.id,
-                    decision = rec.decision,
-                    decidedAtMs = rec.decision?.decidedAtMs ?: nowMs,
-                )
-            }
-            if (rec.status == ConsentStatus.APPROVED) {
-                items(ConsentRole.GUARDIAN_IN)
-                    .filter {
-                        it.requestId != req.requestId &&
-                            it.request.childId == author &&
-                            it.subject == req.subject &&
-                            it.subjectId == req.subjectId &&
-                            it.permissionVersion < req.permissionVersion &&
-                            (it.status == ConsentStatus.PENDING || it.status == ConsentStatus.APPROVED)
-                    }
-                    .forEach { setStatus(it.requestId, ConsentStatus.SUPERSEDED) }
-            }
+            val check = GuardianConsentPolicy.verifyConsentSyncRecord(self, author, rec, allLinks, trust)
+            if (!check.ok && !check.unproven) return failure(check)
+            if (!coGuardians.apply(rec, check, trust, from)) continue
             appliedAny = true
+            if (rec.request.subject == ConsentSubject.GUARDIAN_ADD) {
+                // Who was added, and with which key, counts for the records that follow in the same message.
+                coGuardians.takeKeys(author, sync.guardianKeys)
+                trust = coGuardians.trust(self, author)
+            }
         }
+        // A key or an addition that came with this message may prove what was only a claim until now.
+        if (coGuardians.settleClaims(self)) appliedAny = true
         return if (appliedAny) applied else stale
     }
 
@@ -1098,7 +1097,7 @@ internal class GuardianConsentService(
             ?: return Result.failure(IllegalArgumentException("Žádost nenalezena."))
         if (item.status != ConsentStatus.PENDING) return Result.failure(IllegalStateException("Žádost už byla vyřízena."))
         if (nowMs > item.expiresAtMs) {
-            setStatus(requestId, ConsentStatus.EXPIRED)
+            data.inTransaction { coGuardians.stopWaiting(item, ConsentStatus.EXPIRED) }
             return Result.failure(IllegalStateException("Platnost žádosti vypršela."))
         }
         val req = item.request
@@ -1123,14 +1122,23 @@ internal class GuardianConsentService(
         return Result.success(decision)
     }
 
+    /**
+     * Audit 9 (24): an approval that the child's phone reported as no longer applying (`SUPERSEDED`, `EXPIRED`) can
+     * still be revoked. The report is the child's word; the signed approval may well be in use.
+     */
+    private fun revocable(item: ConsentItem): Boolean = when (item.status) {
+        ConsentStatus.APPROVED, ConsentStatus.PENDING, ConsentStatus.REJECTED -> true
+        ConsentStatus.SUPERSEDED, ConsentStatus.EXPIRED -> item.decision?.verdict == ConsentVerdict.APPROVED
+        ConsentStatus.REVOKED -> false
+    }
+
     /** Guardian revokes an approval (any request row it holds, also one another guardian approved). */
     fun revokeConsent(permissionId: String, nowMs: Long, childId: String? = null): Result<GuardianRevocation> {
         val self = selfIdProvider()
         val candidates = items(ConsentRole.GUARDIAN_IN).filter {
             it.permissionId == permissionId &&
-                (childId == null || it.request.childId == childId) &&
-                it.status in setOf(ConsentStatus.APPROVED, ConsentStatus.PENDING, ConsentStatus.REJECTED)
-        }
+                (childId == null || it.request.childId == childId) && revocable(it)
+        }.sortedBy { if (it.status == ConsentStatus.APPROVED) 0 else 1 }
         if (candidates.isEmpty()) return Result.failure(IllegalArgumentException("Souhlas nenalezen."))
         if (childId == null && candidates.map { it.request.childId }.distinct().size > 1) {
             return Result.failure(IllegalStateException("Souhlas sdílí více dětí – zadejte konkrétní dítě."))
@@ -1320,7 +1328,8 @@ internal class GuardianConsentService(
         }
         // The revoking guardian is told too when another version ended than the one it named.
         val tell = verifiedGuardianIds(self) - (if (item.requestId == rev.requestId) setOf(author) else emptySet())
-        emitConsentSync(self, tell, listOf(ConsentRecord(item.request, ConsentStatus.REVOKED, item.decision)), nowMs)
+        // Audit 9 (24): the revocation goes along, so that the other guardians do not have to take this phone's word.
+        emitConsentSync(self, tell, listOf(ConsentRecord(item.request, ConsentStatus.REVOKED, item.decision, revocation = rev)), nowMs)
         return applied
     }
 
@@ -1339,7 +1348,10 @@ internal class GuardianConsentService(
             // open requests void, guardians told) lives in [AgeReleaseEffects.afterRelease].
             is app.pulse4.sharing.ReleaseOutcome.Released -> applied.also { ageRelease.afterRelease(self, rel, nowMs) }
             is app.pulse4.sharing.ReleaseOutcome.Rejected -> when (out.reason) {
-                app.pulse4.sharing.ReleaseRejection.NOT_MINOR, app.pulse4.sharing.ReleaseRejection.NONCE_REUSED -> stale
+                // Already an adult: the guardian's phone still has to learn it ([AgeReleaseEffects.alreadyReleased]).
+                app.pulse4.sharing.ReleaseRejection.NOT_MINOR ->
+                    stale.also { if (age.state == AgeState.ADULT) ageRelease.alreadyReleased(self, author, rel, nowMs) }
+                app.pulse4.sharing.ReleaseRejection.NONCE_REUSED -> stale
                 app.pulse4.sharing.ReleaseRejection.EXPIRED ->
                     app.pulse4.sync.HandlerResult.Rejected(app.pulse4.sync.RejectReason.EXPIRED)
                 app.pulse4.sharing.ReleaseRejection.UNSUPPORTED_SCHEMA, app.pulse4.sharing.ReleaseRejection.INVALID_VALIDITY,

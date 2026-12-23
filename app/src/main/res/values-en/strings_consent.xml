@@ -15,4 +15,17 @@
     <string name="consent_become_minor_text">%1$s will become your parent (legal guardian). Your profile switches to minor and is locked: %1$s will approve every share and every circle. This also applies to what you already share: your current sharing and circles are paused, and the app asks your parent to approve them right away. You cannot end the link or the minor profile yourself; only %1$s can. Confirm only if this really is your parent.</string>
     <string name="consent_request_refused_hint">The parent\'s phone refused the request. Check the date and time on both phones.</string>
     <string name="consent_ask_guardian_again">Ask again</string>
+    <string name="consent_guardian_claim_approved">According to the child\'s phone, %1$s has already approved this request. This phone cannot verify that, so the request still waits for you too.</string>
+    <string name="consent_guardian_claim_rejected">According to the child\'s phone, %1$s has already refused this request. This phone cannot verify that, so the request still waits for you too.</string>
+    <string name="consent_guardian_claim_after_own_refusal">You refused this request. According to the child\'s phone, however, %1$s approved it. This phone cannot verify that.</string>
+    <string name="consent_guardian_can_revoke_hint">If you do not agree, you can revoke the approval.</string>
+    <string name="consent_guardian_how_to_verify">This phone can verify the other parent\'s decisions once you add them to your contacts when you meet in person.</string>
+    <string name="consent_guardian_reported_title">According to the child\'s phone (not verified)</string>
+    <string name="consent_guardian_reported_approved">According to the child\'s phone, approved by: %1$s. This phone cannot verify that.</string>
+    <string name="consent_guardian_reported_rejected">According to the child\'s phone, refused by: %1$s. This phone cannot verify that.</string>
+    <string name="consent_guardian_unverified_chip">Not verified</string>
+    <string name="consent_guardian_own_reported_void">The child\'s phone reports that this approval of yours no longer applies. This phone cannot verify that. To be sure, you can revoke it.</string>
+    <string name="consent_guardian_add_reported_void">The child\'s phone reports that this approval of yours no longer applies. This phone cannot verify that.</string>
+    <string name="consent_guardian_voided_title">Requests that no longer apply</string>
+    <string name="consent_guardian_voided_text">According to the child\'s phone this request no longer applies: the child withdrew it or replaced it with another one.</string>
 </resources>

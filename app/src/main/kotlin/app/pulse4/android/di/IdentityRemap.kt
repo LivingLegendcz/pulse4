@@ -156,6 +156,8 @@ internal class RemapSigners(val old: (ByteArray) -> ByteArray, val new: (ByteArr
  *   the same ([LedgerRemap.MOVE]); otherwise it is forgotten and exchanged again.
  * - `connection.contactMailboxes`: the mailboxes of the old identity move when the app behind it stays the same,
  *   otherwise they are forgotten; the own list is sent to the new identity again ([ContactMailboxService.remap]).
+ * - `circles.goals`: the admin who set a circle's goal follows its new id and the new identity gets the goal again
+ *   ([CircleGoalService.remap]).
  * - `circles.charters` (sixth audit, 2): signed, never rewritten. With the own identity the old key signs the role
  *   over to the new identity ([CircleCharterHandover]); it is the last thing only that key can do.
  * - `guardian_consent`: never rewritten; the caller records an [app.pulse4.sharing.IdentityAlias] with the old key.
@@ -229,7 +231,9 @@ internal class IdentityRemap(private val db: AppDatabase) {
         const val PLANNER_STATE_KEY = "share.planner.state"
 
         /** Settings a step of its own rewrites (not through the generic JSON walk of [JSON_SETTING_KEYS]). */
-        val STRUCTURED_SETTING_KEYS = listOf(CircleMemberKeys.KEY, PeerCapabilityExchange.KEY, CircleCharterStore.KEY, ContactMailboxService.KEY)
+        val STRUCTURED_SETTING_KEYS = listOf(
+            CircleMemberKeys.KEY, PeerCapabilityExchange.KEY, CircleCharterStore.KEY, ContactMailboxService.KEY, CircleGoalService.KEY,
+        )
 
         /**
          * Settings that name people or circles and are left alone on purpose, each with the reason. A setting that
@@ -276,6 +280,7 @@ internal class IdentityRemap(private val db: AppDatabase) {
             "capability" to Step(::capabilities),
             "circle_charter" to Step(::charters),
             "contact_mailbox" to Step(::contactMailboxes),
+            "circle_goal" to Step(::circleGoals),
         )
 
         private fun contacts(c: Ctx): Int {
@@ -651,6 +656,15 @@ internal class IdentityRemap(private val db: AppDatabase) {
                 sameApp = c.scope.ledger == LedgerRemap.MOVE, own = c.scope.ownIdentity,
             ) ?: return 0
             c.writeSetting(ContactMailboxService.KEY, next)
+            return 1
+        }
+
+        /** `circles.goals`: see [CircleGoalService.remap]. */
+        private fun circleGoals(c: Ctx): Int {
+            val next = CircleGoalService.remap(
+                raw = c.db.settings().get(CircleGoalService.KEY), oldId = c.change.oldId, newId = c.change.newId, own = c.scope.ownIdentity,
+            ) ?: return 0
+            c.writeSetting(CircleGoalService.KEY, next)
             return 1
         }
 

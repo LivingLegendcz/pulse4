@@ -394,6 +394,20 @@ object CircleAdmissions {
     fun proves(circleId: String, author: String, charter: CircleCharter?, crypto: CharterCrypto?): Boolean =
         crypto != null && CircleIds.isFounderBound(circleId) && author in CircleCharters.evaluate(circleId, charter, crypto).admins
 
+    /**
+     * Tenth audit (35): does [author] still prove to be an admin to a device that already keeps the copy [existing]
+     * of the circle (it left or was removed, and [author] adds it back)? The history [sent] with the message is
+     * joined with the one the device [kept], so a record the sender left out (its own demotion) counts, and the
+     * role it proves must be at least as long as the one [existing] knows of it ([Group.roleLength]): a copy that
+     * saw the sender lose the role is not overruled by the records from before.
+     */
+    fun provesToKnown(existing: Group, author: String, kept: CircleCharter?, sent: CircleCharter?, crypto: CharterCrypto?): Boolean {
+        if (crypto == null || !CircleIds.isFounderBound(existing.id)) return false
+        val all = CircleCharters.join(existing.id, kept, sent, crypto)
+        val step = CircleCharters.evaluate(existing.id, all, crypto).step(author)
+        return step % 2 == 1 && step >= existing.roleLength(author)
+    }
+
     /** Why a copy of [circleId] from [author] that [proves] nothing cannot be verified. */
     fun doubt(circleId: String, author: String, charter: CircleCharter?, crypto: CharterCrypto?): CircleDoubt = when {
         !CircleIds.isFounderBound(circleId) -> CircleDoubt.LEGACY

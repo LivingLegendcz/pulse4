@@ -11,6 +11,7 @@ import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.CharterCrypto
 import app.pulse4.sharing.CircleAdminPolicy
 import app.pulse4.sharing.CircleAdmissions
+import app.pulse4.sharing.CircleCharter
 import app.pulse4.sharing.CircleConsentPolicy
 import app.pulse4.sharing.CircleMerge
 import app.pulse4.sharing.CircleSuccessionCheck
@@ -70,7 +71,11 @@ internal class CircleCapture(
     override val charterCrypto: CharterCrypto? = null,
     /** What this device does with a copy the handler cannot decide about ([CircleConsentGate.uncertain]). */
     private val uncertain: (group: Group, author: String, replacesStored: Boolean) -> UncertainCircle = { _, _, _ -> UncertainCircle.REFUSE },
+    /** Tenth audit (35): the signed admin history this device keeps for a circle ([CircleCharterBook.charter]). */
+    private val keptCharter: (circleId: String) -> CircleCharter? = { null },
 ) : ReceiverStore by store {
+    override fun storedCharter(circleId: String): CircleCharter? = keptCharter(circleId)
+
     var group: Group? = null
         private set
 
@@ -196,17 +201,18 @@ internal class CircleConsentGate(
      */
     fun capture(store: ReceiverStore, circleId: String, author: String, self: String, payload: String): CircleCapture {
         val uncertain = { g: Group, from: String, replaces: Boolean -> uncertain(self, g, from, replaces) }
+        val kept = { id: String -> charters?.charter(id) }
         if (c.age.state == AgeState.ADULT) {
             // Sixth audit (2): an update of a circle that still waits for the user is checked against the invited copy.
             // Eighth audit (4): against the copy of the invitation it continues, not of any that lists its author.
             val invited = if (store.group(circleId) == null) invitations.base(circleId, author, self, payload) else null
-            return CircleCapture(store, circleId, invited?.second, invited?.first, charters?.crypto, uncertain)
+            return CircleCapture(store, circleId, invited?.second, invited?.first, charters?.crypto, uncertain, kept)
         }
         val stored = store.group(circleId)
         val base = head(circleId)?.takeIf { stored == null || it.group.version >= stored.version }
             // Eighth audit (4): a proven circle is not merged into, or refused for, another version that only waits.
             ?.takeUnless { stored == null && invitations.provenOther(it.group, it.from, author, self, payload) }
-        return CircleCapture(store, circleId, base, null, charters?.crypto, uncertain)
+        return CircleCapture(store, circleId, base, null, charters?.crypto, uncertain, kept)
     }
 
     /**

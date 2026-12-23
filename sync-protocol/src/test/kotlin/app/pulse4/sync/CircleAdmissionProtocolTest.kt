@@ -55,6 +55,9 @@ class CircleAdmissionProtocolTest {
         val asked = ArrayList<Triple<String, String, Boolean>>()
         val invitations = ArrayList<Pair<Group, String>>()
         val authors = HashMap<String, String>()
+        /** The signed history this device keeps for its circles (tenth audit, 35). */
+        var kept: CircleCharter? = null
+        override fun storedCharter(circleId: String): CircleCharter? = kept
         override val charterCrypto: CharterCrypto get() = Crypto
         override fun kindsFromCircleMember(identity: String, selfId: String) = if (identity in circleOnly) Kinds.circleScoped else emptySet()
         override fun putGroup(group: Group, author: String) { inner.putGroup(group); authors[group.id] = author }
@@ -203,6 +206,41 @@ class CircleAdmissionProtocolTest {
         val plain = Store(setOf(founder.id), circleOnly = setOf(bob.id))
         plain.putGroup(old, founder.id)
         assertRefused(receiver(plain).receive(bob.id, update(bob, now), 20))
+    }
+
+    /** Tenth audit, finding 35. */
+    @Test
+    fun `a former admin cannot put its own copy on the phone of a member that was removed`() {
+        // This device saw the founder demote bob, and was removed later. Bob is still a contact.
+        val old = Group(
+            circleId, "Běžci", founder.id, founder.id, setOf(founder.id, bob.id), 6, admins = setOf(founder.id),
+            removals = mapOf(me.id to 1), demotions = mapOf(bob.id to 1),
+        )
+        // Bob's copy names bob the admin again, with the history as it was before the demotion: genesis and promotion.
+        val bobs = Group(circleId, "Běžci", founder.id, bob.id, setOf(bob.id, me.id), 9, admins = setOf(bob.id), removals = mapOf(founder.id to 1))
+        val store = Store(setOf(founder.id, bob.id))
+        store.putGroup(old, founder.id)
+        assertRefused(receiver(store).receive(bob.id, update(bob, bobs, charter), 20))
+        assertEquals(old, store.group(circleId), "the copy this device keeps is not replaced")
+        assertTrue(store.asked.isEmpty() && store.invitations.isEmpty(), "and the user is not asked to switch to bob's")
+
+        // The same when the copy never listed bob, but the history the device keeps holds the record of his demotion.
+        val demotion = founder.sign(circleId, CharterRecord(CircleCharters.ROLE, bob.id, 2, founder.id, 1, atMs = 3L))
+        val quiet = Store(setOf(founder.id, bob.id))
+        quiet.putGroup(old.copy(demotions = emptyMap()), founder.id)
+        quiet.kept = CircleCharter(charter.keys, charter.records + demotion)
+        assertRefused(receiver(quiet).receive(bob.id, update(bob, bobs, charter), 20))
+        assertEquals(founder.id, quiet.group(circleId)?.adminId)
+
+        // An admin that got the role again after that proves it with the later record, and adds the device back.
+        val again = founder.sign(circleId, CharterRecord(CircleCharters.ROLE, bob.id, 3, founder.id, 1, atMs = 4L))
+        val renewed = bobs.copy(demotions = mapOf(bob.id to 1))
+        val full = CircleCharter(charter.keys, charter.records + demotion + again)
+        for (s in listOf(store, quiet)) {
+            assertIs<Outcome.Applied>(receiver(s).receive(bob.id, update(bob, renewed, full), 30))
+            assertEquals(setOf(bob.id, me.id), s.group(circleId)?.members)
+            assertEquals(setOf(bob.id), s.group(circleId)?.effectiveAdmins)
+        }
     }
 
     @Test

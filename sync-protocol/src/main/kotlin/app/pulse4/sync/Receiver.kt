@@ -6,6 +6,7 @@ import app.pulse4.sharing.CharterCrypto
 import app.pulse4.sharing.CircleAdminPolicy
 import app.pulse4.sharing.CircleAdmission
 import app.pulse4.sharing.CircleAdmissions
+import app.pulse4.sharing.CircleCharter
 import app.pulse4.sharing.CircleHistory
 import app.pulse4.sharing.CircleMerge
 import app.pulse4.sharing.CircleOp
@@ -134,6 +135,13 @@ interface ReceiverStore {
      * that says how.
      */
     fun uncertainCircle(group: Group, author: String, replacesStored: Boolean): UncertainCircle = UncertainCircle.REFUSE
+
+    /**
+     * Tenth audit (35): the signed admin history this device keeps for [circleId], `null` when it keeps none (also
+     * the answer of a store that keeps no histories). A copy of a circle the device already knows is judged with
+     * it, not by the history its sender chose to show alone.
+     */
+    fun storedCharter(circleId: String): CircleCharter? = null
 
     /** Keeps [group] from [author] as an invitation the user has to confirm ([UncertainCircle.ASK]). */
     fun putInvitation(group: Group, author: String) = Unit
@@ -601,6 +609,12 @@ object BuiltInHandlers {
         val admission = admission(env, g, payload, store)
         if (admission == CircleAdmission.REFUSED || existing.dissolved) return HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
         if (admission == CircleAdmission.VERIFIED && env.recipient !in existing.members) {
+            // Tenth audit (35): the sender is proven by the history it shows. A former admin shows the one from
+            // before it lost the role; what this device itself knows (its copy, the history it keeps) decides.
+            val stillAdmin = CircleAdmissions.provesToKnown(
+                existing, env.author, store.storedCharter(g.id), CircleWire.readCharter(payload), store.charterCrypto,
+            )
+            if (!stillAdmin) return HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
             store.putGroup(CircleSuccessionCheck.wholeCopy(CircleHistory.carry(g, existing), existing), env.author)
             return HandlerResult.Applied
         }

@@ -2,11 +2,9 @@
 <!-- English UI strings (bod 32 analyzy). Generated keys: scripts/l10n_extract.py -->
 <resources>
     <string name="ui_adresa_ip_uzlu">Server address</string>
-    <string name="ui_adresa_pro_prijem_dat">Address for receiving data:</string>
     <string name="ui_aktivita">ACTIVITY</string>
     <string name="ui_aktivity_trasy">Activities &amp; Routes</string>
     <string name="ui_aktivni">ACTIVE</string>
-    <string name="ui_aktivni_2">Active</string>
     <string name="ui_aktivni_vyrez_useku_na_grafu">SELECTED CHART SECTION</string>
     <string name="ui_anaerobni_kapacita_3_0">Building speed and power (3.0+)</string>
     <string name="ui_atleticke_milniky_best_efforts">BEST EFFORTS</string>
@@ -42,7 +40,6 @@
     <string name="ui_cizi">Someone else</string>
     <string name="ui_dalsi_rodic_musi_zadost_potvrdit_na">The other parent must confirm the request on their device, and the current parent must approve it as well.</string>
     <string name="ui_datum_v_kalendari_rrrr_mm_dd">Calendar date (YYYY-MM-DD)</string>
-    <string name="ui_decentralizovana_vymena_dat_bez_cloudu_po">Data travels directly between phones, without a cloud: over home Wi-Fi or through a relay server you choose.</string>
     <string name="ui_delka_kroku">STRIDE LENGTH</string>
     <string name="ui_delka_lon">Longitude (lon)</string>
     <string name="ui_delka_pracovniho_useku">Work segment length</string>
@@ -68,7 +65,6 @@
     <string name="ui_exportovat_do_garmin_connect_experimentalni">Export to Garmin Connect (experimental)</string>
     <string name="ui_faze_spanku_a_probuzeni_garmin">SLEEP AND WAKE PHASES (GARMIN)</string>
     <string name="ui_fit">FIT</string>
-    <string name="ui_fronta_je_prazdna">Nothing is waiting to be sent.</string>
     <string name="ui_gap_tempo_ekvivalent_roviny">Pace adjusted to flat ground</string>
     <string name="ui_gap_tempo_upravene_o_sklon">GRADE ADJUSTED PACE (GAP)</string>
     <string name="ui_garmin_best_splits_nejrychlejsi_useky">FASTEST SEGMENTS · GARMIN</string>
@@ -77,13 +73,11 @@
     <string name="ui_garmin_stamina_energeticka_rezerva">STAMINA · GARMIN</string>
     <string name="ui_garmin_workout_codec_p2p_plan">TRAINING PLAN</string>
     <string name="ui_garmin_zhodnoceni_kondice">GARMIN PERFORMANCE CONDITION</string>
-    <string name="ui_gateway_host_ip_nebo_domena">Server address (domain or IP)</string>
     <string name="ui_geofencing_skryti_bydliste_pri_sdileni_tras">HIDE HOME WHEN SHARING ROUTES</string>
     <string name="ui_globalni_nastaveni_sdileni_po_sekcich">WHAT I SHARE DIRECTLY WITH CONTACTS</string>
     <string name="ui_gps_telemetrie_mapa_trasy">ROUTE MAP</string>
     <string name="ui_gps_trasa_muze_odhalit_polohu">GPS route (may reveal location)</string>
     <string name="ui_grafy_zony">CHARTS AND ZONES ›</string>
-    <string name="ui_hash_schranky_volitelne">Mailbox address (optional)</string>
     <string name="ui_heslo">Password</string>
     <string name="ui_heslo_k_zaloze_p4bk">Backup password</string>
     <string name="ui_heslo_withings">Withings password</string>
@@ -176,7 +170,6 @@
     <string name="ui_napr_jmeno_gmail_com">e.g. name@gmail.com</string>
     <string name="ui_napr_rodina_bezecky_oddil_trener_nebo">E.g. Family, Running club, Coach or Expedition…</string>
     <string name="ui_naskenovat_qr_kod_kamerou">Scan QR code with camera</string>
-    <string name="ui_nastaveni_site_reticulum">Connection to your people</string>
     <string name="ui_nastaveni_widgetu_na_dnes">Arrange cards on Today</string>
     <string name="ui_nastavit_automaticky_podle_startu_posledni_aktivity">Set automatically from the start of the last activity</string>
     <string name="ui_nazev_kruhu_napr_bezci_rodina">Circle name (e.g. Runners, Family)</string>
@@ -187,7 +180,6 @@
     <string name="ui_nejdriv_sparujte_zarizeni_rodice_pres_qr">First pair with your parent by QR code: scan the code your parent shows in Pulse4. Your parent then gets a pairing request with a check code; once they confirm it (or scan your code too), they also receive your request.</string>
     <string name="ui_nelze_vygenerovat_qr_kod_nejprve_nastavte">Cannot create the QR code: first enter a valid relay server address and port.</string>
     <string name="ui_nemate_propojene_zadne_dite_dospele_kontakty">You have no linked child. Adult contacts from sharing are not shown here; add a child in the Circles → Add child tab.</string>
-    <string name="ui_nemate_ulozene_zadne_uzly_aplikace_komunikuje">You have no saved server. Data is exchanged only between phones on the same Wi-Fi.</string>
     <string name="ui_neni_sdileno">Not shared</string>
     <string name="ui_neplatne_datum_pouzijte_format_rrrr_mm">Invalid date (use the YYYY-MM-DD format).</string>
     <string name="ui_norm_np">NORMALIZED</string>
@@ -200,7 +192,6 @@
     <string name="ui_obnovit_spojeni_heslem">Restore connection with password</string>
     <string name="ui_obnovit_vychozi">Restore defaults</string>
     <string name="ui_obnovit_ze_souboru">Restore from file</string>
-    <string name="ui_obnovit_ze_zalohy">Restore from backup</string>
     <string name="ui_od">From</string>
     <string name="ui_od_kg">From kg</string>
     <string name="ui_odebrani_propojeni_uctu">Removing the account link:</string>
@@ -220,7 +211,6 @@
     <string name="ui_odpojit_withings">Disconnect Withings</string>
     <string name="ui_odvolat">Revoke</string>
     <string name="ui_odvolat_opravneni">Revoke permission?</string>
-    <string name="ui_offline_schranka_volitelne_doruci_data_i">Mailbox (optional, keeps data while the recipient is unavailable)</string>
     <string name="ui_oficialni_personal_api_klic_pro_cteni">Official personal key from Garmin for reading sleep, heart rate, HRV and activities.</string>
     <string name="ui_ok">OK</string>
     <string name="ui_okamzita_vydrz_aktualni">Stamina right now</string>
@@ -234,11 +224,9 @@
     <string name="ui_otevrit_prehled_sdileni_a_opravneni">Open Sharing and permissions overview</string>
     <string name="ui_otevrit_sdileni_a_opravneni">Open Sharing and permissions</string>
     <string name="ui_otisk_souhlasi_s_protistranou">The check code is the same on both phones</string>
-    <string name="ui_otisk_verejneho_klice">Check code:</string>
     <string name="ui_overit_konfiguraci">Verify configuration</string>
     <string name="ui_overit_vlozeny_kod">Verify pasted code</string>
     <string name="ui_overovaci_kod_overovaci_aplikace_totp_e">Verification code (authenticator app (TOTP) / email / SMS)</string>
-    <string name="ui_overovaci_otisk">Check code:</string>
     <string name="ui_oznacit_usek_tazenim">Select a segment by dragging</string>
     <string name="ui_p2p_parovani_kontaktu">Add a contact</string>
     <string name="ui_pamatovat_heslo_pro_automaticke_obnoveni">Remember password for automatic renewal</string>
@@ -266,7 +254,6 @@
     <string name="ui_potvrdit_kod_a_obnovit">Confirm code and restore</string>
     <string name="ui_potvrdit_overovaci_kod">Confirm verification code</string>
     <string name="ui_potvrzuji_rozsireni_casoveho_rozsahu_nebo_prav">I agree that after merging, recipients will see a longer period or have more rights to the training plan.</string>
-    <string name="ui_pouzit">Use</string>
     <string name="ui_povolit">Allow</string>
     <string name="ui_povolit_sdileni_novym_clenum">Allow sharing with new members</string>
     <string name="ui_pozadat_rodice_o_schvaleni">Ask a parent for approval</string>
@@ -302,7 +289,6 @@
     <string name="ui_prime_spojeni_na_pozadi_keystore_sifrovani">Sign-in renews itself and is stored encrypted</string>
     <string name="ui_pripojit_zdroj">Connect source</string>
     <string name="ui_pripojovaci_uzel">RELAY SERVER</string>
-    <string name="ui_pripojovaci_uzel_2">Relay server</string>
     <string name="ui_pripojte_garmin_withings_nebo_health_connect">Connect Garmin or Withings and Pulse4 will start showing your sleep, heart rate and activities. Health Connect adds weight and body fat from other apps.</string>
     <string name="ui_pripravuji_data">Preparing data…</string>
     <string name="ui_priradit_vahu">Assign weight</string>
@@ -313,7 +299,6 @@
     <string name="ui_protokol_reticulum_lxmf_kompatibilni_cista_implementace">• Reticulum / LXMF protocol: compatible pure Kotlin implementation based on the public Reticulum Network Stack specification.</string>
     <string name="ui_prubeh_poslednich_synchronizaci_prihlaseni_a_ticheho">Recent syncs, sign-ins and silent renewals (without password, cookies and email).</string>
     <string name="ui_prum_tep">Avg. HR</string>
-    <string name="ui_prumer">Average</string>
     <string name="ui_prumerny">AVERAGE</string>
     <string name="ui_pruvodce">Guide</string>
     <string name="ui_pulse4">Pulse4</string>
@@ -334,7 +319,6 @@
     <string name="ui_rychle_sablony_jednotek_1_tap">READY-MADE WORKOUTS · JUST TAP</string>
     <string name="ui_rychlost">Speed</string>
     <string name="ui_rychly_zapis_dnesni_vahy">QUICK ENTRY OF TODAY\'S WEIGHT</string>
-    <string name="ui_schranka_pro_offline_zpravy_propagation_node">Mailbox for messages when the recipient is unavailable:</string>
     <string name="ui_schvalit">Approve</string>
     <string name="ui_sdilejte_vybrane_biometricke_metriky_garmin_a">Choose which Garmin and Withings data your people can see. It is sent encrypted, directly between phones.</string>
     <string name="ui_sdilene_kategorie">Shared categories:</string>
@@ -371,11 +355,9 @@
     <string name="ui_stahuje_kompletni_telesna_data_vahu_tuku">Downloads data from the scale: weight, fat, muscle, water, bone, fat around organs, artery health, resting energy use, heart rate and ECG.</string>
     <string name="ui_stahuji_historii_mereni">Downloading measurement history…</string>
     <string name="ui_start_trasy">Route start</string>
-    <string name="ui_stav_autointerface">Finding phones on the same Wi-Fi: </string>
     <string name="ui_stejne_jako_na_strave_nebo_garminu">Just like on Strava or Garmin: when you share your run or ride with friends in a circle, the app automatically trims the start and end of the GPS route within e.g. 200 m around your home so nobody sees exactly where you live. The hidden area is deliberately a little larger and shifted, so that its centre cannot be worked out from several routes: it hides the surroundings, not an exact point.</string>
     <string name="ui_svalova_hmota">Muscle mass</string>
     <string name="ui_svaly">Muscle</string>
-    <string name="ui_svizne">Brisk</string>
     <string name="ui_symetrie_nohou_p_vs_l">Right and left leg compared</string>
     <string name="ui_symetrie_rukou_p_vs_l">Right and left arm compared</string>
     <string name="ui_sync_garmin">Sync Garmin</string>
@@ -427,13 +409,11 @@
     <string name="ui_ulozit_do_planu">Save to plan</string>
     <string name="ui_ulozit_globalni_profil_sdileni">Save sharing</string>
     <string name="ui_ulozit_kontakt">Save contact</string>
-    <string name="ui_ulozit_nastaveni_site">Save network settings</string>
     <string name="ui_ulozit_profil">Save profile</string>
     <string name="ui_ulozit_profily_a_synchronizovat_data">Save profiles and sync data</string>
     <string name="ui_ulozit_vlastni_url_mapy">Save custom map URL</string>
     <string name="ui_ulozit_zalohu">Save backup</string>
     <string name="ui_ulozte_pripravenou_sablonu_vyse_do_kalendare">Save a prepared template above to the calendar. Direct export to Garmin Connect is experimental.</string>
-    <string name="ui_uplny_fit_zaznam_obsahuje_presny_cas">Full watch recording (contains exact time)</string>
     <string name="ui_upravit">Edit</string>
     <string name="ui_uvolnit_na_dospeleho">Release to adult</string>
     <string name="ui_v_kalendari">IN CALENDAR</string>
@@ -448,7 +428,6 @@
     <string name="ui_veskera_fyziologicka_telemetrie_srdecni_tep_vykon">You will find heart rate, power, cadence, calories and training effect in the cards below and in the Charts and zones tab.</string>
     <string name="ui_vlastni_url_stylu_mapy_style_json">Style address (style.json) or tile template</string>
     <string name="ui_vlozit_text_konfigurace">Paste configuration text</string>
-    <string name="ui_volne">Easy</string>
     <string name="ui_vsechna_prima_globalni_opravneni_budou_odvolana">All direct sharing ends. Data is deleted at the recipients unless they also receive it through other sharing.</string>
     <string name="ui_vsechny_biometricke_karty_na_dnes">All cards on Today</string>
     <string name="ui_vsechny_casti_v_grafu">All parts in the chart</string>

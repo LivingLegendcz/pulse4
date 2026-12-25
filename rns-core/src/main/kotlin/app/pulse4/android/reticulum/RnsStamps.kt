@@ -97,8 +97,6 @@ object RnsStamps {
         return v.coerceIn(0L, (STAMP_COST_CAP * COST_FP).toLong()).toInt()
     }
 
-    fun quantizeCost(cost: Double): Double = costToFp(cost).toDouble() / COST_FP
-
     /** Dvoubajtová reprezentace ceny `(int, frac)` dle `fp_to_bytes`. */
     fun costToBytes(cost: Double): ByteArray {
         val fp = costToFp(cost)

@@ -32,9 +32,6 @@ import app.pulse4.sync.AckSink
 import app.pulse4.sync.BuiltInHandlers
 import app.pulse4.sync.Outcome
 import app.pulse4.sync.Receiver
-import app.pulse4.domain.MetricObservation
-import app.pulse4.domain.MetricType
-import app.pulse4.domain.Provider
 import app.pulse4.sync.DeliveryState
 import app.pulse4.sync.E2eeCrypto
 import app.pulse4.sync.Kinds
@@ -47,13 +44,11 @@ import app.pulse4.sync.Wire
 import java.io.ByteArrayOutputStream
 import java.net.ServerSocket
 import java.security.MessageDigest
-import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request

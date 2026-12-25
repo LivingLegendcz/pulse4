@@ -1,7 +1,6 @@
 package app.pulse4.android.reticulum
 
 import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
-import org.bouncycastle.crypto.params.Ed25519PublicKeyParameters
 import org.bouncycastle.crypto.params.X25519PrivateKeyParameters
 import org.bouncycastle.crypto.signers.Ed25519Signer
 import java.security.KeyPairGenerator
@@ -320,14 +319,7 @@ class ReticulumCryptoTest {
             edPriv = aliceEdPriv,
             content = """{"hello":"xali"}""".toByteArray(Charsets.UTF_8),
         )
-        val deposit = LxmfCodec.packPropagationDeposit(
-            lxmfWire = lxmfWire,
-            recipientX25519Pub32 = bobXPriv.generatePublicKey().encoded,
-            recipientIdentityHash16 = bobIdent16,
-        )
-        val decodedDeposit = MsgPack.decode(deposit).first as List<*>
-        val storedList = decodedDeposit[1] as List<*>
-        val storedEncrypted = storedList[0] as ByteArray
+        val storedEncrypted = LxmfCodec.encryptPropagationPayload(lxmfWire, bobXPriv.generatePublicKey().encoded, bobIdent16)
 
         val recoveredWire = LxmfCodec.unpackPropagationMessage(storedEncrypted, bobXPriv, bobIdent16)
         assertNotNull(recoveredWire)

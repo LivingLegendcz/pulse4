@@ -1,6 +1,5 @@
 package app.pulse4.android
 
-import android.content.ContextWrapper
 import androidx.room.Room
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.DbMaintenance
@@ -10,17 +9,17 @@ import app.pulse4.android.data.ReceiptRow
 import app.pulse4.android.data.RoomReceiverStore
 import app.pulse4.android.data.TrackRow
 import app.pulse4.sync.Wire
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import java.sql.DriverManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Celý řetězec migrací 1 → aktuální verze na skutečném SQLite (JDBC driver), bez emulátoru (audit G-44).
@@ -77,17 +76,7 @@ class DatabaseMigrationChainTest {
         return file
     }
 
-    private fun open(file: File): AppDatabase {
-        val ctx = object : ContextWrapper(null) {
-            override fun getApplicationContext() = this
-            override fun getDatabasePath(name: String): File = File(name)
-        }
-        return Room.databaseBuilder(ctx, AppDatabase::class.java, file.absolutePath)
-            .setDriver(TestJdbcSqliteDriver())
-            .addMigrations(*AppDatabase.ALL_MIGRATIONS)
-            .allowMainThreadQueries()
-            .build()
-    }
+    private fun open(file: File): AppDatabase = jdbcRoomDb(file) { addMigrations(*AppDatabase.ALL_MIGRATIONS) }
 
     private fun indexNames(file: File): Set<String> =
         DriverManager.getConnection("jdbc:sqlite:${file.absolutePath}").use { c ->

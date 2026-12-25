@@ -4,12 +4,10 @@ import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.NetworkMode
 import app.pulse4.android.data.Settings
 import app.pulse4.android.withJdbcRoomDb
-import java.io.File
 import java.io.IOException
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
-import java.nio.file.Files
 import java.security.SecureRandom
 import java.util.Base64
 import kotlin.concurrent.thread
@@ -24,41 +22,20 @@ import kotlin.test.assertTrue
  * [LanContactAddedLaterTest].
  */
 class LanServerHardeningTest {
-    private val bridges = ArrayList<ReticulumBridge>()
-    private val dirs = ArrayList<File>()
+    private val bridges = TestBridges()
     private val sockets = ArrayList<AutoCloseable>()
     private val rnd = SecureRandom()
 
     @AfterTest
     fun cleanUp() {
         sockets.forEach { runCatching { it.close() } }
-        bridges.forEach { runCatching { it.stop() } }
-        dirs.forEach { it.deleteRecursively() }
+        bridges.close()
     }
 
     private fun lanBridge(db: AppDatabase, seedByte: Int): ReticulumBridge {
-        val dir = Files.createTempDirectory("pulse4-lan-hard").toFile().also { dirs += it }
-        val b = ReticulumBridge(
-            context = null,
-            secrets = null,
-            settings = Settings(db),
-            filesDirOverride = dir,
-            identitySeedOverride = ByteArray(32) { (seedByte + it).toByte() },
-            propagationNodeOverride = null,
-            networkModeOverride = { NetworkMode.LOCAL_ONLY },
-        )
-        bridges += b
+        val b = bridges.create(Settings(db), ByteArray(32) { (seedByte + it).toByte() }, { NetworkMode.LOCAL_ONLY })
         b.ensureStarted()
         return b
-    }
-
-    private fun waitUntil(timeoutMs: Long, what: String, cond: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (cond()) return
-            Thread.sleep(20)
-        }
-        assertTrue(cond(), "timed out after $timeoutMs ms waiting for: $what")
     }
 
     private fun port(bridge: ReticulumBridge): Int = bridge.ensureStarted().localPort!!

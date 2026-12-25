@@ -1,10 +1,6 @@
 package app.pulse4.android
 
 import androidx.room.Room
-import androidx.sqlite.SQLiteConnection
-import androidx.sqlite.SQLiteDriver
-import androidx.sqlite.SQLiteStatement
-import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.ExcludedRow
 import app.pulse4.android.data.ObservationRow
 import app.pulse4.android.di.ImportService
@@ -25,10 +21,6 @@ import java.io.File
 import java.nio.file.Files
 import java.security.KeyStoreException
 import java.security.ProviderException
-import java.sql.DriverManager
-import java.sql.PreparedStatement
-import java.sql.ResultSet
-import java.sql.Types
 import javax.crypto.AEADBadTagException
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -367,17 +359,7 @@ class HygieneAndRecoveryTest {
 
     @Test
     fun `R3-14 deduplicateBodyBatteryRows never resurrects deleted rows and remaps exclusions in real Room DB`() {
-        val dbFile = File.createTempFile("pulse4-bb-dedup-", ".db").apply { delete() }
-        val ctx = object : android.content.ContextWrapper(null) {
-            override fun getApplicationContext() = this
-            override fun getDatabasePath(name: String): File = File(name)
-        }
-        val db = Room.databaseBuilder(ctx, AppDatabase::class.java, dbFile.absolutePath)
-            .setDriver(JdbcSqliteDriver())
-            .allowMainThreadQueries()
-            .build()
-
-        try {
+        withJdbcRoomDb { db ->
             val accountId = "acc-1"
             val bbMetric = MetricType.BODY_BATTERY.name
             val prov = Provider.GARMIN_PERSONAL.name
@@ -429,112 +411,6 @@ class HygieneAndRecoveryTest {
             val exIds = db.exclusions().allIds().toSet()
             assertTrue(d3Canonical in exIds, "Exclusion must be remapped to canonical key $d3Canonical")
             assertFalse(d3Excluded in exIds, "Old excluded key $d3Excluded should be removed")
-        } finally {
-            runCatching { db.close() }
-            dbFile.delete()
-            File("${dbFile.absolutePath}-wal").delete()
-            File("${dbFile.absolutePath}-shm").delete()
         }
-    }
-
-    private class JdbcSqliteDriver : SQLiteDriver {
-        override fun open(fileName: String): SQLiteConnection {
-            val url = if (fileName == ":memory:") "jdbc:sqlite::memory:" else "jdbc:sqlite:$fileName"
-            return JdbcSqliteConnection(DriverManager.getConnection(url))
-        }
-    }
-
-    private class JdbcSqliteConnection(private val conn: java.sql.Connection) : SQLiteConnection {
-        private var inTx = false
-        override fun inTransaction(): Boolean = inTx
-        override fun prepare(sql: String): SQLiteStatement {
-            val upper = sql.trimStart().uppercase()
-            return JdbcSqliteStatement(conn.prepareStatement(sql), onStep = {
-                when {
-                    upper.startsWith("BEGIN") -> inTx = true
-                    upper.startsWith("COMMIT") || upper.startsWith("END") || upper.startsWith("ROLLBACK") -> inTx = false
-                }
-            })
-        }
-        override fun close() = conn.close()
-    }
-
-    private class JdbcSqliteStatement(
-        private val ps: PreparedStatement,
-        private val onStep: () -> Unit,
-    ) : SQLiteStatement {
-        private var executed = false
-        private var rs: ResultSet? = null
-        private var cachedColumnNames: List<String>? = null
-        private var firstStepPending = false
-        private var hasPendingFirstRow = false
-        private var eof = false
-
-        private fun executeAndCacheColumns() {
-            if (executed) return
-            executed = true
-            onStep()
-            if (ps.execute()) {
-                val r = ps.resultSet
-                rs = r
-                val md = r.metaData
-                cachedColumnNames = (1..md.columnCount).map { md.getColumnName(it) }
-                hasPendingFirstRow = r.next()
-                eof = !hasPendingFirstRow
-                firstStepPending = true
-            } else {
-                cachedColumnNames = emptyList()
-                eof = true
-            }
-        }
-
-        override fun bindBlob(index: Int, value: ByteArray) = ps.setBytes(index, value)
-        override fun bindDouble(index: Int, value: Double) = ps.setDouble(index, value)
-        override fun bindLong(index: Int, value: Long) = ps.setLong(index, value)
-        override fun bindText(index: Int, value: String) = ps.setString(index, value)
-        override fun bindNull(index: Int) = ps.setNull(index, Types.NULL)
-        override fun getBlob(index: Int): ByteArray = rs?.getBytes(index + 1) ?: ByteArray(0)
-        override fun getDouble(index: Int): Double = rs?.getDouble(index + 1) ?: 0.0
-        override fun getLong(index: Int): Long = rs?.getLong(index + 1) ?: 0L
-        override fun getText(index: Int): String = rs?.getString(index + 1) ?: ""
-        override fun isNull(index: Int): Boolean = rs?.getObject(index + 1) == null
-        override fun getColumnCount(): Int {
-            if (cachedColumnNames == null) executeAndCacheColumns()
-            return cachedColumnNames?.size ?: 0
-        }
-        override fun getColumnName(index: Int): String {
-            if (cachedColumnNames == null) executeAndCacheColumns()
-            return cachedColumnNames?.getOrNull(index) ?: ""
-        }
-        override fun getColumnType(index: Int): Int {
-            val v = rs?.getObject(index + 1) ?: return 5
-            return when (v) {
-                is Int, is Long -> 1
-                is Float, is Double -> 2
-                is ByteArray -> 4
-                else -> 3
-            }
-        }
-        override fun step(): Boolean {
-            if (!executed) {
-                executeAndCacheColumns()
-                firstStepPending = false
-                return hasPendingFirstRow
-            }
-            if (firstStepPending) {
-                firstStepPending = false
-                return hasPendingFirstRow
-            }
-            if (eof) return false
-            val next = rs?.next() == true
-            if (!next) eof = true
-            return next
-        }
-        override fun reset() {
-            rs?.close(); rs = null; cachedColumnNames = null; executed = false
-            firstStepPending = false; hasPendingFirstRow = false; eof = false
-        }
-        override fun clearBindings() = ps.clearParameters()
-        override fun close() { rs?.close(); rs = null; ps.close() }
     }
 }

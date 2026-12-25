@@ -1,17 +1,15 @@
 package app.pulse4.android.di
 
-import android.content.Context
-import android.content.ContextWrapper
-import android.content.SharedPreferences
 import androidx.room.Room
-import app.pulse4.android.TestJdbcSqliteDriver
+import app.pulse4.android.PlainSealer
+import app.pulse4.android.TestDatabases
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.FamilyLinkRow
 import app.pulse4.android.data.NetworkMode
 import app.pulse4.android.data.RoomOutboxStore
 import app.pulse4.android.data.RoomReceiverStore
 import app.pulse4.android.security.SecretRecoveryState
-import app.pulse4.android.security.SecretSealer
+import app.pulse4.android.testContext
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
@@ -37,7 +35,7 @@ import java.time.ZoneId
  */
 internal class WithingsTestEnv(selfId: String = "aa11aa11aa11aa11aa11aa11aa11aa11") : AutoCloseable {
     private val tempDir: File = Files.createTempDirectory("pulse4-withings-test-").toFile()
-    private val openDbs = mutableListOf<Pair<AppDatabase, File>>()
+    private val openDbs = TestDatabases()
 
     val db: AppDatabase = newDb()
     val sl: ServiceLocator = ServiceLocator(testContext(tempDir), dbOverride = db, sealerOverride = PlainSealer).also {
@@ -137,30 +135,11 @@ internal class WithingsTestEnv(selfId: String = "aa11aa11aa11aa11aa11aa11aa11aa1
         )
     }
 
-    fun newDb(): AppDatabase {
-        val dbFile = File.createTempFile("pulse4-withings-test-db-", ".db")
-        dbFile.delete()
-        val ctx = object : ContextWrapper(null) {
-            override fun getApplicationContext() = this
-            override fun getDatabasePath(name: String): File = File(name)
-        }
-        val created = Room.databaseBuilder(ctx, AppDatabase::class.java, dbFile.absolutePath)
-            .setDriver(TestJdbcSqliteDriver())
-            .allowMainThreadQueries()
-            .build()
-        openDbs += created to dbFile
-        return created
-    }
+    fun newDb(): AppDatabase = openDbs.create()
 
     override fun close() {
         SecretRecoveryState.clear()
-        openDbs.forEach { (d, f) ->
-            runCatching { d.close() }
-            f.delete()
-            File("${f.absolutePath}-wal").delete()
-            File("${f.absolutePath}-shm").delete()
-        }
-        openDbs.clear()
+        openDbs.close()
         tempDir.deleteRecursively()
     }
 
@@ -192,56 +171,6 @@ internal class WithingsTestEnv(selfId: String = "aa11aa11aa11aa11aa11aa11aa11aa1
                 else -> HttpResponse(200, emptyMap(), """{"status":0,"body":{"more":0,"series":[],"activities":[]}}""")
             }
         }
-    }
-
-    private object PlainSealer : SecretSealer {
-        override fun seal(plain: ByteArray): ByteArray = ByteArray(12) { 1 } + plain + ByteArray(16) { 2 }
-        override fun open(sealed: ByteArray): ByteArray = sealed.copyOfRange(12, sealed.size - 16)
-        override fun hasMasterKey(): Boolean = true
-    }
-
-    private fun testContext(dir: File): Context {
-        val prefs = InMemorySharedPrefs()
-        return object : ContextWrapper(null) {
-            override fun getApplicationContext(): Context = this
-            override fun getNoBackupFilesDir(): File = dir
-            override fun getFilesDir(): File = dir
-            override fun getDatabasePath(name: String): File = File(dir, name)
-            override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences = prefs
-        }
-    }
-
-    private class InMemorySharedPrefs : SharedPreferences {
-        private val data = LinkedHashMap<String, Any?>()
-        override fun getAll(): MutableMap<String, *> = data.toMutableMap()
-        override fun getString(key: String?, defValue: String?): String? = data[key] as? String ?: defValue
-        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = defValues
-        override fun getInt(key: String?, defValue: Int): Int = data[key] as? Int ?: defValue
-        override fun getLong(key: String?, defValue: Long): Long = data[key] as? Long ?: defValue
-        override fun getFloat(key: String?, defValue: Float): Float = data[key] as? Float ?: defValue
-        override fun getBoolean(key: String?, defValue: Boolean): Boolean = data[key] as? Boolean ?: defValue
-        override fun contains(key: String?): Boolean = data.containsKey(key)
-        override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
-            private val pending = LinkedHashMap<String, Any?>()
-            private val removals = LinkedHashSet<String>()
-            private var clearAll = false
-            override fun putString(key: String?, value: String?) = apply { if (key != null) pending[key] = value }
-            override fun putStringSet(key: String?, values: MutableSet<String>?) = apply { if (key != null) pending[key] = values }
-            override fun putInt(key: String?, value: Int) = apply { if (key != null) pending[key] = value }
-            override fun putLong(key: String?, value: Long) = apply { if (key != null) pending[key] = value }
-            override fun putFloat(key: String?, value: Float) = apply { if (key != null) pending[key] = value }
-            override fun putBoolean(key: String?, value: Boolean) = apply { if (key != null) pending[key] = value }
-            override fun remove(key: String?) = apply { if (key != null) removals.add(key) }
-            override fun clear() = apply { clearAll = true }
-            override fun commit(): Boolean { apply(); return true }
-            override fun apply() {
-                if (clearAll) data.clear()
-                removals.forEach { data.remove(it) }
-                data.putAll(pending)
-            }
-        }
-        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) {}
-        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) {}
     }
 
     companion object {

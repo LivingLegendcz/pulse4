@@ -53,8 +53,6 @@ object Presets {
     val sleepDurationOnly = setOf(Field.SLEEP_DURATION)
     val sleepDurationAndScore = setOf(Field.SLEEP_DURATION, Field.SLEEP_SCORE)
     val sleepFull = setOf(Field.SLEEP_DURATION, Field.SLEEP_SCORE, Field.SLEEP_STAGES)
-    val bodyBatteryLast = setOf(Field.BB_LAST)
-    val bodyBatteryRange = setOf(Field.BB_LAST, Field.BB_MIN_MAX)
     val activitySummary = setOf(Field.ACT_SUMMARY)
 }
 

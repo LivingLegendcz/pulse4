@@ -8,12 +8,10 @@ import app.pulse4.sync.Kinds
 import app.pulse4.sync.MessageBuilder
 import app.pulse4.sync.Wire
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.io.InputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
-import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
@@ -32,8 +30,7 @@ import kotlin.test.assertTrue
  * taken for the contact, and what is sent to it must never count as delivered.
  */
 class LanPairKeyRaceTest {
-    private val bridges = ArrayList<ReticulumBridge>()
-    private val dirs = ArrayList<File>()
+    private val bridges = TestBridges()
     private val servers = ArrayList<ServerSocket>()
     private val stop = AtomicBoolean(false)
 
@@ -41,22 +38,11 @@ class LanPairKeyRaceTest {
     fun cleanUp() {
         stop.set(true)
         servers.forEach { runCatching { it.close() } }
-        bridges.forEach { runCatching { it.stop() } }
-        dirs.forEach { it.deleteRecursively() }
+        bridges.close()
     }
 
     private fun lanBridge(db: AppDatabase, seedByte: Int): ReticulumBridge {
-        val dir = Files.createTempDirectory("pulse4-lan-zero").toFile().also { dirs += it }
-        val b = ReticulumBridge(
-            context = null,
-            secrets = null,
-            settings = Settings(db),
-            filesDirOverride = dir,
-            identitySeedOverride = ByteArray(32) { (seedByte + it).toByte() },
-            propagationNodeOverride = null,
-            networkModeOverride = { NetworkMode.LOCAL_ONLY },
-        )
-        bridges += b
+        val b = bridges.create(Settings(db), ByteArray(32) { (seedByte + it).toByte() }, { NetworkMode.LOCAL_ONLY })
         b.ensureStarted()
         return b
     }
@@ -129,15 +115,6 @@ class LanPairKeyRaceTest {
                 calls.incrementAndGet()
             }
         }
-
-    private fun waitUntil(timeoutMs: Long, what: String, cond: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (cond()) return
-            Thread.sleep(2)
-        }
-        assertTrue(cond(), "timed out after $timeoutMs ms waiting for: $what")
-    }
 
     @Test
     fun aHostThatAnswersWithTagsUnderAnAllZeroKeyIsNeverTakenForAContact() = withJdbcRoomDb { dbA ->

@@ -1,12 +1,10 @@
 package app.pulse4.android.di
 
 import android.content.Context
-import android.content.ContextWrapper
-import android.content.SharedPreferences
-import androidx.room.Room
-import app.pulse4.android.TestJdbcSqliteDriver
+import app.pulse4.android.InMemorySharedPrefs
 import app.pulse4.android.backup.BackupFixtures
 import app.pulse4.android.data.AppDatabase
+import app.pulse4.android.jdbcRoomDb
 import app.pulse4.android.security.CriticalSecretKind
 import app.pulse4.android.security.KeyVault
 import app.pulse4.android.security.ProcessStart
@@ -14,6 +12,7 @@ import app.pulse4.android.security.RecoveryPolicy
 import app.pulse4.android.security.SecretRecoveryState
 import app.pulse4.android.security.SecretSealer
 import app.pulse4.android.security.SecretStore
+import app.pulse4.android.testContext
 import app.pulse4.android.ui.RootContent
 import app.pulse4.android.ui.resolveRecoveryActions
 import app.pulse4.android.ui.resolveRootContent
@@ -86,21 +85,13 @@ class StorageRecoveryStartupTest {
     private inner class Install(val sealer: FakeSealer = FakeSealer()) {
         val dir = newTempDir()
         val dbFile = File(dir, "pulse4.db")
-        val prefs = InMemoryPrefs()
+        val prefs = InMemorySharedPrefs()
         val dbOpens = AtomicInteger(0)
 
         /** Chyba, kterou otevření databáze selže (plné úložiště), dokud je nastavená. */
         @Volatile var openFailure: (() -> Throwable)? = null
 
-        private val context: Context = object : ContextWrapper(null) {
-            override fun getApplicationContext(): Context = this
-            override fun getNoBackupFilesDir(): File = dir
-            override fun getFilesDir(): File = dir
-            override fun getCacheDir(): File = dir
-            override fun getDatabasePath(name: String): File = File(dir, name)
-            override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences = prefs
-            override fun getSystemService(name: String): Any? = null
-        }
+        private val context: Context = testContext(dir, prefs)
 
         /** Nový start procesu nad stejnými soubory. */
         fun start(): ServiceLocator {
@@ -116,14 +107,7 @@ class StorageRecoveryStartupTest {
                     vault.databasePassphrase().fill(0)
                     openFailure?.let { throw it() }
                     dbOpens.incrementAndGet()
-                    val roomContext = object : ContextWrapper(null) {
-                        override fun getApplicationContext() = this
-                        override fun getDatabasePath(name: String): File = File(name)
-                    }
-                    Room.databaseBuilder(roomContext, AppDatabase::class.java, dbFile.absolutePath)
-                        .setDriver(TestJdbcSqliteDriver())
-                        .allowMainThreadQueries()
-                        .build()
+                    jdbcRoomDb(dbFile)
                         .also { openDbs += it }
                 },
             )
@@ -401,36 +385,5 @@ class StorageRecoveryStartupTest {
         assertTrue(runBlocking { sl.awaitStartupReady() })
         assertNull(sl.recoveryIssue.value)
         assertEquals(1, ready)
-    }
-
-    private class InMemoryPrefs : SharedPreferences {
-        private val data = LinkedHashMap<String, Any?>()
-        override fun getAll(): MutableMap<String, *> = data.toMutableMap()
-        override fun getString(key: String?, defValue: String?): String? = data[key] as? String ?: defValue
-        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = defValues
-        override fun getInt(key: String?, defValue: Int): Int = data[key] as? Int ?: defValue
-        override fun getLong(key: String?, defValue: Long): Long = data[key] as? Long ?: defValue
-        override fun getFloat(key: String?, defValue: Float): Float = data[key] as? Float ?: defValue
-        override fun getBoolean(key: String?, defValue: Boolean): Boolean = data[key] as? Boolean ?: defValue
-        override fun contains(key: String?): Boolean = data.containsKey(key)
-        override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
-            private val pending = LinkedHashMap<String, Any?>()
-            private val removals = LinkedHashSet<String>()
-            override fun putString(key: String?, value: String?) = apply { if (key != null) pending[key] = value }
-            override fun putStringSet(key: String?, values: MutableSet<String>?) = apply { if (key != null) pending[key] = values }
-            override fun putInt(key: String?, value: Int) = apply { if (key != null) pending[key] = value }
-            override fun putLong(key: String?, value: Long) = apply { if (key != null) pending[key] = value }
-            override fun putFloat(key: String?, value: Float) = apply { if (key != null) pending[key] = value }
-            override fun putBoolean(key: String?, value: Boolean) = apply { if (key != null) pending[key] = value }
-            override fun remove(key: String?) = apply { if (key != null) removals.add(key) }
-            override fun clear() = apply { removals.addAll(data.keys) }
-            override fun commit(): Boolean { apply(); return true }
-            override fun apply() {
-                removals.forEach { data.remove(it) }
-                data.putAll(pending)
-            }
-        }
-        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
-        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
     }
 }

@@ -3,7 +3,6 @@ package app.pulse4.android.data
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.AgeProfilePolicy
 import app.pulse4.sharing.AgeProfileRecord
-import app.pulse4.sharing.AgeSource
 import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.FamilyLink
 import app.pulse4.sharing.GuardianAgeRelease
@@ -116,10 +115,6 @@ class AgeProfileManager(
         getRaw(KEY_GRANDFATHERED_CIRCLES)?.let {
             runCatchingCancellable { Wire.json.decodeFromString(ListSerializer(String.serializer()), it).toSet() }.getOrNull()
         }.orEmpty()
-
-    fun setGrandfatheredCircleIds(ids: Set<String>) {
-        put(KEY_GRANDFATHERED_CIRCLES, Wire.json.encodeToString(ListSerializer(String.serializer()), ids.sorted()))
-    }
 
     /**
      * Review B-V01: circles whose approval was signed before approvals were bound to the circle's admins, with the

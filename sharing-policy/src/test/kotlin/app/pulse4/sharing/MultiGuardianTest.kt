@@ -324,16 +324,6 @@ class MultiGuardianTest {
     }
 
     @Test
-    fun `approvals signed by a guardian can be listed for bulk revocation`() {
-        val req = Fx.request(grant, guardians = both)
-        val byG1 = Fx.approved(req, Fx.decide(req, signer = g1))
-        val req2 = Fx.request(Fx.grant(id = "g2"), guardians = both, requestId = "r2", nonce = Fx.nonce(2))
-        val byG2 = Fx.approved(req2, Fx.decide(req2, signer = g2))
-        assertEquals(listOf(byG1), GuardianConsentPolicy.approvalsSignedBy(g1, listOf(byG1, byG2, Fx.pending(req2))))
-        assertEquals(listOf(byG2), GuardianConsentPolicy.approvalsSignedBy(g2, listOf(byG1, byG2)))
-    }
-
-    @Test
     fun `request addressing is capped and excludes the child`() {
         assertFailsWith<IllegalArgumentException> { Fx.request(grant, guardians = emptySet()) }
         assertFailsWith<IllegalArgumentException> { Fx.request(grant, guardians = setOf(Fx.CHILD, g1)) }

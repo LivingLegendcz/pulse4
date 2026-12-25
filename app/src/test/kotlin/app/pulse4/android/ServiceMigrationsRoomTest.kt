@@ -1,11 +1,6 @@
 package app.pulse4.android
 
-import android.content.ContextWrapper
 import androidx.room.Room
-import androidx.sqlite.SQLiteConnection
-import androidx.sqlite.SQLiteDriver
-import androidx.sqlite.SQLiteStatement
-import app.pulse4.android.data.ActivityRow
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.data.FamilyLinkRow
@@ -54,10 +49,6 @@ import app.pulse4.training.Workout
 import app.pulse4.training.WorkoutNode
 import java.io.File
 import java.security.MessageDigest
-import java.sql.DriverManager
-import java.sql.PreparedStatement
-import java.sql.ResultSet
-import java.sql.Types
 import java.time.LocalDate
 import java.util.Base64
 import kotlin.math.sin
@@ -84,7 +75,7 @@ class ServiceMigrationsRoomTest {
         val (selfLxmf, selfLegacy) = ServiceMigrations.deriveDeliveryHashes(selfPubB64)
         val (peerLxmf, peerLegacy) = ServiceMigrations.deriveDeliveryHashes(peerPubB64)
         val planId = "plan-${selfLegacy.take(8)}"
-        withTempDb { _, db ->
+        withJdbcRoomDb { db ->
             val workout = Workout("w-1", "Klus", Sport.RUNNING, listOf(WorkoutNode.Step(StepType.WORK, DurationSpec.Time(1800), TargetSpec.None)), selfLegacy)
             val rev = PlanRevision(planId, selfLegacy, 1L, null, selfLegacy, 1_000L, listOf(ScheduledWorkout("sw-1", workout, selfLegacy, "2026-11-18")))
             db.plans().insertRevision(PlanRevisionRow(planId, 1L, Wire.json.encodeToString(PlanRevision.serializer(), rev)))
@@ -123,31 +114,6 @@ class ServiceMigrationsRoomTest {
         return privB64 to pubB64
     }
 
-    private fun openTestDb(dbFile: File): AppDatabase {
-        val ctx = object : ContextWrapper(null) {
-            override fun getApplicationContext() = this
-            override fun getDatabasePath(name: String): File = File(name)
-        }
-        return Room.databaseBuilder(ctx, AppDatabase::class.java, dbFile.absolutePath)
-            .setDriver(JdbcSqliteDriver())
-            .allowMainThreadQueries()
-            .build()
-    }
-
-    private fun withTempDb(block: (dbFile: File, db: AppDatabase) -> Unit) {
-        val dbFile = File.createTempFile("pulse4-mig-test-", ".db")
-        dbFile.delete()
-        val db = openTestDb(dbFile)
-        try {
-            block(dbFile, db)
-        } finally {
-            runCatching { db.close() }
-            dbFile.delete()
-            File("${dbFile.absolutePath}-wal").delete()
-            File("${dbFile.absolutePath}-shm").delete()
-        }
-    }
-
     @Test
     fun `R2-1 to R2-6 migrates 0_1_x Room DB preserves plan and admin rights updates Settings cache and is idempotent`() {
         val (selfPrivB64, selfPubB64) = testPublicKey(10)
@@ -159,7 +125,9 @@ class ServiceMigrationsRoomTest {
 
         val legacyPlanId = "plan-${selfLegacy.take(8)}"
 
-        withTempDb { dbFile, db ->
+        val dbFile = File.createTempFile("pulse4-mig-test-", ".db").apply { delete() }
+        TestDatabases().use { databases ->
+            val db = databases.open(dbFile)
             val workout = Workout(
                 id = "w-1",
                 name = "Ranní klus",
@@ -413,7 +381,7 @@ class ServiceMigrationsRoomTest {
 
             // Restart simulation: reopen DB & Settings from disk
             db.close()
-            val dbRestart = openTestDb(dbFile)
+            val dbRestart = databases.open(dbFile)
             try {
                 val settingsRestart = Settings(dbRestart)
                 runBlocking { settingsRestart.warmUp() }
@@ -434,15 +402,7 @@ class ServiceMigrationsRoomTest {
     fun `guardian consent migration tells a freshly created database from an upgraded one`() {
         val (_, selfPubB64) = testPublicKey(9)
         val (selfLxmf, _) = ServiceMigrations.deriveDeliveryHashes(selfPubB64)
-        val ctx = object : ContextWrapper(null) {
-            override fun getApplicationContext() = this
-            override fun getDatabasePath(name: String): File = File(name)
-        }
-        fun open(f: File, withCallback: Boolean): AppDatabase = Room.databaseBuilder(ctx, AppDatabase::class.java, f.absolutePath)
-            .setDriver(JdbcSqliteDriver())
-            .allowMainThreadQueries()
-            .apply { if (withCallback) addCallback(AppDatabase.FRESH_INSTALL_CALLBACK) }
-            .build()
+        fun open(f: File, withCallback: Boolean): AppDatabase = jdbcRoomDb(f) { if (withCallback) addCallback(AppDatabase.FRESH_INSTALL_CALLBACK) }
 
         // fresh: the callback runs on creation, the marker persists across reopen, the migration yields UNKNOWN
         val fresh = File.createTempFile("pulse4-fresh-", ".db").also { it.delete() }
@@ -481,7 +441,7 @@ class ServiceMigrationsRoomTest {
     fun `R2-2 fresh install without legacy plan revisions persists plan-lxmf8`() {
         val (_, selfPubB64) = testPublicKey(7)
         val (selfLxmf, selfLegacy) = ServiceMigrations.deriveDeliveryHashes(selfPubB64)
-        withTempDb { _, db ->
+        withJdbcRoomDb { db ->
             val settings = Settings(db)
             ServiceMigrations.migrateLegacyPulseIdentities(db, settings, selfPubB64)
             assertEquals("plan-${selfLxmf.take(8)}", settings.getRaw(Settings.KEY_OWN_PLAN_ID))
@@ -497,7 +457,7 @@ class ServiceMigrationsRoomTest {
         val (peerLxmf, peerLegacy) = ServiceMigrations.deriveDeliveryHashes(peerPubB64)
         val (peer2Lxmf, peer2Legacy) = ServiceMigrations.deriveDeliveryHashes(peer2PubB64)
 
-        withTempDb { _, db ->
+        withJdbcRoomDb { db ->
             // Contact 1: lxmf row is newer (verifiedAtMs = 5000 > 1000) -> keep lxmf displayName
             db.contacts().upsert(ContactRow(peerLegacy, "Old Name", peerPubB64, "fp-old", verifiedAtMs = 1_000L))
             db.contacts().upsert(ContactRow(peerLxmf, "New Name", peerPubB64, "fp-new", verifiedAtMs = 5_000L))
@@ -546,7 +506,7 @@ class ServiceMigrationsRoomTest {
 
     @Test
     fun `R2-4 Settings put updates cache only after DB write succeeds`() {
-        withTempDb { _, db ->
+        withJdbcRoomDb { db ->
             val settings = Settings(db)
             settings.put("k1", "v1")
             assertEquals("v1", settings.getRaw("k1"))
@@ -645,7 +605,7 @@ class ServiceMigrationsRoomTest {
 
     @Test
     fun `N-14 batched migrateLegacyFabricatedActivities processes 60 activities in 25-row batches and is idempotent`() {
-        withTempDb { _, db ->
+        withJdbcRoomDb { db ->
             val trackSerializer = kotlinx.serialization.builtins.ListSerializer(TrackPoint.serializer())
             val startMs = 1_700_000_000_000L
             val dist = 3_100.0
@@ -723,7 +683,7 @@ class ServiceMigrationsRoomTest {
 
     @Test
     fun `R3-2 per-file Throwable and OOM are skipped without aborting cleanup and 3 failed worker runs give up`() {
-        withTempDb { _, db ->
+        withJdbcRoomDb { db ->
             val startMs = 1_700_000_000_000L
             val act = Activity(
                 id = "fit-badhash",
@@ -765,7 +725,7 @@ class ServiceMigrationsRoomTest {
 
         // Verify 3-failure retry cap gives up so the worker never loops forever; G-07: "abandoned" is stored
         // separately and is never recorded as "done"
-        withTempDb { _, db ->
+        withJdbcRoomDb { db ->
             val settings = Settings(db)
             var attempts = 0
             // Failure 1 -> throws, counter = 1, flag unset
@@ -806,133 +766,6 @@ class ServiceMigrationsRoomTest {
                 }
             )
             assertEquals(3, attempts)
-        }
-    }
-
-    /** Lightweight SQLiteDriver backed by org.xerial:sqlite-jdbc so Room runs real SQLite in JVM unit tests. */
-    private class JdbcSqliteDriver : SQLiteDriver {
-        override fun open(fileName: String): SQLiteConnection {
-            val url = if (fileName == ":memory:") "jdbc:sqlite::memory:" else "jdbc:sqlite:$fileName"
-            val conn = DriverManager.getConnection(url)
-            return JdbcSqliteConnection(conn)
-        }
-    }
-
-    private class JdbcSqliteConnection(private val conn: java.sql.Connection) : SQLiteConnection {
-        private var inTx = false
-
-        override fun inTransaction(): Boolean = inTx
-
-        override fun prepare(sql: String): SQLiteStatement {
-            val upper = sql.trimStart().uppercase()
-            return JdbcSqliteStatement(conn.prepareStatement(sql), onStep = {
-                when {
-                    upper.startsWith("BEGIN") -> inTx = true
-                    upper.startsWith("COMMIT") || upper.startsWith("END") || upper.startsWith("ROLLBACK") -> inTx = false
-                }
-            })
-        }
-
-        override fun close() {
-            conn.close()
-        }
-    }
-
-    private class JdbcSqliteStatement(
-        private val ps: PreparedStatement,
-        private val onStep: () -> Unit,
-    ) : SQLiteStatement {
-        private var executed = false
-        private var rs: ResultSet? = null
-        private var cachedColumnNames: List<String>? = null
-        private var firstStepPending = false
-        private var hasPendingFirstRow = false
-        private var eof = false
-
-        private fun executeAndCacheColumns() {
-            if (executed) return
-            executed = true
-            onStep()
-            if (ps.execute()) {
-                val r = ps.resultSet
-                rs = r
-                val md = r.metaData
-                cachedColumnNames = (1..md.columnCount).map { md.getColumnName(it) }
-                hasPendingFirstRow = r.next()
-                eof = !hasPendingFirstRow
-                firstStepPending = true
-            } else {
-                cachedColumnNames = emptyList()
-                eof = true
-            }
-        }
-
-        override fun bindBlob(index: Int, value: ByteArray) = ps.setBytes(index, value)
-        override fun bindDouble(index: Int, value: Double) = ps.setDouble(index, value)
-        override fun bindLong(index: Int, value: Long) = ps.setLong(index, value)
-        override fun bindText(index: Int, value: String) = ps.setString(index, value)
-        override fun bindNull(index: Int) = ps.setNull(index, Types.NULL)
-
-        override fun getBlob(index: Int): ByteArray = rs?.getBytes(index + 1) ?: ByteArray(0)
-        override fun getDouble(index: Int): Double = rs?.getDouble(index + 1) ?: 0.0
-        override fun getLong(index: Int): Long = rs?.getLong(index + 1) ?: 0L
-        override fun getText(index: Int): String = rs?.getString(index + 1) ?: ""
-        override fun isNull(index: Int): Boolean = rs?.getObject(index + 1) == null
-
-        override fun getColumnCount(): Int {
-            if (cachedColumnNames == null) executeAndCacheColumns()
-            return cachedColumnNames?.size ?: 0
-        }
-
-        override fun getColumnName(index: Int): String {
-            if (cachedColumnNames == null) executeAndCacheColumns()
-            return cachedColumnNames?.getOrNull(index) ?: ""
-        }
-
-        override fun getColumnType(index: Int): Int {
-            val v = rs?.getObject(index + 1) ?: return 5 // SQLITE_NULL
-            return when (v) {
-                is Int, is Long -> 1 // SQLITE_INTEGER
-                is Float, is Double -> 2 // SQLITE_FLOAT
-                is ByteArray -> 4 // SQLITE_BLOB
-                else -> 3 // SQLITE_TEXT
-            }
-        }
-
-        override fun step(): Boolean {
-            if (!executed) {
-                executeAndCacheColumns()
-                firstStepPending = false
-                return hasPendingFirstRow
-            }
-            if (firstStepPending) {
-                firstStepPending = false
-                return hasPendingFirstRow
-            }
-            if (eof) return false
-            val next = rs?.next() == true
-            if (!next) eof = true
-            return next
-        }
-
-        override fun reset() {
-            rs?.close()
-            rs = null
-            cachedColumnNames = null
-            executed = false
-            firstStepPending = false
-            hasPendingFirstRow = false
-            eof = false
-        }
-
-        override fun clearBindings() {
-            ps.clearParameters()
-        }
-
-        override fun close() {
-            rs?.close()
-            rs = null
-            ps.close()
         }
     }
 }

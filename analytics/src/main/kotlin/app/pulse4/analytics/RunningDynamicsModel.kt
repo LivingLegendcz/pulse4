@@ -62,16 +62,6 @@ object RunningDynamicsModel {
     }
 
     /**
-     * Rychlost po rovině se stejnou energetickou náročností jako běh rychlostí [speedMps] ve sklonu [gradeFraction]
-     * (Minetti et al. 2002, viz [GradeAdjustedPace]).
-     */
-    fun computeGapSpeedMps(speedMps: Double, gradeFraction: Double): Double =
-        if (speedMps <= 0.1) speedMps else speedMps * GradeAdjustedPace.costFactor(gradeFraction)
-
-    /** Průměrné GAP tempo (s/km) ze sklonu vyhlazeného výškového profilu; `null` bez výšky nebo vzdálenosti. */
-    fun computeAverageGapPaceSPerKm(points: List<TrackPoint>): Double? = GradeAdjustedPace.averagePaceSPerKm(points)
-
-    /**
      * Vyhledání nejlepších odhadovaných úseků (400 m, 1 km, 1 míle, 5 km, 10 km).
      * D4: Chybějící nadmořská výška zůstává null (nikdy 0.0); vzdálenost se nemíchá mezi hodinkami a haversine.
      */

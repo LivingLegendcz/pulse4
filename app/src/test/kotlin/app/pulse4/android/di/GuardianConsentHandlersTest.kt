@@ -1,8 +1,7 @@
 package app.pulse4.android.di
 
-import android.content.ContextWrapper
 import androidx.room.Room
-import app.pulse4.android.TestJdbcSqliteDriver
+import app.pulse4.android.TestDatabases
 import app.pulse4.android.data.AgeProfileManager
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.ContactRow
@@ -42,7 +41,6 @@ import app.pulse4.sync.AckSink
 import app.pulse4.sync.BuiltInHandlers
 import app.pulse4.sync.DeliveryState
 import app.pulse4.sync.E2eeCrypto
-import app.pulse4.sync.Envelope
 import app.pulse4.sync.HandlerResult
 import app.pulse4.sync.Kinds
 import app.pulse4.sync.MessageBuilder
@@ -51,12 +49,10 @@ import app.pulse4.sync.Outcome
 import app.pulse4.sync.Receiver
 import app.pulse4.sync.RejectReason
 import app.pulse4.sync.Wire
-import java.io.File
 import java.security.MessageDigest
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Base64
-import kotlinx.coroutines.flow.first
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -64,6 +60,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.first
 import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
 import org.bouncycastle.crypto.params.X25519PrivateKeyParameters
 
@@ -74,34 +71,16 @@ import org.bouncycastle.crypto.params.X25519PrivateKeyParameters
  */
 class GuardianConsentHandlersTest {
 
-    private val openDbs = mutableListOf<Pair<AppDatabase, File>>()
+    private val openDbs = TestDatabases()
     private val now = System.currentTimeMillis()
     private val day7 = 7L * 24 * 3600 * 1000
 
     @AfterTest
     fun tearDown() {
-        openDbs.forEach { (db, f) ->
-            runCatching { db.close() }
-            f.delete()
-            File("${f.absolutePath}-wal").delete()
-            File("${f.absolutePath}-shm").delete()
-        }
-        openDbs.clear()
+        openDbs.close()
     }
 
-    private fun newDb(): AppDatabase {
-        val dbFile = File.createTempFile("pulse4-gc-", ".db").also { it.delete() }
-        val ctx = object : ContextWrapper(null) {
-            override fun getApplicationContext() = this
-            override fun getDatabasePath(name: String): File = File(name)
-        }
-        val db = Room.databaseBuilder(ctx, AppDatabase::class.java, dbFile.absolutePath)
-            .setDriver(TestJdbcSqliteDriver())
-            .allowMainThreadQueries()
-            .build()
-        openDbs += db to dbFile
-        return db
-    }
+    private fun newDb(): AppDatabase = openDbs.create()
 
     /** A full device. */
     private inner class Party(val name: String, seed: Int) {

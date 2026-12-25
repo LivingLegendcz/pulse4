@@ -8,7 +8,6 @@ import app.pulse4.domain.MeasurementConfirmations
 import app.pulse4.domain.MeasurementExclusions
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
-import app.pulse4.domain.Provider
 import app.pulse4.domain.Quality
 import app.pulse4.domain.Weighings
 import app.pulse4.domain.runCatchingCancellable

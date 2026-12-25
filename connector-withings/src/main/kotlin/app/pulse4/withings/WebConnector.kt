@@ -128,20 +128,10 @@ data class WithingsEcgSummary(
     val deviceId: String? = null,
 )
 
-@Serializable
-data class WithingsEcgSignal(
-    val signalId: Long,
-    val timestampSec: Long,
-    val samplingFrequencyHz: Int,
-    val samples: List<Int>,
-)
-
 object WithingsWebTypes {
     const val WEIGHT = 1
-    const val HEIGHT = 4
     const val FAT_FREE_MASS = 5
     const val FAT_RATIO = 6
-    const val FAT_MASS_WEIGHT = 8
     const val HEART_RATE = 11
     const val SPO2 = 54
     const val MUSCLE_MASS = 76
@@ -157,23 +147,6 @@ object WithingsWebTypes {
     const val SEGMENT_MUSCLE = 175
     const val BMR = 226
     const val METABOLIC_AGE = 227
-
-    val allRequested = listOf(
-        WEIGHT,
-        FAT_FREE_MASS,
-        FAT_RATIO,
-        FAT_MASS_WEIGHT,
-        HEART_RATE,
-        SPO2,
-        MUSCLE_MASS,
-        HYDRATION,
-        BONE_MASS,
-        PWV,
-        VASCULAR_AGE,
-        VISCERAL_FAT,
-        BMR,
-        METABOLIC_AGE
-    )
 }
 
 class WithingsWebClient(
@@ -497,42 +470,6 @@ class WithingsWebClient(
                 deviceId = dev
             )
         }
-    }
-
-    /**
-     * Načte konkrétní křivku EKG signálu z `/cgi-bin/v2/signal` (`action=get`).
-     */
-    fun getSignal(
-        cookies: String,
-        signalId: Long,
-        sessionToken: String? = null,
-    ): WithingsEcgSignal? {
-        val form = baseForm("get", cookies, sessionToken).apply {
-            put("signalid", signalId.toString())
-            put("with_filtered", "true")
-        }
-        val res = runCatchingCancellable { post("v2/signal", form, cookies, sessionToken) }.getOrNull() ?: return null
-        val env = runCatchingCancellable { Wire.parse(res.body) }.getOrNull() ?: return null
-        if (env.status != 0) return null
-        val body = env.body ?: return null
-        val sigObj = (body["signal"] as? JsonObject) ?: body
-        val meta = (sigObj["meta"] as? JsonObject) ?: sigObj
-        val freq = sigObj["metafreq"]?.jsonPrimitive?.intOrNull
-            ?: meta["sampling_frequency"]?.jsonPrimitive?.intOrNull
-            ?: 500
-        val ts = sigObj["timestamp"]?.jsonPrimitive?.longOrNull
-            ?: meta["timestamp"]?.jsonPrimitive?.longOrNull
-            ?: 0L
-        val rawArr = (sigObj["filtered_data"] as? JsonArray)
-            ?: (sigObj["signal"] as? JsonArray)
-            ?: return null
-        val samples = rawArr.mapNotNull { it.jsonPrimitive.intOrNull }
-        return WithingsEcgSignal(
-            signalId = signalId,
-            timestampSec = ts,
-            samplingFrequencyHz = freq,
-            samples = samples
-        )
     }
 
     /**

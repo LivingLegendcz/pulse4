@@ -44,6 +44,9 @@ jobs:
       - name: Public repository security preflight
         run: python3 scripts/check_public_repo.py
 
+      - name: Code size budget
+        run: python3 scripts/code_budget.py
+
       - name: Java 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
@@ -70,7 +73,7 @@ jobs:
           # Řešení pluginů (AGP z Google Maven) občas na runneru selže s UnknownPluginException;
           # rozehřátí s až 3 pokusy oddělí výpadek repozitáře od skutečné chyby buildu.
           for i in 1 2 3; do ./gradlew help --quiet && break; echo "::warning::Resolving Gradle plugins failed (attempt $i)"; sleep 20; done
-          tasks=(test :app:assembleDebug :app:lintDebug detekt koverXmlReport koverHtmlReport)
+          tasks=(test :app:assembleDebug :app:lintDebug detekt koverXmlReportCi koverHtmlReportCi)
           if [[ "$BUILD_RELEASE" == "true" ]]; then
             tasks+=(:app:assembleRelease)
           fi
@@ -80,7 +83,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          REPORT=build/reports/kover/report.xml
+          REPORT=build/reports/kover/reportCi.xml
           test -f "$REPORT" || exit 0
           python3 - "$REPORT" >> "$GITHUB_STEP_SUMMARY" <<'PY'
           import sys, xml.etree.ElementTree as ET

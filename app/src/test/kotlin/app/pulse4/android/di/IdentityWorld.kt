@@ -1,8 +1,7 @@
 package app.pulse4.android.di
 
-import android.content.ContextWrapper
 import androidx.room.Room
-import app.pulse4.android.TestJdbcSqliteDriver
+import app.pulse4.android.TestDatabases
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.data.RoomOutboxStore
@@ -23,7 +22,6 @@ import app.pulse4.sync.OutboxManager
 import app.pulse4.sync.Outcome
 import app.pulse4.sync.Receiver
 import app.pulse4.sync.Wire
-import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.test.AfterTest
@@ -62,7 +60,7 @@ internal class MemoryIdentitySecrets(seed: ByteArray) : IdentitySecrets {
  * a new receiver, as a restart of the app would give it.
  */
 internal abstract class IdentityWorld {
-    private val openDbs = mutableListOf<Pair<AppDatabase, File>>()
+    private val openDbs = TestDatabases()
     protected val now = System.currentTimeMillis()
 
     /** How long the notices of a rotation wait before they leave; `0` sends them at once (the app waits two minutes). */
@@ -70,28 +68,10 @@ internal abstract class IdentityWorld {
 
     @AfterTest
     fun closeDatabases() {
-        openDbs.forEach { (db, f) ->
-            runCatching { db.close() }
-            f.delete()
-            File("${f.absolutePath}-wal").delete()
-            File("${f.absolutePath}-shm").delete()
-        }
-        openDbs.clear()
+        openDbs.close()
     }
 
-    private fun newDb(): AppDatabase {
-        val dbFile = File.createTempFile("pulse4-identity-", ".db").also { it.delete() }
-        val ctx = object : ContextWrapper(null) {
-            override fun getApplicationContext() = this
-            override fun getDatabasePath(name: String): File = File(name)
-        }
-        val db = Room.databaseBuilder(ctx, AppDatabase::class.java, dbFile.absolutePath)
-            .setDriver(TestJdbcSqliteDriver())
-            .allowMainThreadQueries()
-            .build()
-        openDbs += db to dbFile
-        return db
-    }
+    private fun newDb(): AppDatabase = openDbs.create()
 
     protected inner class Phone(val name: String, seed: Int) {
         val db = newDb()

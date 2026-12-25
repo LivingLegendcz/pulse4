@@ -33,42 +33,6 @@ data class MeasureGroup(
     val deleted: Boolean = false,
 )
 
-object WithingsTypes {
-    const val WEIGHT = 1
-    const val HEIGHT = 4
-    const val FAT_FREE_MASS = 5
-    const val FAT_RATIO = 6
-    const val FAT_MASS_WEIGHT = 8
-    const val HEART_RATE = 11
-    const val SPO2 = 54
-    const val MUSCLE_MASS = 76
-    const val HYDRATION = 77
-    const val BONE_MASS = 88
-    const val PWV = 91
-    const val VASCULAR_AGE = 155
-    const val VISCERAL_FAT = 170
-    const val BMR = 226
-    const val METABOLIC_AGE = 227
-
-    val fullBodyComposition = listOf(
-        WEIGHT,
-        FAT_FREE_MASS,
-        FAT_RATIO,
-        FAT_MASS_WEIGHT,
-        HEART_RATE,
-        SPO2,
-        MUSCLE_MASS,
-        HYDRATION,
-        BONE_MASS,
-        PWV,
-        VASCULAR_AGE,
-        VISCERAL_FAT,
-        BMR,
-        METABOLIC_AGE
-    )
-    val requested = fullBodyComposition
-}
-
 /** Odpověď Withings je HTTP 200 s polem `status`; 0 = úspěch. */
 internal object Wire {
     val json = Json { ignoreUnknownKeys = true }

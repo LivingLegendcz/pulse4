@@ -10,8 +10,9 @@ if [ -z "${ANDROID_HOME:-}" ] && [ -d "$ROOT/.tools/android-sdk" ]; then
 fi
 
 echo "========================================================================"
-echo " 1/3: Running Project Unit Tests (:domain, :analytics, :sync, :app ...)"
+echo " 1/3: Code size budget and Project Unit Tests (:domain, :analytics, :sync, :app ...)"
 echo "========================================================================"
+python3 "$ROOT/scripts/code_budget.py"
 ./gradlew test :app:testDebugUnitTest
 
 echo "========================================================================"

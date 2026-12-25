@@ -238,22 +238,6 @@ object LxmfCodec {
         )
     }
 
-    /**
-     * Zabalí LXMF zprávu do šifrované obálky pro LXMF Propagation Node:
-     * `[timestampSec, [dest16 + enc (+ optional 32B pnStamp)]]`
-     */
-    fun packPropagationDeposit(
-        lxmfWire: ByteArray,
-        recipientX25519Pub32: ByteArray,
-        recipientIdentityHash16: ByteArray,
-        timestampSec: Double = System.currentTimeMillis() / 1000.0,
-        pnStamp: ByteArray? = null,
-    ): ByteArray {
-        val encrypted = encryptPropagationPayload(lxmfWire, recipientX25519Pub32, recipientIdentityHash16)
-        val lxd = if (pnStamp != null) encrypted + pnStamp else encrypted
-        return MsgPack.encode(listOf(timestampSec, listOf(lxd)))
-    }
-
     /** Zabalí již zašifrovaný `lxd` (dest16 + enc + optional stamp) do deposit obálky. */
     fun packPropagationDepositRaw(
         lxd: ByteArray,

@@ -111,4 +111,4 @@ Dva telefony (A a B), ideálně jeden s Androidem 14 nebo novějším. Stačí i
 
 ## 4. Pokrytí testy
 
-`./gradlew koverHtmlReport` skládá pokrytí všech JVM modulů a modulu `:app` (`build/reports/kover/html`). Samotná aplikace: `./gradlew :app:koverHtmlReportDebug`. Číslo není brána vydání; slouží k tomu, aby bylo vidět, které části orchestrace (služby, práce na pozadí, záloha, diagnostika) testy vůbec nespouštějí.
+`./gradlew koverHtmlReportCi` skládá pokrytí všech JVM modulů a modulu `:app` (`build/reports/kover/htmlCi`). Varianta `Ci` měří aplikaci jen v debug sestavení; úloha bez přípony ji překládá čtyřikrát (i pro release a měření výkonu) a potřebuje proto násobně víc paměti a času. Samotná aplikace: `./gradlew :app:koverHtmlReportDebug`. Číslo není brána vydání; slouží k tomu, aby bylo vidět, které části orchestrace (služby, práce na pozadí, záloha, diagnostika) testy vůbec nespouštějí.

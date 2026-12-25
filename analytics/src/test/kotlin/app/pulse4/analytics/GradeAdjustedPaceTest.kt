@@ -27,7 +27,6 @@ class GradeAdjustedPaceTest {
         // 3,0 m/s (333 s/km) ve sklonu +10 %: faktor 1,658, tedy 201 s/km. Dříve vycházelo 333 s/km (sklon 0).
         val gap = assertNotNull(GradeAdjustedPace.averagePaceSPerKm(climb(0.10)))
         assertEquals(201.0, gap, 2.0)
-        assertEquals(gap, assertNotNull(RunningDynamicsModel.computeAverageGapPaceSPerKm(climb(0.10))), 1e-9)
     }
 
     @Test
@@ -35,7 +34,7 @@ class GradeAdjustedPaceTest {
         val expected = mapOf(-0.30 to 0.684, -0.20 to 0.500, -0.10 to 0.598, -0.05 to 0.763, 0.0 to 1.0, 0.10 to 1.658, 0.20 to 2.502)
         for ((grade, factor) in expected) {
             assertEquals(factor, GradeAdjustedPace.costFactor(grade), 0.002, "grade $grade")
-            assertEquals(minettiCr(grade) / 3.6, RunningDynamicsModel.computeGapSpeedMps(1.0, grade), 1e-9, "grade $grade")
+            assertEquals(minettiCr(grade) / 3.6, GradeAdjustedPace.costFactor(grade), 1e-9, "grade $grade")
         }
         // Mimo platnost rovnice (±0,45) se sklon ořízne.
         assertEquals(GradeAdjustedPace.costFactor(0.45), GradeAdjustedPace.costFactor(0.80), 1e-12)

@@ -6,7 +6,6 @@ package app.pulse4.ui
  */
 object VisceralFatScale {
     const val NORMAL_MAX = 5.0
-    const val INDEX_MAX = 20.0
 
     fun isNormal(index: Double): Boolean = index <= NORMAL_MAX
 }

@@ -8,9 +8,7 @@ import app.pulse4.domain.Weighings
 import app.pulse4.provider.AreaResult
 import app.pulse4.provider.AreaState
 import app.pulse4.provider.AreaStateStore
-import app.pulse4.provider.AreaStatus
 import app.pulse4.provider.Batch
-import app.pulse4.provider.Freshness
 import app.pulse4.provider.HttpGateway
 import app.pulse4.provider.HttpResponse
 import app.pulse4.provider.SyncArea
@@ -224,7 +222,7 @@ class WithingsWebFetcherSyncTest {
         assertEquals(listOf("STEPS=Server", "SLEEP=Server", "WORKOUTS=Server"), requireNotNull(saved).warnings)
         assertEquals("Partial:STEPS=Server,SLEEP=Server,WORKOUTS=Server", states.state.lastError)
         // Váha se uložila, oblast proto není v chybě; varování zůstává vidět v textu stavu.
-        assertEquals(AreaStatus.OK, Freshness.statusOf(SyncArea.WEIGHT, states.state, now))
+        assertEquals(now, states.state.lastSuccessMs)
     }
 
     @Test

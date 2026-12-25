@@ -112,8 +112,6 @@ class GfdiSession(
     @Volatile var gfdiHandle: Int = -1
         private set
 
-    val isReliableTransport: Boolean get() = mlr != null
-
     @Volatile var syncRequested: Boolean = false
         private set
 

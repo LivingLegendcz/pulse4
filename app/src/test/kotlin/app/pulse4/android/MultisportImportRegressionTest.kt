@@ -1,35 +1,15 @@
 package app.pulse4.android
 
-import app.pulse4.android.data.ActivityDao
 import app.pulse4.android.data.ActivityRow
 import app.pulse4.android.data.ActivitySummaryRow
-import app.pulse4.android.data.AreaStateDao
-import app.pulse4.android.data.AreaStateRow
-import app.pulse4.android.data.FamilyLinkDao
-import app.pulse4.android.data.FamilyLinkRow
-import app.pulse4.android.data.GrantDao
 import app.pulse4.android.data.GrantRow
-import app.pulse4.android.data.GroupRow
-import app.pulse4.android.data.IdAndJson
-import app.pulse4.android.data.InboxDao
-import app.pulse4.android.data.ObservationDao
-import app.pulse4.android.data.ObservationRow
-import app.pulse4.android.data.OutboxDao
-import app.pulse4.android.data.OutboxRow
-import app.pulse4.android.data.PendingRequestDao
-import app.pulse4.android.data.PendingRequestRow
-import app.pulse4.android.data.ReceiptRow
-import app.pulse4.android.data.ReceivedRow
-import app.pulse4.android.data.SentRow
 import app.pulse4.android.data.TrackRow
 import app.pulse4.android.data.toRow
+import app.pulse4.android.di.SharePhones
 import app.pulse4.android.di.ActivityImportStore
 import app.pulse4.android.di.FitImportResult
 import app.pulse4.android.di.ImportService
-import app.pulse4.android.di.PulseDataAccess
 import app.pulse4.android.di.ShareService
-import app.pulse4.android.di.ShareSettingsAccess
-import app.pulse4.android.di.parseGrantRefs
 import app.pulse4.android.ui.filterTopLevelActivities
 import app.pulse4.android.ui.pickLatestTopLevelActivity
 import app.pulse4.domain.Activity
@@ -39,22 +19,12 @@ import app.pulse4.domain.TrackPoint
 import app.pulse4.fit.FitImporter
 import app.pulse4.fit.FitResult
 import app.pulse4.fit.ParsedFit
-import app.pulse4.sharing.AgeProfile
 import app.pulse4.sharing.Field
-import app.pulse4.sharing.PrivacyZone
 import app.pulse4.sharing.ShareGrant
 import app.pulse4.sharing.TimeScope
-import app.pulse4.sync.DeliveryState
-import app.pulse4.sync.OutboxItem
-import app.pulse4.sync.OutboxManager
-import app.pulse4.sync.OutboxStore
-import app.pulse4.sync.SentLedger
-import app.pulse4.sync.SentRecord
 import app.pulse4.sync.Wire
 import java.io.ByteArrayOutputStream
 import java.time.LocalDate
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -331,13 +301,9 @@ class MultisportImportRegressionTest {
     }
 
     @Test
-    fun `R3-6 ShareService enqueueActivities shares triathlon as single parent object and excludes legs`() {
+    fun `R3-6 ShareService enqueueActivities shares triathlon as single parent object and excludes legs`() = SharePhones().use { phones ->
         val nowMs = 1_786_780_000_000L
-        val actMap = LinkedHashMap<String, ActivityRow>()
-        val trackMap = LinkedHashMap<String, TrackRow>()
-        val grantMap = LinkedHashMap<String, GrantRow>()
-        val outboxMap = LinkedHashMap<String, OutboxRow>()
-        val sentMap = LinkedHashMap<Pair<String, String>, SentRow>()
+        val alice = phones.phone("alice", "bob")
 
         val parent = Activity(
             id = "garmin-tri1",
@@ -356,7 +322,7 @@ class MultisportImportRegressionTest {
         val leg2 = parent.copy(id = "garmin-tri1-s2", externalId = "tri1-s2", sport = Sport.CYCLING, distanceM = 40000.0, tags = setOf("multisport-leg", "parent:garmin-tri1"))
         val leg3 = parent.copy(id = "custom-leg-3", externalId = "tri1-s3", sport = Sport.RUNNING, distanceM = 10000.0, tags = setOf("parent:garmin-tri1"))
         listOf(parent, leg1, leg2, leg3).forEach { act ->
-            actMap[act.id] = act.toRow(Wire.json.encodeToString(Activity.serializer(), act))
+            alice.db.activities().upsert(act.toRow(Wire.json.encodeToString(Activity.serializer(), act)))
         }
 
         val grant = ShareGrant(
@@ -368,200 +334,10 @@ class MultisportImportRegressionTest {
             groupId = null,
             createdAtMs = 1_000L,
         )
-        grantMap[grant.id] = GrantRow(grant.id, false, Wire.json.encodeToString(ShareGrant.serializer(), grant))
+        alice.db.grants().upsert(GrantRow(grant.id, false, Wire.json.encodeToString(ShareGrant.serializer(), grant)))
 
-        val data = object : PulseDataAccess {
-            private val obsDao = object : ObservationDao {
-                override fun upsert(rows: List<ObservationRow>) {}
-                override fun forDate(date: String) = emptyList<ObservationRow>()
-                override fun forRange(from: String, to: String) = emptyList<ObservationRow>()
-                override fun forTypeInRange(type: String, from: String, to: String) = emptyList<ObservationRow>()
-                override fun latest(type: String): ObservationRow? = null
-                override fun latestRows(type: String, limit: Int) = emptyList<ObservationRow>()
-                override fun pagedForType(type: String, limit: Int, offset: Int) = emptyList<ObservationRow>()
-                override fun countForType(type: String) = 0
-                override fun anyFlow(): Flow<Boolean> = emptyFlow()
-                override fun series(type: String, from: String, to: String): Flow<List<ObservationRow>> = emptyFlow()
-                override fun observeRevisionSince(from: String): Flow<String> = emptyFlow()
-                override fun markDeleted(ids: List<String>) {}
-                override fun byIds(ids: List<String>) = emptyList<ObservationRow>()
-                override fun idsIn(provider: String, from: Long, to: Long) = emptyList<String>()
-                override fun idsInForAccount(provider: String, accountId: String, from: Long, to: Long) = emptyList<String>()
-                override fun idsForAccount(provider: String, accountId: String) = emptyList<String>()
-                override fun deleteLegacyCombinedEcg() = 0
-                override fun ofTypesIncludingDeleted(types: List<String>, from: String, to: String) = emptyList<ObservationRow>()
-                override fun confirm(id: String) {}
-                override fun datesWithData(from: String, to: String) = emptyList<String>()
-                override fun deleteSyntheticHistory() {}
-                override fun idsInWriteOrder(types: List<String>): List<String> = emptyList()
-                override fun purgeDeletedBefore(beforeUtcMs: Long) = 0
-            }
-            private val actDao = object : ActivityDao {
-                override fun upsert(row: ActivityRow) { actMap[row.id] = row }
-                override fun upsertTrack(row: TrackRow) { trackMap[row.activityId] = row }
-                override fun upsertTrackStored(row: TrackRow) { upsertTrack(row) }
-                override fun trackStored(id: String) = track(id)
-                override fun all(): Flow<List<ActivityRow>> = emptyFlow()
-                override fun allNow() = actMap.values.toList()
-                override fun allIds() = actMap.keys.toList()
-                override fun latest() = actMap.values.maxByOrNull { it.startUtcMs }
-                override fun allSummaries(): Flow<List<ActivitySummaryRow>> = emptyFlow()
-                override fun allSummariesNow() = emptyList<ActivitySummaryRow>()
-                override fun recentSummaries(limit: Int): Flow<List<ActivitySummaryRow>> = emptyFlow()
-                override fun recentSummariesNow(limit: Int) = emptyList<ActivitySummaryRow>()
-                override fun unbackfilled(limit: Int) = emptyList<IdAndJson>()
-                override fun markBackfillFailed(id: String) {}
-                override fun updateSummary(id: String, title: String, distanceM: Double?, movingTimeS: Double?, ascentM: Double?, avgHeartRate: Int?, maxHeartRate: Int?, caloriesKcal: Double?, aerobicTe: Double?, anaerobicTe: Double?, trainingLoad: Double?, avgPowerW: Double?, avgCadence: Double?, zoneId: String?) {}
-                override fun since(from: Long) = actMap.values.filter { it.startUtcMs >= from }
-                override fun get(id: String) = actMap[id]
-                override fun track(id: String) = trackMap[id]
-                override fun count() = actMap.size
-                override fun anyFlow(): Flow<Boolean> = emptyFlow()
-                override fun deleteAll() = actMap.clear()
-                override fun deleteAllTracks() = trackMap.clear()
-                override fun between(fromMs: Long, toMs: Long) = actMap.values.filter { it.startUtcMs in fromMs..toMs }
-                override fun delete(id: String) { actMap.remove(id) }
-                override fun deleteTrack(id: String) { trackMap.remove(id) }
-            }
-            private val areaDao = object : AreaStateDao {
-                override fun put(row: AreaStateRow) {}
-                override fun get(area: String): AreaStateRow? = null
-                override fun all(): Flow<List<AreaStateRow>> = emptyFlow()
-            }
-            private val grantDao = object : GrantDao {
-                override fun upsert(row: GrantRow) { grantMap[row.id] = row }
-                override fun all(): Flow<List<GrantRow>> = emptyFlow()
-                override fun allNow() = grantMap.values.toList()
-                override fun activeNow() = grantMap.values.filter { !it.revoked }
-                override fun get(id: String) = grantMap[id]
-                override fun upsertGroup(row: GroupRow) {}
-                override fun groups(): Flow<List<GroupRow>> = emptyFlow()
-                override fun groupsNow() = emptyList<GroupRow>()
-                override fun group(id: String): GroupRow? = null
-                override fun deleteGroup(id: String) {}
-                override fun deleteAllGroups() {}
-                override fun deleteAllGrants() { grantMap.clear() }
-            }
-            private val outboxDao = object : OutboxDao {
-                override fun insert(row: OutboxRow) { outboxMap[row.eventId] = row }
-                override fun update(row: OutboxRow) { outboxMap[row.eventId] = row }
-                override fun find(id: String) = outboxMap[id]
-                override fun all() = outboxMap.values.toList()
-                override fun oldestWaitingInPhone(): Long? = null
-                override fun recent(): Flow<List<OutboxRow>> = emptyFlow()
-                override fun purge(before: Long) {}
-                override fun purgeFinished(before: Long) = 0
-                override fun purgeParked(before: Long) = 0
-                override fun countAwaitingPeerUpgrade() = 0
-                override fun awaitingPeerUpgrade() = emptyList<OutboxRow>()
-                override fun openRows() = all().filter { it.state in setOf("QUEUED", "HANDED_TO_TRANSPORT", "STORED_IN_PROPAGATION") }
-                override fun terminalKeys() = emptyList<app.pulse4.android.data.OutboxKey>()
-                override fun deleteAcked(): Int {
-                    val ids = outboxMap.values.filter { it.state == "ACKED" }.map { it.eventId }
-                    ids.forEach { outboxMap.remove(it) }
-                    return ids.size
-                }
-                override fun deleteAll() { outboxMap.clear() }
-            }
-            private val inboxDao = object : InboxDao {
-                override fun receiptHash(id: String): String? = null
-                override fun receiptHashBy(id: String, a: String): String? = null
-                override fun insertReceipt(row: ReceiptRow) {}
-                override fun version(a: String, t: String, i: String): Long? = null
-                override fun received(a: String, t: String, i: String): ReceivedRow? = null
-                override fun putObject(row: ReceivedRow) {}
-                override fun removeObject(a: String, t: String, i: String) {}
-                override fun objects(t: String): Flow<List<ReceivedRow>> = emptyFlow()
-                override fun objectsNow(t: String) = emptyList<ReceivedRow>()
-                override fun objectsOf(a: String, t: String): Flow<List<ReceivedRow>> = emptyFlow()
-                override fun sent(r: String, k: String) = sentMap[r to k]
-                override fun allSentNow() = sentMap.values.toList()
-                override fun allReceivedNow() = emptyList<ReceivedRow>()
-                override fun updateReceiptAuthor(oldAuthor: String, newAuthor: String) {}
-                override fun putSent(row: SentRow) { sentMap[row.recipient to row.objectKey] = row }
-                override fun deleteSent(r: String, k: String) { sentMap.remove(r to k) }
-                override fun removeAllFrom(a: String) {}
-                override fun lastReceived(a: String): Long? = null
-                override fun lastReceiptMark(a: String): Long? = null
-                override fun lastReceivedFlow(a: String): Flow<Long?> = emptyFlow()
-                override fun lastThereBefore(beforeMs: Long): Long? = null
-                override fun notePresence(row: ReceiptRow): Long = 0L
-                override fun deleteAll() {}
-                override fun deleteAllReceipts() {}
-                override fun pruneReceipts(before: Long) = 0
-                override fun tombstoneVersion(a: String, t: String, i: String): Long? = null
-                override fun putTombstone(row: app.pulse4.android.data.ReceivedTombstoneRow) {}
-                override fun deleteTombstone(a: String, t: String, i: String) {}
-                override fun pruneTombstones(before: Long) = 0
-                override fun deleteAllTombstones() {}
-                override fun deleteAllSent() { sentMap.clear() }
-            }
-            private val familyDao = object : FamilyLinkDao {
-                override fun all(): Flow<List<FamilyLinkRow>> = emptyFlow()
-                override fun allNow() = emptyList<FamilyLinkRow>()
-                override fun get(id: String): FamilyLinkRow? = null
-                override fun upsert(row: FamilyLinkRow) {}
-                override fun delete(id: String) {}
-            }
-            private val pendingDao = object : PendingRequestDao {
-                override fun all(): Flow<List<PendingRequestRow>> = emptyFlow()
-                override fun allNow() = emptyList<PendingRequestRow>()
-                override fun pendingNow() = emptyList<PendingRequestRow>()
-                override fun get(id: String): PendingRequestRow? = null
-                override fun upsert(row: PendingRequestRow) {}
-                override fun delete(id: String) {}
-            }
-            override fun observations() = obsDao
-            override fun activities() = actDao
-            override fun areaStates() = areaDao
-            override fun grants() = grantDao
-            override fun outbox() = outboxDao
-            override fun inbox() = inboxDao
-            override fun familyLinks() = familyDao
-            override fun pendingRequests() = pendingDao
-            val contactDao = app.pulse4.android.di.InMemoryContactDao()
-            val consentDao = app.pulse4.android.di.InMemoryGuardianConsentDao()
-            override fun contacts() = contactDao
-            override fun guardianConsents() = consentDao
-        }
-        val settings = object : ShareSettingsAccess {
-            override var zoneId = "UTC"
-            override var privacyZones: List<PrivacyZone> = emptyList()
-            override var acceptWeightFromParent = false
-            override var childRecipientIdentity = ""
-            private val raw = LinkedHashMap<String, String>().also { app.pulse4.android.di.seedAge(it, app.pulse4.sharing.AgeState.ADULT) }
-            override fun getRaw(key: String): String? = raw[key]
-            override fun put(key: String, value: String) { raw[key] = value }
-        }
-        val outbox = OutboxManager(
-            store = object : OutboxStore {
-                override fun insert(item: OutboxItem) = data.outbox().insert(
-                    OutboxRow(item.eventId, item.recipient, item.kind, item.objectType, item.objectId, item.objectVersion, item.effectiveGrantRefs.firstOrNull(), item.wire, item.createdAtMs, item.state.name, item.attempts, item.nextAttemptAtMs, item.lastError)
-                )
-                override fun update(item: OutboxItem) = insert(item)
-                override fun find(eventId: String): OutboxItem? = null
-                override fun all() = data.outbox().all().map {
-                    OutboxItem(it.eventId, it.recipient, it.kind, it.objectType, it.objectId, it.objectVersion, it.grantId, it.wire, it.createdAtMs, DeliveryState.valueOf(it.state), it.attempts, it.nextAttemptAtMs, it.lastError, parseGrantRefs(it.grantId))
-                }
-            }
-        )
-        val service = ShareService(
-            data = data,
-            settings = settings,
-            outbox = outbox,
-            sentLedger = object : SentLedger {
-                override fun last(recipient: String, objectKey: String) =
-                    data.inbox().sent(recipient, objectKey)?.let { SentRecord(it.version, it.contentHash) }
-            },
-            recordSent = { r, k, v, h -> data.inbox().putSent(SentRow(r, k, v, h)) },
-            selfIdProvider = { "alice" },
-        )
-
-        // Sdílí se jen se spárovanými kontakty.
-        data.contactDao.upsert(app.pulse4.android.data.ContactRow("bob", "Bob", "pub-bob", "FP-bob", 1L))
-        val enqueued = service.planAndEnqueue(nowMs)
-        assertEquals(1, enqueued)
-        val activityItems = outboxMap.values.filter { it.objectType == "activity" }
+        assertEquals(1, alice.share.planAndEnqueue(nowMs))
+        val activityItems = alice.rowsTo("bob").filter { it.objectType == "activity" }
         assertEquals(1, activityItems.size)
         assertEquals("garmin-tri1", activityItems.single().objectId)
     }

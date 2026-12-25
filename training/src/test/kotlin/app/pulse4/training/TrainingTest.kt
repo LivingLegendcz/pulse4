@@ -11,7 +11,6 @@ import app.pulse4.sync.Receiver
 import app.pulse4.sync.RejectReason
 import app.pulse4.sync.BuiltInHandlers
 import app.pulse4.sync.Wire
-import app.pulse4.sync.Envelope
 import app.pulse4.sync.ReceiverStore
 import app.pulse4.sharing.Group
 import kotlin.test.Test
@@ -37,9 +36,8 @@ private fun run1(name: String = "Tempový běh") = Workout(
 private fun sw(id: String, w: Workout = run1().copy(id = id), date: String = "2026-11-02") = ScheduledWorkout(id, w, "josef", date)
 
 class WorkoutTest {
-    @Test fun `valid running and cycling workouts pass, flat steps unroll repeats`() {
+    @Test fun `valid running and cycling workouts pass`() {
         assertEquals(emptyList(), WorkoutValidator.validate(run1()))
-        assertEquals(1 + 8 + 1, run1().flatSteps().size)
         val bike = Workout("b", "Prahy", Sport.CYCLING, listOf(WorkoutNode.Step(StepType.WORK, DurationSpec.Time(1200), TargetSpec.Power(220, 250))), "josef")
         assertEquals(emptyList(), WorkoutValidator.validate(bike))
     }
@@ -453,12 +451,5 @@ class ExportTest {
         val old = """{"exportId":"abcdef123","planId":"p1","revision":2,"scheduledWorkoutId":"w1","date":"2026-11-02","garminWorkoutId":"gw1"}"""
         val r = Wire.json.decodeFromString(ExportRecord.serializer(), old)
         assertFalse(r.createAttempted); assertEquals("gw1", r.garminWorkoutId)
-    }
-
-    @Test fun `cleanup only touches workouts with a local mapping`() {
-        val remote = listOf(RemoteWorkout("gw1", "moje", "s"), RemoteWorkout("foreign", "cizí plán", "s"))
-        val mapped = listOf(rec.copy(garminWorkoutId = "gw1"), rec.copy(exportId = "zzzzzz1"))
-        assertEquals(listOf("gw1"), ExportCleanup.deletableRemote(mapped, remote).map { it.id })
-        assertFalse(ExportCleanup.deletableRemote(emptyList(), remote).isNotEmpty())
     }
 }

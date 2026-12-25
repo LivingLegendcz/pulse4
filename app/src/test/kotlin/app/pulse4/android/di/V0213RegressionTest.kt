@@ -1,8 +1,6 @@
 package app.pulse4.android.di
 
-import android.content.ContextWrapper
-import androidx.room.Room
-import app.pulse4.android.TestJdbcSqliteDriver
+import app.pulse4.android.TestDatabases
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.data.FamilyLinkRow
@@ -43,7 +41,6 @@ import app.pulse4.sync.Wire
 import app.pulse4.ui.Fmt
 import app.pulse4.ui.MetricSeries
 import app.pulse4.ui.UnitSystem
-import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.test.AfterTest
@@ -55,32 +52,15 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class V0213RegressionTest {
-    private val openDbs = mutableListOf<Pair<AppDatabase, File>>()
+    private val openDbs = TestDatabases()
     private val now = 1_760_000_000_000L
 
     @AfterTest
     fun tearDown() {
-        for ((db, file) in openDbs) {
-            runCatching { db.close() }
-            runCatching { file.delete() }
-        }
-        openDbs.clear()
+        openDbs.close()
     }
 
-    private fun openTestDb(): AppDatabase {
-        val file = File.createTempFile("pulse4-v0213-", ".db")
-        file.delete()
-        val ctx = object : ContextWrapper(null) {
-            override fun getApplicationContext() = this
-            override fun getDatabasePath(name: String): File = File(name)
-        }
-        val db = Room.databaseBuilder(ctx, AppDatabase::class.java, file.absolutePath)
-            .setDriver(TestJdbcSqliteDriver())
-            .allowMainThreadQueries()
-            .build()
-        openDbs += db to file
-        return db
-    }
+    private fun openTestDb(): AppDatabase = openDbs.create()
 
     private fun createShareService(
         db: AppDatabase,

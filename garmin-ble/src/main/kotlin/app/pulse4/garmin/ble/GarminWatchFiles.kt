@@ -24,8 +24,6 @@ object GarminWatchFiles {
         "weight" to FitFileTypes.Kind.METRICS,
     )
 
-    val watchedFolders: Set<String> get() = folderKinds.keys
-
     fun kindForFolder(folderName: String): FitFileTypes.Kind? = folderKinds[folderName.lowercase(Locale.ROOT)]
 
     fun isFitFileName(name: String): Boolean = name.lowercase(Locale.ROOT).endsWith(".fit")

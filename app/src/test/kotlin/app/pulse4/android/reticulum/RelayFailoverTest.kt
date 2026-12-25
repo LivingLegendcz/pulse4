@@ -6,10 +6,8 @@ import app.pulse4.android.data.NetworkRestriction
 import app.pulse4.android.data.RelayServer
 import app.pulse4.android.data.Settings
 import app.pulse4.android.withJdbcRoomDb
-import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
-import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -19,14 +17,12 @@ import kotlin.test.assertTrue
 /** Switching between the relay servers in the user's order, over real TCP connections on loopback. */
 class RelayFailoverTest {
     private val nodes = ArrayList<FakeTransportNode>()
-    private val bridges = ArrayList<ReticulumBridge>()
-    private val dirs = ArrayList<File>()
+    private val bridges = TestBridges()
 
     @AfterTest
     fun cleanUp() {
-        bridges.forEach { runCatching { it.stop() } }
+        bridges.close()
         nodes.forEach { it.close() }
-        dirs.forEach { it.deleteRecursively() }
     }
 
     private fun node() = FakeTransportNode().also { nodes += it }
@@ -37,25 +33,11 @@ class RelayFailoverTest {
     private fun relay(port: Int, network: NetworkRestriction = NetworkRestriction.ANY) = RelayServer("127.0.0.1", port, network = network)
 
     private fun bridge(db: AppDatabase, relays: List<RelayServer>, setUp: ReticulumBridge.() -> Unit = {}): ReticulumBridge {
-        val dir = Files.createTempDirectory("pulse4-relay-failover").toFile().also { dirs += it }
         val settings = Settings(db).apply { updateRelayServers { relays } }
-        return ReticulumBridge(
-            context = null, secrets = null, settings = settings, filesDirOverride = dir,
-            identitySeedOverride = ByteArray(32) { (it + 1).toByte() }, propagationNodeOverride = null, networkModeOverride = null,
-        ).also {
-            bridges += it
-            it.setUp()
+        return bridges.create(settings, ByteArray(32) { (it + 1).toByte() }).also {
+                it.setUp()
             it.ensureStarted()
         }
-    }
-
-    private fun waitUntil(timeoutMs: Long, what: String, cond: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (cond()) return
-            Thread.sleep(20)
-        }
-        assertTrue(cond(), "timed out after $timeoutMs ms waiting for: $what")
     }
 
     private fun ReticulumBridge.onlineAt(port: Int) = isGatewayOnline && gatewayHealth.value.port == port

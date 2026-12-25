@@ -302,20 +302,6 @@ class SyncTest {
         assertTrue(ob.due(Long.MAX_VALUE / 2).isEmpty())
     }
 
-    // ---------- přílohy ----------
-    @Test fun `attachment access requires verified contact offer and size not just the hash`() {
-        val idx = AttachmentIndex { rec, h -> rec == "bob" && h == "abc" }
-        val known = { id: String -> id == "bob" || id == "eva" }
-        assertEquals(AttachmentDecision.Allow, AttachmentGate.authorize("bob", "abc", 100, known, idx))
-        assertIs<AttachmentDecision.Deny>(AttachmentGate.authorize("eva", "abc", 100, known, idx)) // zná hash, ale nebylo nabídnuto
-        assertIs<AttachmentDecision.Deny>(AttachmentGate.authorize("mallory", "abc", 100, known, idx))
-        assertIs<AttachmentDecision.Deny>(AttachmentGate.authorize("bob", "abc", 26L * 1024 * 1024, known, idx))
-        val data = "hello".toByteArray()
-        assertTrue(AttachmentGate.verifyReceived(data, Wire.sha256Hex(data), 5))
-        assertFalse(AttachmentGate.verifyReceived(data, Wire.sha256Hex(data), 6))
-        assertFalse(AttachmentGate.verifyReceived("hellp".toByteArray(), Wire.sha256Hex(data), 5))
-    }
-
     @Test fun `deferRecipient postpones unreachable contact queue and stored-in-propagation does not expire`() {
         val store = InMemoryOutboxStore(); val ob = OutboxManager(store)
         val b1 = upsert(1, key = "2026-10-20")

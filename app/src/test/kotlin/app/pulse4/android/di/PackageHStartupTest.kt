@@ -1,13 +1,5 @@
 package app.pulse4.android.di
 
-import android.content.Context
-import android.content.ContextWrapper
-import android.content.SharedPreferences
-import androidx.room.Room
-import androidx.sqlite.SQLiteConnection
-import androidx.sqlite.SQLiteDriver
-import androidx.sqlite.SQLiteStatement
-import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.data.FamilyLinkRow
 import app.pulse4.android.data.GroupRow
@@ -18,11 +10,11 @@ import app.pulse4.android.data.RoomSentLedger
 import app.pulse4.android.data.SettingRow
 import app.pulse4.android.data.Settings
 import app.pulse4.android.reticulum.GatewayHealthState
-import app.pulse4.android.security.KeyVault
-import app.pulse4.android.security.OperationalStateStore
 import app.pulse4.android.security.SecretRecoveryState
 import app.pulse4.android.security.SecretSealer
 import app.pulse4.android.security.SecretStore
+import app.pulse4.android.testContext
+import app.pulse4.android.withJdbcRoomDb
 import app.pulse4.sharing.AdminHandover
 import app.pulse4.sharing.AgeProfile
 import app.pulse4.sharing.FamilyLink
@@ -32,17 +24,13 @@ import app.pulse4.sync.BuiltInHandlers
 import app.pulse4.sync.DeliveryState
 import app.pulse4.sync.Kinds
 import app.pulse4.sync.MessageBuilder
-import app.pulse4.sync.Outcome
 import app.pulse4.sync.OutboxManager
+import app.pulse4.sync.Outcome
 import app.pulse4.sync.Receiver
 import app.pulse4.sync.Wire
 import java.io.File
 import java.nio.file.Files
 import java.security.MessageDigest
-import java.sql.DriverManager
-import java.sql.PreparedStatement
-import java.sql.ResultSet
-import java.sql.Types
 import java.util.Base64
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -85,46 +73,10 @@ class PackageHStartupTest {
         return privB64 to pubB64
     }
 
-    private fun testContext(dir: File): Context {
-        val prefs = InMemorySharedPrefs()
-        return object : ContextWrapper(null) {
-            override fun getApplicationContext(): Context = this
-            override fun getNoBackupFilesDir(): File = dir
-            override fun getFilesDir(): File = dir
-            override fun getDatabasePath(name: String): File = File(dir, name)
-            override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences = prefs
-        }
-    }
-
-    private fun openTestDb(dbFile: File): AppDatabase {
-        val ctx = object : ContextWrapper(null) {
-            override fun getApplicationContext() = this
-            override fun getDatabasePath(name: String): File = File(name)
-        }
-        return Room.databaseBuilder(ctx, AppDatabase::class.java, dbFile.absolutePath)
-            .setDriver(JdbcSqliteDriver())
-            .allowMainThreadQueries()
-            .build()
-    }
-
-    private fun withTempDb(block: (db: AppDatabase) -> Unit) {
-        val dbFile = File.createTempFile("pulse4-pkgh-db-", ".db")
-        dbFile.delete()
-        val db = openTestDb(dbFile)
-        try {
-            block(db)
-        } finally {
-            runCatching { db.close() }
-            dbFile.delete()
-            File("${dbFile.absolutePath}-wal").delete()
-            File("${dbFile.absolutePath}-shm").delete()
-        }
-    }
-
     @Test
     fun `H6a gatewayHealth and bridge return immediately without blocking on in-flight awaitMigrations`() {
         val dir = newTempDir()
-        withTempDb { db ->
+        withJdbcRoomDb { db ->
             val sl = ServiceLocator(testContext(dir), dbOverride = db)
             val migrationStarted = CountDownLatch(1)
             val releaseMigration = CountDownLatch(1)
@@ -189,7 +141,7 @@ class PackageHStartupTest {
             override fun hasMasterKey(): Boolean = true
         }
 
-        withTempDb { db ->
+        withJdbcRoomDb { db ->
             val sl = ServiceLocator(testContext(dir), dbOverride = db, sealerOverride = countingSealer)
             db.contacts().upsert(ContactRow(peerLegacy, "Peer", peerPubB64, "fp", verifiedAtMs = 1_000L))
 
@@ -221,7 +173,7 @@ class PackageHStartupTest {
         val (_, peerPubB64) = testKeyPair(42)
         val (peerLxmf, peerLegacy) = ServiceMigrations.deriveDeliveryHashes(peerPubB64)
 
-        withTempDb { db ->
+        withJdbcRoomDb { db ->
             val settings = Settings(db)
             db.contacts().upsert(ContactRow(peerLegacy, "Child", peerPubB64, "fp", verifiedAtMs = 1_000L))
             db.settings().put(SettingRow("childRecipientIdentity", peerLegacy))
@@ -243,8 +195,8 @@ class PackageHStartupTest {
         assertNotEquals(parentLxmf, parentLegacy)
         assertNotEquals(childLxmf, childLegacy)
 
-        withTempDb { parentDb ->
-            withTempDb { childDb ->
+        withJdbcRoomDb { parentDb ->
+            withJdbcRoomDb { childDb ->
                 val parentSettings = Settings(parentDb).also { it.ageProfileManager.declare(app.pulse4.sharing.AgeState.ADULT, 1L) }
                 val childSettings = Settings(childDb).also { it.ageProfileManager.declare(app.pulse4.sharing.AgeState.ADULT, 1L) }
                 val parentOutbox = OutboxManager(RoomOutboxStore(parentDb))
@@ -408,123 +360,5 @@ class PackageHStartupTest {
                 assertEquals(childLxmf, rxGroup.pendingAdminHandover?.targetMemberId)
             }
         }
-    }
-
-    private class InMemorySharedPrefs : SharedPreferences {
-        private val data = LinkedHashMap<String, Any?>()
-        override fun getAll(): MutableMap<String, *> = data.toMutableMap()
-        override fun getString(key: String?, defValue: String?): String? = data[key] as? String ?: defValue
-        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = defValues
-        override fun getInt(key: String?, defValue: Int): Int = data[key] as? Int ?: defValue
-        override fun getLong(key: String?, defValue: Long): Long = data[key] as? Long ?: defValue
-        override fun getFloat(key: String?, defValue: Float): Float = data[key] as? Float ?: defValue
-        override fun getBoolean(key: String?, defValue: Boolean): Boolean = data[key] as? Boolean ?: defValue
-        override fun contains(key: String?): Boolean = data.containsKey(key)
-        override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
-            private val pending = LinkedHashMap<String, Any?>()
-            private val removals = LinkedHashSet<String>()
-            private var clearAll = false
-            override fun putString(key: String?, value: String?) = apply { if (key != null) pending[key] = value }
-            override fun putStringSet(key: String?, values: MutableSet<String>?) = apply { if (key != null) pending[key] = values }
-            override fun putInt(key: String?, value: Int) = apply { if (key != null) pending[key] = value }
-            override fun putLong(key: String?, value: Long) = apply { if (key != null) pending[key] = value }
-            override fun putFloat(key: String?, value: Float) = apply { if (key != null) pending[key] = value }
-            override fun putBoolean(key: String?, value: Boolean) = apply { if (key != null) pending[key] = value }
-            override fun remove(key: String?) = apply { if (key != null) removals.add(key) }
-            override fun clear() = apply { clearAll = true }
-            override fun commit(): Boolean { apply(); return true }
-            override fun apply() {
-                if (clearAll) data.clear()
-                removals.forEach { data.remove(it) }
-                data.putAll(pending)
-            }
-        }
-        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) {}
-        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) {}
-    }
-
-    private class JdbcSqliteDriver : SQLiteDriver {
-        override fun open(fileName: String): SQLiteConnection {
-            val url = if (fileName == ":memory:") "jdbc:sqlite::memory:" else "jdbc:sqlite:$fileName"
-            return JdbcSqliteConnection(DriverManager.getConnection(url))
-        }
-    }
-
-    private class JdbcSqliteConnection(private val conn: java.sql.Connection) : SQLiteConnection {
-        private var inTx = false
-        override fun inTransaction(): Boolean = inTx
-        override fun prepare(sql: String): SQLiteStatement {
-            val upper = sql.trimStart().uppercase()
-            return JdbcSqliteStatement(conn.prepareStatement(sql)) {
-                when {
-                    upper.startsWith("BEGIN") -> inTx = true
-                    upper.startsWith("COMMIT") || upper.startsWith("END") || upper.startsWith("ROLLBACK") -> inTx = false
-                }
-            }
-        }
-        override fun close() = conn.close()
-    }
-
-    private class JdbcSqliteStatement(
-        private val ps: PreparedStatement,
-        private val onStep: () -> Unit,
-    ) : SQLiteStatement {
-        private var executed = false
-        private var rs: ResultSet? = null
-        private var cachedColumnNames: List<String>? = null
-        private var firstStepPending = false
-        private var hasPendingFirstRow = false
-        private var eof = false
-
-        private fun executeAndCacheColumns() {
-            if (executed) return
-            executed = true
-            onStep()
-            if (ps.execute()) {
-                val r = ps.resultSet
-                rs = r
-                val md = r.metaData
-                cachedColumnNames = (1..md.columnCount).map { md.getColumnName(it) }
-                hasPendingFirstRow = r.next()
-                eof = !hasPendingFirstRow
-                firstStepPending = true
-            } else {
-                cachedColumnNames = emptyList()
-                eof = true
-            }
-        }
-
-        override fun bindBlob(index: Int, value: ByteArray) = ps.setBytes(index, value)
-        override fun bindDouble(index: Int, value: Double) = ps.setDouble(index, value)
-        override fun bindLong(index: Int, value: Long) = ps.setLong(index, value)
-        override fun bindText(index: Int, value: String) = ps.setString(index, value)
-        override fun bindNull(index: Int) = ps.setNull(index, Types.NULL)
-        override fun getBlob(index: Int): ByteArray = rs?.getBytes(index + 1) ?: ByteArray(0)
-        override fun getDouble(index: Int): Double = rs?.getDouble(index + 1) ?: 0.0
-        override fun getLong(index: Int): Long = rs?.getLong(index + 1) ?: 0L
-        override fun getText(index: Int): String = rs?.getString(index + 1) ?: ""
-        override fun isNull(index: Int): Boolean = rs?.getObject(index + 1) == null
-        override fun getColumnCount(): Int { if (cachedColumnNames == null) executeAndCacheColumns(); return cachedColumnNames?.size ?: 0 }
-        override fun getColumnName(index: Int): String { if (cachedColumnNames == null) executeAndCacheColumns(); return cachedColumnNames?.getOrNull(index) ?: "" }
-        override fun getColumnType(index: Int): Int {
-            val v = rs?.getObject(index + 1) ?: return 5
-            return when (v) {
-                is Int, is Long -> 1
-                is Float, is Double -> 2
-                is ByteArray -> 4
-                else -> 3
-            }
-        }
-        override fun step(): Boolean {
-            if (!executed) { executeAndCacheColumns(); firstStepPending = false; return hasPendingFirstRow }
-            if (firstStepPending) { firstStepPending = false; return hasPendingFirstRow }
-            if (eof) return false
-            val next = rs?.next() == true
-            if (!next) eof = true
-            return next
-        }
-        override fun reset() { rs?.close(); rs = null; cachedColumnNames = null; executed = false; firstStepPending = false; hasPendingFirstRow = false; eof = false }
-        override fun clearBindings() = ps.clearParameters()
-        override fun close() { rs?.close(); rs = null; ps.close() }
     }
 }

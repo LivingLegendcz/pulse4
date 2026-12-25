@@ -1,8 +1,6 @@
 package app.pulse4.android.di
 
-import android.content.ContextWrapper
-import androidx.room.Room
-import app.pulse4.android.TestJdbcSqliteDriver
+import app.pulse4.android.TestDatabases
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.RoomOutboxStore
 import app.pulse4.android.data.RoomSentLedger
@@ -23,21 +21,11 @@ import kotlin.test.assertTrue
  * znamenala „není zamčeno“. Brána teď výjimku nevyhodí a náhradní hodnota volajících je „zamčeno“.
  */
 class AgeGateFailClosedTest {
-    private val dbFile = File.createTempFile("pulse4-agegate-", ".db").also { it.delete() }
-    private val db: AppDatabase = Room.databaseBuilder(
-        object : ContextWrapper(null) {
-            override fun getApplicationContext() = this
-            override fun getDatabasePath(name: String): File = File(name)
-        },
-        AppDatabase::class.java,
-        dbFile.absolutePath,
-    ).setDriver(TestJdbcSqliteDriver()).allowMainThreadQueries().build()
+    private val databases = TestDatabases()
+    private val db: AppDatabase = databases.create()
 
     @AfterTest
-    fun cleanUp() {
-        runCatching { db.close() }
-        listOf("", "-wal", "-shm").forEach { File(dbFile.absolutePath + it).delete() }
-    }
+    fun cleanUp() = databases.close()
 
     private fun shareService(selfId: () -> String): ShareService {
         val settings = Settings(db)

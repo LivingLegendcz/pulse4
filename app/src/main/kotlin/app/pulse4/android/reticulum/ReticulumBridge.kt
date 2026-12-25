@@ -36,10 +36,6 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicBoolean
-import javax.crypto.Cipher
-import javax.crypto.Mac
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.SecretKeySpec
 import kotlin.math.ceil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +54,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import org.bouncycastle.crypto.agreement.X25519Agreement
 import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
 import org.bouncycastle.crypto.params.Ed25519PublicKeyParameters
 import org.bouncycastle.crypto.params.X25519PrivateKeyParameters
@@ -544,7 +539,6 @@ class ReticulumBridge internal constructor(
         const val HDLC_FLAG = RnsCrypto.HDLC_FLAG
         const val HDLC_ESC = RnsCrypto.HDLC_ESC
         const val HDLC_ESC_MASK = RnsCrypto.HDLC_ESC_MASK
-        const val MAX_EVENT_BYTES = 2 * 1024 * 1024
         const val MAX_LOCAL_EVENT_BYTES = 256 * 1024
         const val MAX_LOCAL_HEADER_BYTES = 8 * 1024
         /** Audit 2026-12-23 (10, finding 16): concurrent local-server connections from one LAN address. */
@@ -3018,9 +3012,6 @@ class ReticulumBridge internal constructor(
         }
     }
 
-    fun probeNodeReachability(host: String, port: Int, timeoutMs: Int = 2500): Boolean =
-        testNodeConnection(host, port, timeoutMs).reachable
-
     fun testNodeConnection(host: String, port: Int, timeoutMs: Int = 3000): NodeTestResult {
         val cleanHost = host.trim()
         if (cleanHost.isBlank() || port !in 1..65535) {
@@ -3080,13 +3071,6 @@ class ReticulumBridge internal constructor(
         directLinks.closePeer(primary)
         nearbyLinks[primary]?.let(::detachNearby)
     }
-
-    /**
-     * Rychlá zkouška dostupnosti kontaktu ("test call") před odesláním dávky z fronty.
-     * Ověří buď lokální Wi-Fi peer (TCP connect), nebo dostupnost RNS brány / LXMF propagace.
-     */
-    fun probeRecipient(destHash: String, usePropagation: Boolean, timeoutMs: Int = 1200): Boolean =
-        probeRecipientDetailed(destHash, usePropagation, timeoutMs).reachable
 
     /**
      * Jako [probeRecipient], navíc říká, co s frontou nedostupného příjemce: odložit ([RecipientProbe.retryAfterMs]
@@ -3885,13 +3869,6 @@ class ReticulumBridge internal constructor(
 
     internal fun sendViaLxmfPropagationForTest(destHash: String, payloadBytes: ByteArray, eventId: String): Boolean =
         sendViaLxmfPropagation(destHash, payloadBytes, eventId)
-
-    internal fun resetThrottleForTest() {
-        for (session in mailboxes.values) {
-            session.throttledUntilMs = 0L
-            session.throttleBackoffMs = 0L
-        }
-    }
 
     fun statusJson(): String {
         val hasLocal = localServerSocket != null && !localServerSocket!!.isClosed

@@ -221,8 +221,8 @@ internal class SharePlanner(
         val zone = ZoneId.of(settings.zoneId)
         val today = LocalDate.now(zone)
         val changes = data.shareChanges()
-        val changesWereTracked = changes?.ensureInstalled() ?: false
-        val dirty = changes?.claim().orEmpty()
+        val changesWereTracked = changes.ensureInstalled()
+        val dirty = changes.claim()
         val state = loadState()
 
         val contacts = data.contacts().allNow()
@@ -259,12 +259,12 @@ internal class SharePlanner(
         val dailyRefresh = everything || nowMs - state.lastFullAtMs >= DAILY_REFRESH_MS || nowMs < state.lastFullAtMs
 
         val planDao = data.sharePlan()
-        val unsettled = if (everything) emptyList() else planDao?.unsettled().orEmpty().filter { isShared(it.objectKey) }
+        val unsettled = if (everything) emptyList() else planDao.unsettled().filter { isShared(it.objectKey) }
         val ledgerRows = when {
-            dailyRefresh || planDao == null -> planDao?.shared() ?: data.inbox().allSentNow().filter { isShared(it.objectKey) }
+            dailyRefresh -> planDao.shared()
             else -> (dirty + unsettled.map { it.objectKey }).distinct().chunked(SQL_IN_CHUNK).flatMap { planDao.forKeys(it) }
         }
-        val allLedgerRows = ledgerRows + planDao?.planLedger().orEmpty()
+        val allLedgerRows = ledgerRows + planDao.planLedger()
         val run = Run(
             self, nowMs, today, zone, activeGrants, groups, contactIds, reachable, circleKeyed, Ledger(allLedgerRows),
             inFlightItems.filter { isShared(it.objectKey) }.mapTo(HashSet()) { Triple(it.recipient, it.objectKey, it.version) },
@@ -291,7 +291,7 @@ internal class SharePlanner(
             // Fronta je plná: vlastní archiv zůstává, uživatel uvidí stav. Převzaté změny se neuzavřou a příští běh začne znovu.
             return run.queued
         }
-        changes?.release(keep = emptySet())
+        changes.release(keep = emptySet())
         settleParked(run) { key -> wasPlanned(key, plannedDays, plannedActivities) }
         saveState(
             SharePlannerState(
@@ -312,7 +312,7 @@ internal class SharePlanner(
      * úpravě plánu. Vrací počet zařazených zpráv.
      */
     fun runPlans(self: String, nowMs: Long, effectiveGrants: List<ShareGrant>, groups: Map<String, Group>): Int {
-        val planDao = data.sharePlan() ?: return 0
+        val planDao = data.sharePlan()
         val zone = ZoneId.of(settings.zoneId)
         val contactIds = data.contacts().allNow().mapTo(HashSet()) { it.identity }
         val cleaningUp = PendingContactRemovals.decode(settings.getRaw(PendingContactRemovals.KEY)).map { it.identity }
@@ -358,7 +358,7 @@ internal class SharePlanner(
         val pair = recipient to objectKey
         run.throttled += pair
         // U dlouho tichého příjemce se nic neodkládá: po jeho návratu se porovná vše.
-        if (pair in run.parked || run.liveness.isDormant(recipient) || data.sharePlan() == null) return
+        if (pair in run.parked || run.liveness.isDormant(recipient)) return
         val row = data.inbox().sent(recipient, objectKey)
         val deferred = row?.copy(contentHash = SentMarkers.deferred(row.contentHash))
             ?: SentRow(recipient, objectKey, 0L, SentMarkers.DEFERRED_PREFIX)
@@ -379,7 +379,7 @@ internal class SharePlanner(
      * vrátí do klidu; jinak by se k nim plánovač vracel napořád.
      */
     private fun settleParked(run: Run, wasPlanned: (String) -> Boolean) {
-        val planDao = data.sharePlan() ?: return
+        val planDao = data.sharePlan()
         for ((pair, _) in run.parked) {
             val (recipient, objectKey) = pair
             if (pair in run.throttled || !wasPlanned(objectKey)) continue
@@ -566,8 +566,8 @@ internal class SharePlanner(
     // ---- Sdílené tréninkové plány (A-02) ----
 
     private fun planPlans(run: Run, grants: List<ShareGrant>) {
+        if (run.queueFull) return
         val store = data.planStore()
-        if (store == null || run.queueFull) return
         tidyProposals(run, store, grants)
         val ctx = PlanPublisher.Context(
             self = run.self,
@@ -602,7 +602,7 @@ internal class SharePlanner(
                 }
                 val done = service.upkeep(planId, run.self, run.nowMs) { viewers[it]?.right }
                 val answered = done.deleted.map(PlanPublication::decisionKey)
-                answered.chunked(SQL_IN_CHUNK).forEach { data.sharePlan()?.forgetKeys(it) }
+                answered.chunked(SQL_IN_CHUNK).forEach { data.sharePlan().forgetKeys(it) }
             }
         }
     }
@@ -620,7 +620,7 @@ internal class SharePlanner(
      * (tisíce objektů) jde po částech, aby jedna transakce na tu dobu nezastavila ostatní zápisy. Vrací počet žádostí.
      */
     fun retractFrom(self: String, recipient: String, nowMs: Long): Int {
-        val planDao = data.sharePlan() ?: return 0
+        val planDao = data.sharePlan()
         val inFlight = outbox.inFlight().filter { it.recipient == recipient }.mapTo(HashSet()) { it.objectKey to it.version }
         val builder = ShareBuilder(self)
         val stored = if (outbox.tracksPeerOutcomes) SentMarkers.pending(SentMarkers.REMOVED) else SentMarkers.REMOVED
@@ -695,14 +695,7 @@ internal class SharePlanner(
      * Příjemce o svou kopii mohl přijít (odebral si nás a spároval se znovu, nebo o to sám požádal): vše, co u něj
      * podle evidence může být, se při příštím běhu porovná a pošle znovu.
      */
-    fun resetRecipient(recipient: String): Int {
-        val planDao = data.sharePlan()
-        if (planDao != null) return planDao.markRecipient(recipient, SentMarkers.RESET)
-        val removed = setOf(SentMarkers.REMOVED, SentMarkers.pending(SentMarkers.REMOVED))
-        val rows = data.inbox().allSentNow().filter { it.recipient == recipient && isShared(it.objectKey) && it.contentHash !in removed }
-        rows.forEach { data.inbox().putSent(it.copy(contentHash = SentMarkers.RESET)) }
-        return rows.size
-    }
+    fun resetRecipient(recipient: String): Int = data.sharePlan().markRecipient(recipient, SentMarkers.RESET)
 
     /** Příští běh porovná vše znovu (např. po změně nastavení, které mění obsah sdílených hodnot). */
     fun requestFullPlan() {

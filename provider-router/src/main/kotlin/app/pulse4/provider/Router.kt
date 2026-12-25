@@ -5,47 +5,6 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
-/** Operace poskytovatele; `requestDeviceSync` znamená požadavek na odeslání, nikoli důkaz přijetí hodinkami. */
-enum class Operation {
-    READ_SLEEP, READ_HRV, READ_BODY_BATTERY, READ_HEART_RATE, READ_STEPS, READ_STRESS, READ_WEIGHT, READ_SPO2,
-    LIST_ACTIVITIES, DOWNLOAD_ACTIVITY,
-    LIST_WORKOUTS, UPSERT_WORKOUT, SCHEDULE_WORKOUT, REQUEST_DEVICE_SYNC,
-}
-
-enum class AdapterKind { OFFICIAL, EXTENDED }
-
-interface ProviderAdapter {
-    val kind: AdapterKind
-    val capabilities: Set<Operation>
-}
-
-sealed interface Route {
-    data class Use(val adapter: ProviderAdapter) : Route
-    /** Funkce vyžaduje neoficiální doplněk, který je vypnutý nebo nepřihlášený – uživatel to musí vidět. */
-    data class NeedsExtended(val op: Operation) : Route
-    data class Unsupported(val op: Operation) : Route
-}
-
-/**
- * Explicitní mapa schopností s preferencí oficiálního zdroje. Výběr závisí výhradně na schopnostech
- * a nastavení, nikdy na tom, že předchozí volání selhalo: chyba neznamená skryté přepnutí na jiné přihlášení.
- */
-class CapabilityRouter(
-    private val official: ProviderAdapter,
-    private val extended: ProviderAdapter?,
-    private val extendedEnabled: () -> Boolean,
-) {
-    fun route(op: Operation): Route = when {
-        op in official.capabilities -> Route.Use(official)
-        extended != null && op in extended.capabilities ->
-            if (extendedEnabled()) Route.Use(extended) else Route.NeedsExtended(op)
-        else -> Route.Unsupported(op)
-    }
-
-    fun requiresExtended(): Set<Operation> =
-        (extended?.capabilities.orEmpty() - official.capabilities)
-}
-
 // ---------------------------------------------------------------------------------------------
 sealed class ProviderError(message: String, val errorCode: String) : Exception(message) {
     class Unauthorized : ProviderError("401", "Unauthorized")

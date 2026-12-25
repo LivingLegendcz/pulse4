@@ -1,8 +1,7 @@
 package app.pulse4.android.di
 
-import android.content.ContextWrapper
 import androidx.room.Room
-import app.pulse4.android.TestJdbcSqliteDriver
+import app.pulse4.android.TestDatabases
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.data.NetworkMode
@@ -41,7 +40,7 @@ import kotlin.test.assertTrue
  * zadá ručně ([Phone.onSameWifiAs]) místo hledání v síti.
  */
 class PairingBothWaysTest {
-    private val dbs = mutableListOf<Pair<AppDatabase, File>>()
+    private val dbs = TestDatabases()
     private val dirs = mutableListOf<File>()
     private val bridges = mutableListOf<ReticulumBridge>()
 
@@ -51,26 +50,11 @@ class PairingBothWaysTest {
     @AfterTest
     fun tearDown() {
         bridges.forEach { runCatching { it.stop() } }
-        dbs.forEach { (db, file) ->
-            runCatching { db.close() }
-            listOf("", "-wal", "-shm").forEach { File(file.absolutePath + it).delete() }
-        }
+        dbs.close()
         dirs.forEach { it.deleteRecursively() }
     }
 
-    private fun newDb(): AppDatabase {
-        val file = File.createTempFile("pulse4-pairing-", ".db").also { it.delete() }
-        val ctx = object : ContextWrapper(null) {
-            override fun getApplicationContext() = this
-            override fun getDatabasePath(name: String): File = File(name)
-        }
-        val db = Room.databaseBuilder(ctx, AppDatabase::class.java, file.absolutePath)
-            .setDriver(TestJdbcSqliteDriver())
-            .allowMainThreadQueries()
-            .build()
-        dbs += db to file
-        return db
-    }
+    private fun newDb(): AppDatabase = dbs.create()
 
     private inner class Phone(val name: String, seedBase: Int) {
         private val seed = ByteArray(32) { (it + seedBase).toByte() }

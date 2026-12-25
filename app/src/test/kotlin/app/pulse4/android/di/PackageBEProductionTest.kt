@@ -1,27 +1,17 @@
 package app.pulse4.android.di
 
-import app.pulse4.android.data.ActivityDao
-import app.pulse4.android.data.ActivityRow
+import app.pulse4.android.TestDatabases
+import app.pulse4.android.data.AppDatabase
+import app.pulse4.android.data.RoomOutboxStore
+import app.pulse4.android.data.RoomSentLedger
 import app.pulse4.android.data.ActivitySummaryRow
-import app.pulse4.android.data.AreaStateDao
-import app.pulse4.android.data.AreaStateRow
-import app.pulse4.android.data.FamilyLinkDao
 import app.pulse4.android.data.FamilyLinkRow
-import app.pulse4.android.data.GrantDao
 import app.pulse4.android.data.GrantRow
-import app.pulse4.android.data.GroupRow
-import app.pulse4.android.data.IdAndJson
-import app.pulse4.android.data.InboxDao
-import app.pulse4.android.data.ObservationDao
 import app.pulse4.android.data.ObservationRow
-import app.pulse4.android.data.OutboxDao
 import app.pulse4.android.data.OutboxRow
-import app.pulse4.android.data.PendingRequestDao
-import app.pulse4.android.data.PendingRequestRow
 import app.pulse4.android.data.ReceiptRow
 import app.pulse4.android.data.ReceivedRow
 import app.pulse4.android.data.SentRow
-import app.pulse4.android.data.TrackRow
 import app.pulse4.android.data.toDomain
 import app.pulse4.android.data.toRow
 import app.pulse4.domain.Activity
@@ -44,31 +34,27 @@ import app.pulse4.sync.Ack
 import app.pulse4.sync.AckSink
 import app.pulse4.sync.BuiltInHandlers
 import app.pulse4.sync.DeliveryState
-import app.pulse4.sync.Envelope
 import app.pulse4.sync.HandlerResult
 import app.pulse4.sync.Kinds
 import app.pulse4.sync.MessageBuilder
 import app.pulse4.sync.Outcome
-import app.pulse4.sync.OutboxItem
 import app.pulse4.sync.OutboxManager
-import app.pulse4.sync.OutboxStore
 import app.pulse4.sync.Receiver
 import app.pulse4.sync.ReceiverStore
 import app.pulse4.sync.RejectReason
-import app.pulse4.sync.SentLedger
 import app.pulse4.sync.SentRecord
+import app.pulse4.sync.SentMarkers
 import app.pulse4.sync.Wire
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
 
 class PackageBEProductionTest {
 
@@ -84,222 +70,18 @@ class PackageBEProductionTest {
         override fun put(key: String, value: String) { raw[key] = value }
     }
 
-    private class FakeDataAccess : PulseDataAccess {
-        val obsList = LinkedHashMap<String, ObservationRow>()
-        val actMap = LinkedHashMap<String, ActivityRow>()
-        val trackMap = LinkedHashMap<String, TrackRow>()
-        val areaMap = LinkedHashMap<String, AreaStateRow>()
-        val grantMap = LinkedHashMap<String, GrantRow>()
-        val groupMap = LinkedHashMap<String, GroupRow>()
-        val outboxMap = LinkedHashMap<String, OutboxRow>()
-        val sentMap = LinkedHashMap<Pair<String, String>, SentRow>()
-        val receivedList = mutableListOf<ReceivedRow>()
-        val receiptMap = LinkedHashMap<String, ReceiptRow>()
-        val familyLinkMap = LinkedHashMap<String, FamilyLinkRow>()
-        val pendingReqMap = LinkedHashMap<String, PendingRequestRow>()
+    private val databases = TestDatabases()
 
-        private val obsDao = object : ObservationDao {
-            override fun upsert(rows: List<ObservationRow>) { rows.forEach { obsList[it.id] = it } }
-            override fun forDate(date: String) = obsList.values.filter { !it.deleted && it.localDate == date }.sortedBy { it.startUtcMs }
-            override fun forRange(from: String, to: String) =
-                obsList.values.filter { !it.deleted && (it.localDate ?: "") in from..to }.sortedBy { it.startUtcMs }
-            override fun forTypeInRange(type: String, from: String, to: String) =
-                obsList.values.filter { !it.deleted && it.type == type && (it.localDate ?: "") in from..to }.sortedBy { it.startUtcMs }
-            override fun latest(type: String) = obsList.values.filter { !it.deleted && it.type == type }.maxByOrNull { it.startUtcMs }
-            override fun latestRows(type: String, limit: Int) =
-                obsList.values.filter { !it.deleted && it.type == type }.sortedByDescending { it.startUtcMs }.take(limit)
-            override fun pagedForType(type: String, limit: Int, offset: Int) = emptyList<ObservationRow>()
-            override fun countForType(type: String) = obsList.values.count { !it.deleted && it.type == type }
-            override fun anyFlow(): Flow<Boolean> = emptyFlow()
-            override fun series(type: String, from: String, to: String): Flow<List<ObservationRow>> = emptyFlow()
-            override fun observeRevisionSince(from: String): Flow<String> = emptyFlow()
-            override fun markDeleted(ids: List<String>) { ids.forEach { id -> obsList[id]?.let { obsList[id] = it.copy(deleted = true) } } }
-            override fun byIds(ids: List<String>) = ids.mapNotNull { obsList[it] }
-            override fun idsIn(provider: String, from: Long, to: Long) = emptyList<String>()
-            override fun idsInForAccount(provider: String, accountId: String, from: Long, to: Long) = emptyList<String>()
-            override fun idsForAccount(provider: String, accountId: String) = emptyList<String>()
-            override fun deleteLegacyCombinedEcg() = 0
-            override fun ofTypesIncludingDeleted(types: List<String>, from: String, to: String) = emptyList<ObservationRow>()
-            override fun confirm(id: String) {}
-            override fun datesWithData(from: String, to: String) =
-                obsList.values.filter { !it.deleted && it.localDate != null && it.localDate in from..to }.mapNotNull { it.localDate }.distinct()
-            override fun deleteSyntheticHistory() {}
-            override fun idsInWriteOrder(types: List<String>): List<String> = emptyList()
-            override fun purgeDeletedBefore(beforeUtcMs: Long) = 0
-        }
+    @AfterTest
+    fun closeDatabases() = databases.close()
 
-        private val actDao = object : ActivityDao {
-            override fun upsert(row: ActivityRow) { actMap[row.id] = row }
-            override fun upsertTrack(row: TrackRow) { trackMap[row.activityId] = row }
-            override fun upsertTrackStored(row: TrackRow) { upsertTrack(row) }
-            override fun trackStored(id: String) = track(id)
-            override fun all(): Flow<List<ActivityRow>> = emptyFlow()
-            override fun allNow() = actMap.values.sortedByDescending { it.startUtcMs }
-            override fun latest() = actMap.values.maxByOrNull { it.startUtcMs }
-            override fun allSummaries(): Flow<List<ActivitySummaryRow>> = emptyFlow()
-            override fun allSummariesNow() = emptyList<ActivitySummaryRow>()
-            override fun recentSummaries(limit: Int): Flow<List<ActivitySummaryRow>> = emptyFlow()
-            override fun recentSummariesNow(limit: Int) = emptyList<ActivitySummaryRow>()
-            override fun unbackfilled(limit: Int) = emptyList<IdAndJson>()
-            override fun markBackfillFailed(id: String) {}
-            override fun updateSummary(
-                id: String, title: String, distanceM: Double?, movingTimeS: Double?, ascentM: Double?,
-                avgHeartRate: Int?, maxHeartRate: Int?, caloriesKcal: Double?, aerobicTe: Double?,
-                anaerobicTe: Double?, trainingLoad: Double?, avgPowerW: Double?, avgCadence: Double?, zoneId: String?,
-            ) {}
-            override fun since(from: Long) = actMap.values.filter { it.startUtcMs >= from }.sortedByDescending { it.startUtcMs }
-            override fun get(id: String) = actMap[id]
-            override fun allIds() = actMap.values.sortedByDescending { it.startUtcMs }.map { it.id }
-            override fun track(id: String) = trackMap[id]
-            override fun count() = actMap.size
-            override fun anyFlow(): Flow<Boolean> = emptyFlow()
-            override fun deleteAll() { actMap.clear() }
-            override fun deleteAllTracks() { trackMap.clear() }
-            override fun between(fromMs: Long, toMs: Long) = actMap.values.filter { it.startUtcMs in fromMs..toMs }
-            override fun delete(id: String) { actMap.remove(id) }
-            override fun deleteTrack(id: String) { trackMap.remove(id) }
-        }
+    private class RoomData(val db: AppDatabase) : PulseDataAccess by RoomPulseDataAccess(db)
 
-        private val areaDao = object : AreaStateDao {
-            override fun put(row: AreaStateRow) { areaMap[row.area] = row }
-            override fun get(area: String) = areaMap[area]
-            override fun all(): Flow<List<AreaStateRow>> = emptyFlow()
-        }
+    private fun roomData() = RoomData(databases.create())
 
-        private val grantDao = object : GrantDao {
-            override fun upsert(row: GrantRow) { grantMap[row.id] = row }
-            override fun all(): Flow<List<GrantRow>> = emptyFlow()
-            override fun allNow() = grantMap.values.toList()
-            override fun activeNow() = grantMap.values.filter { !it.revoked }
-            override fun get(id: String) = grantMap[id]
-            override fun upsertGroup(row: GroupRow) { groupMap[row.id] = row }
-            override fun groups(): Flow<List<GroupRow>> = emptyFlow()
-            override fun groupsNow() = groupMap.values.toList()
-            override fun group(id: String) = groupMap[id]
-            override fun deleteGroup(id: String) { groupMap.remove(id) }
-            override fun deleteAllGroups() { groupMap.clear() }
-            override fun deleteAllGrants() { grantMap.clear() }
-        }
-
-        private val outboxDao = object : OutboxDao {
-            override fun insert(row: OutboxRow) { outboxMap[row.eventId] = row }
-            override fun update(row: OutboxRow) { outboxMap[row.eventId] = row }
-            override fun find(id: String) = outboxMap[id]
-            override fun all() = outboxMap.values.toList()
-            override fun oldestWaitingInPhone(): Long? = null
-            override fun recent(): Flow<List<OutboxRow>> = emptyFlow()
-            override fun purge(before: Long) {}
-            override fun purgeFinished(before: Long) = 0
-            override fun purgeParked(before: Long) = 0
-            override fun countAwaitingPeerUpgrade() = 0
-            override fun awaitingPeerUpgrade() = emptyList<OutboxRow>()
-            override fun openRows() = all().filter { it.state in setOf("QUEUED", "HANDED_TO_TRANSPORT", "STORED_IN_PROPAGATION") }
-            override fun terminalKeys() = emptyList<app.pulse4.android.data.OutboxKey>()
-            override fun deleteAcked(): Int {
-                val ids = outboxMap.values.filter { it.state == "ACKED" }.map { it.eventId }
-                ids.forEach { outboxMap.remove(it) }
-                return ids.size
-            }
-            override fun deleteAll() { outboxMap.clear() }
-        }
-
-        private val inboxDao = object : InboxDao {
-            override fun receiptHash(id: String) = receiptMap[id]?.contentHash
-            override fun receiptHashBy(id: String, a: String) = receiptMap[id]?.takeIf { it.author == a }?.contentHash
-            override fun insertReceipt(row: ReceiptRow) { receiptMap[row.eventId] = row }
-            override fun version(a: String, t: String, i: String) =
-                receivedList.firstOrNull { it.author == a && it.objectType == t && it.objectId == i }?.version
-            override fun received(a: String, t: String, i: String) =
-                receivedList.firstOrNull { it.author == a && it.objectType == t && it.objectId == i }
-            override fun putObject(row: ReceivedRow) {
-                receivedList.removeAll { it.author == row.author && it.objectType == row.objectType && it.objectId == row.objectId }
-                receivedList += row
-            }
-            override fun removeObject(a: String, t: String, i: String) {
-                receivedList.removeAll { it.author == a && it.objectType == t && it.objectId == i }
-            }
-            override fun objects(t: String): Flow<List<ReceivedRow>> = emptyFlow()
-            override fun objectsNow(t: String) = receivedList.filter { it.objectType == t }
-            override fun objectsOf(a: String, t: String): Flow<List<ReceivedRow>> = emptyFlow()
-            override fun sent(r: String, k: String) = sentMap[r to k]
-            override fun allSentNow() = sentMap.values.toList()
-            override fun allReceivedNow() = receivedList.toList()
-            override fun updateReceiptAuthor(oldAuthor: String, newAuthor: String) {}
-            override fun putSent(row: SentRow) { sentMap[row.recipient to row.objectKey] = row }
-            override fun deleteSent(r: String, k: String) { sentMap.remove(r to k) }
-            override fun removeAllFrom(a: String) { receivedList.removeAll { it.author == a } }
-            override fun lastReceived(a: String) = null
-            override fun lastReceiptMark(a: String) = null
-            override fun lastReceivedFlow(a: String): Flow<Long?> = emptyFlow()
-            override fun lastThereBefore(beforeMs: Long): Long? = null
-            override fun notePresence(row: ReceiptRow): Long = 0L
-            override fun deleteAll() { receivedList.clear() }
-            override fun deleteAllReceipts() { receiptMap.clear() }
-            override fun pruneReceipts(before: Long) = 0
-            override fun tombstoneVersion(a: String, t: String, i: String): Long? = null
-            override fun putTombstone(row: app.pulse4.android.data.ReceivedTombstoneRow) {}
-            override fun deleteTombstone(a: String, t: String, i: String) {}
-            override fun pruneTombstones(before: Long) = 0
-            override fun deleteAllTombstones() {}
-            override fun deleteAllSent() { sentMap.clear() }
-        }
-
-        private val familyDao = object : FamilyLinkDao {
-            override fun all(): Flow<List<FamilyLinkRow>> = emptyFlow()
-            override fun allNow() = familyLinkMap.values.toList()
-            override fun get(id: String) = familyLinkMap[id]
-            override fun upsert(row: FamilyLinkRow) { familyLinkMap[row.id] = row }
-            override fun delete(id: String) { familyLinkMap.remove(id) }
-        }
-
-        private val pendingDao = object : PendingRequestDao {
-            override fun all(): Flow<List<PendingRequestRow>> = emptyFlow()
-            override fun allNow() = pendingReqMap.values.toList()
-            override fun pendingNow() = pendingReqMap.values.filter { it.status == "PENDING" }
-            override fun get(id: String) = pendingReqMap[id]
-            override fun upsert(row: PendingRequestRow) { pendingReqMap[row.id] = row }
-            override fun delete(id: String) { pendingReqMap.remove(id) }
-        }
-
-        override fun observations() = obsDao
-        override fun activities() = actDao
-        override fun areaStates() = areaDao
-        override fun grants() = grantDao
-        override fun outbox() = outboxDao
-        override fun inbox() = inboxDao
-        override fun familyLinks() = familyDao
-        override fun pendingRequests() = pendingDao
-        val contactDao = InMemoryContactDao()
-        val consentDao = InMemoryGuardianConsentDao()
-        override fun contacts() = contactDao
-        override fun guardianConsents() = consentDao
-    }
-
-    private fun buildOutbox(data: FakeDataAccess): OutboxManager {
-        val store = object : OutboxStore {
-            override fun insert(item: OutboxItem) = data.outbox().insert(item.toRow())
-            override fun update(item: OutboxItem) = data.outbox().update(item.toRow())
-            override fun find(eventId: String) = data.outbox().find(eventId)?.toItem()
-            override fun all() = data.outbox().all().map { it.toItem() }
-
-            private fun OutboxItem.toRow(): OutboxRow {
-                val refs = effectiveGrantRefs.takeIf { it.isNotEmpty() }?.joinToString(",")
-                return OutboxRow(
-                    eventId, recipient, kind, objectType, objectId, objectVersion, refs, wire,
-                    createdAtMs, state.name, attempts, nextAttemptAtMs, lastError,
-                )
-            }
-
-            private fun OutboxRow.toItem(): OutboxItem {
-                val refs = parseGrantRefs(grantId)
-                return OutboxItem(
-                    eventId, recipient, kind, objectType, objectId, objectVersion, refs.firstOrNull(), wire,
-                    createdAtMs, DeliveryState.valueOf(state), attempts, nextAttemptAtMs, lastError, refs,
-                )
-            }
-        }
+    private fun buildOutbox(data: RoomData): OutboxManager {
         return OutboxManager(
-            store = store,
+            store = RoomOutboxStore(data.db),
             onPermissionDenied = { recipient, objectKey ->
                 if (!objectKey.startsWith("own_weight/")) {
                     data.inbox().sent(recipient, objectKey)?.let { row ->
@@ -311,15 +93,12 @@ class PackageBEProductionTest {
     }
 
     private fun buildShareService(
-        data: FakeDataAccess,
+        data: RoomData,
         settings: FakeSettings,
         outbox: OutboxManager,
         selfId: String = "alice",
     ): ShareService {
-        val ledger = object : SentLedger {
-            override fun last(recipient: String, objectKey: String) =
-                data.inbox().sent(recipient, objectKey)?.let { SentRecord(it.version, it.contentHash) }
-        }
+        val ledger = RoomSentLedger(data.db)
         // Sdílí se jen se spárovanými kontakty; příjemci použití v testech proto musí mezi kontakty být.
         for (id in listOf("bob", "parent-1")) data.contacts().upsert(app.pulse4.android.data.ContactRow(id, id, "pub-$id", "FP-$id", 1L))
         return ShareService(
@@ -377,7 +156,7 @@ class PackageBEProductionTest {
 
     @Test
     fun `N-1 revoke g1 sends REMOVE for sleep-only day and ACT_EXACT_TIME-only key while resending merged day vN+1`() {
-        val data = FakeDataAccess()
+        val data = roomData()
         val settings = FakeSettings(zoneId = "UTC")
         val outbox = buildOutbox(data)
         val service = buildShareService(data, settings, outbox, selfId = "alice")
@@ -450,7 +229,7 @@ class PackageBEProductionTest {
 
     @Test
     fun `N-1 and N-6 revoking non-primary grant updates merged daily and activity and cancelForGrant works`() {
-        val data = FakeDataAccess()
+        val data = roomData()
         val settings = FakeSettings(zoneId = "UTC")
         val outbox = buildOutbox(data)
         val service = buildShareService(data, settings, outbox, selfId = "alice")
@@ -489,8 +268,7 @@ class PackageBEProductionTest {
         service.planAndEnqueue(now)
         val actItem = outbox.due(now).first { it.objectKey == "activity/act-route" }
         assertEquals(setOf("g1", "g2"), actItem.effectiveGrantRefs)
-        assertTrue(settings.getRaw("delivered_keys.g2")?.contains("daily/$day") == true)
-        assertTrue(settings.getRaw("delivered_keys.g2")?.contains("activity/act-route") == true)
+        assertEquals(setOf("daily/$day", "activity/act-route"), data.deliveredKeys().forGrant("g2").map { it.objectKey }.toSet())
 
         // Revoke non-primary grant BEFORE delivery -> queued merged items referencing g2 are cancelled, then replan sends g1-only
         service.revoke("g2", now + 100L)
@@ -515,7 +293,7 @@ class PackageBEProductionTest {
 
     @Test
     fun `N-2 global profile edit adding category emits zero REMOVEs and supersedes pending remove`() {
-        val data = FakeDataAccess()
+        val data = roomData()
         val settings = FakeSettings(zoneId = "UTC")
         val outbox = buildOutbox(data)
         val service = buildShareService(data, settings, outbox, selfId = "alice")
@@ -558,7 +336,7 @@ class PackageBEProductionTest {
 
     @Test
     fun `N-2 and RE-7 minor narrows global profile succeeds while unapproved expansion creates a request without revoking existing`() {
-        val data = FakeDataAccess()
+        val data = roomData()
         val settings = FakeSettings(zoneId = "UTC", ageState = AgeState.MINOR)
         val outbox = buildOutbox(data)
         val service = buildShareService(data, settings, outbox, selfId = "child-1")
@@ -589,7 +367,7 @@ class PackageBEProductionTest {
         assertTrue(failExpand.exceptionOrNull() is ConsentPendingException)
         assertFalse(data.grants().get("g-minor-1")!!.revoked)
         assertNull(data.grants().get("g-minor-expand"))
-        assertEquals(listOf("PENDING"), data.consentDao.map.values.map { it.status })
+        assertEquals(listOf("PENDING"), data.guardianConsents().allNow().map { it.status })
         assertEquals(listOf("parent-1"), outbox.due(now + 100L).filter { it.kind == Kinds.GUARDIAN_CONSENT_REQUEST }.map { it.recipient })
 
         // Narrow: saved immediately without any approval (the approval id of the covering grant is reused).
@@ -607,7 +385,7 @@ class PackageBEProductionTest {
 
     @Test
     fun `RE-5 and R3-4 NOT_PERMITTED preserves hash across 3x syncs and SNAPSHOT_REQUEST immediately resends`() {
-        val parentData = FakeDataAccess()
+        val parentData = roomData()
         val parentSettings = FakeSettings(zoneId = "UTC", childRecipientIdentity = "child-1")
         val parentOutbox = buildOutbox(parentData)
 
@@ -647,7 +425,7 @@ class PackageBEProductionTest {
         assertEquals("own_weight/m-weight", sentItem.objectKey)
 
         // Child with acceptWeightFromParent=false rejects (NOT_PERMITTED) and never flips opt-in to true
-        val childData = FakeDataAccess()
+        val childData = roomData()
         childData.familyLinks().upsert(
             FamilyLinkRow(link.id, link.parentId, link.childId, link.status.name, link.version, Wire.json.encodeToString(FamilyLink.serializer(), link))
         )
@@ -726,12 +504,12 @@ class PackageBEProductionTest {
 
     @Test
     fun `R3-3 revoke then re-grant before REMOVE is sent keeps monotonic version and real receiver accepts new content`() {
-        val aliceData = FakeDataAccess()
+        val aliceData = roomData()
         val aliceSettings = FakeSettings(zoneId = "UTC")
         val aliceOutbox = buildOutbox(aliceData)
         val aliceService = buildShareService(aliceData, aliceSettings, aliceOutbox, selfId = "alice")
 
-        val bobData = FakeDataAccess()
+        val bobData = roomData()
         val bobStore = object : ReceiverStore {
             override fun <T> inTransaction(block: () -> T): T = block()
             override fun isVerifiedContact(identity: String) = identity == "alice"
@@ -791,7 +569,7 @@ class PackageBEProductionTest {
         assertEquals(Kinds.PROJECTION_REMOVE, queuedRemove.kind)
         val sentAfterRevoke = assertNotNull(aliceData.inbox().sent("bob", "daily/$day"))
         assertEquals(queuedRemove.objectVersion, sentAfterRevoke.version)
-        assertEquals("", sentAfterRevoke.contentHash)
+        assertEquals(SentMarkers.pending(SentMarkers.REMOVED), sentAfterRevoke.contentHash)
 
         // Before REMOVE leaves outbox, Alice updates sleep and re-grants g2
         val tRegrant = tRevoke + 1_000L
@@ -842,7 +620,7 @@ class PackageBEProductionTest {
 
     @Test
     fun `SEC-2 FAMILY_LINK_REQUEST blocks UUID hijack and VERIFIED downgrade and RESPONSE requires PENDING`() {
-        val data = FakeDataAccess()
+        val data = roomData()
         val settings = FakeSettings()
         val handlers = buildGuardianConsentHandlers(buildShareService(data, settings, buildOutbox(data), selfId = "unused"))
         val reqHandler = handlers.getValue(Kinds.FAMILY_LINK_REQUEST)
@@ -933,7 +711,7 @@ class PackageBEProductionTest {
 
     @Test
     fun `clearAckedOutbox deletes ACKED rows while preserving pending rows and revoke tracking`() {
-        val data = FakeDataAccess()
+        val data = roomData()
         val settings = FakeSettings(zoneId = "UTC")
         val outbox = buildOutbox(data)
         val svc = buildShareService(data, settings, outbox, selfId = "alice")
@@ -990,7 +768,7 @@ class PackageBEProductionTest {
 
     @Test
     fun `markActiveGrantsForResend invalidates contentHash while keeping version so planAndEnqueue bumps version`() {
-        val data = FakeDataAccess()
+        val data = roomData()
         val settings = FakeSettings(zoneId = "UTC")
         val outbox = buildOutbox(data)
         val svc = buildShareService(data, settings, outbox, selfId = "alice")
@@ -1013,6 +791,7 @@ class PackageBEProductionTest {
         assertEquals(1L, data.inbox().sent("bob", "daily/$todayStr")?.version)
         // Second plan without changes enqueues 0
         assertEquals(0, svc.planAndEnqueue(nowMs = 2_500L))
+        ackAllDue(outbox, 2_600L)
 
         // Force resend invalidates hash while preserving version=1 -> next planAndEnqueue enqueues version 2
         val reset = svc.markActiveGrantsForResend(nowMs = 3_000L)

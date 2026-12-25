@@ -106,9 +106,6 @@ object CompanionPairing {
         return AssociatedBleDevice(address, name, device, associationId)
     }
 
-    /** Z výsledku systémového dialogu vytáhne objekt [BluetoothDevice]. */
-    fun deviceFrom(data: Intent?): BluetoothDevice? = parseResult(data)?.device
-
     /** Zruší přidružení (uživatel „zapomene“ zařízení). */
     fun disassociate(ctx: Context, address: String?, associationId: Int? = null) {
         val cdm = ctx.getSystemService(CompanionDeviceManager::class.java) ?: return

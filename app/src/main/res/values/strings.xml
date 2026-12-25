@@ -3,11 +3,9 @@
 <resources>
     <string name="app_name" translatable="false">Pulse4</string>
     <string name="ui_adresa_ip_uzlu">Adresa serveru</string>
-    <string name="ui_adresa_pro_prijem_dat">Adresa pro příjem dat:</string>
     <string name="ui_aktivita">AKTIVITA</string>
     <string name="ui_aktivity_trasy">Aktivity &amp; Trasy</string>
     <string name="ui_aktivni">AKTIVNÍ</string>
-    <string name="ui_aktivni_2">Aktivní</string>
     <string name="ui_aktivni_vyrez_useku_na_grafu">VYBRANÝ ÚSEK GRAFU</string>
     <string name="ui_anaerobni_kapacita_3_0">Rozvoj rychlosti a síly (3.0+)</string>
     <string name="ui_atleticke_milniky_best_efforts">NEJLEPŠÍ VÝKONY</string>
@@ -43,7 +41,6 @@
     <string name="ui_cizi">Cizí</string>
     <string name="ui_dalsi_rodic_musi_zadost_potvrdit_na">Další rodič musí žádost potvrdit na svém zařízení a zároveň ji musí schválit stávající rodič.</string>
     <string name="ui_datum_v_kalendari_rrrr_mm_dd">Datum (RRRR-MM-DD)</string>
-    <string name="ui_decentralizovana_vymena_dat_bez_cloudu_po">Data putují přímo mezi telefony, bez cloudu: po domácí Wi-Fi, nebo přes propojovací server, který si vyberete.</string>
     <string name="ui_delka_kroku">DÉLKA KROKU</string>
     <string name="ui_delka_lon">Délka (lon)</string>
     <string name="ui_delka_pracovniho_useku">Délka pracovního úseku</string>
@@ -69,7 +66,6 @@
     <string name="ui_exportovat_do_garmin_connect_experimentalni">Exportovat do Garmin Connect (experimentální)</string>
     <string name="ui_faze_spanku_a_probuzeni_garmin">FÁZE SPÁNKU A PROBUZENÍ (GARMIN)</string>
     <string name="ui_fit">FIT</string>
-    <string name="ui_fronta_je_prazdna">Nic nečeká na odeslání.</string>
     <string name="ui_gap_tempo_ekvivalent_roviny">Tempo přepočtené na rovinu</string>
     <string name="ui_gap_tempo_upravene_o_sklon">TEMPO PŘEPOČTENÉ NA ROVINU (GAP)</string>
     <string name="ui_garmin_best_splits_nejrychlejsi_useky">NEJRYCHLEJŠÍ ÚSEKY · GARMIN</string>
@@ -78,13 +74,11 @@
     <string name="ui_garmin_stamina_energeticka_rezerva">VÝDRŽ · GARMIN STAMINA</string>
     <string name="ui_garmin_workout_codec_p2p_plan">TRÉNINKOVÝ PLÁN</string>
     <string name="ui_garmin_zhodnoceni_kondice">GARMIN ZHODNOCENÍ KONDICE</string>
-    <string name="ui_gateway_host_ip_nebo_domena">Adresa serveru (doména nebo IP)</string>
     <string name="ui_geofencing_skryti_bydliste_pri_sdileni_tras">SKRÝT DOMOV PŘI SDÍLENÍ TRAS</string>
     <string name="ui_globalni_nastaveni_sdileni_po_sekcich">CO SDÍLÍM PŘÍMO S KONTAKTY</string>
     <string name="ui_gps_telemetrie_mapa_trasy">MAPA TRASY</string>
     <string name="ui_gps_trasa_muze_odhalit_polohu">GPS trasa (může odhalit polohu)</string>
     <string name="ui_grafy_zony">GRAFY A ZÓNY ›</string>
-    <string name="ui_hash_schranky_volitelne">Adresa schránky (volitelné)</string>
     <string name="ui_heslo">Heslo</string>
     <string name="ui_heslo_k_zaloze_p4bk">Heslo k záloze</string>
     <string name="ui_heslo_withings">Heslo Withings</string>
@@ -177,7 +171,6 @@
     <string name="ui_napr_jmeno_gmail_com">např. jmeno@gmail.com</string>
     <string name="ui_napr_rodina_bezecky_oddil_trener_nebo">Např. Rodina, Běžecký oddíl, Trenér nebo Expedice…</string>
     <string name="ui_naskenovat_qr_kod_kamerou">Naskenovat QR kód kamerou</string>
-    <string name="ui_nastaveni_site_reticulum">Připojení k blízkým</string>
     <string name="ui_nastaveni_widgetu_na_dnes">Uspořádání karet na Dnes</string>
     <string name="ui_nastavit_automaticky_podle_startu_posledni_aktivity">Nastavit automaticky podle startu poslední aktivity</string>
     <string name="ui_nazev_kruhu_napr_bezci_rodina">Název kruhu (např. Běžci, Rodina)</string>
@@ -188,7 +181,6 @@
     <string name="ui_nejdriv_sparujte_zarizeni_rodice_pres_qr">Nejdřív se s rodičem spárujte přes QR kód: naskenujte kód, který rodič ukáže v Pulse4. Rodiči pak přijde žádost o spárování s kontrolním kódem; až ji potvrdí (nebo naskenuje i váš kód), dostane i vaši žádost.</string>
     <string name="ui_nelze_vygenerovat_qr_kod_nejprve_nastavte">QR kód nejde vytvořit: nejdřív zadejte platnou adresu a port propojovacího serveru.</string>
     <string name="ui_nemate_propojene_zadne_dite_dospele_kontakty">Nemáte propojené žádné dítě. Dospělé kontakty ze sdílení se zde nezobrazují; dítě přidáte v záložce Kruhy → Přidat dítě.</string>
-    <string name="ui_nemate_ulozene_zadne_uzly_aplikace_komunikuje">Nemáte uložený žádný server. Data se vyměňují jen mezi telefony na stejné Wi-Fi.</string>
     <string name="ui_neni_sdileno">Není sdíleno</string>
     <string name="ui_neplatne_datum_pouzijte_format_rrrr_mm">Neplatné datum (použijte formát RRRR-MM-DD).</string>
     <string name="ui_norm_np">VYROVNANÝ</string>
@@ -201,7 +193,6 @@
     <string name="ui_obnovit_spojeni_heslem">Obnovit spojení heslem</string>
     <string name="ui_obnovit_vychozi">Obnovit výchozí</string>
     <string name="ui_obnovit_ze_souboru">Obnovit ze souboru</string>
-    <string name="ui_obnovit_ze_zalohy">Obnovit ze zálohy</string>
     <string name="ui_od">Od</string>
     <string name="ui_od_kg">Od kg</string>
     <string name="ui_odebrani_propojeni_uctu">Odebrání propojení účtu:</string>
@@ -221,7 +212,6 @@
     <string name="ui_odpojit_withings">Odpojit Withings</string>
     <string name="ui_odvolat">Odvolat</string>
     <string name="ui_odvolat_opravneni">Odvolat oprávnění?</string>
-    <string name="ui_offline_schranka_volitelne_doruci_data_i">Schránka (volitelné, uschová data, když je příjemce nedostupný)</string>
     <string name="ui_oficialni_personal_api_klic_pro_cteni">Oficiální osobní klíč od Garminu pro čtení spánku, tepu, HRV a aktivit.</string>
     <string name="ui_ok">OK</string>
     <string name="ui_okamzita_vydrz_aktualni">Výdrž právě teď</string>
@@ -235,11 +225,9 @@
     <string name="ui_otevrit_prehled_sdileni_a_opravneni">Otevřít Přehled sdílení a oprávnění</string>
     <string name="ui_otevrit_sdileni_a_opravneni">Otevřít Sdílení a oprávnění</string>
     <string name="ui_otisk_souhlasi_s_protistranou">Kontrolní kód je na obou telefonech stejný</string>
-    <string name="ui_otisk_verejneho_klice">Kontrolní kód:</string>
     <string name="ui_overit_konfiguraci">Ověřit konfiguraci</string>
     <string name="ui_overit_vlozeny_kod">Ověřit vložený kód</string>
     <string name="ui_overovaci_kod_overovaci_aplikace_totp_e">Ověřovací kód (ověřovací aplikace (TOTP) / e-mail / SMS)</string>
-    <string name="ui_overovaci_otisk">Kontrolní kód:</string>
     <string name="ui_oznacit_usek_tazenim">Označit úsek tažením</string>
     <string name="ui_p2p_parovani_kontaktu">Přidání kontaktu</string>
     <string name="ui_pamatovat_heslo_pro_automaticke_obnoveni">Pamatovat heslo pro automatické obnovení</string>
@@ -267,7 +255,6 @@
     <string name="ui_potvrdit_kod_a_obnovit">Potvrdit kód a obnovit</string>
     <string name="ui_potvrdit_overovaci_kod">Potvrdit ověřovací kód</string>
     <string name="ui_potvrzuji_rozsireni_casoveho_rozsahu_nebo_prav">Souhlasím, že po sloučení sdílení uvidí příjemci delší období nebo budou moci víc měnit tréninkový plán.</string>
-    <string name="ui_pouzit">Použít</string>
     <string name="ui_povolit">Povolit</string>
     <string name="ui_povolit_sdileni_novym_clenum">Povolit sdílení novým členům</string>
     <string name="ui_pozadat_rodice_o_schvaleni">Požádat rodiče o schválení</string>
@@ -303,7 +290,6 @@
     <string name="ui_prime_spojeni_na_pozadi_keystore_sifrovani">Přihlášení se obnovuje samo a je uložené šifrovaně</string>
     <string name="ui_pripojit_zdroj">Připojit zdroj</string>
     <string name="ui_pripojovaci_uzel">PROPOJOVACÍ SERVER</string>
-    <string name="ui_pripojovaci_uzel_2">Propojovací server</string>
     <string name="ui_pripojte_garmin_withings_nebo_health_connect">Připojte Garmin nebo Withings a Pulse4 začne zobrazovat váš spánek, tep a aktivity. Health Connect doplní váhu a tělesný tuk z dalších aplikací.</string>
     <string name="ui_pripravuji_data">Připravuji data…</string>
     <string name="ui_priradit_vahu">Přiřadit váhu</string>
@@ -314,7 +300,6 @@
     <string name="ui_protokol_reticulum_lxmf_kompatibilni_cista_implementace">• Protokol Reticulum / LXMF: kompatibilní čistá implementace v Kotlinu podle veřejné specifikace Reticulum Network Stack.</string>
     <string name="ui_prubeh_poslednich_synchronizaci_prihlaseni_a_ticheho">Průběh posledních synchronizací, přihlášení a tichého obnovení (bez hesla, cookies a e-mailu).</string>
     <string name="ui_prum_tep">Prům. tep</string>
-    <string name="ui_prumer">Průměr</string>
     <string name="ui_prumerny">PRŮMĚRNÝ</string>
     <string name="ui_pruvodce">Průvodce</string>
     <string name="ui_pulse4">Pulse4</string>
@@ -335,7 +320,6 @@
     <string name="ui_rychle_sablony_jednotek_1_tap">HOTOVÉ TRÉNINKY · STAČÍ KLEPNOUT</string>
     <string name="ui_rychlost">Rychlost</string>
     <string name="ui_rychly_zapis_dnesni_vahy">RYCHLÝ ZÁPIS DNEŠNÍ VÁHY</string>
-    <string name="ui_schranka_pro_offline_zpravy_propagation_node">Schránka pro zprávy, když je příjemce nedostupný:</string>
     <string name="ui_schvalit">Schválit</string>
     <string name="ui_sdilejte_vybrane_biometricke_metriky_garmin_a">Vyberte, která data z Garminu a Withings uvidí vaši blízcí. Posílají se šifrovaně přímo mezi telefony.</string>
     <string name="ui_sdilene_kategorie">Sdílené kategorie:</string>
@@ -372,11 +356,9 @@
     <string name="ui_stahuje_kompletni_telesna_data_vahu_tuku">Stahuje data z váhy: váhu, tuk, svaly, vodu, kosti, tuk kolem orgánů, stav cév, klidový výdej energie, tep a EKG.</string>
     <string name="ui_stahuji_historii_mereni">Stahuji historii měření…</string>
     <string name="ui_start_trasy">Start trasy</string>
-    <string name="ui_stav_autointerface">Hledání telefonů na stejné Wi-Fi: </string>
     <string name="ui_stejne_jako_na_strave_nebo_garminu">Stejně jako na Stravě nebo Garminu: když nasdílíte svůj běh nebo jízdu kamarádům do kruhu, aplikace automaticky ořízne začátek a konec GPS trasy v okruhu např. 200 m kolem vašeho domu, aby nikdo neviděl, kde přesně bydlíte. Skrytá oblast je záměrně o něco větší a posunutá, aby z několika tras nešlo dopočítat její střed: skrývá okolí, ne přesný bod.</string>
     <string name="ui_svalova_hmota">Svalová hmota</string>
     <string name="ui_svaly">Svaly</string>
-    <string name="ui_svizne">Svižné</string>
     <string name="ui_symetrie_nohou_p_vs_l">Porovnání pravé a levé nohy</string>
     <string name="ui_symetrie_rukou_p_vs_l">Porovnání pravé a levé ruky</string>
     <string name="ui_sync_garmin">Načíst Garmin</string>
@@ -428,13 +410,11 @@
     <string name="ui_ulozit_do_planu">Uložit do plánu</string>
     <string name="ui_ulozit_globalni_profil_sdileni">Uložit sdílení</string>
     <string name="ui_ulozit_kontakt">Uložit kontakt</string>
-    <string name="ui_ulozit_nastaveni_site">Uložit nastavení sítě</string>
     <string name="ui_ulozit_profil">Uložit profil</string>
     <string name="ui_ulozit_profily_a_synchronizovat_data">Uložit profily a synchronizovat data</string>
     <string name="ui_ulozit_vlastni_url_mapy">Uložit vlastní URL mapy</string>
     <string name="ui_ulozit_zalohu">Uložit zálohu</string>
     <string name="ui_ulozte_pripravenou_sablonu_vyse_do_kalendare">Uložte připravenou šablonu výše do kalendáře. Přímý export do Garmin Connect je experimentální.</string>
-    <string name="ui_uplny_fit_zaznam_obsahuje_presny_cas">Celý záznam z hodinek (obsahuje přesný čas)</string>
     <string name="ui_upravit">Upravit</string>
     <string name="ui_uvolnit_na_dospeleho">Uvolnit na dospělého</string>
     <string name="ui_v_kalendari">V KALENDÁŘI</string>
@@ -449,7 +429,6 @@
     <string name="ui_veskera_fyziologicka_telemetrie_srdecni_tep_vykon">Tep, výkon, kadenci, kalorie a tréninkový efekt najdete v kartách níže a v záložce Grafy a zóny.</string>
     <string name="ui_vlastni_url_stylu_mapy_style_json">Adresa stylu (style.json) nebo šablona dlaždic</string>
     <string name="ui_vlozit_text_konfigurace">Vložit text konfigurace</string>
-    <string name="ui_volne">Volné</string>
     <string name="ui_vsechna_prima_globalni_opravneni_budou_odvolana">Všechna přímá sdílení se zruší. Data se u příjemců smažou, pokud je nedostávají i přes jiné sdílení.</string>
     <string name="ui_vsechny_biometricke_karty_na_dnes">Všechny karty na Dnes</string>
     <string name="ui_vsechny_casti_v_grafu">Všechny části v grafu</string>

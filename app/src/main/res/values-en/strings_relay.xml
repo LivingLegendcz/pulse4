@@ -75,7 +75,6 @@
     <string name="relay_bar_note">Data waits in the phone. The server set is %1$s.</string>
     <string name="relay_bar_pick">Choose another server</string>
     <string name="relay_settings_pick">Choose a server</string>
-    <string name="relay_settings_none">No server is chosen; data is sent only on a shared Wi-Fi.</string>
     <string name="relay_mode_auto_no_relay">Connects you on a shared Wi-Fi right away. Over the internet only after you choose a relay server.</string>
     <string name="relay_mode_auto">Connects you with people close to you on the same Wi-Fi and over the internet when you are apart.</string>
 </resources>

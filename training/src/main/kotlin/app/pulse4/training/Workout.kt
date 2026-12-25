@@ -42,16 +42,6 @@ data class Workout(
     val nodes: List<WorkoutNode>,
     val ownerId: String,
 ) {
-    /** Ploché kroky tak, jak je uvidí hodinky (opakování rozbalené). */
-    fun flatSteps(): List<WorkoutNode.Step> = nodes.flatMap {
-        when (it) {
-            is WorkoutNode.Step -> listOf(it)
-            is WorkoutNode.Repeat -> {
-                require(it.count in 1..999) { "Neplatný počet opakování: ${it.count}" }
-                List(it.count) { _ -> it.steps }.flatten()
-            }
-        }
-    }
 
     /** Podpis struktury bez názvu; slouží k odhalení změny provedené mimo aplikaci. */
     fun signature(): String {

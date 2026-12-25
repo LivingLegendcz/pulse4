@@ -6,12 +6,9 @@ import app.pulse4.domain.Provider
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-
-private class Adapter(override val kind: AdapterKind, override val capabilities: Set<Operation>) : ProviderAdapter
 
 private class MemStates : AreaStateStore {
     val m = HashMap<SyncArea, AreaState>()
@@ -27,23 +24,8 @@ private class ScriptedFetcher(val script: MutableList<() -> Batch>) : AreaFetche
 }
 
 class ProviderTest {
-    private val official = Adapter(AdapterKind.OFFICIAL, setOf(Operation.READ_SLEEP, Operation.LIST_ACTIVITIES, Operation.DOWNLOAD_ACTIVITY))
-    private val extended = Adapter(AdapterKind.EXTENDED, setOf(Operation.READ_SLEEP, Operation.UPSERT_WORKOUT, Operation.SCHEDULE_WORKOUT, Operation.REQUEST_DEVICE_SYNC))
-
     private fun obs(t: Long) = MetricObservation("o$t", Provider.GARMIN_PERSONAL, "a", "$t", MetricType.SLEEP_DURATION, t, null, 1.0, "UTC")
     private fun batch(next: Long, vararg t: Long) = Batch(t.map(::obs), next)
-
-    @Test fun `official source is preferred and extended is used only for gaps`() {
-        var on = true
-        val r = CapabilityRouter(official, extended) { on }
-        assertEquals(Route.Use(official), r.route(Operation.READ_SLEEP))
-        assertEquals(Route.Use(extended), r.route(Operation.UPSERT_WORKOUT))
-        assertEquals(Route.Unsupported(Operation.READ_WEIGHT), r.route(Operation.READ_WEIGHT))
-        on = false
-        assertEquals(Route.NeedsExtended(Operation.UPSERT_WORKOUT), r.route(Operation.UPSERT_WORKOUT))
-        assertEquals(Route.Use(official), r.route(Operation.READ_SLEEP), "oficiální čtení nesmí záviset na doplňku")
-        assertEquals(setOf(Operation.UPSERT_WORKOUT, Operation.SCHEDULE_WORKOUT, Operation.REQUEST_DEVICE_SYNC), r.requiresExtended())
-    }
 
     @Test fun `error policy follows the specification`() {
         val p = RetryPolicy(Random(3), baseMs = 1000)
@@ -105,29 +87,6 @@ class ProviderTest {
         assertEquals(AreaResult.Deferred(61_000), e.runArea(SyncArea.SLEEP, 1000))
         assertEquals(AreaResult.Skipped, e.runArea(SyncArea.SLEEP, 30_000)) // dokud neuplyne Retry-After, nic nevolá
         assertEquals(1, f2.fetches)
-    }
-
-    @Test fun `a failing area never produces a green overall state`() {
-        val now = 100_000L
-        val ok = AreaState(cursorMs = 1, lastSuccessMs = now, lastAttemptMs = now)
-        val all = SyncArea.entries.associateWith { ok }
-        assertTrue(Freshness.overview(all, now).allFresh)
-        val sleepFailed = all + (SyncArea.SLEEP to ok.copy(lastError = "Server"))
-        val o = Freshness.overview(sleepFailed, now)
-        assertFalse(o.allFresh); assertEquals(AreaStatus.ERROR, o.perArea[SyncArea.SLEEP]); assertEquals(AreaStatus.OK, o.perArea[SyncArea.HRV])
-        assertEquals(AreaStatus.NEVER, Freshness.overview(emptyMap(), now).perArea[SyncArea.STEPS_STRESS])
-        assertEquals(AreaStatus.STALE, Freshness.statusOf(SyncArea.HEART_RATE, ok, now + 7 * 3600_000L))
-    }
-
-    @Test fun `partial warning after a saved batch does not keep the area red`() {
-        val now = 100_000L
-        val partial = AreaState(cursorMs = 1, lastSuccessMs = now, lastAttemptMs = now, lastError = PARTIAL_PREFIX + "SPO2=Forbidden")
-        assertEquals(AreaStatus.OK, Freshness.statusOf(SyncArea.HEART_RATE, partial, now))
-        assertEquals(AreaStatus.STALE, Freshness.statusOf(SyncArea.HEART_RATE, partial, now + 7 * 3600_000L))
-        // Skutečná chyba po částečném úspěchu je pořád chyba.
-        assertEquals(AreaStatus.ERROR, Freshness.statusOf(SyncArea.HEART_RATE, partial.copy(lastError = "Server"), now))
-        // Bez jakéhokoli úspěchu zůstává i „Partial“ chybou.
-        assertEquals(AreaStatus.ERROR, Freshness.statusOf(SyncArea.HEART_RATE, AreaState(lastError = PARTIAL_PREFIX + "X=Y"), now))
     }
 
     @Test fun `single flight prevents concurrent import of the same account`() {

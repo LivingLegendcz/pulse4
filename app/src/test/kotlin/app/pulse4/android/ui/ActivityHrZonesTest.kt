@@ -6,7 +6,6 @@ import app.pulse4.android.withJdbcRoomDb
 import app.pulse4.domain.TrackPoint
 import app.pulse4.physio.HrMaxReference
 import app.pulse4.physio.HrMaxSource
-import app.pulse4.physio.HrZones
 import java.io.File
 import java.time.LocalDate
 import kotlin.test.Test
@@ -48,34 +47,6 @@ class ActivityHrZonesTest {
     @Test
     fun noZonesWithoutWatchZonesAndWithoutAPersonalMaximum() {
         assertNull(ActivityHrZones.resolve(emptyList(), easyHourWithSpike, reference = null))
-        assertNull(ActivityHrZones.mapLowerBounds(null))
-    }
-
-    @Test
-    fun mapColoursUseTheSameZoneBoundsAsTheZoneCard() {
-        val bounds = assertNotNull(ActivityHrZones.mapLowerBounds(user195))
-        val color = HeartRateMapColors.scale(easyHourWithSpike.mapNotNull { it.heartRate }, bounds)
-
-        for (hr in listOf(90, 110, 130, 146, 160, 172, 180, 190)) {
-            val zone = HrZones.zoneIndex(hr.toDouble(), bounds) ?: 0
-            assertEquals(HeartRateMapColors.COLORS[zone], color(hr), "map colour of $hr bpm follows the zone card")
-        }
-        // Dříve: 90 % z maxima aktivity (172) = Z5 i pro 155 tepů/min. S osobním maximem 195 je 172 jen Z4.
-        assertEquals(HeartRateMapColors.COLORS[3], color(172))
-        assertEquals(HeartRateMapColors.COLORS[2], color(155))
-        assertEquals(HeartRateMapColors.NO_HEART_RATE, color(null))
-    }
-
-    @Test
-    fun withoutAPersonalMaximumTheMapOnlyShowsARelativeScale() {
-        val steady = HeartRateMapColors.scale(List(600) { 140 }, zoneLowerBounds = null)
-        assertEquals(HeartRateMapColors.COLORS.first(), steady(140), "a steady effort is not painted as maximal")
-
-        val ramp = (100..180).toList()
-        val relative = HeartRateMapColors.scale(ramp, zoneLowerBounds = null)
-        assertEquals(HeartRateMapColors.COLORS.first(), relative(100))
-        assertEquals(HeartRateMapColors.COLORS.last(), relative(180))
-        assertEquals(HeartRateMapColors.NO_HEART_RATE, HeartRateMapColors.scale(emptyList(), null)(150))
     }
 
     @Test

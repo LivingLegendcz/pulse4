@@ -11,8 +11,6 @@ import app.pulse4.sync.Kinds
 import app.pulse4.sync.MessageBuilder
 import app.pulse4.sync.OutboxManager
 import app.pulse4.sync.Wire
-import java.io.File
-import java.nio.file.Files
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
@@ -32,8 +30,7 @@ class LanDeliveryAckTest {
     private val logLines: MutableList<String> = Collections.synchronizedList(ArrayList())
     private var oldSink: PLog.Sink? = null
     private var oldDebug = false
-    private val bridges = ArrayList<ReticulumBridge>()
-    private val dirs = ArrayList<File>()
+    private val bridges = TestBridges()
 
     @BeforeTest
     fun captureLog() {
@@ -45,8 +42,7 @@ class LanDeliveryAckTest {
 
     @AfterTest
     fun cleanUp() {
-        bridges.forEach { runCatching { it.stop() } }
-        dirs.forEach { it.deleteRecursively() }
+        bridges.close()
         oldSink?.let { PLog.sink = it }
         PLog.isDebug = oldDebug
     }
@@ -56,18 +52,8 @@ class LanDeliveryAckTest {
         seedByte: Int,
         mode: NetworkMode = NetworkMode.LOCAL_ONLY,
     ): Pair<ReticulumBridge, Settings> {
-        val dir = Files.createTempDirectory("pulse4-lan-ack").toFile().also { dirs += it }
         val settings = Settings(db)
-        val b = ReticulumBridge(
-            context = null,
-            secrets = null,
-            settings = settings,
-            filesDirOverride = dir,
-            identitySeedOverride = ByteArray(32) { (seedByte + it).toByte() },
-            propagationNodeOverride = null,
-            networkModeOverride = { mode },
-        )
-        bridges += b
+        val b = bridges.create(settings, ByteArray(32) { (seedByte + it).toByte() }, { mode })
         b.ensureStarted()
         return b to settings
     }

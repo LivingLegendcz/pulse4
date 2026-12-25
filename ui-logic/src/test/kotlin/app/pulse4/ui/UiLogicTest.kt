@@ -7,14 +7,10 @@ import app.pulse4.domain.Reading
 import app.pulse4.domain.Sport
 import app.pulse4.domain.TrackPoint
 import app.pulse4.provider.AreaResult
-import app.pulse4.provider.AreaState
-import app.pulse4.provider.AreaStatus
 import app.pulse4.provider.ProviderError
 import app.pulse4.provider.RetryAction
 import app.pulse4.provider.SyncArea
 import app.pulse4.sharing.Field
-import app.pulse4.sharing.OwnerDay
-import app.pulse4.sharing.Presets
 import app.pulse4.sharing.RevocationLimit
 import app.pulse4.sync.DeliveryState
 import app.pulse4.training.DurationSpec
@@ -24,12 +20,8 @@ import app.pulse4.training.TargetSpec
 import app.pulse4.training.WorkoutNode
 import java.time.LocalDate
 import java.time.ZoneId
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -270,45 +262,8 @@ class EditorTest {
     }
 }
 
-class SharingViewTest {
-    private val day = OwnerDay(TODAY, mapOf(
-        Field.SLEEP_DURATION to JsonPrimitive(27_000.0), Field.SLEEP_SCORE to JsonPrimitive(81.0),
-        Field.BB_MIN_MAX to buildJsonObject { put("min", 30.0); put("max", 90.0) }, Field.WEIGHT to JsonPrimitive(80.14),
-    ))
-
-    @Test fun `received projection is shown with readable values in a stable order`() {
-        val payload = String(app.pulse4.sharing.Projector.encode(app.pulse4.sharing.Projector.project(
-            app.pulse4.sharing.ShareGrant("g", "o", setOf("r"), setOf(Field.WEIGHT, Field.SLEEP_DURATION, Field.BB_MIN_MAX), scope = app.pulse4.sharing.TimeScope.from(TODAY), createdAtMs = 0), day, 7)!!))
-        val v = assertNotNull(ProjectionView.parse(payload, F))
-        assertEquals("2026-10-20", v.date)
-        assertEquals(listOf("Spánek: délka", "Body Battery: min/max", "Váha (výchozí vypnuto)"), v.rows.map { it.first })
-        assertEquals(listOf("7 h 30 min", "30–90", "80,14 kg"), v.rows.map { it.second })
-        assertNull(ProjectionView.parse("{nonsense", F))
-        assertEquals("—", ProjectionView.value(Field.SLEEP_DURATION, JsonPrimitive("x"), F))
-        // H2-09: český tvar po číslovce (2–4 „body“, 5+ „bodů“).
-        assertEquals("3 body", ProjectionView.value(Field.HR_SERIES, kotlinx.serialization.json.JsonArray(List(3) { JsonPrimitive(it) }), F))
-        assertEquals("5 bodů", ProjectionView.value(Field.HR_SERIES, kotlinx.serialization.json.JsonArray(List(5) { JsonPrimitive(it) }), F))
-    }
-}
-
 class StatusTest {
     private val now = 10 * 86_400_000L
-    private fun ok() = AreaState(1, now, now)
-
-    @Test fun `prefixed weight sources do not disturb the garmin overview`() {
-        val rows = SyncArea.entries.associate { it.name to ok() } + mapOf("withings.WEIGHT" to ok(), "hc.WEIGHT" to AreaState(null, now - 1000, now, "Network", null))
-        val o = Status.overview(rows, now)
-        assertTrue(o.allFresh); assertEquals(SyncArea.entries.size, o.garmin.size)
-        assertEquals(AreaStatus.OK, o.weightSources[0].status); assertEquals(AreaStatus.ERROR, o.weightSources[1].status); assertEquals("Network", o.weightSources[1].error)
-    }
-
-    @Test fun `one failing garmin area breaks the green state and unknown keys are ignored`() {
-        val rows = SyncArea.entries.associate { it.name to ok() } + ("SLEEP" to ok().copy(lastError = "Server")) + ("BOGUS" to ok())
-        val o = Status.overview(rows, now)
-        assertFalse(o.allFresh); assertEquals(AreaStatus.ERROR, o.garmin.first { it.label == "SLEEP" }.status)
-        assertEquals(AreaStatus.NEVER, Status.overview(emptyMap(), now).garmin.first().status)
-        assertEquals(AreaStatus.NEVER, Status.overview(emptyMap(), now).weightSources[0].status)
-    }
 
     @Test fun `api key expiry warns in the last week and after expiry`() {
         val day = 86_400_000L
@@ -317,10 +272,9 @@ class StatusTest {
         assertTrue(Status.keyExpiry(now + 3 * day, now)!!.warn); assertTrue(Status.keyExpiry(now - 1, now)!!.text.contains("vypršel"))
     }
 
-    @Test fun `outbox line and queue summary`() {
+    @Test fun `outbox line`() {
         val l = Status.outboxLine("projection.upsert", "daily/2026-10-20", "abcdef0123456789", DeliveryState.QUEUED, 2, "Failed")
         assertEquals("projection.upsert · daily/2026-10-20 → abcdef01", l.title); assertEquals("pokusů 2 · Failed", l.detail); assertEquals("Čeká na spojení", l.state)
         assertNull(Status.outboxLine("k", "o", "r", DeliveryState.ACKED, 0, null).detail)
-        assertEquals("1 čeká, 2 potvrzeno", Status.queueSummary(listOf(DeliveryState.QUEUED, DeliveryState.ACKED, DeliveryState.ACKED, DeliveryState.CANCELLED)))
     }
 }

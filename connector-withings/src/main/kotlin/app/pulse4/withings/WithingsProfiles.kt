@@ -43,16 +43,6 @@ object WithingsProfiles {
         nowSec: Long = System.currentTimeMillis() / 1000L,
     ): List<WithingsUserProfile> = children(all, primaryId, nowSec).filter { it.parentAccountId == primaryId }
 
-    /** Parent (non-child) profile of [child], or `null` when unknown. */
-    fun findParent(
-        child: WithingsUserProfile,
-        all: List<WithingsUserProfile>,
-        nowSec: Long = System.currentTimeMillis() / 1000L,
-    ): WithingsUserProfile? {
-        val pid = child.parentAccountId ?: return null
-        return all.firstOrNull { it.id == pid && !isChild(it, all, nowSec) }
-    }
-
     /**
      * Automatic child binding: prefers a child listed under [primaryId], otherwise any provable child of the
      * account (adult data is shared, so a child under the other adult is still this account's child).

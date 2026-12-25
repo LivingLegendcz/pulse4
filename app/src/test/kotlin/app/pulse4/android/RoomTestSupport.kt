@@ -2,6 +2,7 @@ package app.pulse4.android
 
 import android.content.ContextWrapper
 import androidx.room.Room
+import androidx.room.RoomDatabase
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.SQLiteStatement
@@ -12,26 +13,37 @@ import java.sql.PreparedStatement
 import java.sql.ResultSet
 import java.sql.Types
 
-/** Room nad JDBC SQLite pro JVM testy (bez Androidu). */
-internal fun <T> withJdbcRoomDb(block: (AppDatabase) -> T): T {
-    val dbFile = File.createTempFile("pulse4-jdbc-test-", ".db").apply { delete() }
+/** Room nad JDBC SQLite pro JVM testy (bez Androidu); [configure] doplní migrace nebo callback. */
+internal fun jdbcRoomDb(file: File, configure: RoomDatabase.Builder<AppDatabase>.() -> Unit = {}): AppDatabase {
     val ctx = object : ContextWrapper(null) {
         override fun getApplicationContext() = this
         override fun getDatabasePath(name: String): File = File(name)
     }
-    val db = Room.databaseBuilder(ctx, AppDatabase::class.java, dbFile.absolutePath)
+    return Room.databaseBuilder(ctx, AppDatabase::class.java, file.absolutePath)
         .setDriver(TestJdbcSqliteDriver())
         .allowMainThreadQueries()
+        .apply(configure)
         .build()
-    try {
-        return block(db)
-    } finally {
-        runCatching { db.close() }
-        dbFile.delete()
-        File("${dbFile.absolutePath}-wal").delete()
-        File("${dbFile.absolutePath}-shm").delete()
+}
+
+/** Databáze jednoho testu: [create] založí prázdnou v dočasném souboru, [close] všechny zavře a smaže. */
+internal class TestDatabases : AutoCloseable {
+    private val open = mutableListOf<Pair<AppDatabase, File>>()
+
+    fun create(): AppDatabase = open(File.createTempFile("pulse4-jdbc-test-", ".db").apply { delete() })
+
+    fun open(file: File): AppDatabase = jdbcRoomDb(file).also { open += it to file }
+
+    override fun close() {
+        for ((db, file) in open) {
+            runCatching { db.close() }
+            for (suffix in listOf("", "-wal", "-shm")) File(file.absolutePath + suffix).delete()
+        }
+        open.clear()
     }
 }
+
+internal fun <T> withJdbcRoomDb(block: (AppDatabase) -> T): T = TestDatabases().use { block(it.create()) }
 
 internal class TestJdbcSqliteDriver : SQLiteDriver {
     override fun open(fileName: String): SQLiteConnection {

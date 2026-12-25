@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -69,11 +68,9 @@ import app.pulse4.android.ui.theme.MetricMotifKind
 import app.pulse4.android.ui.theme.MineralBackgroundDark
 import app.pulse4.android.ui.theme.MineralOutlineDark
 import app.pulse4.android.ui.theme.MineralSurfaceDark
-import app.pulse4.android.ui.theme.MineralSurfaceVariantDark
 import app.pulse4.android.ui.theme.drawMetricMotifIllustration
 import app.pulse4.domain.PLog
 import app.pulse4.domain.Reading
-import app.pulse4.provider.AreaStatus
 import app.pulse4.sync.DeliveryState
 import app.pulse4.ui.Channel
 import app.pulse4.ui.ChartInfo
@@ -180,8 +177,6 @@ fun ChartPointsTogglePill(
 
 /** Stavy doručení tak, jak je vidí uživatel; jen ACKED znamená, že příjemcova aplikace změnu uložila. */
 fun DeliveryState.label(): String = app.pulse4.ui.Labels.delivery(this)
-
-fun AreaStatus.label(): String = app.pulse4.ui.Labels.area(this)
 
 /**
  * Grafana Singlestat / Oura Ring / Garmin Connect styl karty s historickým grafem na pozadí.
@@ -558,19 +553,6 @@ fun SinglestatCard(
             }
         }
     }
-}
-
-@Composable
-fun MetricCard(title: String, reading: Reading<String>, modifier: Modifier = Modifier) {
-    SinglestatCard(
-        title = title,
-        icon = "",
-        reading = reading,
-        historyValues = emptyList(),
-        accentColor = MaterialTheme.colorScheme.primary,
-        windowLabel = "dnes",
-        modifier = modifier
-    )
 }
 
 /**

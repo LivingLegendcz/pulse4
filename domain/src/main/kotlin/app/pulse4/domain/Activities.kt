@@ -75,52 +75,6 @@ data class StrengthSet(
     val volumeKg: Double get() = if (isActive && reps != null && weightKg != null && weightKg > 0.0) reps * weightKg else 0.0
 }
 
-fun formatGarminExerciseName(category: String?, name: String?): String {
-    val raw = name?.takeIf { it.isNotBlank() } ?: category?.takeIf { it.isNotBlank() } ?: return "Cvik"
-    val upper = raw.uppercase().replace(' ', '_')
-    return when {
-        // Specifičtější názvy musí být před obecnými ("INCLINE_BENCH_PRESS" obsahuje "BENCH_PRESS").
-        "INCLINE_BENCH_PRESS" in upper -> "Šikmý bench press"
-        "DECLINE_BENCH_PRESS" in upper -> "Hlavou dolů bench press"
-        "BENCH_PRESS" in upper -> "Bench press"
-        "FRONT_SQUAT" in upper -> "Čelní dřep"
-        "SQUAT" in upper -> "Dřep"
-        "ROMANIAN_DEADLIFT" in upper -> "Rumunský mrtvý tah"
-        "DEADLIFT" in upper -> "Mrtvý tah"
-        "OVERHEAD_PRESS" in upper || "SHOULDER_PRESS" in upper || "MILITARY_PRESS" in upper -> "Tlak na ramena"
-        "CHIN_UP" in upper -> "Shyby podhmatem"
-        "PULL_UP" in upper -> "Shyby"
-        "LAT_PULLDOWN" in upper -> "Stahování kladky"
-        "BARBELL_ROW" in upper || "BENT_OVER_ROW" in upper -> "Přítahy v předklonu"
-        "ROW" in upper -> "Přítahy (veslování)"
-        "PUSH_UP" in upper -> "Kliky"
-        "DIP" in upper -> "Kliky na bradlech"
-        "LEG_CURL" in upper -> "Zakopávání"
-        "BICEP_CURL" in upper || "CURL" in upper -> "Bicepsový zdvih"
-        "TRICEPS_EXTENSION" in upper || "TRICEPS_PUSHDOWN" in upper -> "Tricepsové extenze"
-        "LATERAL_RAISE" in upper -> "Upažování"
-        "FRONT_RAISE" in upper -> "Předpažování"
-        "REAR_DELT" in upper -> "Zadní delty"
-        "LEG_PRESS" in upper -> "Leg press"
-        "LEG_EXTENSION" in upper -> "Předkopávání"
-        "CALF_RAISE" in upper -> "Výpony na lýtka"
-        "LUNGE" in upper -> "Výpady"
-        "HIP_THRUST" in upper || "HIP_RAISE" in upper -> "Hip thrust"
-        "PLANK" in upper -> "Plank"
-        "CRUNCH" in upper -> "Zkracovačky"
-        "SIT_UP" in upper -> "Sedy-lehy"
-        "RUSSIAN_TWIST" in upper -> "Ruský twist"
-        "HANGING_LEG_RAISE" in upper -> "Přednožování ve visu"
-        "SHRUG" in upper -> "Krčení ramen (shrugs)"
-        "FLYE" in upper || "PEC_DECK" in upper -> "Rozpažování (flyes)"
-        "CLEAN" in upper -> "Přemístění (clean)"
-        "SNATCH" in upper -> "Trh (snatch)"
-        "CARDIO" in upper -> "Kardio"
-        "WARM_UP" in upper -> "Rozcvička"
-        else -> raw.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }
-    }
-}
-
 @Serializable
 data class ActivitySplitSummary(
     val splitType: String,

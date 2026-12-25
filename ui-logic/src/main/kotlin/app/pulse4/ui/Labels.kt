@@ -3,12 +3,10 @@ package app.pulse4.ui
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.domain.Provider
 import app.pulse4.provider.AreaResult
-import app.pulse4.provider.AreaStatus
 import app.pulse4.provider.PARTIAL_PREFIX
 import app.pulse4.provider.ProviderError
 import app.pulse4.provider.RetryAction
 import app.pulse4.sharing.Category
-import app.pulse4.sharing.ConsentStatus
 import app.pulse4.sharing.ConsentSubject
 import app.pulse4.sharing.Field
 import app.pulse4.sharing.MembershipAction
@@ -46,13 +44,6 @@ object Labels {
         reason == app.pulse4.sync.RejectReason.INVALID_PAYLOAD.name ->
             "aplikace příjemce obsah zprávy nepřijala"
         else -> TransportReasonLabels.describe(reason) ?: reason
-    }
-
-    fun area(s: AreaStatus) = when (s) {
-        AreaStatus.NEVER -> "Zatím nesynchronizováno"
-        AreaStatus.OK -> "Aktuální"
-        AreaStatus.STALE -> "Zastaralé"
-        AreaStatus.ERROR -> "Chyba poslední synchronizace"
     }
 
     fun export(l: ExportLevel) = when (l) {
@@ -130,16 +121,6 @@ object Labels {
         ConsentSubject.SHARE_GRANT -> "Sdílení metrik"
         ConsentSubject.CIRCLE_MEMBERSHIP -> if (action == MembershipAction.CREATE) "Založení kruhu" else "Vstup do kruhu"
         ConsentSubject.GUARDIAN_ADD -> "Přidání dalšího rodiče"
-    }
-
-    /** Stav souhlasu v odznaku u sdílení / kruhu (odpovídá ConsentUiState v aplikaci). */
-    fun consentStatus(s: ConsentStatus) = when (s) {
-        ConsentStatus.PENDING -> "Čeká na rodiče"
-        ConsentStatus.APPROVED -> "Schváleno rodičem"
-        ConsentStatus.REJECTED -> "Zamítnuto"
-        ConsentStatus.EXPIRED -> "Vypršelo"
-        ConsentStatus.REVOKED -> "Odvoláno"
-        ConsentStatus.SUPERSEDED -> "Nahrazeno novější žádostí"
     }
 
     /** Poznámka u odvolání / zúžení: co P2P nemůže zaručit. */

@@ -55,7 +55,6 @@ class WithingsProfilesTest {
         assertEquals(listOf(kidUnderPrimary), WithingsProfiles.children(all, josef.id, nowSec))
         assertEquals(kidUnderPrimary.id, WithingsProfiles.autoChild(all, josef.id, nowSec)?.id)
         assertEquals(kidUnderPrimary.id, WithingsProfiles.resolveChild(all, josef.id, nowSec = nowSec)?.id)
-        assertEquals(josef.id, WithingsProfiles.findParent(kidUnderPrimary, all, nowSec)?.id)
     }
 
     @Test

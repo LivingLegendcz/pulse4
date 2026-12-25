@@ -75,7 +75,7 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-configuration-cache --write-verification-metadata sha256 --max-workers=4 \
             test :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest \
-            detekt koverXmlReport koverHtmlReport
+            detekt koverXmlReportCi koverHtmlReportCi
           # Emulátor v instrumentovaných bězích mizel uprostřed testů (zabit hostitelem); uvolnit RAM.
           ./gradlew --stop || true
           pkill -f KotlinCompileDaemon || true

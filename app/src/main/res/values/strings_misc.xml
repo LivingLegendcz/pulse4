@@ -28,8 +28,6 @@
     <string name="misc_hrzones_estimated_title">TEPOVÉ ZÓNY Z1–Z5 · ODHAD</string>
     <string name="misc_hrzones_estimated_user">Hodinky zóny nedodaly. Odhad z maximálního tepu %d tepů/min zadaného v Nastavení.</string>
     <string name="misc_hrzones_estimated_age">Hodinky zóny nedodaly. Odhad z maximálního tepu podle věku (%d tepů/min); přesnější hodnotu zadáte v Nastavení.</string>
-    <string name="misc_map_hr_relative_low">Nižší tep</string>
-    <string name="misc_map_hr_relative_high">Vyšší tep</string>
     <!-- Odhad musi byt videt vsude, kde se z odhadnutych zon pocita nebo barvi (F-06) -->
     <string name="misc_map_hr_zones_estimate">odhad zón</string>
     <string name="misc_effort_estimated_user">Počítáno ze zón, které aplikace odhadla z maximálního tepu %d tepů/min zadaného v Nastavení.</string>

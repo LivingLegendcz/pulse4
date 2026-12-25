@@ -11,8 +11,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -49,11 +47,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -62,9 +57,6 @@ import app.pulse4.analytics.BestEffort
 import app.pulse4.analytics.RunningDynamicsModel
 import app.pulse4.android.R
 import app.pulse4.android.ui.theme.MutedText
-import app.pulse4.android.ui.theme.MineralOutlineDark
-import app.pulse4.android.ui.theme.MineralSurfaceDark
-import app.pulse4.android.ui.theme.MineralSurfaceVariantDark
 import app.pulse4.physio.HrMaxReference
 import app.pulse4.ui.Channel
 
@@ -1428,11 +1420,6 @@ fun BestEffortsCard(
         }
     }
 }
-
-/** Zpětná kompatibilita pro stávající volání. */
-@Composable
-fun StravaBestEffortsCard(bestEfforts: List<BestEffort>, modifier: Modifier = Modifier) =
-    BestEffortsCard(bestEfforts, modifier)
 
 /**
  * GAP (Grade Adjusted Pace / Tempo upravené o sklon dle Minettiho modelu) s horským atmosférickým pozadím.

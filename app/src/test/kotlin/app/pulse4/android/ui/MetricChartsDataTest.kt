@@ -13,7 +13,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /** H1-07, H1-10, H1-V02: data a texty grafů Metrik a 3D postavy přes skutečné funkce aplikace. */
 class MetricChartsDataTest {

@@ -2,7 +2,6 @@ package app.pulse4.android.di
 
 import app.pulse4.domain.runCatchingCancellable
 import android.content.Context
-import app.pulse4.analytics.ActivityMath
 import app.pulse4.android.data.*
 import app.pulse4.ui.SyncProvider
 import app.pulse4.android.net.OkHttpGateway
@@ -30,7 +29,6 @@ import app.pulse4.domain.Activity
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.PLog
 import app.pulse4.domain.Provider
-import app.pulse4.domain.Quality
 import app.pulse4.domain.Sport
 import app.pulse4.domain.TrackPoint
 import app.pulse4.domain.czechName
@@ -58,14 +56,12 @@ import app.pulse4.sharing.CircleAdminPolicy
 import app.pulse4.sharing.FamilyLink
 import app.pulse4.sharing.FamilyLinkPolicy
 import app.pulse4.sharing.FamilyLinkStatus
-import app.pulse4.sharing.Field
 import app.pulse4.sharing.GuardianAgeRelease
 import app.pulse4.sharing.GuardianConsentRequest
 import app.pulse4.sharing.GuardianDecision
 import app.pulse4.sharing.GuardianRevocation
 import app.pulse4.sharing.Group
 import app.pulse4.sharing.LapIn
-import app.pulse4.sharing.OwnerDayAssembler
 import app.pulse4.sharing.Revocation
 import app.pulse4.sharing.RevocationPlan
 import app.pulse4.sharing.ShareGrant
@@ -76,7 +72,6 @@ import app.pulse4.sync.Kinds
 import app.pulse4.sync.MessageBuilder
 import app.pulse4.sync.OutboxItem
 import app.pulse4.sync.OutboxManager
-import app.pulse4.sync.ReceiverStore
 import app.pulse4.sync.RejectReason
 import app.pulse4.sync.Wire
 import app.pulse4.training.PlanService
@@ -2262,11 +2257,6 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         )
     }
 
-    private fun saveRaw(label: String, body: String, nowMs: Long) {
-        val hash = Wire.sha256Hex(body.toByteArray())
-        sl.db.sources().insert(SourceRecordRow("$label|$hash", Provider.GARMIN_PERSONAL.name, sl.settings.accountId, body, hash, nowMs))
-    }
-
     /** Import FIT (stažený nebo vybraný ručně). Chybný soubor se zachová k diagnostice, ale historii nerozbije. */
     fun importFit(
         bytes: ByteArray,
@@ -2336,9 +2326,6 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         }
         return updated
     }
-
-    /** Souhrn aktivity přepočítaný z trasy s explicitními definicemi (viz [ActivityMath]). */
-    fun recompute(points: List<app.pulse4.domain.TrackPoint>) = ActivityMath.summarize(points)
 }
 
 sealed interface FitImportResult {
@@ -2357,23 +2344,22 @@ internal interface PulseDataAccess {
     fun pendingRequests(): PendingRequestDao
     fun contacts(): ContactDao
     fun guardianConsents(): GuardianConsentDao
-    /** Evidence doručených klíčů v tabulce; `null` (paměťové fakes) = starší úložiště v nastavení. */
-    fun deliveredKeys(): app.pulse4.android.data.DeliveredKeyDao? = null
-    /** Evidence změn sdílených dat a dotazy plánovače; `null` (paměťové fakes) = plánovač pokaždé porovná vše. */
-    fun shareChanges(): app.pulse4.android.data.ShareChangeLog? = null
-    fun sharePlan(): app.pulse4.android.data.SharePlanDao? = null
+    fun deliveredKeys(): app.pulse4.android.data.DeliveredKeyDao
+    /** Evidence změn sdílených dat a dotazy plánovače. */
+    fun shareChanges(): app.pulse4.android.data.ShareChangeLog
+    fun sharePlan(): app.pulse4.android.data.SharePlanDao
 
-    /** Tréninkové plány vlastníka pro kopie u diváků a odpovědi na návrhy (A-02); `null` (paměťové fakes) = žádné. */
-    fun planStore(): app.pulse4.training.PlanStore? = null
+    /** Tréninkové plány vlastníka pro kopie u diváků a odpovědi na návrhy (A-02). */
+    fun planStore(): app.pulse4.training.PlanStore
 
-    /** Tabulky plánů a návrhů pro úklid po odebraném kontaktu; `null` (paměťové fakes) = žádné. */
-    fun plans(): app.pulse4.android.data.PlanDao? = null
+    /** Tabulky plánů a návrhů pro úklid po odebraném kontaktu. */
+    fun plans(): app.pulse4.android.data.PlanDao
 
-    /** ID měření, která uživatel vyřadil („Cizí“); paměťové fakes nemusejí nic vracet. */
-    fun excludedIds(): Set<String> = emptySet()
+    /** ID měření, která uživatel vyřadil („Cizí“). */
+    fun excludedIds(): Set<String>
 
-    /** Several writes that must commit together (Room: one transaction; in-memory fakes: just run the block). */
-    fun <T> inTransaction(block: () -> T): T = block()
+    /** Several writes that must commit together. */
+    fun <T> inTransaction(block: () -> T): T
 }
 
 internal class RoomPulseDataAccess(private val db: AppDatabase) : PulseDataAccess {
@@ -2727,14 +2713,6 @@ class ShareService internal constructor(
     fun groups(): Map<String, Group> = data.grants().groupsNow().associate { it.id to json.decodeFromString(Group.serializer(), it.json) }
     fun familyLinks(): List<FamilyLink> = data.familyLinks().allNow().map { json.decodeFromString(FamilyLink.serializer(), it.json) }
     fun pendingRequests(): List<PendingRequestRow> = data.pendingRequests().pendingNow()
-
-    private fun saveGrant(g: ShareGrant) {
-        if (g.active) {
-            saveGrantWithPolicy(g).getOrThrow()
-        } else {
-            saveGrantDirect(g)
-        }
-    }
 
     private fun saveGrantDirect(g: ShareGrant) {
         val previous = data.grants().get(g.id)?.let {
@@ -3600,7 +3578,7 @@ class ShareService internal constructor(
             runCatchingCancellable { json.decodeFromString(deliveredKeysSerializer, it) }.getOrNull()
         }.orEmpty()
 
-    /** Jednorázově přesune starý JSON grantu z nastavení do tabulky `delivered_key` (pokud tabulka je). */
+    /** Jednorázově přesune starý JSON grantu z nastavení do tabulky `delivered_key`. */
     private fun migrateLegacyDeliveredKeys(grantId: String, dao: app.pulse4.android.data.DeliveredKeyDao) {
         val legacy = legacyDeliveredKeys(grantId)
         if (legacy.isEmpty()) return
@@ -3612,23 +3590,13 @@ class ShareService internal constructor(
 
     private fun recordDeliveredKey(grantId: String, recipient: String, objectKey: String) {
         val dao = data.deliveredKeys()
-        if (dao != null) {
-            migrateLegacyDeliveredKeys(grantId, dao)
-            dao.insert(app.pulse4.android.data.DeliveredKeyRow(grantId, recipient, objectKey))
-            return
-        }
-        val k = "delivered_keys.$grantId"
-        val current = legacyDeliveredKeys(grantId).toMutableMap()
-        val updatedSet = (current[recipient].orEmpty() + objectKey)
-        if (updatedSet != current[recipient]) {
-            current[recipient] = updatedSet
-            settings.put(k, json.encodeToString(deliveredKeysSerializer, current))
-        }
+        migrateLegacyDeliveredKeys(grantId, dao)
+        dao.insert(app.pulse4.android.data.DeliveredKeyRow(grantId, recipient, objectKey))
     }
 
     private fun deliveredKeysForGrant(grantId: String): Map<String, Set<String>> {
         val legacy = legacyDeliveredKeys(grantId)
-        val rows = data.deliveredKeys()?.forGrant(grantId).orEmpty()
+        val rows = data.deliveredKeys().forGrant(grantId)
         if (rows.isEmpty()) return legacy
         val out = legacy.mapValues { it.value.toMutableSet() }.toMutableMap()
         for (r in rows) out.getOrPut(r.recipient) { mutableSetOf() } += r.objectKey
@@ -3636,7 +3604,7 @@ class ShareService internal constructor(
     }
 
     private fun clearDeliveredKeys(grantId: String) {
-        data.deliveredKeys()?.deleteForGrant(grantId)
+        data.deliveredKeys().deleteForGrant(grantId)
         settings.put("delivered_keys.$grantId", "{}")
     }
 

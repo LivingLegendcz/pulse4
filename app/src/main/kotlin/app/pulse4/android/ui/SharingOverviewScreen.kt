@@ -70,7 +70,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.data.PendingRequestRow
 import app.pulse4.android.data.ReceivedRow

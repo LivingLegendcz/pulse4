@@ -2,7 +2,6 @@ package app.pulse4.android.di
 
 import app.pulse4.domain.runCatchingCancellable
 import android.content.Context
-import app.pulse4.android.data.AreaStateRow
 import app.pulse4.android.data.RoomAreaStateStore
 import app.pulse4.android.data.toDomain
 import app.pulse4.android.data.toRow
@@ -16,9 +15,6 @@ import app.pulse4.provider.SyncArea
 import app.pulse4.provider.SyncEngine
 import app.pulse4.sync.Wire
 import app.pulse4.withings.CsvImportResult
-import app.pulse4.withings.HcChange
-import app.pulse4.withings.HcRecord
-import app.pulse4.withings.HealthConnectMapper
 import app.pulse4.withings.WithingsCsv
 import app.pulse4.withings.WithingsWebClient
 import app.pulse4.withings.WithingsWebConfig
@@ -27,7 +23,6 @@ import app.pulse4.withings.WithingsWebMapper
 import app.pulse4.withings.WithingsWebSession
 import app.pulse4.withings.WithingsProfiles
 import app.pulse4.withings.WithingsUserProfile
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
@@ -273,42 +268,10 @@ class WithingsService internal constructor(
     }
 
     fun isAutoReloginPaused(): Boolean = sessionCoordinator.isAutoReloginPaused()
-    fun authPausedMessage(): String? = sessionCoordinator.pausedMessage()
 
     fun pendingEmail(): String? = directAuth.pendingEmail
     fun isAwaitingCode(): Boolean = directAuth.isAwaitingCode
     fun pendingCodeKind(): WithingsCodeKind = directAuth.pendingCodeKind
-
-    /**
-     * Vyžádá zaslání 8místného přihlašovacího kódu na e-mail v pozadí (pro účty Google, Apple i účty bez hesla).
-     */
-    fun requestDirectEmailCode(email: String, onWaiting: () -> Unit = {}): WithingsLoginResult = manualAuth(onWaiting) {
-        val em = email.trim()
-        sl.secrets.putString(KEY_EMAIL, em)
-        val r = directAuth.requestEmailCode(em)
-        if (r is WithingsLoginResult.Ok) {
-            sessionCoordinator.clearAuthPauseAndBackoff()
-            val existing = loadWebSession()
-            val primary = existing?.primaryUserId?.let { pid -> r.profiles.firstOrNull { it.id == pid } }
-                ?: r.profiles.firstOrNull { it.isPrimary }
-                ?: r.profiles.first()
-            val child = WithingsProfiles.resolveChild(r.profiles, primary.id, currentChildId = existing?.childUserId)
-            completeWebLogin(
-                cookies = r.session.cookies,
-                primary = primary,
-                child = child,
-                sessionToken = r.session.sessionToken,
-                allProfiles = r.profiles,
-                email = em
-            )
-        }
-        r
-    }
-
-    /** Znovu odešle 8místný přihlašovací kód na e-mail v pozadí. */
-    fun resendDirectEmailCode(emailFallback: String? = null, onWaiting: () -> Unit = {}): WithingsLoginResult = manualAuth(onWaiting) {
-        directAuth.resendEmailCode(emailFallback)
-    }
 
     /**
      * Nativní přihlášení e-mailem a heslem v pozadí (stejně jako u Garminu).

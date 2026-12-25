@@ -73,7 +73,6 @@ import app.pulse4.android.ui.theme.MineralOutlineDark
 import app.pulse4.android.ui.theme.MineralSurfaceDark
 import app.pulse4.android.ui.theme.MineralSurfaceVariantDark
 import app.pulse4.android.ui.theme.SagePrimaryDark
-import app.pulse4.android.ui.theme.SandTertiaryDark
 import app.pulse4.ui.Body3DModel
 import kotlin.math.PI
 import kotlin.math.abs

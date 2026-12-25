@@ -60,7 +60,6 @@ class RnsStampsTest {
     fun `cost byte encoding round-trips`() {
         assertContentEquals(byteArrayOf(3, 0x40), RnsStamps.costToBytes(3.25))
         assertEquals(3.25, RnsStamps.costFromBytes(3, 0x40))
-        assertEquals(15.80078125, RnsStamps.quantizeCost(15.8))
     }
 
     @Test

@@ -37,55 +37,31 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.CompareArrows
-import androidx.compose.material.icons.automirrored.outlined.DirectionsBike
-import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
-import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
 import androidx.compose.material.icons.automirrored.outlined.ShowChart
-import androidx.compose.material.icons.outlined.Air
 import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.Bedtime
-import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Crop
-import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.FamilyRestroom
 import androidx.compose.material.icons.outlined.Favorite
-import androidx.compose.material.icons.outlined.FitnessCenter
-import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Lightbulb
-import androidx.compose.material.icons.outlined.LocalFireDepartment
-import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Nightlight
-import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Pool
 import androidx.compose.material.icons.outlined.Scale
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.SelfImprovement
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Star
-import androidx.compose.material.icons.outlined.Straighten
 import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material.icons.outlined.TableChart
-import androidx.compose.material.icons.outlined.Terrain
 import androidx.compose.material.icons.outlined.Timeline
-import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material.icons.outlined.ViewStream
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material.icons.outlined.Watch
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.DropdownMenu
@@ -95,7 +71,6 @@ import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Brush
@@ -113,7 +88,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -1806,36 +1780,6 @@ fun isConvertibleBodyCompMetric(type: MetricType): Boolean =
         MetricType.BODY_FAT,
         MetricType.BODY_WATER
     )
-
-fun convertBodyCompValue(
-    type: MetricType,
-    rawVal: Double,
-    refWeightKg: Double?,
-    mode: BodyUnitMode,
-): Double {
-    val w = refWeightKg?.takeIf { it in 25.0..250.0 }
-    return when (mode) {
-        BodyUnitMode.KG -> when (type) {
-            MetricType.WEIGHT, MetricType.MUSCLE_MASS, MetricType.FAT_FREE_MASS, MetricType.BONE_MASS -> fmt.convertWeight(rawVal)
-            MetricType.BODY_FAT, MetricType.BODY_WATER -> if (w != null) fmt.convertWeight(w * (rawVal / 100.0)) else rawVal
-            else -> rawVal
-        }
-        BodyUnitMode.PERCENT -> when (type) {
-            MetricType.MUSCLE_MASS, MetricType.FAT_FREE_MASS, MetricType.BONE_MASS -> if (w != null) (rawVal / w) * 100.0 else rawVal
-            MetricType.BODY_FAT, MetricType.BODY_WATER -> rawVal
-            MetricType.WEIGHT -> fmt.convertWeight(rawVal)
-            else -> rawVal
-        }
-    }
-}
-
-fun bodyCompUnitLabel(type: MetricType, mode: BodyUnitMode): String {
-    if (type == MetricType.WEIGHT) return fmt.weightUnit()
-    if (isConvertibleBodyCompMetric(type)) {
-        return if (mode == BodyUnitMode.KG) fmt.weightUnit() else "%"
-    }
-    return getMetricUiConfig(type).unit
-}
 
 fun formatBodyCompValue(
     type: MetricType,
@@ -4519,7 +4463,6 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
     val metricsScope = rememberCoroutineScope()
 
     var metricsMenuExpanded by remember { mutableStateOf(false) }
-    var presetsMenuExpanded by remember { mutableStateOf(false) }
     // Conflict-free colors for metrics shown together (chart lines, legend, selection chips).
     val seriesOrder = selectedTypes.toList()
     val seriesStyles = remember(seriesOrder) { assignSeriesColors(seriesOrder) }
@@ -6154,16 +6097,6 @@ fun Sport.czechName(): String = when (this) {
     Sport.SWIMMING -> "Plavání"
     Sport.STRENGTH -> "Silový trénink"
     Sport.OTHER -> "Ostatní aktivita"
-}
-
-fun Sport.materialIcon(): androidx.compose.ui.graphics.vector.ImageVector = when (this) {
-    Sport.RUNNING -> Icons.AutoMirrored.Outlined.DirectionsRun
-    Sport.CYCLING -> Icons.AutoMirrored.Outlined.DirectionsBike
-    Sport.WALKING -> Icons.AutoMirrored.Outlined.DirectionsWalk
-    Sport.HIKING -> Icons.Outlined.Terrain
-    Sport.SWIMMING -> Icons.Outlined.Pool
-    Sport.STRENGTH -> Icons.Outlined.FitnessCenter
-    Sport.OTHER -> Icons.Outlined.Timer
 }
 
 fun Sport.icon(): String = ""

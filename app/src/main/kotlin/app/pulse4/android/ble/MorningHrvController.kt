@@ -105,9 +105,6 @@ class MorningHrvController(
     private var jobs: List<Job> = emptyList()
     private var connectStartedAtMs: Long = 0L
 
-    val isRunning: Boolean
-        get() = session?.currentPhase.let { it != null && it != MorningHrvPhase.IDLE && it != MorningHrvPhase.FINISHED }
-
     fun start(device: PickedHrDevice, config: MorningHrvConfig) {
         stopJobs()
         client.close()

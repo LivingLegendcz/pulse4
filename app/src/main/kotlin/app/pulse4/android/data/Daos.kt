@@ -27,7 +27,6 @@ interface ObservationDao {
     @Query("SELECT id FROM observation WHERE provider = :provider AND deleted = 0 AND startUtcMs BETWEEN :from AND :to") fun idsIn(provider: String, from: Long, to: Long): List<String>
     @Query("SELECT id FROM observation WHERE provider = :provider AND accountId = :accountId AND (origin IS NULL OR origin NOT LIKE '%csv') AND id NOT LIKE 'family-%' AND deleted = 0 AND startUtcMs BETWEEN :from AND :to") fun idsInForAccount(provider: String, accountId: String, from: Long, to: Long): List<String>
     @Query("SELECT id FROM observation WHERE provider = :provider AND accountId = :accountId AND deleted = 0") fun idsForAccount(provider: String, accountId: String): List<String>
-    @Query("DELETE FROM observation WHERE type = 'ECG'") fun deleteLegacyCombinedEcg(): Int
     @Query("SELECT * FROM observation WHERE type IN (:types) AND localDate BETWEEN :from AND :to ORDER BY startUtcMs DESC") fun ofTypesIncludingDeleted(types: List<String>, from: String, to: String): List<ObservationRow>
     @Query("UPDATE observation SET quality = 'OK' WHERE id = :id") fun confirm(id: String)
     @Query("SELECT DISTINCT localDate FROM observation WHERE deleted = 0 AND localDate IS NOT NULL AND localDate BETWEEN :from AND :to") fun datesWithData(from: String, to: String): List<String>
@@ -122,7 +121,6 @@ interface GrantDao {
     @Query("SELECT * FROM grp") fun groups(): Flow<List<GroupRow>>
     @Query("SELECT * FROM grp") fun groupsNow(): List<GroupRow>
     @Query("SELECT * FROM grp WHERE id = :id") fun group(id: String): GroupRow?
-    @Query("DELETE FROM grp WHERE id = :id") fun deleteGroup(id: String)
     @Query("DELETE FROM grp") fun deleteAllGroups()
     @Query("DELETE FROM share_grant") fun deleteAllGrants()
 }
@@ -167,11 +165,9 @@ interface InboxDao {
     @Query("SELECT version FROM received_tombstone WHERE author = :a AND objectType = :t AND objectId = :i") fun tombstoneVersion(a: String, t: String, i: String): Long?
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun putTombstone(row: ReceivedTombstoneRow)
     @Query("DELETE FROM received_tombstone WHERE author = :a AND objectType = :t AND objectId = :i") fun deleteTombstone(a: String, t: String, i: String)
-    @Query("DELETE FROM received_tombstone WHERE removedAtMs < :before") fun pruneTombstones(before: Long): Int
     @Query("DELETE FROM received_tombstone") fun deleteAllTombstones()
     @Query("SELECT * FROM received_object WHERE objectType = :t ORDER BY objectId DESC") fun objects(t: String): Flow<List<ReceivedRow>>
     @Query("SELECT * FROM received_object WHERE objectType = :t ORDER BY objectId DESC") fun objectsNow(t: String): List<ReceivedRow>
-    @Query("SELECT * FROM received_object WHERE author = :a AND objectType = :t") fun objectsOf(a: String, t: String): Flow<List<ReceivedRow>>
     @Query("SELECT * FROM sent_projection WHERE recipient = :r AND objectKey = :k") fun sent(r: String, k: String): SentRow?
     @Query("SELECT * FROM sent_projection") fun allSentNow(): List<SentRow>
     @Query("SELECT * FROM received_object") fun allReceivedNow(): List<ReceivedRow>
@@ -229,12 +225,10 @@ data class OutboxKey(val eventId: String, val recipient: String)
 @Dao
 interface PlanDao {
     @Insert(onConflict = OnConflictStrategy.ABORT) fun insertRevision(row: PlanRevisionRow)
-    @Insert(onConflict = OnConflictStrategy.IGNORE) fun restoreRevision(row: PlanRevisionRow)
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun replaceRevision(row: PlanRevisionRow)
     @Query("SELECT * FROM plan_revision ORDER BY planId, revision") fun allRevisions(): List<PlanRevisionRow>
     @Query("SELECT * FROM plan_revision WHERE planId = :id ORDER BY revision DESC LIMIT 1") fun head(id: String): PlanRevisionRow?
     @Query("SELECT * FROM plan_revision WHERE planId = :id ORDER BY revision") fun revisions(id: String): List<PlanRevisionRow>
-    @Query("SELECT * FROM plan_revision WHERE planId = :id ORDER BY revision DESC LIMIT 1") fun headFlow(id: String): Flow<PlanRevisionRow?>
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun putProposal(row: ProposalRow)
     @Query("SELECT * FROM proposal WHERE id = :id") fun proposal(id: String): ProposalRow?
     @Query("SELECT * FROM proposal") fun allProposalsNow(): List<ProposalRow>
@@ -260,7 +254,6 @@ interface PlanDao {
     @Query("SELECT COUNT(*) FROM received_object WHERE author = :author AND objectType = :type") fun receivedObjectCount(author: String, type: String): Int
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun putExport(row: ExportRow)
     @Query("SELECT * FROM export_record WHERE planId = :planId") fun exports(planId: String): List<ExportRow>
-    @Query("SELECT * FROM export_record") fun exportsFlow(): Flow<List<ExportRow>>
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun putTemplate(row: TemplateRow)
     @Query("SELECT * FROM workout_template ORDER BY name") fun templates(): Flow<List<TemplateRow>>
     @Query("SELECT * FROM workout_template WHERE id = :id") fun template(id: String): TemplateRow?

@@ -194,6 +194,11 @@ kotlin {
     }
 }
 
+kover {
+    // Měří se jen debug, na kterém běží testy; ostatní varianty se kvůli pokrytí nepřekládají.
+    currentProject { createVariant("ci") { add("debug") } }
+}
+
 baselineProfile {
     // Profil se generuje rucne na zarizeni (./gradlew :app:generateBaselineProfile)
     // a commituje do src/release/generated/baselineProfiles; bezny build/CI ho negeneruje.

@@ -20,11 +20,9 @@ class BackupPassphraseRuleTest {
     }
 
     @Test
-    fun `the mismatch shows only once there is something to compare and restore needs one field`() {
+    fun `the mismatch shows only once there is something to compare`() {
         assertFalse(BackupPassphraseRule.showMismatch("correct horse battery", ""))
         assertTrue(BackupPassphraseRule.showMismatch("correct horse battery", "correct"))
         assertFalse(BackupPassphraseRule.showMismatch("correct horse battery", "correct horse battery"))
-        assertTrue(BackupPassphraseRule.canRestore("old8char"), "older backups may have a shorter passphrase")
-        assertFalse(BackupPassphraseRule.canRestore(""))
     }
 }

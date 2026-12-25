@@ -5,11 +5,9 @@ import app.pulse4.android.reticulum.RnsContext
 import app.pulse4.android.reticulum.RnsCrypto
 import app.pulse4.android.reticulum.RnsLinkMode
 import app.pulse4.android.reticulum.RnsLinkSession
-import app.pulse4.android.reticulum.RnsPacketType
 import app.pulse4.android.reticulum.RnsResourceAdvertisement
 import app.pulse4.android.reticulum.RnsResourceReceiver
 import app.pulse4.android.reticulum.RnsResourceSender
-import app.pulse4.android.reticulum.RnsResourceStatus
 import app.pulse4.domain.PLog
 import java.security.MessageDigest
 import kotlin.random.Random

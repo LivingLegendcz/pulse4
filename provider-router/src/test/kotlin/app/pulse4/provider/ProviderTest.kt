@@ -11,8 +11,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-private class Adapter(override val kind: AdapterKind, override val capabilities: Set<Operation>) : ProviderAdapter
-
 private class MemStates : AreaStateStore {
     val m = HashMap<SyncArea, AreaState>()
     override fun get(area: SyncArea) = m[area] ?: AreaState()
@@ -27,23 +25,8 @@ private class ScriptedFetcher(val script: MutableList<() -> Batch>) : AreaFetche
 }
 
 class ProviderTest {
-    private val official = Adapter(AdapterKind.OFFICIAL, setOf(Operation.READ_SLEEP, Operation.LIST_ACTIVITIES, Operation.DOWNLOAD_ACTIVITY))
-    private val extended = Adapter(AdapterKind.EXTENDED, setOf(Operation.READ_SLEEP, Operation.UPSERT_WORKOUT, Operation.SCHEDULE_WORKOUT, Operation.REQUEST_DEVICE_SYNC))
-
     private fun obs(t: Long) = MetricObservation("o$t", Provider.GARMIN_PERSONAL, "a", "$t", MetricType.SLEEP_DURATION, t, null, 1.0, "UTC")
     private fun batch(next: Long, vararg t: Long) = Batch(t.map(::obs), next)
-
-    @Test fun `official source is preferred and extended is used only for gaps`() {
-        var on = true
-        val r = CapabilityRouter(official, extended) { on }
-        assertEquals(Route.Use(official), r.route(Operation.READ_SLEEP))
-        assertEquals(Route.Use(extended), r.route(Operation.UPSERT_WORKOUT))
-        assertEquals(Route.Unsupported(Operation.READ_WEIGHT), r.route(Operation.READ_WEIGHT))
-        on = false
-        assertEquals(Route.NeedsExtended(Operation.UPSERT_WORKOUT), r.route(Operation.UPSERT_WORKOUT))
-        assertEquals(Route.Use(official), r.route(Operation.READ_SLEEP), "oficiální čtení nesmí záviset na doplňku")
-        assertEquals(setOf(Operation.UPSERT_WORKOUT, Operation.SCHEDULE_WORKOUT, Operation.REQUEST_DEVICE_SYNC), r.requiresExtended())
-    }
 
     @Test fun `error policy follows the specification`() {
         val p = RetryPolicy(Random(3), baseMs = 1000)

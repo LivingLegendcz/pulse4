@@ -10,7 +10,6 @@ import app.pulse4.garmin.ble.DownloadRequest
 import app.pulse4.garmin.ble.DownloadResponse
 import app.pulse4.garmin.ble.FileTransferData
 import app.pulse4.garmin.ble.GarminCrc
-import app.pulse4.garmin.ble.GarminTime
 import app.pulse4.garmin.ble.GattLink
 import app.pulse4.garmin.ble.GfdiCodec
 import app.pulse4.garmin.ble.GfdiId
@@ -431,7 +430,6 @@ class FakeGarminWatch(
     }
 
     companion object {
-        fun nowGarmin(epochMs: Long) = GarminTime.fromEpochMs(epochMs)
 
         /** Číslo zprávy, které žádná strana nezná. */
         const val UNKNOWN_MESSAGE_ID = 5999

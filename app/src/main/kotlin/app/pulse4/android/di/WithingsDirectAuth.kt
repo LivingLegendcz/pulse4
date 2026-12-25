@@ -5,7 +5,6 @@ import app.pulse4.android.net.readStringBounded
 import app.pulse4.domain.PLog
 import app.pulse4.provider.ProviderError
 import app.pulse4.sync.Wire
-import app.pulse4.withings.WITHINGS_WEB_APPLIVER
 import app.pulse4.withings.WithingsUserProfile
 import app.pulse4.withings.WithingsWebClient
 import app.pulse4.withings.WithingsWebSession
@@ -379,8 +378,6 @@ class WithingsDirectAuth(
 
     fun hasUsableCookies(): Boolean = cookieJar.hasAnyCookies()
 
-    fun clearPendingPassword() = Unit
-
     /**
      * Tiché obnovení webové relace Withings pomocí uložených dlouhodobých SSO / důvěryhodných cookies
      * na `account.withings.com`. Funguje i bez hesla (např. po přihlášení přes 8místný kód nebo Google/Apple),
@@ -446,141 +443,6 @@ class WithingsDirectAuth(
             traceException(flow, e)
             PLog.w("WithingsDirectAuth", e) { "trySilentSsoRefresh exception" }
             WithingsLoginResult.Error("Přihlášení se nepodařilo obnovit.", WithingsAuthFailureKind.OTHER)
-        }
-    }
-
-    /**
-     * Vyžádá zaslání 8místného přihlašovacího kódu na e-mail (funguje pro účty Google, Apple i účty bez hesla).
-     * Vše probíhá na pozadí bez WebView.
-     */
-    fun requestEmailCode(email: String): WithingsLoginResult =
-        traced(WithingsAuthDiagnostics.Flow.EMAIL_CODE) { requestEmailCodeInner(email) }
-
-    private fun requestEmailCodeInner(email: String): WithingsLoginResult {
-        val flow = WithingsAuthDiagnostics.Flow.EMAIL_CODE
-        cookieJar.clearSessionAndWorkflowCookies()
-        val em = email.trim()
-        if (em.isBlank() || !em.contains("@")) {
-            return WithingsLoginResult.Error("Zadejte platnou e-mailovou adresu vašeho účtu Withings (nebo Google / Apple účtu).")
-        }
-        pendingEmail = em
-
-        return try {
-            val loginUrl = "https://account.withings.com/new_workflow/login?r=https%3A%2F%2Fapp.withings.com%2F"
-            val req1 = Request.Builder()
-                .url(loginUrl)
-                .header("User-Agent", ua)
-                .get()
-                .build()
-            val html1 = client.newCall(req1).execute().use { trace(flow, "GET login", it); it.body.readStringBounded(MAX_AUTH_BODY_BYTES) }
-            val hidden1 = parseHiddenInputs(html1)
-
-            val bodyEmailBuilder = FormBody.Builder()
-            hidden1.forEach { (k, v) -> if (k != "email" && k.isNotBlank()) bodyEmailBuilder.add(k, v) }
-            bodyEmailBuilder.add("email", em)
-
-            val req2 = Request.Builder()
-                .url(loginUrl)
-                .header("User-Agent", ua)
-                .header("Origin", "https://account.withings.com")
-                .header("Referer", loginUrl)
-                .post(bodyEmailBuilder.build())
-                .build()
-
-            val (status2, html2, finalHttpUrl2) = client.newCall(req2).execute().use { res2 ->
-                trace(flow, "POST login", res2)
-                Triple(res2.code, res2.body.readStringBounded(MAX_AUTH_BODY_BYTES), res2.request.url)
-            }
-            val finalUrl2 = finalHttpUrl2.toString()
-
-            if (isLoggedInUrl(finalHttpUrl2)) {
-                return finishLogin(flow)
-            }
-            if (status2 == 429 || RATE_LIMIT_PATTERNS.any { html2.lowercase().contains(it) }) {
-                return WithingsLoginResult.Error(
-                    "Withings dočasně omezil požadavky (příliš mnoho pokusů). Počkejte prosím několik minut.",
-                    WithingsAuthFailureKind.RATE_LIMITED
-                )
-            }
-            if (status2 >= 500) {
-                return WithingsLoginResult.Error(
-                    "Server Withings je dočasně nedostupný (HTTP $status2).",
-                    WithingsAuthFailureKind.NETWORK
-                )
-            }
-            if (hasVisibleAlertError(html2) && !isTrustedMfaUrl(finalHttpUrl2)) {
-                return WithingsLoginResult.Error(
-                    "Withings odmítl odeslání přihlašovacího kódu. Zkontrolujte e-mail nebo zkuste později.",
-                    WithingsAuthFailureKind.OTHER
-                )
-            }
-
-            // Audit H-10: uložit lastMfaUrl pouze pro ověřenou HTTPS URL na account.withings.com.
-            lastMfaUrl = if (isTrustedMfaUrl(finalHttpUrl2)) {
-                finalUrl2
-            } else {
-                DEFAULT_MFA_URL
-            }
-            lastHiddenFields = parseHiddenInputs(html2)
-
-            isAwaitingCode = true
-            WithingsLoginResult.NeedsMfa(
-                email = em,
-                message = "Na e-mail $em byl odeslán 8místný přihlašovací kód Withings. Zadejte ho do pole níže."
-            )
-        } catch (e: IOException) {
-            traceException(flow, e)
-            WithingsLoginResult.Error("Nepodařilo se spojit se serverem Withings. Zkontrolujte připojení a zkuste to znovu.", WithingsAuthFailureKind.NETWORK)
-        } catch (e: Exception) {
-            traceException(flow, e)
-            WithingsLoginResult.Error("Nepodařilo se vyžádat přihlašovací kód.", WithingsAuthFailureKind.OTHER)
-        }
-    }
-
-    /**
-     * Znovu odešle 8místný přihlašovací kód na e-mail přes `scalews.withings.com/cgi-bin/v2/account` (`createshortcode`).
-     */
-    fun resendEmailCode(emailFallback: String? = null): WithingsLoginResult {
-        val em = pendingEmail?.takeIf { it.isNotBlank() }
-            ?: emailFallback?.trim()?.takeIf { it.isNotBlank() }
-            ?: return WithingsLoginResult.Error("Nejprve zadejte e-mail.")
-        pendingEmail = em
-        return try {
-            if (!cookieJar.hasWorkflowCookie()) {
-                return requestEmailCode(em)
-            }
-            val form = FormBody.Builder()
-                .add("action", "createshortcode")
-                .add("email", em)
-                .add("appfsm", "web")
-                .add("redirect_uri", lastMfaUrl)
-                .add("no_jwt", "false")
-                .add("appname", "hmw")
-                .add("apppfm", "web")
-                .add("appliver", WITHINGS_WEB_APPLIVER)
-                .build()
-            val req = Request.Builder()
-                .url("https://scalews.withings.com/cgi-bin/v2/account")
-                .header("User-Agent", ua)
-                .header("Origin", "https://account.withings.com")
-                .header("Referer", "https://account.withings.com/")
-                .post(form)
-                .build()
-            val (code, body) = client.newCall(req).execute().use { res ->
-                res.code to res.body.readStringBounded(MAX_AUTH_BODY_BYTES)
-            }
-            if (code == 429) {
-                return WithingsLoginResult.Error("Withings dočasně omezil odesílání kódů. Počkejte prosím několik minut.", WithingsAuthFailureKind.RATE_LIMITED)
-            }
-            if (code !in 200..299 || body.contains("\"status\":") && !body.contains("\"status\":0")) {
-                return WithingsLoginResult.Error("Nepodařilo se znovu odeslat kód. Zkuste to za chvíli znovu.", WithingsAuthFailureKind.OTHER)
-            }
-            isAwaitingCode = true
-            WithingsLoginResult.NeedsMfa(em, "Nový 8místný kód byl odeslán na $em. Zadejte ho do pole níže.")
-        } catch (e: IOException) {
-            WithingsLoginResult.Error("Nepodařilo se spojit se serverem Withings. Zkontrolujte připojení a zkuste to znovu.", WithingsAuthFailureKind.NETWORK)
-        } catch (e: Exception) {
-            WithingsLoginResult.Error("Nepodařilo se znovu odeslat kód.", WithingsAuthFailureKind.OTHER)
         }
     }
 

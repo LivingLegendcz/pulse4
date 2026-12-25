@@ -27,8 +27,6 @@
     <string name="misc_hrzones_estimated_title">HEART RATE ZONES Z1–Z5 · ESTIMATE</string>
     <string name="misc_hrzones_estimated_user">The watch provided no zones. Estimated from the maximum heart rate of %d bpm set in Settings.</string>
     <string name="misc_hrzones_estimated_age">The watch provided no zones. Estimated from the age-based maximum heart rate (%d bpm); you can set a more accurate value in Settings.</string>
-    <string name="misc_map_hr_relative_low">Lower HR</string>
-    <string name="misc_map_hr_relative_high">Higher HR</string>
     <!-- The estimate must be visible wherever estimated zones are used for a number or a colour (F-06) -->
     <string name="misc_map_hr_zones_estimate">estimated zones</string>
     <string name="misc_effort_estimated_user">Calculated from zones the app estimated from the maximum heart rate of %d bpm set in Settings.</string>

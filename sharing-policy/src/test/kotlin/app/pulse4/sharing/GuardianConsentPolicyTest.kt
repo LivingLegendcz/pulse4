@@ -290,9 +290,6 @@ class GuardianConsentPolicyTest {
 
     @Test
     fun `link helpers`() {
-        assertEquals(link, GuardianConsentPolicy.guardianLink(listOf(link), emptyList(), Fx.CHILD, Fx.GUARDIAN))
-        assertEquals(null, GuardianConsentPolicy.guardianLink(listOf(Fx.link(profile = AgeProfile.ADULT)), emptyList(), Fx.CHILD, Fx.GUARDIAN))
-        assertEquals(null, GuardianConsentPolicy.guardianLink(listOf(link), emptyList(), Fx.CHILD, Fx.STRANGER))
         // a VERIFIED link: only the parent may revoke it, a child-authored revoke is invalid on the parent device
         assertFalse(FamilyLinkPolicy.isValidRemoteRevoke(link, Fx.CHILD, Fx.GUARDIAN))
         assertTrue(FamilyLinkPolicy.isValidRemoteRevoke(link, Fx.GUARDIAN, Fx.CHILD))

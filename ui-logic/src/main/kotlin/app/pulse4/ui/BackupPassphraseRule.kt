@@ -18,6 +18,4 @@ object BackupPassphraseRule {
 
     /** Chyba u druhého pole až ve chvíli, kdy je co porovnat; během psaní prvního pole nic nesvítí. */
     fun showMismatch(pass: CharSequence, repeat: CharSequence): Boolean = repeat.isNotEmpty() && !pass.contentEquals(repeat)
-
-    fun canRestore(pass: CharSequence): Boolean = pass.isNotEmpty()
 }

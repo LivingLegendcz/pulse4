@@ -30,9 +30,6 @@ interface IdentityDao {
     @Query("DELETE FROM received_tombstone WHERE author = :author")
     fun deleteTombstonesOf(author: String): Int
 
-    @Query("SELECT * FROM outbox WHERE recipient = :recipient AND state IN ('QUEUED','HANDED_TO_TRANSPORT','STORED_IN_PROPAGATION')")
-    fun openOutboxTo(recipient: String): List<OutboxRow>
-
     @Query("SELECT COUNT(*) FROM contact")
     fun contactCount(): Int
 

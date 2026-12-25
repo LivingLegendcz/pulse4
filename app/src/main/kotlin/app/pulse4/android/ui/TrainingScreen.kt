@@ -34,16 +34,13 @@ import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
-import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Repeat
-import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -80,22 +77,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pulse4.android.R
-import app.pulse4.android.data.RoomPlanStore
 import app.pulse4.android.di.ServiceLocator
-import app.pulse4.android.di.ServiceMigrations
 import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
 import app.pulse4.domain.Sport
-import app.pulse4.provider.ProviderError
 import app.pulse4.training.ExportLevel
-import app.pulse4.training.ExportOutcome
 import app.pulse4.training.ExportRunner
-import app.pulse4.training.PlanOp
-import app.pulse4.training.PlanRevision
-import app.pulse4.training.ScheduledWorkout
 import app.pulse4.training.StepType
 import app.pulse4.training.TargetSpec
-import app.pulse4.training.SubmitResult
 import app.pulse4.training.WorkoutNode
 import app.pulse4.ui.AthleteThresholds
 import app.pulse4.ui.DateInput
@@ -107,10 +96,7 @@ import app.pulse4.ui.StepForm
 import app.pulse4.ui.WorkoutDraft
 import app.pulse4.ui.WorkoutPreset
 import app.pulse4.ui.WorkoutText
-import java.util.UUID
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** Vzhled rychlé předvolby; obsah a cíle počítá [WorkoutPreset]. */
 private data class WorkoutTemplatePreset(

@@ -95,9 +95,6 @@ class CoGuardianTrust(
 
     fun knows(identityId: String): Boolean = currentId(identityId) in knownGuardians
 
-    /** The request with this id as this phone holds it. */
-    fun heldRequest(requestId: String): GuardianConsentRequest? = rows[requestId]?.request
-
     /**
      * Whether [signerId] signed [bytes]: `true` or `false` when this phone has a key of that identity, `null` when
      * it has none and so cannot tell.

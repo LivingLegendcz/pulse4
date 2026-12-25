@@ -392,10 +392,3 @@ class ExportRunner(
     }
 }
 
-/** Cizí tréninky bez lokálního mapování se automaticky nemažou. */
-object ExportCleanup {
-    fun deletableRemote(records: List<ExportRecord>, remote: List<RemoteWorkout>): List<RemoteWorkout> {
-        val mapped = records.mapNotNull { it.garminWorkoutId }.toSet()
-        return remote.filter { it.id in mapped }
-    }
-}

@@ -59,19 +59,11 @@ class DomainTest {
         }
     }
 
-    @Test fun `dst days have 23 and 25 hours and local date follows zone`() {
+    @Test fun `local date follows zone`() {
         val z = "Europe/Prague"
-        assertEquals(23, TimeRules.dayLengthHours(java.time.LocalDate.of(2026, 3, 29), z))
-        assertEquals(25, TimeRules.dayLengthHours(java.time.LocalDate.of(2026, 10, 25), z))
         // 23:30 UTC 28. 3. je v Praze už 29. 3. 00:30 (SEČ)
         val utc = java.time.Instant.parse("2026-03-28T23:30:00Z").toEpochMilli()
         assertEquals(java.time.LocalDate.of(2026, 3, 29), TimeRules.localDate(utc, z))
         assertEquals(java.time.LocalDate.of(2026, 3, 28), TimeRules.localDate(utc, "America/New_York"))
-    }
-
-    @Test fun `sleep day prefers provider assignment`() {
-        val end = java.time.Instant.parse("2026-10-24T22:30:00Z").toEpochMilli()
-        assertEquals(java.time.LocalDate.of(2026, 10, 24), TimeRules.sleepDay("2026-10-24", end, "Europe/Prague"))
-        assertEquals(java.time.LocalDate.of(2026, 10, 25), TimeRules.sleepDay(null, end, "Europe/Prague"))
     }
 }

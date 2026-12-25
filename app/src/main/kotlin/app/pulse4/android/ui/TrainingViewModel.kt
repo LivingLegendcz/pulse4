@@ -110,10 +110,6 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
         }
     }
 
-    fun clearStatus() {
-        _status.value = null
-    }
-
     /** Znovu načte hlavičku plánu a záznamy exportů. */
     fun reload() {
         val id = _planId.value ?: return

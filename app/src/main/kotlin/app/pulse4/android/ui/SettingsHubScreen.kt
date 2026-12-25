@@ -40,7 +40,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -48,9 +47,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -91,12 +88,10 @@ import app.pulse4.android.data.toRow
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.reticulum.LoginResult
 import app.pulse4.android.security.SecretStore
-import app.pulse4.android.work.Scheduler
 import app.pulse4.provider.ProviderError
 import app.pulse4.provider.SyncArea
 import app.pulse4.sharing.Category
 import app.pulse4.sharing.Field
-import app.pulse4.sharing.Group
 import app.pulse4.sharing.PrivacyZone
 import app.pulse4.sharing.ShareGrant
 import app.pulse4.sharing.TimeScope
@@ -1535,7 +1530,6 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
         }
     }
     var showKeyHelp by remember { mutableStateOf(false) }
-    var showWithingsHelp by remember { mutableStateOf<Boolean?>(null) }
     var showFilter by remember { mutableStateOf(false) }
     var showWebLoginDialog by remember { mutableStateOf(false) }
     var webLoginMode by remember { mutableStateOf(WithingsDialogMode.FullLogin) }
@@ -3948,9 +3942,6 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                             st == DeliveryState.QUEUED || st == DeliveryState.HANDED_TO_TRANSPORT || st == DeliveryState.STORED_IN_PROPAGATION
                         }
                         val advPendingCount = advPendingRows.size
-                        val advDeliveredCount = outbox.count {
-                            runCatchingCancellable { DeliveryState.valueOf(it.state) }.getOrNull() == DeliveryState.ACKED
-                        }
                         Text(
                             "MOJE ADRESA A ČEKAJÍCÍ ZPRÁVY ($advPendingCount)",
                             style = MaterialTheme.typography.labelSmall,

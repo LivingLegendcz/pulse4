@@ -1,8 +1,7 @@
 package app.pulse4.android.di
 
-import android.content.ContextWrapper
 import androidx.room.Room
-import app.pulse4.android.TestJdbcSqliteDriver
+import app.pulse4.android.TestDatabases
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.data.ObservationRow
@@ -26,7 +25,6 @@ import app.pulse4.sync.Outcome
 import app.pulse4.sync.Receiver
 import app.pulse4.sync.TransportResult
 import app.pulse4.sync.Wire
-import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.serialization.builtins.ListSerializer
@@ -36,23 +34,14 @@ import kotlinx.serialization.builtins.ListSerializer
  * vlastní databázi; „doručení“ mezi nimi dělá skutečný [Receiver] na obou stranách.
  */
 internal class SharePhones : AutoCloseable {
-    private val open = mutableListOf<Pair<AppDatabase, File>>()
+    private val open = TestDatabases()
 
     fun phone(
         self: String,
         vararg contacts: String,
         wrapData: (PulseDataAccess) -> PulseDataAccess = { it },
     ): SharePhone {
-        val file = File.createTempFile("pulse4-share-", ".db").also { it.delete() }
-        val ctx = object : ContextWrapper(null) {
-            override fun getApplicationContext() = this
-            override fun getDatabasePath(name: String): File = File(name)
-        }
-        val db = Room.databaseBuilder(ctx, AppDatabase::class.java, file.absolutePath)
-            .setDriver(TestJdbcSqliteDriver())
-            .allowMainThreadQueries()
-            .build()
-        open += db to file
+        val db = open.create()
         val phone = SharePhone(self, db, wrapData)
         phone.share.declareAge(AgeState.ADULT, System.currentTimeMillis())
         for (c in contacts) phone.pairWith(c)
@@ -63,13 +52,7 @@ internal class SharePhones : AutoCloseable {
     fun restarted(phone: SharePhone): SharePhone = SharePhone(phone.self, phone.db, phone.wrapData)
 
     override fun close() {
-        for ((db, file) in open) {
-            runCatching { db.close() }
-            file.delete()
-            File("${file.absolutePath}-wal").delete()
-            File("${file.absolutePath}-shm").delete()
-        }
-        open.clear()
+        open.close()
     }
 }
 

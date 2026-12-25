@@ -41,7 +41,6 @@ object Body3DModel {
         operator fun plus(o: Vec3) = Vec3(x + o.x, y + o.y, z + o.z)
         operator fun minus(o: Vec3) = Vec3(x - o.x, y - o.y, z - o.z)
         operator fun times(s: Float) = Vec3(x * s, y * s, z * s)
-        fun dot(o: Vec3): Float = x * o.x + y * o.y + z * o.z
         fun cross(o: Vec3) = Vec3(
             y * o.z - z * o.y,
             z * o.x - x * o.z,

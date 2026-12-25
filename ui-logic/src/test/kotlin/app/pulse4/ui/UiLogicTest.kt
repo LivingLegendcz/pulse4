@@ -14,7 +14,6 @@ import app.pulse4.provider.RetryAction
 import app.pulse4.provider.SyncArea
 import app.pulse4.sharing.Field
 import app.pulse4.sharing.OwnerDay
-import app.pulse4.sharing.Presets
 import app.pulse4.sharing.RevocationLimit
 import app.pulse4.sync.DeliveryState
 import app.pulse4.training.DurationSpec
@@ -29,7 +28,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -317,10 +315,9 @@ class StatusTest {
         assertTrue(Status.keyExpiry(now + 3 * day, now)!!.warn); assertTrue(Status.keyExpiry(now - 1, now)!!.text.contains("vypršel"))
     }
 
-    @Test fun `outbox line and queue summary`() {
+    @Test fun `outbox line`() {
         val l = Status.outboxLine("projection.upsert", "daily/2026-10-20", "abcdef0123456789", DeliveryState.QUEUED, 2, "Failed")
         assertEquals("projection.upsert · daily/2026-10-20 → abcdef01", l.title); assertEquals("pokusů 2 · Failed", l.detail); assertEquals("Čeká na spojení", l.state)
         assertNull(Status.outboxLine("k", "o", "r", DeliveryState.ACKED, 0, null).detail)
-        assertEquals("1 čeká, 2 potvrzeno", Status.queueSummary(listOf(DeliveryState.QUEUED, DeliveryState.ACKED, DeliveryState.ACKED, DeliveryState.CANCELLED)))
     }
 }

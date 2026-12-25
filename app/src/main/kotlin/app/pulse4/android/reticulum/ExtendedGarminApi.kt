@@ -169,8 +169,6 @@ class ExtendedGarminApi internal constructor(
         private const val HTTP_TOO_MANY_REQUESTS = 429
         private const val MAX_FIT_BODY_BYTES = 50 * 1024 * 1024
         private const val SSO_BASE_URL = "https://sso.garmin.com/sso"
-        private const val SSO_EMBED_URL = "https://sso.garmin.com/sso/embed"
-        private const val SSO_SIGNIN_URL = "https://sso.garmin.com/sso/signin"
         private const val DI_TOKEN_URL = "https://diauth.garmin.com/di-oauth2-service/oauth/token"
         private const val DI_GRANT_TYPE = "https://connectapi.garmin.com/di-oauth2-service/oauth/grant/service_ticket"
         private val DI_CLIENT_IDS = listOf(

@@ -265,28 +265,4 @@ object FamilyLinkPolicy {
                     )
         }
     }
-
-    /**
-     * Legacy checkbox-based check, kept only so existing callers compile until they are rewired to
-     * [canActivateGrant]. A co-consent timestamp is NOT evidence of guardian approval.
-     */
-    fun canActivateShareGrant(
-        ownerId: String,
-        ownerAgeProfile: AgeProfile,
-        grant: ShareGrant,
-        verifiedLinks: List<FamilyLink>,
-        guardianCoConsentAtMs: Long?,
-        coConsentGuardianId: String? = null,
-    ): Boolean {
-        if (!grant.active || grant.ownerId != ownerId) return false
-        if (ownerAgeProfile == AgeProfile.ADULT) return true
-        val consentTs = guardianCoConsentAtMs ?: return false
-        if (consentTs <= 0L) return false
-        val hasVerifiedLink = verifiedLinks.any {
-            it.status == FamilyLinkStatus.VERIFIED &&
-                it.childId == ownerId &&
-                (coConsentGuardianId == null || it.parentId == coConsentGuardianId)
-        }
-        return hasVerifiedLink
-    }
 }

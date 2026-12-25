@@ -438,14 +438,6 @@ object GuardianConsentPolicy {
             .toSet()
     }
 
-    /** The verified guardian link of [guardianId] for [childId], if that guardian is qualified. */
-    fun guardianLink(links: List<FamilyLink>, records: List<ConsentRecord>, childId: String, guardianId: String): FamilyLink? =
-        if (guardianId in verifiedGuardians(childId, links, records)) {
-            links.firstOrNull { isGuardianLink(it, childId) && it.parentId == guardianId }
-        } else {
-            null
-        }
-
     /**
      * May [link] (a guardian link of [childId] that the counterparty accepted) become VERIFIED on the child's
      * device? The first guardian needs nothing; every further guardian needs a `GUARDIAN_ADD` approval from an
@@ -982,10 +974,6 @@ object GuardianConsentPolicy {
         }
         return req
     }
-
-    /** Approved records signed by [guardianId] (e.g. to offer "revoke everything this guardian approved"). */
-    fun approvalsSignedBy(guardianId: String, records: List<ConsentRecord>): List<ConsentRecord> =
-        records.filter { it.status == ConsentStatus.APPROVED && it.decision?.guardianId == guardianId }
 
     /**
      * Guardian side: what one record inside a [GuardianConsentSync] from the authenticated [childId] is worth. The

@@ -68,9 +68,6 @@ interface SharePlanDao {
     @Query("DELETE FROM sent_projection WHERE recipient = :recipient AND objectKey = :objectKey AND version <= 0")
     fun dropNeverSent(recipient: String, objectKey: String): Int
 
-    @Query("DELETE FROM sent_projection WHERE recipient = :recipient AND (objectKey LIKE 'daily/%' OR objectKey LIKE 'activity/%')")
-    fun forgetRecipient(recipient: String): Int
-
     @Query(
         "SELECT recipient, objectType, objectId, objectVersion, kind, state FROM outbox " +
             "WHERE state IN ('QUEUED','HANDED_TO_TRANSPORT','STORED_IN_PROPAGATION','FAILED_PERMANENT')",

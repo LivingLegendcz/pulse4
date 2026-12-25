@@ -66,8 +66,4 @@ object Status {
     }
 
     private val DELIVERED_STATES = setOf(DeliveryState.HANDED_TO_TRANSPORT, DeliveryState.STORED_IN_PROPAGATION, DeliveryState.ACKED)
-
-    /** Počty ve frontě pro diagnostiku (bez obsahu zpráv). */
-    fun queueSummary(states: List<DeliveryState>) =
-        "${states.count { it == DeliveryState.QUEUED }} čeká, ${states.count { it == DeliveryState.ACKED }} potvrzeno"
 }

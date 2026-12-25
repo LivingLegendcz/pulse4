@@ -29,22 +29,6 @@ object ActivityClimb {
         else -> Climb(recordAscentM ?: trackAscentM, recordDescentM ?: trackDescentM)
     }
 
-    /** Rozpětí výšek trasy pro legendu mapy: nejnižší bod, nejvyšší bod a rozdíl, v jednotkách uživatele. */
-    data class Span(val low: String, val high: String, val gain: String)
-
-    /**
-     * Legenda mapy psala výšky pevně v metrech i při imperiálních jednotkách (zbytek H1-14). Krajní hodnoty se
-     * zaokrouhlí v jednotkách uživatele a rozdíl se počítá z nich, aby tři čísla vedle sebe seděla.
-     */
-    fun span(elevationsM: List<Double>, fmt: Fmt): Span? {
-        val finite = elevationsM.filter { it.isFinite() }
-        if (finite.isEmpty()) return null
-        val low = Math.round(fmt.convertElevation(finite.min()))
-        val high = Math.round(fmt.convertElevation(finite.max()))
-        val unit = fmt.elevationUnit()
-        return Span("$low $unit", "$high $unit", "+${high - low} $unit")
-    }
-
     /** „+120 m“, bez hodnoty pomlčka (ne „+—“ ani „+0 m“). */
     fun up(m: Double?, fmt: Fmt): String = m?.takeIf { it.isFinite() }?.let { "+${fmt.elevation(it)}" } ?: "—"
 

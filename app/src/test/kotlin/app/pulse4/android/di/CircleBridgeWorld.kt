@@ -1,8 +1,7 @@
 package app.pulse4.android.di
 
-import android.content.ContextWrapper
 import androidx.room.Room
-import app.pulse4.android.TestJdbcSqliteDriver
+import app.pulse4.android.TestDatabases
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.CircleMemberKeys
 import app.pulse4.android.data.ContactRow
@@ -40,7 +39,7 @@ import kotlin.test.assertTrue
  * [Device.onSameWifiAs], which registers the LAN endpoint of a peer by hand.
  */
 abstract class CircleBridgeWorld {
-    private val openDbs = mutableListOf<Pair<AppDatabase, File>>()
+    private val openDbs = TestDatabases()
     private val dirs = mutableListOf<File>()
     private val bridges = mutableListOf<ReticulumBridge>()
     protected val now = System.currentTimeMillis()
@@ -49,28 +48,11 @@ abstract class CircleBridgeWorld {
     @AfterTest
     fun tearDown() {
         bridges.forEach { b -> runCatching { b.stop() } }
-        openDbs.forEach { (db, f) ->
-            runCatching { db.close() }
-            f.delete()
-            File("${f.absolutePath}-wal").delete()
-            File("${f.absolutePath}-shm").delete()
-        }
+        openDbs.close()
         dirs.forEach { it.deleteRecursively() }
     }
 
-    private fun newDb(): AppDatabase {
-        val dbFile = File.createTempFile("pulse4-circle-keys-", ".db").also { it.delete() }
-        val ctx = object : ContextWrapper(null) {
-            override fun getApplicationContext() = this
-            override fun getDatabasePath(name: String): File = File(name)
-        }
-        val db = Room.databaseBuilder(ctx, AppDatabase::class.java, dbFile.absolutePath)
-            .setDriver(TestJdbcSqliteDriver())
-            .allowMainThreadQueries()
-            .build()
-        openDbs += db to dbFile
-        return db
-    }
+    private fun newDb(): AppDatabase = openDbs.create()
 
     private fun newDir(tag: String): File = Files.createTempDirectory("pulse4-circle-keys-$tag").toFile().also { dirs += it }
 

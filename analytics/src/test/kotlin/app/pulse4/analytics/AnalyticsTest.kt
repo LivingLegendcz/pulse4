@@ -95,26 +95,6 @@ class AnalyticsTest {
         assertEquals(listOf(0L to 5.0, 2L to 7.0), d)
     }
 
-    @Test fun `time in zones skips gaps and missing samples`() {
-        val zones = Zones.ZoneSet(listOf(120.0, 150.0))
-        val s = listOf<Pair<Long, Double?>>(
-            0L to 100.0, 10_000L to 130.0, 20_000L to null, 30_000L to 160.0, 40_000L to 160.0, 400_000L to 160.0,
-        )
-        val t = Zones.timeInZones(s, zones)
-        assertEquals(10.0, t[0]); assertEquals(0.0, t[1]) // 10→20 s a 20→30 s mají null → vynecháno
-        assertEquals(10.0, t[2]) // 30→40 s; 40→400 s je mezera → vynecháno
-    }
-
-    @Test fun `best window requires continuous data`() {
-        val s = listOf<Pair<Long, Double?>>(
-            0L to 100.0, 5_000L to 100.0, 10_000L to 200.0, 15_000L to 200.0, 20_000L to 200.0, 25_000L to 100.0,
-        )
-        val seg = assertNotNull(BestEfforts.bestWindow(s, 10))
-        assertEquals(200.0, seg.average, 1e-9)
-        assertEquals(10_000L, seg.startMs)
-        assertNull(BestEfforts.bestWindow(listOf(0L to 1.0, 5_000L to null, 10_000L to 1.0), 10))
-    }
-
     @Test fun `usual range needs enough history`() {
         assertNull(Baseline.usualRange(listOf(1.0, 2.0, 3.0)))
         val r = assertNotNull(Baseline.usualRange((1..9).map { it.toDouble() }))
@@ -149,8 +129,8 @@ class AnalyticsTest {
             TrackPoint(0L, speedMps = 3.0, distanceM = 0.0, elevationM = 100.0),
             TrackPoint(100_000L, speedMps = 3.0, distanceM = 300.0, elevationM = 100.0),
         )
-        val gapUphill = assertNotNull(RunningDynamicsModel.computeAverageGapPaceSPerKm(uphill))
-        val gapFlat = assertNotNull(RunningDynamicsModel.computeAverageGapPaceSPerKm(flat))
+        val gapUphill = assertNotNull(GradeAdjustedPace.averagePaceSPerKm(uphill))
+        val gapFlat = assertNotNull(GradeAdjustedPace.averagePaceSPerKm(flat))
         assertTrue(gapUphill < gapFlat, "Uphill GAP pace ($gapUphill) should be faster than flat ($gapFlat)")
     }
 

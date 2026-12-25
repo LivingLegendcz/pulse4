@@ -75,7 +75,6 @@
     <string name="relay_bar_note">Data počkají v telefonu. Nastavený je %1$s.</string>
     <string name="relay_bar_pick">Vybrat jiný server</string>
     <string name="relay_settings_pick">Vybrat server</string>
-    <string name="relay_settings_none">Žádný server není vybraný, data se posílají jen na společné Wi-Fi.</string>
     <string name="relay_mode_auto_no_relay">Na společné Wi-Fi vás spojí hned. Přes internet až po výběru propojovacího serveru.</string>
     <string name="relay_mode_auto">Spojí vás s blízkými na stejné Wi-Fi i přes internet, když jste každý jinde.</string>
 </resources>

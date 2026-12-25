@@ -23,11 +23,11 @@ import app.pulse4.training.ChangeProposal
 internal object ContactShareCleanup {
     fun forget(data: PulseDataAccess, planner: SharePlanner, self: String, identity: String, nowMs: Long) {
         planner.retractFrom(self, identity, nowMs)
-        val plans = data.plans() ?: return
+        val plans = data.plans()
         data.inTransaction {
             val gone = plans.allProposalsNow().filter { involves(it, identity) }.map { it.id }
             gone.chunked(SQL_IN_CHUNK).forEach { plans.deleteProposals(it) }
-            data.sharePlan()?.forgetDecisionsFor(identity)
+            data.sharePlan().forgetDecisionsFor(identity)
         }
     }
 

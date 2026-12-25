@@ -11,7 +11,6 @@ import app.pulse4.domain.PLog
 object DbMaintenance {
     private const val DAY_MS = 24L * 3600 * 1000
     internal const val RECEIPT_RETENTION_MS = 180 * DAY_MS
-    internal const val TOMBSTONE_RETENTION_MS = 180 * DAY_MS
     internal const val SOURCE_RECORD_RETENTION_MS = 30 * DAY_MS
     internal const val DELETED_OBSERVATION_RETENTION_MS = 3 * 365 * DAY_MS
     internal const val MIN_INTERVAL_MS = DAY_MS

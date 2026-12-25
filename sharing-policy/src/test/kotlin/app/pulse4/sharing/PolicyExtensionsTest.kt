@@ -50,64 +50,6 @@ class PolicyExtensionsTest {
         assertTrue(emptyGrants.none { it.ownerId == "child" && "parent" in it.recipients })
     }
 
-    @Test
-    fun `minor account cannot activate ShareGrant without verified family link and guardian co-consent`() {
-        val minorGrant = ShareGrant(
-            id = "g-minor",
-            ownerId = "minor1",
-            recipients = setOf("coach"),
-            fields = setOf(Field.SLEEP_DURATION),
-            scope = TimeScope.from(day),
-            createdAtMs = 1000,
-        )
-        val pendingLink = FamilyLinkPolicy.createRequest("fl-m", "guardian1", "minor1", AgeProfile.MINOR, nowMs = 500)
-        val verifiedLink = FamilyLinkPolicy.respond(pendingLink, "minor1", accept = true, nowMs = 600)
-
-        // Solo minor consent (no guardian co-consent) -> blocked
-        assertFalse(
-            FamilyLinkPolicy.canActivateShareGrant(
-                ownerId = "minor1",
-                ownerAgeProfile = AgeProfile.MINOR,
-                grant = minorGrant,
-                verifiedLinks = listOf(verifiedLink),
-                guardianCoConsentAtMs = null,
-            ),
-        )
-
-        // Guardian co-consent without a VERIFIED link -> blocked
-        assertFalse(
-            FamilyLinkPolicy.canActivateShareGrant(
-                ownerId = "minor1",
-                ownerAgeProfile = AgeProfile.MINOR,
-                grant = minorGrant,
-                verifiedLinks = listOf(pendingLink),
-                guardianCoConsentAtMs = 900,
-            ),
-        )
-
-        // Both VERIFIED link and guardian co-consent -> allowed
-        assertTrue(
-            FamilyLinkPolicy.canActivateShareGrant(
-                ownerId = "minor1",
-                ownerAgeProfile = AgeProfile.MINOR,
-                grant = minorGrant,
-                verifiedLinks = listOf(verifiedLink),
-                guardianCoConsentAtMs = 900,
-            ),
-        )
-
-        // Adult owner -> allowed without family link or guardian co-consent
-        assertTrue(
-            FamilyLinkPolicy.canActivateShareGrant(
-                ownerId = "minor1",
-                ownerAgeProfile = AgeProfile.ADULT,
-                grant = minorGrant,
-                verifiedLinks = emptyList(),
-                guardianCoConsentAtMs = null,
-            ),
-        )
-    }
-
     // --- Source-scoped Sharing ---
 
     @Test
@@ -259,16 +201,6 @@ class PolicyExtensionsTest {
         assertEquals(emptySet(), MembershipPolicy.effectiveRecipients(gGrant, null))
         val dissolved = Group("grp-1", "T", "alice", "alice", setOf("alice", "bob"), 2L, dissolved = true)
         assertEquals(emptySet(), MembershipPolicy.effectiveRecipients(gGrant, dissolved))
-    }
-
-    @Test
-    fun `S8 canActivateShareGrant validates positive co-consent and bound guardian`() {
-        val d = LocalDate.of(2026, 11, 18)
-        val g = ShareGrant("g1", "child", setOf("bob"), setOf(Field.SLEEP_DURATION), scope = TimeScope.continuousFrom(d), createdAtMs = 1L)
-        val link = FamilyLink("fl1", "parent1", "child", FamilyLinkStatus.VERIFIED, AgeProfile.MINOR, createdAtMs = 1L, verifiedAtMs = 2L)
-        assertFalse(FamilyLinkPolicy.canActivateShareGrant("child", AgeProfile.MINOR, g, listOf(link), 0L))
-        assertFalse(FamilyLinkPolicy.canActivateShareGrant("child", AgeProfile.MINOR, g, listOf(link), 500L, coConsentGuardianId = "stranger"))
-        assertTrue(FamilyLinkPolicy.canActivateShareGrant("child", AgeProfile.MINOR, g, listOf(link), 500L, coConsentGuardianId = "parent1"))
     }
 
     @Test

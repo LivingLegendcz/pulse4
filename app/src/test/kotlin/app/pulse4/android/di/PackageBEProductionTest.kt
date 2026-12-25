@@ -43,6 +43,7 @@ import app.pulse4.sync.Receiver
 import app.pulse4.sync.ReceiverStore
 import app.pulse4.sync.RejectReason
 import app.pulse4.sync.SentRecord
+import app.pulse4.sync.SentMarkers
 import app.pulse4.sync.Wire
 import java.time.LocalDate
 import java.time.ZoneId
@@ -267,8 +268,7 @@ class PackageBEProductionTest {
         service.planAndEnqueue(now)
         val actItem = outbox.due(now).first { it.objectKey == "activity/act-route" }
         assertEquals(setOf("g1", "g2"), actItem.effectiveGrantRefs)
-        assertTrue(settings.getRaw("delivered_keys.g2")?.contains("daily/$day") == true)
-        assertTrue(settings.getRaw("delivered_keys.g2")?.contains("activity/act-route") == true)
+        assertEquals(setOf("daily/$day", "activity/act-route"), data.deliveredKeys().forGrant("g2").map { it.objectKey }.toSet())
 
         // Revoke non-primary grant BEFORE delivery -> queued merged items referencing g2 are cancelled, then replan sends g1-only
         service.revoke("g2", now + 100L)
@@ -569,7 +569,7 @@ class PackageBEProductionTest {
         assertEquals(Kinds.PROJECTION_REMOVE, queuedRemove.kind)
         val sentAfterRevoke = assertNotNull(aliceData.inbox().sent("bob", "daily/$day"))
         assertEquals(queuedRemove.objectVersion, sentAfterRevoke.version)
-        assertEquals("", sentAfterRevoke.contentHash)
+        assertEquals(SentMarkers.pending(SentMarkers.REMOVED), sentAfterRevoke.contentHash)
 
         // Before REMOVE leaves outbox, Alice updates sleep and re-grants g2
         val tRegrant = tRevoke + 1_000L
@@ -791,6 +791,7 @@ class PackageBEProductionTest {
         assertEquals(1L, data.inbox().sent("bob", "daily/$todayStr")?.version)
         // Second plan without changes enqueues 0
         assertEquals(0, svc.planAndEnqueue(nowMs = 2_500L))
+        ackAllDue(outbox, 2_600L)
 
         // Force resend invalidates hash while preserving version=1 -> next planAndEnqueue enqueues version 2
         val reset = svc.markActiveGrantsForResend(nowMs = 3_000L)

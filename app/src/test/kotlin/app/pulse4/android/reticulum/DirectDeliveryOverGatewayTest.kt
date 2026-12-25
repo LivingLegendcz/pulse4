@@ -9,9 +9,6 @@ import app.pulse4.sync.OutboxItem
 import app.pulse4.sync.OutboxManager
 import app.pulse4.sync.TransportReasons
 import java.io.File
-import java.nio.file.Files
-import java.security.MessageDigest
-import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.random.Random
 import kotlin.test.AfterTest
@@ -20,8 +17,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
-import org.bouncycastle.crypto.params.X25519PrivateKeyParameters
 
 /**
  * Delivery between two phones that share only an internet node (no Wi-Fi, mostly no mailbox): two real
@@ -32,26 +27,17 @@ import org.bouncycastle.crypto.params.X25519PrivateKeyParameters
 class DirectDeliveryOverGatewayTest {
 
     private val node = FakeTransportNode()
-    private val bridges = ArrayList<ReticulumBridge>()
-    private val dirs = ArrayList<File>()
+    private val bridges = TestBridges()
     private val seedA = ByteArray(32) { (0x21 + it).toByte() }
     private val seedB = ByteArray(32) { (0x62 + it).toByte() }
 
     @AfterTest
     fun cleanUp() {
-        bridges.forEach { runCatching { it.stop() } }
+        bridges.close()
         node.close()
-        dirs.forEach { it.deleteRecursively() }
     }
 
-    /** Same derivation as ReticulumBridge.ensureStartedLocked(): X25519 from SHA-256(seed), Ed25519 from the seed. */
-    private fun pub64B64(seed: ByteArray): String {
-        val ed = Ed25519PrivateKeyParameters(seed, 0).generatePublicKey().encoded
-        val x = X25519PrivateKeyParameters(MessageDigest.getInstance("SHA-256").digest(seed), 0).generatePublicKey().encoded
-        return Base64.getEncoder().encodeToString(x + ed)
-    }
-
-    private fun hashOf(seed: ByteArray): String = ReticulumBridge.derivePrimaryDeliveryHash(pub64B64(seed))
+    private fun hashOf(seed: ByteArray): String = ReticulumBridge.derivePrimaryDeliveryHash(testPub64B64(seed))
 
     private fun settings(db: AppDatabase): Settings = Settings(db).apply {
         gatewayHost = "127.0.0.1"
@@ -60,30 +46,11 @@ class DirectDeliveryOverGatewayTest {
     }
 
     private fun bridge(settings: Settings, seed: ByteArray): ReticulumBridge {
-        val dir = Files.createTempDirectory("pulse4-direct").toFile().also { dirs += it }
-        val b = ReticulumBridge(
-            context = null,
-            secrets = null,
-            settings = settings,
-            filesDirOverride = dir,
-            identitySeedOverride = seed,
-            propagationNodeOverride = null,
-            networkModeOverride = null,
-        )
-        bridges += b
+        val b = bridges.create(settings, seed)
         assertEquals(hashOf(seed), b.ensureStarted().deliveryHash)
         waitUntil(15_000, "gateway online") { b.isGatewayOnline }
         waitUntil(15_000, "node has the announce") { node.knowsPathTo(hashOf(seed)) }
         return b
-    }
-
-    private fun waitUntil(timeoutMs: Long, what: String, cond: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (cond()) return
-            Thread.sleep(20)
-        }
-        assertTrue(cond(), "timed out after $timeoutMs ms waiting for: $what")
     }
 
     /** Events of one bridge, collected from its queue (no listener is attached in these tests). */
@@ -123,8 +90,8 @@ class DirectDeliveryOverGatewayTest {
     }
 
     private fun pairUp(a: ReticulumBridge, b: ReticulumBridge) {
-        a.addContact(pub64B64(seedB))
-        b.addContact(pub64B64(seedA))
+        a.addContact(testPub64B64(seedB))
+        b.addContact(testPub64B64(seedA))
     }
 
     @Test
@@ -184,7 +151,7 @@ class DirectDeliveryOverGatewayTest {
 
         a.setContactMailboxes(hashOf(seedB), listOf("ab".repeat(16)))
         a.preparePropagationDeposit(hashOf(seedB), text(50, 5), "evt-next")
-        val prepared = dirs.flatMap { File(it, "rns_deposit_cache").listFiles().orEmpty().toList() }
+        val prepared = bridges.dirs.flatMap { File(it, "rns_deposit_cache").listFiles().orEmpty().toList() }
         assertEquals(emptyList(), prepared)
     }
 
@@ -210,7 +177,7 @@ class DirectDeliveryOverGatewayTest {
     @Test
     fun recipientWhoIsNotOnlineIsNeverReportedAsHandedAndNothingIsSentIntoTheVoid() = withJdbcRoomDb { db ->
         val a = bridge(settings(db), seedA)
-        a.addContact(pub64B64(seedB))
+        a.addContact(testPub64B64(seedB))
         val inboxA = Inbox(a)
 
         a.send(hashOf(seedB), text(300, 4), propagated = false, eventId = "evt-offline")
@@ -265,7 +232,7 @@ class DirectDeliveryOverGatewayTest {
     fun queueForAnOfflineRecipientStaysDueAndLeavesAsSoonAsTheRecipientAnnouncesItself() = withJdbcRoomDb { db ->
         val settings = settings(db)
         val a = bridge(settings, seedA)
-        val destB = a.addContact(pub64B64(seedB))
+        val destB = a.addContact(testPub64B64(seedB))
         val reachable = CopyOnWriteArrayList<String>()
         a.onContactReachable = { reachable += it }
         val store = InMemoryOutboxStore()
@@ -290,7 +257,7 @@ class DirectDeliveryOverGatewayTest {
         assertEquals(0, node.count(RnsPacketType.DATA, RnsDestType.SINGLE))
 
         val b = bridge(settings, seedB) // the recipient comes online and announces itself
-        b.addContact(pub64B64(seedA))
+        b.addContact(testPub64B64(seedA))
         val inboxB = Inbox(b)
         waitUntil(10_000, "sender notices the recipient") { destB in reachable }
 

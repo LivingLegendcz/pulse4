@@ -1,0 +1,6 @@
+# Generované soubory: v porovnání na GitHubu sbalené a mimo statistiku jazyků.
+app/src/*/generated/baselineProfiles/*.txt linguist-generated=true -diff
+gradle/verification-metadata.xml linguist-generated=true
+app/schemas/** linguist-generated=true
+config/detekt/baseline-*.xml linguist-generated=true
+config/code-budget.json linguist-generated=false

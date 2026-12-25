@@ -9,16 +9,11 @@ import app.pulse4.sync.ProtocolLimits
 import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
-import java.nio.file.Files
-import java.security.MessageDigest
-import java.util.Base64
 import java.util.Properties
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
-import org.bouncycastle.crypto.params.X25519PrivateKeyParameters
 import org.junit.Assume.assumeTrue
 
 /**
@@ -30,13 +25,11 @@ class TwoMailboxesReferenceTest {
         fun entries(): Int = File(dir, "entries").readText().trim().toInt()
     }
 
-    private val bridges = ArrayList<ReticulumBridge>()
-    private val dirs = ArrayList<File>()
+    private val bridges = TestBridges()
 
     @AfterTest
     fun cleanUp() {
-        bridges.forEach { runCatching { it.stop() } }
-        dirs.forEach { it.deleteRecursively() }
+        bridges.close()
     }
 
     private fun nodes(): Pair<Node, Node> {
@@ -47,34 +40,15 @@ class TwoMailboxesReferenceTest {
         return node("sender") to node("recipient")
     }
 
-    private fun pub64B64(seed: ByteArray): String {
-        val ed = Ed25519PrivateKeyParameters(seed, 0).generatePublicKey().encoded
-        val x = X25519PrivateKeyParameters(MessageDigest.getInstance("SHA-256").digest(seed), 0).generatePublicKey().encoded
-        return Base64.getEncoder().encodeToString(x + ed)
-    }
-
     private fun phone(db: AppDatabase, seed: ByteArray, ports: List<Int>, ownMailboxes: List<String>): ReticulumBridge {
         val settings = Settings(db).apply {
             updateRelayServers { ports.map { RelayServer("127.0.0.1", it) } }
             updateMailboxes { ownMailboxes.map { Mailbox(it) } }
         }
-        val dir = Files.createTempDirectory("pulse4-two-mailboxes").toFile().also { dirs += it }
-        val bridge = ReticulumBridge(
-            context = null, secrets = null, settings = settings, filesDirOverride = dir,
-            identitySeedOverride = seed, propagationNodeOverride = null, networkModeOverride = null,
-        ).also { bridges += it }
+        val bridge = bridges.create(settings, seed)
         bridge.ensureStarted()
         waitUntil(15_000, "phone online") { bridge.isGatewayOnline }
         return bridge
-    }
-
-    private fun waitUntil(timeoutMs: Long, what: String, cond: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (cond()) return
-            Thread.sleep(50)
-        }
-        assertTrue(cond(), "timed out after $timeoutMs ms waiting for: $what")
     }
 
     private fun deposit(from: ReticulumBridge, dest: String, eventId: String, content: String) {
@@ -106,7 +80,7 @@ class TwoMailboxesReferenceTest {
 
             val a = phone(dbA, seedA, listOf(deadPort, senderNode.port), listOf(senderNode.mailbox))
             assertEquals(senderNode.port, a.gatewayHealth.value.port)
-            val destB = a.addContact(pub64B64(seedB))
+            val destB = a.addContact(testPub64B64(seedB))
             a.setContactMailboxes(destB, listOf(recipientNode.mailbox))
             waitUntil(60_000, "announces of both mailboxes") {
                 listOf(senderNode, recipientNode).all { a.routingState.hasDiscoveredDestination(it.mailbox) }
@@ -119,7 +93,7 @@ class TwoMailboxesReferenceTest {
             deposit(a, destB, "small", small)
             deposit(a, destB, "large", large)
             waitUntil(10_000, "both messages on the recipient's node") { recipientNode.entries() == 2 }
-            val stored = File(dirs.first(), "rns_deposit_cache").listFiles().orEmpty().maxOf { it.length() }
+            val stored = File(bridges.dirs.first(), "rns_deposit_cache").listFiles().orEmpty().maxOf { it.length() }
             val limit = a.maxPropagationEnvelopeBytes()
             println("largest message in the mailbox: $stored B, limits: $limit B per transfer")
             assertTrue(stored < 256_000, "the node passes only messages up to 256 KB on to other mailboxes, this one has $stored B")
@@ -128,7 +102,7 @@ class TwoMailboxesReferenceTest {
 
             // The recipient comes online only now and connects to its own server.
             val b = phone(dbB, seedB, listOf(recipientNode.port), listOf(recipientNode.mailbox))
-            b.addContact(pub64B64(seedA))
+            b.addContact(testPub64B64(seedA))
             assertEquals(setOf(small, large), b.download(setOf(small, large)))
             waitUntil(10_000, "downloaded messages deleted from the node") {
                 b.syncInbox { true }
@@ -146,7 +120,7 @@ class TwoMailboxesReferenceTest {
             val before = senderNode.entries()
 
             val a = phone(dbA, seedA, listOf(senderNode.port), listOf(senderNode.mailbox))
-            val destB = a.addContact(pub64B64(seedB))
+            val destB = a.addContact(testPub64B64(seedB))
             a.setContactMailboxes(destB, listOf("cd".repeat(16)))
             waitUntil(60_000, "announce of the own mailbox") { a.routingState.hasDiscoveredDestination(senderNode.mailbox) }
             val text = """{"via":"backup"}"""
@@ -154,7 +128,7 @@ class TwoMailboxesReferenceTest {
             waitUntil(10_000, "message on the sender's node") { senderNode.entries() == before + 1 }
 
             val b = phone(dbB, seedB, listOf(recipientNode.port), listOf(recipientNode.mailbox, senderNode.mailbox))
-            b.addContact(pub64B64(seedA))
+            b.addContact(testPub64B64(seedA))
             waitUntil(60_000, "announces of both mailboxes") {
                 listOf(senderNode, recipientNode).all { b.routingState.hasDiscoveredDestination(it.mailbox) }
             }

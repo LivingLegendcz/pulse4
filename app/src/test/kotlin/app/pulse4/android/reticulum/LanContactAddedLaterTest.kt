@@ -7,8 +7,6 @@ import app.pulse4.android.withJdbcRoomDb
 import app.pulse4.sync.Kinds
 import app.pulse4.sync.MessageBuilder
 import app.pulse4.sync.Wire
-import java.io.File
-import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -22,38 +20,17 @@ import kotlin.test.assertTrue
  * v testu nahrazuje přímé volání [ReticulumBridge.onLanServiceResolved] (to volá produkční NSD resolver).
  */
 class LanContactAddedLaterTest {
-    private val bridges = ArrayList<ReticulumBridge>()
-    private val dirs = ArrayList<File>()
+    private val bridges = TestBridges()
 
     @AfterTest
     fun cleanUp() {
-        bridges.forEach { runCatching { it.stop() } }
-        dirs.forEach { it.deleteRecursively() }
+        bridges.close()
     }
 
     private fun lanBridge(db: AppDatabase, seedByte: Int): ReticulumBridge {
-        val dir = Files.createTempDirectory("pulse4-lan-later").toFile().also { dirs += it }
-        val b = ReticulumBridge(
-            context = null,
-            secrets = null,
-            settings = Settings(db),
-            filesDirOverride = dir,
-            identitySeedOverride = ByteArray(32) { (seedByte + it).toByte() },
-            propagationNodeOverride = null,
-            networkModeOverride = { NetworkMode.LOCAL_ONLY },
-        )
-        bridges += b
+        val b = bridges.create(Settings(db), ByteArray(32) { (seedByte + it).toByte() }, { NetworkMode.LOCAL_ONLY })
         b.ensureStarted()
         return b
-    }
-
-    private fun waitUntil(timeoutMs: Long, what: String, cond: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (cond()) return
-            Thread.sleep(20)
-        }
-        assertTrue(cond(), "timed out after $timeoutMs ms waiting for: $what")
     }
 
     private fun found(bridge: ReticulumBridge, name: String) =

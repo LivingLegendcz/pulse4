@@ -7,7 +7,6 @@ import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertNotNull
-import kotlin.test.assertTrue
 import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
 import org.bouncycastle.crypto.params.X25519PrivateKeyParameters
 import org.bouncycastle.crypto.signers.Ed25519Signer
@@ -41,15 +40,6 @@ class BridgeStopLinkCloseTest {
         val signalling = RnsCrypto.encodeSignalling(500, RnsLinkMode.AES256_CBC)
         assertNotNull(link.handleLinkProof(sign(link.linkIdBytes + peerXPub + peerEdPub + signalling) + peerXPub + signalling))
         return link
-    }
-
-    private fun waitUntil(timeoutMs: Long, what: String, cond: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (cond()) return
-            Thread.sleep(20)
-        }
-        assertTrue(cond(), "timed out after $timeoutMs ms waiting for: $what")
     }
 
     @Test

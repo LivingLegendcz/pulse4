@@ -16,6 +16,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -2036,6 +2037,30 @@ fun BodyCompositionStackedBar(
     }
 }
 
+private fun Body3DViewMode.tint(): Color = when (this) {
+    Body3DViewMode.FAT -> MetricPalette.Fat
+    Body3DViewMode.COMPOSITE -> Color(0xFF38BDF8)
+    Body3DViewMode.MUSCLE -> MetricPalette.Muscle
+}
+
+/** Karta s 3D postavou v barvě zvoleného zobrazení. */
+@Composable
+private fun BodyFigureCard(tint: Color, content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.45f)),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1520))
+    ) {
+        Box(Modifier.fillMaxWidth()) {
+            Canvas(Modifier.matchParentSize()) {
+                drawRect(brush = Brush.verticalGradient(listOf(tint.copy(alpha = 0.08f), Color(0xFF0D1520), Color(0xFF060A10))))
+            }
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+        }
+    }
+}
+
 @Composable
 fun SegmentalBodyCompositionSection(
     sl: ServiceLocator,
@@ -2152,80 +2177,44 @@ fun SegmentalBodyCompositionSection(
         var genderOverride by remember { mutableStateOf(sl.settings.body3dGenderOverride) }
         val effectiveGender = genderOverride ?: (segBundle?.gender ?: 0)
 
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-            shape = RoundedCornerShape(22.dp),
-            border = BorderStroke(
-                1.dp,
-                when (viewMode) {
-                    Body3DViewMode.FAT -> MetricPalette.Fat.copy(alpha = 0.45f)
-                    Body3DViewMode.COMPOSITE -> Color(0xFF38BDF8).copy(alpha = 0.45f)
-                    Body3DViewMode.MUSCLE -> MetricPalette.Muscle.copy(alpha = 0.45f)
-                },
-            ),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1520))
-        ) {
-            Box(Modifier.fillMaxWidth()) {
-                Canvas(Modifier.matchParentSize()) {
-                    val aura = when (viewMode) {
-                        Body3DViewMode.FAT -> MetricPalette.Fat
-                        Body3DViewMode.COMPOSITE -> Color(0xFF38BDF8)
-                        Body3DViewMode.MUSCLE -> MetricPalette.Muscle
-                    }
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            listOf(
-                                aura.copy(alpha = 0.08f),
-                                Color(0xFF0D1520),
-                                Color(0xFF060A10)
-                            )
-                        )
+        BodyFigureCard(viewMode.tint()) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.ui_t_3d_postava_vaha_a_slozeni_tela),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = viewMode.tint(),
+                        letterSpacing = 1.0.sp
+                    )
+                    Text(
+                        "Celotělový 3D model (${activeWhole.dateLabel}) · " +
+                            if (effectiveGender == 1) "ženská silueta (boky & stehna)"
+                            else "mužská silueta (trup & břicho)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFCBD5E1)
                     )
                 }
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.ui_t_3d_postava_vaha_a_slozeni_tela),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = when (viewMode) {
-                                    Body3DViewMode.FAT -> MetricPalette.Fat
-                                    Body3DViewMode.COMPOSITE -> Color(0xFF38BDF8)
-                                    Body3DViewMode.MUSCLE -> MetricPalette.Muscle
-                                },
-                                letterSpacing = 1.0.sp
-                            )
-                            Text(
-                                "Celotělový 3D model (${activeWhole.dateLabel}) · " +
-                                    if (effectiveGender == 1) "ženská silueta (boky & stehna)"
-                                    else "mužská silueta (trup & břicho)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFCBD5E1)
-                            )
-                        }
-                        ChartInfoAction(remember { ChartInfoTexts.build(ChartKey.SEGMENTAL_TABLE) })
-                    }
-
-                    InteractiveWholeBody3DFigure(
-                        snapshots = wholeList,
-                        activeIndex = safeWholeIdx,
-                        onActiveIndexChange = { wholeSnapIdx = it },
-                        viewMode = viewMode,
-                        onViewModeChange = { viewMode = it },
-                        unitMode = activeUnitMode,
-                        gender = effectiveGender,
-                        onGenderChange = { g ->
-                            genderOverride = g
-                            sl.settings.body3dGenderOverride = g
-                        },
-                        periodLabel = activePeriodLabel,
-                    )
-                }
+                ChartInfoAction(remember { ChartInfoTexts.build(ChartKey.SEGMENTAL_TABLE) })
             }
+
+            InteractiveWholeBody3DFigure(
+                snapshots = wholeList,
+                activeIndex = safeWholeIdx,
+                onActiveIndexChange = { wholeSnapIdx = it },
+                viewMode = viewMode,
+                onViewModeChange = { viewMode = it },
+                unitMode = activeUnitMode,
+                gender = effectiveGender,
+                onGenderChange = { g ->
+                    genderOverride = g
+                    sl.settings.body3dGenderOverride = g
+                },
+                periodLabel = activePeriodLabel,
+            )
         }
         return
     }
@@ -2257,367 +2246,331 @@ fun SegmentalBodyCompositionSection(
         return (kg / segTot) * 100.0
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(
-            1.dp,
-            when (viewMode) {
-                Body3DViewMode.FAT -> MetricPalette.Fat.copy(alpha = 0.45f)
-                Body3DViewMode.COMPOSITE -> Color(0xFF38BDF8).copy(alpha = 0.45f)
-                Body3DViewMode.MUSCLE -> MetricPalette.Muscle.copy(alpha = 0.45f)
-            },
-        ),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1520))
-    ) {
-        Box(Modifier.fillMaxWidth()) {
-            Canvas(Modifier.matchParentSize()) {
-                val aura = when (viewMode) {
-                    Body3DViewMode.FAT -> MetricPalette.Fat
-                    Body3DViewMode.COMPOSITE -> Color(0xFF38BDF8)
-                    Body3DViewMode.MUSCLE -> MetricPalette.Muscle
-                }
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        listOf(
-                            aura.copy(alpha = 0.08f),
-                            Color(0xFF0D1520),
-                            Color(0xFF060A10)
-                        )
-                    )
+    BodyFigureCard(viewMode.tint()) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    when (viewMode) {
+                        Body3DViewMode.FAT -> "TUK V ČÁSTECH TĚLA"
+                        Body3DViewMode.COMPOSITE -> "3D POSTAVA · SVALY A TUK"
+                        Body3DViewMode.MUSCLE -> "SVALY V ČÁSTECH TĚLA"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = viewMode.tint(),
+                    letterSpacing = 1.0.sp
+                )
+                Text(
+                    "Withings Body Scan (${latest.dateLabel}) · " +
+                        if (activeUnitMode == BodyUnitMode.KG) "hodnoty v ${fmt.weightUnit()}"
+                        else "podíl v % dané části těla",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFCBD5E1)
                 )
             }
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            when (viewMode) {
-                                Body3DViewMode.FAT -> "TUK V ČÁSTECH TĚLA"
-                                Body3DViewMode.COMPOSITE -> "3D POSTAVA · SVALY A TUK"
-                                Body3DViewMode.MUSCLE -> "SVALY V ČÁSTECH TĚLA"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = when (viewMode) {
-                                Body3DViewMode.FAT -> MetricPalette.Fat
-                                Body3DViewMode.COMPOSITE -> Color(0xFF38BDF8)
-                                Body3DViewMode.MUSCLE -> MetricPalette.Muscle
-                            },
-                            letterSpacing = 1.0.sp
-                        )
-                        Text(
-                            "Withings Body Scan (${latest.dateLabel}) · " +
-                                if (activeUnitMode == BodyUnitMode.KG) "hodnoty v ${fmt.weightUnit()}"
-                                else "podíl v % dané části těla",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFCBD5E1)
-                        )
-                    }
-                    ChartInfoAction(remember { ChartInfoTexts.build(ChartKey.SEGMENTAL_TABLE) })
-                }
+            ChartInfoAction(remember { ChartInfoTexts.build(ChartKey.SEGMENTAL_TABLE) })
+        }
 
             // Interaktivní 3D postava tvarovaná přímo podle naměřených dat
             var genderOverride by remember { mutableStateOf(sl.settings.body3dGenderOverride) }
             val effectiveGender = genderOverride ?: (segBundle?.gender ?: 0)
             InteractiveBody3DFigure(
-                snapshots = list,
-                activeIndex = safeSnapIdx,
-                onActiveIndexChange = { activeSnapIdx = it },
-                viewMode = viewMode,
-                onViewModeChange = { viewMode = it },
-                unitMode = activeUnitMode,
-                selectedSegmentPos = selectedSegmentPos,
-                onSelectSegment = { selectedSegmentPos = it },
-                gender = effectiveGender,
-                onGenderChange = { g ->
-                    genderOverride = g
-                    sl.settings.body3dGenderOverride = g
-                },
-                weightByDate = segBundle?.weightByDate.orEmpty(),
-                visceralByDate = segBundle?.visceralByDate.orEmpty(),
-                fallbackWeightKg = segBundle?.latestWeightKg,
-                fallbackVisceralFat = segBundle?.latestVisceralFat,
-                periodLabel = activePeriodLabel,
+        snapshots = list,
+        activeIndex = safeSnapIdx,
+        onActiveIndexChange = { activeSnapIdx = it },
+        viewMode = viewMode,
+        onViewModeChange = { viewMode = it },
+        unitMode = activeUnitMode,
+        selectedSegmentPos = selectedSegmentPos,
+        onSelectSegment = { selectedSegmentPos = it },
+        gender = effectiveGender,
+        onGenderChange = { g ->
+            genderOverride = g
+            sl.settings.body3dGenderOverride = g
+        },
+        weightByDate = segBundle?.weightByDate.orEmpty(),
+        visceralByDate = segBundle?.visceralByDate.orEmpty(),
+        fallbackWeightKg = segBundle?.latestWeightKg,
+        fallbackVisceralFat = segBundle?.latestVisceralFat,
+        periodLabel = activePeriodLabel,
             )
 
             // Přepínač jednotky: Kilogramy (kg) vs Procenta (%)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = activeUnitMode == BodyUnitMode.KG,
-                    onClick = { setUnitMode(BodyUnitMode.KG) },
-                    leadingIcon = { Icon(PulseIcons.UnitPhysical, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    label = { Text("V kilogramech (${fmt.weightUnit()})", maxLines = 1) },
-                    modifier = Modifier.weight(1f)
-                )
-                FilterChip(
-                    selected = activeUnitMode == BodyUnitMode.PERCENT,
-                    onClick = { setUnitMode(BodyUnitMode.PERCENT) },
-                    leadingIcon = { Icon(PulseIcons.UnitPercent, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    label = { Text(stringResource(R.string.ui_v_procentech), maxLines = 1) },
-                    modifier = Modifier.weight(1f)
-                )
+        FilterChip(
+            selected = activeUnitMode == BodyUnitMode.KG,
+            onClick = { setUnitMode(BodyUnitMode.KG) },
+            leadingIcon = { Icon(PulseIcons.UnitPhysical, contentDescription = null, modifier = Modifier.size(16.dp)) },
+            label = { Text("V kilogramech (${fmt.weightUnit()})", maxLines = 1) },
+            modifier = Modifier.weight(1f)
+        )
+        FilterChip(
+            selected = activeUnitMode == BodyUnitMode.PERCENT,
+            onClick = { setUnitMode(BodyUnitMode.PERCENT) },
+            leadingIcon = { Icon(PulseIcons.UnitPercent, contentDescription = null, modifier = Modifier.size(16.dp)) },
+            label = { Text(stringResource(R.string.ui_v_procentech), maxLines = 1) },
+            modifier = Modifier.weight(1f)
+        )
             }
 
             // Hlavička tabulky
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(stringResource(R.string.ui_cast_tela), Modifier.weight(1.35f), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
-                Text(
-                    if (activeUnitMode == BodyUnitMode.KG) "Hmotnost (${fmt.weightUnit()})" else "Zastoupení (%)",
-                    Modifier.weight(1.0f),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF94A3B8)
-                )
-                Text(stringResource(R.string.ui_zmena_podil),
-                    Modifier.weight(1.1f),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF94A3B8)
-                )
+        Text(stringResource(R.string.ui_cast_tela), Modifier.weight(1.35f), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+        Text(
+            if (activeUnitMode == BodyUnitMode.KG) "Hmotnost (${fmt.weightUnit()})" else "Zastoupení (%)",
+            Modifier.weight(1.0f),
+            style = MaterialTheme.typography.labelSmall,
+            color = Color(0xFF94A3B8)
+        )
+        Text(stringResource(R.string.ui_zmena_podil),
+            Modifier.weight(1.1f),
+            style = MaterialTheme.typography.labelSmall,
+            color = Color(0xFF94A3B8)
+        )
             }
 
             BODY_SEGMENT_DEFS.forEach { (pos, label, segColor) ->
-                val kg = currentMap[pos] ?: 0.0
-                val prevKg = prevMap?.get(pos)
-                val diffKg = if (prevKg != null) kg - prevKg else null
-                val segFfm = latest.ffmByPos[pos] ?: latest.muscleByPos[pos] ?: 0.0
-                val segFat = latest.fatByPos[pos] ?: 0.0
-                val segTotal = (segFfm + segFat).coerceAtLeast(0.01)
-                val inSegmentPct = (kg / segTotal) * 100.0
-                val prevInSegmentPct = prev?.let { segmentPercentValue(it, pos, showFatMode) }
-                val diffPct = if (prevInSegmentPct != null) inSegmentPct - prevInSegmentPct else null
-                val shareOfTotalPct = (kg / totalVal) * 100.0
-                val isSelected = selectedSegmentPos == pos
+        val kg = currentMap[pos] ?: 0.0
+        val prevKg = prevMap?.get(pos)
+        val diffKg = if (prevKg != null) kg - prevKg else null
+        val segFfm = latest.ffmByPos[pos] ?: latest.muscleByPos[pos] ?: 0.0
+        val segFat = latest.fatByPos[pos] ?: 0.0
+        val segTotal = (segFfm + segFat).coerceAtLeast(0.01)
+        val inSegmentPct = (kg / segTotal) * 100.0
+        val prevInSegmentPct = prev?.let { segmentPercentValue(it, pos, showFatMode) }
+        val diffPct = if (prevInSegmentPct != null) inSegmentPct - prevInSegmentPct else null
+        val shareOfTotalPct = (kg / totalVal) * 100.0
+        val isSelected = selectedSegmentPos == pos
 
-                val rowHealthColor = if (showFatMode) {
-                    when {
-                        inSegmentPct <= 18.0 -> HealthGreen
-                        inSegmentPct <= 26.0 -> HealthAmber
-                        else -> HealthRed
-                    }
-                } else {
-                    when {
-                        inSegmentPct >= 75.0 -> HealthGreen
-                        inSegmentPct >= 65.0 -> HealthAmber
-                        else -> HealthRed
-                    }
+        val rowHealthColor = if (showFatMode) {
+            when {
+                inSegmentPct <= 18.0 -> HealthGreen
+                inSegmentPct <= 26.0 -> HealthAmber
+                else -> HealthRed
+            }
+        } else {
+            when {
+                inSegmentPct >= 75.0 -> HealthGreen
+                inSegmentPct >= 65.0 -> HealthAmber
+                else -> HealthRed
+            }
+        }
+
+        val diffVal = if (activeUnitMode == BodyUnitMode.KG) diffKg else diffPct
+        val diffColor = if (diffVal == null || kotlin.math.abs(diffVal) < 0.01) {
+            Color(0xFF94A3B8)
+        } else if (showFatMode) {
+            if (diffVal <= 0.0) HealthGreen else HealthRed
+        } else {
+            if (diffVal >= 0.0) HealthGreen else HealthRed
+        }
+
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (isSelected) segColor.copy(alpha = 0.16f) else Color(0xFF0F172A))
+                .clickable {
+                    selectedSegmentPos = if (isSelected) null else pos
                 }
-
-                val diffVal = if (activeUnitMode == BodyUnitMode.KG) diffKg else diffPct
-                val diffColor = if (diffVal == null || kotlin.math.abs(diffVal) < 0.01) {
-                    Color(0xFF94A3B8)
-                } else if (showFatMode) {
-                    if (diffVal <= 0.0) HealthGreen else HealthRed
-                } else {
-                    if (diffVal >= 0.0) HealthGreen else HealthRed
-                }
-
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isSelected) segColor.copy(alpha = 0.16f) else Color(0xFF0F172A))
-                        .clickable {
-                            selectedSegmentPos = if (isSelected) null else pos
-                        }
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(Modifier.weight(1.35f), verticalAlignment = Alignment.CenterVertically) {
-                            Text("● ", color = segColor, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-                            Text(
-                                label,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Text(
-                            if (activeUnitMode == BodyUnitMode.KG) fmt.weight(kg)
-                            else "${fmt.number(inSegmentPct, 1)} %",
-                            Modifier.weight(1.0f),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = rowHealthColor
-                        )
-                        Column(Modifier.weight(1.1f), horizontalAlignment = Alignment.End) {
-                            if (activeUnitMode == BodyUnitMode.KG && diffKg != null) {
-                                val s = if (diffKg >= 0) "+" else ""
-                                Text(
-                                    "$s${fmt.number(fmt.convertWeight(diffKg), 2)} ${fmt.weightUnit()}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = diffColor
-                                )
-                            } else if (activeUnitMode == BodyUnitMode.PERCENT && diffPct != null) {
-                                val s = if (diffPct >= 0) "+" else ""
-                                Text(
-                                    "$s${fmt.number(diffPct, 1)} %",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = diffColor
-                                )
-                            }
-                            Text(
-                                "${fmt.number(shareOfTotalPct, 1)} % z celku",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF94A3B8)
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    LinearProgressIndicator(
-                        progress = {
-                            if (activeUnitMode == BodyUnitMode.KG) (shareOfTotalPct / 60.0).toFloat().coerceIn(0.06f, 1f)
-                            else (inSegmentPct / 100.0).toFloat().coerceIn(0.06f, 1f)
-                        },
-                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
-                        color = rowHealthColor,
-                        trackColor = Color(0xFF1E293B)
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(Modifier.weight(1.35f), verticalAlignment = Alignment.CenterVertically) {
+                    Text("● ", color = segColor, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                Text(
+                    if (activeUnitMode == BodyUnitMode.KG) fmt.weight(kg)
+                    else "${fmt.number(inSegmentPct, 1)} %",
+                    Modifier.weight(1.0f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = rowHealthColor
+                )
+                Column(Modifier.weight(1.1f), horizontalAlignment = Alignment.End) {
+                    if (activeUnitMode == BodyUnitMode.KG && diffKg != null) {
+                        val s = if (diffKg >= 0) "+" else ""
+                        Text(
+                            "$s${fmt.number(fmt.convertWeight(diffKg), 2)} ${fmt.weightUnit()}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = diffColor
+                        )
+                    } else if (activeUnitMode == BodyUnitMode.PERCENT && diffPct != null) {
+                        val s = if (diffPct >= 0) "+" else ""
+                        Text(
+                            "$s${fmt.number(diffPct, 1)} %",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = diffColor
+                        )
+                    }
+                    Text(
+                        "${fmt.number(shareOfTotalPct, 1)} % z celku",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF94A3B8)
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            LinearProgressIndicator(
+                progress = {
+                    if (activeUnitMode == BodyUnitMode.KG) (shareOfTotalPct / 60.0).toFloat().coerceIn(0.06f, 1f)
+                    else (inSegmentPct / 100.0).toFloat().coerceIn(0.06f, 1f)
+                },
+                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
+                color = rowHealthColor,
+                trackColor = Color(0xFF1E293B)
+            )
+        }
             }
 
             // Vyhodnocení symetrie Levá vs. Pravá strana
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val armBalanced = kotlin.math.abs(armDiffPct) <= 5.0
-                val legBalanced = kotlin.math.abs(legDiffPct) <= 5.0
-                Card(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = CardDefaults.cardColors(containerColor = (if (armBalanced) HealthGreen else HealthAmber).copy(alpha = 0.12f))
-                ) {
-                    Column(Modifier.padding(8.dp)) {
-                        Text(stringResource(R.string.ui_symetrie_rukou_p_vs_l), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
-                        Text(
-                            if (armBalanced) "Vyvážené (${fmt.number(kotlin.math.abs(armDiffPct), 1)} %)"
-                            else "Rozdíl ${fmt.number(kotlin.math.abs(armDiffPct), 1)} %",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (armBalanced) HealthGreen else HealthAmber
-                        )
-                    }
-                }
-                Card(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = CardDefaults.cardColors(containerColor = (if (legBalanced) HealthGreen else HealthAmber).copy(alpha = 0.12f))
-                ) {
-                    Column(Modifier.padding(8.dp)) {
-                        Text(stringResource(R.string.ui_symetrie_nohou_p_vs_l), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
-                        Text(
-                            if (legBalanced) "Vyvážené (${fmt.number(kotlin.math.abs(legDiffPct), 1)} %)"
-                            else "Rozdíl ${fmt.number(kotlin.math.abs(legDiffPct), 1)} %",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (legBalanced) HealthGreen else HealthAmber
-                        )
-                    }
-                }
+        val armBalanced = kotlin.math.abs(armDiffPct) <= 5.0
+        val legBalanced = kotlin.math.abs(legDiffPct) <= 5.0
+        Card(
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(10.dp),
+            colors = CardDefaults.cardColors(containerColor = (if (armBalanced) HealthGreen else HealthAmber).copy(alpha = 0.12f))
+        ) {
+            Column(Modifier.padding(8.dp)) {
+                Text(stringResource(R.string.ui_symetrie_rukou_p_vs_l), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                Text(
+                    if (armBalanced) "Vyvážené (${fmt.number(kotlin.math.abs(armDiffPct), 1)} %)"
+                    else "Rozdíl ${fmt.number(kotlin.math.abs(armDiffPct), 1)} %",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (armBalanced) HealthGreen else HealthAmber
+                )
+            }
+        }
+        Card(
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(10.dp),
+            colors = CardDefaults.cardColors(containerColor = (if (legBalanced) HealthGreen else HealthAmber).copy(alpha = 0.12f))
+        ) {
+            Column(Modifier.padding(8.dp)) {
+                Text(stringResource(R.string.ui_symetrie_nohou_p_vs_l), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                Text(
+                    if (legBalanced) "Vyvážené (${fmt.number(kotlin.math.abs(legDiffPct), 1)} %)"
+                    else "Rozdíl ${fmt.number(kotlin.math.abs(legDiffPct), 1)} %",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (legBalanced) HealthGreen else HealthAmber
+                )
+            }
+        }
             }
 
             // Rozklikávací přepínač grafu pro jednotlivé části těla
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                FilterChip(
-                    selected = selectedSegmentPos == null,
-                    onClick = { selectedSegmentPos = null },
-                    label = { Text(stringResource(R.string.ui_vsechny_casti_v_grafu), maxLines = 1) }
-                )
-                BODY_SEGMENT_DEFS.forEach { (pos, label, _) ->
-                    FilterChip(
-                        selected = selectedSegmentPos == pos,
-                        onClick = { selectedSegmentPos = pos },
-                        label = { Text(label.substringBefore(" ("), maxLines = 1) }
-                    )
-                }
+        FilterChip(
+            selected = selectedSegmentPos == null,
+            onClick = { selectedSegmentPos = null },
+            label = { Text(stringResource(R.string.ui_vsechny_casti_v_grafu), maxLines = 1) }
+        )
+        BODY_SEGMENT_DEFS.forEach { (pos, label, _) ->
+            FilterChip(
+                selected = selectedSegmentPos == pos,
+                onClick = { selectedSegmentPos = pos },
+                label = { Text(label.substringBefore(" ("), maxLines = 1) }
+            )
+        }
             }
 
             // Graf vybrané části těla nebo všech částí
             val modeList = remember(list, showFatMode) {
-                list.filter { snap ->
-                    val map = if (showFatMode) snap.fatByPos else snap.muscleByPos
-                    map.values.any { it > 0.05 } && map.values.sum() > (if (showFatMode) 3.0 else 30.0)
-                }
+        list.filter { snap ->
+            val map = if (showFatMode) snap.fatByPos else snap.muscleByPos
+            map.values.any { it > 0.05 } && map.values.sum() > (if (showFatMode) 3.0 else 30.0)
+        }
             }.ifEmpty { list }
             val chartUnitStr = if (activeUnitMode == BodyUnitMode.KG) fmt.weightUnit() else "%"
             val selectedDef = BODY_SEGMENT_DEFS.firstOrNull { it.first == selectedSegmentPos }
             if (selectedDef != null) {
-                val (pos, label, segColor) = selectedDef
-                val rawPairs = modeList.mapNotNull { snap ->
-                    val v = if (activeUnitMode == BodyUnitMode.KG) {
-                        val map = if (showFatMode) snap.fatByPos else snap.muscleByPos
-                        map[pos]?.takeIf { it > 0.05 }?.let(fmt::convertWeight)
-                    } else {
-                        segmentPercentValue(snap, pos, showFatMode)
-                    }
-                    if (v != null) snap.dateLabel.takeLast(5) to v else null
-                }
-                val sortedVals = rawPairs.map { it.second }.sorted()
-                val med = if (sortedVals.isNotEmpty()) sortedVals[sortedVals.size / 2] else 1.0
-                val filteredPairs = rawPairs.filter { it.second in (med * 0.55)..(med * 1.45) }.ifEmpty { rawPairs }
-                Text(
-                    "Vývoj – $label (${if (showFatMode) "Tuk" else "Svaly"} v $chartUnitStr · ${filteredPairs.size} měření)",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = segColor
-                )
-                LineChart(
-                    values = filteredPairs.map { it.second },
-                    band = null,
-                    color = segColor,
-                    unit = chartUnitStr,
-                    xLabels = filteredPairs.map { it.first },
-                    showInfo = false,
-                    embedded = true
-                )
+        val (pos, label, segColor) = selectedDef
+        val rawPairs = modeList.mapNotNull { snap ->
+            val v = if (activeUnitMode == BodyUnitMode.KG) {
+                val map = if (showFatMode) snap.fatByPos else snap.muscleByPos
+                map[pos]?.takeIf { it > 0.05 }?.let(fmt::convertWeight)
             } else {
-                val xLabels = modeList.map { it.dateLabel.takeLast(5) }
-                val multiSeries = BODY_SEGMENT_DEFS.map { (pos, label, segColor) ->
-                    val rawPosVals = modeList.map { snap ->
-                        if (activeUnitMode == BodyUnitMode.KG) {
-                            val map = if (showFatMode) snap.fatByPos else snap.muscleByPos
-                            map[pos]?.takeIf { it > 0.05 }?.let(fmt::convertWeight)
-                        } else {
-                            segmentPercentValue(snap, pos, showFatMode)
-                        }
-                    }
-                    val nonNullSorted = rawPosVals.filterNotNull().sorted()
-                    val med = if (nonNullSorted.isNotEmpty()) nonNullSorted[nonNullSorted.size / 2] else 1.0
-                    val vals = rawPosVals.map { v -> v?.takeIf { it in (med * 0.55)..(med * 1.45) } }
-                    SeriesItem(
-                        id = "seg-$pos",
-                        label = label.substringBefore(" ("),
-                        color = segColor,
-                        values = vals,
-                        unit = chartUnitStr
-                    )
-                }
-                MultiSeriesLineChart(
-                    series = multiSeries,
-                    xLabels = xLabels,
-                    title = if (showFatMode) "Porovnání tuku v částech těla ($chartUnitStr)"
-                    else "Porovnání svalů v částech těla ($chartUnitStr)",
-                    showInfo = false,
-                    embedded = true,
-                    defaultIndependentScale = false,
-                )
+                segmentPercentValue(snap, pos, showFatMode)
             }
-            }
+            if (v != null) snap.dateLabel.takeLast(5) to v else null
         }
+        val sortedVals = rawPairs.map { it.second }.sorted()
+        val med = if (sortedVals.isNotEmpty()) sortedVals[sortedVals.size / 2] else 1.0
+        val filteredPairs = rawPairs.filter { it.second in (med * 0.55)..(med * 1.45) }.ifEmpty { rawPairs }
+        Text(
+            "Vývoj – $label (${if (showFatMode) "Tuk" else "Svaly"} v $chartUnitStr · ${filteredPairs.size} měření)",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = segColor
+        )
+        LineChart(
+            values = filteredPairs.map { it.second },
+            band = null,
+            color = segColor,
+            unit = chartUnitStr,
+            xLabels = filteredPairs.map { it.first },
+            showInfo = false,
+            embedded = true
+        )
+            } else {
+        val xLabels = modeList.map { it.dateLabel.takeLast(5) }
+        val multiSeries = BODY_SEGMENT_DEFS.map { (pos, label, segColor) ->
+            val rawPosVals = modeList.map { snap ->
+                if (activeUnitMode == BodyUnitMode.KG) {
+                    val map = if (showFatMode) snap.fatByPos else snap.muscleByPos
+                    map[pos]?.takeIf { it > 0.05 }?.let(fmt::convertWeight)
+                } else {
+                    segmentPercentValue(snap, pos, showFatMode)
+                }
+            }
+            val nonNullSorted = rawPosVals.filterNotNull().sorted()
+            val med = if (nonNullSorted.isNotEmpty()) nonNullSorted[nonNullSorted.size / 2] else 1.0
+            val vals = rawPosVals.map { v -> v?.takeIf { it in (med * 0.55)..(med * 1.45) } }
+            SeriesItem(
+                id = "seg-$pos",
+                label = label.substringBefore(" ("),
+                color = segColor,
+                values = vals,
+                unit = chartUnitStr
+            )
+        }
+        MultiSeriesLineChart(
+            series = multiSeries,
+            xLabels = xLabels,
+            title = if (showFatMode) "Porovnání tuku v částech těla ($chartUnitStr)"
+            else "Porovnání svalů v částech těla ($chartUnitStr)",
+            showInfo = false,
+            embedded = true,
+            defaultIndependentScale = false,
+        )
+            }
     }
 }
 

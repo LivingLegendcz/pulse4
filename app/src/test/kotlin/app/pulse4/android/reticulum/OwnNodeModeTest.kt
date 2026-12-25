@@ -3,19 +3,13 @@ package app.pulse4.android.reticulum
 import app.pulse4.android.data.NetworkMode
 import app.pulse4.android.data.Settings
 import app.pulse4.android.withJdbcRoomDb
-import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
-import java.nio.file.Files
-import java.security.MessageDigest
-import java.util.Base64
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
-import org.bouncycastle.crypto.params.X25519PrivateKeyParameters
 
 /**
  * The connection option "Vlastní vybraný uzel" ("connect only to the node you choose") must really connect to the
@@ -24,28 +18,17 @@ import org.bouncycastle.crypto.params.X25519PrivateKeyParameters
  */
 class OwnNodeModeTest {
 
-    private val bridges = ArrayList<ReticulumBridge>()
+    private val bridges = TestBridges()
     private val nodes = ArrayList<FakeTransportNode>()
-    private val dirs = ArrayList<File>()
 
     @AfterTest
     fun cleanUp() {
-        bridges.forEach { runCatching { it.stop() } }
+        bridges.close()
         nodes.forEach { runCatching { it.close() } }
-        dirs.forEach { it.deleteRecursively() }
     }
 
     private fun bridge(settings: Settings, seed: ByteArray): ReticulumBridge {
-        val dir = Files.createTempDirectory("pulse4-own-node").toFile().also { dirs += it }
-        return ReticulumBridge(
-            context = null,
-            secrets = null,
-            settings = settings,
-            filesDirOverride = dir,
-            identitySeedOverride = seed,
-            propagationNodeOverride = null,
-            networkModeOverride = null,
-        ).also { bridges += it }
+        return bridges.create(settings, seed)
     }
 
     /** `true` when the bridge opened a TCP connection to the configured node within [waitMs]. */
@@ -109,21 +92,6 @@ class OwnNodeModeTest {
         }
     }
 
-    private fun pub64B64(seed: ByteArray): String {
-        val ed = Ed25519PrivateKeyParameters(seed, 0).generatePublicKey().encoded
-        val x = X25519PrivateKeyParameters(MessageDigest.getInstance("SHA-256").digest(seed), 0).generatePublicKey().encoded
-        return Base64.getEncoder().encodeToString(x + ed)
-    }
-
-    private fun waitUntil(timeoutMs: Long, what: String, cond: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (cond()) return
-            Thread.sleep(20)
-        }
-        assertTrue(cond(), "timed out after $timeoutMs ms waiting for: $what")
-    }
-
     @Test
     fun twoPhonesInOwnNodeModeExchangeAMessageThroughTheirNode() = withJdbcRoomDb { db ->
         val node = FakeTransportNode().also { nodes += it }
@@ -135,13 +103,13 @@ class OwnNodeModeTest {
         }
         val seedA = ByteArray(32) { (0x31 + it).toByte() }
         val seedB = ByteArray(32) { (0x52 + it).toByte() }
-        val hashA = ReticulumBridge.derivePrimaryDeliveryHash(pub64B64(seedA))
-        val hashB = ReticulumBridge.derivePrimaryDeliveryHash(pub64B64(seedB))
+        val hashA = ReticulumBridge.derivePrimaryDeliveryHash(testPub64B64(seedA))
+        val hashB = ReticulumBridge.derivePrimaryDeliveryHash(testPub64B64(seedB))
         val b = bridge(settings, seedB).also { it.ensureStarted() }
         val a = bridge(settings, seedA).also { it.ensureStarted() }
         waitUntil(15_000, "both phones known to the node") { node.knowsPathTo(hashA) && node.knowsPathTo(hashB) }
-        a.addContact(pub64B64(seedB))
-        b.addContact(pub64B64(seedA))
+        a.addContact(testPub64B64(seedB))
+        b.addContact(testPub64B64(seedA))
 
         val content = "{\"d\":\"own-node\"}"
         a.send(hashB, content, propagated = false, eventId = "evt-own-node")

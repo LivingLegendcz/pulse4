@@ -1,8 +1,5 @@
 package app.pulse4.android.ui
 
-import app.pulse4.ui.VisceralFatScale
-import app.pulse4.android.R
-import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -38,6 +35,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -58,12 +58,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.pulse4.android.ui.theme.MutedText
+import app.pulse4.android.R
 import app.pulse4.android.ui.theme.GlacierSecondaryDark
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
 import app.pulse4.android.ui.theme.MineralBackgroundDark
@@ -72,8 +74,10 @@ import app.pulse4.android.ui.theme.MineralOnSurfaceVariantDark
 import app.pulse4.android.ui.theme.MineralOutlineDark
 import app.pulse4.android.ui.theme.MineralSurfaceDark
 import app.pulse4.android.ui.theme.MineralSurfaceVariantDark
+import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.android.ui.theme.SagePrimaryDark
 import app.pulse4.ui.Body3DModel
+import app.pulse4.ui.VisceralFatScale
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -115,6 +119,7 @@ data class WholeBody3DSnapshot(
 }
 
 private val SEAM_STROKE = Stroke(width = 0.9f)
+private const val BODY_PITCH_RAD = -0.07f
 private val PEDESTAL_STROKE = Stroke(width = 1.2f)
 
 internal data class CalloutBadgeLayout(
@@ -197,6 +202,457 @@ private fun segmentRimColor(
     }
 }
 
+/** Natočení kamery, plynulý dojezd na předvolbu a pulz břišního tuku; společné pro obě 3D postavy. */
+@Stable
+private class Body3DCamera {
+    var yawRad by mutableFloatStateOf(0.18f) // slight 10° 3/4 hero angle on first render
+    var autoRotate by mutableStateOf(false)
+    var targetYawRad by mutableStateOf<Float?>(null)
+
+    // Stav předvoleb kamery se mění jen při překročení hranice, ne každý snímek otáčení.
+    val nearFront by derivedStateOf { isNearYaw(yawRad, 0f) }
+    val nearSide by derivedStateOf { isNearYaw(yawRad, (PI / 2.2).toFloat()) }
+    val nearBack by derivedStateOf { isNearYaw(yawRad, PI.toFloat()) }
+
+    // Keep pulsePhase as State object so only Canvas draw scope observes it (zero Composable recompositions!)
+    val pulsePhaseState = mutableFloatStateOf(0f)
+
+    fun turnTo(targetRad: Float) {
+        autoRotate = false
+        targetYawRad = targetRad
+    }
+}
+
+@Composable
+private fun rememberBody3DCamera(showVisceralLoop: Boolean): Body3DCamera {
+    val camera = remember { Body3DCamera() }
+    LaunchedEffect(camera.autoRotate, camera.targetYawRad, showVisceralLoop) {
+        if (!camera.autoRotate && camera.targetYawRad == null && !showVisceralLoop) return@LaunchedEffect
+        var lastNs = 0L
+        var lastPulseNs = 0L
+        while (camera.autoRotate || camera.targetYawRad != null || showVisceralLoop) {
+            withFrameNanos { nowNs ->
+                if (lastNs != 0L) {
+                    val dt = ((nowNs - lastNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                    if (camera.autoRotate || camera.targetYawRad != null) {
+                        if (showVisceralLoop) {
+                            camera.pulsePhaseState.floatValue = (camera.pulsePhaseState.floatValue + dt * 2.2f) % (2f * PI.toFloat())
+                            lastPulseNs = nowNs
+                        }
+                        if (camera.autoRotate) {
+                            camera.yawRad = normalizeAngle(camera.yawRad + dt * 0.72f)
+                        } else if (camera.targetYawRad != null) {
+                            val target = camera.targetYawRad!!
+                            val diff = shortestAngleDiff(camera.yawRad, target)
+                            if (abs(diff) < 0.01f) {
+                                camera.yawRad = normalizeAngle(target)
+                                camera.targetYawRad = null
+                            } else {
+                                camera.yawRad = normalizeAngle(camera.yawRad + diff * (dt * 9.5f).coerceAtMost(0.45f))
+                            }
+                        }
+                    } else if (showVisceralLoop && (nowNs - lastPulseNs) >= 33_000_000L) {
+                        // Throttle idle breathing glow to ~30fps instead of 120Hz GPU redraws
+                        val pdt = if (lastPulseNs == 0L) 0.033f else ((nowNs - lastPulseNs) / 1_000_000_000f).coerceIn(0f, 0.1f)
+                        camera.pulsePhaseState.floatValue = (camera.pulsePhaseState.floatValue + pdt * 2.2f) % (2f * PI.toFloat())
+                        lastPulseNs = nowNs
+                    }
+                }
+                lastNs = nowNs
+            }
+        }
+    }
+    return camera
+}
+
+/** Přehrávání „Proměny postavy“; vrací stav, který zapíná a vypíná tlačítko u posuvníku. */
+@Composable
+private fun rememberTimelinePlayback(snapshots: List<*>, safeIdx: Int, onActiveIndexChange: (Int) -> Unit): MutableState<Boolean> {
+    val playback = remember { mutableStateOf(false) }
+    var playingTimeline by playback
+    LaunchedEffect(snapshots) {
+        playingTimeline = false
+    }
+
+    LaunchedEffect(playingTimeline, snapshots) {
+        if (!playingTimeline || snapshots.size < 2) return@LaunchedEffect
+        var idx = if (safeIdx >= snapshots.lastIndex) 0 else safeIdx
+        while (playingTimeline) {
+            onActiveIndexChange(idx)
+            delay(650L)
+            idx++
+            if (idx > snapshots.lastIndex) {
+                playingTimeline = false
+                break
+            }
+        }
+    }
+    return playback
+}
+
+private fun Body3DViewMode.accentGlow(): Color = when (this) {
+    Body3DViewMode.MUSCLE -> MetricPalette.Muscle
+    Body3DViewMode.FAT -> MetricPalette.Fat
+    Body3DViewMode.COMPOSITE -> GlacierSecondaryDark
+}
+
+/** 3D mode switcher: Svaly · Tuk · 3D Mix */
+@Composable
+private fun Body3DModeChips(viewMode: Body3DViewMode, onViewModeChange: (Body3DViewMode) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChip(
+            selected = viewMode == Body3DViewMode.MUSCLE,
+            onClick = { onViewModeChange(Body3DViewMode.MUSCLE) },
+            leadingIcon = { Icon(PulseIcons.Muscle, contentDescription = null, modifier = Modifier.size(15.dp)) },
+            label = { Text(stringResource(R.string.ui_svaly), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
+            modifier = Modifier.weight(1f),
+        )
+        FilterChip(
+            selected = viewMode == Body3DViewMode.FAT,
+            onClick = { onViewModeChange(Body3DViewMode.FAT) },
+            leadingIcon = { Icon(PulseIcons.BodyFat, contentDescription = null, modifier = Modifier.size(15.dp)) },
+            label = { Text(stringResource(R.string.ui_tuk), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
+            modifier = Modifier.weight(1f),
+        )
+        FilterChip(
+            selected = viewMode == Body3DViewMode.COMPOSITE,
+            onClick = { onViewModeChange(Body3DViewMode.COMPOSITE) },
+            leadingIcon = { Icon(Icons.Outlined.Autorenew, contentDescription = null, modifier = Modifier.size(15.dp)) },
+            label = { Text(stringResource(R.string.ui_t_3d_mix), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/** Nordic obsidian mineral backdrop matching Oura / Pulse4 cards. */
+private fun Modifier.body3DStage(height: Dp, accentGlow: Color): Modifier = this
+    .fillMaxWidth()
+    .height(height)
+    .clip(RoundedCornerShape(18.dp))
+    .background(
+        Brush.radialGradient(
+            colors = listOf(
+                accentGlow.copy(alpha = 0.11f),
+                MineralSurfaceDark,
+                MineralBackgroundDark,
+            ),
+        ),
+    )
+    .border(1.dp, MineralOutlineDark, RoundedCornerShape(18.dp))
+
+/**
+ * Projekce závisí na úhlu jen uvnitř derivedStateOf: čte se v draw fázi (a v layoutu štítků), takže otáčení
+ * nepřekomponuje celou obrazovku každý snímek, jen překreslí plátno (bod 7 analýzy).
+ */
+@Composable
+private fun rememberBody3DScene(mesh: Body3DModel.Mesh, camera: Body3DCamera, widthPx: Float, heightPx: Float): State<Body3DModel.ProjectedScene> {
+    val projectionScratch = remember { Body3DModel.ProjectionScratch() }
+    return remember(mesh, widthPx, heightPx) {
+        derivedStateOf {
+            Body3DModel.project(
+                mesh = mesh,
+                yawRad = camera.yawRad,
+                pitchRad = BODY_PITCH_RAD,
+                viewportWidth = widthPx,
+                viewportHeight = heightPx,
+                scratch = projectionScratch,
+            )
+        }
+    }
+}
+
+private fun Modifier.dragToRotate(camera: Body3DCamera): Modifier = pointerInput(Unit) {
+    detectHorizontalDragGestures(
+        onDragStart = {
+            camera.autoRotate = false
+            camera.targetYawRad = null
+        },
+        onHorizontalDrag = { _, dragAmount ->
+            camera.yawRad = normalizeAngle(camera.yawRad + dragAmount * 0.011f)
+        },
+    )
+}
+
+/** Barvy segmentů a znovupoužité cesty pro kreslení postavy; barvy se počítají jen při změně režimu nebo výběru. */
+private class Body3DPaint(val accentGlow: Color, val accentLut: Array<Color>, val rimLut: Array<Color>, val selectedSegmentPos: Int?) {
+    val bodyPath = Path()
+    val pedestalPath = Path()
+}
+
+@Composable
+private fun rememberBody3DPaint(viewMode: Body3DViewMode, factors: Body3DModel.MorphFactors, selectedSegmentPos: Int?): Body3DPaint =
+    remember(viewMode, factors, selectedSegmentPos) {
+        Body3DPaint(
+            accentGlow = viewMode.accentGlow(),
+            accentLut = Array(16) { segId -> segmentAccentForMode(segId, viewMode, factors) },
+            rimLut = Array(16) { segId -> segmentRimColor(segId, viewMode, factors, selectedSegmentPos == segId) },
+            selectedSegmentPos = selectedSegmentPos,
+        )
+    }
+
+/** Holographic pedestal, volumetric body mesh in painter's back-to-front order and the visceral core ([visceralFat] `null` = hidden). */
+private fun DrawScope.drawBody3D(scene: Body3DModel.ProjectedScene, camera: Body3DCamera, paint: Body3DPaint, visceralFat: Double?) {
+    drawHolographicPedestal(
+        yawRad = camera.yawRad,
+        pitchRad = BODY_PITCH_RAD,
+        width = size.width,
+        height = size.height,
+        accent = paint.accentGlow,
+        ringPath = paint.pedestalPath,
+    )
+    val selectedSegmentPos = paint.selectedSegmentPos
+    val reusablePath = paint.bodyPath
+    val currentPulse = if (visceralFat != null) camera.pulsePhaseState.floatValue else 0f
+    var visceralDrawn = false
+
+    for (t in scene.triangles) {
+        if (visceralFat != null && !visceralDrawn && t.depth >= scene.visceralDepth) {
+            drawVisceralCore(
+                cx = scene.visceralCenterX,
+                cy = scene.visceralCenterY,
+                radius = scene.visceralScreenRadius,
+                visceralFat = visceralFat,
+                pulsePhase = currentPulse,
+            )
+            visceralDrawn = true
+        }
+
+        val segIdx = t.segmentId.coerceIn(0, 15)
+        val isSelected = selectedSegmentPos == t.segmentId
+        val isDimmed = selectedSegmentPos != null && !isSelected && t.segmentId != Body3DModel.SEG_NEUTRAL
+        val accent = paint.accentLut[segIdx]
+        val rim = paint.rimLut[segIdx]
+
+        val shaded = shadeObsidianSculpture(
+            accent = accent,
+            rim = rim,
+            diffuse = t.diffuse,
+            fill = t.fill,
+            fresnel = t.fresnel,
+            specular = t.specular,
+            isSelected = isSelected,
+            isDimmed = isDimmed,
+            isNeutral = t.segmentId == Body3DModel.SEG_NEUTRAL,
+            translucentTrunk = visceralFat != null && t.segmentId == Body3DModel.SEG_TRUNK && t.depth > scene.visceralDepth,
+        )
+
+        reusablePath.reset()
+        reusablePath.moveTo(t.x0, t.y0)
+        reusablePath.lineTo(t.x1, t.y1)
+        reusablePath.lineTo(t.x2, t.y2)
+        reusablePath.close()
+        drawPath(path = reusablePath, color = shaded)
+        // Hairline same-color stroke seals sub-pixel anti-aliasing seams between adjacent triangles
+        drawPath(path = reusablePath, color = shaded, style = SEAM_STROKE)
+
+        // Whisper-subtle anatomical contour line (accentuates 3D curvature without wireframe clutter)
+        if (t.contourEdge && t.fresnel < 0.80f) {
+            val lineAlpha = when {
+                isSelected -> 0.40f
+                isDimmed -> 0.04f
+                t.segmentId == Body3DModel.SEG_NEUTRAL -> 0.08f
+                else -> 0.14f
+            }
+            drawLine(
+                color = rim.copy(alpha = lineAlpha),
+                start = Offset(t.x0, t.y0),
+                end = Offset(t.x1, t.y1),
+                strokeWidth = if (isSelected) 1.5f else 0.9f,
+            )
+        }
+    }
+    if (visceralFat != null && !visceralDrawn) {
+        drawVisceralCore(
+            cx = scene.visceralCenterX,
+            cy = scene.visceralCenterY,
+            radius = scene.visceralScreenRadius,
+            visceralFat = visceralFat,
+            pulsePhase = currentPulse,
+        )
+    }
+}
+
+/** Top HUD: angle + Muž/Žena toggle. */
+@Composable
+private fun Body3DAngleAndGender(camera: Body3DCamera, gender: Int, onGenderChange: ((Int) -> Unit)?, accentGlow: Color) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        YawDegreeBadge(yawRad = { camera.yawRad })
+        if (onGenderChange != null) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MineralSurfaceDark.copy(alpha = 0.85f),
+                border = BorderStroke(1.dp, MineralOutlineDark),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val maleSel = gender != 1
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(topStart = 9.dp, bottomStart = 9.dp))
+                            .background(if (maleSel) accentGlow.copy(alpha = 0.24f) else Color.Transparent)
+                            .clickable { onGenderChange(0) }
+                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                    ) {
+                        Text(
+                            text = "♂ Muž",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            fontWeight = if (maleSel) FontWeight.Bold else FontWeight.Normal,
+                            color = if (maleSel) MineralOnSurfaceDark else MineralOnSurfaceVariantDark,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(topEnd = 9.dp, bottomEnd = 9.dp))
+                            .background(if (!maleSel) accentGlow.copy(alpha = 0.24f) else Color.Transparent)
+                            .clickable { onGenderChange(1) }
+                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                    ) {
+                        Text(
+                            text = "♀ Žena",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            fontWeight = if (!maleSel) FontWeight.Bold else FontWeight.Normal,
+                            color = if (!maleSel) MineralOnSurfaceDark else MineralOnSurfaceVariantDark,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Camera angle preset buttons + 360° auto-orbit toggle */
+@Composable
+private fun Body3DCameraRow(camera: Body3DCamera, accentGlow: Color) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CameraPresetChip("Zepředu", active = !camera.autoRotate && camera.nearFront, modifier = Modifier.weight(1f)) { camera.turnTo(0f) }
+        CameraPresetChip("Z boku", active = !camera.autoRotate && camera.nearSide, modifier = Modifier.weight(1f)) { camera.turnTo((PI / 2.2).toFloat()) }
+        CameraPresetChip("Zezadu", active = !camera.autoRotate && camera.nearBack, modifier = Modifier.weight(1f)) { camera.turnTo(PI.toFloat()) }
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = if (camera.autoRotate) accentGlow.copy(alpha = 0.18f) else MineralSurfaceDark,
+            border = BorderStroke(1.dp, if (camera.autoRotate) accentGlow else MineralOutlineDark),
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .clickable {
+                    camera.targetYawRad = null
+                    camera.autoRotate = !camera.autoRotate
+                },
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = if (camera.autoRotate) Icons.Outlined.Pause else Icons.Outlined.Autorenew,
+                    contentDescription = "Otáčet 360°",
+                    tint = if (camera.autoRotate) accentGlow else MineralOnSurfaceVariantDark,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = "360°",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (camera.autoRotate) accentGlow else MineralOnSurfaceVariantDark,
+                )
+            }
+        }
+    }
+}
+
+/** Historical time-lapse morphing scrubber ("Proměna postavy v čase") */
+@Composable
+private fun Body3DTimeline(
+    dateLabel: String,
+    changeSummary: String,
+    periodLabel: String?,
+    safeIdx: Int,
+    count: Int,
+    accentGlow: Color,
+    playback: MutableState<Boolean>,
+    onActiveIndexChange: (Int) -> Unit,
+) {
+    var playingTimeline by playback
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MineralSurfaceDark,
+        border = BorderStroke(1.dp, MineralOutlineDark),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Surface(
+                        shape = CircleShape,
+                        color = accentGlow.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, accentGlow.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .clickable { playingTimeline = !playingTimeline },
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (playingTimeline) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                                contentDescription = "Přehrát proměnu",
+                                tint = accentGlow,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                    Column {
+                        Text(
+                            "Proměna postavy${periodLabel?.let { " ($it)" }.orEmpty()} · $dateLabel",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MineralOnSurfaceDark,
+                        )
+                        Text(
+                            changeSummary,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = JetBrainsMonoFamily,
+                            fontSize = 10.sp,
+                            color = MineralOnSurfaceVariantDark,
+                        )
+                    }
+                }
+                Text(
+                    "${safeIdx + 1}/$count",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = JetBrainsMonoFamily,
+                    color = MineralOnSurfaceVariantDark,
+                )
+            }
+            Slider(
+                value = safeIdx.toFloat(),
+                onValueChange = {
+                    playingTimeline = false
+                    onActiveIndexChange(it.roundToInt().coerceIn(0, count - 1))
+                },
+                valueRange = 0f..(count - 1).toFloat(),
+                colors = SliderDefaults.colors(
+                    thumbColor = accentGlow,
+                    activeTrackColor = accentGlow,
+                    inactiveTrackColor = MineralOutlineDark,
+                ),
+                modifier = Modifier.fillMaxWidth().height(28.dp),
+            )
+        }
+    }
+}
+
 /**
  * Interactive 3D parametric human figure morphed directly from Withings Body Scan segmental data.
  *
@@ -247,127 +703,20 @@ fun InteractiveBody3DFigure(
     }
     val mesh = remember(morphInput) { Body3DModel.buildMesh(morphInput) }
 
-    // Camera yaw (radians) & gentle auto-orbit / preset target
-    var yawRad by remember { mutableFloatStateOf(0.18f) } // slight 10° 3/4 hero angle on first render
-    var autoRotate by remember { mutableStateOf(false) }
-    var targetYawRad by remember { mutableStateOf<Float?>(null) }
-    // Stav předvoleb kamery se mění jen při překročení hranice, ne každý snímek otáčení.
-    val nearFront by remember { derivedStateOf { isNearYaw(yawRad, 0f) } }
-    val nearSide by remember { derivedStateOf { isNearYaw(yawRad, (PI / 2.2).toFloat()) } }
-    val nearBack by remember { derivedStateOf { isNearYaw(yawRad, PI.toFloat()) } }
-    // Keep pulsePhase as State object so only Canvas draw scope observes it (zero Composable recompositions!)
-    val pulsePhaseState = remember { mutableFloatStateOf(0f) }
-    val showVisceralLoop = (viewMode == Body3DViewMode.FAT || viewMode == Body3DViewMode.COMPOSITE) && snapVisceral != null
-
-    // Historical time-lapse playback
-    var playingTimeline by remember { mutableStateOf(false) }
-
-    LaunchedEffect(autoRotate, targetYawRad, showVisceralLoop) {
-        if (!autoRotate && targetYawRad == null && !showVisceralLoop) return@LaunchedEffect
-        var lastNs = 0L
-        var lastPulseNs = 0L
-        while (autoRotate || targetYawRad != null || showVisceralLoop) {
-            withFrameNanos { nowNs ->
-                if (lastNs != 0L) {
-                    val dt = ((nowNs - lastNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                    if (autoRotate || targetYawRad != null) {
-                        if (showVisceralLoop) {
-                            pulsePhaseState.floatValue = (pulsePhaseState.floatValue + dt * 2.2f) % (2f * PI.toFloat())
-                            lastPulseNs = nowNs
-                        }
-                        if (autoRotate) {
-                            yawRad = normalizeAngle(yawRad + dt * 0.72f)
-                        } else if (targetYawRad != null) {
-                            val target = targetYawRad!!
-                            val diff = shortestAngleDiff(yawRad, target)
-                            if (abs(diff) < 0.01f) {
-                                yawRad = normalizeAngle(target)
-                                targetYawRad = null
-                            } else {
-                                yawRad = normalizeAngle(yawRad + diff * (dt * 9.5f).coerceAtMost(0.45f))
-                            }
-                        }
-                    } else if (showVisceralLoop && (nowNs - lastPulseNs) >= 33_000_000L) {
-                        // Throttle idle breathing glow to ~30fps instead of 120Hz GPU redraws
-                        val pdt = if (lastPulseNs == 0L) 0.033f else ((nowNs - lastPulseNs) / 1_000_000_000f).coerceIn(0f, 0.1f)
-                        pulsePhaseState.floatValue = (pulsePhaseState.floatValue + pdt * 2.2f) % (2f * PI.toFloat())
-                        lastPulseNs = nowNs
-                    }
-                }
-                lastNs = nowNs
-            }
-        }
-    }
-
-    LaunchedEffect(snapshots) {
-        playingTimeline = false
-    }
-
-    LaunchedEffect(playingTimeline, snapshots) {
-        if (!playingTimeline || snapshots.size < 2) return@LaunchedEffect
-        var idx = if (safeIdx >= snapshots.lastIndex) 0 else safeIdx
-        while (playingTimeline) {
-            onActiveIndexChange(idx)
-            delay(650L)
-            idx++
-            if (idx > snapshots.lastIndex) {
-                playingTimeline = false
-                break
-            }
-        }
-    }
-
-    val accentGlow = when (viewMode) {
-        Body3DViewMode.MUSCLE -> MetricPalette.Muscle
-        Body3DViewMode.FAT -> MetricPalette.Fat
-        Body3DViewMode.COMPOSITE -> GlacierSecondaryDark
-    }
+    val showVisceral = (viewMode == Body3DViewMode.FAT || viewMode == Body3DViewMode.COMPOSITE) && snapVisceral != null
+    val camera = rememberBody3DCamera(showVisceral)
+    val playback = rememberTimelinePlayback(snapshots, safeIdx, onActiveIndexChange)
+    val accentGlow = viewMode.accentGlow()
 
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // 3D mode switcher: Svaly · Tuk · 3D Mix
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(
-                selected = viewMode == Body3DViewMode.MUSCLE,
-                onClick = { onViewModeChange(Body3DViewMode.MUSCLE) },
-                leadingIcon = { Icon(PulseIcons.Muscle, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                label = { Text(stringResource(R.string.ui_svaly), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
-                modifier = Modifier.weight(1f),
-            )
-            FilterChip(
-                selected = viewMode == Body3DViewMode.FAT,
-                onClick = { onViewModeChange(Body3DViewMode.FAT) },
-                leadingIcon = { Icon(PulseIcons.BodyFat, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                label = { Text(stringResource(R.string.ui_tuk), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
-                modifier = Modifier.weight(1f),
-            )
-            FilterChip(
-                selected = viewMode == Body3DViewMode.COMPOSITE,
-                onClick = { onViewModeChange(Body3DViewMode.COMPOSITE) },
-                leadingIcon = { Icon(Icons.Outlined.Autorenew, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                label = { Text(stringResource(R.string.ui_t_3d_mix), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
-                modifier = Modifier.weight(1f),
-            )
-        }
+        Body3DModeChips(viewMode, onViewModeChange)
 
         // Main interactive 3D studio stage — Nordic obsidian mineral backdrop matching Oura / Pulse4 cards
         BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(352.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            accentGlow.copy(alpha = 0.11f),
-                            MineralSurfaceDark,
-                            MineralBackgroundDark,
-                        ),
-                    ),
-                )
-                .border(1.dp, MineralOutlineDark, RoundedCornerShape(18.dp)),
+            modifier = Modifier.body3DStage(352.dp, accentGlow),
         ) {
             val density = LocalDensity.current
             val widthPx = with(density) { maxWidth.toPx() }
@@ -376,23 +725,7 @@ fun InteractiveBody3DFigure(
             val pillWidthPx = with(density) { pillWidthDp.toPx() }
             val pillHeightPx = with(density) { 46.dp.toPx() }
             val sidePadPx = with(density) { 8.dp.toPx() }
-
-            val pitchRad = -0.07f
-            val projectionScratch = remember { Body3DModel.ProjectionScratch() }
-            // Projekce závisí na úhlu jen uvnitř derivedStateOf: čte se v draw fázi (a v layoutu štítků),
-            // takže otáčení nepřekomponuje celou obrazovku každý snímek, jen překreslí plátno (bod 7 analýzy).
-            val sceneState = remember(mesh, widthPx, heightPx) {
-                derivedStateOf {
-                    Body3DModel.project(
-                        mesh = mesh,
-                        yawRad = yawRad,
-                        pitchRad = pitchRad,
-                        viewportWidth = widthPx,
-                        viewportHeight = heightPx,
-                        scratch = projectionScratch,
-                    )
-                }
-            }
+            val sceneState = rememberBody3DScene(mesh, camera, widthPx, heightPx)
 
             // Compute non-overlapping left/right callout layouts from live 3D anchors
             val calloutsState = remember(sceneState, widthPx, heightPx, pillHeightPx) {
@@ -410,32 +743,13 @@ fun InteractiveBody3DFigure(
                 derivedStateOf { calloutsState.value.map { it.segmentId }.sorted() }
             }
 
-            // Precompute per-segment accent & rim lookup tables once per mode/selection change (not 1,200x per frame!)
-            val accentLut = remember(viewMode, mesh.factors) {
-                Array(16) { segId -> segmentAccentForMode(segId, viewMode, mesh.factors) }
-            }
-            val rimLut = remember(viewMode, mesh.factors, selectedSegmentPos) {
-                Array(16) { segId -> segmentRimColor(segId, viewMode, mesh.factors, selectedSegmentPos == segId) }
-            }
-
-            val reusablePath = remember { Path() }
-            val reusablePedestalPath = remember { Path() }
+            val paint = rememberBody3DPaint(viewMode, mesh.factors, selectedSegmentPos)
 
             // 3D Canvas: holographic pedestal + volumetric body mesh + visceral core + leader lines
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectHorizontalDragGestures(
-                            onDragStart = {
-                                autoRotate = false
-                                targetYawRad = null
-                            },
-                            onHorizontalDrag = { _, dragAmount ->
-                                yawRad = normalizeAngle(yawRad + dragAmount * 0.011f)
-                            },
-                        )
-                    }
+                    .dragToRotate(camera)
                     .pointerInput(sceneState, selectedSegmentPos) {
                         detectTapGestures { tapOffset ->
                             val hit = Body3DModel.hitTestSegment(sceneState.value, tapOffset.x, tapOffset.y)
@@ -447,89 +761,7 @@ fun InteractiveBody3DFigure(
                         }
                     },
             ) {
-                // 1. Subtle holographic studio backdrop glow + floor pedestal rings
-                drawHolographicPedestal(
-                    yawRad = yawRad,
-                    pitchRad = pitchRad,
-                    width = size.width,
-                    height = size.height,
-                    accent = accentGlow,
-                    ringPath = reusablePedestalPath,
-                )
-                val scene = sceneState.value
-
-                val visceralVal = snapVisceral
-                val showVisceral = (viewMode == Body3DViewMode.FAT || viewMode == Body3DViewMode.COMPOSITE) &&
-                    visceralVal != null
-                val currentPulse = if (showVisceral) pulsePhaseState.floatValue else 0f
-                var visceralDrawn = false
-
-                // 2. Render all 3D triangles in painter's back-to-front order (Nordic obsidian rim-lit sculpture)
-                for (t in scene.triangles) {
-                    if (showVisceral && !visceralDrawn && t.depth >= scene.visceralDepth) {
-                        drawVisceralCore(
-                            cx = scene.visceralCenterX,
-                            cy = scene.visceralCenterY,
-                            radius = scene.visceralScreenRadius,
-                            visceralFat = visceralVal,
-                            pulsePhase = currentPulse,
-                        )
-                        visceralDrawn = true
-                    }
-
-                    val segIdx = t.segmentId.coerceIn(0, 15)
-                    val isSelected = selectedSegmentPos == t.segmentId
-                    val isDimmed = selectedSegmentPos != null && !isSelected && t.segmentId != Body3DModel.SEG_NEUTRAL
-                    val accent = accentLut[segIdx]
-                    val rim = rimLut[segIdx]
-
-                    val shaded = shadeObsidianSculpture(
-                        accent = accent,
-                        rim = rim,
-                        diffuse = t.diffuse,
-                        fill = t.fill,
-                        fresnel = t.fresnel,
-                        specular = t.specular,
-                        isSelected = isSelected,
-                        isDimmed = isDimmed,
-                        isNeutral = t.segmentId == Body3DModel.SEG_NEUTRAL,
-                        translucentTrunk = showVisceral && t.segmentId == Body3DModel.SEG_TRUNK && t.depth > scene.visceralDepth,
-                    )
-
-                    reusablePath.reset()
-                    reusablePath.moveTo(t.x0, t.y0)
-                    reusablePath.lineTo(t.x1, t.y1)
-                    reusablePath.lineTo(t.x2, t.y2)
-                    reusablePath.close()
-                    drawPath(path = reusablePath, color = shaded)
-                    // Hairline same-color stroke seals sub-pixel anti-aliasing seams between adjacent triangles
-                    drawPath(path = reusablePath, color = shaded, style = SEAM_STROKE)
-
-                    // Whisper-subtle anatomical contour line (accentuates 3D curvature without wireframe clutter)
-                    if (t.contourEdge && t.fresnel < 0.80f) {
-                        val lineAlpha = when {
-                            isSelected -> 0.40f
-                            isDimmed -> 0.04f
-                            t.segmentId == Body3DModel.SEG_NEUTRAL -> 0.08f
-                            else -> 0.14f
-                        }
-                        drawLine(
-                            color = rim.copy(alpha = lineAlpha),
-                            start = Offset(t.x0, t.y0),
-                            end = Offset(t.x1, t.y1),
-                            strokeWidth = if (isSelected) 1.5f else 0.9f,
-                        )
-                    }
-                }
-                if (showVisceral && !visceralDrawn) {
-                    drawVisceralCore(
-                        cx = scene.visceralCenterX,
-                        cy = scene.visceralCenterY,
-                        radius = scene.visceralScreenRadius,
-                        visceralFat = visceralVal,
-                        pulsePhase = currentPulse,
-                    )
-                }
+                drawBody3D(sceneState.value, camera, paint, visceralFat = snapVisceral.takeIf { showVisceral })
 
                 // 3. Draw 3D-tracked leader lines + anchor points for each measured segment
                 for (c in calloutsState.value) {
@@ -581,53 +813,7 @@ fun InteractiveBody3DFigure(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    YawDegreeBadge(yawRad = { yawRad })
-                    if (onGenderChange != null) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MineralSurfaceDark.copy(alpha = 0.85f),
-                            border = BorderStroke(1.dp, MineralOutlineDark),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                val maleSel = gender != 1
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(topStart = 9.dp, bottomStart = 9.dp))
-                                        .background(if (maleSel) accentGlow.copy(alpha = 0.24f) else Color.Transparent)
-                                        .clickable { onGenderChange(0) }
-                                        .padding(horizontal = 7.dp, vertical = 3.dp),
-                                ) {
-                                    Text(
-                                        text = "♂ Muž",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontSize = 10.sp,
-                                        fontWeight = if (maleSel) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (maleSel) MineralOnSurfaceDark else MineralOnSurfaceVariantDark,
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(topEnd = 9.dp, bottomEnd = 9.dp))
-                                        .background(if (!maleSel) accentGlow.copy(alpha = 0.24f) else Color.Transparent)
-                                        .clickable { onGenderChange(1) }
-                                        .padding(horizontal = 7.dp, vertical = 3.dp),
-                                ) {
-                                    Text(
-                                        text = "♀ Žena",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontSize = 10.sp,
-                                        fontWeight = if (!maleSel) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (!maleSel) MineralOnSurfaceDark else MineralOnSurfaceVariantDark,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                Body3DAngleAndGender(camera, gender, onGenderChange, accentGlow)
                 if (snapVisceral != null) {
                     val vfColor = if (VisceralFatScale.isNormal(snapVisceral)) SagePrimaryDark else MetricPalette.VisceralFat
                     Surface(
@@ -750,55 +936,7 @@ fun InteractiveBody3DFigure(
             }
         }
 
-        // Camera angle preset buttons + 360° auto-orbit toggle
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CameraPresetChip("Zepředu", active = !autoRotate && nearFront, modifier = Modifier.weight(1f)) {
-                autoRotate = false
-                targetYawRad = 0f
-            }
-            CameraPresetChip("Z boku", active = !autoRotate && nearSide, modifier = Modifier.weight(1f)) {
-                autoRotate = false
-                targetYawRad = (PI / 2.2).toFloat()
-            }
-            CameraPresetChip("Zezadu", active = !autoRotate && nearBack, modifier = Modifier.weight(1f)) {
-                autoRotate = false
-                targetYawRad = PI.toFloat()
-            }
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = if (autoRotate) accentGlow.copy(alpha = 0.18f) else MineralSurfaceDark,
-                border = BorderStroke(1.dp, if (autoRotate) accentGlow else MineralOutlineDark),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable {
-                        targetYawRad = null
-                        autoRotate = !autoRotate
-                    },
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = if (autoRotate) Icons.Outlined.Pause else Icons.Outlined.Autorenew,
-                        contentDescription = "Otáčet 360°",
-                        tint = if (autoRotate) accentGlow else MineralOnSurfaceVariantDark,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = "360°",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (autoRotate) accentGlow else MineralOnSurfaceVariantDark,
-                    )
-                }
-            }
-        }
+        Body3DCameraRow(camera, accentGlow)
 
         // Focused detail panel when user taps any limb or trunk on the 3D model
         val selSeg = selectedSegmentPos?.let { mesh.factors.segments[it] }
@@ -869,76 +1007,16 @@ fun InteractiveBody3DFigure(
             val dMuscle = totalM - firstM
             val dFat = totalF - firstF
 
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MineralSurfaceDark,
-                border = BorderStroke(1.dp, MineralOutlineDark),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Surface(
-                                shape = CircleShape,
-                                color = accentGlow.copy(alpha = 0.16f),
-                                border = BorderStroke(1.dp, accentGlow.copy(alpha = 0.55f)),
-                                modifier = Modifier
-                                    .size(26.dp)
-                                    .clip(CircleShape)
-                                    .clickable { playingTimeline = !playingTimeline },
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (playingTimeline) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                                        contentDescription = "Přehrát proměnu",
-                                        tint = accentGlow,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
-                            Column {
-                                Text(
-                                    "Proměna postavy${periodLabel?.let { " ($it)" }.orEmpty()} · ${snap.dateLabel}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MineralOnSurfaceDark,
-                                )
-                                Text(
-                                    "Od ${firstSnap.dateLabel}: svaly ${signedKg(dMuscle)} · tuk ${signedKg(dFat)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = JetBrainsMonoFamily,
-                                    fontSize = 10.sp,
-                                    color = MineralOnSurfaceVariantDark,
-                                )
-                            }
-                        }
-                        Text(
-                            "${safeIdx + 1}/${snapshots.size}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = JetBrainsMonoFamily,
-                            color = MineralOnSurfaceVariantDark,
-                        )
-                    }
-                    Slider(
-                        value = safeIdx.toFloat(),
-                        onValueChange = {
-                            playingTimeline = false
-                            onActiveIndexChange(it.roundToInt().coerceIn(0, snapshots.lastIndex))
-                        },
-                        valueRange = 0f..snapshots.lastIndex.toFloat(),
-                        colors = SliderDefaults.colors(
-                            thumbColor = accentGlow,
-                            activeTrackColor = accentGlow,
-                            inactiveTrackColor = MineralOutlineDark,
-                        ),
-                        modifier = Modifier.fillMaxWidth().height(28.dp),
-                    )
-                }
-            }
+            Body3DTimeline(
+                dateLabel = snap.dateLabel,
+                changeSummary = "Od ${firstSnap.dateLabel}: svaly ${signedKg(dMuscle)} · tuk ${signedKg(dFat)}",
+                periodLabel = periodLabel,
+                safeIdx = safeIdx,
+                count = snapshots.size,
+                accentGlow = accentGlow,
+                playback = playback,
+                onActiveIndexChange = onActiveIndexChange,
+            )
         }
     }
 }
@@ -1427,76 +1505,10 @@ fun InteractiveWholeBody3DFigure(
     }
     val mesh = remember(morphInput) { Body3DModel.buildMesh(morphInput) }
 
-    var yawRad by remember { mutableFloatStateOf(0.18f) }
-    var autoRotate by remember { mutableStateOf(false) }
-    var targetYawRad by remember { mutableStateOf<Float?>(null) }
-    // Stav předvoleb kamery se mění jen při překročení hranice, ne každý snímek otáčení.
-    val nearFront by remember { derivedStateOf { isNearYaw(yawRad, 0f) } }
-    val nearSide by remember { derivedStateOf { isNearYaw(yawRad, (PI / 2.2).toFloat()) } }
-    val nearBack by remember { derivedStateOf { isNearYaw(yawRad, PI.toFloat()) } }
-    val pulsePhaseState = remember { mutableFloatStateOf(0f) }
-    val showVisceralLoop = (viewMode == Body3DViewMode.FAT || viewMode == Body3DViewMode.COMPOSITE) && snap.visceralFat != null
-    var playingTimeline by remember { mutableStateOf(false) }
-
-    LaunchedEffect(autoRotate, targetYawRad, showVisceralLoop) {
-        if (!autoRotate && targetYawRad == null && !showVisceralLoop) return@LaunchedEffect
-        var lastNs = 0L
-        var lastPulseNs = 0L
-        while (autoRotate || targetYawRad != null || showVisceralLoop) {
-            withFrameNanos { nowNs ->
-                if (lastNs != 0L) {
-                    val dt = ((nowNs - lastNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                    if (autoRotate || targetYawRad != null) {
-                        if (showVisceralLoop) {
-                            pulsePhaseState.floatValue = (pulsePhaseState.floatValue + dt * 2.2f) % (2f * PI.toFloat())
-                            lastPulseNs = nowNs
-                        }
-                        if (autoRotate) {
-                            yawRad = normalizeAngle(yawRad + dt * 0.72f)
-                        } else if (targetYawRad != null) {
-                            val target = targetYawRad!!
-                            val diff = shortestAngleDiff(yawRad, target)
-                            if (abs(diff) < 0.01f) {
-                                yawRad = normalizeAngle(target)
-                                targetYawRad = null
-                            } else {
-                                yawRad = normalizeAngle(yawRad + diff * (dt * 9.5f).coerceAtMost(0.45f))
-                            }
-                        }
-                    } else if (showVisceralLoop && (nowNs - lastPulseNs) >= 33_000_000L) {
-                        val pdt = if (lastPulseNs == 0L) 0.033f else ((nowNs - lastPulseNs) / 1_000_000_000f).coerceIn(0f, 0.1f)
-                        pulsePhaseState.floatValue = (pulsePhaseState.floatValue + pdt * 2.2f) % (2f * PI.toFloat())
-                        lastPulseNs = nowNs
-                    }
-                }
-                lastNs = nowNs
-            }
-        }
-    }
-
-    LaunchedEffect(snapshots) {
-        playingTimeline = false
-    }
-
-    LaunchedEffect(playingTimeline, snapshots) {
-        if (!playingTimeline || snapshots.size < 2) return@LaunchedEffect
-        var idx = if (safeIdx >= snapshots.lastIndex) 0 else safeIdx
-        while (playingTimeline) {
-            onActiveIndexChange(idx)
-            delay(650L)
-            idx++
-            if (idx > snapshots.lastIndex) {
-                playingTimeline = false
-                break
-            }
-        }
-    }
-
-    val accentGlow = when (viewMode) {
-        Body3DViewMode.MUSCLE -> MetricPalette.Muscle
-        Body3DViewMode.FAT -> MetricPalette.Fat
-        Body3DViewMode.COMPOSITE -> GlacierSecondaryDark
-    }
+    val showVisceral = (viewMode == Body3DViewMode.FAT || viewMode == Body3DViewMode.COMPOSITE) && snap.visceralFat != null
+    val camera = rememberBody3DCamera(showVisceral)
+    val playback = rememberTimelinePlayback(snapshots, safeIdx, onActiveIndexChange)
+    val accentGlow = viewMode.accentGlow()
 
     // Whole-body metric pills split cleanly into left and right columns
     val leftPills = remember(snap, firstSnap, unitMode, snapshots.size) { wholeBodyLeftPills(snap, firstSnap, snapshots.size, unitMode) }
@@ -1506,155 +1518,24 @@ fun InteractiveWholeBody3DFigure(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // 3D mode switcher: Svaly · Tuk · 3D Mix
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(
-                selected = viewMode == Body3DViewMode.MUSCLE,
-                onClick = { onViewModeChange(Body3DViewMode.MUSCLE) },
-                leadingIcon = { Icon(PulseIcons.Muscle, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                label = { Text(stringResource(R.string.ui_svaly), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
-                modifier = Modifier.weight(1f),
-            )
-            FilterChip(
-                selected = viewMode == Body3DViewMode.FAT,
-                onClick = { onViewModeChange(Body3DViewMode.FAT) },
-                leadingIcon = { Icon(PulseIcons.BodyFat, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                label = { Text(stringResource(R.string.ui_tuk), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
-                modifier = Modifier.weight(1f),
-            )
-            FilterChip(
-                selected = viewMode == Body3DViewMode.COMPOSITE,
-                onClick = { onViewModeChange(Body3DViewMode.COMPOSITE) },
-                leadingIcon = { Icon(Icons.Outlined.Autorenew, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                label = { Text(stringResource(R.string.ui_t_3d_mix), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
-                modifier = Modifier.weight(1f),
-            )
-        }
+        Body3DModeChips(viewMode, onViewModeChange)
 
         BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(332.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            accentGlow.copy(alpha = 0.11f),
-                            MineralSurfaceDark,
-                            MineralBackgroundDark,
-                        ),
-                    ),
-                )
-                .border(1.dp, MineralOutlineDark, RoundedCornerShape(18.dp)),
+            modifier = Modifier.body3DStage(332.dp, accentGlow),
         ) {
             val density = LocalDensity.current
             val widthPx = with(density) { maxWidth.toPx() }
             val heightPx = with(density) { maxHeight.toPx() }
             val pillWidthDp = if (maxWidth < 360.dp) 96.dp else 108.dp
-            val pitchRad = -0.07f
-
-            val projectionScratch = remember { Body3DModel.ProjectionScratch() }
-            // Projekce závisí na úhlu jen uvnitř derivedStateOf: čte se v draw fázi (a v layoutu štítků),
-            // takže otáčení nepřekomponuje celou obrazovku každý snímek, jen překreslí plátno (bod 7 analýzy).
-            val sceneState = remember(mesh, widthPx, heightPx) {
-                derivedStateOf {
-                    Body3DModel.project(
-                        mesh = mesh,
-                        yawRad = yawRad,
-                        pitchRad = pitchRad,
-                        viewportWidth = widthPx,
-                        viewportHeight = heightPx,
-                        scratch = projectionScratch,
-                    )
-                }
-            }
-            val accentLut = remember(viewMode, mesh.factors) {
-                Array(16) { segId -> segmentAccentForMode(segId, viewMode, mesh.factors) }
-            }
-            val rimLut = remember(viewMode, mesh.factors) {
-                Array(16) { segId -> segmentRimColor(segId, viewMode, mesh.factors, isSelected = false) }
-            }
-            val reusablePath = remember { Path() }
-            val reusablePedestalPath = remember { Path() }
+            val sceneState = rememberBody3DScene(mesh, camera, widthPx, heightPx)
+            val paint = rememberBody3DPaint(viewMode, mesh.factors, selectedSegmentPos = null)
 
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectHorizontalDragGestures(
-                            onDragStart = {
-                                autoRotate = false
-                                targetYawRad = null
-                            },
-                            onHorizontalDrag = { _, dragAmount ->
-                                yawRad = normalizeAngle(yawRad + dragAmount * 0.011f)
-                            },
-                        )
-                    },
+                    .dragToRotate(camera),
             ) {
-                drawHolographicPedestal(
-                    yawRad = yawRad,
-                    pitchRad = pitchRad,
-                    width = size.width,
-                    height = size.height,
-                    accent = accentGlow,
-                    ringPath = reusablePedestalPath,
-                )
-                val scene = sceneState.value
-                val visceralVal = snap.visceralFat
-                val showVisceral = (viewMode == Body3DViewMode.FAT || viewMode == Body3DViewMode.COMPOSITE) && visceralVal != null
-                val currentPulse = if (showVisceral) pulsePhaseState.floatValue else 0f
-                var visceralDrawn = false
-
-                for (t in scene.triangles) {
-                    if (showVisceral && !visceralDrawn && t.depth >= scene.visceralDepth) {
-                        drawVisceralCore(
-                            cx = scene.visceralCenterX,
-                            cy = scene.visceralCenterY,
-                            radius = scene.visceralScreenRadius,
-                            visceralFat = visceralVal,
-                            pulsePhase = currentPulse,
-                        )
-                        visceralDrawn = true
-                    }
-                    val segIdx = t.segmentId.coerceIn(0, 15)
-                    val shaded = shadeObsidianSculpture(
-                        accent = accentLut[segIdx],
-                        rim = rimLut[segIdx],
-                        diffuse = t.diffuse,
-                        fill = t.fill,
-                        fresnel = t.fresnel,
-                        specular = t.specular,
-                        isSelected = false,
-                        isDimmed = false,
-                        isNeutral = t.segmentId == Body3DModel.SEG_NEUTRAL,
-                        translucentTrunk = showVisceral && t.segmentId == Body3DModel.SEG_TRUNK && t.depth > scene.visceralDepth,
-                    )
-                    reusablePath.reset()
-                    reusablePath.moveTo(t.x0, t.y0)
-                    reusablePath.lineTo(t.x1, t.y1)
-                    reusablePath.lineTo(t.x2, t.y2)
-                    reusablePath.close()
-                    drawPath(path = reusablePath, color = shaded)
-                    drawPath(path = reusablePath, color = shaded, style = SEAM_STROKE)
-                    if (t.contourEdge && t.fresnel < 0.80f) {
-                        drawLine(
-                            color = rimLut[segIdx].copy(alpha = if (t.segmentId == Body3DModel.SEG_NEUTRAL) 0.08f else 0.14f),
-                            start = Offset(t.x0, t.y0),
-                            end = Offset(t.x1, t.y1),
-                            strokeWidth = 0.9f,
-                        )
-                    }
-                }
-                if (showVisceral && !visceralDrawn) {
-                    drawVisceralCore(
-                        cx = scene.visceralCenterX,
-                        cy = scene.visceralCenterY,
-                        radius = scene.visceralScreenRadius,
-                        visceralFat = visceralVal,
-                        pulsePhase = currentPulse,
-                    )
-                }
+                drawBody3D(sceneState.value, camera, paint, visceralFat = snap.visceralFat.takeIf { showVisceral })
             }
 
             // Top HUD bar: 3D angle + Muž/Žena toggle + fat distribution hint
@@ -1666,53 +1547,7 @@ fun InteractiveWholeBody3DFigure(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    YawDegreeBadge(yawRad = { yawRad })
-                    if (onGenderChange != null) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MineralSurfaceDark.copy(alpha = 0.85f),
-                            border = BorderStroke(1.dp, MineralOutlineDark),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                val maleSel = gender != 1
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(topStart = 9.dp, bottomStart = 9.dp))
-                                        .background(if (maleSel) accentGlow.copy(alpha = 0.24f) else Color.Transparent)
-                                        .clickable { onGenderChange(0) }
-                                        .padding(horizontal = 7.dp, vertical = 3.dp),
-                                ) {
-                                    Text(
-                                        text = "♂ Muž",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontSize = 10.sp,
-                                        fontWeight = if (maleSel) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (maleSel) MineralOnSurfaceDark else MineralOnSurfaceVariantDark,
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(topEnd = 9.dp, bottomEnd = 9.dp))
-                                        .background(if (!maleSel) accentGlow.copy(alpha = 0.24f) else Color.Transparent)
-                                        .clickable { onGenderChange(1) }
-                                        .padding(horizontal = 7.dp, vertical = 3.dp),
-                                ) {
-                                    Text(
-                                        text = "♀ Žena",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontSize = 10.sp,
-                                        fontWeight = if (!maleSel) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (!maleSel) MineralOnSurfaceDark else MineralOnSurfaceVariantDark,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                Body3DAngleAndGender(camera, gender, onGenderChange, accentGlow)
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = MineralSurfaceDark.copy(alpha = 0.85f),
@@ -1754,134 +1589,26 @@ fun InteractiveWholeBody3DFigure(
             }
         }
 
-        // Camera angle preset buttons + 360° auto-orbit toggle
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CameraPresetChip("Zepředu", active = !autoRotate && nearFront, modifier = Modifier.weight(1f)) {
-                autoRotate = false
-                targetYawRad = 0f
-            }
-            CameraPresetChip("Z boku", active = !autoRotate && nearSide, modifier = Modifier.weight(1f)) {
-                autoRotate = false
-                targetYawRad = (PI / 2.2).toFloat()
-            }
-            CameraPresetChip("Zezadu", active = !autoRotate && nearBack, modifier = Modifier.weight(1f)) {
-                autoRotate = false
-                targetYawRad = PI.toFloat()
-            }
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = if (autoRotate) accentGlow.copy(alpha = 0.18f) else MineralSurfaceDark,
-                border = BorderStroke(1.dp, if (autoRotate) accentGlow else MineralOutlineDark),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable {
-                        targetYawRad = null
-                        autoRotate = !autoRotate
-                    },
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = if (autoRotate) Icons.Outlined.Pause else Icons.Outlined.Autorenew,
-                        contentDescription = "Otáčet 360°",
-                        tint = if (autoRotate) accentGlow else MineralOnSurfaceVariantDark,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = "360°",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (autoRotate) accentGlow else MineralOnSurfaceVariantDark,
-                    )
-                }
-            }
-        }
+        Body3DCameraRow(camera, accentGlow)
 
         // Historical time-lapse morphing scrubber ("Proměna postavy v čase")
         if (snapshots.size >= 2) {
             val dWeight = snap.weightKg - firstSnap.weightKg
             val dFatPct = if (snap.fatPct != null && firstSnap.fatPct != null) snap.fatPct - firstSnap.fatPct else null
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MineralSurfaceDark,
-                border = BorderStroke(1.dp, MineralOutlineDark),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Surface(
-                                shape = CircleShape,
-                                color = accentGlow.copy(alpha = 0.16f),
-                                border = BorderStroke(1.dp, accentGlow.copy(alpha = 0.55f)),
-                                modifier = Modifier
-                                    .size(26.dp)
-                                    .clip(CircleShape)
-                                    .clickable { playingTimeline = !playingTimeline },
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (playingTimeline) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                                        contentDescription = "Přehrát proměnu",
-                                        tint = accentGlow,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
-                            Column {
-                                Text(
-                                    "Proměna postavy${periodLabel?.let { " ($it)" }.orEmpty()} · ${snap.dateLabel}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MineralOnSurfaceDark,
-                                )
-                                val fatSummary = dFatPct?.let { d ->
-                                    val s = if (d >= 0.0) "+" else ""
-                                    " · tuk $s${fmt.number(d, 1)} %"
-                                }.orEmpty()
-                                Text(
-                                    "Od ${firstSnap.dateLabel}: váha ${signedKg(dWeight)}$fatSummary",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = JetBrainsMonoFamily,
-                                    fontSize = 10.sp,
-                                    color = MineralOnSurfaceVariantDark,
-                                )
-                            }
-                        }
-                        Text(
-                            "${safeIdx + 1}/${snapshots.size}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = JetBrainsMonoFamily,
-                            color = MineralOnSurfaceVariantDark,
-                        )
-                    }
-                    Slider(
-                        value = safeIdx.toFloat(),
-                        onValueChange = {
-                            playingTimeline = false
-                            onActiveIndexChange(it.roundToInt().coerceIn(0, snapshots.lastIndex))
-                        },
-                        valueRange = 0f..snapshots.lastIndex.toFloat(),
-                        colors = SliderDefaults.colors(
-                            thumbColor = accentGlow,
-                            activeTrackColor = accentGlow,
-                            inactiveTrackColor = MineralOutlineDark,
-                        ),
-                        modifier = Modifier.fillMaxWidth().height(28.dp),
-                    )
-                }
-            }
+            val fatSummary = dFatPct?.let { d ->
+                val s = if (d >= 0.0) "+" else ""
+                " · tuk $s${fmt.number(d, 1)} %"
+            }.orEmpty()
+            Body3DTimeline(
+                dateLabel = snap.dateLabel,
+                changeSummary = "Od ${firstSnap.dateLabel}: váha ${signedKg(dWeight)}$fatSummary",
+                periodLabel = periodLabel,
+                safeIdx = safeIdx,
+                count = snapshots.size,
+                accentGlow = accentGlow,
+                playback = playback,
+                onActiveIndexChange = onActiveIndexChange,
+            )
         }
     }
 }

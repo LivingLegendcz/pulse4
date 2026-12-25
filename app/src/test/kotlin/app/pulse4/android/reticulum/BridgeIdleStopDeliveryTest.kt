@@ -7,17 +7,10 @@ import app.pulse4.sync.DeliveryState
 import app.pulse4.sync.InMemoryOutboxStore
 import app.pulse4.sync.OutboxItem
 import app.pulse4.sync.OutboxManager
-import java.io.File
-import java.nio.file.Files
-import java.security.MessageDigest
-import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
-import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
-import org.bouncycastle.crypto.params.X25519PrivateKeyParameters
 
 /**
  * Úspora baterie: síť mostu se bez uživatele zastaví a další pumpa (worker na pozadí) ji spustí znovu. Zprávy a
@@ -26,26 +19,18 @@ import org.bouncycastle.crypto.params.X25519PrivateKeyParameters
 class BridgeIdleStopDeliveryTest {
 
     private val node = FakeTransportNode()
-    private val bridges = ArrayList<ReticulumBridge>()
-    private val dirs = ArrayList<File>()
+    private val bridges = TestBridges()
     private val seedA = ByteArray(32) { (0x31 + it).toByte() }
     private val seedB = ByteArray(32) { (0x72 + it).toByte() }
     private val seedC = ByteArray(32) { (0x05 + it).toByte() }
 
     @AfterTest
     fun cleanUp() {
-        bridges.forEach { runCatching { it.stop() } }
+        bridges.close()
         node.close()
-        dirs.forEach { it.deleteRecursively() }
     }
 
-    private fun pub64B64(seed: ByteArray): String {
-        val ed = Ed25519PrivateKeyParameters(seed, 0).generatePublicKey().encoded
-        val x = X25519PrivateKeyParameters(MessageDigest.getInstance("SHA-256").digest(seed), 0).generatePublicKey().encoded
-        return Base64.getEncoder().encodeToString(x + ed)
-    }
-
-    private fun hashOf(seed: ByteArray): String = ReticulumBridge.derivePrimaryDeliveryHash(pub64B64(seed))
+    private fun hashOf(seed: ByteArray): String = ReticulumBridge.derivePrimaryDeliveryHash(testPub64B64(seed))
 
     private fun settings(db: AppDatabase): Settings = Settings(db).apply {
         gatewayHost = "127.0.0.1"
@@ -54,30 +39,11 @@ class BridgeIdleStopDeliveryTest {
     }
 
     private fun bridge(settings: Settings, seed: ByteArray): ReticulumBridge {
-        val dir = Files.createTempDirectory("pulse4-idle").toFile().also { dirs += it }
-        val b = ReticulumBridge(
-            context = null,
-            secrets = null,
-            settings = settings,
-            filesDirOverride = dir,
-            identitySeedOverride = seed,
-            propagationNodeOverride = null,
-            networkModeOverride = null,
-        )
-        bridges += b
+        val b = bridges.create(settings, seed)
         assertEquals(hashOf(seed), b.ensureStarted().deliveryHash)
         waitUntil(15_000, "gateway online") { b.isGatewayOnline }
         waitUntil(15_000, "node has the announce") { node.knowsPathTo(hashOf(seed)) }
         return b
-    }
-
-    private fun waitUntil(timeoutMs: Long, what: String, cond: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (cond()) return
-            Thread.sleep(20)
-        }
-        assertTrue(cond(), "timed out after $timeoutMs ms waiting for: $what")
     }
 
     private fun contents(b: ReticulumBridge, into: MutableList<String>): List<String> {
@@ -98,8 +64,8 @@ class BridgeIdleStopDeliveryTest {
         val settings = settings(db)
         val b = bridge(settings, seedB) // příjemce online po celou dobu
         val a = bridge(settings, seedA)
-        b.addContact(pub64B64(seedA))
-        val destB = a.addContact(pub64B64(seedB))
+        b.addContact(testPub64B64(seedA))
+        val destB = a.addContact(testPub64B64(seedB))
         val received = CopyOnWriteArrayList<String>()
 
         val usage = BridgeNetworkUsage(GRACE_MS, BridgeNetworkUsage.executorScheduler()) { a.stop() }
@@ -129,7 +95,7 @@ class BridgeIdleStopDeliveryTest {
     fun announcesOfStrangersAreDroppedWithoutVerificationButContactsStillCount() = withJdbcRoomDb { db ->
         val settings = settings(db)
         val a = bridge(settings, seedA)
-        val destB = a.addContact(pub64B64(seedB))
+        val destB = a.addContact(testPub64B64(seedB))
         val reachable = CopyOnWriteArrayList<String>()
         a.onContactReachable = { reachable += it }
 

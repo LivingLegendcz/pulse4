@@ -1231,42 +1231,92 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                         store.upsert(parentAct.toRow(json.encodeToString(Activity.serializer(), parentAct)))
                     }
 
-                    val allPoints = parsed.sessions.flatMap { it.points }.sortedBy { it.tMs }
-                    if (allPoints.isNotEmpty()) {
-                        store.upsertTrack(TrackRow(baseId, json.encodeToString(trackSerializer, allPoints)))
-                    }
-
                     val parentTitle = existingParent?.title?.takeIf { it.isNotBlank() }
                         ?: garminObj?.get("activityName")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { p -> p.content != "null" }?.content }
-                    val legIds = multisportLegIds(baseId, baseExtId, parsed.sessions.size)
-                    for ((idx, session) in parsed.sessions.withIndex()) {
-                        val (legId, legExtId) = legIds[idx]
-                        val legTitle = if (!parentTitle.isNullOrBlank()) {
-                            "$parentTitle · ${idx + 1}. ${session.sport.czechName()}"
-                        } else {
-                            "${idx + 1}. ${session.sport.czechName()}"
-                        }
-                        val legAct = buildActivityFromGarminAndFit(
-                            id = legId,
-                            provider = prov,
-                            extId = legExtId,
-                            obj = null,
-                            parsed = session,
-                            nowMs = nowMs,
-                            accountId = accountId,
-                            zoneId = zoneId,
-                        ).copy(
-                            title = legTitle,
-                            tags = setOf("multisport-leg", "parent:$baseId"),
-                        )
-                        store.upsert(legAct.toRow(json.encodeToString(Activity.serializer(), legAct)))
-                        if (session.points.isNotEmpty()) {
-                            store.upsertTrack(TrackRow(legId, json.encodeToString(trackSerializer, session.points)))
-                        }
-                    }
+                    storeMultisportLegs(store, parsed.sessions, baseId, baseExtId, parentTitle, prov, nowMs, accountId, zoneId)
                 }
             }
             return FitImportResult.Imported(baseId)
+        }
+
+        /**
+         * Společná stopa rodiče a jednotlivé úseky vícesportovní aktivity jako podřízené záznamy `-s1..-sN` (RE-4).
+         * Volá se uvnitř transakce [store].
+         */
+        private fun storeMultisportLegs(
+            store: ActivityImportStore,
+            sessions: List<app.pulse4.fit.ParsedFit>,
+            parentId: String,
+            parentExtId: String,
+            parentTitle: String?,
+            provider: Provider,
+            nowMs: Long,
+            accountId: String,
+            zoneId: String,
+        ) {
+            val trackSerializer = kotlinx.serialization.builtins.ListSerializer(TrackPoint.serializer())
+            val allPoints = sessions.flatMap { it.points }.sortedBy { it.tMs }
+            if (allPoints.isNotEmpty()) {
+                store.upsertTrack(TrackRow(parentId, json.encodeToString(trackSerializer, allPoints)))
+            }
+            val legIds = multisportLegIds(parentId, parentExtId, sessions.size)
+            for ((idx, session) in sessions.withIndex()) {
+                val (legId, legExtId) = legIds[idx]
+                val ownTitle = "${idx + 1}. ${session.sport.czechName()}"
+                val legAct = buildActivityFromGarminAndFit(
+                    id = legId,
+                    provider = provider,
+                    extId = legExtId,
+                    obj = null,
+                    parsed = session,
+                    nowMs = nowMs,
+                    accountId = accountId,
+                    zoneId = zoneId,
+                ).copy(
+                    title = if (parentTitle.isNullOrBlank()) ownTitle else "$parentTitle · $ownTitle",
+                    tags = setOf("multisport-leg", "parent:$parentId"),
+                )
+                store.upsert(legAct.toRow(json.encodeToString(Activity.serializer(), legAct)))
+                if (session.points.isNotEmpty()) {
+                    store.upsertTrack(TrackRow(legId, json.encodeToString(trackSerializer, session.points)))
+                }
+            }
+        }
+
+        /** Stažený FIT (i v ZIPu) zapečetí a uloží; `false`, když v něm použitelný záznam není. */
+        private fun importDownloadedFit(
+            download: ByteArray?,
+            garminObj: kotlinx.serialization.json.JsonObject?,
+            targetId: String?,
+            store: ActivityImportStore,
+            nowMs: Long,
+            accountId: String,
+            zoneId: String,
+            sealFit: (String, ByteArray) -> Unit,
+        ): Boolean {
+            val fit = download?.takeIf { it.isNotEmpty() }?.let(::extractFitFromZipOrRaw) ?: return false
+            val hash = MessageDigest.getInstance("SHA-256").digest(fit).joinToString("") { "%02x".format(it) }
+            sealFit(hash, fit)
+            val parsed = FitImporter.parse(fit)
+            return parsed is FitResult.Ok &&
+                importParsedFitSessions(
+                    parsed = parsed,
+                    hash = hash,
+                    nowMs = nowMs,
+                    garminObj = garminObj,
+                    targetId = targetId,
+                    store = store,
+                    accountId = accountId,
+                    zoneId = zoneId,
+                ) is FitImportResult.Imported
+        }
+
+        /** Trasa z podrobností aktivity (JSON), když FIT není; `false`, když v nich žádné body nejsou. */
+        private fun storeTrackFromDetails(actKey: String, detailsJson: String, store: ActivityImportStore): Boolean {
+            val gpsPoints = if (detailsJson.isBlank()) emptyList() else parseGarminDetailsGpsPoints(detailsJson)
+            if (gpsPoints.isEmpty()) return false
+            store.upsertTrack(TrackRow(actKey, json.encodeToString(kotlinx.serialization.builtins.ListSerializer(TrackPoint.serializer()), gpsPoints)))
+            return true
         }
 
         internal fun ensureActivityTrackWith(
@@ -1285,46 +1335,8 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             val actId = actKey.removePrefix("garmin-")
             if (!hasSession) return false
             return runCatchingCancellable {
-                val rawFit = downloadFit(actId)
-                if (rawFit != null && rawFit.isNotEmpty()) {
-                    val fit = extractFitFromZipOrRaw(rawFit)
-                    if (fit != null) {
-                        val hash = MessageDigest.getInstance("SHA-256").digest(fit).joinToString("") { "%02x".format(it) }
-                        sealFit(hash, fit)
-                        val parsed = FitImporter.parse(fit)
-                        if (parsed is FitResult.Ok &&
-                            importParsedFitSessions(
-                                parsed = parsed,
-                                hash = hash,
-                                nowMs = nowMs,
-                                garminObj = null,
-                                targetId = actKey,
-                                store = store,
-                                accountId = accountId,
-                                zoneId = zoneId,
-                            ) is FitImportResult.Imported
-                        ) {
-                            return@runCatchingCancellable true
-                        }
-                    }
-                }
-                val detailsJson = fetchDetailsJson(actId)
-                if (detailsJson.isNotBlank()) {
-                    val gpsPoints = parseGarminDetailsGpsPoints(detailsJson)
-                    if (gpsPoints.isNotEmpty()) {
-                        store.upsertTrack(
-                            TrackRow(
-                                actKey,
-                                json.encodeToString(
-                                    kotlinx.serialization.builtins.ListSerializer(app.pulse4.domain.TrackPoint.serializer()),
-                                    gpsPoints
-                                )
-                            )
-                        )
-                        return@runCatchingCancellable true
-                    }
-                }
-                false
+                importDownloadedFit(downloadFit(actId), null, actKey, store, nowMs, accountId, zoneId, sealFit) ||
+                    storeTrackFromDetails(actKey, fetchDetailsJson(actId), store)
             }.getOrDefault(false)
         }
 
@@ -1422,6 +1434,16 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                     ?: if (parentLacksSummary || parentSummaryPending) fetchGarminSummary(actId) else null
                 val garminObj = rawGarminObj?.let(::normalizeGarminSummaryObj)
                 val sealedFit = if (anyLegUntagged) findSealedFitForParent(parentAct, legPairs) else null
+                fun garminParent(summary: kotlinx.serialization.json.JsonObject) = buildActivityFromGarminAndFit(
+                    id = parentId,
+                    provider = Provider.GARMIN_PERSONAL,
+                    extId = actId,
+                    obj = summary,
+                    parsed = null,
+                    nowMs = nowMs,
+                    accountId = accountId,
+                    zoneId = zoneId,
+                )
 
                 store.inTransaction {
                     when {
@@ -1429,16 +1451,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                         anyLegUntagged && parentLacksSummary -> {
                             if (sealedFit != null && sealedFit.sessions.size >= 2) {
                                 val newParent = if (garminObj != null) {
-                                    buildActivityFromGarminAndFit(
-                                        id = parentId,
-                                        provider = Provider.GARMIN_PERSONAL,
-                                        extId = actId,
-                                        obj = garminObj,
-                                        parsed = null,
-                                        nowMs = nowMs,
-                                        accountId = accountId,
-                                        zoneId = zoneId,
-                                    )
+                                    garminParent(garminObj)
                                 } else {
                                     val synthLegs = sealedFit.sessions.mapIndexed { idx, session ->
                                         buildActivityFromGarminAndFit(
@@ -1455,52 +1468,14 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                                     synthesizeOfflineMultisportParent(parentId, actId, synthLegs, zoneId)
                                 }
                                 store.upsert(newParent.toRow(json.encodeToString(Activity.serializer(), newParent)))
-                                val allPoints = sealedFit.sessions.flatMap { it.points }.sortedBy { it.tMs }
-                                if (allPoints.isNotEmpty()) {
-                                    store.upsertTrack(TrackRow(parentId, json.encodeToString(trackSerializer, allPoints)))
-                                }
                                 val parentTitle = newParent.title?.takeIf { !("multisport-summary-pending" in newParent.tags) && it.isNotBlank() }
-                                val newLegIds = multisportLegIds(parentId, actId, sealedFit.sessions.size)
-                                for ((idx, session) in sealedFit.sessions.withIndex()) {
-                                    val (legId, legExtId) = newLegIds[idx]
-                                    val legTitle = if (parentTitle != null) {
-                                        "$parentTitle · ${idx + 1}. ${session.sport.czechName()}"
-                                    } else {
-                                        "${idx + 1}. ${session.sport.czechName()}"
-                                    }
-                                    val legAct = buildActivityFromGarminAndFit(
-                                        id = legId,
-                                        provider = Provider.GARMIN_PERSONAL,
-                                        extId = legExtId,
-                                        obj = null,
-                                        parsed = session,
-                                        nowMs = nowMs,
-                                        accountId = accountId,
-                                        zoneId = zoneId,
-                                    ).copy(
-                                        title = legTitle,
-                                        tags = setOf("multisport-leg", "parent:$parentId"),
-                                    )
-                                    store.upsert(legAct.toRow(json.encodeToString(Activity.serializer(), legAct)))
-                                    if (session.points.isNotEmpty()) {
-                                        store.upsertTrack(TrackRow(legId, json.encodeToString(trackSerializer, session.points)))
-                                    }
-                                }
+                                storeMultisportLegs(store, sealedFit.sessions, parentId, actId, parentTitle, Provider.GARMIN_PERSONAL, nowMs, accountId, zoneId)
                             } else {
                                 // Bez sealed FIT přečíslujeme existující řádky: starý `garmin-X` -> `-s1`, `-s1` -> `-s2`, ...
                                 val allLegsInOrder = listOf(parentAct) + legPairs.map { it.second }
                                 val allTracksInOrder = listOf(store.track(parentId)) + legPairs.map { store.track(it.first) }
                                 val newParent = if (garminObj != null) {
-                                    buildActivityFromGarminAndFit(
-                                        id = parentId,
-                                        provider = Provider.GARMIN_PERSONAL,
-                                        extId = actId,
-                                        obj = garminObj,
-                                        parsed = null,
-                                        nowMs = nowMs,
-                                        accountId = accountId,
-                                        zoneId = zoneId,
-                                    )
+                                    garminParent(garminObj)
                                 } else {
                                     synthesizeOfflineMultisportParent(parentId, actId, allLegsInOrder, zoneId)
                                 }
@@ -1535,16 +1510,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
 
                         // Případ 2: Rodič už byl dočasně opraven offline a nyní dorazil souhrn z Garmin API.
                         parentSummaryPending && garminObj != null -> {
-                            val newParent = buildActivityFromGarminAndFit(
-                                id = parentId,
-                                provider = Provider.GARMIN_PERSONAL,
-                                extId = actId,
-                                obj = garminObj,
-                                parsed = null,
-                                nowMs = nowMs,
-                                accountId = accountId,
-                                zoneId = zoneId,
-                            )
+                            val newParent = garminParent(garminObj)
                             store.upsert(newParent.toRow(json.encodeToString(Activity.serializer(), newParent)))
                             val parentTitle = newParent.title?.takeIf { it.isNotBlank() }
                             if (parentTitle != null) {
@@ -1567,37 +1533,8 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                         // Případ 3: `9c61ec9` lazy path — rodič má Garmin souhrn, úseky `-s*` jen neměly tagy (případně chyběl `-s1`).
                         anyLegUntagged -> {
                             if (sealedFit != null && sealedFit.sessions.size >= 2 && sealedFit.sessions.size > legPairs.size) {
-                                val allPoints = sealedFit.sessions.flatMap { it.points }.sortedBy { it.tMs }
-                                if (allPoints.isNotEmpty()) {
-                                    store.upsertTrack(TrackRow(parentId, json.encodeToString(trackSerializer, allPoints)))
-                                }
                                 val parentTitle = parentAct.title?.takeIf { it.isNotBlank() }
-                                val newLegIds = multisportLegIds(parentId, actId, sealedFit.sessions.size)
-                                for ((idx, session) in sealedFit.sessions.withIndex()) {
-                                    val (legId, legExtId) = newLegIds[idx]
-                                    val legTitle = if (parentTitle != null) {
-                                        "$parentTitle · ${idx + 1}. ${session.sport.czechName()}"
-                                    } else {
-                                        "${idx + 1}. ${session.sport.czechName()}"
-                                    }
-                                    val legAct = buildActivityFromGarminAndFit(
-                                        id = legId,
-                                        provider = Provider.GARMIN_PERSONAL,
-                                        extId = legExtId,
-                                        obj = null,
-                                        parsed = session,
-                                        nowMs = nowMs,
-                                        accountId = accountId,
-                                        zoneId = zoneId,
-                                    ).copy(
-                                        title = legTitle,
-                                        tags = setOf("multisport-leg", "parent:$parentId"),
-                                    )
-                                    store.upsert(legAct.toRow(json.encodeToString(Activity.serializer(), legAct)))
-                                    if (session.points.isNotEmpty()) {
-                                        store.upsertTrack(TrackRow(legId, json.encodeToString(trackSerializer, session.points)))
-                                    }
-                                }
+                                storeMultisportLegs(store, sealedFit.sessions, parentId, actId, parentTitle, Provider.GARMIN_PERSONAL, nowMs, accountId, zoneId)
                             } else {
                                 for ((legId, legAct) in legPairs) {
                                     val tagged = legAct.copy(tags = legAct.tags + setOf("multisport-leg", "parent:$parentId"))
@@ -1713,47 +1650,9 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 val actKey = "garmin-$actId"
                 if (store.track(actKey) != null || (!isInitialSync && actKey in alreadyExistedIds)) continue
 
-                var fitImported = false
-                val dlBytes = downloadFit(actId)
-                if (dlBytes != null && dlBytes.isNotEmpty()) {
-                    val fit = extractFitFromZipOrRaw(dlBytes)
-                    if (fit != null) {
-                        val hash = MessageDigest.getInstance("SHA-256").digest(fit).joinToString("") { "%02x".format(it) }
-                        sealFit(hash, fit)
-                        val parsed = FitImporter.parse(fit)
-                        if (parsed is FitResult.Ok &&
-                            importParsedFitSessions(
-                                parsed = parsed,
-                                hash = hash,
-                                nowMs = nowMs,
-                                garminObj = obj,
-                                targetId = null,
-                                store = store,
-                                accountId = accountId,
-                                zoneId = zoneId,
-                            ) is FitImportResult.Imported
-                        ) {
-                            fitImported = true
-                        }
-                    }
-                }
-
+                val fitImported = importDownloadedFit(downloadFit(actId), obj, null, store, nowMs, accountId, zoneId, sealFit)
                 if (!fitImported && store.track(actKey) == null) {
-                    val detailsJson = fetchDetailsJson(actId)
-                    if (detailsJson.isNotBlank()) {
-                        val gpsPoints = parseGarminDetailsGpsPoints(detailsJson)
-                        if (gpsPoints.isNotEmpty()) {
-                            store.upsertTrack(
-                                TrackRow(
-                                    actKey,
-                                    json.encodeToString(
-                                        kotlinx.serialization.builtins.ListSerializer(app.pulse4.domain.TrackPoint.serializer()),
-                                        gpsPoints
-                                    )
-                                )
-                            )
-                        }
-                    }
+                    storeTrackFromDetails(actKey, fetchDetailsJson(actId), store)
                 }
 
                 fitDownloadsCount++

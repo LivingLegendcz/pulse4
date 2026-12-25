@@ -108,6 +108,7 @@ import app.pulse4.ui.UnitSystem
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -3644,54 +3645,18 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
                         color = Color(0xFF94A3B8)
                     )
 
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        OutlinedButton(onClick = { showRelayChoice = true }) {
-                            Text(stringResource(R.string.relay_settings_pick))
-                        }
-                        OutlinedButton(
-                            enabled = host.isNotBlank(),
-                            onClick = { showQrShare = true }
-                        ) {
-                            Text(stringResource(R.string.ui_sdilet_pripojeni))
-                        }
-                        OutlinedButton(onClick = { showQrImport = true }) {
-                            Text(stringResource(R.string.ui_nacist_qr_kod))
-                        }
-                        if (host.isNotBlank()) {
-                            val activePortInt = port.toIntOrNull() ?: 4242
-                            val key = "$host:$activePortInt"
-                            OutlinedButton(
-                                enabled = testingNodeKey != key,
-                                onClick = {
-                                    testingNodeKey = key
-                                    scope.launch(Dispatchers.IO) {
-                                        val res = sl.bridge.testNodeConnection(host, activePortInt)
-                                        nodeTestResults[key] = res
-                                        testingNodeKey = null
-                                    }
-                                }
-                            ) {
-                                Text(if (testingNodeKey == key) "Testuji…" else "Test serveru")
-                            }
-                        }
-                    }
-
-                    if (host.isNotBlank()) {
-                        val activePortInt = port.toIntOrNull() ?: 4242
-                        val res = nodeTestResults["$host:$activePortInt"]
-                        if (res != null) {
-                            Text(
-                                if (res.reachable) "✓ ${res.detail}" else "✕ Nedostupný: ${res.detail}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (res.reachable) Color(0xFF10B981) else Color(0xFFF87171),
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
+                    RelayConnectionActions(
+                        sl = sl,
+                        scope = scope,
+                        host = host,
+                        port = port,
+                        testResults = nodeTestResults,
+                        testingNodeKey = testingNodeKey,
+                        onTestingNodeKey = { testingNodeKey = it },
+                        onPick = { showRelayChoice = true },
+                        onShare = { showQrShare = true },
+                        onImport = { showQrImport = true },
+                    )
 
                     // Pořadí a stav záložních serverů; jediný server už popisuje text nahoře.
                     if (relayCount > 1) {
@@ -3813,54 +3778,18 @@ private fun ReticulumSettingsSection(sl: ServiceLocator) {
 
                     Spacer(Modifier.height(8.dp))
 
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        OutlinedButton(onClick = { showRelayChoice = true }) {
-                            Text(stringResource(R.string.relay_settings_pick))
-                        }
-                        OutlinedButton(
-                            enabled = host.isNotBlank(),
-                            onClick = { showQrShare = true }
-                        ) {
-                            Text(stringResource(R.string.ui_sdilet_pripojeni))
-                        }
-                        OutlinedButton(onClick = { showQrImport = true }) {
-                            Text(stringResource(R.string.ui_nacist_qr_kod))
-                        }
-                        if (host.isNotBlank()) {
-                            val activePortInt = port.toIntOrNull() ?: 4242
-                            val key = "$host:$activePortInt"
-                            OutlinedButton(
-                                enabled = testingNodeKey != key,
-                                onClick = {
-                                    testingNodeKey = key
-                                    scope.launch(Dispatchers.IO) {
-                                        val res = sl.bridge.testNodeConnection(host, activePortInt)
-                                        nodeTestResults[key] = res
-                                        testingNodeKey = null
-                                    }
-                                }
-                            ) {
-                                Text(if (testingNodeKey == key) "Testuji…" else "Test serveru")
-                            }
-                        }
-                    }
-
-                    if (host.isNotBlank()) {
-                        val activePortInt = port.toIntOrNull() ?: 4242
-                        val res = nodeTestResults["$host:$activePortInt"]
-                        if (res != null) {
-                            Text(
-                                if (res.reachable) "✓ ${res.detail}" else "✕ Nedostupný: ${res.detail}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (res.reachable) Color(0xFF10B981) else Color(0xFFF87171),
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
+                    RelayConnectionActions(
+                        sl = sl,
+                        scope = scope,
+                        host = host,
+                        port = port,
+                        testResults = nodeTestResults,
+                        testingNodeKey = testingNodeKey,
+                        onTestingNodeKey = { testingNodeKey = it },
+                        onPick = { showRelayChoice = true },
+                        onShare = { showQrShare = true },
+                        onImport = { showQrImport = true },
+                    )
 
                     Spacer(Modifier.height(8.dp))
 
@@ -4465,3 +4394,67 @@ private data class WithingsSettingsSnapshot(
     val acceptFromParent: Boolean,
     val childWithingsUserId: String?,
 )
+
+/** Tlačítka k používanému serveru (výběr, sdílení, načtení, zkouška) a výsledek poslední zkoušky. */
+@Composable
+private fun RelayConnectionActions(
+    sl: ServiceLocator,
+    scope: CoroutineScope,
+    host: String,
+    port: String,
+    testResults: MutableMap<String, app.pulse4.android.reticulum.NodeTestResult>,
+    testingNodeKey: String?,
+    onTestingNodeKey: (String?) -> Unit,
+    onPick: () -> Unit,
+    onShare: () -> Unit,
+    onImport: () -> Unit,
+) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        OutlinedButton(onClick = onPick) {
+            Text(stringResource(R.string.relay_settings_pick))
+        }
+        OutlinedButton(
+            enabled = host.isNotBlank(),
+            onClick = onShare
+        ) {
+            Text(stringResource(R.string.ui_sdilet_pripojeni))
+        }
+        OutlinedButton(onClick = onImport) {
+            Text(stringResource(R.string.ui_nacist_qr_kod))
+        }
+        if (host.isNotBlank()) {
+            val activePortInt = port.toIntOrNull() ?: 4242
+            val key = "$host:$activePortInt"
+            OutlinedButton(
+                enabled = testingNodeKey != key,
+                onClick = {
+                    onTestingNodeKey(key)
+                    scope.launch(Dispatchers.IO) {
+                        val res = sl.bridge.testNodeConnection(host, activePortInt)
+                        testResults[key] = res
+                        onTestingNodeKey(null)
+                    }
+                }
+            ) {
+                Text(if (testingNodeKey == key) "Testuji…" else "Test serveru")
+            }
+        }
+    }
+
+    if (host.isNotBlank()) {
+        val activePortInt = port.toIntOrNull() ?: 4242
+        val res = testResults["$host:$activePortInt"]
+        if (res != null) {
+            Text(
+                if (res.reachable) "✓ ${res.detail}" else "✕ Nedostupný: ${res.detail}",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (res.reachable) Color(0xFF10B981) else Color(0xFFF87171),
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}

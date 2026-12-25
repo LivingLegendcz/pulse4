@@ -12,8 +12,6 @@ import app.pulse4.android.withJdbcRoomDb
 import app.pulse4.sharing.CircleSuccessionCheck
 import app.pulse4.sync.InMemoryOutboxStore
 import app.pulse4.sync.OutboxManager
-import java.io.File
-import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -27,29 +25,17 @@ import kotlin.test.assertTrue
  * A real [ReticulumBridge] on loopback under the real [ReticulumTransport] over Room.
  */
 class OwnPresenceTransportTest {
-    private val bridges = ArrayList<ReticulumBridge>()
-    private val dirs = ArrayList<File>()
+    private val bridges = TestBridges()
     private val day = 24L * 60 * 60 * 1000
 
     @AfterTest
     fun cleanUp() {
-        bridges.forEach { runCatching { it.stop() } }
-        dirs.forEach { it.deleteRecursively() }
+        bridges.close()
     }
 
     private fun lanBridge(db: AppDatabase, seedByte: Int): Pair<ReticulumBridge, Settings> {
-        val dir = Files.createTempDirectory("pulse4-own-presence").toFile().also { dirs += it }
         val settings = Settings(db)
-        val bridge = ReticulumBridge(
-            context = null,
-            secrets = null,
-            settings = settings,
-            filesDirOverride = dir,
-            identitySeedOverride = ByteArray(32) { (seedByte + it).toByte() },
-            propagationNodeOverride = null,
-            networkModeOverride = { NetworkMode.LOCAL_ONLY },
-        )
-        bridges += bridge
+        val bridge = bridges.create(settings, ByteArray(32) { (seedByte + it).toByte() }, { NetworkMode.LOCAL_ONLY })
         bridge.ensureStarted()
         return bridge to settings
     }

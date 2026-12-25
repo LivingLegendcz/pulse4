@@ -80,6 +80,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -394,21 +395,7 @@ fun WithingsNativeLoginForm(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (!pausedMsg.isNullOrBlank()) {
-            Card(
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF450A0A)),
-                border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.7f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = "Automatické obnovení bylo pozastaveno: $pausedMsg",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFFCA5A5),
-                    modifier = Modifier.padding(12.dp)
-                )
-            }
-        }
+        WithingsPausedNotice(pausedMsg)
         // E-mail účtu Withings
         OutlinedTextField(
             value = email,
@@ -497,53 +484,15 @@ fun WithingsNativeLoginForm(
         )
 
         // Důležitá poznámka pro účty Google / Apple
-        Card(
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF0F1E2E)),
-            border = BorderStroke(1.dp, Color(0xFF0284C7).copy(alpha = 0.45f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier.padding(12.dp),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Info,
-                    contentDescription = null,
-                    tint = Color(0xFF38BDF8),
-                    modifier = Modifier.size(20.dp).padding(top = 2.dp)
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(stringResource(R.string.ui_k_uctu_withings_je_nutne_mit),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF38BDF8)
-                    )
-                    Text(
-                        WITHINGS_PASSWORD_INFO_TEXT,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFCBD5E1)
-                    )
-                }
-            }
-        }
+        WithingsAccountNote()
 
-        Button(
+        WithingsSubmitButton(
             enabled = !busy && pwState.canSubmit,
             onClick = doLogin,
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
-        ) {
-            if (loggingIn) {
-                CircularProgressIndicator(strokeWidth = 2.dp, color = Color.White, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(if (waitingForSync) WITHINGS_WAITING_TEXT else "Přihlašuji se k Withings…", fontWeight = FontWeight.Bold)
-            } else {
-                Text(stringResource(R.string.ui_prihlasit_se_heslem), fontWeight = FontWeight.Bold)
-            }
-        }
+            containerColor = Color(0xFF0284C7),
+            label = stringResource(R.string.ui_prihlasit_se_heslem),
+            progressLabel = if (!loggingIn) null else if (waitingForSync) WITHINGS_WAITING_TEXT else "Přihlašuji se k Withings…",
+        )
 
         // Výsledek přihlášení přímo pod tlačítkem (chyba / výzva k zadání kódu / průběh)
         WithingsInlineFeedback(loginFeedback, WITHINGS_PASSWORD_FEEDBACK_TAG)
@@ -597,54 +546,159 @@ fun WithingsNativeLoginForm(
 
         // Pokud Withings vyžaduje ověřovací kód (e-mail / SMS / ověřovací aplikace TOTP) – pole hned pod výsledkem přihlášení
         if (awaitingCode || code.isNotBlank()) {
-            Card(
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF0B1928)),
-                border = BorderStroke(1.dp, Color(0xFF06B6D4)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        withingsCodeHeader(codeKind),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF38BDF8)
-                    )
+            WithingsCodeCard(
+                code = code,
+                onCodeChange = { code = it },
+                codeKind = codeKind,
+                codeFocus = codeFocus,
+                busy = busy,
+                onVerify = doVerifyMfa,
+                label = stringResource(R.string.ui_potvrdit_overovaci_kod),
+                progressLabel = if (!verifying) null else if (waitingForSync) WITHINGS_WAITING_TEXT else "Ověřuji kód…",
+                feedback = codeFeedback,
+                spacing = 8.dp,
+            )
+        }
+    }
+}
 
-                    OutlinedTextField(
-                        value = code,
-                        onValueChange = { code = sanitizeWithingsCode(it, codeKind) },
-                        label = { Text(withingsCodeLabel(codeKind)) },
-                        placeholder = { Text(withingsCodeLabel(codeKind)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { doVerifyMfa() }),
-                        singleLine = true,
-                        enabled = !busy,
-                        modifier = Modifier.fillMaxWidth().focusRequester(codeFocus).testTag(WITHINGS_CODE_FIELD_TAG)
-                    )
+/** Proč se automatické obnovení pozastavilo; bez důvodu se nic nezobrazí. */
+@Composable
+private fun WithingsPausedNotice(pausedMsg: String?) {
+    if (!pausedMsg.isNullOrBlank()) {
+        Card(
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF450A0A)),
+            border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.7f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = "Automatické obnovení bylo pozastaveno: $pausedMsg",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFFCA5A5),
+                modifier = Modifier.padding(12.dp)
+            )
+        }
+    }
+}
 
-                    Button(
-                        enabled = !busy && codeKind.accepts(code),
-                        onClick = doVerifyMfa,
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981))
-                    ) {
-                        if (verifying) {
-                            CircularProgressIndicator(strokeWidth = 2.dp, color = Color.White, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (waitingForSync) WITHINGS_WAITING_TEXT else "Ověřuji kód…", fontWeight = FontWeight.Bold)
-                        } else {
-                            Text(stringResource(R.string.ui_potvrdit_overovaci_kod), fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    WithingsInlineFeedback(codeFeedback, WITHINGS_CODE_FEEDBACK_TAG)
-                }
+/** Poznámka pro účty Google / Apple: k Withings je potřeba heslo. */
+@Composable
+private fun WithingsAccountNote() {
+    Card(
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F1E2E)),
+        border = BorderStroke(1.dp, Color(0xFF0284C7).copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Info,
+                contentDescription = null,
+                tint = Color(0xFF38BDF8),
+                modifier = Modifier.size(20.dp).padding(top = 2.dp)
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.ui_k_uctu_withings_je_nutne_mit),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF38BDF8)
+                )
+                Text(
+                    WITHINGS_PASSWORD_INFO_TEXT,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFCBD5E1)
+                )
             }
+        }
+    }
+}
+
+/** Tlačítko odeslání s průběhem; [labelColor] jen tam, kde se má lišit od barvy tlačítka. */
+@Composable
+private fun WithingsSubmitButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
+    containerColor: Color,
+    label: String,
+    progressLabel: String?,
+    labelColor: Color = Color.Unspecified,
+) {
+    Button(
+        enabled = enabled,
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().height(48.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = containerColor)
+    ) {
+        if (progressLabel != null) {
+            CircularProgressIndicator(strokeWidth = 2.dp, color = Color.White, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(progressLabel, fontWeight = FontWeight.Bold)
+        } else {
+            Text(label, fontWeight = FontWeight.Bold, color = labelColor)
+        }
+    }
+}
+
+/** Ověřovací kód (e-mail / SMS / aplikace TOTP) hned pod výsledkem přihlášení. */
+@Composable
+private fun WithingsCodeCard(
+    code: String,
+    onCodeChange: (String) -> Unit,
+    codeKind: WithingsCodeKind,
+    codeFocus: FocusRequester,
+    busy: Boolean,
+    onVerify: () -> Unit,
+    label: String,
+    progressLabel: String?,
+    feedback: WithingsFeedback?,
+    spacing: Dp,
+    labelColor: Color = Color.Unspecified,
+) {
+    Card(
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF0B1928)),
+        border = BorderStroke(1.dp, Color(0xFF06B6D4)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(spacing)
+        ) {
+            Text(
+                withingsCodeHeader(codeKind),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF38BDF8)
+            )
+
+            OutlinedTextField(
+                value = code,
+                onValueChange = { onCodeChange(sanitizeWithingsCode(it, codeKind)) },
+                label = { Text(withingsCodeLabel(codeKind)) },
+                placeholder = { Text(withingsCodeLabel(codeKind)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onVerify() }),
+                singleLine = true,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth().focusRequester(codeFocus).testTag(WITHINGS_CODE_FIELD_TAG)
+            )
+
+            WithingsSubmitButton(
+                enabled = !busy && codeKind.accepts(code),
+                onClick = onVerify,
+                containerColor = Color(0xFF10B981),
+                label = label,
+                progressLabel = progressLabel,
+                labelColor = labelColor,
+            )
+
+            WithingsInlineFeedback(feedback, WITHINGS_CODE_FEEDBACK_TAG)
         }
     }
 }
@@ -715,21 +769,7 @@ fun WithingsReconnectForm(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (!pausedMsg.isNullOrBlank()) {
-            Card(
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF450A0A)),
-                border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.7f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = "Automatické obnovení bylo pozastaveno: $pausedMsg",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFFCA5A5),
-                    modifier = Modifier.padding(12.dp)
-                )
-            }
-        }
+        WithingsPausedNotice(pausedMsg)
         // Karta účtu
         Card(
             shape = RoundedCornerShape(14.dp),
@@ -776,37 +816,7 @@ fun WithingsReconnectForm(
         )
 
         // Informační poznámka pro účty Google / Apple
-        Card(
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF0F1E2E)),
-            border = BorderStroke(1.dp, Color(0xFF0284C7).copy(alpha = 0.45f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier.padding(12.dp),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Info,
-                    contentDescription = null,
-                    tint = Color(0xFF38BDF8),
-                    modifier = Modifier.size(20.dp).padding(top = 2.dp)
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(stringResource(R.string.ui_k_uctu_withings_je_nutne_mit),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF38BDF8)
-                    )
-                    Text(
-                        WITHINGS_PASSWORD_INFO_TEXT,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFCBD5E1)
-                    )
-                }
-            }
-        }
+        WithingsAccountNote()
 
         val doPasswordLogin: () -> Unit = doLogin@{
             if (busy || !pwState.canSubmit) return@doLogin
@@ -863,119 +873,76 @@ fun WithingsReconnectForm(
             onDone = doPasswordLogin,
         )
 
-        Button(
+        WithingsSubmitButton(
             enabled = !busy && pwState.canSubmit,
             onClick = doPasswordLogin,
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
-        ) {
-            if (loggingInByPassword) {
-                CircularProgressIndicator(strokeWidth = 2.dp, color = Color.White, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(if (waitingForSync) WITHINGS_WAITING_TEXT else "Obnovuji spojení heslem…", fontWeight = FontWeight.Bold)
-            } else {
-                Text(stringResource(R.string.ui_obnovit_spojeni_heslem), fontWeight = FontWeight.Bold)
-            }
-        }
+            containerColor = Color(0xFF0284C7),
+            label = stringResource(R.string.ui_obnovit_spojeni_heslem),
+            progressLabel = if (!loggingInByPassword) null else if (waitingForSync) WITHINGS_WAITING_TEXT else "Obnovuji spojení heslem…",
+        )
 
         // Výsledek přihlášení přímo pod tlačítkem (chyba / výzva k zadání kódu / průběh)
         WithingsInlineFeedback(loginFeedback, WITHINGS_PASSWORD_FEEDBACK_TAG)
 
-        // Pokud server vyžádal 2FA kód – pole hned pod výsledkem přihlášení
-        if (codeSent || code.isNotBlank()) {
-            Card(
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF0B1928)),
-                border = BorderStroke(1.dp, Color(0xFF06B6D4)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        withingsCodeHeader(codeKind),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF38BDF8)
-                    )
-
-                    val doVerifyCode: () -> Unit = doVerify@{
-                        if (busy || !codeKind.accepts(code)) return@doVerify
-                        if (!isPlausibleEmail(email)) {
-                            codeFeedback = WithingsFeedback("Zadejte platný e-mail účtu Withings.", WithingsFeedbackKind.Error)
-                            return@doVerify
-                        }
-                        keyboard?.hide()
-                        focusManager.clearFocus()
-                        verifyingCode = true
-                        waitingForSync = false
-                        codeFeedback = WithingsFeedback("Ověřuji kód u Withings…", WithingsFeedbackKind.Progress)
-                        val em = email.trim()
-                        val c = code
-                        val pw = pwState.passwordForSubmit()
-                        val keep = rememberPassword
-                        scope.launch {
-                            val res = withContext(Dispatchers.IO) {
-                                withingsSafeCall {
-                                    sl.withings.resumeDirectMfa(c, emailFallback = em, password = pw, rememberPassword = keep, onWaiting = {
-                                        scope.launch {
-                                            waitingForSync = true
-                                            codeFeedback = WithingsFeedback(WITHINGS_WAITING_TEXT, WithingsFeedbackKind.Progress)
-                                        }
-                                    })
-                                }
+        val doVerifyCode: () -> Unit = doVerify@{
+            if (busy || !codeKind.accepts(code)) return@doVerify
+            if (!isPlausibleEmail(email)) {
+                codeFeedback = WithingsFeedback("Zadejte platný e-mail účtu Withings.", WithingsFeedbackKind.Error)
+                return@doVerify
+            }
+            keyboard?.hide()
+            focusManager.clearFocus()
+            verifyingCode = true
+            waitingForSync = false
+            codeFeedback = WithingsFeedback("Ověřuji kód u Withings…", WithingsFeedbackKind.Progress)
+            val em = email.trim()
+            val c = code
+            val pw = pwState.passwordForSubmit()
+            val keep = rememberPassword
+            scope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    withingsSafeCall {
+                        sl.withings.resumeDirectMfa(c, emailFallback = em, password = pw, rememberPassword = keep, onWaiting = {
+                            scope.launch {
+                                waitingForSync = true
+                                codeFeedback = WithingsFeedback(WITHINGS_WAITING_TEXT, WithingsFeedbackKind.Progress)
                             }
-                            verifyingCode = false
-                            waitingForSync = false
-                            codeFeedback = res.toFeedback()
-                            when (res) {
-                                is WithingsLoginResult.Ok -> {
-                                    pwState = pwState.cleared()
-                                    onLoggedIn(res)
-                                }
-                                is WithingsLoginResult.NeedsMfa -> {
-                                    codeKind = res.codeKind
-                                    code = ""
-                                    focusCodeTick++
-                                }
-                                is WithingsLoginResult.Error -> Unit
-                            }
-                        }
+                        })
                     }
-
-                    OutlinedTextField(
-                        value = code,
-                        onValueChange = { input -> code = sanitizeWithingsCode(input, codeKind) },
-                        label = { Text(withingsCodeLabel(codeKind)) },
-                        placeholder = { Text(withingsCodeLabel(codeKind)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { doVerifyCode() }),
-                        singleLine = true,
-                        enabled = !busy,
-                        modifier = Modifier.fillMaxWidth().focusRequester(codeFocus).testTag(WITHINGS_CODE_FIELD_TAG)
-                    )
-
-                    Button(
-                        enabled = !busy && codeKind.accepts(code),
-                        onClick = doVerifyCode,
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981))
-                    ) {
-                        if (verifyingCode) {
-                            CircularProgressIndicator(strokeWidth = 2.dp, color = Color.White, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (waitingForSync) WITHINGS_WAITING_TEXT else "Ověřuji kód u Withings…", fontWeight = FontWeight.Bold)
-                        } else {
-                            Text(stringResource(R.string.ui_potvrdit_kod_a_obnovit), fontWeight = FontWeight.Bold, color = Color.White)
-                        }
+                }
+                verifyingCode = false
+                waitingForSync = false
+                codeFeedback = res.toFeedback()
+                when (res) {
+                    is WithingsLoginResult.Ok -> {
+                        pwState = pwState.cleared()
+                        onLoggedIn(res)
                     }
-
-                    WithingsInlineFeedback(codeFeedback, WITHINGS_CODE_FEEDBACK_TAG)
+                    is WithingsLoginResult.NeedsMfa -> {
+                        codeKind = res.codeKind
+                        code = ""
+                        focusCodeTick++
+                    }
+                    is WithingsLoginResult.Error -> Unit
                 }
             }
+        }
+
+        // Pokud server vyžádal 2FA kód – pole hned pod výsledkem přihlášení
+        if (codeSent || code.isNotBlank()) {
+            WithingsCodeCard(
+                code = code,
+                onCodeChange = { code = it },
+                codeKind = codeKind,
+                codeFocus = codeFocus,
+                busy = busy,
+                onVerify = doVerifyCode,
+                label = stringResource(R.string.ui_potvrdit_kod_a_obnovit),
+                progressLabel = if (!verifyingCode) null else if (waitingForSync) WITHINGS_WAITING_TEXT else "Ověřuji kód u Withings…",
+                feedback = codeFeedback,
+                spacing = 10.dp,
+                labelColor = Color.White,
+            )
         }
     }
 }

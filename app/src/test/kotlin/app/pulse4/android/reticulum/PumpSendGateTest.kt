@@ -14,8 +14,6 @@ import app.pulse4.sync.MessageBuilder
 import app.pulse4.sync.OutboxItem
 import app.pulse4.sync.OutboxManager
 import app.pulse4.sync.Wire
-import java.io.File
-import java.nio.file.Files
 import java.util.Collections
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -32,13 +30,11 @@ import kotlin.test.assertTrue
  * does, and then runs the pump's own per-item step ([ReticulumTransport.handOver]).
  */
 class PumpSendGateTest {
-    private val bridges = ArrayList<ReticulumBridge>()
-    private val dirs = ArrayList<File>()
+    private val bridges = TestBridges()
 
     @AfterTest
     fun cleanUp() {
-        bridges.forEach { runCatching { it.stop() } }
-        dirs.forEach { it.deleteRecursively() }
+        bridges.close()
     }
 
     private class Phones(
@@ -73,18 +69,8 @@ class PumpSendGateTest {
     }
 
     private fun lanBridge(db: AppDatabase, seedByte: Int): Pair<ReticulumBridge, Settings> {
-        val dir = Files.createTempDirectory("pulse4-send-gate").toFile().also { dirs += it }
         val settings = Settings(db)
-        val bridge = ReticulumBridge(
-            context = null,
-            secrets = null,
-            settings = settings,
-            filesDirOverride = dir,
-            identitySeedOverride = ByteArray(32) { (seedByte + it).toByte() },
-            propagationNodeOverride = null,
-            networkModeOverride = { NetworkMode.LOCAL_ONLY },
-        )
-        bridges += bridge
+        val bridge = bridges.create(settings, ByteArray(32) { (seedByte + it).toByte() }, { NetworkMode.LOCAL_ONLY })
         bridge.ensureStarted()
         return bridge to settings
     }

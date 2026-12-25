@@ -94,15 +94,6 @@ class GatewayClientSessionTest {
         }
     }
 
-    private fun waitUntil(timeoutMs: Long, what: String, cond: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (cond()) return
-            Thread.sleep(20)
-        }
-        assertTrue(cond(), "timed out after $timeoutMs ms waiting for: $what")
-    }
-
     private fun newBridge(settings: Settings, dir: File, secrets: SecretStore? = null): ReticulumBridge = ReticulumBridge(
         context = null,
         secrets = secrets,

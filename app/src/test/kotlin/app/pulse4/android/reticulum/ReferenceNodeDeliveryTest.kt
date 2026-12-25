@@ -11,9 +11,6 @@ import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
-import java.nio.file.Files
-import java.security.MessageDigest
-import java.util.Base64
 import java.util.Collections
 import java.util.Properties
 import java.util.concurrent.CopyOnWriteArrayList
@@ -23,8 +20,6 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
-import org.bouncycastle.crypto.params.X25519PrivateKeyParameters
 import org.junit.Assume.assumeTrue
 
 /**
@@ -73,8 +68,7 @@ class ReferenceNodeDeliveryTest {
     private val logLines: MutableList<String> = Collections.synchronizedList(ArrayList())
     private var oldSink: PLog.Sink? = null
     private var oldDebug = false
-    private val bridges = ArrayList<ReticulumBridge>()
-    private val dirs = ArrayList<File>()
+    private val bridges = TestBridges()
 
     @BeforeTest
     fun captureLog() {
@@ -86,50 +80,23 @@ class ReferenceNodeDeliveryTest {
 
     @AfterTest
     fun cleanUp() {
-        bridges.forEach { runCatching { it.stop() } }
-        dirs.forEach { it.deleteRecursively() }
+        bridges.close()
         oldSink?.let { PLog.sink = it }
         PLog.isDebug = oldDebug
     }
 
     private fun seed(b: Int) = ByteArray(32) { (b + it).toByte() }
 
-    /** Same derivation as ReticulumBridge.ensureStartedLocked(): X25519 from SHA-256(seed), Ed25519 from the seed. */
-    private fun pub64B64(seed: ByteArray): String {
-        val ed = Ed25519PrivateKeyParameters(seed, 0).generatePublicKey().encoded
-        val x = X25519PrivateKeyParameters(MessageDigest.getInstance("SHA-256").digest(seed), 0).generatePublicKey().encoded
-        return Base64.getEncoder().encodeToString(x + ed)
-    }
-
     private fun bridge(db: AppDatabase, port: Int, pn: String?, seed: ByteArray): ReticulumBridge {
-        val dir = Files.createTempDirectory("pulse4-refnode").toFile().also { dirs += it }
         val settings = Settings(db)
         settings.gatewayHost = "127.0.0.1"
         settings.gatewayPort = port
         settings.propagationNode = pn ?: ""
-        val b = ReticulumBridge(
-            context = null,
-            secrets = null,
-            settings = settings,
-            filesDirOverride = dir,
-            identitySeedOverride = seed,
-            propagationNodeOverride = null,
-            networkModeOverride = null,
-        )
-        bridges += b
+        val b = bridges.create(settings, seed)
         val info = b.ensureStarted()
-        assertEquals(pub64B64(seed), info.publicKeyB64)
+        assertEquals(testPub64B64(seed), info.publicKeyB64)
         waitUntil(15_000, "gateway online on :$port") { b.isGatewayOnline }
         return b
-    }
-
-    private fun waitUntil(timeoutMs: Long, what: String, cond: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (cond()) return
-            Thread.sleep(50)
-        }
-        assertTrue(cond(), "timed out after $timeoutMs ms waiting for: $what")
     }
 
     /** Ask the gateway for a path until the announce of [destHex] has been received and verified. */
@@ -162,7 +129,7 @@ class ReferenceNodeDeliveryTest {
                 val seedA = seed(0x11)
                 val seedB = seed(0x52)
                 val a = bridge(dbA, t.nPort, t.prop, seedA)
-                val destB = a.addContact(pub64B64(seedB))
+                val destB = a.addContact(testPub64B64(seedB))
                 awaitDiscovered(a, t.prop, 180_000, "the propagation node (sender side)")
 
                 // Uzly sdílí všechny testy této třídy: počítat jen to, co přibylo.
@@ -193,7 +160,7 @@ class ReferenceNodeDeliveryTest {
 
                 // Recipient behind the gateway G: G -> N is a UDPInterface hop.
                 val b = bridge(dbB, t.gPort, t.prop, seedB)
-                b.addContact(pub64B64(seedA))
+                b.addContact(testPub64B64(seedA))
                 awaitDiscovered(b, t.prop, 180_000, "the propagation node (recipient via gateway G)")
                 val viaHop = ArrayList<String>()
                 repeat(3) {
@@ -209,7 +176,7 @@ class ReferenceNodeDeliveryTest {
 
                 // Control: the same identity connected to N's own TCP server (no hop without MTU discovery).
                 val c = bridge(dbC, t.nPort, t.prop, seedB)
-                c.addContact(pub64B64(seedA))
+                c.addContact(testPub64B64(seedA))
                 awaitDiscovered(c, t.prop, 60_000, "the propagation node (recipient direct)")
                 val viaTcp = ArrayList<String>()
                 repeat(2) {
@@ -320,8 +287,8 @@ class ReferenceNodeDeliveryTest {
 
                 val a = bridge(dbA, t.nPort, null, seedA)
                 val selfA = a.ensureStarted().deliveryHash
-                a.addContact(pub64B64(seedB))
-                b.addContact(pub64B64(seedA))
+                a.addContact(testPub64B64(seedB))
+                b.addContact(testPub64B64(seedA))
                 awaitTransportId(a, destB, "sender on node N")
 
                 val obs = ArrayList<Obs>()
@@ -337,8 +304,8 @@ class ReferenceNodeDeliveryTest {
                 // Sender behind gateway G: G -> N is a UDPInterface hop (HW_MTU 1064).
                 val a2 = bridge(dbA2, t.gPort, null, seedA2)
                 val selfA2 = a2.ensureStarted().deliveryHash
-                a2.addContact(pub64B64(seedB))
-                b.addContact(pub64B64(seedA2))
+                a2.addContact(testPub64B64(seedB))
+                b.addContact(testPub64B64(seedA2))
                 awaitTransportId(a2, destB, "sender on gateway G")
                 obs += sendAndObserve(a2, b, destB, "udp-hop/ack", realAck(selfA2, destB))
                 for (n in listOf(300, 1_000, 4_000)) {
@@ -449,7 +416,7 @@ class ReferenceNodeDeliveryTest {
                 val seedA = seed(0x71)
                 val seedB = seed(0x92)
                 val a = bridge(dbA, t.nPort, t.prop, seedA)
-                val destB = a.addContact(pub64B64(seedB))
+                val destB = a.addContact(testPub64B64(seedB))
                 awaitDiscovered(a, t.prop, 180_000, "the propagation node (sender side)")
                 val contents = (1..2).associate { "c06-$it" to "{\"verify\":\"c06-$it\"}" }
                 depositAll(a, destB, contents)
@@ -459,7 +426,7 @@ class ReferenceNodeDeliveryTest {
                 var slowLinks = 0
                 DelayProxy(t.nPort, 3_000).use { slow ->
                     val b = bridge(dbB, slow.port, t.prop, seedB)
-                    b.addContact(pub64B64(seedA))
+                    b.addContact(testPub64B64(seedA))
                     awaitDiscovered(b, t.prop, 60_000, "the propagation node (slow path)")
                     val linksBefore = mtuLogLines().size
                     val t0 = System.currentTimeMillis()
@@ -472,7 +439,7 @@ class ReferenceNodeDeliveryTest {
                 val viaOk = ArrayList<String>()
                 DelayProxy(t.nPort, 1_000).use { ok ->
                     val c = bridge(dbC, ok.port, t.prop, seedB)
-                    c.addContact(pub64B64(seedA))
+                    c.addContact(testPub64B64(seedA))
                     awaitDiscovered(c, t.prop, 60_000, "the propagation node (1 s path)")
                     repeat(2) { c.syncInbox { m -> viaOk += m.content; true } }
                     c.stop()
@@ -499,7 +466,7 @@ class ReferenceNodeDeliveryTest {
         val seedA = seed(0x41)
         val seedB = seed(0xA2)
         val a = bridge(dbA, t.nPort, t.prop, seedA)
-        val destB = a.addContact(pub64B64(seedB))
+        val destB = a.addContact(testPub64B64(seedB))
         awaitDiscovered(a, t.prop, 180_000, "the propagation node")
         val before = state(t.nDir, "entries").toIntOrNull() ?: 0
         val content = "{\"verify\":\"same-event\"}"

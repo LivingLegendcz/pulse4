@@ -25,7 +25,7 @@ Konfigurace je v [`.github/workflows/android-build.yml`](../.github/workflows/an
 
 ### Ověřovací a bezpečnostní kroky
 1. **`verify` job:**
-   * `./gradlew test :app:assembleDebug :app:lintDebug detekt koverXmlReport koverHtmlReport` (unit testy všech 14 JVM modulů a modulu `:app`, debug APK, Android Lint, detekt a pokrytí Kover včetně `:app`).
+   * `./gradlew test :app:assembleDebug :app:lintDebug detekt koverXmlReportCi koverHtmlReportCi` (unit testy všech 14 JVM modulů a modulu `:app`, debug APK, Android Lint, detekt a pokrytí Kover včetně `:app`).
 2. **`publish` job** (pouze pokud `verify` projde a tag je `vX.Y.Z` s názvem `Pulse4 X.Y.Z`):
    * **Google Play Version Guard:** přes OIDC (Workload Identity Federation, bez statických JSON klíčů) ověří nejvyšší nahraný `versionCode` v Google Play a zamítne duplicitní/nižší číslo.
    * **Podpis a ověření AAB:** obnoví upload keystore ze GitHub Secrets do `$RUNNER_TEMP`, sestaví `:app:bundleRelease`, ověří podpis přes `jarsigner -verify` a existenci `mapping.txt`.

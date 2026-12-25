@@ -2,15 +2,15 @@
   "lines": {
     "analytics:main": 633,
     "analytics:test": 568,
-    "app:main": 74232,
-    "app:test": 40534,
+    "app:main": 74229,
+    "app:test": 40285,
     "backup:main": 577,
     "backup:test": 378,
     "baselineprofile:main": 127,
     "connector-garmin-personal:main": 420,
     "connector-garmin-personal:test": 849,
-    "connector-withings:main": 1933,
-    "connector-withings:test": 1568,
+    "connector-withings:main": 1897,
+    "connector-withings:test": 1566,
     "domain:main": 759,
     "domain:test": 589,
     "fit-import:main": 827,
@@ -19,8 +19,8 @@
     "garmin-ble:test": 1762,
     "physio:main": 744,
     "physio:test": 900,
-    "provider-router:main": 210,
-    "provider-router:test": 218,
+    "provider-router:main": 195,
+    "provider-router:test": 198,
     "rns-core:main": 3004,
     "rns-core:test": 1314,
     "sharing-policy:main": 3450,
@@ -29,12 +29,12 @@
     "sync-protocol:test": 5456,
     "training:main": 1262,
     "training:test": 1548,
-    "ui-logic:main": 4627,
-    "ui-logic:test": 5230
+    "ui-logic:main": 4571,
+    "ui-logic:test": 5191
   },
   "duplicated": {
-    "main": 729,
-    "test": 436
+    "main": 717,
+    "test": 366
   },
   "long_files": {
     "app/src/main/kotlin/app/pulse4/android/di/GuardianConsentService.kt": 1474,
@@ -43,7 +43,7 @@
     "app/src/main/kotlin/app/pulse4/android/reticulum/ExtendedGarminApi.kt": 985,
     "app/src/main/kotlin/app/pulse4/android/reticulum/ReticulumBridge.kt": 3237,
     "app/src/main/kotlin/app/pulse4/android/ui/Body3DFigure.kt": 1495,
-    "app/src/main/kotlin/app/pulse4/android/ui/Common.kt": 2284,
+    "app/src/main/kotlin/app/pulse4/android/ui/Common.kt": 2282,
     "app/src/main/kotlin/app/pulse4/android/ui/GarminRunningTelemetry.kt": 1470,
     "app/src/main/kotlin/app/pulse4/android/ui/GroupsScreen.kt": 2950,
     "app/src/main/kotlin/app/pulse4/android/ui/GuardianUi.kt": 1134,
@@ -54,7 +54,7 @@
     "app/src/main/kotlin/app/pulse4/android/ui/TrainingScreen.kt": 1012,
     "app/src/main/kotlin/app/pulse4/android/ui/WithingsWebLoginDialog.kt": 1419,
     "app/src/test/kotlin/app/pulse4/android/di/GuardianConsentHandlersTest.kt": 1147,
-    "connector-withings/src/main/kotlin/app/pulse4/withings/WebConnector.kt": 980,
+    "connector-withings/src/main/kotlin/app/pulse4/withings/WebConnector.kt": 978,
     "rns-core/src/main/kotlin/app/pulse4/android/reticulum/RnsResource.kt": 947,
     "sharing-policy/src/main/kotlin/app/pulse4/sharing/GuardianConsent.kt": 827
   },
@@ -67,7 +67,6 @@
     "baselineprofile/src/main/kotlin/app/pulse4/baselineprofile/StartupBenchmark.kt:StartupBenchmark",
     "baselineprofile/src/main/kotlin/app/pulse4/baselineprofile/StartupBenchmark.kt:startupBaselineProfile",
     "baselineprofile/src/main/kotlin/app/pulse4/baselineprofile/StartupBenchmark.kt:startupNoCompilation",
-    "connector-withings/src/main/kotlin/app/pulse4/withings/Measures.kt:WithingsTypes",
     "connector-withings/src/main/kotlin/app/pulse4/withings/WebConnector.kt:EXTRACELLULAR_WATER",
     "connector-withings/src/main/kotlin/app/pulse4/withings/WebConnector.kt:INTRACELLULAR_WATER",
     "connector-withings/src/main/kotlin/app/pulse4/withings/WebConnector.kt:samplingFrequencyHz",

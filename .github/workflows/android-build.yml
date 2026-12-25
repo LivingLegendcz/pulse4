@@ -31,6 +31,8 @@ jobs:
     name: Verify Android build and tests
     # Run for every push, PR and release; publishing requires this job to pass.
     runs-on: ubuntu-latest
+    # A healthy run takes well under an hour; without a limit a stuck build would hold the runner for 6 hours.
+    timeout-minutes: 75
     permissions:
       contents: read
     steps:

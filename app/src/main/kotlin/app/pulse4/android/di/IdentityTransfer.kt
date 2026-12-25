@@ -159,8 +159,6 @@ internal class IdentityTransfer(
         settings.put(KEY_MOVE_SAVED, "")
     }
 
-    fun takeoverCheck(): TakeoverCheck = takeoverCheck(db, settings::getRaw)
-
     /** The user read the advice shown after a takeover. */
     fun acknowledgeTakeover() {
         val state = takeover() ?: return

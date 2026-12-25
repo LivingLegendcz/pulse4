@@ -273,7 +273,7 @@ internal class IdentityTakeoverFlowTest : IdentityWorld() {
         assertEquals(HandoverCheck.ROTATION_IN_PROGRESS, ana.transfer.handoverCheck())
         val next = Phone("Ana new phone", 21)
         next.identity.startRotation(now + 2).getOrThrow()
-        assertEquals(TakeoverCheck.ROTATION_IN_PROGRESS, next.transfer.takeoverCheck())
+        assertEquals(TakeoverCheck.ROTATION_IN_PROGRESS, IdentityTransfer.takeoverCheck(next.db, next.settings::getRaw))
     }
 
     private companion object {

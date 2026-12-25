@@ -3,7 +3,6 @@ package app.pulse4.ui
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.domain.Provider
 import app.pulse4.provider.AreaResult
-import app.pulse4.provider.AreaStatus
 import app.pulse4.provider.PARTIAL_PREFIX
 import app.pulse4.provider.ProviderError
 import app.pulse4.provider.RetryAction
@@ -45,13 +44,6 @@ object Labels {
         reason == app.pulse4.sync.RejectReason.INVALID_PAYLOAD.name ->
             "aplikace příjemce obsah zprávy nepřijala"
         else -> TransportReasonLabels.describe(reason) ?: reason
-    }
-
-    fun area(s: AreaStatus) = when (s) {
-        AreaStatus.NEVER -> "Zatím nesynchronizováno"
-        AreaStatus.OK -> "Aktuální"
-        AreaStatus.STALE -> "Zastaralé"
-        AreaStatus.ERROR -> "Chyba poslední synchronizace"
     }
 
     fun export(l: ExportLevel) = when (l) {

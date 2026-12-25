@@ -4,8 +4,6 @@ import app.pulse4.android.data.RoomAreaStateStore
 import app.pulse4.android.di.WithingsTestEnv.Companion.group
 import app.pulse4.domain.MetricType
 import app.pulse4.provider.AreaResult
-import app.pulse4.provider.AreaStatus
-import app.pulse4.provider.Freshness
 import app.pulse4.provider.SyncArea
 import app.pulse4.android.R
 import app.pulse4.android.ui.withingsSyncNotice
@@ -58,7 +56,7 @@ class WithingsSyncStatusTest {
 
         val state = env.weightState()
         assertEquals("Partial:SLEEP=Server", state.lastError)
-        assertEquals(AreaStatus.OK, Freshness.statusOf(SyncArea.WEIGHT, state, later), "the weight itself is fresh")
+        assertEquals(later, state.lastSuccessMs, "the weight itself is fresh")
         assertEquals(now, subAreas.lastGoodMs(WithingsSubArea.SLEEP), "sleep was last read before the outage")
         assertEquals(later, subAreas.lastGoodMs(WithingsSubArea.DAILY_ACTIVITY))
         assertEquals(listOf(WithingsSubArea.SLEEP), WithingsSubArea.failedIn(state.lastError))

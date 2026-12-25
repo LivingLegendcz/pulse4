@@ -10,20 +10,18 @@ enum class SyncArea { SLEEP, HRV, BODY_BATTERY, HEART_RATE, STEPS_STRESS, ACTIVI
 data class AreaConfig(
     /** Překryv při opakovaném stahování kvůli zpětným opravám poskytovatele (výchozí návrh: 3 dny pro spánek a HRV). */
     val overlapMs: Long,
-    /** Po jaké době bez úspěchu je oblast „zastaralá“. */
-    val staleAfterMs: Long,
 ) {
     companion object {
         private const val DAY = 24L * 3600 * 1000
         val defaults: Map<SyncArea, AreaConfig> = mapOf(
-            SyncArea.SLEEP to AreaConfig(3 * DAY, 36 * 3600_000L),
-            SyncArea.HRV to AreaConfig(3 * DAY, 36 * 3600_000L),
-            SyncArea.BODY_BATTERY to AreaConfig(DAY, 6 * 3600_000L),
-            SyncArea.HEART_RATE to AreaConfig(DAY, 6 * 3600_000L),
-            SyncArea.STEPS_STRESS to AreaConfig(DAY, 6 * 3600_000L),
-            SyncArea.ACTIVITIES to AreaConfig(DAY, 6 * 3600_000L),
+            SyncArea.SLEEP to AreaConfig(3 * DAY),
+            SyncArea.HRV to AreaConfig(3 * DAY),
+            SyncArea.BODY_BATTERY to AreaConfig(DAY),
+            SyncArea.HEART_RATE to AreaConfig(DAY),
+            SyncArea.STEPS_STRESS to AreaConfig(DAY),
+            SyncArea.ACTIVITIES to AreaConfig(DAY),
             // Delší překryv u váhy: smazání/oprava měření se u poskytovatele pozná jen opětovným čtením okna.
-            SyncArea.WEIGHT to AreaConfig(14 * DAY, 7 * DAY),
+            SyncArea.WEIGHT to AreaConfig(14 * DAY),
         )
     }
 }
@@ -148,26 +146,5 @@ class SyncEngine(
             RetryAction.NeedNewApiKey, RetryAction.PauseForMfa, RetryAction.ShowForbidden, RetryAction.ShowNetworkUnavailable, RetryAction.ShowNotConfigured -> AreaResult.NeedsUser(a)
             RetryAction.RefreshTokenOnce -> AreaResult.Failed(e)
         }
-    }
-}
-
-enum class AreaStatus { NEVER, OK, STALE, ERROR }
-
-data class Overview(val perArea: Map<SyncArea, AreaStatus>, val allFresh: Boolean, val lastSuccessMs: Long?)
-
-object Freshness {
-    fun statusOf(area: SyncArea, s: AreaState, nowMs: Long, config: Map<SyncArea, AreaConfig> = AreaConfig.defaults): AreaStatus {
-        if (s.lastSuccessMs == null) return if (s.lastError != null) AreaStatus.ERROR else AreaStatus.NEVER
-        // Částečné varování (jedna metrika nedostupná, např. SpO2 na hodinkách bez senzoru) není chyba oblasti:
-        // dávka se uložila. Jinak by oblast zůstala trvale červená. Text varování UI dál ukazuje z lastError.
-        if (s.lastError != null && !s.lastError.startsWith(PARTIAL_PREFIX)) return AreaStatus.ERROR
-        val limit = config[area]?.staleAfterMs ?: Long.MAX_VALUE
-        return if (nowMs - s.lastSuccessMs > limit) AreaStatus.STALE else AreaStatus.OK
-    }
-
-    /** „Vše aktuální“ jen tehdy, když je každá oblast v pořádku. */
-    fun overview(states: Map<SyncArea, AreaState>, nowMs: Long): Overview {
-        val per = SyncArea.entries.associateWith { statusOf(it, states[it] ?: AreaState(), nowMs) }
-        return Overview(per, per.values.all { it == AreaStatus.OK }, states.values.mapNotNull { it.lastSuccessMs }.maxOrNull())
     }
 }

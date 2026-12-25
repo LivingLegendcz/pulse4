@@ -71,7 +71,6 @@ import app.pulse4.android.ui.theme.MineralSurfaceDark
 import app.pulse4.android.ui.theme.drawMetricMotifIllustration
 import app.pulse4.domain.PLog
 import app.pulse4.domain.Reading
-import app.pulse4.provider.AreaStatus
 import app.pulse4.sync.DeliveryState
 import app.pulse4.ui.Channel
 import app.pulse4.ui.ChartInfo
@@ -178,8 +177,6 @@ fun ChartPointsTogglePill(
 
 /** Stavy doručení tak, jak je vidí uživatel; jen ACKED znamená, že příjemcova aplikace změnu uložila. */
 fun DeliveryState.label(): String = app.pulse4.ui.Labels.delivery(this)
-
-fun AreaStatus.label(): String = app.pulse4.ui.Labels.area(this)
 
 /**
  * Grafana Singlestat / Oura Ring / Garmin Connect styl karty s historickým grafem na pozadí.

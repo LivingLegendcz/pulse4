@@ -6,7 +6,6 @@ import app.pulse4.domain.Provider
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -88,29 +87,6 @@ class ProviderTest {
         assertEquals(AreaResult.Deferred(61_000), e.runArea(SyncArea.SLEEP, 1000))
         assertEquals(AreaResult.Skipped, e.runArea(SyncArea.SLEEP, 30_000)) // dokud neuplyne Retry-After, nic nevolá
         assertEquals(1, f2.fetches)
-    }
-
-    @Test fun `a failing area never produces a green overall state`() {
-        val now = 100_000L
-        val ok = AreaState(cursorMs = 1, lastSuccessMs = now, lastAttemptMs = now)
-        val all = SyncArea.entries.associateWith { ok }
-        assertTrue(Freshness.overview(all, now).allFresh)
-        val sleepFailed = all + (SyncArea.SLEEP to ok.copy(lastError = "Server"))
-        val o = Freshness.overview(sleepFailed, now)
-        assertFalse(o.allFresh); assertEquals(AreaStatus.ERROR, o.perArea[SyncArea.SLEEP]); assertEquals(AreaStatus.OK, o.perArea[SyncArea.HRV])
-        assertEquals(AreaStatus.NEVER, Freshness.overview(emptyMap(), now).perArea[SyncArea.STEPS_STRESS])
-        assertEquals(AreaStatus.STALE, Freshness.statusOf(SyncArea.HEART_RATE, ok, now + 7 * 3600_000L))
-    }
-
-    @Test fun `partial warning after a saved batch does not keep the area red`() {
-        val now = 100_000L
-        val partial = AreaState(cursorMs = 1, lastSuccessMs = now, lastAttemptMs = now, lastError = PARTIAL_PREFIX + "SPO2=Forbidden")
-        assertEquals(AreaStatus.OK, Freshness.statusOf(SyncArea.HEART_RATE, partial, now))
-        assertEquals(AreaStatus.STALE, Freshness.statusOf(SyncArea.HEART_RATE, partial, now + 7 * 3600_000L))
-        // Skutečná chyba po částečném úspěchu je pořád chyba.
-        assertEquals(AreaStatus.ERROR, Freshness.statusOf(SyncArea.HEART_RATE, partial.copy(lastError = "Server"), now))
-        // Bez jakéhokoli úspěchu zůstává i „Partial“ chybou.
-        assertEquals(AreaStatus.ERROR, Freshness.statusOf(SyncArea.HEART_RATE, AreaState(lastError = PARTIAL_PREFIX + "X=Y"), now))
     }
 
     @Test fun `single flight prevents concurrent import of the same account`() {

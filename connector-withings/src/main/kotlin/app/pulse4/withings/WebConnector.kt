@@ -130,10 +130,8 @@ data class WithingsEcgSummary(
 
 object WithingsWebTypes {
     const val WEIGHT = 1
-    const val HEIGHT = 4
     const val FAT_FREE_MASS = 5
     const val FAT_RATIO = 6
-    const val FAT_MASS_WEIGHT = 8
     const val HEART_RATE = 11
     const val SPO2 = 54
     const val MUSCLE_MASS = 76

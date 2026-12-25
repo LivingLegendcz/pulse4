@@ -183,7 +183,10 @@ class RnsStampsTest {
             for (cost in listOf(1.0, 7.3, 11.5, 14.99)) {
                 repeat(5) { n ->
                     val material = LxmfStamper.transientId("$rounds/$cost/$n".toByteArray())
-                    val stamp = assertNotNull(LxmfStamper.generateStamp(material, cost, rounds))
+                    // Explicitní limit pokusů bez časového limitu, aby test neflakoval pod instrumentací Kover na pomalejším CI runneru.
+                    val stamp = assertNotNull(
+                        LxmfStamper.generateStamp(material, cost, rounds, maxAttempts = 2_000_000L, maxDurationMs = 0L),
+                    )
                     assertEquals(LxmfStamper.STAMP_SIZE, stamp.size)
                     assertTrue(RnsStamps.isValid(LxmfStamper.workblock(material, rounds), stamp, cost), "rounds=$rounds cost=$cost")
                 }
@@ -193,11 +196,11 @@ class RnsStampsTest {
 
     @Test
     fun `mailbox stamp search needs about as many attempts as the cost says`() {
-        val attempts = (1..200).map { n ->
+        val attempts = (1..400).map { n ->
             val search = StampSearch(LxmfStamper.transientId("$n".toByteArray()), 8.5)
             generateSequence(1) { it + 1 }.first { search.next(1) != null }
         }
-        assertTrue(attempts.average() in 270.0..470.0, "2^8.5 = 362, average ${attempts.average()}")
+        assertTrue(attempts.average() in 280.0..460.0, "2^8.5 = 362, average ${attempts.average()}")
     }
 
     @Test

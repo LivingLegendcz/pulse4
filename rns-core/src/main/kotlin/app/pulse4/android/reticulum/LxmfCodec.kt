@@ -292,6 +292,8 @@ object LxmfStamper {
     const val PN_NO_EXPAND_MIN_LXMD_VERSION = "1.3.1"
     const val STAMP_SIZE = 32
     const val MAX_ACCEPTABLE_STAMP_COST = 24
+    /** 16 × 2^cost: pravděpodobnost nenalezení klesá z e^-8 (~1:3000) na e^-16 (~1:8,8 mil.), čas dál hlídá maxDurationMs. */
+    private const val DEFAULT_ATTEMPTS_MULTIPLIER = 16L
 
     /**
      * Workblock pro propagation stamp podle verze uzlu. lxmd ≥ 1.3.1 ověřuje nejdřív stamp bez rozšíření
@@ -318,7 +320,7 @@ object LxmfStamper {
     fun defaultMaxAttemptsForCost(targetCost: Int): Long {
         if (targetCost <= 0) return 1L
         val clamped = targetCost.coerceAtMost(MAX_ACCEPTABLE_STAMP_COST)
-        return (1L shl clamped) * 8L
+        return (1L shl clamped) * DEFAULT_ATTEMPTS_MULTIPLIER
     }
 
     fun transientId(destPlusEncrypted: ByteArray): ByteArray =

@@ -26,6 +26,7 @@ Konfigurace je v [`.github/workflows/android-build.yml`](../.github/workflows/an
 ### Ověřovací a bezpečnostní kroky
 1. **`verify` job:**
    * `./gradlew test :app:assembleDebug :app:lintDebug detekt koverXmlReport koverHtmlReport` (unit testy všech 14 JVM modulů a modulu `:app`, debug APK, Android Lint, detekt a pokrytí Kover včetně `:app`).
+   * **Poznámka ke stabilitě CI:** testy běží pod instrumentací Kover (zpomaluje těsné kryptografické smyčky). Pravděpodobnostní PoW testy (`RnsStampsTest`) proto používají explicitní `maxAttempts` a `maxDurationMs = 0L` (bez časového limitu) a výchozí `LxmfStamper.defaultMaxAttemptsForCost` používá násobek `16× 2^cost` (místo `8×`), aby vydání náhodně neselhávalo na chvostu rozdělení. Při ručním zvýšení verze v `app/build.gradle.kts` před `gh release create` se commit posílá se `[skip ci]`, aby zbytečně nespouštěl duplicitní `push` běh těsně před `release` workflow.
 2. **`publish` job** (pouze pokud `verify` projde a tag je `vX.Y.Z` s názvem `Pulse4 X.Y.Z`):
    * **Google Play Version Guard:** přes OIDC (Workload Identity Federation, bez statických JSON klíčů) ověří nejvyšší nahraný `versionCode` v Google Play a zamítne duplicitní/nižší číslo.
    * **Podpis a ověření AAB:** obnoví upload keystore ze GitHub Secrets do `$RUNNER_TEMP`, sestaví `:app:bundleRelease`, ověří podpis přes `jarsigner -verify` a existenci `mapping.txt`.

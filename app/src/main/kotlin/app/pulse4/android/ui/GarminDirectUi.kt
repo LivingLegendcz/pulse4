@@ -57,9 +57,10 @@ internal object GarminDirectTexts {
     const val INTRO = "Pulse4 čte data přímo z hodinek přes Bluetooth, bez cloudu: tep, kroky, stres, Body Battery, " +
         "dech, SpO2, spánek, HRV a aktivity. Fáze spánku jen u hodinek, které je samy počítají; " +
         "u ostatních se uloží odhad délky spánku."
-    const val WARNING = "Nejdřív zkuste režim „spolu s Garmin Connect“: čte z už spárovaných hodinek a Garmin Connect může běžet dál. " +
-        "Pokud to hodinky nedovolí nebo se Garmin Connect odpojí, zbývá samostatné párování " +
-        "(po odebrání z Garmin Connect) nebo USB-C kabel výše. Při problému zapněte záznam v Diagnostice."
+    const val WARNING = "Používáte Garmin Connect? Pak data načtěte přes „Načíst Garmin“ (Garmin účet) nebo kabelem USB-C. " +
+        "Přes Bluetooth hodinky pustí stahování dat jen jedné aplikaci a Garmin Connect ho drží, dokud je připojený. " +
+        "Přímé čtení přes Bluetooth je pro hodinky bez Garmin Connect (samostatné párování po jejich odebrání z Garmin Connect)."
+    const val COEXIST_ON = "Zkusí číst vedle Garmin Connect; když je Garmin Connect připojený, hodinky to obvykle odmítnou"
     const val DIAGNOSTICS_HINT = "Pokud synchronizace nefunguje: Nastavení → Diagnostika → zapnout záznam Bluetooth provozu, synchronizovat a poslat balíček."
 }
 
@@ -146,7 +147,8 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        "Vyberte hodinky, které už jsou spárované s Garmin Connect. Garmin Connect přitom může zůstat připojený.",
+                        "Vyberte hodinky spárované s Garmin Connect. Dokud je Garmin Connect připojený, hodinky stahování " +
+                            "obvykle odmítnou; pak použijte „Načíst Garmin“ nebo kabel USB-C.",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     candidates.forEach { c ->
@@ -188,11 +190,11 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
         if (s.address == null) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = {
-                    if (BlePermissions.granted(ctx)) openBondedPicker() else { pendingAction = "bonded"; permission.launch(BlePermissions.runtime) }
-                }) { Text("Vybrat už spárované (spolu s Garmin Connect)") }
-                OutlinedButton(onClick = {
                     if (BlePermissions.granted(ctx)) startPairing() else { pendingAction = "pair"; permission.launch(BlePermissions.runtime) }
                 }) { Text("Spárovat samostatně (bez Garmin Connect)") }
+                OutlinedButton(onClick = {
+                    if (BlePermissions.granted(ctx)) openBondedPicker() else { pendingAction = "bonded"; permission.launch(BlePermissions.runtime) }
+                }) { Text("Zkusit vedle Garmin Connect (často nejde)") }
             }
         } else {
             Text("Hodinky: ${s.name ?: s.address}", style = MaterialTheme.typography.bodySmall, color = Color.White)
@@ -204,7 +206,7 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
                 Column(Modifier.weight(1f).padding(end = 8.dp)) {
                     Text("Spolu s Garmin Connect", style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
                     Text(
-                        if (s.coexistenceMode) "Čte z hodinek vedle Garmin Connect" else "Jen Pulse4, bez Garmin Connect",
+                        if (s.coexistenceMode) GarminDirectTexts.COEXIST_ON else "Jen Pulse4, bez Garmin Connect",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFF94A3B8),
                     )
@@ -221,7 +223,9 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
                 )
             }
             s.lastSyncMs?.let { Text("Naposledy synchronizováno: ${activeFmt.time(it)}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8)) }
-            s.lastResult?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8)) }
+            s.lastResult?.takeIf { it.isNotBlank() }?.let { r ->
+                val text = s.lastAttemptMs?.let { "Poslední pokus ${activeFmt.time(it)}: $r" } ?: r
+                Text(text, style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8)) }
             if (!s.permissionGranted) {
                 OutlinedButton(onClick = { permission.launch(BlePermissions.runtime) }) { Text("Povolit „Zařízení v okolí“") }
             }
@@ -239,7 +243,8 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
             }
         }
         Text(GarminDirectTexts.DIAGNOSTICS_HINT, style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
-        notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White) }
+        // Výsledek synchronizace už ukazuje „poslední výsledek“ výše; stejný text dvakrát neopakovat.
+        notice?.takeIf { it != s.lastResult }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White) }
     }
 }
 

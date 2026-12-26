@@ -36,6 +36,7 @@ object DiagnosticsLog {
         writer.execute {
             file = File(dir(ctx), "app.log")
             enabled = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false)
+            PLog.captureVerbose = enabled
         }
     }
 
@@ -43,6 +44,7 @@ object DiagnosticsLog {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, on).apply()
         if (file == null) file = File(dir(ctx), "app.log")
         enabled = on
+        PLog.captureVerbose = on
         if (on) append(PLog.Level.INFO, "Diagnostics", "Log aplikace zapnut")
     }
 

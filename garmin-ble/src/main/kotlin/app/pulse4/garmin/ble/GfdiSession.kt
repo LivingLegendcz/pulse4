@@ -200,9 +200,20 @@ class GfdiSession(
             }
             r
         } ?: throw GarminProtocolException("Hodinky neodpověděly na žádost o registraci GFDI (${config.handshakeTimeoutMs} ms)")
-        if (!reg.ok || reg.handle == 0) throw GarminProtocolException("Hodinky odmítly registraci GFDI (stav ${reg.status})")
+        rejectionOf(reg)?.let { throw it }
         if (reg.clientId != config.clientId) recorder.note("Odpověď na registraci pro jiné ID klienta (${reg.clientId})")
         return reg
+    }
+
+    /** Odmítnutá registrace → výjimka; stav 3 (kanál drží jiný klient, typicky Garmin Connect) má vlastní typ. */
+    private fun rejectionOf(reg: MlMgmt.RegisterResponse): GarminProtocolException? = when {
+        reg.status == MlRegisterStatus.ALREADY_IN_USE -> {
+            recorder.note("Registrace GFDI: stav 3, kanál drží jiný klient (typicky Garmin Connect)")
+            GarminChannelBusyException(MlService.GFDI.code)
+        }
+        !reg.ok || reg.handle == 0 ->
+            GarminProtocolException("Hodinky odmítly registraci GFDI (stav ${reg.status}: ${MlRegisterStatus.describe(reg.status)})")
+        else -> null
     }
 
     suspend fun send(msg: GfdiMessage) {

@@ -18,6 +18,7 @@ import app.pulse4.garmin.ble.GfdiSessionConfig
 import app.pulse4.garmin.ble.TrafficRecorder
 import app.pulse4.garmin.ble.tools.BoundedLogWriter
 import app.pulse4.garmin.ble.tools.GfdiLogRecorder
+import app.pulse4.domain.PLog
 import java.io.File
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -46,6 +47,8 @@ data class GarminDirectStatus(
     val coexistenceMode: Boolean,
     val running: Boolean,
     val permissionGranted: Boolean,
+    /** Čas posledního pokusu (i neúspěšného), aby šlo poznat, jestli je „poslední výsledek“ čerstvý. */
+    val lastAttemptMs: Long? = null,
 )
 
 /**
@@ -57,6 +60,9 @@ data class GarminDirectStatus(
  */
 class GarminDirectService(private val context: Context, private val sl: ServiceLocator) {
     private val mutex = Mutex()
+
+    /** Výsledek uložení záznamu provozu z posledního běhu: null = záznam vypnutý, true/false = uložen / neuložen. */
+    @Volatile private var lastLogSaved: Boolean? = null
     private val _running = MutableStateFlow(false)
     val running: StateFlow<Boolean> get() = _running
 
@@ -96,6 +102,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         coexistenceMode = coexistenceMode,
         running = _running.value,
         permissionGranted = BlePermissions.granted(context),
+        lastAttemptMs = sl.settings.getRaw(K_LAST_ATTEMPT)?.toLongOrNull(),
     )
 
     /** Seznam už spárovaných BT zařízení v systému (nevyžaduje sken ani odpárování od Garmin Connect). */
@@ -159,7 +166,9 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         if (mutex.isLocked) return@withContext mutex.withLock { "Synchronizace už proběhla." }
         mutex.withLock {
             _running.value = true
-            val msg = try {
+            lastLogSaved = null
+            sl.settings.put(K_LAST_ATTEMPT, nowMs.toString())
+            val base = try {
                 describe(runSync(addr, nowMs, interactive))
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
                 // Skutečné zrušení (uživatel odešel, worker byl zastaven) se propaguje; všechno ostatní se uživateli řekne.
@@ -167,7 +176,14 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
             } finally {
                 _running.value = false
             }
+            // Potvrzení pro uživatele i pro nás: záznam vznikl (nebo proč ne), takže víme, jestli má smysl posílat balíček.
+            val msg = base + when (lastLogSaved) {
+                true -> " Záznam provozu uložen."
+                false -> " Záznam provozu se nepodařilo uložit."
+                null -> ""
+            }
             sl.settings.put(K_LAST_RESULT, msg)
+            PLog.i(TAG) { "sync (${if (interactive) "ručně" else "na pozadí"}, koexistence=$coexistenceMode, záznam=$recordTraffic): $msg" }
             msg
         }
     }
@@ -208,7 +224,12 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
             result
         } finally {
             client.close()
-            writer?.let { w -> runCatchingCancellable { File(logDir, "garmin-$nowMs$LOG_SUFFIX").writeBytes(sl.sealedFiles.seal(w.toString().toByteArray())) } }
+            // Záznam se uloží i po chybě (např. odmítnutá registrace): právě ten je pro ladění nejcennější.
+            writer?.let { w ->
+                lastLogSaved = runCatchingCancellable { File(logDir, "garmin-$nowMs$LOG_SUFFIX").writeBytes(sl.sealedFiles.seal(w.toString().toByteArray())) }
+                    .onFailure { e -> PLog.w(TAG, e) { "traffic log not saved" } }
+                    .isSuccess
+            }
             pruneLogs()
         }
     }
@@ -296,9 +317,11 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
     }
 
     companion object {
+        private const val TAG = "GarminDirect"
         private const val K_ADDRESS = "garminBle.address"
         private const val K_NAME = "garminBle.name"
         private const val K_RECORD = "garminBle.recordTraffic"
+        private const val K_LAST_ATTEMPT = "garminBle.lastAttemptMs"
         private const val K_COEXISTENCE = "garminBle.coexistence"
         private const val K_CLIENT = "garminBle.clientId"
         private val GARMIN_NAME_HINTS = listOf(

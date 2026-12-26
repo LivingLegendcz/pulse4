@@ -18,6 +18,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,7 +73,9 @@ internal fun DiagnosticsSection(sl: ServiceLocator) {
     var bundle by remember { mutableStateOf<File?>(null) }
     var pendingAction by remember { mutableStateOf<DiagnosticsAction?>(null) }
     val consentNote = stringResource(R.string.play_diag_consent_note, java.time.LocalDate.now().toString())
-    val snapshot by io(refresh) { sl.diagnostics.inventory() to sl.garminDirect.recordTraffic }
+    // Po doběhnutí synchronizace (i na pozadí) přepočítat počty záznamů.
+    val syncRunning by sl.garminDirect.running.collectAsState()
+    val snapshot by io(refresh to syncRunning) { sl.diagnostics.inventory() to sl.garminDirect.recordTraffic }
 
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         val f = bundle

@@ -32,6 +32,12 @@ potvrdit záznamem provozu (viz níže). Seznam všech protokolových konstant a
   z Android Bluetooth (bez odpárování z Garmin Connect). Pulse4 pak zkusí záložní GATT pár (`2811/2821` / `2812/2822`),
   neposílá `CLOSE_ALL`, `PAIR_COMPLETE` ani `HOST_DID_ENTER_FOREGROUND` a soubory nearchivuje. Pokud firmware druhý GFDI
   kanál odmítne nebo odpojí Garmin Connect, lze přepnout na samostatné párování nebo použít USB-C MTP.
+  **Výsledek na fenixu 7 (2026-12-26, verze 0.2.18): nejde.** Registrace GFDI skončila stavem 3, který veřejný popis
+  protokolu (dokumentace Gadgetbridge „Garmin Protocol“) uvádí jako ALREADY_IN_USE: službu GFDI drží jiný klient,
+  tedy připojený Garmin Connect (klient s ID 1). Hodinky přidělují GFDI jen jednomu klientovi naráz a Garmin Connect
+  ho drží po celou dobu spojení. Souběžně s Garmin Connect tedy přes Bluetooth historii (FIT soubory) stáhnout nelze.
+  Data, která jdou do Garmin Connect, má pulse4 přes konektor Garmin účtu („Načíst Garmin“) nebo kabelem USB-C.
+  Aplikace stav 3 hlásí srozumitelně a tuto cestu nenabízí jako první volbu.
 - **USB-C MTP s automatickým otevřením:** po připojení hodinek Garmin (USB VID `0x091E`) kabelem k telefonu Android nabídne
   otevření Pulse4 přímo na záložce *Nastavení → Zdroje dat*.
 - V release buildu je experimentální BLE karta i záložka Diagnostika skrytá za přepínač v *Nastavení → Jednotky & Mapy → O aplikaci*. USB-C MTP je dostupné přímo ve *Zdrojích dat*.
@@ -136,4 +142,4 @@ a výsledek zapsat do deníku v `docs/garmin-ble-provenance.md`.
 | 9 | Rytmus značek `sleep_level` a kde jsou zdřímnutí | jeden soubor spánku a jeden den se zdřímnutím přes `FitInspector` | fáze spánku nebo zdřímnutí nesedí s hodinkami |
 | 10 | Vypisují hodinky soubor spánku nebo HRV už během noci | výpis adresáře při synchronizaci okolo půlnoci | večerní část noci se objeví pod dalším dnem (počítá se s tím) |
 | 11 | Která pole klidového tepu firmware plní a k jakému dni patří čas záznamu | `FitInspector` na souboru monitoringu, porovnat s hodnotou v hodinkách | klidový tep o den posunutý nebo jen jako odhad |
-| 12 | Koexistence vedle Garmin Connect na záložním páru | synchronizace s běžícím Garmin Connect | druhý kanál hodinky odmítnou; zbývá samostatné párování nebo USB |
+| 12 | Koexistence vedle Garmin Connect na záložním páru | synchronizace s běžícím Garmin Connect | **fenix 7 (2026-12-26): registrace GFDI stav 3 = kanál drží Garmin Connect**; zbývá Garmin účet, USB nebo samostatné párování |

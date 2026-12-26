@@ -24,6 +24,7 @@ import app.pulse4.garmin.ble.MlrChannel
 import app.pulse4.garmin.ble.MlrHeader
 import app.pulse4.garmin.ble.MultiLink
 import app.pulse4.garmin.ble.SystemEvent
+import app.pulse4.garmin.ble.MlRegisterStatus
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 
@@ -61,6 +62,8 @@ class FakeGarminWatch(
     private val resumeBehavior: ResumeBehavior = ResumeBehavior.CONTINUE,
     /** Po tolika odeslaných blocích souborů (bez adresáře) hodinky spojení ukončí, jako při ztrátě signálu. */
     private val disconnectAfterFileChunks: Int? = null,
+    /** GFDI drží jiný klient (připojený Garmin Connect): registrace skončí stavem 3, jako na fenixu 7. */
+    private val gfdiHeldByOtherClient: Boolean = false,
 ) : GattLink {
     /**
      * Chování skutečných hodinek při pokračování zatím nikdo neověřil (Gadgetbridge pokračování nepoužívá), proto
@@ -202,6 +205,10 @@ class FakeGarminWatch(
             return
         }
         reliableRequested = reliability == RELIABLE_REQUESTED
+        if (gfdiHeldByOtherClient && service == MlService.GFDI.code) {
+            notifyRaw(MultiLink.encode(MlMgmt.RegisterResponse(clientId, service, MlRegisterStatus.ALREADY_IN_USE, 0, 0)))
+            return
+        }
         val ok = service == MlService.GFDI.code
         val reliableFlag = if (ok && reliableTransport) 1 else 0
         if (ok && reliableTransport) mlr = MlrChannel(gfdiHandle)

@@ -13,6 +13,7 @@ import app.pulse4.garmin.ble.FitFileTypes
 import app.pulse4.garmin.ble.GarminGatt
 import app.pulse4.garmin.ble.GarminWatchFiles
 import app.pulse4.garmin.ble.LinkKeeper
+import app.pulse4.garmin.ble.MlrHeader
 import app.pulse4.garmin.ble.SharedLinkListener
 import app.pulse4.garmin.ble.TrafficRecorder
 import app.pulse4.garmin.ble.tools.BoundedLogWriter
@@ -166,9 +167,10 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
         for ((uuid, packet) in client.notifications) {
             if (uuid != source) recorder.note("zdroj %04x".format(shortId(uuid)))
             source = uuid
-            recorder.rx(packet)
             val before = listener.messagesHeard
-            listener.onPacket(shortId(uuid), packet).forEach { files.send(it) }
+            val heard = listener.onPacket(shortId(uuid), packet)
+            recorder.rx(if (listener.recordable(shortId(uuid), packet)) packet else packet.copyOf(MlrHeader.HEADER_SIZE))
+            heard.forEach { files.send(it) }
             if (listener.messagesHeard == before) continue
             if (uuid !in busySources) busySources = busySources + uuid
             // Přenos běží: nenechat telefon usnout uprostřed souboru.

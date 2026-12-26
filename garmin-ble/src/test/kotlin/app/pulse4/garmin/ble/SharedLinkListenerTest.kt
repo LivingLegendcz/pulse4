@@ -94,18 +94,21 @@ class SharedLinkListenerTest {
     }
 
     @Test fun `raw file channel of newer firmware ends with close and may be compressed`() {
-        fun stream(content: ByteArray, prefix: ByteArray): List<ByteArray> {
+        fun stream(content: ByteArray, prefix: ByteArray, service: Int = 0x4018): List<ByteArray> {
             val handle = 0x83
             val seq = MlrChannel(3)
-            return listOf(MultiLink.encode(MlMgmt.RegisterResponse(1, 0x4018, 0, handle, 1))) +
+            return listOf(MultiLink.encode(MlMgmt.RegisterResponse(1, service, 0, handle, 1))) +
                 seq.prepareData(prefix + content, 100, 0L) +
-                listOf(MultiLink.encode(MlMgmt.CloseHandleResponse(1, 0x4018, handle, 0)))
+                listOf(MultiLink.encode(MlMgmt.CloseHandleResponse(1, service, handle, 0)))
         }
         val fit = FitFixtures.monitoring()
         for (content in listOf(fit, deflate(fit, raw = false), deflate(fit, raw = true))) for (prefix in listOf(ByteArray(0), ByteArray(3))) {
             assertContentEquals(fit, SharedLinkListener().hear(stream(content, prefix)).single())
         }
         assertEquals(emptyList(), SharedLinkListener().hear(stream(ByteArray(500) { it.toByte() }, ByteArray(3))))
+        // fenix 7 čísla kanálů střídá: každý další soubor jde jiným, po posledním zase od prvního.
+        val rotated = listOf(0x2018, 0x4018, 0x6018, 0x8018, 0xA018, 0xC018, 0xE018, 0x2018).flatMap { stream(deflate(fit, raw = false), ByteArray(3), it) }
+        assertEquals(8, SharedLinkListener().hear(rotated).size)
     }
 
     @Test fun `foreign channels and garbage are ignored`() {
@@ -115,6 +118,16 @@ class SharedLinkListenerTest {
         assertEquals(emptyList(), got + listener.onDisconnected())
         assertEquals(0, listener.filesHeard)
         assertEquals(emptyList(), listener.onPacket(SOURCE, ByteArray(0)))
+    }
+
+    @Test fun `traffic record keeps files and gfdi but not channels pulse4 does not read`() = runTest {
+        val listener = SharedLinkListener()
+        val gfdi = syncByOtherApp(reliable = true, mtu = 244)
+        assertTrue(gfdi.all { listener.onPacket(SOURCE, it); listener.recordable(SOURCE, it) })
+        listener.onPacket(SOURCE, MultiLink.encode(MlMgmt.RegisterResponse(1, 2, 0, 0x83, 1)))
+        val foreign = MlrChannel(3).prepareData(ByteArray(40) { 1 }, 100, 0L)
+        val unknown = MlrChannel(4).prepareData(ByteArray(40) { 1 }, 100, 0L)
+        assertTrue((foreign + unknown).none { listener.onPacket(SOURCE, it); listener.recordable(SOURCE, it) })
     }
 
     @Test fun `disconnect drops the unfinished file and the next connection starts clean`() = runTest {

@@ -24,6 +24,9 @@ class SharedLinkListener(private val note: (String) -> Unit = {}) {
     /** Kanál, který hodinky přidělily některé aplikaci. [take] vrací soubory, které právě skončily. */
     private abstract class Stream {
         val order = ReceiveOrder()
+
+        /** Smí obsah do záznamu provozu? */
+        open val recordable = true
         abstract fun take(data: ByteArray): List<ByteArray>
         open fun lost() = Unit
         open fun end(): List<ByteArray> = emptyList()
@@ -58,6 +61,14 @@ class SharedLinkListener(private val note: (String) -> Unit = {}) {
         note("Odposlech: nečitelný paket (${e.message})")
         emptyList()
     }
+
+    /**
+     * Smí paket (už zpracovaný v [onPacket]) celý do záznamu provozu? Spolehlivé kanály, které nejsou GFDI ani soubor,
+     * nesou věci, které pulse4 nečte a do balíčku diagnostiky nepatří (např. popis platebních karet Garmin Pay).
+     */
+    fun recordable(source: Int, packet: ByteArray): Boolean =
+        packet.size <= MlrHeader.HEADER_SIZE || packet[0].toInt() == MultiLink.MGMT_HANDLE || !MlrHeader.isReliable(packet) ||
+            streams[ChannelKey(source, true, MlrHeader.decode(packet).first.handle)]?.recordable == true
 
     /** Konec spojení s hodinkami: rozepsané soubory už nikdo nedokončí a příště platí nové kanály. */
     fun onDisconnected(): List<ByteArray> = streams.values.toList().flatMap { it.end() }.also { streams.clear() }
@@ -112,11 +123,13 @@ class SharedLinkListener(private val note: (String) -> Unit = {}) {
     }
 
     private class Ignored : Stream() {
+        override val recordable = false
         override fun take(data: ByteArray): List<ByteArray> = emptyList()
     }
 
     /** Kanál GFDI: soubory chodí jako odpověď na žádost o stažení (velikost) a části s posunem a průběžným CRC. */
     private inner class GfdiStream(private var confirmed: Boolean) : Stream() {
+        override val recordable get() = confirmed
         private val frames = CobsFrameAssembler()
         private var badFrames = 0
         private var transfer: Transfer? = null
@@ -253,8 +266,8 @@ class SharedLinkListener(private val note: (String) -> Unit = {}) {
         /** Po tolika nečitelných rámcích bez jediného platného neznámý kanál není GFDI (např. živý tep). */
         private const val MAX_FOREIGN_FRAMES = 64
 
-        /** Kanály, kterými novější firmware posílá obsah souborů mimo GFDI. */
-        val FILE_SERVICES = setOf(0x2018, 0x4018, 0x6018, 0xA018, 0xC018, 0xE018)
+        /** Kanály 0x2018 až 0xE018 pro obsah souborů mimo GFDI. Hodinky je střídají dokola, chybějící číslo = ztracený soubor. */
+        val FILE_SERVICES = (1..7).map { (it shl 13) or 0x18 }.toSet()
     }
 }
 

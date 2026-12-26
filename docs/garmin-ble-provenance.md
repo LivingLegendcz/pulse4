@@ -56,7 +56,7 @@ Legenda stavu:
 | Kroky = `cycles` u chůze/běhu, kumulativní za den | `FitHealthImporter`, `GarminDirectMapper` | FIT profil (subpole `steps`); denní nulování = obecně známé | hypotéza |
 | Stavy registrace ML (3 = ALREADY_IN_USE); u spolehlivého kanálu má handle v odpovědi nastavený nejvyšší bit (0x86 = kanál 6) | `MlRegisterStatus`, `MlMgmt.RegisterResponse` | veřejný popis protokolu Gadgetbridge („Garmin Protocol“), jen fakta | stav 3 ověřen (fenix 7, 2026-12-26), zbytek hypotéza |
 | Android předá notifikaci všem aplikacím, které si ji v telefonu zapsaly, na jednom společném spojení | `SharedLinkListener`, `BleGattClient.listen` | zdrojový kód Androidu (AOSP, Bluetooth stack: `gatt_process_notification`, `BTA_GATTC_RegisterForNotifications`) | hypotéza pro Samsung |
-| Obsah souboru vlastním kanálem ML (služby 0x2018, 0x4018, 0x6018, 0xA018, 0xC018, 0xE018), konec = zavření kanálu; obsah může být zabalený | `SharedLinkListener`, `FitExtractor` | dokumentace projektu mskerwiderski/GarminHRM600 (MIT), popis Gadgetbridge | hypotéza |
+| Obsah souboru vlastním kanálem ML (služby 0x2018, 0x4018 … 0xE018, střídají se dokola), konec = zavření kanálu; 3 bajty hlavičky a obsah zabalený zlib | `SharedLinkListener`, `FitExtractor` | dokumentace projektu mskerwiderski/GarminHRM600 (MIT), popis Gadgetbridge; záznam z fenixu 7 (2026-12-26) | ověřeno záznamem |
 | Živé služby ML: tep 6 (`druh u8, tep u8, klidový tep u8`, spouští se bajtem 1), kroky 7 (`kroky u32, cíl u32`), Body Battery 20 (u8), dech 21 (u8) | `LiveValueReader` | veřejný popis protokolu, jen fakta | hypotéza |
 | btsnoop formát, HCI ACL, L2CAP, ATT opkódy | `tools/Capture.kt` | RFC 1761, Bluetooth Core Specification | standard |
 

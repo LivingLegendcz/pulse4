@@ -45,7 +45,9 @@ soubory vydají hodinky jen jednomu klientovi a Garmin Connect ho drží po celo
    připojí k existujícímu spojení, zapíše se k charakteristikám `2810` až `2814` a skládá z nich stejné FIT soubory,
    které si právě stahuje Garmin Connect. **Hodinkám nic nezapisuje**: žádná registrace, potvrzení ani zápis CCCD.
    - Umí GFDI přes ML i MLR (opakované a předběhnuté pakety), připojení uprostřed spojení a novější přenos, kde
-     obsah souboru jde vlastním kanálem (služby `0x2018` až `0xE018`), i zabalený.
+     obsah souboru jde vlastním kanálem (služby `0x2018` až `0xE018`), i zabalený. Tak soubory posílá fenix 7
+     (2026-12-26): sedm čísel se střídá dokola, tři nulové bajty a za nimi soubor zabalený zlib.
+   - Do záznamu provozu nejde obsah spolehlivých kanálů, které nejsou GFDI ani soubor (např. Garmin Pay).
    - Ukládá se jen soubor, který projde kontrolou celého FIT souboru. Ostatní provoz se zahazuje bez čtení.
    - Data přijdou, až si je Garmin Connect vezme (sám, nebo po stažení obrazovky dolů).
    - Po noci mimo dosah čeká na návrat hodinek dál (`LinkKeeper`): nové čekání začne půl vteřiny po odpojení, po
@@ -58,8 +60,8 @@ soubory vydají hodinky jen jednomu klientovi a Garmin Connect ho drží po celo
    po 2 hodinách jako záloha.
 
 **Stav: na fenixu 7 s telefonem Samsung funguje** (první zkouška 2026-12-26, testovací verze 26): telefon notifikace
-předal, pulse4 zachytil celý FIT soubor monitoringu a uložil z něj měření. Spánek, HRV, aktivity a vlastní přenosový
-kanál souborů zatím ověřené nejsou. Karta rozlišuje „připojeno, zatím nic nezachyceno“ a „data naposledy zachycena v …“.
+předal, pulse4 zachytil celý FIT soubor monitoringu a uložil z něj měření. Spánek, HRV a aktivity zatím ověřené
+nejsou. Karta rozlišuje „připojeno, zatím nic nezachyceno“ a „data naposledy zachycena v …“.
 
 **Co ukazují karty.** Měření se ukládají jako 15minutové průměry a poslední vzorek okna zůstává vedle průměru
 (`WatchWindows`). Body Battery, SpO2 a dech proto ukazují stejné poslední měření jako hodinky, s časem. Denní maximum

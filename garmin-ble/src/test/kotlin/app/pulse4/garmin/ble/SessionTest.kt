@@ -120,6 +120,23 @@ class SessionTest {
         s.stop()
     }
 
+    @Test fun `gfdi held by garmin connect surfaces as channel busy with a note in the traffic log`() = runTest {
+        val w = FakeGarminWatch(files = emptyList(), gfdiHeldByOtherClient = true)
+        val log = StringWriter()
+        val s = GfdiSession(w, GfdiSessionConfig(clientId = 9, zone = zone, sendCloseAll = false), GfdiLogRecorder(log) { 0L })
+        s.start(backgroundScope)
+        val e = assertFailsWith<GarminChannelBusyException> { s.connect() }
+        assertEquals(MlService.GFDI.code, e.service)
+        assertTrue(log.toString().contains("stav 3"), log.toString())
+        s.stop()
+    }
+
+    @Test fun `register status names follow the public protocol description`() {
+        assertEquals("drží ji jiná aplikace", MlRegisterStatus.describe(3))
+        assertEquals("čeká na ověření", MlRegisterStatus.describe(2))
+        assertEquals("neznámý stav", MlRegisterStatus.describe(42))
+    }
+
     @Test fun `disconnect during handshake surfaces as protocol error`() = runTest {
         val w = watch()
         val s = GfdiSession(w, GfdiSessionConfig(clientId = 5, zone = zone, handshakeTimeoutMs = 1000))

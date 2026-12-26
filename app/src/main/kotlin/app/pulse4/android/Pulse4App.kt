@@ -35,8 +35,9 @@ class Pulse4App : Application() {
         PLog.sink = PLog.Sink { level, tag, message, throwable ->
             app.pulse4.android.diagnostics.DiagnosticsLog.append(level, tag, message)
             when (level) {
-                PLog.Level.DEBUG -> Log.d(tag, message)
-                PLog.Level.INFO -> Log.i(tag, message)
+                // Release: podrobné zprávy jen do logu Diagnostiky, ne do systémového logcatu.
+                PLog.Level.DEBUG -> if (BuildConfig.DEBUG) Log.d(tag, message)
+                PLog.Level.INFO -> if (BuildConfig.DEBUG) Log.i(tag, message)
                 PLog.Level.WARN -> if (!BuildConfig.DEBUG) {
                     // V release R8 odstraňuje přímé Log.w; PLog.w již zprávu redigoval a posílá ji přes Log.e (NEW-10).
                     Log.e(tag, "[WARN] $message")

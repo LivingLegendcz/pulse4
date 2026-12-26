@@ -5,7 +5,14 @@ package app.pulse4.garmin.ble
 import java.io.ByteArrayOutputStream
 
 /** Chybná nebo zkrácená zpráva z hodinek. Hodinky jsou nedůvěryhodný vstup: nikdy nesmí shodit aplikaci. */
-class GarminProtocolException(message: String) : RuntimeException(message)
+open class GarminProtocolException(message: String) : RuntimeException(message)
+
+/**
+ * Hodinky odmítly kanál, protože ho drží jiná aplikace (stav registrace ML 3 = „už používá jiný klient“).
+ * U GFDI to v praxi znamená připojený Garmin Connect: přenos souborů hodinky povolí jen jednomu klientovi naráz.
+ */
+class GarminChannelBusyException(val service: Int) :
+    GarminProtocolException("Kanál služby $service drží jiná aplikace (stav registrace ${MlRegisterStatus.ALREADY_IN_USE})")
 
 /** Čtení little-endian hodnot s kontrolou mezí (zkrácená data vyhodí [GarminProtocolException], ne IndexOutOfBounds). */
 class LeReader(private val data: ByteArray, start: Int = 0, private val end: Int = data.size) {

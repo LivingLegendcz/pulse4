@@ -17,6 +17,13 @@ object PLog {
     @Volatile
     var isDebug: Boolean = false
 
+    /**
+     * Uživatel zapnul log aplikace v Nastavení → Diagnostika: i v release se pak předávají [d] a [i]
+     * (redigované jako [w]), aby log ukázal průběh synchronizací, ne jen chyby.
+     */
+    @Volatile
+    var captureVerbose: Boolean = false
+
     @Volatile
     var sink: Sink = Sink { level, tag, message, throwable ->
         if (level == Level.ERROR || level == Level.WARN) {
@@ -79,11 +86,11 @@ object PLog {
     }
 
     inline fun d(tag: String, msg: () -> String) {
-        if (isDebug) sink.log(Level.DEBUG, tag, msg(), null)
+        if (isDebug || captureVerbose) emit(Level.DEBUG, tag, null, msg())
     }
 
     inline fun i(tag: String, msg: () -> String) {
-        if (isDebug) sink.log(Level.INFO, tag, msg(), null)
+        if (isDebug || captureVerbose) emit(Level.INFO, tag, null, msg())
     }
 
     inline fun w(tag: String, throwable: Throwable? = null, msg: () -> String) {

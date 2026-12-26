@@ -169,3 +169,21 @@ object MultiLink {
         return out
     }
 }
+
+/** Stavy registrace služby ML podle veřejného popisu protokolu (Gadgetbridge „Garmin Protocol“, kód nepřebírá); stav 3 viděn na fenixu 7. */
+object MlRegisterStatus {
+    const val SUCCESS = 0
+    const val INVALID_SERVICE = 1
+    const val PENDING_AUTH = 2
+    const val ALREADY_IN_USE = 3
+    const val REJECTED = 4
+
+    fun describe(status: Int): String = when (status) {
+        SUCCESS -> "v pořádku"
+        INVALID_SERVICE -> "neznámá služba"
+        PENDING_AUTH -> "čeká na ověření"
+        ALREADY_IN_USE -> "drží ji jiná aplikace"
+        REJECTED -> "odmítnuto"
+        else -> "neznámý stav"
+    }
+}

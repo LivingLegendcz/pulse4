@@ -1,6 +1,7 @@
 package app.pulse4.android.di
 
 import app.pulse4.android.ble.BleException
+import app.pulse4.garmin.ble.GarminChannelBusyException
 import app.pulse4.garmin.ble.GarminProtocolException
 import java.io.IOException
 import java.security.GeneralSecurityException
@@ -22,6 +23,13 @@ class GarminSyncFailuresTest {
         assertTrue(timeout is CancellationException)
         val text = assertNotNull(GarminSyncFailures.message(timeout, "Synchronizace"))
         assertTrue(text.contains("neodpověděly"), text)
+    }
+
+    @Test
+    fun `watch held by garmin connect points to the account import and usb instead of a protocol error`() {
+        val text = assertNotNull(GarminSyncFailures.message(GarminChannelBusyException(1), "Synchronizace"))
+        assertTrue(text.contains("Načíst Garmin") && text.contains("USB-C"), text)
+        assertTrue(!text.startsWith("Chyba protokolu"), text)
     }
 
     @Test

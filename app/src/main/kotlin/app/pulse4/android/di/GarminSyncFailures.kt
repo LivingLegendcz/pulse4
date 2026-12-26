@@ -2,6 +2,7 @@ package app.pulse4.android.di
 
 import app.pulse4.android.ble.BleException
 import app.pulse4.domain.PLog
+import app.pulse4.garmin.ble.GarminChannelBusyException
 import app.pulse4.garmin.ble.GarminProtocolException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -14,6 +15,11 @@ import kotlinx.coroutines.TimeoutCancellationException
 internal object GarminSyncFailures {
     private const val TAG = "GarminSync"
 
+    /** Hodinky drží připojený Garmin Connect; souběžné stahování přes Bluetooth nejde, nabídnout cesty, které jdou. */
+    const val BUSY_WITH_CONNECT = "Hodinky teď drží Garmin Connect: přenos dat z hodinek přes Bluetooth smí mít jen jedna " +
+        "aplikace naráz. Stejná data, jaká jdou do Garmin Connect, načtete přes „Načíst Garmin“ (Garmin účet) " +
+        "nebo kabelem USB-C. Přímé Bluetooth funguje jen se samostatným párováním bez Garmin Connect."
+
     /**
      * @param what začátek věty, např. „Synchronizace“ nebo „USB synchronizace“.
      * @return hlášení pro uživatele, nebo `null`, když jde o zrušení volajícím (výjimku je pak třeba propagovat).
@@ -22,6 +28,7 @@ internal object GarminSyncFailures {
         // Vypršení časového limitu je také CancellationException, ale nikdo ho nezrušil: hodinky neodpověděly.
         is TimeoutCancellationException -> "$what selhala: hodinky neodpověděly včas."
         is CancellationException -> null
+        is GarminChannelBusyException -> BUSY_WITH_CONNECT
         is BleException -> "Spojení s hodinkami selhalo: ${e.message}"
         is GarminProtocolException -> "Chyba protokolu: ${e.message}"
         else -> {

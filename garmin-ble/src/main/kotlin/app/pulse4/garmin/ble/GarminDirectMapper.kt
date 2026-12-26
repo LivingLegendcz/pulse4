@@ -54,6 +54,7 @@ object GarminDirectMapper {
             MetricType.BODY_BATTERY to health.bodyBattery,
             MetricType.RESPIRATION to health.respiration,
             MetricType.SPO2 to health.spo2,
+            MetricType.ALTITUDE to health.altitude,
         )) {
             val cadence = cadenceMs(series)
             for ((bucket, values) in buckets(series)) {
@@ -85,7 +86,7 @@ object GarminDirectMapper {
         }
     }
 
-    /** Průběžné součty hodinek (kalorie, patra, minuty intenzity): nejvyšší stav dne hodinek. */
+    /** Průběžné součty hodinek (kalorie, vzdálenost, patra, minuty intenzity): nejvyšší stav dne hodinek. */
     private fun mapDayTotals(health: FitHealth, rows: GarminDirectRows, watchZoneId: String) {
         if (health.dayTotals.isEmpty()) return
         val zone = watchZone(health, watchZoneId, health.dayTotals.first().tMs)

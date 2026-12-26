@@ -93,6 +93,8 @@ data class FitHealth(
     val bodyBattery: List<TimedValue> = emptyList(),
     val respiration: List<TimedValue> = emptyList(),
     val spo2: List<TimedValue> = emptyList(),
+    /** Nadmořská výška v metrech ze zprávy 279, kterou veřejný profil FIT nepopisuje (viz docs/garmin-ble-provenance.md). */
+    val altitude: List<TimedValue> = emptyList(),
     val sleep: List<SleepSegment> = emptyList(),
     val sleepAssessment: SleepAssessment? = null,
     /** HRV (rMSSD) v pětiminutových oknech během noci. */
@@ -118,7 +120,7 @@ data class FitHealth(
         get() = heartRate.isEmpty() && stepSamples.isEmpty() && restingHeartRate.isEmpty() && stress.isEmpty() &&
             bodyBattery.isEmpty() && respiration.isEmpty() && spo2.isEmpty() && sleep.isEmpty() &&
             sleepAssessment == null && hrvSamples.isEmpty() && hrvSummary == null && restingHeartRateWeekAverage.isEmpty() &&
-            unstagedSleep == null && naps.isEmpty() && dayTotals.isEmpty()
+            unstagedSleep == null && naps.isEmpty() && dayTotals.isEmpty() && altitude.isEmpty()
 
     val sleepContent: SleepContent
         get() = when {
@@ -168,6 +170,10 @@ object FitHealthImporter {
     /** Nezdokumentované pole Body Battery v Garmin `stress_level` (mesg 227, pole 3) a `record` (mesg 20, pole 143). */
     private const val BODY_BATTERY_STRESS_FIELD = 3
     private const val BODY_BATTERY_RECORD_FIELD = 143
+    private const val ALTITUDE_MESG = 279
+    private const val ALTITUDE_SCALE = 5.0
+    private const val ALTITUDE_OFFSET = 500.0
+    private val ALTITUDE_RANGE = -450.0..9_000.0
     private const val TIMESTAMP_FIELD = 253
     private val RESTING_HR_RANGE = 20.0..250.0
 
@@ -215,6 +221,7 @@ object FitHealthImporter {
         val bodyBattery = ArrayList<TimedValue>()
         val resp = ArrayList<TimedValue>()
         val spo2 = ArrayList<TimedValue>()
+        val altitude = ArrayList<TimedValue>()
         val sleepLevels = ArrayList<Pair<Long, SleepStage>>()
         /** Události začátku spánku (ms): dolní mez první fáze. */
         val sleepStarts = ArrayList<Long>()
@@ -255,6 +262,10 @@ object FitHealthImporter {
                 }
                 MesgNum.SPO2_DATA -> Spo2DataMesg(m).let { r ->
                     add(spo2, r.timestamp?.date?.time, r.readingSpo2?.toDouble()) { it in 50.0..100.0 }
+                }
+                ALTITUDE_MESG -> {
+                    val metres = m.getFieldLongValue(0)?.let { it / ALTITUDE_SCALE - ALTITUDE_OFFSET }
+                    add(altitude, fullTimestamp(m)?.let(::fitToMs), metres) { it in ALTITUDE_RANGE }
                 }
                 WatchDaySummary.MESG -> { guard(); daySummary.add(m) }
                 MesgNum.SLEEP_LEVEL -> onSleepLevel(SleepLevelMesg(m))
@@ -399,6 +410,7 @@ object FitHealthImporter {
             bodyBattery = bodyBattery.sortedBy { it.tMs },
             respiration = resp.sortedBy { it.tMs },
             spo2 = spo2.sortedBy { it.tMs },
+            altitude = altitude.sortedBy { it.tMs },
             sleep = sleep,
             sleepAssessment = assessment,
             hrvSamples = hrv.sortedBy { it.tMs },

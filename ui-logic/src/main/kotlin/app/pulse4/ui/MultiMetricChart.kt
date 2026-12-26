@@ -67,7 +67,7 @@ object MultiMetricChart {
             } else {
                 values to "%"
             }
-        else -> values to nativeUnit
+        else -> values.map { it?.times(fmt.lengthScale(type)) } to nativeUnit
     }
 
     /** Relativní průběh 0–100 %; s méně než dvěma měřeními se nekreslí nic. */

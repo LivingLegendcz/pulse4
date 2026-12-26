@@ -31,7 +31,7 @@ data class MetricStatus(val direction: MetricDirection, val position: PersonalBa
 object MetricStatuses {
     fun direction(type: MetricType): MetricDirection = when (type) {
         MetricType.HRV, MetricType.HRV_MORNING, MetricType.BODY_BATTERY, MetricType.STEPS, MetricType.SPO2,
-        MetricType.FLOORS, MetricType.INTENSITY_MINUTES,
+        MetricType.FLOORS, MetricType.INTENSITY_MINUTES, MetricType.ACTIVE_CALORIES, MetricType.DISTANCE, MetricType.ASCENT,
         MetricType.SLEEP_SCORE, MetricType.SLEEP_DURATION, MetricType.SLEEP_DEEP, MetricType.SLEEP_REM,
         MetricType.MUSCLE_MASS, MetricType.FAT_FREE_MASS, MetricType.BONE_MASS -> MetricDirection.HIGHER_BETTER
         MetricType.RESTING_HEART_RATE, MetricType.STRESS, MetricType.VISCERAL_FAT, MetricType.PULSE_WAVE_VELOCITY,

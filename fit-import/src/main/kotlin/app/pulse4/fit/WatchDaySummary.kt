@@ -30,7 +30,10 @@ internal class WatchDaySummary {
         val ascent = items[ASCENT_M]?.getFloat(VALUE_AT)?.toDouble()?.takeIf { it in 0.0..MAX_ASCENT_M }
         listOfNotNull(
             MetricType.CALORIES to calories.toDouble(),
+            MetricType.ACTIVE_CALORIES to parts.first().toDouble(),
+            number(DISTANCE_CM)?.takeIf { it <= MAX_DISTANCE_CM }?.let { MetricType.DISTANCE to it / CM_PER_M },
             ascent?.let { MetricType.FLOORS to floor(it / FLOOR_M) },
+            ascent?.let { MetricType.ASCENT to it },
             number(WEEK_INTENSITY)?.takeIf { it <= MINUTES_PER_WEEK }?.let { MetricType.INTENSITY_MINUTES to it.toDouble() },
         ).map { (type, value) -> DayTotal(type, toMs(time), value) }
     }
@@ -43,12 +46,15 @@ internal class WatchDaySummary {
         private const val VALUE_AT = 6
         private const val U32 = 0xFFFF_FFFFL
         private const val DAY_SUMMARY = 3
+        private const val DISTANCE_CM = 3
         private const val CALORIES = 4
         private const val ACTIVE_CALORIES = 5
         private const val RESTING_CALORIES = 6
         private const val ASCENT_M = 7
         private const val WEEK_INTENSITY = 11
         private const val MAX_CALORIES = 30_000L
+        private const val MAX_DISTANCE_CM = 50_000_000L
+        private const val CM_PER_M = 100.0
         private const val MAX_ASCENT_M = 9_000.0
         private const val MINUTES_PER_WEEK = 10_080L
 

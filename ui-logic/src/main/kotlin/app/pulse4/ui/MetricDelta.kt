@@ -15,7 +15,7 @@ object MetricDelta {
     private val MASS_SHARE_TYPES = setOf(MetricType.MUSCLE_MASS, MetricType.FAT_FREE_MASS, MetricType.BONE_MASS)
     private val ONE_DECIMAL = setOf(
         MetricType.WEIGHT, MetricType.MUSCLE_MASS, MetricType.FAT_FREE_MASS, MetricType.BODY_FAT, MetricType.BODY_WATER,
-        MetricType.PULSE_WAVE_VELOCITY, MetricType.RESPIRATION, MetricType.VISCERAL_FAT,
+        MetricType.PULSE_WAVE_VELOCITY, MetricType.RESPIRATION, MetricType.VISCERAL_FAT, MetricType.DISTANCE,
     )
 
     fun decimals(type: MetricType): Int = when (type) {
@@ -27,7 +27,7 @@ object MetricDelta {
     /** [unit] = jednotka metriky v UI; u hmotností se použije jednotka formátovače (kg / lb). */
     fun vsMedian(type: MetricType, diff: Double, unit: String, fmt: Fmt): String {
         if (type == MetricType.SLEEP_DURATION) return "${signed(diff / SECONDS_PER_MINUTE, 0, fmt, truncate = true)} min vs medián"
-        val shown = if (type in WEIGHT_TYPES) fmt.convertWeight(diff) else diff
+        val shown = if (type in WEIGHT_TYPES) fmt.convertWeight(diff) else diff * fmt.lengthScale(type)
         val shownUnit = if (type in WEIGHT_TYPES) fmt.weightUnit() else unit
         val suffix = if (shownUnit.isNotBlank()) " $shownUnit" else ""
         return "${signed(shown, decimals(type), fmt)}$suffix vs medián"
@@ -56,7 +56,7 @@ object MetricDelta {
     }
 
     private fun valueMagnitude(type: MetricType, size: Double, unit: String, fmt: Fmt): String? {
-        val shown = if (type in WEIGHT_TYPES) fmt.convertWeight(size) else size
+        val shown = if (type in WEIGHT_TYPES) fmt.convertWeight(size) else size * fmt.lengthScale(type)
         val shownUnit = if (type in WEIGHT_TYPES) fmt.weightUnit() else unit
         // „/ 100“ je rozsah stupnice, ne jednotka: „o 5 víc“, ne „o 5 / 100 víc“.
         val suffix = if (shownUnit.isNotBlank() && !shownUnit.startsWith("/")) " $shownUnit" else ""

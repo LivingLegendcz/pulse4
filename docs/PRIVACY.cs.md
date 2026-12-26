@@ -36,7 +36,7 @@ Vše níže uvedené se zpracovává ve vašem telefonu. Nic z této tabulky se 
 | Tep, klidový tep, variabilita tepu (HRV), dech, SpO2 | Garmin, Withings | **Klidový tep: ano** (posílá ho pole „Tep: klidový tep“), řada tepu: ano, HRV: ano. Dech a SpO2: ne |
 | Ranní test HRV (RMSSD, průměrný tep, počet úderů, název zařízení) | Váš Bluetooth hrudní pás nebo hodinky v režimu vysílání tepu | Ne |
 | Spánek (délka, fáze, skóre, zdřímnutí) | Garmin | Délka a skóre: ano. **Fáze spánku a zdřímnutí se v této verzi neposílají**, přestože obrazovka sdílení pole „Spánek: fáze“ nabízí |
-| Body Battery, stres, kroky, kalorie, vystoupaná patra, minuty intenzity | Garmin | Body Battery: ano. Ostatní: ne |
+| Body Battery, stres, kroky, vzdálenost, kalorie, vystoupaná patra a metry, nadmořská výška, minuty intenzity | Garmin | Body Battery: ano. Ostatní: ne |
 | Aktivity: sport, čas, vzdálenost, okruhy, grafy a **GPS trasy** | Garmin (včetně původních souborů FIT), import FIT | Ano, v několika úrovních detailu, volitelně se zónou soukromí, která skryje okolí místa, např. domova |
 | Tréninkové plány a tréninky | Vytvořeny v aplikaci | Ano, s právem zobrazit, kopírovat, navrhovat změny nebo upravovat |
 | Rodinné profily Withings (jména, data narození) a váš e-mail u Withings | Váš účet Withings | Ne (viz níže funkce váhy od rodiče k dítěti) |

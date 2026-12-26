@@ -127,6 +127,9 @@ class LiveValueReader(
             MlService.REALTIME_STEPS -> snapshot.copy(steps = value)
             MlService.REALTIME_BODY_BATTERY -> snapshot.copy(bodyBattery = value.toInt())
             MlService.REALTIME_RESPIRATION -> snapshot.copy(respiration = value.toInt())
+            MlService.REALTIME_CALORIES -> snapshot.copy(
+                totals = snapshot.totals + listOfNotNull(MetricType.CALORIES to value, r.u32().takeIf { it <= value }?.let { MetricType.ACTIVE_CALORIES to it }),
+            )
             else -> snapshot.copy(totals = snapshot.totals + (TOTALS.getValue(service) to value))
         }
     }

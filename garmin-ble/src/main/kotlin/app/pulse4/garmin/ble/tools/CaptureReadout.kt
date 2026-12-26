@@ -76,6 +76,7 @@ data class CaptureReadout(val title: String, val read: List<String>, val raw: Li
             series("Body Battery", h.bodyBattery, f)
             series("Stres", h.stress, f)
             series("SpO2 (%)", h.spo2, f)
+            series("Nadmořská výška (m)", h.altitude, f)
             series("Dech (d/min)", h.respiration, f)
             series("Klidový tep", h.restingHeartRate, f)
             series("Tep", h.heartRate, f)
@@ -133,7 +134,10 @@ data class CaptureReadout(val title: String, val read: List<String>, val raw: Li
 
         private val TOTAL_NAMES = mapOf(
             MetricType.CALORIES to "Kalorie od půlnoci (kcal)",
+            MetricType.ACTIVE_CALORIES to "Aktivní kalorie od půlnoci (kcal)",
+            MetricType.DISTANCE to "Vzdálenost od půlnoci (m)",
             MetricType.FLOORS to "Vystoupaná patra od půlnoci",
+            MetricType.ASCENT to "Nastoupané metry od půlnoci",
             MetricType.INTENSITY_MINUTES to "Minuty intenzity tento týden",
         )
 

@@ -12,6 +12,7 @@ object WatchWindows {
     /** Typy, u kterých má smysl ukázat poslední vzorek. Kroky a klidový tep jsou denní hodnoty samy o sobě. */
     val TYPES: Set<MetricType> = setOf(
         MetricType.HEART_RATE, MetricType.STRESS, MetricType.BODY_BATTERY, MetricType.RESPIRATION, MetricType.SPO2,
+        MetricType.ALTITUDE,
     )
     private const val TAG = "|last="
     private const val NOON = 12
@@ -40,7 +41,9 @@ object WatchWindows {
     fun coverDayPeak(day: List<MetricObservation>): Boolean = day.any { !isWindow(it) || startHour(it) < NOON }
 
     /** Průběžné součty hodinek: během dne jen rostou, hodnotou dne je nejvyšší stav a nesčítají se. */
-    val RUNNING_TOTALS: Set<MetricType> = setOf(MetricType.CALORIES, MetricType.FLOORS, MetricType.INTENSITY_MINUTES)
+    val RUNNING_TOTALS: Set<MetricType> = setOf(
+        MetricType.CALORIES, MetricType.ACTIVE_CALORIES, MetricType.DISTANCE, MetricType.FLOORS, MetricType.ASCENT, MetricType.INTENSITY_MINUTES,
+    )
 
     /** Místní hodina začátku řádku. */
     fun startHour(obs: MetricObservation): Int = Instant.ofEpochMilli(obs.startUtcMs).atZone(ZoneId.of(obs.zoneId)).hour

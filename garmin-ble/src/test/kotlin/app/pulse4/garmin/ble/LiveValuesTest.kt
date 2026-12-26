@@ -30,7 +30,7 @@ class LiveValuesTest {
         assertEquals(8_421L, s.steps)
         assertEquals(71, s.bodyBattery)
         assertEquals(14, s.respiration)
-        assertEquals(mapOf(MetricType.CALORIES to 2_150L, MetricType.FLOORS to 7L, MetricType.INTENSITY_MINUTES to 95L), s.totals)
+        assertEquals(mapOf(MetricType.CALORIES to 2_150L, MetricType.ACTIVE_CALORIES to 310L, MetricType.FLOORS to 7L, MetricType.INTENSITY_MINUTES to 95L), s.totals)
         assertTrue(w.liveChannels.isEmpty(), "kanály se mají po čtení zavřít")
         assertFalse(w.closedAll, "cizí kanály se nesmí zavírat")
         assertEquals(emptyList(), w.violations)

@@ -133,7 +133,7 @@ enum class OuraPillar(
         icon = PulseIcons.Steps,
         artworkRes = R.drawable.img_alpine_trail_hero,
         secondaryArtworkRes = R.drawable.img_motif_running_stride,
-        widgetKeys = listOf("steps", "calories", "floors", "intensity", "bb", "stress")
+        widgetKeys = listOf("steps", "distance", "calories", "active_calories", "floors", "ascent", "intensity", "altitude", "bb", "stress")
     ),
     BODY(
         title = "Tělo a cévy",

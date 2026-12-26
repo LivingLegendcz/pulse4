@@ -260,13 +260,26 @@ class FitHealthImporterTest {
             ByteBuffer.allocate(10).order(ByteOrder.LITTLE_ENDIAN).putInt(t0.toInt()).put(3).put(item.toByte()).putInt(value).array(),
         )
         fun totals(resting: Int) = assertIs<FitHealthResult.Ok>(
-            FitHealthImporter.parse(build(File.MONITORING_B, item(4, 2_000), item(5, 300), item(6, resting), item(7, 20f.toRawBits()), item(11, 95))),
+            FitHealthImporter.parse(build(File.MONITORING_B, item(3, 412_300), item(4, 2_000), item(5, 300), item(6, resting), item(7, 20f.toRawBits()), item(11, 95))),
         ).health.dayTotals
         assertEquals(
-            listOf(MetricType.CALORIES to 2_000.0, MetricType.FLOORS to 6.0, MetricType.INTENSITY_MINUTES to 95.0).map { (type, v) -> DayTotal(type, ms(t0), v) },
+            listOf(
+                MetricType.CALORIES to 2_000.0, MetricType.ACTIVE_CALORIES to 300.0, MetricType.DISTANCE to 4_123.0,
+                MetricType.FLOORS to 6.0, MetricType.ASCENT to 20.0, MetricType.INTENSITY_MINUTES to 95.0,
+            ).map { (type, v) -> DayTotal(type, ms(t0), v) },
             totals(1_700),
         )
         assertEquals(emptyList(), totals(1_600))
+    }
+
+    @Test fun `altitude is read in metres and nonsense is dropped`() {
+        fun altitude(at: Long, raw: Long) = object : Mesg("unknown", 279) {}.apply {
+            for ((num, value) in listOf(253 to at, 0 to raw)) {
+                addField(object : Field("f$num", num, Fit.BASE_TYPE_UINT32, 1.0, 0.0, "", false, com.garmin.fit.Profile.Type.UINT32) {}.apply { setValue(value) })
+            }
+        }
+        val health = assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(build(File.MONITORING_B, altitude(t0, 3_750), altitude(t0 + 60, 90_000)))).health
+        assertEquals(listOf(TimedValue(ms(t0), 250.0)), health.altitude)
     }
 
     @Test fun `sleep file without stages yields an estimated window from the raw samples`() {

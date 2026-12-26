@@ -36,7 +36,7 @@ All of the following is processed on your phone. Nothing in this table is sent t
 | Heart rate, resting heart rate, heart-rate variability (HRV), respiration, SpO2 | Garmin, Withings | **Resting heart rate: yes** (it is what the field "Heart rate: resting heart rate" sends), heart-rate series: yes, HRV: yes. Respiration and SpO2: no |
 | Morning HRV test (RMSSD, average heart rate, beat count, device name) | Your Bluetooth chest strap or watch in heart-rate broadcast mode | No |
 | Sleep (duration, stages, score, naps) | Garmin | Duration and score: yes. **Sleep stages and naps are not sent in this version**, even though the sharing screen lists a "Sleep: stages" field |
-| Body Battery, stress, steps, calories, floors climbed, intensity minutes | Garmin | Body Battery: yes. The others: no |
+| Body Battery, stress, steps, distance, calories, floors and metres climbed, altitude, intensity minutes | Garmin | Body Battery: yes. The others: no |
 | Activities: sport, time, distance, laps, charts and **GPS tracks** | Garmin (including original FIT files), FIT import | Yes, in several detail levels, optionally with a privacy zone that hides the area around a place such as your home |
 | Training plans and workouts | Created in the app | Yes, with a view, copy, propose or edit right |
 | Withings family profiles (names, birth dates) and your Withings e-mail address | Your Withings account | No (see below for the parent-to-child weight feature) |

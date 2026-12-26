@@ -70,9 +70,11 @@ nejsou. Karta rozlišuje „připojeno, zatím nic nezachyceno“ a „data napo
 Body Battery platí, jen když data dne začínají dopoledne; u stresu popisek řekne, odkdy průměr platí. Když tentýž den
 hlásí i účet Garmin, denní průměry se berou z něj.
 
-**Kalorie, patra a minuty intenzity** (`RUNNING_TOTALS`) jsou průběžné součty: na den je jeden řádek a platí vyšší
+**Vzdálenost, kalorie (celkem a aktivní), patra, nastoupané metry a minuty intenzity** (`RUNNING_TOTALS`) jsou průběžné součty: na den je jeden řádek a platí vyšší
 hodnota. Čtou se ze živých služeb a ze souhrnu dne v souboru monitoringu (`WatchDaySummary`). Minuty intenzity jsou
-součet za tento týden, tak je hodinky počítají. Tyto tři údaje se nesdílejí.
+součet za tento týden, tak je hodinky počítají. Nadmořská výška se ukládá po 15 minutách jako tep. Nic z toho se
+nesdílí. Hodinky posílají i údaje, které zatím nezobrazujeme, protože jejich význam není jistý nebo nic nepřidají:
+zpracovaný stres (zpráva 227, pole 2; není to rychlost Body Battery), úseky sezení (událost 54) a solární dobíjení (318).
 
 **Surová data v aplikaci.** Diagnostika i karta hodinek mají „Prohlédnout surová data“ (`CaptureReadout`): seznam
 zachycených souborů a záznamů provozu a u každého přečtené hodnoty, zprávy tak, jak je hodinky poslaly, a bajty.

@@ -19,7 +19,7 @@ enum class Agg { SUM, LAST, AVG, MAX }
 object Aggregation {
     fun of(t: MetricType): Agg = when (t) {
         MetricType.STEPS, MetricType.SLEEP_DURATION -> Agg.SUM
-        MetricType.BODY_BATTERY, MetricType.CALORIES, MetricType.FLOORS, MetricType.INTENSITY_MINUTES -> Agg.MAX
+        MetricType.BODY_BATTERY, in WatchWindows.RUNNING_TOTALS -> Agg.MAX
         MetricType.RESTING_HEART_RATE,
         MetricType.WEIGHT,
         MetricType.BODY_FAT,

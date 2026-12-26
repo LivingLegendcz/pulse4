@@ -97,6 +97,8 @@ class DaySummaryTest {
         assertEquals("12 min", MetricDelta.magnitude(MetricType.SLEEP_DURATION, 720.0, "h", f))
         assertEquals("12 ms", MetricDelta.magnitude(MetricType.HRV, -12.2, "ms", f))
         assertEquals("5", MetricDelta.magnitude(MetricType.BODY_BATTERY, 5.0, "/ 100", f))
+        assertEquals(f.number(1.2, 1) + " km", MetricDelta.magnitude(MetricType.DISTANCE, 1_234.0, f.distanceUnit(), f), "vzdálenost je uložená v metrech")
+        assertEquals("120 m", MetricDelta.magnitude(MetricType.ASCENT, 120.0, f.elevationUnit(), f))
         assertEquals("21\u00a0300", UsualValue.steps(21_342.0, f))
         assertEquals("900", UsualValue.steps(912.0, f))
         assertEquals("0,4 kg", MetricDelta.magnitude(MetricType.WEIGHT, 0.4, "kg", f))

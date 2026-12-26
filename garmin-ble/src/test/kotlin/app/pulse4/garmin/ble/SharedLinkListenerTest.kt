@@ -75,6 +75,8 @@ class SharedLinkListenerTest {
             assertTrue(got.isNotEmpty(), "spolehlivý=$reliable")
             assertTrue(got.all { g -> files.any { it.contentEquals(g) } })
             assertTrue(listener.messagesHeard > 0)
+            val missed = (1..9).map { n -> SharedLinkListener().also { it.hear(packets.drop(packets.size * n / 10)) }.filesIncomplete }
+            assertEquals(setOf(0, 1), missed.toSet() + 0, "zmeškaný začátek souboru je vidět na kartě: $missed")
         }
     }
 

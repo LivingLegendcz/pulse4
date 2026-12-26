@@ -48,6 +48,9 @@ soubory vydají hodinky jen jednomu klientovi a Garmin Connect ho drží po celo
      obsah souboru jde vlastním kanálem (služby `0x2018` až `0xE018`), i zabalený.
    - Ukládá se jen soubor, který projde kontrolou celého FIT souboru. Ostatní provoz se zahazuje bez čtení.
    - Data přijdou, až si je Garmin Connect vezme (sám, nebo po stažení obrazovky dolů).
+   - Po noci mimo dosah čeká na návrat hodinek dál (`LinkKeeper`): nové čekání začne půl vteřiny po odpojení, po
+     zapnutí Bluetooth hned, a od spojení do poslechu telefon neusne. Soubor, u kterého pulse4 zmešká začátek,
+     už nesloží; karta ho počítá mezi neúplné. Souběh s Garmin Connect po ranním spojení na telefonu zatím ověřený není.
    - Běží jako služba v popředí s oznámením, zapíná a vypíná ji uživatel na kartě hodinek (viz `BACKGROUND_WORK.md`).
 2. **Živé hodnoty** (`LiveValueReader`): tep, kroky, Body Battery a dech mají vlastní služby ML. pulse4 se k nim hlásí
    svým ID klienta, po přečtení kanály zavře a cizích se nedotýká. Spouští se tlačítkem „Přečíst hodnoty teď“ a

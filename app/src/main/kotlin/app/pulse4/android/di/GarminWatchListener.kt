@@ -5,12 +5,14 @@ import android.content.Context
 import android.os.SystemClock
 import app.pulse4.android.ble.BleException
 import app.pulse4.android.ble.BleGattClient
+import app.pulse4.android.ble.bluetoothOn
 import app.pulse4.android.work.BoundedWakeLock
 import app.pulse4.domain.PLog
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.garmin.ble.FitFileTypes
 import app.pulse4.garmin.ble.GarminGatt
 import app.pulse4.garmin.ble.GarminWatchFiles
+import app.pulse4.garmin.ble.LinkKeeper
 import app.pulse4.garmin.ble.SharedLinkListener
 import app.pulse4.garmin.ble.TrafficRecorder
 import app.pulse4.garmin.ble.tools.BoundedLogWriter
@@ -88,25 +90,22 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
     @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun run() = withContext(Dispatchers.IO.limitedParallelism(1)) {
         try {
-            var failures = 0
             _phase.value = WatchListenPhase.WAITING
-            while (garmin.listening && !runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(true)) {
-                val startedMs = SystemClock.elapsedRealtime()
-                val error = runCatchingCancellable { listenOnce() }.exceptionOrNull()
-                failures = if (SystemClock.elapsedRealtime() - startedMs > STABLE_MS) 0 else failures + 1
-                _phase.value = WatchListenPhase.WAITING
-                PLog.i(TAG) { "watch link ended: ${error?.message ?: "closed"}" }
-                // Krátce držet procesor, ať se čekání na návrat hodinek stihne znovu přihlásit, než telefon usne.
-                if (failures == 0) wakeLock.hold(context, WAKE_MS)
-                delay(RETRY_MS shl failures.coerceAtMost(MAX_BACKOFF_SHIFT))
-            }
+            LinkKeeper(bluetoothOn(context), { wakeLock.hold(context, it) }, SystemClock::elapsedRealtime).keep(
+                wanted = { garmin.listening && !runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(true) },
+                onEnd = { error ->
+                    _phase.value = WatchListenPhase.WAITING
+                    PLog.i(TAG) { "watch link ended: ${error?.message ?: "closed"}" }
+                },
+                attempt = ::listenOnce,
+            )
         } finally {
             _phase.value = WatchListenPhase.OFF
             wakeLock.release()
         }
     }
 
-    private suspend fun listenOnce() = coroutineScope {
+    private suspend fun listenOnce(linked: () -> Unit) = coroutineScope {
         val address = garmin.address ?: throw BleException("Hodinky nejsou vybrané")
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter?.takeIf { it.isEnabled } ?: throw BleException("Bluetooth je vypnutý")
         val writer = if (garmin.recordTraffic) BoundedLogWriter().also { it.write(GfdiLogRecorder.HEADER + "\n") } else null
@@ -136,7 +135,7 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
         }
         val checkpoints = launch { while (true) { delay(CHECKPOINT_MS); checkpoint() } }
         try {
-            client.connect(CONNECT_WAIT_MS, requireBond = true, whenAvailable = true)
+            client.connect(CONNECT_WAIT_MS, requireBond = true, whenAvailable = true, onLinked = linked)
             client.discoverServices()
             client.requireBonded()
             val sources = GarminGatt.V2_PAIRS.map { it.first }.filter { client.listen(GarminGatt.SERVICE_V2, it) }
@@ -234,11 +233,6 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
         private const val K_INCOMPLETE = "garminBle.listen.incomplete"
         private const val CONNECT_WAIT_MS = 30L * 60_000L
         private const val CHECKPOINT_MS = 15_000L
-        private const val STABLE_MS = 60_000L
-        private const val RETRY_MS = 5_000L
-
-        /** Nejdelší odstup pokusů: 5 s × 2^4 = 80 s (např. vypnutý Bluetooth). */
-        private const val MAX_BACKOFF_SHIFT = 4
         private const val WAKE_MS = 20_000L
 
         /** Čtyři číslice, kterými se charakteristiky Garminu liší (0x2810 až 0x2814). */

@@ -63,6 +63,7 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
     private val ops = GattOpRunner(OP_TIMEOUT_MS, isClosed = { closed }, onStuck = ::fail)
     private val pending get() = ops.slot
     private val connected = CompletableDeferred<Unit>()
+    @Volatile private var onLinked: () -> Unit = {}
 
     /** Omezená fronta: zahlcení notifikacemi spojení ukončí místo neomezeného růstu paměti. */
     val notifications = Channel<Pair<UUID, ByteArray>>(MAX_PENDING_NOTIFICATIONS)
@@ -80,6 +81,7 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
             if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
                 isConnected = true
+                onLinked()
                 connected.complete(Unit)
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS) {
                 fail(BleException("Spojení ukončeno (stav $status)"))
@@ -142,9 +144,18 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
         notifications.close(err)
     }
 
-    /** @param whenAvailable nečekat jen na zařízení v dosahu: spojit se, jakmile se objeví (do [timeoutMs]). */
+    /**
+     * @param whenAvailable nečekat jen na zařízení v dosahu: spojit se, jakmile se objeví (do [timeoutMs]).
+     * @param onLinked zavolá se přímo z hlášení systému o spojení, dokud telefon ještě nemůže znovu usnout.
+     */
     @Suppress("ThrowsCount")
-    suspend fun connect(timeoutMs: Long = CONNECT_TIMEOUT_MS, requireBond: Boolean = false, whenAvailable: Boolean = false) {
+    suspend fun connect(
+        timeoutMs: Long = CONNECT_TIMEOUT_MS,
+        requireBond: Boolean = false,
+        whenAvailable: Boolean = false,
+        onLinked: () -> Unit = {},
+    ) {
+        this.onLinked = onLinked
         if (!BlePermissions.granted(context)) throw BleException("Chybí oprávnění „Zařízení v okolí“ (BLUETOOTH_CONNECT)")
         if (requireBond) {
             BondPolicy.require(device.bondState)

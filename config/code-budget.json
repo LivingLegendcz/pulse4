@@ -15,8 +15,8 @@
     "domain:test": 589,
     "fit-import:main": 860,
     "fit-import:test": 568,
-    "garmin-ble:main": 3554,
-    "garmin-ble:test": 1935,
+    "garmin-ble:main": 3610,
+    "garmin-ble:test": 2014,
     "physio:main": 744,
     "physio:test": 900,
     "provider-router:main": 195,
@@ -99,10 +99,8 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "prohlížeč surových dat z hodinek a čtení po synchronizaci Garmin Connect",
+    "reason": "obnovení poslechu hodinek po noci mimo dosah (LinkKeeper) a jeho testy ve virtuálním čase",
     "limits": [
-      "lines app:main",
-      "lines fit-import:main",
       "lines garmin-ble:main",
       "lines garmin-ble:test"
     ]

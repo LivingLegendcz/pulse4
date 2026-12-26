@@ -121,6 +121,9 @@ class SharedLinkListener(private val note: (String) -> Unit = {}) {
         private var badFrames = 0
         private var transfer: Transfer? = null
 
+        /** Žádný soubor ještě nezačal: data bez začátku patří souboru, u kterého se pulse4 připojil pozdě. */
+        private var fresh = true
+
         override fun take(data: ByteArray): List<ByteArray> {
             if (!confirmed && badFrames >= MAX_FOREIGN_FRAMES) return emptyList()
             val whole = try {
@@ -166,11 +169,17 @@ class SharedLinkListener(private val note: (String) -> Unit = {}) {
 
         private fun onDownloadStarted(r: DownloadResponse) {
             if (transfer != null) incomplete("začal další soubor")
+            fresh = false
             transfer = if (r.ok && r.fileSize in 1..MAX_FILE_BYTES) Transfer(r.fileSize.toInt()) else null
         }
 
         private fun onPart(part: FileTransferData): List<ByteArray> {
-            val t = transfer ?: return emptyList()
+            val t = transfer
+            if (t == null) {
+                if (fresh) incomplete("připojení uprostřed přenosu")
+                fresh = false
+                return emptyList()
+            }
             return when (t.add(part)) {
                 Transfer.Step.MORE -> emptyList()
                 Transfer.Step.DONE -> finish(t.bytes()).also { transfer = null }

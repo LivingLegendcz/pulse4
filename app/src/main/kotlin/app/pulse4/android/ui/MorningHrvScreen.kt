@@ -1,6 +1,9 @@
 package app.pulse4.android.ui
 
 import android.app.Activity
+import android.bluetooth.BluetoothAdapter
+import android.content.Intent
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -61,6 +64,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.pulse4.android.R
 import app.pulse4.android.ble.HeartRateDevicePicker
+import app.pulse4.android.ble.HeartRateScanner
+import app.pulse4.android.ble.HrDeviceSearch
+import app.pulse4.android.ble.HrSearchState
 import app.pulse4.android.ble.HrConnectionState
 import app.pulse4.android.ble.MorningHrvResultKeeper
 import app.pulse4.android.ble.MorningHrvViewModel
@@ -94,6 +100,12 @@ private val Warn = Color(0xFFF59E0B)
 private val Bad = Color(0xFFEF4444)
 
 private const val HISTORY_DAYS = 60
+
+/** Hodinky nemají vysílat tep celý den: stačí na dobu měření, běžná data chodí přes Garmin účet (GarminDayKeys). */
+internal const val WATCH_BROADCAST_NOTE =
+    "Hodinky: „Vysílat tep“ zapněte jen na dobu tohoto měření a potom ho na hodinkách vypněte, vysílání celý den nepotřebujete. " +
+        "Noční HRV, spánek a ostatní data z hodinek chodí dál přes váš Garmin účet."
+internal const val BROADCAST_OFF_NOTE = "Aplikace se od zařízení odpojila. Vysílání tepu na hodinkách teď můžete vypnout."
 
 /**
  * Ranní měření HRV přes standardní Bluetooth Heart Rate profil (hrudní pás, hodinky ve vysílání tepu).
@@ -132,13 +144,10 @@ fun MorningHrvScreen(sl: ServiceLocator, onBack: () -> Unit) {
         onDispose { view.keepScreenOn = false }
     }
 
-    val chooser = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
-        if (res.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
-        val picked = HeartRateDevicePicker.parseResult(res.data)
-        if (picked == null) {
-            message = "Zařízení se nepodařilo načíst, zkuste výběr znovu."
-            return@rememberLauncherForActivityResult
-        }
+    var showPicker by rememberSaveable { mutableStateOf(false) }
+    // Systémový dialog se zavřel bez výběru (typicky prázdný seznam): ukázat rady, co zkusit.
+    var showTips by rememberSaveable { mutableStateOf(false) }
+    fun keepDevice(picked: PickedHrDevice) {
         val old = device
         if (old != null && old.address != picked.address) HeartRateDevicePicker.forget(ctx, old.address, old.associationId)
         device = picked
@@ -146,6 +155,34 @@ fun MorningHrvScreen(sl: ServiceLocator, onBack: () -> Unit) {
         sl.settings.hrDeviceName = picked.name
         sl.settings.hrDeviceAssociationId = picked.associationId
         message = null
+        showTips = false
+    }
+    val chooser = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
+        val picked = if (res.resultCode == Activity.RESULT_OK) HeartRateDevicePicker.parseResult(res.data) else null
+        if (picked != null) keepDevice(picked) else showTips = true
+    }
+    fun systemPicker() = HeartRateDevicePicker.request(
+        context = ctx,
+        anyDevice = anyDevice,
+        executor = ContextCompat.getMainExecutor(ctx),
+        onChooser = { sender -> chooser.launch(IntentSenderRequest.Builder(sender).build()) },
+        onError = { message = it },
+    )
+    val enableBluetooth = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (client.isBluetoothEnabled()) showPicker = true else message = "Bluetooth je vypnutý. Zapněte ho a zkuste to znovu."
+    }
+    // Android 12+: vlastní hledání (vidí i hodinky připojené přes Garmin Connect a radí, když nic nenajde).
+    fun openPicker() {
+        message = null
+        when {
+            !HeartRateScanner.isAvailable() -> systemPicker()
+            client.isBluetoothEnabled() -> showPicker = true
+            else -> runCatchingCancellable { enableBluetooth.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
+                .onFailure { message = "Bluetooth je vypnutý. Zapněte ho a zkuste to znovu." }
+        }
+    }
+    val scanPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        if (granted.values.all { it }) openPicker() else message = "Bez oprávnění „Zařízení v okolí“ nejde pás ani hodinky najít."
     }
 
     fun startMeasurement() {
@@ -195,13 +232,7 @@ fun MorningHrvScreen(sl: ServiceLocator, onBack: () -> Unit) {
             anyDevice = anyDevice,
             onAnyDeviceChange = { anyDevice = it },
             onPick = {
-                HeartRateDevicePicker.request(
-                    context = ctx,
-                    anyDevice = anyDevice,
-                    executor = ContextCompat.getMainExecutor(ctx),
-                    onChooser = { sender -> chooser.launch(IntentSenderRequest.Builder(sender).build()) },
-                    onError = { message = it },
-                )
+                if (HeartRateScanner.isAvailable() && !HeartRateScanner.canScan(ctx)) scanPermission.launch(HeartRateScanner.permissions) else openPicker()
             },
             onForget = {
                 device?.let { HeartRateDevicePicker.forget(ctx, it.address, it.associationId) }
@@ -213,6 +244,22 @@ fun MorningHrvScreen(sl: ServiceLocator, onBack: () -> Unit) {
         )
 
         message?.let { Text(it, color = Bad, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
+        if (showTips && device == null) {
+            val tips = HrDeviceSearch.tips(HrSearchState(client.isBluetoothEnabled(), true, anyDevice, 0, Build.VERSION.SDK_INT))
+            PanelCard {
+                Text("Zařízení se nenašlo? Zkuste:", fontWeight = FontWeight.Bold, color = Color.White)
+                tips.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.padding(top = 4.dp)) }
+            }
+        }
+        if (showPicker) {
+            HrDevicePickerDialog(
+                anyDevice = anyDevice,
+                onAnyDeviceChange = { anyDevice = it },
+                onPicked = { showPicker = false; keepDevice(it) },
+                onSystemPicker = { showPicker = false; systemPicker() },
+                onDismiss = { showPicker = false },
+            )
+        }
 
         val snap = snapshot
         when {
@@ -296,7 +343,7 @@ private fun DeviceCard(
     Text(
         "Nejpřesnější je hrudní pás (Polar H10, Garmin HRM). U hodinek Garmin zapněte „Vysílat tep“; " +
             "některé modely posílají jen tep bez RR intervalů a HRV z nich spočítat nejde. " +
-            "Pokud se zařízení v seznamu neobjeví, zapněte hledání všech BLE zařízení.",
+            "Hodinky připojené přes Garmin Connect najdete v seznamu jako připojené k telefonu.",
         style = MaterialTheme.typography.bodySmall,
         color = Muted,
     )
@@ -316,7 +363,8 @@ private fun SetupCard(durationMs: Long, canStart: Boolean, onDuration: (Long) ->
     Text("Postup", fontWeight = FontWeight.Bold, color = Color.White)
     Text(
         "Měřte hned po probuzení, vleže, před kávou a telefonem. Navlhčete pás, lehněte si a klidně dýchejte. " +
-            "Prvních 30 s je ustálení, pak běží samotné měření. Pro srovnatelné výsledky měřte každý den stejně.",
+            "Prvních 30 s je ustálení, pak běží samotné měření. Pro srovnatelné výsledky měřte každý den stejně. " +
+            WATCH_BROADCAST_NOTE,
         style = MaterialTheme.typography.bodySmall,
         color = Muted,
         modifier = Modifier.padding(top = 4.dp),
@@ -380,6 +428,7 @@ private fun ResultCard(
         is MorningHrvOutcome.Accepted -> {
             val m = outcome.metrics
             Text("Výsledek", fontWeight = FontWeight.Bold, color = Color.White)
+            Text(BROADCAST_OFF_NOTE, style = MaterialTheme.typography.bodySmall, color = Muted)
             Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 6.dp)) {
                 Text(fmt0(m.rmssdMs), fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
                 Text(" ms RMSSD", color = Muted, modifier = Modifier.padding(bottom = 8.dp))
@@ -407,6 +456,7 @@ private fun ResultCard(
         }
         is MorningHrvOutcome.Rejected -> {
             Text("Měření nelze vyhodnotit", fontWeight = FontWeight.Bold, color = Color.White)
+            Text(BROADCAST_OFF_NOTE, style = MaterialTheme.typography.bodySmall, color = Muted)
             WarningLine(rejectText(outcome.reason))
             outcome.metrics?.let { LabeledRow(stringResource(R.string.physio_hrv_artifacts_and_dropouts), fmtPct(it.artifactRatio)) }
             Spacer(Modifier.height(8.dp))

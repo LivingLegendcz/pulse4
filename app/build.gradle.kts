@@ -30,8 +30,8 @@ android {
 
         // Google Play vyzaduje pro kazde nove vydani
         // vyssi versionCode nez u predchoziho vydani.
-        versionCode = 2016
-        versionName = "0.2.16"
+        versionCode = 2017
+        versionName = "0.2.17"
 
         // Podporovane architektury.
         ndk {

@@ -54,6 +54,7 @@ soubory vydají hodinky jen jednomu klientovi a Garmin Connect ho drží po celo
      zapnutí Bluetooth hned, a od spojení do poslechu telefon neusne. Soubor, u kterého pulse4 zmešká začátek,
      už nesloží; karta ho počítá mezi neúplné. Souběh s Garmin Connect po ranním spojení na telefonu zatím ověřený není.
    - Běží jako služba v popředí s oznámením, zapíná a vypíná ji uživatel na kartě hodinek (viz `BACKGROUND_WORK.md`).
+     Zkušební tichý režim dělá totéž bez služby a oznámení, zatím neověřený na telefonu.
 2. **Živé hodnoty** (`LiveValueReader`): tep, kroky, Body Battery, dech, kalorie, patra a minuty intenzity mají vlastní služby ML. pulse4 se k nim hlásí
    svým ID klienta, po přečtení kanály zavře a cizích se nedotýká. Spouští se tlačítkem „Přečíst hodnoty teď“ a
    po každé zachycené synchronizaci Garmin Connect (až přenos utichne, nejvýš jednou za 10 minut) a periodickou úlohou

@@ -36,6 +36,10 @@
          Z nalezených zařízení se poloha neodvozuje. Android 10 a 11 hledá přes CompanionDeviceManager, tedy bez polohy. -->
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" tools:targetApi="s" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <!-- Tichý režim čtení hodinek (výchozí vypnuto): Android budí a drží aplikaci, jen když jsou připojené hodinky,
+         které uživatel v systémovém dialogu přidružil. Po tu dobu pro ni neplatí úspora baterie. -->
+    <uses-permission android:name="android.permission.REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE" />
+    <uses-permission android:name="android.permission.REQUEST_COMPANION_RUN_IN_BACKGROUND" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
     <!-- Čtení QR kódu (párování kontaktu, konfigurace uzlu) jen v telefonu: CameraX + ZXing, snímky se neukládají
@@ -119,6 +123,16 @@
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+        <!-- Tichý režim: připojit ji smí jen systém (oprávnění níže), a to jen k přidruženým hodinkám. -->
+        <service
+            android:name=".work.QuietWatchService"
+            android:exported="true"
+            android:permission="android.permission.BIND_COMPANION_DEVICE_SERVICE"
+            tools:targetApi="s">
+            <intent-filter>
+                <action android:name="android.companion.CompanionDeviceService" />
+            </intent-filter>
+        </service>
         <!-- Budík živého doručování ve spánku telefonu a tlačítko „Vypnout“ v jeho oznámení. -->
         <receiver
             android:name=".work.LiveDeliveryReceiver"

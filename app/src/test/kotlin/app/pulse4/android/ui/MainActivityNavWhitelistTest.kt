@@ -50,10 +50,12 @@ class MainActivityNavWhitelistTest {
     fun `no component is exported besides the known entry points`() {
         val exported = manifestComponents().filter { it.android("exported") == "true" }.map { it.android("name") }.toSet()
         assertEquals(
-            setOf(".ui.MainActivity", ".ui.HealthConnectRationaleActivity", "ViewPermissionUsageActivity", ".work.BootReceiver"),
+            setOf(".ui.MainActivity", ".ui.HealthConnectRationaleActivity", "ViewPermissionUsageActivity", ".work.BootReceiver", ".work.QuietWatchService"),
             exported,
             "a new exported component needs a review of what its intents can do",
         )
+        // Only the system holds this signature permission, and the service reads nothing from the intent.
+        assertEquals("android.permission.BIND_COMPANION_DEVICE_SERVICE", manifestComponents().single { it.android("name") == ".work.QuietWatchService" }.android("permission"))
         val implicit = manifestComponents().filter { it.android("exported").isEmpty() }.map { it.android("name") }
         assertTrue(implicit.isEmpty(), "components without an explicit exported flag: $implicit")
     }

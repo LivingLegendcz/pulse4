@@ -8,6 +8,7 @@ import app.pulse4.android.ble.BleException
 import app.pulse4.android.ble.BleGattClient
 import app.pulse4.android.ble.BlePermissions
 import app.pulse4.android.ble.GarminBleLink
+import app.pulse4.android.work.BleSessions
 import app.pulse4.domain.MetricObservation
 import app.pulse4.fit.FitHealthImporter
 import app.pulse4.fit.FitHealthResult
@@ -59,6 +60,8 @@ data class GarminDirectStatus(
     val permissionGranted: Boolean,
     /** Čas posledního pokusu (i neúspěšného), aby šlo poznat, jestli je „poslední výsledek“ čerstvý. */
     val lastAttemptMs: Long? = null,
+    /** Zkušební tichý režim čtení vedle Garmin Connect (bez služby a oznámení). */
+    val quiet: Boolean = false,
 )
 
 /**
@@ -121,6 +124,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         running = _running.value,
         permissionGranted = BlePermissions.granted(context),
         lastAttemptMs = sl.settings.getRaw(K_LAST_ATTEMPT)?.toLongOrNull(),
+        quiet = BleSessions.quietMarker.isSet(context),
     )
 
     /** Seznam už spárovaných BT zařízení v systému (nevyžaduje sken ani odpárování od Garmin Connect). */

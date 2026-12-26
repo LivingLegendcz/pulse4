@@ -11,7 +11,8 @@ import app.pulse4.domain.PLog
  * Po startu telefonu nebo aktualizaci aplikace obnoví periodický WorkManager (importy a sdílení).
  *
  * Služba v popředí se tu spouští jen tehdy, když si uživatel sám zapnul živé doručování (revize I-04 / G-08) nebo
- * průběžné čtení hodinek vedle Garmin Connect ([BleSessions.startListening], stejné pravidlo se stopou);
+ * průběžné čtení hodinek vedle Garmin Connect ([BleSessions.startListening], stejné pravidlo se stopou;
+ * v tichém režimu bez služby, viz [QuietWatchService]);
  * ve výchozím stavu se po startu telefonu nespustí nic. Rozhoduje se podle stopy [LiveDelivery.isMarked], která je
  * čitelná synchronně: služba se musí spustit přímo v [onReceive], dokud platí výjimka Androidu pro start služby
  * po BOOT_COMPLETED, a čekání na šifrované úložiště by ji mohlo propást. Přesný stav si služba ověří sama, jakmile

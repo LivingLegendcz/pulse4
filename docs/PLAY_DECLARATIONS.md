@@ -86,6 +86,8 @@ If the owner prefers the first production release without any Play review of a `
 - **Permission.** `BLUETOOTH_CONNECT` (granted before the service starts). The device is chosen in Android's companion-device dialog.
 - **Demo video script.** Open the morning HRV test, start the measurement with a strap, show the notification, lock the screen, show that the measurement finishes and the notification disappears.
 
+- **Quiet mode (opt-in, experimental, off by default).** The same reading without a foreground service. The user confirms the watch in Android's companion-device dialog; the system then binds `QuietWatchService` (a `CompanionDeviceService`) only while that watch is connected. Uses `REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE` and `REQUEST_COMPANION_RUN_IN_BACKGROUND`. No companion device profile is requested, so no access to notifications, calls or contacts comes with it.
+
 ### 2.3 Bluetooth handover between phones: no foreground service
 
 The handover ("Předat přes Bluetooth") runs only while its screen is visible and stops when the user leaves the app, so it needs no foreground service. `BLUETOOTH_SCAN` is declared with `neverForLocation`: scan results are matched against the app's own service identifier and used only to connect to a paired contact. `BLUETOOTH_ADVERTISE` makes the phone findable while the screen is open. On Android 10 and 11 the app does not scan by itself (that would require location); the user picks the phone in Android's companion-device dialog.

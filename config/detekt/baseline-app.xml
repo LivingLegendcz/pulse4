@@ -39,7 +39,7 @@
     <ID>ComplexCondition:Services.kt:g.id.isBlank() || g.id != env.objectId || g.version &lt;= 0L || g.version >= Long.MAX_VALUE || g.dissolved || g.effectiveAdmins.isEmpty() || handover.initiatedBy != env.author || handover.targetMemberId !in g.members || handover.expiresAtMs &lt;= handover.initiatedAtMs</ID>
     <ID>ComplexCondition:SettingsHubScreen.kt:la == null || lo == null || r == null || la !in -90.0..90.0 || lo !in -180.0..180.0 || r &lt; 50</ID>
     <ID>ComplexCondition:SharingOverviewScreen.kt:pendingFamilyRequests.isEmpty() &amp;&amp; pendingHandoverGroups.isEmpty() &amp;&amp; awaitingConsentGrants.isEmpty() &amp;&amp; guardianInboxCount == 0</ID>
-    <ID>ComplexCondition:WeightServices.kt:WithingsService$allowRetry &amp;&amp; !refreshFallbackAttempted &amp;&amp; !sessionCoordinator.isAutoReloginPaused() &amp;&amp; renewSession(forceExtend = true)</ID>
+    <ID>ComplexCondition:WeightServices.kt:WithingsService$allowRetry &amp;&amp; !refreshFallbackAttempted &amp;&amp; !sessionCoordinator.isAutoReloginPaused() &amp;&amp; renewSession(forceCheck = true)</ID>
     <ID>ComplexCondition:WeightServices.kt:WithingsService$db.observations().latest(MetricType.VISCERAL_FAT.name) == null || latestEcg == null || latestEcg.value &lt; 30.0 || latestMuscle?.origin?.contains("|segm:") != true</ID>
     <ID>ComplexCondition:WeightServices.kt:WithingsService$type == MetricType.WEIGHT &amp;&amp; filterEnabled &amp;&amp; (minKg != null || maxKg != null)</ID>
     <ID>ComplexCondition:WithingsDirectAuth.kt:PersistentCookieJar$c.expiresAt > now &amp;&amp; c.value.isNotBlank() &amp;&amp; c.value != "deleted" &amp;&amp; c.matches(targetUrl)</ID>

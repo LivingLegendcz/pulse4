@@ -134,7 +134,7 @@ class Pulse4App : Application() {
             } else {
                 runCatchingCancellable { services.importService.clearUnconfiguredGarminErrors() }
             }
-            runCatchingCancellable { services.withings.renewSession() }
+            runCatchingCancellable { services.withings.renewSession(mayLogin = false) }
         }
     }
 
@@ -181,8 +181,8 @@ class Pulse4App : Application() {
     }
 
     /**
-     * Called whenever the UI comes to the foreground. Silently renews the Withings session (extend, SSO, stored
-     * password) so the user never sees a login prompt for something the app can fix itself. Debounced; the very first
+     * Called whenever the UI comes to the foreground. Silently checks the Withings session; a dead one is
+     * renewed by the next import, so the user never sees a login prompt for something the app can fix itself. Debounced; the very first
      * launch is covered by the delayed startup keepalive, and the coordinator applies its own cooldowns.
      */
     fun onAppForeground() {
@@ -198,7 +198,7 @@ class Pulse4App : Application() {
         appScope.launch {
             if (!services.awaitStartupReady()) return@launch
             if (runCatchingCancellable { services.shareService.isAppGatedForGuardian() }.getOrDefault(true)) return@launch
-            runCatchingCancellable { services.withings.renewSession() }
+            runCatchingCancellable { services.withings.renewSession(mayLogin = false) }
         }
     }
 

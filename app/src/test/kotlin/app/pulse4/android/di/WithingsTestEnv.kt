@@ -44,13 +44,13 @@ internal class WithingsTestEnv(selfId: String = "aa11aa11aa11aa11aa11aa11aa11aa1
     val http = ScriptedWithingsHttp()
     val withings: WithingsService = WithingsService(sl.context, sl, http) { selfId }
 
-    /** Uloží připojenou webovou relaci hlavního profilu [OWNER_UID] (bez proaktivního prodlužování). */
+    /** Uloží připojenou webovou relaci hlavního profilu [OWNER_UID]. */
     fun saveSession(children: List<WithingsUserProfile> = emptyList()) {
         val s = WithingsWebSession(
             cookies = "session_key=abc",
             primaryUserId = OWNER_UID,
             primaryUserName = "Owner",
-            lastExtendedMs = Long.MAX_VALUE / 2,
+            lastCheckedMs = Long.MAX_VALUE / 2,
             allProfiles = listOf(WithingsUserProfile(id = OWNER_UID, firstName = "Owner", lastName = "", isPrimary = true)) + children,
         )
         sl.secrets.putString(WithingsService.WEB_SESSION_KEY, Wire.json.encodeToString(WithingsWebSession.serializer(), s))
@@ -150,6 +150,8 @@ internal class WithingsTestEnv(selfId: String = "aa11aa11aa11aa11aa11aa11aa11aa1
         @Volatile var offline: Boolean = false
         /** Server odpovídá na všechno limitem požadavků (status 601). */
         @Volatile var rateLimited: Boolean = false
+        /** Server relaci odmítá (status 501). */
+        @Volatile var sessionDead: Boolean = false
         /** Akce (`getbyuserid`, `getactivity`, `list` …), na které server odpoví chybovou stránkou. */
         @Volatile var failingActions: Set<String> = emptySet()
         val requests = java.util.concurrent.CopyOnWriteArrayList<Map<String, String>>()
@@ -159,6 +161,7 @@ internal class WithingsTestEnv(selfId: String = "aa11aa11aa11aa11aa11aa11aa11aa1
             if (offline) throw java.io.IOException("Unable to resolve host scalews.withings.com")
             requests += form
             if (rateLimited) return HttpResponse(200, emptyMap(), """{"status":601,"error":"Too Many Requests"}""")
+            if (sessionDead) return HttpResponse(200, emptyMap(), """{"status":501,"error":"Invalid Session"}""")
             if (form["action"] in failingActions) return HttpResponse(503, emptyMap(), "<html>Service Unavailable</html>")
             return when (form["action"]) {
                 "getmeas" -> {

@@ -1711,17 +1711,20 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         }
 
     private fun runAllLocked(nowMs: Long, scope: ImportScope, garminConfigured: Boolean): Map<SyncArea, AreaResult>? = synchronized(syncLock) {
-        if (!scope.garmin || !garminConfigured) {
-            // Garmin není připojen nebo běží Withings-only rozvrh: Garmin vůbec nespouštíme ani nezapisujeme chyby.
-            if (!garminConfigured) {
-                runCatchingCancellable { clearUnconfiguredGarminErrors() }
-            }
+        try {
+            // Garmin není připojen: vůbec ho nespouštíme ani nezapisujeme chyby.
+            if (!garminConfigured) runCatchingCancellable { clearUnconfiguredGarminErrors() }
+            if (scope.garmin && garminConfigured) runGarminLocked(nowMs) else emptyMap()
+        } finally {
+            // I po neočekávané chybě Garminu: jinak by se Withings tiše přeskočil a jeho interval by se přesto spotřeboval.
             if (scope.withings) {
                 runCatchingCancellable { sl.withings.runImport(nowMs) }
                 runCatchingCancellable { sl.withings.syncAndForwardChildWeights(nowMs) }
             }
-            return@synchronized emptyMap()
         }
+    }
+
+    private fun runGarminLocked(nowMs: Long): Map<SyncArea, AreaResult>? {
         val cfg = config()
         val settings = sl.settings
         val baseHttp = OkHttpGateway()
@@ -1857,11 +1860,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 AreaResult.Failed(app.pulse4.provider.ProviderError.Server(500))
             }
         }.getOrElse { AreaResult.Failed(app.pulse4.provider.ProviderError.Server(500)) }
-        if (scope.withings) {
-            runCatchingCancellable { sl.withings.runImport(nowMs) }
-            runCatchingCancellable { sl.withings.syncAndForwardChildWeights(nowMs) }
-        }
-        res?.plus(SyncArea.ACTIVITIES to actRes)
+        return res?.plus(SyncArea.ACTIVITIES to actRes)
     }
 
     internal fun deduplicateBodyBatteryRows(db: AppDatabase) = Companion.deduplicateBodyBatteryRows(db)

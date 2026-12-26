@@ -4,7 +4,7 @@ import app.pulse4.android.PlainSealer
 import app.pulse4.android.net.OkHttpGateway
 import app.pulse4.android.security.SecretRecoveryState
 import app.pulse4.android.testContext
-import app.pulse4.withings.WithingsExtendResult
+import app.pulse4.withings.WithingsSessionCheck
 import app.pulse4.withings.WithingsUserProfile
 import app.pulse4.withings.WithingsWebClient
 import app.pulse4.withings.WithingsWebSession
@@ -75,7 +75,7 @@ class PackageNWithingsTest {
         isDirectEnabled = { true },
         loadSession = session,
         saveSession = {},
-        extendSession = { _, _ -> WithingsExtendResult.Unauthorized },
+        checkSession = { WithingsSessionCheck.Dead },
         hasUsableCookies = { hasCookies },
         trySilentSsoRefresh = sso,
         loginPassword = login,
@@ -143,7 +143,7 @@ class PackageNWithingsTest {
         var ssoCalls = 0
         val coord = coordinator(store, session = { validSession }, sso = { ssoCalls++; ok() })
         coord.recordManualAuthResult(WithingsLoginResult.NeedsMfa("u@example.com", "code"))
-        assertTrue(coord.renewSession(forceExtend = true))
+        assertTrue(coord.renewSession(forceCheck = true))
         assertEquals(1, ssoCalls)
     }
 

@@ -2,8 +2,7 @@ package app.pulse4.android.di
 
 import app.pulse4.provider.HttpGateway
 import app.pulse4.provider.HttpResponse
-import app.pulse4.withings.WithingsExtendResult
-import app.pulse4.withings.WithingsExtendedSession
+import app.pulse4.withings.WithingsSessionCheck
 import app.pulse4.withings.WithingsWebClient
 import app.pulse4.withings.WithingsWebSession
 import okhttp3.MediaType.Companion.toMediaType
@@ -98,7 +97,7 @@ class WithingsOutageReauthTest {
     private class Harness(
         val store: Store = Store(),
         var now: Long = 100_000_000L,
-        var extend: () -> WithingsExtendResult = { WithingsExtendResult.TransientError("HTTP 503") },
+        var check: () -> WithingsSessionCheck = { WithingsSessionCheck.Unknown("HTTP 503") },
         var sso: () -> WithingsLoginResult = {
             WithingsLoginResult.Error("Tiché SSO obnovení nevyústilo v aktivní relaci.", WithingsAuthFailureKind.OTHER)
         },
@@ -106,7 +105,7 @@ class WithingsOutageReauthTest {
         var cookies: Boolean = true,
     ) {
         var session: WithingsWebSession? = WithingsWebSession(
-            cookies = "session_key=still-valid", sessionToken = "t", primaryUserId = 1L, primaryUserName = "T", lastExtendedMs = 1L,
+            cookies = "session_key=still-valid", sessionToken = "t", primaryUserId = 1L, primaryUserName = "T", lastCheckedMs = 1L,
         )
         val prompts = mutableListOf<String>()
         var ssoCalls = 0
@@ -117,7 +116,7 @@ class WithingsOutageReauthTest {
             isDirectEnabled = { true },
             loadSession = { session },
             saveSession = { session = it },
-            extendSession = { _, _ -> extend() },
+            checkSession = { check() },
             hasUsableCookies = { cookies },
             trySilentSsoRefresh = { ssoCalls++; sso() },
             loginPassword = { _, _ -> loginCalls++; login() },
@@ -141,7 +140,7 @@ class WithingsOutageReauthTest {
         }
 
         fun scalewsIsBack() {
-            extend = { WithingsExtendResult.Success(WithingsExtendedSession("t", "session_key=still-valid")) }
+            check = { WithingsSessionCheck.Alive }
             now += 60 * 60_000L
         }
     }
@@ -161,7 +160,7 @@ class WithingsOutageReauthTest {
             "hard pause latched by a transient outage: reason=${h.coord.pausedReason()}, msg=${h.coord.pausedMessage()}",
             h.coord.isAutoReloginPaused(),
         )
-        assertTrue("the still-valid session must be extended again once scalews is back", renewed)
+        assertTrue("the still-valid session must be accepted again once scalews is back", renewed)
         assertTrue("user was prompted: ${h.prompts}", h.prompts.isEmpty())
         assertEquals("a working keepalive clears the soft failure count", 0, h.coord.reauthFailures())
     }
@@ -194,7 +193,7 @@ class WithingsOutageReauthTest {
 
     @Test
     fun `a session shown dead without any silent way to renew it still asks the user at once`() {
-        val h = Harness(extend = { WithingsExtendResult.Unauthorized }, cookies = false)
+        val h = Harness(check = { WithingsSessionCheck.Dead }, cookies = false)
 
         assertFalse(h.coord.renewSession())
 
@@ -221,7 +220,7 @@ class WithingsOutageReauthTest {
     @Test
     fun `a scalews rate limit after an accepted login only spaces the attempts and never locks renewal`() {
         val h = Harness(
-            extend = { WithingsExtendResult.Unauthorized },
+            check = { WithingsSessionCheck.Dead },
             sso = { WithingsLoginResult.Error("limited", WithingsAuthFailureKind.RATE_LIMITED, loginAccepted = true) },
         )
 
@@ -285,7 +284,7 @@ class WithingsOutageReauthTest {
     @Test
     fun `an unrecognised error on the password page asks for a manual login but keeps the stored password`() {
         val h = Harness(
-            extend = { WithingsExtendResult.Unauthorized },
+            check = { WithingsSessionCheck.Dead },
             login = { WithingsLoginResult.Error("?", WithingsAuthFailureKind.INVALID_CREDENTIALS, guessed = true) },
         ).withPassword()
 
@@ -306,7 +305,7 @@ class WithingsOutageReauthTest {
     @Test
     fun `a certain rejection of the stored password still deletes it`() {
         val h = Harness(
-            extend = { WithingsExtendResult.Unauthorized },
+            check = { WithingsSessionCheck.Dead },
             login = { WithingsLoginResult.Error("bad", WithingsAuthFailureKind.INVALID_CREDENTIALS) },
         ).withPassword()
 

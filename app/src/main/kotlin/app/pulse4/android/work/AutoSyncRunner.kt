@@ -173,7 +173,7 @@ class AutoSyncRunner(private val env: Env) {
             override fun keepaliveEnabled() = sl.withings.hasStoredWebSession()
             override fun garminEnabled() = sl.importService.hasGarminCredentials()
             override fun withingsEnabled() = sl.withings.isConnected()
-            override fun withingsKeepalive() { sl.withings.renewSession() }
+            override fun withingsKeepalive() { sl.withings.renewSession(mayLogin = false) }
             override fun garminKeepalive() { sl.garminExt.ensureSession() }
             override fun runImport(nowMs: Long, scope: ImportScope) = sl.importService.runAll(nowMs, scope) != null
             override fun healthConnectEnabled() = sl.settings.healthConnectEnabled

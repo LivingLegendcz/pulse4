@@ -320,25 +320,31 @@ Snímky: `vault/attachments/settings_accounts_*.png`.
 ## Udržování relace a tiché obnovení (2026-11-20)
 
 Cíl: uživatel se nemusí ručně přihlašovat, dokud jsou přihlašovací údaje platné. Skutečná doba života webové relace
-Withings na serveru **není z kódu ani z HAR ověřitelná** (dřívější údaj „~48 h“ nemá zdroj), proto se relace udržuje
-často a levně a při zániku se obnoví sama.
+Withings na serveru **není z kódu ani z HAR ověřitelná** (dřívější údaj „~48 h“ nemá zdroj), proto se jen
+levně ověřuje a po zániku se obnoví sama.
 
-- **Keepalive** (`session?action=extend`): každých 30 minut (`AutoSyncPlanner.KEEPALIVE_INTERVAL_MS`), nezávisle na intervalu
-  importu dat, při startu aplikace (po 45 s) a při návratu aplikace do popředí. Neblokuje ho `AutoImportPolicy`,
-  ochranná lhůta po startu ani single-flight guard importu.
-- **Žebřík obnovy** (`WithingsSessionCoordinator`): extend → tiché SSO přes dlouhodobé cookies `account.withings.com` →
-  jedno přihlášení uloženým e-mailem a heslem.
+- **`session?action=extend` se nevolá (od 0.2.18).** Dřívější keepalive ho posílal každých 30 minut s `ttl=-1`. Server na
+  něj odpovídá `ttl=300` a při dalším dotazu už relaci odmítá (`status=501`), takže ji nejspíš zkracuje na 5 minut.
+  Neověřené zůstává, jak dlouho relace vydrží bez něj; vyloučená není ani pevná platnost kolem 30 minut od přihlášení.
+- **Ověření relace** (`getmeas` jen se změnami od teď): každých 30 minut (`AutoSyncPlanner.KEEPALIVE_INTERVAL_MS`), při startu
+  aplikace (po 45 s) a při návratu do popředí. Neblokuje ho `AutoImportPolicy`, ochranná lhůta po startu ani single-flight
+  guard importu. Samo se nikdy nepřihlašuje.
+- **Žebřík obnovy** (`WithingsSessionCoordinator`): ověření → tiché SSO přes dlouhodobé cookies `account.withings.com` →
+  jedno přihlášení uloženým e-mailem a heslem. Přihlašovací kroky spouští jen import nebo tlačítko „Synchronizovat“, takže
+  se nová relace hned využije. Dřív se přihlašoval i keepalive a relace mohla skončit dřív, než přišel import.
 - **Limity:** selhání sítě = exponenciální backoff 1 → 30 min; neklasifikované selhání obnovy = cooldown 15 min → 1 h → 3 h →
   6 h (počítá se jen skutečný pokus, přeskočená volání ne); HTTP 429 / zámek = cooldown 2 h → 6 h → 24 h (paměť zásahů drží 24 h i přes mezičasový úspěch na pozadí, aby se cyklus `Ok → 429` nezacyklil); přihlášení
   heslem na pozadí po úspěchu nejvýše jednou za 6 h (`PASSWORD_MIN_SPACING_MS`). Žádné trvalé „zamčení“ po neklasifikovaných chybách.
 - **Výpadek není vypršelá relace:** když přihlašovací server cookies nebo heslo přijme a selže až navazující dotaz na
   profily (scalews neodpovídá, vrací nečitelnou odpověď nebo status 601), je výsledkem síťová chyba / limit, ne neúspěšné
-  obnovení. Dokud keepalive dostává jen nečitelné odpovědi (výpadek, limit, telefon bez připojení), relace se nepovažuje
+  obnovení. Dokud ověření dostává jen nečitelné odpovědi (výpadek, limit, telefon bez připojení), relace se nepovažuje
   za mrtvou: uživatel bez uloženého hesla nedostane výzvu k ručnímu přihlášení a po obnovení služby se relace dál
   prodlužuje. Heslo přijaté během výpadku se počítá do šestihodinového rozestupu, aby se neposílalo při každém kroku
   backoffu. Chybová stránka HTTP 5xx na kroku s heslem je chyba serveru (ne odmítnuté heslo ani zámek účtu) a uložené
   heslo se maže jen po známé odpovědi „špatné heslo“; neznámá hláška obnovu jen pozastaví do ručního přihlášení.
-- **Diagnostika:** kromě kroků SSO / přihlášení heslem / 2FA zaznamenává také anonymizovaný výsledek `EXTEND` (`ok`, `unauth(status=...)`, `transient(...)`).
+- **Diagnostika:** kromě kroků SSO / přihlášení heslem / 2FA zaznamenává také výsledek ověření a stáří relace v minutách
+  (`SESSION alive(age=95m)`, `dead(age=…)`, `unknown(…)`), aby šla skutečná životnost odečíst z telefonu; stavový řádek uvádí
+  interval automatického importu.
 - **Uživatel dostane výzvu jen když je člověk opravdu potřeba:** Withings chce ověřovací kód (2FA / e-mail / SMS),
   odmítl heslo (změněné heslo), třikrát po sobě zamkl přihlášení, nebo není uloženo heslo a tiché SSO nestačí; navíc
   informativně po 6 selháních v řadě (aplikace přitom zkouší dál). Výzva uvádí důvod.

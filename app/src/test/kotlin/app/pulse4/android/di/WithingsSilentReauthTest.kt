@@ -1,7 +1,6 @@
 package app.pulse4.android.di
 
-import app.pulse4.withings.WithingsExtendResult
-import app.pulse4.withings.WithingsExtendedSession
+import app.pulse4.withings.WithingsSessionCheck
 import app.pulse4.withings.WithingsUserProfile
 import app.pulse4.withings.WithingsWebSession
 import org.junit.Assert.assertEquals
@@ -29,13 +28,13 @@ class WithingsSilentReauthTest {
     )
 
     private fun expiredSession() = WithingsWebSession(
-        cookies = "session_key=old; w_uuid=x", sessionToken = "t", primaryUserId = 1L, primaryUserName = "T", lastExtendedMs = 1L,
+        cookies = "session_key=old; w_uuid=x", sessionToken = "t", primaryUserId = 1L, primaryUserName = "T", lastCheckedMs = 1L,
     )
 
     private class Harness(
         val store: Store = Store(),
         var now: Long = 100_000_000L,
-        var extend: () -> WithingsExtendResult = { WithingsExtendResult.Unauthorized },
+        var check: () -> WithingsSessionCheck = { WithingsSessionCheck.Dead },
         var sso: () -> WithingsLoginResult = { WithingsLoginResult.Error("SSO expired", WithingsAuthFailureKind.OTHER) },
         var login: () -> WithingsLoginResult = { WithingsLoginResult.Error("boom", WithingsAuthFailureKind.OTHER) },
         var session: WithingsWebSession? = null,
@@ -43,7 +42,7 @@ class WithingsSilentReauthTest {
     ) {
         val promptReasons = mutableListOf<String>()
         val diagEvents = mutableListOf<String>()
-        var extendCalls = 0
+        var checkCalls = 0
         var ssoCalls = 0
         var loginCalls = 0
         var silentOk = 0
@@ -53,7 +52,7 @@ class WithingsSilentReauthTest {
             isDirectEnabled = { true },
             loadSession = { session },
             saveSession = { session = it },
-            extendSession = { _, _ -> extendCalls++; extend() },
+            checkSession = { checkCalls++; check() },
             hasUsableCookies = { cookies },
             trySilentSsoRefresh = { ssoCalls++; sso() },
             loginPassword = { _, _ -> loginCalls++; login() },
@@ -175,23 +174,38 @@ class WithingsSilentReauthTest {
         assertFalse(h.coord.needsHumanInput())
     }
 
-    // ---------------- extend / keepalive classification ----------------
+    // ---------------- session check classification ----------------
 
     @Test
-    fun `successful keepalive extend lifts earlier soft failures`() {
+    fun `the periodic check never logs in, so the password is spent only when an import can use the session`() {
+        val h = Harness(session = expiredSession(), login = { ok() }).withPassword()
+        repeat(12) {
+            assertFalse(h.coord.renewSession(mayLogin = false))
+            h.now += 30 * 60_000L
+        }
+        assertEquals(0, h.loginCalls)
+        assertEquals(0, h.ssoCalls)
+        assertEquals("no password spacing was started", 0L, h.coord.passwordCooldownUntilMs())
+
+        assertTrue("the import may log in right away", h.coord.tryAutoReLogin())
+        assertEquals(1, h.loginCalls)
+    }
+
+    @Test
+    fun `a live session lifts earlier soft failures`() {
         val h = Harness(session = expiredSession()).withPassword()
         assertFalse(h.coord.renewSession())
         assertEquals(1, h.coord.reauthFailures())
         h.now += 30 * 60_000L
-        h.extend = { WithingsExtendResult.Success(WithingsExtendedSession("t2", "session_key=ext")) }
-        assertTrue(h.coord.renewSession(forceExtend = true))
+        h.check = { WithingsSessionCheck.Alive }
+        assertTrue(h.coord.renewSession(forceCheck = true))
         assertEquals(0, h.coord.reauthFailures())
         assertEquals(0L, h.coord.reauthCooldownUntilMs())
     }
 
     @Test
-    fun `transient extend failures climb the re-auth ladder after three in a row instead of backing off forever`() {
-        val h = Harness(session = expiredSession(), extend = { WithingsExtendResult.TransientError("Invalid JSON response") }, login = { ok() })
+    fun `unreadable session checks climb the re-auth ladder after three in a row instead of backing off forever`() {
+        val h = Harness(session = expiredSession(), check = { WithingsSessionCheck.Unknown("Invalid JSON response") }, login = { ok() })
             .withPassword()
         assertFalse(h.coord.renewSession()); assertEquals(0, h.loginCalls)
         h.now += 61_000L
@@ -206,7 +220,7 @@ class WithingsSilentReauthTest {
     fun `a real network outage is not escalated into password logins`() {
         val h = Harness(
             session = expiredSession(),
-            extend = { WithingsExtendResult.TransientError("timeout") },
+            check = { WithingsSessionCheck.Unknown("timeout") },
             sso = { WithingsLoginResult.Error("offline", WithingsAuthFailureKind.NETWORK) },
             login = { ok() },
         ).withPassword()
@@ -223,10 +237,10 @@ class WithingsSilentReauthTest {
     @Test
     fun `password logins are spaced even after a success so a dying session cannot cause a login loop`() {
         val h = Harness(session = expiredSession(), login = { ok() }).withPassword()
-        assertTrue(h.coord.renewSession(forceExtend = true))
+        assertTrue(h.coord.renewSession(forceCheck = true))
         repeat(5) {
             h.now += 60_000L
-            assertFalse(h.coord.renewSession(forceExtend = true))
+            assertFalse(h.coord.renewSession(forceCheck = true))
         }
         assertEquals(1, h.loginCalls)
     }
@@ -372,14 +386,14 @@ class WithingsSilentReauthTest {
     }
 
     @Test
-    fun `diagnostics preserves readable SYNC and EXTEND parameters and filterEligibleChildContacts hides adults`() {
+    fun `diagnostics preserves readable SYNC and SESSION parameters and filterEligibleChildContacts hides adults`() {
         val diag = WithingsAuthDiagnostics(nowMs = { 1_700_000_000_000L })
         diag.mark(WithingsAuthDiagnostics.Flow.SYNC, "web_start")
-        diag.mark(WithingsAuthDiagnostics.Flow.EXTEND, "ok(sidSent=1,scKey=1,sid=0)")
+        diag.mark(WithingsAuthDiagnostics.Flow.SESSION, "dead(age=95m)")
         diag.mark(WithingsAuthDiagnostics.Flow.SYNC, "web_ok(saved=4,tomb=0)")
         val text = diag.export()
         assertTrue(text.contains("SYNC web_start"))
-        assertTrue(text.contains("EXTEND ok(sidSent=1,scKey=1,sid=0)"))
+        assertTrue(text.contains("SESSION dead(age=95m)"))
         assertTrue(text.contains("SYNC web_ok(saved=4,tomb=0)"))
 
         val adult = app.pulse4.android.data.ContactRow("id-kajaska", "Kajaska", "pub1", "fp1", 100L)

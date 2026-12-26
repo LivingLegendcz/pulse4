@@ -39,7 +39,7 @@ class WithingsWebFetcherSyncTest {
         primaryUserName = "P",
         primaryUserTimezone = "Europe/Prague",
         // čerstvé prodloužení, aby se v testech nespouštělo proaktivní udržování relace
-        lastExtendedMs = Long.MAX_VALUE / 2,
+        lastCheckedMs = Long.MAX_VALUE / 2,
     )
 
     private fun ok(body: String) = HttpResponse(200, emptyMap(), """{"status":0,"body":$body}""")

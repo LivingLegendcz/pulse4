@@ -156,22 +156,14 @@ class WithingsWebTest {
     }
 
     @Test
-    fun testDeletedGroupsAndIncrementalSyncWithSessionExtend() {
+    fun testDeletedGroupsAndIncrementalSyncWithSessionRenewal() {
         var measCallCount = 0
-        var extendCalled = false
+        var renewCalls = 0
 
         val fakeHttp = object : HttpGateway {
             override fun get(url: String, headers: Map<String, String>): HttpResponse = error("unused")
             override fun postForm(url: String, form: Map<String, String>, headers: Map<String, String>): HttpResponse {
                 return when (form["action"]) {
-                    "extend" -> {
-                        extendCalled = true
-                        HttpResponse(
-                            200,
-                            emptyMap(),
-                            """{"status":0,"body":{"sessionid":"renewed-tok-999","session_token":"renewed-tok-999"}}"""
-                        )
-                    }
                     "getmeas" -> {
                         measCallCount++
                         if (measCallCount == 1) {
@@ -252,7 +244,7 @@ class WithingsWebTest {
             sessionToken = "old-tok-111",
             primaryUserId = 1001L,
             primaryUserName = "Petr",
-            lastExtendedMs = 1730900000_000L // so proactive keep-alive lets getmeas trigger first to test status 2555 recovery
+            lastCheckedMs = 1730900000_000L
         )
         assertFalse(session.toString().contains("old-tok-111"))
 
@@ -271,11 +263,15 @@ class WithingsWebTest {
         val fetcher = WithingsWebFetcher(
             client = WithingsWebClient(fakeHttp),
             sessionProvider = { session },
-            onSessionExtended = { session = it },
+            onSessionRenewed = { session = it },
             defaultZone = "Europe/Prague",
             existingIds = { _, _ -> setOf(existingIdForDeletedGroup) },
             exclusions = MeasurementExclusions { false },
             nowMs = { 1730900000_000L },
+            onRefreshFallback = {
+                renewCalls++
+                session.copy(cookies = "session_token=renewed-tok-999", sessionToken = "renewed-tok-999")
+            },
             config = WithingsWebConfig()
         )
 
@@ -290,7 +286,7 @@ class WithingsWebTest {
 
         val res = engine.runArea(SyncArea.WEIGHT, 1730900000_000L)
         assertTrue(res is AreaResult.Success)
-        assertTrue(extendCalled)
+        assertEquals(1, renewCalls)
         assertEquals("renewed-tok-999", session.sessionToken)
         assertTrue(session.cookies.contains("session_token=renewed-tok-999"))
         assertEquals(5, storedObs.size) // 1 WEIGHT + 4 typed ECG metrics
@@ -302,51 +298,32 @@ class WithingsWebTest {
         assertTrue(deletedIds.contains(existingIdForDeletedGroup))
     }
 
+    /** `session?action=extend` relaci nejspíš zkracuje (server vrací `ttl=300`): import ani ověření ho nesmí poslat, ani u staré relace. */
     @Test
-    fun testProactiveSessionKeepAliveExtendsBeforeExpiration() {
-        var extendCount = 0
+    fun neitherAnImportNorTheSessionCheckEverSendsExtend() {
+        val actions = mutableListOf<String?>()
         val fakeHttp = object : HttpGateway {
             override fun get(url: String, headers: Map<String, String>): HttpResponse = error("unused")
             override fun postForm(url: String, form: Map<String, String>, headers: Map<String, String>): HttpResponse {
-                return when (form["action"]) {
-                    "extend" -> {
-                        extendCount++
-                        HttpResponse(200, emptyMap(), """{"status":0,"body":{"session_token":"proactive-tok-888"}}""")
-                    }
-                    "getmeas" -> {
-                        assertEquals("proactive-tok-888", form["session_token"])
-                        HttpResponse(200, emptyMap(), """{"status":0,"body":{"updatetime":1730950000,"more":0,"measuregrps":[]}}""")
-                    }
-                    "list" -> {
-                        HttpResponse(200, emptyMap(), """{"status":0,"body":{"more":false,"series":[]}}""")
-                    }
-                    else -> error("Unexpected action ${form["action"]}")
-                }
+                actions += form["action"]
+                return HttpResponse(200, emptyMap(), """{"status":0,"body":{"more":0,"measuregrps":[],"series":[]}}""")
             }
         }
-
-        var session = WithingsWebSession(
-            cookies = "session_token=old-tok-555",
-            sessionToken = "old-tok-555",
-            primaryUserId = 1001L,
-            primaryUserName = "Petr",
-            lastExtendedMs = 1730000000_000L // much older than 2 hours
-        )
-
+        val session = WithingsWebSession("session_key=k", null, 1001L, "Petr", lastCheckedMs = 1730000000_000L)
+        val client = WithingsWebClient(fakeHttp)
         val fetcher = WithingsWebFetcher(
-            client = WithingsWebClient(fakeHttp),
+            client = client,
             sessionProvider = { session },
-            onSessionExtended = { session = it },
             defaultZone = "Europe/Prague",
             existingIds = { _, _ -> emptySet() },
             nowMs = { 1730950000_000L }
         )
 
-        val batch = fetcher.fetch(SyncArea.WEIGHT, 1730900000_000L)
-        assertEquals(1, extendCount)
-        assertEquals("proactive-tok-888", session.sessionToken)
-        assertTrue(session.cookies.contains("session_token=proactive-tok-888"))
-        assertEquals(1730950000_000L, session.lastExtendedMs)
+        fetcher.fetch(SyncArea.WEIGHT, 1730900000_000L)
+        assertEquals(WithingsSessionCheck.Alive, client.checkSession(session, 1730950000_000L))
+
+        assertEquals("getmeas", actions.last())
+        assertFalse("extend" in actions)
     }
 
     @Test
@@ -369,29 +346,7 @@ class WithingsWebTest {
     }
 
     @Test
-    fun testExtendSessionCapturesLowercaseHttp2SetCookieHeader() {
-        val fakeHttp = object : HttpGateway {
-            override fun get(url: String, headers: Map<String, String>): HttpResponse = error("unused")
-            override fun postForm(url: String, form: Map<String, String>, headers: Map<String, String>): HttpResponse {
-                return HttpResponse(
-                    code = 200,
-                    headers = mapOf(
-                        "set-cookie" to "session_key=rotated-key-777; Path=/; HttpOnly; Secure; session_token=rotated-tok-888; Path=/; Priority=High"
-                    ),
-                    body = """{"status":0,"body":{"sessionid":"rotated-key-777"}}"""
-                )
-            }
-        }
-        val extended = requireNotNull(WithingsWebClient(fakeHttp).extendSession("session_key=old-key-111; w_uuid=abc", null))
-        assertEquals("rotated-tok-888", extended.sessionToken)
-        assertTrue(extended.cookies.contains("session_key=rotated-key-777"))
-        assertTrue(extended.cookies.contains("session_token=rotated-tok-888"))
-        assertTrue(extended.cookies.contains("w_uuid=abc"))
-        assertFalse(extended.cookies.contains("Priority="))
-    }
-
-    @Test
-    fun testRefreshSessionUsesFallbackWhenExtendFails() {
+    fun testRefreshSessionTakesTheRenewedSession() {
         val fakeHttp = object : HttpGateway {
             override fun get(url: String, headers: Map<String, String>): HttpResponse = error("unused")
             override fun postForm(url: String, form: Map<String, String>, headers: Map<String, String>): HttpResponse {
@@ -403,13 +358,13 @@ class WithingsWebTest {
             sessionToken = "expired",
             primaryUserId = 1001L,
             primaryUserName = "Petr",
-            lastExtendedMs = 1730950000_000L
+            lastCheckedMs = 1730950000_000L
         )
         var fallbackCalled = false
         val fetcher = WithingsWebFetcher(
             client = WithingsWebClient(fakeHttp),
             sessionProvider = { session },
-            onSessionExtended = { session = it },
+            onSessionRenewed = { session = it },
             defaultZone = "Europe/Prague",
             existingIds = { _, _ -> emptySet() },
             nowMs = { 1730950000_000L },
@@ -487,7 +442,7 @@ class WithingsWebTest {
                 }
             }
         }
-        val session = WithingsWebSession("session_token=tok", "tok", 1001L, "Petr", lastExtendedMs = 1730900000_000L)
+        val session = WithingsWebSession("session_token=tok", "tok", 1001L, "Petr", lastCheckedMs = 1730900000_000L)
         val existingEcgId = "WITHINGS_API|1001|id:ecg:77701:afib"
         val fetcher = WithingsWebFetcher(
             client = WithingsWebClient(fakeHttp),
@@ -515,7 +470,7 @@ class WithingsWebTest {
                 }
             }
         }
-        val session = WithingsWebSession("session_token=tok", "tok", 1001L, "Petr", lastExtendedMs = 1730900000_000L)
+        val session = WithingsWebSession("session_token=tok", "tok", 1001L, "Petr", lastCheckedMs = 1730900000_000L)
         val oldId = "WITHINGS_API|1001|id:5001:1"
         val fetcher = WithingsWebFetcher(
             client = WithingsWebClient(fakeHttp),
@@ -529,7 +484,7 @@ class WithingsWebTest {
         assertTrue(batch.tombstones.contains(oldId))
     }
 
-    private fun extendWith(code: Int, body: String, throwIo: Boolean = false): WithingsExtendResult {
+    private fun checkWith(code: Int, body: String, throwIo: Boolean = false): WithingsSessionCheck {
         val fakeHttp = object : HttpGateway {
             override fun get(url: String, headers: Map<String, String>): HttpResponse = error("unused")
             override fun postForm(url: String, form: Map<String, String>, headers: Map<String, String>): HttpResponse {
@@ -537,101 +492,25 @@ class WithingsWebTest {
                 return HttpResponse(code, emptyMap(), body)
             }
         }
-        return WithingsWebClient(fakeHttp).extendSessionDetailed("session_key=k; w_uuid=abc", null)
+        return WithingsWebClient(fakeHttp).checkSession(WithingsWebSession("session_key=k; w_uuid=abc", null, 1001L))
     }
 
     @Test
-    fun extendHttp401And403MeanTheSessionIsDeadNotATransientError() {
-        // Regression: ProviderError.Unauthorized thrown by post() used to be swallowed as TransientError, so the
-        // silent re-login ladder never ran for an expired session and only the network backoff applied.
-        assertEquals(WithingsExtendResult.Unauthorized, extendWith(401, ""))
-        assertEquals(WithingsExtendResult.Unauthorized, extendWith(403, ""))
+    fun rejectedSessionIsDead() {
+        // Regression: HTTP 401 used to be swallowed as a transient error, so the silent re-login ladder never ran.
+        assertEquals(WithingsSessionCheck.Dead, checkWith(401, ""))
+        assertEquals(WithingsSessionCheck.Dead, checkWith(403, ""))
+        assertEquals(WithingsSessionCheck.Dead, checkWith(200, """{"status":501,"error":"Invalid Session"}"""))
+        assertEquals(WithingsSessionCheck.Dead, checkWith(200, """{"status":250,"error":"credentials do not match"}"""))
+        assertEquals(WithingsSessionCheck.Dead, checkWith(200, """{"status":2555,"body":{}}"""))
     }
 
     @Test
-    fun extendRateLimitServerErrorsAndOfflineAreTransient() {
-        assertTrue(extendWith(429, "") is WithingsExtendResult.TransientError)
-        assertTrue(extendWith(503, "") is WithingsExtendResult.TransientError)
-        assertTrue(extendWith(200, """{"status":601,"error":"too many"}""") is WithingsExtendResult.TransientError)
-        assertTrue(extendWith(200, "<html>login</html>") is WithingsExtendResult.TransientError)
-        assertTrue(extendWith(0, "", throwIo = true) is WithingsExtendResult.TransientError)
-    }
-
-    @Test
-    fun extendNonZeroApplicationStatusIsUnauthorized() {
-        assertEquals(WithingsExtendResult.Unauthorized, extendWith(200, """{"status":250,"error":"credentials do not match"}"""))
-        assertEquals(WithingsExtendResult.Unauthorized, extendWith(200, """{"status":2555,"body":{}}"""))
-    }
-
-    @Test
-    fun extendPreservesFreshSetCookieSessionKeyOverBodySessionId() {
-        val capturedForms = mutableListOf<Map<String, String>>()
-        val traces = mutableListOf<String>()
-        val fakeHttp = object : HttpGateway {
-            override fun get(url: String, headers: Map<String, String>): HttpResponse = error("unused")
-            override fun postForm(url: String, form: Map<String, String>, headers: Map<String, String>): HttpResponse {
-                capturedForms += form
-                return HttpResponse(
-                    200,
-                    mapOf("Set-Cookie" to "session_key=fresh-cookie-key; Path=/; Secure"),
-                    """{"status":0,"body":{"sessionid":"legacy-sid-999","ttl":3600}}""",
-                )
-            }
-        }
-        val client = WithingsWebClient(fakeHttp).apply { onExtendTrace = { traces += it } }
-        val res = client.extendSessionDetailed("session_key=old-key; w_uuid=abc", null)
-        assertTrue(res is WithingsExtendResult.Success)
-        val ext = res.session
-        assertEquals("-1", capturedForms.single()["ttl"])
-        assertEquals(null, capturedForms.single()["sessionid"])
-        assertTrue(ext.cookies.contains("session_key=fresh-cookie-key"), "Expected Set-Cookie session_key to win, got: ${ext.cookies}")
-        assertFalse(ext.cookies.contains("legacy-sid-999"))
-        assertEquals(listOf("ok(sidSent=0,scKey=1,sid=1,ttl=3600)"), traces)
-    }
-
-    @Test
-    fun extendSendsTtlAutoCookieOnlyFirstAndFallsBackToSessionIdOnlyOn501Missing() {
-        val capturedForms = mutableListOf<Map<String, String>>()
-        val traces = mutableListOf<String>()
-        var attempt = 0
-        val fakeHttp = object : HttpGateway {
-            override fun get(url: String, headers: Map<String, String>): HttpResponse = error("unused")
-            override fun postForm(url: String, form: Map<String, String>, headers: Map<String, String>): HttpResponse {
-                capturedForms += form
-                attempt++
-                return if (attempt == 1) {
-                    HttpResponse(200, emptyMap(), """{"status":501,"error":"Invalid Session: sessionid missing"}""")
-                } else {
-                    HttpResponse(200, mapOf("Set-Cookie" to "session_key=renewed-key"), """{"status":0,"body":{"ttl":7200}}""")
-                }
-            }
-        }
-        val client = WithingsWebClient(fakeHttp).apply { onExtendTrace = { traces += it } }
-        val res = client.extendSessionDetailed("session_key=old-key; w_uuid=abc", null)
-        assertTrue(res is WithingsExtendResult.Success)
-        assertEquals(2, capturedForms.size)
-        assertEquals("-1", capturedForms[0]["ttl"])
-        assertEquals(null, capturedForms[0]["sessionid"])
-        assertEquals("-1", capturedForms[1]["ttl"])
-        assertEquals("old-key", capturedForms[1]["sessionid"])
-        assertEquals(listOf("ok(sidSent=1,scKey=1,sid=0,ttl=7200)"), traces)
-    }
-
-    @Test
-    fun extendDoesNotRetryWithSessionIdWhen501IsExpiredNotMissing() {
-        val capturedForms = mutableListOf<Map<String, String>>()
-        val traces = mutableListOf<String>()
-        val fakeHttp = object : HttpGateway {
-            override fun get(url: String, headers: Map<String, String>): HttpResponse = error("unused")
-            override fun postForm(url: String, form: Map<String, String>, headers: Map<String, String>): HttpResponse {
-                capturedForms += form
-                return HttpResponse(200, emptyMap(), """{"status":501,"error":"Invalid Session"}""")
-            }
-        }
-        val client = WithingsWebClient(fakeHttp).apply { onExtendTrace = { traces += it } }
-        val res = client.extendSessionDetailed("session_key=old-key; w_uuid=abc", null)
-        assertEquals(WithingsExtendResult.Unauthorized, res)
-        assertEquals(1, capturedForms.size)
-        assertEquals(listOf("unauth(status=501,err=invalid,sidSent=0,hasKey=1)"), traces)
+    fun rateLimitServerErrorsAndOfflineSayNothingAboutTheSession() {
+        assertTrue(checkWith(429, "") is WithingsSessionCheck.Unknown)
+        assertTrue(checkWith(503, "") is WithingsSessionCheck.Unknown)
+        assertTrue(checkWith(200, """{"status":601,"error":"too many"}""") is WithingsSessionCheck.Unknown)
+        assertTrue(checkWith(200, "<html>login</html>") is WithingsSessionCheck.Unknown)
+        assertTrue(checkWith(0, "", throwIo = true) is WithingsSessionCheck.Unknown)
     }
 }

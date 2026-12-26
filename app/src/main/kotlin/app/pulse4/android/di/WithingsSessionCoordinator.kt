@@ -1,7 +1,7 @@
 package app.pulse4.android.di
 
 import app.pulse4.domain.runCatchingCancellable
-import app.pulse4.withings.WithingsExtendResult
+import app.pulse4.withings.WithingsSessionCheck
 import app.pulse4.withings.WithingsWebSession
 
 interface WithingsAuthStateStore {
@@ -44,8 +44,8 @@ object WithingsReauthPolicy {
     /** HTTP 429 / lockout in a row before it is treated as "account locked" and the user is asked. */
     const val RATE_LIMIT_HARD_PAUSE_AFTER = 3
 
-    /** Consecutive transient `extend` failures after which a (possibly misclassified) expired session is re-authenticated. */
-    const val EXTEND_ESCALATE_AFTER_TRANSIENT = 3
+    /** Consecutive unreadable session checks after which a (possibly misclassified) expired session is re-authenticated. */
+    const val CHECK_ESCALATE_AFTER_UNKNOWN = 3
 
     private val FAILURE_COOLDOWNS_MS = longArrayOf(15 * 60_000L, 60 * 60_000L, 3 * 60 * 60_000L, 6 * 60 * 60_000L)
     private val RATE_LIMIT_COOLDOWNS_MS = longArrayOf(2 * 60 * 60_000L, 6 * 60 * 60_000L, 24 * 60 * 60_000L)
@@ -60,12 +60,16 @@ object WithingsReauthPolicy {
 }
 
 /**
- * Keeps the Withings web session alive and re-authenticates silently when it dies.
+ * Watches the Withings web session and re-authenticates silently when it dies.
  *
  * Ladder when the session is invalid (each rung only when the previous one cannot help):
- * 1. `session?action=extend` (keepalive, cheap),
+ * 1. a cheap read shows whether the session still works (never `session?action=extend`, see docs/withings.md),
  * 2. silent SSO through the long-lived `account.withings.com` cookies,
  * 3. one login with the remembered e-mail + password.
+ *
+ * Rungs 2 and 3 are climbed only when data are about to be read (an import or the "Synchronizovat" button). The
+ * periodic check just looks: a login made by it could expire before the next import and would be wasted, while the
+ * password spacing then blocks the import from logging in.
  *
  * The user is prompted only when a human is really needed: a 2FA / e-mail code is demanded
  * ([REASON_MFA_REQUIRED]), Withings rejected the password ([REASON_INVALID_CREDENTIALS]), the account stays rate
@@ -94,7 +98,7 @@ class WithingsSessionCoordinator(
     private val isDirectEnabled: () -> Boolean,
     private val loadSession: () -> WithingsWebSession?,
     private val saveSession: (WithingsWebSession) -> Unit,
-    private val extendSession: (cookies: String, sessionToken: String?) -> WithingsExtendResult,
+    private val checkSession: (WithingsWebSession) -> WithingsSessionCheck,
     private val hasUsableCookies: () -> Boolean,
     private val trySilentSsoRefresh: () -> WithingsLoginResult,
     /** Background login with the remembered password; must poll [shouldAbort] between HTTP requests. */
@@ -241,13 +245,14 @@ class WithingsSessionCoordinator(
     }
 
     /**
-     * Keepalive + silent renewal entry point (app start, periodic worker, foreground service, import after a 401).
+     * Session check + silent renewal entry point.
+     * [mayLogin] = false for the periodic check (app start, foreground, worker): it never logs in by itself.
      * [manualTriggered] = true only when the user explicitly tapped "Synchronizovat" (may bypass the 6h background
      * password spacing if ≥ [WithingsReauthPolicy.MANUAL_PASSWORD_MIN_SPACING_MS] elapsed and no rate-limit/failure
      * cooldown or hard pause is active).
      * Returns true when a valid session exists afterwards.
      */
-    fun renewSession(forceExtend: Boolean = false, manualTriggered: Boolean = false): Boolean {
+    fun renewSession(forceCheck: Boolean = false, manualTriggered: Boolean = false, mayLogin: Boolean = true): Boolean {
         if (!isDirectEnabled()) return false
         if (isAutoReloginPaused()) {
             onLog("renewSession skipped: paused (${pausedReason()})")
@@ -263,16 +268,16 @@ class WithingsSessionCoordinator(
         }
 
         val s = loadSession()
-        onLog("renewSession: hasSession=${s != null}, isConnected=${s?.isConnected() == true}, forceExtend=$forceExtend, manual=$manualTriggered")
+        onLog("renewSession: hasSession=${s != null}, isConnected=${s?.isConnected() == true}, forceCheck=$forceCheck, manual=$manualTriggered")
         if (s != null && s.isConnected()) {
-            val lastExt = s.lastExtendedMs ?: 0L
-            if (!forceExtend && lastExt > 0L && (now - lastExt) in 0 until FRESH_EXTEND_WINDOW_MS) {
-                onLog("renewSession: session recently extended, skipping")
+            val lastCheck = s.lastCheckedMs ?: 0L
+            if (!forceCheck && lastCheck > 0L && (now - lastCheck) in 0 until FRESH_CHECK_WINDOW_MS) {
+                onLog("renewSession: session recently checked, skipping")
                 return true
             }
-            when (val ext = extendSession(s.cookies, s.sessionToken)) {
-                is WithingsExtendResult.Success -> {
-                    onLog("renewSession: extendSession SUCCESS")
+            when (val check = checkSession(s)) {
+                WithingsSessionCheck.Alive -> {
+                    onLog("renewSession: session alive")
                     resetNetworkBackoff()
                     // A working session proves the earlier failures are history: lift the soft prompt too.
                     store.delete(KEY_OTHER_AUTH_FAILURES)
@@ -283,32 +288,25 @@ class WithingsSessionCoordinator(
                     }
                     store.delete(KEY_REAUTH_COOLDOWN_UNTIL_MS)
                     store.delete(KEY_SSO_COOLDOWN_UNTIL_MS)
-                    saveSession(
-                        s.copy(
-                            sessionToken = ext.session.sessionToken ?: s.sessionToken,
-                            cookies = ext.session.cookies,
-                            lastExtendedMs = now,
-                        )
-                    )
+                    saveSession(s.copy(lastCheckedMs = now))
                     return true
                 }
-                is WithingsExtendResult.TransientError -> {
-                    onLog("renewSession: extendSession transient error (${ext.reason}), backing off")
+                is WithingsSessionCheck.Unknown -> {
+                    onLog("renewSession: session check unreadable (${check.reason}), backing off")
                     recordNetworkFailure(now)
                     // A server that keeps answering with something we cannot read may be hiding a dead session:
                     // after a few failures in a row climb the ladder (it is network-aware). It may just as well be a
                     // long outage or no connection, so the session is NOT taken as dead and this climb can never
                     // end in a "log in by hand" pause.
-                    if (networkFailures() < WithingsReauthPolicy.EXTEND_ESCALATE_AFTER_TRANSIENT) return false
-                    onLog("renewSession: ${networkFailures()} transient extend failures in a row, trying re-authentication")
+                    if (!mayLogin || networkFailures() < WithingsReauthPolicy.CHECK_ESCALATE_AFTER_UNKNOWN) return false
+                    onLog("renewSession: ${networkFailures()} unreadable session checks in a row, trying re-authentication")
                     return reauth(now, ignoreNetworkBackoff = true, manualTriggered = manualTriggered, sessionShownDead = false)
                 }
-                is WithingsExtendResult.Unauthorized -> {
-                    onLog("renewSession: extendSession unauthorized, falling back to tryAutoReLogin")
-                }
+                WithingsSessionCheck.Dead -> onLog("renewSession: session rejected, mayLogin=$mayLogin")
             }
         }
 
+        if (!mayLogin) return false
         if (shouldAbort()) {
             onLog("renewSession aborted: manual login pending")
             return false
@@ -316,7 +314,7 @@ class WithingsSessionCoordinator(
         return reauth(now, ignoreNetworkBackoff = manualTriggered, manualTriggered = manualTriggered)
     }
 
-    /** Silent re-authentication without prior extend: SSO cookies first, then the remembered password. */
+    /** Silent re-authentication without a prior check: SSO cookies first, then the remembered password. */
     fun tryAutoReLogin(): Boolean = reauth(nowMs(), ignoreNetworkBackoff = false, manualTriggered = false)
 
     /**
@@ -609,7 +607,7 @@ class WithingsSessionCoordinator(
         const val REASON_MFA_REQUIRED = "MFA_REQUIRED"
         const val REASON_AUTH_ERROR = "AUTH_ERROR"
 
-        const val FRESH_EXTEND_WINDOW_MS = 5 * 60 * 1000L
+        const val FRESH_CHECK_WINDOW_MS = 5 * 60 * 1000L
         const val BASE_BACKOFF_MS = 60_000L
         const val MAX_BACKOFF_MS = 30 * 60_000L
     }

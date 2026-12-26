@@ -116,7 +116,7 @@ class WithingsAuthDiagnostics(
         runCatchingCancellable { persist(encoded) }
     }
 
-    enum class Flow { MANUAL_PASSWORD, MFA_CODE, EMAIL_CODE, SILENT_SSO, BACKGROUND_PASSWORD, EXTEND, REAUTH, SYNC }
+    enum class Flow { MANUAL_PASSWORD, MFA_CODE, EMAIL_CODE, SILENT_SSO, BACKGROUND_PASSWORD, SESSION, REAUTH, SYNC }
 
     companion object {
         const val MAX_ENTRIES = 60

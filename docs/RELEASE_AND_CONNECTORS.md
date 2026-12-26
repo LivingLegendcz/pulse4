@@ -44,12 +44,12 @@ Veškerá komunikace probíhá přímo mezi telefonem a servery Withings (`accou
 
 * **HTTP/2 `Set-Cookie` oprava ([`WebConnector.kt`](../connector-withings/src/main/kotlin/app/pulse4/withings/WebConnector.kt)):**
   * Hlavička `Set-Cookie` se čte bez ohledu na velikost písmen (`ignoreCase = true`), protože HTTP/2 vrací `set-cookie` malými písmeny.
-  * Proaktivní volání `session?action=extend` probíhá každých 30 minut.
+  * `session?action=extend` se nevolá (relaci nejspíš zkracovalo, viz [`withings.md`](withings.md)); každých 30 minut se platnost jen ověří levným čtením.
 * **Trvalý šifrovaný Cookie Vault ([`WithingsDirectAuth.kt`](../app/src/main/kotlin/app/pulse4/android/di/WithingsDirectAuth.kt)):**
   * Kompletní cookies (včetně dlouhodobých důvěryhodných cookies zařízení a SSO) se ukládají do `SecretStore` (`withings.web.cookiejar`, šifrováno Android Keystore).
   * Při obnově se maže pouze expirovaný `session_key` a dočasné workflow cookies; důvěryhodné cookies zůstávají zachovány.
 * **Vícestupňové tiché obnovení v `renewSession()` ([`WeightServices.kt`](../app/src/main/kotlin/app/pulse4/android/di/WeightServices.kt), [`WithingsSessionCoordinator.kt`](../app/src/main/kotlin/app/pulse4/android/di/WithingsSessionCoordinator.kt)):**
-  1. `webClient.extendSession(...)` (rychlé prodloužení přes `scalews.withings.com`).
+  1. `webClient.checkSession(...)` (levné ověření přes `scalews.withings.com`). Pravidelné ověření tady končí; další kroky dělá jen import nebo tlačítko „Synchronizovat“.
   2. `directAuth.trySilentSsoRefresh()` (tiché SSO přes dlouhodobé cookies na `account.withings.com` – bez odesílání hesla).
   3. Jen když si uživatel zapnul „Pamatovat heslo pro automatické obnovení“ (**ve výchozím stavu vypnuto**): `loginPassword(..., background = true)` se zapamatovaným heslem z `WithingsPasswordVault`, na pozadí nejvýše přibližně jednou za 6 hodin. Heslo tedy v tomto případě odchází na `account.withings.com` i bez otevřené aplikace; zásady ochrany soukromí to uvádějí v oddílu 5.2.
   * Bez zapamatovaného hesla se `loginPassword(...)` na pozadí nevolá. Heslo se neukládá při 2FA (`resumeDirectMfa`). Při selhání obnovy se auto-obnova pozastaví (circuit-breaker), dokud se uživatel nepřihlásí ručně.

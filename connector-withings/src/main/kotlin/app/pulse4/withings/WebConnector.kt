@@ -22,6 +22,7 @@ import app.pulse4.provider.PARTIAL_PREFIX
 import app.pulse4.provider.ProviderError
 import app.pulse4.provider.SyncArea
 import java.io.IOException
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -33,10 +34,13 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
-sealed interface WithingsExtendResult {
-    data class Success(val session: WithingsExtendedSession) : WithingsExtendResult
-    data object Unauthorized : WithingsExtendResult
-    data class TransientError(val reason: String) : WithingsExtendResult
+/** Výsledek ověření uložené webové relace ([WithingsWebClient.checkSession]). */
+sealed interface WithingsSessionCheck {
+    data object Alive : WithingsSessionCheck
+    /** Server relaci odmítl: pomůže jen nové přihlášení. */
+    data object Dead : WithingsSessionCheck
+    /** Výpadek, limit nebo nečitelná odpověď: o platnosti relace to nic neříká. */
+    data class Unknown(val reason: String) : WithingsSessionCheck
 }
 
 const val WITHINGS_WEB_APPLIVER = "58d4268d"
@@ -90,12 +94,6 @@ data class WithingsUserProfile(
 }
 
 @Serializable
-data class WithingsExtendedSession(
-    val sessionToken: String?,
-    val cookies: String,
-)
-
-@Serializable
 data class WithingsWebSession(
     val cookies: String,
     val sessionToken: String? = null,
@@ -105,7 +103,10 @@ data class WithingsWebSession(
     val childUserId: Long? = null,
     val childUserName: String? = null,
     val lastSyncMs: Long? = null,
-    val lastExtendedMs: Long? = null,
+    /** Poslední doklad platnosti (přihlášení nebo úspěšné ověření); klíč zachovává dříve uložené relace. */
+    @SerialName("lastExtendedMs") val lastCheckedMs: Long? = null,
+    /** Přihlášení, kterým relace vznikla; `null` u relací uložených před 0.2.18. */
+    val loginAtMs: Long? = null,
     val allProfiles: List<WithingsUserProfile> = emptyList(),
     val email: String? = null,
 ) {
@@ -159,8 +160,6 @@ class WithingsWebClient(
      * zkusí záložní `/cgi-bin/v2/account` (`action=get`).
      */
     var onDebugLog: ((String) -> Unit)? = null
-    /** Strictly redacted trace of `session?action=extend` (HTTP/status codes & flags only, never tokens/cookies). */
-    var onExtendTrace: ((String) -> Unit)? = null
 
     fun getUsersList(cookies: String, sessionToken: String? = null): List<WithingsUserProfile> {
         val list1 = runCatchingCancellable { fetchUsersFromEndpoint("account", "getuserslist", cookies, sessionToken) }.getOrDefault(emptyList())
@@ -222,139 +221,19 @@ class WithingsWebClient(
     }
 
     /**
-     * Prodloužení přihlášené webové relace (`/cgi-bin/session`, `action=extend`) s rozlišením důvodu selhání.
+     * Ověří relaci nejlevnějším čtením, které používá i import (`getmeas`, jen změny od teď).
      *
-     * Podle oficiálního webu `app.withings.com` (`main.*.js`: `sessionextend`) posílá `action=extend` spolu
-     * s `ttl=-1` (`SESSION_DURATION_AUTO`) a autentizuje se primárně přes cookie `session_key` (`withCredentials`,
-     * bez formulářového `sessionid`). Pokud server přesto vrátí `status=501` s hláškou „sessionid missing“ a
-     * v cookies existuje `session_key` / `sessionid`, zkusí se jednou záložně s formulářovým `sessionid`.
+     * Záměrně neposílá `session?action=extend`: server na něj odpovídal `ttl=300` a relace krátce nato skončila,
+     * takže „prodloužení“ mohlo platnost naopak zkracovat (docs/withings.md, Udržování relace).
      */
-    fun extendSessionDetailed(cookies: String, sessionToken: String? = null): WithingsExtendResult {
-        val cookieSid = extractCookieValue(cookies, "sessionid")
-        val cookieKey = extractCookieValue(cookies, "session_key")
-        val hasKey = !cookieKey.isNullOrBlank()
-        val form = baseForm("extend", cookies, sessionToken).apply {
-            put("ttl", "-1")
-        }
-        val firstSidSent = !form["sessionid"].isNullOrBlank()
-        val first = runExtendAttempt(form, cookies, sessionToken, sidSent = firstSidSent, hasKey = hasKey)
-        if (first is ExtendAttempt.MissingSessionId && !firstSidSent) {
-            val sidCandidate = cookieSid ?: cookieKey
-            if (!sidCandidate.isNullOrBlank()) {
-                val fallbackForm = baseForm("extend", cookies, sessionToken).apply {
-                    put("ttl", "-1")
-                    put("sessionid", sidCandidate)
-                }
-                return when (val second = runExtendAttempt(fallbackForm, cookies, sessionToken, sidSent = true, hasKey = hasKey)) {
-                    is ExtendAttempt.Done -> second.result
-                    is ExtendAttempt.MissingSessionId -> {
-                        onExtendTrace?.invoke("unauth(status=501,err=missing,sidSent=1,hasKey=${if (hasKey) 1 else 0})")
-                        WithingsExtendResult.Unauthorized
-                    }
-                }
-            }
-        }
-        return when (first) {
-            is ExtendAttempt.Done -> first.result
-            is ExtendAttempt.MissingSessionId -> {
-                onExtendTrace?.invoke("unauth(status=501,err=missing,sidSent=${if (firstSidSent) 1 else 0},hasKey=${if (hasKey) 1 else 0})")
-                WithingsExtendResult.Unauthorized
-            }
-        }
+    fun checkSession(s: WithingsWebSession, nowMs: Long = System.currentTimeMillis()): WithingsSessionCheck = try {
+        getMeasures(s.cookies, s.primaryUserId, lastUpdateSec = nowMs / 1000L, sessionToken = s.sessionToken)
+        WithingsSessionCheck.Alive
+    } catch (_: ProviderError.Unauthorized) {
+        WithingsSessionCheck.Dead
+    } catch (e: ProviderError) {
+        WithingsSessionCheck.Unknown((e as? ProviderError.Server)?.let { "Server${it.code}" } ?: e.errorCode)
     }
-
-    private sealed interface ExtendAttempt {
-        data class Done(val result: WithingsExtendResult) : ExtendAttempt
-        data object MissingSessionId : ExtendAttempt
-    }
-
-    private fun classifyExtendError(error: String?): String {
-        val lower = error?.lowercase().orEmpty()
-        return when {
-            "missing" in lower -> "missing"
-            "expired" in lower -> "expired"
-            "match" in lower || "credential" in lower -> "mismatch"
-            "invalid" in lower -> "invalid"
-            lower.isBlank() -> "none"
-            else -> "other"
-        }
-    }
-
-    private fun runExtendAttempt(
-        form: Map<String, String>,
-        cookies: String,
-        sessionToken: String?,
-        sidSent: Boolean,
-        hasKey: Boolean,
-    ): ExtendAttempt {
-        val sidTag = if (sidSent) "1" else "0"
-        val keyTag = if (hasKey) "1" else "0"
-        val res = try {
-            post("session", form, cookies, sessionToken)
-        } catch (e: ProviderError.Unauthorized) {
-            // HTTP 401 on the keepalive means the session is dead. It used to be swallowed as "transient", so
-            // the renewal ladder (SSO, stored password) never ran and only the network backoff kicked in.
-            onExtendTrace?.invoke("unauth(http=401,sidSent=$sidTag,hasKey=$keyTag)")
-            return ExtendAttempt.Done(WithingsExtendResult.Unauthorized)
-        } catch (e: ProviderError.Forbidden) {
-            onExtendTrace?.invoke("unauth(http=403,sidSent=$sidTag,hasKey=$keyTag)")
-            return ExtendAttempt.Done(WithingsExtendResult.Unauthorized)
-        } catch (e: ProviderError.RateLimited) {
-            onExtendTrace?.invoke("transient(http=429,sidSent=$sidTag)")
-            return ExtendAttempt.Done(WithingsExtendResult.TransientError("HTTP 429"))
-        } catch (e: Exception) {
-            onExtendTrace?.invoke("transient(${e::class.java.simpleName},sidSent=$sidTag)")
-            return ExtendAttempt.Done(WithingsExtendResult.TransientError(e.message ?: "Network error"))
-        }
-        if (res.code == 429 || res.code >= 500) {
-            onExtendTrace?.invoke("transient(http=${res.code},sidSent=$sidTag)")
-            return ExtendAttempt.Done(WithingsExtendResult.TransientError("HTTP ${res.code}"))
-        }
-        val env = runCatchingCancellable { Wire.parse(res.body) }.getOrNull()
-            ?: run {
-                onExtendTrace?.invoke("transient(bad_json,http=${res.code},sidSent=$sidTag)")
-                return ExtendAttempt.Done(WithingsExtendResult.TransientError("Invalid JSON response"))
-            }
-        // 601 is Withings' own rate limit: not a sign of a dead session.
-        if (env.status == 601) {
-            onExtendTrace?.invoke("transient(status=601,sidSent=$sidTag)")
-            return ExtendAttempt.Done(WithingsExtendResult.TransientError("status 601"))
-        }
-        if (env.status != 0) {
-            val errTag = classifyExtendError(env.error)
-            if (env.status == 501 && errTag == "missing" && !sidSent) {
-                return ExtendAttempt.MissingSessionId
-            }
-            onExtendTrace?.invoke("unauth(status=${env.status},err=$errTag,sidSent=$sidTag,hasKey=$keyTag)")
-            return ExtendAttempt.Done(WithingsExtendResult.Unauthorized)
-        }
-        val body = env.body ?: run {
-            onExtendTrace?.invoke("unauth(empty_body,sidSent=$sidTag,hasKey=$keyTag)")
-            return ExtendAttempt.Done(WithingsExtendResult.Unauthorized)
-        }
-        val setCookie = res.headers.entries.firstOrNull { it.key.equals("Set-Cookie", ignoreCase = true) }?.value
-        val setCookieSessionKey = extractCookieValue(setCookie.orEmpty(), "session_key")
-        val newToken = body["session_token"]?.jsonPrimitive?.contentOrNull
-            ?: extractCookieValue(setCookie.orEmpty(), "session_token")
-            ?: sessionToken
-        var updatedCookies = mergeCookies(cookies, setCookie, newToken)
-        // Nové sessionid z prodloužení použij jako session_key jen tehdy, pokud server neposlal čerstvé Set-Cookie: session_key.
-        val bodySid = body["sessionid"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-        val bodyTtl = body["ttl"]?.jsonPrimitive?.longOrNull
-        if (setCookieSessionKey == null && bodySid != null) {
-            updatedCookies = mergeCookies(updatedCookies, "session_key=$bodySid", null)
-        }
-        val ttlPart = bodyTtl?.let { ",ttl=$it" }.orEmpty()
-        onExtendTrace?.invoke("ok(sidSent=$sidTag,scKey=${if (setCookieSessionKey != null) 1 else 0},sid=${if (bodySid != null) 1 else 0}$ttlPart)")
-        return ExtendAttempt.Done(WithingsExtendResult.Success(WithingsExtendedSession(newToken, updatedCookies)))
-    }
-
-    /**
-     * Prodloužení přihlášené webové relace (`/cgi-bin/session`, `action=extend`).
-     * Vrací novou strukturu [WithingsExtendedSession] se sloučenými cookies a obnoveným tokenem.
-     */
-    fun extendSession(cookies: String, sessionToken: String? = null): WithingsExtendedSession? =
-        (extendSessionDetailed(cookies, sessionToken) as? WithingsExtendResult.Success)?.session
 
     /**
      * Načte skupiny měření z `/cgi-bin/measure` (`action=getmeas`).
@@ -853,14 +732,14 @@ class InMemoryWithingsSubAreaStore : WithingsSubAreaStore {
  * - Při inkrementální synchronizaci čte také `lastupdate` pro zachycení zpětných oprav a explicitně smazaných skupin (`deleted`),
  * - Generuje tombstony pro záznamy, které v okně zmizely nebo mají příznak `deleted`,
  * - Aplikuje uživatelská vyloučení (`MeasurementExclusions`) a potvrzení „Moje“ (`MeasurementConfirmations`),
- * - Při 401 se pokusí prodloužit webovou relaci přes `session?action=extend`,
+ * - Při odmítnuté relaci požádá jednou o novou ([onRefreshFallback]); sám ji neprodlužuje,
  * - Selhání EKG, denní aktivity, spánku a tréninků hlásí jako varování dávky a čte je znovu od jejich posledního
  *   úspěchu ([WithingsSubAreaStore]).
  */
 class WithingsWebFetcher(
     private val client: WithingsWebClient,
     private val sessionProvider: () -> WithingsWebSession?,
-    private val onSessionExtended: (WithingsWebSession) -> Unit = {},
+    private val onSessionRenewed: (WithingsWebSession) -> Unit = {},
     private val defaultZone: String,
     private val existingIds: (Long, Long) -> Set<String>,
     private val exclusions: MeasurementExclusions = MeasurementExclusions { false },
@@ -873,43 +752,19 @@ class WithingsWebFetcher(
     private val onRefreshFallback: (() -> WithingsWebSession?)? = null,
     private val existingIdsByGrpIds: (Set<Long>) -> Set<String> = { emptySet() },
     private val onWorkouts: (List<Activity>) -> Unit = {},
-    private val recentlyFailedExtend: () -> Boolean = { false },
-    private val onExtendOutcome: (Boolean, Long) -> Unit = { _, _ -> },
     private val subAreas: WithingsSubAreaStore = InMemoryWithingsSubAreaStore(),
     /** Počty položek a kódy chyb dílčích oblastí do diagnostiky (`SLEEP=12,WORKOUTS=err2554`); žádné hodnoty ani ID. */
     private val onSubAreaTrace: (String) -> Unit = {},
 ) : AreaFetcher {
     var skippedItems = 0
         private set
-    private var lastExtendFailedAtMs: Long = 0L
 
     override fun fetch(area: SyncArea, sinceMs: Long?): Batch {
         if (area != SyncArea.WEIGHT) return Batch(emptyList(), sinceMs ?: nowMs())
-        var s = sessionProvider() ?: throw ProviderError.NotConfigured("Withings webová relace není připojena")
+        val s = sessionProvider() ?: throw ProviderError.NotConfigured("Withings webová relace není připojena")
         if (!s.isConnected()) throw ProviderError.Unauthorized()
 
         val now = nowMs()
-        // Proaktivní udržování relace: pokud od posledního prodloužení uplynulo více než 30 minut,
-        // bezpečně relaci prodloužíme přes scalews.withings.com ještě před vypršením tokenu.
-        val lastExt = s.lastExtendedMs ?: 0L
-        if (now - lastExt > 30 * 60 * 1000L && !recentlyFailedExtend()) {
-            val extended = runCatchingCancellable { client.extendSession(s.cookies, s.sessionToken) }.getOrNull()
-            if (extended != null) {
-                lastExtendFailedAtMs = 0L
-                onExtendOutcome(true, now)
-                val updated = s.copy(
-                    sessionToken = extended.sessionToken ?: s.sessionToken,
-                    cookies = extended.cookies,
-                    lastExtendedMs = now
-                )
-                onSessionExtended(updated)
-                s = updated
-            } else {
-                lastExtendFailedAtMs = now
-                onExtendOutcome(false, now)
-            }
-        }
-
         val fromMs = sinceMs ?: (now - initialDays.toLong() * 86_400_000L)
         val fromSec = (fromMs / 1000L).coerceAtLeast(0L)
         val toSec = (now / 1000L).coerceAtLeast(fromSec)
@@ -1036,35 +891,8 @@ class WithingsWebFetcher(
     }
 
     override fun refreshSession() {
-        val s = sessionProvider() ?: throw ProviderError.Unauthorized()
-        val now = nowMs()
-        val skipExtend = recentlyFailedExtend() || (lastExtendFailedAtMs > 0L && (now - lastExtendFailedAtMs) in 0 until 60_000L)
-        val extended = if (skipExtend) {
-            null
-        } else {
-            runCatchingCancellable { client.extendSession(s.cookies, s.sessionToken) }.getOrNull()
-        }
-        if (extended != null) {
-            lastExtendFailedAtMs = 0L
-            onExtendOutcome(true, now)
-            val updated = s.copy(
-                sessionToken = extended.sessionToken ?: s.sessionToken,
-                cookies = extended.cookies,
-                lastExtendedMs = now
-            )
-            onSessionExtended(updated)
-            return
-        }
-        if (!skipExtend) {
-            lastExtendFailedAtMs = now
-            onExtendOutcome(false, now)
-        }
-        val fallbackSession = runCatchingCancellable { onRefreshFallback?.invoke() }.getOrNull()
-        if (fallbackSession != null && fallbackSession.isConnected()) {
-            lastExtendFailedAtMs = 0L
-            onSessionExtended(fallbackSession)
-            return
-        }
-        throw ProviderError.Unauthorized()
+        val renewed = runCatchingCancellable { onRefreshFallback?.invoke() }.getOrNull()
+        if (renewed?.isConnected() != true) throw ProviderError.Unauthorized()
+        onSessionRenewed(renewed)
     }
 }

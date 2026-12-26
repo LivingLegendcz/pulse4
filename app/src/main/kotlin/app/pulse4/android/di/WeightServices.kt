@@ -65,11 +65,7 @@ class WithingsService internal constructor(
         selfIdProvider = { sl.bridge.ensureStarted().deliveryHash },
     )
 
-    private val webClient by lazy {
-        WithingsWebClient(http).apply {
-            onExtendTrace = { msg -> authDiagnostics.mark(WithingsAuthDiagnostics.Flow.EXTEND, msg) }
-        }
-    }
+    private val webClient by lazy { WithingsWebClient(http) }
 
     fun loadWebSession(): WithingsWebSession? = storedWebSession(sl.secrets)
 
@@ -176,7 +172,6 @@ class WithingsService internal constructor(
     /** True while a Withings import is in progress (UI shows "sync already running" instead of "not connected"). */
     val importRunning: Boolean get() = importGate.isBusy
     internal val authGate = WithingsAuthGate()
-    @Volatile private var lastExtendFailedAtMs: Long = 0L
     private val authDiagnostics by lazy {
         WithingsAuthDiagnostics(
             load = { sl.secrets.getString(WithingsAuthDiagnostics.STORE_KEY) },
@@ -198,7 +193,8 @@ class WithingsService internal constructor(
         val hasSession = ws?.isConnected() == true
         val hasKeyCookie = ws?.cookies?.contains("session_key=") == true
         val status = runCatchingCancellable { sessionCoordinator.diagnosticSummary(hasSession, hasKeyCookie) }.getOrNull()
-        return authDiagnostics.export(statusLine = status)
+        val interval = app.pulse4.ui.SyncSchedule.label(sl.settings.syncIntervalMinutes(app.pulse4.ui.SyncProvider.WITHINGS))
+        return authDiagnostics.export(statusLine = status?.let { "$it, interval=$interval" })
     }
 
     fun clearAuthDiagnostics() = authDiagnostics.clear()
@@ -246,20 +242,13 @@ class WithingsService internal constructor(
             isDirectEnabled = { sl.settings.withingsDirectEnabled },
             loadSession = ::loadWebSession,
             saveSession = ::saveWebSession,
-            extendSession = { cookies, token ->
-                val res = webClient.extendSessionDetailed(cookies, token)
-                lastExtendFailedAtMs = if (res is app.pulse4.withings.WithingsExtendResult.Success) 0L else System.currentTimeMillis()
-                res
-            },
+            checkSession = { s -> webClient.checkSession(s).also { markSessionCheck(s, it) } },
             hasUsableCookies = { directAuth.hasUsableCookies() },
             trySilentSsoRefresh = { directAuth.trySilentSsoRefresh(shouldAbort = authGate::manualPending) },
             loginPassword = { email, pass ->
                 directAuth.loginPassword(email, pass, background = true, shouldAbort = authGate::manualPending)
             },
-            onSilentRefreshOk = { res, emailFallback ->
-                lastExtendFailedAtMs = 0L
-                applySilentRefreshResult(res, emailFallback)
-            },
+            onSilentRefreshOk = ::applySilentRefreshResult,
             onAuthPaused = { _, message -> _state.value = WithingsUiState.Failed(message) },
             onLog = { msg -> PLog.i("Withings") { msg } },
             onDiag = { msg -> authDiagnostics.mark(WithingsAuthDiagnostics.Flow.REAUTH, msg) },
@@ -398,7 +387,8 @@ class WithingsService internal constructor(
             childUserName = child?.displayName,
             allProfiles = r.profiles.ifEmpty { existing?.allProfiles.orEmpty() },
             lastSyncMs = existing?.lastSyncMs,
-            lastExtendedMs = nowMs,
+            lastCheckedMs = nowMs,
+            loginAtMs = nowMs,
             email = emailFallback ?: existing?.email ?: sl.secrets.getString(KEY_EMAIL),
         )
         updated.email?.takeIf { it.isNotBlank() }?.let { sl.secrets.putString(KEY_EMAIL, it) }
@@ -415,12 +405,24 @@ class WithingsService internal constructor(
         sessionCoordinator.tryAutoReLogin()
     }
 
-    /** Prodlouží existující webovou relaci Withings nebo provede automatické tiché znovupřihlášení. */
-    fun renewSession(forceExtend: Boolean = false, manualTriggered: Boolean = false): Boolean = authGate.background {
-        if (sl.settings.withingsDirectEnabled) {
-            return@background sessionCoordinator.renewSession(forceExtend, manualTriggered = manualTriggered)
+    /**
+     * Ověří webovou relaci Withings a neplatnou tiše obnoví. S [mayLogin] = false (pravidelné ověření na pozadí)
+     * se nepřihlašuje: nové přihlášení si vyžádá až import, který ho hned využije.
+     */
+    fun renewSession(forceCheck: Boolean = false, manualTriggered: Boolean = false, mayLogin: Boolean = true): Boolean =
+        authGate.background {
+            sl.settings.withingsDirectEnabled && sessionCoordinator.renewSession(forceCheck, manualTriggered, mayLogin)
         }
-        false
+
+    /** Výsledek ověření i stáří relace do diagnostiky: jediný doklad toho, jak dlouho relace na serveru vydrží. */
+    private fun markSessionCheck(s: WithingsWebSession, check: app.pulse4.withings.WithingsSessionCheck) {
+        val age = s.loginAtMs?.let { "${(System.currentTimeMillis() - it) / 60_000L}m" } ?: "?"
+        val label = when (check) {
+            app.pulse4.withings.WithingsSessionCheck.Alive -> "alive"
+            app.pulse4.withings.WithingsSessionCheck.Dead -> "dead"
+            is app.pulse4.withings.WithingsSessionCheck.Unknown -> "unknown(${check.reason})"
+        }
+        authDiagnostics.mark(WithingsAuthDiagnostics.Flow.SESSION, "$label(age=$age)")
     }
 
     /** Dokončí přihlášení vybraných profilů a spustí počáteční import */
@@ -434,7 +436,6 @@ class WithingsService internal constructor(
         email: String? = null,
     ) = authGate.background {
         authGate.bumpGeneration()
-        lastExtendFailedAtMs = 0L
         sessionCoordinator.clearAuthPauseAndBackoff()
         val existing = loadWebSession()
         val profiles = allProfiles.ifEmpty { existing?.allProfiles.orEmpty() }
@@ -452,7 +453,8 @@ class WithingsService internal constructor(
             childUserName = validChild?.displayName,
             allProfiles = profiles,
             lastSyncMs = existing?.lastSyncMs,
-            lastExtendedMs = nowMs,
+            lastCheckedMs = nowMs,
+            loginAtMs = nowMs,
             email = effectiveEmail,
         )
         saveWebSession(s)
@@ -620,9 +622,9 @@ class WithingsService internal constructor(
         val fetcher = WithingsWebFetcher(
             client = webClient,
             sessionProvider = ::loadWebSession,
-            onSessionExtended = { ext ->
+            onSessionRenewed = { ext ->
                 if (!authGate.saveIfCurrent(startGen) { saveWebSession(ext) }) {
-                    PLog.i("Withings") { "runWebImport: dropped stale extended session (manual login happened)" }
+                    PLog.i("Withings") { "runWebImport: dropped stale renewed session (manual login happened)" }
                 }
             },
             defaultZone = sl.settings.zoneId,
@@ -643,7 +645,6 @@ class WithingsService internal constructor(
             },
             onRefreshFallback = {
                 refreshFallbackAttempted = true
-                // WithingsWebFetcher už extendSession() zkusil před okamžikem – další extend by byl jen duplicitní POST.
                 // Audit 2026-12 (8): no silent re-login once the user disconnected or logged in anew during the import.
                 // Audit 2026-12-22 (9, finding 36): the re-login runs under the gate, so a disconnect or a manual login
                 // waits for it and then wins, instead of being overwritten by a session this import created.
@@ -663,13 +664,6 @@ class WithingsService internal constructor(
             },
             // Tréninky se jen odloží a uloží až v transakci dávky (sink níže) – ne mimo ni před uložením pozorování.
             onWorkouts = { workouts -> pendingWorkouts = workouts },
-            recentlyFailedExtend = {
-                val failedAt = lastExtendFailedAtMs
-                failedAt > 0L && (System.currentTimeMillis() - failedAt) in 0 until 60_000L
-            },
-            onExtendOutcome = { ok, atMs ->
-                lastExtendFailedAtMs = if (ok) 0L else atMs
-            },
             subAreas = RoomWithingsSubAreaStore(db),
             onSubAreaTrace = { authDiagnostics.mark(WithingsAuthDiagnostics.Flow.SYNC, it) },
         )
@@ -756,7 +750,7 @@ class WithingsService internal constructor(
                     "web_fail(${result.error::class.java.simpleName})",
                 )
                 if (result.error is ProviderError.Unauthorized && authGate.generation() == startGen) {
-                    if (allowRetry && !refreshFallbackAttempted && !sessionCoordinator.isAutoReloginPaused() && renewSession(forceExtend = true)) {
+                    if (allowRetry && !refreshFallbackAttempted && !sessionCoordinator.isAutoReloginPaused() && renewSession(forceCheck = true)) {
                         return@synchronized runWebImport(nowMs, allowRetry = false)
                     }
                     markNeedsLoginIfHumanRequired()
@@ -767,7 +761,7 @@ class WithingsService internal constructor(
                 // Bez připojení se relace neobnovuje: obnova by jen selhala, počítala se jako nečitelná odpověď
                 // keepalive a uživatel by byl posílán k přihlášení, přestože relace platí.
                 if (result.action != app.pulse4.provider.RetryAction.ShowNetworkUnavailable) {
-                    if (allowRetry && !refreshFallbackAttempted && !sessionCoordinator.isAutoReloginPaused() && renewSession(forceExtend = true)) {
+                    if (allowRetry && !refreshFallbackAttempted && !sessionCoordinator.isAutoReloginPaused() && renewSession(forceCheck = true)) {
                         return@synchronized runWebImport(nowMs, allowRetry = false)
                     }
                     markNeedsLoginIfHumanRequired()

@@ -1,6 +1,6 @@
 package app.pulse4.android.di
 
-import app.pulse4.withings.WithingsExtendResult
+import app.pulse4.withings.WithingsSessionCheck
 import app.pulse4.withings.WithingsUserProfile
 import app.pulse4.withings.WithingsWebSession
 import java.util.concurrent.CountDownLatch
@@ -43,7 +43,7 @@ class WithingsAuthGateTest {
             isDirectEnabled = { true },
             loadSession = { null },
             saveSession = {},
-            extendSession = { _, _ -> WithingsExtendResult.Unauthorized },
+            checkSession = { WithingsSessionCheck.Dead },
             hasUsableCookies = { true },
             // Fake slow SSO: up to 100 "HTTP calls" of 50 ms each (5 s), checking the abort flag between calls,
             // exactly like WithingsDirectAuth.trySilentSsoRefresh(shouldAbort).
@@ -63,7 +63,7 @@ class WithingsAuthGateTest {
         )
 
         val bgResult = AtomicBoolean(true)
-        val bg = Thread { bgResult.set(gate.background { coord.renewSession(forceExtend = true) }) }
+        val bg = Thread { bgResult.set(gate.background { coord.renewSession(forceCheck = true) }) }
         bg.start()
         assertTrue(ssoStarted.await(2, TimeUnit.SECONDS))
 

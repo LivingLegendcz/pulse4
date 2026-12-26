@@ -198,7 +198,7 @@ class WithingsWatchTest {
             primaryUserId = 1001L,
             primaryUserName = "Test",
             primaryUserTimezone = "Europe/Prague",
-            lastExtendedMs = nowMs,
+            lastCheckedMs = nowMs,
         )
         val fetcher = WithingsWebFetcher(
             client = client,
@@ -302,7 +302,7 @@ class WithingsWatchTest {
             "WITHINGS_API|1001|id:wkt:99001:spo2",
         )
         val nowMs = 1763740000_000L
-        val session = WithingsWebSession(cookies = "session_key=ok", primaryUserId = 1001L, lastExtendedMs = nowMs)
+        val session = WithingsWebSession(cookies = "session_key=ok", primaryUserId = 1001L, lastCheckedMs = nowMs)
         val fetcher = WithingsWebFetcher(
             client = WithingsWebClient(fakeHttp),
             sessionProvider = { session },

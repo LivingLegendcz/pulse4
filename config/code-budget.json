@@ -2,15 +2,15 @@
   "lines": {
     "analytics:main": 633,
     "analytics:test": 568,
-    "app:main": 74229,
+    "app:main": 74210,
     "app:test": 40285,
     "backup:main": 577,
     "backup:test": 378,
     "baselineprofile:main": 127,
     "connector-garmin-personal:main": 420,
     "connector-garmin-personal:test": 849,
-    "connector-withings:main": 1845,
-    "connector-withings:test": 1566,
+    "connector-withings:main": 1689,
+    "connector-withings:test": 1456,
     "domain:main": 759,
     "domain:test": 589,
     "fit-import:main": 827,
@@ -33,13 +33,13 @@
     "ui-logic:test": 5191
   },
   "duplicated": {
-    "main": 717,
+    "main": 709,
     "test": 366
   },
   "long_files": {
     "app/src/main/kotlin/app/pulse4/android/di/GuardianConsentService.kt": 1474,
-    "app/src/main/kotlin/app/pulse4/android/di/Services.kt": 4169,
-    "app/src/main/kotlin/app/pulse4/android/di/WeightServices.kt": 1138,
+    "app/src/main/kotlin/app/pulse4/android/di/Services.kt": 4166,
+    "app/src/main/kotlin/app/pulse4/android/di/WeightServices.kt": 1129,
     "app/src/main/kotlin/app/pulse4/android/reticulum/ExtendedGarminApi.kt": 985,
     "app/src/main/kotlin/app/pulse4/android/reticulum/ReticulumBridge.kt": 3237,
     "app/src/main/kotlin/app/pulse4/android/ui/Body3DFigure.kt": 1495,
@@ -54,7 +54,6 @@
     "app/src/main/kotlin/app/pulse4/android/ui/TrainingScreen.kt": 1012,
     "app/src/main/kotlin/app/pulse4/android/ui/WithingsWebLoginDialog.kt": 1419,
     "app/src/test/kotlin/app/pulse4/android/di/GuardianConsentHandlersTest.kt": 1147,
-    "connector-withings/src/main/kotlin/app/pulse4/withings/WebConnector.kt": 918,
     "rns-core/src/main/kotlin/app/pulse4/android/reticulum/RnsResource.kt": 947,
     "sharing-policy/src/main/kotlin/app/pulse4/sharing/GuardianConsent.kt": 827
   },

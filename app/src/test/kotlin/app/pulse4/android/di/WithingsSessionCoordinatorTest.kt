@@ -1,7 +1,6 @@
 package app.pulse4.android.di
 
-import app.pulse4.withings.WithingsExtendResult
-import app.pulse4.withings.WithingsExtendedSession
+import app.pulse4.withings.WithingsSessionCheck
 import app.pulse4.withings.WithingsUserProfile
 import app.pulse4.withings.WithingsWebSession
 import org.junit.Assert.assertEquals
@@ -19,12 +18,12 @@ class WithingsSessionCoordinatorTest {
         override fun delete(key: String) { map.remove(key) }
     }
 
-    private fun sampleSession(lastExtendedMs: Long? = 1_000L) = WithingsWebSession(
+    private fun sampleSession(lastCheckedMs: Long? = 1_000L) = WithingsWebSession(
         cookies = "session_key=abc; w_uuid=xyz",
         sessionToken = "tok-1",
         primaryUserId = 42L,
         primaryUserName = "Test",
-        lastExtendedMs = lastExtendedMs,
+        lastCheckedMs = lastCheckedMs,
     )
 
     private fun sampleOk(cookies: String = "session_key=new") = WithingsLoginResult.Ok(
@@ -53,7 +52,7 @@ class WithingsSessionCoordinatorTest {
         isDirectEnabled = { true },
         loadSession = session,
         saveSession = {},
-        extendSession = { _, _ -> WithingsExtendResult.Unauthorized },
+        checkSession = { WithingsSessionCheck.Dead },
         hasUsableCookies = { hasCookies },
         trySilentSsoRefresh = sso,
         loginPassword = login,
@@ -115,7 +114,7 @@ class WithingsSessionCoordinatorTest {
             sso = { ssoCalls++; WithingsLoginResult.Error("no cookies") },
             login = { _, _ -> loginCalls++; sampleOk() },
         )
-        assertTrue(coord.renewSession(forceExtend = true))
+        assertTrue(coord.renewSession(forceCheck = true))
         assertEquals(0, ssoCalls)
         assertEquals(1, loginCalls)
     }
@@ -318,7 +317,7 @@ class WithingsSessionCoordinatorTest {
             isDirectEnabled = { true },
             loadSession = { session },
             saveSession = { session = it },
-            extendSession = { c, t -> WithingsExtendResult.Success(WithingsExtendedSession(t, c)) },
+            checkSession = { WithingsSessionCheck.Alive },
             hasUsableCookies = { true },
             trySilentSsoRefresh = { WithingsLoginResult.Error("Expired", WithingsAuthFailureKind.OTHER) },
             loginPassword = { _, _ ->
@@ -344,19 +343,19 @@ class WithingsSessionCoordinatorTest {
         session = ok.session
         assertFalse(coord.isAutoReloginPaused())
         assertNull(coord.pausedReason())
-        assertTrue(coord.renewSession(forceExtend = true))
+        assertTrue(coord.renewSession(forceCheck = true))
     }
 
     @Test
-    fun `transient network error on extend uses exponential backoff and does not fall back to loginPassword`() {
+    fun `an unreadable session check uses exponential backoff and does not fall back to loginPassword`() {
         val store = InMemoryAuthStore()
         store.putString(WithingsSessionCoordinator.KEY_EMAIL, "user@example.com")
         store.putString(WithingsSessionCoordinator.KEY_PASSWORD, "pass")
 
         var now = 10_000_000L
-        var extendCalls = 0
+        var checkCalls = 0
         var loginCalls = 0
-        var session: WithingsWebSession? = sampleSession(lastExtendedMs = 1_000L)
+        var session: WithingsWebSession? = sampleSession(lastCheckedMs = 1_000L)
 
         val coord = WithingsSessionCoordinator(
             store = store,
@@ -364,9 +363,9 @@ class WithingsSessionCoordinatorTest {
             isDirectEnabled = { true },
             loadSession = { session },
             saveSession = { session = it },
-            extendSession = { _, _ ->
-                extendCalls++
-                WithingsExtendResult.TransientError("timeout")
+            checkSession = {
+                checkCalls++
+                WithingsSessionCheck.Unknown("timeout")
             },
             hasUsableCookies = { true },
             trySilentSsoRefresh = { WithingsLoginResult.Error("net", WithingsAuthFailureKind.NETWORK) },
@@ -379,35 +378,35 @@ class WithingsSessionCoordinatorTest {
 
         // 1st failure -> 60s backoff
         assertFalse(coord.renewSession())
-        assertEquals(1, extendCalls)
+        assertEquals(1, checkCalls)
         assertEquals(0, loginCalls)
         assertFalse(coord.isAutoReloginPaused())
 
         // Within 60s backoff -> skipped
         now += 30_000L
         assertFalse(coord.renewSession())
-        assertEquals(1, extendCalls)
+        assertEquals(1, checkCalls)
 
         // After 60s -> retries, 2nd failure -> 120s backoff
         now += 31_000L
         assertFalse(coord.renewSession())
-        assertEquals(2, extendCalls)
+        assertEquals(2, checkCalls)
         assertEquals(0, loginCalls)
 
         // Within 120s backoff -> skipped
         now += 90_000L
         assertFalse(coord.renewSession())
-        assertEquals(2, extendCalls)
+        assertEquals(2, checkCalls)
         assertEquals(0, loginCalls)
         assertEquals("pass", store.getString(WithingsSessionCoordinator.KEY_PASSWORD))
     }
 
     @Test
-    fun `fresh extend window skips redundant extendSession unless forceExtend is true`() {
+    fun `a fresh check window skips a redundant session check unless forceCheck is true`() {
         val store = InMemoryAuthStore()
         var now = 10_000_000L
-        var extendCalls = 0
-        var session: WithingsWebSession? = sampleSession(lastExtendedMs = now - 60_000L)
+        var checkCalls = 0
+        var session: WithingsWebSession? = sampleSession(lastCheckedMs = now - 60_000L)
 
         val coord = WithingsSessionCoordinator(
             store = store,
@@ -415,9 +414,9 @@ class WithingsSessionCoordinatorTest {
             isDirectEnabled = { true },
             loadSession = { session },
             saveSession = { session = it },
-            extendSession = { c, t ->
-                extendCalls++
-                WithingsExtendResult.Success(WithingsExtendedSession(t, c))
+            checkSession = {
+                checkCalls++
+                WithingsSessionCheck.Alive
             },
             hasUsableCookies = { false },
             trySilentSsoRefresh = { WithingsLoginResult.Error("no") },
@@ -425,11 +424,11 @@ class WithingsSessionCoordinatorTest {
             onSilentRefreshOk = { _, _ -> },
         )
 
-        assertTrue(coord.renewSession(forceExtend = false))
-        assertEquals(0, extendCalls)
+        assertTrue(coord.renewSession(forceCheck = false))
+        assertEquals(0, checkCalls)
 
-        assertTrue(coord.renewSession(forceExtend = true))
-        assertEquals(1, extendCalls)
+        assertTrue(coord.renewSession(forceCheck = true))
+        assertEquals(1, checkCalls)
     }
 
     @Test
@@ -490,7 +489,7 @@ class WithingsSessionCoordinatorTest {
             isDirectEnabled = { true },
             loadSession = { null },
             saveSession = {},
-            extendSession = { _, _ -> WithingsExtendResult.Unauthorized },
+            checkSession = { WithingsSessionCheck.Dead },
             hasUsableCookies = { true },
             trySilentSsoRefresh = { ssoCalls++; WithingsLoginResult.Error("Temporary parse issue", WithingsAuthFailureKind.OTHER) },
             loginPassword = { _, _ -> sampleOk() },

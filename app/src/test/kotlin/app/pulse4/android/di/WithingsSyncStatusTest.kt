@@ -66,6 +66,22 @@ class WithingsSyncStatusTest {
     }
 
     @Test
+    fun `the periodic check only looks at the session and leaves its age and the import interval in the diagnostics`() {
+        val env = newEnv()
+        env.saveSession()
+
+        assertTrue(env.withings.renewSession(forceCheck = true, mayLogin = false))
+        env.http.sessionDead = true
+        assertTrue(!env.withings.renewSession(forceCheck = true, mayLogin = false))
+
+        assertEquals(listOf("getmeas", "getmeas"), env.http.requests.map { it["action"] })
+        val text = env.withings.authDiagnosticsText()
+        assertTrue("SESSION alive(age=" in text && "SESSION dead(age=" in text, text)
+        assertTrue("interval=1 h" in text, text)
+        assertTrue("REAUTH" !in text, text)
+    }
+
+    @Test
     fun `an offline sync is not reported as an expired session and does not start the renewal`() {
         val env = newEnv()
         val now = System.currentTimeMillis()

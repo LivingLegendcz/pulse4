@@ -9,7 +9,7 @@
     "baselineprofile:main": 127,
     "connector-garmin-personal:main": 420,
     "connector-garmin-personal:test": 849,
-    "connector-withings:main": 1897,
+    "connector-withings:main": 1845,
     "connector-withings:test": 1566,
     "domain:main": 759,
     "domain:test": 589,
@@ -54,7 +54,7 @@
     "app/src/main/kotlin/app/pulse4/android/ui/TrainingScreen.kt": 1012,
     "app/src/main/kotlin/app/pulse4/android/ui/WithingsWebLoginDialog.kt": 1419,
     "app/src/test/kotlin/app/pulse4/android/di/GuardianConsentHandlersTest.kt": 1147,
-    "connector-withings/src/main/kotlin/app/pulse4/withings/WebConnector.kt": 978,
+    "connector-withings/src/main/kotlin/app/pulse4/withings/WebConnector.kt": 918,
     "rns-core/src/main/kotlin/app/pulse4/android/reticulum/RnsResource.kt": 947,
     "sharing-policy/src/main/kotlin/app/pulse4/sharing/GuardianConsent.kt": 827
   },

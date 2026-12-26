@@ -15,6 +15,7 @@ import java.time.ZoneId
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
@@ -24,15 +25,12 @@ import kotlinx.serialization.json.longOrNull
 
 /**
  * Datové modely, parsery a mappery pro hodinky a spánkové senzory Withings
- * (ScanWatch, ScanWatch 2, Nova, Steel HR, Sleep Analyzer) podle oficiálního
- * Withings Public API v2:
+ * (ScanWatch, ScanWatch 2, Nova, Steel HR, Sleep Analyzer), které vrací web Withings:
  * - `v2/measure?action=getactivity` (denní aktivita: kroky, kalorie, vzdálenost, tep),
- * - `v2/measure?action=getworkouts` (jednotlivé tréninky / sportovní aktivity),
- * - `v2/sleep?action=getsummary` (spánkové souhrny: fáze, skóre, tep, dechová frekvence).
+ * - `v2/activity?action=getbyuserid` (noci i tréninky v jednom seznamu `series`).
  *
- * POZNÁMKA: Webové `scalews.withings.com/cgi-bin/` a oficiální OAuth `wbsapi.withings.net`
- * sdílejí stejnou JSON obálku (`status`, `body.activities` / `body.series`). Chybějící nebo
- * prázdné odpovědi se vždy berou bezpečně jako prázdný seznam (uživatel má jen váhu bez hodinek).
+ * Názvy polí v `data` jsou stejné jako v oficiálním OAuth API, web má navíc `subcategory`, `completed` a skóre
+ * spánku i jako objekt `sleep_score.score`. Chybějící nebo prázdná odpověď je prázdný seznam (účet bez hodinek).
  */
 @Serializable
 data class WithingsDailyActivity(
@@ -120,14 +118,10 @@ data class WithingsWorkout(
 object WithingsWatchFields {
     const val ACTIVITY_DATA_FIELDS =
         "steps,distance,elevation,soft,moderate,intense,active,calories,totalcalories,hr_average,hr_min,hr_max,hr_zone_0,hr_zone_1,hr_zone_2,hr_zone_3"
-    const val WORKOUT_DATA_FIELDS =
-        "calories,effduration,intensity,manual_distance,manual_calories,hr_average,hr_min,hr_max,hr_zone_0,hr_zone_1,hr_zone_2,hr_zone_3,pause_duration,algo_pause_duration,spo2_average,steps,distance,elevation,pool_laps,strokes,pool_length"
-    const val SLEEP_DATA_FIELDS =
-        "nb_rem_episodes,sleep_efficiency,sleep_latency,total_sleep_time,total_timeinbed,wakeup_latency,waso,apnea_hypopnea_index,asleepduration,deepsleepduration,durationtosleep,durationtowakeup,hr_average,hr_max,hr_min,lightsleepduration,remsleepduration,rr_average,rr_max,rr_min,sleep_score,snoring,snoringepisodecount,wakeupcount,wakeupduration"
 }
 
 /**
- * Převod oficiálních číselných kategorií Withings (`v2/measure?action=getworkouts` -> `category`)
+ * Převod oficiálních číselných kategorií Withings (`subcategory`, v oficiálním API `category`)
  * na doménový [Sport] a český název aktivity.
  */
 object WithingsWorkoutCategory {
@@ -230,10 +224,30 @@ object WithingsWatchParser {
         }
     }
 
+    /** Druh záznamu v `series`: web ho posílá v `subcategory`, oficiální API v `category`. */
+    private fun kind(o: JsonObject): Int? = int(o, "subcategory") ?: int(o, "category")
+
+    /** Noc: druh [SLEEP_KIND] nebo fáze spánku v datech (druh může chybět). */
+    internal fun isSleep(o: JsonObject): Boolean =
+        kind(o) == SLEEP_KIND || SLEEP_STAGE_FIELDS.any { it in ((o["data"] as? JsonObject) ?: o) }
+
+    /** Dokončené a nesmazané záznamy; rozepsaná noc by se uložila s neúplnými hodnotami. */
+    private fun finishedSeries(body: JsonObject): List<JsonObject> =
+        (body["series"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+            .filterNot { flag(it, "completed") == false || flag(it, "deleted") == true }
+
+    private fun int(o: JsonObject, key: String): Int? = (o[key] as? JsonPrimitive)?.intOrNull
+
+    private fun flag(o: JsonObject, key: String): Boolean? =
+        (o[key] as? JsonPrimitive)?.let { it.booleanOrNull ?: it.intOrNull?.let { n -> n != 0 } }
+
+    private fun sleepScore(o: JsonObject, data: JsonObject): Int? = int(data, "sleep_score")
+        ?: int(data, "sleepscore")
+        ?: int(o, "sleep_score")
+        ?: (o["sleep_score"] as? JsonObject)?.let { int(it, "score") }
+
     fun parseSleepSummaries(body: JsonObject): List<WithingsSleepSummary> {
-        val arr = (body["series"] as? JsonArray) ?: return emptyList()
-        return arr.mapNotNull { elem ->
-            val o = elem as? JsonObject ?: return@mapNotNull null
+        return finishedSeries(body).filter(::isSleep).mapNotNull { o ->
             val start = o["startdate"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
             val end = o["enddate"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
             if (end < start) return@mapNotNull null
@@ -247,9 +261,11 @@ object WithingsWatchParser {
             val light = data["lightsleepduration"]?.jsonPrimitive?.intOrNull
             val rem = data["remsleepduration"]?.jsonPrimitive?.intOrNull
             val stageSum = listOfNotNull(deep, light, rem).takeIf { it.isNotEmpty() }?.sum()
-            val totalSleep = data["total_sleep_time"]?.jsonPrimitive?.intOrNull
-                ?: data["asleepduration"]?.jsonPrimitive?.intOrNull
-                ?: stageSum
+            // `asleepduration` a `manual_sleep_duration` platí jen pro noci bez fází; jinak jsou nula a nesmí přebít součet fází.
+            val totalSleep = int(data, "total_sleep_time")?.takeIf { it > 0 }
+                ?: stageSum?.takeIf { it > 0 }
+                ?: int(data, "asleepduration")?.takeIf { it > 0 }
+                ?: int(data, "manual_sleep_duration")
             val awake = data["waso"]?.jsonPrimitive?.intOrNull
                 ?: data["wakeupduration"]?.jsonPrimitive?.intOrNull
             WithingsSleepSummary(
@@ -268,7 +284,7 @@ object WithingsWatchParser {
                 remSleepDurationS = rem,
                 awakeDurationS = awake,
                 wakeupCount = data["wakeupcount"]?.jsonPrimitive?.intOrNull,
-                sleepScore = data["sleep_score"]?.jsonPrimitive?.intOrNull,
+                sleepScore = sleepScore(o, data),
                 sleepEfficiency = data["sleep_efficiency"]?.jsonPrimitive?.intOrNull,
                 hrAverage = data["hr_average"]?.jsonPrimitive?.intOrNull,
                 hrMin = data["hr_min"]?.jsonPrimitive?.intOrNull,
@@ -283,15 +299,11 @@ object WithingsWatchParser {
     }
 
     fun parseWorkouts(body: JsonObject): List<WithingsWorkout> {
-        val arr = (body["series"] as? JsonArray)
-            ?: (body["activities"] as? JsonArray)
-            ?: return emptyList()
-        return arr.mapNotNull { elem ->
-            val o = elem as? JsonObject ?: return@mapNotNull null
+        return finishedSeries(body).filterNot { isSleep(it) || kind(it) in NOT_WORKOUT_KINDS }.mapNotNull { o ->
             val start = o["startdate"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
             val end = o["enddate"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
             if (end <= start) return@mapNotNull null
-            val category = o["category"]?.jsonPrimitive?.intOrNull ?: 36
+            val category = kind(o) ?: 36
             val id = o["id"]?.jsonPrimitive?.longOrNull ?: start
             val data = (o["data"] as? JsonObject) ?: o
             val pause = data["pause_duration"]?.jsonPrimitive?.doubleOrNull
@@ -333,6 +345,10 @@ object WithingsWatchParser {
     internal fun validZone(tz: String?, fallback: String): String =
         tz?.takeIf { runCatchingCancellable { ZoneId.of(it) }.isSuccess } ?: fallback
 
+    private const val SLEEP_KIND = 37
+    /** 0 žádná aktivita, 127 ladicí záznam spánku, 128 bez aktivity. */
+    private val NOT_WORKOUT_KINDS = setOf(0, 127, 128)
+    private val SLEEP_STAGE_FIELDS = setOf("lightsleepduration", "deepsleepduration", "remsleepduration", "asleepduration")
     private val DATE_REGEX = Regex("""^\d{4}-\d{2}-\d{2}$""")
 }
 

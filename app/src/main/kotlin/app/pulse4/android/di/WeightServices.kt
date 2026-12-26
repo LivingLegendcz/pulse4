@@ -671,6 +671,7 @@ class WithingsService internal constructor(
                 lastExtendFailedAtMs = if (ok) 0L else atMs
             },
             subAreas = RoomWithingsSubAreaStore(db),
+            onSubAreaTrace = { authDiagnostics.mark(WithingsAuthDiagnostics.Flow.SYNC, it) },
         )
         val engine = SyncEngine(
             fetcher = fetcher,
@@ -792,7 +793,7 @@ class WithingsService internal constructor(
         return null
     }
 
-    /** Uloží sportovní aktivity z hodinek Withings (`v2/measure?action=getworkouts`) se zachováním ručních poznámek. */
+    /** Uloží sportovní aktivity z hodinek Withings (`v2/activity?action=getbyuserid`) se zachováním ručních poznámek. */
     /** Volá se uvnitř transakce dávky; chyba se nepolyká, aby transakce celá proběhla, nebo celá selhala. */
     private fun upsertWithingsWorkouts(db: app.pulse4.android.data.AppDatabase, workouts: List<app.pulse4.domain.Activity>) {
         if (workouts.isEmpty()) return

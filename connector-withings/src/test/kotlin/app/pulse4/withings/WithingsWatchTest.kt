@@ -36,9 +36,11 @@ class WithingsWatchTest {
 
     @Test
     fun webClientFetchesAndMapsDailyActivitySleepAndWorkoutsWithPagination() {
+        val requests = mutableListOf<Pair<String, Map<String, String>>>()
         val fakeHttp = object : HttpGateway {
             override fun get(url: String, headers: Map<String, String>): HttpResponse = error("unused")
             override fun postForm(url: String, form: Map<String, String>, headers: Map<String, String>): HttpResponse {
+                requests += url.substringAfter("/cgi-bin/") to form
                 return when (form["action"]) {
                     "getactivity" -> {
                         if (form["offset"] == null) {
@@ -99,7 +101,7 @@ class WithingsWatchTest {
                             )
                         }
                     }
-                    "getsummary" -> HttpResponse(
+                    "getbyuserid" -> HttpResponse(
                         200,
                         emptyMap(),
                         """
@@ -110,42 +112,38 @@ class WithingsWatchTest {
                             "series": [
                               {
                                 "id": 88001,
+                                "subcategory": 37,
+                                "completed": true,
+                                "sleep_score": { "score": 84 },
                                 "timezone": "Europe/Prague",
                                 "model": 16,
                                 "startdate": 1763676000,
                                 "enddate": 1763704800,
                                 "date": "2026-11-21",
                                 "data": {
-                                  "total_sleep_time": 26100,
-                                  "total_timeinbed": 28800,
+                                  "asleepduration": 0,
                                   "deepsleepduration": 6300,
                                   "lightsleepduration": 14400,
                                   "remsleepduration": 5400,
-                                  "waso": 900,
+                                  "wakeupduration": 900,
                                   "wakeupcount": 2,
-                                  "sleep_score": 84,
                                   "hr_average": 56,
                                   "hr_min": 49,
                                   "rr_average": 14
                                 }
-                              }
-                            ]
-                          }
-                        }
-                        """.trimIndent(),
-                    )
-                    "getworkouts" -> HttpResponse(
-                        200,
-                        emptyMap(),
-                        """
-                        {
-                          "status": 0,
-                          "body": {
-                            "more": false,
-                            "series": [
+                              },
+                              {
+                                "id": 88002,
+                                "subcategory": 37,
+                                "completed": false,
+                                "startdate": 1763762400,
+                                "enddate": 1763766000,
+                                "date": "2026-11-22",
+                                "data": { "lightsleepduration": 3600 }
+                              },
                               {
                                 "id": 99001,
-                                "category": 2,
+                                "subcategory": 2,
                                 "timezone": "Europe/Prague",
                                 "startdate": 1763710000,
                                 "enddate": 1763713600,
@@ -219,8 +217,14 @@ class WithingsWatchTest {
         assertEquals(4120.0, stepsByDate["2026-11-21"])
         assertEquals(2, stepsByDate.size)
 
-        // Sleep summary -> all 9 Pulse4 sleep/recovery metrics
-        val sleepByType = batch.items.filter { it.externalId?.startsWith("sleep:") == true }.associateBy { it.type }
+        // Web session: nights and workouts come from one list; the OAuth-only actions must not be called.
+        val seriesRequest = requests.single { it.second["action"] == "getbyuserid" }
+        assertEquals("v2/activity", seriesRequest.first)
+        assertEquals(WithingsWatchMapper.formatYmd(1763740000_000L, "Europe/Prague"), seriesRequest.second["enddateymd"])
+        assertTrue(requests.none { it.second["action"] in setOf("getsummary", "getworkouts") })
+
+        // Sleep (the unfinished night is skipped) -> all 9 Pulse4 sleep/recovery metrics
+        val sleepByType = batch.items.filter { it.externalId?.startsWith("sleep:") == true }.also { assertEquals(9, it.size) }.associateBy { it.type }
         assertEquals(26100.0, sleepByType.getValue(MetricType.SLEEP_DURATION).value, 0.001)
         assertEquals(84.0, sleepByType.getValue(MetricType.SLEEP_SCORE).value, 0.001)
         assertEquals(6300.0, sleepByType.getValue(MetricType.SLEEP_DEEP).value, 0.001)
@@ -235,7 +239,10 @@ class WithingsWatchTest {
         val wktSpo2 = batch.items.firstOrNull { it.type == MetricType.SPO2 && it.externalId == "wkt:99001:spo2" }
         assertEquals(97.5, wktSpo2?.value)
 
-        // Mapped domain Activities
+        assertImportedWorkouts(savedWorkouts)
+    }
+
+    private fun assertImportedWorkouts(savedWorkouts: List<Activity>) {
         assertEquals(2, savedWorkouts.size)
         val run = savedWorkouts.first { it.id == "withings-99001" }
         assertEquals(Provider.WITHINGS_API, run.provider)
@@ -285,7 +292,7 @@ class WithingsWatchTest {
                         """.trimIndent(),
                     )
                     "list" -> HttpResponse(200, emptyMap(), """{"status":0,"body":{"series":[]}}""")
-                    else -> HttpResponse(200, emptyMap(), """{"status":503,"error":"unsupported"}""")
+                    else -> HttpResponse(200, emptyMap(), """{"status":2554,"error":"Not implemented"}""")
                 }
         }
 

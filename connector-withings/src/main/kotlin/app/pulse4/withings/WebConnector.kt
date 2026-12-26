@@ -17,6 +17,7 @@ import app.pulse4.domain.Weighings
 import app.pulse4.provider.AreaFetcher
 import app.pulse4.provider.Batch
 import app.pulse4.provider.HttpGateway
+import app.pulse4.provider.HttpResponse
 import app.pulse4.provider.PARTIAL_PREFIX
 import app.pulse4.provider.ProviderError
 import app.pulse4.provider.SyncArea
@@ -40,8 +41,8 @@ sealed interface WithingsExtendResult {
 
 const val WITHINGS_WEB_APPLIVER = "58d4268d"
 
-/** Pojistka stránkování seznamu EKG: víc stránek znamená, že server offset neposouvá správně. */
-private const val HEART_LIST_MAX_PAGES = 200
+/** Pojistka stránkování seznamů: víc stránek znamená, že server offset neposouvá správně. */
+private const val LIST_MAX_PAGES = 200
 
 /** Překryv dílčích oblastí při čtení od jejich posledního úspěchu (stejný jako překryv váhy v `SyncEngine`). */
 private const val WATCH_OVERLAP_MS = 14L * 86_400_000L
@@ -408,31 +409,53 @@ class WithingsWebClient(
         endDateSec: Long? = null,
         sessionToken: String? = null,
     ): Result<List<WithingsEcgSummary>> = runCatchingCancellable {
-        val out = ArrayList<WithingsEcgSummary>()
-        var offset = 0L
-        var guard = 0
-        do {
-            val form = baseForm("list", cookies, sessionToken).apply {
-                put("userid", userId.toString())
-                if (startDateSec != null) put("startdate", startDateSec.toString())
-                if (endDateSec != null) put("enddate", endDateSec.toString())
-                if (offset > 0L) put("offset", offset.toString())
-            }
-            val res = post("v2/heart", form, cookies, sessionToken)
-            val env = Wire.parse(res.body)
-            if (env.status != 0) throw ProviderError.Server(env.status)
-            val body = env.body ?: break
-            out += parseHeartSeries(body)
-            val nextOffset = nextHeartPageOffset(body) ?: break
-            // Server hlásí další stránku, ale neposunul offset, nebo stránek je nesmyslně mnoho: seznam není úplný.
-            if (nextOffset <= offset || ++guard > HEART_LIST_MAX_PAGES) throw ProviderError.Server(0)
-            offset = nextOffset
-        } while (true)
-        out
+        val range = buildMap {
+            if (startDateSec != null) put("startdate", startDateSec.toString())
+            if (endDateSec != null) put("enddate", endDateSec.toString())
+        }
+        pages("v2/heart", "list", cookies, userId, sessionToken, range, mustBeComplete = true).flatMap(::parseHeartSeries)
     }
 
-    /** Offset další stránky seznamu EKG, nebo `null`, když server další stránku nehlásí. */
-    private fun nextHeartPageOffset(body: JsonObject): Long? {
+    /**
+     * Přečte všechny stránky (`more`/`offset`) jedné akce webového API. Hlásí-li server další stránku, ale neposune
+     * offset, nebo je stránek nesmyslně mnoho, seznam není úplný: při [mustBeComplete] je to chyba.
+     */
+    private fun pages(
+        endpoint: String,
+        action: String,
+        cookies: String,
+        userId: Long,
+        sessionToken: String?,
+        params: Map<String, String>,
+        mustBeComplete: Boolean = false,
+    ): List<JsonObject> {
+        val out = ArrayList<JsonObject>()
+        var offset: Long? = 0L
+        while (offset != null) {
+            val form = baseForm(action, cookies, sessionToken).apply {
+                put("userid", userId.toString())
+                putAll(params)
+                if (offset > 0L) put("offset", offset.toString())
+            }
+            val body = pageBody(post(endpoint, form, cookies, sessionToken))
+            out += body
+            val next = nextPageOffset(body)
+            val stuck = next != null && (next <= offset || out.size > LIST_MAX_PAGES)
+            if (stuck && mustBeComplete) throw ProviderError.Server(0)
+            offset = next.takeUnless { stuck }
+        }
+        return out
+    }
+
+    /** Tělo jedné stránky; [ProviderError.Server.code] nese HTTP kód nebo `status` z odpovědi (jde do diagnostiky). */
+    private fun pageBody(res: HttpResponse): JsonObject {
+        val env = if (res.code < 500) Wire.parse(res.body) else throw ProviderError.Server(res.code)
+        if (env.status == 0) return env.body ?: JsonObject(emptyMap())
+        throw if (env.status == 601) ProviderError.RateLimited(null) else ProviderError.Server(env.status)
+    }
+
+    /** Offset další stránky, nebo `null`, když server další stránku nehlásí. */
+    private fun nextPageOffset(body: JsonObject): Long? {
         val more = (body["more"]?.jsonPrimitive?.intOrNull ?: 0) != 0 ||
             (body["more"]?.jsonPrimitive?.booleanOrNull == true)
         return if (more) body["offset"]?.jsonPrimitive?.longOrNull ?: 0L else null
@@ -483,103 +506,29 @@ class WithingsWebClient(
         endDateYmd: String,
         sessionToken: String? = null,
     ): Result<List<WithingsDailyActivity>> = runCatchingCancellable {
-        val out = ArrayList<WithingsDailyActivity>()
-        var offset = 0L
-        var guard = 0
-        do {
-            val form = baseForm("getactivity", cookies, sessionToken).apply {
-                put("userid", userId.toString())
-                put("startdateymd", startDateYmd)
-                put("enddateymd", endDateYmd)
-                put("data_fields", WithingsWatchFields.ACTIVITY_DATA_FIELDS)
-                if (offset > 0L) put("offset", offset.toString())
-            }
-            val res = post("v2/measure", form, cookies, sessionToken)
-            val env = Wire.parse(res.body)
-            if (env.status != 0) throw ProviderError.Server(env.status)
-            val body = env.body ?: break
-            out += WithingsWatchParser.parseDailyActivities(body)
-            val more = (body["more"]?.jsonPrimitive?.intOrNull ?: 0) != 0 ||
-                (body["more"]?.jsonPrimitive?.booleanOrNull == true)
-            val nextOffset = body["offset"]?.jsonPrimitive?.longOrNull ?: 0L
-            if (!more || nextOffset <= offset) break
-            offset = nextOffset
-            if (++guard > 100) break
-        } while (true)
-        out
+        val range = ymdRange(startDateYmd, endDateYmd) + ("data_fields" to WithingsWatchFields.ACTIVITY_DATA_FIELDS)
+        pages("v2/measure", "getactivity", cookies, userId, sessionToken, range).flatMap(WithingsWatchParser::parseDailyActivities)
     }
 
     /**
-     * Načte spánkové souhrny z `/cgi-bin/v2/sleep` (`action=getsummary`) dle oficiálního API Withings.
+     * Načte noci a tréninky z `/cgi-bin/v2/activity` (`action=getbyuserid`), odkud je čte i web Withings.
+     *
+     * Akce oficiálního OAuth API (`v2/sleep?action=getsummary`, `v2/measure?action=getworkouts`) na
+     * `scalews.withings.com` s přihlášenou webovou relací nefungují. Web vrací noci i tréninky v jednom seznamu
+     * `series`; rozlišuje je [WithingsWatchParser.isSleep].
      */
-    fun getSleepSummaries(
+    fun getSleepAndWorkouts(
         cookies: String,
         userId: Long,
         startDateYmd: String,
         endDateYmd: String,
         sessionToken: String? = null,
-    ): Result<List<WithingsSleepSummary>> = runCatchingCancellable {
-        val out = ArrayList<WithingsSleepSummary>()
-        var offset = 0L
-        var guard = 0
-        do {
-            val form = baseForm("getsummary", cookies, sessionToken).apply {
-                put("userid", userId.toString())
-                put("startdateymd", startDateYmd)
-                put("enddateymd", endDateYmd)
-                put("data_fields", WithingsWatchFields.SLEEP_DATA_FIELDS)
-                if (offset > 0L) put("offset", offset.toString())
-            }
-            val res = post("v2/sleep", form, cookies, sessionToken)
-            val env = Wire.parse(res.body)
-            if (env.status != 0) throw ProviderError.Server(env.status)
-            val body = env.body ?: break
-            out += WithingsWatchParser.parseSleepSummaries(body)
-            val more = (body["more"]?.jsonPrimitive?.intOrNull ?: 0) != 0 ||
-                (body["more"]?.jsonPrimitive?.booleanOrNull == true)
-            val nextOffset = body["offset"]?.jsonPrimitive?.longOrNull ?: 0L
-            if (!more || nextOffset <= offset) break
-            offset = nextOffset
-            if (++guard > 100) break
-        } while (true)
-        out
+    ): Result<Pair<List<WithingsSleepSummary>, List<WithingsWorkout>>> = runCatchingCancellable {
+        val bodies = pages("v2/activity", "getbyuserid", cookies, userId, sessionToken, ymdRange(startDateYmd, endDateYmd))
+        bodies.flatMap(WithingsWatchParser::parseSleepSummaries) to bodies.flatMap(WithingsWatchParser::parseWorkouts)
     }
 
-    /**
-     * Načte jednotlivé sportovní tréninky z `/cgi-bin/v2/measure` (`action=getworkouts`) dle oficiálního API Withings.
-     */
-    fun getWorkouts(
-        cookies: String,
-        userId: Long,
-        startDateYmd: String,
-        endDateYmd: String,
-        sessionToken: String? = null,
-    ): Result<List<WithingsWorkout>> = runCatchingCancellable {
-        val out = ArrayList<WithingsWorkout>()
-        var offset = 0L
-        var guard = 0
-        do {
-            val form = baseForm("getworkouts", cookies, sessionToken).apply {
-                put("userid", userId.toString())
-                put("startdateymd", startDateYmd)
-                put("enddateymd", endDateYmd)
-                put("data_fields", WithingsWatchFields.WORKOUT_DATA_FIELDS)
-                if (offset > 0L) put("offset", offset.toString())
-            }
-            val res = post("v2/measure", form, cookies, sessionToken)
-            val env = Wire.parse(res.body)
-            if (env.status != 0) throw ProviderError.Server(env.status)
-            val body = env.body ?: break
-            out += WithingsWatchParser.parseWorkouts(body)
-            val more = (body["more"]?.jsonPrimitive?.intOrNull ?: 0) != 0 ||
-                (body["more"]?.jsonPrimitive?.booleanOrNull == true)
-            val nextOffset = body["offset"]?.jsonPrimitive?.longOrNull ?: 0L
-            if (!more || nextOffset <= offset) break
-            offset = nextOffset
-            if (++guard > 100) break
-        } while (true)
-        out
-    }
+    private fun ymdRange(startYmd: String, endYmd: String) = mapOf("startdateymd" to startYmd, "enddateymd" to endYmd)
 
     private fun post(endpoint: String, form: Map<String, String>, cookies: String, sessionToken: String? = null) = try {
         val r = http.postForm("${config.baseUrl}$endpoint", form, defaultHeaders(cookies, sessionToken))
@@ -927,6 +876,8 @@ class WithingsWebFetcher(
     private val recentlyFailedExtend: () -> Boolean = { false },
     private val onExtendOutcome: (Boolean, Long) -> Unit = { _, _ -> },
     private val subAreas: WithingsSubAreaStore = InMemoryWithingsSubAreaStore(),
+    /** Počty položek a kódy chyb dílčích oblastí do diagnostiky (`SLEEP=12,WORKOUTS=err2554`); žádné hodnoty ani ID. */
+    private val onSubAreaTrace: (String) -> Unit = {},
 ) : AreaFetcher {
     var skippedItems = 0
         private set
@@ -990,14 +941,17 @@ class WithingsWebFetcher(
         // Dílčí oblasti: selhání se nezahazuje. Dávka se uloží, ale nese varování (stav „Partial:“ místo zelené)
         // a oblast si pamatuje svůj poslední úspěch, aby se po obnovení dočetlo vše zmeškané.
         val warnings = ArrayList<String>()
-        fun <T> subArea(area: WithingsSubArea, result: Result<T>, fallback: T): T = result.fold(
+        val trace = ArrayList<String>()
+        fun <T> subArea(area: WithingsSubArea, result: Result<List<T>>): List<T> = result.fold(
             onSuccess = {
                 subAreas.markGood(area, now)
+                trace += "${area.warningKey}=${it.size}"
                 it
             },
             onFailure = { e ->
                 warnings += "${area.warningKey}=${(e as? ProviderError)?.errorCode ?: "Server"}"
-                fallback
+                trace += "${area.warningKey}=err${(e as? ProviderError.Server)?.code ?: (e as? ProviderError)?.errorCode ?: "Data"}"
+                emptyList()
             },
         )
 
@@ -1010,9 +964,9 @@ class WithingsWebFetcher(
             WithingsWebMapper.mapEcgSummaries(ecgs, s.primaryUserId, zone, hrBySec)
         }
         val heartOk = heartResult.isSuccess
-        val ecgItems = subArea(WithingsSubArea.ECG, heartResult, emptyList())
+        val ecgItems = subArea(WithingsSubArea.ECG, heartResult)
 
-        // Hodinky / spánkové senzory Withings (oficiální v2 API: getactivity, getsummary, getworkouts).
+        // Hodinky / spánkové senzory Withings (v2/measure getactivity, v2/activity getbyuserid).
         // Volitelné – selhání či prázdná odpověď u účtů bez hodinek nesmí ovlivnit váhu ani tvořit tombstony.
         val uidStr = s.primaryUserId.toString()
         val watchFloorMs = now - initialWatchDays.toLong() * 86_400_000L
@@ -1025,20 +979,17 @@ class WithingsWebFetcher(
             WithingsSubArea.DAILY_ACTIVITY,
             client.getDailyActivities(s.cookies, s.primaryUserId, watchStartYmd(WithingsSubArea.DAILY_ACTIVITY), endYmd, s.sessionToken)
                 .map { WithingsWatchMapper.mapDailyActivities(it, uidStr, zone) },
-            emptyList(),
         )
-        val sleepObs = subArea(
-            WithingsSubArea.SLEEP,
-            client.getSleepSummaries(s.cookies, s.primaryUserId, watchStartYmd(WithingsSubArea.SLEEP), endYmd, s.sessionToken)
-                .map { WithingsWatchMapper.mapSleepSummaries(it, uidStr, zone) },
-            emptyList(),
+        // Noci a tréninky vrací web v jednom seznamu, proto jeden dotaz od staršího z obou začátků (datum YYYY-MM-DD).
+        val seriesStartYmd = minOf(watchStartYmd(WithingsSubArea.SLEEP), watchStartYmd(WithingsSubArea.WORKOUTS))
+        val series = client.getSleepAndWorkouts(s.cookies, s.primaryUserId, seriesStartYmd, endYmd, s.sessionToken)
+        val sleepObs = WithingsWatchMapper.mapSleepSummaries(
+            subArea(WithingsSubArea.SLEEP, series.map { it.first }), uidStr, zone,
         )
-        val (workouts, workoutObs) = subArea(
-            WithingsSubArea.WORKOUTS,
-            client.getWorkouts(s.cookies, s.primaryUserId, watchStartYmd(WithingsSubArea.WORKOUTS), endYmd, s.sessionToken)
-                .map { WithingsWatchMapper.mapWorkouts(it, uidStr, zone) },
-            emptyList<Activity>() to emptyList(),
+        val (workouts, workoutObs) = WithingsWatchMapper.mapWorkouts(
+            subArea(WithingsSubArea.WORKOUTS, series.map { it.second }), uidStr, zone,
         )
+        onSubAreaTrace(trace.joinToString(","))
         if (workouts.isNotEmpty()) onWorkouts(workouts)
 
         skippedItems += windowMapped.skipped + (modifiedMapped?.skipped ?: 0)

@@ -208,7 +208,7 @@ class WithingsWebFetcherSyncTest {
                 when (form["action"]) {
                     "getmeas" -> ok(oneWeighing)
                     "list" -> ok("""{"more":0,"series":[]}""")
-                    // v2/sleep, v2/measure getactivity/getworkouts: chybová stránka serveru
+                    // v2/activity, v2/measure getactivity: chybová stránka serveru
                     else -> HttpResponse(503, emptyMap(), "<html>Service Unavailable</html>")
                 }
         }
@@ -258,7 +258,7 @@ class WithingsWebFetcherSyncTest {
                 when (form["action"]) {
                     "getmeas" -> ok(oneWeighing)
                     "list" -> ok("""{"more":0,"series":[]}""")
-                    "getsummary" -> if (sleepUp) {
+                    "getbyuserid" -> if (sleepUp) {
                         sleepRequestsFrom += form["startdateymd"].orEmpty()
                         ok("""{"more":0,"series":[]}""")
                     } else {
@@ -281,7 +281,7 @@ class WithingsWebFetcherSyncTest {
         repeat(21) {
             now += day
             assertTrue(engine.runArea(SyncArea.WEIGHT, now) is AreaResult.Success)
-            assertEquals("Partial:SLEEP=Server", states.state.lastError, "the outage must be visible on every run")
+            assertEquals("Partial:SLEEP=Server,WORKOUTS=Server", states.state.lastError, "the outage must be visible on every run")
         }
         sleepUp = true
         sleepRequestsFrom.clear()
@@ -338,6 +338,6 @@ class WithingsWebFetcherSyncTest {
 
         val floor = WithingsWatchMapper.formatYmd(now - 90 * day, "Europe/Prague")
         val usual = WithingsWatchMapper.formatYmd(now - 15 * day, "Europe/Prague")
-        assertEquals(mapOf("getactivity" to usual, "getsummary" to floor, "getworkouts" to usual), requestedFrom)
+        assertEquals(mapOf("getactivity" to usual, "getbyuserid" to floor), requestedFrom)
     }
 }

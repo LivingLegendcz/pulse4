@@ -50,17 +50,19 @@ class WithingsSyncStatusTest {
         assertEquals(now, subAreas.lastGoodMs(WithingsSubArea.SLEEP))
 
         // Spánkový endpoint přestane fungovat; váha se dál importuje.
-        env.http.failingActions = setOf("getsummary")
+        env.http.failingActions = setOf("getbyuserid")
         val later = now + 3_600_000L
         assertTrue(env.withings.runWebImport(later) is AreaResult.Success)
 
         val state = env.weightState()
-        assertEquals("Partial:SLEEP=Server", state.lastError)
+        assertEquals("Partial:SLEEP=Server,WORKOUTS=Server", state.lastError)
         assertEquals(later, state.lastSuccessMs, "the weight itself is fresh")
         assertEquals(now, subAreas.lastGoodMs(WithingsSubArea.SLEEP), "sleep was last read before the outage")
         assertEquals(later, subAreas.lastGoodMs(WithingsSubArea.DAILY_ACTIVITY))
-        assertEquals(listOf(WithingsSubArea.SLEEP), WithingsSubArea.failedIn(state.lastError))
+        assertEquals(listOf(WithingsSubArea.SLEEP, WithingsSubArea.WORKOUTS), WithingsSubArea.failedIn(state.lastError))
         assertNotNull(env.db.observations().latest(MetricType.WEIGHT.name))
+        // Kód chyby musí jít přečíst z telefonu, jinak se z „Chyba serveru“ příčina nepozná.
+        assertTrue("ECG=0,STEPS=0,SLEEP=err503,WORKOUTS=err503" in env.withings.authDiagnosticsText())
     }
 
     @Test

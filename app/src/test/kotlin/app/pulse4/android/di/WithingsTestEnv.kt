@@ -150,7 +150,7 @@ internal class WithingsTestEnv(selfId: String = "aa11aa11aa11aa11aa11aa11aa11aa1
         @Volatile var offline: Boolean = false
         /** Server odpovídá na všechno limitem požadavků (status 601). */
         @Volatile var rateLimited: Boolean = false
-        /** Akce (`getsummary`, `getactivity`, `getworkouts`, `list` …), na které server odpoví chybovou stránkou. */
+        /** Akce (`getbyuserid`, `getactivity`, `list` …), na které server odpoví chybovou stránkou. */
         @Volatile var failingActions: Set<String> = emptySet()
         val requests = java.util.concurrent.CopyOnWriteArrayList<Map<String, String>>()
 

@@ -14,6 +14,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import app.pulse4.android.Pulse4App
 import app.pulse4.android.R
+import app.pulse4.android.ble.CompanionPairing
 import app.pulse4.android.ui.MainActivity
 import app.pulse4.domain.PLog
 import app.pulse4.domain.runCatchingCancellable
@@ -60,6 +61,12 @@ internal object BleSessions {
     /** Stopa zapnutého čtení vedle Garmin Connect pro start po zapnutí telefonu. */
     val listenMarker = StartMarker("garmin-listen.on")
 
+    /**
+     * Zkušební tichý režim: průběžné čtení běží bez služby a oznámení, proces drží Android přes [QuietWatchService],
+     * dokud jsou hodinky připojené. Stopa v souboru, protože o službě se rozhoduje dřív, než se otevře úložiště.
+     */
+    val quietMarker = StartMarker("garmin-quiet.on")
+
     val activeKinds: StateFlow<Set<Kind>> get() = active
 
     /**
@@ -101,17 +108,31 @@ internal object BleSessions {
                 val sl = (appCtx as Pulse4App).services
                 if (!sl.awaitStartupReady()) return@launch
                 listenMarker.set(appCtx, sl.garminDirect.listening)
+                // Přidružení mohl uživatel mezitím zrušit v nastavení telefonu: pak zpět ke službě.
+                if (quietMarker.isSet(appCtx)) PLog.i(TAG) { "quiet mode: ${setQuiet(appCtx, sl.garminDirect.address, on = true)}" }
                 sl.garminDirect.listener.run()
             }.also {
                 listening = it
                 fresh = true
             }
         }
-        begin(appCtx, Kind.WATCH_LISTEN) { stopListening(appCtx) }
+        if (!quietMarker.isSet(appCtx)) begin(appCtx, Kind.WATCH_LISTEN) { stopListening(appCtx) }
         if (!fresh) return
         // Vypnutí a hned nové zapnutí: konec staré úlohy nesmí ukončit službu nové.
         job.invokeOnCompletion { if (synchronized(lock) { listening == null || listening === job }) end(Kind.WATCH_LISTEN) }
         job.start()
+    }
+
+    /**
+     * Přepne běžící čtení mezi službou s oznámením a tichým režimem, bez přerušení spojení s hodinkami. Služba skončí,
+     * až když Android opravdu hlídá přítomnost hodinek [address]. @return běží teď tichý režim?
+     */
+    fun setQuiet(context: Context, address: String?, on: Boolean): Boolean {
+        val appCtx = context.applicationContext
+        val quiet = on && CompanionPairing.observePresence(appCtx, address, on = true)
+        quietMarker.set(appCtx, quiet)
+        if (quiet) end(Kind.WATCH_LISTEN) else if (listenMarker.isSet(appCtx)) startListening(appCtx)
+        return quiet
     }
 
     /** Vypne průběžné čtení natrvalo (dokud ho uživatel znovu nezapne). */
@@ -120,8 +141,11 @@ internal object BleSessions {
         listenMarker.set(appCtx, on = false)
         val job = synchronized(lock) { listening.also { listening = null } }
         scope.launch {
-            runCatchingCancellable { (appCtx as Pulse4App).services.garminDirect.listening = false }
-                .onFailure { PLog.w(TAG, it) { "Cannot store the watch listening switch" } }
+            runCatchingCancellable {
+                val garmin = (appCtx as Pulse4App).services.garminDirect
+                garmin.listening = false
+                CompanionPairing.observePresence(appCtx, garmin.address, on = false)
+            }.onFailure { PLog.w(TAG, it) { "Cannot store the watch listening switch" } }
             job?.cancel()
         }
     }

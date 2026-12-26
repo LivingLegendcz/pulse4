@@ -67,6 +67,12 @@ internal object GarminDirectTexts {
     const val COEXIST_ON = "Hodinky zůstávají v Garmin Connect, Pulse4 si ukládá kopii dat"
     const val LISTEN_HOW = "Data přijdou, když si je vezme Garmin Connect. Hned to vyvoláte tak, že ho otevřete a stáhnete obrazovku prstem dolů."
 
+    const val QUIET_TITLE = "Tichý režim (zkušební)"
+    const val QUIET_OFF = "Teď čtení drží stálé oznámení. Tichý režim zkusí totéž bez něj."
+    const val QUIET_ON = "Bez stálého oznámení. Pulse4 běží, dokud jsou hodinky připojené k telefonu. " +
+        "Když ho zavřete v seznamu spuštěných aplikací, čtení se zastaví, dokud se hodinky znovu nepřipojí nebo Pulse4 neotevřete."
+    const val QUIET_REFUSED = "Bez souhlasu telefonu tichý režim nejde zapnout. Čtení běží dál se stálým oznámením."
+
     /** Co se děje, jednou větou. Rozlišuje „nic ještě nepřišlo“ a „telefon přenos opravdu předává“. */
     fun listenState(phase: WatchListenPhase, s: WatchListenStatus, time: (Long) -> String): String = when {
         phase == WatchListenPhase.OFF -> "Čtení vedle Garmin Connect je vypnuté."
@@ -110,6 +116,18 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
         withContext(Dispatchers.IO) { sl.garminDirect.listening = on }
         if (on) BleSessions.startListening(ctx) else BleSessions.stopListening(ctx)
         refresh++
+    }
+
+    fun setQuiet(on: Boolean) {
+        scope.launch {
+            val quiet = withContext(Dispatchers.IO) { BleSessions.setQuiet(ctx, sl.garminDirect.address, on) }
+            if (on && !quiet) notice = GarminDirectTexts.QUIET_REFUSED
+            refresh++
+        }
+    }
+
+    val quietConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
+        if (res.resultCode == Activity.RESULT_OK) setQuiet(true) else notice = GarminDirectTexts.QUIET_REFUSED
     }
 
     fun syncNow() {
@@ -232,33 +250,33 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
             }
         } else {
             Text("Hodinky: ${s.name ?: s.address}", style = MaterialTheme.typography.bodySmall, color = Color.White)
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text("Spolu s Garmin Connect", style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
-                    Text(
-                        if (s.coexistenceMode) GarminDirectTexts.COEXIST_ON else "Jen Pulse4, bez Garmin Connect",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF94A3B8),
-                    )
+            SwitchRow(
+                "Spolu s Garmin Connect",
+                if (s.coexistenceMode) GarminDirectTexts.COEXIST_ON else "Jen Pulse4, bez Garmin Connect",
+                s.coexistenceMode, enabled = !running,
+            ) { on ->
+                scope.launch {
+                    withContext(Dispatchers.IO) { sl.garminDirect.coexistenceMode = on }
+                    setListening(on)
                 }
-                Switch(
-                    checked = s.coexistenceMode,
-                    enabled = !running,
-                    onCheckedChange = { on ->
-                        scope.launch {
-                            withContext(Dispatchers.IO) { sl.garminDirect.coexistenceMode = on }
-                            setListening(on)
-                        }
-                    },
-                )
             }
             if (s.coexistenceMode) {
                 Text(GarminDirectTexts.listenState(phase, s.listen, activeFmt::time), style = MaterialTheme.typography.bodySmall, color = Color.White)
                 GarminDirectTexts.listenFiles(s.listen, activeFmt::time)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF10B981)) }
+                if (s.listen.enabled && CompanionPairing.canObservePresence(ctx)) {
+                    SwitchRow(GarminDirectTexts.QUIET_TITLE, if (s.quiet) GarminDirectTexts.QUIET_ON else GarminDirectTexts.QUIET_OFF, s.quiet) { on ->
+                        if (on) {
+                            CompanionPairing.associate(
+                                ctx, CompanionPairing.requestBonded(s.address),
+                                onChooser = { quietConsent.launch(IntentSenderRequest.Builder(it).build()) },
+                                onError = { notice = it },
+                            )
+                        } else {
+                            setQuiet(false)
+                            CompanionPairing.disassociate(ctx, s.address)
+                        }
+                    }
+                }
                 Text(GarminDirectTexts.LISTEN_HOW, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { scope.launch { setListening(!s.listen.enabled) } }, enabled = s.permissionGranted) {
@@ -286,7 +304,8 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
                         val addr = s.address
                         if (s.coexistenceMode) BleSessions.stopListening(ctx)
                         withContext(Dispatchers.IO) { sl.garminDirect.forget() }
-                        if (!s.coexistenceMode) CompanionPairing.disassociate(ctx, addr)
+                        BleSessions.quietMarker.set(ctx, on = false)
+                        CompanionPairing.disassociate(ctx, addr)
                         notice = "Hodinky odebrány z Pulse4. Data zůstávají."
                         refresh++
                     }
@@ -351,6 +370,21 @@ internal fun GarminUsbMtpCard(sl: ServiceLocator) {
             OutlinedButton(onClick = { refresh++ }, enabled = !running) { Text("Obnovit") }
         }
         notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White) }
+    }
+}
+
+@Composable
+private fun SwitchRow(title: String, body: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
+            Text(body, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+        }
+        Switch(checked = checked, enabled = enabled, onCheckedChange = onChange)
     }
 }
 

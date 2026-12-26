@@ -8,8 +8,8 @@ Texty pro formuláře Google Play (deklarace služeb v popředí) jsou v `docs/P
 
 1. Importy z Garminu, Withings a Health Connect jsou odložitelná práce. Běží jen ve WorkManageru, nikdy ve službě v popředí.
 2. Ve výchozím stavu neběží žádná služba v popředí a po startu telefonu se žádná nespustí.
-3. Dlouho běžící služby jsou dvě a obě si uživatel zapíná sám: „živé doručování“ a „čtení vedle Garmin Connect“. Mají viditelné oznámení a tlačítko, které je vypne.
-4. Aplikace nežádá o výjimku z optimalizace baterie (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`). Zásady Google Play ji tomuto typu aplikace nedovolují.
+3. Dlouho běžící služby jsou dvě a obě si uživatel zapíná sám: „živé doručování“ a „čtení vedle Garmin Connect“. Mají viditelné oznámení a tlačítko, které je vypne. Čtení vedle Garmin Connect jde zkusmo přepnout do tichého režimu bez služby (oddíl 3a); výchozí je služba.
+4. Aplikace nežádá o výjimku z optimalizace baterie (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`). Zásady Google Play ji tomuto typu aplikace nedovolují. V tichém režimu ji Android dává sám, a to jen po dobu, kdy jsou přidružené hodinky připojené.
 5. Texty v aplikaci neslibují víc, než Android dovolí.
 
 ## 2. Co čím běží
@@ -24,6 +24,7 @@ Texty pro formuláře Google Play (deklarace služeb v popředí) jsou v `docs/P
 | Živé doručování (volitelné) | služba v popředí `specialUse`; krok po 10 minutách, příchozí data průběžně přes otevřené spojení | `PulseSyncService`, `ExchangeLoop` (hostitel `LIVE_SERVICE`) |
 | Ruční synchronizace hodinek, ranní měření HRV | služba v popředí `connectedDevice` jen po dobu spojení | `BleSessionService`, `BleSessions` |
 | Čtení vedle Garmin Connect (volitelné) | služba v popředí `connectedDevice` po dobu zapnutí; procesor nedrží, krátký wakelock (20 s) jen při přenosu dat z hodinek | `GarminWatchListener`, `BleSessions.startListening` |
+| Totéž v tichém režimu (zkušební, výchozí vypnuto) | žádná služba v popředí; proces drží systém, dokud jsou hodinky připojené | `QuietWatchService`, `BleSessions.setQuiet` |
 | Předání dat přes Bluetooth mezi telefony | jen při otevřené obrazovce předání, bez služby; na pozadí se nikdy nevysílá ani nehledá | `NearbyHandoff`, `BluetoothNearbyRadio` |
 | Periodická synchronizace hodinek | WorkManager: periodická úloha po 2 hodinách, baterie ne slabá | `GarminBleSyncWorker` |
 | Úklid diagnostického balíčku | WorkManager: jednorázová úloha se zpožděním a úklid při každém startu procesu | `DiagnosticsCleanupWorker` |
@@ -53,6 +54,17 @@ Všechno ostatní je „co nejdřív, jak Android dovolí“ a texty v Nastaven�
 - karta „Automatická synchronizace“ u Garminu a Withings,
 - řádek stavu Health Connect,
 - poznámka o udržování přihlášení k Withings.
+
+## 3a. Tichý režim čtení vedle Garmin Connect (zkušební)
+
+Zapíná se na kartě hodinek, od Androidu 12. **Na skutečném telefonu zatím vyzkoušený není.** Níže popsané chování je ze zdrojového kódu Androidu 16, Samsung se může lišit.
+
+- Uživatel v systémovém dialogu potvrdí přidružení hodinek (`CompanionPairing.requestBonded`). Spárování s telefonem ani s Garmin Connect se tím nemění.
+- Aplikace požádá o hlídání přítomnosti hodinek (`startObservingDevicePresence`). Když se hodinky spojí s telefonem, Android připojí `QuietWatchService`, proces drží nad úrovní běžných aplikací na pozadí a dává mu výjimku z úspory baterie (`REQUEST_COMPANION_RUN_IN_BACKGROUND`). Po odpojení hodinek obojí skončí.
+- Čtení samo je stejné jako se službou (`GarminWatchListener`). Když Android proces ukončí a hodinky jsou připojené, službu připojí znovu a čtení se rozběhne.
+- Slabina: zavření aplikace v seznamu spuštěných aplikací systémové připojení zruší. Čtení pokračuje až po dalším připojení hodinek nebo otevření Pulse4.
+- Když přidružení chybí (zamítnuté nebo zrušené v nastavení telefonu), čtení se vrátí ke službě s oznámením.
+- Průběh je v diagnostice pod značkou `QuietWatch` (`bound`, `watch appeared`, `watch disappeared`, `unbound`).
 
 ## 4. Živé doručování
 

@@ -3,7 +3,9 @@ package app.pulse4.android.di
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.ui.DiagnosticsTexts
 import app.pulse4.android.ui.GarminDirectTexts
+import app.pulse4.android.testContext
 import app.pulse4.android.withJdbcRoomDb
+import app.pulse4.android.work.BleSessions
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Quality
 import app.pulse4.fit.FitHealth
@@ -15,8 +17,10 @@ import app.pulse4.fit.TimedValue
 import app.pulse4.garmin.ble.GarminDirectMapper
 import app.pulse4.garmin.ble.LiveSnapshot
 import app.pulse4.garmin.ble.MlService
+import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** Ukládání měření přečtených přímo z hodinek do databáze: stejná cesta pro Bluetooth i USB-C. */
@@ -93,6 +97,14 @@ class GarminDirectStoreTest {
         assertEquals(listOf(5_300.0), db.live(MetricType.STEPS).map { it.value })
         assertEquals(listOf(61.0), db.live(MetricType.HEART_RATE).map { it.value })
         assertEquals(listOf(70.0), db.live(MetricType.BODY_BATTERY).map { it.value })
+    }
+
+    @Test
+    fun `quiet mode starts only when the phone watches for the paired watch`() {
+        val context = testContext(createTempDirectory("quiet").toFile())
+        BleSessions.quietMarker.set(context, on = true)
+        assertFalse(BleSessions.setQuiet(context, "AA:BB:CC:DD:EE:FF", on = true), "bez hlídání přítomnosti hodinek by čtení nic nedrželo")
+        assertFalse(BleSessions.quietMarker.isSet(context), "čtení se vrací ke službě s oznámením")
     }
 
     @Test

@@ -158,6 +158,9 @@ class DiagnosticsService(private val context: Context, private val sl: ServiceLo
             hlášení, nikomu je nepředá a smaže je nejpozději do 30 dnů od přijetí. O dřívější smazání můžete
             požádat kdykoli na kontaktu v zásadách ochrany soukromí (Nastavení → O aplikaci).
 
+            Sériové číslo hodinek je odstraněné. Záznamy Bluetooth provozu jsou bez obsahu zpráv, tedy i bez polohy;
+            trasy GPS jsou jen v surových FIT souborech aktivit.
+
             info/   souhlas uživatele a údaje o aplikaci, telefonu a hodinkách (bez Bluetooth adresy)
             ble/    záznamy Bluetooth provozu (.gfdilog) a jejich dekódovaný výpis (.decoded.txt)
             fit/    surové FIT soubory stažené z hodinek

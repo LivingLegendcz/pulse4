@@ -20,6 +20,9 @@ class LiveValuesTest {
                 MlService.REALTIME_STEPS to LeWriter().u32(8_421).u32(10_000).toByteArray(),
                 MlService.REALTIME_BODY_BATTERY to byteArrayOf(71),
                 MlService.REALTIME_RESPIRATION to byteArrayOf(14),
+                MlService.REALTIME_CALORIES to LeWriter().u32(2_150).u32(310).toByteArray(),
+                MlService.REALTIME_FLOORS to LeWriter().u16(7).u16(5).u16(10).toByteArray(),
+                MlService.REALTIME_INTENSITY to ByteArray(6) + LeWriter().u32(95).u32(150).toByteArray(),
             ),
         )
         val s = LiveValueReader(w, clientId = 77) { now }.read()
@@ -27,20 +30,27 @@ class LiveValuesTest {
         assertEquals(8_421L, s.steps)
         assertEquals(71, s.bodyBattery)
         assertEquals(14, s.respiration)
+        assertEquals(mapOf(MetricType.CALORIES to 2_150L, MetricType.FLOORS to 7L, MetricType.INTENSITY_MINUTES to 95L), s.totals)
         assertTrue(w.liveChannels.isEmpty(), "kanály se mají po čtení zavřít")
         assertFalse(w.closedAll, "cizí kanály se nesmí zavírat")
         assertEquals(emptyList(), w.violations)
 
         val rows = GarminDirectMapper.map(s.toHealth(), "acc", "Europe/Prague", "fenix 7")
-        assertEquals(setOf(MetricType.HEART_RATE, MetricType.STEPS, MetricType.BODY_BATTERY, MetricType.RESPIRATION), rows.map { it.type }.toSet())
+        assertEquals(setOf(MetricType.HEART_RATE, MetricType.STEPS, MetricType.BODY_BATTERY, MetricType.RESPIRATION) + s.totals.keys, rows.map { it.type }.toSet())
         assertEquals(8_421.0, rows.single { it.type == MetricType.STEPS }.value)
+    }
+
+    @Test fun `refusal by status 3 names the pair to try next`() {
+        fun answer(status: Int, low: Int, high: Int) = MlMgmt.RegisterResponse(1, MlService.REALTIME_HR.code, status, low, high).tryOn
+        assertEquals(GarminGatt.RX_NOTIFY_V2, answer(MlRegisterStatus.ALREADY_IN_USE, 0x10, 0x28))
+        assertEquals(listOf(null, null), listOf(answer(MlRegisterStatus.ALREADY_IN_USE, 0, 0), answer(MlRegisterStatus.SUCCESS, 0x10, 0x28)))
     }
 
     @Test fun `refused services and unknown values leave the fields empty`() = runTest {
         val w = watch(mapOf(MlService.REALTIME_BODY_BATTERY to byteArrayOf(127), MlService.REALTIME_RESPIRATION to byteArrayOf(-1), MlService.REALTIME_STEPS to byteArrayOf(1)))
         val s = LiveValueReader(w, clientId = 77) { now }.read(collectMs = 1_000)
         assertTrue(s.isEmpty)
-        assertEquals(setOf(MlService.REALTIME_HR), s.refused.keys)
+        assertEquals(setOf(MlService.REALTIME_HR) + LiveValueReader.TOTALS.keys, s.refused.keys)
         assertTrue(w.liveChannels.isEmpty())
         assertTrue(GarminDirectMapper.map(s.toHealth(), "acc", "Europe/Prague", null).isEmpty())
     }

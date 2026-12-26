@@ -52,6 +52,9 @@ object MetricPalette {
     val Steps = Color(0xFF86EFAC)
     val BodyBattery = Color(0xFFD97706)
     val Stress = Color(0xFFA855F7)
+    val Calories = Color(0xFFFF5A36)
+    val Floors = Color(0xFF65A30D)
+    val IntensityMinutes = Color(0xFFFDE047)
     val SleepDuration = Color(0xFF818CF8)
     val SleepScore = Color(0xFF4F46E5)
     val SleepDeep = Color(0xFF3730A3)
@@ -87,6 +90,9 @@ object MetricPalette {
         MetricType.STEPS -> Steps
         MetricType.BODY_BATTERY -> BodyBattery
         MetricType.STRESS -> Stress
+        MetricType.CALORIES -> Calories
+        MetricType.FLOORS -> Floors
+        MetricType.INTENSITY_MINUTES -> IntensityMinutes
         MetricType.SLEEP_DURATION -> SleepDuration
         MetricType.SLEEP_SCORE -> SleepScore
         MetricType.SLEEP_DEEP -> SleepDeep
@@ -109,6 +115,6 @@ object MetricPalette {
     )
     val ACTIVITY: List<MetricType> = listOf(
         MetricType.STEPS, MetricType.BODY_BATTERY, MetricType.STRESS, MetricType.SLEEP_DURATION,
-        MetricType.HRV, MetricType.RESTING_HEART_RATE,
+        MetricType.HRV, MetricType.RESTING_HEART_RATE, MetricType.CALORIES, MetricType.FLOORS, MetricType.INTENSITY_MINUTES,
     )
 }

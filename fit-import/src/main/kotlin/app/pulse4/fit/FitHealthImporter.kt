@@ -2,6 +2,7 @@
 
 package app.pulse4.fit
 
+import app.pulse4.domain.MetricType
 import com.garmin.fit.ActivityType
 import com.garmin.fit.Bool
 import com.garmin.fit.Decode
@@ -110,12 +111,14 @@ data class FitHealth(
      */
     val localTimeOffsetS: Int? = null,
     val naps: List<NapEvent> = emptyList(),
+    /** Průběžné součty, které hodinky samy ukazují (kalorie, patra, minuty intenzity). */
+    val dayTotals: List<DayTotal> = emptyList(),
 ) {
     val isEmpty: Boolean
         get() = heartRate.isEmpty() && stepSamples.isEmpty() && restingHeartRate.isEmpty() && stress.isEmpty() &&
             bodyBattery.isEmpty() && respiration.isEmpty() && spo2.isEmpty() && sleep.isEmpty() &&
             sleepAssessment == null && hrvSamples.isEmpty() && hrvSummary == null && restingHeartRateWeekAverage.isEmpty() &&
-            unstagedSleep == null && naps.isEmpty()
+            unstagedSleep == null && naps.isEmpty() && dayTotals.isEmpty()
 
     val sleepContent: SleepContent
         get() = when {
@@ -125,6 +128,9 @@ data class FitHealth(
             else -> SleepContent.NONE
         }
 }
+
+/** Stav součtu [type] v čase [tMs]. */
+data class DayTotal(val type: MetricType, val tMs: Long, val value: Double)
 
 data class StepSample(val tMs: Long, val activityType: Int, val cumulativeSteps: Long)
 
@@ -214,6 +220,7 @@ object FitHealthImporter {
         val sleepStarts = ArrayList<Long>()
         var rawSleepSamples = 0
         val naps = ArrayList<NapEvent>()
+        val daySummary = WatchDaySummary()
         var localOffsetS: Int? = null
         var assessment: SleepAssessment? = null
         val hrv = ArrayList<TimedValue>()
@@ -249,6 +256,7 @@ object FitHealthImporter {
                 MesgNum.SPO2_DATA -> Spo2DataMesg(m).let { r ->
                     add(spo2, r.timestamp?.date?.time, r.readingSpo2?.toDouble()) { it in 50.0..100.0 }
                 }
+                WatchDaySummary.MESG -> { guard(); daySummary.add(m) }
                 MesgNum.SLEEP_LEVEL -> onSleepLevel(SleepLevelMesg(m))
                 MesgNum.EVENT -> onEvent(m)
                 MesgNum.NAP_EVENT -> onNap(NapEventMesg(m))
@@ -398,6 +406,7 @@ object FitHealthImporter {
             unstagedSleep = unstaged,
             localTimeOffsetS = localOffsetS,
             naps = naps.sortedBy { it.startMs },
+            dayTotals = daySummary.totals(::fitToMs),
         )
 
         /**

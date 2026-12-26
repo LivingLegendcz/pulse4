@@ -111,6 +111,7 @@ class GarminDirectStoreTest {
         assertEquals(null, GarminDirectTexts.listenFiles(nothing, time))
         assertEquals("Uloženo z hodinek: 3 soubory, naposledy v 16. Nedošlo celých: 1.", GarminDirectTexts.listenFiles(heard, time))
         assertEquals("Teď v hodinkách: tep 61, kroky 5000.", GarminLiveTexts.describe(LiveSnapshot(1, listOf(TimedValue(1, 61.0)), steps = 5_000)))
+        assertEquals("Teď v hodinkách: kalorie 2100, patra 7.", GarminLiveTexts.describe(LiveSnapshot(1, totals = mapOf(MetricType.FLOORS to 7L, MetricType.CALORIES to 2_100L))))
         assertEquals(GarminLiveTexts.BUSY, GarminLiveTexts.describe(LiveSnapshot(1, refused = mapOf(MlService.REALTIME_HR to 3))))
         val gap = GarminWatchListener.LIVE_GAP_MS
         assertEquals(listOf(true, false, true, true), listOf(null, 1L, 1L - gap, 5L).map { GarminWatchListener.liveReadDue(2L, it) }, "živé hodnoty po synchronizaci nejvýš jednou za 10 minut")

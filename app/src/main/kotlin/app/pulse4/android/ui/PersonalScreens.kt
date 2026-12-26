@@ -53,14 +53,17 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Nightlight
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Scale
+import androidx.compose.material.icons.outlined.Stairs
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Timeline
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.WaterDrop
@@ -322,6 +325,30 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         color = MetricPalette.of(type),
         explanation = "Počet kroků za den jako ukazatel spontánní neúmyslné fyzické aktivity (NEAT). Pravidelný pohyb podporuje kardiovaskulární zdraví a inzulinovou senzitivitu."
     )
+    MetricType.CALORIES -> MetricUiConfig(
+        icon = Icons.Outlined.LocalFireDepartment,
+        title = "Spálené kalorie",
+        shortLabel = "Kalorie",
+        unit = "kcal",
+        color = MetricPalette.of(type),
+        explanation = "Celkový výdej energie od půlnoci: klidový výdej i pohyb. Je to odhad hodinek podle tepu, pohybu a údajů o vašem těle."
+    )
+    MetricType.FLOORS -> MetricUiConfig(
+        icon = Icons.Outlined.Stairs,
+        title = "Vystoupaná patra",
+        shortLabel = "Patra",
+        unit = "",
+        color = MetricPalette.of(type),
+        explanation = "Kolik pater jste od půlnoci vyšli. Hodinky je počítají z výškoměru, jedno patro jsou asi 3 metry chůze nahoru."
+    )
+    MetricType.INTENSITY_MINUTES -> MetricUiConfig(
+        icon = Icons.Outlined.Timer,
+        title = "Minuty intenzity tento týden",
+        shortLabel = "Minuty intenzity",
+        unit = "min",
+        color = MetricPalette.of(type),
+        explanation = "Součet minut s vyšší zátěží od pondělí, jak ho ukazují hodinky. V grafu proto během týdne roste a v pondělí začíná znovu od nuly."
+    )
     MetricType.WEIGHT -> MetricUiConfig(
         icon = PulseIcons.Weight,
         title = "Tělesná hmotnost",
@@ -454,6 +481,9 @@ private val TODAY_SERIES_TYPES = listOf(
     MetricType.RESTING_HEART_RATE,
     MetricType.STRESS,
     MetricType.STEPS,
+    MetricType.CALORIES,
+    MetricType.FLOORS,
+    MetricType.INTENSITY_MINUTES,
     MetricType.SPO2,
     MetricType.RESPIRATION,
 )
@@ -471,7 +501,7 @@ private val EXTENDED_BODY_WIDGET_TYPES: Map<String, MetricType> = linkedMapOf(
 )
 
 internal val DEFAULT_TODAY_WIDGET_ORDER: List<String> = listOf(
-    "sleep", "bb", "hrv", "rhr", "stress", "steps", "spo2", "respiration",
+    "sleep", "bb", "hrv", "rhr", "stress", "steps", "calories", "floors", "intensity", "spo2", "respiration",
     "weight", "body_fat", "muscle", "body_water", "bone", "visceral_fat",
     "pwv", "vascular_age", "bmr", "metabolic_age", "ecg",
 )
@@ -495,6 +525,9 @@ internal fun todayWidgetMetricType(key: String): MetricType = when (key) {
     "rhr" -> MetricType.RESTING_HEART_RATE
     "stress" -> MetricType.STRESS
     "steps" -> MetricType.STEPS
+    "calories" -> MetricType.CALORIES
+    "floors" -> MetricType.FLOORS
+    "intensity" -> MetricType.INTENSITY_MINUTES
     "spo2" -> MetricType.SPO2
     "respiration" -> MetricType.RESPIRATION
     "weight" -> MetricType.WEIGHT
@@ -557,6 +590,9 @@ private fun WidgetOrderReorderDialog(
         "rhr" to ("Klidový tep" to "Klidová tepová frekvence (RHR)"),
         "stress" to ("Stres" to "Jak moc je tělo ve stresu"),
         "steps" to ("Denní kroky" to "Kroky a celková denní aktivita"),
+        "calories" to ("Spálené kalorie" to "Klidový výdej i pohyb od půlnoci"),
+        "floors" to ("Vystoupaná patra" to "Kolik pater jste dnes vyšli"),
+        "intensity" to ("Minuty intenzity" to "Součet od pondělí, jak ho ukazují hodinky"),
         "spo2" to ("Okysličení krve (SpO2)" to "Kyslík v krvi během noci"),
         "respiration" to ("Dechová frekvence" to "Průměrný počet dechů za minutu"),
         "weight" to ("Hmotnost & Tělo" to "Váha a složení tělesných tkání"),
@@ -1009,8 +1045,7 @@ fun TodayScreen(
     val normalizedOrder = remember(currentWidgetOrder) { normalizeTodayWidgetOrder(currentWidgetOrder) }
     val allVisibleKeys = remember(normalizedOrder, loaded.latestByType, loaded.latestEcgObs) {
         normalizedOrder.filter { key ->
-            key in CORE_TODAY_WIDGET_KEYS ||
-                (EXTENDED_BODY_WIDGET_TYPES[key]?.let { it in loaded.latestByType } == true)
+            key in CORE_TODAY_WIDGET_KEYS || todayWidgetMetricType(key) in loaded.latestByType
         }
     }
     val pillarVisibleKeys = remember(selectedPillar, allVisibleKeys) {
@@ -1026,7 +1061,7 @@ fun TodayScreen(
         MetricType.HRV, MetricType.HRV_MORNING -> "${fmt.number(value, 0)} ms"
         MetricType.RESTING_HEART_RATE -> "${fmt.number(value, 0)} bpm"
         MetricType.STRESS -> fmt.number(value, 0)
-        MetricType.STEPS -> fmt.number(value, 0)
+        MetricType.STEPS, MetricType.FLOORS -> fmt.number(value, 0)
         MetricType.SPO2 -> "${fmt.number(value, 0)} %"
         MetricType.RESPIRATION -> "${fmt.number(value, 1)} d/min"
         MetricType.WEIGHT -> fmt.weight(value)
@@ -1035,7 +1070,8 @@ fun TodayScreen(
         MetricType.VISCERAL_FAT -> fmt.number(value, 0)
         MetricType.PULSE_WAVE_VELOCITY -> "${fmt.number(value, 1)} m/s"
         MetricType.VASCULAR_AGE, MetricType.METABOLIC_AGE -> "${fmt.number(value, 0)} let"
-        MetricType.BMR -> "${fmt.number(value, 0)} kcal"
+        MetricType.BMR, MetricType.CALORIES -> "${fmt.number(value, 0)} kcal"
+        MetricType.INTENSITY_MINUTES -> "${fmt.number(value, 0)} min"
         else -> fmt.number(value, 1)
     }
 
@@ -1066,7 +1102,7 @@ fun TodayScreen(
         MetricType.HRV, MetricType.HRV_MORNING -> MetricAtmosphereCatalog.Hrv
         MetricType.RESTING_HEART_RATE -> MetricAtmosphereCatalog.RestingHr
         MetricType.STRESS -> MetricAtmosphereCatalog.Stress
-        MetricType.STEPS -> MetricAtmosphereCatalog.Steps
+        MetricType.STEPS, MetricType.CALORIES, MetricType.FLOORS, MetricType.INTENSITY_MINUTES -> MetricAtmosphereCatalog.Steps
         MetricType.SPO2, MetricType.RESPIRATION -> MetricAtmosphereCatalog.Sleep
         MetricType.WEIGHT, MetricType.VISCERAL_FAT, MetricType.BMR, MetricType.METABOLIC_AGE -> MetricAtmosphereCatalog.Weight
         MetricType.BODY_FAT -> MetricAtmosphereCatalog.BodyFat
@@ -1752,7 +1788,9 @@ internal fun formatMetricValue(type: MetricType, v: Double): String {
         MetricType.VISCERAL_FAT -> fmt.number(v, 1)
         MetricType.VASCULAR_AGE, MetricType.METABOLIC_AGE -> "${fmt.number(v, 0)} let"
         MetricType.PULSE_WAVE_VELOCITY -> "${fmt.number(v, 1)} m/s"
-        MetricType.BMR -> "${fmt.number(v, 0)} kcal"
+        MetricType.BMR, MetricType.CALORIES -> "${fmt.number(v, 0)} kcal"
+        MetricType.INTENSITY_MINUTES -> "${fmt.number(v, 0)} min"
+        MetricType.FLOORS -> "${fmt.number(v, 0)} ${app.pulse4.ui.CzechPlural.word(kotlin.math.round(v).toLong(), "patro", "patra", "pater")}"
         MetricType.RESPIRATION -> "${fmt.number(v, 1)} brpm"
         else -> when (type.name) {
             "ECG_HR" -> "${fmt.number(v, 0)} bpm"
@@ -4341,7 +4379,7 @@ fun getMetricArtworkRes(type: MetricType): Int = when (type) {
     MetricType.SLEEP_AWAKE, MetricType.SLEEP_AWAKE_COUNT, MetricType.SLEEP_NAP -> R.drawable.img_motif_sleep_night
     MetricType.BODY_BATTERY -> R.drawable.img_motif_body_battery
     MetricType.STRESS -> R.drawable.img_motif_brain_stress
-    MetricType.STEPS -> R.drawable.img_motif_steps_trail
+    MetricType.STEPS, MetricType.CALORIES, MetricType.FLOORS, MetricType.INTENSITY_MINUTES -> R.drawable.img_motif_steps_trail
     MetricType.WEIGHT, MetricType.MUSCLE_MASS, MetricType.FAT_FREE_MASS, MetricType.BMR, MetricType.METABOLIC_AGE -> R.drawable.img_motif_body_silhouette
     MetricType.BODY_FAT, MetricType.VISCERAL_FAT -> R.drawable.img_motif_body_fat
     MetricType.BODY_WATER -> R.drawable.img_motif_body_water
@@ -4358,7 +4396,7 @@ fun getMetricMotifKind(type: MetricType): MetricMotifKind = when (type) {
     MetricType.SLEEP_AWAKE, MetricType.SLEEP_AWAKE_COUNT, MetricType.SLEEP_NAP -> MetricMotifKind.SLEEP_NOCTURNAL
     MetricType.BODY_BATTERY -> MetricMotifKind.RECOVERY_SUNRISE
     MetricType.STRESS -> MetricMotifKind.AUTONOMIC_STRESS
-    MetricType.STEPS -> MetricMotifKind.STEPS_TRAIL
+    MetricType.STEPS, MetricType.CALORIES, MetricType.FLOORS, MetricType.INTENSITY_MINUTES -> MetricMotifKind.STEPS_TRAIL
     MetricType.WEIGHT, MetricType.MUSCLE_MASS, MetricType.FAT_FREE_MASS, MetricType.BMR, MetricType.METABOLIC_AGE -> MetricMotifKind.BODY_COMPOSITION
     MetricType.BODY_FAT, MetricType.VISCERAL_FAT -> MetricMotifKind.BODY_FAT
     MetricType.BODY_WATER -> MetricMotifKind.BODY_WATER
@@ -4427,6 +4465,9 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
         MetricType.BODY_BATTERY,
         MetricType.STRESS,
         MetricType.STEPS,
+        MetricType.CALORIES,
+        MetricType.FLOORS,
+        MetricType.INTENSITY_MINUTES,
         MetricType.WEIGHT,
         MetricType.BODY_FAT,
         MetricType.MUSCLE_MASS,

@@ -13,10 +13,10 @@
     "connector-withings:test": 1456,
     "domain:main": 792,
     "domain:test": 589,
-    "fit-import:main": 860,
+    "fit-import:main": 911,
     "fit-import:test": 568,
-    "garmin-ble:main": 3610,
-    "garmin-ble:test": 2014,
+    "garmin-ble:main": 3751,
+    "garmin-ble:test": 2082,
     "physio:main": 744,
     "physio:test": 900,
     "provider-router:main": 195,
@@ -99,8 +99,9 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "obnovení poslechu hodinek po noci mimo dosah (LinkKeeper) a jeho testy ve virtuálním čase",
+    "reason": "kalorie, patra a minuty intenzity z hodinek; balíček diagnostiky bez polohy a sériového čísla",
     "limits": [
+      "lines fit-import:main",
       "lines garmin-ble:main",
       "lines garmin-ble:test"
     ]

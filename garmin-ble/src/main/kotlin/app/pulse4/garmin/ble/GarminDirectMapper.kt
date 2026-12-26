@@ -22,7 +22,7 @@ import java.time.ZonedDateTime
  * (viz [GarminDirectMerge]):
  * - tep, stres, Body Battery, dech a SpO2 jsou 15minutové průměry se stabilním ID podle začátku okna; časový rozsah
  *   řádku je jen ta část okna, kterou vzorky souboru pokrývají, aby šly dvě části okna zvážit,
- * - kroky jsou denní součet ve dni hodinek s pravidlem „maximum vyhrává“, protože čítače jsou kumulativní,
+ * - kroky, kalorie, patra a minuty intenzity jsou stav dne hodinek s pravidlem „maximum vyhrává“, protože čítače jen rostou,
  * - klidový tep je poslední hodnota dne (pole „dnes“; sedmidenní průměr hodinek jen jako odhad, když hodnota dne chybí),
  * - spánek a HRV jsou jedna noc (den probuzení), stejně jako u cloudového konektoru; krátký denní spánek je zdřímnutí.
  */
@@ -40,6 +40,7 @@ object GarminDirectMapper {
         val rows = GarminDirectRows(accountId, zoneId, origin)
         mapBuckets(health, rows)
         mapSteps(health, rows, watchZoneId)
+        mapDayTotals(health, rows, watchZoneId)
         mapRestingHeartRate(health, rows)
         GarminDirectSleep.map(health, rows)
         mapHrv(health, rows)
@@ -76,11 +77,22 @@ object GarminDirectMapper {
     /** Kroky: kumulativní čítač na typ aktivity, nuluje se o půlnoci hodinek → maximum za (den, typ), pak součet. */
     private fun mapSteps(health: FitHealth, rows: GarminDirectRows, watchZoneId: String) {
         if (health.stepSamples.isEmpty()) return
-        val zone = stepZone(health, watchZoneId)
+        val zone = watchZone(health, watchZoneId, health.stepSamples.first().tMs)
         health.stepSamples.groupBy { Instant.ofEpochMilli(it.tMs).atZone(zone).toLocalDate() }.forEach { (date, samples) ->
             val total = samples.groupBy { it.activityType }.values.sumOf { s -> s.maxOf { it.cumulativeSteps } }
             val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
             rows.add(MetricType.STEPS, start, samples.maxOf { it.tMs }, total.toDouble(), date.toString(), zone = zone.id)
+        }
+    }
+
+    /** Průběžné součty hodinek (kalorie, patra, minuty intenzity): nejvyšší stav dne hodinek. */
+    private fun mapDayTotals(health: FitHealth, rows: GarminDirectRows, watchZoneId: String) {
+        if (health.dayTotals.isEmpty()) return
+        val zone = watchZone(health, watchZoneId, health.dayTotals.first().tMs)
+        health.dayTotals.groupBy { it.type to Instant.ofEpochMilli(it.tMs).atZone(zone).toLocalDate() }.forEach { (key, states) ->
+            val (type, date) = key
+            val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
+            rows.add(type, start, states.maxOf { it.tMs }, states.maxOf { it.value }, date.toString(), zone = zone.id)
         }
     }
 
@@ -89,11 +101,10 @@ object GarminDirectMapper {
      * ještě nepřevzaly nové pásmo). Když se shoduje, použije se pásmo telefonu s jeho pravidly letního času, protože
      * pevný posun ze začátku souboru by den po změně času posunul půlnoc o hodinu.
      */
-    private fun stepZone(health: FitHealth, watchZoneId: String): ZoneId {
+    private fun watchZone(health: FitHealth, watchZoneId: String, atMs: Long): ZoneId {
         val zone = ZoneId.of(watchZoneId)
         val fileOffset = health.localTimeOffsetS ?: return zone
-        val fileStart = Instant.ofEpochMilli(health.stepSamples.first().tMs)
-        return if (zone.rules.getOffset(fileStart).totalSeconds == fileOffset) zone else ZoneOffset.ofTotalSeconds(fileOffset)
+        return if (zone.rules.getOffset(Instant.ofEpochMilli(atMs)).totalSeconds == fileOffset) zone else ZoneOffset.ofTotalSeconds(fileOffset)
     }
 
     /** Klidový tep: hodnota dne z hodinek. Sedmidenní průměr jen jako odhad pro dny, kdy hodinky hodnotu dne neposlaly. */

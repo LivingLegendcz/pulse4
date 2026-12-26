@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
  */
 class GarminBleLink private constructor(
     private val client: BleGattClient,
-    private val rxUuid: java.util.UUID,
+    val rxUuid: java.util.UUID,
     private val txUuid: java.util.UUID,
     val pairLabel: String,
     /** Druh zápisu podle vlastností TX charakteristiky (některé modely zápis bez odpovědi nenabízejí). */

@@ -26,6 +26,7 @@ import app.pulse4.domain.PLog
 import java.io.File
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -205,16 +206,27 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         }
     }
 
-    /** Živé hodnoty vlastními kanály vedle Garmin Connect; uloží se stejně jako hodnoty ze souborů. */
-    private suspend fun readLive(addr: String, nowMs: Long): LiveSnapshot = withWatch(addr, nowMs) { client, recorder ->
+    /**
+     * Živé hodnoty vedle Garmin Connect. Když hodinky všechno odmítnou a řeknou, na kterém páru to mají volné, zkusí se
+     * to tam ještě jednou (jen živé hodnoty; soubory drží Garmin Connect a pulse4 se o ně nehlásí).
+     */
+    private suspend fun readLive(addr: String, nowMs: Long): LiveSnapshot {
+        val (used, values) = readLive(addr, nowMs, busy = listener.busySources.ifEmpty { setOf(GarminGatt.RX_NOTIFY_V2) })
+        val free = values.tryOn.takeIf { values.isEmpty && it != used } ?: return values
+        // Vlastní čas = vlastní záznam provozu; první odmítnutý pokus zůstane pro ladění.
+        return readLive(addr, nowMs + 1, busy = GarminGatt.V2_PAIRS.map { it.first }.toSet() - free).second
+    }
+
+    /** Jeden pokus vlastními kanály; uloží se stejně jako hodnoty ze souborů. Vrací i použitý pár. */
+    private suspend fun readLive(addr: String, nowMs: Long, busy: Set<UUID>): Pair<UUID, LiveSnapshot> = withWatch(addr, nowMs) { client, recorder ->
         client.requireBonded()
-        val link = GarminBleLink.open(client, this, busy = listener.busySources.ifEmpty { setOf(GarminGatt.RX_NOTIFY_V2) })
+        val link = GarminBleLink.open(client, this, busy)
         recorder.note("GATT pár: ${link.pairLabel}, živé hodnoty vedle Garmin Connect")
         val values = LiveValueReader(link, clientId, recorder).read()
         val items = GarminDirectMapper.map(values.toHealth(), sl.settings.accountId, sl.settings.zoneId, deviceName, java.time.ZoneId.systemDefault().id)
         GarminDirectStore.store(sl.db, items)
         if (!values.isEmpty) sl.settings.put(K_LAST_SYNC, nowMs.toString())
-        values
+        link.rxUuid to values
     }
 
     /** Jedno spojení s hodinkami včetně záznamu provozu, který se uloží i po chybě. */

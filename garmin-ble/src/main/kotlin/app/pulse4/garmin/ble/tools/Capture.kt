@@ -227,8 +227,9 @@ object BtSnoopReader {
 object CaptureDecoder {
     data class Stats(var packets: Int = 0, var messages: Int = 0, var badFrames: Int = 0, val counts: MutableMap<String, Int> = sortedMapOf())
 
+    /** S `contents = false` jen druh, čas a velikost zpráv (výpis do balíčku diagnostiky). */
     @Suppress("CyclomaticComplexMethod", "LoopWithTooManyJumpStatements")
-    fun decode(packets: List<CapturedPacket>, out: Appendable): Stats {
+    fun decode(packets: List<CapturedPacket>, out: Appendable, contents: Boolean = true): Stats {
         val stats = Stats()
         // Každý směr a každý ATT handle má vlastní proud COBS.
         val assemblers = HashMap<String, CobsFrameAssembler>()
@@ -274,12 +275,12 @@ object CaptureDecoder {
                     GfdiCodec.decode(f)
                 } catch (e: GarminProtocolException) {
                     stats.badFrames++
-                    out.append("$t ${p.dir} !!  ${e.message}: ${f.toHex()}\n")
+                    out.append("$t ${p.dir} !!  ${e.message}${if (contents) ": ${f.toHex()}" else ""}\n")
                     continue
                 }
                 stats.messages++
                 stats.counts.merge(msg.name, 1, Int::plus)
-                val detail = formatDetail(msg)
+                val detail = if (contents) formatDetail(msg) else outline(msg)
                 out.append("$t ${p.dir} $tag ${msg.name}${msg.sequence?.let { " seq=$it" } ?: ""} [${msg.payload.size} B] $detail\n")
             }
         }
@@ -294,6 +295,11 @@ object CaptureDecoder {
      */
     internal fun summaryLine(stats: Stats): String =
         "Souhrn: pakety: ${stats.packets}, zprávy GFDI: ${stats.messages}, chybné rámce: ${stats.badFrames}"
+
+    /** Jen na kterou zprávu je to odpověď a s jakým výsledkem; samotný obsah se nevypíše. */
+    private fun outline(msg: app.pulse4.garmin.ble.GfdiMessage): String =
+        runCatchingCancellable { GfdiResponse.parse(msg) }.getOrNull()?.takeIf { msg.id == GfdiId.RESPONSE }
+            ?.let { "na ${GfdiId.name(it.requestId)} stav=${it.status}" }.orEmpty()
 
     private fun formatDetail(msg: app.pulse4.garmin.ble.GfdiMessage): String = when (msg.id) {
         GfdiId.RESPONSE -> runCatchingCancellable { GfdiResponse.parse(msg) }.getOrNull()?.let {

@@ -1,5 +1,6 @@
 package app.pulse4.fit
 
+import app.pulse4.domain.MetricType
 import com.garmin.fit.ActivityType
 import com.garmin.fit.Bool
 import com.garmin.fit.DateTime
@@ -22,6 +23,8 @@ import com.garmin.fit.SleepLevel
 import com.garmin.fit.SleepLevelMesg
 import com.garmin.fit.Spo2DataMesg
 import com.garmin.fit.StressLevelMesg
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -242,11 +245,28 @@ class FitHealthImporterTest {
         assertEquals(listOf(1L, 40L, 1L), segs.map { it.durationS / 60 })
     }
 
-    private fun rawSleepSample(): Mesg = object : Mesg("sleep_data_raw", 274) {}.apply {
+    private fun byteMesg(num: Int, field: Int, bytes: ByteArray): Mesg = object : Mesg("unknown", num) {}.apply {
         addField(
-            object : Field("bytes", 0, Fit.BASE_TYPE_BYTE, 1.0, 0.0, "", false, com.garmin.fit.Profile.Type.BYTE) {}
-                .apply { repeat(20) { i -> addValue(i.toShort()) } },
+            object : Field("bytes", field, Fit.BASE_TYPE_BYTE, 1.0, 0.0, "", false, com.garmin.fit.Profile.Type.BYTE) {}
+                .apply { bytes.forEach { addValue((it.toInt() and 0xFF).toShort()) } },
         )
+    }
+
+    private fun rawSleepSample(): Mesg = byteMesg(274, 0, ByteArray(20) { it.toByte() })
+
+    @Test fun `day summary gives calories, floors and intensity minutes only when its calories add up`() {
+        fun item(item: Int, value: Int) = byteMesg(
+            WatchDaySummary.MESG, 2,
+            ByteBuffer.allocate(10).order(ByteOrder.LITTLE_ENDIAN).putInt(t0.toInt()).put(3).put(item.toByte()).putInt(value).array(),
+        )
+        fun totals(resting: Int) = assertIs<FitHealthResult.Ok>(
+            FitHealthImporter.parse(build(File.MONITORING_B, item(4, 2_000), item(5, 300), item(6, resting), item(7, 20f.toRawBits()), item(11, 95))),
+        ).health.dayTotals
+        assertEquals(
+            listOf(MetricType.CALORIES to 2_000.0, MetricType.FLOORS to 6.0, MetricType.INTENSITY_MINUTES to 95.0).map { (type, v) -> DayTotal(type, ms(t0), v) },
+            totals(1_700),
+        )
+        assertEquals(emptyList(), totals(1_600))
     }
 
     @Test fun `sleep file without stages yields an estimated window from the raw samples`() {

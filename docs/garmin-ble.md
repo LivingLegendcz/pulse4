@@ -54,10 +54,12 @@ soubory vydají hodinky jen jednomu klientovi a Garmin Connect ho drží po celo
      zapnutí Bluetooth hned, a od spojení do poslechu telefon neusne. Soubor, u kterého pulse4 zmešká začátek,
      už nesloží; karta ho počítá mezi neúplné. Souběh s Garmin Connect po ranním spojení na telefonu zatím ověřený není.
    - Běží jako služba v popředí s oznámením, zapíná a vypíná ji uživatel na kartě hodinek (viz `BACKGROUND_WORK.md`).
-2. **Živé hodnoty** (`LiveValueReader`): tep, kroky, Body Battery a dech mají vlastní služby ML. pulse4 se k nim hlásí
+2. **Živé hodnoty** (`LiveValueReader`): tep, kroky, Body Battery, dech, kalorie, patra a minuty intenzity mají vlastní služby ML. pulse4 se k nim hlásí
    svým ID klienta, po přečtení kanály zavře a cizích se nedotýká. Spouští se tlačítkem „Přečíst hodnoty teď“ a
    po každé zachycené synchronizaci Garmin Connect (až přenos utichne, nejvýš jednou za 10 minut) a periodickou úlohou
-   po 2 hodinách jako záloha.
+   po 2 hodinách jako záloha. Když hodinky všechny služby odmítnou stavem 3, řeknou zároveň, na kterém páru
+   charakteristik to zkusit; pulse4 to tam zkusí jednou znovu. Týká se to jen živých hodnot: u stahování souborů (GFDI)
+   to ověřené není a mohlo by to rušit Garmin Connect, proto to pulse4 nedělá.
 
 **Stav: na fenixu 7 s telefonem Samsung funguje** (první zkouška 2026-12-26, testovací verze 26): telefon notifikace
 předal, pulse4 zachytil celý FIT soubor monitoringu a uložil z něj měření. Spánek, HRV a aktivity zatím ověřené
@@ -67,6 +69,10 @@ nejsou. Karta rozlišuje „připojeno, zatím nic nezachyceno“ a „data napo
 (`WatchWindows`). Body Battery, SpO2 a dech proto ukazují stejné poslední měření jako hodinky, s časem. Denní maximum
 Body Battery platí, jen když data dne začínají dopoledne; u stresu popisek řekne, odkdy průměr platí. Když tentýž den
 hlásí i účet Garmin, denní průměry se berou z něj.
+
+**Kalorie, patra a minuty intenzity** (`RUNNING_TOTALS`) jsou průběžné součty: na den je jeden řádek a platí vyšší
+hodnota. Čtou se ze živých služeb a ze souhrnu dne v souboru monitoringu (`WatchDaySummary`). Minuty intenzity jsou
+součet za tento týden, tak je hodinky počítají. Tyto tři údaje se nesdílejí.
 
 **Surová data v aplikaci.** Diagnostika i karta hodinek mají „Prohlédnout surová data“ (`CaptureReadout`): seznam
 zachycených souborů a záznamů provozu a u každého přečtené hodnoty, zprávy tak, jak je hodinky poslaly, a bajty.
@@ -94,6 +100,11 @@ zachycených souborů a záznamů provozu a u každého přečtené hodnoty, zpr
   před prvním paketem Garmin služby).
 - **Záznamy provozu se šifrují.** Záznam vzniká jen v paměti (limit ~8 MB) a na disk se uloží zapečetěný klíčem
   z Keystore jako ostatní data (`.gfdilog.enc`). Starší nešifrované záznamy se při prvním čtení zapečetí.
+- **Balíček je bez polohy z provozu a bez sériového čísla** (`BundlePrivacy`). Ze záznamu provozu se do balíčku dostane
+  čas, směr, velikost, správa kanálů a živé hodnoty; ostatní pakety se zkrátí na hlavičku, protože nesou polohu, údaje
+  o hodinkách a obsah souborů. Dekódovaný výpis má jen druhy zpráv. Ve FIT souborech se sériové číslo přepíše nulami
+  a součet se spočítá znovu. Trasy GPS v souborech aktivit zůstávají, proto se FIT soubory přikládají jen po zaškrtnutí.
+  V telefonu zůstává záznam celý. Z balíčku tedy nejde soubor znovu složit z provozu; k tomu slouží přiložené FIT soubory.
 - **Diagnostický ZIP** (rozšifrovaná data) se v telefonu maže hned po uložení, po sdílení do 15 minut a prošlé
   balíčky při každém startu aplikace.
 - **Souhlas zákonného zástupce.** Nezletilý čekající na souhlas nesynchronizuje (worker ani ruční spuštění),

@@ -2,6 +2,7 @@ package app.pulse4.ui
 
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
+import app.pulse4.domain.WatchWindows
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -74,7 +75,7 @@ data class MetricPeriodComparison(val average: Double, val previousAverage: Doub
 
 object MetricComparisons {
     /** Hodnota dneška během dne teprve roste, do průměru proto nepatří. */
-    val GROWING_TODAY = setOf(MetricType.STEPS, MetricType.STRESS)
+    val GROWING_TODAY = setOf(MetricType.STEPS, MetricType.STRESS) + WatchWindows.RUNNING_TOTALS
 
     private const val MIN_MEASUREMENTS = 3
     private const val MIN_COVERAGE = 2.0 / 3.0

@@ -36,7 +36,7 @@ Vše níže uvedené se zpracovává ve vašem telefonu. Nic z této tabulky se 
 | Tep, klidový tep, variabilita tepu (HRV), dech, SpO2 | Garmin, Withings | **Klidový tep: ano** (posílá ho pole „Tep: klidový tep“), řada tepu: ano, HRV: ano. Dech a SpO2: ne |
 | Ranní test HRV (RMSSD, průměrný tep, počet úderů, název zařízení) | Váš Bluetooth hrudní pás nebo hodinky v režimu vysílání tepu | Ne |
 | Spánek (délka, fáze, skóre, zdřímnutí) | Garmin | Délka a skóre: ano. **Fáze spánku a zdřímnutí se v této verzi neposílají**, přestože obrazovka sdílení pole „Spánek: fáze“ nabízí |
-| Body Battery, stres, kroky | Garmin | Body Battery: ano. Stres a kroky: ne |
+| Body Battery, stres, kroky, kalorie, vystoupaná patra, minuty intenzity | Garmin | Body Battery: ano. Ostatní: ne |
 | Aktivity: sport, čas, vzdálenost, okruhy, grafy a **GPS trasy** | Garmin (včetně původních souborů FIT), import FIT | Ano, v několika úrovních detailu, volitelně se zónou soukromí, která skryje okolí místa, např. domova |
 | Tréninkové plány a tréninky | Vytvořeny v aplikaci | Ano, s právem zobrazit, kopírovat, navrhovat změny nebo upravovat |
 | Rodinné profily Withings (jména, data narození) a váš e-mail u Withings | Váš účet Withings | Ne (viz níže funkce váhy od rodiče k dítěti) |
@@ -176,7 +176,7 @@ Aplikace se distribuuje přes Google Play. Google zpracovává informace o insta
 
 Obrazovka diagnostiky (slouží hlavně experimentálnímu přímému spojení s hodinkami Garmin) umí sestavit balíček ZIP pro vývojáře. **Nic se neposílá automaticky.** Balíček vznikne, jen když o něj požádáte, a telefon opustí, jen když ho sami nasdílíte nebo uložíte, po dialogu se souhlasem, který vyjmenuje jeho obsah.
 
-- **Co může obsahovat** (části volíte vy): informace o zařízení a aplikaci (model telefonu, verze Androidu, verze aplikace), dešifrovaný záznam komunikace Bluetooth s hodinkami, seznam souborů přijatých z hodinek, log aplikace, pokud jste ho měli zapnutý, a **jen když to zaškrtnete, původní soubory FIT z hodinek (nejvýše 60)**. Soubory FIT a záznam Bluetooth obsahují zdravotní údaje (tep, spánek, HRV, stres) a aktivity **včetně GPS tras**, ze kterých lze poznat, kde bydlíte. Balíček obsahuje také krátký záznam o vašem souhlasu.
+- **Co může obsahovat** (části volíte vy): informace o zařízení a aplikaci (model telefonu, verze Androidu, verze aplikace), záznam komunikace Bluetooth s hodinkami bez obsahu zpráv (jen jejich druh, čas a velikost a živé hodnoty: tep, kroky, Body Battery, dech, kalorie, patra a minuty intenzity), seznam souborů přijatých z hodinek, log aplikace, pokud jste ho měli zapnutý, a **jen když to zaškrtnete, původní soubory FIT z hodinek (nejvýše 60)**. Soubory FIT obsahují zdravotní údaje (tep, spánek, HRV, stres) a aktivity **včetně GPS tras**, ze kterých lze poznat, kde bydlíte. Sériové číslo hodinek aplikace z balíčku odstraní. Balíček obsahuje také krátký záznam o vašem souhlasu.
 - **Kdo ho dostane.** Ten, komu ho pošlete. Pošlete-li ho poskytovateli (kontakt v oddílu 2), stává se poskytovatel správcem osobních údajů v něm.
 - **Účel a právní základ.** Hledání a oprava chyb aplikace. Právním základem je váš **výslovný souhlas** (čl. 6 odst. 1 písm. a) GDPR a u zdravotních údajů čl. 9 odst. 2 písm. a) GDPR), který dáváte v dialogu se souhlasem. Poslání diagnostiky je dobrovolné a aplikace funguje i bez něj.
 - **Doba uchování.** Poskytovatel přijatý balíček smaže po vyřešení závady, **nejpozději do 30 dnů od přijetí**. Nikomu dalšímu ho nepředává a nepoužívá ho k žádnému jinému účelu.

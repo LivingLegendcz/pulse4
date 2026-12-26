@@ -39,6 +39,9 @@ object WatchWindows {
      */
     fun coverDayPeak(day: List<MetricObservation>): Boolean = day.any { !isWindow(it) || startHour(it) < NOON }
 
+    /** Průběžné součty hodinek: během dne jen rostou, hodnotou dne je nejvyšší stav a nesčítají se. */
+    val RUNNING_TOTALS: Set<MetricType> = setOf(MetricType.CALORIES, MetricType.FLOORS, MetricType.INTENSITY_MINUTES)
+
     /** Místní hodina začátku řádku. */
     fun startHour(obs: MetricObservation): Int = Instant.ofEpochMilli(obs.startUtcMs).atZone(ZoneId.of(obs.zoneId)).hour
 }

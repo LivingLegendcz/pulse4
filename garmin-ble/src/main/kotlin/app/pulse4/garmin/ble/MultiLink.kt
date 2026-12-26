@@ -61,6 +61,9 @@ enum class MlService(val code: Int) {
     REGISTRATION(4),
     REALTIME_HR(6),
     REALTIME_STEPS(7),
+    REALTIME_CALORIES(8),
+    REALTIME_FLOORS(9),
+    REALTIME_INTENSITY(10),
     REALTIME_HRV(12),
     REALTIME_BODY_BATTERY(20),
     REALTIME_RESPIRATION(21),
@@ -108,6 +111,16 @@ sealed interface MlMgmt {
 
         /** Číslo kanálu, jak ho nesou pakety: u MLR 3 bity, jinak celý handle. */
         val channel: Int get() = if (isReliable) handle and MlrHeader.MAX_HANDLE else handle
+
+        /** Odmítnutí stavem 3 nese místo kanálu číslo notifikační charakteristiky, na které to má telefon zkusit znovu (0x2810). */
+        val tryOn: UUID?
+            get() = GarminGatt.V2_PAIRS.map { it.first }.takeIf { status == MlRegisterStatus.ALREADY_IN_USE }
+                ?.firstOrNull { it.toString().substring(SHORT_ID) == "%04x".format((reliable shl Byte.SIZE_BITS) or handle) }
+
+        private companion object {
+            /** Kde je v UUID Garminu krátké číslo charakteristiky. */
+            val SHORT_ID = 4..7
+        }
     }
     data class CloseAllRequest(override val clientId: Long) : MlMgmt
     data class CloseAllResponse(override val clientId: Long, val status: Int) : MlMgmt

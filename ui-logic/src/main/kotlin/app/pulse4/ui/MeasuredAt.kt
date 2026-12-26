@@ -20,7 +20,7 @@ object MeasuredAt {
         MetricType.STRESS,
         MetricType.BODY_BATTERY,
         MetricType.RESTING_HEART_RATE,
-    )
+    ) + WatchWindows.RUNNING_TOTALS
 
     fun isDailyTotal(type: MetricType?): Boolean = type != null && type in DAILY_TOTALS
 

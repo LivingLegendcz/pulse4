@@ -1,5 +1,6 @@
 package app.pulse4.garmin.ble.tools
 
+import app.pulse4.domain.MetricType
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.fit.FitHealth
 import app.pulse4.fit.FitHealthImporter
@@ -81,6 +82,7 @@ data class CaptureReadout(val title: String, val read: List<String>, val raw: Li
             h.stepSamples.groupBy { it.activityType }.forEach { (type, s) ->
                 series("Kroky od půlnoci, druh pohybu $type", s.map { TimedValue(it.tMs, it.cumulativeSteps.toDouble()) }, f)
             }
+            h.dayTotals.groupBy { it.type }.forEach { (type, s) -> series(TOTAL_NAMES[type] ?: type.name, s.map { TimedValue(it.tMs, it.value) }, f) }
             series("HRV (ms)", h.hrvSamples, f)
             h.hrvSummary?.lastNightAvgMs?.let { add("HRV, průměr noci: ${number(it)} ms") }
             h.sleepAssessment?.overallScore?.let { add("Skóre spánku: $it") }
@@ -125,8 +127,15 @@ data class CaptureReadout(val title: String, val read: List<String>, val raw: Li
             MlService.REALTIME_HR -> "Tep"
             MlService.REALTIME_STEPS -> "Kroky"
             MlService.REALTIME_BODY_BATTERY -> "Body Battery"
-            else -> "Dech"
+            MlService.REALTIME_RESPIRATION -> "Dech"
+            else -> TOTAL_NAMES[LiveValueReader.TOTALS[service]] ?: service.name
         }
+
+        private val TOTAL_NAMES = mapOf(
+            MetricType.CALORIES to "Kalorie od půlnoci (kcal)",
+            MetricType.FLOORS to "Vystoupaná patra od půlnoci",
+            MetricType.INTENSITY_MINUTES to "Minuty intenzity tento týden",
+        )
 
         private fun number(v: Double): String = if (v % 1.0 == 0.0) v.toLong().toString() else "%.1f".format(java.util.Locale.ROOT, v).replace('.', ',')
 

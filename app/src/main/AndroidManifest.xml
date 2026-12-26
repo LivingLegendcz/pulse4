@@ -44,7 +44,11 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 
-    <queries><package android:name="com.google.android.apps.healthdata" /></queries>
+    <queries>
+        <package android:name="com.google.android.apps.healthdata" />
+        <!-- Tlačítko „Otevřít Garmin Connect“ na kartě hodinek. -->
+        <package android:name="com.garmin.android.apps.connectmobile" />
+    </queries>
 
     <application
         android:name=".Pulse4App"

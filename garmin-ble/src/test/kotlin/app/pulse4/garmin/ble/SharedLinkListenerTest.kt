@@ -1,0 +1,137 @@
+package app.pulse4.garmin.ble
+
+import app.pulse4.garmin.ble.sim.FakeGarminWatch
+import java.io.ByteArrayOutputStream
+import java.time.ZoneId
+import java.util.zip.Deflater
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** Garmin Connect tu zastupuje běžná synchronizace pulse4; posluchač dostává jen kopii toho, co hodinky posílají. */
+class SharedLinkListenerTest {
+    private val files = listOf(FitFixtures.sleep(), FitFixtures.hrv(), FitFixtures.monitoring(), FitFixtures.activity())
+
+    private object NoSink : GarminDataSink {
+        override suspend fun rawFile(entry: DirectoryEntry, bytes: ByteArray) = Unit
+        override suspend fun activityFit(entry: DirectoryEntry, bytes: ByteArray) = Unit
+        override suspend fun observations(items: List<app.pulse4.domain.MetricObservation>) = Unit
+    }
+
+    /** Pakety z hodinek během jedné synchronizace jiné aplikace. */
+    private suspend fun syncByOtherApp(reliable: Boolean = false, mtu: Int = 20, corrupt: Int? = null, files: List<ByteArray> = this.files): List<ByteArray> {
+        val watch = FakeGarminWatch(
+            files = files.mapIndexed { i, f -> FakeGarminWatch.SimFile(128, 32, i + 1, FitFixtures.night + i, f) },
+            maxWriteSize = mtu, chunkSize = 200, reliableTransport = reliable, gfdiHandle = 6, corruptChunkOnce = corrupt,
+        )
+        val heard = ArrayList<ByteArray>()
+        val tee = object : TrafficRecorder {
+            override fun rx(packet: ByteArray) { heard += packet }
+        }
+        val config = GfdiSessionConfig(clientId = 1, zone = ZoneId.of("Europe/Prague"))
+        assertEquals(files.size, GarminDirectSync(watch, config, InMemorySyncLedger(), NoSink, "acc", tee).run().files.downloaded)
+        return heard
+    }
+
+    private fun SharedLinkListener.hear(packets: List<ByteArray>, source: Int = SOURCE) = packets.flatMap { onPacket(source, it) }
+
+    private fun assertSameFiles(expected: List<ByteArray>, actual: List<ByteArray>) {
+        assertEquals(expected.map { it.toHex() }.sorted(), actual.map { it.toHex() }.sorted())
+    }
+
+    @Test fun `files synced by another app are heard whole over both transports`() = runTest {
+        for (reliable in listOf(false, true)) for (mtu in listOf(20, 244)) {
+            val listener = SharedLinkListener()
+            assertSameFiles(files, listener.hear(syncByOtherApp(reliable, mtu)))
+            assertEquals(files.size, listener.filesHeard)
+            assertEquals(0, listener.filesIncomplete)
+        }
+    }
+
+    @Test fun `part re-requested by the other app after a crc error does not damage the file`() = runTest {
+        for (reliable in listOf(false, true)) assertSameFiles(files, SharedLinkListener().hear(syncByOtherApp(reliable, corrupt = 3)))
+    }
+
+    @Test fun `repeated and overtaken reliable packets are put back in order`() = runTest {
+        val packets = syncByOtherApp(reliable = true)
+        val disturbed = ArrayList<ByteArray>()
+        packets.chunked(5).forEach { group ->
+            // Poslední dva pakety skupiny se prohodí a první se pošle ještě jednou, jako při opakování po ztrátě.
+            val swap = group.size == 5 && group.takeLast(2).all(MlrHeader::isReliable)
+            disturbed += if (swap) group.take(3) + group[4] + group[3] + listOf(group[0]).filter(MlrHeader::isReliable) else group
+        }
+        assertSameFiles(files, SharedLinkListener().hear(disturbed))
+    }
+
+    @Test fun `joining after registration still finds the following files`() = runTest {
+        for (reliable in listOf(false, true)) {
+            val packets = syncByOtherApp(reliable, mtu = 100)
+            val listener = SharedLinkListener()
+            // Bez správy kanálů a bez začátku spojení: první soubor nemusí být celý, další ano.
+            val late = packets.drop(packets.size / 3).filter { it[0].toInt() != MultiLink.MGMT_HANDLE }
+            val got = listener.hear(late)
+            assertTrue(got.isNotEmpty(), "spolehlivý=$reliable")
+            assertTrue(got.all { g -> files.any { it.contentEquals(g) } })
+            assertTrue(listener.messagesHeard > 0)
+        }
+    }
+
+    @Test fun `long outage costs only the affected file and never yields a damaged one`() = runTest {
+        val random = java.util.Random(1)
+        val files = List(8) { FitFixtures.envelope(ByteArray(1_000).also(random::nextBytes)) }
+        for (reliable in listOf(false, true)) {
+            val packets = syncByOtherApp(reliable, files = files)
+            val from = packets.size / 2
+            val listener = SharedLinkListener()
+            val got = listener.hear(packets.take(from) + packets.drop(from + 30))
+            assertTrue(got.size in files.size - 3 until files.size, "spolehlivý=$reliable: ${got.size}")
+            assertTrue(got.all { g -> files.any { it.contentEquals(g) } })
+        }
+    }
+
+    @Test fun `raw file channel of newer firmware ends with close and may be compressed`() {
+        fun stream(content: ByteArray, prefix: ByteArray): List<ByteArray> {
+            val handle = 0x83
+            val seq = MlrChannel(3)
+            return listOf(MultiLink.encode(MlMgmt.RegisterResponse(1, 0x4018, 0, handle, 1))) +
+                seq.prepareData(prefix + content, 100, 0L) +
+                listOf(MultiLink.encode(MlMgmt.CloseHandleResponse(1, 0x4018, handle, 0)))
+        }
+        val fit = FitFixtures.monitoring()
+        for (content in listOf(fit, deflate(fit, raw = false), deflate(fit, raw = true))) for (prefix in listOf(ByteArray(0), ByteArray(3))) {
+            assertContentEquals(fit, SharedLinkListener().hear(stream(content, prefix)).single())
+        }
+        assertEquals(emptyList(), SharedLinkListener().hear(stream(ByteArray(500) { it.toByte() }, ByteArray(3))))
+    }
+
+    @Test fun `foreign channels and garbage are ignored`() {
+        val listener = SharedLinkListener()
+        val random = java.util.Random(7)
+        val got = listener.hear(List(5_000) { ByteArray(1 + random.nextInt(40)).also(random::nextBytes) })
+        assertEquals(emptyList(), got + listener.onDisconnected())
+        assertEquals(0, listener.filesHeard)
+        assertEquals(emptyList(), listener.onPacket(SOURCE, ByteArray(0)))
+    }
+
+    @Test fun `disconnect drops the unfinished file and the next connection starts clean`() = runTest {
+        val listener = SharedLinkListener()
+        val packets = syncByOtherApp()
+        listener.hear(packets.take(packets.size / 2))
+        assertEquals(emptyList(), listener.onDisconnected())
+        assertSameFiles(files, listener.hear(packets))
+    }
+
+    private fun deflate(data: ByteArray, raw: Boolean): ByteArray {
+        val d = Deflater(Deflater.DEFAULT_COMPRESSION, raw).apply { setInput(data); finish() }
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(1024)
+        while (!d.finished()) out.write(buf, 0, d.deflate(buf))
+        return out.toByteArray()
+    }
+
+    private companion object {
+        const val SOURCE = 0x2810
+    }
+}

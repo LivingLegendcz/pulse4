@@ -1,0 +1,141 @@
+package app.pulse4.garmin.ble
+
+import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.fit.FitHealth
+import app.pulse4.fit.StepSample
+import app.pulse4.fit.TimedValue
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** Hodnoty, které hodinky v tu chvíli ukazují. Prázdné pole = hodinky ho neposlaly nebo ho drží jiná aplikace. */
+data class LiveSnapshot(
+    val tMs: Long,
+    val heartRate: List<TimedValue> = emptyList(),
+    val steps: Long? = null,
+    val bodyBattery: Int? = null,
+    val respiration: Int? = null,
+    /** Služby, které hodinky nepustily (stav registrace). */
+    val refused: Map<MlService, Int> = emptyMap(),
+) {
+    val isEmpty: Boolean get() = heartRate.isEmpty() && steps == null && bodyBattery == null && respiration == null
+
+    /** Stejný tvar jako obsah souborů z hodinek, takže se ukládá a slučuje podle stejných pravidel. */
+    fun toHealth() = FitHealth(
+        info = null,
+        heartRate = heartRate,
+        stepSamples = listOfNotNull(steps?.let { StepSample(tMs, activityType = 0, cumulativeSteps = it) }),
+        bodyBattery = listOfNotNull(bodyBattery?.let { TimedValue(tMs, it.toDouble()) }),
+        respiration = listOfNotNull(respiration?.let { TimedValue(tMs, it.toDouble()) }),
+    )
+}
+
+/**
+ * Přečte živé hodnoty vlastními kanály ML. Na rozdíl od souborů (GFDI) mají služby živých hodnot vlastní registraci,
+ * takže je hodinky mohou dát i vedle Garmin Connect. pulse4 se přihlásí svým ID klienta, cizích kanálů se nedotýká
+ * (žádné CLOSE_ALL) a své po přečtení zase zavře.
+ */
+class LiveValueReader(
+    private val link: GattLink,
+    private val clientId: Long,
+    private val recorder: TrafficRecorder = TrafficRecorder.None,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    private val channels = HashMap<Int, MlService>()
+    private var snapshot = LiveSnapshot(0L)
+
+    suspend fun read(collectMs: Long = COLLECT_MS): LiveSnapshot {
+        try {
+            for (service in SERVICES) register(service)
+            if (channels.isNotEmpty()) withTimeoutOrNull(collectMs) { while (!complete()) onPacket(next()) }
+        } finally {
+            // Spojení drží dál Garmin Connect, takže nezavřený kanál by hodinky posílaly dál. Zavřít i při zrušení.
+            withContext(NonCancellable) {
+                for ((handle, service) in channels) {
+                    runCatchingCancellable { send(MultiLink.encode(MlMgmt.CloseHandleRequest(clientId, service.code, handle))) }
+                }
+            }
+        }
+        return snapshot.copy(tMs = clock())
+    }
+
+    private suspend fun register(service: MlService) {
+        send(MultiLink.encode(MlMgmt.RegisterRequest(clientId, service.code)))
+        val answer = withTimeoutOrNull(REGISTER_MS) {
+            var found: MlMgmt.RegisterResponse? = null
+            while (found == null) found = onPacket(next())?.takeIf { it.clientId == clientId && it.service == service.code }
+            found
+        }
+        when {
+            answer == null -> recorder.note("Živé hodnoty: ${service.name} bez odpovědi")
+            !answer.ok || answer.isReliable -> {
+                recorder.note("Živé hodnoty: ${service.name} odmítnuto (${MlRegisterStatus.describe(answer.status)})")
+                snapshot = snapshot.copy(refused = snapshot.refused + (service to answer.status))
+            }
+            else -> {
+                channels[answer.handle] = service
+                // Tep se začne posílat až po pokynu; ostatní služby posílají samy.
+                if (service == MlService.REALTIME_HR) send(byteArrayOf(answer.handle.toByte(), START))
+            }
+        }
+    }
+
+    private suspend fun next(): ByteArray =
+        link.incoming.receiveCatching().getOrNull()?.also(recorder::rx) ?: throw GarminProtocolException("Spojení s hodinkami bylo ukončeno")
+
+    private suspend fun send(packet: ByteArray) {
+        recorder.tx(packet)
+        link.write(packet)
+    }
+
+    private fun complete(): Boolean = channels.values.all { s ->
+        when (s) {
+            MlService.REALTIME_HR -> snapshot.heartRate.size >= HEART_RATE_SAMPLES
+            MlService.REALTIME_STEPS -> snapshot.steps != null
+            MlService.REALTIME_BODY_BATTERY -> snapshot.bodyBattery != null
+            else -> snapshot.respiration != null
+        }
+    }
+
+    /** Vrátí odpověď na registraci, jinak si z paketu vezme hodnotu. Nečitelný paket se přeskočí. */
+    private fun onPacket(packet: ByteArray): MlMgmt.RegisterResponse? = try {
+        val handle = packet.firstOrNull()?.toInt()
+        if (handle == MultiLink.MGMT_HANDLE) {
+            MultiLink.decodeMgmt(packet) as? MlMgmt.RegisterResponse
+        } else {
+            channels[handle]?.let { onValue(it, LeReader(packet, start = 1)) }
+            null
+        }
+    } catch (e: GarminProtocolException) {
+        recorder.note("Živé hodnoty: nečitelný paket (${e.message})")
+        null
+    }
+
+    private fun onValue(service: MlService, r: LeReader) {
+        snapshot = when (service) {
+            MlService.REALTIME_HR -> {
+                r.u8() // druh záznamu
+                val bpm = r.u8()
+                if (bpm in HEART_RATE_RANGE) snapshot.copy(heartRate = snapshot.heartRate + TimedValue(clock(), bpm.toDouble())) else snapshot
+            }
+            MlService.REALTIME_STEPS -> snapshot.copy(steps = r.u32().takeIf { it <= MAX_DAILY_STEPS } ?: snapshot.steps)
+            MlService.REALTIME_BODY_BATTERY -> snapshot.copy(bodyBattery = r.u8().takeIf { it in BODY_BATTERY_RANGE } ?: snapshot.bodyBattery)
+            MlService.REALTIME_RESPIRATION -> snapshot.copy(respiration = r.u8().takeIf { it in RESPIRATION_RANGE } ?: snapshot.respiration)
+            else -> snapshot
+        }
+    }
+
+    companion object {
+        val SERVICES = listOf(MlService.REALTIME_HR, MlService.REALTIME_STEPS, MlService.REALTIME_BODY_BATTERY, MlService.REALTIME_RESPIRATION)
+        const val COLLECT_MS = 20_000L
+        private const val REGISTER_MS = 3_000L
+        private const val HEART_RATE_SAMPLES = 5
+        private const val START: Byte = 1
+        private const val MAX_DAILY_STEPS = 200_000L
+
+        // Mimo tyto meze posílají hodinky „neznámo“ (např. 127 u Body Battery, záporný dech, tep 0).
+        private val HEART_RATE_RANGE = 25..250
+        private val BODY_BATTERY_RANGE = 0..100
+        private val RESPIRATION_RANGE = 3..60
+    }
+}

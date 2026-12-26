@@ -64,6 +64,8 @@ class FakeGarminWatch(
     private val disconnectAfterFileChunks: Int? = null,
     /** GFDI drží jiný klient (připojený Garmin Connect): registrace skončí stavem 3, jako na fenixu 7. */
     private val gfdiHeldByOtherClient: Boolean = false,
+    /** Živé hodnoty (obsah paketu služby), které hodinky dají i vedle klienta, který drží GFDI. */
+    private val live: Map<MlService, ByteArray> = emptyMap(),
 ) : GattLink {
     /**
      * Chování skutečných hodinek při pokračování zatím nikdo neověřil (Gadgetbridge pokračování nepoužívá), proto
@@ -123,6 +125,9 @@ class FakeGarminWatch(
     var downloadsStarted = 0
         private set
 
+    /** Otevřené kanály živých hodnot (handle → služba). */
+    val liveChannels = HashMap<Int, MlService>()
+
     /** Žádosti o stažení v pořadí, jak přišly (pro aserce pokračování). */
     val downloadRequests = ArrayList<DownloadRequest>()
 
@@ -160,8 +165,11 @@ class FakeGarminWatch(
                 }
             }
             b0 == gfdiHandle -> for (frame in assembler.push(packet.copyOfRange(1, packet.size))) onMessage(GfdiCodec.decode(frame))
+            liveChannels[b0] == MlService.REALTIME_HR && packet[1].toInt() == 1 -> repeat(LIVE_REPEATS) { pushLive(b0) }
         }
     }
+
+    private fun pushLive(handle: Int) = notifyRaw(byteArrayOf(handle.toByte()) + live.getValue(liveChannels.getValue(handle)))
 
     private fun violation(text: String) {
         violations += text
@@ -194,9 +202,20 @@ class FakeGarminWatch(
                 mlr = null
                 notifyRaw(MultiLink.encode(MlMgmt.CloseAllResponse(clientId, 0)))
             }
-            MGMT_REGISTER -> onRegister(clientId, service, last)
+            MGMT_REGISTER -> MlService.of(service)?.takeIf { it in live }?.let { onRegisterLive(clientId, it) } ?: onRegister(clientId, service, last)
+            MGMT_CLOSE_HANDLE -> {
+                if (liveChannels.remove(last)?.code != service) violation("CLOSE_HANDLE: kanál $last nepatří službě $service")
+                notifyRaw(MultiLink.encode(MlMgmt.CloseHandleResponse(clientId, service, last, 0)))
+            }
             else -> violation("správa kanálů: nečekaný typ $type")
         }
+    }
+
+    private fun onRegisterLive(clientId: Long, service: MlService) {
+        val handle = LIVE_HANDLE + service.code
+        liveChannels[handle] = service
+        notifyRaw(MultiLink.encode(MlMgmt.RegisterResponse(clientId, service.code, MlRegisterStatus.SUCCESS, handle, 0)))
+        if (service != MlService.REALTIME_HR) pushLive(handle)
     }
 
     private fun onRegister(clientId: Long, service: Int, reliability: Int) {
@@ -208,9 +227,11 @@ class FakeGarminWatch(
         val busy = MlMgmt.RegisterResponse(clientId, service, MlRegisterStatus.ALREADY_IN_USE, 0, 0)
         if (gfdiHeldByOtherClient && service == MlService.GFDI.code) return notifyRaw(MultiLink.encode(busy))
         val ok = service == MlService.GFDI.code
-        val reliableFlag = if (ok && reliableTransport) 1 else 0
-        if (ok && reliableTransport) mlr = MlrChannel(gfdiHandle)
-        notifyRaw(MultiLink.encode(MlMgmt.RegisterResponse(clientId, service, if (ok) 0 else 1, if (ok) gfdiHandle else 0, reliableFlag)))
+        val reliable = ok && reliableTransport
+        if (reliable) mlr = MlrChannel(gfdiHandle)
+        val handle = if (reliable) MlrHeader.RELIABLE_FLAG or gfdiHandle else gfdiHandle // 0x86 = spolehlivý kanál 6
+        val answer = MlMgmt.RegisterResponse(clientId, service, if (ok) 0 else 1, if (ok) handle else 0, if (reliable) 1 else 0)
+        notifyRaw(MultiLink.encode(answer))
         if (ok) {
             send(device.toMessage())
             send(Configuration(ByteArray(15) { 0x7F }).toMessage())
@@ -441,7 +462,10 @@ class FakeGarminWatch(
         const val TIME_REFERENCE = 42L
         private const val MGMT_REQUEST_BYTES = 13
         private const val MGMT_REGISTER = 0
+        private const val MGMT_CLOSE_HANDLE = 2
         private const val MGMT_CLOSE_ALL = 5
+        private const val LIVE_HANDLE = 32
+        private const val LIVE_REPEATS = 5
         private const val RELIABLE_REQUESTED = 2
         private const val AUTH_UNKNOWN = 3
         private const val AUTH_FLAGS = 0x11L

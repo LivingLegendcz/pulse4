@@ -14,10 +14,11 @@
 
     <!-- Watch and chest strap connection: connectedDevice service (I-04) -->
     <string name="play_ble_channel_name">Watch and chest strap connection</string>
-    <string name="play_ble_channel_description">Shown while a watch sync or a morning measurement that you started is running.</string>
+    <string name="play_ble_channel_description">Shown while a watch sync, a morning measurement or reading alongside Garmin Connect that you turned on is running.</string>
     <string name="play_ble_session_title">Pulse4 is connected to a device</string>
     <string name="play_ble_session_watch">Syncing data from the watch</string>
     <string name="play_ble_session_hrv">Morning HRV measurement in progress</string>
+    <string name="play_ble_session_listen">Keeping a copy of the data Garmin Connect takes from the watch</string>
     <string name="play_ble_session_action_cancel">Stop</string>
     <string name="play_ble_session_cancelled">Sync cancelled.</string>
 

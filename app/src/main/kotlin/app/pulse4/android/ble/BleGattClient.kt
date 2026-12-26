@@ -142,15 +142,16 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
         notifications.close(err)
     }
 
+    /** @param whenAvailable nečekat jen na zařízení v dosahu: spojit se, jakmile se objeví (do [timeoutMs]). */
     @Suppress("ThrowsCount")
-    suspend fun connect(timeoutMs: Long = CONNECT_TIMEOUT_MS, requireBond: Boolean = false) {
+    suspend fun connect(timeoutMs: Long = CONNECT_TIMEOUT_MS, requireBond: Boolean = false, whenAvailable: Boolean = false) {
         if (!BlePermissions.granted(context)) throw BleException("Chybí oprávnění „Zařízení v okolí“ (BLUETOOTH_CONNECT)")
         if (requireBond) {
             BondPolicy.require(device.bondState)
             watchBondLoss()
         }
         @Suppress("DEPRECATION") // Android 17 přidává přetížení s BluetoothGattConnectionSettings; minSdk 28 vyžaduje tuto variantu.
-        gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
+        gatt = device.connectGatt(context, whenAvailable, callback, BluetoothDevice.TRANSPORT_LE)
             ?: throw BleException("Nelze otevřít GATT spojení")
         try {
             withTimeout(timeoutMs) { connected.await() }
@@ -172,6 +173,15 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
         val g = requireGatt()
         runCatchingCancellable { op(GattOpKind.REQUEST_MTU) { g.requestMtu(wanted) } }
         return mtu
+    }
+
+    /**
+     * Požádá jen telefon, aby pulse4 předával notifikace charakteristiky, které si u zařízení zapnula jiná aplikace.
+     * Do zařízení se nic nezapíše (na rozdíl od [enableNotifications]). `false` = zařízení charakteristiku nemá.
+     */
+    fun listen(service: UUID, characteristic: UUID): Boolean {
+        val c = requireGatt().getService(service)?.getCharacteristic(characteristic) ?: return false
+        return requireGatt().setCharacteristicNotification(c, true)
     }
 
     @Suppress("ThrowsCount")

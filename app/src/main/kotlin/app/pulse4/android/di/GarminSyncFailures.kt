@@ -15,10 +15,10 @@ import kotlinx.coroutines.TimeoutCancellationException
 internal object GarminSyncFailures {
     private const val TAG = "GarminSync"
 
-    /** Hodinky drží připojený Garmin Connect; souběžné stahování přes Bluetooth nejde, nabídnout cesty, které jdou. */
-    const val BUSY_WITH_CONNECT = "Hodinky teď drží Garmin Connect: přenos dat z hodinek přes Bluetooth smí mít jen jedna " +
-        "aplikace naráz. Stejná data, jaká jdou do Garmin Connect, načtete přes „Načíst Garmin“ (Garmin účet) " +
-        "nebo kabelem USB-C. Přímé Bluetooth funguje jen se samostatným párováním bez Garmin Connect."
+    /** Hodinky drží připojený Garmin Connect a druhé stahování odmítnou; nabídnout cesty, které vedle něj jdou. */
+    const val BUSY_WITH_CONNECT = "Hodinky teď drží Garmin Connect a soubory vydají jen jedné aplikaci. Na kartě hodinek " +
+        "zapněte „Spolu s Garmin Connect“: Pulse4 si pak uloží kopii dat, která si Garmin Connect bere. " +
+        "Stejná data načtete i přes „Načíst Garmin“ (Garmin účet) nebo kabelem USB-C."
 
     /**
      * @param what začátek věty, např. „Synchronizace“ nebo „USB synchronizace“.

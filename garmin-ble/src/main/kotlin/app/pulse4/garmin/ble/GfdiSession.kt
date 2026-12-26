@@ -51,13 +51,6 @@ data class GfdiSessionConfig(
     val firstPairing: Boolean = false,
     /** Odpovědět na AUTH_NEGOTIATION (5101) souhlasem s ozvěnou žádosti (moderní hodinky po BLE bondu). */
     val acceptAuthNegotiation: Boolean = true,
-    /**
-     * Poslat na začátku CLOSE_ALL (vyčistí staré kanály klienta). V koexistenčním režimu vedle Garmin Connect
-     * vypnuto, aby se nerušilo cizí spojení.
-     */
-    val sendCloseAll: Boolean = true,
-    /** Poslat po SYNC_READY událost HOST_DID_ENTER_FOREGROUND (v koexistenčním režimu vypnuto). */
-    val sendForegroundEvent: Boolean = true,
     /** Schopnosti hlášené hodinkám v CONFIGURATION. */
     val hostCapabilities: HostCapabilities = HostCapabilities.SYNC_AND_TIME,
     /** Požádat při registraci o spolehlivý transport (MLR). Hodinky ho mohou zapnout i samy. */
@@ -135,8 +128,8 @@ class GfdiSession(
     suspend fun connect(): GfdiConnected {
         closeOldChannels()
         val reg = registerGfdiChannel()
-        val reliable = reg.reliable != 0
-        if (reliable && mlr == null) mlr = MlrChannel(reg.handle)
+        val reliable = reg.isReliable
+        if (reliable && mlr == null) mlr = MlrChannel(reg.channel)
         gfdiHandle = reg.handle
         recorder.note("GFDI handle=${reg.handle} transport=${if (reliable) "MLR" else "ML"}")
 
@@ -157,7 +150,7 @@ class GfdiSession(
             send(SystemEvent.SETUP_WIZARD_COMPLETE.toMessage())
         }
         send(SystemEvent.SYNC_READY.toMessage())
-        if (config.sendForegroundEvent) send(SystemEvent.HOST_DID_ENTER_FOREGROUND.toMessage())
+        send(SystemEvent.HOST_DID_ENTER_FOREGROUND.toMessage())
         return GfdiConnected(info, watchConfig, reg.handle, reliable, askSupportedFileTypes())
     }
 
@@ -173,10 +166,6 @@ class GfdiSession(
     }
 
     private suspend fun closeOldChannels() {
-        if (!config.sendCloseAll) {
-            recorder.note("Koexistenční režim: přeskakuji CLOSE_ALL")
-            return
-        }
         withTimeoutOrNull(RELAXED_MS) {
             sendMgmt(MlMgmt.CloseAllRequest(config.clientId))
             // Starší firmware na CLOSE_ALL neodpovídá; po krátké pauze pokračujeme registrací.
@@ -369,7 +358,7 @@ class GfdiSession(
         // dřív než se probudí connect(), a ty pakety nesmí skončit jako „neznámý handle“.
         if (m is MlMgmt.RegisterResponse && m.service == MlService.GFDI.code && m.ok) {
             gfdiHandle = m.handle
-            mlr = if (m.reliable != 0) MlrChannel(m.handle) else null
+            mlr = if (m.isReliable) MlrChannel(m.channel) else null
             assembler.reset()
         }
         if (!mgmt.trySend(m).isSuccess) recorder.note("Zahozena zpráva správy kanálů (plná fronta)")

@@ -1,6 +1,7 @@
 package app.pulse4.android.di
 
 import app.pulse4.android.data.AppDatabase
+import app.pulse4.android.ui.GarminDirectTexts
 import app.pulse4.android.withJdbcRoomDb
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Quality
@@ -8,8 +9,11 @@ import app.pulse4.fit.FitHealth
 import app.pulse4.fit.SleepAssessment
 import app.pulse4.fit.SleepSegment
 import app.pulse4.fit.SleepStage
+import app.pulse4.fit.StepSample
 import app.pulse4.fit.TimedValue
 import app.pulse4.garmin.ble.GarminDirectMapper
+import app.pulse4.garmin.ble.LiveSnapshot
+import app.pulse4.garmin.ble.MlService
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -78,5 +82,35 @@ class GarminDirectStoreTest {
         val row = db.live(MetricType.RESTING_HEART_RATE).single()
         assertEquals(52.0, row.value)
         assertEquals(Quality.OK.name, row.quality)
+    }
+
+    @Test
+    fun `live values are stored and later replaced by the higher step count from a file`() = withJdbcRoomDb { db ->
+        val noon = night + 13 * 60 * minute
+        db.put(LiveSnapshot(noon, listOf(TimedValue(noon, 61.0)), steps = 5_000, bodyBattery = 70).toHealth())
+        db.put(FitHealth(info = null, stepSamples = listOf(StepSample(noon + minute, 6, 5_300))))
+        assertEquals(listOf(5_300.0), db.live(MetricType.STEPS).map { it.value })
+        assertEquals(listOf(61.0), db.live(MetricType.HEART_RATE).map { it.value })
+        assertEquals(listOf(70.0), db.live(MetricType.BODY_BATTERY).map { it.value })
+    }
+
+    @Test
+    fun `card tells apart waiting, silence and data really heard from the watch`() {
+        val time = { ms: Long -> "v $ms" }
+        val nothing = WatchListenStatus(enabled = true, lastHeardMs = null, lastFileMs = null, files = 0, incomplete = 0)
+        val heard = nothing.copy(lastHeardMs = 15, lastFileMs = 16, files = 3, incomplete = 1)
+        val lines = listOf(
+            GarminDirectTexts.listenState(WatchListenPhase.OFF, nothing, time),
+            GarminDirectTexts.listenState(WatchListenPhase.WAITING, heard, time),
+            GarminDirectTexts.listenState(WatchListenPhase.CONNECTED, nothing, time),
+            GarminDirectTexts.listenState(WatchListenPhase.CONNECTED, heard, time),
+        )
+        assertEquals(4, lines.toSet().size)
+        assertTrue("v 15" in lines.last())
+        assertEquals(null, GarminDirectTexts.listenFiles(nothing, time))
+        assertEquals("Uloženo z hodinek: 3 soubory, naposledy v 16. Nedošlo celých: 1.", GarminDirectTexts.listenFiles(heard, time))
+        assertEquals("Teď v hodinkách: tep 61, kroky 5000.", GarminLiveTexts.describe(LiveSnapshot(1, listOf(TimedValue(1, 61.0)), steps = 5_000)))
+        assertEquals(GarminLiveTexts.BUSY, GarminLiveTexts.describe(LiveSnapshot(1, refused = mapOf(MlService.REALTIME_HR to 3))))
+        assertEquals(GarminLiveTexts.NOTHING, GarminLiveTexts.describe(LiveSnapshot(1)))
     }
 }

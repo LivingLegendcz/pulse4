@@ -123,7 +123,7 @@ class SessionTest {
     @Test fun `gfdi held by garmin connect surfaces as channel busy with a note in the traffic log`() = runTest {
         val w = FakeGarminWatch(files = emptyList(), gfdiHeldByOtherClient = true)
         val log = StringWriter()
-        val s = GfdiSession(w, GfdiSessionConfig(clientId = 9, zone = zone, sendCloseAll = false), GfdiLogRecorder(log) { 0L })
+        val s = GfdiSession(w, GfdiSessionConfig(clientId = 9, zone = zone), GfdiLogRecorder(log) { 0L })
         s.start(backgroundScope)
         val e = assertFailsWith<GarminChannelBusyException> { s.connect() }
         assertEquals(MlService.GFDI.code, e.service)
@@ -195,32 +195,5 @@ class SessionTest {
         assertEquals(0, stats.badFrames)
         assertTrue(decoded.contains("MLR-ACK"), decoded.toString())
         assertTrue((stats.counts["AUTH_NEGOTIATION"] ?: 0) == 1)
-    }
-
-    @Test fun `coexistence mode skips CLOSE_ALL and HOST_DID_ENTER_FOREGROUND while syncing over MLR`() = runTest {
-        val w = FakeGarminWatch(
-            files = listOf(
-                FakeGarminWatch.SimFile(128, 32, 1, FitFixtures.night + 36000, FitFixtures.monitoring()),
-            ),
-            maxWriteSize = 20,
-            chunkSize = 180,
-            reliableTransport = true,
-            requireAuthNegotiation = true,
-        )
-        val cfg = GfdiSessionConfig(
-            clientId = 999,
-            zone = zone,
-            firstPairing = false,
-            sendCloseAll = false,
-            sendForegroundEvent = false,
-        )
-        val r = GarminDirectSync(w, cfg, InMemorySyncLedger(), MemorySink(), "acc").run()
-        assertEquals(1, r.files.downloaded)
-        assertTrue(!w.closedAll, "Koexistenční režim nesmí posílat CLOSE_ALL")
-        assertTrue(w.hostAckedAuthNegotiation)
-        assertTrue(
-            w.received.none { it.id == GfdiId.SYSTEM_EVENT && it.payload[0].toInt() == SystemEvent.HOST_DID_ENTER_FOREGROUND.code },
-            "Koexistenční režim nesmí posílat HOST_DID_ENTER_FOREGROUND",
-        )
     }
 }

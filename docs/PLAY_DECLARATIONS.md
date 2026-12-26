@@ -80,8 +80,9 @@ If the owner prefers the first production release without any Play review of a `
 
 ### 2.2 `connectedDevice`: Bluetooth sessions (`BleSessionService`)
 
-- **What it does.** Runs only while a Bluetooth LE session the user started is in progress: a manual sync with a paired Garmin watch, or the morning HRV measurement with a heart-rate strap or watch.
-- **User control.** Started by a tap in the app, with a visible notification; it stops by itself when the session ends. Periodic watch sync does not use it (WorkManager job).
+- **What it does.** Runs only while a Bluetooth LE session the user started, or the opt-in reading below, is in progress: a manual sync with a paired Garmin watch, or the morning HRV measurement with a heart-rate strap or watch.
+- **Reading alongside Garmin Connect (opt-in).** When the user turns it on for their paired watch, the service stays connected to the watch and stores a copy of the files it sends to the phone. It resumes after a restart of the phone and stops with one tap in the notification or on the watch card.
+- **User control.** Started by a tap in the app, with a visible notification; a sync or a measurement stops by itself when the session ends. Periodic watch sync does not use it (WorkManager job).
 - **Permission.** `BLUETOOTH_CONNECT` (granted before the service starts). The device is chosen in Android's companion-device dialog.
 - **Demo video script.** Open the morning HRV test, start the measurement with a strap, show the notification, lock the screen, show that the measurement finishes and the notification disappears.
 

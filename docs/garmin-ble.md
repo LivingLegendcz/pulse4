@@ -28,23 +28,38 @@ potvrdit záznamem provozu (viz níže). Seznam všech protokolových konstant a
 - Surové FIT soubory se ukládají šifrovaně (`noBackupFilesDir/garmin-ble/fit/*.fit.enc`, omezeno na 60 souborů / 32 MB) pro pozdější přepočet.
 - Synchronizace na pozadí přes WorkManager každé 2 hodiny (plán přežije restart telefonu), ruční synchronizace v kartě.
 - Hodinky se nemění: soubory se po stažení **neoznačují** jako archivované (`FileSyncOptions.archiveAfterDownload = false`).
-- **Koexistenční režim vedle Garmin Connect (experimentální):** v kartě *Garmin přímo z hodinek* lze vybrat už spárované hodinky
-  z Android Bluetooth (bez odpárování z Garmin Connect). Pulse4 pak zkusí záložní GATT pár (`2811/2821` / `2812/2822`),
-  neposílá `CLOSE_ALL`, `PAIR_COMPLETE` ani `HOST_DID_ENTER_FOREGROUND` a soubory nearchivuje. Pokud firmware druhý GFDI
-  kanál odmítne nebo odpojí Garmin Connect, lze přepnout na samostatné párování nebo použít USB-C MTP.
-  **Výsledek na fenixu 7 (2026-12-26, verze 0.2.18): nejde.** Registrace GFDI skončila stavem 3, který veřejný popis
-  protokolu (dokumentace Gadgetbridge „Garmin Protocol“) uvádí jako ALREADY_IN_USE: službu GFDI drží jiný klient,
-  tedy připojený Garmin Connect (klient s ID 1). Hodinky přidělují GFDI jen jednomu klientovi naráz a Garmin Connect
-  ho drží po celou dobu spojení. Souběžně s Garmin Connect tedy přes Bluetooth historii (FIT soubory) stáhnout nelze.
-  Data, která jdou do Garmin Connect, má pulse4 přes konektor Garmin účtu („Načíst Garmin“) nebo kabelem USB-C.
-  Aplikace stav 3 hlásí srozumitelně a tuto cestu nenabízí jako první volbu.
+- **Čtení vedle Garmin Connect** (hodinky zůstávají spárované s Garmin Connect), viz samostatný oddíl níže.
 - **USB-C MTP s automatickým otevřením:** po připojení hodinek Garmin (USB VID `0x091E`) kabelem k telefonu Android nabídne
   otevření Pulse4 přímo na záložce *Nastavení → Zdroje dat*.
 - V release buildu je experimentální BLE karta i záložka Diagnostika skrytá za přepínač v *Nastavení → Jednotky & Mapy → O aplikaci*. USB-C MTP je dostupné přímo ve *Zdrojích dat*.
 
+## Čtení vedle Garmin Connect
+
+**Co nejde:** druhé stahování. Registrace GFDI na fenixu 7 (2026-12-26, verze 0.2.18) skončila stavem 3 (ALREADY_IN_USE):
+soubory vydají hodinky jen jednomu klientovi a Garmin Connect ho drží po celou dobu spojení. pulse4 to proto už nezkouší.
+
+**Co se používá místo toho:**
+
+1. **Odposlech přenosu** (`SharedLinkListener`, `GarminWatchListener`). Telefon má s hodinkami jediné spojení a
+   notifikace předává každé aplikaci, která si o ně v telefonu řekla (`setCharacteristicNotification`). pulse4 se
+   připojí k existujícímu spojení, zapíše se k charakteristikám `2810` až `2814` a skládá z nich stejné FIT soubory,
+   které si právě stahuje Garmin Connect. **Hodinkám nic nezapisuje**: žádná registrace, potvrzení ani zápis CCCD.
+   - Umí GFDI přes ML i MLR (opakované a předběhnuté pakety), připojení uprostřed spojení a novější přenos, kde
+     obsah souboru jde vlastním kanálem (služby `0x2018` až `0xE018`), i zabalený.
+   - Ukládá se jen soubor, který projde kontrolou celého FIT souboru. Ostatní provoz se zahazuje bez čtení.
+   - Data přijdou, až si je Garmin Connect vezme (sám, nebo po stažení obrazovky dolů).
+   - Běží jako služba v popředí s oznámením, zapíná a vypíná ji uživatel na kartě hodinek (viz `BACKGROUND_WORK.md`).
+2. **Živé hodnoty** (`LiveValueReader`): tep, kroky, Body Battery a dech mají vlastní služby ML. pulse4 se k nim hlásí
+   svým ID klienta, po přečtení kanály zavře a cizích se nedotýká. Spouští se tlačítkem „Přečíst hodnoty teď“ a
+   periodickou úlohou po 2 hodinách.
+
+**Stav: ověřeno jen proti simulátoru.** Že Android notifikace předá i druhé aplikaci, vychází ze zdrojového kódu
+systému; na telefonu Samsung s fenixem 7 to zatím nikdo nevyzkoušel. Karta proto rozlišuje „připojeno, zatím nic
+nezachyceno“ a „data naposledy zachycena v …“, a záznam provozu ukáže přesný průběh.
+
 ## Omezení, která je potřeba vědět
 
-- Hodinky drží jen jedno spojení s telefonem. Před spárováním s pulse4 je nutné hodinky odebrat z Garmin Connect
+- Samostatné párování: hodinky drží jen jedno spojení s telefonem. Před spárováním s pulse4 je nutné hodinky odebrat z Garmin Connect
   a z Bluetooth nastavení telefonu. Garmin Connect pak nedostává data, hodinky nedostávají aktualizace firmwaru
   ani satelitní data (pomalejší GPS fix). Cloudový konektor pulse4 přestane dostávat nová data.
 - Podporovaný je jen transport V2 (multi-link), tj. zhruba modely od roku 2018. Starší transporty aplikace pozná a
@@ -77,11 +92,13 @@ potvrdit záznamem provozu (viz níže). Seznam všech protokolových konstant a
 ```
 :app   GarminDirectCard (Nastavení → Zdroje dat)
        GarminDirectService ── GarminBleSyncWorker (WorkManager, 2 h)
+       GarminWatchListener (čtení vedle Garmin Connect) ── BleSessionService
        BleGattClient (BluetoothGatt, serializované operace) ── GarminBleLink : GattLink
        CompanionPairing (CompanionDeviceManager)
 :garmin-ble (čistý JVM, testovaný)
        MultiLink (handle 0 = správa kanálů) → CobsFrameAssembler + Cobs → GfdiCodec (délka, ID, CRC-16)
        GfdiSession (handshake, automatické odpovědi) → FileSync (adresář, stažení, evidence)
+       SharedLinkListener (cizí přenos → FIT soubory), LiveValueReader (živé hodnoty)
        GarminDirectSync → FitHealthImporter (:fit-import) → GarminDirectMapper → MetricObservation
        sim/FakeGarminWatch, tools/Capture (btsnoop + .gfdilog → čitelný výpis)
 ```
@@ -142,4 +159,6 @@ a výsledek zapsat do deníku v `docs/garmin-ble-provenance.md`.
 | 9 | Rytmus značek `sleep_level` a kde jsou zdřímnutí | jeden soubor spánku a jeden den se zdřímnutím přes `FitInspector` | fáze spánku nebo zdřímnutí nesedí s hodinkami |
 | 10 | Vypisují hodinky soubor spánku nebo HRV už během noci | výpis adresáře při synchronizaci okolo půlnoci | večerní část noci se objeví pod dalším dnem (počítá se s tím) |
 | 11 | Která pole klidového tepu firmware plní a k jakému dni patří čas záznamu | `FitInspector` na souboru monitoringu, porovnat s hodnotou v hodinkách | klidový tep o den posunutý nebo jen jako odhad |
-| 12 | Koexistence vedle Garmin Connect na záložním páru | synchronizace s běžícím Garmin Connect | **fenix 7 (2026-12-26): registrace GFDI stav 3 = kanál drží Garmin Connect**; zbývá Garmin účet, USB nebo samostatné párování |
+| 12 | Telefon předává notifikace pro Garmin Connect i pulse4 | zapnout „Spolu s Garmin Connect“, otevřít Garmin Connect a stáhnout obrazovku dolů | karta zůstane na „zatím jsem nezachytil žádná data“; zbývá Garmin účet nebo USB |
+| 13 | Kterým přenosem fenix 7 soubory posílá (GFDI 5004, nebo vlastní kanál) | záznam provozu z bodu 12: řádky „Odposlech: služba 0x…“ | „Nedošlo celých“ roste; tvar proudu doplnit podle záznamu |
+| 14 | Živé služby se vedle Garmin Connect zaregistrují | tlačítko „Přečíst hodnoty teď“ | „Živé hodnoty teď čte jiná aplikace“ nebo nesmyslná hodnota (rozložení opravit podle záznamu) |

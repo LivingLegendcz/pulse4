@@ -12,9 +12,13 @@ import app.pulse4.domain.MetricObservation
 import app.pulse4.garmin.ble.DirectoryEntry
 import app.pulse4.garmin.ble.FileSyncOptions
 import app.pulse4.garmin.ble.GarminDataSink
+import app.pulse4.garmin.ble.GarminDirectMapper
 import app.pulse4.garmin.ble.GarminDirectResult
 import app.pulse4.garmin.ble.GarminDirectSync
+import app.pulse4.garmin.ble.GarminGatt
 import app.pulse4.garmin.ble.GfdiSessionConfig
+import app.pulse4.garmin.ble.LiveSnapshot
+import app.pulse4.garmin.ble.LiveValueReader
 import app.pulse4.garmin.ble.TrafficRecorder
 import app.pulse4.garmin.ble.tools.BoundedLogWriter
 import app.pulse4.garmin.ble.tools.GfdiLogRecorder
@@ -22,6 +26,7 @@ import app.pulse4.domain.PLog
 import java.io.File
 import java.security.MessageDigest
 import java.security.SecureRandom
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,7 +35,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Už spárované Bluetooth zařízení v telefonu (vhodné pro koexistenční režim bez odpárování Garmin Connect). */
+/** Už spárované Bluetooth zařízení v telefonu (pro čtení vedle Garmin Connect bez odpárování). */
 data class BondedWatchCandidate(
     val address: String,
     val name: String,
@@ -45,6 +50,7 @@ data class GarminDirectStatus(
     val lastResult: String?,
     val recordTraffic: Boolean,
     val coexistenceMode: Boolean,
+    val listen: WatchListenStatus,
     val running: Boolean,
     val permissionGranted: Boolean,
     /** Čas posledního pokusu (i neúspěšného), aby šlo poznat, jestli je „poslední výsledek“ čerstvý. */
@@ -82,12 +88,19 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         set(v) = sl.settings.put(K_RECORD, if (v) "1" else "0")
 
     /**
-     * Koexistenční režim vedle Garmin Connect: používá existující Android bond, záložní GATT pár (`2811/2821`),
-     * neposílá `CLOSE_ALL` ani `PAIR_COMPLETE`/`HOST_DID_ENTER_FOREGROUND`.
+     * Hodinky zůstávají v Garmin Connect. pulse4 pak o soubory nežádá (hodinky je dají jen jedné aplikaci), ale
+     * poslouchá přenos pro Garmin Connect ([listener]) a sám si čte jen živé hodnoty.
      */
     var coexistenceMode: Boolean
         get() = sl.settings.getRaw(K_COEXISTENCE) == "1"
         set(v) = sl.settings.put(K_COEXISTENCE, if (v) "1" else "0")
+
+    val listener by lazy { GarminWatchListener(context, sl, this) }
+
+    /** Uživatel zapnul průběžné čtení vedle Garmin Connect (služba s viditelným oznámením). */
+    var listening: Boolean
+        get() = coexistenceMode && address != null && sl.settings.getRaw(K_LISTENING) == "1"
+        set(v) = sl.settings.put(K_LISTENING, if (v) "1" else "0")
 
     /** Stabilní 64bitové ID klienta pro vrstvu ML (umožní hodinkám po výpadku zavřít staré kanály). */
     private val clientId: Long
@@ -100,6 +113,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         lastResult = sl.settings.getRaw(K_LAST_RESULT),
         recordTraffic = recordTraffic,
         coexistenceMode = coexistenceMode,
+        listen = listener.status(),
         running = _running.value,
         permissionGranted = BlePermissions.granted(context),
         lastAttemptMs = sl.settings.getRaw(K_LAST_ATTEMPT)?.toLongOrNull(),
@@ -130,11 +144,12 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         app.pulse4.android.work.GarminBleSyncWorker.schedule(context, enabled = true)
     }
 
-    /** Vybere hodinky, které už jsou spárované v Androidu (vedle Garmin Connect), v koexistenčním režimu. */
+    /** Vybere hodinky, které už jsou spárované v Androidu, a zapne čtení vedle Garmin Connect. */
     fun rememberBonded(address: String, name: String?) {
         this.address = address
         deviceName = name
         coexistenceMode = true
+        listening = true
         sl.settings.put(K_FIRST_PAIRING, "0")
         sl.settings.put(K_NOT_BEFORE, (System.currentTimeMillis() - FIRST_SYNC_WINDOW_MS).toString())
         app.pulse4.android.work.GarminBleSyncWorker.schedule(context, enabled = true)
@@ -144,6 +159,8 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         address = null
         deviceName = null
         coexistenceMode = false
+        listening = false
+        listener.clearStatus()
         sl.settings.put(K_LAST_RESULT, "")
         app.pulse4.android.work.GarminBleSyncWorker.schedule(context, enabled = false)
     }
@@ -169,7 +186,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
             lastLogSaved = null
             sl.settings.put(K_LAST_ATTEMPT, nowMs.toString())
             val base = try {
-                describe(runSync(addr, nowMs, interactive))
+                if (coexistenceMode) GarminLiveTexts.describe(readLive(addr, nowMs)) else describe(runSync(addr, nowMs, interactive))
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
                 // Skutečné zrušení (uživatel odešel, worker byl zastaven) se propaguje; všechno ostatní se uživateli řekne.
                 GarminSyncFailures.message(e, "Synchronizace") ?: throw e
@@ -188,31 +205,54 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         }
     }
 
-    private suspend fun runSync(addr: String, nowMs: Long, interactive: Boolean): GarminDirectResult = coroutineScope {
+    /** Živé hodnoty vlastními kanály vedle Garmin Connect; uloží se stejně jako hodnoty ze souborů. */
+    private suspend fun readLive(addr: String, nowMs: Long): LiveSnapshot = withWatch(addr, nowMs) { client, recorder ->
+        client.requireBonded()
+        val link = GarminBleLink.open(client, this, busy = listener.busySources.ifEmpty { setOf(GarminGatt.RX_NOTIFY_V2) })
+        recorder.note("GATT pár: ${link.pairLabel}, živé hodnoty vedle Garmin Connect")
+        val values = LiveValueReader(link, clientId, recorder).read()
+        val items = GarminDirectMapper.map(values.toHealth(), sl.settings.accountId, sl.settings.zoneId, deviceName, java.time.ZoneId.systemDefault().id)
+        GarminDirectStore.store(sl.db, items)
+        if (!values.isEmpty) sl.settings.put(K_LAST_SYNC, nowMs.toString())
+        values
+    }
+
+    /** Jedno spojení s hodinkami včetně záznamu provozu, který se uloží i po chybě. */
+    private suspend fun <T> withWatch(addr: String, nowMs: Long, block: suspend CoroutineScope.(BleGattClient, TrafficRecorder) -> T): T = coroutineScope {
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: throw BleException("Telefon nemá Bluetooth")
         if (!adapter.isEnabled) throw BleException("Bluetooth je vypnutý")
-        val device = adapter.getRemoteDevice(addr)
-        relabelOldImportsOnce()
         // Záznam provozu jen v paměti (s limitem) a na disk až zapečetěný klíčem z Keystore jako ostatní data.
         val writer = if (recordTraffic) BoundedLogWriter().also { it.write(GfdiLogRecorder.HEADER + "\n") } else null
-        val recorder: TrafficRecorder = writer?.let { GfdiLogRecorder(it) } ?: TrafficRecorder.None
-        val client = BleGattClient(context, device)
+        val client = BleGattClient(context, adapter.getRemoteDevice(addr))
         try {
+            block(client, writer?.let { GfdiLogRecorder(it) } ?: TrafficRecorder.None)
+        } finally {
+            client.close()
+            // Záznam se uloží i po chybě (např. odmítnutá registrace): právě ten je pro ladění nejcennější.
+            writer?.let { lastLogSaved = saveTrafficLog(nowMs, it) }
+        }
+    }
+
+    /** @return uložilo se? Opakované uložení se stejným [startedMs] předchozí obsah nahradí. */
+    internal fun saveTrafficLog(startedMs: Long, log: BoundedLogWriter): Boolean =
+        runCatchingCancellable { File(logDir, "garmin-$startedMs$LOG_SUFFIX").writeBytes(sl.sealedFiles.seal(log.toString().toByteArray())) }
+            .onFailure { e -> PLog.w(TAG, e) { "traffic log not saved" } }
+            .onSuccess { pruneLogs() }
+            .isSuccess
+
+    internal fun ledger() = GarminSyncLedger.forDir(dir)
+
+    private suspend fun runSync(addr: String, nowMs: Long, interactive: Boolean): GarminDirectResult {
+        relabelOldImportsOnce()
+        return withWatch(addr, nowMs) { client, recorder ->
             // Data se vyměňují jen po dokončeném párování (šifrovaný bond); jinak synchronizace skončí chybou.
             if (interactive) client.awaitBond() else client.requireBonded()
-            val coexist = coexistenceMode
-            val link = GarminBleLink.open(client, this, preferSecondaryPair = coexist)
-            recorder.note("GATT pár: ${link.pairLabel}, koexistence=$coexist")
-            val first = !coexist && sl.settings.getRaw(K_FIRST_PAIRING) == "1"
-            val config = GfdiSessionConfig(
-                clientId = clientId,
-                firstPairing = first,
-                sendCloseAll = !coexist,
-                sendForegroundEvent = !coexist,
-            )
+            val link = GarminBleLink.open(client, this)
+            recorder.note("GATT pár: ${link.pairLabel}")
+            val config = GfdiSessionConfig(clientId = clientId, firstPairing = sl.settings.getRaw(K_FIRST_PAIRING) == "1")
             val options = FileSyncOptions(notBeforeMs = sl.settings.getRaw(K_NOT_BEFORE)?.toLongOrNull())
             val result = GarminDirectSync(
-                link, config, GarminSyncLedger.forDir(dir), sink(nowMs), sl.settings.accountId, recorder,
+                link, config, ledger(), sink(nowMs), sl.settings.accountId, recorder,
                 dataZoneId = sl.settings.zoneId, partials = partialDownloads(),
             ).run(options)
             sl.settings.put(K_FIRST_PAIRING, "0")
@@ -222,19 +262,10 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
                 sl.settings.put(K_DEVICE_INFO, "$deviceName / $deviceModel, produkt $productNumber, FW $softwareVersionLabel, protokol $protocolVersion, max. paket $maxPacketSize")
             }
             result
-        } finally {
-            client.close()
-            // Záznam se uloží i po chybě (např. odmítnutá registrace): právě ten je pro ladění nejcennější.
-            writer?.let { w ->
-                lastLogSaved = runCatchingCancellable { File(logDir, "garmin-$nowMs$LOG_SUFFIX").writeBytes(sl.sealedFiles.seal(w.toString().toByteArray())) }
-                    .onFailure { e -> PLog.w(TAG, e) { "traffic log not saved" } }
-                    .isSuccess
-            }
-            pruneLogs()
         }
     }
 
-    private fun sink(nowMs: Long) = object : GarminDataSink {
+    internal fun sink(nowMs: Long) = object : GarminDataSink {
         override suspend fun rawFile(entry: DirectoryEntry, bytes: ByteArray) {
             saveRawFit(bytes)
         }
@@ -323,6 +354,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         private const val K_RECORD = "garminBle.recordTraffic"
         private const val K_LAST_ATTEMPT = "garminBle.lastAttemptMs"
         private const val K_COEXISTENCE = "garminBle.coexistence"
+        private const val K_LISTENING = "garminBle.listening"
         private const val K_CLIENT = "garminBle.clientId"
         private val GARMIN_NAME_HINTS = listOf(
             "garmin", "fenix", "fēnix", "forerunner", "venu", "epix", "instinct", "edge", "marq", "vivo", "tactix", "enduro", "descent", "hrm",

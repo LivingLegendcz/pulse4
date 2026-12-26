@@ -10,7 +10,8 @@ import app.pulse4.domain.PLog
 /**
  * Po startu telefonu nebo aktualizaci aplikace obnoví periodický WorkManager (importy a sdílení).
  *
- * Služba v popředí se tu spouští jen tehdy, když si uživatel sám zapnul živé doručování (revize I-04 / G-08);
+ * Služba v popředí se tu spouští jen tehdy, když si uživatel sám zapnul živé doručování (revize I-04 / G-08) nebo
+ * průběžné čtení hodinek vedle Garmin Connect ([BleSessions.startListening], stejné pravidlo se stopou);
  * ve výchozím stavu se po startu telefonu nespustí nic. Rozhoduje se podle stopy [LiveDelivery.isMarked], která je
  * čitelná synchronně: služba se musí spustit přímo v [onReceive], dokud platí výjimka Androidu pro start služby
  * po BOOT_COMPLETED, a čekání na šifrované úložiště by ji mohlo propást. Přesný stav si služba ověří sama, jakmile
@@ -22,6 +23,7 @@ class BootReceiver : BroadcastReceiver() {
         if (action == null || action !in HANDLED_ACTIONS) return
         val appCtx = context.applicationContext
         runCatchingCancellable { Scheduler.schedulePeriodic(appCtx) }
+        if (BleSessions.listenMarker.isSet(appCtx)) BleSessions.startListening(appCtx)
         if (LiveDelivery.isMarked(appCtx)) {
             runCatchingCancellable {
                 ContextCompat.startForegroundService(appCtx, Intent(appCtx, PulseSyncService::class.java))

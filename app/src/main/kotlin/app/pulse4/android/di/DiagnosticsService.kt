@@ -114,6 +114,10 @@ class DiagnosticsService(private val context: Context, private val sl: ServiceLo
             appendLine()
             appendLine("Garmin přímo z hodinek (BLE):")
             appendLine("  spárováno: ${gd.address != null}, název: ${gd.name ?: "-"}, koexistence: ${gd.coexistenceMode}")
+            with(gd.listen) {
+                appendLine("  čtení vedle Garmin Connect: ${if (enabled) "zapnuté" else "vypnuté"} (${sl.garminDirect.listener.phase.value})")
+                appendLine("  zachycený přenos: ${lastHeardMs?.let { Instant.ofEpochMilli(it) } ?: "nikdy"}, soubory: $files, neúplné: $incomplete")
+            }
             appendLine("  hodinky: ${sl.garminDirect.lastDeviceInfo() ?: "zatím nepřipojeno"}")
             appendLine("  poslední synchronizace: ${gd.lastSyncMs?.let { Instant.ofEpochMilli(it) } ?: "-"}")
             appendLine("  poslední výsledek: ${gd.lastResult?.takeIf { it.isNotBlank() } ?: "-"}")

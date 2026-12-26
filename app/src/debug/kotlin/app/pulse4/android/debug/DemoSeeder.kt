@@ -146,6 +146,22 @@ object DemoSeeder {
                 ).toRow()
             )
 
+            // Údaje jen z hodinek, odvozené z kroků, aby spolu na ukázce souhlasily.
+            val fromWatch = mapOf(
+                MetricType.DISTANCE to stepsVal * 0.76, MetricType.ACTIVE_CALORIES to stepsVal * 0.04, MetricType.CALORIES to 1_750.0 + stepsVal * 0.04,
+                MetricType.ASCENT to 28.0 + i, MetricType.FLOORS to 9.0, MetricType.INTENSITY_MINUTES to 40.0 + (dayStartMs / 86_400_000L + 4) % 7 * 20.0,
+                MetricType.ALTITUDE to 255.0 + i % 3,
+            )
+            for ((type, value) in fromWatch) {
+                val id = "demo-${type.name}-$dStr"
+                obsList.add(
+                    MetricObservation(
+                        id, Provider.GARMIN_DIRECT, sl.settings.accountId, id, type, dayStartMs + 20 * 3600_000L, dayStartMs + 21 * 3600_000L,
+                        value, zoneId = sl.settings.zoneId, localDate = dStr,
+                    ).toRow(),
+                )
+            }
+
             val stressVal = (25.0 - sin(i * 0.8) * 8.0).coerceIn(16.0, 45.0)
             obsList.add(
                 MetricObservation(

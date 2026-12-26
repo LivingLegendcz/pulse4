@@ -78,6 +78,7 @@ import app.pulse4.ui.ChartInfoOptions
 import app.pulse4.ui.ChartInfoTexts
 import app.pulse4.ui.ChartKey
 import app.pulse4.ui.Fmt
+import app.pulse4.ui.MetricDelta
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -503,8 +504,7 @@ fun SinglestatCard(
                                 color = Color(0xFFCBD5E1)
                             )
                             if (finite.size >= 2) {
-                                val minMaxDecimals = if (reading.value.contains("kg") || reading.value.contains("lb") || (finite.max() - finite.min()) < 3.0) 2
-                                else if (reading.value.contains("%") || reading.value.contains("m/s")) 1 else 0
+                                val minMaxDecimals = MetricDelta.rangeDecimals(reading.value, finite.max() - finite.min())
                                 Text(
                                     "Min ${fmt.number(finite.min(), minMaxDecimals)} · Max ${fmt.number(finite.max(), minMaxDecimals)}",
                                     style = MaterialTheme.typography.labelSmall,

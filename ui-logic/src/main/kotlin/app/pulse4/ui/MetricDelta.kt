@@ -24,6 +24,15 @@ object MetricDelta {
         else -> 0
     }
 
+    /**
+     * Desetinná místa rozsahu „Min · Max“ pod hodnotou [shown]: stejně jako u hodnoty samé („10,18 km“ má dvě, „9“ žádné).
+     * Spánek je v grafu v hodinách, proto u rozsahu [spread] pod tři hodiny ukazuje setiny.
+     */
+    fun rangeDecimals(shown: String, spread: Double): Int = when {
+        " h" in shown -> if (spread < SLEEP_FINE_SPREAD_H) 2 else 0
+        else -> DECIMAL_PART.find(shown)?.groupValues?.get(1)?.length ?: 0
+    }
+
     /** [unit] = jednotka metriky v UI; u hmotností se použije jednotka formátovače (kg / lb). */
     fun vsMedian(type: MetricType, diff: Double, unit: String, fmt: Fmt): String {
         if (type == MetricType.SLEEP_DURATION) return "${signed(diff / SECONDS_PER_MINUTE, 0, fmt, truncate = true)} min vs medián"
@@ -98,6 +107,8 @@ object MetricDelta {
         }
     }
 
+    private val DECIMAL_PART = Regex("""\d[.,](\d+)""")
+    private const val SLEEP_FINE_SPREAD_H = 3.0
     private const val NO_DIRECTION = "±"
     private const val SECONDS_PER_MINUTE = 60
     private const val PERCENT = 100.0

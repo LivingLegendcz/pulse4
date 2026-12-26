@@ -170,10 +170,7 @@ object MultiLink {
     }
 }
 
-/**
- * Stavy odpovědi na registraci služby ML. Význam podle veřejného popisu protokolu (Gadgetbridge, dokumentace
- * „Garmin Protocol“); kód nepřebírá. Hypotéza do ověření záznamem, kromě stavu 3, který potvrdil fenix 7 (2026-12-26).
- */
+/** Stavy registrace služby ML podle veřejného popisu protokolu (Gadgetbridge „Garmin Protocol“, kód nepřebírá); stav 3 viděn na fenixu 7. */
 object MlRegisterStatus {
     const val SUCCESS = 0
     const val INVALID_SERVICE = 1

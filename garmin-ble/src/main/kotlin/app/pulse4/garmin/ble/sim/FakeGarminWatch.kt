@@ -205,10 +205,8 @@ class FakeGarminWatch(
             return
         }
         reliableRequested = reliability == RELIABLE_REQUESTED
-        if (gfdiHeldByOtherClient && service == MlService.GFDI.code) {
-            notifyRaw(MultiLink.encode(MlMgmt.RegisterResponse(clientId, service, MlRegisterStatus.ALREADY_IN_USE, 0, 0)))
-            return
-        }
+        val busy = MlMgmt.RegisterResponse(clientId, service, MlRegisterStatus.ALREADY_IN_USE, 0, 0)
+        if (gfdiHeldByOtherClient && service == MlService.GFDI.code) return notifyRaw(MultiLink.encode(busy))
         val ok = service == MlService.GFDI.code
         val reliableFlag = if (ok && reliableTransport) 1 else 0
         if (ok && reliableTransport) mlr = MlrChannel(gfdiHandle)

@@ -67,6 +67,7 @@ Doplňovat po každém záznamu z hodinek:
 | Datum | Hodinky / FW | Záznam | Co se potvrdilo / změnilo |
 |---|---|---|---|
 | 2026-12-26 | fenix 7 / neznámý FW | hlášení aplikace 0.2.18 (bez záznamu provozu) | registrace GFDI vedle Garmin Connect vrací stav 3 |
+| 2026-12-26 | fenix 7 / neznámý FW | hlášení aplikace, testovací verze 26 (záznam provozu zatím nerozebraný) | telefon Samsung předává notifikace i pulse4; celý soubor monitoringu složen a uložen vedle Garmin Connect |
 
 ## Co testy ověřují a co ne
 

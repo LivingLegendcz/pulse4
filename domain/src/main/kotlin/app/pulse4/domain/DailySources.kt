@@ -44,6 +44,17 @@ object DailySources {
         return byProvider[chosen].orEmpty()
     }
 
+    /**
+     * Bez oken přímo z hodinek, když tentýž den hlásí i účet Garmin: jde o stejné hodinky a denní průměr z účtu by se
+     * jinak rozmělnil desítkami oken, která nemusí pokrývat celý den.
+     */
+    fun withoutRepeatedWatch(samples: List<MetricObservation>): List<MetricObservation> =
+        if (samples.any { it.provider == Provider.GARMIN_PERSONAL || it.provider == Provider.GARMIN_EXTENDED }) {
+            samples.filterNot(WatchWindows::isWindow)
+        } else {
+            samples
+        }
+
     /** Hodnota denního souhrnu: poslední vzorek (podle začátku) preferovaného zdroje, `null` bez vzorků. */
     fun summaryOf(samples: List<MetricObservation>): MetricObservation? =
         ofPreferredProvider(samples.sortedBy { it.startUtcMs }).lastOrNull()

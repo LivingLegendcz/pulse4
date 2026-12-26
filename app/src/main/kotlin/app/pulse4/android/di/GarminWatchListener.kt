@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Co čtení vedle Garmin Connect právě dělá. */
 enum class WatchListenPhase { OFF, WAITING, CONNECTED }
@@ -58,6 +59,10 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
     val changes: StateFlow<Int> get() = _changes
 
     private val wakeLock = BoundedWakeLock("pulse4:garmin-listen")
+    private val liveWakeLock = BoundedWakeLock("pulse4:garmin-live")
+
+    /** Kdy (elapsedRealtime) hodinky naposledy něco poslaly pro Garmin Connect. */
+    @Volatile private var lastHeardElapsed = 0L
 
     /** Páry charakteristik, na kterých hodinky mluví s jinou aplikací (vlastní kanály si pulse4 otevře jinde). */
     @Volatile var busySources: Set<UUID> = emptySet()
@@ -110,7 +115,14 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
         val client = BleGattClient(context, adapter.getRemoteDevice(address))
         val listener = SharedLinkListener { recorder.note(it) }
         val files = Channel<ByteArray>(Channel.UNLIMITED)
-        val saving = launch { for (bytes in files) store(bytes) }
+        val synced = Channel<Unit>(Channel.CONFLATED)
+        val saving = launch {
+            for (bytes in files) {
+                store(bytes)
+                synced.trySend(Unit)
+            }
+        }
+        val live = launch { for (sync in synced) readLiveAfterSync() }
         var savedMessages = 0L
         var savedIncomplete = 0
         fun checkpoint() {
@@ -130,6 +142,7 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
             val sources = GarminGatt.V2_PAIRS.map { it.first }.filter { client.listen(GarminGatt.SERVICE_V2, it) }
             if (sources.isEmpty()) throw BleException("Hodinky nenabízejí službu, kterou pulse4 umí číst")
             recorder.note("Čtení vedle Garmin Connect: ${sources.size} zdrojů, nic se nezapisuje")
+            PLog.i(TAG) { "watch link open, listening on ${sources.size} characteristics" }
             _phase.value = WatchListenPhase.CONNECTED
             hear(client, listener, recorder, files)
         } finally {
@@ -137,6 +150,7 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
             listener.onDisconnected().forEach { files.trySend(it) }
             files.close()
             checkpoints.cancel()
+            live.cancel()
             checkpoint()
             busySources = emptySet()
             // Celé zachycené soubory se uloží i při odpojení nebo vypnutí: ukládání doběhne a zbytek fronty se vybere tady.
@@ -160,10 +174,29 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
             if (uuid !in busySources) busySources = busySources + uuid
             // Přenos běží: nenechat telefon usnout uprostřed souboru.
             val now = SystemClock.elapsedRealtime()
+            lastHeardElapsed = now
             if (now > awakeUntil - WAKE_MS / 2) {
                 wakeLock.hold(context, WAKE_MS)
                 awakeUntil = now + WAKE_MS
             }
+        }
+    }
+
+    /**
+     * Stejný rytmus jako Garmin Connect: když si dotáhne soubory, pulse4 si k nim přečte i živé hodnoty. Čeká, až přenos
+     * utichne, aby Connectu nebral spojení, a kvůli baterii nečte častěji než po [LIVE_GAP_MS].
+     */
+    private suspend fun readLiveAfterSync() {
+        if (!liveReadDue(System.currentTimeMillis(), garmin.status().lastAttemptMs)) return
+        liveWakeLock.hold(context, LIVE_WAKE_MS)
+        try {
+            withTimeoutOrNull(QUIET_LIMIT_MS) {
+                while (SystemClock.elapsedRealtime() - lastHeardElapsed < QUIET_MS) delay(QUIET_STEP_MS)
+            }
+            runCatchingCancellable { garmin.sync(interactive = false) }.onFailure { PLog.w(TAG, it) { "live values after sync not read" } }
+            _changes.value++
+        } finally {
+            liveWakeLock.release()
         }
     }
 
@@ -185,22 +218,30 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
         }.onFailure { PLog.w(TAG, it) { "heard file not stored" } }
     }
 
-    private companion object {
-        const val TAG = "GarminListen"
-        const val K_HEARD = "garminBle.listen.heardMs"
-        const val K_FILE = "garminBle.listen.fileMs"
-        const val K_FILES = "garminBle.listen.files"
-        const val K_INCOMPLETE = "garminBle.listen.incomplete"
-        const val CONNECT_WAIT_MS = 30L * 60_000L
-        const val CHECKPOINT_MS = 15_000L
-        const val STABLE_MS = 60_000L
-        const val RETRY_MS = 5_000L
+    internal companion object {
+        /** Čas posunutý dozadu (změna hodin telefonu) čtení nezablokuje. */
+        fun liveReadDue(nowMs: Long, lastAttemptMs: Long?): Boolean = lastAttemptMs == null || nowMs - lastAttemptMs !in 0 until LIVE_GAP_MS
+
+        const val LIVE_GAP_MS = 10L * 60_000L
+        private const val QUIET_MS = 10_000L
+        private const val QUIET_STEP_MS = 1_000L
+        private const val QUIET_LIMIT_MS = 60_000L
+        private const val LIVE_WAKE_MS = 120_000L
+        private const val TAG = "GarminListen"
+        private const val K_HEARD = "garminBle.listen.heardMs"
+        private const val K_FILE = "garminBle.listen.fileMs"
+        private const val K_FILES = "garminBle.listen.files"
+        private const val K_INCOMPLETE = "garminBle.listen.incomplete"
+        private const val CONNECT_WAIT_MS = 30L * 60_000L
+        private const val CHECKPOINT_MS = 15_000L
+        private const val STABLE_MS = 60_000L
+        private const val RETRY_MS = 5_000L
 
         /** Nejdelší odstup pokusů: 5 s × 2^4 = 80 s (např. vypnutý Bluetooth). */
-        const val MAX_BACKOFF_SHIFT = 4
-        const val WAKE_MS = 20_000L
+        private const val MAX_BACKOFF_SHIFT = 4
+        private const val WAKE_MS = 20_000L
 
         /** Čtyři číslice, kterými se charakteristiky Garminu liší (0x2810 až 0x2814). */
-        fun shortId(uuid: UUID): Int = (uuid.mostSignificantBits ushr Int.SIZE_BITS).toInt() and 0xFFFF
+        private fun shortId(uuid: UUID): Int = (uuid.mostSignificantBits ushr Int.SIZE_BITS).toInt() and 0xFFFF
     }
 }

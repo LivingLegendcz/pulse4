@@ -73,7 +73,7 @@ class SessionTest {
             assertTrue(t in types, "chybí $t")
         }
         assertEquals(48.0, sink.obs.single { it.type == MetricType.HRV }.value)
-        assertTrue(sink.obs.all { it.origin == "Forerunner 265 #3456789012" })
+        assertTrue(sink.obs.all { it.origin?.substringBefore('|') == "Forerunner 265 #3456789012" })
         // Hodinky dostaly SYNC_COMPLETE.
         assertTrue(w.received.any { it.id == GfdiId.SYSTEM_EVENT && it.payload[0].toInt() == SystemEvent.SYNC_COMPLETE.code })
         assertEquals(emptyList(), w.violations)

@@ -1,8 +1,10 @@
 package app.pulse4.garmin.ble
 
+import app.pulse4.garmin.ble.tools.CaptureReadout
 import app.pulse4.garmin.ble.tools.DiagnosticBundle
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.time.ZoneOffset
 import java.util.zip.ZipInputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -47,5 +49,26 @@ class DiagnosticBundleTest {
         assertTrue(readme.startsWith("Diagnostika pulse4"))
         assertTrue(readme.contains("big.fit") && readme.contains("broken.txt"))
         assertEquals(2, summary.skipped.size)
+    }
+
+    @Test fun `readout shows every sample of a watch file and the raw messages behind it`() {
+        val r = CaptureReadout.ofFit(FitFixtures.monitoring(), ZoneOffset.UTC)
+        assertEquals("Celodenní měření", r.title)
+        assertTrue(r.read.any { it.startsWith("Stres: měření 2, ") && it.endsWith("nejméně 30, nejvíc 40, poslední 40") }, r.read.joinToString("\n"))
+        val stress = r.read.indexOfFirst { it.startsWith("Stres") }
+        assertEquals(listOf("40", "30"), r.read.subList(stress + 1, stress + 3).map { it.substringAfterLast(' ') }, "nejnovější první")
+        // Surová zpráva nese i hodnotu, kterou pulse4 nebere (-2 = pohyb), a čas čitelně.
+        assertTrue(r.raw.any { it.startsWith("stress_level:") && "stress_level_value=-2" in it && ":" in it.substringAfter("stress_level_time=") }, r.raw.joinToString("\n"))
+        assertTrue(r.bytes.first().startsWith("000000  0e "))
+        assertEquals(listOf("Soubor nejde přečíst: Není to FIT soubor"), CaptureReadout.ofFit(ByteArray(40), ZoneOffset.UTC).read)
+    }
+
+    @Test fun `readout of a traffic record shows live values read on own channels`() {
+        val reg = MultiLink.encode(MlMgmt.RegisterResponse(1, MlService.REALTIME_BODY_BATTERY.code, 0, 5, 0)).toHex()
+        val log = listOf("# pulse4 gfdilog v1", "1000 RX $reg", "2000 NOTE zdroj 2811", "61234 RX 051a", "62000 RX 057f").joinToString("\n")
+        val r = CaptureReadout.ofTraffic(log.toByteArray(), ZoneOffset.UTC)
+        assertEquals(listOf("00:01:01.234  Body Battery: 26"), r.read, "127 znamená neznámo")
+        assertTrue("00:00:02.000 NOTE zdroj 2811" in r.bytes)
+        assertTrue(r.raw.any { "RegisterResponse" in it })
     }
 }

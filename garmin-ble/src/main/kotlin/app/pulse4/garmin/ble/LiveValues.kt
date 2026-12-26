@@ -112,30 +112,39 @@ class LiveValueReader(
     }
 
     private fun onValue(service: MlService, r: LeReader) {
+        val value = parse(service, r) ?: return
         snapshot = when (service) {
-            MlService.REALTIME_HR -> {
-                r.u8() // druh záznamu
-                val bpm = r.u8()
-                if (bpm in HEART_RATE_RANGE) snapshot.copy(heartRate = snapshot.heartRate + TimedValue(clock(), bpm.toDouble())) else snapshot
-            }
-            MlService.REALTIME_STEPS -> snapshot.copy(steps = r.u32().takeIf { it <= MAX_DAILY_STEPS } ?: snapshot.steps)
-            MlService.REALTIME_BODY_BATTERY -> snapshot.copy(bodyBattery = r.u8().takeIf { it in BODY_BATTERY_RANGE } ?: snapshot.bodyBattery)
-            MlService.REALTIME_RESPIRATION -> snapshot.copy(respiration = r.u8().takeIf { it in RESPIRATION_RANGE } ?: snapshot.respiration)
-            else -> snapshot
+            MlService.REALTIME_HR -> snapshot.copy(heartRate = snapshot.heartRate + TimedValue(clock(), value.toDouble()))
+            MlService.REALTIME_STEPS -> snapshot.copy(steps = value)
+            MlService.REALTIME_BODY_BATTERY -> snapshot.copy(bodyBattery = value.toInt())
+            else -> snapshot.copy(respiration = value.toInt())
         }
     }
 
     companion object {
         val SERVICES = listOf(MlService.REALTIME_HR, MlService.REALTIME_STEPS, MlService.REALTIME_BODY_BATTERY, MlService.REALTIME_RESPIRATION)
         const val COLLECT_MS = 20_000L
+
+        /** Hodnota z paketu živé služby (čtečka stojí za bajtem kanálu); `null` = hodinky hlásí „neznámo“. */
+        internal fun parse(service: MlService, r: LeReader): Long? = when (service) {
+            MlService.REALTIME_HR -> {
+                r.u8() // druh záznamu
+                r.u8().toLong().takeIf { it in HEART_RATE_RANGE }
+            }
+            MlService.REALTIME_STEPS -> r.u32().takeIf { it <= MAX_DAILY_STEPS }
+            MlService.REALTIME_BODY_BATTERY -> r.u8().toLong().takeIf { it in BODY_BATTERY_RANGE }
+            MlService.REALTIME_RESPIRATION -> r.u8().toLong().takeIf { it in RESPIRATION_RANGE }
+            else -> null
+        }
+
         private const val REGISTER_MS = 3_000L
         private const val HEART_RATE_SAMPLES = 5
         private const val START: Byte = 1
         private const val MAX_DAILY_STEPS = 200_000L
 
         // Mimo tyto meze posílají hodinky „neznámo“ (např. 127 u Body Battery, záporný dech, tep 0).
-        private val HEART_RATE_RANGE = 25..250
-        private val BODY_BATTERY_RANGE = 0..100
-        private val RESPIRATION_RANGE = 3..60
+        private val HEART_RATE_RANGE = 25L..250L
+        private val BODY_BATTERY_RANGE = 0L..100L
+        private val RESPIRATION_RANGE = 3L..60L
     }
 }

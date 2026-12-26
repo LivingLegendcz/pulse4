@@ -3,6 +3,7 @@ package app.pulse4.garmin.ble
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Quality
+import app.pulse4.domain.WatchWindows
 import app.pulse4.fit.FitHealth
 import app.pulse4.fit.FitHealthImporter
 import app.pulse4.fit.FitHealthResult
@@ -223,12 +224,18 @@ class GarminDirectMergeTest {
         val expected = (8 * 60.0 + 7 * 120.0) / 15
         assertTrue(abs(bucket.value - expected) < 0.01, "okno 12:00 má být průměr všech 15 vzorků ($expected), je ${bucket.value}")
         assertEquals(ms(t0 + 15 * 60) - 1, bucket.endUtcMs)
+        // Poslední vzorek okna zůstává vedle průměru, aby karta ukázala totéž co hodinky.
+        val last = WatchWindows.lastSample(bucket)
+        assertEquals(120.0 to ms(t0 + 14 * 60), last.value to last.startUtcMs)
 
         // Opačné pořadí souborů (např. USB čte složku jinak) dá totéž.
         val reversed = HashMap<String, MetricObservation>()
         reversed.storeRowByRow(hrFile(t0 + 8 * 60, 7, 120))
         reversed.storeRowByRow(hrFile(t0, 8, 60))
-        assertTrue(abs(reversed.values.single { it.type == MetricType.HEART_RATE }.value - expected) < 0.01)
+        val swapped = reversed.values.single { it.type == MetricType.HEART_RATE }
+        assertTrue(abs(swapped.value - expected) < 0.01)
+        assertEquals(last, WatchWindows.lastSample(swapped).copy(value = last.value))
+        assertEquals(120.0, WatchWindows.lastSample(swapped).value)
     }
 
     @Test fun `grown monitoring file read again replaces its bucket instead of being averaged twice`() {

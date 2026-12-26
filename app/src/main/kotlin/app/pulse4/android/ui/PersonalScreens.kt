@@ -137,6 +137,7 @@ import app.pulse4.domain.Provider
 import app.pulse4.domain.Reading
 import app.pulse4.domain.Sport
 import app.pulse4.domain.TrackPoint
+import app.pulse4.domain.WatchWindows
 import app.pulse4.provider.SyncArea
 import app.pulse4.sharing.ActivityProjection
 import app.pulse4.sharing.receivedBestEfforts
@@ -864,7 +865,7 @@ fun TodayScreen(
                 seriesMap[mType] = MetricSeries.build(mType, rangeObs, today, bgWindowDays)
                 val latest = rangeObs.filter { it.type == mType && !it.deleted }.maxByOrNull { it.endUtcMs ?: it.startUtcMs }
                     ?: sl.db.observations().latest(mType.name)?.toDomain()
-                if (latest != null) latestMap[mType] = latest
+                if (latest != null) latestMap[mType] = WatchWindows.lastSample(latest)
             }
             seriesMap[MetricType.WEIGHT] = MetricSeries.build(MetricType.WEIGHT, weightObs, today, bgWindowDays)
             val todaySleepScore = obsToday.filter { it.type == MetricType.SLEEP_SCORE && !it.deleted }.maxByOrNull { it.startUtcMs }?.value
@@ -1499,7 +1500,8 @@ fun TodayScreen(
                         else -> Reading.NotSyncedYet
                     }
 
-                    val currentNumeric = rawVals.lastOrNull() ?: latestObs?.value
+                    // Body Battery se s obvyklým dnem srovnává jen denním maximem, ne stavem během dne.
+                    val currentNumeric = rawVals.lastOrNull() ?: latestObs?.takeUnless { mType == MetricType.BODY_BATTERY && WatchWindows.isWindow(it) }?.value
                     val comparison = usualComparison(mType, currentNumeric, loaded.usualByType[mType], isToday, cfg.unit)
 
                     val statusBadge = when {
@@ -1520,10 +1522,7 @@ fun TodayScreen(
                         motifKind = atmo.motifKind,
                         heroTopColor = atmo.heroTopColor,
                         lastSyncMs = syncMs,
-                        measuredLabel = (reading as? Reading.Value)?.let { r ->
-                            val day = if (todayReading != null) today.toString() else latestObs?.localDate
-                            app.pulse4.ui.MeasuredAt.label(mType, r.measuredAtUtcMs, day, latestObs?.zoneId, fmt)
-                        },
+                        measuredLabel = if (todayReading != null) card.measuredLabel else latestObs?.let { app.pulse4.ui.MeasuredAt.label(it, fmt) },
                         windowLabel = "${bgWindowDays}d",
                         subtitle = comparison,
                         statusLabel = statusBadge,
@@ -1628,7 +1627,7 @@ fun MetricInfoPopupDialog(
                                 MetricType.HRV -> "Proměnlivost tepu v milisekundách. Stav se hodnotí vůči vašemu osobnímu pásmu z posledních 60 dní; v grafu je vyznačeno běžné rozmezí (P25–P75) zobrazeného období."
                                 MetricType.RESTING_HEART_RATE -> "Klidový tep v bpm tak, jak jej určil zdroj (Garmin: nejnižší klidový průměr dne; jiné zdroje se mohou lišit). Sledujte hlavně vlastní trend."
                                 MetricType.SLEEP_DURATION -> "Doporučené rozmezí pro dospělého sportovce je 7 až 9 hodin kvalitního spánku za noc."
-                                MetricType.BODY_BATTERY -> "Skóre 0–100, hodnota dne je denní maximum. Pásma Garminu: 76–100 vysoká rezerva, 51–75 střední, 26–50 nízká, 0–25 velmi nízká."
+                                MetricType.BODY_BATTERY -> "Skóre 0–100, v grafech je hodnotou dne denní maximum. Pásma Garminu: 76–100 vysoká rezerva, 51–75 střední, 26–50 nízká, 0–25 velmi nízká."
                                 MetricType.STRESS -> "Skóre 0–100 z variability tepu. 0–25 klid/regenerace, 26–50 nízký stres, 51–75 střední, 76–100 vysoký stres."
                                 MetricType.BODY_FAT -> "Podíl tuku v těle (%), odhad z bioimpedance váhy. Mezi dny kolísá s hydratací; sledujte hlavně vlastní dlouhodobý trend."
                                 MetricType.MUSCLE_MASS -> "Svalová hmota podle Withings (odhad z bioimpedance: beztuková hmota bez kostí). Sledujte hlavně vlastní dlouhodobý trend."
@@ -2627,8 +2626,8 @@ fun DedicatedMetricDetailScreen(
             primaryRows.filter { it.type == type && !it.deleted }.maxByOrNull { it.startUtcMs }
                 ?: runCatchingCancellable { sl.withings.latestEffective(type) }.getOrNull()
         } else {
-            primaryRows.filter { it.type == type && !it.deleted }.maxByOrNull { it.startUtcMs }
-                ?: sl.db.observations().latest(type.name)?.toDomain()
+            (primaryRows.filter { it.type == type && !it.deleted }.maxByOrNull { it.startUtcMs }
+                ?: sl.db.observations().latest(type.name)?.toDomain())?.let(WatchWindows::lastSample)
         }
 
         // Doplňková data specifická pro danou doménu (načítaná cíleně jen pro daný typ)
@@ -2835,7 +2834,7 @@ fun DedicatedMetricDetailScreen(
         val series = b.mainSeries
         val latestObs = b.latestObs
 
-        if (!series.hasData || latestObs == null) {
+        if (latestObs == null || (!series.hasData && !WatchWindows.isWindow(latestObs))) {
             Card(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                 shape = RoundedCornerShape(16.dp),
@@ -3519,7 +3518,7 @@ fun DedicatedMetricDetailScreen(
                                 Column {
                                     Text(cfg.title.uppercase(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFCBD5E1))
                                     // Denní souhrn (kroky, stres, BB, klidový tep) nemá čas měření, jen den (H1-V09).
-                                    Text(app.pulse4.ui.MeasuredAt.label(type, latestObs.startUtcMs, latestObs.localDate, latestObs.zoneId, fmt), style = MaterialTheme.typography.labelSmall, color = Color(0xFFE2E8F0))
+                                    Text(app.pulse4.ui.MeasuredAt.label(latestObs, fmt), style = MaterialTheme.typography.labelSmall, color = Color(0xFFE2E8F0))
                                 }
                                 Text(
                                     statusText,
@@ -4312,7 +4311,7 @@ private fun loadMetricsBundle(sl: ServiceLocator, selectedTypes: List<MetricType
         val rows = if (t in WithingsService.BODY_COMPOSITION_TYPES) trend(t) else rangeObs
         val s = MetricSeries.build(t, rows, today, daysCount)
         val latest = rows.filter { it.type == t && !it.deleted }.maxByOrNull { it.startUtcMs }
-        MultiMetricEntry(t, s, latest)
+        MultiMetricEntry(t, s, latest?.let(WatchWindows::lastSample))
     }
 
     return MetricsScreenBundle(
@@ -5618,7 +5617,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                 }
             }
 
-            if (!series.hasData || latestObs == null) {
+            if (latestObs == null || (!series.hasData && !WatchWindows.isWindow(latestObs))) {
                 Card(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                     shape = RoundedCornerShape(22.dp),
@@ -5793,7 +5792,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                     Spacer(Modifier.width(10.dp))
                                     Column {
                                         Text(cfg.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = Color.White)
-                                        Text(app.pulse4.ui.MeasuredAt.label(type, latestObs.startUtcMs, latestObs.localDate, latestObs.zoneId, fmt), style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
+                                        Text(app.pulse4.ui.MeasuredAt.label(latestObs, fmt), style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
                                     }
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {

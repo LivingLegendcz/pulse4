@@ -2,7 +2,7 @@
   "lines": {
     "analytics:main": 633,
     "analytics:test": 568,
-    "app:main": 74210,
+    "app:main": 74998,
     "app:test": 40285,
     "backup:main": 577,
     "backup:test": 378,
@@ -11,12 +11,12 @@
     "connector-garmin-personal:test": 849,
     "connector-withings:main": 1689,
     "connector-withings:test": 1456,
-    "domain:main": 759,
+    "domain:main": 792,
     "domain:test": 589,
-    "fit-import:main": 827,
+    "fit-import:main": 860,
     "fit-import:test": 568,
-    "garmin-ble:main": 3421,
-    "garmin-ble:test": 1909,
+    "garmin-ble:main": 3554,
+    "garmin-ble:test": 1935,
     "physio:main": 744,
     "physio:test": 900,
     "provider-router:main": 195,
@@ -99,8 +99,10 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "čtení hodinek vedle Garmin Connect: odposlech přenosu souborů a živé hodnoty (garmin-ble)",
+    "reason": "prohlížeč surových dat z hodinek a čtení po synchronizaci Garmin Connect",
     "limits": [
+      "lines app:main",
+      "lines fit-import:main",
       "lines garmin-ble:main",
       "lines garmin-ble:test"
     ]

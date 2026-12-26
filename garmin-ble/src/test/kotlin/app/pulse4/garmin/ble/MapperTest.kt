@@ -23,7 +23,7 @@ class MapperTest {
 
     @Test fun `monitoring maps heart rate buckets, steps, resting hr and stress`() {
         val obs = GarminDirectMapper.map(health(FitFixtures.monitoring()), "acc", zone, "FR265")
-        assertTrue(obs.all { it.provider == Provider.GARMIN_DIRECT && it.origin == "FR265" })
+        assertTrue(obs.all { it.provider == Provider.GARMIN_DIRECT && it.origin?.substringBefore('|') == "FR265" })
         val hr = obs.filter { it.type == MetricType.HEART_RATE }.sortedBy { it.startUtcMs }
         // 61, 63, 65 v prvním 15min okně (timestamp_16 dopočítán), 90 v okně o 30 min později.
         assertEquals(2, hr.size)

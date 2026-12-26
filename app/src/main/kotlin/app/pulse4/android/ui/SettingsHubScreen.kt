@@ -1826,8 +1826,9 @@ private fun SourcesSettingsSection(sl: ServiceLocator) {
                         }
                     } else {
                         // Audit 2026-12-22 (9, finding 41): the Garmin password and code stay out of screenshots and
-                        // the recent-apps preview while this form is shown.
-                        SecureWindowEffect()
+                        // the recent-apps preview. An empty form holds no secret: without this condition a signed-out
+                        // user could not take a screenshot of anything on the page, such as the watch card below.
+                        if (password.isNotEmpty() || mfa.isNotEmpty() || needMfa) SecureWindowEffect()
                         OutlinedTextField(
                             value = email,
                             onValueChange = { email = it },

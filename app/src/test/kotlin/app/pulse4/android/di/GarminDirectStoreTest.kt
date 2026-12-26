@@ -1,6 +1,7 @@
 package app.pulse4.android.di
 
 import app.pulse4.android.data.AppDatabase
+import app.pulse4.android.ui.DiagnosticsTexts
 import app.pulse4.android.ui.GarminDirectTexts
 import app.pulse4.android.withJdbcRoomDb
 import app.pulse4.domain.MetricType
@@ -111,6 +112,9 @@ class GarminDirectStoreTest {
         assertEquals("Uloženo z hodinek: 3 soubory, naposledy v 16. Nedošlo celých: 1.", GarminDirectTexts.listenFiles(heard, time))
         assertEquals("Teď v hodinkách: tep 61, kroky 5000.", GarminLiveTexts.describe(LiveSnapshot(1, listOf(TimedValue(1, 61.0)), steps = 5_000)))
         assertEquals(GarminLiveTexts.BUSY, GarminLiveTexts.describe(LiveSnapshot(1, refused = mapOf(MlService.REALTIME_HR to 3))))
+        val gap = GarminWatchListener.LIVE_GAP_MS
+        assertEquals(listOf(true, false, true, true), listOf(null, 1L, 1L - gap, 5L).map { GarminWatchListener.liveReadDue(2L, it) }, "živé hodnoty po synchronizaci nejvýš jednou za 10 minut")
+        assertEquals(listOf("0 B", "300 B", "10 kB"), listOf(0L, 300L, 10_500L).map(DiagnosticsTexts::kb), "malý log nesmí vypadat jako prázdný")
         assertEquals(GarminLiveTexts.NOTHING, GarminLiveTexts.describe(LiveSnapshot(1)))
     }
 }

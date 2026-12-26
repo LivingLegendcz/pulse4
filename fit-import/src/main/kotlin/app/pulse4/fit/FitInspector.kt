@@ -75,6 +75,46 @@ object FitInspector {
 
     private class LimitHit : RuntimeException()
 
+    /**
+     * Všechny zprávy souboru, jedna na řádek: jméno a hodnoty polí tak, jak je hodinky poslaly. Neznámé pole je `fN`.
+     * Časy (`uint32` ve FIT sekundách) převádí [time]. Poškozený nebo příliš dlouhý soubor skončí poznámkou na konci.
+     */
+    @Suppress("TooGenericExceptionCaught") // nedůvěryhodný vstup: chyba dekodéru je poznámka, ne pád
+    fun dump(bytes: ByteArray, maxMessages: Int, time: (Long) -> String): List<String> {
+        val out = ArrayList<String>()
+        try {
+            Decode().read(
+                ByteArrayInputStream(bytes),
+                MesgListener { m: Mesg ->
+                    if (out.size >= maxMessages) throw LimitHit()
+                    val name = m.name?.takeIf { it.isNotBlank() && it != UNKNOWN } ?: "zpráva ${m.num}"
+                    out += m.fields.joinToString(prefix = "$name: ") { f ->
+                        val label = f.name?.takeIf { it.isNotBlank() && it != UNKNOWN } ?: "f${f.num}"
+                        val values = (0 until f.numValues).map { i ->
+                            val raw = f.getLongValue(i)
+                            if (raw != null && raw in TIME_RANGE && TIME_NAMES.any(label::endsWith)) {
+                                time((raw + com.garmin.fit.DateTime.OFFSET / 1000L) * 1000L)
+                            } else {
+                                f.getValue(i)?.toString() ?: "—"
+                            }
+                        }
+                        "$label=${values.joinToString("|")}"
+                    }
+                },
+            )
+        } catch (_: LimitHit) {
+            out += "… výpis zkrácen na $maxMessages zpráv"
+        } catch (e: RuntimeException) {
+            out += "… zbytek souboru nejde přečíst (${e.javaClass.simpleName})"
+        }
+        return out
+    }
+
+    private const val UNKNOWN = "unknown"
+    /** FIT sekundy let 2021 až 2053; menší čísla ve stejných polích časem nejsou. */
+    private val TIME_RANGE = 1_000_000_000L..2_000_000_000L
+    private val TIME_NAMES = listOf("timestamp", "_time", "time_created")
+
     @Suppress("ReturnCount", "TooGenericExceptionCaught")
     fun inspect(bytes: ByteArray): FitInspectionReport? {
         if (bytes.isEmpty() || bytes.size > FitImporter.MAX_BYTES) return null

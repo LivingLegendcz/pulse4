@@ -4,6 +4,7 @@ import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Quality
 import app.pulse4.domain.TimeRules
+import app.pulse4.domain.WatchWindows
 import java.time.LocalDate
 
 /**
@@ -60,14 +61,11 @@ private object RowRules {
         MetricType.SLEEP_DURATION, MetricType.SLEEP_DEEP, MetricType.SLEEP_LIGHT, MetricType.SLEEP_REM,
         MetricType.SLEEP_AWAKE, MetricType.SLEEP_AWAKE_COUNT, MetricType.SLEEP_SCORE,
     )
-    private val BUCKET_TYPES = setOf(
-        MetricType.HEART_RATE, MetricType.STRESS, MetricType.BODY_BATTERY, MetricType.RESPIRATION, MetricType.SPO2,
-    )
 
     fun merge(existing: MetricObservation?, incoming: MetricObservation): MetricObservation = when {
         existing == null || existing.deleted || incoming.deleted -> incoming
         incoming.type == MetricType.STEPS -> steps(existing, incoming)
-        incoming.type in BUCKET_TYPES -> bucket(existing, incoming)
+        incoming.type in WatchWindows.TYPES -> bucket(existing, incoming)
         incoming.type == MetricType.SLEEP_NAP -> nap(existing, incoming)
         incoming.type == MetricType.RESTING_HEART_RATE -> if (restingHeartRateWins(existing, incoming)) incoming else existing
         incoming.type == MetricType.HRV -> if (hrvWins(existing, incoming)) incoming else existing
@@ -96,6 +94,8 @@ private object RowRules {
                 startUtcMs = minOf(stored.start, fresh.start),
                 endUtcMs = maxOf(stored.end, fresh.end),
                 value = (existing.value * stored.length + incoming.value * fresh.length) / (stored.length + fresh.length),
+                // Poslední vzorek okna nese ta část, která končí později.
+                origin = if (stored.end > fresh.end) existing.origin else incoming.origin,
             )
         }
     }

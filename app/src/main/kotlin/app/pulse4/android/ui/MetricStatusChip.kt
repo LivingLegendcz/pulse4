@@ -11,6 +11,7 @@ import app.pulse4.android.data.toDomain
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
+import app.pulse4.domain.WatchWindows
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.ui.MetricDirection
 import app.pulse4.ui.MetricStatus
@@ -62,7 +63,9 @@ internal fun rememberMetricStatus(sl: ServiceLocator, type: MetricType, latestOb
             runCatchingCancellable {
                 val day = LocalDate.parse(latestObs.localDate)
                 val rows = loadStatusRows(sl, type, day)
-                MetricStatuses.dayStatus(type, rows, day) ?: MetricStatuses.status(type, latestObs.value, MetricStatuses.band(type, rows, day))
+                // Jediné okno z hodinek se s denními hodnotami nesrovnává.
+                MetricStatuses.dayStatus(type, rows, day)
+                    ?: latestObs.takeUnless(WatchWindows::isWindow)?.let { MetricStatuses.status(type, it.value, MetricStatuses.band(type, rows, day)) }
             }.getOrNull()
         }
     }

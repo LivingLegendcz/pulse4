@@ -5,6 +5,7 @@ import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
 import app.pulse4.domain.Quality
+import app.pulse4.domain.WatchWindows
 import app.pulse4.fit.FitHealth
 import app.pulse4.fit.TimedValue
 import java.time.Instant
@@ -58,7 +59,7 @@ object GarminDirectMapper {
                 // Pokrytí: od prvního vzorku do konce intervalu posledního vzorku, nejdál do konce okna.
                 val first = values.minOf { it.tMs }
                 val covered = minOf(values.maxOf { it.tMs } + cadence, bucket + BUCKET_MS) - 1
-                rows.add(type, first, covered, values.map { it.value }.average(), rows.day(bucket), key = bucket.toString())
+                rows.add(type, first, covered, values.map { it.value }.average(), rows.day(bucket), key = bucket.toString(), last = values.maxBy { it.tMs })
             }
         }
     }
@@ -164,6 +165,7 @@ internal class GarminDirectRows(private val accountId: String, private val zoneI
         key: String = date,
         zone: String = zoneId,
         deleted: Boolean = false,
+        last: TimedValue? = null,
     ) {
         if (!value.isFinite()) return
         out += MetricObservation(
@@ -179,7 +181,7 @@ internal class GarminDirectRows(private val accountId: String, private val zoneI
             localDate = date,
             quality = quality,
             deleted = deleted,
-            origin = origin,
+            origin = if (last == null) origin else WatchWindows.tag(origin, last.value, last.tMs),
         )
     }
 

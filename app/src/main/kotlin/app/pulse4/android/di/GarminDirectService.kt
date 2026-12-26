@@ -336,6 +336,9 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         }
     }
     fun sealedFits(): List<File> = File(dir, "fit").listFiles().orEmpty().filter { it.name.endsWith(".fit.enc") }.sortedByDescending { it.lastModified() }
+    /** Rozšifruje surový FIT z [sealedFits] (prohlížeč a balíček diagnostiky). */
+    fun openFit(file: File): ByteArray = sl.sealedFiles.open(file.readBytes())
+
     fun ledgerFile(): File = File(dir, GarminSyncLedger.FILE_NAME)
 
     /** Rozpracovaná stažení (zapečetěná); po přerušení synchronizace se pokračuje od posledního ověřeného místa. */

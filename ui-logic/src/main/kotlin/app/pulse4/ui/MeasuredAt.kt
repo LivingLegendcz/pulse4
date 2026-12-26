@@ -1,6 +1,9 @@
 package app.pulse4.ui
 
+import app.pulse4.domain.DailySources
+import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
+import app.pulse4.domain.WatchWindows
 
 /**
  * Popisek „kdy“ u poslední hodnoty metriky (H1-V09).
@@ -31,4 +34,22 @@ object MeasuredAt {
         } else {
             "Měřeno ${fmt.time(measuredAtUtcMs, zoneId)}"
         }
+
+    /** Popisek jednoho řádku. Okno z hodinek není denní souhrn, i když je téhož typu: má čas měření. */
+    fun label(row: MetricObservation, fmt: Fmt): String =
+        label(row.type.takeUnless { WatchWindows.isWindow(row) }, row.startUtcMs, row.localDate, row.zoneId, fmt)
+
+    /**
+     * Popisek denní hodnoty složené z řádků jednoho dne [day] (karta Dnes). Body Battery je nejvyšší hodnota dne.
+     * Průměr stresu z oken hodinek, která nezačínají s dnem, řekne, odkdy platí.
+     */
+    fun dayLabel(type: MetricType, day: List<MetricObservation>, fmt: Fmt): String? {
+        val first = DailySources.withoutRepeatedWatch(day).minByOrNull { it.startUtcMs } ?: return null
+        return when {
+            type == MetricType.BODY_BATTERY -> "Nejvyšší za den ${first.localDate?.let(fmt::date) ?: fmt.dateOf(first.startUtcMs, first.zoneId)}"
+            type == MetricType.STRESS && WatchWindows.isWindow(first) && WatchWindows.startHour(first) > 0 ->
+                "Průměr dnes od ${fmt.hourMinute(first.startUtcMs, first.zoneId)}"
+            else -> label(type, first.startUtcMs, first.localDate, first.zoneId, fmt)
+        }
+    }
 }

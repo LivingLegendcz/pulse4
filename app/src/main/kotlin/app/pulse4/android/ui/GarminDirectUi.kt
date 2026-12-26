@@ -99,6 +99,7 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
     var notice by remember { mutableStateOf<String?>(null) }
     var bondedDialog by remember { mutableStateOf<List<BondedWatchCandidate>?>(null) }
     var pendingAction by remember { mutableStateOf<String?>(null) }
+    var showCaptures by remember { mutableStateOf(false) }
     val running by sl.garminDirect.running.collectAsState()
     val phase by sl.garminDirect.listener.phase.collectAsState()
     val heard by sl.garminDirect.listener.changes.collectAsState()
@@ -214,6 +215,8 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
         )
     }
 
+    if (showCaptures) WatchCapturesDialog(sl) { showCaptures = false }
+
     val s = status ?: return
     SourceCard(title = GarminDirectTexts.TITLE, active = s.address != null) {
         Text(GarminDirectTexts.INTRO, style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
@@ -265,6 +268,7 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
                         OutlinedButton(onClick = { ctx.startActivity(open) }) { Text("Otevřít Garmin Connect") }
                     }
                 }
+                if (s.listen.lastFileMs != null) TextButton(onClick = { showCaptures = true }) { Text(WatchCapturesTexts.OPEN) }
             }
             s.lastSyncMs?.let { Text("Naposledy synchronizováno: ${activeFmt.time(it)}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8)) }
             s.lastResult?.takeIf { it.isNotBlank() }?.let { r ->

@@ -24,7 +24,15 @@ data class DiagnosticsSelection(
     val rawFit: Boolean = false,
     val appLog: Boolean = true,
     val deviceInfo: Boolean = true,
-)
+) {
+    fun encode(): String = listOf(bleTraffic, rawFit, appLog, deviceInfo).joinToString("") { if (it) "1" else "0" }
+
+    companion object {
+        /** Nečitelná nebo chybějící volba = výchozí výběr (bez surových FIT souborů). */
+        fun decode(raw: String?): DiagnosticsSelection =
+            raw?.takeIf { it.length == 4 }?.map { it == '1' }?.let { (ble, fit, log, device) -> DiagnosticsSelection(ble, fit, log, device) } ?: DiagnosticsSelection()
+    }
+}
 
 data class DiagnosticsInventory(val trafficLogs: Int, val rawFits: Int, val rawFitBytes: Long, val appLogBytes: Long, val appLogEnabled: Boolean)
 
@@ -33,6 +41,11 @@ data class DiagnosticsInventory(val trafficLogs: Int, val rawFits: Int, val rawF
  * jen tehdy, když ho uživatel sám uloží nebo pošle přes systémové sdílení. Nic se neodesílá automaticky.
  */
 class DiagnosticsService(private val context: Context, private val sl: ServiceLocator) {
+    /** Co si uživatel naposledy zaškrtl; volba vydrží odchod z obrazovky i restart, souhlas se potvrzuje pokaždé. */
+    var selection: DiagnosticsSelection
+        get() = DiagnosticsSelection.decode(sl.settings.getRaw(K_SELECTION))
+        set(v) = sl.settings.put(K_SELECTION, v.encode())
+
     private val outDir: File get() = File(context.cacheDir, "diagnostics").apply { mkdirs() }
 
     fun inventory(): DiagnosticsInventory {
@@ -70,7 +83,7 @@ class DiagnosticsService(private val context: Context, private val sl: ServiceLo
         if (selection.rawFit) {
             // FIT jsou v telefonu zapečetěné klíčem z Keystore; do balíčku jdou rozšifrované, aby šly otevřít.
             sl.garminDirect.sealedFits().take(MAX_FITS).forEach { f ->
-                entries += DiagnosticBundle.Entry("fit/${f.name.removeSuffix(".enc")}") { sl.sealedFiles.open(f.readBytes()) }
+                entries += DiagnosticBundle.Entry("fit/${f.name.removeSuffix(".enc")}") { sl.garminDirect.openFit(f) }
             }
         }
         if (selection.appLog) DiagnosticsLog.files(context).forEach { f -> entries += DiagnosticBundle.Entry("app/${f.name}") { f.readBytes() } }
@@ -135,6 +148,7 @@ class DiagnosticsService(private val context: Context, private val sl: ServiceLo
 
     companion object {
         private const val MAX_FITS = 60
+        private const val K_SELECTION = "diagnostics.selection"
         val README = """
             Diagnostika pulse4 pro ladění přímého spojení s Garmin hodinkami.
             OBSAHUJE ZDRAVOTNÍ ÚDAJE (tep, spánek, HRV, aktivity včetně GPS) a údaje o telefonu a hodinkách.

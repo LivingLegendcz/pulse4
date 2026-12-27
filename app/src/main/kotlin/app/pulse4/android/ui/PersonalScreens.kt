@@ -3293,7 +3293,7 @@ fun DedicatedMetricDetailScreen(
                         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.Bottom) {
                             Column {
                                 Text(fmt.weight(latestObs.value), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
-                                Text("Měřeno ${fmt.time(latestObs.startUtcMs, latestObs.zoneId)} · zdroj: ${latestObs.provider.name}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                Text("Měřeno ${fmt.time(latestObs.startUtcMs, latestObs.zoneId)} · zdroj: ${sourceName(latestObs.provider)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                             }
                             if (latestBf != null) {
                                 Column(horizontalAlignment = Alignment.End) {
@@ -3444,7 +3444,7 @@ fun DedicatedMetricDetailScreen(
                                             color = Color(0xFFF59E0B)
                                         )
                                         Text(
-                                            "Zdroj: ${sObs.provider.name}",
+                                            "Zdroj: ${sourceName(sObs.provider)}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = Color(0xFF94A3B8)
                                         )
@@ -4048,7 +4048,7 @@ fun LazyMetricHistoryListCard(
                                                 color = Color.White
                                             )
                                             Text(
-                                                "$st → $en · ${obs.provider.name}$awakeText",
+                                                "$st → $en · ${sourceName(obs.provider)}$awakeText",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = Color(0xFF94A3B8)
                                             )
@@ -4129,7 +4129,7 @@ fun LazyMetricHistoryListCard(
                                                 }
                                             }
                                             Text(
-                                                "${obs.localDate?.let(fmt::date) ?: fmt.time(obs.startUtcMs, obs.zoneId)} · ${obs.provider.name}" +
+                                                "${obs.localDate?.let(fmt::date) ?: fmt.time(obs.startUtcMs, obs.zoneId)} · ${sourceName(obs.provider)}" +
                                                     notCountedLabel?.let { " · $it" }.orEmpty(),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = Color(0xFF94A3B8)
@@ -4190,7 +4190,7 @@ fun LazyMetricHistoryListCard(
                                                     )
                                                 } else {
                                                     Text(
-                                                        obs.provider.name + notCountedLabel?.let { " · $it" }.orEmpty(),
+                                                        sourceName(obs.provider) + notCountedLabel?.let { " · $it" }.orEmpty(),
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = MutedText
                                                     )
@@ -8524,10 +8524,10 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
             }
 
             // Atmosférické portály do hloubkových sekcí (bez ikonek)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FitColumns(Modifier.fillMaxWidth(), spacing = 10.dp, rowSpacing = 10.dp, minColumnWidth = 130.dp) {
                 Card(
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .clickable { detailSectionTab = 1 },
                     shape = RoundedCornerShape(20.dp),
                     border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.5f)),
@@ -8575,7 +8575,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
 
                 Card(
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .clickable { detailSectionTab = 2 },
                     shape = RoundedCornerShape(20.dp),
                     border = BorderStroke(1.dp, detailAtmo.primaryColor.copy(alpha = 0.5f)),

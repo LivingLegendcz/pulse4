@@ -4,21 +4,32 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.pulse4.android.R
+import app.pulse4.domain.Provider
 
 /**
  * Stejně široké sloupce vedle sebe. Když by se v některém muselo zlomit slovo nebo hodnota (malý displej, velké
- * písmo, delší překlad), rozdělí se do více řádků: čtyři na dva a dva, a kdyby nestačilo ani to, pod sebe.
+ * písmo, delší překlad) nebo by byl užší než [minColumnWidth] zvětšené s písmem,
+ * rozdělí se do více řádků: čtyři na dva a dva, a kdyby nestačilo ani to, pod sebe.
  */
 @Composable
-internal fun FitColumns(modifier: Modifier = Modifier, spacing: Dp = 8.dp, rowSpacing: Dp = 8.dp, content: @Composable () -> Unit) {
+internal fun FitColumns(
+    modifier: Modifier = Modifier,
+    spacing: Dp = 8.dp,
+    rowSpacing: Dp = 8.dp,
+    minColumnWidth: Dp = 0.dp,
+    content: @Composable () -> Unit,
+) {
     Layout(content, modifier) { measurables, constraints ->
         val gap = spacing.roundToPx()
         val width = constraints.maxWidth
         fun columnWidth(columns: Int) = ((width - gap * (columns - 1)) / columns).coerceAtLeast(0)
-        val widest = measurables.maxOfOrNull { it.minIntrinsicWidth(Constraints.Infinity) } ?: 0
+        val wanted = (minColumnWidth * fontScale.coerceAtLeast(1f)).roundToPx()
+        val widest = measurables.maxOfOrNull { maxOf(wanted, it.minIntrinsicWidth(Constraints.Infinity)) } ?: 0
         val columns = generateSequence(measurables.size.coerceAtLeast(1)) { if (it > 1) (it + 1) / 2 else null }
             .firstOrNull { widest <= columnWidth(it) } ?: 1
         val cell = columnWidth(columns)
@@ -64,4 +75,15 @@ internal fun ContentWithActions(
             }
         }
     }
+}
+
+/** Zdroj měření slovy, která zná uživatel, místo vnitřního názvu. */
+@Composable
+internal fun sourceName(provider: Provider): String = when (provider) {
+    Provider.GARMIN_PERSONAL, Provider.GARMIN_EXTENDED -> "Garmin"
+    Provider.GARMIN_DIRECT -> stringResource(R.string.source_garmin_watch)
+    Provider.WITHINGS_API -> "Withings"
+    Provider.HEALTH_CONNECT -> "Health Connect"
+    Provider.MANUAL -> stringResource(R.string.source_manual)
+    Provider.BLE_HEART_RATE -> stringResource(R.string.source_bluetooth)
 }

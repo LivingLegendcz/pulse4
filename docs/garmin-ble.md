@@ -68,6 +68,11 @@ soubory vydají hodinky jen jednomu klientovi a Garmin Connect ho drží po celo
    charakteristik to zkusit; pulse4 to tam zkusí jednou znovu. Týká se to jen živých hodnot: u stahování souborů (GFDI)
    to ověřené není a mohlo by to rušit Garmin Connect, proto to pulse4 nedělá.
 
+3. **Zkušební upozornění** (`NotificationSender`, tlačítko na kartě hodinek): jedna pevná věta druhou relací GFDI na
+   volném páru. V záznamu z 2026-12-26 fenix 7 takovou relaci vedle Garmin Connect pustil (Connect na 2812, druhý klient
+   na 2811, oba dál komunikovaly), ale upozornění v ní nikdo nezkoušel. Skutečná upozornění z telefonu pulse4 nečte
+   a oprávnění k nim nemá; bude o ně žádat, jen pokud tahle zkouška na hodinkách projde.
+
 **Stav: na fenixu 7 s telefonem Samsung funguje** (první zkouška 2026-12-26, testovací verze 26): telefon notifikace
 předal, pulse4 zachytil celý FIT soubor monitoringu a uložil z něj měření. Spánek a HRV souhlasí s Garmin Connect (2026-12-27), aktivity zatím ověřené
 nejsou. Karta rozlišuje „připojeno, zatím nic nezachyceno“ a „data naposledy zachycena v …“.

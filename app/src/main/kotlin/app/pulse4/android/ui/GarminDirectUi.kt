@@ -70,7 +70,7 @@ internal object GarminDirectTexts {
     const val QUIET_TITLE = "Tichý režim (zkušební)"
     const val QUIET_OFF = "Teď čtení drží stálé oznámení. Tichý režim zkusí totéž bez něj."
     const val QUIET_ON = "Bez stálého oznámení. Pulse4 běží, dokud jsou hodinky připojené k telefonu. " +
-        "Když ho zavřete v seznamu spuštěných aplikací, čtení se zastaví, dokud se hodinky znovu nepřipojí nebo Pulse4 neotevřete."
+        "V seznamu spuštěných aplikací ho můžete zavřít: čtení má pokračovat, nebo se za chvíli samo obnovit."
     const val QUIET_NEEDS_RADIO = "Nejdřív v telefonu zapněte Bluetooth."
     const val QUIET_REFUSED = "Bez souhlasu telefonu tichý režim nejde zapnout. Čtení běží dál se stálým oznámením."
 
@@ -316,6 +316,7 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
                     }
                 }, enabled = !running) { Text("Zapomenout") }
             }
+            if (s.coexistenceMode) WatchNotificationTrial(sl, enabled = !running && s.permissionGranted)
         }
         Text(GarminDirectTexts.DIAGNOSTICS_HINT, style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
         // Výsledek synchronizace už ukazuje „poslední výsledek“ výše; stejný text dvakrát neopakovat.

@@ -62,9 +62,11 @@ Zapíná se na kartě hodinek, od Androidu 12. **Na skutečném telefonu zatím 
 - Uživatel v systémovém dialogu potvrdí přidružení hodinek (`CompanionPairing.requestBonded`). Spárování s telefonem ani s Garmin Connect se tím nemění.
 - Aplikace požádá o hlídání přítomnosti hodinek (`startObservingDevicePresence`). Když se hodinky spojí s telefonem, Android připojí `QuietWatchService`, proces drží nad úrovní běžných aplikací na pozadí a dává mu výjimku z úspory baterie (`REQUEST_COMPANION_RUN_IN_BACKGROUND`). Po odpojení hodinek obojí skončí.
 - Čtení samo je stejné jako se službou (`GarminWatchListener`). Když Android proces ukončí a hodinky jsou připojené, službu připojí znovu a čtení se rozběhne.
-- Slabina: zavření aplikace v seznamu spuštěných aplikací systémové připojení zruší. Čtení pokračuje až po dalším připojení hodinek nebo otevření Pulse4.
+- Zavření v seznamu spuštěných aplikací má čtení přežít. Android 16 při něm neukončí proces, který drží systémové připojení nebo má spuštěnou službu; `QuietWatchService` má obojí (sama se spustí přes `startService`, bez oznámení). Když ji telefon přesto ukončí, vrátí ji `START_STICKY` a systém ji asi po 10 sekundách připojí znovu. Poslední pojistka je periodická úloha po 15 minutách (`BleSessions.reviveQuiet`).
+- Nepřežije vynucené zastavení v nastavení telefonu; pak je potřeba Pulse4 otevřít. Jak se chová „Zavřít vše“ na Samsungu, zatím ověřené není.
+- Přístup k oznámením, který systém drží ještě pevněji, aplikace nežádá: viděla by obsah všech oznámení v telefonu.
 - Když přidružení chybí (zamítnuté nebo zrušené v nastavení telefonu), čtení se vrátí ke službě s oznámením.
-- Průběh je v diagnostice pod značkou `QuietWatch` (`bound`, `watch appeared`, `watch disappeared`, `unbound`).
+- Průběh je v diagnostice pod značkou `QuietWatch` (`created`, `watch appeared`, `app closed in recents`, `watch disappeared`, `destroyed`).
 
 ## 4. Živé doručování
 

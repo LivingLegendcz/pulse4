@@ -131,14 +131,33 @@ internal object BleSessions {
         val appCtx = context.applicationContext
         val quiet = on && CompanionPairing.observePresence(appCtx, address, on = true)
         quietMarker.set(appCtx, quiet)
+        if (!quiet) stopQuietService(appCtx)
         if (quiet) end(Kind.WATCH_LISTEN) else if (listenMarker.isSet(appCtx)) startListening(appCtx)
         return quiet
+    }
+
+    /** Má čtení právě teď běžet v tichém režimu? Čitelné hned, bez úložiště. */
+    fun quietWanted(context: Context): Boolean = quietMarker.isSet(context) && listenMarker.isSet(context)
+
+    /**
+     * Pojistka z periodické úlohy: tichý režim má běžet, ale jeho služba ne (telefon ukončil proces a nevrátil ho).
+     * Nové přihlášení k hlídání přítomnosti ji hned připojí, pokud jsou hodinky připojené; jinak až se připojí.
+     */
+    fun reviveQuiet(context: Context, address: String?) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !quietWanted(context) || QuietWatchService.alive) return
+        CompanionPairing.observePresence(context, address, on = false)
+        PLog.i(TAG) { "quiet mode: service was gone, observing again: ${CompanionPairing.observePresence(context, address, on = true)}" }
+    }
+
+    private fun stopQuietService(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) runCatchingCancellable { QuietWatchService.stop(context) }
     }
 
     /** Vypne průběžné čtení natrvalo (dokud ho uživatel znovu nezapne). */
     fun stopListening(context: Context) {
         val appCtx = context.applicationContext
         listenMarker.set(appCtx, on = false)
+        stopQuietService(appCtx)
         val job = synchronized(lock) { listening.also { listening = null } }
         scope.launch {
             runCatchingCancellable {

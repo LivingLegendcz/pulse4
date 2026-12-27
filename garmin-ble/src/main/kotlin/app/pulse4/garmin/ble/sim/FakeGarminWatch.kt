@@ -66,6 +66,8 @@ class FakeGarminWatch(
     private val gfdiHeldByOtherClient: Boolean = false,
     /** Živé hodnoty (obsah paketu služby), které hodinky dají i vedle klienta, který drží GFDI. */
     private val live: Map<MlService, ByteArray> = emptyMap(),
+    /** Co si hodinky vyžádají po ohlášení upozornění (údaje za id); `null` = upozornění odmítnou. */
+    private val notificationQuery: ByteArray? = null,
 ) : GattLink {
     /**
      * Chování skutečných hodinek při pokračování zatím nikdo neověřil (Gadgetbridge pokračování nepoužívá), proto
@@ -123,6 +125,10 @@ class FakeGarminWatch(
     var closedAll = false
         private set
     var downloadsStarted = 0
+        private set
+
+    /** Obsah upozornění složený z NOTIFICATION_DATA. */
+    var notificationContent = ByteArray(0)
         private set
 
     /** Otevřené kanály živých hodnot (handle → služba). */
@@ -257,8 +263,28 @@ class FakeGarminWatch(
                 exactly("SET_FILE_FLAG", msg.payload, SET_FILE_FLAG_BYTES)
                 send(GfdiResponse.ack(GfdiId.SET_FILE_FLAG).toMessage())
             }
+            GfdiId.NOTIFICATION_UPDATE -> if (exactly("NOTIFICATION_UPDATE", msg.payload, NOTIFICATION_UPDATE_BYTES)) onNotification(msg.payload)
+            GfdiId.NOTIFICATION_DATA -> onNotificationData(LeReader(msg.payload))
             else -> send(GfdiResponse.status(msg.id, GfdiStatus.UNSUPPORTED).toMessage())
         }
+    }
+
+    /** Ohlášení: `druh u8 | příznaky u8 | kategorie u8 | počet u8 | id u32 | příznaky telefonu u8`; na id se hodinky zeptají. */
+    private fun onNotification(payload: ByteArray) {
+        val query = notificationQuery ?: return send(GfdiResponse.status(GfdiId.NOTIFICATION_UPDATE, GfdiStatus.UNSUPPORTED).toMessage())
+        send(GfdiResponse.ack(GfdiId.NOTIFICATION_UPDATE, ByteArray(1)).toMessage())
+        send(GfdiMessage(GfdiId.NOTIFICATION_CONTROL, byteArrayOf(0) + payload.copyOfRange(4, 8) + query))
+    }
+
+    /** Část obsahu: `celkem u16 | průběžné CRC u16 | posun u16 | data`. */
+    private fun onNotificationData(r: LeReader) {
+        val total = r.u16()
+        val crc = r.u16()
+        if (r.u16() != notificationContent.size) violation("NOTIFICATION_DATA: posun nenavazuje")
+        notificationContent += r.rest()
+        if (GarminCrc.of(notificationContent) != crc) violation("NOTIFICATION_DATA: CRC nesouhlasí")
+        if (notificationContent.size > total) violation("NOTIFICATION_DATA: víc dat, než bylo ohlášeno")
+        send(GfdiResponse.ack(GfdiId.NOTIFICATION_DATA, ByteArray(1)).toMessage())
     }
 
     /** CONFIGURATION telefonu: `délka u8 | maska` a nic dalšího. */
@@ -269,6 +295,7 @@ class FakeGarminWatch(
             hostCapabilities = payload.copyOfRange(1, payload.size)
         }
         send(GfdiResponse.ack(GfdiId.CONFIGURATION).toMessage())
+        if (notificationQuery != null) send(GfdiMessage(GfdiId.NOTIFICATION_SUBSCRIPTION, byteArrayOf(1, 0)))
     }
 
     /** SYSTEM_EVENT: `kód u8 | hodnota u8`. */
@@ -475,6 +502,7 @@ class FakeGarminWatch(
         private const val TIME_ANSWER_BYTES = 20
         private const val TRANSFER_ACK_BYTES = 5
         private const val SYSTEM_EVENT_BYTES = 2
+        private const val NOTIFICATION_UPDATE_BYTES = 9
         private const val DOWNLOAD_REQUEST_BYTES = 13
         private const val SET_FILE_FLAG_BYTES = 3
         private const val DOWNLOAD_INDEX_UNKNOWN = 1

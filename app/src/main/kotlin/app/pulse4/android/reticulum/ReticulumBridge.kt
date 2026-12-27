@@ -3225,16 +3225,21 @@ class ReticulumBridge internal constructor(
         }
     }
 
-    fun purgeDepositCache(eventId: String, recipientHash: String? = null) {
+    /** Názvy uložených vkladů; úklid mnoha položek najednou díky nim nesahá na soubory, které neexistují. */
+    internal fun depositCacheFiles(): Set<String> = depositCacheDir().list().orEmpty().toHashSet()
+
+    /** [files] = vklady na disku ([depositCacheFiles]); `null` = smazat bez dívání. */
+    fun purgeDepositCache(eventId: String, recipientHash: String? = null, files: Set<String>? = null) {
         depositProgress.remove(eventId)
         eventToCacheKeys.remove(eventId)?.forEach { key ->
             removeCachedDepositByKey(key, eventId)
         }
-        if (recipientHash != null) {
+        if (recipientHash != null && files?.isEmpty() != true) {
             val primaryDest = legacyToPrimaryContact[recipientHash] ?: recipientHash
             // Po restartu procesu paměťová evidence chybí: klíče se dopočítají pro všechny schránky, kam zpráva mohla jít.
             for (hash in (mailboxTargets(primaryDest) + ownMailboxes().map { it.hash }).distinct()) {
-                removeCachedDepositByKey(depositCacheKey(eventId, primaryDest, hash), eventId)
+                val key = depositCacheKey(eventId, primaryDest, hash)
+                if (files == null || "$key.lxd" in files) removeCachedDepositByKey(key, eventId)
             }
         }
     }

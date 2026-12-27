@@ -50,7 +50,8 @@ internal class UrgentGuardianRefusalAudit10Test : IdentityWorld() {
 
     /** The kinds of the messages in [phone]'s queue that make it exchange at once after a message it took. */
     private fun leavesAtOnce(phone: Phone): List<String> =
-        phone.db.outbox().all().filter { ServiceLocator.hasUrgentQueued(listOf(it)) }.map { it.kind }
+        phone.db.outbox().heads().filter { it.state == DeliveryState.QUEUED.name }.map { it.kind }
+            .filter { ServiceLocator.hasUrgentQueued(listOf(it)) }
 
     /** What [phone] queued of [kind] is lost on the way: it left the queue and never arrived. */
     private fun lose(phone: Phone, kind: String, at: Long) {

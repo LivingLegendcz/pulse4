@@ -3,6 +3,7 @@ package app.pulse4.android.data
 import app.pulse4.android.withJdbcRoomDb
 import app.pulse4.sync.DeliveryState
 import app.pulse4.sync.EnqueueResult
+import app.pulse4.sync.InMemoryOutboxStore
 import app.pulse4.sync.Kinds
 import app.pulse4.sync.MessageBuilder
 import app.pulse4.sync.OutboxItem
@@ -56,5 +57,37 @@ class OutboxLockOrderRoomTest {
         assertFalse(pump.isAlive)
         assertEquals(DeliveryState.QUEUED.name, db.outbox().find(next.eventId)?.state)
         assertEquals("offline", db.outbox().find(sent.eventId)?.lastError, "the transport result was lost")
+    }
+
+    /** Cílené dotazy nesmí vybrat nic jiného než pravidla fronty nad všemi položkami; jen nečtou zprávy, které nepotřebují. */
+    @Test
+    fun `the targeted queries pick the same items as the rules over the whole queue`() = withJdbcRoomDb { db ->
+        val room = RoomOutboxStore(db)
+        val memory = InMemoryOutboxStore()
+        assertEquals(0L, room.openBytes())
+        DeliveryState.entries.flatMap { state -> listOf(null, "UNKNOWN_SCHEMA", "INVALID_PAYLOAD").map { state to it } }
+            .forEachIndexed { i, (state, error) ->
+                val item = day("2026-10-%02d".format(i + 1)).copy(state = state, lastError = error)
+                room.insert(item)
+                memory.insert(item)
+            }
+
+        assertEquals(memory.openBytes(), room.openBytes())
+        assertEquals(memory.parkedItems().toSet(), room.parkedItems().toSet())
+        assertEquals(memory.inFlight().toSet(), room.inFlight().toSet())
+        assertEquals(6, OutboxManager(room).pendingCountFor("bob"))
+        assertTrue(OutboxManager(room).hasPendingFor("bob"))
+        assertFalse(OutboxManager(room).hasPendingFor("carol"))
+        assertEquals(memory.all().map { listOf(it.eventId, it.state.name, it.lastError) }.toSet(), db.outbox().heads().map { listOf(it.eventId, it.state, it.lastError) }.toSet())
+        assertEquals(listOf(Kinds.PROJECTION_UPSERT), db.outbox().queuedKinds())
+        assertEquals(memory.all().size, db.outbox().rowsOf("bob", Kinds.PROJECTION_UPSERT).size)
+        assertTrue(db.outbox().rowsOf("bob", Kinds.PROJECTION_REMOVE).isEmpty())
+    }
+
+    @Test
+    fun `a stored track is found without reading it`() = withJdbcRoomDb { db ->
+        db.activities().upsertTrack(TrackRow("garmin-1", "[]"))
+        assertTrue(db.activities().hasTrack("garmin-1"))
+        assertFalse(db.activities().hasTrack("garmin-2"))
     }
 }

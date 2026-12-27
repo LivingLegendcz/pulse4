@@ -928,7 +928,7 @@ internal class GuardianConsentService(
                 nowMs > it.request.expiresAtMs && nowMs - it.request.expiresAtMs < UNUSED_DECISION_WINDOW_MS
         }
         if (decided.isEmpty()) return
-        val refused = data.outbox().all().filter {
+        val refused = data.outbox().heads().filter {
             (it.kind == Kinds.GUARDIAN_CONSENT_APPROVED || it.kind == Kinds.GUARDIAN_CONSENT_REJECTED) &&
                 it.state == DeliveryState.EXPIRED_NEEDS_SNAPSHOT.name && it.lastError == app.pulse4.sync.RejectReason.EXPIRED.name
         }.mapTo(HashSet()) { it.objectId }
@@ -942,7 +942,7 @@ internal class GuardianConsentService(
     fun reemitPendingRequests(self: String, nowMs: Long): Int {
         val pending = items(ConsentRole.CHILD_OUT).filter { it.status == ConsentStatus.PENDING && nowMs <= it.expiresAtMs }
         if (pending.isEmpty()) return 0
-        val rows = data.outbox().all().filter { it.kind == Kinds.GUARDIAN_CONSENT_REQUEST }
+        val rows = data.outbox().heads().filter { it.kind == Kinds.GUARDIAN_CONSENT_REQUEST }
         // Audit 2026-12 (8): only to guardians still linked; a removed guardian's cancelled request stays cancelled.
         val current = verifiedGuardianIds(self)
         var n = 0
@@ -962,7 +962,7 @@ internal class GuardianConsentService(
     fun requestsRefusedByGuardian(): Set<String> {
         val pending = items(ConsentRole.CHILD_OUT).filter { it.status == ConsentStatus.PENDING }.mapTo(HashSet()) { it.requestId }
         if (pending.isEmpty()) return emptySet()
-        return data.outbox().all()
+        return data.outbox().heads()
             .filter { it.kind == Kinds.GUARDIAN_CONSENT_REQUEST && it.objectId in pending && it.state == DeliveryState.EXPIRED_NEEDS_SNAPSHOT.name }
             .mapTo(HashSet()) { it.objectId }
     }
@@ -1043,7 +1043,7 @@ internal class GuardianConsentService(
         endedLinkReminders.removeAll(noted.toSet())
         return data.inTransaction {
             val ended = links().filter { it.status == FamilyLinkStatus.REVOKED && (it.parentId == self || it.childId == self) }.associateBy { it.id }
-            val sent = data.outbox().all().filter { it.kind == Kinds.FAMILY_LINK_REVOKE }
+            val sent = data.outbox().heads().filter { it.kind == Kinds.FAMILY_LINK_REVOKE }
             noted.count { (linkId, recipient) ->
                 val link = ended[linkId]?.takeIf { it.counterpartyOf(self) == recipient } ?: return@count false
                 val told = sent.filter { it.objectId == link.id && it.recipient == recipient }
@@ -1722,7 +1722,7 @@ internal class GuardianConsentService(
             link.status == FamilyLinkStatus.VERIFIED &&
             link.version == ex.version
         ) {
-            val alreadyQueued = data.outbox().all().any {
+            val alreadyQueued = data.outbox().heads().any {
                 it.kind == Kinds.FAMILY_LINK_REVOKE && it.objectId == ex.id && it.recipient == ex.parentId && it.state in activeOutbox
             }
             if (!alreadyQueued) endedLinkReminders += ex.id to ex.parentId
@@ -1857,7 +1857,7 @@ internal class GuardianConsentService(
         if (ex.status != FamilyLinkStatus.VERIFIED) return false
         if (self != ex.parentId || author != ex.childId || ex.initiator != ex.childId) return false
         if (msg.version != ex.version) return false
-        val responses = data.outbox().all().filter {
+        val responses = data.outbox().heads().filter {
             it.kind == Kinds.FAMILY_LINK_RESPONSE && it.objectId == ex.id && it.recipient == ex.childId
         }
         if (responses.isEmpty() || responses.any { it.state == DeliveryState.ACKED.name }) return false

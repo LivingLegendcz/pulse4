@@ -585,9 +585,12 @@ private fun GroupsTreeRootView(
         }
         Spacer(Modifier.height(8.dp))
 
+        val dailyAuthors = remember(receivedDaily) { receivedDaily.mapTo(LinkedHashSet()) { it.author } }
+        val actsByAuthor = remember(receivedActs) { receivedActs.groupingBy { it.author }.eachCount() }
+
         // Speciální souhrnná větev: Všichni spárovaní přátelé
-        val allParticipantIds = remember(contacts, receivedDaily, meId) {
-            (listOf(meId) + contacts.map { it.identity } + receivedDaily.map { it.author }).distinct()
+        val allParticipantIds = remember(contacts, dailyAuthors, meId) {
+            (listOf(meId) + contacts.map { it.identity } + dailyAuthors).distinct()
         }
         GroupTreeFolderCard(
             icon = Icons.Outlined.Public,
@@ -596,7 +599,7 @@ private fun GroupsTreeRootView(
             memberNames = allParticipantIds.map { id ->
                 if (id == meId) "Já" else contacts.firstOrNull { it.identity == id }?.displayName ?: id.take(8)
             },
-            sharedDailyCount = receivedDaily.map { it.author }.distinct().size,
+            sharedDailyCount = dailyAuthors.size,
             sharedActivitiesCount = receivedActs.size,
             activeCategoriesCount = activeCatsTotal,
             accentColor = Color(0xFF38BDF8),
@@ -618,8 +621,8 @@ private fun GroupsTreeRootView(
             val memberNames = g.members.map { id ->
                 if (id == meId) "Já" else contacts.firstOrNull { it.identity == id }?.displayName ?: id.take(8)
             }
-            val groupDailyAuthors = receivedDaily.filter { it.author in g.members }.map { it.author }.distinct().size
-            val groupActsCount = receivedActs.count { it.author in g.members }
+            val groupDailyAuthors = dailyAuthors.count { it in g.members }
+            val groupActsCount = actsByAuthor.entries.sumOf { (author, count) -> if (author in g.members) count else 0 }
             val groupGrants = activeGrants.filter { it.groupId == g.id || it.recipients.intersect(g.members).isNotEmpty() }
             val groupCatsCount = groupGrants.flatMap { it.fields }.map { it.category }.distinct().size
 
@@ -745,7 +748,7 @@ private fun GroupsTreeRootView(
             }
         } else {
             contacts.forEachIndexed { idx, c ->
-                val hasSentData = receivedDaily.any { it.author == c.identity } || receivedActs.any { it.author == c.identity }
+                val hasSentData = c.identity in dailyAuthors || c.identity in actsByAuthor
                 val nodeAccent = if (hasSentData) Color(0xFF38BDF8) else Color(0xFF10B981)
                 Card(
                     shape = RoundedCornerShape(18.dp),

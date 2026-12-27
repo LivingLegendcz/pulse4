@@ -38,15 +38,18 @@ internal fun ResponseBody?.readBytesBounded(maxBytes: Int): ByteArray {
 internal fun ResponseBody?.readStringBounded(maxBytes: Int): String =
     String(readBytesBounded(maxBytes), Charsets.UTF_8)
 
-/** Síťová vrstva konektorů. Tokeny ani klíče se nikdy nelogují; zakázány auto-redirecty kvůli Cookie/Auth hlavičkám (Audit M-1, H-11). */
+/** HTTP klient konektorů: bez automatických přesměrování kvůli Cookie/Auth hlavičkám (Audit M-1, H-11, L2). */
+internal fun secureHttpClient(): OkHttpClient = OkHttpClient.Builder()
+    .callTimeout(60, TimeUnit.SECONDS)
+    .connectTimeout(15, TimeUnit.SECONDS)
+    .readTimeout(30, TimeUnit.SECONDS)
+    .followRedirects(false)
+    .followSslRedirects(false)
+    .build()
+
+/** Síťová vrstva konektorů. Tokeny ani klíče se nikdy nelogují. */
 class OkHttpGateway(
-    private val client: OkHttpClient = OkHttpClient.Builder()
-        .callTimeout(60, TimeUnit.SECONDS)
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .followRedirects(false)
-        .followSslRedirects(false)
-        .build(),
+    private val client: OkHttpClient = secureHttpClient(),
     private val maxResponseBytes: Int = 10 * 1024 * 1024,
 ) : HttpGateway {
     override fun get(url: String, headers: Map<String, String>): HttpResponse {

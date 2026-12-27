@@ -73,6 +73,18 @@ class RnsStampsTest {
         assertNull(RnsStamps.generate(material, 20.0, isCancelled = { true }))
     }
 
+    /** Every position of the stamp in the last SHA-256 block: inside it, ending it, and pushing the padding to the next one. */
+    @Test
+    fun `fast search agrees with plain SHA-256 for network stamps of any material length`() {
+        for (length in (0..130).filter { (it + RnsStamps.STAMP_LENGTH) % 64 !in 4..7 }) {
+            val material = ByteArray(length).also { SecureRandom().nextBytes(it) }
+            val stamp = assertNotNull(RnsStamps.generate(material, 7.3, threads = 1), "length $length")
+            assertEquals(RnsStamps.STAMP_LENGTH, stamp.size)
+            assertTrue(RnsStamps.isValid(material, stamp, 7.3), "length $length")
+        }
+        assertEquals(RnsStamps.STAMP_LENGTH, RnsStamps.generate(ByteArray(90), 0.0)?.size, "cost 0 accepts any stamp")
+    }
+
     @Test
     fun `stamped announce is signed over the ext payload and parsed back`() {
         val ed = Ed25519PrivateKeyParameters(ByteArray(32) { 7 }, 0)

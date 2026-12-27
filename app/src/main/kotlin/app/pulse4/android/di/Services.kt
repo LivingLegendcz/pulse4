@@ -7,6 +7,7 @@ import app.pulse4.ui.SyncProvider
 import app.pulse4.android.net.OkHttpGateway
 import app.pulse4.android.net.readBytesBounded
 import app.pulse4.android.net.readStringBounded
+import app.pulse4.android.net.secureHttpClient
 import app.pulse4.android.notify.IncomingRequestNotifier
 import app.pulse4.android.notify.withBuiltInSources
 import app.pulse4.android.notify.withFamilyNotices
@@ -386,11 +387,10 @@ class ServiceLocator internal constructor(
         )
 
         /**
-         * Čeká ve frontě zpráva, která má odejít hned ([URGENT_GUARDIAN_KINDS])? Ptá se na to příjem po každé
-         * přijaté zprávě; pak spustí okamžitou výměnu.
+         * Je mezi čekajícími druhy zpráv takový, který má odejít hned ([URGENT_GUARDIAN_KINDS])? Ptá se na to příjem
+         * po každé přijaté zprávě; pak spustí okamžitou výměnu.
          */
-        internal fun hasUrgentQueued(rows: List<OutboxRow>): Boolean =
-            rows.any { it.state == app.pulse4.sync.DeliveryState.QUEUED.name && it.kind in URGENT_GUARDIAN_KINDS }
+        internal fun hasUrgentQueued(queuedKinds: List<String>): Boolean = queuedKinds.any { it in URGENT_GUARDIAN_KINDS }
     }
 
     private val urgentPumpScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -498,7 +498,7 @@ class ServiceLocator internal constructor(
                 shareService.drainPendingRevokes()
                 contactPairing.afterReceive()
                 requestNotifier.reconcileSoon()
-                val hasUrgent = runCatchingCancellable { hasUrgentQueued(db.outbox().all()) }.getOrDefault(false)
+                val hasUrgent = runCatchingCancellable { hasUrgentQueued(db.outbox().queuedKinds()) }.getOrDefault(false)
                 if (hasUrgent) shareService.scheduleUrgentShare()
             },
             suspended = { IdentityTransfer.suspended(settings::getRaw) },
@@ -691,7 +691,7 @@ class ServiceLocator internal constructor(
         val retried = outbox.resetBackoffForManualSync(nowMs) + outbox.requeuePermanentFailures(nowMs)
         val stats = transport.pump(nowMs, windowMs = windowMs)
         shareService.flushPlanNotifications(System.currentTimeMillis())
-        val allRows = db.outbox().all()
+        val allRows = db.outbox().heads()
         val pendingLocal = allRows.count {
             val st = runCatchingCancellable { app.pulse4.sync.DeliveryState.valueOf(it.state) }.getOrNull()
             st == app.pulse4.sync.DeliveryState.QUEUED || st == app.pulse4.sync.DeliveryState.HANDED_TO_TRANSPORT
@@ -744,6 +744,7 @@ internal interface ActivityImportStore {
     fun allIds(): List<String> = emptyList()
     fun get(id: String): ActivityRow?
     fun track(id: String): TrackRow?
+    fun hasTrack(id: String): Boolean = track(id) != null
     fun upsert(row: ActivityRow)
     fun upsertTrack(row: TrackRow)
     fun inTransaction(block: () -> Unit)
@@ -760,6 +761,9 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
     private val json = Wire.json
     private val syncLock = Any()
     private val runAllGate = ImportGate()
+
+    /** Jeden klient pro všechna stahování z Garminu, aby se spojení, vlákna a TLS nezakládaly při každém importu znovu. */
+    private val garminHttp by lazy { secureHttpClient() }
 
     companion object {
         private val MULTISPORT_LEG_REGEX = Regex("""^(garmin|fit)-.+-s\d+$""")
@@ -1331,7 +1335,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             sealFit: (String, ByteArray) -> Unit = { _, _ -> },
         ): Boolean {
             if (isMultisportLegId(actKey)) return false
-            if (store.track(actKey) != null) return true
+            if (store.hasTrack(actKey)) return true
             val actId = actKey.removePrefix("garmin-")
             if (!hasSession) return false
             return runCatchingCancellable {
@@ -1568,6 +1572,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             var imported = 0
             var latestTimestampMs: Long? = null
             val activitiesToSave = mutableListOf<ActivityRow>()
+            val alreadyExistedIds = HashSet<String>()
             if (completeWindowFromMs != null) {
                 // D-09: co v úplně načteném okně chybí, bylo v Garmin Connect smazáno.
                 val fetched = allActivityElements.mapNotNull { (it as? kotlinx.serialization.json.JsonObject)?.let(GarminActivityReconcile::activityId) }
@@ -1596,6 +1601,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                         ?.let { GarminActivityReconcile.twin(store, it, excludeId = actKey, onlyFileCopies = true) }
                     if (fileCopy != null) {
                         GarminActivityReconcile.adoptFileCopy(store, fileCopy, act)
+                        alreadyExistedIds += actKey
                         imported++
                     } else {
                         activitiesToSave.add(act.toRow(json.encodeToString(Activity.serializer(), act)))
@@ -1604,18 +1610,13 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                         latestTimestampMs = act.startUtcMs
                     }
                 } else {
+                    alreadyExistedIds += actKey
                     // D-09: úprava v Garmin Connect (název, typ, vzdálenost) se promítne do uloženého záznamu.
                     val fresh = buildActivityFromGarminAndFit(actKey, Provider.GARMIN_PERSONAL, actId, obj, null, nowMs, accountId, zoneId)
                     GarminActivityReconcile.refreshed(existingGarmin, fresh, GarminActivityTypes.isKnown(obj))?.let(store::upsert)
                     imported++
                 }
             }
-
-            val alreadyExistedIds = allActivityElements.mapNotNull { elem ->
-                val actId = (elem as? kotlinx.serialization.json.JsonObject)?.get("activityId")
-                    ?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
-                actId?.let { "garmin-$it" }?.takeIf { store.get(it) != null }
-            }.toHashSet()
 
             if (activitiesToSave.isNotEmpty()) {
                 store.inTransaction {
@@ -1648,10 +1649,10 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 val obj = (elem as? kotlinx.serialization.json.JsonObject) ?: continue
                 val actId = obj["activityId"]?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content } ?: continue
                 val actKey = "garmin-$actId"
-                if (store.track(actKey) != null || (!isInitialSync && actKey in alreadyExistedIds)) continue
+                if ((!isInitialSync && actKey in alreadyExistedIds) || store.hasTrack(actKey)) continue
 
                 val fitImported = importDownloadedFit(downloadFit(actId), obj, null, store, nowMs, accountId, zoneId, sealFit)
-                if (!fitImported && store.track(actKey) == null) {
+                if (!fitImported && !store.hasTrack(actKey)) {
                     storeTrackFromDetails(actKey, fetchDetailsJson(actId), store)
                 }
 
@@ -1727,7 +1728,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
     private fun runGarminLocked(nowMs: Long): Map<SyncArea, AreaResult>? {
         val cfg = config()
         val settings = sl.settings
-        val baseHttp = OkHttpGateway()
+        val baseHttp = OkHttpGateway(garminHttp)
         val smartHttp = object : app.pulse4.provider.HttpGateway {
             override fun postForm(url: String, form: Map<String, String>, headers: Map<String, String>): app.pulse4.provider.HttpResponse {
                 val rawKey = sl.secrets.getString(SecretStore.GARMIN_API_KEY)?.trim()?.removePrefix("ApiKey ")?.trim()
@@ -1900,14 +1901,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         }
         runCatchingCancellable {
             val cfg = config()
-            // Bezpečnostní audit L2: bez automatických redirectů (Authorization hlavička) a s omezenou velikostí odpovědí.
-            val client = okhttp3.OkHttpClient.Builder()
-                .callTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
-                .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-                .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-                .followRedirects(false)
-                .followSslRedirects(false)
-                .build()
+            val client = garminHttp
 
             var authHeader: String? = null
             if (!key.isNullOrBlank()) {
@@ -2126,6 +2120,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         override fun allIds(): List<String> = sl.db.activities().allIds()
         override fun get(id: String): ActivityRow? = sl.db.activities().get(id)
         override fun track(id: String): TrackRow? = sl.db.activities().track(id)
+        override fun hasTrack(id: String): Boolean = sl.db.activities().hasTrack(id)
         override fun upsert(row: ActivityRow) = sl.db.activities().upsert(row)
         override fun upsertTrack(row: TrackRow) = sl.db.activities().upsertTrack(row)
         override fun inTransaction(block: () -> Unit) = sl.db.runInTransaction(block)
@@ -3512,7 +3507,7 @@ class ShareService internal constructor(
      * aby při budoucím odvolání sdílení (`revoke`) nezmizela evidence doručených klíčů.
      */
     fun clearAckedOutbox(): Int = synchronized(planLock) {
-        val acked = data.outbox().all().filter { it.state == app.pulse4.sync.DeliveryState.ACKED.name }
+        val acked = data.outbox().heads().filter { it.state == app.pulse4.sync.DeliveryState.ACKED.name }
         for (row in acked) {
             val key = "${row.objectType}/${row.objectId}"
             for (gid in parseGrantRefs(row.grantId)) {
@@ -3614,7 +3609,7 @@ class ShareService internal constructor(
             // druhý průchod: od smazaného kontaktu už nic dalšího nepřibude.
             val late = sweepContactRelations(identity, self, nowMs)
             outbox.cancelForRecipient(identity, keepKinds = Kinds.keptOnContactRemoval)
-            val cancelledRows = data.outbox().all().filter { it.recipient == identity && it.state == app.pulse4.sync.DeliveryState.CANCELLED.name }
+            val cancelledRows = data.outbox().heads().filter { it.recipient == identity && it.state == app.pulse4.sync.DeliveryState.CANCELLED.name }
             for (row in cancelledRows) {
                 runCatchingCancellable { onCancelDepositCache(row.eventId, identity) }
             }
@@ -3806,7 +3801,7 @@ class ShareService internal constructor(
         val row = data.grants().get(grantId) ?: return 0
         val g = json.decodeFromString(ShareGrant.serializer(), row.json)
         if (!g.active) return 0
-        val allOutbox = data.outbox().all()
+        val allOutbox = data.outbox().heads()
         val grantRows = allOutbox.filter {
             grantId in parseGrantRefs(it.grantId) && it.state !in setOf("CANCELLED", "SUPERSEDED")
         }
@@ -3928,7 +3923,7 @@ class ShareService internal constructor(
     }
 
     /** Recipients and object keys queued or delivered under [grantId]: from the outbox rows and the durable ledger. */
-    private fun deliveredForGrant(grantId: String, grantRows: List<OutboxRow>): Map<String, List<String>> {
+    private fun deliveredForGrant(grantId: String, grantRows: List<OutboxHead>): Map<String, List<String>> {
         val durableDelivered = deliveredKeysForGrant(grantId)
         val allRecipients = (durableDelivered.keys + grantRows.map { it.recipient }).distinct()
         return allRecipients.associateWith { r ->
@@ -3942,7 +3937,7 @@ class ShareService internal constructor(
         val row = data.grants().get(grantId) ?: return null
         val g = json.decodeFromString(ShareGrant.serializer(), row.json)
         val self = selfIdProvider()
-        val allOutbox = data.outbox().all()
+        val allOutbox = data.outbox().heads()
         val outboxSentRows = allOutbox.filter {
             grantId in parseGrantRefs(it.grantId) && it.state !in setOf("CANCELLED", "SUPERSEDED")
         }
@@ -4427,7 +4422,7 @@ object ServiceMigrations {
             app.pulse4.sync.DeliveryState.STORED_IN_PROPAGATION.name,
             app.pulse4.sync.DeliveryState.ACKED.name,
         )
-        val outboxRows = db.outbox().all()
+        val outboxRows = db.outbox().heads()
         var reemitted = 0
 
         // Pending link requests this device initiated (parent -> child or child -> parent).
@@ -4509,7 +4504,7 @@ object ServiceMigrations {
                 outboxRows
                     .filter { it.kind == Kinds.MEMBERSHIP_UPDATE && it.objectId == groupId && it.state == app.pulse4.sync.DeliveryState.CANCELLED.name }
                     .forEach { oldRow ->
-                        db.outbox().update(oldRow.copy(state = app.pulse4.sync.DeliveryState.SUPERSEDED.name))
+                        db.outbox().find(oldRow.eventId)?.let { db.outbox().update(it.copy(state = app.pulse4.sync.DeliveryState.SUPERSEDED.name)) }
                     }
             }
         }

@@ -503,4 +503,7 @@
     <string name="ui_zrusit_vyrez">Clear selection ✕</string>
     <string name="ui_zrusit_zadost">Cancel request</string>
     <string name="ui_zvolte_mapovy_podklad_pro_vykreslovani_gps">The background under an activity route. The map is downloaded directly from its provider only when you open a route, and only for the place in view. The provider sees the phone\'s IP address and that area. With no map, nothing is downloaded.</string>
+    <string name="source_manual">entered by hand</string>
+    <string name="source_garmin_watch">Garmin from the watch</string>
+    <string name="source_bluetooth">Bluetooth sensor</string>
 </resources>

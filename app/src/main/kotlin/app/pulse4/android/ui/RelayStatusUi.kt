@@ -64,11 +64,15 @@ internal fun RelayStatusSection(sl: ServiceLocator, hasContacts: Boolean, refres
             border = BorderStroke(1.dp, LineBorder),
             colors = CardDefaults.cardColors(containerColor = LineBackground),
         ) {
-            Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.relay_line_wifi), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = Color.White)
-                TextButton(onClick = { choosing = true }) {
-                    Text(stringResource(if (line == RelayLine.UNDECIDED) R.string.relay_line_set_up else R.string.relay_line_change), color = PairingTeal, fontWeight = FontWeight.Bold)
-                }
+            ContentWithActions(
+                Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp),
+                actions = {
+                    TextButton(onClick = { choosing = true }) {
+                        Text(stringResource(if (line == RelayLine.UNDECIDED) R.string.relay_line_set_up else R.string.relay_line_change), color = PairingTeal, fontWeight = FontWeight.Bold)
+                    }
+                },
+            ) {
+                Text(stringResource(R.string.relay_line_wifi), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = Color.White)
             }
         }
         if (reminding && line == RelayLine.UNDECIDED) WaitingDataCard(onSetUp = { reminding = false; choosing = true }, onWait = { reminding = false })

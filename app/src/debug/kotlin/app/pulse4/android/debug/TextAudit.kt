@@ -84,7 +84,9 @@ internal class TextAudit(private val context: Context, private val sl: ServiceLo
             val now = nodes().mapNotNull { textOf(it) }
             same = if (now == last) same + 1 else 0
             // Samotná spodní lišta je obrazovka, která se ještě načítá.
-            if (same >= 2 && now.size > BOTTOM_BAR_TEXTS && now.none { LOADING.containsMatchIn(it) }) return
+            // Právě otevřené okno má texty ještě s nulovou šířkou.
+            val laidOut = nodes().none { textOf(it) != null && it.size.width == 0 }
+            if (same >= 2 && laidOut && now.size > BOTTOM_BAR_TEXTS && now.none { LOADING.containsMatchIn(it) }) return
             last = now
         }
     }
@@ -260,7 +262,7 @@ internal class TextAudit(private val context: Context, private val sl: ServiceLo
         /** Spodní lišta, šipka zpět a tlačítka, která otevírají jinou aplikaci nebo systémové okno. */
         val SKIP = Regex(
             "^(Dnes|Metriky|Aktivity|Tréninky|Kruhy|Nastavení|Today|Metrics|Activities|Training|Circles|Settings)( \\1)?$|Zpět|Back|" +
-                "▲|Google Play|účtů v telefonu|accounts on|Zásady|Privacy policy|nastavení aplikace|app settings|Otevřít Garmin|Portal|" +
+                "▲|©|Google Play|účtů v telefonu|accounts on|Zásady|Privacy policy|nastavení aplikace|app settings|Otevřít Garmin|Portal|" +
                 "QR|CSV|FIT|ZIP|Povolit|Allow|Soubor|file|Demo|Smazat všechna|Delete all",
         )
     }

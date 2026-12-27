@@ -497,7 +497,8 @@ fun SinglestatCard(
                             Text(
                                 measuredLabel ?: "Měřeno ${fmt.time(reading.measuredAtUtcMs)}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFCBD5E1)
+                                color = Color(0xFFCBD5E1),
+                                modifier = Modifier.padding(end = 12.dp)
                             )
                             if (finite.size >= 2) {
                                 val minMaxDecimals = MetricDelta.rangeDecimals(reading.value, finite.max() - finite.min())

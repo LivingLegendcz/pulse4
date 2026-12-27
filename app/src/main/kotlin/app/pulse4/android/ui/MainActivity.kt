@@ -21,6 +21,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,7 +42,7 @@ import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
@@ -490,11 +495,14 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                             )
                         )
                 )
-                NavigationBar(
-                    containerColor = Color(0xFF070C13),
-                    contentColor = MineralOnSurfaceDark,
-                    tonalElevation = 0.dp
+                // Vlastní řada místo NavigationBar: ta má mezi položkami mezery, kvůli kterým se šest popisků na malý displej nevejde.
+                androidx.compose.foundation.layout.BoxWithConstraints(
+                    Modifier.background(Color(0xFF070C13)).windowInsetsPadding(NavigationBarDefaults.windowInsets)
                 ) {
+                    val slot = maxWidth / main.size
+                    val labelStyle = MaterialTheme.typography.labelSmall
+                    val labelSize = sharedLabelSize(main.map { it.label }, labelStyle.copy(fontWeight = FontWeight.Bold), slot - 4.dp, max = 11.sp)
+                    Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 80.dp).selectableGroup()) {
                     val curRoute = entry?.destination?.route.orEmpty()
                     main.forEach { d ->
                         val isSelected = when (d.route) {
@@ -517,34 +525,34 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                                 }
                             },
                             icon = {
-                                Icon(
-                                    imageVector = d.icon,
-                                    contentDescription = d.label,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                                // Zvýraznění od Material je široké 64 dp a na malém displeji by přesahovalo přes kraj.
+                                androidx.compose.foundation.layout.Box(
+                                    Modifier.size(minOf(64.dp, slot - 4.dp), 32.dp).clip(CircleShape)
+                                        .background(if (isSelected) SagePrimaryDark.copy(alpha = 0.16f) else Color.Transparent),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(d.icon, contentDescription = d.label, modifier = Modifier.size(20.dp))
+                                }
                             },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = SagePrimaryDark,
                                 selectedTextColor = Color.White,
                                 unselectedIconColor = MutedText,
                                 unselectedTextColor = MutedText,
-                                indicatorColor = SagePrimaryDark.copy(alpha = 0.16f)
+                                indicatorColor = Color.Transparent
                             ),
                             label = {
-                                // Popisek se při velkém systémovém písmu zmenší místo oříznutí (bod 40).
-                                val labelColor = androidx.compose.material3.LocalContentColor.current
-                                FitText(
+                                Text(
                                     d.label,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    ),
-                                    color = labelColor,
-                                    minFontSize = 7.sp,
-                                    maxFontSize = 11.sp,
-                                    modifier = Modifier.padding(horizontal = 2.dp),
+                                    style = labelStyle,
+                                    fontSize = labelSize,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         )
+                    }
                     }
                 }
             }

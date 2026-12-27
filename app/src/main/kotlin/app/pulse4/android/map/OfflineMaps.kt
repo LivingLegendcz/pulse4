@@ -109,7 +109,7 @@ class OfflineMaps internal constructor(
 
     private suspend fun fetchMissing(areas: List<MapArea>) {
         dir.mkdirs()
-        val budget = Budget(maxBytes - RESERVE_BYTES)
+        val budget = Budget(maxBytes)
         val http = client()
         val template = OpenFreeMap.tileTemplate(String(load(http, OpenFreeMap.TILE_JSON) ?: ByteArray(0), Charsets.UTF_8))
             ?: throw IOException("unexpected tile description")
@@ -120,8 +120,12 @@ class OfflineMaps internal constructor(
                 val now = wanted.take(budget.tiles)
                 budget.tiles -= now.size
                 _download.value = _download.value?.let { it.copy(total = it.total + now.size) }
-                for (group in now.chunked(OpenFreeMap.PARALLEL)) {
-                    if (budget.bytes <= 0) break
+                var next = 0
+                while (next < now.size && budget.bytes > LARGEST_TILE) {
+                    // Velikost dlaždice se pozná až po stažení, proto se těsně u meze bere jedna po druhé.
+                    val atOnce = if (budget.bytes > LARGEST_TILE * OpenFreeMap.PARALLEL) OpenFreeMap.PARALLEL else 1
+                    val group = now.subList(next, minOf(next + atOnce, now.size))
+                    next += group.size
                     val loaded = coroutineScope { group.map { tile -> async(Dispatchers.IO) { tile to loadTile(http, template, tile) } }.awaitAll() }
                     db.save(loaded)
                     budget.bytes -= loaded.sumOf { it.second?.size ?: 0 }
@@ -197,8 +201,8 @@ class OfflineMaps internal constructor(
     companion object {
         private const val PART = "part"
         private const val DONE = ".mbtiles"
-        /** Velikost dlaždice se pozná až po stažení, proto se skončí o kousek dřív, než je mez. */
-        private const val RESERVE_BYTES = 2_000_000L
+        /** Největší dlaždice v okolí Prahy má 0,74 MB (celá Evropa v přehledu světa), změřeno 27. 12. 2026. */
+        private const val LARGEST_TILE = 1_000_000L
         private const val RETRIES = 2
         private const val NO_CONTENT = 204
         private const val NOT_FOUND = 404

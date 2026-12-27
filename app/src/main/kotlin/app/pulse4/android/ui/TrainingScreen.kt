@@ -71,6 +71,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -397,6 +398,7 @@ fun TrainingScreen(sl: ServiceLocator) {
             WORKOUT_TEMPLATES.forEach { preset ->
                 val isCurrentPreset = draft.workout.name == preset.preset.workoutName
                 val target = preset.preset.target(thresholds)
+                val cardScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
                 Card(
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF070D17)),
@@ -411,8 +413,8 @@ fun TrainingScreen(sl: ServiceLocator) {
                         )
                     ),
                     modifier = Modifier
-                        .width(176.dp)
-                        .height(92.dp)
+                        .width(176.dp * cardScale)
+                        .height(92.dp * cardScale)
                         .clip(RoundedCornerShape(18.dp))
                         .clickable { draft = preset.preset.build(thresholds) }
                 ) {
@@ -711,29 +713,29 @@ fun TrainingScreen(sl: ServiceLocator) {
 
                 Spacer(Modifier.height(14.dp))
 
-                Row(
+                ContentWithActions(
                     Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    actions = {
+                        Button(
+                            enabled = draft.valid && planId != null && date is DateInput.Parsed.Ok && !busy,
+                            onClick = {
+                                val picked = (date as DateInput.Parsed.Ok).date.toString()
+                                vm.saveToPlan(draft.workout, picked)
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
+                        ) {
+                            Text(stringResource(R.string.ui_ulozit_do_planu), fontWeight = FontWeight.Bold)
+                        }
+                    },
                 ) {
                     OutlinedTextField(
                         value = dateText,
                         onValueChange = { dateText = it },
                         label = { Text(stringResource(R.string.ui_datum_v_kalendari_rrrr_mm_dd)) },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
-                    Button(
-                        enabled = draft.valid && planId != null && date is DateInput.Parsed.Ok && !busy,
-                        onClick = {
-                            val picked = (date as DateInput.Parsed.Ok).date.toString()
-                            vm.saveToPlan(draft.workout, picked)
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
-                    ) {
-                        Text(stringResource(R.string.ui_ulozit_do_planu), fontWeight = FontWeight.Bold)
-                    }
                 }
 
                 when (val d = date) {

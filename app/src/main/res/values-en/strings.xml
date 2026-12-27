@@ -385,7 +385,7 @@
     <string name="ui_tento_rok">This year</string>
     <string name="ui_tep">HR</string>
     <string name="ui_tep_pri_mereni_bpm">Heart rate during measurement (bpm)</string>
-    <string name="ui_tep_tempo_vyska_kadence_vykon_a">Heart rate, pace, elevation, cadence, power and time in zones</string>
+    <string name="ui_tep_tempo_vyska_kadence_vykon_a">Heart rate, pace, elevation and zones</string>
     <string name="ui_treninkova_architektura">Workout planner</string>
     <string name="ui_treninkova_zatez">Training load</string>
     <string name="ui_tuk">Fat</string>

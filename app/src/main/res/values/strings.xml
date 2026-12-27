@@ -386,7 +386,7 @@
     <string name="ui_tento_rok">Tento rok</string>
     <string name="ui_tep">TEP</string>
     <string name="ui_tep_pri_mereni_bpm">Tep při měření (bpm)</string>
-    <string name="ui_tep_tempo_vyska_kadence_vykon_a">Tep, tempo, výška, kadence, výkon a čas v zónách</string>
+    <string name="ui_tep_tempo_vyska_kadence_vykon_a">Tep, tempo, výška a zóny</string>
     <string name="ui_treninkova_architektura">Plánování tréninku</string>
     <string name="ui_treninkova_zatez">Tréninková zátěž</string>
     <string name="ui_tuk">Tuk</string>

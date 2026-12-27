@@ -3925,7 +3925,7 @@ fun LazyMetricHistoryListCard(
                         )
                         Text(
                             text = when {
-                                !isExpanded -> "Klepnutím rozbalíte a načtete jednotlivé hodnoty"
+                                !isExpanded -> "Jednotlivé hodnoty"
                                 isInitialLoading && loadedItems.isEmpty() -> "Načítání záznamů…"
                                 hasMore -> "Zobrazeno ${shownItems.size} z $totalCount · rolujte pro starší"
                                 shownItems.isEmpty() -> stringResource(R.string.ui_zatim_zadne_historicke_hodnoty)
@@ -7311,15 +7311,43 @@ internal fun ActivityCardItem(
                     .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
                 // Horní řádek: disciplína z Garmin API + P2P odznak + čas + skleněné tlačítko Porovnat
-                Row(
+                ContentWithActions(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    actions = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                fmt.timeOrDate(a.startUtcMs, a.zoneId, a.localDate),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFE2E8F0),
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            androidx.compose.material3.Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (isChecked) Color(0xFF38BDF8) else Color(0xAA0A1320),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isChecked) Color.White else Color.White.copy(alpha = 0.22f)
+                                ),
+                                modifier = Modifier.clickable { onToggleCompare(!isChecked) }
+                            ) {
+                                Text(
+                                    text = if (isChecked) "✓ Porovnat" else "Porovnat",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp,
+                                    color = if (isChecked) Color(0xFF050911) else Color(0xFFCBD5E1),
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp)
+                                )
+                            }
+                        }
+                    },
                 ) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.weight(1f)
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         androidx.compose.material3.Surface(
                             shape = RoundedCornerShape(50),
@@ -7362,36 +7390,6 @@ internal fun ActivityCardItem(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
-                        }
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            fmt.timeOrDate(a.startUtcMs, a.zoneId, a.localDate),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFE2E8F0),
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        androidx.compose.material3.Surface(
-                            shape = RoundedCornerShape(50),
-                            color = if (isChecked) Color(0xFF38BDF8) else Color(0xAA0A1320),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isChecked) Color.White else Color.White.copy(alpha = 0.22f)
-                            ),
-                            modifier = Modifier.clickable { onToggleCompare(!isChecked) }
-                        ) {
-                            Text(
-                                text = if (isChecked) "✓ Porovnat" else "Porovnat",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp,
-                                color = if (isChecked) Color(0xFF050911) else Color(0xFFCBD5E1),
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp)
-                            )
                         }
                     }
                 }

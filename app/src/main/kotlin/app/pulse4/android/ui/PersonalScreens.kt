@@ -6699,7 +6699,7 @@ fun ActivitiesScreen(
 
         // Hero Summary Card s dynamickou fotografickou scénou podle vybraného sportu a přepínátkem období
         item(key = "hero_summary") {
-            val activeSingleSport = if (sportsFilter.size == 1) sportsFilter.first() else null
+            val activeSingleSport = sportsFilter.singleOrNull()
             val heroAtmo = activeSingleSport?.atmosphere()
             val heroBgRes = heroAtmo?.artworkRes ?: R.drawable.img_alpine_trail_hero
             val heroPrimary = heroAtmo?.primaryColor ?: Color(0xFFF59E0B)
@@ -7049,18 +7049,20 @@ fun ActivitiesScreen(
                 // 2. SPORT (s možností zaškrtnutí více sportů najednou — barevný bod místo ikony)
                 Box {
                     val isSportFiltered = sportsFilter.isNotEmpty()
+                    // Hodnota se čte jednou venku: ikona se překresluje dřív než čip a po zrušení filtru by first() shodilo aplikaci.
+                    val onlySport = sportsFilter.singleOrNull()
                     FilterChip(
                         selected = isSportFiltered,
                         onClick = { sportMenuExpanded = true },
-                        leadingIcon = if (sportsFilter.size == 1) {
+                        leadingIcon = onlySport?.let { sport ->
                             {
                                 Box(
                                     Modifier
                                         .size(8.dp)
-                                        .background(sportsFilter.first().badgeColor(), CircleShape)
+                                        .background(sport.badgeColor(), CircleShape)
                                 )
                             }
-                        } else null,
+                        },
                         trailingIcon = {
                             Icon(Icons.Outlined.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
                         },
@@ -7068,7 +7070,7 @@ fun ActivitiesScreen(
                             Text(
                                 when {
                                     sportsFilter.isEmpty() -> "Sport: Vše"
-                                    sportsFilter.size == 1 -> "${sportsFilter.first().czechName()} (${aggregates.sportCounts[sportsFilter.first()] ?: 0})"
+                                    onlySport != null -> "${onlySport.czechName()} (${aggregates.sportCounts[onlySport] ?: 0})"
                                     else -> "Vybrané sporty (${sportsFilter.size})"
                                 }
                             )

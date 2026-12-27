@@ -618,6 +618,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                         ) {
                             ContentWithActions(
                                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                minContentWidth = 200.dp,
                                 actions = {
                                     IconButton(onClick = { draft = draft.move(i, -1) }, modifier = Modifier.size(48.dp)) {
                                         Icon(Icons.Outlined.ArrowUpward, contentDescription = "Nahoru", tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))

@@ -64,6 +64,11 @@ internal class TextAudit(private val context: Context, private val sl: ServiceLo
     }
 
     private suspend fun open(route: String) {
+        // Tlačítko mohlo otevřít jinou aplikaci nebo tuhle zavřít.
+        if (roots().isEmpty()) {
+            context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            delay(RESTART_MS)
+        }
         navRequestFlow.value = route
         delay(OPEN_MS)
         settle()
@@ -138,6 +143,7 @@ internal class TextAudit(private val context: Context, private val sl: ServiceLo
             settle()
             val after = nodes().mapNotNull { textOf(it) }.toSet()
             if (roots().size > windows) {
+                write("DIALOG", route, next.second.take(LABEL))
                 sweep("$route > ${next.second.take(LABEL)}")
                 while (roots().size > windows) {
                     val count = roots().size
@@ -146,8 +152,7 @@ internal class TextAudit(private val context: Context, private val sl: ServiceLo
                 }
             } else if (after.count { it !in before } > after.size / 2) {
                 sweep("$route > ${next.second.take(LABEL)}")
-                context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-                back()
+                // Ne zpět: u změny uvnitř obrazovky by to zavřelo aplikaci.
                 open("today")
                 open(route)
                 expandAll()
@@ -239,6 +244,7 @@ internal class TextAudit(private val context: Context, private val sl: ServiceLo
 
     private companion object {
         const val OPEN_MS = 600L
+        const val RESTART_MS = 8_000L
         const val SETTLE_MS = 250L
         const val BOTTOM_BAR_TEXTS = 8
         const val SETTLE_TRIES = 24

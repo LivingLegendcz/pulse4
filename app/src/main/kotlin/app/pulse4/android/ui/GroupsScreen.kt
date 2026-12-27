@@ -482,17 +482,14 @@ private fun GroupsTreeRootView(
 
                     Spacer(Modifier.height(14.dp))
 
-                    Row(
-                        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    FitColumns(Modifier.fillMaxWidth().height(IntrinsicSize.Min), spacing = 8.dp) {
                         OutlinedButton(
                             onClick = onOpenPairing,
                             shape = RoundedCornerShape(14.dp),
                             border = BorderStroke(1.dp, Color(0xFF2DD4BF).copy(alpha = 0.7f)),
                             colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFF0A1924).copy(alpha = 0.75f)),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                            modifier = Modifier.weight(1f).fillMaxHeight()
+                            modifier = Modifier.fillMaxWidth().fillMaxHeight()
                         ) {
                             Icon(Icons.Outlined.QrCode, contentDescription = null, tint = Color(0xFF2DD4BF), modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
@@ -503,7 +500,7 @@ private fun GroupsTreeRootView(
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0369A1), contentColor = Color.White),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                            modifier = Modifier.weight(1f).fillMaxHeight()
+                            modifier = Modifier.fillMaxWidth().fillMaxHeight()
                         ) {
                             Icon(Icons.Outlined.GroupAdd, contentDescription = null, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
@@ -513,17 +510,14 @@ private fun GroupsTreeRootView(
 
                     Spacer(Modifier.height(8.dp))
 
-                    Row(
-                        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    FitColumns(Modifier.fillMaxWidth().height(IntrinsicSize.Min), spacing = 8.dp) {
                         OutlinedButton(
                             onClick = onOpenSharingOverview,
                             shape = RoundedCornerShape(14.dp),
                             border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.7f)),
                             colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFF0A1924).copy(alpha = 0.75f)),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                            modifier = Modifier.weight(1f).fillMaxHeight()
+                            modifier = Modifier.fillMaxWidth().fillMaxHeight()
                         ) {
                             Icon(Icons.Outlined.Security, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
@@ -535,7 +529,7 @@ private fun GroupsTreeRootView(
                             border = BorderStroke(1.dp, Color(0xFFA855F7).copy(alpha = 0.7f)),
                             colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFF150F24).copy(alpha = 0.75f)),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                            modifier = Modifier.weight(1f).fillMaxHeight()
+                            modifier = Modifier.fillMaxWidth().fillMaxHeight()
                         ) {
                             Icon(Icons.Outlined.FamilyRestroom, contentDescription = null, tint = Color(0xFFA855F7), modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
@@ -1019,7 +1013,7 @@ private fun GroupTreeFolderCard(
                         "${pluralStringResource(R.plurals.ui2_members, memberNames.size, memberNames.size)}: ${memberNames.joinToString(", ")}",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFE2E8F0),
-                        maxLines = 1,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -1215,7 +1209,7 @@ private fun GroupDetailBranchView(
                                 "${pluralStringResource(R.plurals.ui2_members, participantIds.size, participantIds.size)} · ${memberNames.joinToString(", ")}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFFCBD5E1),
-                                maxLines = 1,
+                                maxLines = 3,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }

@@ -152,20 +152,20 @@ internal fun GlobalSharingSection(
                 color = Color(0xFFCBD5E1)
             )
             // Rychlá tlačítka
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FitColumns(Modifier.fillMaxWidth(), spacing = 8.dp) {
                 Button(
                     onClick = {
                         enabledCategoryNames = Category.entries.map { it.name }.toSet()
                         isDirty = true
                     },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.fillMaxWidth()
                 ) { Text(stringResource(R.string.ui_zapnout_vse)) }
                 OutlinedButton(
                     onClick = {
                         enabledCategoryNames = emptySet()
                         isDirty = true
                     },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.fillMaxWidth()
                 ) { Text(stringResource(R.string.ui_vypnout_vse)) }
             }
 

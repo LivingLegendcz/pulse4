@@ -490,15 +490,12 @@ private fun OutgoingGrantsTab(
 
                 Spacer(Modifier.height(10.dp))
 
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                FitColumns(Modifier.fillMaxWidth(), spacing = 8.dp) {
                     OutlinedButton(
                         onClick = { onEdit(grant) },
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.5f)),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Outlined.Edit, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
@@ -508,7 +505,7 @@ private fun OutgoingGrantsTab(
                         onClick = { onRevoke(grant) },
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, Color(0xFFF43F5E).copy(alpha = 0.5f)),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = Color(0xFFF43F5E), modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))

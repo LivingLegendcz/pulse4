@@ -22,6 +22,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import okhttp3.OkHttpClient
@@ -51,8 +52,12 @@ class OfflineMaps internal constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
 
-    private val _areas = MutableStateFlow(stored())
+    private val _areas = MutableStateFlow(stored(DONE_NAME))
     val areas: StateFlow<List<StoredMapArea>> = _areas.asStateFlow()
+
+    /** Oblasti stažené jen zčásti: mapa je nepoužívá, ale zabírají místo a dají se smazat. */
+    private val _unfinished = MutableStateFlow(stored(PART_NAME))
+    val unfinished: StateFlow<List<StoredMapArea>> = _unfinished.asStateFlow()
 
     private val _download = MutableStateFlow<MapDownload?>(null)
     val download: StateFlow<MapDownload?> = _download.asStateFlow()
@@ -81,14 +86,16 @@ class OfflineMaps internal constructor(
         refresh()
     }
 
-    /** Znovu načte seznam ze složky, například po smazání všech dat. */
+    /** Znovu načte seznam ze složky, například po smazání všech dat, a zapomene výsledek minulého stahování. */
     fun refresh() {
-        _areas.value = stored()
+        _areas.value = stored(DONE_NAME)
+        _unfinished.value = stored(PART_NAME)
+        _download.update { last -> last?.takeIf { it.running } }
     }
 
-    private fun stored(): List<StoredMapArea> = dir.listFiles().orEmpty().mapNotNull { file ->
-        val (x, y, at) = NAME.matchEntire(file.name)?.destructured ?: return@mapNotNull null
-        StoredMapArea(MapArea(x.toInt(), y.toInt()), file, at.toLong())
+    private fun stored(name: Regex): List<StoredMapArea> = dir.listFiles().orEmpty().mapNotNull { file ->
+        val (x, y, at) = name.matchEntire(file.name)?.destructured ?: return@mapNotNull null
+        StoredMapArea(MapArea(x.toInt(), y.toInt()), file, at.toLongOrNull() ?: file.lastModified())
     }.sortedByDescending { it.savedAtMs }.distinctBy { it.area }
 
     /** Jedno stažení: doplní, co z [areas] chybí, nejvýš do mezí podmínek. Zbytek čeká na další pokyn uživatele. */
@@ -103,6 +110,7 @@ class OfflineMaps internal constructor(
                 PLog.w("OfflineMaps") { "map download stopped: ${it.javaClass.simpleName}" }
             }
         } finally {
+            refresh()
             _download.value = _download.value?.copy(running = false, failed = failed)
         }
     }
@@ -207,7 +215,8 @@ class OfflineMaps internal constructor(
         private const val NO_CONTENT = 204
         private const val NOT_FOUND = 404
         private const val GLYPH_RANGES = 256
-        private val NAME = Regex("area-(\\d+)-(\\d+)-(\\d+)\\.mbtiles")
+        private val DONE_NAME = Regex("area-(\\d+)-(\\d+)-(\\d+)\\.mbtiles")
+        private val PART_NAME = Regex("area-(\\d+)-(\\d+)-($PART)")
 
         /** Prázdná sada znaků ve formátu písem mapové knihovny. */
         private val EMPTY_GLYPHS = byteArrayOf(0x0A, 0x00)

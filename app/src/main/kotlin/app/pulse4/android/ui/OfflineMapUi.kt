@@ -73,6 +73,7 @@ internal fun OfflineMapCard(sl: ServiceLocator, route: List<Pair<Double, Double>
     if (provider != MapProvider.OPENFREEMAP || route.isEmpty()) return
     val maps = sl.offlineMaps
     val areas by maps.areas.collectAsStateWithLifecycle()
+    val unfinished by maps.unfinished.collectAsStateWithLifecycle()
     val download by maps.download.collectAsStateWithLifecycle()
     val missing = remember(areas, route) { MapArea.covering(route) - areas.map { it.area }.toSet() }
     if (missing.isEmpty()) {
@@ -95,12 +96,13 @@ internal fun OfflineMapCard(sl: ServiceLocator, route: List<Pair<Double, Double>
                 )
                 TextButton(onClick = maps::cancel) { Text(stringResource(R.string.map_offline_cancel)) }
             } else {
-                val interrupted = progress != null && progress.areas.any { it in missing }
+                val interrupted = unfinished.any { it.area in missing }
+                val failed = progress?.failed == true
                 Button(onClick = { maps.start(missing) }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(if (interrupted) R.string.map_offline_continue else R.string.map_offline_download), textAlign = TextAlign.Center)
                 }
-                if (interrupted) {
-                    val reason = if (progress.failed) R.string.map_offline_failed else R.string.map_offline_partial
+                if (interrupted || failed) {
+                    val reason = if (failed) R.string.map_offline_failed else R.string.map_offline_partial
                     Text(stringResource(reason), style = MaterialTheme.typography.bodySmall, color = SettingsSoft)
                 }
                 Text(stringResource(R.string.map_offline_body), style = MaterialTheme.typography.bodySmall, color = SettingsSoft)
@@ -115,18 +117,26 @@ internal fun OfflineMapSettings(sl: ServiceLocator) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val areas by sl.offlineMaps.areas.collectAsStateWithLifecycle()
-    val total = Formatter.formatShortFileSize(ctx, areas.sumOf { it.bytes })
-    val summary = if (areas.isEmpty()) stringResource(R.string.map_offline_none) else stringResource(R.string.map_offline_summary, areas.size, total)
+    val unfinished by sl.offlineMaps.unfinished.collectAsStateWithLifecycle()
+    val download by sl.offlineMaps.download.collectAsStateWithLifecycle()
+    val all = areas + unfinished
+    val total = Formatter.formatShortFileSize(ctx, all.sumOf { it.bytes })
+    val summary = if (all.isEmpty()) stringResource(R.string.map_offline_none) else stringResource(R.string.map_offline_summary, all.size, total)
     SettingsExpandableCard(stringResource(R.string.map_offline_title), summary, if (areas.isEmpty()) SettingsMuted else SettingsGood) {
         Text(stringResource(R.string.map_offline_settings_body), style = MaterialTheme.typography.bodySmall, color = SettingsSoft)
-        for (stored in areas) {
+        for (stored in all) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(stored.area.label(), style = MaterialTheme.typography.bodyMedium, color = Color.White)
                     val size = Formatter.formatShortFileSize(ctx, stored.bytes)
-                    Text("$size · ${activeFmt.dateOf(stored.savedAtMs)}", style = MaterialTheme.typography.bodySmall, color = SettingsMuted)
+                    val state = if (stored in unfinished) stringResource(R.string.map_offline_unfinished) else activeFmt.dateOf(stored.savedAtMs)
+                    Text("$size · $state", style = MaterialTheme.typography.bodySmall, color = SettingsMuted)
                 }
-                TextButton(onClick = { scope.launch(Dispatchers.IO) { sl.offlineMaps.delete(stored.area) } }) {
+                // Do rozpracovaného souboru se během stahování zapisuje.
+                TextButton(
+                    enabled = stored !in unfinished || download?.running != true,
+                    onClick = { scope.launch(Dispatchers.IO) { sl.offlineMaps.delete(stored.area) } },
+                ) {
                     Text(stringResource(R.string.map_offline_delete))
                 }
             }

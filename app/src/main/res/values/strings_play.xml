@@ -70,6 +70,7 @@
     <string name="map_offline_summary">Oblastí: %1$d, celkem %2$s</string>
     <string name="map_offline_settings_body">Zvolte podklad OpenFreeMap, otevřete trasu a klepněte pod mapou na „Stáhnout okolí do telefonu“. Trasy v uložené oblasti se pak kreslí bez internetu. Mapa se sama neaktualizuje; novější dostanete, když oblast smažete a stáhnete znovu.</string>
     <string name="map_offline_delete">Smazat</string>
+    <string name="map_offline_unfinished">staženo jen zčásti</string>
     <string name="map_offline_download">Stáhnout okolí do telefonu</string>
     <string name="map_offline_body">Uloží se celý čtverec, v Česku asi 50 × 50 km, nejvýš 50 MB najednou. Server OpenFreeMap uvidí jednou IP adresu a tenhle čtverec, ne kudy vede trasa. Potom se při prohlížení tras v něm nic neposílá. Do té doby se mapa načítá z internetu po částech, které si prohlížíte.</string>
     <string name="map_offline_running">Stahuji mapu: %1$d z %2$d částí</string>

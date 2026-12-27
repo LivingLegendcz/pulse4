@@ -96,11 +96,23 @@ class OfflineMapsTest {
         maps.fetch(listOf(area))
         assertTrue(assertNotNull(maps.download.value).failed)
         assertNull(maps.filesFor(route))
+        assertEquals(listOf(area), maps.unfinished.value.map { it.area })
 
         failAfter = Int.MAX_VALUE
         val before = sent.size
         maps().also { it.fetch(listOf(area)) }.let { assertNotNull(it.filesFor(route)) }
         assertTrue(sent.size - before < area.tiles().size - 400)
+    }
+
+    @Test
+    fun `a partly downloaded area can be deleted and leaves no trace of the attempt`() = runBlocking {
+        failAfter = 500
+        val maps = maps()
+        maps.fetch(listOf(area))
+        maps.delete(area)
+        assertTrue(maps.unfinished.value.isEmpty())
+        assertNull(maps.download.value)
+        assertTrue(dir.listFiles().orEmpty().isEmpty())
     }
 
     @Test

@@ -70,6 +70,7 @@
     <string name="map_offline_summary">Areas: %1$d, %2$s in total</string>
     <string name="map_offline_settings_body">Choose the OpenFreeMap background, open a route and tap “Download this area” under the map. Routes in a stored area are then drawn without internet. The map does not update by itself; to get a newer one, delete the area and download it again.</string>
     <string name="map_offline_delete">Delete</string>
+    <string name="map_offline_unfinished">partly downloaded</string>
     <string name="map_offline_download">Download this area</string>
     <string name="map_offline_body">A whole square is stored, about 50 × 50 km in central Europe, at most 50 MB at a time. The OpenFreeMap server sees the IP address and this square once, not where the route leads. After that, nothing is sent when you view routes inside it. Until then, the map loads from the internet piece by piece as you view it.</string>
     <string name="map_offline_running">Downloading the map: %1$d of %2$d parts</string>

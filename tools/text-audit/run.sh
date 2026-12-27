@@ -14,8 +14,11 @@ adb shell wm density "$density"
 adb shell settings put system font_scale "$font"
 if [ "$(adb shell getprop persist.sys.locale | tr -d '\r')" != "$locale" ]; then
   adb root >/dev/null; adb wait-for-device
-  adb shell "setprop persist.sys.locale $locale; stop; start"
-  sleep 20
+  # `start` vrací chybu, když systém nemá 32bitový zygote.
+  adb shell "setprop persist.sys.locale $locale; stop; sleep 2; start || true"
+  sleep 5
+  until adb shell wm size 2>/dev/null | grep -q Physical; do sleep 3; done
+  sleep 15
   until [ "$(adb shell getprop init.svc.bootanim | tr -d '\r')" = stopped ]; do sleep 3; done
 fi
 adb shell am force-stop $app

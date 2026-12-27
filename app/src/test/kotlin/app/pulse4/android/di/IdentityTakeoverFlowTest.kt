@@ -136,6 +136,7 @@ internal class IdentityTakeoverFlowTest : IdentityWorld() {
         val bob = Phone("Bob", 2)
         adults(ana, bob)
         ana.knows(bob); bob.knows(ana)
+        ana.share.saveGrantWithPolicy(grant(ana, "g-ana", setOf(bob.id))).getOrThrow()
         val blob = ana.export(now + 10, IdentityExport.RECOVERY)
         assertFalse(IdentityTransfer.suspended(ana.settings::getRaw), "a recovery backup leaves the phone in use")
 
@@ -152,9 +153,28 @@ internal class IdentityTakeoverFlowTest : IdentityWorld() {
         assertEquals(ana.id, next.id)
         assertEquals(RotationBlock.NONE, next.identity.rotationBlock(), "the key the old phone may still hold can be changed at once")
 
+        // The backup may hold sharing that was ended after it was written: nothing shared leaves the phone until the
+        // user has seen whom it shares with and confirmed it.
+        assertTrue(IdentityTransfer.sharingHeld(next.settings::getRaw))
+        val names = IdentityTransfer.restoredSharingNames(next.id, next.share.grants(), next.share.groups(), mapOf(bob.id to "Bob"))
+        assertEquals(listOf("Bob"), names)
+        assertEquals(0, next.share.planAndEnqueue(now + 23))
+        assertTrue(next.outbox.due(now + 24).none { it.recipient == bob.id })
+
         // The backup is older than what the lost phone received since: every contact is asked to send it all again.
-        next.share.planAndEnqueue(now + 23)
-        assertTrue(next.outbox.due(now + 24).any { it.recipient == bob.id && it.kind == Kinds.SNAPSHOT_REQUEST })
+        next.transfer.confirmRestoredSharing()
+        assertFalse(IdentityTransfer.sharingHeld(next.settings::getRaw))
+        next.share.planAndEnqueue(now + 25)
+        assertTrue(next.outbox.due(now + 26).any { it.recipient == bob.id && it.kind == Kinds.SNAPSHOT_REQUEST })
+    }
+
+    @Test
+    fun `an identity moved from a phone that stopped shares on without a confirmation`() {
+        val state = TakeoverState(identityId = "a", backupCreatedAtMs = 1, restoredAtMs = 2, phase = TakeoverPhase.DONE)
+        val raw = Wire.json.encodeToString(TakeoverState.serializer(), state)
+        assertFalse(IdentityTransfer.sharingHeld { raw })
+        assertFalse(IdentityTransfer.sharingHeld { raw.replace("}", ",\"recovered\":true}") }, "a record from before the confirmation existed")
+        assertTrue(IdentityTransfer.sharingHeld { Wire.json.encodeToString(TakeoverState.serializer(), state.copy(recovered = true, sharingConfirmed = false)) })
     }
 
     @Test

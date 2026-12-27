@@ -218,6 +218,8 @@ internal class SharePlanner(
 
     /** Naplánuje a zařadí vše, co je potřeba. Vrací počet zařazených zpráv (nové verze i odebrání). */
     fun run(self: String, nowMs: Long, effectiveGrants: List<ShareGrant>, groups: Map<String, Group>): Int {
+        // Sdílení obnovené ze zálohy pro ztracený telefon čeká na potvrzení uživatele; do té doby se nic neplánuje.
+        if (IdentityTransfer.sharingHeld(settings::getRaw)) return 0
         val zone = ZoneId.of(settings.zoneId)
         val today = LocalDate.now(zone)
         val changes = data.shareChanges()

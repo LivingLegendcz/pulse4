@@ -72,6 +72,10 @@
     <string name="identity_card_text">Contacts know you by a key that exists only on this phone. ID: %1$s</string>
     <string name="identity_after_move">Your identity moved to this phone and contacts reach you here.</string>
     <string name="identity_after_recovery">The identity is restored from a backup the old phone did not hand over. If someone may have got that phone, change your key: contacts get a signed notice and the old key stops working.</string>
+    <string name="identity_recovery_sharing_held">The backup is from %1$s. Sharing you ended since then is still on in it. Until you confirm the list, the app sends your data to nobody.</string>
+    <string name="identity_recovery_sharing_list">You share with: %1$s. End what you no longer want to share in the sharing settings first.</string>
+    <string name="identity_recovery_sharing_none">The backup holds no sharing.</string>
+    <string name="identity_recovery_sharing_confirm">The list is right, keep sharing</string>
     <string name="identity_ok">Got it</string>
     <string name="identity_rotate">Change key</string>
     <string name="identity_rotate_title">Change your identity key?</string>

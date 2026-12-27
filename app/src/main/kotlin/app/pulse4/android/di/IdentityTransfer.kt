@@ -1,5 +1,7 @@
 package app.pulse4.android.di
 
+import app.pulse4.sharing.Group
+import app.pulse4.sharing.ShareGrant
 import app.pulse4.android.data.AgeProfileManager
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.SettingRow
@@ -29,6 +31,12 @@ internal data class TakeoverState(
     val recovered: Boolean = false,
     /** The user saw the advice shown after the takeover. */
     val acknowledged: Boolean = false,
+    /**
+     * A [recovered] backup is older than what the lost phone did since: sharing ended after it was written is active
+     * in it again. Until the user has looked at the restored sharing and confirmed it, no shared data leaves this
+     * phone ([IdentityTransfer.sharingHeld]). Records written before this field existed count as confirmed.
+     */
+    val sharingConfirmed: Boolean = true,
 )
 
 /** What a backup carries of the identity (review G-01). */
@@ -160,6 +168,12 @@ internal class IdentityTransfer(
     }
 
     /** The user read the advice shown after a takeover. */
+    /** The user confirmed the sharing restored from a recovery backup; shared data goes out again. */
+    fun confirmRestoredSharing() {
+        val state = takeover() ?: return
+        settings.put(KEY_TAKEOVER, Wire.json.encodeToString(TakeoverState.serializer(), state.copy(sharingConfirmed = true)))
+    }
+
     fun acknowledgeTakeover() {
         val state = takeover() ?: return
         settings.put(KEY_TAKEOVER, Wire.json.encodeToString(TakeoverState.serializer(), state.copy(acknowledged = true)))
@@ -190,6 +204,22 @@ internal class IdentityTransfer(
         /** Neither sending nor receiving: the identity was handed over, or a takeover waits for the next start. */
         fun suspended(getRaw: (String) -> String?): Boolean =
             handedOverAtMs(getRaw) != null || loadTakeover(getRaw)?.phase.let { it == TakeoverPhase.PENDING || it == TakeoverPhase.FAILED }
+
+        /**
+         * Whom the restored identity shares with, for the confirmation after a recovery: names of the recipients of
+         * its active grants (a contact's name, or the start of its address) and of the circles shared with.
+         */
+        fun restoredSharingNames(self: String?, grants: List<ShareGrant>, groups: Map<String, Group>, contacts: Map<String, String>): List<String> {
+            val own = grants.filter { it.active && it.ownerId == self }
+            val people = own.flatMap { it.recipients }.filter { it != self }.map { contacts[it]?.takeIf(String::isNotBlank) ?: it.take(SHORT_ADDRESS) }
+            val circles = own.mapNotNull { it.groupId }.mapNotNull { groups[it]?.name?.takeIf(String::isNotBlank) }
+            return (people + circles).distinct().sorted()
+        }
+        private const val SHORT_ADDRESS = 8
+
+        /** Sharing restored from a recovery backup still waits for the user's confirmation: shared data stays here. */
+        fun sharingHeld(getRaw: (String) -> String?): Boolean =
+            loadTakeover(getRaw)?.let { it.recovered && !it.sharingConfirmed } == true
 
         /**
          * The identity of a takeover that failed at the start (its kept key was lost), when nothing else happened on
@@ -224,6 +254,7 @@ internal class IdentityTransfer(
             secrets.putTakeoverSeed(seed)
             val state = TakeoverState(
                 identityId = bundle.identityId, backupCreatedAtMs = bundle.createdAtMs, restoredAtMs = nowMs, recovered = !bundle.handedOver,
+                sharingConfirmed = bundle.handedOver,
             )
             db.settings().put(SettingRow(KEY_TAKEOVER, Wire.json.encodeToString(TakeoverState.serializer(), state)))
             forgetBirthDateOfSupervisedIdentity(db)

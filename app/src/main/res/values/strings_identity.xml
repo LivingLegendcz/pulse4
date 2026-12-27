@@ -72,6 +72,10 @@
     <string name="identity_card_text">Kontakty vás poznají podle klíče, který je jen v tomto telefonu. ID: %1$s</string>
     <string name="identity_after_move">Identita se přesunula na tento telefon a kontakty vás zastihnou tady.</string>
     <string name="identity_after_recovery">Identita je obnovená ze zálohy, kterou starý telefon nepředal. Pokud ho mohl někdo získat, změňte klíč: kontakty dostanou podepsané oznámení a starý klíč přestane platit.</string>
+    <string name="identity_recovery_sharing_held">Záloha je z %1$s. Sdílení, které jste od té doby ukončili, je v ní pořád zapnuté. Dokud seznam nepotvrdíte, aplikace vaše data nikomu neposílá.</string>
+    <string name="identity_recovery_sharing_list">Sdílíte s: %1$s. Co už sdílet nechcete, nejdřív ukončete v nastavení sdílení.</string>
+    <string name="identity_recovery_sharing_none">V záloze není žádné sdílení.</string>
+    <string name="identity_recovery_sharing_confirm">Seznam souhlasí, sdílet dál</string>
     <string name="identity_ok">Rozumím</string>
     <string name="identity_rotate">Změnit klíč</string>
     <string name="identity_rotate_title">Změnit klíč identity?</string>

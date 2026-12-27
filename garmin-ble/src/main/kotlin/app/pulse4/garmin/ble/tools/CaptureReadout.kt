@@ -24,7 +24,7 @@ import java.time.format.DateTimeFormatter
  */
 data class CaptureReadout(val title: String, val read: List<String>, val raw: List<String>, val bytes: List<String>) {
     companion object {
-        /** Nejvíc řádků jednoho pohledu; celý obsah je v balíčku diagnostiky. */
+        /** Nejvíc řádků jednoho pohledu. */
         const val MAX_LINES = 5_000
         private const val BYTES_PER_LINE = 16
         private const val NOTHING = "Nic, co by Pulse4 uměl přečíst."
@@ -147,7 +147,7 @@ data class CaptureReadout(val title: String, val read: List<String>, val raw: Li
             .mapIndexed { i, row -> "%06x  %s".format(i * BYTES_PER_LINE, row.toByteArray().toHex().chunked(2).joinToString(" ")) }
             .toList().let { if (bytes.size > MAX_LINES * BYTES_PER_LINE) it + SHORTENED else it }
 
-        private const val SHORTENED = "… výpis zkrácen, celý obsah je v balíčku diagnostiky"
+        private const val SHORTENED = "… výpis je zkrácený"
 
         private fun List<String>.limited(): List<String> = if (size > MAX_LINES) take(MAX_LINES) + SHORTENED else this
     }

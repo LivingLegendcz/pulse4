@@ -23,14 +23,14 @@ import app.pulse4.garmin.ble.GfdiSessionConfig
 import app.pulse4.garmin.ble.LiveSnapshot
 import app.pulse4.garmin.ble.LiveValueReader
 import app.pulse4.garmin.ble.TrafficRecorder
-import app.pulse4.garmin.ble.tools.BoundedLogWriter
-import app.pulse4.garmin.ble.tools.GfdiLogRecorder
+import app.pulse4.garmin.ble.tools.SwitchedTrafficLog
 import app.pulse4.domain.PLog
 import java.io.File
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.ZoneId
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -92,7 +92,13 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
 
     var recordTraffic: Boolean
         get() = sl.settings.getRaw(K_RECORD) == "1"
-        set(v) = sl.settings.put(K_RECORD, if (v) "1" else "0")
+        set(v) {
+            sl.settings.put(K_RECORD, if (v) "1" else "0")
+            logChanges.incrementAndGet()
+        }
+
+    /** Přepnutí záznamu a smazání záznamů; běžící spojení podle nich svůj záznam zahodí (viz [SwitchedTrafficLog]). */
+    private val logChanges = AtomicInteger()
 
     /**
      * Hodinky zůstávají v Garmin Connect. pulse4 pak o soubory nežádá (hodinky je dají jen jedné aplikaci), ale
@@ -241,23 +247,27 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: throw BleException("Telefon nemá Bluetooth")
         if (!adapter.isEnabled) throw BleException("Bluetooth je vypnutý")
         // Záznam provozu jen v paměti (s limitem) a na disk až zapečetěný klíčem z Keystore jako ostatní data.
-        val writer = if (recordTraffic) BoundedLogWriter().also { it.write(GfdiLogRecorder.HEADER + "\n") } else null
+        val log = trafficLog()
         val client = BleGattClient(context, adapter.getRemoteDevice(addr))
         try {
-            block(client, writer?.let { GfdiLogRecorder(it) } ?: TrafficRecorder.None)
+            block(client, log)
         } finally {
             client.close()
             // Záznam se uloží i po chybě (např. odmítnutá registrace): právě ten je pro ladění nejcennější.
-            writer?.let { lastLogSaved = saveTrafficLog(nowMs, it) }
+            lastLogSaved = saveTrafficLog(log)
         }
     }
 
-    /** @return uložilo se? Opakované uložení se stejným [startedMs] předchozí obsah nahradí. */
-    internal fun saveTrafficLog(startedMs: Long, log: BoundedLogWriter): Boolean =
-        runCatchingCancellable { File(logDir, "garmin-$startedMs$LOG_SUFFIX").writeBytes(sl.sealedFiles.seal(log.toString().toByteArray())) }
+    internal fun trafficLog() = SwitchedTrafficLog({ recordTraffic }, logChanges::get)
+
+    /** @return uložilo se? `null` = záznam je vypnutý. Opakované uložení téhož záznamu předchozí obsah nahradí. */
+    internal fun saveTrafficLog(log: SwitchedTrafficLog): Boolean? = synchronized(logChanges) {
+        val text = log.text() ?: return null
+        runCatchingCancellable { File(logDir, "garmin-${log.startedMs}$LOG_SUFFIX").writeBytes(sl.sealedFiles.seal(text.toByteArray())) }
             .onFailure { e -> PLog.w(TAG, e) { "traffic log not saved" } }
             .onSuccess { pruneLogs() }
             .isSuccess
+    }
 
     internal fun ledger() = GarminSyncLedger.forDir(dir)
 
@@ -285,7 +295,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         }
     }
 
-    internal fun sink(nowMs: Long) = object : GarminDataSink {
+    internal fun sink(nowMs: Long, maxAgeMs: Long = GarminDirectStore.MAX_AGE_MS) = object : GarminDataSink {
         override suspend fun rawFile(entry: DirectoryEntry, bytes: ByteArray) {
             saveRawFit(bytes)
         }
@@ -294,7 +304,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
             sl.importService.importFit(bytes, nowMs, sourceProvider = app.pulse4.domain.Provider.GARMIN_DIRECT)
         }
 
-        override suspend fun observations(items: List<MetricObservation>) = GarminDirectStore.store(sl.db, items)
+        override suspend fun observations(items: List<MetricObservation>) = GarminDirectStore.store(sl.db, items, maxAgeMs)
     }
 
     private fun describe(r: GarminDirectResult): String = buildString {
@@ -378,7 +388,8 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
     fun lastDeviceInfo(): String? = sl.settings.getRaw(K_DEVICE_INFO)?.takeIf { it.isNotBlank() }
 
     /** Smaže záznamy provozu (data z hodinek ani evidence stažených se nemažou). */
-    fun clearTrafficLogs() {
+    fun clearTrafficLogs() = synchronized(logChanges) {
+        logChanges.incrementAndGet()
         logDir.listFiles().orEmpty().forEach { it.delete() }
     }
 

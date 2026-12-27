@@ -5,6 +5,7 @@ import app.pulse4.fit.FitHealthResult
 import app.pulse4.garmin.ble.tools.CaptureReadout
 import app.pulse4.garmin.ble.tools.DiagnosticBundle
 import app.pulse4.garmin.ble.tools.GfdiLogRecorder
+import app.pulse4.garmin.ble.tools.SwitchedTrafficLog
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.time.ZoneOffset
@@ -54,11 +55,11 @@ class DiagnosticBundleTest {
         assertEquals(2, summary.skipped.size)
     }
 
-    private fun bundled(path: String, data: ByteArray): ByteArray {
+    private fun bundled(path: String, data: ByteArray, read: String = path): ByteArray {
         val bos = ByteArrayOutputStream()
         DiagnosticBundle.write(bos, "x", listOf(DiagnosticBundle.Entry(path) { data }))
         ZipInputStream(ByteArrayInputStream(bos.toByteArray())).use { z ->
-            while (true) if (checkNotNull(z.nextEntry).name == path) return z.readBytes()
+            while (true) if (checkNotNull(z.nextEntry).name == read) return z.readBytes()
         }
     }
 
@@ -77,7 +78,26 @@ class DiagnosticBundleTest {
         val out = String(bundled("ble/a.gfdilog", log.toByteArray()))
         assertTrue(secret !in out, out)
         assertTrue("3 RX 05e8030000" in out && "5 RX 01\n" in out && "6 TX 8142\n" in out && "12 NOTE PROTOBUF_REQUEST (obsah vynechán)" in out, out)
+        assertTrue(secret !in String(bundled("ble/a.gfdilog", log.toByteArray(), read = "ble/a.decoded.txt")))
         assertEquals(listOf("00:00:00.003  Kroky: 1000"), CaptureReadout.ofTraffic(out.toByteArray(), ZoneOffset.UTC).read)
+    }
+
+    @Test fun `turning the record off or deleting it takes effect in the middle of a connection`() {
+        var on = true
+        var changes = 0
+        var now = 0L
+        val log = SwitchedTrafficLog({ on }, { changes }) { ++now }
+        log.rx(byteArrayOf(0x11))
+        assertTrue("RX 11" in log.text().orEmpty())
+        val first = log.startedMs
+        changes++ // smazání záznamů
+        log.rx(byteArrayOf(0x22))
+        assertTrue("RX 11" !in log.text().orEmpty() && "RX 22" in log.text().orEmpty())
+        assertTrue(log.startedMs > first, "nový záznam má vlastní soubor")
+        on = false
+        changes++
+        log.rx(byteArrayOf(0x33))
+        assertEquals(null, log.text())
     }
 
     @Test fun `watch serial number is removed from the bundled fit file, which stays readable`() {

@@ -25,15 +25,15 @@ internal class WatchDaySummary {
     fun totals(toMs: (Long) -> Long): List<DayTotal> = byTime.flatMap { (time, items) ->
         fun number(item: Int): Long? = items[item]?.getInt(VALUE_AT)?.toLong()?.and(U32)
         val parts = listOf(ACTIVE_CALORIES, RESTING_CALORIES).mapNotNull(::number)
-        val calories = number(CALORIES)?.takeIf { it in 1..MAX_CALORIES && parts.size == 2 && it == parts.sum() } ?: return@flatMap emptyList()
-        val ascent = items[ASCENT_M]?.getFloat(VALUE_AT)?.toDouble()?.takeIf { it in 0.0..MonitoringTotals.MAX_ASCENT_M }
+        val calories = number(CALORIES)?.takeIf { it in 1..WatchDayLimits.CALORIES && parts.size == 2 && it == parts.sum() } ?: return@flatMap emptyList()
+        val ascent = items[ASCENT_M]?.getFloat(VALUE_AT)?.toDouble()?.takeIf { it in 0.0..WatchDayLimits.ASCENT_M }
         listOfNotNull(
             MetricType.CALORIES to calories.toDouble(),
             MetricType.ACTIVE_CALORIES to parts.first().toDouble(),
-            number(DISTANCE_CM)?.takeIf { it <= MAX_DISTANCE_CM }?.let { MetricType.DISTANCE to it / CM_PER_M },
+            number(DISTANCE_CM)?.let { it / CM_PER_M }?.takeIf { it <= WatchDayLimits.DISTANCE_M }?.let { MetricType.DISTANCE to it },
             ascent?.let { MetricType.FLOORS to MonitoringTotals.floors(it) },
             ascent?.let { MetricType.ASCENT to it },
-            number(WEEK_INTENSITY)?.takeIf { it <= MINUTES_PER_WEEK }?.let { MetricType.INTENSITY_MINUTES to it.toDouble() },
+            number(WEEK_INTENSITY)?.takeIf { it <= WatchDayLimits.WEEK_MINUTES }?.let { MetricType.INTENSITY_MINUTES to it.toDouble() },
         ).map { (type, value) -> DayTotal(type, toMs(time), value) }
     }
 
@@ -51,9 +51,6 @@ internal class WatchDaySummary {
         private const val RESTING_CALORIES = 6
         private const val ASCENT_M = 7
         private const val WEEK_INTENSITY = 11
-        private const val MAX_CALORIES = 30_000L
-        private const val MAX_DISTANCE_CM = 50_000_000L
         private const val CM_PER_M = 100.0
-        private const val MINUTES_PER_WEEK = 10_080L
     }
 }

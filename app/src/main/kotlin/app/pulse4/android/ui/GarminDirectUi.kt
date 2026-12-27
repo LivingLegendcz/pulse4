@@ -63,7 +63,7 @@ internal object GarminDirectTexts {
         "u ostatních se uloží odhad délky spánku."
     const val WARNING = "Používáte Garmin Connect? Nechte hodinky, jak jsou, a zvolte čtení vedle Garmin Connect: " +
         "když si Garmin Connect bere data z hodinek, Pulse4 si uloží jejich kopii a do přenosu nezasahuje. " +
-        "Na skutečných hodinkách to zatím nikdo nevyzkoušel; stejná data jdou načíst i přes „Načíst Garmin“ nebo kabelem USB-C."
+        "Vyzkoušené je to na hodinkách fenix 7; stejná data jdou načíst i přes „Načíst Garmin“ nebo kabelem USB-C."
     const val COEXIST_ON = "Hodinky zůstávají v Garmin Connect, Pulse4 si ukládá kopii dat"
     const val LISTEN_HOW = "Data přijdou, když si je vezme Garmin Connect. Hned to vyvoláte tak, že ho otevřete a stáhnete obrazovku prstem dolů."
 
@@ -71,12 +71,15 @@ internal object GarminDirectTexts {
     const val QUIET_OFF = "Teď čtení drží stálé oznámení. Tichý režim zkusí totéž bez něj."
     const val QUIET_ON = "Bez stálého oznámení. Pulse4 běží, dokud jsou hodinky připojené k telefonu. " +
         "Když ho zavřete v seznamu spuštěných aplikací, čtení se zastaví, dokud se hodinky znovu nepřipojí nebo Pulse4 neotevřete."
+    const val QUIET_NEEDS_RADIO = "Nejdřív v telefonu zapněte Bluetooth."
     const val QUIET_REFUSED = "Bez souhlasu telefonu tichý režim nejde zapnout. Čtení běží dál se stálým oznámením."
 
     /** Co se děje, jednou větou. Rozlišuje „nic ještě nepřišlo“ a „telefon přenos opravdu předává“. */
     fun listenState(phase: WatchListenPhase, s: WatchListenStatus, time: (Long) -> String): String = when {
         phase == WatchListenPhase.OFF -> "Čtení vedle Garmin Connect je vypnuté."
-        phase == WatchListenPhase.WAITING -> "Čekám na hodinky (nejsou v dosahu, nebo je vypnutý Bluetooth)."
+        phase == WatchListenPhase.NO_WATCH_DATA -> "Vybrané zařízení se spojilo, ale data hodinek Garmin nenabízí. Zkouší se to dál. Když to potrvá, vyberte jiné hodinky."
+        phase == WatchListenPhase.RADIO_OFF -> "V telefonu je vypnutý Bluetooth. Po zapnutí se čtení rozběhne samo."
+        phase == WatchListenPhase.WAITING -> "Čekám, až se hodinky připojí k telefonu."
         s.lastHeardMs == null -> "Připojeno. Zatím jsem nezachytil žádná data pro Garmin Connect."
         else -> "Připojeno. Data pro Garmin Connect naposledy zachycena ${time(s.lastHeardMs)}."
     }
@@ -265,7 +268,9 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
                 GarminDirectTexts.listenFiles(s.listen, activeFmt::time)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF10B981)) }
                 if (s.listen.enabled && CompanionPairing.canObservePresence(ctx)) {
                     SwitchRow(GarminDirectTexts.QUIET_TITLE, if (s.quiet) GarminDirectTexts.QUIET_ON else GarminDirectTexts.QUIET_OFF, s.quiet) { on ->
-                        if (on) {
+                        if (on && phase == WatchListenPhase.RADIO_OFF) {
+                            notice = GarminDirectTexts.QUIET_NEEDS_RADIO
+                        } else if (on) {
                             CompanionPairing.associate(
                                 ctx, CompanionPairing.requestBonded(s.address),
                                 onChooser = { quietConsent.launch(IntentSenderRequest.Builder(it).build()) },

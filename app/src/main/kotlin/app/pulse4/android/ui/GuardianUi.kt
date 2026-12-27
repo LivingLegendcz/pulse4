@@ -1195,7 +1195,7 @@ internal fun FamilySettingsSection(sl: ServiceLocator) {
             PanelCard {
                 Text(stringResource(R.string.ui_chcete_byt_rodicem_ditete), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
                 Text(
-                    "Dítě si vás přidá samo (Nastavení → Rodina → Moji rodiče) a vy žádost potvrdíte v Kruhy → Sdílení a oprávnění → Žádosti. " +
+                    "Dítě si vás přidá samo (Nastavení → Rodina a souhlasy → Moji rodiče) a vy žádost potvrdíte v Kruhy → Sdílení a oprávnění → Žádosti. " +
                         "Případně dítě přidejte v Kruhy → Přidat dítě.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Soft,

@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import app.pulse4.android.ui.theme.MutedText
@@ -300,6 +301,18 @@ private val ALLOWED_STATIC_ROUTES = setOf(
 internal fun notificationRoute(entryClass: String?, route: String?): String? =
     route?.takeIf { entryClass == app.pulse4.android.notify.REQUEST_NOTIFICATION_ENTRY && isAllowedNavigationRoute(it) }
 
+/** Zavře stránku Nastavení otevřenou přímo z jiné obrazovky, aby se neuložila do zásobníku záložky pod ní. */
+private fun NavController.leaveDirectSettings() {
+    val route = currentDestination?.route.orEmpty()
+    if (route == "settings_sources" || route.startsWith("settings/")) popBackStack()
+}
+
+/** Otevře [route] nad současnou obrazovkou. Přímo otevřenou stránku Nastavení nahradí: jiná stránka je stejný cíl. */
+private fun NavController.openOver(route: String) {
+    leaveDirectSettings()
+    navigate(route) { launchSingleTop = true }
+}
+
 internal fun isAllowedNavigationRoute(route: String): Boolean {
     if (route in ALLOWED_STATIC_ROUTES) return true
     if (route.startsWith("today_metric/")) {
@@ -446,7 +459,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
         val target = navReq
         if (!target.isNullOrBlank()) {
             navRequestFlow.value = null
-            nav.navigate(target) { launchSingleTop = true }
+            nav.openOver(target)
         }
     }
 
@@ -494,12 +507,14 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                         NavigationBarItem(
                             selected = isSelected,
                             onClick = {
+                                nav.leaveDirectSettings()
                                 nav.navigate(d.route) {
                                     popUpTo(nav.graph.findStartDestination().id) {
                                         saveState = true
                                     }
                                     launchSingleTop = true
-                                    restoreState = true
+                                    // Pod Dnes se uloží i to, co z ní bylo otevřené; obnova by místo Dnes vrátila právě to.
+                                    restoreState = d.route != "today"
                                 }
                             },
                             icon = {
@@ -606,7 +621,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                         }
                         TextButton(
                             onClick = {
-                                nav.navigate(app.pulse4.ui.SettingsPage.CONNECTION.route) { launchSingleTop = true }
+                                nav.openOver(app.pulse4.ui.SettingsPage.CONNECTION.route)
                             }
                         ) {
                             Text(stringResource(R.string.relay_bar_pick), color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
@@ -629,7 +644,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
             val onToday = entry?.destination?.route == "today"
             if (app.pulse4.ui.ConnectSourcePrompt.show(onToday, sourceBannerHidden, anySourceSynced, hasOwnData)) {
                 ConnectSourceBanner(
-                    onConnect = { nav.navigate(ROUTE_SETTINGS_SOURCES) { launchSingleTop = true } },
+                    onConnect = { nav.openOver(ROUTE_SETTINGS_SOURCES) },
                     onDismiss = {
                         sourceBannerHidden = true
                         sl.settings.put(KEY_SOURCE_BANNER_HIDDEN, "true")

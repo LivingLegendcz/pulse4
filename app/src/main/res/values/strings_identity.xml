@@ -122,7 +122,7 @@
     <string name="identity_inperson_confirm">Potvrdit</string>
     <string name="identity_inperson_done">Hotovo, kontakt přešel na novou identitu.</string>
     <string name="identity_inperson_done_child">Hotovo. Rodinná vazba, ve které jste dohlíželi na původní identitu, skončila; dítě vás z nového telefonu přidá znovu.</string>
-    <string name="identity_inperson_guardian">Tento kontakt je váš rodič nebo zákonný zástupce. Jeho nový telefon potvrďte v Nastavení → Rodina (náhrada zástupce).</string>
+    <string name="identity_inperson_guardian">Tento kontakt je váš rodič nebo zákonný zástupce. Jeho nový telefon potvrďte v Nastavení → Rodina a souhlasy (náhrada zástupce).</string>
     <string name="identity_inperson_none">Nejdřív se s novým telefonem spárujte osobně.</string>
     <string name="identity_action_failed">Nepodařilo se: %1$s</string>
 
@@ -225,13 +225,13 @@
 
     <!-- Systémová oznámení o rodinných zprávách a o změně klíče kontaktu (FamilyNoticeTexts); %1$s je jméno, pod kterým telefon druhou stranu zná. -->
     <string name="family_notice_succession_review_title">Dítě nahrazuje zástupce</string>
-    <string name="family_notice_succession_review_text">%1$s nahrazuje telefon zástupce novým. Pokud to není v pořádku, odmítněte to v Nastavení → Rodina.</string>
+    <string name="family_notice_succession_review_text">%1$s nahrazuje telefon zástupce novým. Pokud to není v pořádku, odmítněte to v Nastavení → Rodina a souhlasy.</string>
     <string name="family_notice_succession_unexpected_title">Zástupce nahrazen přes odmítnutí</string>
     <string name="family_notice_succession_unexpected_text">Telefon, který znáte jako %1$s, dokončil náhradu zástupce, ačkoli jste ji odmítli nebo jste na odmítnutí neměli celou lhůtu.</string>
     <string name="family_notice_succession_refused_title">Náhrada zástupce odmítnuta</string>
     <string name="family_notice_succession_refused_text">%1$s náhradu zástupce odmítá. Nic se nemění.</string>
     <string name="family_notice_majority_review_title">Dítě hlásí plnoletost</string>
-    <string name="family_notice_majority_review_text">Telefon, který znáte jako %1$s, hlásí, že jeho uživateli je podle data narození 18 let. Pokud to nesedí, vzneste námitku v Nastavení → Rodina; jinak dohled po uplynutí lhůty skončí.</string>
+    <string name="family_notice_majority_review_text">Telefon, který znáte jako %1$s, hlásí, že jeho uživateli je podle data narození 18 let. Pokud to nesedí, vzneste námitku v Nastavení → Rodina a souhlasy; jinak dohled po uplynutí lhůty skončí.</string>
     <string name="family_notice_majority_released_title">Dohled skončil</string>
     <string name="family_notice_majority_released_text">Dohled nad telefonem, který znáte jako %1$s, skončil podle data narození.</string>
     <string name="family_notice_majority_objected_title">Námitka proti konci dohledu</string>

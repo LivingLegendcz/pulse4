@@ -70,6 +70,13 @@ interface OutboxStore {
      */
     fun openItems(): List<OutboxItem> = all().filter { it.state in OPEN_STATES }
 
+    /** Velikost otevřených položek; ptá se na ni každé zařazení, proto ji Room implementace sečte bez čtení zpráv. */
+    fun openBytes(): Long = openItems().sumOf { it.sizeBytes.toLong() }
+
+    /** Uzavřené položky, které se ještě mohou vrátit do fronty: trvalá selhání a zprávy čekající na aktualizaci příjemce. */
+    fun parkedItems(): List<OutboxItem> =
+        all().filter { it.state == DeliveryState.FAILED_PERMANENT || OutboxManager.awaitsPeerUpgrade(it) }
+
     /** Atomické provedení více změn (Room: `runInTransaction`); paměťové implementace mohou blok jen zavolat. */
     fun <T> inTransaction(block: () -> T): T = block()
 
@@ -78,7 +85,7 @@ interface OutboxStore {
      * vracejí do fronty). Room implementace je čte bez těla zprávy.
      */
     fun inFlight(): List<InFlight> =
-        (openItems() + all().filter { it.state == DeliveryState.FAILED_PERMANENT })
+        (openItems() + parkedItems().filter { it.state == DeliveryState.FAILED_PERMANENT })
             .map { InFlight(it.recipient, it.objectKey, it.objectVersion, it.kind, it.state) }
 
     /** Otevřené položky jednoho objektu u jednoho příjemce; Room implementace je čte cíleným dotazem. */
@@ -177,12 +184,10 @@ class OutboxManager(
     private inline fun <T> synchronized(lock: Any, crossinline block: () -> T): T =
         store.inTransaction { kotlin.synchronized(lock) { block() } }
 
-    fun queuedBytes(): Long = synchronized(this) {
-        store.openItems().filter { it.state in open }.sumOf { it.sizeBytes.toLong() }
-    }
+    fun queuedBytes(): Long = synchronized(this) { store.openBytes() }
 
     fun hasPendingFor(recipient: String): Boolean = synchronized(this) {
-        store.openItems().any { it.recipient == recipient && it.state in open }
+        store.inFlight().any { it.recipient == recipient && it.state in open }
     }
 
     fun stateOf(eventId: String): DeliveryState? = synchronized(this) { store.find(eventId)?.state }
@@ -194,7 +199,7 @@ class OutboxManager(
 
     /** Počet položek čekajících na odeslání z telefonu (mimo již uložené v LXMF propagaci). */
     fun pendingCountFor(recipient: String): Int = synchronized(this) {
-        store.openItems().count {
+        store.inFlight().count {
             it.recipient == recipient && (it.state == DeliveryState.QUEUED || it.state == DeliveryState.HANDED_TO_TRANSPORT)
         }
     }
@@ -273,7 +278,7 @@ class OutboxManager(
         reasonPrefix: String? = null,
     ): Int = synchronized(this) {
         var count = 0
-        store.all().filter {
+        store.parkedItems().filter {
             it.state == DeliveryState.FAILED_PERMANENT &&
                 (recipient == null || it.recipient == recipient) &&
                 (reasonPrefix == null || it.lastError?.startsWith(reasonPrefix) == true)
@@ -295,7 +300,7 @@ class OutboxManager(
         store.inTransaction { synchronized(this) { requeueRejectedByPeerLocked(recipient, supportedKinds, nowMs) } }
 
     private fun requeueRejectedByPeerLocked(recipient: String, supportedKinds: Set<String>, nowMs: Long): Int {
-        val waiting = store.all().filter {
+        val waiting = store.parkedItems().filter {
             it.recipient == recipient && awaitsPeerUpgrade(it) && it.kind in supportedKinds &&
                 nowMs - it.createdAtMs <= PEER_UPGRADE_WAIT_MS
         }
@@ -358,8 +363,8 @@ class OutboxManager(
      */
     fun enqueueReplacing(item: OutboxItem): EnqueueResult = store.inTransaction {
         synchronized(this) {
-            val replaced = store.openItems().filter {
-                it.state == DeliveryState.QUEUED && it.recipient == item.recipient && it.kind == item.kind && it.objectKey == item.objectKey
+            val replaced = store.openFor(item.recipient, item.objectKey).filter {
+                it.state == DeliveryState.QUEUED && it.kind == item.kind
             }
             when (val result = enqueueLocked(item)) {
                 is EnqueueResult.Queued -> {
@@ -562,12 +567,8 @@ class OutboxManager(
         store.update(it.copy(state = DeliveryState.ACKED, lastError = null))
         store.onPeerOutcome(it, if (status == Ack.Status.STALE) PeerOutcome.STALE else PeerOutcome.CONFIRMED, nowMs)
         if (it.kind != Kinds.PROJECTION_REMOVE) return
-        store.openItems().filter { old ->
-            old.state in open &&
-                old.kind in Kinds.supersedable &&
-                old.recipient == it.recipient &&
-                old.objectKey == it.objectKey &&
-                replaces(it, old)
+        store.openFor(it.recipient, it.objectKey).filter { old ->
+            old.kind in Kinds.supersedable && replaces(it, old)
         }.forEach { old ->
             store.update(old.copy(state = DeliveryState.SUPERSEDED))
         }
@@ -646,8 +647,7 @@ class OutboxManager(
      * Open items plus parked permanent failures and items waiting for the recipient's update (I-09): all of them can
      * still reach the recipient after a requeue, so a revoked grant or a removed contact must cancel them too.
      */
-    private fun cancellable(): List<OutboxItem> =
-        store.openItems() + store.all().filter { it.state == DeliveryState.FAILED_PERMANENT || awaitsPeerUpgrade(it) }
+    private fun cancellable(): List<OutboxItem> = store.openItems() + store.parkedItems()
 
     fun cancelForGrant(grantId: String): CancelResult = synchronized(this) {
         var c = 0; var left = 0

@@ -160,52 +160,33 @@ object RnsStamps {
         return valueFp.toDouble() / COST_FP
     }
 
+    /** Pokusů mezi kontrolami zrušení a času (jednotky milisekund). */
+    private const val SEARCH_BATCH = 4_096
+
     private fun defaultThreads(): Int = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
 
     /**
-     * Najde stamp délky [size] s hodnotou ≥ [cost] nad [workblock]. Paralelně ve [threads] vláknech,
+     * Najde stamp délky [STAMP_LENGTH] s hodnotou ≥ [cost] nad [workblock]. Paralelně ve [threads] vláknech,
      * s časovým stropem a kooperativním zrušením. Vrací `null` při vypršení nebo zrušení.
      */
     fun generate(
         workblock: ByteArray,
         cost: Double,
-        size: Int = STAMP_LENGTH,
         threads: Int = defaultThreads(),
         maxDurationMs: Long = 120_000L,
         isCancelled: () -> Boolean = { false },
     ): ByteArray? {
-        require(size in 1..64)
-        val rng = SecureRandom()
-        val tgt = targetBytes(cost) ?: return ByteArray(size).also { rng.nextBytes(it) }
-        val base = MessageDigest.getInstance("SHA-256").apply { update(workblock) }
         val found = AtomicReference<ByteArray?>(null)
         val stop = AtomicBoolean(false)
         val deadlineNs = if (maxDurationMs > 0) System.nanoTime() + maxDurationMs * 1_000_000L else Long.MAX_VALUE
         val n = threads.coerceAtLeast(1)
-        val seeds = List(n) { ByteArray(size).also { rng.nextBytes(it) } }
+        // Každé vlákno hledá od vlastního náhodného začátku.
+        val searches = List(n) { StampSearch(workblock, cost, STAMP_LENGTH) }
         val work = { idx: Int ->
-            val candidate = seeds[idx]
-            var attempt = 0L
             while (!stop.get()) {
-                if ((attempt and 0x3FFL) == 0L && (isCancelled() || System.nanoTime() >= deadlineNs)) {
-                    stop.set(true)
-                    break
-                }
-                val md = base.clone() as MessageDigest
-                md.update(candidate)
-                if (leq(md.digest(), tgt)) {
-                    if (found.compareAndSet(null, candidate.copyOf())) stop.set(true)
-                    break
-                }
-                // little-endian inkrement kandidáta
-                var k = 0
-                while (k < size) {
-                    val b = (candidate[k] + 1).toByte()
-                    candidate[k] = b
-                    if (b.toInt() != 0) break
-                    k++
-                }
-                attempt++
+                val stamp = if (isCancelled() || System.nanoTime() >= deadlineNs) null else searches[idx].next(SEARCH_BATCH) ?: continue
+                if (stamp != null) found.compareAndSet(null, stamp)
+                stop.set(true)
             }
         }
         if (n == 1) {

@@ -311,8 +311,9 @@ class ReticulumTransport(
 
             // NEW-7: Vyčisti .lxd cache pro zrušené / nahrazené / potvrzené položky ještě před purge (jen klíče, bez BLOBů).
             runCatchingCancellable {
+                val files = bridge.depositCacheFiles()
                 for (row in db.outbox().terminalKeys()) {
-                    bridge.purgeDepositCache(row.eventId, row.recipient)
+                    bridge.purgeDepositCache(row.eventId, row.recipient, files)
                 }
             }
 

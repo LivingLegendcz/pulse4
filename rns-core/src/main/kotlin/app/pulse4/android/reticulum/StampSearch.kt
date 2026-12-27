@@ -2,53 +2,54 @@
 
 package app.pulse4.android.reticulum
 
+import java.nio.ByteBuffer
 import java.security.SecureRandom
 
 /**
- * Finds a 32-byte stamp for which `SHA-256(workblock + stamp)` is below the target of [cost] (fractional, as LXMF 1.3.2
- * counts it). The usual mailbox asks for about 750 000 attempts, so every step of an attempt matters on a phone:
- * the state after the workblock is computed once, only the last two words of the stamp change, the rounds before them
- * are shared by all attempts, and nothing is allocated or passed to a native library.
+ * Finds a stamp of [size] bytes (32 in a mailbox, 14 in network packets) for which `SHA-256(workblock + stamp)` is below the target of [cost] (fractional, as LXMF 1.3.2
+ * counts it). The usual mailbox asks for about 750 000 attempts and an own announce for about 33 million, so every step
+ * of an attempt matters on a phone: the state after the workblock is computed once, only the last two whole words of the
+ * stamp change, the rounds before them are shared by all attempts, and nothing is allocated or passed to a native library.
  */
-internal class StampSearch(workblock: ByteArray, cost: Double) {
+internal class StampSearch(workblock: ByteArray, cost: Double, size: Int = LxmfStamper.STAMP_SIZE) {
     private val target: Long = target(cost)
     private val state = IntArray(STATE_WORDS)
 
     /** Rounds computed in advance: all those before the first changing word. */
     private val shared = IntArray(STATE_WORDS)
 
-    /** Block with the stamp; `block[counterAt]` and the word after it hold the counter. */
+    /** Random stamp the search starts from; the counter replaces its bytes from [counterOffset]. */
+    private val start = ByteArray(size).also { SecureRandom().nextBytes(it) }
+    private val counterOffset: Int
+
+    /** Block with the counter; `block[counterAt]` and the word after it hold the counter. */
     private val block = IntArray(ROUNDS)
     private val counterAt: Int
 
-    /** Schedule of the last block when the stamp doesn't fit into it: padding only, the same for every attempt. */
+    /** Schedule of the block after the counter, if there is one: the same for every attempt. */
     private val padding: IntArray?
     private val out = IntArray(STATE_WORDS)
     private val scratch = IntArray(STATE_WORDS)
 
     init {
-        val tail = workblock.size % BLOCK_BYTES
-        require(tail == 0 || tail == BLOCK_BYTES - LxmfStamper.STAMP_SIZE) { "Unsupported workblock size ${workblock.size}" }
-        INITIAL.copyInto(state)
-        val w = IntArray(ROUNDS)
-        for (offset in 0 until workblock.size - tail step BLOCK_BYTES) {
-            for (i in 0 until BLOCK_WORDS) w[i] = wordAt(workblock, offset + i * WORD_BYTES)
-            expand(w, BLOCK_WORDS)
-            compress(state, w)
-        }
+        // The whole message with SHA-256 padding: 0x80, zeros and the length in bits.
+        val end = workblock.size + size
+        val message = (workblock + start).copyOf((end + PADDING_BYTES + BLOCK_BYTES - 1) / BLOCK_BYTES * BLOCK_BYTES)
+        message[end] = Byte.MIN_VALUE
+        ByteBuffer.wrap(message).putLong(message.size - Long.SIZE_BYTES, end * Byte.SIZE_BITS.toLong())
 
-        val start = ByteArray(LxmfStamper.STAMP_SIZE).also { SecureRandom().nextBytes(it) }
-        val tailWords = tail / WORD_BYTES
-        for (i in 0 until tailWords) block[i] = wordAt(workblock, workblock.size - tail + i * WORD_BYTES)
-        for (i in 0 until STAMP_WORDS) block[tailWords + i] = wordAt(start, i * WORD_BYTES)
-        val end = tailWords + STAMP_WORDS
-        counterAt = end - 2
-        val bits = (workblock.size + LxmfStamper.STAMP_SIZE) * Byte.SIZE_BITS.toLong()
-        val last = if (end < BLOCK_WORDS) block else IntArray(ROUNDS)
-        last[if (end < BLOCK_WORDS) end else 0] = Int.MIN_VALUE
-        last[BLOCK_WORDS - 2] = (bits ushr Int.SIZE_BITS).toInt()
-        last[BLOCK_WORDS - 1] = bits.toInt()
-        padding = last.takeIf { it !== block }?.also { expand(it, BLOCK_WORDS) }
+        val counterWord = end / WORD_BYTES - 2
+        counterOffset = counterWord * WORD_BYTES - workblock.size
+        counterAt = counterWord % BLOCK_WORDS
+        val counterBlock = counterWord / BLOCK_WORDS
+        val blocks = message.size / BLOCK_BYTES
+        require(counterOffset >= 0 && counterAt < BLOCK_WORDS - 1 && blocks - counterBlock <= 2) {
+            "Unsupported sizes: workblock ${workblock.size}, stamp $size"
+        }
+        INITIAL.copyInto(state)
+        repeat(counterBlock) { compress(state, IntArray(ROUNDS).also { w -> load(w, message, it) }) }
+        load(block, message, counterBlock)
+        padding = if (counterBlock + 1 < blocks) IntArray(ROUNDS).also { load(it, message, counterBlock + 1) } else null
         state.copyInto(shared)
         rounds(shared, block, 0, counterAt)
     }
@@ -59,7 +60,7 @@ internal class StampSearch(workblock: ByteArray, cost: Double) {
             if (++block[counterAt + 1] == 0) {
                 block[counterAt]++
             }
-            expand(block, BLOCK_WORDS)
+            expand(block)
             shared.copyInto(out)
             rounds(out, block, counterAt, ROUNDS)
             for (i in 0 until STATE_WORDS) out[i] += state[i]
@@ -70,11 +71,8 @@ internal class StampSearch(workblock: ByteArray, cost: Double) {
         return null
     }
 
-    private fun stamp(): ByteArray {
-        val first = counterAt + 2 - STAMP_WORDS
-        return ByteArray(LxmfStamper.STAMP_SIZE) { i ->
-            (block[first + i / WORD_BYTES] ushr (Int.SIZE_BITS - Byte.SIZE_BITS * (i % WORD_BYTES + 1))).toByte()
-        }
+    private fun stamp(): ByteArray = start.copyOf().also {
+        ByteBuffer.wrap(it).putInt(counterOffset, block[counterAt]).putInt(counterOffset + WORD_BYTES, block[counterAt + 1])
     }
 
     private fun compress(s: IntArray, w: IntArray) {
@@ -85,10 +83,10 @@ internal class StampSearch(workblock: ByteArray, cost: Double) {
 
     companion object {
         private const val STATE_WORDS = 8
-        private const val STAMP_WORDS = 8
         private const val BLOCK_WORDS = 16
         private const val WORD_BYTES = 4
         private const val BLOCK_BYTES = 64
+        private const val PADDING_BYTES = 1 + Long.SIZE_BYTES
         private const val ROUNDS = 64
         private const val WORD_MASK = 0xFFFFFFFFL
         private const val HASH_BITS = 256
@@ -97,12 +95,14 @@ internal class StampSearch(workblock: ByteArray, cost: Double) {
         /** Upper bound (exclusive, unsigned) for the first 64 bits of the hash. */
         private fun target(cost: Double): Long = RnsStamps.target(cost)?.shiftRight(HASH_BITS - HEAD_BITS)?.toLong() ?: -1L
 
-        private fun wordAt(b: ByteArray, at: Int): Int =
-            (b[at].toInt() shl 24) or ((b[at + 1].toInt() and 0xFF) shl 16) or
-                ((b[at + 2].toInt() and 0xFF) shl 8) or (b[at + 3].toInt() and 0xFF)
+        /** Schedule of the [index]-th block of [message]. */
+        private fun load(w: IntArray, message: ByteArray, index: Int) {
+            ByteBuffer.wrap(message, index * BLOCK_BYTES, BLOCK_BYTES).asIntBuffer().get(w, 0, BLOCK_WORDS)
+            expand(w)
+        }
 
-        private fun expand(w: IntArray, from: Int) {
-            for (i in from until ROUNDS) {
+        private fun expand(w: IntArray) {
+            for (i in BLOCK_WORDS until ROUNDS) {
                 val a = w[i - 15]
                 val b = w[i - 2]
                 w[i] = w[i - 16] + w[i - 7] +

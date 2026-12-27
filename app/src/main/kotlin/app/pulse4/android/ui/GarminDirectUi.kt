@@ -316,6 +316,7 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
                     }
                 }, enabled = !running) { Text("Zapomenout") }
             }
+            if (s.coexistenceMode) WatchNotificationTrial(sl, enabled = !running && s.permissionGranted)
         }
         Text(GarminDirectTexts.DIAGNOSTICS_HINT, style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
         // Výsledek synchronizace už ukazuje „poslední výsledek“ výše; stejný text dvakrát neopakovat.

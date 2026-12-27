@@ -122,6 +122,9 @@ enum class HostCapabilities(val bits: List<Int>) {
      */
     SYNC_AND_TIME(listOf(0, 3, 4, 5, 71)),
 
+    /** Navíc bit 6 (GNCS): telefon posílá upozornění. Jen pro [NotificationSender]. */
+    NOTIFICATIONS(SYNC_AND_TIME.bits + 6),
+
     /** Všechny schopnosti, jak je hlásí Gadgetbridge. Pro laboratorní srovnání, když zmenšená sada nestačí. */
     EVERYTHING((0 until Configuration.HOST_MASK_BYTES * 8).toList()),
 }

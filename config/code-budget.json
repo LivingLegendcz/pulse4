@@ -15,8 +15,8 @@
     "domain:test": 589,
     "fit-import:main": 974,
     "fit-import:test": 621,
-    "garmin-ble:main": 3822,
-    "garmin-ble:test": 2134,
+    "garmin-ble:main": 3963,
+    "garmin-ble:test": 2156,
     "physio:main": 744,
     "physio:test": 900,
     "provider-router:main": 195,
@@ -72,12 +72,12 @@
     "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/Gfdi.kt:CREATE_FILE",
     "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/Gfdi.kt:DIRECTORY_FILE_FILTER",
     "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/Gfdi.kt:FIND_MY_PHONE_CANCEL",
+    "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/Gfdi.kt:FIND_MY_PHONE_REQUEST",
     "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/Gfdi.kt:MUSIC_CONTROL",
+    "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/Gfdi.kt:MUSIC_CONTROL_CAPABILITIES",
     "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/Gfdi.kt:MUSIC_CONTROL_ENTITY_UPDATE",
-    "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/Gfdi.kt:NOTIFICATION_CONTROL",
-    "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/Gfdi.kt:NOTIFICATION_DATA",
-    "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/Gfdi.kt:NOTIFICATION_UPDATE",
     "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/Gfdi.kt:UPLOAD_REQUEST",
+    "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/Gfdi.kt:WEATHER_REQUEST",
     "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/GfdiSession.kt:watchConfiguration",
     "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/MultiLink.kt:RX_NOTIFY_V2_ALT1",
     "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/MultiLink.kt:RX_NOTIFY_V2_ALT2",
@@ -99,7 +99,7 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "meze pro soubory a hodnoty z hodinek, záznam provozu reaguje na vypnutí a smazání, testy",
+    "reason": "zkušební upozornění do hodinek vedle Garmin Connect",
     "limits": [
       "lines garmin-ble:main",
       "lines garmin-ble:test"

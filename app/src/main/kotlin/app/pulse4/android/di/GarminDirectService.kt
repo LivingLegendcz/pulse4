@@ -8,6 +8,7 @@ import app.pulse4.android.ble.BleException
 import app.pulse4.android.ble.BleGattClient
 import app.pulse4.android.ble.BlePermissions
 import app.pulse4.android.ble.GarminBleLink
+import app.pulse4.android.ui.WatchNotificationTexts
 import app.pulse4.android.work.BleSessions
 import app.pulse4.domain.MetricObservation
 import app.pulse4.fit.FitHealthImporter
@@ -18,11 +19,17 @@ import app.pulse4.garmin.ble.GarminDataSink
 import app.pulse4.garmin.ble.GarminDirectMapper
 import app.pulse4.garmin.ble.GarminDirectResult
 import app.pulse4.garmin.ble.GarminDirectSync
+import app.pulse4.garmin.ble.GarminChannelBusyException
 import app.pulse4.garmin.ble.GarminGatt
+import app.pulse4.garmin.ble.GfdiSession
 import app.pulse4.garmin.ble.GfdiSessionConfig
+import app.pulse4.garmin.ble.HostCapabilities
 import app.pulse4.garmin.ble.LiveSnapshot
 import app.pulse4.garmin.ble.LiveValueReader
+import app.pulse4.garmin.ble.NotificationOutcome
+import app.pulse4.garmin.ble.NotificationSender
 import app.pulse4.garmin.ble.TrafficRecorder
+import app.pulse4.garmin.ble.WatchNotification
 import app.pulse4.garmin.ble.tools.SwitchedTrafficLog
 import app.pulse4.domain.PLog
 import java.io.File
@@ -242,6 +249,50 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         link.rxUuid to values
     }
 
+    /**
+     * Zkouška upozornění vedle Garmin Connect: jedna pevná věta vlastní relací na páru, který Garmin Connect nepoužívá.
+     * Tak ji 2026-12-26 fenix 7 pustil souběžně. Soubory se nestahují; po skončení se vlastní kanály zavřou.
+     */
+    suspend fun sendTrialNotification(nowMs: Long = System.currentTimeMillis()): String = withContext(Dispatchers.IO) {
+        val addr = address ?: return@withContext "Hodinky nejsou spárované."
+        mutex.withLock {
+            _running.value = true
+            try {
+                val busy = listener.busySources.ifEmpty { setOf(GarminGatt.RX_NOTIFY_V2) }
+                val outcome = try {
+                    notifyWatch(addr, nowMs, busy)
+                } catch (e: GarminChannelBusyException) {
+                    // Hodinky řekly, kde mají volno: jednou to zkusit tam (vlastní čas = vlastní záznam provozu).
+                    val free = e.tryOn ?: throw e
+                    notifyWatch(addr, nowMs + 1, GarminGatt.V2_PAIRS.map { it.first }.toSet() - free)
+                }
+                WatchNotificationTexts.outcome(outcome).also { PLog.i(TAG) { "trial notification: $outcome" } }
+            } catch (e: GarminChannelBusyException) {
+                PLog.i(TAG) { "trial notification: ${e.message}" }
+                WatchNotificationTexts.outcome(NotificationOutcome.REFUSED)
+            } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+                GarminSyncFailures.message(e, "Zkouška")?.also { PLog.i(TAG) { "trial notification: $it" } } ?: throw e
+            } finally {
+                _running.value = false
+            }
+        }
+    }
+
+    private suspend fun notifyWatch(addr: String, nowMs: Long, busy: Set<UUID>): NotificationOutcome = withWatch(addr, nowMs) { client, recorder ->
+        client.requireBonded()
+        val link = GarminBleLink.open(client, this, busy)
+        recorder.note("GATT pár: ${link.pairLabel}, zkušební upozornění vedle Garmin Connect")
+        val session = GfdiSession(link, GfdiSessionConfig(clientId, hostCapabilities = HostCapabilities.NOTIFICATIONS), recorder)
+        session.start(this)
+        try {
+            session.connect()
+            val sample = WatchNotification(nowMs and MAX_NOTIFICATION_ID, context.packageName, WatchNotificationTexts.SAMPLE_TITLE, WatchNotificationTexts.SAMPLE_TEXT, nowMs)
+            NotificationSender(session, recorder).send(sample).also { session.closeChannels() }
+        } finally {
+            session.stop()
+        }
+    }
+
     /** Jedno spojení s hodinkami včetně záznamu provozu, který se uloží i po chybě. */
     private suspend fun <T> withWatch(addr: String, nowMs: Long, block: suspend CoroutineScope.(BleGattClient, TrafficRecorder) -> T): T = coroutineScope {
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: throw BleException("Telefon nemá Bluetooth")
@@ -415,6 +466,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         private const val K_DEVICE_INFO = "garminBle.deviceInfo"
         private const val FIRST_SYNC_WINDOW_MS = 14L * 24 * 3600_000
         private const val MAX_LOGS = 10
+        private const val MAX_NOTIFICATION_ID = 0x7FFF_FFFFL
         private const val MAX_STORED_FITS = 60
         private const val MAX_STORED_FIT_BYTES = 32L * 1024 * 1024
         private const val LOG_SUFFIX = ".gfdilog.enc"

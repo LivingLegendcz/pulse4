@@ -166,7 +166,7 @@ class IncomingRequestPlannerTest {
     @Test
     fun `family notices open the family tab of the settings`() {
         assertEquals("settings/5", FAMILY_ROUTE)
-        assertEquals(SettingsTabs.FAMILY, SettingsTabs.fromRoute(FAMILY_ROUTE.removePrefix("settings/")))
+        assertEquals(SettingsPage.FAMILY, SettingsPage.fromRoute(FAMILY_ROUTE.removePrefix("settings/")))
         val family = RequestKind.entries.filter { it.route == FAMILY_ROUTE }
         assertTrue(family.isNotEmpty() && family.all { it.channel == RequestChannel.FAMILY })
     }

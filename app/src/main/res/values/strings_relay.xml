@@ -7,7 +7,7 @@
     <string name="relay_where_wifi">Jen na společné Wi-Fi</string>
     <string name="relay_where_wifi_note">Data dorazí, až budou oba telefony na stejné síti. Internet není potřeba.</string>
     <string name="relay_later">Rozhodnu se později</string>
-    <string name="relay_where_foot">Volbu změníte kdykoli v Nastavení, záložka Připojení.</string>
+    <string name="relay_where_foot">Volbu změníte kdykoli v Nastavení → Připojení.</string>
 
     <string name="relay_same_title">%1$s používá propojovací server</string>
     <string name="relay_same_note">Aby se vaše telefony na dálku našly, je nejjistější použít stejný server.</string>

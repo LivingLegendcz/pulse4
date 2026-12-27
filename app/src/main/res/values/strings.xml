@@ -10,7 +10,6 @@
     <string name="ui_anaerobni_kapacita_3_0">Rozvoj rychlosti a síly (3.0+)</string>
     <string name="ui_atleticke_milniky_best_efforts">NEJLEPŠÍ VÝKONY</string>
     <string name="ui_bez_anaerobniho_efektu_1_0">Bez vlivu na rychlost a sílu (&lt;1.0)</string>
-    <string name="ui_bezny_rezim">Běžný režim</string>
     <string name="ui_bioimpedancni_slozeni_tela_withings">SLOŽENÍ TĚLA Z VÁHY WITHINGS</string>
     <string name="ui_biomechanika">TECHNIKA ›</string>
     <string name="ui_biomechanika_pohybu_garmin_running_dynamics">TECHNIKA BĚHU · GARMIN</string>
@@ -27,9 +26,8 @@
     <string name="ui_cas_pohybu_2">Čas pohybu</string>
     <string name="ui_cas_treninku">Čas tréninku</string>
     <string name="ui_casove_okno_telemetrie">Zobrazené období</string>
-    <string name="ui_casove_pasmo_roleta">Časové pásmo:</string>
     <string name="ui_cast_tela">Část těla</string>
-    <string name="ui_cekajici_zpravy">ČEKAJÍCÍ ZPRÁVY</string>
+    <string name="ui_cekajici_zpravy">Čekající zprávy</string>
     <string name="ui_cekame_na_rodice">Čekáme na rodiče</string>
     <string name="ui_cele_obdobi">Celé období</string>
     <string name="ui_celkova_vaha">Celková váha</string>
@@ -74,8 +72,8 @@
     <string name="ui_garmin_stamina_energeticka_rezerva">VÝDRŽ · GARMIN STAMINA</string>
     <string name="ui_garmin_workout_codec_p2p_plan">TRÉNINKOVÝ PLÁN</string>
     <string name="ui_garmin_zhodnoceni_kondice">GARMIN ZHODNOCENÍ KONDICE</string>
-    <string name="ui_geofencing_skryti_bydliste_pri_sdileni_tras">SKRÝT DOMOV PŘI SDÍLENÍ TRAS</string>
-    <string name="ui_globalni_nastaveni_sdileni_po_sekcich">CO SDÍLÍM PŘÍMO S KONTAKTY</string>
+    <string name="ui_geofencing_skryti_bydliste_pri_sdileni_tras">Skrýt domov při sdílení tras</string>
+    <string name="ui_globalni_nastaveni_sdileni_po_sekcich">Co sdílím přímo s kontakty</string>
     <string name="ui_gps_telemetrie_mapa_trasy">MAPA TRASY</string>
     <string name="ui_gps_trasa_muze_odhalit_polohu">GPS trasa (může odhalit polohu)</string>
     <string name="ui_grafy_zony">GRAFY A ZÓNY ›</string>
@@ -86,7 +84,6 @@
     <string name="ui_hodnota">Hodnota</string>
     <string name="ui_hotovo">Hotovo</string>
     <string name="ui_hrv_vrchol">HRV VRCHOL</string>
-    <string name="ui_identita_profilu_a_casove_pasmo">JMÉNO A ČASOVÉ PÁSMO</string>
     <string name="ui_ilustrativni_nahled">Ilustrativní náhled</string>
     <string name="ui_imperialni_mi_lb">Míle a libry</string>
     <string name="ui_import_csv_z_aplikace_withings">Import CSV z aplikace Withings</string>
@@ -105,14 +102,13 @@
     <string name="ui_kadence_krok_gct_symetrie_l_p">Kadence, délka kroku, kontakt se zemí, souměrnost, watty a kalorie</string>
     <string name="ui_kalorie">Kalorie</string>
     <string name="ui_kardio_zatez_odhad_pulse4">KARDIO ZÁTĚŽ · ODHAD PULSE4</string>
-    <string name="ui_kartograficky_engine_aktivit">MAPA POD TRASOU AKTIVITY</string>
+    <string name="ui_kartograficky_engine_aktivit">Mapa pod trasou aktivity</string>
     <string name="ui_kazdy_rodic_muze_odebrat_jen_sam">Každý rodič může odebrat jen sám sebe; druhého rodiče odebrat nelze.</string>
     <string name="ui_kde_ziskat">Kde získat?</string>
     <string name="ui_kdyz_je_vypnuto_zobrazuji_se_jen">Když je vypnuto, zobrazují se jen karty vybrané oblasti.</string>
     <string name="ui_klepnete_na_qr_parovani_pro_zobrazeni">Klepněte na \'QR párování\': ukážete svůj QR kód, nebo načtete kód druhého člověka.</string>
     <string name="ui_klepni_znovu_pro_zruseni">Klepni znovu pro zrušení</string>
     <string name="ui_klepnutim_otevrete_detail">Klepnutím otevřete detail</string>
-    <string name="ui_klepnutim_zkopirujete_verzi_a_podrobnosti_do">Klepnutím zkopírujete verzi a podrobnosti do schránky.</string>
     <string name="ui_klic_bezpecne_ulozen_v_keystore">Klíč je bezpečně uložený v telefonu</string>
     <string name="ui_kliknete_na_garmin_pro_stazeni_aktivit">Klepněte na \"Garmin\" pro stažení aktivit z účtu, na \"FIT\" pro načtení souboru z hodinek, nebo přijměte aktivitu, kterou vám někdo nasdílí.</string>
     <string name="ui_kolo">KOLO</string>
@@ -146,7 +142,7 @@
     <string name="ui_moje">Moje</string>
     <string name="ui_moje_adresa_pro_prijem_dat">Moje adresa pro příjem dat:</string>
     <string name="ui_moje_jmeno_zobrazi_se_v_qr">Moje jméno (zobrazí se v QR kódu a kruhu)</string>
-    <string name="ui_moje_sitova_identita">MOJE ADRESA</string>
+    <string name="ui_moje_sitova_identita">Moje adresa</string>
     <string name="ui_moje_zadosti_rodicum">Moje žádosti rodičům</string>
     <string name="ui_moji_rodice">Moji rodiče</string>
     <string name="ui_momentalne_nejsou_aktivni_zadna_opravneni_ke">Momentálně nejsou aktivní žádná oprávnění ke sdílení.</string>
@@ -188,7 +184,6 @@
     <string name="ui_novy">+ Nový</string>
     <string name="ui_novy_kontakt">Nový kontakt</string>
     <string name="ui_novy_kruh">Nový kruh</string>
-    <string name="ui_o_aplikaci_sestaveni">O APLIKACI</string>
     <string name="ui_obnova_poskozeneho_sifrovaciho_klice">Obnova poškozeného šifrovacího klíče</string>
     <string name="ui_obnovit_spojeni_heslem">Obnovit spojení heslem</string>
     <string name="ui_obnovit_vychozi">Obnovit výchozí</string>
@@ -238,7 +233,6 @@
     <string name="ui_po_potvrzeni_nevznikne_automaticke_sdileni_zdravotnich">Po potvrzení nevznikne automatické sdílení zdravotních dat — oprávnění se nastavují zvlášť.</string>
     <string name="ui_pocet_opakovani">Počet opakování</string>
     <string name="ui_podle_telefonu">Podle telefonu</string>
-    <string name="ui_pokrocily_rezim">Pokročilý režim</string>
     <string name="ui_pokud_ve_withings_aplikaci_vytvorite_detsky">Pokud ve Withings aplikaci vytvoříte dětský profil, Pulse4 jej automaticky rozpozná a nabídne pro přeposílání. Mezitím můžete využít váhové pásmo dítěte.</string>
     <string name="ui_porovnavane_rady">Porovnávané řady:</string>
     <string name="ui_port">Port</string>
@@ -289,7 +283,7 @@
     <string name="ui_prijmout">Přijmout</string>
     <string name="ui_prime_spojeni_na_pozadi_keystore_sifrovani">Přihlášení se obnovuje samo a je uložené šifrovaně</string>
     <string name="ui_pripojit_zdroj">Připojit zdroj</string>
-    <string name="ui_pripojovaci_uzel">PROPOJOVACÍ SERVER</string>
+    <string name="ui_pripojovaci_uzel">Propojovací server</string>
     <string name="ui_pripojte_garmin_withings_nebo_health_connect">Připojte Garmin nebo Withings a Pulse4 začne zobrazovat váš spánek, tep a aktivity. Health Connect doplní váhu a tělesný tuk z dalších aplikací.</string>
     <string name="ui_pripravuji_data">Připravuji data…</string>
     <string name="ui_priradit_vahu">Přiřadit váhu</string>
@@ -337,8 +331,7 @@
     <string name="ui_snimano_senzory_z_leve_a_prave">Snímáno senzory z levé a pravé ruky (madlo váhy Withings Body Scan). Obrázek ukazuje typický tvar srdečního stahu na EKG.</string>
     <string name="ui_souhlas_zakonneho_zastupce">Souhlas zákonného zástupce</string>
     <string name="ui_souhrn_oznaceneho_useku">SOUHRN OZNAČENÉHO ÚSEKU</string>
-    <string name="ui_soustava_jednotek_metricke_vs_imperialni">JEDNOTKY</string>
-    <string name="ui_sovereign_biometric_node_nastaveni">NASTAVENÍ</string>
+    <string name="ui_soustava_jednotek_metricke_vs_imperialni">Jednotky</string>
     <string name="ui_sovereign_biometrics_horizont">DENNÍ PŘEHLED</string>
     <string name="ui_spalene_kalorie">Spálené kalorie</string>
     <string name="ui_spanek">SPÁNEK</string>
@@ -361,8 +354,6 @@
     <string name="ui_svaly">Svaly</string>
     <string name="ui_symetrie_nohou_p_vs_l">Porovnání pravé a levé nohy</string>
     <string name="ui_symetrie_rukou_p_vs_l">Porovnání pravé a levé ruky</string>
-    <string name="ui_sync_garmin">Načíst Garmin</string>
-    <string name="ui_sync_withings">Načíst Withings</string>
     <string name="ui_synchronizovane_porovnani_aktivit">Porovnání aktivit</string>
     <string name="ui_synchronizovany_odecet_bodu_na_krivkach">HODNOTY VE VYBRANÉM MÍSTĚ TRASY</string>
     <string name="ui_t_0_norma_vo2_max">0 Norma VO2 Max</string>
@@ -410,7 +401,6 @@
     <string name="ui_ulozit_do_planu">Uložit do plánu</string>
     <string name="ui_ulozit_globalni_profil_sdileni">Uložit sdílení</string>
     <string name="ui_ulozit_kontakt">Uložit kontakt</string>
-    <string name="ui_ulozit_profil">Uložit profil</string>
     <string name="ui_ulozit_profily_a_synchronizovat_data">Uložit profily a synchronizovat data</string>
     <string name="ui_ulozit_vlastni_url_mapy">Uložit vlastní URL mapy</string>
     <string name="ui_ulozit_zalohu">Uložit zálohu</string>
@@ -432,7 +422,7 @@
     <string name="ui_vsechna_prima_globalni_opravneni_budou_odvolana">Všechna přímá sdílení se zruší. Data se u příjemců smažou, pokud je nedostávají i přes jiné sdílení.</string>
     <string name="ui_vsechny_biometricke_karty_na_dnes">Všechny karty na Dnes</string>
     <string name="ui_vsechny_casti_v_grafu">Všechny části v grafu</string>
-    <string name="ui_vsichni_pratele_je_souhrnny_pohled_na">„Všichni přátelé“ ukazuje všechny spárované kontakty pohromadě. Jednotlivá sdílení upravíte v Přehledu sdílení a oprávnění, společné nastavení v Nastavení → Sdílení.</string>
+    <string name="ui_vsichni_pratele_je_souhrnny_pohled_na">„Všichni přátelé“ ukazuje všechny spárované kontakty pohromadě. Jednotlivá sdílení upravíte v Přehledu sdílení a oprávnění, společné nastavení v Nastavení → Co sdílím.</string>
     <string name="ui_vyberte_cleny_kruhu">Vyberte členy kruhu:</string>
     <string name="ui_vyberte_jak_si_vas_uzel_vymenuje">Vyberte, jak si váš telefon vyměňuje šifrovaná data s vašimi blízkými:</string>
     <string name="ui_vyberte_profil_ditete_na_vaze">Vyberte profil dítěte na váze.</string>
@@ -500,7 +490,7 @@
     <string name="ui_zmenit_klic">Změnit klíč</string>
     <string name="ui_zmenit_profil">Změnit profil</string>
     <string name="ui_znovu_prihlasit">Znovu přihlásit</string>
-    <string name="ui_zobrazeni_dnes_a_grafu">ZOBRAZENÍ DNES A GRAFŮ</string>
+    <string name="ui_zobrazeni_dnes_a_grafu">Dnes a grafy</string>
     <string name="ui_zobrazi_na_domovske_obrazovce_vsechny_karty">Zobrazí na Dnes všechny karty najednou. Když je vypnuto, ukazují se jen karty vybrané oblasti (Připravenost, Spánek, Aktivita nebo Tělo).</string>
     <string name="ui_zobrazit_licence_a_upozorneni">Zobrazit licence a upozornění</string>
     <string name="ui_zobrazit_vsechny_karty">Zobrazit všechny karty</string>
@@ -513,6 +503,5 @@
     <string name="ui_zrusit_upravu">Zrušit úpravu</string>
     <string name="ui_zrusit_vyrez">Zrušit výběr ✕</string>
     <string name="ui_zrusit_zadost">Zrušit žádost</string>
-    <string name="ui_zvolena_soustava_okamzite_prepocita_vzdalenosti_tempo">Zvolené jednotky se hned použijí v celé aplikaci pro vzdálenost, tempo, převýšení i váhu.</string>
     <string name="ui_zvolte_mapovy_podklad_pro_vykreslovani_gps">Zvolte mapový podklad pro vykreslování GPS tras v detailu a překryvném porovnání aktivit. Online podklad se stahuje přímo od zvoleného poskytovatele, který při tom uvidí IP adresu telefonu a oblast mapy. Bez podkladu se nestahuje nic.</string>
 </resources>

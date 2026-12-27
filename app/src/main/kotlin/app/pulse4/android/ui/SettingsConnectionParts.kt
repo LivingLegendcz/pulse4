@@ -1,0 +1,123 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
+package app.pulse4.android.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import app.pulse4.android.R
+import app.pulse4.android.data.NetworkMode
+import app.pulse4.android.di.ServiceLocator
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+internal fun formatCircleSyncFeedback(
+    res: app.pulse4.android.di.CircleSyncSummary,
+    mode: NetworkMode,
+    forceResendAll: Boolean,
+): String {
+    val prefix = if (forceResendAll) "Znovuodeslání do kruhu" else "Synchronizace s kruhem"
+    val parts = mutableListOf<String>()
+    if (res.enqueued > 0) parts += "zařazeno ${res.enqueued}"
+    if (res.sent > 0) parts += "odesláno ${res.sent}"
+    if (res.received > 0) parts += "přijato ${res.received}"
+    if (res.pendingLocal > 0) parts += "čeká v telefonu ${res.pendingLocal}"
+    if (res.storedOnNode > 0) parts += "ve schránce ${res.storedOnNode}"
+
+    val offlineHint = when {
+        mode == NetworkMode.LOCAL_ONLY && res.localPeersCount == 0 && res.pendingLocal > 0 ->
+            " (na místní Wi-Fi nebyl nalezen žádný spárovaný telefon)"
+        mode == NetworkMode.OWN_NODE && !res.gatewayOnline -> ownNodeOfflineHint(res)
+        mode != NetworkMode.LOCAL_ONLY && !res.gatewayOnline && res.localPeersCount == 0 ->
+            if (res.gatewayConfigured) {
+                " (propojovací server neodpovídá a na místní Wi-Fi nikdo není — zkontrolujte připojení)"
+            } else {
+                " (není vybraný propojovací server a na místní Wi-Fi nikdo není — vyberte ho v Nastavení → Připojení)"
+            }
+        else -> directDeliveryHint(res, mode)
+    }
+
+    if (parts.isNotEmpty()) {
+        return "$prefix dokončena: ${parts.joinToString(" · ")}.$offlineHint"
+    }
+    return when {
+        offlineHint.isNotEmpty() -> "$prefix: nic nebylo přeneseno.$offlineHint"
+        !res.hasActiveGrants -> "$prefix dokončena: nemáte zapnuté žádné aktivní sdílení pro kruh nebo kontakty."
+        forceResendAll -> "$prefix dokončena: ve sdíleném období nejsou žádná data k odeslání."
+        else -> "$prefix dokončena: vše je aktuální (žádné nové změny k odeslání ani k vyzvednutí)."
+    }
+}
+
+/** Tlačítka k používanému serveru (výběr, sdílení, načtení, zkouška) a výsledek poslední zkoušky. */
+@Composable
+internal fun RelayConnectionActions(
+    sl: ServiceLocator,
+    scope: CoroutineScope,
+    host: String,
+    port: String,
+    testResults: MutableMap<String, app.pulse4.android.reticulum.NodeTestResult>,
+    testingNodeKey: String?,
+    onTestingNodeKey: (String?) -> Unit,
+    onPick: () -> Unit,
+    onShare: () -> Unit,
+    onImport: () -> Unit,
+) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        OutlinedButton(onClick = onPick) {
+            Text(stringResource(R.string.relay_settings_pick))
+        }
+        OutlinedButton(
+            enabled = host.isNotBlank(),
+            onClick = onShare
+        ) {
+            Text(stringResource(R.string.ui_sdilet_pripojeni))
+        }
+        OutlinedButton(onClick = onImport) {
+            Text(stringResource(R.string.ui_nacist_qr_kod))
+        }
+        if (host.isNotBlank()) {
+            val activePortInt = port.toIntOrNull() ?: 4242
+            val key = "$host:$activePortInt"
+            OutlinedButton(
+                enabled = testingNodeKey != key,
+                onClick = {
+                    onTestingNodeKey(key)
+                    scope.launch(Dispatchers.IO) {
+                        val res = sl.bridge.testNodeConnection(host, activePortInt)
+                        testResults[key] = res
+                        onTestingNodeKey(null)
+                    }
+                }
+            ) {
+                Text(if (testingNodeKey == key) "Testuji…" else "Test serveru")
+            }
+        }
+    }
+
+    if (host.isNotBlank()) {
+        val activePortInt = port.toIntOrNull() ?: 4242
+        val res = testResults["$host:$activePortInt"]
+        if (res != null) {
+            Text(
+                if (res.reachable) "✓ ${res.detail}" else "✕ Nedostupný: ${res.detail}",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (res.reachable) Color(0xFF10B981) else Color(0xFFF87171),
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}

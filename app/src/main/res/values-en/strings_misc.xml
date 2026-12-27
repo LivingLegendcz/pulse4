@@ -15,7 +15,7 @@
     <string name="misc_recovery_restart_phone_hint">The error repeats every time the app starts. Please restart the phone (turn it off and on): the secure storage often recovers after a restart. If the error persists after the restart, the app will offer more options. Nothing has been deleted yet.</string>
     <string name="misc_recovery_problem_keystore_unavailable">The phone\'s secure storage is not responding right now, so nothing was deleted. Restart the phone and try again.</string>
     <!-- Personal maximum heart rate and fallback heart rate zones (F-06, H1-15) -->
-    <string name="misc_hrmax_title">MAXIMUM HEART RATE</string>
+    <string name="misc_hrmax_title">Maximum heart rate</string>
     <string name="misc_hrmax_explanation">The app uses it to estimate heart rate zones and cardio load for activities for which neither the watch nor Garmin Connect provided zones. It is not shared with anyone; it leaves the phone only in your encrypted backup.</string>
     <string name="misc_hrmax_field_label">Maximum heart rate (bpm)</string>
     <string name="misc_hrmax_out_of_range">Enter a whole number from %1$d to %2$d.</string>

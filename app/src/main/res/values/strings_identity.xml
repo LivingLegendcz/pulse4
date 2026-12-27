@@ -64,7 +64,7 @@
     <!-- První spuštění -->
     <string name="identity_move_in_link">Přecházíte z jiného telefonu? Obnovte zálohu s identitou</string>
     <string name="identity_move_in_title">Přechod z jiného telefonu</string>
-    <string name="identity_move_in_text">Pokud jste na starém telefonu vytvořili zálohu s identitou (Nastavení → Soukromí &amp; Záloha), obnovte ji tady. Telefon převezme vaše kontakty, sdílení, kruhy, rodinné vazby i věkové nastavení.</string>
+    <string name="identity_move_in_text">Pokud jste na starém telefonu vytvořili zálohu s identitou (Nastavení → Záloha a smazání dat), obnovte ji tady. Telefon převezme vaše kontakty, sdílení, kruhy, rodinné vazby i věkové nastavení.</string>
     <string name="identity_move_in_back">Zpět</string>
 
     <!-- Karta identity v nastavení -->

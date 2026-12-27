@@ -108,15 +108,13 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
     var newNodePort by remember { mutableStateOf("4242") }
 
     SettingsPageColumn {
+        // Dokud uživatel nerozhodl, kam data posílat, je tu jen tahle otázka; podrobná volba by se ptala na totéž.
         if (!onboardingCompleted || showOnboarding) {
             RelayChoiceCard(sl) {
                 showOnboarding = false
                 tick++
             }
-        }
-
-        // 1. Srozumitelná volba spojení
-        SettingsCard(stringResource(R.string.connection_mode_title)) {
+        } else SettingsCard(stringResource(R.string.connection_mode_title)) {
             Text(stringResource(R.string.ui_vyberte_jak_si_vas_uzel_vymenuje),
                 style = MaterialTheme.typography.bodySmall,
                 color = Color(0xFFCBD5E1)

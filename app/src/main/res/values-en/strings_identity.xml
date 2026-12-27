@@ -122,7 +122,7 @@
     <string name="identity_inperson_confirm">Confirm</string>
     <string name="identity_inperson_done">Done, the contact moved to the new identity.</string>
     <string name="identity_inperson_done_child">Done. The family link in which you supervised the old identity ended; the child adds you again from the new phone.</string>
-    <string name="identity_inperson_guardian">This contact is your parent or legal guardian. Confirm the new phone in Settings → Family (guardian replacement).</string>
+    <string name="identity_inperson_guardian">This contact is your parent or legal guardian. Confirm the new phone in Settings → Family and consents (guardian replacement).</string>
     <string name="identity_inperson_none">Pair with the new phone in person first.</string>
     <string name="identity_action_failed">That did not work: %1$s</string>
 
@@ -219,13 +219,13 @@
 
     <!-- System notifications for family messages and for a contact's key change (FamilyNoticeTexts); %1$s is the name under which this phone knows the other party. -->
     <string name="family_notice_succession_review_title">A child is replacing a guardian</string>
-    <string name="family_notice_succession_review_text">%1$s is replacing a guardian\'s phone by a new one. If that is not right, refuse it in Settings → Family.</string>
+    <string name="family_notice_succession_review_text">%1$s is replacing a guardian\'s phone by a new one. If that is not right, refuse it in Settings → Family and consents.</string>
     <string name="family_notice_succession_unexpected_title">Guardian replaced over a refusal</string>
     <string name="family_notice_succession_unexpected_text">The phone you know as %1$s completed the replacement of a guardian although you refused it, or you did not have the whole period to refuse.</string>
     <string name="family_notice_succession_refused_title">Guardian replacement refused</string>
     <string name="family_notice_succession_refused_text">%1$s refuses the replacement of the guardian. Nothing changes.</string>
     <string name="family_notice_majority_review_title">A child reports coming of age</string>
-    <string name="family_notice_majority_review_text">The phone you know as %1$s reports that, by the date of birth, its user is 18. If that is wrong, object in Settings → Family; otherwise the supervision ends when the period is over.</string>
+    <string name="family_notice_majority_review_text">The phone you know as %1$s reports that, by the date of birth, its user is 18. If that is wrong, object in Settings → Family and consents; otherwise the supervision ends when the period is over.</string>
     <string name="family_notice_majority_released_title">Supervision ended</string>
     <string name="family_notice_majority_released_text">The supervision of the phone you know as %1$s ended by the date of birth.</string>
     <string name="family_notice_majority_objected_title">Objection to the end of supervision</string>

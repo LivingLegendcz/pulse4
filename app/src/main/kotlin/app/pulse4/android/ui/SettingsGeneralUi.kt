@@ -256,19 +256,21 @@ internal fun ProfileSettings(sl: ServiceLocator) {
                     }
                 }
             }
-            TextButton(
-                onClick = {
-                    val sysZone = ZoneId.systemDefault().id
-                    zoneId = sysZone
-                    scope.launch(Dispatchers.IO) {
-                        sl.settings.zoneMode = app.pulse4.android.data.ZoneMode.FOLLOW_PHONE
-                        activeFmt = Fmt(ZoneId.of(sysZone), units = sl.settings.unitSystem)
-                        feedback = "Nastaveno pásmo podle telefonu: $sysZone"
-                        tick++
+            if (followsPhoneZone == false) {
+                TextButton(
+                    onClick = {
+                        val sysZone = ZoneId.systemDefault().id
+                        zoneId = sysZone
+                        scope.launch(Dispatchers.IO) {
+                            sl.settings.zoneMode = app.pulse4.android.data.ZoneMode.FOLLOW_PHONE
+                            activeFmt = Fmt(ZoneId.of(sysZone), units = sl.settings.unitSystem)
+                            feedback = "Nastaveno pásmo podle telefonu: $sysZone"
+                            tick++
+                        }
                     }
+                ) {
+                    Text(stringResource(R.string.ui_podle_telefonu), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
                 }
-            ) {
-                Text(stringResource(R.string.ui_podle_telefonu), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
             }
         }
         HrMaxSettingCard(sl)

@@ -297,7 +297,7 @@ internal object HealthConnectRationaleTexts {
         "Data se ukládají pouze do šifrované databáze v tomto telefonu. Neodesílají se na žádný server Pulse4 ani třetím stranám.",
         "Se členy rodiny nebo kruhu se sdílí jen to, co sami výslovně povolíte ve sdílení, a to šifrovaně přímo mezi telefony.",
         "Oprávnění ke čtení na pozadí je volitelné: s ním se nová vážení načtou i bez otevření aplikace, bez něj při každém otevření.",
-        "Přístup můžete kdykoli odebrat v aplikaci Health Connect nebo vypnout v Nastavení → Zdroje dat → Health Connect. Už načtená data zůstávají jen v tomto telefonu.",
+        "Přístup můžete kdykoli odebrat v aplikaci Health Connect nebo vypnout v Nastavení → Health Connect. Už načtená data zůstávají jen v tomto telefonu.",
     )
 }
 

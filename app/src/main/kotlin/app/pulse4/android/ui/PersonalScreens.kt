@@ -3510,7 +3510,7 @@ fun DedicatedMetricDetailScreen(
                                         TextButton(onClick = {
                                             scope.launch(Dispatchers.IO) {
                                                 val ok = sl.withings.forwardSingleWeightToChild(sObs, System.currentTimeMillis(), excludeFromParent = true)
-                                                weightSavedMsg = if (ok) "Váha ${fmt.weight(sObs.value)} odeslána do telefonu dítěte." else "Nejprve vyberte kontakt dítěte v Nastavení → Zdroje dat → Withings."
+                                                weightSavedMsg = if (ok) "Váha ${fmt.weight(sObs.value)} odeslána do telefonu dítěte." else "Nejprve vyberte kontakt dítěte v Nastavení → Withings a váha."
                                                 refreshTick++
                                             }
                                         }) {
@@ -4187,7 +4187,7 @@ fun LazyMetricHistoryListCard(
                                                     val ok = sl.withings.forwardSingleWeightToChild(obs, System.currentTimeMillis(), excludeFromParent = true)
                                                     onStatusMessage?.invoke(
                                                         if (ok) "Váha ${fmt.weight(obs.value)} odeslána do telefonu dítěte."
-                                                        else "Nejprve vyberte kontakt dítěte v Nastavení → Zdroje dat → Withings."
+                                                        else "Nejprve vyberte kontakt dítěte v Nastavení → Withings a váha."
                                                     )
                                                     onRefreshRequested?.invoke()
                                                 }

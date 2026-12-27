@@ -2,7 +2,6 @@ package app.pulse4.android.ui
 
 import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.domain.runCatchingCancellable
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.Crossfade
@@ -1071,27 +1070,15 @@ private fun PillarScoreOrb(
                 )
             }
             Spacer(Modifier.height(5.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                // Při zvětšeném písmu patří celé místo názvu.
-                if (LocalDensity.current.fontScale < 1.15f) Icon(
-                    imageVector = pillar.icon,
-                    contentDescription = null,
-                    tint = if (isSelected) pillar.primaryColor else Color(0xFF94A3B8),
-                    modifier = Modifier.size(11.dp)
-                )
-                FitText(
-                    text = pillar.shortTitle,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                    ),
-                    color = if (isSelected) Color.White else Color(0xFFCBD5E1),
-                    minFontSize = 7.sp,
-                    maxFontSize = 10.sp,
-                )
-            }
+            FitText(
+                text = pillar.shortTitle,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                ),
+                color = if (isSelected) Color.White else Color(0xFFCBD5E1),
+                minFontSize = 7.sp,
+                maxFontSize = 10.sp,
+            )
         }
     }
 }

@@ -4078,16 +4078,36 @@ fun LazyMetricHistoryListCard(
                                 }
 
                                 MetricType.WEIGHT -> {
-                                    Row(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                    ContentWithActions(
+                                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                        actions = {
+                                            Row {
+                                                TextButton(onClick = {
+                                                    scope.launch(Dispatchers.IO) {
+                                                        val ok = sl.withings.forwardSingleWeightToChild(obs, System.currentTimeMillis(), excludeFromParent = true)
+                                                        onStatusMessage?.invoke(
+                                                            if (ok) "Váha ${fmt.weight(obs.value)} odeslána do telefonu dítěte."
+                                                            else "Nejprve vyberte kontakt dítěte v Nastavení → Váha."
+                                                        )
+                                                        onRefreshRequested?.invoke()
+                                                    }
+                                                }) {
+                                                    Text(stringResource(R.string.ui_poslat_diteti), style = MaterialTheme.typography.labelSmall, color = Color(0xFF38BDF8), maxLines = 1, softWrap = false)
+                                                }
+                                                TextButton(onClick = {
+                                                    scope.launch(Dispatchers.IO) {
+                                                        sl.withings.markWrong(obs.id, System.currentTimeMillis())
+                                                        onRefreshRequested?.invoke()
+                                                    }
+                                                }) {
+                                                    Text(stringResource(R.string.ui_cizi), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), maxLines = 1, softWrap = false)
+                                                }
+                                            }
+                                        },
                                     ) {
-                                        Column(Modifier.weight(1f)) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
+                                        Column {
+                                            FlowRow(
+                                                itemVerticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
                                                 Text(
@@ -4114,28 +4134,6 @@ fun LazyMetricHistoryListCard(
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = Color(0xFF94A3B8)
                                             )
-                                        }
-                                        Row {
-                                            TextButton(onClick = {
-                                                scope.launch(Dispatchers.IO) {
-                                                    val ok = sl.withings.forwardSingleWeightToChild(obs, System.currentTimeMillis(), excludeFromParent = true)
-                                                    onStatusMessage?.invoke(
-                                                        if (ok) "Váha ${fmt.weight(obs.value)} odeslána do telefonu dítěte."
-                                                        else "Nejprve vyberte kontakt dítěte v Nastavení → Váha."
-                                                    )
-                                                    onRefreshRequested?.invoke()
-                                                }
-                                            }) {
-                                                Text(stringResource(R.string.ui_poslat_diteti), style = MaterialTheme.typography.labelSmall, color = Color(0xFF38BDF8), maxLines = 1, softWrap = false)
-                                            }
-                                            TextButton(onClick = {
-                                                scope.launch(Dispatchers.IO) {
-                                                    sl.withings.markWrong(obs.id, System.currentTimeMillis())
-                                                    onRefreshRequested?.invoke()
-                                                }
-                                            }) {
-                                                Text(stringResource(R.string.ui_cizi), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), maxLines = 1, softWrap = false)
-                                            }
                                         }
                                     }
                                 }

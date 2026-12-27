@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -223,7 +224,7 @@ internal fun WithingsSettings(sl: ServiceLocator) {
                     )
 
                     if (lastWithingsSyncMs != null && lastWithingsSyncMs > 0L) {
-                        Row(
+                        FlowRow(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -285,10 +286,10 @@ internal fun WithingsSettings(sl: ServiceLocator) {
                         ) { Text(stringResource(R.string.ui_zmenit_profil), maxLines = 1, softWrap = false) }
                     }
 
-                    Row(
+                    FlowRow(
                         Modifier.fillMaxWidth().padding(top = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        itemVerticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(stringResource(R.string.ui_odebrani_propojeni_uctu),
                             style = MaterialTheme.typography.labelSmall,

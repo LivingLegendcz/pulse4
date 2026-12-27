@@ -315,14 +315,8 @@ fun TrainingScreen(sl: ServiceLocator) {
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
+                        FitColumns(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            Column {
                                 Text(
                                     "${draft.workout.nodes.size}",
                                     style = MaterialTheme.typography.titleMedium.copy(fontFamily = JetBrainsMonoFamily),
@@ -335,17 +329,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                                     fontSize = 10.sp
                                 )
                             }
-                            Box(
-                                Modifier
-                                    .width(1.dp)
-                                    .height(26.dp)
-                                    .background(Color.White.copy(alpha = 0.08f))
-                            )
-                            Column(
-                                Modifier
-                                    .weight(1f)
-                                    .padding(start = 10.dp)
-                            ) {
+                            Column {
                                 Text(
                                     "${scheduledList.size}",
                                     style = MaterialTheme.typography.titleMedium.copy(fontFamily = JetBrainsMonoFamily),
@@ -358,17 +342,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                                     fontSize = 10.sp
                                 )
                             }
-                            Box(
-                                Modifier
-                                    .width(1.dp)
-                                    .height(26.dp)
-                                    .background(Color.White.copy(alpha = 0.08f))
-                            )
-                            Column(
-                                Modifier
-                                    .weight(1f)
-                                    .padding(start = 10.dp)
-                            ) {
+                            Column {
                                 Text(
                                     head?.let { "Verze ${it.revision}" } ?: "Prázdný",
                                     style = MaterialTheme.typography.titleMedium.copy(fontFamily = JetBrainsMonoFamily),
@@ -466,10 +440,10 @@ fun TrainingScreen(sl: ServiceLocator) {
                                 .padding(11.dp),
                             verticalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Row(
+                            FlowRow(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                itemVerticalAlignment = Alignment.CenterVertically
                             ) {
                                 Surface(
                                     shape = CircleShape,
@@ -640,64 +614,65 @@ fun TrainingScreen(sl: ServiceLocator) {
                                 .fillMaxWidth()
                                 .padding(vertical = 4.dp)
                         ) {
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            ContentWithActions(
+                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                actions = {
+                                    IconButton(onClick = { draft = draft.move(i, -1) }, modifier = Modifier.size(48.dp)) {
+                                        Icon(Icons.Outlined.ArrowUpward, contentDescription = "Nahoru", tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
+                                    }
+                                    IconButton(onClick = { draft = draft.move(i, 1) }, modifier = Modifier.size(48.dp)) {
+                                        Icon(Icons.Outlined.ArrowDownward, contentDescription = "Dolů", tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            // Smazání kroku jde vrátit přes Snackbar (bod 37).
+                                            val before = draft
+                                            draft = draft.removeAt(i)
+                                            stepUndoScope.launch {
+                                                if (stepSnackbar.offerUndo("Krok smazán")) draft = before
+                                            }
+                                        },
+                                        modifier = Modifier.size(48.dp),
+                                    ) {
+                                        Icon(Icons.Outlined.Close, contentDescription = "Smazat", tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
+                                    }
+                                },
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = stepAccent.copy(alpha = 0.16f),
-                                    border = BorderStroke(1.dp, stepAccent.copy(alpha = 0.45f)),
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = stepAccent.copy(alpha = 0.16f),
+                                        border = BorderStroke(1.dp, stepAccent.copy(alpha = 0.45f)),
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = String.format(java.util.Locale.US, "%02d", i + 1),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = stepAccent,
+                                                fontSize = 10.sp
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
                                         Text(
-                                            text = String.format(java.util.Locale.US, "%02d", i + 1),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
+                                            stepLabel,
+                                            style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.ExtraBold,
                                             color = stepAccent,
-                                            fontSize = 10.sp
+                                            fontSize = 10.sp,
+                                            letterSpacing = 0.6.sp
+                                        )
+                                        Text(
+                                            WorkoutText.describe(n),
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMonoFamily),
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White,
+                                            fontSize = 12.5.sp
                                         )
                                     }
-                                }
-                                Spacer(Modifier.width(10.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        stepLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = stepAccent,
-                                        fontSize = 10.sp,
-                                        letterSpacing = 0.6.sp
-                                    )
-                                    Text(
-                                        WorkoutText.describe(n),
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMonoFamily),
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.White,
-                                        fontSize = 12.5.sp
-                                    )
-                                }
-                                IconButton(onClick = { draft = draft.move(i, -1) }, modifier = Modifier.size(48.dp)) {
-                                    Icon(Icons.Outlined.ArrowUpward, contentDescription = "Nahoru", tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
-                                }
-                                IconButton(onClick = { draft = draft.move(i, 1) }, modifier = Modifier.size(48.dp)) {
-                                    Icon(Icons.Outlined.ArrowDownward, contentDescription = "Dolů", tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
-                                }
-                                IconButton(
-                                    onClick = {
-                                        // Smazání kroku jde vrátit přes Snackbar (bod 37).
-                                        val before = draft
-                                        draft = draft.removeAt(i)
-                                        stepUndoScope.launch {
-                                            if (stepSnackbar.offerUndo("Krok smazán")) draft = before
-                                        }
-                                    },
-                                    modifier = Modifier.size(48.dp),
-                                ) {
-                                    Icon(Icons.Outlined.Close, contentDescription = "Smazat", tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
                                 }
                             }
                         }
@@ -706,13 +681,10 @@ fun TrainingScreen(sl: ServiceLocator) {
 
                 Spacer(Modifier.height(10.dp))
 
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                FitColumns {
                     OutlinedButton(
                         onClick = { dialog = "step" },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, Color(0xFF2DD4BF).copy(alpha = 0.6f))
                     ) {
@@ -722,7 +694,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                     }
                     OutlinedButton(
                         onClick = { dialog = "interval" },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, Color(0xFFA855F7).copy(alpha = 0.6f))
                     ) {
@@ -786,10 +758,10 @@ fun TrainingScreen(sl: ServiceLocator) {
         Spacer(Modifier.height(18.dp))
 
         // 4. Naplánované tréninky & Garmin Export
-        Row(
+        FlowRow(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            itemVerticalAlignment = Alignment.CenterVertically
         ) {
             Text(stringResource(R.string.ui_naplanovane_jednotky_v_kalendari),
                 style = MaterialTheme.typography.labelSmall,

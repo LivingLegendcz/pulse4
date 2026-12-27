@@ -268,7 +268,8 @@ fun SharingOverviewScreen(
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
                                     color = if (selected) Color.White else Color(0xFF94A3B8),
-                                    maxLines = 1,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }

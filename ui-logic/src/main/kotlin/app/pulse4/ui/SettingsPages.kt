@@ -8,15 +8,16 @@ enum class SettingsGroup { SOURCES, SHARING, PRIVACY, APP }
 
 /**
  * Stránky Nastavení v pořadí zobrazení. [OVERVIEW] je seznam všech ostatních a do žádné skupiny nepatří.
+ * Každá značka má jednu stránku pro účet i zařízení; co na značce nezávisí (ruční zápis váhy), má vlastní.
  *
  * @param legacyTab číslo dřívější záložky; trasy `settings/5` nesou i oznámení zobrazená před aktualizací aplikace
  */
 enum class SettingsPage(val group: SettingsGroup?, private val legacyTab: Int? = null) {
     OVERVIEW(null, legacyTab = 2),
     GARMIN(SettingsGroup.SOURCES),
-    WATCH(SettingsGroup.SOURCES),
     WITHINGS(SettingsGroup.SOURCES),
     HEALTH_CONNECT(SettingsGroup.SOURCES),
+    WEIGHT(SettingsGroup.SOURCES),
     SHARING(SettingsGroup.SHARING, legacyTab = 1),
     CONNECTION(SettingsGroup.SHARING, legacyTab = 3),
     FAMILY(SettingsGroup.SHARING, legacyTab = 5),

@@ -71,7 +71,7 @@ object HrDeviceSearch {
             "Hodinky Garmin: na hodinkách spusťte „Vysílat tep“ (dlouze podržte tlačítko a v ovládání najděte vysílání tepu). " +
                 "Vysílá jen po dobu, kdy je tato obrazovka na hodinkách otevřená.",
         )
-        add("Zařízení může vysílat jen do jedné aplikace nebo hodinek naráz. Ukončete Polar Beat, Zwift, Strava a jiné aplikace, které ho můžou držet.")
+        add("Zařízení může vysílat jen do jedné aplikace nebo hodinek naráz. Ukončete jiné sportovní aplikace, které ho můžou držet.")
         if (!s.anyDevice) add("Zapněte „Hledat všechna BLE zařízení“, některé hodinky službu tepu v okolí neohlašují.")
         if (s.sdkInt < ANDROID_12) add("Na Androidu 11 a starším musí být pro hledání Bluetooth zapnutá poloha v rychlém nastavení.")
         add("Galaxy Watch ani Apple Watch standardní tep přes Bluetooth nevysílají, ty tu použít nejde.")

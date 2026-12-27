@@ -83,22 +83,22 @@ internal object PrivacyDocsCatalog {
         ),
         DataFlow(
             name = "Online map tiles",
-            destination = "the tile server the user chose (OpenStreetMap, OpenTopoMap, CyclOSM or a custom address)",
-            leaves = "IP address and tile coordinates around the user's routes",
-            trigger = "user picks an online map source after an in-app disclosure; default is no map; not offered to minors",
+            destination = "OpenStreetMap by default, or the source the user chose (OpenFreeMap, OpenTopoMap, CyclOSM, Esri with the user's own key or a custom address)",
+            leaves = "IP address and tile coordinates around the user's routes (a whole fixed square of about 50 km when an OpenFreeMap area is downloaded; nothing for routes in stored areas); for Esri also the user's API key",
+            trigger = "an adult opens a route; OpenStreetMap is the default, explained under the map, and can be changed or turned off; off by default for minors",
             policySection = "5.4",
             playClass = PlayClass.DECLARE,
             declared = listOf(
                 Declared(
                     "Location: Approximate location",
                     collected = true,
-                    shared = "exempt (prominent disclosure and consent); conservative answer: yes",
+                    shared = "yes",
                     optional = true,
                     purpose = FUNCTIONALITY,
                 ),
             ),
-            hosts = listOf("tile.openstreetmap.org", "tile.opentopomap.org", "tile-cyclosm.openstreetmap.fr"),
-            policyMentions = listOf("tile.openstreetmap.org", "tile.opentopomap.org", "tile-cyclosm.openstreetmap.fr"),
+            hosts = listOf("tile.openstreetmap.org", "tiles.openfreemap.org", "tile.opentopomap.org", "tile-cyclosm.openstreetmap.fr", "ibasemaps-api.arcgis.com"),
+            policyMentions = listOf("tile.openstreetmap.org", "tiles.openfreemap.org", "tile.opentopomap.org", "tile-cyclosm.openstreetmap.fr", "ibasemaps-api.arcgis.com"),
         ),
         DataFlow(
             name = "Reticulum gateway and propagation node",
@@ -220,7 +220,8 @@ internal object PrivacyDocsCatalog {
             policySection = "-",
             playClass = PlayClass.ON_DEVICE,
             hosts = listOf(
-                "github.com", "www.openstreetmap.org", "opentopomap.org", "www.cyclosm.org", "developer.garmin.com",
+                "github.com", "www.openstreetmap.org", "opentopomap.org", "www.cyclosm.org", "www.esri.com", "location.arcgis.com",
+                "developer.garmin.com",
                 "directory.rns.recipes", "play.google.com",
             ),
         ),

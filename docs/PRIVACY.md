@@ -2,7 +2,7 @@
 
 *Czech version: [PRIVACY.cs.md](PRIVACY.cs.md)*
 
-*Status: draft for publication (the provider details in section 2 are still to be filled in). Last updated: 26 December 2026. Describes the app as of version 0.2.18.*
+*Status: draft for publication (the provider details in section 2 are still to be filled in). Last updated: 27 December 2026. Describes the app as of version 0.2.18.*
 
 Pulse4 is a privacy-first Android app that gathers your fitness and health data from Garmin, Withings and Health Connect in one place. It has **no server of its own, no user accounts, no advertising and no analytics of its own**. This policy explains what the app does with your data, in plain terms and without promising more than the code does.
 
@@ -11,7 +11,7 @@ Pulse4 is a privacy-first Android app that gathers your fitness and health data 
 ## 1. In short
 
 - Your health and fitness data is stored **only on your phone**, in an encrypted database. The developer cannot see it and has no copy of it. The one exception is a diagnostics package that you decide to send yourself (section 5.8).
-- The app talks directly from your phone to **Garmin** and **Withings** (with your own account) to download your data. It contacts **map tile servers** only if you choose an online map background; by default routes are drawn without a map and without any network request. These third parties see the technical data described in section 5.
+- The app talks directly from your phone to **Garmin** and **Withings** (with your own account) to download your data. When an adult opens an activity with a route, it downloads the map under it from **map tile servers** (OpenStreetMap by default); you can turn the map off. On a phone set up for a child no map is loaded by default. These third parties see the technical data described in section 5.
 - Sharing with family or friends ("circles") is **optional, off by default and peer to peer**. Messages are end-to-end encrypted. Only the contacts and data fields you choose receive anything.
 - The app contains **no advertising, analytics, crash-reporting or tracking components of its own** and never sells data. One Google component (the Play update check) sends technical data to Google (section 5.6). QR codes are read by the app itself, only on the phone.
 - For children, sharing and joining circles require **approval from a parent's device** (section 8).
@@ -124,19 +124,23 @@ When you and your contact both open "Hand over via Bluetooth", the phones find e
 
 ### 5.4 Map tile providers
 
-**By default the app draws routes on a plain canvas and contacts no map server.** Online maps are a choice: the first time an adult opens a route with GPS data, the app explains what a map server learns and lets you pick a source or stay without a map. On a phone set up for a child the offline canvas stays the default and no such offer is shown; a map source can only be chosen deliberately in settings.
+**For adults the map is on by default and comes from OpenStreetMap.** The first time, the app explains under the map what the map server learns and offers to turn the map off. You can pick another source or no map at any time above the route or in settings. On a phone set up for a child, and until the date of birth is entered, routes are drawn on a plain canvas, no map server is contacted and no such offer is shown; a map source can only be chosen deliberately in settings.
 
-If you choose an online map, the map library downloads map tiles over the internet. The tile server sees your **IP address**, the technical request data and **which tiles you request, which reveals the approximate area of your routes (often the area where you live)**. It does not receive your exact GPS track, which is drawn on the phone.
+While a map is on, the map library downloads map tiles over the internet when you open a route, and only for the area in view. Tiles already downloaded are kept on the phone and reused for as long as the provider allows. The request carries the name and version of the app and nothing else about you or the phone. The tile server sees your **IP address**, the technical request data and **which tiles you request, which reveals the approximate area of your routes (often the area where you live)**. It does not receive your exact GPS track, which is drawn on the phone.
 
 | Map source in the app | Tile server contacted |
 |---|---|
-| No map background (offline canvas, **the default**) | None. The route is drawn without any network request |
-| OpenStreetMap | OpenStreetMap tile servers (`tile.openstreetmap.org`) |
+| No map background (offline canvas, the default on a phone set up for a child) | None. The route is drawn without any network request |
+| OpenStreetMap (**the default for adults**) | OpenStreetMap tile servers (`tile.openstreetmap.org`) |
+| OpenFreeMap | OpenFreeMap (`tiles.openfreemap.org`). Only for routes whose area is not stored on the phone, and while you download an area to the phone |
 | OpenTopoMap | OpenTopoMap (`*.tile.opentopomap.org`) |
 | CyclOSM | CyclOSM (`*.tile-cyclosm.openstreetmap.fr`) |
+| Satellite (Esri, only with your own key) | Esri (`ibasemaps-api.arcgis.com`). Esri also receives your API key with every tile. The key is stored encrypted on the phone and is not part of backups |
 | Custom source | The server whose address you enter (a MapLibre style or a tile address). If the field is empty, the route is drawn without a map |
 
-The name of the map source and its copyright notice are shown inside every map. Each provider has its own privacy policy. Earlier versions offered Esri and CARTO backgrounds; they were removed, and a phone that had one of them selected returns to the offline canvas until you choose again.
+**Map stored on the phone.** With the OpenFreeMap background you can tap under the map to download the area around a route to the phone. The app always asks for a whole square of a fixed grid (about 50 × 50 km in central Europe), so during the download the server sees your IP address and this square, not where the route leads inside it. Routes that lie entirely in stored areas are then drawn only from files on the phone and no map server is contacted. Stored maps are not part of backups, can be deleted in settings and are deleted together with all your data.
+
+The name of the map source and its copyright notice are shown inside every map. Each provider has its own privacy policy. Earlier versions offered Esri and CARTO backgrounds without a key; they were removed, and a phone that had one of them selected uses the default until you choose again.
 
 ### 5.5 Reticulum / LXMF peer-to-peer network
 
@@ -299,7 +303,7 @@ If you write to the contact in section 2, the provider will tell you what it can
 
 | Permission | Why |
 |---|---|
-| Internet, network state | Download from Garmin and Withings, map tiles (only if you choose an online map), Reticulum gateways |
+| Internet, network state | Download from Garmin and Withings, map tiles (unless the map is turned off), Reticulum gateways |
 | Wi-Fi state, multicast, local network | Find and reach other Pulse4 phones on the same Wi-Fi |
 | Health Connect read: weight, body fat, background read | Optional import of weight and body fat |
 | Nearby devices (Bluetooth connect, scan and advertise; on Android 11 and older the legacy Bluetooth permission) | Optional morning HRV test with a Bluetooth chest strap or watch, optional experimental direct Garmin BLE sync, and handing data over between phones via Bluetooth. Scanning is used only while the handover screen or the heart-rate device list is open, advertising only on the handover screen, never to determine location |

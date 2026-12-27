@@ -19,6 +19,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -42,7 +43,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -328,8 +328,8 @@ object OuraScoreCalculator {
         }
         val sleepDeltaLabel = when {
             todaySleepS != null -> fmt.sleep(todaySleepS)
-            todaySleepScore != null -> "Skóre z Garminu"
-            else -> "Připojte Garmin"
+            todaySleepScore != null -> "Skóre ze zařízení"
+            else -> "Připojte zdroj dat"
         }
         val sleepNarrative = when {
             sleepScoreVal == null -> "Zatím není k dispozici žádný záznam spánku."
@@ -345,9 +345,9 @@ object OuraScoreCalculator {
             else -> "Podle délky posledního spánku."
         }
         val sleepCalcHint = if (todaySleepScore != null) {
-            "Používá přímo skóre kvality spánku z hodinek Garmin."
+            "Používá přímo skóre kvality spánku z vašeho zařízení."
         } else {
-            "Pokud hodinky neposílají skóre spánku, odhaduje se z délky spánku."
+            "Pokud zařízení neposílá skóre spánku, odhaduje se z délky spánku."
         }
 
         // 3. AKTIVITA (kroky + dnešní aktivity dle náročnosti; 0 bez umělého základu)
@@ -369,7 +369,7 @@ object OuraScoreCalculator {
             else -> "Nízká"
         }
         val activityDeltaLabel = when {
-            activityBreakdown == null -> "Připojte Garmin"
+            activityBreakdown == null -> "Připojte zdroj dat"
             activityBreakdown.activityCount > 0 -> {
                 val actTxt = app.pulse4.ui.CzechPlural.count(activityBreakdown.activityCount, "aktivita", "aktivity", "aktivit")
                 val stp = activityBreakdown.stepsCount ?: 0
@@ -422,7 +422,7 @@ object OuraScoreCalculator {
             if (wKg != null) add(fmt.weightUnit())
             if (bodyFatVal != null) add("tuk ${fmt.number(bodyFatVal, 1)} %")
             if (pwvVal != null) add("PWV ${fmt.number(pwvVal, 1)} m/s")
-        }.ifEmpty { listOf("Připojte Withings") }.joinToString(" · ")
+        }.ifEmpty { listOf("Zatím bez měření") }.joinToString(" · ")
         // No invented score: the Body ring shows the latest real weight (number only, unit follows the unit setting).
         val bodyDisplayValue: String? = wKg?.takeIf { it.isFinite() && it > 0 }
             ?.let { fmt.weight(it, 1).substringBefore(' ') }
@@ -436,11 +436,11 @@ object OuraScoreCalculator {
                 } ?: ""
                 "$datePart$diffPart."
             }
-            hasBodyData -> "Naměřená data složení těla z váhy Withings."
+            hasBodyData -> "Naměřená data složení těla."
             else -> "Zatím nejsou naměřená data hmotnosti, tuku ani cév."
         }
         val bodyNarrative = if (afibDetected) {
-            "Poslední záznam EKG přístroj Withings označil jako možnou fibrilaci síní (AFib). Aplikace záznam nehodnotí a nejde o lékařskou diagnózu; výsledek proberte s lékařem. $baseBodyNarrative"
+            "Poslední záznam EKG přístroj označil jako možnou fibrilaci síní (AFib). Aplikace záznam nehodnotí a nejde o lékařskou diagnózu; výsledek proberte s lékařem. $baseBodyNarrative"
         } else {
             baseBodyNarrative
         }
@@ -497,6 +497,7 @@ fun OuraHorizonHeroCard(
     selectedPillar: OuraPillar,
     onSelectPillar: (OuraPillar) -> Unit,
     onOpenMetric: (MetricType) -> Unit,
+    sources: List<String>,
     modifier: Modifier = Modifier
 ) {
     val currentPillarState = pillarStates[selectedPillar] ?: return
@@ -749,7 +750,7 @@ fun OuraHorizonHeroCard(
                 Spacer(Modifier.height(10.dp))
 
                 // Rozbalovací lišta 24h biometrického horizontu + odznaky zdrojů
-                Row(
+                FlowRow(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
@@ -758,7 +759,7 @@ fun OuraHorizonHeroCard(
                         .clickable { showCircadianBar = !showCircadianBar }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
@@ -775,10 +776,8 @@ fun OuraHorizonHeroCard(
                             color = Color(0xFFE2E8F0)
                         )
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ProviderBadgeMini(label = "Garmin", color = Color(0xFF38BDF8))
-                        Spacer(Modifier.width(5.dp))
-                        ProviderBadgeMini(label = "Withings", color = Color(0xFF2DD4BF))
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        sources.forEach { ProviderBadgeMini(label = it, color = if (it == "Garmin") Color(0xFF38BDF8) else Color(0xFF2DD4BF)) }
                     }
                 }
 
@@ -1071,26 +1070,15 @@ private fun PillarScoreOrb(
                 )
             }
             Spacer(Modifier.height(5.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Icon(
-                    imageVector = pillar.icon,
-                    contentDescription = null,
-                    tint = if (isSelected) pillar.primaryColor else Color(0xFF94A3B8),
-                    modifier = Modifier.size(11.dp)
-                )
-                FitText(
-                    text = pillar.shortTitle,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                    ),
-                    color = if (isSelected) Color.White else Color(0xFFCBD5E1),
-                    minFontSize = 7.sp,
-                    maxFontSize = 10.sp,
-                )
-            }
+            FitText(
+                text = pillar.shortTitle,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                ),
+                color = if (isSelected) Color.White else Color(0xFFCBD5E1),
+                minFontSize = 7.sp,
+                maxFontSize = 10.sp,
+            )
         }
     }
 }
@@ -1130,10 +1118,10 @@ private fun ActivityProgressBar(progress: ActivityProgressBreakdown) {
             }
         }
         Spacer(Modifier.height(5.dp))
-        Row(
+        FlowRow(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            itemVerticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(stepsColor))
@@ -1427,7 +1415,7 @@ fun Oura24hBiometricHorizon(
             }
         }
         Spacer(Modifier.height(4.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("00:00", fontSize = 10.sp, color = Color(0xFF94A3B8))
             Text("06:00", fontSize = 10.sp, color = Color(0xFF94A3B8))
             Text("12:00", fontSize = 10.sp, color = Color(0xFF94A3B8))
@@ -1468,10 +1456,10 @@ fun OuraCirclesMeshSection(
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
-                Row(
+                FlowRow(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(

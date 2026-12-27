@@ -42,7 +42,6 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -96,7 +95,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val navRequestFlow = MutableStateFlow<String?>(null)
+internal val navRequestFlow = MutableStateFlow<String?>(null)
 private val playUpdateDownloadedFlow = MutableStateFlow(false)
 
 class MainActivity : ComponentActivity() {
@@ -742,7 +741,8 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
             composable("settings_sources") {
                 SettingsHubScreen(
                     sl = sl,
-                    initialPage = app.pulse4.ui.SettingsPage.WATCH,
+                    initialPage = app.pulse4.ui.SettingsPage.GARMIN,
+                    garminDeviceFirst = true,
                     onOpenSharingOverview = { nav.navigate("sharing_overview") }
                 )
             }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,7 +33,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -299,28 +299,47 @@ private fun Body3DViewMode.accentGlow(): Color = when (this) {
 /** 3D mode switcher: Svaly · Tuk · 3D Mix */
 @Composable
 private fun Body3DModeChips(viewMode: Body3DViewMode, onViewModeChange: (Body3DViewMode) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    FitColumns(Modifier.fillMaxWidth(), spacing = 6.dp, rowSpacing = 0.dp) {
         FilterChip(
             selected = viewMode == Body3DViewMode.MUSCLE,
             onClick = { onViewModeChange(Body3DViewMode.MUSCLE) },
             leadingIcon = { Icon(PulseIcons.Muscle, contentDescription = null, modifier = Modifier.size(15.dp)) },
-            label = { Text(stringResource(R.string.ui_svaly), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
-            modifier = Modifier.weight(1f),
+            label = { Text(stringResource(R.string.ui_svaly), style = MaterialTheme.typography.labelMedium) },
+            modifier = Modifier.fillMaxWidth(),
         )
         FilterChip(
             selected = viewMode == Body3DViewMode.FAT,
             onClick = { onViewModeChange(Body3DViewMode.FAT) },
             leadingIcon = { Icon(PulseIcons.BodyFat, contentDescription = null, modifier = Modifier.size(15.dp)) },
-            label = { Text(stringResource(R.string.ui_tuk), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
-            modifier = Modifier.weight(1f),
+            label = { Text(stringResource(R.string.ui_tuk), style = MaterialTheme.typography.labelMedium) },
+            modifier = Modifier.fillMaxWidth(),
         )
         FilterChip(
             selected = viewMode == Body3DViewMode.COMPOSITE,
             onClick = { onViewModeChange(Body3DViewMode.COMPOSITE) },
             leadingIcon = { Icon(Icons.Outlined.Autorenew, contentDescription = null, modifier = Modifier.size(15.dp)) },
-            label = { Text(stringResource(R.string.ui_t_3d_mix), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
-            modifier = Modifier.weight(1f),
+            label = { Text(stringResource(R.string.ui_t_3d_mix), style = MaterialTheme.typography.labelMedium) },
+            modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+/** Přepínač složení těla mezi hmotností a procenty. */
+@Composable
+internal fun BodyUnitChips(mode: BodyUnitMode, weightUnit: String, modifier: Modifier = Modifier, onChange: (BodyUnitMode) -> Unit) {
+    FitColumns(modifier.fillMaxWidth(), rowSpacing = 0.dp) {
+        listOf(
+            Triple(BodyUnitMode.KG, PulseIcons.UnitPhysical, "V kilogramech ($weightUnit)"),
+            Triple(BodyUnitMode.PERCENT, PulseIcons.UnitPercent, stringResource(R.string.ui_v_procentech)),
+        ).forEach { (unit, icon, label) ->
+            FilterChip(
+                selected = mode == unit,
+                onClick = { onChange(unit) },
+                leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text(label) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 
@@ -588,10 +607,10 @@ private fun Body3DTimeline(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(
+            FlowRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Surface(
@@ -805,13 +824,13 @@ fun InteractiveBody3DFigure(
             }
 
             // Minimal Nordic top HUD: angle + Muž/Žena toggle + visceral fat chip
-            Row(
+            FlowRow(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Body3DAngleAndGender(camera, gender, onGenderChange, accentGlow)
                 if (snapVisceral != null) {
@@ -953,10 +972,10 @@ fun InteractiveBody3DFigure(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
+                        FlowRow(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                            itemVerticalAlignment = Alignment.CenterVertically,
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Box(Modifier.size(8.dp).clip(CircleShape).background(segmentAccentColor(selSeg.pos)))
@@ -1539,13 +1558,13 @@ fun InteractiveWholeBody3DFigure(
             }
 
             // Top HUD bar: 3D angle + Muž/Žena toggle + fat distribution hint
-            Row(
+            FlowRow(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Body3DAngleAndGender(camera, gender, onGenderChange, accentGlow)
                 Surface(

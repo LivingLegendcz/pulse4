@@ -30,7 +30,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -399,7 +398,7 @@ fun SinglestatCard(
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -448,10 +447,10 @@ fun SinglestatCard(
 
                 when (reading) {
                     is Reading.Value -> {
-                        Row(
+                        FlowRow(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Bottom
+                            itemVerticalAlignment = Alignment.Bottom
                         ) {
                             Text(
                                 reading.value,
@@ -493,11 +492,7 @@ fun SinglestatCard(
                         }
                         Spacer(Modifier.height(4.dp))
                         val syncMs = reading.fetchedAtUtcMs.takeIf { it > 0L } ?: lastSyncMs?.takeIf { it > 0L }
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(
                                 measuredLabel ?: "Měřeno ${fmt.time(reading.measuredAtUtcMs)}",
                                 style = MaterialTheme.typography.labelSmall,
@@ -763,7 +758,7 @@ private fun ChartXAxisLabels(
             Text(xLabels[s], style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1, softWrap = false)
         }
     } else {
-        Row(
+        FlowRow(
             Modifier
                 .fillMaxWidth()
                 .padding(start = startPadding, top = topPadding),

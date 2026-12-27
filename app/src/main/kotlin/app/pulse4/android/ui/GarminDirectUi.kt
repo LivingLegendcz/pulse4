@@ -11,6 +11,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -26,7 +27,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -63,7 +63,7 @@ internal object GarminDirectTexts {
         "u ostatních se uloží odhad délky spánku."
     const val WARNING = "Používáte Garmin Connect? Nechte hodinky, jak jsou, a zvolte čtení vedle Garmin Connect: " +
         "když si Garmin Connect bere data z hodinek, Pulse4 si uloží jejich kopii a do přenosu nezasahuje. " +
-        "Vyzkoušené je to na hodinkách fenix 7; stejná data jdou načíst i přes „Načíst Garmin“ nebo kabelem USB-C."
+        "Nemusí to fungovat se všemi modely hodinek; stejná data jdou načíst i přes „Načíst Garmin“ nebo kabelem USB-C."
     const val COEXIST_ON = "Hodinky zůstávají v Garmin Connect, Pulse4 si ukládá kopii dat"
     const val LISTEN_HOW = "Tep, kroky, kalorie a Body Battery si Pulse4 čte samo asi po půl hodině. Spánek, aktivity a podrobný průběh dne přijdou, " +
         "až si je vezme Garmin Connect. Hned to vyvoláte tak, že ho otevřete a stáhnete obrazovku prstem dolů."
@@ -338,7 +338,7 @@ internal fun GarminUsbMtpCard(sl: ServiceLocator) {
 
     SourceCard(title = "Garmin přes USB-C kabel", active = s.connectedName != null) {
         Text(
-            "Připojte hodinky (Fenix 7, Forerunner 955, Venu 2S…) USB-C kabelem přímo k telefonu. " +
+            "Připojte hodinky Garmin jejich USB kabelem přímo k telefonu. " +
                 "Pulse4 načte nové záznamy (aktivity, spánek, HRV, tep, stres, Body Battery, kroky) " +
                 "bez odpárování Garmin Connect a bez internetu.",
             style = MaterialTheme.typography.bodySmall,
@@ -359,11 +359,11 @@ internal fun GarminUsbMtpCard(sl: ServiceLocator) {
         s.lastResult?.takeIf { it.isNotBlank() }?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !allHistory, onClick = { allHistory = false }, label = { Text("Posledních 30 dní") })
             FilterChip(selected = allHistory, onClick = { allHistory = true }, label = { Text("Celá paměť") })
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = {
                     scope.launch {

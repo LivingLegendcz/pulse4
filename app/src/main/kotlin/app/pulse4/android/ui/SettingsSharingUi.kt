@@ -28,7 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -153,20 +152,20 @@ internal fun GlobalSharingSection(
                 color = Color(0xFFCBD5E1)
             )
             // Rychlá tlačítka
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FitColumns(Modifier.fillMaxWidth(), spacing = 8.dp) {
                 Button(
                     onClick = {
                         enabledCategoryNames = Category.entries.map { it.name }.toSet()
                         isDirty = true
                     },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.fillMaxWidth()
                 ) { Text(stringResource(R.string.ui_zapnout_vse)) }
                 OutlinedButton(
                     onClick = {
                         enabledCategoryNames = emptySet()
                         isDirty = true
                     },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.fillMaxWidth()
                 ) { Text(stringResource(R.string.ui_vypnout_vse)) }
             }
 
@@ -544,7 +543,7 @@ internal fun GlobalSharingSection(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
             ) {
                 Column(Modifier.padding(14.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
                         Text(
                             "Sdílím · ${pluralStringResource(R.plurals.ui2_recipients, g.recipients.size, g.recipients.size)} · " +
                                 "${pluralStringResource(R.plurals.ui2_fields, g.fields.size, g.fields.size)}",

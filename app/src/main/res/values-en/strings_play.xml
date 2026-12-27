@@ -56,14 +56,41 @@
     <!-- Map background: attribution inside the map, source choice and custom source (I-V01) -->
     <string name="play_map_attribution_custom">Custom source: %1$s</string>
     <string name="play_map_attribution_open">Open the map background licence</string>
-    <string name="play_map_notice_title">A map under the route is optional</string>
-    <string name="play_map_notice_retired">The Esri background you had selected is no longer offered: its terms require your own Esri account.</string>
-    <string name="play_map_notice_body">The route is now drawn without a map and nothing is downloaded. If you pick a background in the switch above the map (OSM, Topo or CyclOSM), map tiles start downloading from the internet directly from its provider. The provider then sees the phone\'s IP address and the area you are viewing. You can change the choice at any time here or in Settings.</string>
-    <string name="play_map_notice_stay_offline">Stay without a map</string>
+    <string name="play_map_notice_retired">The Esri background you used before now needs your own key. You can add it in Settings, on the Units, charts and maps page.</string>
+    <string name="play_map_notice_body">The map comes from OpenStreetMap. Its server sees the phone\'s IP address and the area you are viewing, not the route or any health data. Change the background in the switch above the route or in Settings.</string>
+    <string name="play_map_notice_turn_off">Turn off the map</string>
+    <string name="play_map_notice_ok">Got it</string>
     <string name="play_map_custom_attribution_label">Attribution text (e.g. © Provider)</string>
     <string name="play_map_custom_hint">Enter the https address of a MapLibre style (style.json) or a tile template such as https://…/{z}/{x}/{y}.png. You are responsible for the provider\'s terms (key, attribution, limits). The provider sees the phone\'s IP address and the map area.</string>
     <string name="play_map_custom_invalid">The address must start with https://. Until it is valid, the route is drawn without a map and nothing is downloaded.</string>
     <string name="play_map_custom_saved">Custom map source saved.</string>
+    <string name="play_map_no_internet">The map cannot load without internet. It appears once the phone is connected.</string>
+    <string name="map_offline_title">Maps stored on the phone</string>
+    <string name="map_offline_none">None yet</string>
+    <string name="map_offline_summary">Areas: %1$d, %2$s in total</string>
+    <string name="map_offline_settings_body">Choose the OpenFreeMap background, open a route and tap “Download this area” under the map. Routes in a stored area are then drawn without internet. The map does not update by itself; to get a newer one, delete the area and download it again.</string>
+    <string name="map_offline_delete">Delete</string>
+    <string name="map_offline_unfinished">partly downloaded</string>
+    <string name="map_offline_download">Download this area</string>
+    <string name="map_offline_body">A whole square is stored, about 50 × 50 km in central Europe, at most 50 MB at a time. The OpenFreeMap server sees the IP address and this square once, not where the route leads. After that, nothing is sent when you view routes inside it. Until then, the map loads from the internet piece by piece as you view it.</string>
+    <string name="map_offline_running">Downloading the map: %1$d of %2$d parts</string>
+    <string name="map_offline_cancel">Stop</string>
+    <string name="map_offline_continue">Continue downloading</string>
+    <string name="map_offline_failed">The download was interrupted. What is already on the phone stays and the next attempt continues from there.</string>
+    <string name="map_offline_partial">The area is not complete yet. Only a part may be downloaded at a time, tap again to continue.</string>
+    <string name="map_offline_ready">The map is stored on the phone, nothing is sent when you view it.</string>
+    <string name="play_map_esri_title">Esri satellite map</string>
+    <string name="play_map_esri_summary">Optional, needs your own key</string>
+    <string name="play_map_esri_saved">Key saved</string>
+    <string name="play_map_esri_body">Satellite images come from Esri and need your own key from an ArcGIS Location Platform account. The terms, limits and any charges are between you and Esri. The key stays encrypted on the phone, is not included in backups and is sent only to the Esri server. That server also sees the phone\'s IP address and the map area.</string>
+    <string name="play_map_esri_get">Create a key on the Esri website</string>
+    <string name="play_map_esri_label">Esri key (API key)</string>
+    <string name="play_map_esri_save">Check and turn on</string>
+    <string name="play_map_esri_checking">Checking the key…</string>
+    <string name="play_map_esri_remove">Remove key</string>
+    <string name="play_map_esri_accepted">The key works and the satellite map is on.</string>
+    <string name="play_map_esri_rejected">Esri did not accept the key. Check that it is complete, valid and allows basemaps.</string>
+    <string name="play_map_esri_unreachable">The Esri server is not responding. Check the internet connection and try again. The key was not saved.</string>
 
     <!-- Neutral age entry and minor mode (I-V03, Google Play Families) -->
     <string name="play_birth_title">Date of birth</string>

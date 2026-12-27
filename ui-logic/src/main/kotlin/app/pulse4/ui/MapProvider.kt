@@ -12,8 +12,8 @@ import kotlinx.serialization.json.putJsonObject
  * a klíče (se zřetelnou atribucí přímo v mapě); k nim vlastní zdroj uživatele a vykreslení bez mapy.
  *
  * Do nastavení se ukládá [storedName], ne název konstanty: CyclOSM se historicky ukládal jako
- * `CARTO_VOYAGER` a starší verze aplikace ho tak pořád čtou. Dlaždice Esri (dříve `CARTO_DARK`
- * a `ESRI_SATELLITE`) aplikace už nenabízí, viz [fromStored].
+ * `CARTO_VOYAGER` a starší verze aplikace ho tak pořád čtou. Dlaždice Esri bez klíče (dříve `CARTO_DARK`
+ * a `ESRI_SATELLITE`) aplikace nenabízí, viz [fromStored]; [ESRI_OWN_KEY] jede na klíč uživatele.
  */
 enum class MapProvider(
     val storedName: String,
@@ -42,6 +42,16 @@ enum class MapProvider(
         attributionUrl = "https://www.openstreetmap.org/copyright",
         tileUrls = listOf("https://tile.openstreetmap.org/{z}/{x}/{y}.png"),
     ),
+
+    /** Styl skládá [OpenFreeMap]; jako jediný zdroj dovoluje uložit celou oblast do telefonu. */
+    OPENFREEMAP(
+        storedName = "OPENFREEMAP",
+        title = "OpenFreeMap",
+        shortLabel = "OpenFreeMap",
+        subtitle = "Otevřená mapa ulic a cest; okolí trasy jde uložit do telefonu a pak se při prohlížení nic neposílá",
+        attribution = "OpenFreeMap © OpenMapTiles Data from OpenStreetMap",
+        attributionUrl = "https://www.openstreetmap.org/copyright",
+    ),
     OPENTOPOMAP(
         storedName = "OPENTOPOMAP",
         title = "OpenTopoMap (Turistická & vrstevnice)",
@@ -67,6 +77,17 @@ enum class MapProvider(
             "https://b.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png",
         ),
     ),
+
+    /** Jen s vlastním klíčem uživatele z ArcGIS Location Platform. Klíč do adresy doplní až síťová vrstva. */
+    ESRI_OWN_KEY(
+        storedName = "ESRI_OWN_KEY",
+        title = "Satelitní snímky (Esri)",
+        shortLabel = "Satelit",
+        subtitle = "Letecké a satelitní snímky; stahují se na váš vlastní klíč Esri",
+        attribution = "Powered by Esri | Esri, Vantor, Earthstar Geographics, and the GIS User Community",
+        attributionUrl = "https://www.esri.com",
+        tileUrls = listOf("https://$ESRI_TILE_HOST/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"),
+    ),
     CUSTOM_URL(
         storedName = "CUSTOM_URL",
         title = "Vlastní zdroj mapy",
@@ -81,22 +102,22 @@ enum class MapProvider(
     val online: Boolean get() = this != OFFLINE_CANVAS
 
     companion object {
-        /** Bez volby uživatele se nic nestahuje: trasa se kreslí bez mapy. */
-        val DEFAULT = OFFLINE_CANVAS
+        /** Podklad dospělého, který si sám nevybral. Podmínky OSM použití jako výchozí mapy dovolují. */
+        val DEFAULT = OSM_STANDARD
 
         /** Uložené názvy zdrojů, které aplikace přestala nabízet (dlaždice Esri bez účtu a klíče). */
         private val RETIRED = setOf("CARTO_DARK", "ESRI_SATELLITE")
 
         /**
-         * Přečte uloženou volbu. Chybějící nebo neznámá hodnota znamená „ještě nezvoleno"; vyřazený
-         * zdroj se nenahrazuje jiným online zdrojem, uživatel si vybere znovu.
+         * Přečte uloženou volbu. Chybějící, neznámá nebo vyřazená hodnota znamená „ještě nezvoleno";
+         * co se pak ukáže, určuje [MapSourcePolicy.effective].
          */
         fun fromStored(raw: String?): StoredMapChoice {
             val name = raw?.trim().orEmpty()
             val known = entries.firstOrNull { it.storedName == name || it.name == name }
             return when {
                 known != null -> StoredMapChoice(known, chosen = true)
-                name in RETIRED -> StoredMapChoice(DEFAULT, chosen = false, retired = true)
+                name in RETIRED -> StoredMapChoice.NOT_CHOSEN.copy(retired = true)
                 else -> StoredMapChoice.NOT_CHOSEN
             }
         }
@@ -104,11 +125,15 @@ enum class MapProvider(
         /**
          * Rychlý přepínač u mapy: vestavěné zdroje; vlastní zdroj jen když je právě zvolený. Nezletilému
          * přepínač online zdroje nenabízí (jen ten, který už má zapnutý v nastavení, aby šel vypnout).
+         * Satelitní mapa se ukáže, jen když je uložený klíč ([esriReady]).
          */
-        fun quickChoices(current: MapProvider, minor: Boolean): List<MapProvider> =
-            entries.filter { it == current || it == OFFLINE_CANVAS || (!minor && it != CUSTOM_URL) }
+        fun quickChoices(current: MapProvider, minor: Boolean, esriReady: Boolean): List<MapProvider> =
+            entries.filter { it == current || it == OFFLINE_CANVAS || (!minor && it != CUSTOM_URL && (esriReady || it != ESRI_OWN_KEY)) }
     }
 }
+
+/** Server satelitních dlaždic Esri; jen k němu se smí přidat klíč uživatele. */
+const val ESRI_TILE_HOST = "ibasemaps-api.arcgis.com"
 
 /**
  * Uložená volba podkladu. [chosen] je false, dokud uživatel sám nevybral; [retired] říká, že měl
@@ -120,7 +145,7 @@ data class StoredMapChoice(
     val retired: Boolean = false,
 ) {
     companion object {
-        val NOT_CHOSEN = StoredMapChoice(MapProvider.DEFAULT, chosen = false)
+        val NOT_CHOSEN = StoredMapChoice(MapProvider.OFFLINE_CANVAS, chosen = false)
     }
 }
 
@@ -163,10 +188,14 @@ object MapSourcePolicy {
     private const val MAX_ZOOM = 19
 
     /**
-     * Na podklad se ptáme jen dospělého, který ještě nevolil. Nezletilému (ani dokud věk neznáme)
-     * se online podklad sám nenabízí: zůstává vykreslení bez mapy, dokud si ho nezmění v nastavení.
+     * Podklad, který se opravdu kreslí: volba uživatele, jinak u dospělého [MapProvider.DEFAULT]. Nezletilému
+     * (ani dokud věk neznáme) se online mapa sama nezapne, dokud si ji nezvolí v nastavení.
      */
-    fun shouldAskForSource(choice: StoredMapChoice, minor: Boolean): Boolean = !choice.chosen && !minor
+    fun effective(choice: StoredMapChoice, minor: Boolean): MapProvider =
+        if (choice.chosen || minor) choice.provider else MapProvider.DEFAULT
+
+    /** Kdo mapu dostal bez vlastní volby, tomu se pod ní jednou řekne, co se poskytovatel dozví a jak ji vypnout. */
+    fun shouldExplainDefault(choice: StoredMapChoice, minor: Boolean): Boolean = !choice.chosen && !minor
 
     /**
      * Uložená hodnota vlastního zdroje je `adresa` nebo `adresa text atribuce` (adresa neobsahuje mezery).

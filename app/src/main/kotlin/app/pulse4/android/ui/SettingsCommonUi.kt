@@ -21,7 +21,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -67,6 +68,16 @@ internal fun SettingsPageColumn(content: @Composable ColumnScope.() -> Unit) {
         content = content,
     )
 }
+
+/** Nadpis skupiny řádků v přehledu nebo karet na stránce. */
+@Composable
+internal fun SettingsSection(title: String) = Text(
+    title,
+    Modifier.padding(start = 4.dp, top = 10.dp).semantics { heading() },
+    style = MaterialTheme.typography.labelLarge,
+    fontWeight = FontWeight.Bold,
+    color = SettingsAccent,
+)
 
 /** Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38); mimo kořen aplikace jako karta. */
 @Composable

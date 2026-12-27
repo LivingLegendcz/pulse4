@@ -3,6 +3,7 @@ package app.pulse4.android.debug
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.util.Base64
 import android.util.Log
 import app.pulse4.android.Pulse4App
@@ -49,6 +50,12 @@ class DebugCommandReceiver : BroadcastReceiver() {
             try {
                 if (intent.action == "app.pulse4.debug.SEED_DEMO") {
                     DemoSeeder.seed(context.applicationContext, sl)
+                    return@launch
+                }
+                if (intent.action == "app.pulse4.debug.TEXT_AUDIT" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val audit = TextAudit(context.applicationContext, sl, intent.getStringExtra("label") ?: "audit", intent.getBooleanExtra("deep", false))
+                    // Procházení trvá minuty; příjemce vysílání musí skončit do několika sekund.
+                    CoroutineScope(Dispatchers.Default).launch { audit.run(intent.getStringExtra("only")?.toRegex()) }
                     return@launch
                 }
 

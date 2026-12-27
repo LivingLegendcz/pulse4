@@ -4,11 +4,9 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Login
 import androidx.compose.material.icons.outlined.LinkOff
@@ -30,9 +27,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,43 +35,32 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.android.R
-import app.pulse4.android.data.toRow
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.ui.Labels
 import app.pulse4.ui.SyncProvider
-import java.time.LocalDate
-import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Účet Withings a vše kolem váhy: četnost stahování, filtr, váha dítěte, ruční zápis a import. */
+/** Účet Withings pro všechna jejich zařízení: přihlášení, četnost stahování a import souboru z jejich aplikace. */
 @Composable
 internal fun WithingsSettings(sl: ServiceLocator) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val states by remember(sl) { sl.db.areaStates().all() }.collectAsStateWithLifecycle(emptyList())
     val wState by sl.withings.state.collectAsStateWithLifecycle()
-    var minKgInput by remember { mutableStateOf("") }
-    var maxKgInput by remember { mutableStateOf("") }
-    var manualWeightKg by remember { mutableStateOf("") }
-    val noticeState = remember { mutableStateOf<String?>(null) }
-    var notice by noticeState
+    var notice by remember { mutableStateOf<String?>(null) }
     var syncing by remember { mutableStateOf(false) }
-    val tickState = remember { mutableStateOf(0) }
-    var tick by tickState
+    var tick by remember { mutableStateOf(0) }
     var withingsDisconnecting by remember { mutableStateOf(false) }
     // R4-5: odpojení nikdy na UI vlákně – čeká na zámek autentizace (max. 5 s) a ukazuje průběh.
     val confirm = rememberConfirmAction()
@@ -103,22 +86,10 @@ internal fun WithingsSettings(sl: ServiceLocator) {
             }
         }
     }
-    var showFilter by remember { mutableStateOf(false) }
     var showWebLoginDialog by remember { mutableStateOf(false) }
     var webLoginMode by remember { mutableStateOf(WithingsDialogMode.FullLogin) }
 
-    val contacts by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(emptyList())
-    val wCfg by io(tick) {
-        WithingsSettingsSnapshot(
-            profileLabel = sl.settings.withingsProfileLabel,
-            filterEnabled = sl.settings.weightFilterEnabled,
-            minKg = sl.settings.weightFilterMinKg,
-            maxKg = sl.settings.weightFilterMaxKg,
-            childRecipientIdentity = sl.settings.childRecipientIdentity,
-            acceptFromParent = sl.settings.acceptWeightFromParent,
-            childWithingsUserId = sl.withings.childUserId()
-        )
-    }
+    val profileLabel by io(tick) { sl.settings.withingsProfileLabel }
     val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -135,7 +106,6 @@ internal fun WithingsSettings(sl: ServiceLocator) {
     // Single source of truth for the child label (follows the R4-6 binding, never an adult profile).
     val shownChild by io(tick) { sl.withings.displayedChild() }
     val wConnected = wState is app.pulse4.android.di.WithingsUiState.Connected || webSession?.isConnected() == true
-    val latestBody by io(tick + states.size) { sl.withings.latestBodyComposition(730) }
 
     if (showWebLoginDialog) {
         WithingsWebLoginDialog(
@@ -152,7 +122,7 @@ internal fun WithingsSettings(sl: ServiceLocator) {
 
     val conn = wState as? app.pulse4.android.di.WithingsUiState.Connected
     val failed = wState as? app.pulse4.android.di.WithingsUiState.Failed
-    val profName = conn?.userName ?: webSession?.primaryUserName ?: wCfg?.profileLabel?.ifBlank { null }
+    val profName = conn?.userName ?: webSession?.primaryUserName ?: profileLabel?.ifBlank { null }
     val wSyncState = states.firstOrNull { it.area == "withings.WEIGHT" }
     val lastWithingsSyncMs = wSyncState?.lastSuccessMs ?: conn?.lastSyncMs ?: webSession?.lastSyncMs
 
@@ -254,7 +224,7 @@ internal fun WithingsSettings(sl: ServiceLocator) {
                     )
 
                     if (lastWithingsSyncMs != null && lastWithingsSyncMs > 0L) {
-                        Row(
+                        FlowRow(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -316,10 +286,10 @@ internal fun WithingsSettings(sl: ServiceLocator) {
                         ) { Text(stringResource(R.string.ui_zmenit_profil), maxLines = 1, softWrap = false) }
                     }
 
-                    Row(
+                    FlowRow(
                         Modifier.fillMaxWidth().padding(top = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        itemVerticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(stringResource(R.string.ui_odebrani_propojeni_uctu),
                             style = MaterialTheme.typography.labelSmall,
@@ -359,149 +329,17 @@ internal fun WithingsSettings(sl: ServiceLocator) {
             }
         }
 
-        WithingsMeasurementsCard(latestBody.orEmpty())
         SyncIntervalCard(SyncProvider.WITHINGS, sl)
 
-        // Ochranný filtr – aby se do vašeho grafu nepletlo vážení dítěte
-        val filterOn = wCfg?.filterEnabled ?: true
-        val curMin = wCfg?.minKg ?: 45.0
-        val curMax = wCfg?.maxKg ?: 130.0
-        SettingsCard("Filtr cizích vážení") {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f).clickable { showFilter = !showFilter }) {
-                    Text("Jen ${curMin.toInt()}–${curMax.toInt()} kg", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        if (showFilter) "Skrýt ▲" else "Upravit ▼",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF38BDF8)
-                    )
-                }
-                Switch(
-                    checked = filterOn,
-                    onCheckedChange = { on -> scope.launch(Dispatchers.IO) { sl.settings.weightFilterEnabled = on; tick++ } }
-                )
-            }
-            if (showFilter) {
-                Text(stringResource(R.string.ui_vazeni_mimo_rozsah_dite_na_vaze),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF94A3B8)
-                )
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = minKgInput.ifEmpty { curMin.toInt().toString() },
-                        onValueChange = { minKgInput = it },
-                        label = { Text(stringResource(R.string.ui_od_kg)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = maxKgInput.ifEmpty { curMax.toInt().toString() },
-                        onValueChange = { maxKgInput = it },
-                        label = { Text(stringResource(R.string.ui_do_kg)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Button(
-                        onClick = {
-                            val mn = minKgInput.replace(',', '.').toDoubleOrNull() ?: curMin
-                            val mx = maxKgInput.replace(',', '.').toDoubleOrNull() ?: curMax
-                            if (mn in 5.0..250.0 && mx > mn) {
-                                scope.launch(Dispatchers.IO) {
-                                    sl.settings.weightFilterMinKg = mn
-                                    sl.settings.weightFilterMaxKg = mx
-                                    notice = "Filtr ${mn.toInt()}–${mx.toInt()} kg uložen."
-                                    tick++
-                                }
-                            } else notice = "Neplatný rozsah."
-                        },
-                        modifier = Modifier.weight(0.8f)
-                    ) { Text(stringResource(R.string.ui_ok), maxLines = 1, softWrap = false) }
-                }
-            }
-        }
-
-        SettingsCard(stringResource(R.string.settings_manual_title)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = manualWeightKg,
-                    onValueChange = { manualWeightKg = it },
-                    label = { Text(stringResource(R.string.ui_vaha_kg)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    modifier = Modifier.weight(1.4f)
-                )
-                Button(
-                    onClick = {
-                        val kg = manualWeightKg.replace(',', '.').toDoubleOrNull()
-                        if (kg != null && kg in 5.0..250.0) {
-                            scope.launch {
-                                withContext(Dispatchers.IO) {
-                                    val now = System.currentTimeMillis()
-                                    val today = LocalDate.now(ZoneId.of(sl.settings.zoneId)).toString()
-                                    val obs = app.pulse4.domain.MetricObservation(
-                                        id = "manual-weight-$now",
-                                        provider = app.pulse4.domain.Provider.MANUAL,
-                                        accountId = "local",
-                                        externalId = "mw-$now",
-                                        type = app.pulse4.domain.MetricType.WEIGHT,
-                                        startUtcMs = now,
-                                        endUtcMs = now,
-                                        value = kg,
-                                        zoneId = sl.settings.zoneId,
-                                        localDate = today
-                                    )
-                                    sl.db.observations().upsert(listOf(obs.toRow()))
-                                }
-                                manualWeightKg = ""
-                                notice = "Váha ${fmt.weight(kg)} uložena."
-                            }
-                        } else notice = "Zadejte platnou váhu v kg (např. 75.4)."
-                    },
-                    modifier = Modifier.weight(1f)
-                ) { Text(stringResource(R.string.ui_zapsat), maxLines = 1, softWrap = false) }
-            }
+        SettingsCard(stringResource(R.string.settings_withings_csv_title)) {
             OutlinedButton(
                 onClick = { csvLauncher.launch(arrayOf("text/*", "application/*")) },
                 modifier = Modifier.fillMaxWidth()
             ) { Text(stringResource(R.string.ui_import_csv_z_aplikace_withings), maxLines = 1, softWrap = false) }
         }
 
-        ChildWeightCard(
-            sl = sl,
-            connected = wConnected,
-            config = wCfg,
-            childName = shownChild?.displayName,
-            contacts = contacts,
-            noticeState = noticeState,
-            tickState = tickState,
-            onChooseProfile = {
-                webLoginMode = WithingsDialogMode.SelectProfilesOnly
-                showWebLoginDialog = true
-            },
-        )
-
         WithingsDiagnosticsCard(sl = sl, refreshKey = tick)
         // Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38).
         SettingsNotice(notice) { notice = null }
     }
 }
-
-internal data class WithingsSettingsSnapshot(
-    val profileLabel: String,
-    val filterEnabled: Boolean,
-    val minKg: Double,
-    val maxKg: Double,
-    val childRecipientIdentity: String,
-    val acceptFromParent: Boolean,
-    val childWithingsUserId: String?,
-)

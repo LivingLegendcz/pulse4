@@ -71,7 +71,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -400,10 +399,10 @@ private fun GroupsTreeRootView(
                 }
 
                 Column(Modifier.padding(18.dp)) {
-                    Row(
+                    FlowRow(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        itemVerticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -483,17 +482,14 @@ private fun GroupsTreeRootView(
 
                     Spacer(Modifier.height(14.dp))
 
-                    Row(
-                        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    FitColumns(Modifier.fillMaxWidth().height(IntrinsicSize.Min), spacing = 8.dp) {
                         OutlinedButton(
                             onClick = onOpenPairing,
                             shape = RoundedCornerShape(14.dp),
                             border = BorderStroke(1.dp, Color(0xFF2DD4BF).copy(alpha = 0.7f)),
                             colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFF0A1924).copy(alpha = 0.75f)),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                            modifier = Modifier.weight(1f).fillMaxHeight()
+                            modifier = Modifier.fillMaxWidth().fillMaxHeight()
                         ) {
                             Icon(Icons.Outlined.QrCode, contentDescription = null, tint = Color(0xFF2DD4BF), modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
@@ -504,7 +500,7 @@ private fun GroupsTreeRootView(
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0369A1), contentColor = Color.White),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                            modifier = Modifier.weight(1f).fillMaxHeight()
+                            modifier = Modifier.fillMaxWidth().fillMaxHeight()
                         ) {
                             Icon(Icons.Outlined.GroupAdd, contentDescription = null, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
@@ -514,17 +510,14 @@ private fun GroupsTreeRootView(
 
                     Spacer(Modifier.height(8.dp))
 
-                    Row(
-                        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    FitColumns(Modifier.fillMaxWidth().height(IntrinsicSize.Min), spacing = 8.dp) {
                         OutlinedButton(
                             onClick = onOpenSharingOverview,
                             shape = RoundedCornerShape(14.dp),
                             border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.7f)),
                             colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFF0A1924).copy(alpha = 0.75f)),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                            modifier = Modifier.weight(1f).fillMaxHeight()
+                            modifier = Modifier.fillMaxWidth().fillMaxHeight()
                         ) {
                             Icon(Icons.Outlined.Security, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
@@ -536,7 +529,7 @@ private fun GroupsTreeRootView(
                             border = BorderStroke(1.dp, Color(0xFFA855F7).copy(alpha = 0.7f)),
                             colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFF150F24).copy(alpha = 0.75f)),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                            modifier = Modifier.weight(1f).fillMaxHeight()
+                            modifier = Modifier.fillMaxWidth().fillMaxHeight()
                         ) {
                             Icon(Icons.Outlined.FamilyRestroom, contentDescription = null, tint = Color(0xFFA855F7), modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
@@ -562,10 +555,10 @@ private fun GroupsTreeRootView(
         Spacer(Modifier.height(18.dp))
 
         // Sekce 1: Strom kruhů
-        Row(
+        FlowRow(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            itemVerticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Folder, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(16.dp))
@@ -703,10 +696,10 @@ private fun GroupsTreeRootView(
         Spacer(Modifier.height(18.dp))
 
         // Sekce 2: Ověřené P2P kontakty v kořeni stromu
-        Row(
+        FlowRow(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            itemVerticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.People, contentDescription = null, tint = Color(0xFF2DD4BF), modifier = Modifier.size(16.dp))
@@ -756,19 +749,47 @@ private fun GroupsTreeRootView(
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF0C121E)),
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                 ) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(nodeAccent.copy(alpha = 0.10f), Color.Transparent)
-                                )
-                            )
+                    ContentWithActions(
+                        Modifier.fillMaxWidth()
+                            .background(Brush.horizontalGradient(listOf(nodeAccent.copy(alpha = 0.10f), Color.Transparent)))
                             .padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        actions = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .background(nodeAccent.copy(alpha = 0.15f), RoundedCornerShape(10.dp))
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Icon(
+                                        if (hasSentData) Icons.Outlined.Share else Icons.Outlined.CheckCircle,
+                                        contentDescription = null,
+                                        tint = nodeAccent,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        if (hasSentData) "Sdílíte" else "Ověřeno",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = nodeAccent
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { contactToDelete = c },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.DeleteOutline,
+                                        contentDescription = "Odebrat kontakt",
+                                        tint = Color(0xFF94A3B8),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        },
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
                                     .size(42.dp)
@@ -796,39 +817,6 @@ private fun GroupsTreeRootView(
                                     fontFamily = JetBrainsMonoFamily,
                                     color = Color(0xFF94A3B8),
                                     fontSize = 10.sp
-                                )
-                            }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .background(nodeAccent.copy(alpha = 0.15f), RoundedCornerShape(10.dp))
-                                    .padding(horizontal = 10.dp, vertical = 5.dp)
-                            ) {
-                                Icon(
-                                    if (hasSentData) Icons.Outlined.Share else Icons.Outlined.CheckCircle,
-                                    contentDescription = null,
-                                    tint = nodeAccent,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    if (hasSentData) "Sdílíte" else "Ověřeno",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = nodeAccent
-                                )
-                            }
-                            IconButton(
-                                onClick = { contactToDelete = c },
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Icon(
-                                    Icons.Outlined.DeleteOutline,
-                                    contentDescription = "Odebrat kontakt",
-                                    tint = Color(0xFF94A3B8),
-                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -1025,7 +1013,7 @@ private fun GroupTreeFolderCard(
                         "${pluralStringResource(R.plurals.ui2_members, memberNames.size, memberNames.size)}: ${memberNames.joinToString(", ")}",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFE2E8F0),
-                        maxLines = 1,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -1221,7 +1209,7 @@ private fun GroupDetailBranchView(
                                 "${pluralStringResource(R.plurals.ui2_members, participantIds.size, participantIds.size)} · ${memberNames.joinToString(", ")}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFFCBD5E1),
-                                maxLines = 1,
+                                maxLines = 3,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -1476,10 +1464,10 @@ private fun GroupMetricsComparisonSection(
             }
         }
 
-        Row(
+        FlowRow(
             Modifier.fillMaxWidth().padding(vertical = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            itemVerticalAlignment = Alignment.CenterVertically
         ) {
             Text(stringResource(R.string.ui_casove_okno_telemetrie),
                 style = MaterialTheme.typography.labelSmall,
@@ -2465,10 +2453,10 @@ private fun GroupBranchMembersAndSharingSection(
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
         ) {
             Column(Modifier.padding(16.dp)) {
-                Row(
+                FlowRow(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.People, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(18.dp))
@@ -2480,7 +2468,7 @@ private fun GroupBranchMembersAndSharingSection(
                             color = Color.White
                         )
                     }
-                    Row {
+                    FlowRow {
                         TextButton(onClick = onOpenAddFamily) {
                             Icon(Icons.Outlined.FamilyRestroom, contentDescription = null, tint = Color(0xFFA855F7), modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
@@ -2502,12 +2490,35 @@ private fun GroupBranchMembersAndSharingSection(
                     val passedOnKey = passedOn[memberId]?.takeIf { contact == null }
                     val name = if (isMe) "Já (vlastník zařízení)" else nameOf(memberId)
                     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                        Row(
+                        ContentWithActions(
                             Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            actions = {
+                                // Review B-07: only an admin can remove a member.
+                                if (!isMe && currentGroup != null && isSelfAdmin) {
+                                    TextButton(
+                                        onClick = {
+                                            confirm.ask(
+                                                "Odebrat člena '$name'?",
+                                                "$name přestane vidět data sdílená v tomto kruhu a vy jeho.",
+                                                "Odebrat",
+                                            ) {
+                                                scope.launch {
+                                                    notice = withContext(Dispatchers.IO) {
+                                                        sl.shareService.removeMemberFromGroup(currentGroup, memberId).fold(
+                                                            onSuccess = { "Člen '$name' odebrán z kruhu." },
+                                                            onFailure = { it.message ?: "Člena se nepodařilo odebrat." },
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    ) {
+                                        Text(stringResource(R.string.ui_odebrat), color = Color(0xFFF43F5E))
+                                    }
+                                }
+                            },
                         ) {
-                            Column(Modifier.weight(1f)) {
+                            Column {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
                                         if (isMe) Icons.Outlined.Star else Icons.Outlined.Person,
@@ -2564,29 +2575,6 @@ private fun GroupBranchMembersAndSharingSection(
                                     color = if (isMe || contact != null || passedOnKey != null) Color(0xFF94A3B8) else Color(0xFFF59E0B),
                                     fontSize = 10.sp
                                 )
-                            }
-                            // Review B-07: only an admin can remove a member.
-                            if (!isMe && currentGroup != null && isSelfAdmin) {
-                                TextButton(
-                                    onClick = {
-                                        confirm.ask(
-                                            "Odebrat člena '$name'?",
-                                            "$name přestane vidět data sdílená v tomto kruhu a vy jeho.",
-                                            "Odebrat",
-                                        ) {
-                                            scope.launch {
-                                                notice = withContext(Dispatchers.IO) {
-                                                    sl.shareService.removeMemberFromGroup(currentGroup, memberId).fold(
-                                                        onSuccess = { "Člen '$name' odebrán z kruhu." },
-                                                        onFailure = { it.message ?: "Člena se nepodařilo odebrat." },
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                ) {
-                                    Text(stringResource(R.string.ui_odebrat), color = Color(0xFFF43F5E))
-                                }
                             }
                         }
                         if (!isMe && currentGroup != null && isSelfAdmin) {
@@ -2791,21 +2779,16 @@ internal fun PairingModalDialog(
                     RelayChoicePanel(sl, choice, onClose = { relayChoice = null })
                     return@Column
                 }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
+                FitColumns(spacing = 6.dp, rowSpacing = 0.dp) {
                     FilterChip(
                         selected = mode == 0,
                         onClick = { mode = 0 },
-                        label = { Text(stringResource(R.string.ui_muj_qr_kod)) },
-                        modifier = Modifier.weight(1f)
+                        label = { Text(stringResource(R.string.ui_muj_qr_kod)) }
                     )
                     FilterChip(
                         selected = mode == 1,
                         onClick = { mode = 1 },
-                        label = { Text(stringResource(R.string.ui_pridat_kontakt)) },
-                        modifier = Modifier.weight(1f)
+                        label = { Text(stringResource(R.string.ui_pridat_kontakt)) }
                     )
                 }
 

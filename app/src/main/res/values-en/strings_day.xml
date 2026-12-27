@@ -9,7 +9,7 @@
     <string name="day_single">A swing in a single value is common.</string>
     <string name="day_waiting">Last night\'s data is not here yet</string>
     <string name="day_waiting_detail">Last synced %1$s.</string>
-    <string name="day_waiting_never">Sync your watch and this card will fill in.</string>
+    <string name="day_waiting_never">This card will fill in after the first data from your device is downloaded.</string>
     <string name="day_learning">Getting to know your usual</string>
     <string name="day_learning_detail">%1$d of %2$d days so far. After that this card shows what differs from your usual.</string>
     <string name="day_row">%1$s, usually %2$s</string>

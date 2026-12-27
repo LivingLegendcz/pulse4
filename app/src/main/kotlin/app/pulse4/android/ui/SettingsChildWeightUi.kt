@@ -19,7 +19,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
@@ -46,12 +45,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Váha dítěte: profil na váze, telefon dítěte, který ji dostává, a příjem vlastní váhy od rodiče. */
+/** Váha dítěte: profil v účtu Withings, telefon dítěte, který ji dostává, a příjem vlastní váhy od rodiče. */
 @Composable
 internal fun ChildWeightCard(
     sl: ServiceLocator,
     connected: Boolean,
-    config: WithingsSettingsSnapshot?,
+    config: WeightSettingsSnapshot?,
     childName: String?,
     contacts: List<ContactRow>,
     noticeState: MutableState<String?>,

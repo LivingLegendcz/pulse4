@@ -9,7 +9,7 @@
     <string name="day_single">Výkyv jedné hodnoty bývá běžný.</string>
     <string name="day_waiting">Data z dnešní noci zatím chybí</string>
     <string name="day_waiting_detail">Naposledy synchronizováno %1$s.</string>
-    <string name="day_waiting_never">Synchronizujte hodinky a karta se doplní.</string>
+    <string name="day_waiting_never">Karta se doplní po stažení prvních dat z vašeho zařízení.</string>
     <string name="day_learning">Poznáváme váš normál</string>
     <string name="day_learning_detail">Zatím %1$d z %2$d dní. Pak karta ukáže, co se liší od obvyklého.</string>
     <string name="day_row">%1$s, obvykle %2$s</string>

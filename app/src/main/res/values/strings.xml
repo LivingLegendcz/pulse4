@@ -10,11 +10,11 @@
     <string name="ui_anaerobni_kapacita_3_0">Rozvoj rychlosti a síly (3.0+)</string>
     <string name="ui_atleticke_milniky_best_efforts">NEJLEPŠÍ VÝKONY</string>
     <string name="ui_bez_anaerobniho_efektu_1_0">Bez vlivu na rychlost a sílu (&lt;1.0)</string>
-    <string name="ui_bioimpedancni_slozeni_tela_withings">SLOŽENÍ TĚLA Z VÁHY WITHINGS</string>
+    <string name="ui_bioimpedancni_slozeni_tela_withings">SLOŽENÍ TĚLA</string>
     <string name="ui_biomechanika">TECHNIKA ›</string>
     <string name="ui_biomechanika_pohybu_garmin_running_dynamics">TECHNIKA BĚHU · GARMIN</string>
     <string name="ui_biometricka_data_se_nepodarilo_nacist">Naměřená data se nepodařilo načíst.</string>
-    <string name="ui_biometricka_observator_garmin_withings">GRAFY A MĚŘENÍ · GARMIN &amp; WITHINGS</string>
+    <string name="ui_biometricka_observator_garmin_withings">GRAFY A MĚŘENÍ</string>
     <string name="ui_body">Body</string>
     <string name="ui_body_mereni_v_grafech">Puntíky měření v grafech</string>
     <string name="ui_bouncycastle_bcprov_mit_license_bouncy_castle">• BouncyCastle (bcprov) — MIT License (Bouncy Castle Licence)</string>
@@ -110,7 +110,7 @@
     <string name="ui_klepni_znovu_pro_zruseni">Klepni znovu pro zrušení</string>
     <string name="ui_klepnutim_otevrete_detail">Klepnutím otevřete detail</string>
     <string name="ui_klic_bezpecne_ulozen_v_keystore">Klíč je bezpečně uložený v telefonu</string>
-    <string name="ui_kliknete_na_garmin_pro_stazeni_aktivit">Klepněte na \"Garmin\" pro stažení aktivit z účtu, na \"FIT\" pro načtení souboru z hodinek, nebo přijměte aktivitu, kterou vám někdo nasdílí.</string>
+    <string name="ui_kliknete_na_garmin_pro_stazeni_aktivit">Klepněte na „Načíst“ pro stažení aktivit z připojených zdrojů, na „FIT“ pro načtení souboru, nebo přijměte aktivitu, kterou vám někdo nasdílí.</string>
     <string name="ui_kolo">KOLO</string>
     <string name="ui_kontakt_se_zemi_gct">KONTAKT SE ZEMÍ</string>
     <string name="ui_kopirovat">Kopírovat</string>
@@ -133,7 +133,7 @@
     <string name="ui_laktatovy_prah">Laktátový práh</string>
     <string name="ui_licence_a_treti_strany">Licence a třetí strany</string>
     <string name="ui_maplibre_native_android_bsd_2_clause">• MapLibre Native Android — BSD 2-Clause License</string>
-    <string name="ui_mapove_dlazdice_openstreetmap_contributors_cyclosm_opentopomap">• Mapové dlaždice (jen když si online podklad zvolíte): © OpenStreetMap contributors, CyclOSM (OpenStreetMap France), OpenTopoMap (SRTM, CC-BY-SA).</string>
+    <string name="ui_mapove_dlazdice_openstreetmap_contributors_cyclosm_opentopomap">• Mapové dlaždice (když nemáte zvoleno Bez mapy): © OpenStreetMap contributors, OpenFreeMap © OpenMapTiles (styl Bright a Dark, písmo Noto Sans), CyclOSM (OpenStreetMap France), OpenTopoMap (SRTM, CC-BY-SA).</string>
     <string name="ui_mate_vice_samostatnych_primych_opravneni_s">Máte více přímých sdílení s různými příjemci, daty nebo zdroji. Aplikace je nesloučí, aby někdo omylem neviděl víc, než má. Upravte je jednotlivě v Přehledu sdílení.</string>
     <string name="ui_maximalni">MAXIMÁLNÍ</string>
     <string name="ui_mechanicky_vykon_garmin_power_metrics">VÝKON VE WATTECH · GARMIN</string>
@@ -148,7 +148,7 @@
     <string name="ui_momentalne_nejsou_aktivni_zadna_opravneni_ke">Momentálně nejsou aktivní žádná oprávnění ke sdílení.</string>
     <string name="ui_momentalne_nemate_nastavene_zadne_skryte_misto">Momentálně nemáte nastavené žádné skryté místo (sdílí se celá trasa).</string>
     <string name="ui_muj_qr_kod">Můj QR kód</string>
-    <string name="ui_muze_doplnit_bitwarden_spravce_hesel">Může doplnit Bitwarden / správce hesel</string>
+    <string name="ui_muze_doplnit_bitwarden_spravce_hesel">Může doplnit správce hesel</string>
     <string name="ui_na_nodu_ceka_na_vyzvednuti">Ve schránce (čeká na vyzvednutí):</string>
     <string name="ui_na_uctu_withings_neni_zadny_detsky">Na účtu Withings není žádný dětský profil. Nejdřív připojte Withings a dětský profil.</string>
     <string name="ui_na_withings_uctu_zatim_neni_zadny">Na Withings účtu zatím není žádný dětský profil.</string>
@@ -284,12 +284,12 @@
     <string name="ui_prime_spojeni_na_pozadi_keystore_sifrovani">Přihlášení se obnovuje samo a je uložené šifrovaně</string>
     <string name="ui_pripojit_zdroj">Připojit zdroj</string>
     <string name="ui_pripojovaci_uzel">Propojovací server</string>
-    <string name="ui_pripojte_garmin_withings_nebo_health_connect">Připojte Garmin nebo Withings a Pulse4 začne zobrazovat váš spánek, tep a aktivity. Health Connect doplní váhu a tělesný tuk z dalších aplikací.</string>
+    <string name="ui_pripojte_garmin_withings_nebo_health_connect">Připojte zdroj dat, který používáte, třeba Garmin, Withings nebo Health Connect. Pulse4 pak ukáže to, co vaše zařízení měří.</string>
     <string name="ui_pripravuji_data">Připravuji data…</string>
     <string name="ui_priradit_vahu">Přiřadit váhu</string>
     <string name="ui_pro_prime_stahovani_metrik_aktivit_a">Stahuje naměřená data a aktivity a posílá tréninky do hodinek.</string>
     <string name="ui_pro_tento_zaznam_nejsou_k_dispozici">Tato aktivita nemá data pro grafy.</string>
-    <string name="ui_pro_tuto_metriku_zatim_nejsou_v">Pro tuto metriku zatím nejsou v zařízení žádná zaznamenaná data. Na obrazovce Dnes spusťte synchronizaci s Garmin Connect nebo klepněte na tlačítko Demo dat (▶).</string>
+    <string name="ui_pro_tuto_metriku_zatim_nejsou_v">Pro tuto metriku zatím nejsou žádná data. Buď ještě nejsou stažená, nebo ji vaše zařízení neměří. Zdroje dat najdete v Nastavení; aplikaci si můžete vyzkoušet i s tlačítkem Demo dat (▶) na obrazovce Dnes.</string>
     <string name="ui_pro_tuto_oblast_zatim_nejsou_zaznamenana">Pro tuto oblast zatím nejsou zaznamenána žádná data. Spusťte synchronizaci na obrazovce Dnes.</string>
     <string name="ui_protokol_reticulum_lxmf_kompatibilni_cista_implementace">• Protokol Reticulum / LXMF: kompatibilní čistá implementace v Kotlinu podle veřejné specifikace Reticulum Network Stack.</string>
     <string name="ui_prubeh_poslednich_synchronizaci_prihlaseni_a_ticheho">Průběh posledních synchronizací, přihlášení a tichého obnovení (bez hesla, cookies a e-mailu).</string>
@@ -315,7 +315,7 @@
     <string name="ui_rychlost">Rychlost</string>
     <string name="ui_rychly_zapis_dnesni_vahy">RYCHLÝ ZÁPIS DNEŠNÍ VÁHY</string>
     <string name="ui_schvalit">Schválit</string>
-    <string name="ui_sdilejte_vybrane_biometricke_metriky_garmin_a">Vyberte, která data z Garminu a Withings uvidí vaši blízcí. Posílají se šifrovaně přímo mezi telefony.</string>
+    <string name="ui_sdilejte_vybrane_biometricke_metriky_garmin_a">Vyberte, která vaše data uvidí vaši blízcí. Posílají se šifrovaně přímo mezi telefony.</string>
     <string name="ui_sdilene_kategorie">Sdílené kategorie:</string>
     <string name="ui_sdileni_a_opravneni">Sdílení a oprávnění</string>
     <string name="ui_sdileni_odvolano">Sdílení odvoláno</string>
@@ -328,7 +328,7 @@
     <string name="ui_skore_spanku_100">Skóre spánku / 100</string>
     <string name="ui_skryt">Skrýt</string>
     <string name="ui_skutecna_vydrz_klesa_pri_intenzite_nad">Výdrž právě teď klesá při vysoké námaze (sprinty, kopce) a při volnějším tempu se vrací zpět k celkové výdrži.</string>
-    <string name="ui_snimano_senzory_z_leve_a_prave">Snímáno senzory z levé a pravé ruky (madlo váhy Withings Body Scan). Obrázek ukazuje typický tvar srdečního stahu na EKG.</string>
+    <string name="ui_snimano_senzory_z_leve_a_prave">Obrázek ukazuje typický tvar srdečního stahu na EKG, ne váš vlastní záznam.</string>
     <string name="ui_souhlas_zakonneho_zastupce">Souhlas zákonného zástupce</string>
     <string name="ui_souhrn_oznaceneho_useku">SOUHRN OZNAČENÉHO ÚSEKU</string>
     <string name="ui_soustava_jednotek_metricke_vs_imperialni">Jednotky</string>
@@ -341,15 +341,15 @@
     <string name="ui_sparovat_zarizeni_rodice_qr">Spárovat zařízení rodiče (QR)</string>
     <string name="ui_spektrum_tepovych_zon_garmin_z1z5">ČAS V TEPOVÝCH ZÓNÁCH · GARMIN Z1–Z5</string>
     <string name="ui_spektrum_vykonovych_zon_watty_z1z5">ČAS VE VÝKONOVÝCH ZÓNÁCH · WATTY Z1–Z5</string>
-    <string name="ui_sportovni_svety_garmin_connect">SPORTY Z GARMIN CONNECT</string>
+    <string name="ui_sportovni_svety_garmin_connect">PODLE SPORTU</string>
     <string name="ui_sprint_vo2_max">Sprint / VO2 Max</string>
     <string name="ui_sqlcipher_for_android_zetetic_bsd_style">• SQLCipher for Android (Zetetic) — BSD-style License</string>
     <string name="ui_srovnavaci_matice_ukazatelu">SROVNÁVACÍ TABULKA</string>
     <string name="ui_stahnout_zadost">Stáhnout žádost</string>
-    <string name="ui_stahuje_kompletni_telesna_data_vahu_tuku">Stahuje data z váhy: váhu, tuk, svaly, vodu, kosti, tuk kolem orgánů, stav cév, klidový výdej energie, tep a EKG.</string>
+    <string name="ui_stahuje_kompletni_telesna_data_vahu_tuku">Stahuje to, co vaše zařízení Withings měří: třeba spánek, kroky, tréninky a tep, váhu a složení těla nebo EKG.</string>
     <string name="ui_stahuji_historii_mereni">Stahuji historii měření…</string>
     <string name="ui_start_trasy">Start trasy</string>
-    <string name="ui_stejne_jako_na_strave_nebo_garminu">Stejně jako na Stravě nebo Garminu: když nasdílíte svůj běh nebo jízdu kamarádům do kruhu, aplikace automaticky ořízne začátek a konec GPS trasy v okruhu např. 200 m kolem vašeho domu, aby nikdo neviděl, kde přesně bydlíte. Skrytá oblast je záměrně o něco větší a posunutá, aby z několika tras nešlo dopočítat její střed: skrývá okolí, ne přesný bod.</string>
+    <string name="ui_stejne_jako_na_strave_nebo_garminu">Když nasdílíte trasu do kruhu, aplikace automaticky ořízne její začátek a konec v okruhu např. 200 m kolem vašeho domu, aby nikdo neviděl, kde přesně bydlíte. Skrytá oblast je záměrně o něco větší a posunutá, aby z několika tras nešlo dopočítat její střed: skrývá okolí, ne přesný bod.</string>
     <string name="ui_svalova_hmota">Svalová hmota</string>
     <string name="ui_svaly">Svaly</string>
     <string name="ui_symetrie_nohou_p_vs_l">Porovnání pravé a levé nohy</string>
@@ -358,7 +358,7 @@
     <string name="ui_synchronizovany_odecet_bodu_na_krivkach">HODNOTY VE VYBRANÉM MÍSTĚ TRASY</string>
     <string name="ui_t_0_norma_vo2_max">0 Norma VO2 Max</string>
     <string name="ui_t_1_0_regenerace">1.0 Regenerace</string>
-    <string name="ui_t_1_detsky_profil_na_withings_vaze">1. Dětský profil na Withings váze:</string>
+    <string name="ui_t_1_detsky_profil_na_withings_vaze">1. Dětský profil v účtu Withings:</string>
     <string name="ui_t_1_hlavni_profil_mereni_pro_tento">1. Hlavní profil (měření pro tento telefon):</string>
     <string name="ui_t_1_km_rekord">1 KM REKORD</string>
     <string name="ui_t_1_mile_rekord">1 MÍLE REKORD</string>
@@ -375,7 +375,7 @@
     <string name="ui_t_5_km_rekord">5 KM REKORD</string>
     <string name="ui_t_5_spicka">+5 Špička</string>
     <string name="ui_t_5_unava">-5 Únava</string>
-    <string name="ui_tato_vazeni_vaha_withings_oznacila_jako">Tato vážení váha Withings označila jako nejednoznačná nebo vybočují z vašeho váhového filtru (např. na váhu stouplo dítě). Celé vážení – váha i tuk, svaly a další hodnoty – se nezapočítává do vašich grafů ani do sdílení, dokud o něm nerozhodnete:</string>
+    <string name="ui_tato_vazeni_vaha_withings_oznacila_jako">Tato vážení jsou označená jako nejednoznačná nebo vybočují z vašeho váhového filtru (např. na váhu stouplo dítě). Celé vážení – váha i tuk, svaly a další hodnoty – se nezapočítává do vašich grafů ani do sdílení, dokud o něm nerozhodnete:</string>
     <string name="ui_ted_ne">Teď ne</string>
     <string name="ui_telesna_hmotnost_slozeni_tela">TĚLESNÁ HMOTNOST &amp; SLOŽENÍ TĚLA</string>
     <string name="ui_telesny_tuk">Tělesný tuk</string>
@@ -386,7 +386,7 @@
     <string name="ui_tento_rok">Tento rok</string>
     <string name="ui_tep">TEP</string>
     <string name="ui_tep_pri_mereni_bpm">Tep při měření (bpm)</string>
-    <string name="ui_tep_tempo_vyska_kadence_vykon_a">Tep, tempo, výška, kadence, výkon a čas v zónách</string>
+    <string name="ui_tep_tempo_vyska_kadence_vykon_a">Tep, tempo, výška a zóny</string>
     <string name="ui_treninkova_architektura">Plánování tréninku</string>
     <string name="ui_treninkova_zatez">Tréninková zátěž</string>
     <string name="ui_tuk">Tuk</string>
@@ -503,5 +503,8 @@
     <string name="ui_zrusit_upravu">Zrušit úpravu</string>
     <string name="ui_zrusit_vyrez">Zrušit výběr ✕</string>
     <string name="ui_zrusit_zadost">Zrušit žádost</string>
-    <string name="ui_zvolte_mapovy_podklad_pro_vykreslovani_gps">Zvolte mapový podklad pro vykreslování GPS tras v detailu a překryvném porovnání aktivit. Online podklad se stahuje přímo od zvoleného poskytovatele, který při tom uvidí IP adresu telefonu a oblast mapy. Bez podkladu se nestahuje nic.</string>
+    <string name="ui_zvolte_mapovy_podklad_pro_vykreslovani_gps">Podklad pod trasou aktivity. Mapa se stahuje přímo od poskytovatele, až když trasu otevřete, a jen pro místo, které je vidět. Poskytovatel uvidí IP adresu telefonu a tuto oblast. S volbou Bez mapy se nestahuje nic.</string>
+    <string name="source_manual">ruční zápis</string>
+    <string name="source_garmin_watch">Garmin z hodinek</string>
+    <string name="source_bluetooth">Bluetooth senzor</string>
 </resources>

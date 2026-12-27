@@ -4,6 +4,7 @@ import androidx.room.execSQL
 import androidx.room.useWriterConnection
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.ShareChangeLog
+import app.pulse4.android.map.OfflineMaps
 import app.pulse4.android.ui.KEY_HR_MAX
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.CircleAdminPolicy
@@ -144,6 +145,7 @@ class DataErasure internal constructor(
             File(noBackupDir, "garmin-ble/fit"),
             File(noBackupDir, "garmin-ble/logs"),
             File(noBackupDir, "garmin-ble/partial"), // rozpracovaná stažení z hodinek (začátky FIT souborů)
+            OfflineMaps.dir(noBackupDir), // uložené oblasti prozrazují, kde uživatel sportuje
             File(cacheDir, "backup"),
             File(cacheDir, "diagnostics"),
         )

@@ -46,7 +46,7 @@ class HrDeviceSearchTest {
     @Test
     fun theScreenSaysBroadcastIsOnlyNeededForTheMeasurement() {
         assertTrue("jen na dobu tohoto měření" in app.pulse4.android.ui.WATCH_BROADCAST_NOTE)
-        assertTrue("Garmin účet" in app.pulse4.android.ui.WATCH_BROADCAST_NOTE)
+        assertTrue("chodí dál jako obvykle" in app.pulse4.android.ui.WATCH_BROADCAST_NOTE)
         assertTrue("vypnout" in app.pulse4.android.ui.BROADCAST_OFF_NOTE)
     }
 }

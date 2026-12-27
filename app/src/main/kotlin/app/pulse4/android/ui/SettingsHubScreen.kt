@@ -13,7 +13,6 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,11 +36,13 @@ import app.pulse4.ui.SettingsPlace
 /**
  * Nastavení: přehled všech stránek se stavem a hledáním, a stránka, kterou z něj uživatel otevřel. Oznámení a jiné
  * obrazovky otevírají svou stránku přímo přes [initialPage]; co je na které stránce, popisuje [SettingsPage].
+ * Po připojení hodinek kabelem je na stránce Garmin nahoře načtení z hodinek ([garminDeviceFirst]).
  */
 @Composable
 fun SettingsHubScreen(
     sl: ServiceLocator,
     initialPage: SettingsPage = SettingsPage.OVERVIEW,
+    garminDeviceFirst: Boolean = false,
     onOpenSharingOverview: (() -> Unit)? = null,
 ) {
     // Místo se ukládá jako dvě hodnoty, které se vejdou do Bundle.
@@ -63,10 +64,10 @@ fun SettingsHubScreen(
         SettingsHeader(shown) { open(SettingsPage.OVERVIEW) }
         when (shown) {
             SettingsPage.OVERVIEW -> SettingsOverview(sl, showExperimental, overviewScroll, query, onQuery = { query = it }, onOpen = ::open)
-            SettingsPage.GARMIN -> GarminSettings(sl)
-            SettingsPage.WATCH -> WatchSettings(sl)
+            SettingsPage.GARMIN -> GarminSettings(sl, garminDeviceFirst)
             SettingsPage.WITHINGS -> WithingsSettings(sl)
             SettingsPage.HEALTH_CONNECT -> SettingsPageColumn { HealthConnectCard(sl) }
+            SettingsPage.WEIGHT -> WeightSettings(sl)
             SettingsPage.SHARING -> GlobalSharingSection(sl, onOpenSharingOverview)
             SettingsPage.CONNECTION -> ConnectionSettings(sl)
             SettingsPage.FAMILY -> FamilySettingsSection(sl)

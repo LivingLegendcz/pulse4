@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -38,7 +37,6 @@ import androidx.lifecycle.Lifecycle
 import app.pulse4.android.data.MapProvider
 import app.pulse4.ui.CustomMapSource
 import app.pulse4.ui.MapSourcePolicy
-import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
@@ -111,7 +109,8 @@ fun MapLibreRoute(
     cursorCoord: Pair<Double, Double>? = null,
     highlightSegment: List<Pair<Double, Double>> = emptyList(),
 ) {
-    val styleBuilder = remember(provider, customStyleUrl) { buildStyleBuilder(provider, customStyleUrl) }
+    val mapStyle = rememberRouteMapStyle(provider, customStyleUrl, route)
+    val styleBuilder = mapStyle?.builder
     if (styleBuilder == null) {
         // Bez použitelného zdroje se nic nestahuje: trasa na plátně místo prázdného rámečku.
         RouteCanvas(route, modifier)
@@ -119,14 +118,14 @@ fun MapLibreRoute(
     }
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val mapView = remember { MapLibre.getInstance(ctx); MapView(ctx) }
+    val mapView = remember { ctx.newMapView() }
     val styleAttributions = remember { mutableStateOf<List<String>>(emptyList()) }
     val attributionMarginPx = (ATTRIBUTION_MARGIN_DP * ctx.resources.displayMetrics.density).toInt()
 
     MapViewLifecycle(lifecycle, mapView)
 
     val routeGeoJson = remember(route) { if (route.size >= 2) routeLine(route) else null }
-    val lastStyleKey = remember { mutableStateOf<Pair<MapProvider, String?>?>(null) }
+    val lastStyle = remember { mutableStateOf<Style.Builder?>(null) }
     val lastRouteGeoJson = remember { mutableStateOf<FeatureCollection?>(null) }
 
     Box(modifier = modifier.fillMaxWidth().height(290.dp).clip(RoundedCornerShape(16.dp))) {
@@ -138,9 +137,8 @@ fun MapLibreRoute(
                 map.applyAttributionControl(provider, customStyleUrl, attributionMarginPx)
 
                 val style = map.style
-                val styleKey = provider to customStyleUrl
-                if (style == null || !style.isFullyLoaded || lastStyleKey.value != styleKey) {
-                    lastStyleKey.value = styleKey
+                if (style == null || !style.isFullyLoaded || lastStyle.value !== styleBuilder) {
+                    lastStyle.value = styleBuilder
                     lastRouteGeoJson.value = routeGeoJson
                     styleAttributions.value = emptyList()
                     map.setStyle(styleBuilder) { loadedStyle ->
@@ -165,6 +163,8 @@ fun MapLibreRoute(
                 }
             }
         }
+
+        if (!mapStyle.stored) MapOfflineLabel(Modifier.align(Alignment.TopCenter))
 
         // Dole vlevo plovoucí minilegenda, vpravo atribuce podkladu. Atribuci kreslí mapa
         // sama, aby ji žádný volající nemohl vynechat; řádek zaručí, že ji legenda nepřekryje.
@@ -191,7 +191,7 @@ fun MapLibreRoute(
     }
 }
 
-/** Všechny vestavěné podklady jsou světlé; tmavé (Esri) aplikace už nenabízí. */
+/** Čitelná na světlých mapách i na satelitních snímcích. */
 private const val ROUTE_COLOR = "#E11D48"
 
 private fun Pair<Double, Double>.toPoint(): Point = Point.fromLngLat(second, first)
@@ -367,7 +367,8 @@ fun MapLibreMultiRoute(
     focusedRouteIndex: Int? = null,
     modifier: Modifier = Modifier,
 ) {
-    val styleBuilder = remember(provider, customStyleUrl) { buildStyleBuilder(provider, customStyleUrl) }
+    val mapStyle = rememberRouteMapStyle(provider, customStyleUrl, remember(routes) { routes.flatMap { it.points } })
+    val styleBuilder = mapStyle?.builder
     if (styleBuilder == null) {
         // Bez použitelného zdroje se nic nestahuje: trasy na plátně místo prázdného rámečku.
         MultiRouteCanvas(routes.map { routeColor(it.hexColor) to it.points }, focusedRouteIndex, modifier)
@@ -375,7 +376,7 @@ fun MapLibreMultiRoute(
     }
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val mapView = remember { MapLibre.getInstance(ctx); MapView(ctx) }
+    val mapView = remember { ctx.newMapView() }
     val mapInstance = remember { mutableStateOf<MapLibreMap?>(null) }
     val styleAttributions = remember { mutableStateOf<List<String>>(emptyList()) }
     val attributionMarginPx = (ATTRIBUTION_MARGIN_DP * ctx.resources.displayMetrics.density).toInt()
@@ -521,6 +522,7 @@ fun MapLibreMultiRoute(
                 }
             }
         }
+        if (!mapStyle.stored) MapOfflineLabel(Modifier.align(Alignment.TopCenter))
         // Atribuci podkladu kreslí mapa sama, aby ji žádný volající nemohl vynechat.
         MapAttributionLabel(provider, customStyleUrl, styleAttributions.value, Modifier.align(Alignment.BottomEnd))
     }

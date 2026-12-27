@@ -64,11 +64,13 @@
         <item quantity="many">%d záznamu</item>
         <item quantity="other">%d záznamů</item>
     </plurals>
+    <string name="activities_load">Načíst</string>
+    <string name="activities_no_source">Není připojený žádný zdroj dat. Připojíte ho v Nastavení, nebo načtěte soubor FIT.</string>
     <plurals name="ui2_activities_downloaded">
-        <item quantity="one">Stažena %d aktivita z Garminu.</item>
-        <item quantity="few">Staženy %d aktivity z Garminu.</item>
-        <item quantity="many">Staženo %d aktivity z Garminu.</item>
-        <item quantity="other">Staženo %d aktivit z Garminu.</item>
+        <item quantity="one">Stažena %d aktivita.</item>
+        <item quantity="few">Staženy %d aktivity.</item>
+        <item quantity="many">Staženo %d aktivity.</item>
+        <item quantity="other">Staženo %d aktivit.</item>
     </plurals>
     <plurals name="ui2_steps">
         <item quantity="one">%d krok</item>

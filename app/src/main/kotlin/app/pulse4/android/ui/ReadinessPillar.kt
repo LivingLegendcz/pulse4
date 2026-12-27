@@ -72,7 +72,7 @@ internal object ReadinessPillar {
             rhr != null -> "Tep ${fmt.number(rhr, 0)} bpm"
             bb != null -> "Body Battery ${fmt.number(bb, 0)}"
             anyData -> "Čeká na dnešní data"
-            else -> "Připojte Garmin"
+            else -> "Připojte zdroj dat"
         }
     }
 

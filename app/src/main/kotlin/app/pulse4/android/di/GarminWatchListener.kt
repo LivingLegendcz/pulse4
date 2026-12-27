@@ -92,6 +92,7 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
     suspend fun run() = withContext(Dispatchers.IO.limitedParallelism(1)) {
         try {
             _phase.value = WatchListenPhase.WAITING
+            runCatchingCancellable { garmin.rebuildDayCountersOnce() }.onFailure { PLog.w(TAG, it) { "day counters not rebuilt" } }
             LinkKeeper(bluetoothOn(context), { wakeLock.hold(context, it) }, SystemClock::elapsedRealtime).keep(
                 wanted = { garmin.listening && !runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(true) },
                 onEnd = { error ->

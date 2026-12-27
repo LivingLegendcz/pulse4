@@ -9,6 +9,8 @@ import app.pulse4.android.ble.BleGattClient
 import app.pulse4.android.ble.BlePermissions
 import app.pulse4.android.ble.GarminBleLink
 import app.pulse4.domain.MetricObservation
+import app.pulse4.fit.FitHealthImporter
+import app.pulse4.fit.FitHealthResult
 import app.pulse4.garmin.ble.DirectoryEntry
 import app.pulse4.garmin.ble.FileSyncOptions
 import app.pulse4.garmin.ble.GarminDataSink
@@ -26,6 +28,7 @@ import app.pulse4.domain.PLog
 import java.io.File
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -256,6 +259,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
 
     private suspend fun runSync(addr: String, nowMs: Long, interactive: Boolean): GarminDirectResult {
         relabelOldImportsOnce()
+        rebuildDayCountersOnce()
         return withWatch(addr, nowMs) { client, recorder ->
             // Data se vyměňují jen po dokončeném párování (šifrovaný bond); jinak synchronizace skončí chybou.
             if (interactive) client.awaitBond() else client.requireBonded()
@@ -307,6 +311,18 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         val hashes = File(dir, "fit").list().orEmpty().map { it.removeSuffix(".fit.enc") }
         sl.importService.relabelWatchImports(hashes)
         sl.settings.put(RELABEL_FLAG, "1")
+    }
+
+    /** Jednou po aktualizaci přepočítá denní čítače z uložených souborů, viz [GarminDirectStore.rebuildDayCounters]. */
+    fun rebuildDayCountersOnce() {
+        ImportService.runOnceWithFlag(sl.settings::getRaw, sl.settings::put, DAY_COUNTERS_FLAG) {
+            val files = sealedFits().mapNotNull { f ->
+                runCatchingCancellable { (FitHealthImporter.parse(openFit(f)) as? FitHealthResult.Ok)?.health }.getOrNull()
+            }
+            GarminDirectStore.rebuildDayCounters(
+                sl.db, files, sl.settings.accountId, sl.settings.zoneId, deviceName ?: "Garmin", ZoneId.systemDefault().id,
+            )
+        }
     }
 
     fun saveRawFit(bytes: ByteArray) {
@@ -379,6 +395,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         private const val K_FIRST_PAIRING = "garminBle.firstPairing"
         /** Příznak [relabelOldImportsOnce]; záloha ho eviduje mezi opravami obsahu ([ContentMigration]). */
         internal const val RELABEL_FLAG = "migration.garmin_direct_provider_v1"
+        internal const val DAY_COUNTERS_FLAG = "migration.garmin_direct_day_counters_v1"
         private const val K_NOT_BEFORE = "garminBle.notBeforeMs"
         private const val K_DEVICE_INFO = "garminBle.deviceInfo"
         private const val FIRST_SYNC_WINDOW_MS = 14L * 24 * 3600_000

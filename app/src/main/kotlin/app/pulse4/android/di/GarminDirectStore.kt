@@ -6,6 +6,10 @@ import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.toDomain
 import app.pulse4.android.data.toRow
 import app.pulse4.domain.MetricObservation
+import app.pulse4.domain.MetricType
+import app.pulse4.domain.WatchWindows
+import app.pulse4.fit.FitHealth
+import app.pulse4.garmin.ble.GarminDirectMapper
 import app.pulse4.garmin.ble.GarminDirectMerge
 
 /**
@@ -26,6 +30,20 @@ internal object GarminDirectStore {
             if (changed.isNotEmpty()) db.observations().upsert(changed.map { it.toRow() })
         }
     }
+
+    /**
+     * Oprava denních čítačů (kroky, kalorie, vzdálenost, patra) z uložených kopií souborů: kroky zapsané přesně o půlnoci
+     * se dřív připsaly i novému dni. Dotčené řádky se spočítají znovu a starší soubory doplní i součty, které dřívější
+     * verze nečetla. Ostatních měření se nedotkne.
+     */
+    fun rebuildDayCounters(db: AppDatabase, files: List<FitHealth>, accountId: String, zoneId: String, origin: String, watchZoneId: String) =
+        db.runInTransaction {
+            val wrong = files.flatMapTo(HashSet()) { GarminDirectMapper.stepRowsAfterMidnight(it, accountId, watchZoneId) }
+            wrong.chunked(ID_BATCH).forEach { db.observations().markDeleted(it) }
+            store(db, files.flatMap { GarminDirectMapper.map(it, accountId, zoneId, origin, watchZoneId) }.filter { it.type in DAY_COUNTERS })
+        }
+
+    private val DAY_COUNTERS = WatchWindows.RUNNING_TOTALS + MetricType.STEPS
 
     /**
      * Poznámka k výsledku synchronizace, když hodinky neposlaly fáze spánku. Bez ní by uživatel viděl jen počet

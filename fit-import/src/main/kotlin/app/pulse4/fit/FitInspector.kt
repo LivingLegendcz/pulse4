@@ -136,7 +136,7 @@ object FitInspector {
                     for (field in m.fields) {
                         val isUnknown = field.name.isNullOrBlank() || field.name == "unknown"
                         if (isUnknown) {
-                            acc.unknown.getOrPut(field.num) { FieldAcc() }.record(field.longValue)
+                            acc.unknown.getOrPut(field.num) { FieldAcc() }.record((field.value as? Number)?.toLong())
                         }
                     }
                 },

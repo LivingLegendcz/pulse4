@@ -4,7 +4,6 @@ import app.pulse4.domain.MetricType
 import com.garmin.fit.Mesg
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import kotlin.math.floor
 
 /**
  * Souhrn dne, který hodinky zapisují do souborů monitoringu: zpráva 24 (ve veřejném profilu není), pole 2 jsou bajty
@@ -27,12 +26,12 @@ internal class WatchDaySummary {
         fun number(item: Int): Long? = items[item]?.getInt(VALUE_AT)?.toLong()?.and(U32)
         val parts = listOf(ACTIVE_CALORIES, RESTING_CALORIES).mapNotNull(::number)
         val calories = number(CALORIES)?.takeIf { it in 1..MAX_CALORIES && parts.size == 2 && it == parts.sum() } ?: return@flatMap emptyList()
-        val ascent = items[ASCENT_M]?.getFloat(VALUE_AT)?.toDouble()?.takeIf { it in 0.0..MAX_ASCENT_M }
+        val ascent = items[ASCENT_M]?.getFloat(VALUE_AT)?.toDouble()?.takeIf { it in 0.0..MonitoringTotals.MAX_ASCENT_M }
         listOfNotNull(
             MetricType.CALORIES to calories.toDouble(),
             MetricType.ACTIVE_CALORIES to parts.first().toDouble(),
             number(DISTANCE_CM)?.takeIf { it <= MAX_DISTANCE_CM }?.let { MetricType.DISTANCE to it / CM_PER_M },
-            ascent?.let { MetricType.FLOORS to floor(it / FLOOR_M) },
+            ascent?.let { MetricType.FLOORS to MonitoringTotals.floors(it) },
             ascent?.let { MetricType.ASCENT to it },
             number(WEEK_INTENSITY)?.takeIf { it <= MINUTES_PER_WEEK }?.let { MetricType.INTENSITY_MINUTES to it.toDouble() },
         ).map { (type, value) -> DayTotal(type, toMs(time), value) }
@@ -55,10 +54,6 @@ internal class WatchDaySummary {
         private const val MAX_CALORIES = 30_000L
         private const val MAX_DISTANCE_CM = 50_000_000L
         private const val CM_PER_M = 100.0
-        private const val MAX_ASCENT_M = 9_000.0
         private const val MINUTES_PER_WEEK = 10_080L
-
-        /** Jedno patro Garminu jsou 3 metry (10 stop). */
-        private const val FLOOR_M = 3.048
     }
 }

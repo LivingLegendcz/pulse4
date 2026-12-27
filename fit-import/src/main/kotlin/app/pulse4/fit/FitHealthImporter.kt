@@ -14,6 +14,7 @@ import com.garmin.fit.Mesg
 import com.garmin.fit.MesgListener
 import com.garmin.fit.MesgNum
 import com.garmin.fit.MonitoringHrDataMesg
+import com.garmin.fit.MonitoringInfoMesg
 import com.garmin.fit.MonitoringMesg
 import com.garmin.fit.NapEventMesg
 import com.garmin.fit.RespirationRateMesg
@@ -228,6 +229,7 @@ object FitHealthImporter {
         var rawSleepSamples = 0
         val naps = ArrayList<NapEvent>()
         val daySummary = WatchDaySummary()
+        val monitoringTotals = MonitoringTotals()
         var localOffsetS: Int? = null
         var assessment: SleepAssessment? = null
         val hrv = ArrayList<TimedValue>()
@@ -297,6 +299,7 @@ object FitHealthImporter {
         private fun onMonitoringInfo(m: Mesg) {
             val ts = fullTimestamp(m) ?: return
             fileStartRef = ts
+            monitoringTotals.restingKcalPerDay = MonitoringInfoMesg(m).restingMetabolicRate
             // `local_timestamp` je tentýž okamžik v místním čase hodinek; rozdíl je posun pásma (násobek čtvrthodiny).
             val offset = m.getFieldLongValue(LOCAL_TIMESTAMP_FIELD)?.minus(ts) ?: return
             if (offset in -MAX_UTC_OFFSET_S..MAX_UTC_OFFSET_S && offset % UTC_OFFSET_STEP_S == 0L) localOffsetS = offset.toInt()
@@ -374,6 +377,7 @@ object FitHealthImporter {
             val fit = monitoringTime(r) ?: return
             // Každý záznam (i dopočítaný) je základem pro další, takže řetěz zůstává monotónní i přes 18,2 h.
             monitoringRef = fit
+            monitoringTotals.add(r)
             val tsMs = fitToMs(fit)
             r.heartRate?.toInt()?.takeIf { it in 20..250 }?.let { guard(); hr += TimedValue(tsMs, it.toDouble()) }
             val type = r.activityType
@@ -418,7 +422,7 @@ object FitHealthImporter {
             unstagedSleep = unstaged,
             localTimeOffsetS = localOffsetS,
             naps = naps.sortedBy { it.startMs },
-            dayTotals = daySummary.totals(::fitToMs),
+            dayTotals = daySummary.totals(::fitToMs) + monitoringTotals.totals(::fitToMs),
         )
 
         /**

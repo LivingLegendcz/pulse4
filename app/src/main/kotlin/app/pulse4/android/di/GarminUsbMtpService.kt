@@ -143,6 +143,7 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
             )
             val reader = MtpFileReader(mtp, discovered.associate { (ref, handle) -> ref.ledgerKey to handle })
             sl.garminDirect.relabelOldImportsOnce()
+            sl.garminDirect.rebuildDayCountersOnce()
             val sink = buildSink(nowMs)
             val watchZone = java.time.ZoneId.systemDefault().id
             val report = GarminWatchFiles.importSelected(selection.toImport, reader, ledger, nowMs) { ref, bytes ->

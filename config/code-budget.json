@@ -13,8 +13,8 @@
     "connector-withings:test": 1456,
     "domain:main": 792,
     "domain:test": 589,
-    "fit-import:main": 911,
-    "fit-import:test": 598,
+    "fit-import:main": 974,
+    "fit-import:test": 621,
     "garmin-ble:main": 3751,
     "garmin-ble:test": 2082,
     "physio:main": 744,
@@ -99,8 +99,9 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "vzdálenost, aktivní kalorie, nastoupané metry a nadmořská výška z hodinek",
+    "reason": "součty celého dne z půlnočního záznamu hodinek a oprava kroků po půlnoci",
     "limits": [
+      "lines fit-import:main",
       "lines fit-import:test"
     ]
   }

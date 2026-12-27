@@ -75,14 +75,33 @@ object GarminDirectMapper {
     private fun buckets(series: List<TimedValue>): Map<Long, List<TimedValue>> =
         series.groupBy { it.tMs - Math.floorMod(it.tMs, BUCKET_MS) }.toSortedMap()
 
+    /**
+     * Čítače dne: [items] po dnech hodinek. Hodinky zapisují konečný stav dne přesně o půlnoci, takže záznam z 00:00
+     * uzavírá předchozí den; stav nového dne začíná až po něm. Řádek dne končí nejpozději s ním.
+     */
+    private fun <T> eachDay(items: List<T>, zone: ZoneId, time: (T) -> Long, row: (LocalDate, Long, Long, List<T>) -> Unit) =
+        items.groupBy { Instant.ofEpochMilli(time(it) - 1).atZone(zone).toLocalDate() }.forEach { (date, states) ->
+            val end = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1
+            row(date, date.atStartOfDay(zone).toInstant().toEpochMilli(), minOf(states.maxOf(time), end), states)
+        }
+
+    /**
+     * Řádky kroků, do kterých se dřív započetl konečný stav předchozího dne: dny, na jejichž začátku (přesně o půlnoci)
+     * soubor nese stav čítače. Protože u kroků platí nejvyšší hodnota, samo další čtení je neopraví.
+     */
+    fun stepRowsAfterMidnight(health: FitHealth, accountId: String, watchZoneId: String): Set<String> {
+        val zone = watchZone(health, watchZoneId, health.stepSamples.firstOrNull()?.tMs ?: return emptySet())
+        return health.stepSamples.map { Instant.ofEpochMilli(it.tMs).atZone(zone) }.filter { it == it.toLocalDate().atStartOfDay(zone) }
+            .mapTo(HashSet()) { GarminDirectIds.of(accountId, MetricType.STEPS, it.toLocalDate().toString()) }
+    }
+
     /** Kroky: kumulativní čítač na typ aktivity, nuluje se o půlnoci hodinek → maximum za (den, typ), pak součet. */
     private fun mapSteps(health: FitHealth, rows: GarminDirectRows, watchZoneId: String) {
         if (health.stepSamples.isEmpty()) return
         val zone = watchZone(health, watchZoneId, health.stepSamples.first().tMs)
-        health.stepSamples.groupBy { Instant.ofEpochMilli(it.tMs).atZone(zone).toLocalDate() }.forEach { (date, samples) ->
+        eachDay(health.stepSamples, zone, { it.tMs }) { date, start, end, samples ->
             val total = samples.groupBy { it.activityType }.values.sumOf { s -> s.maxOf { it.cumulativeSteps } }
-            val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
-            rows.add(MetricType.STEPS, start, samples.maxOf { it.tMs }, total.toDouble(), date.toString(), zone = zone.id)
+            rows.add(MetricType.STEPS, start, end, total.toDouble(), date.toString(), zone = zone.id)
         }
     }
 
@@ -90,10 +109,10 @@ object GarminDirectMapper {
     private fun mapDayTotals(health: FitHealth, rows: GarminDirectRows, watchZoneId: String) {
         if (health.dayTotals.isEmpty()) return
         val zone = watchZone(health, watchZoneId, health.dayTotals.first().tMs)
-        health.dayTotals.groupBy { it.type to Instant.ofEpochMilli(it.tMs).atZone(zone).toLocalDate() }.forEach { (key, states) ->
-            val (type, date) = key
-            val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
-            rows.add(type, start, states.maxOf { it.tMs }, states.maxOf { it.value }, date.toString(), zone = zone.id)
+        health.dayTotals.groupBy { it.type }.forEach { (type, totals) ->
+            eachDay(totals, zone, { it.tMs }) { date, start, end, states ->
+                rows.add(type, start, end, states.maxOf { it.value }, date.toString(), zone = zone.id)
+            }
         }
     }
 

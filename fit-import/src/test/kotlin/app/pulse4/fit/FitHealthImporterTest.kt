@@ -272,6 +272,30 @@ class FitHealthImporterTest {
         assertEquals(emptyList(), totals(1_600))
     }
 
+    @Test fun `monitoring summary written at midnight gives the totals of the whole day`() {
+        fun moved(type: ActivityType, metres: Float, kcal: Int) = MonitoringMesg().apply {
+            timestamp = DateTime(t0); activityType = type; distance = metres; activeCalories = kcal; durationMin = 1_440
+        }
+        val climbed = object : Mesg("monitoring", 55) {}.apply {
+            for ((num, value) in listOf(253 to t0, 35 to 42_888L)) {
+                addField(object : Field("f$num", num, Fit.BASE_TYPE_UINT32, 1.0, 0.0, "", false, com.garmin.fit.Profile.Type.UINT32) {}.apply { setValue(value) })
+            }
+        }
+        val info = MonitoringInfoMesg().apply { timestamp = DateTime(t0 - 3_600); restingMetabolicRate = 2_250 }
+        val summary = arrayOf(moved(ActivityType.SEDENTARY, 0f, 14), moved(ActivityType.WALKING, 3_000f, 199), climbed)
+        fun totals(vararg m: Mesg) = assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(build(File.MONITORING_B, *m))).health.dayTotals
+        val all = listOf(
+            MetricType.CALORIES to 2_463.0, MetricType.ACTIVE_CALORIES to 213.0, MetricType.DISTANCE to 3_000.0,
+            MetricType.FLOORS to 14.0, MetricType.ASCENT to 42.888,
+        ).map { (type, v) -> DayTotal(type, ms(t0), v) }
+        assertEquals(all, totals(info, *summary))
+        assertEquals(all.drop(1), totals(*summary), "bez klidového výdeje hodinek se celkové kalorie neodhadují")
+        val text = assertNotNull(FitInspector.inspect(build(File.MONITORING_B, object : Mesg("unknown", 273) {}.apply {
+            addField(object : Field("f4", 4, Fit.BASE_TYPE_STRING, 1.0, 0.0, "", false, com.garmin.fit.Profile.Type.STRING) {}.apply { setValue("6.24") })
+        })))
+        assertEquals(2, text.totalMessages, "textové neznámé pole nesmí vyřadit celý soubor z přehledu")
+    }
+
     @Test fun `altitude is read in metres and nonsense is dropped`() {
         fun altitude(at: Long, raw: Long) = object : Mesg("unknown", 279) {}.apply {
             for ((num, value) in listOf(253 to at, 0 to raw)) {

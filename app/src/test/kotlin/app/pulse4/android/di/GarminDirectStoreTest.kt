@@ -6,6 +6,7 @@ import app.pulse4.android.ui.GarminDirectTexts
 import app.pulse4.android.withJdbcRoomDb
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Quality
+import app.pulse4.fit.DayTotal
 import app.pulse4.fit.FitHealth
 import app.pulse4.fit.SleepAssessment
 import app.pulse4.fit.SleepSegment
@@ -93,6 +94,30 @@ class GarminDirectStoreTest {
         assertEquals(listOf(5_300.0), db.live(MetricType.STEPS).map { it.value })
         assertEquals(listOf(61.0), db.live(MetricType.HEART_RATE).map { it.value })
         assertEquals(listOf(70.0), db.live(MetricType.BODY_BATTERY).map { it.value })
+    }
+
+    @Test
+    fun `counters written exactly at midnight close the previous day and repair a day stored before`() = withJdbcRoomDb { db ->
+        val midnight = night + 60 * minute
+        val files = listOf(
+            FitHealth(
+                info = null, stepSamples = listOf(StepSample(midnight - 80 * minute, 6, 4_000), StepSample(midnight, 6, 4_244)),
+                dayTotals = listOf(DayTotal(MetricType.CALORIES, midnight, 2_464.0)),
+            ),
+            FitHealth(info = null, stepSamples = listOf(StepSample(midnight + 586 * minute, 6, 66))),
+        )
+        fun steps(date: String) = db.live(MetricType.STEPS, date).map { it.value }
+        files.forEach { db.put(it) }
+        assertEquals(listOf(4_244.0) to listOf(66.0), steps("2026-12-11") to steps(day))
+        assertEquals(listOf(2_464.0), db.live(MetricType.CALORIES, "2026-12-11").map { it.value })
+        assertTrue(db.live(MetricType.CALORIES).isEmpty())
+
+        // Stav po verzi, která půlnoční záznam připsala i novému dni; vyšší hodnotu by samo další čtení nepřepsalo.
+        db.observations().upsert(db.live(MetricType.STEPS).map { it.copy(value = 4_244.0) })
+        db.put(files.last())
+        assertEquals(listOf(4_244.0), steps(day))
+        repeat(2) { GarminDirectStore.rebuildDayCounters(db, files, "acc", zone, "watch", zone) }
+        assertEquals(listOf(4_244.0) to listOf(66.0), steps("2026-12-11") to steps(day))
     }
 
     @Test

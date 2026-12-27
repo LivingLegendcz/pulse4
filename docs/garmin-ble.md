@@ -77,7 +77,7 @@ nesdílí. Hodinky posílají i údaje, které zatím nezobrazujeme, protože je
 zpracovaný stres (zpráva 227, pole 2; není to rychlost Body Battery), úseky sezení (událost 54) a solární dobíjení (318).
 
 Konečný stav dne zapisují hodinky přesně o půlnoci. Záznam z 00:00 proto patří předchozímu dni (`GarminDirectMapper.eachDay`); verze do 0.2.18
-ho započetla i novému dni, který pak celý ukazoval včerejší kroky. Uložené dny opraví jednou `rebuildDayCountersOnce` z kopií souborů.
+ho započetla i novému dni, který pak celý ukazoval včerejší kroky. Uložené dny opraví jednou `rebuildDayCountersOnce` z kopií souborů a doplní z nich i nadmořskou výšku.
 
 **Surová data v aplikaci.** Diagnostika i karta hodinek mají „Prohlédnout surová data“ (`CaptureReadout`): seznam
 zachycených souborů a záznamů provozu a u každého přečtené hodnoty, zprávy tak, jak je hodinky poslaly, a bajty.

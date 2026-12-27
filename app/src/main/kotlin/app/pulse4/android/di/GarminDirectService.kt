@@ -395,7 +395,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         private const val K_FIRST_PAIRING = "garminBle.firstPairing"
         /** Příznak [relabelOldImportsOnce]; záloha ho eviduje mezi opravami obsahu ([ContentMigration]). */
         internal const val RELABEL_FLAG = "migration.garmin_direct_provider_v1"
-        internal const val DAY_COUNTERS_FLAG = "migration.garmin_direct_day_counters_v1"
+        internal const val DAY_COUNTERS_FLAG = "migration.garmin_direct_day_counters_v2"
         private const val K_NOT_BEFORE = "garminBle.notBeforeMs"
         private const val K_DEVICE_INFO = "garminBle.deviceInfo"
         private const val FIRST_SYNC_WINDOW_MS = 14L * 24 * 3600_000

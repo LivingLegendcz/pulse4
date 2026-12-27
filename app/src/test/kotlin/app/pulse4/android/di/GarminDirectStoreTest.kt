@@ -102,6 +102,7 @@ class GarminDirectStoreTest {
         val files = listOf(
             FitHealth(
                 info = null, stepSamples = listOf(StepSample(midnight - 80 * minute, 6, 4_000), StepSample(midnight, 6, 4_244)),
+                altitude = listOf(TimedValue(midnight + 2 * minute, 210.0)),
                 dayTotals = listOf(DayTotal(MetricType.CALORIES, midnight, 2_464.0)),
             ),
             FitHealth(info = null, stepSamples = listOf(StepSample(midnight + 586 * minute, 6, 66))),
@@ -116,8 +117,11 @@ class GarminDirectStoreTest {
         db.observations().upsert(db.live(MetricType.STEPS).map { it.copy(value = 4_244.0) })
         db.put(files.last())
         assertEquals(listOf(4_244.0), steps(day))
+        // Soubor uložený verzí, která nadmořskou výšku ještě nečetla.
+        db.observations().markDeleted(db.live(MetricType.ALTITUDE).map { it.id })
         repeat(2) { GarminDirectStore.rebuildDayCounters(db, files, "acc", zone, "watch", zone) }
         assertEquals(listOf(4_244.0) to listOf(66.0), steps("2026-12-11") to steps(day))
+        assertEquals(listOf(210.0), db.live(MetricType.ALTITUDE).map { it.value })
     }
 
     @Test

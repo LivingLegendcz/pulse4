@@ -286,7 +286,7 @@ internal fun resolveRootContent(hasRecoveryIssue: Boolean, migrationsCompleted: 
 private val ALLOWED_STATIC_ROUTES = setOf(
     "today", "metrics", "activities", "training", "groups", "sharing_overview", "settings", "settings_sources", "morning_hrv",
     "guardian_requests",
-    // Oznámení o náhradě zástupce, konci dohledu a nových členech kruhů dětí vedou do Nastavení → Rodina. Jiné záložky
+    // Oznámení o náhradě zástupce, konci dohledu a nových členech kruhů dětí vedou do Nastavení → Rodina. Jiné stránky
     // Nastavení (Diagnostika) oznámení otevřít nesmí.
     app.pulse4.ui.FAMILY_ROUTE,
 )
@@ -606,7 +606,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                         }
                         TextButton(
                             onClick = {
-                                nav.navigate("settings/3") { launchSingleTop = true }
+                                nav.navigate(app.pulse4.ui.SettingsPage.CONNECTION.route) { launchSingleTop = true }
                             }
                         ) {
                             Text(stringResource(R.string.relay_bar_pick), color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
@@ -727,14 +727,14 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
             composable("settings_sources") {
                 SettingsHubScreen(
                     sl = sl,
-                    initialTab = 2,
+                    initialPage = app.pulse4.ui.SettingsPage.WATCH,
                     onOpenSharingOverview = { nav.navigate("sharing_overview") }
                 )
             }
-            composable("settings/{tab}") { backStack ->
+            composable("settings/{page}") { backStack ->
                 SettingsHubScreen(
                     sl = sl,
-                    initialTab = app.pulse4.ui.SettingsTabs.fromRoute(backStack.arguments?.getString("tab")),
+                    initialPage = app.pulse4.ui.SettingsPage.fromRoute(backStack.arguments?.getString("page")),
                     onOpenSharingOverview = { nav.navigate("sharing_overview") }
                 )
             }

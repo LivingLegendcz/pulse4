@@ -7,7 +7,7 @@ enum class RequestChannel { FAMILY, CONTACTS, CIRCLES }
 const val REQUESTS_ROUTE = "guardian_requests"
 
 /** Nastavení → Rodina: náhrada zástupce, konec dohledu a noví členové kruhů dětí. */
-const val FAMILY_ROUTE = "settings/${SettingsTabs.FAMILY}"
+const val FAMILY_ROUTE = "settings/5"
 
 /**
  * Druh žádosti, která čeká na rozhodnutí uživatele (H2-03), s obrazovkou, kam vede klepnutí na oznámení. Cesty musí

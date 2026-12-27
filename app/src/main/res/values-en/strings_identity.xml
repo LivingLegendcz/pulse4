@@ -64,7 +64,7 @@
     <!-- First start -->
     <string name="identity_move_in_link">Coming from another phone? Restore your backup with the identity</string>
     <string name="identity_move_in_title">Coming from another phone</string>
-    <string name="identity_move_in_text">If you made a backup with your identity on the old phone (Settings → Privacy and backup), restore it here. The phone takes over your contacts, sharing, circles, family links and age setting.</string>
+    <string name="identity_move_in_text">If you made a backup with your identity on the old phone (Settings → Backup and data deletion), restore it here. The phone takes over your contacts, sharing, circles, family links and age setting.</string>
     <string name="identity_move_in_back">Back</string>
 
     <!-- Identity card in the settings -->

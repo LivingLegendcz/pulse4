@@ -37,7 +37,6 @@
     <ID>ComplexCondition:Services.kt:ShareService$activatable(self, grant, now) || (existingSame != null &amp;&amp; existingSame.active &amp;&amp; isGrantNarrowing(listOf(existingSame), grant))</ID>
     <ID>ComplexCondition:Services.kt:g.id.isBlank() || g.id != env.objectId || g.version &lt;= 0L || g.version >= Long.MAX_VALUE</ID>
     <ID>ComplexCondition:Services.kt:g.id.isBlank() || g.id != env.objectId || g.version &lt;= 0L || g.version >= Long.MAX_VALUE || g.dissolved || g.effectiveAdmins.isEmpty() || handover.initiatedBy != env.author || handover.targetMemberId !in g.members || handover.expiresAtMs &lt;= handover.initiatedAtMs</ID>
-    <ID>ComplexCondition:SettingsHubScreen.kt:la == null || lo == null || r == null || la !in -90.0..90.0 || lo !in -180.0..180.0 || r &lt; 50</ID>
     <ID>ComplexCondition:SharingOverviewScreen.kt:pendingFamilyRequests.isEmpty() &amp;&amp; pendingHandoverGroups.isEmpty() &amp;&amp; awaitingConsentGrants.isEmpty() &amp;&amp; guardianInboxCount == 0</ID>
     <ID>ComplexCondition:WeightServices.kt:WithingsService$allowRetry &amp;&amp; !refreshFallbackAttempted &amp;&amp; !sessionCoordinator.isAutoReloginPaused() &amp;&amp; renewSession(forceCheck = true)</ID>
     <ID>ComplexCondition:WeightServices.kt:WithingsService$db.observations().latest(MetricType.VISCERAL_FAT.name) == null || latestEcg == null || latestEcg.value &lt; 30.0 || latestMuscle?.origin?.contains("|segm:") != true</ID>
@@ -146,12 +145,6 @@
     <ID>CyclomaticComplexMethod:Services.kt:internal fun buildAdminHandoverHandlers: Map&lt;String, KindHandler></ID>
     <ID>CyclomaticComplexMethod:Services.kt:internal fun buildFamilyAndWeightHandlers: Map&lt;String, KindHandler></ID>
     <ID>CyclomaticComplexMethod:SettingsHubScreen.kt:@Composable fun SettingsHubScreen</ID>
-    <ID>CyclomaticComplexMethod:SettingsHubScreen.kt:@Composable private fun GeneralAndUnitsSection</ID>
-    <ID>CyclomaticComplexMethod:SettingsHubScreen.kt:@Composable private fun GlobalSharingSection</ID>
-    <ID>CyclomaticComplexMethod:SettingsHubScreen.kt:@Composable private fun PrivacyAndBackupSection</ID>
-    <ID>CyclomaticComplexMethod:SettingsHubScreen.kt:@Composable private fun ReticulumSettingsSection</ID>
-    <ID>CyclomaticComplexMethod:SettingsHubScreen.kt:@Composable private fun SourcesSettingsSection</ID>
-    <ID>CyclomaticComplexMethod:SettingsHubScreen.kt:internal fun formatCircleSyncFeedback: String</ID>
     <ID>CyclomaticComplexMethod:SharingOverviewScreen.kt:@Composable fun SharingOverviewScreen</ID>
     <ID>CyclomaticComplexMethod:SharingOverviewScreen.kt:@Composable private fun EditGrantDialog</ID>
     <ID>CyclomaticComplexMethod:SharingOverviewScreen.kt:@Composable private fun PendingRequestsTab</ID>
@@ -278,14 +271,6 @@
     <ID>FunctionNaming:RnsOnboardingSheet.kt:@Composable fun RnsQrShareDialog</ID>
     <ID>FunctionNaming:SecretRecoveryOverlay.kt:@Composable fun SecretRecoveryOverlay</ID>
     <ID>FunctionNaming:SettingsHubScreen.kt:@Composable fun SettingsHubScreen</ID>
-    <ID>FunctionNaming:SettingsHubScreen.kt:@Composable private fun AccountCard</ID>
-    <ID>FunctionNaming:SettingsHubScreen.kt:@Composable private fun GeneralAndUnitsSection</ID>
-    <ID>FunctionNaming:SettingsHubScreen.kt:@Composable private fun GlobalSharingSection</ID>
-    <ID>FunctionNaming:SettingsHubScreen.kt:@Composable private fun HelpBox</ID>
-    <ID>FunctionNaming:SettingsHubScreen.kt:@Composable private fun PrivacyAndBackupSection</ID>
-    <ID>FunctionNaming:SettingsHubScreen.kt:@Composable private fun ReticulumSettingsSection</ID>
-    <ID>FunctionNaming:SettingsHubScreen.kt:@Composable private fun SourcesSettingsSection</ID>
-    <ID>FunctionNaming:SettingsHubScreen.kt:@Composable private fun SyncIntervalCard</ID>
     <ID>FunctionNaming:SharingOverviewScreen.kt:@Composable fun SharingOverviewScreen</ID>
     <ID>FunctionNaming:SharingOverviewScreen.kt:@Composable private fun EditGrantDialog</ID>
     <ID>FunctionNaming:SharingOverviewScreen.kt:@Composable private fun EmptyStateCard</ID>
@@ -423,11 +408,6 @@
     <ID>LongMethod:Services.kt:ShareService$private fun revokeLocked: RevocationPlan?</ID>
     <ID>LongMethod:Services.kt:internal fun buildAdminHandoverHandlers: Map&lt;String, KindHandler></ID>
     <ID>LongMethod:SettingsHubScreen.kt:@Composable fun SettingsHubScreen</ID>
-    <ID>LongMethod:SettingsHubScreen.kt:@Composable private fun GeneralAndUnitsSection</ID>
-    <ID>LongMethod:SettingsHubScreen.kt:@Composable private fun GlobalSharingSection</ID>
-    <ID>LongMethod:SettingsHubScreen.kt:@Composable private fun PrivacyAndBackupSection</ID>
-    <ID>LongMethod:SettingsHubScreen.kt:@Composable private fun ReticulumSettingsSection</ID>
-    <ID>LongMethod:SettingsHubScreen.kt:@Composable private fun SourcesSettingsSection</ID>
     <ID>LongMethod:SharingOverviewScreen.kt:@Composable fun SharingOverviewScreen</ID>
     <ID>LongMethod:SharingOverviewScreen.kt:@Composable private fun EditGrantDialog</ID>
     <ID>LongMethod:SharingOverviewScreen.kt:@Composable private fun IncomingSharingTab</ID>
@@ -1140,65 +1120,6 @@
     <ID>MagicNumber:Services.kt:ServiceMigrations$1000.0</ID>
     <ID>MagicNumber:Services.kt:ServiceMigrations$2_000L</ID>
     <ID>MagicNumber:Services.kt:ServiceMigrations$32</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0.12f</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0.16f</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0.22f</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0.24f</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0.28f</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0.34f</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0.45f</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0.88f</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0.8f</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0.9f</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0x99050911</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0x99080E18</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xCC0E1524</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xD9070C14</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xD9080E18</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xE60A101C</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xEB0A101B</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xF20A101B</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xF5070C14</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFF064E3B</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFF070C14</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFF0A101B</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFF0A1624</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFF0B121E</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFF0E1524</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFF0F2942</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFF0F2A3D</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFF10B981</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFF111827</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFF141D2E</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFF1E293B</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFF1F1607</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFF2DD4BF</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFF334155</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFF34D399</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFF38BDF8</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFF450A0A</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFF64748B</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFF7F1D1D</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFF94A3B8</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFFA7F3D0</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFFA855F7</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFFCBD5E1</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFFDC2626</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFFEF4444</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFFF59E0B</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFFF87171</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFFFBBF24</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFFFCA5A5</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:0xFFFDE68A</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:1.3f</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:1.4f</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:1.8f</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:10</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:3</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:4</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:4242</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:5</ID>
-    <ID>MagicNumber:SettingsHubScreen.kt:50</ID>
     <ID>MagicNumber:SharingOverviewScreen.kt:0xFF0284C7</ID>
     <ID>MagicNumber:SharingOverviewScreen.kt:0xFF0A101B</ID>
     <ID>MagicNumber:SharingOverviewScreen.kt:0xFF0B121E</ID>
@@ -1475,7 +1396,6 @@
     <ID>TooGenericExceptionCaught:Services.kt:ImportService.&lt;no name provided>$e: Exception</ID>
     <ID>TooGenericExceptionCaught:Services.kt:ServiceLocator$e: Throwable</ID>
     <ID>TooGenericExceptionCaught:Services.kt:ServiceMigrations$t: Throwable</ID>
-    <ID>TooGenericExceptionCaught:SettingsHubScreen.kt:e: Exception</ID>
     <ID>TooGenericExceptionCaught:StaleWhileRevalidate.kt:e: Throwable</ID>
     <ID>TooGenericExceptionCaught:WithingsDirectAuth.kt:WithingsDirectAuth$e: Exception</ID>
     <ID>TooGenericExceptionCaught:WithingsSessionCoordinator.kt:WithingsSessionCoordinator$e: Exception</ID>

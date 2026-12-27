@@ -75,5 +75,5 @@ Veškerá komunikace probíhá přímo mezi telefonem a servery Withings (`accou
 
 ## 4. Zobrazení verze v aplikaci
 
-* **Nastavení ([`SettingsHubScreen.kt`](../app/src/main/kotlin/app/pulse4/android/ui/SettingsHubScreen.kt)):** verze v hlavičce konzole (`vX.Y.Z`) a karta *O aplikaci · Sestavení* (po klepnutí zkopíruje diagnostiku do schránky). Karta obsahuje také upozornění, že aplikace není zdravotnický prostředek, a odkaz na zásady ochrany soukromí.
+* **Nastavení → O aplikaci ([`SettingsGeneralUi.kt`](../app/src/main/kotlin/app/pulse4/android/ui/SettingsGeneralUi.kt)):** verze, číslo sestavení a tlačítko, které je zkopíruje do schránky. Stránka obsahuje také upozornění, že aplikace není zdravotnický prostředek, a odkaz na zásady ochrany soukromí.
 * **Hlavní obrazovka ([`PersonalScreens.kt`](../app/src/main/kotlin/app/pulse4/android/ui/PersonalScreens.kt)):** decentní patička `Pulse4 vX.Y.Z (versionCode)` na konci obrazovky *Dnes*.

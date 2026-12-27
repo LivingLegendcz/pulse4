@@ -72,7 +72,7 @@ class CsvImportSummaryAppTest {
 
     @Test
     fun settingsShowsTheSummary() {
-        val rel = "src/main/kotlin/app/pulse4/android/ui/SettingsHubScreen.kt"
+        val rel = "src/main/kotlin/app/pulse4/android/ui/SettingsWithingsUi.kt"
         val src = listOf(File(rel), File("app/$rel")).first { it.isFile }.readText()
         assertTrue("sl.withings.importCsv(bytes).summary()" in src)
         assertFalse("Naimportováno \${r.items.size} měření" in src)

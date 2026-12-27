@@ -23,10 +23,9 @@ class AcceptanceScenariosTest {
         val roots = listOf(
             File("src/main/kotlin/app/pulse4/android/data/Settings.kt"),
             File("src/main/kotlin/app/pulse4/android/reticulum/ReticulumBridge.kt"),
-            File("src/main/kotlin/app/pulse4/android/ui/SettingsHubScreen.kt"),
             File("src/main/kotlin/app/pulse4/android/ui/ReticulumScreen.kt"),
             File("src/main/kotlin/app/pulse4/android/ui/RnsOnboardingSheet.kt"),
-        ).filter { it.exists() }
+        ).filter { it.exists() } + File("src/main/kotlin/app/pulse4/android/ui").listFiles { f -> f.name.startsWith("Settings") }.orEmpty()
         for (file in roots) {
             val content = file.readText()
             assertFalse(content.contains("xali.cz", ignoreCase = true), "${file.path} still references xali.cz")

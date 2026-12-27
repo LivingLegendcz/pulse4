@@ -7,7 +7,7 @@
     <string name="relay_where_wifi">Only on a shared Wi-Fi</string>
     <string name="relay_where_wifi_note">Data arrives once both phones are on the same network. No internet needed.</string>
     <string name="relay_later">Decide later</string>
-    <string name="relay_where_foot">You can change this any time in Settings, tab Connection.</string>
+    <string name="relay_where_foot">You can change this any time in Settings → Connection.</string>
 
     <string name="relay_same_title">%1$s uses a relay server</string>
     <string name="relay_same_note">Using the same server is the surest way for your phones to find each other at a distance.</string>

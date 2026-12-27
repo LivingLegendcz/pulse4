@@ -2,7 +2,7 @@
   "lines": {
     "analytics:main": 633,
     "analytics:test": 568,
-    "app:main": 74998,
+    "app:main": 74965,
     "app:test": 40285,
     "backup:main": 577,
     "backup:test": 378,
@@ -29,11 +29,11 @@
     "sync-protocol:test": 5456,
     "training:main": 1262,
     "training:test": 1548,
-    "ui-logic:main": 4571,
-    "ui-logic:test": 5191
+    "ui-logic:main": 4659,
+    "ui-logic:test": 5253
   },
   "duplicated": {
-    "main": 709,
+    "main": 656,
     "test": 366
   },
   "long_files": {
@@ -49,7 +49,6 @@
     "app/src/main/kotlin/app/pulse4/android/ui/GuardianUi.kt": 1134,
     "app/src/main/kotlin/app/pulse4/android/ui/OuraHorizonComponents.kt": 1616,
     "app/src/main/kotlin/app/pulse4/android/ui/PersonalScreens.kt": 9702,
-    "app/src/main/kotlin/app/pulse4/android/ui/SettingsHubScreen.kt": 4246,
     "app/src/main/kotlin/app/pulse4/android/ui/SharingOverviewScreen.kt": 1173,
     "app/src/main/kotlin/app/pulse4/android/ui/TrainingScreen.kt": 1012,
     "app/src/main/kotlin/app/pulse4/android/ui/WithingsWebLoginDialog.kt": 1419,
@@ -99,10 +98,10 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "součty celého dne z půlnočního záznamu hodinek a oprava kroků po půlnoci",
+    "reason": "Nastavení po stránkách: trasy, návrat a hledání jsou v testované logice ui-logic místo v obrazovce",
     "limits": [
-      "lines fit-import:main",
-      "lines fit-import:test"
+      "lines ui-logic:main",
+      "lines ui-logic:test"
     ]
   }
 }

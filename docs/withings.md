@@ -293,7 +293,7 @@ Tři dlaždice nahoře, vždy je vidět jen jedna sekce:
 | ⚖️ **Withings** | Stav, „❓ Kde získat?“ (3 kroky + odkaz na portál + kopírování Callback URL), Client ID/Secret, Připojit/Sync/Odpojit, filtr cizích vážení, ruční zápis a import CSV. |
 | 🧒 **Dítě** | 1. komu posílat (P2P kontakt), 2. odkud brát váhu (dětský profil / poslat / ručně), přepínač na telefonu dítěte. |
 
-Kód: `SourcesSettingsSection`, `AccountCard`, `HelpBox` v `app/src/main/kotlin/app/pulse4/android/ui/SettingsHubScreen.kt`.
+Kód: `WithingsSettings`, `HelpBox` v `app/src/main/kotlin/app/pulse4/android/ui/SettingsWithingsUi.kt` a `SettingsCommonUi.kt`.
 Snímky: `vault/attachments/settings_accounts_*.png`.
 
 > Pole Client ID/Secret a návod „Kde získat?“ v záložce Withings jsou **přechodné**. Po zabudování přístupů do buildu

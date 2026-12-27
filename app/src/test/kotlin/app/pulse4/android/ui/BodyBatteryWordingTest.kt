@@ -44,7 +44,7 @@ class BodyBatteryWordingTest {
         val groups = File(root, "app/pulse4/android/ui/GroupsScreen.kt").readText()
         assertTrue("Nabití energie" !in groups, "the old Body Battery text is back")
         assertTrue("val subtitle = app.pulse4.ui.SharingCategoryText.forCircle(activeGrants, currentGroup.id, cat)" in groups)
-        val settings = File(root, "app/pulse4/android/ui/SettingsHubScreen.kt").readText()
+        val settings = File(root, "app/pulse4/android/ui/SettingsSharingUi.kt").readText()
         assertTrue("val subtitle = app.pulse4.ui.SharingCategoryText.forDirect(directGrants, cat, extraActivityFields)" in settings)
         for (promise in listOf("skóre a fáze", "procento tuku", "tempo a trasy", "skóre kvality", "min/max a křivka", "procento tělesného tuku")) {
             assertTrue(promise !in groups && promise !in settings, "a fixed text promises \"$promise\" whatever the grant shares")

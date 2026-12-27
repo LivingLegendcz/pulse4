@@ -23,7 +23,7 @@ Texty pro formuláře Google Play (deklarace služeb v popředí) jsou v `docs/P
 | Sdílení s kontakty při zavřené aplikaci (výchozí) | WorkManager: periodická úloha po 15 minutách a jednorázová úloha po změně dat | `ShareWorker`, `Scheduler.shareNow` |
 | Živé doručování (volitelné) | služba v popředí `specialUse`; krok po 10 minutách, příchozí data průběžně přes otevřené spojení | `PulseSyncService`, `ExchangeLoop` (hostitel `LIVE_SERVICE`) |
 | Ruční synchronizace hodinek, ranní měření HRV | služba v popředí `connectedDevice` jen po dobu spojení | `BleSessionService`, `BleSessions` |
-| Čtení vedle Garmin Connect (volitelné) | služba v popředí `connectedDevice` po dobu zapnutí; procesor nedrží, krátký wakelock (20 s) jen při přenosu dat z hodinek | `GarminWatchListener`, `BleSessions.startListening` |
+| Čtení vedle Garmin Connect (volitelné) | služba v popředí `connectedDevice` po dobu zapnutí; procesor nedrží, krátký wakelock (20 s) jen při přenosu dat z hodinek; po 30 minutách asi desetisekundové čtení živých hodnot, spící telefon kvůli němu nevzbudí | `GarminWatchListener`, `BleSessions.startListening` |
 | Totéž v tichém režimu (zkušební, výchozí vypnuto) | žádná služba v popředí; proces drží systém, dokud jsou hodinky připojené | `QuietWatchService`, `BleSessions.setQuiet` |
 | Předání dat přes Bluetooth mezi telefony | jen při otevřené obrazovce předání, bez služby; na pozadí se nikdy nevysílá ani nehledá | `NearbyHandoff`, `BluetoothNearbyRadio` |
 | Periodická synchronizace hodinek | WorkManager: periodická úloha po 2 hodinách, baterie ne slabá | `GarminBleSyncWorker` |

@@ -149,7 +149,14 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
             garmin.saveTrafficLog(recorder)
             _changes.value++
         }
-        val checkpoints = launch { while (true) { delay(CHECKPOINT_MS); checkpoint() } }
+        // Krok neběží, když telefon spí, a sám ho nebudí: čtení se pak jen opozdí do nejbližšího probuzení.
+        val checkpoints = launch {
+            while (true) {
+                delay(CHECKPOINT_MS)
+                checkpoint()
+                if (_phase.value == WatchListenPhase.CONNECTED && liveReadDue(System.currentTimeMillis(), garmin.lastAttemptMs, LIVE_EVERY_MS)) synced.trySend(Unit)
+            }
+        }
         try {
             client.connect(CONNECT_WAIT_MS, requireBond = true, whenAvailable = true, onLinked = linked)
             client.discoverServices()
@@ -205,11 +212,12 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
     }
 
     /**
-     * Stejný rytmus jako Garmin Connect: když si dotáhne soubory, pulse4 si k nim přečte i živé hodnoty. Čeká, až přenos
-     * utichne, aby Connectu nebral spojení, a kvůli baterii nečte častěji než po [LIVE_GAP_MS].
+     * Když si Garmin Connect dotáhne soubory, pulse4 si k nim přečte i živé hodnoty; když dlouho nic nestahuje, přečte je
+     * samo po [LIVE_EVERY_MS]. Čeká, až přenos utichne, aby Connectu nebral spojení, a kvůli baterii nečte častěji než
+     * po [LIVE_GAP_MS].
      */
     private suspend fun readLiveAfterSync() {
-        if (!liveReadDue(System.currentTimeMillis(), garmin.status().lastAttemptMs)) return
+        if (!liveReadDue(System.currentTimeMillis(), garmin.lastAttemptMs)) return
         liveWakeLock.hold(context, LIVE_WAKE_MS)
         try {
             withTimeoutOrNull(QUIET_LIMIT_MS) {
@@ -243,9 +251,11 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
 
     internal companion object {
         /** Čas posunutý dozadu (změna hodin telefonu) čtení nezablokuje. */
-        fun liveReadDue(nowMs: Long, lastAttemptMs: Long?): Boolean = lastAttemptMs == null || nowMs - lastAttemptMs !in 0 until LIVE_GAP_MS
+        fun liveReadDue(nowMs: Long, lastAttemptMs: Long?, gapMs: Long = LIVE_GAP_MS): Boolean =
+            lastAttemptMs == null || nowMs - lastAttemptMs !in 0 until gapMs
 
         const val LIVE_GAP_MS = 10L * 60_000L
+        const val LIVE_EVERY_MS = 30L * 60_000L
         private const val QUIET_MS = 10_000L
         private const val QUIET_STEP_MS = 1_000L
         private const val QUIET_LIMIT_MS = 60_000L

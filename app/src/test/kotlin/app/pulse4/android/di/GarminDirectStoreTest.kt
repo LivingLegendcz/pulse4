@@ -174,6 +174,8 @@ class GarminDirectStoreTest {
         assertEquals(GarminLiveTexts.BUSY, GarminLiveTexts.describe(LiveSnapshot(1, refused = mapOf(MlService.REALTIME_HR to 3))))
         val gap = GarminWatchListener.LIVE_GAP_MS
         assertEquals(listOf(true, false, true, true), listOf(null, 1L, 1L - gap, 5L).map { GarminWatchListener.liveReadDue(2L, it) }, "živé hodnoty po synchronizaci nejvýš jednou za 10 minut")
+        val every = GarminWatchListener.LIVE_EVERY_MS
+        assertEquals(listOf(false, false, true), listOf(gap, every - 1, every).map { GarminWatchListener.liveReadDue(it, 0L, every) }, "bez Garmin Connect samo po 30 minutách")
         assertEquals(listOf("0 B", "300 B", "10 kB"), listOf(0L, 300L, 10_500L).map(DiagnosticsTexts::kb), "malý log nesmí vypadat jako prázdný")
         assertEquals(GarminLiveTexts.NOTHING, GarminLiveTexts.describe(LiveSnapshot(1)))
     }

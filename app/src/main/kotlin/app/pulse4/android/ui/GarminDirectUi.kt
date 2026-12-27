@@ -65,7 +65,8 @@ internal object GarminDirectTexts {
         "když si Garmin Connect bere data z hodinek, Pulse4 si uloží jejich kopii a do přenosu nezasahuje. " +
         "Vyzkoušené je to na hodinkách fenix 7; stejná data jdou načíst i přes „Načíst Garmin“ nebo kabelem USB-C."
     const val COEXIST_ON = "Hodinky zůstávají v Garmin Connect, Pulse4 si ukládá kopii dat"
-    const val LISTEN_HOW = "Data přijdou, když si je vezme Garmin Connect. Hned to vyvoláte tak, že ho otevřete a stáhnete obrazovku prstem dolů."
+    const val LISTEN_HOW = "Tep, kroky, kalorie a Body Battery si Pulse4 čte samo asi po půl hodině. Spánek, aktivity a podrobný průběh dne přijdou, " +
+        "až si je vezme Garmin Connect. Hned to vyvoláte tak, že ho otevřete a stáhnete obrazovku prstem dolů."
 
     const val QUIET_TITLE = "Tichý režim (zkušební)"
     const val QUIET_OFF = "Teď čtení drží stálé oznámení. Tichý režim zkusí totéž bez něj."
@@ -80,8 +81,8 @@ internal object GarminDirectTexts {
         phase == WatchListenPhase.NO_WATCH_DATA -> "Vybrané zařízení se spojilo, ale data hodinek Garmin nenabízí. Zkouší se to dál. Když to potrvá, vyberte jiné hodinky."
         phase == WatchListenPhase.RADIO_OFF -> "V telefonu je vypnutý Bluetooth. Po zapnutí se čtení rozběhne samo."
         phase == WatchListenPhase.WAITING -> "Čekám, až se hodinky připojí k telefonu."
-        s.lastHeardMs == null -> "Připojeno. Zatím jsem nezachytil žádná data pro Garmin Connect."
-        else -> "Připojeno. Data pro Garmin Connect naposledy zachycena ${time(s.lastHeardMs)}."
+        s.lastHeardMs == null -> "Připojeno. Hodinky zatím Garmin Connectu nic neposlaly."
+        else -> "Připojeno. Hodinky se naposledy ozvaly ${time(s.lastHeardMs)}."
     }
 
     fun listenFiles(s: WatchListenStatus, time: (Long) -> String): String? = when {

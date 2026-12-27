@@ -136,9 +136,11 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         listen = listener.status(),
         running = _running.value,
         permissionGranted = BlePermissions.granted(context),
-        lastAttemptMs = sl.settings.getRaw(K_LAST_ATTEMPT)?.toLongOrNull(),
+        lastAttemptMs = lastAttemptMs,
         quiet = BleSessions.quietMarker.isSet(context),
     )
+
+    internal val lastAttemptMs: Long? get() = sl.settings.getRaw(K_LAST_ATTEMPT)?.toLongOrNull()
 
     /** Seznam už spárovaných BT zařízení v systému (nevyžaduje sken ani odpárování od Garmin Connect). */
     @SuppressLint("MissingPermission")
@@ -465,7 +467,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         private const val K_NOT_BEFORE = "garminBle.notBeforeMs"
         private const val K_DEVICE_INFO = "garminBle.deviceInfo"
         private const val FIRST_SYNC_WINDOW_MS = 14L * 24 * 3600_000
-        private const val MAX_LOGS = 10
+        private const val MAX_LOGS = 30
         private const val MAX_NOTIFICATION_ID = 0x7FFF_FFFFL
         private const val MAX_STORED_FITS = 60
         private const val MAX_STORED_FIT_BYTES = 32L * 1024 * 1024

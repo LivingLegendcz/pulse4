@@ -63,8 +63,8 @@ soubory vydají hodinky jen jednomu klientovi a Garmin Connect ho drží po celo
      Zkušební tichý režim dělá totéž bez služby a oznámení, na telefonu zapnutý od 2026-12-27, noc zatím ověřená není.
 2. **Živé hodnoty** (`LiveValueReader`): tep, kroky, Body Battery, dech, kalorie, patra a minuty intenzity mají vlastní služby ML. pulse4 se k nim hlásí
    svým ID klienta, po přečtení kanály zavře a cizích se nedotýká. Spouští se tlačítkem „Přečíst hodnoty teď“ a
-   po každé zachycené synchronizaci Garmin Connect (až přenos utichne, nejvýš jednou za 10 minut) a periodickou úlohou
-   po 2 hodinách jako záloha. Když hodinky všechny služby odmítnou stavem 3, řeknou zároveň, na kterém páru
+   po každé zachycené synchronizaci Garmin Connect (až přenos utichne, nejvýš jednou za 10 minut), při spojení s hodinkami
+   samo po 30 minutách (Garmin Connect sám často nestahuje přes hodinu) a periodickou úlohou po 2 hodinách jako záloha. Když hodinky všechny služby odmítnou stavem 3, řeknou zároveň, na kterém páru
    charakteristik to zkusit; pulse4 to tam zkusí jednou znovu. Týká se to jen živých hodnot: u stahování souborů (GFDI)
    to ověřené není a mohlo by to rušit Garmin Connect, proto to pulse4 nedělá.
 
@@ -75,7 +75,7 @@ soubory vydají hodinky jen jednomu klientovi a Garmin Connect ho drží po celo
 
 **Stav: na fenixu 7 s telefonem Samsung funguje** (první zkouška 2026-12-26, testovací verze 26): telefon notifikace
 předal, pulse4 zachytil celý FIT soubor monitoringu a uložil z něj měření. Spánek a HRV souhlasí s Garmin Connect (2026-12-27), aktivity zatím ověřené
-nejsou. Karta rozlišuje „připojeno, zatím nic nezachyceno“ a „data naposledy zachycena v …“.
+nejsou. Karta rozlišuje „hodinky zatím Garmin Connectu nic neposlaly“ a „hodinky se naposledy ozvaly v …“; druhé platí i pro zprávy bez souborů.
 
 **Co ukazují karty.** Měření se ukládají jako 15minutové průměry a poslední vzorek okna zůstává vedle průměru
 (`WatchWindows`). Body Battery, SpO2 a dech proto ukazují stejné poslední měření jako hodinky, s časem. Denní maximum
@@ -201,6 +201,6 @@ a výsledek zapsat do deníku v `docs/garmin-ble-provenance.md`.
 | 9 | Rytmus značek `sleep_level` a kde jsou zdřímnutí | jeden soubor spánku a jeden den se zdřímnutím přes `FitInspector` | fáze spánku nebo zdřímnutí nesedí s hodinkami |
 | 10 | Vypisují hodinky soubor spánku nebo HRV už během noci | výpis adresáře při synchronizaci okolo půlnoci | večerní část noci se objeví pod dalším dnem (počítá se s tím) |
 | 11 | Která pole klidového tepu firmware plní a k jakému dni patří čas záznamu | `FitInspector` na souboru monitoringu, porovnat s hodnotou v hodinkách | klidový tep o den posunutý nebo jen jako odhad |
-| 12 | Telefon předává notifikace pro Garmin Connect i pulse4 (**ano**, fenix 7 a Samsung, 2026-12-26) | zapnout „Spolu s Garmin Connect“, otevřít Garmin Connect a stáhnout obrazovku dolů | karta zůstane na „zatím jsem nezachytil žádná data“; zbývá Garmin účet nebo USB |
+| 12 | Telefon předává notifikace pro Garmin Connect i pulse4 (**ano**, fenix 7 a Samsung, 2026-12-26) | zapnout „Spolu s Garmin Connect“, otevřít Garmin Connect a stáhnout obrazovku dolů | karta zůstane na „hodinky zatím Garmin Connectu nic neposlaly“; zbývá Garmin účet nebo USB |
 | 13 | Kterým přenosem fenix 7 soubory posílá (GFDI 5004, nebo vlastní kanál) | záznam provozu z bodu 12: řádky „Odposlech: služba 0x…“ | „Nedošlo celých“ roste; tvar proudu doplnit podle záznamu |
 | 14 | Živé služby se vedle Garmin Connect zaregistrují | tlačítko „Přečíst hodnoty teď“ | „Živé hodnoty teď čte jiná aplikace“ nebo nesmyslná hodnota (rozložení opravit podle záznamu) |

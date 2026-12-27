@@ -28,4 +28,10 @@ class DiagnosticsLogRedactTest {
         val msg = "GarminBle: sync ok files=3 bytes=10240 hr=58"
         assertEquals(msg, DiagnosticsLog.redact(msg))
     }
+
+    @Test
+    fun shortensPeerAddresses() {
+        val out = DiagnosticsLog.redact("INCOMING MESSAGE from 0123456789abcdef0123456789abcdef, len=10")
+        assertEquals("INCOMING MESSAGE from 012345…, len=10", out)
+    }
 }

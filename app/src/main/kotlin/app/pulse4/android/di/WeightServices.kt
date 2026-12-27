@@ -696,7 +696,7 @@ class WithingsService internal constructor(
             }
         }
 
-        PLog.i("Withings") { "runWebImport: running engine.runArea for user ${s.primaryUserId}" }
+        PLog.i("Withings") { "runWebImport: running engine.runArea" }
         authDiagnostics.mark(WithingsAuthDiagnostics.Flow.SYNC, if (allowRetry) "web_start" else "web_retry")
         val result = engine.runArea(SyncArea.WEIGHT, nowMs)
         PLog.i("Withings") { "runWebImport result: $result" }

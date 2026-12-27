@@ -94,7 +94,7 @@
     <string name="play_diag_consent_contents">Balíček bude obsahovat:</string>
     <string name="play_diag_consent_ble">• záznamy Bluetooth provozu s hodinkami (rozšifrované; jsou v nich i přenášené zdravotní údaje)</string>
     <string name="play_diag_consent_fit">• surové soubory FIT z hodinek: tep, spánek, HRV a aktivity včetně GPS tras</string>
-    <string name="play_diag_consent_log">• log aplikace (e-maily, tokeny a hesla jsou maskované)</string>
+    <string name="play_diag_consent_log">• log aplikace: průběh importů a doručování s časy (e-maily, tokeny a hesla jsou maskované, adresy kontaktů zkrácené)</string>
     <string name="play_diag_consent_device">• údaje o aplikaci, telefonu a hodinkách</string>
     <string name="play_diag_consent_nothing">Nic není vybráno.</string>
     <string name="play_diag_consent_controller">Balíček zůstane v telefonu, dokud ho sami neuložíte nebo nepošlete. Když ho pošlete vývojáři, stane se správcem těchto údajů: použije je jen k vyřešení vašeho hlášení, nikomu je nepředá a smaže je nejpozději do 30 dnů od přijetí. O dřívější smazání můžete požádat kdykoli na kontaktu v zásadách ochrany soukromí; souhlas tím odvoláte.</string>

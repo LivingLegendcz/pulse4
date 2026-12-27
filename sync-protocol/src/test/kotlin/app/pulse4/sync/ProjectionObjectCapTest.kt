@@ -8,6 +8,7 @@ import kotlin.test.assertIs
 class ProjectionObjectCapTest {
     private class FullStore(private val mem: MemReceiverStore, private val full: Int) : ReceiverStore by mem {
         override fun objectCount(author: String, objectType: String): Int = full
+        override fun removedCount(author: String, objectType: String): Int = full
     }
 
     private fun upsert(id: String, version: Long) =
@@ -30,5 +31,20 @@ class ProjectionObjectCapTest {
             assertEquals(RejectReason.INVALID_PAYLOAD, assertIs<Outcome.Rejected>(rx.receive("josef", upsert(bad, 1), 10)).reason, bad)
         }
         assertIs<Outcome.Applied>(rx.receive("josef", upsert("2026-02-28", 1), 10))
+    }
+
+    @Test
+    fun `removal records are bounded like the objects and a daily one needs a real day`() {
+        fun remove(id: String, version: Long) =
+            Wire.encode(MessageBuilder("josef").build("bob", Kinds.PROJECTION_REMOVE, "daily", id, version, "{}", 2000L + version))
+        val mem = MemReceiverStore(setOf("josef"))
+        val open = Receiver("bob", mem, BuiltInHandlers.all(), AckSink { _, _ -> })
+        assertIs<Outcome.Applied>(open.receive("josef", upsert("2026-12-01", 1), 10))
+        assertIs<Outcome.Applied>(open.receive("josef", remove("2026-12-03", 1), 10))
+        assertEquals(RejectReason.INVALID_PAYLOAD, assertIs<Outcome.Rejected>(open.receive("josef", remove("x1", 1), 10)).reason)
+        val rx = Receiver("bob", FullStore(mem, 36_600), BuiltInHandlers.all(), AckSink { _, _ -> })
+        assertEquals(RejectReason.NOT_PERMITTED, assertIs<Outcome.Rejected>(rx.receive("josef", remove("2026-12-02", 1), 11)).reason)
+        assertIs<Outcome.Applied>(rx.receive("josef", remove("2026-12-01", 2), 12))
+        assertIs<Outcome.Applied>(rx.receive("josef", remove("2026-12-03", 2), 13))
     }
 }

@@ -38,5 +38,5 @@
     <string name="sharing_erase_keep_data">Data si nechat</string>
     <string name="sharing_erase_wipe_early">Některé žádosti o odebrání ještě neodešly. Když budete pokračovat, tito příjemci je nedostanou a vaše data jim zůstanou.</string>
     <string name="sharing_erase_wipe_adult">Smaže se vše, co aplikace v telefonu má: data, účty zdrojů, kontakty, klíče i vaše identita v síti. Aplikace se ukončí a začne znovu od začátku.</string>
-    <string name="sharing_erase_wipe_minor">Smažou se vaše zdravotní data, aktivity a přijatá data. Účet nezletilého si ponechá kontakty, rodinnou vazbu a nastavení věku; ty může zrušit jen zákonný zástupce.</string>
+    <string name="sharing_erase_wipe_minor">Smažou se vaše zdravotní data, aktivity a přijatá data a aplikace se odhlásí z Garmin Connect a Withings, aby se data nestáhla znovu. Účet nezletilého si ponechá kontakty, rodinnou vazbu a nastavení věku; ty může zrušit jen zákonný zástupce.</string>
 </resources>

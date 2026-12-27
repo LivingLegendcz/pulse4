@@ -13,9 +13,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BLOCKED_NAMES = {".env", "google-services.json", "service-account.json", "credentials.json", "local.properties"}
-BLOCKED_SUFFIXES = {".jks", ".keystore", ".p12", ".pfx", ".pem", ".key", ".sqlite", ".sqlite3", ".db"}
+BLOCKED_SUFFIXES = {".jks", ".keystore", ".p12", ".pfx", ".pem", ".key", ".sqlite", ".sqlite3", ".db",
+                    ".bks", ".der", ".p8", ".gfdilog", ".enc", ".btsnoop", ".pcap", ".pcapng"}
 PATTERNS = {
-    "private key": re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----"),
+    "private key": re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?-----"),
     "GitHub access token": re.compile(r"(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{30,}|github_pat_[A-Za-z0-9_]{40,}"),
     "Google API key": re.compile(r"AIza[0-9A-Za-z_-]{35}"),
     "AWS access key": re.compile(r"(?:AKIA|ASIA)[0-9A-Z]{16}"),

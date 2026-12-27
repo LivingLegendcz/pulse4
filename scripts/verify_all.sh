@@ -12,6 +12,7 @@ fi
 echo "========================================================================"
 echo " 1/3: Code size budget and Project Unit Tests (:domain, :analytics, :sync, :app ...)"
 echo "========================================================================"
+python3 "$ROOT/scripts/check_public_repo.py"
 python3 "$ROOT/scripts/code_budget.py"
 ./gradlew test :app:testDebugUnitTest
 

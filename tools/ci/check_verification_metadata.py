@@ -23,6 +23,13 @@ def checksums(path):
     return out
 
 
+def configuration(path):
+    """The settings and trust rules above the components. A rule added there would switch checking off for whatever
+    it matches, so the block must come out of a regeneration exactly as it went in."""
+    conf = ET.parse(path).getroot().find(NS + "configuration")
+    return "" if conf is None else "".join(ET.tostring(conf, encoding="unicode").split())
+
+
 def main():
     if len(sys.argv) != 3:
         print(__doc__)
@@ -31,6 +38,9 @@ def main():
     changed = [(k, v, new[k]) for k, v in old.items() if k in new and new[k] != v]
     for (group, name, version, artifact), was, now in changed:
         print(f"CHANGED {group}:{name}:{version} {artifact}: {sorted(was)} -> {sorted(now)}")
+    if configuration(sys.argv[1]) != configuration(sys.argv[2]):
+        print("The <configuration> block (settings, trusted artifacts, keys) changed; refusing to commit.")
+        return 1
     if changed:
         print(f"{len(changed)} pinned checksum(s) changed; refusing to commit the regenerated metadata.")
         return 1

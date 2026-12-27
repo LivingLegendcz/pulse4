@@ -149,6 +149,15 @@ class DataErasure internal constructor(
         )
 
         /**
+         * Odhlásí účty zdrojů (volat z IO, před [wipeHealthData]): s platným přihlášením by další automatický import
+         * smazaná data stáhl znovu.
+         */
+        fun signOutSources(sl: ServiceLocator) {
+            runCatchingCancellable { sl.withings.disconnect() }
+            runCatchingCancellable { sl.garminExt.logout() }
+        }
+
+        /**
          * Smaže zdravotní data, frontu a obsah složek [dataDirs] (viz [healthDataDirs]), nic dalšího. Volající potom
          * znovu načte nastavení z databáze. Vrací tabulky, které se smazat nepodařilo.
          */

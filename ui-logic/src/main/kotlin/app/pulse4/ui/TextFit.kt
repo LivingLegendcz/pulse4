@@ -2,6 +2,15 @@ package app.pulse4.ui
 
 /** Pravidla sazby společná pro všechny texty: co musí zůstat na jednom řádku. */
 object TextFit {
+    private val VALUE_WITH_UNIT = Regex("""([-+]?[\d\s\u00A0.,]*\d)[\s\u00A0]+(\D+)""")
+
+    /** Rozsah hodnot; společnou jednotku napíše jen jednou: „7 088 – 10 780 kroků“. */
+    fun range(low: String, high: String): String {
+        val from = VALUE_WITH_UNIT.matchEntire(low)?.destructured
+        val unit = VALUE_WITH_UNIT.matchEntire(high)?.groupValues?.get(2)
+        return if (from != null && from.component2() == unit) "${from.component1()} – $high" else "$low – $high"
+    }
+
     private const val NBSP = '\u00A0'
     private const val UNITS = "kg|lb|km/h|km|mi/h|mi|ft|m|cm|mm|ms|sp|s|min|hod|h|bpm|kcal|W|%|tepů|MB|kB|B|dB|let|dní|dny|den|days?|hours?|years?|Hz|°C"
 

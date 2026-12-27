@@ -34,4 +34,11 @@ class TextFitTest {
         assertFalse(TextFit.breaksWord("km/h", listOf(3, 4)))
         assertFalse(TextFit.breaksWord("Dnes", listOf(4)))
     }
+
+    @Test
+    fun rangeWritesTheSharedUnitOnce() {
+        assertEquals("7 088 – 10 780 kroků", TextFit.range("7 088 kroků", "10 780 kroků"))
+        assertEquals("1 krok – 5 kroků", TextFit.range("1 krok", "5 kroků"))
+        assertEquals("6 h 40 min – 8 h 5 min", TextFit.range("6 h 40 min", "8 h 5 min"))
+    }
 }

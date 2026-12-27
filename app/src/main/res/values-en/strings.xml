@@ -340,7 +340,7 @@
     <string name="ui_sparovat_zarizeni_rodice_qr">Pair parent\'s device (QR)</string>
     <string name="ui_spektrum_tepovych_zon_garmin_z1z5">TIME IN HEART RATE ZONES · GARMIN Z1–Z5</string>
     <string name="ui_spektrum_vykonovych_zon_watty_z1z5">TIME IN POWER ZONES · WATTS Z1–Z5</string>
-    <string name="ui_sportovni_svety_garmin_connect">SPORTS FROM GARMIN CONNECT</string>
+    <string name="ui_sportovni_svety_garmin_connect">BY SPORT</string>
     <string name="ui_sprint_vo2_max">Sprint / VO2 Max</string>
     <string name="ui_sqlcipher_for_android_zetetic_bsd_style">• SQLCipher for Android (Zetetic) — BSD-style License</string>
     <string name="ui_srovnavaci_matice_ukazatelu">COMPARISON TABLE</string>

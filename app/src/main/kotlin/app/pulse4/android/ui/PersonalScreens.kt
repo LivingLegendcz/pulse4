@@ -3230,7 +3230,7 @@ fun DedicatedMetricDetailScreen(
                         }
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth()) {
-                            StatBox("Nejkratší – Nejdelší noc", "${fmt.sleep(minSleepS)} – ${fmt.sleep(maxSleepS)}", Modifier.weight(1f))
+                            StatBox("Nejkratší – Nejdelší noc", app.pulse4.ui.TextFit.range(fmt.sleep(minSleepS), fmt.sleep(maxSleepS)), Modifier.weight(1f))
                             StatBox("Průměrné skóre spánku", avgScore?.let { "${it.toInt()} / 100" } ?: "—", Modifier.weight(1f))
                         }
                     }
@@ -3644,7 +3644,7 @@ fun DedicatedMetricDetailScreen(
                             StatBox(
                                 if (type == MetricType.STEPS) "Celkem za období" else "Obvyklé pásmo P25–P75",
                                 if (type == MetricType.STEPS) formatMetricValue(type, finite.sum())
-                                else usual?.let { "${formatMetricValue(type, it.low)} – ${formatMetricValue(type, it.high)}" } ?: "—",
+                                else usual?.let { app.pulse4.ui.TextFit.range(formatMetricValue(type, it.low), formatMetricValue(type, it.high)) } ?: "—",
                                 Modifier.weight(1f)
                             )
                         }
@@ -3941,23 +3941,6 @@ fun LazyMetricHistoryListCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (isExpanded && totalCount > 0) {
-                        Box(
-                            modifier = Modifier
-                                .background(cfg.color.copy(alpha = 0.15f), RoundedCornerShape(10.dp))
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = "${shownItems.size}/$totalCount",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = app.pulse4.android.ui.theme.JetBrainsMonoFamily
-                                ),
-                                fontWeight = FontWeight.Bold,
-                                color = cfg.color
-                            )
-                        }
-                    }
-
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -5728,17 +5711,17 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
 
                 val minMaxFormatted = if (finite.isNotEmpty()) {
                     if (type == MetricType.BODY_FAT && bodyUnitMode == BodyUnitMode.KG && rw != null) {
-                        "${fmt.weight(rw * (minV / 100.0))} – ${fmt.weight(rw * (maxV / 100.0))}"
+                        app.pulse4.ui.TextFit.range(fmt.weight(rw * (minV / 100.0)), fmt.weight(rw * (maxV / 100.0)))
                     } else {
-                        "${formatMetricValue(type, minV)} – ${formatMetricValue(type, maxV)}"
+                        app.pulse4.ui.TextFit.range(formatMetricValue(type, minV), formatMetricValue(type, maxV))
                     }
                 } else "—"
 
                 val usualFormatted = if (usual != null) {
                     if (type == MetricType.BODY_FAT && bodyUnitMode == BodyUnitMode.KG && rw != null) {
-                        "${fmt.weight(rw * (usual.low / 100.0))} – ${fmt.weight(rw * (usual.high / 100.0))}"
+                        app.pulse4.ui.TextFit.range(fmt.weight(rw * (usual.low / 100.0)), fmt.weight(rw * (usual.high / 100.0)))
                     } else {
-                        "${formatMetricValue(type, usual.low)} – ${formatMetricValue(type, usual.high)}"
+                        app.pulse4.ui.TextFit.range(formatMetricValue(type, usual.low), formatMetricValue(type, usual.high))
                     }
                 } else "Méně než 7 dní"
 
@@ -6135,7 +6118,7 @@ fun Sport.atmosphere(title: String = ""): SportAtmosphere {
             artworkRes = R.drawable.img_sport_tactical_hero,
             primaryColor = Color(0xFFA855F7),
             secondaryColor = Color(0xFF2DD4BF),
-            disciplineTag = if ("taktic" in lower || "hrádek" in lower) "TAKTICKÁ AKCE" else "MULTISPORT",
+            disciplineTag = if ("taktic" in lower) "TAKTICKÁ AKCE" else "MULTISPORT",
             worldSubtitle = "Trasa v terénu a celková zátěž"
         )
     }

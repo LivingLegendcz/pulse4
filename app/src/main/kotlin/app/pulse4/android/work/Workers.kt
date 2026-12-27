@@ -69,6 +69,7 @@ class HealthConnectWorker(ctx: Context, params: WorkerParameters) : CoroutineWor
         if (!sl.awaitStartupReady()) return@withContext Result.retry()
         // Stejná brána jako ImportWorker: nezletilý čekající na souhlas zákonného zástupce = žádná práce s daty.
         if (runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(true)) return@withContext Result.success()
+        BleSessions.reviveQuiet(applicationContext, sl.garminDirect.address)
         val ran = AutoSyncRunner.forServices(sl)
             .tick(processStartMs = null, toleranceMs = AutoSyncPlanner.WORKER_TOLERANCE_MS, tasks = AutoSyncRunner.LOCAL_TASKS).ran
         // Nová data z Health Connect sdílet hned; místní síť bez internetu je pro sdílení platná cesta.

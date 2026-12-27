@@ -304,21 +304,21 @@ private fun Body3DModeChips(viewMode: Body3DViewMode, onViewModeChange: (Body3DV
             selected = viewMode == Body3DViewMode.MUSCLE,
             onClick = { onViewModeChange(Body3DViewMode.MUSCLE) },
             leadingIcon = { Icon(PulseIcons.Muscle, contentDescription = null, modifier = Modifier.size(15.dp)) },
-            label = { Text(stringResource(R.string.ui_svaly), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
+            label = { Text(stringResource(R.string.ui_svaly), style = MaterialTheme.typography.labelMedium) },
             modifier = Modifier.fillMaxWidth(),
         )
         FilterChip(
             selected = viewMode == Body3DViewMode.FAT,
             onClick = { onViewModeChange(Body3DViewMode.FAT) },
             leadingIcon = { Icon(PulseIcons.BodyFat, contentDescription = null, modifier = Modifier.size(15.dp)) },
-            label = { Text(stringResource(R.string.ui_tuk), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
+            label = { Text(stringResource(R.string.ui_tuk), style = MaterialTheme.typography.labelMedium) },
             modifier = Modifier.fillMaxWidth(),
         )
         FilterChip(
             selected = viewMode == Body3DViewMode.COMPOSITE,
             onClick = { onViewModeChange(Body3DViewMode.COMPOSITE) },
             leadingIcon = { Icon(Icons.Outlined.Autorenew, contentDescription = null, modifier = Modifier.size(15.dp)) },
-            label = { Text(stringResource(R.string.ui_t_3d_mix), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
+            label = { Text(stringResource(R.string.ui_t_3d_mix), style = MaterialTheme.typography.labelMedium) },
             modifier = Modifier.fillMaxWidth(),
         )
     }

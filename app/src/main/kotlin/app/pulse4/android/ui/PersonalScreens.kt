@@ -3230,7 +3230,7 @@ fun DedicatedMetricDetailScreen(
                         }
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth()) {
-                            StatBox("Nejkratší – Nejdelší noc", "${fmt.sleep(minSleepS)} – ${fmt.sleep(maxSleepS)}", Modifier.weight(1f))
+                            StatBox("Nejkratší – Nejdelší noc", app.pulse4.ui.TextFit.range(fmt.sleep(minSleepS), fmt.sleep(maxSleepS)), Modifier.weight(1f))
                             StatBox("Průměrné skóre spánku", avgScore?.let { "${it.toInt()} / 100" } ?: "—", Modifier.weight(1f))
                         }
                     }
@@ -3644,7 +3644,7 @@ fun DedicatedMetricDetailScreen(
                             StatBox(
                                 if (type == MetricType.STEPS) "Celkem za období" else "Obvyklé pásmo P25–P75",
                                 if (type == MetricType.STEPS) formatMetricValue(type, finite.sum())
-                                else usual?.let { "${formatMetricValue(type, it.low)} – ${formatMetricValue(type, it.high)}" } ?: "—",
+                                else usual?.let { app.pulse4.ui.TextFit.range(formatMetricValue(type, it.low), formatMetricValue(type, it.high)) } ?: "—",
                                 Modifier.weight(1f)
                             )
                         }
@@ -3925,7 +3925,7 @@ fun LazyMetricHistoryListCard(
                         )
                         Text(
                             text = when {
-                                !isExpanded -> "Klepnutím rozbalíte a načtete jednotlivé hodnoty"
+                                !isExpanded -> "Jednotlivé hodnoty"
                                 isInitialLoading && loadedItems.isEmpty() -> "Načítání záznamů…"
                                 hasMore -> "Zobrazeno ${shownItems.size} z $totalCount · rolujte pro starší"
                                 shownItems.isEmpty() -> stringResource(R.string.ui_zatim_zadne_historicke_hodnoty)
@@ -3941,23 +3941,6 @@ fun LazyMetricHistoryListCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (isExpanded && totalCount > 0) {
-                        Box(
-                            modifier = Modifier
-                                .background(cfg.color.copy(alpha = 0.15f), RoundedCornerShape(10.dp))
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = "${shownItems.size}/$totalCount",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = app.pulse4.android.ui.theme.JetBrainsMonoFamily
-                                ),
-                                fontWeight = FontWeight.Bold,
-                                color = cfg.color
-                            )
-                        }
-                    }
-
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -4095,16 +4078,36 @@ fun LazyMetricHistoryListCard(
                                 }
 
                                 MetricType.WEIGHT -> {
-                                    Row(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                    ContentWithActions(
+                                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                        actions = {
+                                            Row {
+                                                TextButton(onClick = {
+                                                    scope.launch(Dispatchers.IO) {
+                                                        val ok = sl.withings.forwardSingleWeightToChild(obs, System.currentTimeMillis(), excludeFromParent = true)
+                                                        onStatusMessage?.invoke(
+                                                            if (ok) "Váha ${fmt.weight(obs.value)} odeslána do telefonu dítěte."
+                                                            else "Nejprve vyberte kontakt dítěte v Nastavení → Váha."
+                                                        )
+                                                        onRefreshRequested?.invoke()
+                                                    }
+                                                }) {
+                                                    Text(stringResource(R.string.ui_poslat_diteti), style = MaterialTheme.typography.labelSmall, color = Color(0xFF38BDF8), maxLines = 1, softWrap = false)
+                                                }
+                                                TextButton(onClick = {
+                                                    scope.launch(Dispatchers.IO) {
+                                                        sl.withings.markWrong(obs.id, System.currentTimeMillis())
+                                                        onRefreshRequested?.invoke()
+                                                    }
+                                                }) {
+                                                    Text(stringResource(R.string.ui_cizi), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), maxLines = 1, softWrap = false)
+                                                }
+                                            }
+                                        },
                                     ) {
-                                        Column(Modifier.weight(1f)) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
+                                        Column {
+                                            FlowRow(
+                                                itemVerticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
                                                 Text(
@@ -4131,28 +4134,6 @@ fun LazyMetricHistoryListCard(
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = Color(0xFF94A3B8)
                                             )
-                                        }
-                                        Row {
-                                            TextButton(onClick = {
-                                                scope.launch(Dispatchers.IO) {
-                                                    val ok = sl.withings.forwardSingleWeightToChild(obs, System.currentTimeMillis(), excludeFromParent = true)
-                                                    onStatusMessage?.invoke(
-                                                        if (ok) "Váha ${fmt.weight(obs.value)} odeslána do telefonu dítěte."
-                                                        else "Nejprve vyberte kontakt dítěte v Nastavení → Váha."
-                                                    )
-                                                    onRefreshRequested?.invoke()
-                                                }
-                                            }) {
-                                                Text(stringResource(R.string.ui_poslat_diteti), style = MaterialTheme.typography.labelSmall, color = Color(0xFF38BDF8), maxLines = 1, softWrap = false)
-                                            }
-                                            TextButton(onClick = {
-                                                scope.launch(Dispatchers.IO) {
-                                                    sl.withings.markWrong(obs.id, System.currentTimeMillis())
-                                                    onRefreshRequested?.invoke()
-                                                }
-                                            }) {
-                                                Text(stringResource(R.string.ui_cizi), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), maxLines = 1, softWrap = false)
-                                            }
                                         }
                                     }
                                 }
@@ -5728,17 +5709,17 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
 
                 val minMaxFormatted = if (finite.isNotEmpty()) {
                     if (type == MetricType.BODY_FAT && bodyUnitMode == BodyUnitMode.KG && rw != null) {
-                        "${fmt.weight(rw * (minV / 100.0))} – ${fmt.weight(rw * (maxV / 100.0))}"
+                        app.pulse4.ui.TextFit.range(fmt.weight(rw * (minV / 100.0)), fmt.weight(rw * (maxV / 100.0)))
                     } else {
-                        "${formatMetricValue(type, minV)} – ${formatMetricValue(type, maxV)}"
+                        app.pulse4.ui.TextFit.range(formatMetricValue(type, minV), formatMetricValue(type, maxV))
                     }
                 } else "—"
 
                 val usualFormatted = if (usual != null) {
                     if (type == MetricType.BODY_FAT && bodyUnitMode == BodyUnitMode.KG && rw != null) {
-                        "${fmt.weight(rw * (usual.low / 100.0))} – ${fmt.weight(rw * (usual.high / 100.0))}"
+                        app.pulse4.ui.TextFit.range(fmt.weight(rw * (usual.low / 100.0)), fmt.weight(rw * (usual.high / 100.0)))
                     } else {
-                        "${formatMetricValue(type, usual.low)} – ${formatMetricValue(type, usual.high)}"
+                        app.pulse4.ui.TextFit.range(formatMetricValue(type, usual.low), formatMetricValue(type, usual.high))
                     }
                 } else "Méně než 7 dní"
 
@@ -6135,7 +6116,7 @@ fun Sport.atmosphere(title: String = ""): SportAtmosphere {
             artworkRes = R.drawable.img_sport_tactical_hero,
             primaryColor = Color(0xFFA855F7),
             secondaryColor = Color(0xFF2DD4BF),
-            disciplineTag = if ("taktic" in lower || "hrádek" in lower) "TAKTICKÁ AKCE" else "MULTISPORT",
+            disciplineTag = if ("taktic" in lower) "TAKTICKÁ AKCE" else "MULTISPORT",
             worldSubtitle = "Trasa v terénu a celková zátěž"
         )
     }
@@ -7328,15 +7309,43 @@ internal fun ActivityCardItem(
                     .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
                 // Horní řádek: disciplína z Garmin API + P2P odznak + čas + skleněné tlačítko Porovnat
-                Row(
+                ContentWithActions(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    actions = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                fmt.timeOrDate(a.startUtcMs, a.zoneId, a.localDate),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFE2E8F0),
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            androidx.compose.material3.Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (isChecked) Color(0xFF38BDF8) else Color(0xAA0A1320),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isChecked) Color.White else Color.White.copy(alpha = 0.22f)
+                                ),
+                                modifier = Modifier.clickable { onToggleCompare(!isChecked) }
+                            ) {
+                                Text(
+                                    text = if (isChecked) "✓ Porovnat" else "Porovnat",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp,
+                                    color = if (isChecked) Color(0xFF050911) else Color(0xFFCBD5E1),
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp)
+                                )
+                            }
+                        }
+                    },
                 ) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.weight(1f)
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         androidx.compose.material3.Surface(
                             shape = RoundedCornerShape(50),
@@ -7379,36 +7388,6 @@ internal fun ActivityCardItem(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
-                        }
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            fmt.timeOrDate(a.startUtcMs, a.zoneId, a.localDate),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFE2E8F0),
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        androidx.compose.material3.Surface(
-                            shape = RoundedCornerShape(50),
-                            color = if (isChecked) Color(0xFF38BDF8) else Color(0xAA0A1320),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isChecked) Color.White else Color.White.copy(alpha = 0.22f)
-                            ),
-                            modifier = Modifier.clickable { onToggleCompare(!isChecked) }
-                        ) {
-                            Text(
-                                text = if (isChecked) "✓ Porovnat" else "Porovnat",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp,
-                                color = if (isChecked) Color(0xFF050911) else Color(0xFFCBD5E1),
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp)
-                            )
                         }
                     }
                 }

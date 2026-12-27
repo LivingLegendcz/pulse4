@@ -63,7 +63,7 @@ internal object GarminDirectTexts {
         "u ostatních se uloží odhad délky spánku."
     const val WARNING = "Používáte Garmin Connect? Nechte hodinky, jak jsou, a zvolte čtení vedle Garmin Connect: " +
         "když si Garmin Connect bere data z hodinek, Pulse4 si uloží jejich kopii a do přenosu nezasahuje. " +
-        "Vyzkoušené je to na hodinkách fenix 7; stejná data jdou načíst i přes „Načíst Garmin“ nebo kabelem USB-C."
+        "Nemusí to fungovat se všemi modely hodinek; stejná data jdou načíst i přes „Načíst Garmin“ nebo kabelem USB-C."
     const val COEXIST_ON = "Hodinky zůstávají v Garmin Connect, Pulse4 si ukládá kopii dat"
     const val LISTEN_HOW = "Data přijdou, když si je vezme Garmin Connect. Hned to vyvoláte tak, že ho otevřete a stáhnete obrazovku prstem dolů."
 

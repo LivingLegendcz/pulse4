@@ -341,7 +341,7 @@
     <string name="ui_sparovat_zarizeni_rodice_qr">Spárovat zařízení rodiče (QR)</string>
     <string name="ui_spektrum_tepovych_zon_garmin_z1z5">ČAS V TEPOVÝCH ZÓNÁCH · GARMIN Z1–Z5</string>
     <string name="ui_spektrum_vykonovych_zon_watty_z1z5">ČAS VE VÝKONOVÝCH ZÓNÁCH · WATTY Z1–Z5</string>
-    <string name="ui_sportovni_svety_garmin_connect">SPORTY Z GARMIN CONNECT</string>
+    <string name="ui_sportovni_svety_garmin_connect">PODLE SPORTU</string>
     <string name="ui_sprint_vo2_max">Sprint / VO2 Max</string>
     <string name="ui_sqlcipher_for_android_zetetic_bsd_style">• SQLCipher for Android (Zetetic) — BSD-style License</string>
     <string name="ui_srovnavaci_matice_ukazatelu">SROVNÁVACÍ TABULKA</string>
@@ -386,7 +386,7 @@
     <string name="ui_tento_rok">Tento rok</string>
     <string name="ui_tep">TEP</string>
     <string name="ui_tep_pri_mereni_bpm">Tep při měření (bpm)</string>
-    <string name="ui_tep_tempo_vyska_kadence_vykon_a">Tep, tempo, výška, kadence, výkon a čas v zónách</string>
+    <string name="ui_tep_tempo_vyska_kadence_vykon_a">Tep, tempo, výška a zóny</string>
     <string name="ui_treninkova_architektura">Plánování tréninku</string>
     <string name="ui_treninkova_zatez">Tréninková zátěž</string>
     <string name="ui_tuk">Tuk</string>

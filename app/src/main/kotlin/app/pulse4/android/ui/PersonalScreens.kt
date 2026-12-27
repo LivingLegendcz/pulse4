@@ -2080,7 +2080,7 @@ fun BodyCompositionStackedBar(
                     }
                 }
 
-                Row(
+                FlowRow(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -2800,10 +2800,10 @@ fun DedicatedMetricDetailScreen(
             .padding(14.dp)
     ) {
         // Dedikovaná hlavička s návratem na Dnes
-        Row(
+        FlowRow(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            itemVerticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onBack) {
@@ -2856,14 +2856,14 @@ fun DedicatedMetricDetailScreen(
         Spacer(Modifier.height(8.dp))
 
         // Volba časového okna + přepínač bodů měření v grafech
-        Row(
+        FlowRow(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
                 .background(Color(0xFF131722))
                 .padding(horizontal = 10.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            itemVerticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 listOf(7, 14, 30, 90).forEach { d ->
@@ -2994,10 +2994,10 @@ fun DedicatedMetricDetailScreen(
                     border = BorderStroke(1.dp, cfg.color.copy(alpha = 0.35f))
                 ) {
                     Column(Modifier.padding(16.dp)) {
-                        Row(
+                        FlowRow(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            itemVerticalAlignment = Alignment.CenterVertically
                         ) {
                             Column {
                                 Text(stringResource(R.string.ui_vysledek_elektrokardiogramu_ecg), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFF43F5E))
@@ -3030,7 +3030,7 @@ fun DedicatedMetricDetailScreen(
                         }
                         val hrDisplay = ecgDetails.heartRate?.takeIf { it > 0 }
                             ?: if (latestObs.type == MetricType.ECG_HR) latestObs.value.toInt().takeIf { it > 0 } else null
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column {
                                 Text(
                                     text = qtcDisplay,
@@ -3071,10 +3071,10 @@ fun DedicatedMetricDetailScreen(
                     border = BorderStroke(1.dp, Color(0xFF1E293B))
                 ) {
                     Column(Modifier.padding(14.dp)) {
-                        Row(
+                        FlowRow(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            itemVerticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Outlined.Timeline, contentDescription = null, tint = Color(0xFFF43F5E), modifier = Modifier.size(16.dp))
@@ -3134,7 +3134,7 @@ fun DedicatedMetricDetailScreen(
                     border = BorderStroke(1.dp, cfg.color.copy(alpha = 0.4f))
                 ) {
                     Column(Modifier.padding(16.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
                             Column {
                                 Text(stringResource(R.string.ui_posledni_zaznamenany_spanek), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFBAE6FD))
                                 Text("Noc ${latestObs.localDate?.let(fmt::date) ?: fmt.time(latestObs.startUtcMs, latestObs.zoneId)}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
@@ -3150,7 +3150,7 @@ fun DedicatedMetricDetailScreen(
                             )
                         }
                         Spacer(Modifier.height(12.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.Bottom) {
                             Column {
                                 Text(fmt.sleep(latestObs.value), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
                                 Spacer(Modifier.height(4.dp))
@@ -3606,7 +3606,7 @@ fun DedicatedMetricDetailScreen(
                             )
                         }
                         Column(Modifier.padding(16.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
                                 Column {
                                     Text(cfg.title.uppercase(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFCBD5E1))
                                     // Denní souhrn (kroky, stres, BB, klidový tep) nemá čas měření, jen den (H1-V09).
@@ -4103,12 +4103,12 @@ fun LazyMetricHistoryListCard(
                                     val sc = sleepScoresByDate[obs.localDate ?: ""]
                                     val det = sleepDetailsByDate[obs.localDate ?: ""]
                                     val awakeText = det?.awakeCount?.let { " · Probuzení: ${it}×" }.orEmpty()
-                                    Row(
+                                    FlowRow(
                                         Modifier
                                             .fillMaxWidth()
                                             .padding(horizontal = 12.dp, vertical = 10.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                        itemVerticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column {
                                             Text(
@@ -4799,10 +4799,10 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                     Spacer(Modifier.height(14.dp))
 
                     // FOTOGRAFICKÝ KARUSEL KORELAČNÍCH SCÉN (7 připravených kombinací)
-                    Row(
+                    FlowRow(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        itemVerticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(stringResource(R.string.ui_korelacni_sceny_vice_metrik_najednou),
                             style = MaterialTheme.typography.labelSmall,
@@ -4895,10 +4895,10 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                             .padding(10.dp),
                                         verticalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Row(
+                                        FlowRow(
                                             Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
+                                            itemVerticalAlignment = Alignment.CenterVertically
                                         ) {
                                             // Dvojitý svítící prstenec korelace
                                             Box(
@@ -5398,7 +5398,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                 )
                             }
 
-                            Row(
+                            FlowRow(
                                 Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
@@ -6909,13 +6909,8 @@ fun ActivitiesScreen(
                             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(Modifier.weight(1f)) {
+                            FitColumns(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                Column {
                                     Text(
                                         fmt.km(summaryStats.distM),
                                         style = MaterialTheme.typography.titleMedium.copy(
@@ -6926,7 +6921,7 @@ fun ActivitiesScreen(
                                     )
                                     Text(stringResource(R.string.ui_vzdalenost), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 10.sp)
                                 }
-                                Column(Modifier.weight(1f)) {
+                                Column {
                                     Text(
                                         fmt.duration(summaryStats.timeS),
                                         style = MaterialTheme.typography.titleMedium.copy(
@@ -6937,7 +6932,7 @@ fun ActivitiesScreen(
                                     )
                                     Text(stringResource(R.string.ui_cas_pohybu), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 10.sp)
                                 }
-                                Column(Modifier.weight(0.85f)) {
+                                Column {
                                     Text(
                                         fmt.elevation(summaryStats.ascentM),
                                         style = MaterialTheme.typography.titleMedium.copy(
@@ -6948,7 +6943,7 @@ fun ActivitiesScreen(
                                     )
                                     Text(stringResource(R.string.ui_prevyseni), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 10.sp)
                                 }
-                                Column(Modifier.weight(0.85f)) {
+                                Column {
                                     Text(
                                         "${summaryStats.calories.toInt()} kcal",
                                         style = MaterialTheme.typography.titleMedium.copy(
@@ -6971,10 +6966,10 @@ fun ActivitiesScreen(
         if (aggregates.availableSports.isNotEmpty()) {
             item(key = "sport_worlds_strip") {
                 Column(Modifier.fillMaxWidth()) {
-                    Row(
+                    FlowRow(
                         Modifier.fillMaxWidth().padding(bottom = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        itemVerticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(stringResource(R.string.ui_sportovni_svety_garmin_connect),
                             style = MaterialTheme.typography.labelSmall,
@@ -7045,10 +7040,10 @@ fun ActivitiesScreen(
                                             .padding(horizontal = 10.dp, vertical = 8.dp),
                                         verticalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Row(
+                                        FlowRow(
                                             Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
+                                            itemVerticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Box(
                                                 Modifier
@@ -7531,15 +7526,10 @@ internal fun ActivityCardItem(
                     ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+                    FitColumns(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
                         when (a.sport) {
                             Sport.STRENGTH -> {
-                                Column(Modifier.weight(1f)) {
+                                Column {
                                     Text(
                                         a.movingTimeS?.let(fmt::duration) ?: "—",
                                         style = MaterialTheme.typography.titleMedium,
@@ -7548,7 +7538,7 @@ internal fun ActivityCardItem(
                                     )
                                     Text(stringResource(R.string.ui_cas_treninku), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
-                                Column(Modifier.weight(1f)) {
+                                Column {
                                     Text(
                                         a.caloriesKcal?.let { "${it.toInt()} kcal" } ?: "—",
                                         style = MaterialTheme.typography.titleMedium,
@@ -7557,7 +7547,7 @@ internal fun ActivityCardItem(
                                     )
                                     Text(stringResource(R.string.ui_kalorie), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
-                                Column(Modifier.weight(1f)) {
+                                Column {
                                     Text(
                                         a.avgHeartRate?.let { "$it bpm" } ?: "—",
                                         style = MaterialTheme.typography.titleMedium,
@@ -7566,7 +7556,7 @@ internal fun ActivityCardItem(
                                     )
                                     Text(stringResource(R.string.ui_prum_tep), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
-                                Column(Modifier.weight(0.9f)) {
+                                Column {
                                     Text(
                                         a.maxHeartRate?.let { "$it bpm" } ?: (a.trainingLoad?.let { "TL ${it.toInt()}" } ?: "—"),
                                         style = MaterialTheme.typography.titleMedium,
@@ -7577,7 +7567,7 @@ internal fun ActivityCardItem(
                                 }
                             }
                             Sport.CYCLING -> {
-                                Column(Modifier.weight(1f)) {
+                                Column {
                                     Text(
                                         fmt.km(a.distanceM),
                                         style = MaterialTheme.typography.titleMedium,
@@ -7586,7 +7576,7 @@ internal fun ActivityCardItem(
                                     )
                                     Text(stringResource(R.string.ui_vzdalenost_2), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
-                                Column(Modifier.weight(1f)) {
+                                Column {
                                     Text(
                                         a.movingTimeS?.let(fmt::duration) ?: "—",
                                         style = MaterialTheme.typography.titleMedium,
@@ -7595,7 +7585,7 @@ internal fun ActivityCardItem(
                                     )
                                     Text(stringResource(R.string.ui_cas_jizdy), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
-                                Column(Modifier.weight(1f)) {
+                                Column {
                                     Text(
                                         fmt.speed(speedMps),
                                         style = MaterialTheme.typography.titleMedium,
@@ -7604,7 +7594,7 @@ internal fun ActivityCardItem(
                                     )
                                     Text(stringResource(R.string.ui_rychlost), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
-                                Column(Modifier.weight(0.9f)) {
+                                Column {
                                     Text(
                                         a.avgPowerW?.let { "${it.toInt()} W" } ?: (a.avgHeartRate?.let { "$it bpm" } ?: "—"),
                                         style = MaterialTheme.typography.titleMedium,
@@ -7615,7 +7605,7 @@ internal fun ActivityCardItem(
                                 }
                             }
                             else -> {
-                                Column(Modifier.weight(1f)) {
+                                Column {
                                     Text(
                                         fmt.km(a.distanceM),
                                         style = MaterialTheme.typography.titleMedium,
@@ -7624,7 +7614,7 @@ internal fun ActivityCardItem(
                                     )
                                     Text(stringResource(R.string.ui_vzdalenost_2), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
-                                Column(Modifier.weight(1f)) {
+                                Column {
                                     Text(
                                         a.movingTimeS?.let(fmt::duration) ?: "—",
                                         style = MaterialTheme.typography.titleMedium,
@@ -7633,7 +7623,7 @@ internal fun ActivityCardItem(
                                     )
                                     Text(stringResource(R.string.ui_cas_pohybu_2), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
-                                Column(Modifier.weight(1f)) {
+                                Column {
                                     Text(
                                         fmt.pace(paceSPerKm),
                                         style = MaterialTheme.typography.titleMedium,
@@ -7642,7 +7632,7 @@ internal fun ActivityCardItem(
                                     )
                                     Text(stringResource(R.string.ui_tempo), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
-                                Column(Modifier.weight(0.9f)) {
+                                Column {
                                     Text(
                                         a.avgHeartRate?.let { "$it bpm" } ?: "—",
                                         style = MaterialTheme.typography.titleMedium,
@@ -7659,10 +7649,10 @@ internal fun ActivityCardItem(
                 // Spodní pás Garmin Firstbeat telemetrie (čisté typografické kapsle bez ikonek)
                 if (a.ascentM != null || a.caloriesKcal != null || a.aerobicTe != null || a.avgPowerW != null || a.trainingLoad != null) {
                     Spacer(Modifier.height(8.dp))
-                    Row(
+                    FlowRow(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         a.ascentM?.takeIf { it >= 5.0 }?.let { asc ->
                             TelemetryPillBadge(
@@ -8042,10 +8032,10 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                 }
                 Column(Modifier.padding(18.dp)) {
                     // Horní lišta: Návrat + Disciplína + P2P odznak
-                    Row(
+                    FlowRow(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        itemVerticalAlignment = Alignment.CenterVertically
                     ) {
                         androidx.compose.material3.Surface(
                             shape = RoundedCornerShape(50),
@@ -8155,12 +8145,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     ) {
                         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
                             if (range != null) {
-                                Row(
+                                FlowRow(
                                     Modifier
                                         .fillMaxWidth()
                                         .padding(bottom = 8.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    itemVerticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(stringResource(R.string.ui_aktivni_vyrez_useku_na_grafu),
                                         style = MaterialTheme.typography.labelSmall,
@@ -8177,8 +8167,8 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                 }
                             }
                             // 1. řada hlavních metrik
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Column(Modifier.weight(1f)) {
+                            FitColumns(Modifier.fillMaxWidth()) {
+                                Column {
                                     Text(
                                         if (act.sport == Sport.STRENGTH && (dist == null || dist <= 0.0)) {
                                             dom?.steps?.let { "$it" } ?: "—"
@@ -8195,7 +8185,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         color = Color(0xFF94A3B8)
                                     )
                                 }
-                                Column(Modifier.weight(1f)) {
+                                Column {
                                     Text(
                                         fmt.duration(durationS),
                                         style = MaterialTheme.typography.titleLarge,
@@ -8208,7 +8198,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         color = Color(0xFF94A3B8)
                                     )
                                 }
-                                Column(Modifier.weight(1f)) {
+                                Column {
                                     val thirdValue = when (act.sport) {
                                         Sport.CYCLING -> speedMps?.let { fmt.speed(it) } ?: fmt.pace(pace)
                                         Sport.STRENGTH -> dom?.avgPowerW?.let { "${it.toInt()} W" } ?: (dom?.trainingLoad?.let { "TL ${it.toInt()}" } ?: "—")
@@ -8239,8 +8229,8 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                             Spacer(Modifier.height(10.dp))
 
                             // 2. řada hlavních metrik
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Column(Modifier.weight(1f)) {
+                            FitColumns(Modifier.fillMaxWidth()) {
+                                Column {
                                     Text(
                                         act.avgHeartRate?.let { "$it bpm" } ?: "—",
                                         style = MaterialTheme.typography.titleMedium,
@@ -8253,7 +8243,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         color = Color(0xFF94A3B8)
                                     )
                                 }
-                                Column(Modifier.weight(1f)) {
+                                Column {
                                     Text(
                                         app.pulse4.ui.ActivityClimb.up(ascent, fmt),
                                         style = MaterialTheme.typography.titleMedium,
@@ -8266,7 +8256,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         color = Color(0xFF94A3B8)
                                     )
                                 }
-                                Column(Modifier.weight(1f)) {
+                                Column {
                                     Text(
                                         dom?.caloriesKcal?.let { "${it.toInt()} kcal" } ?: "—",
                                         style = MaterialTheme.typography.titleMedium,
@@ -8403,10 +8393,10 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
             ) {
                 Column(Modifier.padding(16.dp)) {
                     val pts = route.filterNotNull()
-                    Row(
+                    FlowRow(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        itemVerticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
@@ -8892,10 +8882,10 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                             .padding(vertical = 5.dp)
                                     ) {
                                         Column(Modifier.padding(12.dp)) {
-                                            Row(
+                                            FlowRow(
                                                 Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
+                                                itemVerticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Box(
@@ -8967,10 +8957,10 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Column(Modifier.padding(12.dp)) {
-                                            Row(
+                                            FlowRow(
                                                 Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
+                                                itemVerticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                     Box(Modifier.size(7.dp).background(Color(0xFF38BDF8), CircleShape))
@@ -9057,10 +9047,10 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                 onCursor = { cursor = it },
                                 onRange = { range = it }
                             )
-                            Row(
+                            FlowRow(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                itemVerticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(stringResource(R.string.ui_oznacit_usek_tazenim), style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
@@ -9138,10 +9128,10 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                             )
                         }
                         Column(Modifier.padding(16.dp)) {
-                            Row(
+                            FlowRow(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                itemVerticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(9.dp).background(Color(0xFFFB7185), CircleShape))
@@ -9193,10 +9183,10 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         .padding(vertical = 3.dp)
                                 ) {
                                     Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                                        Row(
+                                        FlowRow(
                                             Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
+                                            itemVerticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 Box(Modifier.size(7.dp).background(zColor, CircleShape))
@@ -9265,10 +9255,10 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                             )
                         }
                         Column(Modifier.padding(16.dp)) {
-                            Row(
+                            FlowRow(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                itemVerticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(9.dp).background(Color(0xFFF59E0B), CircleShape))
@@ -9294,7 +9284,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         .padding(vertical = 3.dp)
                                 ) {
                                     Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                                        Row(
+                                        FlowRow(
                                             Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
@@ -9361,10 +9351,10 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                             )
                         }
                         Column(Modifier.padding(16.dp)) {
-                            Row(
+                            FlowRow(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                itemVerticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(9.dp).background(Color(0xFFF59E0B), CircleShape))
@@ -9461,10 +9451,10 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                             )
                         }
                         Column(Modifier.padding(16.dp)) {
-                            Row(
+                            FlowRow(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                itemVerticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(9.dp).background(detailAtmo.primaryColor, CircleShape))
@@ -9592,12 +9582,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
                             ) {
                                 Column(Modifier.padding(12.dp)) {
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text(formatSplitTypeLabel(sp.splitType), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.ExtraBold, color = Color.White)
                                         Text("${sp.noOfSplits}× úsek · ${fmt.duration(sp.durationS)}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8))
                                     }
                                     Spacer(Modifier.height(4.dp))
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text("Vzdál.: ${fmt.km(sp.distanceM)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
                                         Text("Tempo: ${fmt.pace(spPace)}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF34D399))
                                         sp.avgCadence?.takeIf { it > 0 }?.let {
@@ -9662,10 +9652,10 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                             )
                         }
                         Column(Modifier.padding(16.dp)) {
-                            Row(
+                            FlowRow(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                itemVerticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(9.dp).background(Color(0xFFC084FC), CircleShape))
@@ -10115,10 +10105,10 @@ fun ActivityCompareScreen(
                     )
                 }
                 Column(Modifier.padding(16.dp)) {
-                    Row(
+                    FlowRow(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        itemVerticalAlignment = Alignment.CenterVertically
                     ) {
                         androidx.compose.material3.Surface(
                             shape = RoundedCornerShape(50),

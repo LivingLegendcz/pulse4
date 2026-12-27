@@ -543,7 +543,7 @@ internal fun GlobalSharingSection(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
             ) {
                 Column(Modifier.padding(14.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
                         Text(
                             "Sdílím · ${pluralStringResource(R.plurals.ui2_recipients, g.recipients.size, g.recipients.size)} · " +
                                 "${pluralStringResource(R.plurals.ui2_fields, g.fields.size, g.fields.size)}",

@@ -6,7 +6,7 @@ import app.pulse4.ui.TextFit
 internal object TextBreaks {
     private const val UNITS = "kg|lb|km|mi|m|cm|ms|s|min|h|bpm|kcal|W|%|tepů|MB|kB|B|dB|let|dní|dny|den|days?|hours?|years?"
     private val DATE_BEFORE = Regex("""\d{1,2}\.$""")
-    private val DATE_AFTER = Regex("""^\d{1,4}(\.|\b)""")
+    private val DATE_AFTER = Regex("""^(\d{1,2}\.|\d{4}\b)""")
     private val NUMBER_BEFORE = Regex("""\d$""")
     private val UNIT_AFTER = Regex("""^($UNITS)(\b|$|(?<=%))""")
 

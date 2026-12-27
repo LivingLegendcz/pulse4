@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -394,7 +395,7 @@ private fun LiveCard(snap: MorningHrvSnapshot, connection: HrConnectionState, on
             color = if (snap.phase == MorningHrvPhase.SETTLING) Muted else Accent,
         )
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         BigStat("Tep", snap.liveBpm?.toString() ?: "–", "bpm")
         BigStat("RMSSD", snap.liveRmssdMs?.let { fmt0(it) } ?: "–", "ms")
         BigStat("Údery", snap.beats.toString(), "")

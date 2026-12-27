@@ -447,10 +447,10 @@ fun SinglestatCard(
 
                 when (reading) {
                     is Reading.Value -> {
-                        Row(
+                        FlowRow(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Bottom
+                            itemVerticalAlignment = Alignment.Bottom
                         ) {
                             Text(
                                 reading.value,
@@ -492,11 +492,7 @@ fun SinglestatCard(
                         }
                         Spacer(Modifier.height(4.dp))
                         val syncMs = reading.fetchedAtUtcMs.takeIf { it > 0L } ?: lastSyncMs?.takeIf { it > 0L }
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(
                                 measuredLabel ?: "Měřeno ${fmt.time(reading.measuredAtUtcMs)}",
                                 style = MaterialTheme.typography.labelSmall,
@@ -762,7 +758,7 @@ private fun ChartXAxisLabels(
             Text(xLabels[s], style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1, softWrap = false)
         }
     } else {
-        Row(
+        FlowRow(
             Modifier
                 .fillMaxWidth()
                 .padding(start = startPadding, top = topPadding),

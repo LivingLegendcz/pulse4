@@ -6619,7 +6619,7 @@ fun ActivitiesScreen(
                                 .background(Color(0xFFF59E0B), CircleShape)
                         )
                         Text(
-                            "MOJE: ${aggregates.myCount} · SDÍLENÉ SE MNOU: ${aggregates.sharedCount}",
+                            "MOJE:\u00A0${aggregates.myCount} · OD BLÍZKÝCH:\u00A0${aggregates.sharedCount}",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = app.pulse4.android.ui.theme.JetBrainsMonoFamily
                             ),

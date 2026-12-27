@@ -344,7 +344,8 @@ levně ověřuje a po zániku se obnoví sama.
   heslo se maže jen po známé odpovědi „špatné heslo“; neznámá hláška obnovu jen pozastaví do ručního přihlášení.
 - **Diagnostika:** kromě kroků SSO / přihlášení heslem / 2FA zaznamenává také výsledek ověření a stáří relace v minutách
   (`SESSION alive(age=95m)`, `dead(age=…)`, `unknown(…)`), aby šla skutečná životnost odečíst z telefonu; stavový řádek uvádí
-  interval automatického importu.
+  interval automatického importu. Řádek `SYNC WEIGHT=2,ECG=96,…,DROPPED=0` uvádí počet vážení v dávce, uložených hodnot EKG
+  (až čtyři na záznam) a hodnot zahozených mimo přípustný rozsah.
 - **Uživatel dostane výzvu jen když je člověk opravdu potřeba:** Withings chce ověřovací kód (2FA / e-mail / SMS),
   odmítl heslo (změněné heslo), třikrát po sobě zamkl přihlášení, nebo není uloženo heslo a tiché SSO nestačí; navíc
   informativně po 6 selháních v řadě (aplikace přitom zkouší dál). Výzva uvádí důvod.

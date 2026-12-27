@@ -265,7 +265,7 @@ private fun RecoveryConfirmDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(title)) },
-        text = { Text(stringResource(text)) },
+        text = { DialogText(stringResource(text)) },
         confirmButton = {
             TextButton(onClick = onConfirm) { Text(stringResource(action), color = RecoveryDanger, fontWeight = FontWeight.Bold) }
         },

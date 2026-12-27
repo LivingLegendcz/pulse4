@@ -647,7 +647,7 @@ private fun rememberLeaveAction(running: Boolean, onCancelMeasurement: () -> Uni
         AlertDialog(
             onDismissRequest = { confirmLeave = false },
             title = { Text(stringResource(R.string.ui2_hrv_leave_title)) },
-            text = { Text(stringResource(R.string.ui2_hrv_leave_text)) },
+            text = { DialogText(stringResource(R.string.ui2_hrv_leave_text)) },
             confirmButton = { Button(onClick = { confirmLeave = false }) { Text(stringResource(R.string.ui2_hrv_leave_keep)) } },
             dismissButton = {
                 TextButton(

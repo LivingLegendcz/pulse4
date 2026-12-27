@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -181,7 +183,7 @@ internal fun DataErasureCard(sl: ServiceLocator) {
             onDismissRequest = { preview = null },
             title = { Text(stringResource(R.string.sharing_erase_title), fontWeight = FontWeight.ExtraBold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(stringResource(R.string.sharing_erase_confirm_steps, p.ownGrants, p.circlesToLeave, p.circlesToHandOver))
                     Text(stringResource(R.string.sharing_erase_confirm_backup), style = MaterialTheme.typography.bodySmall)
                     Text(stringResource(R.string.sharing_erase_confirm_irreversible), style = MaterialTheme.typography.bodySmall, color = warning)
@@ -209,7 +211,7 @@ internal fun DataErasureCard(sl: ServiceLocator) {
             onDismissRequest = { confirmWipe = false },
             title = { Text(stringResource(R.string.sharing_erase_wipe), fontWeight = FontWeight.ExtraBold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (!leftPhone) Text(stringResource(R.string.sharing_erase_wipe_early), color = warning)
                     Text(stringResource(if (isMinor) R.string.sharing_erase_wipe_minor else R.string.sharing_erase_wipe_adult))
                 }

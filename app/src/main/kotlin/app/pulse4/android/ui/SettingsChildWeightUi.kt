@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -263,7 +265,7 @@ internal fun ChildWeightCard(
                         onDismissRequest = { addChildFor = null },
                         title = { Text("Přidat dítě ${child.displayName}") },
                         text = {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 if (addChildCandidates.isEmpty()) {
                                     Text(stringResource(R.string.ui_na_uctu_withings_neni_zadny_detsky))
                                 } else {

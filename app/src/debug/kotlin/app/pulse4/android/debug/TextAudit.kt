@@ -186,7 +186,7 @@ internal class TextAudit(private val context: Context, private val sl: ServiceLo
                 val lines = (listOf(0) + ends).zipWithNext { from, to -> text.substring(from, minOf(to, text.length)) }.joinToString("|")
                 broken.forEach { finding(it.name, where, lines) }
             }
-            if (clippedSideways(node)) finding("CLIPPED", where, text)
+            if (clippedSideways(node)) finding("CLIPPED", where, "$text (vidět ${node.boundsInRoot.width.toInt()} z ${node.size.width} px)")
         }
     }
 
@@ -259,7 +259,7 @@ internal class TextAudit(private val context: Context, private val sl: ServiceLo
 
         /** Spodní lišta, šipka zpět a tlačítka, která otevírají jinou aplikaci nebo systémové okno. */
         val SKIP = Regex(
-            "^(Dnes|Metriky|Aktivity|Tréninky|Kruhy|Nastavení|Today|Metrics|Activities|Training|Circles|Settings)$|Zpět|Back|" +
+            "^(Dnes|Metriky|Aktivity|Tréninky|Kruhy|Nastavení|Today|Metrics|Activities|Training|Circles|Settings)( \\1)?$|Zpět|Back|" +
                 "▲|Google Play|účtů v telefonu|accounts on|Zásady|Privacy policy|nastavení aplikace|app settings|Otevřít Garmin|Portal|" +
                 "QR|CSV|FIT|ZIP|Povolit|Allow|Soubor|file|Demo|Smazat všechna|Delete all",
         )

@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.AlertDialog
@@ -181,7 +183,7 @@ private fun ProposeDialog(plan: SharedPlan, ops: List<PlanOp>, nameOf: (String) 
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.plans_propose_title, nameOf(plan.ownerId))) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 PlanChanges.describe(ops, plan.plan).forEach { Text("• " + planChangeText(it), style = MaterialTheme.typography.bodySmall) }
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(

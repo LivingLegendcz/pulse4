@@ -328,7 +328,7 @@ private fun ConfirmDialog(
                 Text(title, fontWeight = FontWeight.ExtraBold)
             }
         },
-        text = { Text(text, style = MaterialTheme.typography.bodySmall) },
+        text = { DialogText(text, style = MaterialTheme.typography.bodySmall) },
         confirmButton = {
             Button(
                 onClick = onConfirm,

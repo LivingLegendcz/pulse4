@@ -1,7 +1,9 @@
 package app.pulse4.android.ui
 
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -67,6 +69,10 @@ fun Text(
         style = style,
     )
 }
+
+/** Text dialogu; delší, než se vejde na malý displej s velkým písmem, jde posunout. */
+@Composable
+internal fun DialogText(text: String, style: TextStyle = LocalTextStyle.current) = Text(text, Modifier.verticalScroll(rememberScrollState()), style = style)
 
 /**
  * Největší velikost od [full] dolů, při které zůstanou slova celá a nic se neuřízne; nejméně [SMALLEST]

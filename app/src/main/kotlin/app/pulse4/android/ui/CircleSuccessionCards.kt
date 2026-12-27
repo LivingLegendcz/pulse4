@@ -143,7 +143,7 @@ private fun ClaimConfirmDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.circles_succession_confirm_title)) },
-        text = { Text(stringResource(R.string.circles_succession_confirm_text)) },
+        text = { DialogText(stringResource(R.string.circles_succession_confirm_text)) },
         confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.circles_succession_claim_button)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.circles_succession_cancel)) } },
     )

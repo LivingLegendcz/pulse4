@@ -28,6 +28,9 @@ adb shell am force-stop $app
 in_app "rm -f" || true
 adb shell am start -W -n $app/.android.ui.MainActivity >/dev/null
 sleep "${START_WAIT:-15}"
+# Po restartu systému se domovská obrazovka spustí až po aplikaci a překryje ji.
+adb shell am start -W -n $app/.android.ui.MainActivity >/dev/null 2>&1
+sleep 3
 args=(--es label "$label")
 [ "$mode" = hluboce ] && args+=(--ez deep true)
 [ -n "$only" ] && args+=(--es only "'$only'")

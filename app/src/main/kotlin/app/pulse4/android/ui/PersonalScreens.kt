@@ -754,7 +754,7 @@ private fun WidgetOrderReorderDialog(
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(meta.first, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = Color.White)
-                                Text(meta.second, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(meta.second, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
@@ -1684,7 +1684,7 @@ fun MetricInfoPopupDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     cfg.explanation,
                     style = MaterialTheme.typography.bodyMedium,
@@ -4933,10 +4933,9 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Icon(c.icon, contentDescription = null, tint = c.color, modifier = Modifier.size(18.dp))
                                                     Spacer(Modifier.width(8.dp))
-                                                    Text(c.title, style = MaterialTheme.typography.bodyMedium)
-                                                    if (c.unit.isNotBlank()) {
-                                                        Spacer(Modifier.width(4.dp))
-                                                        Text("(${c.unit})", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                                                        Text(c.title, style = MaterialTheme.typography.bodyMedium)
+                                                        if (c.unit.isNotBlank()) Text("(${c.unit})", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                                     }
                                                 }
                                             },

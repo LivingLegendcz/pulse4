@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -140,7 +142,7 @@ private fun RightPickerDialog(initial: PlanRight, onDismiss: () -> Unit, onPick:
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.plans_sharing_change_right)) },
-        text = { Column { RightChooser(right) { right = it } } },
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) { RightChooser(right) { right = it } } },
         confirmButton = { Button(onClick = { onPick(right) }) { Text(stringResource(R.string.plans_save)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.plans_cancel)) } },
     )
@@ -165,7 +167,7 @@ private fun SharePlanDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.plans_share_dialog_title)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(selected = !toCircle, onClick = { toCircle = false }, label = { Text(stringResource(R.string.plans_share_target_contacts)) })
                     FilterChip(selected = toCircle, onClick = { toCircle = true }, label = { Text(stringResource(R.string.plans_share_target_circle)) })
